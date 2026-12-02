@@ -93,7 +93,7 @@ The owner replaced that rule on 30 Nov 2026 (`.claude/decisions/2026-11-30-a-par
 Before it ends, End lists what is in flight as `Deploy: Rolling out` and `ARM-42: In review`; End job goes on, and Keep going leaves the Job as it is.
 **Every End asks the same way**: the Job's menu and done band, the Cockpit's End job on a done call and the Deck row's Close all list first, and a Job holding nothing ends at once from each.
 A Job started before lifecycles holds none, and is finished and ended as it was.
-The code is `crates/fleet/src/lifecycles/ending.rs`.
+The code is `crates/fleet-lifecycles/src/ending.rs`, and Fleet's half in `crates/fleet/src/lifecycles/ending.rs`.
 
 **The steps between are read loosely**, each entered on the fact that fits it, only after every anchor before it has been passed:
 

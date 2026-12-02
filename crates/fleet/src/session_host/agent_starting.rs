@@ -14,7 +14,6 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Caller, HostedSessions, Refusal};
 use ipc::{
     ForkFrom, ForkThisSession, Instant, ManifestId, SessionHeld, SessionLink, SessionRecord, SessionRow,
@@ -29,12 +28,12 @@ const AGENT_START_EMPTY: &str = "fleet.agent_start_empty";
 const STORY_KIND_UNKNOWN: &str = "fleet.story_kind_unknown";
 
 /// On the new Session, naming the one whose agent started it; and on that one, naming the new.
-pub(crate) const STARTED_BY: &str = "started_by";
-use crate::started_jobs::STARTED_TO;
+pub const STARTED_BY: &str = "started_by";
+use crate::started_jobs::{STARTED_TO, YIELDS};
 
 /// A Job this one's agent started that still waits on its start card.
 #[derive(Clone)]
-pub(crate) struct HeldChild {
+pub struct HeldChild {
     pub id: String,
     pub title: String,
     /// When the link was written: the item waits from then.
@@ -43,7 +42,7 @@ pub(crate) struct HeldChild {
 
 /// The Jobs `parent`'s agent started that are live and held on their start cards. A press queued
 /// while the proposer reads leaves one held, so it is still listed.
-pub(crate) fn held_children(store: &Store, parent: &str) -> Result<Vec<HeldChild>, store::WriteError> {
+pub fn held_children(store: &Store, parent: &str) -> Result<Vec<HeldChild>, store::WriteError> {
     let mut held = Vec::new();
     for link in super::replacing::held_healed(store, parent)?.into_iter().filter(|one| one.kind == STARTED_TO) {
         let Some(child) = store.session(&link.target)? else { continue };
@@ -56,7 +55,7 @@ pub(crate) fn held_children(store: &Store, parent: &str) -> Result<Vec<HeldChild
 }
 
 /// The parent's item for a held child: pressing it opens the child, whose Start settles it.
-pub(crate) fn held_child_item(child: &HeldChild) -> WaitingItem {
+pub fn held_child_item(child: &HeldChild) -> WaitingItem {
     WaitingItem {
         order: 0,
         why: String::new(),
@@ -73,14 +72,13 @@ pub(crate) fn held_child_item(child: &HeldChild) -> WaitingItem {
         holders: Vec::new(),
         creating_since: None,
         create_refused: None,
-        operator_read: None,
         artifact: None,
         goal_met: None,
     }
 }
 
 /// An agent's own item that sends the person to one of `held`, which the held child's item already says.
-pub(crate) fn repeats_held_child(item: &WaitingItem, held: &[HeldChild]) -> bool {
+pub fn repeats_held_child(item: &WaitingItem, held: &[HeldChild]) -> bool {
     item.source == WaitingSource::Agent
         && item.act.as_ref().is_some_and(|act| act.kind == WaitingActKind::Message && held.iter().any(|child| child.id == act.target))
 }
@@ -91,16 +89,7 @@ pub(super) struct Words {
     pub(super) message: String,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The hosted Session whose process holds this connection, or a 422 that says the call places none.
     fn agent_placed(&self, caller: Option<&Caller>) -> Result<String, Refusal> {
         caller.and_then(|caller| self.session_holding(caller)).ok_or_else(|| {
@@ -123,7 +112,7 @@ where
     }
 
     /// `start_another_session`.
-    pub(crate) async fn another_session_started(
+    pub async fn another_session_started(
         self: &Arc<Self>,
         caller: Option<Caller>,
         start: StartAnotherSession,
@@ -135,13 +124,21 @@ where
     /// [`Self::another_session_started`] for a Job named, which is the parent. **The door a rule of
     /// the Job goes through**: no connection places it, and what it makes is held for the person to
     /// start as anything an agent starts is.
-    pub(crate) async fn another_session_started_by(
+    pub async fn another_session_started_by(
         self: &Arc<Self>,
         me: String,
         start: StartAnotherSession,
     ) -> Result<SessionHeld, Refusal> {
         let mut words = self.agent_words(&start.title, &start.message)?;
-        let workflow = self.story_kind_workflow(start.kind.as_deref())?;
+        // A workflow named is the Job's whatever its kind says; `started_hosted` checks it as any start's.
+        let workflow = match start.workflow {
+            Some(named) => Some(named.trim().to_string()),
+            None => self.story_kind_workflow(start.kind.as_deref())?,
+        };
+        // A plan's shape is checked before anything is made, so a refused one leaves no Job behind.
+        if let Some(plan) = &start.plan {
+            plan.clone().checked().map_err(|why| self.hosted_refusal(super::planning::PLAN_REFUSED, &why))?;
+        }
         let mut manifest = start.manifest_id;
         // A Session it waits on is checked before anything is made, so a refused wait leaves no Session behind.
         // `after` and `also_after` are the waits, in that order: a start that names only `also_after` waits on its first.
@@ -191,6 +188,17 @@ where
                 workflow,
             }, super::Marked::Plain)
             .await?;
+        // The caller's plan for it is recorded and approved by the caller before its first turn, so its plan step is
+        // passed rather than skipped: later gates still hang on the plan's groups. The brief says who approved it.
+        if let Some(plan) = start.plan {
+            match self.started_with_plan(&me, made.id.as_str(), plan).await {
+                Ok(approved) => words.message = format!("{}\n\n{approved}", words.message),
+                Err(refusal) => {
+                    let _ = self.closed_and_parked(ipc::CloseSession { session_id: made.id.clone() }).await;
+                    return Err(refusal);
+                }
+            }
+        }
         let brief = words.message.clone();
         // The agent's title, a plan group's too, is a hint the proposer names the Job over.
         self.hosts().of(made.id.as_str()).state().proposal.hint = Some(words.title.clone());
@@ -202,7 +210,7 @@ where
         if held_by_word && after.is_none() {
             self.held_with(&new, &brief).await?;
         }
-        let mut held = self.held_for_person(&me, made, words, false, group.as_deref()).await?;
+        let mut held = self.held_for_person(&me, made, words, false, group.as_deref(), start.yields).await?;
         // A Job that would begin at once waits for a place instead where every one below the caller is taken.
         let queued = after.is_none() && !held_by_word && !self.place_free_for(&new).await;
         // A brief held for the person, for a wait or for a place, is not sent as a message, so the hand is read here.
@@ -241,24 +249,16 @@ where
         }
     }
 
-    /// The project a Job `me` starts in `repository` is for: `me`'s own, `None` where it has none. **A project that
-    /// does not read, or whose file cannot be written, gives none**, said on the log, since a start is never refused
-    /// for a fault of the project, as `agent_start_held` falls back. A copy of another Mac's that lacks the repository
-    /// is asked to take it on that Mac, and a refusal there gives none too.
+    /// The project a Job `me` starts in `repository` is for: `me`'s own where it holds the repository, `None`
+    /// otherwise. **A start never changes a project's members**: the Operator once joined an empty repository to a
+    /// project this way and the file stopped reading. A project that does not read gives none too, said on the log,
+    /// since a start is never refused for a fault of the project, as `agent_start_held` falls back.
     pub(super) async fn started_project(&self, me: &str, project: Option<String>, repository: &str) -> Option<String> {
         let project = project?;
-        let joined = match self.copy_of_project(Some(&project)).await {
-            Ok(Some(mac)) => self.copy_member_followed(&mac, &project, repository).await.map(|()| project.clone()),
-            Ok(None) => match self.members_followed_published(&project, vec![repository.to_string()]).await {
-                Ok(_) => self.project_started_for(&project, repository).await,
-                Err(why) => Err(why),
-            },
-            Err(why) => Err(why),
-        };
-        match joined {
+        match self.project_started_for(&project, repository).await {
             Ok(project) => Some(project),
             Err(why) => {
-                self.session_warned(me, "a job it started was started in no project, since its own did not take it", format!("{why:?}"));
+                self.session_warned(me, "a job it started was started in no project, since its own does not hold its repository", format!("{why:?}"));
                 None
             }
         }
@@ -281,7 +281,7 @@ where
     }
 
     /// `fork_this_session`.
-    pub(crate) async fn this_session_forked(
+    pub async fn this_session_forked(
         &self,
         caller: Option<Caller>,
         fork: ForkThisSession,
@@ -323,7 +323,7 @@ where
             state.proposal.stand_in = Some(words.title.clone());
         }
         self.held_with(made.id.as_str(), &words.message).await?;
-        self.held_for_person(&me, made, words, true, None).await
+        self.held_for_person(&me, made, words, true, None, false).await
     }
 
     /// Link the two ledgers, write the callout in the caller's thread and publish both. **A fork's
@@ -335,6 +335,7 @@ where
         words: Words,
         fork: bool,
         group: Option<&str>,
+        yields: bool,
     ) -> Result<SessionHeld, Refusal> {
         let new = made.id.as_str().to_string();
         let manifest = made
@@ -343,7 +344,7 @@ where
             .map(|id| id.as_str().to_string())
             .unwrap_or_default();
         if !fork {
-            self.started_linked(caller, &new, &manifest, group).await?;
+            self.started_linked(caller, &new, &manifest, group, yields).await?;
         }
         self.row_put(
             caller,
@@ -364,7 +365,7 @@ where
 
     /// `started_by` on `new` and `started_to` on `caller`, which Bridge nests `new` under. **Written
     /// alone** where the caller's thread already names the new Session, as a dispute's row does.
-    pub(crate) async fn started_linked(&self, caller: &str, new: &str, manifest: &str, group: Option<&str>) -> Result<(), Refusal> {
+    pub async fn started_linked(&self, caller: &str, new: &str, manifest: &str, group: Option<&str>, yields: bool) -> Result<(), Refusal> {
         let now = self.now().as_str().to_string();
         // The group a linked Session was handed rides on both link rows, so each ledger serves it.
         let linked: BTreeMap<String, String> =
@@ -372,15 +373,13 @@ where
         let mut store = self.store().lock().await;
         // `spent`, as a fork's links are: the link is a fact that stays.
         for (holder, kind, target) in [(new, STARTED_BY, caller), (caller, STARTED_TO, new)] {
-            let link = attachment(holder, kind, manifest, target, AttachmentState::Spent, linked.clone(), &now);
+            // That it yields is the started Job's own fact, read off its `started_by` row by the claims pass.
+            let mut linked = linked.clone();
+            if yields && kind == STARTED_BY {
+                linked.insert(YIELDS.to_string(), true.to_string());
+            }
+            let link = attachment(holder, kind, manifest, target, AttachmentState::Spent, linked, &now);
             store.attach(&link, false).map_err(|why| self.ledger_fault(why))?;
-        }
-        let title = store.session(new).ok().flatten().and_then(|one| one.title).unwrap_or_else(|| new.to_string());
-        drop(store);
-        // What the Operator's own session starts is on its page's feed.
-        if self.session_is_the_operator(caller) {
-            let project = self.operator_project_of(caller).await;
-            self.feed_kept(project.as_deref(), ipc::operator_page::OperatorFeedKind::Dispatched, &title, Some(new), None).await;
         }
         Ok(())
     }

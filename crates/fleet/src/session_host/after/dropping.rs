@@ -3,7 +3,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{WaitBy, WaiterSide};
 
@@ -11,20 +10,11 @@ use crate::daemon::Fleet;
 
 use super::row_label;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `starter` drops the wait of `waiting`. **Held whatever the person approved**, since what he
     /// approved was a start when the wait ended: the brief alone is the first message, with no handoff
     /// from a Job it no longer waits on. The Job waited on is told, as a change tells it.
-    pub(crate) async fn wait_dropped(self: &Arc<Self>, starter: &str, waiting: &str) -> Result<(), Refusal> {
+    pub async fn wait_dropped(self: &Arc<Self>, starter: &str, waiting: &str) -> Result<(), Refusal> {
         let waits = self.open_waits_of(waiting).await?;
         let wait = waits[0].clone();
         let at = self.now().as_str().to_string();

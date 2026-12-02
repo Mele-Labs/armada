@@ -8,6 +8,7 @@ use ipc::{JobQuestion, JobQuestions, MarkAnswerRead};
 
 use crate::daemon::Refusal;
 
+#[api_twin::twin]
 pub trait Story: Send + Sync + 'static {
     /// `list_message_kinds` — how each message of his in the Job was sorted. [`Refusal::NotFound`] (`fleet.no_such_session`).
     fn list_message_kinds(&self, session_id: SessionId) -> impl Future<Output = Result<MessageSortings, Refusal>> + Send;

@@ -96,7 +96,13 @@ fn stands_alone(text: &str, start: usize, end: usize) -> bool {
 fn home_directories(line: &str) -> Vec<String> {
     let mut found = Vec::new();
     for prefix in ["/Users/", "/home/"] {
-        for rest in line.split(prefix).skip(1) {
+        for (at, _) in line.match_indices(prefix) {
+            // `crates/fleet/src/home/serving.rs` is a folder of a repository, not a home: a
+            // prefix that follows a folder name sits inside a relative path.
+            if line[..at].chars().next_back().is_some_and(|c| is_name_char(c) || c == '.') {
+                continue;
+            }
+            let rest = &line[at + prefix.len()..];
             let name: String = rest.chars().take_while(|c| is_name_char(*c)).collect();
             if !name.is_empty() && name != "user" {
                 found.push(name);

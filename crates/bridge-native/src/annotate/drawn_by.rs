@@ -10,7 +10,7 @@ use gpui::App;
 use serde_json::{json, Value};
 
 use crate::history::Place;
-use crate::operator::Front;
+use crate::cockpit::Front;
 
 const ROOT: &str = "crates/bridge-native/src";
 
@@ -23,8 +23,7 @@ fn modules_of(place: &Place) -> &'static [&'static str] {
     match place.front {
         Front::Jobs | Front::Cockpit if place.job.is_some() => &["job_view"],
         Front::Jobs => &["jobs.rs", "jobs"],
-        Front::Operator => &["operator"],
-        Front::Cockpit => &["home", "operator", "jobs.rs", "jobs"],
+        Front::Cockpit => &["home", "cockpit.rs", "jobs.rs", "jobs"],
         Front::Reviews => &["reviews"],
         Front::Kit => &["kit"],
         Front::Features => &["project_board", "features"],
@@ -86,14 +85,14 @@ mod tests {
         let at = |front, job: Option<&str>, settings| Place { front, job: job.map(|job| job.to_string().into()), settings };
         assert_eq!(modules_of(&at(Front::Jobs, Some("s-1"), true)), ["settings"]);
         assert_eq!(modules_of(&at(Front::Jobs, Some("s-1"), false)), ["job_view"]);
-        assert_eq!(modules_of(&at(Front::Cockpit, Some("s-1"), false)), ["job_view"], "a Job open over the Cockpit's page");
+        assert_eq!(modules_of(&at(Front::Cockpit, Some("s-1"), false)), ["job_view"], "a Job open over the Cockpit's home");
         assert_eq!(modules_of(&at(Front::Jobs, None, false)), ["jobs.rs", "jobs"]);
         assert_eq!(modules_of(&at(Front::Features, None, false)), ["project_board", "features"]);
     }
 
     #[test]
     fn every_module_named_is_in_the_tree() {
-        let fronts = [Front::Jobs, Front::Operator, Front::Cockpit, Front::Reviews, Front::Kit, Front::Features, Front::Usage];
+        let fronts = [Front::Jobs, Front::Cockpit, Front::Reviews, Front::Kit, Front::Features, Front::Usage];
         let places = fronts.iter().map(|front| Place { front: *front, job: None, settings: false }).chain([
             Place { front: Front::Jobs, job: Some("s".into()), settings: false },
             Place { front: Front::Jobs, job: None, settings: true },

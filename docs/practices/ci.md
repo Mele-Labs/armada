@@ -244,6 +244,23 @@ Decided by the owner, 28 Nov 2026, over a larger runner and compiling two crates
 **`run-check` writes the least memory free and the most swap used into every Check's job summary**, read every 2 s from `/proc/meminfo`, and prints them as a `MEMORY` line.
 A compile creeping toward the limit shows there before it hangs a job.
 
+**Each compile of Fleet has a memory budget, and `ci` fails when one passes it, naming the unit and its peak.**
+`test`, `test_compile` and `native` set `RUSTC_WORKSPACE_WRAPPER` to `.github/ci/rustc-peak.sh`, which runs each compile of Armada's own crates under `/usr/bin/time` and logs its peak.
+The step after the Check, *Memory budget*, runs `.github/ci/memory_budget.py`: it prints a `PEAK` line for every unit, writes them to the job summary, and fails the job with `<unit> peaked at <peak>, over its budget of <budget>` for each unit over.
+The budgets are in `.github/ci/memory-budgets.toml`, each the unit's higher peak of two runner runs plus 25%, measured on 1 Dec 2026 (`docs/spikes/ci-test-compile.md`, *The memory budget*).
+They cover `fleet`'s library, the library under `cfg(test)`, each test program under `crates/fleet/tests`, `fleet-support`, each `fleet-*` crate armada-b6yr.3 made, `fleet-router`, `api`'s library and its inline tests, `armada`'s library and the native Bridge's test harness.
+A unit with no budget is printed and never fails.
+On Linux a budget reads peak resident memory.
+On the `macos-15` runner of `native` it reads the peak footprint, which counts the pages the compressor holds, so it does not swing as resident memory does under pressure.
+The native Bridge's app binary has no budget: CI compiles the crate once, as its test harness (*The native Bridge compiles once*), and the harness holds the app's code as well.
+To move a budget, set it from a runner's figure plus 25%, never a Mac's, and say why in the pull request.
+The wrapper is set after `rust-setup`, so rust-cache's key never hashes it.
+
+**`api`'s router holds the daemon as a `dyn`, so every route compiles once, in `api`, at 3.6 GB on a Mac and 3.7 GB on the runner under `cfg(test)`.**
+`fleet-router` and `armada`'s library build only the vtable, at 1.6 and 2.1 GB on the runner, where they read 3.77 and 4.20 GB before.
+A crate that links `api` for its types links the router too, so each `fleet-*` crate's tests read 0.5 to 0.8 GB on the runner, and their budgets were raised to match.
+On the runner Linux reports resident memory, which reads lower than a Mac's footprint.
+
 **On a developer Mac the same harness peaks at 13.3 to 19 GB cold, and no setting takes it under 8 GB**, measured on 30 Nov 2026 on a 32 GB Mac.
 Fewer codegen units, incremental off, no line tables and one to four threads all left it there; after a one-line edit, with incremental on, it peaks at 6.3 GB whatever the setting.
 The memory is the size of the one compile, so only splitting it shrinks it (`docs/spikes/ci-test-compile.md`, *Memory on a developer Mac*).

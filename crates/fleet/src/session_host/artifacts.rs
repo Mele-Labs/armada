@@ -4,7 +4,6 @@
 
 use std::collections::BTreeMap;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     ArtifactArchived, ArtifactBy, ArtifactForm, ArtifactRevision, ArtifactState, DraftHow, DraftSettled, Instant, JobArtifact, SessionRow,
@@ -17,24 +16,15 @@ use super::drafting::{DRAFT_PREFIX, DRAFT_ROW};
 use super::sketching::TARGET_PREFIX;
 use crate::daemon::Fleet;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Every artifact the Job holds, newest first by when its newest revision was kept.
-    pub(crate) async fn job_artifacts(&self, id: &str) -> Result<Vec<JobArtifact>, Refusal> {
+    pub async fn job_artifacts(&self, id: &str) -> Result<Vec<JobArtifact>, Refusal> {
         self.artifacts_read(id, true).await
     }
 
     /// Every sketch, draft and page on its own, as each row reads, **whatever it joined**: a page he opens, edits
     /// or votes on is named by its path still, and so is a draft by its title.
-    pub(crate) async fn artifacts_unfolded(&self, id: &str) -> Result<Vec<JobArtifact>, Refusal> {
+    pub async fn artifacts_unfolded(&self, id: &str) -> Result<Vec<JobArtifact>, Refusal> {
         self.artifacts_read(id, false).await
     }
 

@@ -7,7 +7,6 @@
 
 use std::path::{Path, PathBuf};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use base64::Engine as _;
 use ipc::{RepositoryFile, SessionId};
@@ -16,13 +15,13 @@ use store::{Holder, KeptAttachment};
 use crate::daemon::Fleet;
 
 /// No such Job, or neither rule places the path. A 422.
-pub(crate) const REPOSITORY_FILE_NOT_ADDRESSABLE: &str = "fleet.repository_file_not_addressable";
+pub const REPOSITORY_FILE_NOT_ADDRESSABLE: &str = "fleet.repository_file_not_addressable";
 /// Over [`MOST_BYTES`], by its size before it is read. A 422.
-pub(crate) const REPOSITORY_FILE_TOO_BIG: &str = "fleet.repository_file_too_big";
+pub const REPOSITORY_FILE_TOO_BIG: &str = "fleet.repository_file_too_big";
 /// Not a picture, and a NUL in its first 4096 bytes or not UTF-8. A 422.
-pub(crate) const REPOSITORY_FILE_BINARY: &str = "fleet.repository_file_binary";
+pub const REPOSITORY_FILE_BINARY: &str = "fleet.repository_file_binary";
 /// Any other failure to read it. A 500.
-pub(crate) const REPOSITORY_FILE_UNREADABLE: &str = "fleet.repository_file_unreadable";
+pub const REPOSITORY_FILE_UNREADABLE: &str = "fleet.repository_file_unreadable";
 
 /// The most of a file Fleet reads, so a log or a recording does not fill a client.
 const MOST_BYTES: u64 = 8 * 1024 * 1024;
@@ -32,7 +31,7 @@ const NUL_LOOKED_FOR_IN: usize = 4096;
 
 /// Why a path was not read, in the order the checks are made.
 #[derive(Debug, PartialEq, Eq)]
-pub(crate) enum Unread {
+pub enum Unread {
     NotAddressable,
     TooBig,
     Binary,
@@ -90,7 +89,7 @@ fn type_of(path: &Path) -> &'static str {
 
 /// The file `path` names for a Job whose checkout is `cwd`, whose ledger is `ledger` and whose cards hold
 /// `pictures`. **Blocking**.
-pub(crate) fn read_repository_file(cwd: &str, ledger: &[KeptAttachment], pictures: &[String], path: &str) -> Result<RepositoryFile, Unread> {
+pub fn read_repository_file(cwd: &str, ledger: &[KeptAttachment], pictures: &[String], path: &str) -> Result<RepositoryFile, Unread> {
     let at = located(cwd, ledger, pictures, path).ok_or(Unread::NotAddressable)?;
     let unreadable = |why: std::io::Error| Unread::Unreadable(why.to_string());
     if std::fs::metadata(&at).map_err(unreadable)?.len() > MOST_BYTES {
@@ -110,18 +109,9 @@ pub(crate) fn read_repository_file(cwd: &str, ledger: &[KeptAttachment], picture
     Ok(RepositoryFile::Text { text, media_type })
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `get_repository_file`. The Job may be hosted or a terminal one: its record is all that is read.
-    pub(crate) async fn repository_file_served(
+    pub async fn repository_file_served(
         &self,
         id: SessionId,
         path: String,

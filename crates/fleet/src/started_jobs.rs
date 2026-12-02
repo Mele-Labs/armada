@@ -5,13 +5,17 @@
 //! what is decided here needs no store, so the acceptance test calls it.
 
 use ipc::{
-    Attachment, AttachmentState, DeliveryChoice, StartAfter, StartBase, StartCondition, StartedAct, StartedCommand,
+    Attachment, AttachmentState, DeliveryChoice, StartAfter, StartBase, StartCondition, StartedAct, StartedCommand, WaitingActKind,
+    WaitingItem, WaitingSource,
 };
 
 /// The attachment on a starter that names the Job it started.
 pub const STARTED_TO: &str = "started_to";
 /// The attachment on a started Job that names its starter.
 pub const STARTED_BY: &str = "started_by";
+/// `detail` on a started Job's `started_by` row, `"true"` where it was started to land last
+/// (`StartAnotherSession::yields`): its clashes are settled with the other Job first and told to neither.
+pub const YIELDS: &str = "yields";
 
 /// An entry names a Job that is not below the caller.
 pub const NOT_YOURS: &str = "fleet.started_not_yours";
@@ -37,6 +41,8 @@ pub const UNKNOWN_EFFORT: &str = "fleet.started_unknown_effort";
 pub const NOT_ANSWERABLE: &str = "fleet.started_not_answerable";
 /// An approve of an item that does not ask for approval.
 pub const NOT_APPROVABLE: &str = "fleet.started_not_approvable";
+/// A pass_up of an item that is not held for the caller: one the person sees already, or one that is gone.
+pub const NOT_HELD: &str = "fleet.started_not_held";
 /// A command whose task ended before it answered.
 pub const ABORTED: &str = "fleet.started_aborted";
 
@@ -64,6 +70,7 @@ pub enum Do {
     Set { model: Option<String>, effort: Option<String>, workflow: Option<String> },
     Answer { item_id: String, choice: Option<u32>, text: Option<String> },
     Approve { item_id: String },
+    PassUp { item_id: String },
 }
 
 /// Why a command is not done: a code of its own and a sentence that says so.
@@ -125,7 +132,7 @@ pub fn ruled(children: &[Child], command: &StartedCommand) -> Result<Do, Refused
             Err(Refused { code: NEEDS_SET, said: format!("setting job {id} needs a model, an effort or a workflow") })
         }
         StartedAct::Set => Ok(Do::Set { model: command.model.clone(), effort: command.effort.clone(), workflow: command.workflow.clone() }),
-        StartedAct::Answer | StartedAct::Approve => {
+        StartedAct::Answer | StartedAct::Approve | StartedAct::PassUp => {
             let Some(item_id) = command.item_id.as_deref().map(str::trim).filter(|item| !item.is_empty()) else {
                 return Err(Refused { code: NEEDS_ITEM, said: format!("{} on job {id} needs the id of the item it is for", act.word()) });
             };
@@ -136,8 +143,32 @@ pub fn ruled(children: &[Child], command: &StartedCommand) -> Result<Do, Refused
                     Err(Refused { code: NEEDS_ANSWER, said: format!("answering job {id} needs a choice or words") })
                 }
                 StartedAct::Answer => Ok(Do::Answer { item_id, choice: command.choice, text: words.map(str::to_string) }),
+                StartedAct::PassUp => Ok(Do::PassUp { item_id }),
                 _ => Ok(Do::Approve { item_id }),
             }
         }
     }
+}
+
+/// Whether `item`, raised by a Job another Job started, waits on that Job first rather than on the person: a question
+/// the agent asked or put on a card, a question that lapsed, or a plan to approve. **His own stay his**: an item passed up
+/// to him (`passed_up`), one raised in reply to words he wrote to the Job, the last of `incoming` before it, and
+/// anything the Job above cannot settle, such as a command to run, a permission, a walk or a sketch.
+pub fn asks_parent_first(item: &WaitingItem, passed_up: &[String], incoming: &[(String, bool)]) -> bool {
+    let asks = match item.source {
+        WaitingSource::AskCard | WaitingSource::LapsedAsk | WaitingSource::Plan => true,
+        WaitingSource::Agent => item.act.as_ref().is_none_or(|act| act.kind == WaitingActKind::Answer),
+        _ => false,
+    };
+    if !asks || passed_up.iter().any(|one| *one == item.id) {
+        return false;
+    }
+    let since = item.since.as_str();
+    let last = incoming.iter().filter(|(at, _)| at.as_str() <= since).next_back();
+    !last.is_some_and(|(_, his)| *his)
+}
+
+/// `items` split into the person's and those held for the Job above, each in the order given.
+pub fn parent_first(items: Vec<WaitingItem>, passed_up: &[String], incoming: &[(String, bool)]) -> (Vec<WaitingItem>, Vec<WaitingItem>) {
+    items.into_iter().partition(|item| !asks_parent_first(item, passed_up, incoming))
 }

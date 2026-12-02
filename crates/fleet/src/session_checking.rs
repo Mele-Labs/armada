@@ -12,7 +12,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     SessionCheckAct, SessionCheckAnswer, SessionCheckCall,
@@ -59,7 +58,7 @@ fn runs_in_words(runs: usize) -> String {
 }
 
 /// The word a red streak tells, naming the tests that kept failing, else where the log blames.
-pub(crate) fn red_streak_said(name: &str, tests: &[String], at: Option<&str>, streak: usize) -> String {
+pub fn red_streak_said(name: &str, tests: &[String], at: Option<&str>, streak: usize) -> String {
     let mut named: Vec<String> = tests.iter().take(NAMED_TESTS).map(|test| format!("`{test}`")).collect();
     match tests.len() - named.len() {
         0 => {}
@@ -102,22 +101,13 @@ fn tail(log: &str) -> &str {
     &log[from..]
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     fn session_check_refusal(&self, code: &'static str, why: &str) -> Refusal {
         Refusal::Unacceptable(WireError::raised(code, why.to_string(), self.run_id()))
     }
 
     /// `report_session_check`.
-    pub(crate) async fn session_check_reported(
+    pub async fn session_check_reported(
         self: &Arc<Self>,
         call: SessionCheckCall,
     ) -> Result<SessionCheckAnswer, Refusal> {
@@ -313,7 +303,7 @@ where
     }
 
     /// A Session ended: the runs still out will never be ended by their CLI, so they end failed.
-    pub(crate) async fn session_checks_ended(&self, session: &str) {
+    pub async fn session_checks_ended(&self, session: &str) {
         self.session_checks_failed(session, "the Job ended", "stopped").await;
     }
 
@@ -321,7 +311,7 @@ where
     /// it, before its slot is parked**, so none runs on under the next holder. Waits for each to say
     /// it ended; one whose `armada check` does not (it died with the agent, or does not answer)
     /// ends failed here instead.
-    pub(crate) async fn session_checks_stopped(&self, session: &str) {
+    pub async fn session_checks_stopped(&self, session: &str) {
         let Ok(running) = self.store().lock().await.running_session_checks(session) else {
             return;
         };
@@ -367,7 +357,7 @@ where
     }
 
     /// `get_session_check_output`: one run's log, as the Job's Check output read answers it.
-    pub(crate) async fn session_check_output(&self, run: u64) -> Result<ipc::CheckOutput, Refusal> {
+    pub async fn session_check_output(&self, run: u64) -> Result<ipc::CheckOutput, Refusal> {
         let no_such = || self.session_check_refusal(NO_SUCH_RUN, "no Job ran a Check under that id");
         let run = i64::try_from(run).map_err(|_| no_such())?;
         let store = self.store().lock().await;
@@ -392,7 +382,7 @@ where
     }
 
     /// `observe_session_check`: a run's log, live while it is out and whole once it is over.
-    pub(crate) async fn session_check_observed(&self, run: u64) -> Result<api::SessionCheckLive, Refusal> {
+    pub async fn session_check_observed(&self, run: u64) -> Result<api::SessionCheckLive, Refusal> {
         let no_such = || self.session_check_refusal(NO_SUCH_RUN, "no Job ran a Check under that id");
         let id = i64::try_from(run).map_err(|_| no_such())?;
         let store = self.store().lock().await;
@@ -410,7 +400,7 @@ where
 
     /// `stop_session_check` and `force_stop_session_check`: held for the run's own `armada check`,
     /// which asks on its next `chunk`. `by` is who asked, kept so the run's end says so.
-    pub(crate) async fn session_check_stopped(
+    pub async fn session_check_stopped(
         &self,
         run: u64,
         force: bool,

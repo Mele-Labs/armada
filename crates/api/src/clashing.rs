@@ -7,7 +7,6 @@ use axum::response::Response;
 use serde::Deserialize;
 
 use crate::answers::{answer, refused};
-use crate::daemon::Clashing;
 use crate::served::Served;
 
 /// `?manifest_id=&holder=` on `list_write_clashes`.
@@ -19,20 +18,20 @@ pub(crate) struct ClashQuery {
     holder: Option<String>,
 }
 
-pub(crate) async fn list_write_clashes<D: Clashing>(
-    State(served): State<Served<D>>,
+pub(crate) async fn list_write_clashes(
+    State(served): State<Served>,
     Query(asked): Query<ClashQuery>,
 ) -> Response {
     let manifest = asked.manifest_id.map(ipc::ManifestId::carried);
-    match served.daemon().list_write_clashes(manifest, asked.holder).await {
+    match served.clashing().list_write_clashes(manifest, asked.holder).await {
         Ok(clashes) => answer(StatusCode::OK, &clashes, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 /// `GET /clashes/all`: the clashes of every served repository.
-pub(crate) async fn list_all_write_clashes<D: Clashing>(State(served): State<Served<D>>) -> Response {
-    match served.daemon().list_all_write_clashes().await {
+pub(crate) async fn list_all_write_clashes(State(served): State<Served>) -> Response {
+    match served.clashing().list_all_write_clashes().await {
         Ok(clashes) => answer(StatusCode::OK, &clashes, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -48,12 +47,12 @@ pub(crate) struct ClashFileQuery {
     path: String,
 }
 
-pub(crate) async fn read_clash_file<D: Clashing>(
-    State(served): State<Served<D>>,
+pub(crate) async fn read_clash_file(
+    State(served): State<Served>,
     Query(asked): Query<ClashFileQuery>,
 ) -> Response {
     match served
-        .daemon()
+        .clashing()
         .read_clash_file(asked.session_id, asked.other_kind, asked.other_id, asked.path)
         .await
     {
@@ -71,27 +70,27 @@ pub(crate) struct FileChangeQuery {
     seen: Option<String>,
 }
 
-pub(crate) async fn get_session_file_change<D: Clashing>(
-    State(served): State<Served<D>>,
+pub(crate) async fn get_session_file_change(
+    State(served): State<Served>,
     Query(asked): Query<FileChangeQuery>,
 ) -> Response {
-    match served.daemon().get_session_file_change(asked.session_id, asked.path, asked.seen).await {
+    match served.clashing().get_session_file_change(asked.session_id, asked.path, asked.seen).await {
         Ok(change) => answer(StatusCode::OK, &change, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 /// `GET /repository_areas`: every served repository's directories.
-pub(crate) async fn list_repository_areas<D: Clashing>(State(served): State<Served<D>>) -> Response {
-    match served.daemon().list_repository_areas().await {
+pub(crate) async fn list_repository_areas(State(served): State<Served>) -> Response {
+    match served.clashing().list_repository_areas().await {
         Ok(areas) => answer(StatusCode::OK, &areas, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
 
 /// `GET /slot_touches`: what each holder of a slot has changed in it.
-pub(crate) async fn list_slot_touches<D: Clashing>(State(served): State<Served<D>>) -> Response {
-    match served.daemon().list_slot_touches().await {
+pub(crate) async fn list_slot_touches(State(served): State<Served>) -> Response {
+    match served.clashing().list_slot_touches().await {
         Ok(touches) => answer(StatusCode::OK, &touches, served.run_id()),
         Err(refusal) => refused(refusal),
     }

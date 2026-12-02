@@ -24,7 +24,6 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Caller, Refusal};
 use ipc::{JobMessaged, MessageJob, MessageReach, MessageTo, QuietJob, QuietJobs, QuietWhy, SessionId, SessionRecord};
 
@@ -41,7 +40,7 @@ pub(super) enum Unreachable {
 
 /// Who takes one `SendMessage` to a Job Fleet keeps to it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Carrier {
+pub enum Carrier {
     /// The CLI's own delivery, to the live process of a Job this Mac hosts.
     Cli,
     /// Fleet, as a turn of the Job's own, because no process of it runs for the CLI to reach.
@@ -50,14 +49,14 @@ pub(crate) enum Carrier {
 
 /// Why Fleet carries a message, which is what the sender is told.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Kept {
+pub enum Kept {
     Quiet(QuietWhy),
     OtherMac,
 }
 
 /// The side that settled a message's carrier.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Side {
+pub enum Side {
     /// The mod's `message_reach`, before the tool runs.
     Ask,
     /// Fleet's reading of the call off the sender's stream.
@@ -66,7 +65,7 @@ pub(crate) enum Side {
 
 /// One message whose carrier one side settled, for the other to follow.
 #[derive(Clone, Debug)]
-pub(crate) struct Settled {
+pub struct Settled {
     to: String,
     carrier: Carrier,
     by: Side,
@@ -75,7 +74,7 @@ pub(crate) struct Settled {
 
 /// What a side reads when it settles a message.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct Agreed {
+pub struct Agreed {
     pub carrier: Carrier,
     /// This side settled it; the other side follows.
     pub first: bool,
@@ -88,16 +87,7 @@ const MESSAGE_REFUSED: &str = "fleet.message_refused";
 /// are skipped or a subagent's call is not on the stream, is forgotten after it.
 const SETTLED_FOR: Duration = Duration::from_secs(60);
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Whether the Job holding `caller`'s connection may write to `to`, and **with the words, who carries
     /// them**: a Job with no process is carried by Fleet, at once, and is `Queued`.
     pub(super) async fn message_reach_of(self: &Arc<Self>, caller: Caller, asked: MessageTo) -> Result<MessageReach, Refusal> {
@@ -134,7 +124,7 @@ where
     /// `message_job`: the Job `caller` or `session_id` places writes to the live Job at `to`, and **Fleet carries it
     /// whatever runs**, with no mod in between: sent as a turn to an agent that runs, started for it where it is
     /// between turns, kept while paused or held, and sent on where his other Mac holds it (armada-fr6j).
-    pub(crate) async fn job_messaged(self: &Arc<Self>, caller: Option<api::Caller>, sent: MessageJob) -> Result<JobMessaged, Refusal> {
+    pub async fn job_messaged(self: &Arc<Self>, caller: Option<api::Caller>, sent: MessageJob) -> Result<JobMessaged, Refusal> {
         let from = self.waiting_session(caller, sent.session_id.as_ref())?;
         let named = sent.to.trim();
         let to = if named.starts_with("s-") { named.to_string() } else { address_of(named) };
@@ -327,7 +317,7 @@ where
 }
 
 /// What the sender of a message Fleet carries reads in place of the CLI's answer.
-pub(crate) fn queued_to(to: &str, title: Option<&str>, kept: Kept) -> String {
+pub fn queued_to(to: &str, title: Option<&str>, kept: Kept) -> String {
     let job = match title {
         Some(title) => format!("job \"{title}\" ({to})"),
         None => format!("job {to}"),

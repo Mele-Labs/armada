@@ -13,7 +13,7 @@ notes = """
 
 **An open conflict between the same two Jobs takes a second one as `also raised by`** and shows nothing new, whichever of the two raised it. The item stays the first one's.
 
-**While the Operator is on, it reads the conflict** and either tells a Job (`tell`, naming the Job whose side changes, or none to hold both) or raises it to Your turn, as `OperatorTurnItem::conflict`. **While it is off,** the conflict is a `job_conflict` item in the sending Job's Needs you with the same three options. An answer sends the Job or Jobs it names a Fleet message stating his answer, and Fleet writes nothing to a forge.
+**The conflict is a `job_conflict` item in the sending Job's Needs you** with three options. An answer sends the Job or Jobs it names a Fleet message stating his answer, and Fleet writes nothing to a forge.
 
 `agent_access` is `Yes`: the agent is the one that sees the two pieces of work clash.
 """

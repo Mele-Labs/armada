@@ -10,7 +10,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::debug_report::{self, FleetFacts, JobFacts, ModFacts, RepositoryFacts};
 use store::{KeptInit, KeptSession, SessionSearch, SessionState};
@@ -110,19 +109,10 @@ fn name_of(root: &Path) -> String {
         .unwrap_or_else(|| root.display().to_string())
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `get_debug_report`: every part Fleet can read, laid out. `root` names the repository for its
     /// block, and none leaves the block out.
-    pub(crate) async fn debug_report(&self, root: Option<String>) -> Result<ipc::DebugReport, Refusal> {
+    pub async fn debug_report(&self, root: Option<String>) -> Result<ipc::DebugReport, Refusal> {
         let fault = |why: &str| self.hosted_fault(REPORT_FAILED, why);
         let hour_ago = self.now().epoch_millis().map(|now| crate::clock::rfc3339_utc(now - GH_HOUR_MILLIS));
         let (jobs, place, gh_turns) = {

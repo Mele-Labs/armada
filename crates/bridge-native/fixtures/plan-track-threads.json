@@ -1,0 +1,330 @@
+{
+ "threads": [
+  {
+   "session_id": "plan-tr-1",
+   "head": {
+    "trail": {
+     "started": "2026-11-30T09:50:00Z"
+    },
+    "plan": {
+     "id": "plan:v1",
+     "version": 1,
+     "state": "waiting"
+    }
+   },
+   "items": [
+    {
+     "kind": "row",
+     "row": {
+      "kind": "message",
+      "id": "plan-tr-1-m1",
+      "at": "2026-11-30T09:50:00Z",
+      "from": {
+       "kind": "you"
+      },
+      "text": "Let me pause a Job from its row."
+     }
+    },
+    {
+     "kind": "row",
+     "row": {
+      "kind": "message",
+      "id": "plan-tr-1-m2",
+      "at": "2026-11-30T09:52:00Z",
+      "from": {
+       "kind": "agent"
+      },
+      "text": "I'll read the Jobs list and what Fleet keeps for a paused Job, then plan it."
+     }
+    },
+    {
+     "kind": "calls",
+     "id": "plan-tr-1-plan-call",
+     "names": [
+      "mcp__armada-fleet__record_plan"
+     ],
+     "rows": [
+      {
+       "kind": "tool",
+       "id": "plan-tr-1-plan-call",
+       "at": "2026-11-30T10:00:00.000Z",
+       "text": "mcp__armada-fleet__record_plan"
+      }
+     ]
+    },
+    {
+     "kind": "row",
+     "row": {
+      "kind": "window",
+      "id": "plan-tr-1-w0",
+      "at": "2026-11-30T10:20:00.000Z",
+      "title": "Paused row and the Paused list",
+      "url": "http://localhost:5173/jobs",
+      "group": "g1"
+     }
+    }
+   ]
+  },
+  {
+   "session_id": "plan-tr-2",
+   "head": {
+    "trail": {
+     "started": "2026-11-30T09:50:00Z"
+    }
+   },
+   "items": [
+    {
+     "kind": "row",
+     "row": {
+      "kind": "message",
+      "id": "plan-tr-2-m1",
+      "at": "2026-11-30T09:50:00Z",
+      "from": {
+       "kind": "you"
+      },
+      "text": "Let me pause a Job from its row."
+     }
+    },
+    {
+     "kind": "row",
+     "row": {
+      "kind": "message",
+      "id": "plan-tr-2-m2",
+      "at": "2026-11-30T09:52:00Z",
+      "from": {
+       "kind": "agent"
+      },
+      "text": "I'll read the Jobs list and what Fleet keeps for a paused Job, then plan it."
+     }
+    },
+    {
+     "kind": "calls",
+     "id": "plan-tr-2-plan-call",
+     "names": [
+      "mcp__armada-fleet__record_plan"
+     ],
+     "rows": [
+      {
+       "kind": "tool",
+       "id": "plan-tr-2-plan-call",
+       "at": "2026-11-30T10:00:00.000Z",
+       "text": "mcp__armada-fleet__record_plan"
+      }
+     ]
+    },
+    {
+     "kind": "row",
+     "row": {
+      "kind": "window",
+      "id": "plan-tr-2-w0",
+      "at": "2026-11-30T10:20:00.000Z",
+      "title": "Paused row and the Paused list",
+      "url": "http://localhost:5173/jobs",
+      "group": "g1"
+     }
+    },
+    {
+     "kind": "plan",
+     "id": "plan:v1",
+     "version": 1,
+     "state": "approved"
+    },
+    {
+     "kind": "ready_to_try",
+     "id": "try:native/pause-resume@4f2a9c1e4f2a9c1e4f2a9c1e4f2a9c1e4f2a9c1e",
+     "at": "2026-11-30T10:40:00.000Z",
+     "offered_at": "2026-11-30T10:40:00.000Z",
+     "branch": "native/pause-resume",
+     "tip": "4f2a9c1e4f2a9c1e4f2a9c1e4f2a9c1e4f2a9c1e",
+     "about": "Pause a running Job from its row and resume it from the Paused list",
+     "in_build": false,
+     "state": "open",
+     "look": "Pause a Job from its row, then resume it from the Paused list.",
+     "steps": [
+      {
+       "say": "Press Pause on a running row"
+      },
+      {
+       "say": "Open the Paused list and press Resume"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "session_id": "plan-tr-3",
+   "head": {
+    "trail": {
+     "started": "2026-11-30T09:50:00Z"
+    }
+   },
+   "items": [
+    {
+     "kind": "row",
+     "row": {
+      "kind": "message",
+      "id": "plan-tr-3-m1",
+      "at": "2026-11-30T09:50:00Z",
+      "from": {
+       "kind": "you"
+      },
+      "text": "Let me pause a Job from its row."
+     }
+    },
+    {
+     "kind": "row",
+     "row": {
+      "kind": "message",
+      "id": "plan-tr-3-m2",
+      "at": "2026-11-30T09:52:00Z",
+      "from": {
+       "kind": "agent"
+      },
+      "text": "I'll read the Jobs list and what Fleet keeps for a paused Job, then plan it."
+     }
+    },
+    {
+     "kind": "calls",
+     "id": "plan-tr-3-plan-call",
+     "names": [
+      "mcp__armada-fleet__record_plan"
+     ],
+     "rows": [
+      {
+       "kind": "tool",
+       "id": "plan-tr-3-plan-call",
+       "at": "2026-11-30T10:00:00.000Z",
+       "text": "mcp__armada-fleet__record_plan"
+      }
+     ]
+    },
+    {
+     "kind": "plan",
+     "id": "plan:v1",
+     "version": 1,
+     "state": "approved"
+    }
+   ]
+  },
+  {
+   "session_id": "plan-tr-4",
+   "head": {
+    "trail": {
+     "started": "2026-11-30T09:50:00Z"
+    }
+   },
+   "items": [
+    {
+     "kind": "row",
+     "row": {
+      "kind": "message",
+      "id": "plan-tr-4-m1",
+      "at": "2026-11-30T09:50:00Z",
+      "from": {
+       "kind": "you"
+      },
+      "text": "Let me pause a Job from its row."
+     }
+    },
+    {
+     "kind": "row",
+     "row": {
+      "kind": "message",
+      "id": "plan-tr-4-m2",
+      "at": "2026-11-30T09:52:00Z",
+      "from": {
+       "kind": "agent"
+      },
+      "text": "I'll read the Jobs list and what Fleet keeps for a paused Job, then plan it."
+     }
+    },
+    {
+     "kind": "calls",
+     "id": "plan-tr-4-plan-call",
+     "names": [
+      "mcp__armada-fleet__record_plan"
+     ],
+     "rows": [
+      {
+       "kind": "tool",
+       "id": "plan-tr-4-plan-call",
+       "at": "2026-11-30T10:00:00.000Z",
+       "text": "mcp__armada-fleet__record_plan"
+      }
+     ]
+    },
+    {
+     "kind": "plan",
+     "id": "plan:v1",
+     "version": 1,
+     "state": "approved"
+    }
+   ]
+  },
+  {
+   "session_id": "plan-tr-5",
+   "head": {
+    "trail": {
+     "started": "2026-11-30T09:50:00Z"
+    },
+    "plan": {
+     "id": "plan:v2",
+     "version": 2,
+     "state": "waiting"
+    }
+   },
+   "items": [
+    {
+     "kind": "row",
+     "row": {
+      "kind": "message",
+      "id": "plan-tr-5-m1",
+      "at": "2026-11-30T09:50:00Z",
+      "from": {
+       "kind": "you"
+      },
+      "text": "Let me pause a Job from its row."
+     }
+    },
+    {
+     "kind": "row",
+     "row": {
+      "kind": "message",
+      "id": "plan-tr-5-m2",
+      "at": "2026-11-30T09:52:00Z",
+      "from": {
+       "kind": "agent"
+      },
+      "text": "I'll read the Jobs list and what Fleet keeps for a paused Job, then plan it."
+     }
+    },
+    {
+     "kind": "calls",
+     "id": "plan-tr-5-plan-call",
+     "names": [
+      "mcp__armada-fleet__record_plan"
+     ],
+     "rows": [
+      {
+       "kind": "tool",
+       "id": "plan-tr-5-plan-call",
+       "at": "2026-11-30T10:00:00.000Z",
+       "text": "mcp__armada-fleet__record_plan"
+      }
+     ]
+    },
+    {
+     "kind": "row",
+     "row": {
+      "kind": "window",
+      "id": "plan-tr-5-w0",
+      "at": "2026-11-30T10:20:00.000Z",
+      "title": "Paused row and the Paused list",
+      "url": "http://localhost:5173/jobs",
+      "group": "g1"
+     }
+    }
+   ]
+  }
+ ]
+}

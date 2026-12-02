@@ -8,7 +8,6 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use config::settings as keys;
 use config::{ResolvedWatchRecipe, WatchRecipeSource as Source};
@@ -49,16 +48,7 @@ fn a_name(name: &str) -> bool {
     !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The recipes a placed Job may name; with no Job, the shipped ones and this Mac's.
     async fn recipes_placed(&self, job: Option<&str>) -> config::WatchRecipes {
         match job {
@@ -68,7 +58,7 @@ where
     }
 
     /// `try_watch`: the command run once, where and as a watch's would run, and nothing kept.
-    pub(crate) async fn watch_tried(&self, caller: Option<api::Caller>, tried: TryWatch) -> Result<WatchTried, Refusal> {
+    pub async fn watch_tried(&self, caller: Option<api::Caller>, tried: TryWatch) -> Result<WatchTried, Refusal> {
         let job = self.placed_job(caller, tried.session_id.as_ref()).await?;
         let (command, environment) = match tried.tries {
             WatchTries::Recipe { recipe, values } => {
@@ -109,7 +99,7 @@ where
     }
 
     /// `list_watch_recipes`: one per name, the copy a start would run.
-    pub(crate) async fn watch_recipes_listed(
+    pub async fn watch_recipes_listed(
         &self,
         caller: Option<api::Caller>,
         session_id: Option<SessionId>,
@@ -124,7 +114,7 @@ where
 
     /// `save_watch_recipe`: checked as a start would check it, then written into this Mac's own
     /// recipes, the script beside it.
-    pub(crate) async fn watch_recipe_saved(
+    pub async fn watch_recipe_saved(
         &self,
         caller: Option<api::Caller>,
         save: SaveWatchRecipe,

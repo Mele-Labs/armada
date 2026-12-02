@@ -287,27 +287,18 @@ impl Focuses {
 /// Where each item's row was drawn, for a menu opened from the keys.
 pub(super) type Rows = Rc<RefCell<HashMap<String, Bounds<Pixels>>>>;
 
-/// What the Operator read of an item, for the panel to show above its notes: the reading, and the pick it would make.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct OperatorRead {
-    pub reading: SharedString,
-    pub pick: Option<SharedString>,
-}
-
 /// Opens the review panel on an item, as `open_over` asks. Set by the Job view, which draws the panel.
 #[derive(Clone)]
-struct OpenOver(Rc<dyn Fn(ItemRef, Option<OperatorRead>, &mut Window, &mut gpui::App)>);
+struct OpenOver(Rc<dyn Fn(ItemRef, &mut Window, &mut gpui::App)>);
 
 impl gpui::Global for OpenOver {}
 
 /// **Open the review panel over the screen with `item` chosen**, as OpenMod opens a mod's panel over Settings. It records where
-/// the keys were, so one Esc gives them back to the card he pressed, and keeps `operator_read`, where the Operator page has one
-/// for this item, to draw above its notes as a small block headed Operator. The Jobs screen passes None. It does nothing where
-/// no Job view stands, or the item is not one the panel holds.
-pub fn open_over(window: &mut Window, cx: &mut gpui::App, item: ItemRef, operator_read: Option<(SharedString, Option<SharedString>)>) {
+/// the keys were, so one Esc gives them back to the card he pressed. It does nothing where no Job view stands, or the item is
+/// not one the panel holds.
+pub fn open_over(window: &mut Window, cx: &mut gpui::App, item: ItemRef) {
     let Some(open) = cx.try_global::<OpenOver>().cloned() else { return };
-    let read = operator_read.map(|(reading, pick)| OperatorRead { reading, pick: pick.filter(|pick| !pick.trim().is_empty()) });
-    (open.0)(item, read, window, cx);
+    (open.0)(item, window, cx);
 }
 
 /// A walk's scene of the review sheet, as a person cannot drive it from the keys alone: `sheet-paste-picture` pastes a
@@ -331,10 +322,9 @@ pub fn walk_scene(name: &str, window: &mut Window, cx: &mut gpui::App) -> Result
 }
 
 pub(super) fn offer_open_over(cx: &mut Context<JobView>) {
-    super::on_page::offer(cx);
     let view = cx.entity().downgrade();
-    cx.set_global(OpenOver(Rc::new(move |item, read, window, cx| {
-        let _ = view.update(cx, |this, cx| this.open_review_for(item, read, window, cx));
+    cx.set_global(OpenOver(Rc::new(move |item, window, cx| {
+        let _ = view.update(cx, |this, cx| this.open_review_for(item, window, cx));
     })));
 }
 
@@ -659,25 +649,15 @@ impl JobView {
     /// Every Job's items for the sheet, grouped, the Job `first` heading them.
     fn review_groups(&self, first: &str, opened: Option<&str>, scope: &Scope, cx: &gpui::App) -> Vec<Group> {
         let list = self.list.read(cx);
-        // The Operator is no Job, but the pages it keeps for him are read here as a Job's are.
-        let operator = list.operator_record().map(|record| record.id.as_str());
         let groups = list
             .records()
             .iter()
-            .chain(list.operator_record())
             .filter(|record| match scope {
                 Scope::Job(job) => record.id.as_str() == job,
                 Scope::All => true,
             })
             .map(|record| {
                 let job = record.id.as_str();
-                if operator == Some(job) {
-                    let mut items = self.review_items(job, cx);
-                    items.retain(|item| page_of_item(&item.id).is_some());
-                    let places = self.fleet_places(job, &items, &record.waiting_for);
-                    in_fleet_order(&mut items, &places);
-                    return Group { job: job.to_string(), title: "Operator".into(), state: None, items };
-                }
                 let items = self.job_asks(job, opened.filter(|_| job == first), cx);
                 Group { job: job.to_string(), title: record.title.clone().unwrap_or_else(|| "New Job".into()), state: record.mark.map(|mark| mark.state), items }
             })
@@ -770,7 +750,6 @@ impl JobView {
         let wanted: Vec<String> = list
             .records()
             .iter()
-            .chain(list.operator_record())
             .filter(|record| record.waiting_for.iter().any(|one| reviewable(one.source)))
             .map(|record| record.id.as_str().to_string())
             .filter(|id| self.thread(id, cx).is_none())
@@ -844,8 +823,8 @@ impl JobView {
         self.review_choose(&key_of(&id, item), window, cx);
     }
 
-    /// `open_over`: the Job the item waits in is shown, the panel opens, and the item is chosen with its read kept beside it.
-    fn open_review_for(&mut self, item: ItemRef, read: Option<OperatorRead>, window: &mut Window, cx: &mut Context<Self>) {
+    /// `open_over`: the Job the item waits in is shown, the panel opens, and the item is chosen.
+    fn open_review_for(&mut self, item: ItemRef, window: &mut Window, cx: &mut Context<Self>) {
         let job = SharedString::from(item.session_id.as_str().to_string());
         // Where the keys were is kept before the Job changes, so Esc gives them back to the card the press came from.
         self.review_from = window.focused(cx);
@@ -855,13 +834,8 @@ impl JobView {
             self.list.update(cx, |list, cx| list.open_quietly(Some(job.clone()), cx));
             self.followed(window, cx);
         }
-        let key = key_of(&job, &item.item);
-        self.operator_reads.clear();
         // From a screen that is no Job's the list is every Job's, grouped by Job.
         self.open_review_with(Scope::All, None, Some(&item.item), window, cx);
-        if let Some(read) = read.filter(|_| self.review().is_some_and(|review| review.item(&key).is_some())) {
-            self.operator_reads.insert(key, read);
-        }
         cx.notify();
     }
 
@@ -973,7 +947,6 @@ impl JobView {
         }
         self.pop = None;
         self.detail_zoom = None;
-        self.operator_reads.clear();
         match back {
             Some(handle) => window.focus(&handle, cx),
             None => window.focus(&self.focus, cx),
@@ -2266,7 +2239,7 @@ impl JobView {
                 div().flex_none().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_MUTED)).child("asks you"),
             )
         });
-        // Whose ask it is leads the head, with Close at its end; the question, its background and the Operator's read follow.
+        // Whose ask it is leads the head, with Close at its end; the question and its background follow.
         let head = labelled(
             div()
                 .id(SharedString::from(format!("review-head:{key}")))
@@ -2302,8 +2275,7 @@ impl JobView {
                                 .child(SharedString::from(item.name.clone())),
                         )
                         .children(background),
-                )
-                .children(self.operator_reads.get(&key).map(|read| self.review_operator(read, look))),
+                ),
             Role::Heading,
             item.name.clone(),
         );
@@ -2438,6 +2410,9 @@ impl JobView {
                     .child(self.review_button(look, "review-cancel", "Cancel".into(), Tone::Ghost, None, Some("Esc"), &focus.cancel, true, Self::review_cancel_changes, cx))
                     .child(self.review_button(look, "review-send", said, Tone::Primary, Some("\u{2318}\u{21b5}"), None, &focus.send, !empty, Self::review_send_changes, cx)),
             )
+        } else if let Some(answers) = self.sheet_plan_answers(item, look, cx) {
+            // A plan is answered as its card answers it: Approve, Suggest and Not yet, and the Judge's press.
+            bar.child(answers)
         } else {
             let (label, ready) = self.review_primary_label(item, ask, cx);
             let second = self.review_offers_second(item, ask, cx);
@@ -2457,6 +2432,16 @@ impl JobView {
     fn sheet_plan(&self, item: &Item, cx: &gpui::App) -> Option<(String, u32)> {
         let card = self.thread(&item.job, cx)?.head.plan.as_ref().filter(|_| item.kind == Kind::Plan)?;
         self.record(&item.job, cx)?.plan.as_ref().filter(|plan| plan.version == card.version).map(|plan| (card.id.clone(), plan.version))
+    }
+
+    /// The plan card's own answers, drawn in the bar for a plan the sheet puts to him. Approve is the sheet's own, so it advances to
+    /// the next ask as every answer here does.
+    fn sheet_plan_answers(&self, item: &Item, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        let (key, version) = self.sheet_plan(item, cx)?;
+        let page = self.pages.get(item.job.as_str())?;
+        let record = self.record(&item.job, cx)?;
+        let (reading, earlier) = plan_readings(record, version);
+        Some(self.plan_answers(SHEET, &key, version, record.plan.as_ref(), reading, &earlier, false, page, look, |this: &mut JobView, window: &mut Window, cx: &mut Context<JobView>| this.review_approve(window, cx), cx))
     }
 
     /// The Judge's press at the bar's end, on a plan: its box opens over the bar, and Read the notes goes to them in the body.
@@ -2486,13 +2471,8 @@ impl JobView {
                     // The Judge's notes stand where the thread's card pinned them, as the plan is answered here alone.
                     Some((card, record, plan)) => {
                         let pinned = Pinned::of_plan(SHEET, &card.id, record, plan);
-                        // A plan being revised keeps the card's body, which marks what changed; else the sheet's own reading.
-                        if plan.version >= 2 && plan.changes.as_ref().is_some_and(|changes| !changes.is_empty()) {
-                            div().w_full().child(self.plan_body(SHEET, &card.id, plan, false, &pinned, page, look, cx)).into_any_element()
-                        } else {
-                            // Its own key, so its sketches' width is not the thread's drawing of the same plan (it flickered).
-                            self.review_plan(&format!("{}@sheet", card.id), plan, &pinned, page, look, cx)
-                        }
+                        // The card's own body: the headline, what he will see and the track, each row opening as it does there.
+                        div().w_full().child(self.plan_body(SHEET, &card.id, plan, &pinned, page, look, cx)).into_any_element()
                     }
                     None => self.review_skeleton(look),
                 }
@@ -2516,101 +2496,6 @@ impl JobView {
                 _ => self.review_skeleton(look),
             },
         }
-    }
-
-    /// What the Operator read of the ask, for reading only, under the background line: its words, and the pick it would make, in
-    /// the Operator's tint with a hairline all round.
-    fn review_operator(&self, read: &OperatorRead, look: &Look) -> AnyElement {
-        labelled(
-            div()
-                .id("review-operator")
-                .mt(look.length(token::SPACE_3))
-                .w_full()
-                .flex()
-                .flex_col()
-                .gap(look.length(token::SPACE_1))
-                .px(look.length(token::SPACE_3))
-                .py(look.length(token::SPACE_2))
-                .rounded(look.length(token::RADIUS_MD))
-                .border(look.length(token::BORDER_WIDTH))
-                .border_color(look.color(token::OPERATOR).opacity(0.45))
-                .bg(look.color(token::OPERATOR).opacity(0.08))
-                .text_size(look.length(token::TEXT_XS))
-                .line_height(look.length(token::LEADING_XS))
-                .text_color(look.color(token::FG_MUTED))
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(look.length(token::SPACE_1))
-                        .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
-                        .text_color(look.color(token::OPERATOR))
-                        .child(glyph(look, "sparkles", Size::Small, look.color(token::OPERATOR)))
-                        .child("Operator"),
-                )
-                .child(div().text_color(look.color(token::FG_DEFAULT)).child(read.reading.clone()))
-                .children(read.pick.clone().map(|pick| div().text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(format!("Would pick: {pick}"))))),
-            Role::Group,
-            "Operator",
-        )
-        .into_any_element()
-    }
-
-    /// A plan as the sheet reads it: its summary, then each group straight under it, its title, its tasks' marks and what it
-    /// gives. Where a group's work lands and who does it are the thread card's to show. The Judge's notes on the whole plan
-    /// stand under its summary, and those on a group or a task under what the group gives.
-    #[allow(clippy::too_many_arguments)]
-    fn review_plan(&self, key: &str, plan: &ipc::SessionPlan, pinned: &[Pinned], page: &Page, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let groups = plan.groups.iter().map(|group| {
-            let marks = group.tasks.iter().map(|task| {
-                let (icon, ink, said) = super::plan::task_look(task.state);
-                div().id(SharedString::from(format!("review-task:{}", task.id))).flex_none().child(glyph(look, icon, Size::Small, look.color(ink))).tooltip(tip(said))
-            });
-            let gives = group.gives.clone().filter(|gives| !gives.trim().is_empty() && gives.trim() != group.title.trim());
-            labelled(
-                div()
-                    .id(SharedString::from(format!("review-group:{}", group.id)))
-                    .flex()
-                    .flex_col()
-                    .gap(look.length(token::SPACE_1))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(look.length(token::SPACE_3))
-                            .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .text_size(look.length(token::TEXT_SM))
-                                    .line_height(look.length(token::LEADING_SM))
-                                    .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
-                                    .text_color(look.color(token::FG_DEFAULT))
-                                    .child(SharedString::from(group.title.clone())),
-                            )
-                            .child(div().flex_none().flex().items_center().gap(look.length(token::SPACE_1)).children(marks)),
-                    )
-                    .children(gives.map(|gives| {
-                        div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(gives))
-                    }))
-                    .children(self.group_findings(pinned, group, page, look, cx))
-                    .children(self.plan_sketches(key, plan, Some((&group.id, &group.title)), page, look, cx)),
-                Role::ListItem,
-                group.title.clone(),
-            )
-        });
-        div()
-            .w_full()
-            .flex()
-            .flex_col()
-            .gap(look.length(token::SPACE_4))
-            .children(Some(plan.summary.trim()).filter(|summary| !summary.is_empty()).map(|summary| {
-                div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(summary.to_string()))
-            }))
-            .children(self.plan_sketches(key, plan, None, page, look, cx))
-            .children(self.plan_notes(pinned, page, look, cx))
-            .child(labelled(div().id("review-plan-groups").flex().flex_col().gap(look.length(token::SPACE_4)).children(groups), Role::List, "Groups"))
-            .into_any_element()
     }
 
     /// A question's options as rows to choose among, each with what choosing it means, and its number for the key.
@@ -3151,7 +3036,7 @@ mod tests {
     fn every_job_sheet<'a>(cx: &'a mut gpui::TestAppContext) -> (Entity<JobView>, &'a mut gpui::VisualTestContext) {
         let (view, cx) = super::super::parts_fold::rooted_job(cx, "review-asks", "mock-01", gpui::size(px(1440.), px(900.)), |_| {});
         let item = ItemRef { session_id: SessionId::carried("mock-04".to_string()), item: "draft:dra-401".to_string() };
-        view.update_in(cx, |view, window, cx| view.open_review_for(item, None, window, cx));
+        view.update_in(cx, |view, window, cx| view.open_review_for(item, window, cx));
         super::super::parts_fold::redraw(cx);
         assert_eq!(view.read_with(cx, |view, _| view.shown.as_ref().map(|job| job.to_string())).as_deref(), Some("mock-04"));
         (view, cx)
@@ -3186,7 +3071,7 @@ mod tests {
     fn plan_sheet<'a>(cx: &'a mut gpui::TestAppContext, tune: impl FnOnce(&mut Vec<ipc::SessionRecord>)) -> (Entity<JobView>, &'a mut gpui::VisualTestContext) {
         let (view, cx) = super::super::parts_fold::rooted_job(cx, "jobs-screens", "mock-01", gpui::size(px(1440.), px(900.)), tune);
         let item = ItemRef { session_id: SessionId::carried("mock-01".to_string()), item: "plan:2".to_string() };
-        view.update_in(cx, |view, window, cx| view.open_review_for(item, None, window, cx));
+        view.update_in(cx, |view, window, cx| view.open_review_for(item, window, cx));
         super::super::parts_fold::redraw(cx);
         assert_eq!(view.read_with(cx, |view, _| view.review_chosen().map(|item| item.kind)), Some(Kind::Plan), "the sheet opens on the plan");
         (view, cx)
@@ -3235,15 +3120,17 @@ mod tests {
             let job = jobs.iter_mut().find(|job| job.id.as_str() == "mock-01").expect("mock-01 is in the fixture");
             job.plan.as_mut().expect("mock-01 holds a plan").changes = None;
         });
-        assert!(drawn(cx, Role::List, "Groups"), "an unrevised plan is the sheet's own reading");
+        assert!(drawn(cx, Role::List, "Plan"), "an unrevised plan is the sheet's reading of the card's own track");
         for note in [UNANCHORED, ON_A_TASK, ON_A_GROUP, PUT_AWAY] {
             assert!(drawn(cx, Role::Group, note), "the sheet's reading draws {note}");
         }
-        let group = drawn_at(cx, Role::ListItem, "Fleet reports how far behind");
+        // The track's rows are its groups' buttons: a group's note stands under its own row and above the next group's.
+        let group = drawn_at(cx, Role::Button, "Fleet reports how far behind");
+        let next = drawn_at(cx, Role::Button, "Write it down");
         let on_group = drawn_at(cx, Role::Group, ON_A_GROUP);
-        assert!(on_group.top() >= group.top() && on_group.bottom() <= group.bottom() + px(1.), "a group's note stands in its group: {on_group:?} {group:?}");
-        let groups = drawn_at(cx, Role::List, "Groups");
-        assert!(drawn_at(cx, Role::Group, UNANCHORED).bottom() <= groups.top() + px(1.), "a note on the whole plan stands above the groups");
+        assert!(on_group.top() >= group.bottom() - px(1.) && on_group.bottom() <= next.top() + px(1.), "a group's note stands under its group, before the next: {on_group:?} {group:?} {next:?}");
+        let track = drawn_at(cx, Role::List, "Plan");
+        assert!(drawn_at(cx, Role::Group, UNANCHORED).bottom() <= track.top() + px(1.), "a note on the whole plan stands above the track");
     }
 
     #[gpui::test]

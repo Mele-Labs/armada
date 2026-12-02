@@ -61,10 +61,10 @@ const fn rule(place: Place, dismiss: Dismiss) -> Rule {
 /// | `slot_choice`, `delivery`, `task_done`, `held_child`, `gate`, `goal_met` | questions | none: Fleet refuses it |
 /// | `words_address`, `fleet_call`, `watch_not_ours`, `browser_ask` | questions | plain |
 /// | `preview_offer` | by act | skip; Fleet no longer raises it |
-/// | `rule_act`, `operator_suggestion` | questions | skip |
-/// | `operator_undone` | by act: a question | plain; nothing is told the agent |
+/// | `rule_act` | questions | skip |
 /// | `job_conflict`, `clash_order` | questions | none: Fleet refuses it |
 /// | `job_held` | questions | plain: the Job is told it was dismissed with no answer |
+/// | `fleet_ask` | questions | none: a choice puts it away; only ever To review's `fleet` |
 fn rule_of(source: WaitingSource) -> Rule {
     use Place::{ByAct, Done, Questions, Review, Walks};
     match source {
@@ -91,23 +91,22 @@ fn rule_of(source: WaitingSource) -> Rule {
         WaitingSource::HeldChild => rule(Questions, Dismiss::None),
         WaitingSource::PreviewOffer => rule(ByAct, Dismiss::Skip),
         WaitingSource::RuleAct => rule(Questions, Dismiss::Skip),
-        WaitingSource::OperatorSuggestion => rule(Questions, Dismiss::Skip),
         WaitingSource::BrowserAsk => rule(Questions, Dismiss::Plain),
-        WaitingSource::OperatorUndone => rule(ByAct, Dismiss::Plain),
         WaitingSource::Gate => rule(Questions, Dismiss::None),
         WaitingSource::JobConflict => rule(Questions, Dismiss::None),
         WaitingSource::ClashOrder => rule(Questions, Dismiss::None),
         WaitingSource::JobHeld => rule(Questions, Dismiss::Plain),
         WaitingSource::ReadyToTry => rule(Review, Dismiss::Plain),
         WaitingSource::GoalMet => rule(Questions, Dismiss::None),
-        WaitingSource::SecretCommands => rule(Questions, Dismiss::Skip),
+        WaitingSource::SecretCommands | WaitingSource::UatCommand | WaitingSource::UatWrite => rule(Questions, Dismiss::Skip),
         WaitingSource::AccountSignIn => rule(Questions, Dismiss::Skip),
+        WaitingSource::FleetAsk => rule(Questions, Dismiss::None),
     }
 }
 
 /// Why `dismiss_waiting` refuses an item of `source`: it is answered, not dismissed. **The one place that
 /// says so**: `dismiss_waited` reads it, and the table above is held to it.
-pub(crate) fn refused_dismissal(source: WaitingSource) -> Option<&'static str> {
+pub fn refused_dismissal(source: WaitingSource) -> Option<&'static str> {
     match source {
         WaitingSource::Delivery => Some("how the work is delivered is answered, not dismissed"),
         WaitingSource::SlotChoice => Some("whether a job waits for a slot or has one added is answered, not dismissed"),
@@ -147,9 +146,9 @@ fn restart_of(command: &str) -> Option<(&'static str, BuildSource, bool)> {
 }
 
 /// Whether words go as an answer besides the choices. Fleet refuses them on a slot call and a page's ask has
-/// no use for them, nor does what the Operator would do.
+/// no use for them.
 fn takes_words(source: WaitingSource) -> bool {
-    !matches!(source, WaitingSource::SlotChoice | WaitingSource::BrowserAsk | WaitingSource::OperatorSuggestion | WaitingSource::Handoff | WaitingSource::JobConflict | WaitingSource::ClashOrder | WaitingSource::JobHeld)
+    !matches!(source, WaitingSource::SlotChoice | WaitingSource::BrowserAsk | WaitingSource::Handoff | WaitingSource::JobConflict | WaitingSource::ClashOrder | WaitingSource::JobHeld | WaitingSource::FleetAsk)
 }
 
 /// What pressing the item does. **An agent's item that asks nothing and runs nothing is something he does**, so
@@ -228,7 +227,7 @@ fn glyph(kind: Kind, said: &str) -> NeedsYouGlyph {
 }
 
 /// The mark a row carries and what its tooltip names it. A page he reads has its own; the rest are read as
-/// Bridge reads a row: the Operator's, a sentence read from a reply, a question, a linked Job, a reply, then
+/// Bridge reads a row: a sentence read from a reply, a question, a linked Job, a reply, then
 /// by what pressing does.
 fn glyph_of(item: &WaitingItem, act: &NeedsYouAct) -> NeedsYouGlyph {
     match item.source {
@@ -237,7 +236,6 @@ fn glyph_of(item: &WaitingItem, act: &NeedsYouAct) -> NeedsYouGlyph {
         WaitingSource::Draft => return glyph(Kind::Draft, "Draft"),
         WaitingSource::Document => return glyph(Kind::Document, "Document"),
         WaitingSource::Done => return glyph(Kind::Done, "Done"),
-        WaitingSource::OperatorSuggestion => return glyph(Kind::Operator, "What the Operator would do"),
         WaitingSource::ReadyToTry => return glyph(Kind::Message, "Ready to try"),
         _ => {}
     }
@@ -293,7 +291,7 @@ const ORDER: [(Section, &str); 8] = [
 ];
 
 /// The Job's Needs you from its `waiting_for`. **Every item is one row of exactly one section.**
-pub(crate) fn needs_you_of(job: &str, items: &[WaitingItem]) -> NeedsYou {
+pub fn needs_you_of(job: &str, items: &[WaitingItem]) -> NeedsYou {
     let rows: Vec<(Section, NeedsYouRow)> = items
         .iter()
         .map(|item| {
@@ -340,18 +338,9 @@ pub(crate) fn needs_you_of(job: &str, items: &[WaitingItem]) -> NeedsYou {
     NeedsYou { session_id: ipc::SessionId::carried(job), sections, fold, review_in_band, glyphs }
 }
 
-impl<H, V, W> crate::daemon::Fleet<H, V, W>
-where
-    H: adapter_traits::AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: adapter_traits::Vcs + adapter_traits::Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: adapter_traits::WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl crate::daemon::Fleet {
     /// `get_needs_you`: the Job's `waiting_for` as the sections the band draws.
-    pub(crate) async fn needs_you_read(
+    pub async fn needs_you_read(
         &self,
         caller: Option<api::Caller>,
         named: Option<ipc::SessionId>,

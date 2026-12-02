@@ -190,8 +190,6 @@ pub fn asides() -> JobArtifact {
 /// The Job and id of the `review-asks` takes: where the Features screen opens, three wireframes with the Job's pick second.
 pub const FEATURES_JOB: &str = "mock-01";
 pub const FEATURES_ID: &str = "sketch:Features place";
-/// The Operator's read of the Features place vote, as its page would keep one: the reading and the take it would pick.
-pub const FEATURES_OPERATOR_READ: (&str, &str) = ("Jobs and Usage open from the top bar, and Features is a screen of the same rank.", "In the top bar");
 
 /// One box of a wireframe, grey unless it is the place the take puts Features.
 fn wire_box(id: &str, x: u32, y: u32, w: u32, h: u32, title: &str, color: &str) -> String {

@@ -13,23 +13,14 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, RepositoryStanding, Vcs, WorkProduct};
+use adapter_traits::RepositoryStanding;
 use ipc::{Event, ServerPhase};
 
 use super::Holder;
 use crate::daemon::Fleet;
 use crate::repositories::Served;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The commit this repository's base branch stands at, read without a
     /// worktree — what a server started in the main checkout is serving.
     ///
@@ -39,7 +30,7 @@ where
     ///
     /// `None` is a base that would not read, which is reported as an absent
     /// commit and never as agreement — `Delivery::base_tip`'s own rule.
-    pub(crate) async fn commit_serving_now(&self, served: &Served) -> Option<String> {
+    pub async fn commit_serving_now(&self, served: &Served) -> Option<String> {
         let vcs = Arc::clone(self.vcs());
         let root = served.root().to_string();
         let base = served.manifest().base().map(str::to_string);
@@ -57,7 +48,7 @@ where
     /// under the servers standing in it.
     ///
     /// [`MovedOn`]: RepositoryStanding::MovedOn
-    pub(crate) fn told_servers_the_checkout_moved(
+    pub fn told_servers_the_checkout_moved(
         &self,
         root: &str,
         standing: &RepositoryStanding,

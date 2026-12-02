@@ -19,11 +19,11 @@
 //! **The row carries where it stands** (`ipc::WalkBuild`). Building and Failed ask him nothing,
 //! and a Failed one is told to the Job, never to him.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use adapters::leasing::Holder;
 use config::settings as keys;
 use config::Walks;
@@ -33,15 +33,15 @@ use crate::approved_looks::tail_of;
 use crate::daemon::Fleet;
 
 /// Under Fleet's support folder: `<repository key>/trees/<job>` and `<repository key>/bins/<commit>`.
-pub(crate) const DIR: &str = "walk-builds";
+pub const DIR: &str = "walk-builds";
 
 /// How many builds of a repository are kept, and how many Jobs' trees, as `limits.walkBuildsKept` ships
 /// it. A test reads it here; Fleet reads the setting.
-#[cfg(test)]
+#[cfg(any(test, feature = "test-support"))]
 const KEPT: usize = 3;
 
 /// What a repository with no `walks:` is told: one sentence, naming the field.
-pub(crate) const NO_WALKS: &str = "a native walk needs `walks:` in this repository's armada.yml, and it declares none";
+pub const NO_WALKS: &str = "a native walk needs `walks:` in this repository's armada.yml, and it declares none";
 
 /// Where one repository's walk builds are kept.
 fn root_of(home: &str, key: &str) -> PathBuf {
@@ -54,44 +54,44 @@ fn kept_name(walks: &Walks) -> &str {
 }
 
 /// The binary of `commit`'s build, where it is kept.
-pub(crate) fn binary_of(home: &str, key: &str, commit: &str, walks: &Walks) -> PathBuf {
+pub fn binary_of(home: &str, key: &str, commit: &str, walks: &Walks) -> PathBuf {
     root_of(home, key).join("bins").join(commit).join(kept_name(walks))
 }
 
 /// A declared command as the words to run, **split first and filled after**, so a value holding a
 /// space is still one word. Each `${name}` in `given` is replaced by its value.
-pub(crate) fn words_of(command: &str, given: &[(&str, &str)]) -> Result<Vec<String>, String> {
+pub fn words_of(command: &str, given: &[(&str, &str)]) -> Result<Vec<String>, String> {
     let (program, args) = checks_runner::split(command).ok_or_else(|| "a command in `walks:` of armada.yml is empty".to_string())?;
     let fill = |word: String| given.iter().fold(word, |word, (name, value)| word.replace(&format!("${{{name}}}"), value));
     Ok(std::iter::once(program).chain(args).map(fill).collect())
 }
 
 /// A repository's name for a folder: its Manifest's id, with anything a path would read as more kept out.
-pub(crate) fn key_of(manifest: &str) -> String {
+pub fn key_of(manifest: &str) -> String {
     manifest.chars().map(|one| if one.is_ascii_alphanumeric() || one == '-' || one == '_' { one } else { '_' }).collect()
 }
 
 /// Where a Job's commit is, and where its repository's builds are kept.
 #[derive(Clone, Debug)]
-pub(crate) struct Place {
-    pub(crate) key: String,
+pub struct Place {
+    pub key: String,
     /// The Job's slot: git runs there, so the tree is a worktree of the Job's own repository.
-    pub(crate) slot: PathBuf,
+    pub slot: PathBuf,
     /// The checkout whose `walks.seed` folder seeds a new tree's.
-    pub(crate) preview: PathBuf,
+    pub preview: PathBuf,
     /// How this repository's walks are built, as its Manifest declares them.
-    pub(crate) walks: Walks,
+    pub walks: Walks,
 }
 
 /// One build asked for: the Job's walk at one commit.
 #[derive(Clone, Debug)]
-pub(crate) struct Ask {
-    pub(crate) session: String,
-    pub(crate) url: String,
-    pub(crate) commit: String,
-    pub(crate) place: Place,
+pub struct Ask {
+    pub session: String,
+    pub url: String,
+    pub commit: String,
+    pub place: Place,
     /// Set where no row waits on the build: `crate::approved_looks_checking`.
-    pub(crate) answer: Option<crate::approved_looks_checking::Answer>,
+    pub answer: Option<crate::approved_looks_checking::Answer>,
 }
 
 #[derive(Default)]
@@ -105,7 +105,7 @@ struct Queue {
 /// Every walk build Fleet owes and the one it is making. Never written down: **a Fleet that starts
 /// asks again for every Building row of a live Job** on its first look, so a restart mid-build never
 /// leaves a walk reading Building with nothing building it.
-pub(crate) struct WalkBuilds {
+pub struct WalkBuilds {
     queue: Mutex<Queue>,
     resumed: std::sync::atomic::AtomicBool,
 }
@@ -119,7 +119,7 @@ impl Default for WalkBuilds {
 impl WalkBuilds {
     /// Ask for a build. **A newer commit of the same Job and address replaces one waiting**, and the
     /// one running is left to end: its row is no longer the commit wanted, so its result is dropped.
-    pub(crate) fn asked(&self, ask: Ask) {
+    pub fn asked(&self, ask: Ask) {
         let mut queue = self.queue.lock().expect("not poisoned");
         queue.waiting.retain(|one| !one.replaced_by(&ask));
         let running = queue.running.as_ref().is_some_and(|one| one.replaced_by(&ask) && one.commit == ask.commit);
@@ -139,13 +139,13 @@ impl WalkBuilds {
         Some(ask)
     }
 
-    #[cfg(test)]
-    pub(crate) fn next_for_test(&self) -> Option<Ask> {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn next_for_test(&self) -> Option<Ask> {
         self.next()
     }
 
-    #[cfg(test)]
-    pub(crate) fn done_for_test(&self) {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn done_for_test(&self) {
         self.done();
     }
 
@@ -154,7 +154,7 @@ impl WalkBuilds {
     }
 
     /// A Job to tell at the next look, for a failure found where Fleet holds no `Arc` of itself.
-    pub(crate) fn owed(&self, session: &str, text: String) {
+    pub fn owed(&self, session: &str, text: String) {
         self.queue.lock().expect("not poisoned").owed.push((session.to_string(), text));
     }
 
@@ -163,8 +163,8 @@ impl WalkBuilds {
     }
 
     /// Whether this Job and address has a build waiting or running.
-    #[cfg(test)]
-    pub(crate) fn busy(&self) -> bool {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn busy(&self) -> bool {
         let queue = self.queue.lock().expect("not poisoned");
         queue.running.is_some() || !queue.waiting.is_empty()
     }
@@ -186,7 +186,7 @@ fn git(at: &Path, args: &[&str]) -> Result<String, String> {
 }
 
 /// The commit a slot stands on.
-pub(crate) fn head_of(slot: &Path) -> Result<String, String> {
+pub fn head_of(slot: &Path) -> Result<String, String> {
     git(slot, &["rev-parse", "HEAD"])
 }
 
@@ -195,7 +195,7 @@ pub(crate) fn head_of(slot: &Path) -> Result<String, String> {
 /// branches, 25 minutes of CPU on 28 Nov 2026, where a Job's next commit in its own tree took 17
 /// seconds to 6 minutes. **A new tree's `walks.seed` folder is an APFS clone of the preview
 /// checkout's**, where it has one: a clone costs no copying, and what it holds is not built again.
-fn tree_at(root: &Path, place: &Place, job: &str, commit: &str, kept: usize) -> Result<PathBuf, String> {
+fn tree_at(root: &Path, place: &Place, job: &str, commit: &str, kept: usize, held: &HashSet<String>) -> Result<PathBuf, String> {
     let trees = root.join("trees");
     let tree = trees.join(key_of(job));
     if tree.join(".git").exists() {
@@ -208,10 +208,10 @@ fn tree_at(root: &Path, place: &Place, job: &str, commit: &str, kept: usize) -> 
     let _ = std::fs::remove_dir_all(&tree);
     // The tree every Job shared, before each had its own.
     let _ = std::fs::remove_dir_all(root.join("tree"));
-    pruned(&trees, &key_of(job), kept);
-    let held = tree.display().to_string();
+    pruned(&trees, &key_of(job), kept, held);
+    let made = tree.display().to_string();
     git(&place.slot, &["worktree", "prune"])?;
-    git(&place.slot, &["worktree", "add", "--detach", "--force", &held, commit])?;
+    git(&place.slot, &["worktree", "add", "--detach", "--force", &made, commit])?;
     let Some(folder) = place.walks.seed() else { return Ok(tree) };
     let seed = place.preview.join(folder);
     let into = tree.join(folder);
@@ -226,31 +226,33 @@ fn tree_at(root: &Path, place: &Place, job: &str, commit: &str, kept: usize) -> 
 }
 
 /// [`tree_at`] for a test of it.
-#[cfg(test)]
-pub(crate) fn tree_at_for_test(root: &Path, place: &Place, job: &str, commit: &str) -> Result<PathBuf, String> {
-    tree_at(root, place, job, commit, KEPT)
+#[cfg(any(test, feature = "test-support"))]
+pub fn tree_at_for_test(root: &Path, place: &Place, job: &str, commit: &str) -> Result<PathBuf, String> {
+    tree_at(root, place, job, commit, KEPT, &HashSet::new())
 }
 
 /// [`pruned`] for a test of it.
-#[cfg(test)]
-pub(crate) fn pruned_for_test(bins: &Path, just: &str) {
-    pruned(bins, just, KEPT);
+#[cfg(any(test, feature = "test-support"))]
+pub fn pruned_for_test(bins: &Path, just: &str, held: &[&str]) {
+    pruned(bins, just, KEPT, &held.iter().map(|one| one.to_string()).collect());
 }
 
 /// How many builds and trees are kept, and how long one build may take, as the settings say them:
 /// `limits.walkBuildsKept` and `timeouts.walkBuildMinutes`.
-pub(crate) fn limits(settings: &config::settings::Resolved) -> (usize, Duration) {
+pub fn limits(settings: &config::settings::Resolved) -> (usize, Duration) {
     let kept = usize::try_from(settings.get(keys::WALK_BUILDS_KEPT)).unwrap_or(1);
     let budget = Duration::from_secs(60 * u64::try_from(settings.get(keys::WALK_BUILD_MINUTES)).unwrap_or(0));
     (kept, budget)
 }
 
-/// Keep the newest `kept` builds or trees of a repository, and `just` whatever its age.
-pub(crate) fn pruned(bins: &Path, just: &str, kept: usize) {
+/// Keep the newest `kept` builds or trees of a repository, and `just` and every one `held` names whatever its age.
+/// **`held` is what an open walk still points at**: on 30 Nov 2026 three other Jobs' walks built after his and his
+/// walk's build was deleted before he opened it, twice.
+pub fn pruned(bins: &Path, just: &str, kept: usize, held: &HashSet<String>) {
     let Ok(read) = std::fs::read_dir(bins) else { return };
     let mut made: Vec<(std::time::SystemTime, PathBuf)> = read
         .filter_map(Result::ok)
-        .filter(|one| one.file_name() != just)
+        .filter(|one| one.file_name() != just && !held.contains(one.file_name().to_string_lossy().as_ref()))
         .filter_map(|one| Some((one.metadata().ok()?.modified().ok()?, one.path())))
         .collect();
     made.sort_by(|a, b| b.0.cmp(&a.0));
@@ -259,19 +261,10 @@ pub(crate) fn pruned(bins: &Path, just: &str, kept: usize) {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Where the Job's commit is and where its repository's builds are kept, or why it has none:
     /// **committed work only**, so a Job that holds no slot has no commit of its own.
-    pub(crate) async fn walk_place(&self, session: &str) -> Result<(Place, String), String> {
+    pub async fn walk_place(&self, session: &str) -> Result<(Place, String), String> {
         let (_, hosting) = self.session_and_hosting(session).await.map_err(|_| "Fleet hosts no such Job".to_string())?;
         if hosting.lease_slot.is_none() {
             return Err("this Job holds no slot, so it has no commit of its own to build: write and commit its change in a slot first".to_string());
@@ -293,14 +286,14 @@ where
     }
 
     /// The `walks:` the repository a Job belongs to declares, or `None` where it is not served or declares none.
-    pub(crate) fn walks_declared(&self, manifest_id: &str) -> Option<Walks> {
+    pub fn walks_declared(&self, manifest_id: &str) -> Option<Walks> {
         self.repositories().serving(manifest_id)?.manifest().walks().cloned()
     }
 
     /// Why a native walk cannot be shown for this Job's repository, or `None`: it is served and
     /// declares no `walks:`, or the walk has takes and `walks.take` is not declared. **A Job whose
     /// repository is not served is left to the build's own answer**, which says why on the row.
-    pub(crate) async fn walks_refused(&self, session: &str, takes: bool) -> Option<&'static str> {
+    pub async fn walks_refused(&self, session: &str, takes: bool) -> Option<&'static str> {
         let (_, hosting) = self.session_and_hosting(session).await.ok()?;
         match self.repositories().serving(&hosting.manifest_id)?.manifest().walks() {
             None => Some(NO_WALKS),
@@ -311,7 +304,7 @@ where
 
     /// The build to write on a walk's row now, and the ask that makes it, **to queue once the row
     /// is out**: a build that ends before its row exists finds no walk wanting it.
-    pub(crate) async fn walk_build_wanted(&self, session: &str, url: &str) -> (WalkBuild, Option<Ask>) {
+    pub async fn walk_build_wanted(&self, session: &str, url: &str) -> (WalkBuild, Option<Ask>) {
         match self.walk_place(session).await {
             Ok((place, commit)) => {
                 let build = WalkBuild { state: WalkBuildState::Building, commit: commit.clone(), at: self.instant(), why: None };
@@ -326,7 +319,7 @@ where
     }
 
     /// The newest open native walk row on `url`, with the build it carries.
-    pub(crate) async fn walk_row_of(&self, session: &str, url: &str) -> Option<(SessionRow, Vec<String>)> {
+    pub async fn walk_row_of(&self, session: &str, url: &str) -> Option<(SessionRow, Vec<String>)> {
         let rows = self.rows_of(session).await.ok()?;
         let row = rows.into_iter().rev().find(|row| matches!(row, SessionRow::Window { url: shown, ended_at: None, build: Some(_), .. } if shown == url))?;
         let names = match &row {
@@ -361,7 +354,7 @@ where
     /// Building at that one, and asked for. **Run where its turn ends and where each build ends**, so
     /// no Job has to ask for a walk to be built again after it commits. **Only the newest row of each
     /// address**: a walk shown again leaves its first row open, and withdrawing it ends only the newest.
-    pub(crate) async fn walk_builds_moved(&self, session: &str) {
+    pub async fn walk_builds_moved(&self, session: &str) {
         let Ok(rows) = self.rows_of(session).await else { return };
         let mut seen = std::collections::HashSet::new();
         let mut open: Vec<String> = Vec::new();
@@ -398,7 +391,7 @@ where
     }
 
     /// The walk's build is asked for again at the commit its slot stands on: its kept binary was pruned.
-    pub(crate) async fn walk_rebuild_asked(&self, session: &str, url: &str) {
+    pub async fn walk_rebuild_asked(&self, session: &str, url: &str) {
         let (build, ask) = self.walk_build_wanted(session, url).await;
         if self.walk_build_set(session, url, None, build).await {
             if let Some(ask) = ask {
@@ -408,7 +401,7 @@ where
     }
 
     /// One look of the notice loop: tell what is owed, and start the next build once none is going.
-    pub(crate) async fn walk_builds_driven(self: &Arc<Self>) {
+    pub async fn walk_builds_driven(self: &Arc<Self>) {
         if !self.walk_builds().resumed.swap(true, std::sync::atomic::Ordering::SeqCst) {
             Box::pin(self.walk_builds_resumed()).await;
         }
@@ -426,7 +419,7 @@ where
     }
 
     /// Fleet started: every live Job's walks read again, and each still Building asked for again.
-    pub(crate) async fn walk_builds_resumed(&self) {
+    pub async fn walk_builds_resumed(&self) {
         let live: Vec<String> = {
             let store = self.store().lock().await;
             store
@@ -443,7 +436,7 @@ where
 
     /// Build one ask, and write how it went on the walk's row. A walk that has gone, or moved to a
     /// newer commit, since it was asked for is not built.
-    pub(crate) async fn walk_built(self: &Arc<Self>, ask: &Ask) {
+    pub async fn walk_built(self: &Arc<Self>, ask: &Ask) {
         let Some((SessionRow::Window { build: Some(held), .. }, names)) = self.walk_row_of(&ask.session, &ask.url).await else { return };
         if held.commit != ask.commit || held.state != WalkBuildState::Building {
             return;
@@ -478,7 +471,7 @@ where
     }
 
     /// The binary of the ask's commit: kept already, or built in the repository's tree and copied out.
-    pub(crate) async fn walk_compiled(&self, ask: &Ask) -> Result<PathBuf, String> {
+    pub async fn walk_compiled(&self, ask: &Ask) -> Result<PathBuf, String> {
         let home = self.host().home.clone();
         let walks = &ask.place.walks;
         let binary = binary_of(&home, &ask.place.key, &ask.commit, walks);
@@ -487,10 +480,11 @@ where
         }
         let root = root_of(&home, &ask.place.key);
         let (kept, budget) = limits(&self.machine_settings().now());
+        let (commits, jobs) = self.walk_builds_held().await;
         let (place, job, commit) = (ask.place.clone(), ask.session.clone(), ask.commit.clone());
         let tree = tokio::task::spawn_blocking({
             let root = root.clone();
-            move || tree_at(&root, &place, &job, &commit, kept)
+            move || tree_at(&root, &place, &job, &commit, kept, &jobs)
         })
         .await
         .map_err(|why| why.to_string())??;
@@ -525,7 +519,34 @@ where
         let partial = held.join(format!("{}.partial", kept_name(walks)));
         std::fs::copy(&made, &partial).map_err(|why| format!("the build left no program at {}: {why}", made.display()))?;
         std::fs::rename(&partial, &binary).map_err(|why| format!("{} could not be kept: {why}", binary.display()))?;
-        pruned(&bins, &ask.commit, kept);
+        pruned(&bins, &ask.commit, kept, &commits);
         Ok(binary)
+    }
+
+    /// What an open walk of a live Job still points at, so pruning leaves it: the commits of their builds, and the
+    /// Jobs' trees by [`key_of`].
+    pub async fn walk_builds_held(&self) -> (HashSet<String>, HashSet<String>) {
+        let live: Vec<String> = {
+            let store = self.store().lock().await;
+            store
+                .find_sessions(&store::SessionSearch { state: Some(store::SessionState::Live), ..Default::default() })
+                .unwrap_or_default()
+                .into_iter()
+                .map(|session| session.id.to_string())
+                .collect()
+        };
+        let (mut commits, mut jobs) = (HashSet::new(), HashSet::new());
+        for session in live {
+            let Ok(rows) = self.rows_of(&session).await else { continue };
+            for row in rows {
+                if let SessionRow::Window { ended_at: None, build: Some(build), .. } = row {
+                    if !build.commit.is_empty() {
+                        commits.insert(build.commit);
+                        jobs.insert(key_of(&session));
+                    }
+                }
+            }
+        }
+        (commits, jobs)
     }
 }

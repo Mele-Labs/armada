@@ -1,0 +1,17 @@
+[operations.start_uat_session]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "On your words"
+description = "Start a UAT round's next session: a Job on the uat workflow that runs the round's cases and records each one's result with evidence. The first runs every case not trimmed; a retest only the cases still failed, blocked or not yet run. Give `round`"
+notes = """
+`POST /features/uat_rounds/session`, body `StartUatSession`: `round` and an optional `session_id`. Answered with `UatSessionStarted`: `round` and `session`, a `RoundSession` (`session`, the new Job's id, `kind` `full` or `retest`, `cases`, `started_at`).
+
+**One session runs at a time**: 409 `fleet.uat_session_live` while the round's newest session's Job has not ended.
+
+The Job is started in the round's project and repository on the `uat` workflow, which carries no code, so it leases no slot. Its first message names the round, the release and expected version, the environment and repository, whether it is the full run or a retest, and each case it runs with the steps and expected result **of the version the round pinned**, and tells it to record each case with `record_case_result`. A Job that calls this is the new Job's parent.
+
+The Job is started before its session is kept, so the session names the real Job; a start that fails keeps nothing.
+
+404 `fleet.uat_round_unknown`; 409 `fleet.uat_round_signed_off`; 422 `fleet.uat_nothing_to_run` where every case passed or is waived, and `fleet.uat_round_repository` where Fleet no longer serves the round's repository.
+"""

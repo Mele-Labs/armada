@@ -7,7 +7,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     AttachmentState, Event, JobMap, JobMapActivity, JobMapAsk, JobMapBand, JobMapChanged, JobMapEdge, JobMapNode, JobMapPull,
@@ -84,7 +83,7 @@ pub fn map_of(root: &SessionRecord, below: &[Below], places: u8) -> JobMap {
 /// Whether the Job takes one of its starter's places: it has begun, it is not paused, and it is not done.
 /// **The one rule the map's Now band and Fleet's queue both read**, so a node is drawn running exactly
 /// while Fleet counts it.
-pub(crate) fn takes_a_place(record: &SessionRecord) -> bool {
+pub fn takes_a_place(record: &SessionRecord) -> bool {
     matches!(stand_of(record), (JobMapBand::Now, state) if state != JobMapState::Paused)
 }
 
@@ -234,18 +233,9 @@ fn planned_of(starter: &SessionRecord, started: &[&SessionRecord]) -> Vec<JobMap
         .collect()
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `get_job_map`.
-    pub(crate) async fn job_map_read(&self, session: &SessionId) -> Result<JobMap, Refusal> {
+    pub async fn job_map_read(&self, session: &SessionId) -> Result<JobMap, Refusal> {
         let id = session.as_str();
         let root = {
             let store = self.store().lock().await;
@@ -302,16 +292,7 @@ where
 
 /// Start telling clients that a map moved: for each Job above one whose row changed, and for a Job that
 /// holds children or plans a group for one. Production starts it beside the linked Jobs', a test starts it itself.
-pub fn keep_the_job_maps<H, V, W>(fleet: Arc<Fleet<H, V, W>>) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+pub fn keep_the_job_maps(fleet: Arc<Fleet>) -> JoinHandle<()> {
     let (tell, mut heard) = mpsc::unbounded_channel::<(String, bool, bool)>();
     fleet.events().tap(move |event| {
         if let Event::SessionChanged(record) = event {

@@ -1,0 +1,24 @@
+[package]
+name = "fleet-router"
+version = "0.0.0"
+edition.workspace = true
+license.workspace = true
+publish = false
+
+# The router that ships, over a Fleet, for the test programs that send a request through it.
+# `api::router` holds the daemon as a `dyn`, so every route compiles in `api` and this builds
+# only `Fleet`'s forwarding to it. Kept apart from `fleet-support`, so that cost stays one
+# crate's and named. Never ships.
+
+[lib]
+doctest = false
+test = false
+
+[lints]
+workspace = true
+
+[dependencies]
+fleet = { path = "..", features = ["test-support"] }
+api = { path = "../../api" }
+ipc = { path = "../../ipc" }
+axum = "0.7"

@@ -26,6 +26,7 @@ pub enum ShownFile {
     TooLarge { bytes: u64 },
 }
 
+#[api_twin::twin]
 pub trait Sessions: Send + Sync + 'static {
     /// `report_session` — record one fact about a session, creating its row if
     /// this is the first Fleet has heard of it. Answers with the row as it
@@ -628,6 +629,11 @@ pub trait Sessions: Send + Sync + 'static {
     /// row of its Job's Needs you with the operation that answers it.
     fn list_to_review(&self, project: Option<String>) -> impl Future<Output = Result<ipc::ToReview, Refusal>> + Send;
 
+    /// `answer_fleet_ask` — his pick on one of To review's `fleet` rows, carried out by Fleet. [`Refusal::IllegalMove`]
+    /// for a row that does not stand or a pick that could not be carried out, [`Refusal::Unacceptable`] for a choice it
+    /// does not offer.
+    fn answer_fleet_ask(self: std::sync::Arc<Self>, said: ipc::AnswerFleetAsk) -> impl Future<Output = Result<ipc::FleetAskAnswered, Refusal>> + Send;
+
     /// `all_done` — the agent says it has nothing left to work on. `caller` places a hosted session as
     /// `waiting_for`'s does. Answers with the row. [`Refusal::Unacceptable`] for a call that places no session.
     fn all_done(
@@ -691,52 +697,6 @@ pub trait Sessions: Send + Sync + 'static {
         caller: Option<crate::Caller>,
         conflict: ipc::RaiseConflict,
     ) -> impl Future<Output = Result<ipc::ConflictRaised, Refusal>> + Send;
-
-    /// `raise_card` — the Operator's own session puts one decision in front of the person. `caller` places the
-    /// session as `all_done`'s does. [`Refusal::Unacceptable`] for a caller that is not the Operator's session,
-    /// a card with fewer than two or more than four options, an option with no label or no cost, or a title or read
-    /// that is empty.
-    fn raise_card(
-        self: std::sync::Arc<Self>,
-        caller: Option<crate::Caller>,
-        card: ipc::RaiseCard,
-    ) -> impl Future<Output = Result<ipc::CardRaised, Refusal>> + Send;
-
-    /// `revise_card` — the Operator changes what an open card says. Refused as `raise_card` is, and
-    /// [`Refusal::NotFound`] where no open card has the id.
-    fn revise_card(
-        self: std::sync::Arc<Self>,
-        caller: Option<crate::Caller>,
-        revise: ipc::ReviseCard,
-    ) -> impl Future<Output = Result<ipc::CardRevised, Refusal>> + Send;
-
-    /// `settle_card` — the Operator settles an open card, and says how. Refused as `raise_card` is, and
-    /// [`Refusal::NotFound`] where no open card has the id.
-    fn settle_card(
-        self: std::sync::Arc<Self>,
-        caller: Option<crate::Caller>,
-        settle: ipc::SettleCard,
-    ) -> impl Future<Output = Result<ipc::OperatorCardSettled, Refusal>> + Send;
-
-    /// `report_card` — the Operator reports a step on a card he picked, or that it failed, which puts it back
-    /// in front. Refused as `raise_card` is, and [`Refusal::NotFound`] where no open card has the id.
-    fn report_card(
-        self: std::sync::Arc<Self>,
-        caller: Option<crate::Caller>,
-        report: ipc::ReportCard,
-    ) -> impl Future<Output = Result<ipc::CardRevised, Refusal>> + Send;
-
-    /// `list_operator_acts` — what the Operator may do unasked in each project.
-    fn list_operator_acts(&self) -> impl Future<Output = Result<ipc::OperatorActsList, Refusal>> + Send;
-
-    /// `set_operator_acts` — one project's value, or unset. [`Refusal::NotFound`] for a project he has none of.
-    fn set_operator_acts(&self, set: ipc::SetOperatorActs) -> impl Future<Output = Result<ipc::OperatorActsList, Refusal>> + Send;
-
-    /// `list_operator_settings` — each project's Operator, and the output styles he may pick.
-    fn list_operator_settings(&self) -> impl Future<Output = Result<ipc::OperatorSettingsList, Refusal>> + Send;
-
-    /// `set_operator_settings` — what one project's Operator is. [`Refusal::NotFound`] for a project he has none of.
-    fn set_operator_settings(self: std::sync::Arc<Self>, set: ipc::SetOperatorSettings) -> impl Future<Output = Result<ipc::OperatorSettingsList, Refusal>> + Send;
 
     /// `ask_held` — the agent asks whether a pull request or a branch should land. `caller` places a hosted
     /// session as `all_done`'s does. [`Refusal::Unacceptable`] for a call that places none, an ended session,

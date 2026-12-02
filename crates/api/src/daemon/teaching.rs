@@ -11,6 +11,7 @@ use ipc::{ReadTeaching, SaveTeaching, SavedTeaching, TeachingProposal, WordRules
 
 use crate::daemon::Refusal;
 
+#[api_twin::twin]
 pub trait Teaching: Send + Sync + 'static {
     /// `read_teaching` — one model call into a proposal, keeping nothing. [`Refusal::Unacceptable`]
     /// for words or a reply that is empty or too long, a part that could not work (a pattern Bridge

@@ -11,7 +11,6 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use core_model::Timestamp;
 use store::Store;
 
@@ -21,16 +20,16 @@ use crate::rail::{self, Facts, RailStep};
 use crate::rail_ends::{self, End, Waiter};
 
 /// Fewer visits than this say nothing of how long a step takes.
-pub(crate) const MIN_VISITS: usize = 5;
+pub const MIN_VISITS: usize = 5;
 
 /// How often the Jobs are read for a step gone past its time.
-pub(crate) const EVERY: Duration = Duration::from_secs(60);
+pub const EVERY: Duration = Duration::from_secs(60);
 
 /// How long a workflow's measured times are kept before the visits are read again.
 const KEPT_FOR_MS: i64 = 10 * 60 * 1000;
 
 /// The 90th percentile of `seconds` by nearest rank, or `None` below [`MIN_VISITS`].
-pub(crate) fn nine_in_ten(mut seconds: Vec<u64>) -> Option<u64> {
+pub fn nine_in_ten(mut seconds: Vec<u64>) -> Option<u64> {
     if seconds.len() < MIN_VISITS {
         return None;
     }
@@ -41,7 +40,7 @@ pub(crate) fn nine_in_ten(mut seconds: Vec<u64>) -> Option<u64> {
 
 /// What was measured, and which Jobs are drawn amber. Never written down.
 #[derive(Default)]
-pub(crate) struct StepTimes {
+pub struct StepTimes {
     /// By workflow id: when it was read (epoch milliseconds) and each step's 9-in-10 seconds, by step id.
     read: Mutex<HashMap<String, (i64, Arc<HashMap<String, u64>>)>>,
     /// The Jobs last published with a stalled step.
@@ -50,7 +49,7 @@ pub(crate) struct StepTimes {
 
 impl StepTimes {
     /// The 9-in-10 seconds of each step of `workflow` that has enough visits, by step id. Read again after ten minutes.
-    pub(crate) fn usual(&self, store: &Store, workflow: &str, now_ms: i64) -> Arc<HashMap<String, u64>> {
+    pub fn usual(&self, store: &Store, workflow: &str, now_ms: i64) -> Arc<HashMap<String, u64>> {
         let mut read = self.read.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some((at, found)) = read.get(workflow) {
             if now_ms - at < KEPT_FOR_MS {
@@ -69,7 +68,7 @@ impl StepTimes {
     }
 
     /// Note whether `session` is drawn amber now. **True where that moved**, so its row is published.
-    pub(crate) fn amber_moved(&self, session: &str, stalled: bool) -> bool {
+    pub fn amber_moved(&self, session: &str, stalled: bool) -> bool {
         let mut amber = self.amber.lock().unwrap_or_else(PoisonError::into_inner);
         match stalled {
             true => amber.insert(session.to_string()),
@@ -80,13 +79,13 @@ impl StepTimes {
 
 /// How long a step stays plain after the person last wrote on it, as `timeouts.stepQuietMinutes` ships it.
 /// A test reads it here; Fleet reads the setting.
-#[cfg(test)]
-pub(crate) const QUIET_SECS: i64 = 30 * 60;
+#[cfg(any(test, feature = "test-support"))]
+pub const QUIET_SECS: i64 = 30 * 60;
 
 /// When a step that began at `since` went past `usual` seconds and he had been quiet on it, from `wrote`, his
 /// last message, for `quiet_secs`: `None` while either has not. A step he is working through with the Job is
 /// not stalled.
-pub(crate) fn stalled_since(since: &str, usual: u64, wrote: Option<&str>, now: &Timestamp, quiet_secs: i64) -> Option<String> {
+pub fn stalled_since(since: &str, usual: u64, wrote: Option<&str>, now: &Timestamp, quiet_secs: i64) -> Option<String> {
     let began = Timestamp::from_rfc3339(since).epoch_millis()?;
     let mut past = began + (usual as i64) * 1000;
     if let Some(wrote) = wrote.and_then(|at| Timestamp::from_rfc3339(at).epoch_millis()).filter(|at| *at >= began) {
@@ -98,7 +97,7 @@ pub(crate) fn stalled_since(since: &str, usual: u64, wrote: Option<&str>, now: &
 /// What the step waits on, and whose move it is now: the cause a stalled step carries and the nudge repeats.
 /// **An end that is his is his move only once there is something to press**: while the Job is working, or a
 /// plan he would approve was never recorded, the move is the Job's.
-pub(crate) fn cause_of(steps: &[RailStep], at: usize, facts: &Facts, turn_over: bool) -> String {
+pub fn cause_of(steps: &[RailStep], at: usize, facts: &Facts, turn_over: bool) -> String {
     let ends = rail_ends::ends_of(steps, at);
     let Some(first) = ends.first() else {
         return "Nothing Fleet observes ends this step.".to_string();
@@ -119,7 +118,7 @@ pub(crate) fn cause_of(steps: &[RailStep], at: usize, facts: &Facts, turn_over: 
 }
 
 /// A span as a person reads it: `5h 30m`, `22m`, `45s`.
-pub(crate) fn spoken(seconds: u64) -> String {
+pub fn spoken(seconds: u64) -> String {
     match (seconds / 3600, (seconds % 3600) / 60) {
         (0, 0) => format!("{seconds}s"),
         (0, minutes) => format!("{minutes}m"),
@@ -129,7 +128,7 @@ pub(crate) fn spoken(seconds: u64) -> String {
 }
 
 /// The one word to a Job that has stood on a step past its usual time.
-pub(crate) fn nudge_told(workflow: &str, step: &RailStep, stood: u64, usual: u64, cause: &str, asks: bool) -> String {
+pub fn nudge_told(workflow: &str, step: &RailStep, stood: u64, usual: u64, cause: &str, asks: bool) -> String {
     let press = if asks {
         " If it is done, raise one waiting_for item with approves: true so he can press Approve. Do not say it is done in the thread: only his press ends the step."
     } else {
@@ -143,19 +142,10 @@ pub(crate) fn nudge_told(workflow: &str, step: &RailStep, stood: u64, usual: u64
     )
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Read every live Job for a step gone past its usual time. **Publish a row whose amber moved, and tell a Job
     /// once for each visit to the step**, at a quiet moment: nothing waits on the person and its turn is over.
-    pub(crate) async fn steps_stalled_told(self: &Arc<Self>) {
+    pub async fn steps_stalled_told(self: &Arc<Self>) {
         let live = self.store().lock().await.live_session_ids().unwrap_or_default();
         for id in live {
             let Some(record) = self.stop_read_again(&id).await else { continue };

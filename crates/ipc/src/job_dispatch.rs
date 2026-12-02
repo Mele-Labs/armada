@@ -1,6 +1,5 @@
-//! `dispatch_job`: the person's work for a repository, handed to Fleet before any Job exists. With the
-//! Operator on and seated it goes to the Operator, which starts a Job, folds the work into a live one, keeps it
-//! for later or asks the person. `docs/concepts/operator.md`.
+//! `dispatch_job`: the person's work for a repository, handed to Fleet before any Job exists, which starts a Job
+//! as he asked.
 
 use serde::{Deserialize, Serialize};
 
@@ -8,7 +7,7 @@ use crate::hosted_sessions::{SendSessionMessage, SentSketch, SessionTag, Session
 use crate::session_notes::SessionNote;
 use crate::sessions::{SessionId, SessionRecord};
 
-/// What the person marks the work he dispatches as: a hint to the Operator and nothing more. It picks no way and
+/// What the person marks the work he dispatches as: a hint and nothing more. It picks no way and
 /// no workflow, and a dispatch with none is as valid as one with any.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -37,11 +36,10 @@ impl DispatchKind {
 pub struct DispatchJob {
     #[serde(flatten)]
     pub start: StartSession,
-    /// What he marks it as, which the Operator is told as a hint. Left out, the Operator reads it from the words and
-    /// pictures. It is kept with the dispatch, so it rides onto the Job or the parked idea.
+    /// What he marks it as. It is kept with the dispatch, so it rides onto the parked idea.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<DispatchKind>,
-    /// Sent into the Job in order after it starts, or into the live Job the work was folded into. Left out, nothing is.
+    /// Sent into the Job in order after it starts. Left out, nothing is.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub then: Vec<DispatchThen>,
 }
@@ -75,15 +73,12 @@ impl DispatchMessage {
     }
 }
 
-/// What `dispatch_job` answers. **Exactly one is present**: `session` where a Job was started, `operator` where
-/// the Operator holds the dispatch, which is its id (`operator.dispatched` says what became of it). `parked` is
-/// no longer answered: an idea is kept only by the Operator's ruling, which `operator.dispatched` names.
+/// What `dispatch_job` answers: `session`, the Job started. `parked` is no longer answered, and stays for a client
+/// that still reads it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JobDispatched {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub session: Option<SessionRecord>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub operator: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub parked: Option<String>,
 }
@@ -91,7 +86,7 @@ pub struct JobDispatched {
 /// One idea kept for later: the dispatch whole, so starting it is `dispatch_job` with `dispatch`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ParkedIdea {
-    /// The id `operator.dispatched` named it by.
+    /// The id it was kept under.
     pub id: String,
     pub dispatch: DispatchJob,
     /// RFC 3339.

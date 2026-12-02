@@ -30,7 +30,7 @@ fn unstamped(text: &str) -> String {
 
 /// What is compared of a piece. **Empty for a kind that is only there or not**: an allowlist
 /// line is its command, and a plugin is its name.
-pub(crate) fn canonical(kind: HomeKind, piece: &Piece) -> BTreeMap<String, String> {
+pub fn canonical(kind: HomeKind, piece: &Piece) -> BTreeMap<String, String> {
     match kind {
         HomeKind::Allowlist | HomeKind::Plugins => BTreeMap::new(),
         HomeKind::Memory => piece.files.iter().map(|(path, text)| (path.clone(), unstamped(&settled(text)))).collect(),
@@ -39,7 +39,7 @@ pub(crate) fn canonical(kind: HomeKind, piece: &Piece) -> BTreeMap<String, Strin
 }
 
 /// A piece as the compare sheet shows it: its one file, or each file under its path.
-pub(crate) fn shown(piece: &Piece) -> String {
+pub fn shown(piece: &Piece) -> String {
     match piece.files.len() {
         1 => piece.files.values().next().cloned().unwrap_or_default(),
         _ => piece.files.iter().map(|(path, text)| format!("── {path} ──\n{text}")).collect::<Vec<_>>().join("\n"),
@@ -47,6 +47,6 @@ pub(crate) fn shown(piece: &Piece) -> String {
 }
 
 /// The kind a mod's `mod.toml` names, where it names one this build knows.
-pub(crate) fn mod_kind_of(piece: &Piece) -> Option<ModKind> {
+pub fn mod_kind_of(piece: &Piece) -> Option<ModKind> {
     piece.files.get(&format!("{}/{MANIFEST}", piece.name)).and_then(|text| manifest::read(text, &piece.name).0.kind)
 }

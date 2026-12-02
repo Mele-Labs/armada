@@ -62,8 +62,6 @@ pub struct MockFleet {
     pub resolved_tools: Vec<ipc::ReviewTool>,
     /// Every judge type, wherever kept: Armada's five, and what Kit and the repository add to them.
     pub judge_types: Vec<ipc::JudgeType>,
-    /// Each project's Operator settings, and the changes the page sent (`mock_operator.rs`).
-    pub operator: super::mock_operator::MockOperator,
 }
 
 /// What Fleet runs on All, as Classic's Workflows page is walked on (`mock/workflows-managed.ts`): Armada's four,
@@ -97,8 +95,6 @@ fn with_models(mut list: SettingsList) -> SettingsList {
         ("models.proposer", "models.retro", "Retro model", "The model a Job's retro is written on, once the Job ends.", "sonnet"),
         ("models.proposer", "models.secondOpinion", "Second opinion model", "The model a judged gaming flag is read a second time on.", "opus"),
         ("effort.judge", "effort.proposer", "Job proposer effort", "How hard the Job proposer thinks reading a request.", "harness default"),
-        ("models.proposer", "models.operator", "Operator model", "The model the Operator rules on what arrives: who does the work, and what reaches you.", "sonnet"),
-        ("effort.judge", "effort.operator", "Operator effort", "How hard the Operator thinks, from the next time its session starts.", "harness default"),
     ];
     for (from, key, title, description, value) in added {
         if like(&list, key).is_some() {
@@ -173,7 +169,6 @@ impl MockFleet {
             job_projects: vec![("mock-02", "armada")],
             lanes_from_text: false,
             stores: super::mock_store::MockStores::new(),
-            operator: super::mock_operator::MockOperator::new(),
             sign_in_app: super::sign_in_app::MockSignInApp::new(),
             accounts: super::mock_account::MockAccounts::new(),
             mods: crate::mock::mods(),
@@ -246,7 +241,6 @@ impl MockFleet {
             "listen_end_summary" => held.listen_end_summary = on,
             "listen_needs_you" => held.listen_needs_you = on,
             "listen_progress" => held.listen_progress = on,
-            "listen_operator" => held.listen_operator = on,
             "buttons_words" => held.buttons_words = on,
             other => return Err(Refused::said(format!("there is no preference {other}"))),
         }
@@ -396,6 +390,18 @@ impl MockFleet {
                 open.differs = vec!["sample-web".into()];
             }
         }
+        Ok(lanes)
+    }
+
+    /// `GET /lifecycles/lanes`: the mock lanes with the workflow's lane taken out, and the rules that run between its steps.
+    /// A project's level is a Workspace's, which the mock does not keep: it reads the default's.
+    pub fn lifecycle_lanes(&self, scope: &str) -> Result<ipc::JobLanesView, Refused> {
+        let level = if scope.starts_with("workspace:") { "default" } else { scope };
+        let mut lanes = self.workflow_lanes("feature", level)?;
+        let steps: Vec<String> = lanes.lanes.iter().filter(|lane| lane.kind == ipc::LaneKind::Workflow).flat_map(|lane| lane.nodes.iter().map(|node| node.id.clone())).collect();
+        lanes.lanes.retain(|lane| lane.kind != ipc::LaneKind::Workflow);
+        lanes.rules.retain(|edge| !steps.contains(&edge.from) && !steps.contains(&edge.to));
+        lanes.workflow.clear();
         Ok(lanes)
     }
 

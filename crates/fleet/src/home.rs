@@ -11,17 +11,19 @@
 //!
 //! Everything here is a function over [`Places`], so the claim runs on folders held in memory.
 
+internal! {
 pub(crate) mod compare;
 pub(crate) mod pieces;
 pub(crate) mod secrets;
 mod serving;
+}
 
 use adapter_traits::{HarnessHome, KeptFolder};
 use core_model::KitServer;
 use ipc::{HomeItem, HomeKind};
 
 pub use serving::HomeFittings;
-pub(crate) use serving::HomeHeld;
+pub use serving::HomeHeld;
 
 use pieces::Piece;
 
@@ -54,12 +56,12 @@ pub struct Syncs {
 
 impl Syncs {
     /// The kinds a read looks at: each one on, and each with an item on.
-    pub(crate) fn looked_at(&self) -> impl Iterator<Item = HomeKind> + '_ {
+    pub fn looked_at(&self) -> impl Iterator<Item = HomeKind> + '_ {
         HomeKind::ALL.iter().copied().filter(|kind| self.kinds.contains(kind) || self.items.iter().any(|item| item.kind == *kind))
     }
 
     /// Whether the piece `name` of `kind` crosses: its whole kind is on, or it is.
-    pub(crate) fn takes(&self, kind: HomeKind, name: &str, repository: Option<&str>) -> bool {
+    pub fn takes(&self, kind: HomeKind, name: &str, repository: Option<&str>) -> bool {
         self.kinds.contains(&kind)
             || self.items.iter().any(|item| item.kind == kind && item.name == name && item.repository.as_deref() == repository)
     }
@@ -83,7 +85,7 @@ impl Refused {
 }
 
 /// Each piece's text, so none of it carries a credential out.
-pub(crate) fn kept_here(piece: &Piece) -> Result<(), Refused> {
+pub fn kept_here(piece: &Piece) -> Result<(), Refused> {
     let texts = std::iter::once(piece.name.as_str()).chain(piece.files.values().map(String::as_str));
     match texts.filter_map(secrets::leak).next() {
         Some(why) => {

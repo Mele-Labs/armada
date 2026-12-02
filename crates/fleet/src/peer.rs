@@ -143,8 +143,10 @@ pub fn started_within(roots: &[u32], pid: u32, peers: &dyn PeerOf) -> bool {
 
 pub use self::kernel::Kernel;
 
+internal! {
 #[cfg(target_vendor = "apple")]
 mod kernel;
+}
 
 #[cfg(not(target_vendor = "apple"))]
 mod kernel {

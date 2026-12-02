@@ -52,11 +52,14 @@ fn the_answer_the_row_and_the_item_round_trip() {
 
 #[test]
 fn a_group_is_optional_on_a_start_and_written_only_when_set() {
-    let plain = StartAnotherSession { manifest_id: Some(crate::ManifestId::carried("armada")), title: "t".into(), message: "m".into(), group: None, after: None, also_after: Vec::new(), kind: None };
+    let plain = StartAnotherSession { manifest_id: Some(crate::ManifestId::carried("armada")), title: "t".into(), message: "m".into(), group: None, after: None, also_after: Vec::new(), kind: None, workflow: None, plan: None, yields: false };
     assert_eq!(serde_json::to_value(&plain).unwrap(), json!({"manifest_id":"armada","title":"t","message":"m"}));
     let grouped: StartAnotherSession =
         crate::decode("a session to start", br#"{"manifest_id":"armada","title":"t","message":"m","group":"g2"}"#).unwrap();
     assert_eq!(grouped.group.as_deref(), Some("g2"));
+    assert!(!grouped.yields, "a start yields only when it says so");
+    let yields: StartAnotherSession = crate::decode("a session to start", br#"{"title":"t","message":"m","yields":true}"#).unwrap();
+    assert_eq!(serde_json::to_value(&yields).unwrap(), json!({"title":"t","message":"m","yields":true}));
 }
 
 #[test]

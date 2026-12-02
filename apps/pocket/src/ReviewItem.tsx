@@ -27,7 +27,6 @@ import {
   Rocket,
   ScrollText,
   SquareCheck,
-  Sparkles,
   SquareTerminal,
   type LucideIcon,
 } from "lucide-react";
@@ -47,7 +46,7 @@ import { PlanCard } from "./kit/components/compositions/SessionThread/SessionThr
 import type { PreviewOffers, ThreadReadyToTry, ToReviewItem, ToReviewKind } from "./wire";
 
 import { ArtifactParts, PictureBox } from "./Artifact";
-import { answersItself, ItemForm, Read } from "./ItemForm";
+import { answersItself, ItemForm } from "./ItemForm";
 import { WithKeptStyles } from "./keptStyles";
 import { useArtifacts, partsOf } from "./artifacts";
 import { OnMac, PressCard, WaitingAsk } from "./cards";
@@ -705,70 +704,10 @@ function RestartAct({ mac, label, onSaid }: { mac: Mac; label: string; onSaid: S
   );
 }
 
-/** An Operator's card: its options, the first the Operator's pick, each answering it with `operator_answer`. */
-function OperatorForm({ mac, item, onSaid, takes }: FormProps) {
-  const act = item.row.act;
-  const options = act.kind === "answer" ? act.options : [];
-  const id = item.answer.op === "operator_answer" ? item.answer.id : "";
-  return (
-    <>
-      {item.form === undefined && item.read !== undefined ? <Read text={item.read} /> : null}
-      {takes === true || options.length === 0 ? null : (
-        <div className="pk-choices" role="group" aria-label="Options">
-          {options.map((option, at) => {
-            const button = (
-              <Button
-                key={option.label}
-                variant="secondary"
-                onClick={() =>
-                  void tried(
-                    () =>
-                      answersOn(mac.machine).operatorAnswer(
-                        {
-                          id,
-                          answer: "yes",
-                          option: option.label,
-                        },
-                        item.job.id,
-                      ),
-                    mac,
-                    onSaid,
-                  )
-                }
-              >
-                <span className="pk-choice__words">
-                  {at === 0 ? (
-                    <span className="pk-rv__pick" role="img" aria-label="Operator's pick">
-                      <Sparkles size={14} aria-hidden="true" />
-                    </span>
-                  ) : null}
-                  {option.label}
-                  {option.description === undefined ? null : (
-                    <span className="pk-choice__says">{option.description}</span>
-                  )}
-                </span>
-              </Button>
-            );
-            return at === 0 ? (
-              <Tooltip key={option.label} label="The Operator's pick">
-                {button}
-              </Tooltip>
-            ) : (
-              button
-            );
-          })}
-        </div>
-      )}
-    </>
-  );
-}
-
 /** The form an item asks in, by its kind and the operation that answers it. */
 function PlainForm(props: FormProps) {
   const { item } = props;
   switch (item.answer.op) {
-    case "operator_answer":
-      return <OperatorForm {...props} />;
     case "answer_items":
       switch (item.kind) {
         case "plan":
@@ -814,7 +753,7 @@ function Form(props: FormProps) {
   const alone = item.answer.op === "answer_items" && answersItself(form.part);
   return (
     <>
-      <ItemForm mac={props.mac} item={item} form={form} keep={props.keep} onSaid={props.onSaid} />
+      <ItemForm mac={props.mac} item={item} form={form} keep={props.keep} />
       {alone ? null : <PlainForm {...props} takes={form.part.kind === "takes"} />}
     </>
   );
@@ -1108,20 +1047,6 @@ function TryRow({
   );
 }
 
-/** What the Operator read in the item and the option it would pick, as native's review sheet draws it. */
-function OperatorNote({ read, pick }: { read: string; pick: string }) {
-  return (
-    <div className="pk-rv__operator" role="group" aria-label="Operator">
-      <span className="pk-rv__operator-head">
-        <Sparkles size={14} aria-hidden="true" />
-        Operator
-      </span>
-      <p>{read}</p>
-      {pick.trim() === "" ? null : <p>{`Would pick: ${pick}`}</p>}
-    </div>
-  );
-}
-
 export function ReviewItem({
   mac,
   item,
@@ -1145,7 +1070,6 @@ export function ReviewItem({
         <JobBar mac={mac} item={item} several={several} />
         {HEADED(item) ? null : <FrameHead item={item} />}
         {item.why === undefined ? null : <p className="pk-rv__why">{item.why}</p>}
-        {item.operator_read === undefined ? null : <OperatorNote {...item.operator_read} />}
         <div className="pk-rv__body">
           <Form {...props} />
         </div>

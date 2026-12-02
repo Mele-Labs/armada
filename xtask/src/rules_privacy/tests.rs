@@ -39,6 +39,14 @@ fn both_prefixes_and_both_people_are_named() {
     assert!(found.iter().any(|s| s.contains("`hopper`")), "{found:?}");
 }
 
+/// A repository folder named `home` is not a home directory, and a home after
+/// one on the same line still is.
+#[test]
+fn a_home_folder_inside_a_relative_path_is_not_a_home() {
+    assert!(said("crates/fleet/src/home/serving.rs:21 ./home/x", &[]).is_empty());
+    assert_eq!(said("src/home/a.rs /home/ada/b", &[]).len(), 1);
+}
+
 /// The convention itself is not a leak, however many times it appears.
 #[test]
 fn the_convention_name_is_never_a_leak() {

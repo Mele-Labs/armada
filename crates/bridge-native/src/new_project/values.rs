@@ -34,7 +34,7 @@ pub struct Group {
 pub const GROUPS: [Group; 5] = [
     Group { title: "Landing", icon: "git-merge", keys: &[Key::Delivery, Key::PrMode, Key::AutoMerge] },
     Group { title: "Starting Jobs", icon: "play", keys: &[Key::AgentStarts] },
-    Group { title: "Operator reviews", icon: "eye", keys: &[Key::Plans, Key::PullRequests, Key::Walks, Key::ReviewModel] },
+    Group { title: "Reviews", icon: "eye", keys: &[Key::ReviewModel] },
     Group { title: "Issues", icon: "ticket", keys: &[Key::Tracker] },
     Group { title: "Look", icon: "layers", keys: &[Key::Theme, Key::Layout, Key::Density] },
 ];
@@ -48,7 +48,7 @@ impl Key {
             Key::Delivery => "How work lands",
             Key::PrMode => "Pull requests open as",
             Key::AutoMerge => "Merge",
-            Key::AgentStarts => "Jobs a Job or the Operator starts",
+            Key::AgentStarts => "Jobs a Job starts",
             Key::Plans => "Plans",
             Key::PullRequests => "Pull requests",
             Key::Walks => "Walks",

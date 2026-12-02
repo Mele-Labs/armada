@@ -8,7 +8,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Caller, HostedSessions, Refusal};
 use ipc::{
     AnswerWaiting, BeginSession, ChangeWaiting, CloseSession, Notice, PauseSession, ResumeSession, SessionId, StopSession,
@@ -20,16 +19,7 @@ use crate::daemon::Fleet;
 use crate::session_issues::CLAIMED_AS;
 use crate::started_jobs::{self, Child, Do, Refused};
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The hosted Job whose process holds this connection, or the 422 that says the call places none.
     fn started_placed(&self, caller: Option<&Caller>) -> Result<String, Refusal> {
         caller.and_then(|caller| self.session_holding(caller)).ok_or_else(|| {
@@ -43,7 +33,7 @@ where
     /// The ids of the Jobs `parent` started, oldest first.
     pub(super) async fn started_ids(&self, parent: &str) -> Result<Vec<String>, Refusal> {
         let store = self.store().lock().await;
-        let session = store
+        store
             .session(parent)
             .map_err(|why| self.ledger_fault(why))?
             .ok_or_else(|| self.hosted_refusal(ipc::STARTED_UNPLACED, "this Job is not one Fleet knows"))?;
@@ -51,7 +41,8 @@ where
         if super::replacing::handed_to(&store, parent).is_some() {
             return Ok(Vec::new());
         }
-        Ok(started_jobs::children_in(&self.ledger_row(&store, &session)?.attachments))
+        let held = super::replacing::held_healed(&store, parent).map_err(|why| self.ledger_fault(why))?;
+        Ok(children_held(&held))
     }
 
     /// Every Job below `parent`, children and their descendants, with the facts a ruling reads of each,
@@ -73,7 +64,7 @@ where
 
     /// Every Job below `parent` as `(id, started_by)`: each child followed by its own descendants,
     /// oldest first at each level. A Job met twice is listed once, so a cycle ends.
-    pub(crate) async fn started_tree(&self, parent: &str) -> Result<Vec<(String, String)>, Refusal> {
+    pub async fn started_tree(&self, parent: &str) -> Result<Vec<(String, String)>, Refusal> {
         let mut seen = vec![parent.to_string()];
         let mut found = Vec::new();
         // Depth first: the stack holds the next Jobs to visit, the nearest sibling on top.
@@ -118,7 +109,7 @@ where
     }
 
     /// `list_started_sessions`: the whole tree below the caller.
-    pub(crate) async fn started_listed(&self, caller: Option<Caller>) -> Result<StartedSessions, Refusal> {
+    pub async fn started_listed(&self, caller: Option<Caller>) -> Result<StartedSessions, Refusal> {
         let parent = self.started_placed(caller.as_ref())?;
         let mut jobs = Vec::new();
         for (id, by) in self.started_tree(&parent).await? {
@@ -129,7 +120,7 @@ where
 
     /// `command_started_sessions`: each command done as a call of its own would be, in order. **A
     /// refused command leaves the others done**; a caller that places no Job is refused whole.
-    pub(crate) async fn started_commanded(
+    pub async fn started_commanded(
         self: &Arc<Self>,
         caller: Option<Caller>,
         commands: Vec<StartedCommand>,
@@ -194,6 +185,7 @@ where
             Do::Set { model, effort, workflow } => Box::pin(self.started_set(parent, &id, model, effort, workflow)).await?,
             Do::Answer { item_id, choice, text } => Box::pin(self.started_answered(parent, &id, item_id, choice, text, false)).await?,
             Do::Approve { item_id } => Box::pin(self.started_answered(parent, &id, item_id, None, None, true)).await?,
+            Do::PassUp { item_id } => Box::pin(self.started_passed_up(parent, &id, item_id)).await?,
         }
         self.started_job(&id, parent).await
     }
@@ -257,9 +249,24 @@ where
         text: Option<String>,
         approving: bool,
     ) -> Result<(), Refusal> {
-        let waiting = self.started_job(id, parent).await?.waiting_for;
+        let job = self.started_job(id, parent).await?;
+        let waiting: Vec<ipc::WaitingItem> = job.with_parent.into_iter().chain(job.waiting_for).collect();
         if let Some(item) = waiting.iter().find(|one| one.id == item_id) {
-            if !matches!(item.source, WaitingSource::AskCard | WaitingSource::Agent) {
+            // A plan waiting on approval is approved as his Approve on its card approves it, marked as this Job's.
+            if item.source == WaitingSource::Plan {
+                let version = item.id.strip_prefix("plan:").and_then(|version| version.parse::<u32>().ok());
+                return match (approving, version) {
+                    (true, Some(version)) => {
+                        Arc::clone(self).plan_approved_by(ipc::ApprovePlan { session_id: SessionId::carried(id), version }, Some(parent)).await?;
+                        Ok(())
+                    }
+                    _ => Err(self.hosted_refusal(
+                        started_jobs::NOT_ANSWERABLE,
+                        &format!("item {item_id} is job {id}'s plan: approve it, or tell the job what to change with message_job"),
+                    )),
+                };
+            }
+            if !matches!(item.source, WaitingSource::AskCard | WaitingSource::Agent | WaitingSource::LapsedAsk) {
                 return Err(self.hosted_refusal(started_jobs::NOT_ANSWERABLE, &format!("item {item_id} is not a question job {id} asked, so the person answers it")));
             }
             if approving && !item.approves {
@@ -270,6 +277,22 @@ where
         let choice = if approving { Some(0) } else { choice };
         let said = AnswerWaiting { session_id: SessionId::carried(id), item_id, choice, text, mode: None, fixed: None, extras: Default::default() };
         Arc::clone(self).settle_answer(said, super::waiting::Answerer::Job(parent)).await?;
+        Ok(())
+    }
+
+    /// `pass_up`: an item held for the Jobs above is the person's from now on, the same item on the Job's own row, so
+    /// his answer goes to the Job. **Kept**, so it stays his whoever writes to the Job next.
+    async fn started_passed_up(self: &Arc<Self>, parent: &str, id: &str, item_id: String) -> Result<(), Refusal> {
+        let held = self.started_job(id, parent).await?.with_parent;
+        if !held.iter().any(|one| one.id == item_id) {
+            return Err(self.hosted_refusal(
+                started_jobs::NOT_HELD,
+                &format!("item {item_id} of job {id} is not held for you: the person sees it already, or it is settled"),
+            ));
+        }
+        let now = self.now();
+        self.store().lock().await.keep_linked_told(id, crate::linked_following::PASSED_UP, &item_id, &now).map_err(|why| self.ledger_fault(why))?;
+        self.published_hosted(id).await?;
         Ok(())
     }
 
@@ -329,4 +352,19 @@ where
         let found = self.store().lock().await.session(id).ok().flatten();
         found.and_then(|one| one.title).filter(|one| !one.is_empty()).unwrap_or_else(|| id.to_string())
     }
+}
+
+/// The Jobs `held`, a starter's links, name as started, as [`started_jobs::children_in`] reads them off its row:
+/// oldest first, once each, and none given back. Read from the links, since building the whole row for each Job
+/// in a tree held the store lock for seconds on a map.
+fn children_held(held: &[store::KeptAttachment]) -> Vec<String> {
+    let mut named: Vec<&store::KeptAttachment> = held.iter().filter(|one| one.kind == started_jobs::STARTED_TO).collect();
+    named.sort_by(|a, b| a.since.cmp(&b.since));
+    let mut ids: Vec<String> = Vec::new();
+    for one in named {
+        if one.state != store::AttachmentState::GivenBack && !ids.contains(&one.target) {
+            ids.push(one.target.clone());
+        }
+    }
+    ids
 }

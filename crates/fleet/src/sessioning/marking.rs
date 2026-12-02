@@ -64,7 +64,9 @@ fn state_of(record: &SessionRecord, thread: &Thread, read: bool) -> JobState {
         return JobState::Limited;
     }
     let asked = hosted.and_then(|one| one.asked.as_ref()).or(record.terminal.as_ref().and_then(|one| one.asked.as_ref()));
-    if asked.is_some() {
+    // A card held for the Job above waits on that Job, not on him.
+    let held_above = record.with_parent.iter().any(|one| one.source == WaitingSource::AskCard);
+    if asked.is_some() && !held_above {
         return JobState::Waiting;
     }
     let owes: Vec<&ipc::WaitingItem> = record.waiting_for.iter().filter(|one| one.source != WaitingSource::Done).collect();
@@ -201,7 +203,7 @@ const QUIET_AFTER_MINUTES: i64 = 15;
 
 /// Whether the Job needs him, as the Cockpit's ship reads it (`phase` is `needs`): its row asks, or a
 /// failing pull request of its own alarms on an idle Job. The call it raises is `standing_calls`'.
-pub(crate) fn needs_him(record: &SessionRecord, state: JobState) -> bool {
+pub fn needs_him(record: &SessionRecord, state: JobState) -> bool {
     tone_and_phase(record, state).1 == Phase::Needs
 }
 

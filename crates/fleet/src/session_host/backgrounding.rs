@@ -16,7 +16,7 @@ use std::collections::VecDeque;
 use std::sync::Arc;
 
 use api::Sessions;
-use adapter_traits::{AgentHarness, Delivery, DroneEvent, TaskStatus, Vcs, WorkProduct};
+use adapter_traits::{DroneEvent, TaskStatus};
 use ipc::{AttachmentReport, SessionFact, SessionId, SessionReport};
 use store::{AttachmentState, Holder};
 
@@ -31,7 +31,7 @@ const REMEMBERED: usize = 64;
 
 /// What a shell or watch call asked, by the id of the call. In memory.
 #[derive(Default)]
-pub(crate) struct Calls(VecDeque<(String, &'static str, String)>);
+pub struct Calls(VecDeque<(String, &'static str, String)>);
 
 impl Calls {
     fn told(&mut self, call: &str, form: &'static str, command: &str) {
@@ -47,16 +47,7 @@ impl Calls {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// One thing the session's process or a subagent in it said, as it bears on its background tasks.
     pub(super) async fn background_heard(self: &Arc<Self>, id: &str, event: &DroneEvent) {
         match event {
@@ -154,7 +145,7 @@ where
     /// The background tasks a replaced process had not finished, one line each. **Called where a new
     /// process starts for a session that has run**: they ran in the process that is gone, so none of
     /// them can still be running. Their rows are given back.
-    pub(crate) async fn cut_off_background(&self, id: &str) -> Vec<String> {
+    pub async fn cut_off_background(&self, id: &str) -> Vec<String> {
         self.hosts().of(id).state().check_calls.ended_all();
         self.hosts().of(id).state().tailing = Default::default();
         self.hosts().of(id).state().activity.tails_all_gone();

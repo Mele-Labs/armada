@@ -10,7 +10,6 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use config::judge_types::{self as types, Def, Place, Written, ADVERSARIAL};
 use ipc::{
@@ -22,7 +21,7 @@ use crate::daemon::Fleet;
 use crate::review_tools::files_in;
 
 /// The folder under Kit's home, and under a repository's `.armada/`.
-pub(crate) const FOLDER: &str = "judges";
+pub const FOLDER: &str = "judges";
 /// Inside Kit's folder, the one a project's own types are in, as workflows keep theirs.
 const PROJECTS: &str = "projects";
 
@@ -56,22 +55,13 @@ fn one_folder(project: &str) -> bool {
     matches!((parts.next(), parts.next()), (Some(Component::Normal(part)), None) if part == project)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     fn judge_type_refused(&self, code: &'static str, said: String) -> WireError {
         WireError::raised(code, said, self.run_id())
     }
 
     /// Kit's folder for every project, or for `project`.
-    pub(crate) fn judge_kit_folder(&self, project: Option<&str>) -> Result<PathBuf, Refusal> {
+    pub fn judge_kit_folder(&self, project: Option<&str>) -> Result<PathBuf, Refusal> {
         let all = PathBuf::from(&self.host().kit_home).join(FOLDER);
         match project {
             None => Ok(all),
@@ -85,7 +75,7 @@ where
 
     /// The four places merged for `project`, the one the person is in: Armada's, then the repository's, then
     /// Kit's, then Kit's for the project.
-    pub(crate) fn judge_types_resolved(&self, root: Option<&str>, project: Option<&str>) -> types::Resolved {
+    pub fn judge_types_resolved(&self, root: Option<&str>, project: Option<&str>) -> types::Resolved {
         let mut all = types::carried();
         if let Some(root) = root {
             for (path, text) in files_in(&Path::new(root).join(".armada").join(FOLDER)) {
@@ -131,7 +121,7 @@ where
     }
 
     /// `list_judge_types`.
-    pub(crate) async fn judge_types_read(&self, manifest_id: Option<ManifestId>, project: Option<String>) -> Result<JudgeTypes, Refusal> {
+    pub async fn judge_types_read(&self, manifest_id: Option<ManifestId>, project: Option<String>) -> Result<JudgeTypes, Refusal> {
         let root = match &manifest_id {
             Some(named) => Some(self.served_named(Some(named))?.root().to_string()),
             None => None,
@@ -145,7 +135,7 @@ where
 
     /// The type an ask reads as: `judge` by id, or Adversarial where there is none, resolved for the
     /// repository at `root` and the Job's `project`. An id nobody defines is refused, naming it.
-    pub(crate) fn judge_type_chosen(&self, root: Option<&str>, project: Option<&str>, judge: Option<&str>) -> Result<Def, Refusal> {
+    pub fn judge_type_chosen(&self, root: Option<&str>, project: Option<&str>, judge: Option<&str>) -> Result<Def, Refusal> {
         let wanted = judge.map(str::trim).filter(|id| !id.is_empty()).unwrap_or(ADVERSARIAL);
         let resolved = self.judge_types_resolved(root, project);
         resolved.get(wanted).cloned().ok_or_else(|| {
@@ -180,7 +170,7 @@ where
     }
 
     /// `save_judge_type`: write one type in Kit's folder, then answer what the places come to.
-    pub(crate) async fn judge_type_saved(&self, manifest_id: ManifestId, save: SaveJudgeType) -> Result<JudgeTypes, Refusal> {
+    pub async fn judge_type_saved(&self, manifest_id: ManifestId, save: SaveJudgeType) -> Result<JudgeTypes, Refusal> {
         let project = save.project.as_deref().map(str::trim).filter(|project| !project.is_empty());
         let (root, folder) = self.judge_type_folder_written(&manifest_id, save.scope, project).await?;
         let blank = |said: &str| Refusal::Unacceptable(self.judge_type_refused(BLANK, said.to_string()));
@@ -211,7 +201,7 @@ where
 
     /// `delete_judge_type`: remove the file that defines `id` in Kit's folder, then answer what the places come
     /// to. **A Kit copy of an Armada id going is "Reset to Armada's"**: Armada's prompt answers for it again.
-    pub(crate) async fn judge_type_deleted(&self, manifest_id: ManifestId, delete: DeleteJudgeType) -> Result<JudgeTypes, Refusal> {
+    pub async fn judge_type_deleted(&self, manifest_id: ManifestId, delete: DeleteJudgeType) -> Result<JudgeTypes, Refusal> {
         let project = delete.project.as_deref().map(str::trim).filter(|project| !project.is_empty());
         let (root, folder) = self.judge_type_folder_written(&manifest_id, delete.scope, project).await?;
         let id = delete.id.trim();
@@ -226,7 +216,7 @@ where
 }
 
 /// The file in `folder` that defines `id`: one that fits and makes that id, else one named for it.
-pub(crate) fn judge_type_held(folder: &Path, id: &str) -> Option<PathBuf> {
+pub fn judge_type_held(folder: &Path, id: &str) -> Option<PathBuf> {
     files_in(folder)
         .into_iter()
         .find(|(path, text)| types::resolve([Written::in_kit(path.clone(), text.clone())]).get(id).is_some())
@@ -235,7 +225,7 @@ pub(crate) fn judge_type_held(folder: &Path, id: &str) -> Option<PathBuf> {
 }
 
 /// The text of the file in `folder` that defines `id`, and where it is, for a commit to copy.
-pub(crate) fn judge_type_defined(folder: &Path, id: &str) -> Option<(PathBuf, String)> {
+pub fn judge_type_defined(folder: &Path, id: &str) -> Option<(PathBuf, String)> {
     let path = judge_type_held(folder, id)?;
     let text = std::fs::read_to_string(&path).ok()?;
     types::resolve([Written::in_kit(path.clone(), text.clone())]).get(id).map(|_| (path, text))

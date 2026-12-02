@@ -62,6 +62,10 @@ pub struct StartedJob {
     /// (`start:<id>`, `unsent:<id>`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub waiting_for: Vec<WaitingItem>,
+    /// What it asks that waits on the Job above it first, kept off the person's Needs you: settle each with `answer` or
+    /// `approve`, or hand it to him with `pass_up`. Since 1 Dec 2026.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub with_parent: Vec<WaitingItem>,
     /// The Job it waits on before it starts, and the condition. Absent once it has started.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits: Option<SessionWait>,
@@ -98,6 +102,7 @@ impl StartedJob {
                 waiting_on: record.workflow_waiting_on.clone(),
             }),
             waiting_for: record.waiting_for.clone(),
+            with_parent: record.with_parent.clone(),
             waits: record.waits.clone(),
             also_waits: record.also_waits.clone(),
             queued_for_place: record.queued_for_place,
@@ -141,8 +146,11 @@ pub enum StartedAct {
     Set,
     /// Answer an item in the Job's `waiting_for` that asks a question. The answer is marked as the caller's.
     Answer,
-    /// Approve an item the Job raised with `approves: true`, as the person's Approve does. Marked as the caller's.
+    /// Approve an item the Job raised with `approves: true`, or its plan, as the person's Approve does. Marked as the caller's.
     Approve,
+    /// Hand an item held for the caller to the person: the same item waits in his Needs you on the Job's own row, and
+    /// his answer goes to the Job.
+    PassUp,
 }
 
 impl StartedAct {
@@ -160,6 +168,7 @@ impl StartedAct {
             StartedAct::Set => "set",
             StartedAct::Answer => "answer",
             StartedAct::Approve => "approve",
+            StartedAct::PassUp => "pass_up",
         }
     }
 }

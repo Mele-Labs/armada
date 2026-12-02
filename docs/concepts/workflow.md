@@ -378,6 +378,17 @@ A change to a workflow is typed under *Tell an agent what to change*, or propose
 A change to one of Armada's own lands in a draft with no scope, and the copy is made when it is published; it can also be made in the lanes, which makes a copy, or be Make my copy or Propose to Armada.
 Approve saves the drafted definition at once, and refuses one of Armada's own, which has no file to write.
 
+## The Lifecycles page
+
+**What runs on every Job has its own page**, Settings › Lifecycles, beside Workflows (the owner's pick, 30 Nov 2026).
+It draws the lifecycles that apply, with the rules that name no workflow, and no workflow lane.
+Fleet runs those on every Job in scope, whatever workflow it follows and with none, so they are not any one workflow's.
+Fleet serves them through `get_lifecycle_lanes`; `docs/practices/protocol/a-jobs-lanes-fleet-works-out.md` owns the operation.
+
+**Where an edit saves follows the Editing picker**: a project picked saves for that project, and All saves for every repository.
+Add rule and Add lifecycle make a draft of the piece, as on a workflow's lanes, and Publish writes it; a rule added here names no workflow.
+A workflow's own page still draws these rules over its steps, unchanged.
+
 ## What is not a workflow
 
 **Onboarding/Setup is not a workflow**, and is deliberately absent from the catalogue.

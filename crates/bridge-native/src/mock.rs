@@ -68,6 +68,15 @@ pub fn scenario_is(name: &str) -> bool {
     SCENARIO.lock().is_ok_and(|named| named.as_str() == name)
 }
 
+/// What Fleet asks him itself, as `GET /sessions/to_review` answers it in `fleet`: a red main, a short disk and a new pull
+/// request, oldest first. Only the scenario that walks them holds any.
+pub fn fleet_asks() -> Vec<ipc::FleetAsk> {
+    if !scenario_is("fleet-asks") {
+        return Vec::new();
+    }
+    ipc::decode::<ipc::ToReview>("ToReview", include_bytes!("../fixtures/fleet-asks.json")).unwrap_or_else(|why| panic!("the fleet asks fixture does not decode: {why}")).fleet
+}
+
 /// The Jobs of a named scenario, as `GET /sessions` would answer them.
 pub fn jobs(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     if let Ok(mut held) = SCENARIO.lock() {
@@ -85,6 +94,8 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     let bytes: &[u8] = match scenario {
         // `jobs-snoozed` is the same Jobs with the first snoozed, on a clock of its own (`fixed_now`).
         "jobs-many" | "queue-stuck" | "jobs-snoozed" | "job-view" | "job-for-you" | "job-questions" | "job-reasoning" | "run-commands" | "workflow-card" => include_bytes!("../fixtures/jobs-many.json"),
+        // The same Jobs, with what Fleet asks him itself in the Cockpit's Needs you (`fleet_asks`).
+        "fleet-asks" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, the first Job's two questions answered from the review sheet (`asks_answered`).
         "asks-answered" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs with the agents' account signed out, so the toast's Sign in stands over them (`toasts::view`).
@@ -178,6 +189,8 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         "needs-plan" => include_bytes!("../fixtures/needs-plan.json"),
         // A plan with a sketch for the whole plan and one for a group, waiting on him beside a question; and the same plan once approved.
         "plan-sketches" => include_bytes!("../fixtures/plan-sketches.json"),
+        // The plan track: one plan waiting, the same plan live, tests running, landed, and a second version marked against the first.
+        "plan-track" => include_bytes!("../fixtures/plan-track.json"),
         // One Job asking two questions, answered in buttons: the first has three options, one the Job's pick.
         "ways-buttons" => include_bytes!("../fixtures/ways-buttons.json"),
         // One Job with four things waiting on him, taken in as pictures: a question asked in three pictures, a sketch, a walk of
@@ -483,7 +496,6 @@ fn card_items(scenario: &str, sessions: &mut [SessionRecord]) {
                 holders: Vec::new(),
                 creating_since: None,
                 create_refused: None,
-                operator_read: None,
                 artifact: None,
                 goal_met: None,
             });
@@ -808,6 +820,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "job-bands" => include_bytes!("../fixtures/bands-threads.json"),
         "needs-plan" => include_bytes!("../fixtures/needs-plan-threads.json"),
         "plan-sketches" => include_bytes!("../fixtures/plan-sketches-threads.json"),
+        "plan-track" => include_bytes!("../fixtures/plan-track-threads.json"),
         "ways-buttons" => include_bytes!("../fixtures/ways-buttons-threads.json"),
         "ways-look" => include_bytes!("../fixtures/ways-look-threads.json"),
         "ways-listen" => include_bytes!("../fixtures/listen-threads.json"),
@@ -1869,8 +1882,7 @@ fn mock_place(item: &WaitingItem, act: &NeedsYouAct) -> (NeedsYouSectionKind, Ne
         WaitingSource::ReadyToTry => (Section::ToReview, Dismiss::Plain),
         WaitingSource::Done => (Section::Done, Dismiss::Plain),
         WaitingSource::WordsAddress | WaitingSource::FleetCall | WaitingSource::WatchNotOurs | WaitingSource::BrowserAsk => (Section::Questions, Dismiss::Plain),
-        WaitingSource::RuleAct | WaitingSource::OperatorSuggestion | WaitingSource::SecretCommands | WaitingSource::AccountSignIn => (Section::Questions, Dismiss::Skip),
-        WaitingSource::OperatorUndone => (by_act(), Dismiss::Plain),
+        WaitingSource::RuleAct | WaitingSource::SecretCommands | WaitingSource::AccountSignIn | WaitingSource::UatCommand | WaitingSource::UatWrite => (Section::Questions, Dismiss::Skip),
         WaitingSource::Handoff | WaitingSource::JobHeld => (Section::Questions, Dismiss::Plain),
         _ => (Section::Questions, Dismiss::None),
     }
@@ -1886,7 +1898,6 @@ fn mock_glyph(item: &WaitingItem, act: &NeedsYouAct) -> NeedsYouGlyph {
         WaitingSource::Document => return glyph(Kind::Document, "Document"),
         WaitingSource::ReadyToTry => return glyph(Kind::Message, "Ready to try"),
         WaitingSource::Done => return glyph(Kind::Done, "Done"),
-        WaitingSource::OperatorSuggestion => return glyph(Kind::Operator, "What the Operator would do"),
         _ => {}
     }
     let asks = matches!(act, NeedsYouAct::Answer { options, .. } if !options.is_empty());

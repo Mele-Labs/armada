@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use adapter_traits::{
-    AgentHarness, CiConfiguration, Delivery, Model, ModelClient, Vcs, WorkProduct,
+    AgentHarness, CiConfiguration, Model, ModelClient, WorkProduct,
 };
 use config::{Manifest, ResolvedWorkflow};
 use core_model::WorkflowId;
@@ -103,21 +103,21 @@ pub struct Host {
 /// repository a Job is in. **What Fleet holds**, so a repository's root is
 /// only ever read off the repository — `crate::repositories`.
 #[derive(Clone, Debug)]
-pub(crate) struct Local {
-    pub(crate) path: String,
-    pub(crate) home: String,
-    pub(crate) user: String,
-    pub(crate) port: u16,
-    pub(crate) attachments_dir: String,
-    pub(crate) keepers_dir: String,
-    pub(crate) terminal_keeper: crate::terminal_keeping::Starting,
-    pub(crate) studio_frames_dir: String,
-    pub(crate) kit_home: String,
-    pub(crate) operator_journal_dir: String,
-    pub(crate) mods_dir: String,
-    pub(crate) mod_bundle: Option<String>,
-    pub(crate) mod_switches: crate::mods::ModSwitches,
-    pub(crate) built_in_mods: crate::mods::BuiltIns,
+pub struct Local {
+    pub path: String,
+    pub home: String,
+    pub user: String,
+    pub port: u16,
+    pub attachments_dir: String,
+    pub keepers_dir: String,
+    pub terminal_keeper: crate::terminal_keeping::Starting,
+    pub studio_frames_dir: String,
+    pub kit_home: String,
+    pub operator_journal_dir: String,
+    pub mods_dir: String,
+    pub mod_bundle: Option<String>,
+    pub mod_switches: crate::mods::ModSwitches,
+    pub built_in_mods: crate::mods::BuiltIns,
 }
 
 /// One repository a Fleet is assembled already serving.
@@ -144,11 +144,11 @@ pub struct StartingIn {
 /// `NewJob` gives: there is no `Default`, so a caller writes every field out
 /// and cannot forget one, and adding a field is a compile error at the one call
 /// site that matters.
-pub struct Fittings<H, V, W> {
+pub struct Fittings {
     pub store: Store,
-    pub harness: H,
-    pub vcs: V,
-    pub work: W,
+    pub harness: Arc<dyn AgentHarness + Send + Sync>,
+    pub vcs: Arc<dyn super::VersionControl>,
+    pub work: Arc<dyn WorkProduct + Send + Sync>,
     pub clock: Arc<dyn Clock>,
     pub mint: Arc<dyn Mint>,
     /// The repository Fleet is assembled serving, if any. **None at the
@@ -283,17 +283,8 @@ pub struct Fittings<H, V, W> {
     pub capture: Arc<dyn crate::picture_capture::Capture>,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
-    pub fn assembled(fittings: Fittings<H, V, W>) -> Fleet<H, V, W> {
+impl Fleet {
+    pub fn assembled(fittings: Fittings) -> Fleet {
         let shipped = Limits {
             concurrency: fittings.concurrency,
             headroom: fittings.headroom,
@@ -325,10 +316,21 @@ where
         let shipped_tuning = fittings.shipped_tuning();
         let tuning = shipped_tuning.overlaid_by(&settings_now);
         let timeline = crate::timeline::Timeline::new(Arc::clone(&fittings.clock));
+        let context = fleet_context::Context::new(
+            Arc::new(crate::store_lock::StoreLock::noting(fittings.store, Arc::clone(&fittings.clock), run.clone())),
+            Arc::clone(&fittings.clock),
+            ipc::RunId::carried(run.as_str()),
+        );
         Fleet {
-            store: crate::store_lock::StoreLock::new(fittings.store),
-            harness: Arc::new(fittings.harness),
-            vcs: Arc::new(fittings.vcs),
+            system_maps: fleet_system_map::SystemMaps::new(context.clone()),
+            retro: fleet_retro::RetroBook::new(context.clone()),
+            logbook: fleet_logbook::Logbooks::new(context.clone()),
+            lifecycles: fleet_lifecycles::LifecycleBook::new(context.clone()),
+            autopilot: fleet_autopilot::AutopilotBook::new(context.clone()),
+            feature_library: fleet_feature_library::Library::new(context.clone(), Arc::clone(&fittings.mint)),
+            context,
+            harness: fittings.harness,
+            vcs: fittings.vcs,
             work: fittings.work,
             clock: fittings.clock,
             mint: fittings.mint,
@@ -382,8 +384,6 @@ where
             sessions,
             session_runs: Default::default(),
             session_check_live: Default::default(),
-            librarian_running: Default::default(),
-            librarian_asks: Default::default(),
             window_sign_ins: Default::default(),
             job_browser: Default::default(),
             scouts,
@@ -391,7 +391,9 @@ where
             timeline,
             rule_acts: Default::default(),
             build_turns: Default::default(),
-            operator: Default::default(),
+            project_session: Default::default(),
+            notes: Default::default(),
+            unseedable: Default::default(),
             machine: fittings.machine,
             headroom: std::sync::Mutex::new(in_force.headroom),
             concurrency: std::sync::Mutex::new(in_force.concurrency),
@@ -410,7 +412,6 @@ where
             gate_runs: Default::default(),
             territory: Arc::default(),
             review_going: Mutex::new(std::collections::BTreeSet::new()),
-            logbook: crate::logbook::Distils::default(),
             behind_told: Default::default(),
             searched: Default::default(),
             project_files: Default::default(),
@@ -448,13 +449,13 @@ where
 
     /// The same Fleet with its scouts started by `host` — a stand-in agent in
     /// a test.
-    pub fn scouting_on(mut self, host: crate::scout::ScoutHost) -> Fleet<H, V, W> {
+    pub fn scouting_on(mut self, host: crate::scout::ScoutHost) -> Fleet {
         self.scouts = crate::scout::Scouts::hosted_by(Arc::new(host));
         self
     }
 
     /// The same Fleet with its repairs started by `host` — a stand-in agent in a test.
-    pub fn repairing_on(mut self, host: crate::repair::RepairHost) -> Fleet<H, V, W> {
+    pub fn repairing_on(mut self, host: crate::repair::RepairHost) -> Fleet {
         self.repairs = crate::repair::Repairs::hosted_by(Arc::new(host));
         self
     }
@@ -465,40 +466,43 @@ where
         mut self,
         processes: Arc<dyn crate::session_host::Processes>,
         quiet: std::time::Duration,
-    ) -> Fleet<H, V, W> {
+    ) -> Fleet {
         self.sessions = crate::session_host::Hosts::hosted_by(processes, quiet, self.sessions.asks().held_for());
         self
     }
 
-    pub(crate) fn session_check_live(&self) -> &crate::session_check_live::SessionCheckLive {
+    pub fn session_check_live(&self) -> &crate::session_check_live::SessionCheckLive {
         &self.session_check_live
     }
 
-    pub(crate) fn librarian_running(&self) -> &crate::feature_library::librarian_steps::Running {
-        &self.librarian_running
-    }
 
-    pub(crate) fn librarian_asks(&self) -> &crate::feature_library::asking::Asks {
-        &self.librarian_asks
-    }
-
-    pub(crate) fn session_runs(&self) -> &crate::session_running::SessionRuns {
+    pub fn session_runs(&self) -> &crate::session_running::SessionRuns {
         &self.session_runs
     }
 
-    pub(crate) fn window_sign_ins(&self) -> &crate::window_sign_in::SignIns {
+    pub fn window_sign_ins(&self) -> &crate::window_sign_in::SignIns {
         &self.window_sign_ins
     }
 
-    pub(crate) fn job_browser(&self) -> &crate::job_browser::Browsers {
+    pub fn job_browser(&self) -> &crate::job_browser::Browsers {
         &self.job_browser
     }
 
-    pub(crate) fn scouts(&self) -> &crate::scout::Scouts {
+    pub fn scouts(&self) -> &crate::scout::Scouts {
         &self.scouts
     }
 
-    pub(crate) fn repairs(&self) -> &crate::repair::Repairs {
+    pub fn repairs(&self) -> &crate::repair::Repairs {
         &self.repairs
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl Fittings {
+    /// The repository a fixture starts in, for a case that varies it.
+    pub fn starting(&mut self) -> &mut StartingIn {
+        self.starting_in
+            .as_mut()
+            .expect("a fixture starts in a repository")
     }
 }

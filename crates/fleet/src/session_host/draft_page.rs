@@ -9,7 +9,7 @@
 //! falls out as paragraphs.
 
 /// The page for a draft titled `title`, whose text is `text`.
-pub(crate) fn page_of(title: &str, text: &str) -> String {
+pub fn page_of(title: &str, text: &str) -> String {
     let plain = title.split_whitespace().collect::<Vec<_>>().join(" ");
     let body = body_of(without_title(text, &plain));
     let title = escaped(&plain);
@@ -21,7 +21,7 @@ pub(crate) fn page_of(title: &str, text: &str) -> String {
 
 /// The file name a title makes: lower case, each run of anything but letters and digits one `-`, at most 60
 /// characters. A title with no letter or digit in it is `draft`.
-pub(crate) fn slug_of(title: &str) -> String {
+pub fn slug_of(title: &str) -> String {
     let mut slug = String::new();
     for one in title.chars() {
         if one.is_ascii_alphanumeric() {

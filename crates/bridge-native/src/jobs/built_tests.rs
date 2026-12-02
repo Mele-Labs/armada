@@ -36,7 +36,7 @@ pub(super) fn offers(rows: &[(&str, &str, bool, Option<&str>)]) -> ipc::PreviewO
 }
 
 fn by_state(all: &[SessionRecord], offers: Option<&ipc::PreviewOffers>) -> Vec<Line> {
-    lines_led(all, &[], Scope::Active, "", &[], &Names::default(), None, &[], Group::State, false, &leads::Leads::default(), &built::Builds::of(offers))
+    lines_led(all, &[], Scope::Active, "", &[], &Names::default(), None, None, &[], Group::State, false, &leads::Leads::default(), &built::Builds::of(offers))
 }
 
 /// The group `job` stands under, and its row's second line.

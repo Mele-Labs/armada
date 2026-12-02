@@ -8,7 +8,6 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use checks_runner::Writing;
 use core_model::Timestamp;
 use tokio::sync::watch;
@@ -26,18 +25,18 @@ use crate::daemon::Fleet;
 /// Which tree this is, whose ports it draws and where its record goes were all
 /// settled in [`Place`]; what follows runs one command in one directory and
 /// writes one record.
-pub(crate) struct Plan {
-    pub(crate) place: Place,
-    pub(crate) tree: Tree,
-    pub(crate) entry: Entry,
-    pub(crate) underway: Underway,
-    pub(crate) dir: PathBuf,
+pub struct Plan {
+    pub place: Place,
+    pub tree: Tree,
+    pub entry: Entry,
+    pub underway: Underway,
+    pub dir: PathBuf,
     /// Where the run's output goes. Dropped when the run returns, which with
     /// [`Held`] going is what tells every viewer the run finished.
-    pub(crate) feed: api::RunFeed,
+    pub feed: api::RunFeed,
     /// The Verify this run is a step of, handed the record before it is
     /// published — `super::verifying`. `None` for a run a person started.
-    pub(crate) verify: Option<tokio::sync::oneshot::Sender<Handed>>,
+    pub verify: Option<tokio::sync::oneshot::Sender<Handed>>,
 }
 
 struct Outcome {
@@ -50,18 +49,9 @@ fn seconds(at: &Timestamp) -> i64 {
     at.epoch_millis().unwrap_or_default().div_euclid(1_000)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The run, start to record. Every failure is a fact on the record.
-    pub(crate) async fn rehearsed(
+    pub async fn rehearsed(
         &self,
         mut plan: Plan,
         held: Held,

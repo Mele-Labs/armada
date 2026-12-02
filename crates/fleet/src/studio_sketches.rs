@@ -14,7 +14,6 @@
 
 use std::path::PathBuf;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Redirector, Refusal};
 use core_model::{
     CaptureFrame, Drawing, SketchDrawing, StudioEdgeId, StudioId, StudioNode, StudioNodeContent,
@@ -30,21 +29,12 @@ use crate::studios::{author, NODE_BLANK};
 /// picture under. A 422.
 const PICTURE_NOT_KEPT: &str = "fleet.studio_sketch_picture_not_kept";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// A Sketch placed by hand, with what was drawn on its pad.
     ///
     /// **Who may add one and whether anything is drawn are asked first, and
     /// the Studio is held next**, so a refused add leaves no file behind.
-    pub(crate) async fn sketch_added(
+    pub async fn sketch_added(
         &self,
         studio_id: ipc::StudioId,
         drawn: SketchDrawn,
@@ -88,7 +78,7 @@ where
     }
 
     /// `edit_studio_sketch`: the whole drawing a person left on the pad.
-    pub(crate) async fn sketch_redrawn(
+    pub async fn sketch_redrawn(
         &self,
         studio_id: ipc::StudioId,
         edit: EditStudioSketch,
