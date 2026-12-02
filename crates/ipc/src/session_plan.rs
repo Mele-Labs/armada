@@ -617,6 +617,7 @@ pub struct PlanAnswer {
     pub at: Instant,
 }
 
+/// What a question's answer says.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PlanVerdict {

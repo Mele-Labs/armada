@@ -10,6 +10,12 @@ It carries a `summary` and `groups` in order.
 The `summary` is a few plain lines in the person's own words saying what he gets, with no file names or types; it is trimmed, needed, and at most 600 characters, and a plan without one is refused like any other that breaks a rule.
 Each group has a `title`, an `agent` (the subagent type that takes it, one word, free text such as `rust-engineer`), `paths` (from the repository's root; an edit under one marks the group worked), an optional `gives` (one line, at most 160 characters, of what the group gives him), an optional `lands_in` (a short label, at most 24 characters, for the pull request the group lands in: groups that ship together share one, a group handed to its own Job lands in that Job's pull request, and absent is `PR 1`; see below), an optional `issue` (the number of the issue the group works, which Fleet holds as an `issue` row on the Session once the plan is recorded, so a plan of tickets shows them before any pull request exists; see [what a Session keeps](what-is-kept.md). **Left blank, Fleet fills it** where the group's title or one of its tasks writes exactly one ticket the Job holds (`#42`, or a key such as `armada-3fz`, whole), and never over an `issue` the agent passed; a group naming none, or two, stays blank) and `tasks` (titles), and an optional `sketch` (`title` and `scene`), checked by the code `show_sketch` uses, so a scene that would draw as an empty frame is refused with the part at fault.
 A group or task may send back the `id` Fleet gave it.
+
+**A group is a phase, and says what it must find out and what is settled.**
+A group may carry `questions`, at most 12, each a `text` and a `proved_when` line saying what would settle it, and `decisions`, at most 12 lines its Jobs must not reopen.
+Fleet gives each question an id, `q<n>`, and keeps its `answer` (yes or no, its evidence, the Job that answered and when) in `session_plan_questions`.
+A new version keeps a question's id and answer where it is matched by the id sent back, else by its words, as a task is.
+The Plan tab and the plan card draw them under the group's step: each question with a glyph for yes, no or not answered, its proved-when line and its answer, then the decisions.
 Fleet refuses a plan with every reason at once and says to call `record_plan` again; nothing is kept from a refused plan.
 The agent gets back the version and each id Fleet gave.
 
