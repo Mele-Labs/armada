@@ -26,6 +26,9 @@ pub const FORWARDED: &[(Method, &str)] = &[
     (Method::GET, "/api/sessions/kept_styles"),
     (Method::POST, "/api/sessions/ask/answer"),
     (Method::POST, "/api/sessions/waiting/answer"),
+    // A Job's quiz round: the round sent back, and the person's words on one question.
+    (Method::POST, "/api/sessions/quiz/answer"),
+    (Method::POST, "/api/sessions/quiz/discuss"),
     (Method::POST, "/api/sessions/plan/approve"),
     (Method::POST, "/api/sessions/plan/changes"),
     (Method::POST, "/api/sessions/sketch/answer"),

@@ -900,6 +900,9 @@ pub struct Dropped {
     pub noted: u32,
 }
 
+/// The switcher's row, and the trigger, for every Job in no project.
+pub const NO_PROJECT: &str = "No project";
+
 /// Everything the title bar draws, in one place the scenario fills and the wiring will.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Face {
@@ -917,6 +920,8 @@ pub struct Face {
     /// then the copies: past the last of his own it names a copy (see [`Face::project_at`]).
     pub projects: Vec<Project>,
     pub scoped: Option<usize>,
+    /// The window is on No project: every Job in no project, whatever its repository. `scoped` and `chosen` are None.
+    pub no_project: bool,
     /// Copies of another Mac's projects, listed after his own.
     pub copies: Vec<ProjectCopy>,
     /// This Mac's projects whose file Fleet could not read, drawn dimmed under the projects.
@@ -949,6 +954,7 @@ impl Face {
             chosen: None,
             projects: Vec::new(),
             scoped: None,
+            no_project: false,
             copies: Vec::new(),
             unread: Vec::new(),
             signed_in: false,
@@ -980,6 +986,9 @@ impl Face {
     /// The switcher's trigger: the project and, muted, the repositories it draws on; else the
     /// repository chosen. Nothing while Fleet lists neither.
     pub fn chosen_said(&self) -> (SharedString, Option<SharedString>) {
+        if self.no_project {
+            return (NO_PROJECT.into(), None);
+        }
         if let Some(one) = self.scoped_to() {
             return (one.name.clone(), self.members_said(one));
         }
@@ -996,10 +1005,15 @@ impl Face {
 
     /// The id of the repository in no project the window is on, as a Job names it (`SessionRecord::manifest_id`). None on a project.
     pub fn lone_repository(&self) -> Option<&str> {
-        if self.scoped_to().is_some() {
+        if self.no_project || self.scoped_to().is_some() {
             return None;
         }
         self.chosen.and_then(|at| self.repositories.get(at)).and_then(|one| one.id.as_deref())
+    }
+
+    /// Whether the window is on No project, which holds every Job in no project.
+    pub fn no_project(&self) -> bool {
+        self.no_project
     }
 
     /// The project at a place in the switcher's order: his own, then the copies of another Mac's.

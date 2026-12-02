@@ -1,5 +1,5 @@
 //! His margin threads on a Job's page or its plan (`margin_plan`): a comment on a passage sent now or held, Send held, Make this change, Accept,
-//! Reject and Settle. **An answer changes nothing on the page**, and only his Accept writes the agent's suggested
+//! Reject and Resolve. **An answer changes nothing on the page**, and only his Accept writes the agent's suggested
 //! edit, as the page's next revision. `crates/ipc/operations/comment_margin.toml` and its neighbours are the
 //! contract, `docs/concepts/document.md`, *Margin threads*, the rules.
 
@@ -202,7 +202,7 @@ impl Fleet {
         self.margin_threads_of(&id, &page.round.name).await
     }
 
-    /// `act_on_margin_thread`: Make this change, Accept, Reject or Settle.
+    /// `act_on_margin_thread`: Make this change, Accept, Reject or Resolve.
     pub async fn margin_acted(self: Arc<Self>, said: ActOnMargin) -> Result<MarginThreads, Refusal> {
         let id = said.session_id.as_str().trim().to_string();
         let mut thread = self.open_thread(&id, &said.thread).await?;
@@ -269,8 +269,8 @@ impl Fleet {
                     }
                 };
                 let said = match &outcome {
-                    Some(outcome) => format!("Settled \"{quote}\" in {title}\n{outcome}"),
-                    None => format!("Settled \"{quote}\" in {title}"),
+                    Some(outcome) => format!("Resolved \"{quote}\" in {title}\n{outcome}"),
+                    None => format!("Resolved \"{quote}\" in {title}"),
                 };
                 self.round_sent(&id, &page.round, Round { kind: MarginRoundKind::Settled, said, told, threads: one, notes: Vec::new() }).await?;
                 thread.outcome = outcome;
@@ -339,13 +339,13 @@ impl Fleet {
             .ok_or_else(|| self.hosted_refusal(MARGIN_NO_SUGGESTION, &format!("thread `{}` holds no suggested edit to decide", thread.id)))
     }
 
-    /// Thread `named` of the Job, where it is not settled.
+    /// Thread `named` of the Job, where it is not resolved.
     pub(super) async fn open_thread(&self, id: &str, named: &str) -> Result<KeptMarginThread, Refusal> {
         let named = named.trim();
         let thread = self.store().lock().await.margin_thread(id, named).map_err(|why| self.ledger_fault(why))?;
         let thread = thread.ok_or_else(|| self.hosted_refusal(MARGIN_NO_THREAD, &format!("this job has no margin thread `{named}`")))?;
         match state_of(&thread.state) {
-            MarginState::Settled => Err(self.hosted_refusal(MARGIN_SETTLED, &format!("thread `{named}` is settled"))),
+            MarginState::Settled => Err(self.hosted_refusal(MARGIN_SETTLED, &format!("thread `{named}` is resolved"))),
             _ => Ok(thread),
         }
     }

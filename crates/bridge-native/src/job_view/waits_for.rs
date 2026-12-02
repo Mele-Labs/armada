@@ -181,7 +181,7 @@ impl JobView {
                     }
                     None => this.mock_queued.queued.retain(|one| one.id != sent),
                 },
-                Err(why) => cx.defer(move |cx| crate::toasts::tell(why, cx)),
+                Err(why) => this.tell_failed("The send was not taken back", why, cx),
             }
             if let Some(id) = this.shown.clone() {
                 this.sync(&id, cx);

@@ -192,6 +192,7 @@ The rule per source, held to the code by a test (`crates/fleet/src/session_host/
 | `uat_command` | questions | skip: the command does not run, and the session is told |
 | `uat_write` | questions | skip: nothing is sent, the session is told, and the next send asks again |
 | `fleet_ask` | questions | none: a choice puts it away; only ever a row of To review's `fleet`, never a Job's |
+| `quiz` | questions | plain; the quiz ends with nothing answered, and the agent is told not to ask it again unless he asks |
 
 **Every end a step waits on the person for raises an item, read off what the job showed and never off its `waiting_for`.**
 `rail_ends.rs` names, for each end, who ends it: the job, the merge, or the person through the item of one source, in a match with no fallback, so an end added with no wait does not build.
@@ -334,6 +335,7 @@ Native draws them as their own Done group, last, behind a Done Jobs switch in th
 | `uat_command` | Needs you |
 | `uat_write` | Needs you |
 | `fleet_ask` | Needs you |
+| `quiz` | Needs you |
 | `preview_offer` | Needs you: Fleet no longer raises it |
 | `done` | Neither |
 

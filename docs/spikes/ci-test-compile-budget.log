@@ -159,3 +159,11 @@ xtask bin test	0.40
 ##[error]fleet lib peaked at 3.90 GB, over its budget of 3.00 GB in .github/ci/memory-budgets.toml
 PEAK bridge-native bin test: 8.61 GB (resident 3.34 GB), budget 6.00 GB
 PEAK bridge-native build: 0.04 GB (resident 0.13 GB), budget none
+
+# 2 Dec 2026, the native Bridge's app in its library (#4238), run 46801123505, job 143189496815, macos-15
+PEAK bridge-native lib test: 7.42 GB (resident 3.39 GB), budget 10.77 GB
+PEAK bridge-native build: 0.03 GB (resident 0.13 GB), budget none
+# its base, main's merge groups: jobs 143166724344, 143167354295, 143168817001
+PEAK bridge-native bin test: 7.53 GB (resident 3.25 GB), budget 10.77 GB
+PEAK bridge-native bin test: 7.53 GB (resident 3.23 GB), budget 10.77 GB
+PEAK bridge-native bin test: 7.50 GB (resident 3.38 GB), budget 10.77 GB

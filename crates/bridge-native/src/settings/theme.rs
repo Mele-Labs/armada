@@ -218,8 +218,8 @@ impl SettingsOverlay {
                     Ok(preferences) => this.wire.preferences_saved(preferences, window, cx),
                     Err(why) => {
                         if !this.open {
-                            let said = why.said.clone();
-                            cx.defer(move |cx| crate::toasts::tell(said, cx));
+                            let told = why.clone();
+                            cx.defer(move |cx| told.tell("The theme was not saved", cx));
                         }
                         this.theme.refused = Some(why.said);
                         let was = this.wire.theme(cx);

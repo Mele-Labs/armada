@@ -45,7 +45,7 @@ fn without_title<'a>(text: &'a str, title: &str) -> &'a str {
     }
 }
 
-fn escaped(text: &str) -> String {
+pub(super) fn escaped(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     text.chars().for_each(|one| push_escaped(&mut out, one));
     out
