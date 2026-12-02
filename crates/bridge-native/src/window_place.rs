@@ -1,5 +1,5 @@
 //! Where the live window was when the app last ran: its size, its place, whether it was zoomed or
-//! full screen, and the project it was on, so a restart opens it as he left it. The file is read as the
+//! full screen, and the project it was on or No project, so a restart opens it as he left it. The file is read as the
 //! window opens; a move, a resize or a switch of project is written a moment after the last one, and once
 //! more as the app quits. A place no display still shows, or no file at all, opens the window centred as before.
 
@@ -49,6 +49,9 @@ struct Held {
     place: Option<Place>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     project: Option<String>,
+    /// The window was on No project, which outranks `project`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    no_project: bool,
 }
 
 impl Place {
@@ -90,6 +93,7 @@ struct Kept {
     file: PathBuf,
     last: Option<Place>,
     project: Option<String>,
+    no_project: bool,
     unwritten: bool,
     wait: Option<Task<()>>,
 }
@@ -98,7 +102,7 @@ impl Global for Kept {}
 
 impl Kept {
     fn held(&self) -> Held {
-        Held { place: self.last, project: self.project.clone() }
+        Held { place: self.last, project: self.project.clone(), no_project: self.no_project }
     }
 }
 
@@ -119,7 +123,7 @@ pub fn opening(file: Option<&Path>, cx: &App) -> WindowBounds {
 /// Keep the window's place in `file` from here on, as it moves and as the app quits.
 pub fn follow<T: 'static>(file: PathBuf, window: &mut Window, cx: &mut Context<T>) {
     let held = read(&file).unwrap_or_default();
-    cx.set_global(Kept { file, last: held.place, project: held.project, unwritten: false, wait: None });
+    cx.set_global(Kept { file, last: held.place, project: held.project, no_project: held.no_project, unwritten: false, wait: None });
     cx.observe_window_bounds(window, |_, window, cx| moved(Place::of(window.window_bounds()), cx)).detach();
     cx.on_app_quit(|_, cx| {
         let due = cx.try_global::<Kept>().filter(|kept| kept.unwritten).map(|kept| (kept.file.clone(), kept.held()));
@@ -137,13 +141,30 @@ pub fn kept_project(cx: &App) -> Option<String> {
     cx.try_global::<Kept>().and_then(|kept| kept.project.clone())
 }
 
+/// Whether the window was on No project when the app last ran. False in a walk, a mock or a test.
+pub fn kept_no_project(cx: &App) -> bool {
+    cx.try_global::<Kept>().is_some_and(|kept| kept.no_project)
+}
+
 /// Keep the project the window is on, by Fleet's id, for the next launch to open on.
 pub fn keep_project(id: &str, cx: &mut App) {
     let Some(kept) = cx.try_global::<Kept>() else { return };
-    if kept.project.as_deref() == Some(id) {
+    if kept.project.as_deref() == Some(id) && !kept.no_project {
         return;
     }
-    cx.global_mut::<Kept>().project = Some(id.to_string());
+    let kept = cx.global_mut::<Kept>();
+    kept.project = Some(id.to_string());
+    kept.no_project = false;
+    write_soon(cx);
+}
+
+/// Keep whether the window is on No project, for the next launch to open on. The project it was on before stays kept.
+pub fn keep_no_project(on: bool, cx: &mut App) {
+    let Some(kept) = cx.try_global::<Kept>() else { return };
+    if kept.no_project == on {
+        return;
+    }
+    cx.global_mut::<Kept>().no_project = on;
     write_soon(cx);
 }
 
@@ -212,7 +233,7 @@ mod tests {
     #[test]
     fn a_kept_place_survives_the_file() {
         let file = scratch("kept");
-        let kept = Held { place: Some(place(120., 80., State::Zoomed)), project: Some("storefront".into()) };
+        let kept = Held { place: Some(place(120., 80., State::Zoomed)), project: Some("storefront".into()), no_project: false };
         write(&file, &kept);
         assert_eq!(read(&file), Some(kept));
         let _ = std::fs::remove_file(&file);
@@ -222,10 +243,35 @@ mod tests {
     fn a_file_from_before_the_project_was_kept_reads_with_none_and_a_project_alone_has_no_place() {
         let file = scratch("before-project");
         std::fs::write(&file, r#"{"x":120.0,"y":80.0,"width":1200.0,"height":800.0,"state":"zoomed"}"#).unwrap();
-        assert_eq!(read(&file), Some(Held { place: Some(place(120., 80., State::Zoomed)), project: None }));
-        let alone = Held { place: None, project: Some("armada".into()) };
+        assert_eq!(read(&file), Some(Held { place: Some(place(120., 80., State::Zoomed)), project: None, no_project: false }));
+        let alone = Held { place: None, project: Some("armada".into()), no_project: false };
         write(&file, &alone);
         assert_eq!(read(&file), Some(alone));
+        let _ = std::fs::remove_file(&file);
+    }
+
+    #[gpui::test]
+    fn no_project_is_kept_as_the_windows_place_and_the_window_opens_on_it(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::init_app);
+        let file = scratch("no-project");
+        cx.update(|cx| cx.set_global(Kept { file: file.clone(), last: None, project: Some("storefront".into()), no_project: true, unwritten: false, wait: None }));
+        let (bar, cx) = cx.add_window_view(|window, cx| crate::titlebar::TitleBar::new(window, cx));
+        let served = crate::mock::repositories();
+        bar.update(cx, |bar, cx| {
+            bar.set_repositories(&served, cx);
+            bar.set_projects(&served, &crate::mock::projects(), cx);
+        });
+        assert!(bar.read_with(cx, |bar, _| bar.face.no_project()), "kept No project outranks the kept project");
+        bar.update(cx, |bar, cx| bar.scope_to(Some(0), None, cx));
+        assert_eq!(cx.update(|_, cx| (kept_no_project(cx), kept_project(cx))), (false, Some("armada".to_string())), "a project picked is kept in its place");
+        cx.update(|_, cx| keep_no_project(true, cx));
+        assert!(cx.update(|_, cx| cx.global::<Kept>().held().no_project), "No project picked is kept");
+        let lone = bar.read_with(cx, |bar, _| bar.face.lone().first().copied());
+        bar.update(cx, |bar, cx| bar.scope_to(None, lone, cx));
+        assert!(!cx.update(|_, cx| kept_no_project(cx)), "a repository in no project picked leaves it");
+        let held = Held { place: None, project: Some("armada".into()), no_project: true };
+        write(&file, &held);
+        assert_eq!(read(&file), Some(held), "it survives the file");
         let _ = std::fs::remove_file(&file);
     }
 

@@ -108,6 +108,12 @@ ctor = "=1.0.13"
 # unpacks them. Pure Rust.
 wuff = { version = "0.2", default-features = false, features = ["brotli"] }
 
+# Backtraces, not variable inspection, as the root's `[profile.dev]` says. This crate is a workspace of its
+# own, so that line never reached it: a slot's debug build here carried full DWARF, 38 GB in one slot on
+# 1 Dec 2026.
+[profile.dev]
+debug = "line-tables-only"
+
 # A note's picture is a whole Retina window, burned and encoded as PNG. Unoptimised, that took
 # 1.5s a picture, so Send notes sat for seconds; these crates are built optimised even in debug.
 [profile.dev.package.image]

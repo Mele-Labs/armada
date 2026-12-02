@@ -167,6 +167,22 @@ impl Wire {
         }
     }
 
+    /// The valid tracker mods, named as `tracker.provider` names them: a built-in one without its `built-in:`.
+    pub fn tracker_mods(&self, cx: &App) -> Vec<String> {
+        match self {
+            Wire::Live(fleet) => fleet
+                .read(cx)
+                .held()
+                .mods
+                .iter()
+                .flatten()
+                .filter(|row| row.kind == Some(ipc::ModKind::Tracker) && row.valid && row.enabled)
+                .map(|row| row.name.strip_prefix("built-in:").unwrap_or(&row.name).to_string())
+                .collect(),
+            Wire::Mock(_) => Vec::new(),
+        }
+    }
+
     /// `GET /mods/validate?name=`: the `layout.json` Fleet checked for a layout mod, `None` where it did not pass.
     pub fn layout_text(&self, name: &str, cx: &App) -> Task<Option<String>> {
         let Some(port) = self.port(cx) else { return Task::ready(None) };
