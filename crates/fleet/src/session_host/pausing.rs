@@ -29,7 +29,7 @@ use crate::leasing::pool_of;
 
 /// A Session that cannot be paused or resumed as it stands: ended, or holding no slot.
 /// A 409.
-const SESSION_NOT_PAUSABLE: &str = "fleet.session_not_pausable";
+pub(super) const SESSION_NOT_PAUSABLE: &str = "fleet.session_not_pausable";
 /// Pausing a Session that is paused. A 409.
 const SESSION_ALREADY_PAUSED: &str = "fleet.session_already_paused";
 /// Resuming a Session that is not paused. A 409.

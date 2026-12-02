@@ -45,7 +45,7 @@ mod replacing_waits;
 const WAIT_UNKNOWN: &str = "fleet.wait_session_unknown";
 const WAIT_ON_ITSELF: &str = "fleet.wait_on_itself";
 const WAIT_PART_UNKNOWN: &str = "fleet.wait_part_unknown";
-const WAIT_OVER: &str = "fleet.wait_over";
+pub(super) const WAIT_OVER: &str = "fleet.wait_over";
 const WAIT_NOT_YOURS: &str = "fleet.wait_not_yours";
 const WAIT_UNPLACED: &str = "fleet.wait_unplaced";
 const WAIT_TWICE: &str = "fleet.wait_twice";

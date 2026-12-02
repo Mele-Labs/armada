@@ -20,14 +20,12 @@ use ipc::{
 use store::{KeptLiveWait, KeptWait};
 
 use super::address_of;
-use super::after::{condition_kept, condition_of, pull_of};
+use super::after::{condition_kept, condition_of, pull_of, WAIT_OVER};
+// The codes `pause_session` and a start-after wait already give: an ended or terminal Job, and a condition that is over.
+use super::pausing::SESSION_NOT_PAUSABLE;
 use crate::after_following::{judged, Verdict};
 use crate::daemon::Fleet;
 
-/// An ended Job, or one in a terminal: nothing of it is paused from here. A 409, as `pause_session`'s.
-const SESSION_NOT_PAUSABLE: &str = "fleet.session_not_pausable";
-/// The Job waited on has ended, or the condition holds already. A 409.
-const WAIT_OVER: &str = "fleet.wait_over";
 /// The Job waited on already waits on the waiting Job, through any chain of waits. A 409.
 const WAIT_LOOP: &str = "fleet.wait_loop";
 /// A walk of the waiting Job is open. A 409.
