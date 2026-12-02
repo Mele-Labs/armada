@@ -20,8 +20,9 @@ A design, an investigation, a report or a set of findings is a document. The Job
 | The Delivery row, the Artifacts rows and thread headings reading the real artifact | Built |
 | Save as web page and Save as PDF | Built |
 | Share in the native reader, with Export to a document tool the Job has connected | Built in native; walk `native-reader-page` |
-| Each revision asking his approval, `answer_document`, the `document` item and the `document_approved` end | Built in Fleet; Bridge's wiring owed |
-| A page for reading unless it asks, by its mark or a `document_approved` gate | Built in Fleet; Classic draws no Approve on a reading page; native owed |
+| Each revision asking his approval, `answer_document`, the `document` item and the `document_approved` end | Built; native's reader and thread card draw Approve and Send back, and the reader answers through `answer_items` |
+| A page for reading unless it asks, by its mark or a `document_approved` gate | Built; neither Classic nor native draws an Approve on a reading page |
+| A page script's uncaught error told to its Job | Built in Fleet and native; Classic and the phone run no page scripts |
 
 ## What a document is
 
@@ -67,6 +68,13 @@ A Job with more than one page opens the one pressed, and a sent note's heading o
 The notice is `document_sketch`, once per revision: `In the page <path>, sketch <n> of <total> ("<title>") will not draw: <problems>.`
 The same notice names each `<armada-action>` that will not run, as [Artifact](artifact.md), *Page actions*, says.
 It names each `<armada-vote>` that will not count too, as *Page votes* there says.
+
+**Rule.** An uncaught error or a rejected promise of the page's own script, as he reads it in the native reader, is told to the Job in the same notice kind.
+The line is `In the page <path>, revision <n>, a script of the page threw as it was read: <message> (line <l>, column <c>). Fix the script and write the page again.`
+Bridge posts it through the kit's channel with `report_page_error`, and Fleet tells the Job once for each error of a revision, three a revision at most, keeping the count in memory.
+He is shown nothing of it: the Job revises the page.
+A page script can post such a report itself, and it reaches only its own Job, under the same cap.
+Why: a bad sketch already reached the Job, and a page script's error reached nobody (the owner approved closing it as step 1 of the documents and artifacts page, 1 Dec 2026).
 
 ## Asking for his approval
 

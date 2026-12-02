@@ -369,6 +369,11 @@ says it all. A table and a sketch are enough for most pages.
   `document.documentElement` first thing in the script.
 - Armada's own buttons and votes (`<armada-action>`, `<armada-vote>`) are drawn
   by Armada. A page's script cannot press or cast them.
+- **A script that throws reaches you as a Fleet notice.** When an uncaught
+  error or a rejected promise of the page's own script happens as the person
+  reads it in Bridge, Fleet tells you once for each error of a revision, three a
+  revision at most, with the message and its line. Fix the script and write the
+  page again. Bridge shows him nothing of it.
 - The usual page rules hold: the ask within 120 words of the top when the page
   asks, and no coloured stripe down one side of a box, card, callout, table
   cell or node. Use a tint fill, a full hairline outline, a glyph or dot, a
