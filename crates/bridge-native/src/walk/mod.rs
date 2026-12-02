@@ -151,7 +151,7 @@ pub enum Verb {
     Reopen,
     /// As [`Verb::Fresh`], on another screen and scenario, so one walk can carry parts that each
     /// need their own mock.
-    FreshIn(Screen, &'static str),
+    FreshIn(Opens, &'static str),
     /// The window takes this many points across, its height kept, as a person narrows it. Nothing
     /// puts it back: a walk narrows it at its end.
     Width(u32),
@@ -214,38 +214,31 @@ impl Step {
     }
 }
 
-/// One walk: the screen it plays on, the mock data it starts from, and its steps.
+/// One walk: where the whole app opens, the mock data it starts from, and its steps.
 #[derive(Debug)]
 pub struct Walk {
     pub name: &'static str,
     pub title: &'static str,
-    pub screen: Screen,
+    pub opens: Opens,
+    /// The Job head's stand-in is drawn over the whole app, for the walks of the merge strip and the marks.
+    pub marks: bool,
     pub scenario: &'static str,
     pub steps: &'static [Step],
 }
 
-/// The screens a walk can play on.
+/// Where a walk opens. Every walk opens the whole app on mock data, the stack the app opens on Fleet: Settings over
+/// the dispatch sheet over the Cockpit, around the Jobs screen. The variant only picks what stands in front and where
+/// the keys start, so no walk shows a part with nothing around it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Screen {
-    Jobs,
-    Dispatch,
-    /// The Jobs screen with the Job head's stand-in drawn over it, for the walk of the strip and marks.
-    Marks,
-    /// Every piece at once, for the walk that plays the others in order: the title bar, the merge
-    /// strip, the dispatch sheet and the notes layer over the Jobs screen, and the Job head's
-    /// stand-in, drawn only while a scene shows the ring.
-    All,
-    /// The Jobs screen in front, inside the Cockpit's screen as the app holds it, so its toasts draw over it.
-    JobsInApp,
-    /// The whole stack the app opens on Fleet: the dispatch screen and its notes layer over the
-    /// Cockpit's screen, with the Jobs screen and its threads in front.
-    App,
-    /// The app with Settings over it, on the mock Fleet in `settings/mock.rs`.
-    Settings,
-    /// The Jobs screen in front inside the Cockpit's screen, with Reviews and Kit in the strip, on `reviews/mock.rs` and `kit/mock.rs`.
-    Reviews,
+pub enum Opens {
+    /// The Jobs screen in front, inside the Cockpit's screen, so its toasts draw over it.
+    Job,
     /// The Cockpit as the app opens it: the Jobs list with the home of blocks at its right until a Job is opened.
     Cockpit,
+    /// Settings open over the app, on the mock Fleet in `settings/mock.rs`.
+    Settings,
+    /// The Jobs screen in front, with Reviews and Kit in the strip, on `reviews/mock.rs` and `kit/mock.rs`.
+    Reviews,
 }
 
 
@@ -347,28 +340,28 @@ const fn joined<const N: usize>(parts: &[&[Step]]) -> [Step; N] {
 
 static TODAY: [Step; total(TODAY_PARTS)] = joined(TODAY_PARTS);
 
-const fn part(say: &'static str, screen: Screen, scenario: &'static str, role: &'static str, target: &'static str) -> Step {
-    Step { id: None, say, verb: Verb::FreshIn(screen, scenario), target: Target { role, name: target } }
+const fn part(say: &'static str, opens: Opens, scenario: &'static str, role: &'static str, target: &'static str) -> Step {
+    Step { id: None, say, verb: Verb::FreshIn(opens, scenario), target: Target { role, name: target } }
 }
 
 /// The states hard to reach by using the app, each part on its own mock, a step or two each.
 static EDGE_PARTS: &[&[Step]] = &[
     &[
-        part("Fleet's troubles stand in a panel over the screen", Screen::JobsInApp, "jobs-many", "button", "Toasts"),
+        part("Fleet's troubles stand in a panel over the screen", Opens::Job, "jobs-many", "button", "Toasts"),
         scene("Fleet not running: the screen dims and the panel stands in its middle until Fleet is back", "fleet-down", "dialog", "Fleet stopped"),
         scene("A Fleet that does not match this app: the panel carries Restart Fleet", "fleet-mismatch", "button", "Restart Fleet"),
         scene("A restart that did not come back in 30 seconds: the panel says so under the units", "restart-no-answer", "status", "Fleet did not come back inside 30 seconds: no new runtime file in 30s"),
         scene("Fleet running: the panel goes", "fleet-running", "button", "Fleet — Running"),
     ],
     &[
-        part("A message Fleet does not take", Screen::JobsInApp, "sent-messages", "row", "Audit the docs index"),
+        part("A message Fleet does not take", Opens::Job, "sent-messages", "row", "Audit the docs index"),
         press_on("Open the Job", "row", "Audit the docs index", "textbox", "Message"),
         step("A message to it", Verb::Type("Keep the merge line as it is."), "textbox", "Message"),
         step("Send. Fleet refuses it: the message is marked not sent, with Retry under it, and a toast says so",Verb::PressOn("button", "Send"), "button", "Retry"),
         step("Retry sends it again. Fleet takes it, and the message is in the thread once", Verb::PressOn("button", "Retry"), "region", "Your message"),
     ],
     &[
-        part("A Job moved to another repository", Screen::Jobs, "thread-moved", "row", "Checkout page loads twice"),
+        part("A Job moved to another repository", Opens::Job, "thread-moved", "row", "Checkout page loads twice"),
         press_on("While its thread is read again, a turning ring stands under the last row", "row", "Checkout page loads twice", "img", "Loading new messages"),
         step("The thread ends on where the Job went", Verb::Hover, "button", "Moved to sample-api"),
         step("The read ends and the ring goes", Verb::Later(1200), "button", "Moved to sample-api"),
@@ -376,25 +369,25 @@ static EDGE_PARTS: &[&[Step]] = &[
         step("Its thread starts with where it came from", Verb::Wheel("region", "Thread", -400), "button", "Moved from sample-web"),
     ],
     &[
-        part("A Job's history", Screen::Jobs, "history", "row", "Upgrade the router"),
+        part("A Job's history", Opens::Job, "history", "row", "Upgrade the router"),
         press_on("A Job that took another's place carries that Job's turns above its own, parted by a rule", "row", "Upgrade the router", "separator", "Handed on"),
         press_on("A forked Job opens with the conversation it was forked from, folded at its head", "row", "Try amber for the stale merge line chip", "button", "Forked from Fix the merge line freshness chip"),
         press_on("A press opens it, read only, up to the message it was forked at", "button", "Forked from Fix the merge line freshness chip", "group", "Forked from Fix the merge line freshness chip"),
     ],
     &[
-        part("A subagent's own thread", Screen::Jobs, "subagent", "row", "Brief a reviewer"),
+        part("A subagent's own thread", Opens::Job, "subagent", "row", "Brief a reviewer"),
         press_on("Open the Job", "row", "Brief a reviewer", "button", "Subagent Review the merge line change, finished"),
         press_on("A press on a subagent opens its thread as a tab beside the Job's: what it was asked, its calls and what it said", "button", "Subagent Review the merge line change, finished", "tab", "Job tab: Review the merge line change"),
     ],
     &[
-        part("A sketch read against an earlier one", Screen::Jobs, "sketch-changes", "row", "Edit the merge line"),
+        part("A sketch read against an earlier one", Opens::Job, "sketch-changes", "row", "Edit the merge line"),
         press_on("Open the Job", "row", "Edit the merge line", "button", "Open sketch Pinned clock"),
         press_on("Opened, paused with every step lit: what it adds is green, what it alters amber, what it drops red and struck through", "button", "Open sketch Pinned clock", "group", "Added, FixedClock"),
         press_on("Whole shows the drawing alone", "button", "Whole", "group", "FixedClock"),
         press_on("Changes marks it again", "button", "Changes", "group", "Added, FixedClock"),
     ],
     &[
-        part("Share a sketch", Screen::Jobs, "sketch-share", "row", "Edit the merge line"),
+        part("Share a sketch", Opens::Job, "sketch-share", "row", "Edit the merge line"),
         press_on("Open the Job", "row", "Edit the merge line", "article", "Sketch to approve: Freshness chip"),
         step("Its sketch, pinned at the thread's end", Verb::Wheel("region", "Thread", -120), "button", "Open in the panel"),
         press_on("Open the sketch in the panel. Share is the last act in the rail's first group", "button", "Open in the panel", "dialog", "Sketch: Freshness chip"),
@@ -417,56 +410,64 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "usage",
         title: "Usage: where the burn was wasted, kind by kind",
-        screen: Screen::Reviews,
+        opens: Opens::Reviews,
+        marks: false,
         scenario: "usage-week",
         steps: &crate::usage_page::walk::STEPS,
     },
     Walk {
         name: "vitals",
         title: "Vitals: this Mac against its limits, tile by tile",
-        screen: Screen::Reviews,
+        opens: Opens::Reviews,
+        marks: false,
         scenario: "vitals-stall",
         steps: &crate::vitals::walk::STEPS,
     },
     Walk {
         name: "kit",
         title: "Kit: the setup you work with, kind by kind",
-        screen: Screen::Reviews,
+        opens: Opens::Reviews,
+        marks: false,
         scenario: "jobs-many",
         steps: &crate::kit::walk::STEPS,
     },
     Walk {
         name: "kit-sync",
         title: "Kit over the Mac link: what crosses to your other Macs, and a clash",
-        screen: Screen::Reviews,
+        opens: Opens::Reviews,
+        marks: false,
         scenario: "kit-sync",
         steps: &crate::kit::walk::SYNC_STEPS,
     },
     Walk {
         name: "reviews",
         title: "Reviews: what changed since you looked, on free panes",
-        screen: Screen::Reviews,
+        opens: Opens::Reviews,
+        marks: false,
         scenario: "jobs-many",
         steps: &crate::reviews::walk::STEPS,
     },
     Walk {
         name: "native-run",
         title: "Run a command an agent showed, from the thread and from Needs you",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "run-commands",
         steps: &run_commands::STEPS,
     },
     Walk {
         name: "native-side-job",
         title: "A Side Job from ⌘T and the palette, on its thread; its shells from the +",
-        screen: Screen::App,
+        opens: Opens::Job,
+        marks: false,
         scenario: "side-job",
         steps: &terminal::STEPS,
     },
     Walk {
         name: "needs-long",
         title: "A long question scrolls its options between a pinned head and its acts",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "needs-long",
         steps: &[
             step("A press on a Job opens it; its long question is first in what waits on you", Verb::Press, "row", "Fix the merge line freshness chip"),
@@ -479,21 +480,24 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-today",
         title: "Native changes waiting on you",
-        screen: Screen::All,
+        opens: Opens::Job,
+        marks: true,
         scenario: "jobs-handoff",
         steps: &TODAY,
     },
     Walk {
         name: "native-edge-cases",
         title: "Native states hard to reach by using the app",
-        screen: Screen::JobsInApp,
+        opens: Opens::Job,
+        marks: false,
         scenario: "jobs-many",
         steps: &EDGE,
     },
     Walk {
         name: "native-reasoning",
         title: "A turn's reasoning in the thread",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-reasoning",
         steps: &[
             press_on("A Job asked you a question with nothing written to you since your message: the reasoning before it stands open on its words", "row", "Native Bridge foundation", "button", "Thought for 7s"),
@@ -505,7 +509,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-learnt-lines",
         title: "A learnt quick line takes Edit, Pin and Delete",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-view-composer",
         steps: &[
             press_on("The quick bar's lines run past its right edge and slide along, as Electron's do", "row", "Audit the docs index", "group", "Quick replies"),
@@ -519,7 +524,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-answered-bubble",
         title: "Your answers and approvals read as your own messages",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-view-composer",
         steps: &[
             press_on("A Job you answered and approved in", "row", "Fix the merge line freshness chip", "region", "Thread"),
@@ -531,7 +537,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-issues-jobs",
         title: "A Job's issues and the Jobs linked to it",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-issues",
         steps: &[
             press_on("A Job working five issues, started by one Job and starting two", "row", "Fix the merge line freshness chip", "button", "Add tab: Done"),
@@ -561,7 +568,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-thread-refusal",
         title: "A thread Fleet refuses to read",
-        screen: Screen::JobsInApp,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-system",
         steps: &[
             press_on("Fleet refuses this Job's thread: its words come as a toast, and the thread draws nothing in place of placeholder shapes", "row", "Quiet the write-clash notices", "alert", "Toast: Fleet could not read this Job's ledger: it ends mid-row at line 2214"),
@@ -571,7 +579,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-agent-signed-out",
         title: "The agents' account signed out",
-        screen: Screen::JobsInApp,
+        opens: Opens::Job,
+        marks: false,
         scenario: "agent-signed-out",
         steps: &[
             step("The agents' account is signed out for every Job: a toast holds its place in the corner, named as Fleet names the account, with Sign in", Verb::Look, "button", "Sign in"),
@@ -581,7 +590,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-job-tabs",
         title: "Tabs beside a Job's thread",
-        screen: Screen::JobsInApp,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-tabs",
         steps: &[
             press_on("A Job that owes you two walks of native screens: each arrives as a tab behind the thread, pulsing until you have had it in front", "row", "Fix the merge line freshness chip", "tab", "Job tab: Chip colours"),
@@ -604,7 +614,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-job-done",
         title: "Done: what a Job made",
-        screen: Screen::JobsInApp,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-done",
         steps: &[
             press_on("A Job whose plan is approved, with two groups finished and three pull requests merged", "row", "Fix the merge line freshness chip", "button", "Add tab: Done"),
@@ -636,7 +647,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-job-made",
         title: "Done and Now: mods made, a report, a stack of pull requests",
-        screen: Screen::JobsInApp,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-made",
         steps: &[
             press_on("A mod Job: Now's route is Mod, Check and On, and its Check is running", "row", "Quiet the write-clash notices", "group", "Check"),
@@ -670,7 +682,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-job-now",
         title: "Now: what a Job is doing",
-        screen: Screen::JobsInApp,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-now",
         steps: &[
             press_on("A Job working its approved plan, with a walk and a question waiting on you: neither is in Now", "row", "Fix the merge line freshness chip", "list", "Now"),
@@ -693,7 +706,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-job-open",
         title: "Open: what is still to come",
-        screen: Screen::JobsInApp,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-open",
         steps: &[
             press_on("A Job working its approved plan with three groups still to come", "row", "Fix the merge line freshness chip", "button", "Add tab: Done"),
@@ -719,7 +733,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-for-you",
         title: "For you: what waits on you, what is being built, what is landing",
-        screen: Screen::JobsInApp,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-for-you",
         steps: &[
             press_on("A Job with two things waiting on you: For you is the column's first tab", "row", "Fix the merge line freshness chip", "button", "Add tab: Done"),
@@ -741,7 +756,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-questions",
         title: "Your questions: the Q&A tab and the answer under your question",
-        screen: Screen::JobsInApp,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-questions",
         steps: &[
             step("A Job with an answer to your question you have not read: its row wears a dot in your hue", Verb::Look, "img", "An answer to your question is waiting"),
@@ -759,7 +775,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-asks-one-place",
         title: "The first ask is a card in the thread, answered there: Needs you brings the thread to it, and Review all opens the sheet",
-        screen: Screen::JobsInApp,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-view",
         steps: &[
             press_on("A Job asks two questions: the first is a card in the thread, and Needs you stays folded", "row", "Fix the merge line freshness chip", "region", "Thread"),
@@ -780,7 +797,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-asks-answered",
         title: "What he sent from the sheet stands in the thread: the ask, his answer, what he attached",
-        screen: Screen::JobsInApp,
+        opens: Opens::Job,
+        marks: false,
         scenario: "asks-answered",
         steps: &[
             press_on("Open the Job; what runs in the background stands at the thread's foot", "row", "Fix the merge line freshness chip", "region", "In the background"),
@@ -790,19 +808,20 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-sheet-answers",
         title: "Asks answered in the review sheet: Review all, the rich box, a settled pick",
-        screen: Screen::JobsInApp,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-view",
         steps: &[
             press_on("A Job whose plan waits on you", "row", "Fix the merge line freshness chip", "button", "Needs you"),
             step("Review all opens the review sheet on every open ask, the plan among them", Verb::Open("button", "Review all"), "dialog", "Review"),
-            part("An artifact of parts in the sheet", Screen::Jobs, "artifact-parts", "row", "Edit the merge line"),
+            part("An artifact of parts in the sheet", Opens::Job, "artifact-parts", "row", "Edit the merge line"),
             press_on("The artifact waits on you", "row", "Edit the merge line", "button", "Review all"),
             press_on("Review all opens the sheet on it", "button", "Review all", "dialog", "Review"),
             press_on("Ask for changes opens the box in the bar: the composer's own box", "button", "Ask for changes", "textbox", "Ask for changes"),
             step("A picture pasted into the box is attached above the words", Verb::Answer("sheet-paste-picture"), "group", "Attached"),
             step("@ lists the Jobs, features and files to tag", Verb::Typed("Shorter, as the brief says @"), "list", "Tag a Job, a feature or a file"),
             step("Enter tags the first in the words; ⌘↵ would send the words, the tag and the picture together", Verb::Key("enter"), "textbox", "Ask for changes"),
-            part("A settled pick opened in the sheet", Screen::Jobs, "artifact-parts-answered", "row", "Edit the merge line"),
+            part("A settled pick opened in the sheet", Opens::Job, "artifact-parts-answered", "row", "Edit the merge line"),
             press_on("Every ask of the artifact is answered", "row", "Edit the merge line", "status", "Step bar for Jobs: Approved"),
             step("Opened in the sheet, the takes say what he picked, with no radios and no answer bar", Verb::Answer("sheet-settled-artifact"), "status", "Picked: B \u{b7} Rail"),
         ],
@@ -810,7 +829,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-job-deferred",
         title: "Deferred: what the agent kept for later",
-        screen: Screen::JobsInApp,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-open",
         steps: &[
             press_on("A Job whose agent kept follow-ups for later", "row", "Fix the merge line freshness chip", "button", "Add tab: Done"),
@@ -833,7 +853,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-job-watching",
         title: "Watching: what the Job is watching, and a watch's panel",
-        screen: Screen::JobsInApp,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-watching",
         steps: &[
             press_on("A Job watching its pull request's checks, with a staging deploy that ended not ours", "row", "Fix the merge line freshness chip", "group", "Watching"),
@@ -858,7 +879,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-job-spine",
         title: "Spine: the Job's zones on one line",
-        screen: Screen::JobsInApp,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-spine",
         steps: &[
             press_on("A Job at work on its plan, started from another Job", "row", "Fix the merge line freshness chip", "button", "Add tab: Done"),
@@ -895,7 +917,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-job-workflow",
         title: "Workflow: a Job's steps and gates in the Spine",
-        screen: Screen::JobsInApp,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-workflow",
         steps: &[
             press_on("A Job on a workflow of five steps, at Build", "row", "Fix the merge line freshness chip", "button", "Add tab: Done"),
@@ -949,7 +972,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "plan-gates",
         title: "Plan gates: the gate held on you, and when a gate closed",
-        screen: Screen::JobsInApp,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-workflow",
         steps: &[
             press_on("A plan on gates", "row", "Audit the docs index", "button", "Add tab: Done"),
@@ -964,7 +988,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-lanes-marks",
         title: "Workflow: a workflow editor's marks on the lanes",
-        screen: Screen::JobsInApp,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-lanes-marks",
         steps: &[
             press_on("The lanes Job, with the marks a workflow's editor reads", "row", "Checkout page loads twice", "button", "Add tab: Done"),
@@ -990,7 +1015,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-job-lanes",
         title: "Workflow: a Job's lanes",
-        screen: Screen::JobsInApp,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-lanes",
         steps: &[
             press_on("A Job on Feature at Build, holding a ticket, a pull request, two watches and a Job it started", "row", "Checkout page loads twice", "button", "Add tab: Done"),
@@ -1077,7 +1103,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "web-walk",
         title: "A Job's walk of a web page, in its tab",
-        screen: Screen::JobsInApp,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-web-walk",
         steps: &[
             press_on("A Job that owes you a walk of a web page: its tab arrives behind the thread, named for the walk", "row", "Fix the merge line freshness chip", "tab", "Job tab: Orders page"),
@@ -1094,7 +1121,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-page-actions",
         title: "A Job's page: its buttons and votes, carried to Fleet",
-        screen: Screen::JobsInApp,
+        opens: Opens::Job,
+        marks: false,
         scenario: "page-actions",
         steps: &[
             press_on("A Job that owes you a page and nothing else", "row", "Quiet the write-clash notices", "button", "Needs you"),
@@ -1127,7 +1155,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-page-scripts",
         title: "A Job's page runs its own script, which cannot press for him",
-        screen: Screen::JobsInApp,
+        opens: Opens::Job,
+        marks: false,
         scenario: "page-scripts",
         steps: &[
             press_on("A Job that owes you a page whose own script tries to press Rebase it", "row", "Quiet the write-clash notices", "button", "Needs you"),
@@ -1149,7 +1178,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-system-bays",
         title: "A Job's System and Bays tabs",
-        screen: Screen::JobsInApp,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-system",
         steps: &[
             press_on("A Job holding four bays, two of them stranded, whose files clash with another Job's and with main", "row", "Fix the merge line freshness chip", "button", "Add tab: Done"),
@@ -1191,7 +1221,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-bays-f",
         title: "A Job's Bays: a clash lights its Job, a refused release opens it, stranded and closed hatches",
-        screen: Screen::JobsInApp,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-system",
         steps: &[
             press_on("A Job whose files clash with another Job's", "row", "Fix the merge line freshness chip", "button", "Add tab: Done"),
@@ -1213,7 +1244,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-pr-panes",
         title: "A Job's pull requests and their panel",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-pulls",
         steps: &[
             press_on("A Job with five pull requests", "row", "Fix the merge line freshness chip", "button", "Add tab: Done"),
@@ -1298,7 +1330,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-job-panes",
         title: "Plan, Changes, Files and Checks in a Job's panes",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-panes",
         steps: &[
             press_on("A Job with a plan, two pull requests and a Job it started", "row", "Fix the merge line freshness chip", "button", "Add tab: Done"),
@@ -1334,7 +1367,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-claim-wait-names",
         title: "A Job's wait names a Job of this Mac as a Job, and another Mac by its own name",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "claim-waits",
         steps: &[
             press_on("A Job that waits on a fix by a Job of this Mac names the Job, not the Mac the person sits at", "row", "Audit the docs index", "button", "Waiting on the Job fixing it: Fix the flaky test the_repository_has_no_duplicate_today"),
@@ -1348,7 +1382,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-claim-waits",
         title: "A Job waiting on an item another Job or a person holds",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "claim-waits",
         steps: &[
             press_on("A Job that takes an item a Job on another Mac holds. The wait stands at the thread's end, with what ends it under it", "row", "Audit the docs index", "row", "Waiting on nick's Mac Home: Fix the flaky queue test"),
@@ -1365,7 +1400,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-slot-wait",
         title: "A Job waiting for a worktree slot, asking nothing",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "slot-wait",
         steps: &[
             step("A Job waiting for a slot wears a drive beside its state, its place in the tooltip", Verb::Hover, "img", "Waiting for a slot, 2nd in line"),
@@ -1380,7 +1416,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-panes",
         title: "Splitting, sizing and closing a Job's panes",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-panes",
         steps: &[
             press_on("A new Job: the thread, then its column of Now", "row", "Fix the merge line freshness chip", "separator", "Resize the panes"),
@@ -1411,7 +1448,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-panes-open",
         title: "Opening any tab in any pane, and Move to",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-panes",
         steps: &[
             press_on("A new Job: the thread, then its column of Now", "row", "Fix the merge line freshness chip", "button", "Add tab: Thread"),
@@ -1434,7 +1472,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-panes-drag",
         title: "Dragging a tab to another place in a Job's panes",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-panes",
         steps: &[
             press_on("A new Job: the thread, then its column of Now", "row", "Fix the merge line freshness chip", "button", "Add tab: Done"),
@@ -1463,7 +1502,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-job-panes-more",
         title: "The Ledger, Subagents and Judge in a Job's panes",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-panes-more",
         steps: &[
             press_on("A Job holding something of every kind", "row", "Fix the merge line freshness chip", "button", "Add tab: Done"),
@@ -1494,7 +1534,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-ledger-judge",
         title: "A judge on a row of the Ledger and Subagents",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-panes-more",
         steps: &[
             press_on("A Job a judge has read parts of", "row", "Fix the merge line freshness chip", "button", "Add tab: Done"),
@@ -1522,7 +1563,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-thread-presses",
         title: "What a press does in a Job's thread",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "thread-presses",
         steps: &[
             press_on("The agent's words name another Job by its title, and the title is a link, as Electron draws it", "row", "Audit the docs index", "group", "Agent message"),
@@ -1536,7 +1578,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-call-rows",
         title: "Calls, the retro row and question previews",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "call-rows",
         steps: &[
             press_on("A working Job's newest call carries Stop at its end, as Electron's", "row", "Run the docs check", "button", "Stop"),
@@ -1572,7 +1615,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-subagent",
         title: "A subagent's own thread",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "subagent",
         steps: &[
             press_on("One cut off carries the stopped mark, so it never reads as finished", "row", "Brief a reviewer", "button", "Subagent Find the merge line's callers, cut off"),
@@ -1591,7 +1635,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-thread-subagents",
         title: "A subagent sent more work runs again in the thread",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "thread-subagents",
         steps: &[
             press_on("A Job at work whose agent sent a finished subagent more work. The section under the line says it is running", "row", "Run the native rebuild", "button", "Stop Build Needs you take A"),
@@ -1605,7 +1650,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-history",
         title: "A Job's history: handed on and forked",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "history",
         steps: &[
             press_on("A Job that took another's place carries that Job's turns above its own, in one scroll", "row", "Upgrade the router", "separator", "Handed on"),
@@ -1619,7 +1665,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-sketch-card",
         title: "A sketch in the thread",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "sketch-card",
         steps: &[
             press_on("A Job puts a sketch to him: it stands pinned at the thread's end, its drawing open to read", "row", "Edit the merge line", "article", "Sketch to approve: Freshness chip"),
@@ -1650,7 +1697,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "live-graphs",
         title: "Live graphs in a Job's thread",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "live-graphs",
         steps: &[
             press_on("A Job watching checkout-api after the 4.12 deploy puts its graphs in the thread", "row", "Watch checkout-api after the deploy", "article", "Graph: Latency by payload size"),
@@ -1682,7 +1730,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-sketch-start",
         title: "Where a sketch starts",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "sketch-card",
         steps: &[
             press_on("A Job puts a sketch to him, pinned at the thread's end", "row", "Edit the merge line", "article", "Sketch to approve: Freshness chip"),
@@ -1700,7 +1749,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-sketch-changes",
         title: "A sketch read against an earlier one",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "sketch-changes",
         steps: &[
             press_on("A later sketch names the one it changes: its band says so, and its card draws the change", "row", "Edit the merge line", "button", "Open sketch Pinned clock"),
@@ -1730,7 +1780,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-sketch-approve",
         title: "Approve on a sketch, refused, keeps the thread where it was",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "sketch-approve",
         steps: &[
             press_on("A Job puts a sketch to him, pinned at the thread's end", "row", "Edit the merge line", "article", "Sketch to approve: Freshness chip"),
@@ -1742,7 +1793,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-sketch-approved",
         title: "Approve on a sketch Fleet takes",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "sketch-card",
         steps: &[
             press_on("A Job puts a sketch to him, pinned at the thread's end", "row", "Edit the merge line", "article", "Sketch to approve: Freshness chip"),
@@ -1753,7 +1805,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-sketches-several",
         title: "Several sketches waiting on him at once, each answered alone",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "sketches-several",
         steps: &[
             press_on("A Job puts two sketches to him: the newest stands pinned at the thread's end", "row", "Edit the merge line", "article", "Sketch to approve: Freshness chip"),
@@ -1767,7 +1820,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-artifact-parts",
         title: "One artifact holding every kind of part, each ask answered on its card in the thread",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "artifact-parts",
         steps: &[
             press_on("A Job's one artifact stands in its thread: words that ask, takes, a drawing, buttons and a page, the band reading Asking", "row", "Edit the merge line", "status", "Asking"),
@@ -1782,7 +1836,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-prototype",
         title: "A prototype the Job saved: its scene in a tab of its own, two states a press apart",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "prototype",
         steps: &[
             press_on("The Job saved a scene: it arrives as a Prototype tab beside the thread", "row", "Edit the merge line", "tab", "Job tab: Jobs list"),
@@ -1796,7 +1851,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-prototype-first-card",
         title: "A prototype that asks is the Job's first card: its scene drawn in the thread, under a step naming it",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "prototype",
         steps: &[
             press_on("The Job saved a scene that asks", "row", "Edit the merge line", "region", "Thread"),
@@ -1810,7 +1866,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-prototype-sheet",
         title: "A prototype in the review sheet: the scene drawn there, with Open tab and Pop out in its head",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "prototype",
         steps: &[
             press_on("The Job saved a scene that asks", "row", "Edit the merge line", "region", "Thread"),
@@ -1824,7 +1881,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-prototype-trouble",
         title: "A prototype with mistakes: each is marked where it is drawn and listed under the head",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "prototype-trouble",
         steps: &[
             press_on("The Job saved a scene with mistakes", "row", "Edit the merge line", "tab", "Job tab: Jobs list, with mistakes"),
@@ -1834,7 +1892,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-artifact-scroll",
         title: "An artifact of several parts sent back from the review panel: Ask for changes opens its box in the bar",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "artifact-parts",
         steps: &[
             press_on("A Job's one artifact asks", "row", "Edit the merge line", "button", "Review all"),
@@ -1847,7 +1906,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-take-nav",
         title: "An enlarged take: its long title has a line of its own, and the neighbours are named in columns it never enters",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "artifact-parts",
         steps: &[
             press_on("A Job's one artifact stands in its thread", "row", "Edit the merge line", "status", "Asking"),
@@ -1862,7 +1922,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-artifact-folds",
         title: "An answered artifact folds to one line, each revision stands where it was kept, and every artifact opens whole",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "artifact-folds",
         steps: &[
             press_on("A Job keeps artifacts among what it does", "row", "Edit the merge line", "region", "Thread"),
@@ -1894,7 +1955,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-artifact-parts-answered",
         title: "An artifact of parts with every ask answered",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "artifact-parts-answered",
         steps: &[
             press_on("Every ask is answered: the card is one line, and the older revision is one line above it", "row", "Edit the merge line", "status", "Step bar for Jobs: Approved"),
@@ -1907,7 +1969,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-sketch-band",
         title: "A sketch card in the thread, one per state",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "sketch-band",
         steps: &[
             press_on("A Job's sketches stand in its thread, each card's band tinted by where it stands: this one the Job took back", "row", "Edit the merge line", "article", "Sketch: Crossing arrows"),
@@ -1922,7 +1985,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-reader",
         title: "The reader: a draft with notes in the gutter, and Edit",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "reader",
         steps: &[
             press_on("A Job that put a draft to him", "row", "Draft the release note", "article", "Draft: Release note for 0.42"),
@@ -1945,7 +2009,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-reader-page",
         title: "The reader: a page with its notes beside it",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "reader",
         steps: &[
             press_on("A Job that put a page to him and a draft", "row", "Draft the release note", "article", "Draft: Release note for 0.42"),
@@ -1979,7 +2044,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-page-panel-keys",
         title: "A page read in the review panel: one Esc shuts the panel, whether or not he pressed in the page",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "reader",
         steps: &[
             press_on("A Job that put a page to him and a draft", "row", "Draft the release note", "article", "Draft: Release note for 0.42"),
@@ -1996,7 +2062,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-reader-room",
         title: "The reader on a laptop: one header line, and the notes margin only while N is on",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "reader",
         steps: &[
             press_on("A Job that put a page to him and a draft", "row", "Draft the release note", "article", "Draft: Release note for 0.42"),
@@ -2017,7 +2084,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-reader-pictures",
         title: "An artifact's pictures in its thread card, and its takes picked in the review panel",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "artifact-parts",
         steps: &[
             press_on("A Job's one artifact stands in its thread, with a drawing, takes and words that ask", "row", "Edit the merge line", "status", "Asking"),
@@ -2035,7 +2103,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-reader-asides",
         title: "An artifact of two takes, each a mock of several screens, read in the review panel across the whole window",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "artifact-asides",
         steps: &[
             press_on("A Job's one artifact asks which way an aside opens", "row", "Edit the merge line", "status", "Asking"),
@@ -2047,7 +2116,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-reader-drawing",
         title: "A drawing read in the review panel: it fills the detail, fitted, and zooms in place",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "artifact-folds",
         steps: &[
             press_on("A Job that keeps a drawing among its artifacts", "row", "Edit the merge line", "button", "Add tab: Done"),
@@ -2062,7 +2132,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-reader-sketches",
         title: "The reader: a page's sketches, and a vote whose takes each hold one",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "reader-sketches",
         steps: &[
             press_on("A Job that put a page to him: it holds a drawing of its own and a vote whose two takes each hold a drawing", "row", "Draft the release note", "article", "Document: Stale marks, Revision 1"),
@@ -2079,7 +2150,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-sketch-lines",
         title: "A sketch's arrows: hops where they cross, a straight run into each head, and every kind",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "sketch-lines",
         steps: &[
             press_on("A Job puts a sketch of every arrow kind to him, pinned at the thread's end", "row", "Edit the merge line", "article", "Sketch to approve: Arrow kinds"),
@@ -2108,7 +2180,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-sketch-shapes",
         title: "A sketch's nodes and arrows: a plain card with its kind as a small outline, room between them, and calm arrows",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "sketch-shapes",
         steps: &[
             press_on("A Job puts a sketch of a version check to him, pinned at the thread's end", "row", "Edit the merge line", "article", "Sketch to approve: Version checks"),
@@ -2123,7 +2196,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-sketch-reader-fixes",
         title: "Notes on a sketch, its full screen, and a sketch once answered",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "sketch-reader",
         steps: &[
             press_on("A Job puts a sketch to him", "row", "Edit the merge line", "article", "Sketch to approve: Freshness chip"),
@@ -2151,7 +2225,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-sketch-share",
         title: "Share a sketch with somebody who has no Armada",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "sketch-share",
         steps: &[
             press_on("A Job puts a sketch to him", "row", "Edit the merge line", "article", "Sketch to approve: Freshness chip"),
@@ -2191,7 +2266,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-thread-moved",
         title: "A Job moved to another repository, and a thread read again",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "thread-moved",
         steps: &[
             press_on(
@@ -2212,7 +2288,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-sent-messages",
         title: "Your sent messages: tags and a send Fleet did not take",
-        screen: Screen::JobsInApp,
+        opens: Opens::Job,
+        marks: false,
         scenario: "sent-messages",
         steps: &[
             press_on("His message tags another Job where he wrote it: its glyph and title in one chip, a link", "row", "Audit the docs index", "link", "Native Bridge foundation"),
@@ -2232,7 +2309,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-open-where-left",
         title: "Opens where he left off",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-view",
         steps: &[
             press_on("A long Job, with Done opened in its column", "row", "Native Bridge foundation", "button", "Add tab: Done"),
@@ -2253,7 +2331,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
     name: "jobs-list",
     title: "Jobs list",
-    screen: Screen::Jobs,
+    opens: Opens::Job,
+    marks: false,
     scenario: "jobs-projects",
     steps: &[
         step("Live Jobs, grouped by project, each heading the project's name", Verb::Look, "heading", "Armada"),
@@ -2294,7 +2373,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "jobs-view",
         title: "The Jobs list's view button: how it is grouped, and which Jobs it holds",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "jobs-projects",
         steps: &[
             step("The list opens grouped by state, Needs you first", Verb::Look, "heading", "Needs you"),
@@ -2314,7 +2394,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "jobs-fold",
         title: "Folding the sub-Jobs of a Job in the Jobs list",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "jobs-tree",
         steps: &[
             step("The list unfolded: a parent has a chevron at the left of its row, and a Job with none keeps the column", Verb::Look, "button", "Fold sub-Jobs of Land the native stack"),
@@ -2342,7 +2423,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "jobs-tree",
         title: "Jobs started by Jobs, and the Jobs that need you",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "jobs-tree",
         steps: &[
             step("A Job another started stands under it, a line from the starter to its last", Verb::Look, "row", "Jobs across home and work Macs"),
@@ -2355,7 +2437,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-snooze",
         title: "Snooze a Job",
-        screen: Screen::App,
+        opens: Opens::Job,
+        marks: false,
         scenario: "jobs-snoozed",
         steps: &[
             step("A snoozed Job leaves All Jobs and Needs you only. The view menu lists it under Snoozed", Verb::Press, "button", "By state"),
@@ -2396,28 +2479,32 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "new-project",
         title: "New project: one sheet, then a Job in it",
-        screen: Screen::App,
+        opens: Opens::Job,
+        marks: false,
         scenario: "new-project",
         steps: &new_project::STEPS,
     },
     Walk {
         name: "native-project-filter",
         title: "The project switcher narrows the Jobs list, marks a project that needs you, and ⌃⌘1 goes back",
-        screen: Screen::App,
+        opens: Opens::Job,
+        marks: false,
         scenario: "project-filter",
         steps: &project_filter::STEPS,
     },
     Walk {
         name: "native-move-job-to-project",
         title: "On Armada, select two Jobs, move them into Storefront, then take one out there",
-        screen: Screen::App,
+        opens: Opens::Job,
+        marks: false,
         scenario: "project-filter",
         steps: &move_to_project::STEPS,
     },
     Walk {
         name: "jobs-ended-glyph",
         title: "An ended Job's mark beside a quiet one",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "jobs-many",
         steps: &[
             step("The view button beside the search picks which Jobs the list holds", Verb::Press, "button", "By state"),
@@ -2431,77 +2518,88 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "job-handoff",
         title: "Hand off marks",
-        screen: Screen::Marks,
+        opens: Opens::Job,
+        marks: true,
         scenario: "jobs-handoff",
         steps: &HANDOFF,
     },
     Walk {
         name: "job-tokens",
         title: "A Job's tokens from start to finish",
-        screen: Screen::Marks,
+        opens: Opens::Job,
+        marks: true,
         scenario: "jobs-many",
         steps: &crate::job_tokens::walk::STEPS,
     },
     Walk {
         name: "strip-marks",
         title: "Merge strip and Job marks",
-        screen: Screen::Marks,
+        opens: Opens::Job,
+        marks: true,
         scenario: "jobs-many",
         steps: &strip_marks::STEPS,
     },
     Walk {
         name: "queue-stuck",
         title: "A stuck merge queue on main's card and on its Job's Needs you",
-        screen: Screen::Marks,
+        opens: Opens::Job,
+        marks: true,
         scenario: "queue-stuck",
         steps: &strip_marks::QUEUE_STUCK,
     },
     Walk {
         name: "merge-strip-live",
         title: "Merge strip on Fleet's live view",
-        screen: Screen::Marks,
+        opens: Opens::Job,
+        marks: true,
         scenario: "jobs-many",
         steps: &strip_marks::LIVE,
     },
     Walk {
         name: "plan-usage-live",
         title: "Usage rings and Compact on Fleet's live answers",
-        screen: Screen::Marks,
+        opens: Opens::Job,
+        marks: true,
         scenario: "jobs-many",
         steps: &strip_marks::PLAN,
     },
     Walk {
         name: "title-bar",
         title: "Title bar",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "jobs-many",
         steps: &title_bar::STEPS,
     },
     Walk {
         name: "build-switcher-live",
         title: "The build switcher on Fleet's report",
-        screen: Screen::Marks,
+        opens: Opens::Job,
+        marks: true,
         scenario: "jobs-many",
         steps: &title_bar::BUILD_LIVE,
     },
     Walk {
         name: "fleet-down-live",
         title: "Write-clash marks, Fleet down and Restart Fleet on the live link",
-        screen: Screen::Marks,
+        opens: Opens::Job,
+        marks: true,
         scenario: "jobs-many",
         steps: &strip_marks::FLEET_LIVE,
     },
     Walk {
         name: "native-preview-offers",
         title: "The build switcher's Refresh row on the branches offered for the preview",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "jobs-many",
         steps: &title_bar::PREVIEW_OFFERS,
     },
     Walk {
         name: "native-waits-and-fleet-scroll",
         title: "A waiting Job's row says what it waits on you for, and the Fleet panel scrolls its lists",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "jobs-many",
         steps: &[
             right_on("A right press on a Job opens its menu, with the View group at its foot", "row", "Fix the merge line freshness chip", "menuitemcheckbox", "Now"),
@@ -2517,84 +2615,96 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-build-origin",
         title: "The build switcher's On origin row: a branch no Job here holds, picked into the next build",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "jobs-many",
         steps: &title_bar::ORIGIN,
     },
     Walk {
         name: "native-fleet-disk",
         title: "The Fleet panel's Disk section: free space, the floors and what Fleet drops next",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "jobs-many",
         steps: &title_bar::DISK,
     },
     Walk {
         name: "project-switcher",
         title: "The project switcher on Fleet's projects",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "jobs-many",
         steps: &title_bar::SWITCHER,
     },
     Walk {
         name: "dispatch",
         title: "Dispatch sheet",
-        screen: Screen::Dispatch,
+        opens: Opens::Job,
+        marks: false,
         scenario: "jobs-many",
         steps: &dispatch::STEPS,
     },
     Walk {
         name: "refused-dispatch",
         title: "A refused dispatch raises the failure toast",
-        screen: Screen::App,
+        opens: Opens::Job,
+        marks: false,
         scenario: "jobs-many",
         steps: &dispatch::REFUSED,
     },
     Walk {
         name: "dispatch-story",
         title: "Dispatch: a sentence written into the box",
-        screen: Screen::Dispatch,
+        opens: Opens::Job,
+        marks: false,
         scenario: "jobs-many",
         steps: &dispatch::STORY,
     },
     Walk {
         name: "start-flow-sheet",
         title: "Dispatch: Start runs at once, Draft holds it on its start card",
-        screen: Screen::Dispatch,
+        opens: Opens::Job,
+        marks: false,
         scenario: "jobs-many",
         steps: &dispatch::START_FLOW,
     },
     Walk {
         name: "notes",
         title: "Notes on ⌥⌘A",
-        screen: Screen::Dispatch,
+        opens: Opens::Job,
+        marks: false,
         scenario: "jobs-many",
         steps: &notes::STEPS,
     },
     Walk {
         name: "cockpit",
         title: "The Cockpit: Jobs and the home in one screen",
-        screen: Screen::Cockpit,
+        opens: Opens::Cockpit,
+        marks: false,
         scenario: "jobs-many",
         steps: cockpit::STEPS,
     },
     Walk {
         name: "cockpit-home",
         title: "The Cockpit's home of blocks, under a slim strip with Add block and Edit",
-        screen: Screen::Cockpit,
+        opens: Opens::Cockpit,
+        marks: false,
         scenario: "jobs-many",
         steps: cockpit::HOME_STEPS,
     },
     Walk {
         name: "toasts",
         title: "Failure toasts and the Fleet is slow notice",
-        screen: Screen::App,
+        opens: Opens::Job,
+        marks: false,
         scenario: "jobs-many",
         steps: &toasts::STEPS,
     },
     Walk {
         name: "native-toasts",
         title: "Toasts: a raised one, the history, and Fleet's",
-        screen: Screen::App,
+        opens: Opens::Job,
+        marks: false,
         scenario: "jobs-many",
         steps: &[
             answer("A start Fleet kept for later raises a toast in the corner", "toasts-kept", "alert", "Toast: Kept for later: Fix the flaky login test"),
@@ -2610,7 +2720,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "fleet-panel",
         title: "Fleet stopped, restarting or on an older build: the centred panel",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "jobs-many",
         steps: &[
             scene("Fleet stopped: the screen dims below the title row, and one red panel stands in its middle until Fleet is back", "fleet-panel-stopped", "dialog", "Fleet stopped"),
@@ -2645,14 +2756,16 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-title-bar",
         title: "Dispatch and the title bar",
-        screen: Screen::All,
+        opens: Opens::Job,
+        marks: true,
         scenario: "jobs-many",
         steps: all::STEPS,
     },
     Walk {
         name: "jobs-lamps",
         title: "Jobs list: a tinted hull",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "jobs-many",
         steps: &[
             step("Each Job's surface takes a faint wash of its lamp's colour", Verb::Look, "row", "Quiet the write-clash notices"),
@@ -2662,7 +2775,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "option-pictures",
         title: "Options drawn as pictures",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "option-pictures",
         steps: &[
             step("A press on a Job opens it; its question is first in what waits on you", Verb::Press, "row", "Fix the merge line freshness chip"),
@@ -2683,7 +2797,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-needs-you-look",
         title: "Needs you: options drawn as pictures",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "option-pictures",
         steps: &[
             press_on("A press on a Job opens it; its first question has options drawn as pictures", "row", "Fix the merge line freshness chip", "button", "Needs you"),
@@ -2710,7 +2825,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "job-view",
         title: "The open Job",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-view",
         steps: &[
             step("A press on a Job opens it in the middle; what waits on you is up", Verb::Press, "row", "Fix the merge line freshness chip"),
@@ -2823,7 +2939,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "job-bands",
         title: "The bands over the box",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-bands",
         steps: &[
             press_on("A Job held open by what is not you shows what it waits on in a card at the thread's end", "row", "Quiet the write-clash notices", "region", "Waiting on"),
@@ -2844,7 +2961,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "review-palette",
         title: "Review sheet and command palette",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "review-palette",
         steps: &[
             step("A press on a Job opens it", Verb::Press, "row", "Fix the merge line freshness chip"),
@@ -2977,7 +3095,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-review-grouped",
         title: "Review: a Job's asks, each answered on its own",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "review-grouped",
         steps: &[
             step("A press on a Job opens it", Verb::Press, "row", "Fix the merge line freshness chip"),
@@ -3003,7 +3122,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "review-asks",
         title: "Review: one ask at a time, beside the list",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "review-asks",
         steps: &[
             step("A press on a Job opens it", Verb::Press, "row", "Build the Features screen"),
@@ -3026,7 +3146,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "job-view-composer",
         title: "The open Job: its head and message box",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-view-composer",
         steps: &[
             step("A press on a Job opens it: the head, the thread and the box", Verb::Press, "row", "Fix the merge line freshness chip"),
@@ -3148,7 +3269,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "edit-message",
         title: "Editing a message he sent",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-view-composer",
         steps: &[
             step("A Job, and its box", Verb::Press, "row", "Audit the docs index"),
@@ -3172,7 +3294,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "pictures",
         title: "The pictures he sent, in his bubbles",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-view-composer",
         steps: &[
             step("A Job whose messages carried pictures: each is read from Fleet and drawn under the words", Verb::Press, "row", "Audit the docs index"),
@@ -3199,7 +3322,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-handoff-card",
         title: "A Job past its context limit asks whether it carries on in a new Job",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "handoff-card",
         steps: &[
             step("A Job past its limit, waiting on you", Verb::Press, "row", "Carry the alerts across Macs"),
@@ -3218,7 +3342,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "make-document",
         title: "A draft made a Document",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "drafts",
         steps: &[
             step("A Job with a draft waiting on you", Verb::Press, "row", "Draft the release note"),
@@ -3231,7 +3356,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "tool-rows",
         title: "A tool call's row, running and done",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "tool-rows",
         steps: &[
             step("A Job reading a file", Verb::Press, "row", "Read the router"),
@@ -3253,7 +3379,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "job-fixes",
         title: "The open Job: his line breaks, tab × and +, the Judge split, 800 wide",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "tool-rows",
         steps: &[
             step("A Job he wrote to in two lines", Verb::Press, "row", "Finished calls"),
@@ -3273,7 +3400,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "jobs-switching",
         title: "Switching Jobs: each Job's place stays, and a long thread opens at once",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "jobs-switching",
         steps: &[
             step("A Job with a thread of fifty items opens", Verb::PressOn("row", "Fix the merge line freshness chip"), "region", "Thread"),
@@ -3293,7 +3421,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "needs-you",
         title: "Needs you in Fleet's sections, the To do strip, and putting rows away",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "jobs-screens",
         steps: &[
             step("A Job that waits on you: its first ask is a card in the thread, and Needs you stays folded under it", Verb::Press, "row", "Fix the merge line freshness chip"),
@@ -3314,7 +3443,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "needs-plan",
         title: "A plan alone is named in the band as well as on its card",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "needs-plan",
         steps: &[
             step("A Job with only its plan waiting", Verb::Look, "row", "Projects in Fleet"),
@@ -3325,7 +3455,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-plan-sketches",
         title: "A plan with its sketches: drawn inside it, and answered by its one Approve",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "plan-sketches",
         steps: &[
             press_on("A Job's plan names two sketches and waits on him: it is the first card", "row", "Project switcher in the title bar", "article", "Plan: Plan to approve"),
@@ -3344,7 +3475,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "plan-track",
         title: "A plan as one track: the card he approves, then the same track live",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "plan-track",
         steps: &[
             press_on("A plan waiting on him: its headline, what he will see, and a track of steps and stops, the sketch and the walk made for it as chips under their stops", "row", "Pause a Job from its row", "article", "Plan: Plan to approve"),
@@ -3364,7 +3496,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-ways-buttons",
         title: "Answering with buttons: a question in Needs you is one line, answered in the review sheet with a press or 1 to 9",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "ways-buttons",
         steps: &[
             step("A Job that asks two questions", Verb::Press, "row", "Endpoint cleanup"),
@@ -3380,7 +3513,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-ready-to-try",
         title: "Ready to try: one compact card pinned at the end of the thread for a Job's builds, and the build he opens drawn whole under its rows",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "ready-to-try",
         steps: &[
             press_on("A Job that built three things asks him to try them first: its first card holds a row for each build", "row", "Edit the merge line", "group", "Ready to try"),
@@ -3410,7 +3544,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-walk-builds",
         title: "A walk built from the Job's branch: its viewer card at the end of the thread, one small row in Needs you, where his notes stand, the Walks tab, and Skip on a Ready to try card",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "walk-builds",
         steps: &[
             step("A Job that showed three native walks from its own branch: each built walk waits at the end of its thread as one card", Verb::Press, "row", "Edit the merge line"),
@@ -3455,7 +3590,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-pictures-shown",
         title: "Pictures with buttons on: a question's stills above its buttons, and a picture the Job showed drawn in the thread",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "ways-buttons",
         steps: &[
             step("A Job that asks with pictures and showed two files", Verb::Press, "row", "Jobs rows mark their Mac"),
@@ -3475,7 +3611,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-ways-look",
         title: "Looking: a Needs you item opened whole, a question asked in pictures he mixes parts of, and a result that leads with its picture",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "ways-look",
         steps: &[
             step("A Job with four things waiting on him", Verb::Press, "row", "Checkout page layout"),
@@ -3518,7 +3655,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "jobs-screens",
         title: "Jobs: the list, the open Job, the box and the palette",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "jobs-screens",
         steps: &[
             step("Jobs stand in groups by state; each glyph says the Job's state, and a Job that needs you breathes amber", Verb::Look, "img", "Waiting on you"),
@@ -3694,7 +3832,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-owner-fixes",
         title: "Three fixes: the working line, a pasted picture, the note card at an edge",
-        screen: Screen::App,
+        opens: Opens::Job,
+        marks: false,
         scenario: "owner-fixes",
         steps: &[
             step("A press on a working Job opens it", Verb::Press, "row", "Native Bridge foundation"),
@@ -3709,7 +3848,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "annotate-hover",
         title: "Notes stay on under the pointer",
-        screen: Screen::App,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-view",
         steps: &[
             step("A press on a Job opens it", Verb::Press, "row", "Fix the merge line freshness chip"),
@@ -3732,7 +3872,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-ways-listen",
         title: "Listen: Jobs read out loud",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "ways-listen",
         steps: &[
             step("A Job that ended: a press on its row opens its thread", Verb::Press, "row", "Settings window"),
@@ -3753,7 +3894,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "disputed-row",
         title: "A dispute in the thread, as one item",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "disputed-row",
         steps: &[
             press_on("A notice the agent disputed is one item: the call and the record are one row, with the why, who spotted it and when. The review Job it started opens on a press", "row", "Finished calls", "button", "Open the review job"),
@@ -3766,112 +3908,128 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-settings",
         title: "Settings over the app",
-        screen: Screen::Settings,
+        opens: Opens::Settings,
+        marks: false,
         scenario: "jobs-many",
         steps: crate::settings::walk::STEPS,
     },
     Walk {
         name: crate::settings::walk::NO_FUNNEL,
         title: "Settings › Macs on a Mac without Tailscale Funnel",
-        screen: Screen::Settings,
+        opens: Opens::Settings,
+        marks: false,
         scenario: "jobs-many",
         steps: crate::settings::walk::NO_FUNNEL_STEPS,
     },
     Walk {
         name: crate::settings::walk::KEYS_STAY_IN_TEXT,
         title: "Settings keys stay in a text box",
-        screen: Screen::Settings,
+        opens: Opens::Settings,
+        marks: false,
         scenario: "jobs-many",
         steps: crate::settings::walk::KEYS_STAY_IN_TEXT_STEPS,
     },
     Walk {
         name: crate::settings::walk::MACS_SETUP,
         title: "Settings › Macs on a Mac nothing is set up on",
-        screen: Screen::Settings,
+        opens: Opens::Settings,
+        marks: false,
         scenario: "jobs-many",
         steps: crate::settings::walk::MACS_SETUP_STEPS,
     },
     Walk {
         name: crate::settings::walk::MACS_PHONE,
         title: "Settings › Macs: pair a phone",
-        screen: Screen::Settings,
+        opens: Opens::Settings,
+        marks: false,
         scenario: "jobs-many",
         steps: crate::settings::walk::MACS_PHONE_STEPS,
     },
     Walk {
         name: crate::settings::walk::PAGES,
         title: "Settings: every page drawn as rows",
-        screen: Screen::Settings,
+        opens: Opens::Settings,
+        marks: false,
         scenario: "jobs-many",
         steps: crate::settings::walk::PAGES_STEPS,
     },
     Walk {
         name: crate::settings::walk::METER,
         title: "Settings: one meter you drag or type",
-        screen: Screen::Settings,
+        opens: Opens::Settings,
+        marks: false,
         scenario: "jobs-many",
         steps: crate::settings::walk::METER_STEPS,
     },
     Walk {
         name: crate::settings::walk::LIMITS,
         title: "Settings › Limits",
-        screen: Screen::Settings,
+        opens: Opens::Settings,
+        marks: false,
         scenario: "jobs-many",
         steps: crate::settings::walk::LIMITS_STEPS,
     },
     Walk {
         name: crate::settings::walk::TUNING,
         title: "Settings › Tuning",
-        screen: Screen::Settings,
+        opens: Opens::Settings,
+        marks: false,
         scenario: "jobs-many",
         steps: crate::settings::walk::TUNING_STEPS,
     },
     Walk {
         name: crate::settings::walk::MACS_CLAIM,
         title: "Settings › Macs: a claim from the other Mac",
-        screen: Screen::Settings,
+        opens: Opens::Settings,
+        marks: false,
         scenario: "jobs-many",
         steps: crate::settings::walk::MACS_CLAIM_STEPS,
     },
     Walk {
         name: crate::settings::walk::MACS_BUILD,
         title: "Settings › Macs: Macs on another build",
-        screen: Screen::Settings,
+        opens: Opens::Settings,
+        marks: false,
         scenario: "jobs-many",
         steps: crate::settings::walk::MACS_BUILD_STEPS,
     },
     Walk {
         name: crate::settings::walk::MACS_MODELS,
         title: "Settings › Macs and Models use the width",
-        screen: Screen::Settings,
+        opens: Opens::Settings,
+        marks: false,
         scenario: "jobs-many",
         steps: crate::settings::walk::MACS_MODELS_STEPS,
     },
     Walk {
         name: crate::settings::walk::MACS_LONG,
         title: "Settings › Macs: long names and addresses",
-        screen: Screen::Settings,
+        opens: Opens::Settings,
+        marks: false,
         scenario: "jobs-many",
         steps: crate::settings::walk::MACS_LONG_STEPS,
     },
     Walk {
         name: crate::settings::walk::MACS_NEARBY,
         title: "Settings › Macs: Macs nearby and on your account",
-        screen: Screen::Settings,
+        opens: Opens::Settings,
+        marks: false,
         scenario: "jobs-many",
         steps: crate::settings::walk::MACS_NEARBY_STEPS,
     },
     Walk {
         name: crate::settings::walk::WAYS,
         title: "Ways of working",
-        screen: Screen::Settings,
+        opens: Opens::Settings,
+        marks: false,
         scenario: "job-view",
         steps: crate::settings::walk::WAYS_STEPS,
     },
     Walk {
         name: "stamps-follow-format",
         title: "Stamps follow Settings › Time",
-        screen: Screen::Settings,
+        opens: Opens::Settings,
+        marks: false,
         scenario: "job-lanes",
         steps: &[
             step("⌘, opens Settings", Verb::Key("cmd-,"), "dialog", "Settings"),
@@ -3909,112 +4067,128 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: crate::settings::walk::LAYOUT_TIME,
         title: "Layout and Time on the app",
-        screen: Screen::Settings,
+        opens: Opens::Settings,
+        marks: false,
         scenario: "job-view",
         steps: crate::settings::walk::LAYOUT_TIME_STEPS,
     },
     Walk {
         name: crate::settings::walk::RULES,
         title: "Rules as a sentence",
-        screen: Screen::Settings,
+        opens: Opens::Settings,
+        marks: false,
         scenario: "jobs-many",
         steps: crate::settings::walk::RULES_STEPS,
     },
     Walk {
         name: crate::settings::walk::LANES_ADD,
         title: "Add a lifecycle: what a new lane follows",
-        screen: Screen::Settings,
+        opens: Opens::Settings,
+        marks: false,
         scenario: "jobs-many",
         steps: crate::settings::walk::LANES_ADD_STEPS,
     },
     Walk {
         name: crate::settings::walk::REVIEW_RULE,
         title: "Review tools that run on every pull request",
-        screen: Screen::Settings,
+        opens: Opens::Settings,
+        marks: false,
         scenario: "pr-checks",
         steps: crate::settings::walk::REVIEW_RULE_STEPS,
     },
     Walk {
         name: crate::settings::walk::LEARNED_LINKS,
         title: "A learned setting links to its setting",
-        screen: Screen::Settings,
+        opens: Opens::Settings,
+        marks: false,
         scenario: "delivery-line",
         steps: crate::settings::walk::LEARNED_LINKS_STEPS,
     },
     Walk {
         name: crate::settings::walk::FOLLOWS_PICKER,
         title: "Workflows follow the Editing picker",
-        screen: Screen::Settings,
+        opens: Opens::Settings,
+        marks: false,
         scenario: "jobs-many",
         steps: crate::settings::walk::FOLLOWS_PICKER_STEPS,
     },
     Walk {
         name: crate::settings::walk::OFF_EVERYWHERE,
         title: "A workflow off in every repository a project keeps",
-        screen: Screen::Settings,
+        opens: Opens::Settings,
+        marks: false,
         scenario: "jobs-many",
         steps: crate::settings::walk::OFF_EVERYWHERE_STEPS,
     },
     Walk {
         name: crate::settings::walk::DELETE_PROJECT,
         title: "Delete a project from the picker",
-        screen: Screen::Settings,
+        opens: Opens::Settings,
+        marks: false,
         scenario: "jobs-many",
         steps: crate::settings::walk::DELETE_PROJECT_STEPS,
     },
     Walk {
         name: crate::settings::walk::MERGE_PROJECT,
         title: "Merge two projects of one name from the picker",
-        screen: Screen::Settings,
+        opens: Opens::Settings,
+        marks: false,
         scenario: "jobs-many",
         steps: crate::settings::walk::MERGE_PROJECT_STEPS,
     },
     Walk {
         name: crate::settings::walk::CLAIMS_STORE,
         title: "Settings › Claims store: deploy, use none and join",
-        screen: Screen::Settings,
+        opens: Opens::Settings,
+        marks: false,
         scenario: "jobs-many",
         steps: crate::settings::walk::CLAIMS_STORE_STEPS,
     },
     Walk {
         name: crate::settings::walk::ACCOUNT,
         title: "Settings › Account: logins, devices and what signing in turns on",
-        screen: Screen::Settings,
+        opens: Opens::Settings,
+        marks: false,
         scenario: "jobs-many",
         steps: crate::settings::walk::ACCOUNT_STEPS,
     },
     Walk {
         name: crate::settings::walk::ACCOUNT_REPOSITORIES,
         title: "Settings › Claims store: the login a project and a repository join as",
-        screen: Screen::Settings,
+        opens: Opens::Settings,
+        marks: false,
         scenario: "jobs-many",
         steps: crate::settings::walk::ACCOUNT_REPOSITORIES_STEPS,
     },
     Walk {
         name: crate::settings::walk::ACCOUNT_ENDED,
         title: "Settings › Account: a sign-in that ended",
-        screen: Screen::Settings,
+        opens: Opens::Settings,
+        marks: false,
         scenario: "jobs-many",
         steps: crate::settings::walk::ACCOUNT_ENDED_STEPS,
     },
     Walk {
         name: crate::settings::walk::SIGN_IN_APP,
         title: "Settings › Account: register the sign-in app on GitHub",
-        screen: Screen::Settings,
+        opens: Opens::Settings,
+        marks: false,
         scenario: "jobs-many",
         steps: crate::settings::walk::SIGN_IN_APP_STEPS,
     },
     Walk {
         name: crate::settings::walk::TAKE,
         title: "Choose what to take from Armada",
-        screen: Screen::Settings,
+        opens: Opens::Settings,
+        marks: false,
         scenario: "jobs-many",
         steps: crate::settings::walk::TAKE_STEPS,
     },
     Walk {
         name: "native-pairing-chips",
         title: "Another Mac's Jobs in the list: the Mac chip, acts left off, and a Job taken away",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "jobs-pairing",
         steps: &[
             step("Studio is this Mac and Air is paired: a Job on Air carries a muted laptop glyph before its state glyph", Verb::Look, "img", "On Air"),
@@ -4039,7 +4213,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-acting-across-macs",
         title: "Acting on a Job on another Mac: sends that wait for it, and Take back",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "jobs-pairing",
         steps: &[
             step("Air is asleep: the row's card says since when", Verb::Hover, "img", "On Air"),
@@ -4063,7 +4238,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "workflow-card",
         title: "A proposed workflow's card",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "workflow-card",
         steps: &[
             step("A press on the Job opens its thread, which ends on the workflow it proposes", Verb::Press, "row", "Audit the docs index"),
@@ -4093,7 +4269,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-fold-gaps",
         title: "Folds in a Job's thread",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-panes-more",
         steps: &[
             press_on("A Job's thread, its finished calls folded", "row", "Fix the merge line freshness chip", "region", "Thread"),
@@ -4113,7 +4290,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-other-mac-terminal",
         title: "A terminal of a Job on the other Mac",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "jobs-pairing",
         steps: &[
             pairing("Air is awake and linked", "air-awake", "row", "Fix the merge line freshness chip"),
@@ -4139,7 +4317,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-thread-find",
         title: "Find in a Job's thread",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "thread-find",
         steps: &[
             press_on("A Job's thread, longer than the screen", "row", "Native Bridge foundation", "region", "Thread"),
@@ -4160,7 +4339,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-side-job-tabs-picture",
         title: "New Side Job in the palette, a shown picture's row, and a file opened as a tab beside the thread",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "ways-buttons",
         steps: &[
             step("⌘K opens the palette", Verb::Key("cmd-k"), "dialog", "Command palette"),
@@ -4178,7 +4358,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-other-mac-page",
         title: "A walk and the dev server of a Job on the other Mac, in a tab",
-        screen: Screen::JobsInApp,
+        opens: Opens::Job,
+        marks: false,
         scenario: "jobs-other-mac",
         steps: &[
             press_on("A Job on Air owes a walk of a page: its tab arrives behind the thread", "row", "Fix the merge line freshness chip", "tab", "Job tab: Orders page"),
@@ -4197,7 +4378,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-move-job-to-mac",
         title: "Move a Job to the other Mac, and bring one back",
-        screen: Screen::JobsInApp,
+        opens: Opens::Job,
+        marks: false,
         scenario: "jobs-pairing",
         steps: &[
             pairing("Air is awake and linked: a Job this Mac holds can go there", "air-awake", "row", "Native Bridge foundation"),
@@ -4223,7 +4405,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "native-side-chat",
         title: "Side chat: ask about a Job without it seeing",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "side-chat",
         steps: &[
             press_on("1. Open. Side chat stands in the box's bar, between the model and Send", "row", "Fix the merge line freshness chip", "button", "Side chat"),
@@ -4255,7 +4438,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "crash-panel",
         title: "Armada quit on an error",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "jobs-many",
         steps: &[
             scene("Armada quit on an error and reopened: the screen dims below the title row, and one red panel stands in its middle", "crash-panel", "dialog", "Armada quit"),
@@ -4280,7 +4464,8 @@ pub static WALKS: &[Walk] = &[
     Walk {
         name: "job-map",
         title: "Jobs below a Job: one surface that folds to a line, in four situations, a Job that started Jobs and was started, a starter with many Jobs, and the Child Jobs tab",
-        screen: Screen::JobsInApp,
+        opens: Opens::Job,
+        marks: false,
         scenario: "job-workflow",
         steps: &[
             press_on("A Job that started others: one raised line under its header, with who asks you and a dot for each Job", "row", "Move the review sheet into its own pane", "button", "Jobs it started, folded"),

@@ -184,13 +184,13 @@ impl WalkWindow {
             for at in from..=to {
                 let step = walk.steps[at];
                 let again = match step.verb {
-                    Verb::Fresh | Verb::Reopen => Some((walk.screen, walk.scenario)),
-                    Verb::FreshIn(screen, scenario) => Some((screen, scenario)),
+                    Verb::Fresh | Verb::Reopen => Some((walk.opens, walk.scenario)),
+                    Verb::FreshIn(opens, scenario) => Some((opens, scenario)),
                     _ => None,
                 };
-                if let Some((screen, scenario)) = again {
+                if let Some((opens, scenario)) = again {
                     // A part of a long walk starts on a screen built again, with nothing of the last part open.
-                    let part = Walk { screen, scenario, ..*walk };
+                    let part = Walk { opens, scenario, ..*walk };
                     let rebuilt = this.update_in(cx, |this, window, cx| match {
                         crate::toasts::at_rest(cx);
                         if step.verb == Verb::Reopen {

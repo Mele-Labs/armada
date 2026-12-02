@@ -2,7 +2,7 @@
 //! change log, put back with Reset, the spans, then the page while the reading has not come. A Job's own check of the screen and
 //! its source of pictures; it is not shown to him.
 
-use crate::walk::{Screen, Step, Target, Verb};
+use crate::walk::{Opens, Step, Target, Verb};
 
 const fn step(say: &'static str, verb: Verb, role: &'static str, name: &'static str) -> Step {
     Step { id: None, say, verb, target: Target { role, name } }
@@ -10,7 +10,7 @@ const fn step(say: &'static str, verb: Verb, role: &'static str, name: &'static 
 
 /// The page built again on a scenario of its own.
 const fn fresh(say: &'static str, scenario: &'static str) -> Step {
-    Step { id: None, say, verb: Verb::FreshIn(Screen::Reviews, scenario), target: Target { role: "tab", name: "Jobs" } }
+    Step { id: None, say, verb: Verb::FreshIn(Opens::Reviews, scenario), target: Target { role: "tab", name: "Jobs" } }
 }
 
 pub static STEPS: [Step; 30] = [

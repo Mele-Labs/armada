@@ -6,7 +6,7 @@ use gpui::{
     MouseMoveEvent, MouseUpEvent, Pixels, PlatformInput, Point, Window,
 };
 
-use super::{Screen, Step, Verb, Walk};
+use super::{Opens, Step, Verb, Walk};
 use crate::jobs::{JobsList, JobsScreen};
 use crate::labels::{role_named, Drawn, LabelBook};
 
@@ -38,207 +38,112 @@ impl Stage {
         crate::pairing::begin_mock(walk.scenario, cx);
         crate::graph::mock::begin(walk.scenario, cx);
         cx.set_global(crate::jobs::WalkGroup(if BY_STATE.contains(&walk.name) { crate::jobs::Group::State } else { crate::jobs::Group::Project }));
-        match walk.screen {
-            Screen::Dispatch => {
-                super::strip_marks::leave(cx);
-                crate::titlebar::scenes::begin(cx);
-                let records = crate::mock::jobs(walk.scenario)?;
-                let list: Entity<JobsList> = cx.new(|cx| JobsList::mock(&records, cx));
-                let keys = list.read(cx).focus_handle().clone();
-                let jobs = cx.new(|cx| JobsScreen::new(list, None, window, cx));
-                let screen = cx.new(|cx| crate::dispatch::DispatchScreen::new(jobs, &records, window, cx));
-                let focus = Focus { keys, within: screen.read(cx).within.clone() };
-                window.focus(&focus.keys, cx);
-                Ok(Stage { view: screen.into(), focus })
-            }
-            Screen::Jobs => {
-                super::strip_marks::leave(cx);
-                crate::titlebar::scenes::begin(cx);
-                let jobs = crate::mock::jobs(walk.scenario)?;
-                let list: Entity<JobsList> = cx.new(|cx| JobsList::mock(&jobs, cx));
-                let keys = list.read(cx).focus_handle().clone();
-                let threads = crate::mock::threads(walk.scenario)?;
-                // A reopen opens the Job that was open, as a restart does; its tabs and place are read by the Job view.
-                let reopened = crate::job_view::reopened_job(cx);
-                let opens = list.clone();
-                let screen = cx.new(|cx| JobsScreen::new(list, Some(threads), window, cx));
-                if let Some(job) = reopened {
-                    opens.update(cx, |list, cx| list.open_job(&job, cx));
-                }
-                let focus = Focus { keys, within: screen.read(cx).within().clone() };
-                window.focus(&focus.keys, cx);
-                Ok(Stage { view: screen.into(), focus })
-            }
-            Screen::All => {
-                // Every piece at once: the bar and the strip at rest, the dispatch sheet and the notes layer
-                // around the Jobs screen, and the Job head's stand-in with no ring until a scene draws one.
-                crate::titlebar::scenes::begin(cx);
-                super::strip_marks::enter(cx);
-                let records = crate::mock::jobs(walk.scenario)?;
-                let list: Entity<JobsList> = cx.new(|cx| JobsList::mock(&records, cx));
-                let keys = list.read(cx).focus_handle().clone();
-                let threads = Some(crate::mock::threads(walk.scenario)?).filter(|threads| !threads.is_empty());
-                let jobs = cx.new(|cx| JobsScreen::new(list, threads, window, cx));
-                let screen = cx.new(|cx| crate::dispatch::DispatchScreen::new(jobs, &records, window, cx));
-                let focus = Focus { keys, within: screen.read(cx).within.clone() };
-                window.focus(&focus.keys, cx);
-                let stood = cx.new(|cx| super::stand_in::JobHeadStandIn::new(screen.into(), cx));
-                Ok(Stage { view: stood.into(), focus })
-            }
-            Screen::JobsInApp => {
-                super::strip_marks::leave(cx);
-                crate::titlebar::scenes::begin(cx);
-                let jobs = crate::mock::jobs(walk.scenario)?;
-                let list: Entity<JobsList> = cx.new(|cx| JobsList::mock(&jobs, cx));
-                let keys = list.read(cx).focus_handle().clone();
-                let threads = crate::mock::threads(walk.scenario)?;
-                let screen = cx.new(|cx| JobsScreen::new(list, Some(threads), window, cx));
-                let held = cx.new(|cx| crate::cockpit::CockpitScreen::mock_behind(screen, window, cx));
-                let focus = Focus { keys, within: held.read(cx).within.clone() };
-                window.focus(&focus.keys, cx);
-                Ok(Stage { view: held.into(), focus })
-            }
-            Screen::Reviews => {
-                super::strip_marks::leave(cx);
-                crate::titlebar::scenes::begin(cx);
-                let jobs = crate::mock::jobs(walk.scenario)?;
-                let list: Entity<JobsList> = cx.new(|cx| JobsList::mock(&jobs, cx));
-                let keys = list.read(cx).focus_handle().clone();
-                let screen = cx.new(|cx| JobsScreen::new(list, None, window, cx));
-                let held = cx.new(|cx| crate::cockpit::CockpitScreen::mock_reviews(screen, window, cx));
-                let focus = Focus { keys, within: held.read(cx).within.clone() };
-                window.focus(&focus.keys, cx);
-                Ok(Stage { view: held.into(), focus })
-            }
-            Screen::Cockpit => {
-                super::strip_marks::leave(cx);
-                crate::titlebar::scenes::begin(cx);
-                let records = crate::mock::jobs(walk.scenario)?;
-                let list: Entity<JobsList> = cx.new(|cx| JobsList::mock(&records, cx));
-                let threads = crate::mock::threads(walk.scenario)?;
-                let jobs = cx.new(|cx| JobsScreen::new(list, Some(threads), window, cx));
-                let held = cx.new(|cx| crate::cockpit::CockpitScreen::mock_cockpit(jobs, window, cx));
-                let keys = held.read(cx).home_keys(cx).ok_or("the Cockpit drew no home")?;
-                let focus = Focus { keys, within: held.read(cx).within.clone() };
-                window.focus(&focus.keys, cx);
-                Ok(Stage { view: held.into(), focus })
-            }
-            Screen::App => {
-                super::strip_marks::leave(cx);
-                crate::titlebar::scenes::begin(cx);
-                let records = crate::mock::jobs(walk.scenario)?;
-                let list: Entity<JobsList> = cx.new(|cx| JobsList::mock(&records, cx));
-                // These walks open with the list on the bar's project, as a live window does.
-                if matches!(walk.name, "native-project-filter" | "native-move-job-to-project") {
-                    let project = crate::titlebar::scenes::opening_project(cx);
-                    list.update(cx, |list, cx| list.keep_to_project(project, cx));
-                }
-                let keys = list.read(cx).focus_handle().clone();
-                let threads = crate::mock::threads(walk.scenario)?;
-                let jobs = cx.new(|cx| JobsScreen::new(list, Some(threads), window, cx));
-                let held: gpui::AnyView = cx.new(|cx| crate::cockpit::CockpitScreen::mock_behind(jobs.clone(), window, cx)).into();
-                let screen = cx.new(|cx| crate::dispatch::DispatchScreen::new(jobs, &records, window, cx).over(held));
-                let focus = Focus { keys, within: screen.read(cx).within.clone() };
-                // Settings over the whole, as main.rs stacks it, so ⌘, opens it and a note can be made on it.
-                let over = cx.new(|cx| crate::settings::SettingsScreen::mock(screen.into(), window, cx));
-                window.focus(&focus.keys, cx);
-                Ok(Stage { view: over.into(), focus })
-            }
-            Screen::Settings => {
-                super::strip_marks::leave(cx);
-                crate::titlebar::scenes::begin(cx);
-                let jobs = crate::mock::jobs(walk.scenario)?;
-                let list: Entity<JobsList> = cx.new(|cx| JobsList::mock(&jobs, cx));
-                let keys = list.read(cx).focus_handle().clone();
-                let threads = crate::mock::threads(walk.scenario)?;
-                let screen = cx.new(|cx| JobsScreen::new(list, Some(threads), window, cx));
-                let held = cx.new(|cx| crate::cockpit::CockpitScreen::mock_behind(screen, window, cx));
-                let over = cx.new(|cx| crate::settings::SettingsScreen::mock(held.into(), window, cx));
-                if walk.name == crate::settings::walk::NO_FUNNEL {
-                    over.update(cx, |over, cx| over.without_funnel(cx));
-                }
-                if walk.name == crate::settings::walk::OFF_EVERYWHERE {
-                    over.update(cx, |over, cx| over.with_api_bug_off(cx));
-                }
-                if walk.name == crate::settings::walk::MACS_CLAIM {
-                    over.update(cx, |over, cx| over.claim_later(cx));
-                }
-                if walk.name == crate::settings::walk::MACS_NEARBY {
-                    over.update(cx, |over, cx| over.nearby_macs(cx));
-                }
-                if walk.name == crate::settings::walk::MACS_BUILD {
-                    over.update(cx, |over, cx| over.builds_differ(cx));
-                }
-                if walk.name == crate::settings::walk::MACS_LONG {
-                    over.update(cx, |over, cx| over.long_names(cx));
-                }
-                if walk.name == crate::settings::walk::MACS_SETUP {
-                    over.update(cx, |over, cx| over.fresh_mac(cx));
-                }
-                if [crate::settings::walk::ACCOUNT, crate::settings::walk::ACCOUNT_ENDED, crate::settings::walk::ACCOUNT_REPOSITORIES].contains(&walk.name) {
-                    over.update(cx, |over, cx| over.sign_in_app_registered(cx));
-                }
-                if walk.name == crate::settings::walk::ACCOUNT_ENDED {
-                    over.update(cx, |over, cx| over.sign_in_ended(cx));
-                }
-                if walk.name == crate::settings::walk::SIGN_IN_APP {
-                    over.update(cx, |over, cx| over.registration_takes_a_while(cx));
-                }
-                if walk.name == crate::settings::walk::WAYS {
-                    over.update(cx, |over, cx| over.refusing("pictures_whole", cx));
-                }
-                if walk.name == crate::settings::walk::LANES_ADD {
-                    over.update(cx, |over, cx| over.with_drafted_lane(cx));
-                }
-                if walk.name == crate::settings::walk::DELETE_PROJECT {
-                    over.update(cx, |over, cx| over.with_deletable_projects(cx));
-                }
-                if walk.name == crate::settings::walk::REVIEW_RULE {
-                    over.update(cx, |over, cx| over.with_review_rule(cx));
-                }
-                if walk.name == crate::settings::walk::MERGE_PROJECT {
-                    over.update(cx, |over, cx| over.with_mergeable_projects(cx));
-                }
-                if walk.name == crate::settings::walk::TAKE {
-                    over.update(cx, |over, cx| over.copied_from_base(cx));
-                }
-                if walk.name == crate::settings::walk::WAYS {
-                    // The first-run screen is over all of it, as the app opens on a Fleet that has not been asked.
-                    window.focus(&keys, cx);
-                    let settings = over.read(cx).overlay.clone();
-                    let first = cx.new(|cx| crate::first_run::FirstRunScreen::new(over.into(), settings, None, cx));
-                    let focus = Focus { keys, within: first.read(cx).within.clone() };
-                    return Ok(Stage { view: first.into(), focus });
-                }
-                let focus = Focus { keys, within: over.read(cx).within.clone() };
-                window.focus(&focus.keys, cx);
-                Ok(Stage { view: over.into(), focus })
-            }
-            Screen::Marks => {
-                crate::titlebar::scenes::begin(cx);
-                super::strip_marks::enter(cx);
-                let jobs = crate::mock::jobs(walk.scenario)?;
-                let list: Entity<JobsList> = cx.new(|cx| JobsList::mock(&jobs, cx));
-                let keys = list.read(cx).focus_handle().clone();
-                // A scenario with threads draws them, as the Jobs screen does; one without stays as it was.
-                let threads = Some(crate::mock::threads(walk.scenario)?).filter(|threads| !threads.is_empty());
-                let screen = cx.new(|cx| JobsScreen::new(list, threads, window, cx));
-                // Inside the app's frame, as the Jobs screen always is, so Fleet's states raise its toasts.
-                let held = cx.new(|cx| crate::cockpit::CockpitScreen::mock_behind(screen.clone(), window, cx));
-                // The stuck queue's Repair Job opens the dispatch sheet, so that walk has the sheet's screen over the Jobs.
-                if walk.name == "queue-stuck" {
-                    let sheet = cx.new(|cx| crate::dispatch::DispatchScreen::new(screen, &jobs, window, cx).over(held.into()));
-                    let focus = Focus { keys, within: sheet.read(cx).within.clone() };
-                    window.focus(&focus.keys, cx);
-                    let stood = cx.new(|cx| super::stand_in::JobHeadStandIn::new(sheet.into(), cx));
-                    return Ok(Stage { view: stood.into(), focus });
-                }
-                let focus = Focus { keys, within: held.read(cx).within.clone() };
-                window.focus(&focus.keys, cx);
-                let stood = cx.new(|cx| super::stand_in::JobHeadStandIn::new(held.into(), cx));
-                Ok(Stage { view: stood.into(), focus })
-            }
+        // Every walk opens the whole app: Settings over the dispatch sheet over the Cockpit, around the Jobs screen,
+        // as main.rs stacks it. `opens` only picks which Cockpit screen stands in front and where the keys start.
+        if walk.marks {
+            crate::titlebar::scenes::begin(cx);
+            super::strip_marks::enter(cx);
+        } else {
+            super::strip_marks::leave(cx);
+            crate::titlebar::scenes::begin(cx);
         }
+        let records = crate::mock::jobs(walk.scenario)?;
+        let list: Entity<JobsList> = cx.new(|cx| JobsList::mock(&records, cx));
+        // These walks open with the list on the bar's project, as a live window does.
+        if matches!(walk.name, "native-project-filter" | "native-move-job-to-project") {
+            let project = crate::titlebar::scenes::opening_project(cx);
+            list.update(cx, |list, cx| list.keep_to_project(project, cx));
+        }
+        let keys = list.read(cx).focus_handle().clone();
+        // A scenario with threads draws them, as the Jobs screen does; one without stays as it was.
+        let threads = Some(crate::mock::threads(walk.scenario)?).filter(|threads| !threads.is_empty() || !(walk.marks || walk.opens == Opens::Reviews));
+        // A reopen opens the Job that was open, as a restart does; its tabs and place are read by the Job view.
+        let reopened = crate::job_view::reopened_job(cx);
+        let opens = list.clone();
+        let jobs = cx.new(|cx| JobsScreen::new(list, threads, window, cx));
+        if let Some(job) = reopened {
+            opens.update(cx, |list, cx| list.open_job(&job, cx));
+        }
+        let (held, keys): (gpui::AnyView, FocusHandle) = match walk.opens {
+            Opens::Job | Opens::Settings => (cx.new(|cx| crate::cockpit::CockpitScreen::mock_behind(jobs.clone(), window, cx)).into(), keys),
+            Opens::Reviews => (cx.new(|cx| crate::cockpit::CockpitScreen::mock_reviews(jobs.clone(), window, cx)).into(), keys),
+            Opens::Cockpit => {
+                let cockpit = cx.new(|cx| crate::cockpit::CockpitScreen::mock_cockpit(jobs.clone(), window, cx));
+                let home = cockpit.read(cx).home_keys(cx).ok_or("the Cockpit drew no home")?;
+                (cockpit.into(), home)
+            }
+        };
+        let screen = cx.new(|cx| crate::dispatch::DispatchScreen::new(jobs, &records, window, cx).over(held));
+        let over = cx.new(|cx| crate::settings::SettingsScreen::mock(screen.into(), window, cx));
+        if walk.opens == Opens::Settings {
+            settings_as_walked(walk, &over, cx);
+        }
+        let mut view: gpui::AnyView = over.clone().into();
+        let mut within = over.read(cx).within.clone();
+        if walk.opens == Opens::Settings && walk.name == crate::settings::walk::WAYS {
+            // The first-run screen is over all of it, as the app opens on a Fleet that has not been asked.
+            let settings = over.read(cx).overlay.clone();
+            let first = cx.new(|cx| crate::first_run::FirstRunScreen::new(over.into(), settings, None, cx));
+            within = first.read(cx).within.clone();
+            view = first.into();
+        }
+        if walk.marks {
+            view = cx.new(|cx| super::stand_in::JobHeadStandIn::new(view, cx)).into();
+        }
+        window.focus(&keys, cx);
+        Ok(Stage { view, focus: Focus { keys, within } })
+    }
+}
+
+/// What each Settings walk starts from on the mock Fleet, besides the Settings screen itself.
+fn settings_as_walked(walk: &Walk, over: &Entity<crate::settings::SettingsScreen>, cx: &mut App) {
+    if walk.name == crate::settings::walk::NO_FUNNEL {
+        over.update(cx, |over, cx| over.without_funnel(cx));
+    }
+    if walk.name == crate::settings::walk::OFF_EVERYWHERE {
+        over.update(cx, |over, cx| over.with_api_bug_off(cx));
+    }
+    if walk.name == crate::settings::walk::MACS_CLAIM {
+        over.update(cx, |over, cx| over.claim_later(cx));
+    }
+    if walk.name == crate::settings::walk::MACS_NEARBY {
+        over.update(cx, |over, cx| over.nearby_macs(cx));
+    }
+    if walk.name == crate::settings::walk::MACS_BUILD {
+        over.update(cx, |over, cx| over.builds_differ(cx));
+    }
+    if walk.name == crate::settings::walk::MACS_LONG {
+        over.update(cx, |over, cx| over.long_names(cx));
+    }
+    if walk.name == crate::settings::walk::MACS_SETUP {
+        over.update(cx, |over, cx| over.fresh_mac(cx));
+    }
+    if [crate::settings::walk::ACCOUNT, crate::settings::walk::ACCOUNT_ENDED, crate::settings::walk::ACCOUNT_REPOSITORIES].contains(&walk.name) {
+        over.update(cx, |over, cx| over.sign_in_app_registered(cx));
+    }
+    if walk.name == crate::settings::walk::ACCOUNT_ENDED {
+        over.update(cx, |over, cx| over.sign_in_ended(cx));
+    }
+    if walk.name == crate::settings::walk::SIGN_IN_APP {
+        over.update(cx, |over, cx| over.registration_takes_a_while(cx));
+    }
+    if walk.name == crate::settings::walk::WAYS {
+        over.update(cx, |over, cx| over.refusing("pictures_whole", cx));
+    }
+    if walk.name == crate::settings::walk::LANES_ADD {
+        over.update(cx, |over, cx| over.with_drafted_lane(cx));
+    }
+    if walk.name == crate::settings::walk::DELETE_PROJECT {
+        over.update(cx, |over, cx| over.with_deletable_projects(cx));
+    }
+    if walk.name == crate::settings::walk::REVIEW_RULE {
+        over.update(cx, |over, cx| over.with_review_rule(cx));
+    }
+    if walk.name == crate::settings::walk::MERGE_PROJECT {
+        over.update(cx, |over, cx| over.with_mergeable_projects(cx));
+    }
+    if walk.name == crate::settings::walk::TAKE {
+        over.update(cx, |over, cx| over.copied_from_base(cx));
     }
 }
 

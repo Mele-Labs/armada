@@ -1,7 +1,7 @@
 //! The `kit` walk: Kit in the strip, a piece picked, the project's switch, a piece a plugin brought, its file edited, and a removed
 //! skill coming back.
 
-use crate::walk::{Screen, Step, Target, Verb};
+use crate::walk::{Opens, Step, Target, Verb};
 
 const fn step(say: &'static str, verb: Verb, role: &'static str, name: &'static str) -> Step {
     Step { id: None, say, verb, target: Target { role, name } }
@@ -34,7 +34,7 @@ pub static STEPS: [Step; 21] = [
 ];
 
 const fn part(say: &'static str, scenario: &'static str) -> Step {
-    Step { id: None, say, verb: Verb::FreshIn(Screen::Reviews, scenario), target: Target { role: "tab", name: "Kit" } }
+    Step { id: None, say, verb: Verb::FreshIn(Opens::Reviews, scenario), target: Target { role: "tab", name: "Kit" } }
 }
 
 /// The `kit-sync` walk: Kit over the Mac link with no Mac linked, with every row the same, and with a row in every

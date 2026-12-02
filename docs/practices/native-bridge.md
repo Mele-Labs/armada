@@ -89,7 +89,12 @@ This holds in every repo.
 
 ## Native walks
 
-A native walk is a screen on mock data in its own window with a walk bar.
+A native walk is the whole app on mock data in its own window with a walk bar.
+It opens the title bar, the Cockpit, the dispatch sheet and Settings around the Jobs screen, as the app stacks them on Fleet, and never one part alone.
+Decided 1 Dec 2026: a walk of the Jobs screen with no frame around it, and a gallery of cards with no sidebar, was "not a walk of the app".
+A walk's `opens` says only what stands in front: `Job`, `Cockpit`, `Settings` or `Reviews`.
+A walk that must show the Job head's ring or the merge strip sets `marks`, which draws them over the whole app.
+A walk cannot mount a part alone, because `Walk` has no field that names one, and a new screen is a new `Opens` that `Stage::new` builds in the same stack.
 Its steps and scenario live in `crates/bridge-native/src/walk/`, and each step aims at a `{role, name}` that `labels::labelled` put on.
 
 A Job plays its walks itself first, as its own check of a screen.

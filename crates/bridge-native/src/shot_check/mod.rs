@@ -229,7 +229,7 @@ pub fn run(args: &Args) -> Result<Report, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::walk::{Screen, Step, Target, Verb};
+    use crate::walk::{Opens, Step, Target, Verb};
 
     const fn step(id: Option<&'static str>) -> Step {
         Step { id, say: "A step", verb: Verb::Look, target: Target { role: "button", name: "Send" } }
@@ -238,7 +238,8 @@ mod tests {
     static BUILT: Walk = Walk {
         name: "built-screen",
         title: "A built screen",
-        screen: Screen::Jobs,
+        opens: Opens::Job,
+        marks: false,
         scenario: "jobs-open",
         steps: &[step(None), step(Some("list")), step(None), step(Some("detail"))],
     };

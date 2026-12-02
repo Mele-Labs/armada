@@ -1,7 +1,7 @@
 //! The `usage` walk: the page found by name, the week read, a setting changed from the keys, a kind opened and moved between, the windows, then the page loading, a change
 //! Fleet refused, a read Fleet refused and a window with no burn. It is a Job's own check of the screen and its source of pictures; it is not shown to him.
 
-use crate::walk::{Screen, Step, Target, Verb};
+use crate::walk::{Opens, Step, Target, Verb};
 
 const fn step(say: &'static str, verb: Verb, role: &'static str, name: &'static str) -> Step {
     Step { id: None, say, verb, target: Target { role, name } }
@@ -9,7 +9,7 @@ const fn step(say: &'static str, verb: Verb, role: &'static str, name: &'static 
 
 /// The page built again on a scenario of its own.
 const fn fresh(say: &'static str, scenario: &'static str) -> Step {
-    Step { id: None, say, verb: Verb::FreshIn(Screen::Reviews, scenario), target: Target { role: "tab", name: "Jobs" } }
+    Step { id: None, say, verb: Verb::FreshIn(Opens::Reviews, scenario), target: Target { role: "tab", name: "Jobs" } }
 }
 
 const SUBAGENTS: &str = "Subagents ran past 300k context";
