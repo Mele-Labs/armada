@@ -964,6 +964,7 @@ impl Sessions for FakeDaemon {
             fold: false,
             review_in_band: false,
             glyphs: Vec::new(),
+            started: Vec::new(),
         })
     }
 
