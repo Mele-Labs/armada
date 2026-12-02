@@ -14,6 +14,7 @@ import type { InFlight } from "./lifecycles";
 import type { LiveWait } from "./live-waits";
 import type { LoadoutSummary } from "./loadout";
 import type { PullRequestDraft } from "./pull-requests";
+import type { QuizView } from "./quiz";
 import type { RingBand } from "./ring-band";
 import type { SessionActivity } from "./session-activity";
 import type { SessionBuild } from "./session-build";
@@ -299,6 +300,12 @@ export type WaitingSource =
    * agent nothing.
    */
   | "fleet_call"
+  /**
+   * Fleet: a round of a quiz the Job sent with `quiz` is not answered. Derived on every read from the store,
+   * never kept: id `quiz:<round>`, text `Quiz: <title>, round <n>`, and `quiz` the round as the person answers
+   * it. Settled by `answer_quiz_round`; answering it with `answer_waiting` is refused.
+   */
+  | "quiz"
   /**
    * Fleet: the Job finished, by `all_done` or by its pull request merging, with written project tasks
    * it was started with, and whether they are done is not said. Derived on every read from the
@@ -591,6 +598,8 @@ export type WaitingItem = {
   order?: number;
   /** Why it stands where it does, one plain sentence: the Job's own, else Fleet's. Empty where `order` is 0. */
   why?: string;
+  /** On a `quiz` item only: the round to draw. Absent otherwise. */
+  quiz?: QuizView;
 };
 
 /**

@@ -50,7 +50,8 @@
 "fleet-system-map lib" = 0.59  # 0.43, 0.47
 "fleet-system-map lib test" = 0.97  # 0.77, 0.77
 
-# Peak footprint on the `macos-15` runner of `native`, which compiles the native Bridge
-# once, as its test harness; the app's own binary is not compiled in CI.
+# Peak footprint on the `macos-15` runner of `native`, which compiles the native Bridge's
+# library once, as its test harness; the app's own build is not compiled in CI.
+# `lib test` is the budget `bin test` had, carried over while the app moved into its library.
 [macos]
-"bridge-native bin test" = 10.77  # 8.16, 8.61
+"bridge-native lib test" = 10.77  # 8.16, 8.61

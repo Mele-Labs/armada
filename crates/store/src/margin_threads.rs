@@ -165,6 +165,18 @@ impl Store {
         read.map_err(fault(doing)).map_err(WriteError::Database)
     }
 
+    /// [`Self::margin_threads`] through a shared reference, for a read that holds the store only to look.
+    pub fn margin_threads_seen(&self, session: &str, document: Option<&str>) -> Result<Vec<KeptMarginThread>, WriteError> {
+        let doing = "reading a Job's margin threads";
+        let read = (|| {
+            let transaction = self.conn.unchecked_transaction()?;
+            let threads = threads_where(&transaction, session, document)?;
+            transaction.commit()?;
+            Ok(threads)
+        })();
+        read.map_err(fault(doing)).map_err(WriteError::Database)
+    }
+
     /// Margin thread `id` of `session`, where there is one.
     pub fn margin_thread(&mut self, session: &str, id: &str) -> Result<Option<KeptMarginThread>, WriteError> {
         let doing = "reading a margin thread";

@@ -56,6 +56,7 @@ fn band_of(source: WaitingSource) -> Band {
         | WaitingSource::Delivery
         | WaitingSource::WordsAddress
         | WaitingSource::FleetCall
+        | WaitingSource::Quiz
         | WaitingSource::TaskDone
         | WaitingSource::WatchNotOurs
         | WaitingSource::HeldChild

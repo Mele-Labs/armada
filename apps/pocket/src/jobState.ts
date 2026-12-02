@@ -3,6 +3,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type {
+  AnswerQuizRound,
   AnswerSessionAsk,
   AnswerWaiting,
   AnswerDocument,
@@ -10,6 +11,7 @@ import type {
   ApprovePlan,
   BeginSession,
   ChangeWaiting,
+  DiscussQuizQuestion,
   DismissWaiting,
   KeptStyles,
   SendPlanChanges,
@@ -188,6 +190,10 @@ export function useJob(
 export type Acts = {
   answerAsk: (body: AnswerSessionAsk) => Promise<void>;
   answerWaiting: (body: AnswerWaiting) => Promise<void>;
+  /** A round of a quiz, sent once with every answer and how he ends it. */
+  answerQuizRound: (body: AnswerQuizRound) => Promise<void>;
+  /** His words on one question of a round, which the agent answers in the question's talk. */
+  discussQuizQuestion: (body: DiscussQuizQuestion) => Promise<void>;
   answerSketch: (body: AnswerSketch) => Promise<void>;
   answerDocument: (body: AnswerDocument) => Promise<void>;
   approvePlan: (body: ApprovePlan) => Promise<void>;
@@ -222,6 +228,8 @@ export function actsOn(machine: Machine, reread: () => void): Acts {
   return {
     answerAsk: send("/api/sessions/ask/answer"),
     answerWaiting: send("/api/sessions/waiting/answer"),
+    answerQuizRound: send("/api/sessions/quiz/answer"),
+    discussQuizQuestion: send("/api/sessions/quiz/discuss"),
     answerSketch: send("/api/sessions/sketch/answer"),
     answerDocument: send("/api/sessions/document/answer"),
     approvePlan: send("/api/sessions/plan/approve"),

@@ -109,6 +109,7 @@ pub fn ready_items(notes: Vec<KeptBuildNote>, session: &str, now: &str, dismisse
         artifact: Some(id.clone()),
         id,
         goal_met: None,
+        quiz: None,
     })
 }
 

@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import { Button } from "./kit/components/primitives/Button/Button";
 import { Textarea } from "./kit/components/primitives/Textarea/Textarea";
+import { Skeleton } from "./kit/components/primitives/Skeleton/Skeleton";
 import { Tooltip } from "./kit/components/primitives/Tooltip/Tooltip";
 import {
   AskBox,
@@ -52,11 +53,12 @@ import { useArtifacts, partsOf } from "./artifacts";
 import { OnMac, PressCard, WaitingAsk } from "./cards";
 import type { Mac } from "./fleet";
 import { actsOn, attempt, useJob } from "./jobState";
+import { QuizForm } from "./QuizForm";
 import { TryCard, useTryCards } from "./ReadyToTry";
 import { builtOf, builtSaid, readOffers, useOffers, type Built } from "./offers";
 import { refreshEnded, refreshPreview, useRefreshing } from "./refresh";
 import { artifactPath, documentPath, go, jobPath, sketchPath } from "./router";
-import { approvalOf, draftsOf, sessionOfThread, sketchOf } from "./thread";
+import { approvalOf, draftsOf, quizzesOf, sessionOfThread, sketchOf } from "./thread";
 import { answersOn, readList, settle, type Entry } from "./reviewList";
 import { Trouble } from "./ui";
 
@@ -500,6 +502,60 @@ function AskForm({ mac, item, keep, onSaid, takes }: FormProps) {
   );
 }
 
+/**
+ * A round of a quiz. The item's row carries no round, so it is read off the Job's own list, where Fleet keeps it, and
+ * sent through `answer_quiz_round`: `answer_waiting` is refused for it.
+ */
+function QuizItem({ mac, item, keep, onSaid }: FormProps) {
+  const [read, reread] = useJob(mac.machine, item.job.id);
+  const session = read.thread === undefined ? undefined : sessionOfThread(read.thread);
+  if (session === undefined)
+    return (
+      <>
+        <Skeleton />
+        <Skeleton width="60%" />
+      </>
+    );
+  const round = quizzesOf(session).find((one) => one.item.id === item.row.id);
+  if (round === undefined) return null;
+  return (
+    <QuizForm
+      key={round.view.round}
+      view={round.view}
+      keep={keep}
+      headed
+      answer={(answers, end) =>
+        tried(
+          () =>
+            answersOn(mac.machine).answerQuizRound({
+              session_id: item.job.id,
+              round: round.view.round,
+              answers,
+              end,
+            }),
+          mac,
+          onSaid,
+        )
+      }
+      discuss={(question, text) =>
+        tried(
+          async () => {
+            await answersOn(mac.machine).discussQuizQuestion({
+              session_id: item.job.id,
+              round: round.view.round,
+              question,
+              text,
+            });
+            reread();
+          },
+          mac,
+          onSaid,
+        )
+      }
+    />
+  );
+}
+
 /** Something he does on his side, then marks done with a note if he has one. */
 function DoneForm({ mac, item, keep, onSaid }: FormProps) {
   const [note, setNote] = useState("");
@@ -707,6 +763,7 @@ function RestartAct({ mac, label, onSaid }: { mac: Mac; label: string; onSaid: S
 /** The form an item asks in, by its kind and the operation that answers it. */
 function PlainForm(props: FormProps) {
   const { item } = props;
+  if (item.row.source === "quiz") return <QuizItem {...props} />;
   switch (item.answer.op) {
     case "answer_items":
       switch (item.kind) {

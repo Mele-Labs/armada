@@ -162,6 +162,7 @@ fn item(id: &str, text: &str, source: WaitingSource) -> WaitingItem {
         create_refused: None,
         artifact: None,
         goal_met: None,
+        quiz: None,
     }
 }
 
