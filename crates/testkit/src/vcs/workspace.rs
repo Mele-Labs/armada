@@ -1,12 +1,11 @@
 //! The `Vcs` half of `FakeVcs`: worktrees, branches, commits and slots. Split from `Delivery` to keep each file short to read by range.
 
 use super::*;
+use adapter_traits::AdapterError;
 
-impl Vcs for FakeVcs {
-    type Error = FakeVcsError;
-    type CommitError = FakeVcsError;
-
-    fn create_worktree(&self, spec: &WorktreeSpec) -> Result<Worktree, Self::Error> {
+/// The answers with this adapter's own errors, which a caller matches on. The trait boxes them.
+impl FakeVcs {
+    pub fn create_worktree(&self, spec: &WorktreeSpec) -> Result<Worktree, FakeVcsError> {
         if let Some(standing_in_for) = self.refuse_next.lock().expect("not poisoned").take() {
             return Err(FakeVcsError::Refused { standing_in_for });
         }
@@ -30,11 +29,11 @@ impl Vcs for FakeVcs {
     /// **`None` where no ref was scripted at all**, which is a repository that
     /// names no base — the same silence the real one answers with, and not the
     /// error a declared-but-missing branch raises.
-    fn base_commit(
+    pub fn base_commit(
         &self,
         _repo_root: &str,
         declared: Option<&str>,
-    ) -> Result<Option<String>, Self::Error> {
+    ) -> Result<Option<String>, FakeVcsError> {
         let refs = self.refs.lock().expect("not poisoned");
         match declared {
             Some(name) => {
@@ -51,11 +50,11 @@ impl Vcs for FakeVcs {
 
     /// Every ref the fake holds, by name: `declared`, or the first where
     /// nothing is declared, is the base — `base_commit`'s own reading.
-    fn branches(
+    pub fn branches(
         &self,
         _repo_root: &str,
         declared: Option<&str>,
-    ) -> Result<Vec<adapter_traits::BranchListed>, Self::Error> {
+    ) -> Result<Vec<adapter_traits::BranchListed>, FakeVcsError> {
         let refs = self.refs.lock().expect("not poisoned");
         let base = declared.or_else(|| refs.keys().next().map(String::as_str));
         let mut listed: Vec<adapter_traits::BranchListed> = refs
@@ -69,7 +68,7 @@ impl Vcs for FakeVcs {
         Ok(listed)
     }
 
-    fn create_branch(&self, _repo_root: &str, name: &str, start: &str) -> Result<(), Self::Error> {
+    pub fn create_branch(&self, _repo_root: &str, name: &str, start: &str) -> Result<(), FakeVcsError> {
         commit::cut_branch(self, name, start)
     }
 
@@ -77,7 +76,7 @@ impl Vcs for FakeVcs {
     /// which is the sharing the real one promises. The `prepared` flag comes
     /// back as it was left, so a second Job on one base is told it need not
     /// prepare again.
-    fn base_checkout(&self, spec: &BaseSpec) -> Result<BaseCheckout, Self::Error> {
+    pub fn base_checkout(&self, spec: &BaseSpec) -> Result<BaseCheckout, FakeVcsError> {
         if let Some(standing_in_for) = self.refuse_next.lock().expect("not poisoned").take() {
             return Err(FakeVcsError::Refused { standing_in_for });
         }
@@ -86,7 +85,7 @@ impl Vcs for FakeVcs {
         Ok(BaseCheckout::at(spec.path(), spec.commit(), prepared))
     }
 
-    fn drop_base_checkout(&self, spec: &BaseSpec) -> Result<(), Self::Error> {
+    pub fn drop_base_checkout(&self, spec: &BaseSpec) -> Result<(), FakeVcsError> {
         self.bases
             .lock()
             .expect("not poisoned")
@@ -98,24 +97,86 @@ impl Vcs for FakeVcs {
         Ok(())
     }
 
-    fn commit_all(
+    pub fn commit_all(
         &self,
         worktree: &Worktree,
         message: &str,
         at: CommitTime,
-    ) -> Result<Committed, Self::CommitError> {
+    ) -> Result<Committed, FakeVcsError> {
         self.commit(worktree, CommitScope::All, message, at)
     }
 
-    fn commit_paths(
+    pub fn commit_paths(
         &self,
         worktree: &Worktree,
         paths: &[&str],
         message: &str,
         at: CommitTime,
-    ) -> Result<Committed, Self::CommitError> {
+    ) -> Result<Committed, FakeVcsError> {
         let paths = paths.iter().map(|path| path.to_string()).collect();
         self.commit(worktree, CommitScope::Paths(paths), message, at)
+    }
+
+    /// The same refusals [`create_worktree`](Vcs::create_worktree) scripts.
+    pub fn lease_slot(
+        &self,
+        pool: &SlotPool,
+        spec: &WorktreeSpec,
+        job_id: &str,
+    ) -> Result<SlotLeased, FakeVcsError> {
+        self.noted(self.leased(pool, spec, job_id))
+    }
+
+    pub fn lease_existing_slot(
+        &self,
+        pool: &SlotPool,
+        branch: &str,
+        job_id: &str,
+    ) -> Result<SlotLeased, FakeVcsError> {
+        let leased = self.slots.lease_existing(pool, branch, job_id);
+        self.noted(Ok(leased))
+    }
+}
+
+impl Vcs for FakeVcs {
+    fn create_worktree(&self, spec: &WorktreeSpec) -> Result<Worktree, AdapterError> {
+        FakeVcs::create_worktree(self, spec).map_err(AdapterError::new)
+    }
+
+    fn base_commit(&self, _repo_root: &str, declared: Option<&str>) -> Result<Option<String>, AdapterError> {
+        FakeVcs::base_commit(self, _repo_root, declared).map_err(AdapterError::new)
+    }
+
+    fn branches(&self, _repo_root: &str, declared: Option<&str>) -> Result<Vec<adapter_traits::BranchListed>, AdapterError> {
+        FakeVcs::branches(self, _repo_root, declared).map_err(AdapterError::new)
+    }
+
+    fn create_branch(&self, _repo_root: &str, name: &str, start: &str) -> Result<(), AdapterError> {
+        FakeVcs::create_branch(self, _repo_root, name, start).map_err(AdapterError::new)
+    }
+
+    fn base_checkout(&self, spec: &BaseSpec) -> Result<BaseCheckout, AdapterError> {
+        FakeVcs::base_checkout(self, spec).map_err(AdapterError::new)
+    }
+
+    fn drop_base_checkout(&self, spec: &BaseSpec) -> Result<(), AdapterError> {
+        FakeVcs::drop_base_checkout(self, spec).map_err(AdapterError::new)
+    }
+
+    fn commit_all(&self, worktree: &Worktree, message: &str, at: CommitTime) -> Result<Committed, AdapterError> {
+        FakeVcs::commit_all(self, worktree, message, at).map_err(AdapterError::new)
+    }
+
+    fn commit_paths(&self, worktree: &Worktree, paths: &[&str], message: &str, at: CommitTime) -> Result<Committed, AdapterError> {
+        FakeVcs::commit_paths(self, worktree, paths, message, at).map_err(AdapterError::new)
+    }
+
+    fn lease_slot(&self, pool: &SlotPool, spec: &WorktreeSpec, job_id: &str) -> Result<SlotLeased, AdapterError> {
+        FakeVcs::lease_slot(self, pool, spec, job_id).map_err(AdapterError::new)
+    }
+
+    fn lease_existing_slot(&self, pool: &SlotPool, branch: &str, job_id: &str) -> Result<SlotLeased, AdapterError> {
+        FakeVcs::lease_existing_slot(self, pool, branch, job_id).map_err(AdapterError::new)
     }
 
     /// Clones nothing; [`FakeVcs::refuse_next`] stands in for git refusing.
@@ -131,26 +192,6 @@ impl Vcs for FakeVcs {
             }),
             None => Ok(()),
         }
-    }
-
-    /// The same refusals [`create_worktree`](Vcs::create_worktree) scripts.
-    fn lease_slot(
-        &self,
-        pool: &SlotPool,
-        spec: &WorktreeSpec,
-        job_id: &str,
-    ) -> Result<SlotLeased, Self::Error> {
-        self.noted(self.leased(pool, spec, job_id))
-    }
-
-    fn lease_existing_slot(
-        &self,
-        pool: &SlotPool,
-        branch: &str,
-        job_id: &str,
-    ) -> Result<SlotLeased, Self::Error> {
-        let leased = self.slots.lease_existing(pool, branch, job_id);
-        self.noted(Ok(leased))
     }
 
     fn park_slot(

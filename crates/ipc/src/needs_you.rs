@@ -107,8 +107,6 @@ pub enum NeedsYouGlyphKind {
     Waiting,
     /// A Job this one's agent started, held on its start card.
     LinkedJob,
-    /// What the Operator would do.
-    Operator,
     /// Something he does, then says is done.
     Todo,
     Plan,

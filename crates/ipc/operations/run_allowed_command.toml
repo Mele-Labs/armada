@@ -1,0 +1,13 @@
+[operations.run_allowed_command]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Ask the owner to run one of a UAT round's allowed commands against its environment. It is answered at once: Fleet asks him on this Job's Needs you, runs it on his Allow, and tells you what it printed. Each run asks again. Give `name`, the command's name in the environment"
+notes = """
+`POST /features/uat_rounds/command`, body `RunAllowedCommand`: `name` and an optional `session_id`. Answered with `UatAsked`: `round`, `item` (the Needs you item, `uat_command:<n>`) and `said`.
+
+**Only the newest session Job of a round not signed off calls it, and only for a name in its environment's `allowed` list.** A `uat_command` item asks `Run <name> against <environment>?` with `Allow` and `Refuse`. On `Allow` Fleet runs the command, as written, once in the person's login shell from the round's repository, keeps it on the round as an `EnvironmentChange` whose `ran` is the name, and tells the Job what it printed, cut as a request's answer is. On `Refuse`, or a dismissal, nothing runs and the Job is told. An ask still standing for the same name is not asked twice.
+
+422 `fleet.uat_session_not_running` from any other caller; 422 `fleet.uat_command_unknown` for a name the environment does not allow; 422 `fleet.uat_environment` where the environment is gone.
+"""

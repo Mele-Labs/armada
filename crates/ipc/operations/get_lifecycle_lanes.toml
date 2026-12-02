@@ -1,0 +1,14 @@
+[operations.get_lifecycle_lanes]
+kind = "query"
+transport = "HTTP"
+agent_access = "Bridge only"
+description = "The lifecycles and the rules of no workflow as the Lifecycles page draws them: a lane for each lifecycle with its states in columns, and an edge for each rule"
+notes = """
+`GET /lifecycles/lanes?scope=&manifest_id=`, for native Settings → Lifecycles. `manifest_id` is the repository Fleet started in where absent. Answers 200 with a `JobLanesView`, as `get_workflow_lanes` does, read the same way.
+
+**No workflow stands in it.** `workflow` is empty, `job.copy.steps` is empty and `lanes` holds no workflow lane: one lane for each lifecycle the tab draws, with an id of its own. `at` is -1, `working` and `skipped` are absent, `instances`, `fired` and `changes` are empty, and every edge is `waiting` with no `waits`.
+
+**Only the rules of no workflow are drawn**: a rule whose `workflow` condition names a workflow belongs to that workflow's tabs and is not here, a proposed rule included. A rule is drawn where both its ends are drawn, a level the tab reads keeps it, and a Job event or a gate does not set it off. The marks, `differs`, `clash`, `proposed` and `pending`, are those of `get_workflow_lanes`.
+
+`scope` absent or `default` is the default level, `workspace:<id>` a project that holds the repository, and a Manifest id a repository read with it. Any other is 422 `fleet.no_such_lanes_level`, naming it.
+"""

@@ -47,6 +47,7 @@ fn every_key_reads_and_writes_back() {
         tracker: Some(TrackerNamed { provider: Some("tickets".into()), keys: [("site".to_string(), "acme".to_string())].into() }),
         reviews: ReviewsNamed { plans: Some(ReviewMode::ReviewAndApprove), pull_requests: Some(ReviewMode::Review), walks: Some(WalkReview::Review) },
         agent_starts: Some(AgentStarts::AskMe),
+        jobs_at_once: Some(3),
         delivery: Some(DeliverySetting::KeepLocal),
         workflows_off: vec!["bug".into(), "chore".into()],
         review_on_new_pr: vec!["security".into(), "style".into()],
@@ -152,6 +153,7 @@ fn saying(mode: PrMode, merge: AutoMerge, word: &str) -> Values {
         tracker: None,
         reviews: ReviewsNamed::default(),
         agent_starts: None,
+        jobs_at_once: None,
         delivery: None,
         workflows_off: Vec::new(),
         review_on_new_pr: Vec::new(),
@@ -368,6 +370,30 @@ fn a_projects_review_on_new_pr_reads_and_kit_refuses_the_key() {
     assert!(refused("values:\n  review_on_new_pr: security\n").contains("values.review_on_new_pr"), "a list, not a word");
     let said = parse_kit_values(Path::new("values.yml"), "version: 1\nvalues:\n  review_on_new_pr: [security]\n").expect_err("refused").to_string();
     assert!(said.contains("values.review_on_new_pr"), "{said}");
+}
+
+#[test]
+fn jobs_at_once_reads_from_a_project_and_from_kit_and_the_nearest_wins_over_the_shipped_two() {
+    assert_eq!(values_of("values:\n  jobs_at_once: 4\n").jobs_at_once, Some(4));
+    assert_eq!(values_of("values:\n  pr_mode: draft\n").jobs_at_once, None, "a block that does not name it sets nothing");
+    let kit = parse_kit_values(Path::new("values.yml"), "version: 1\nvalues:\n  jobs_at_once: 3\n").expect("Kit sets it too");
+    assert_eq!(kit.jobs_at_once, Some(3));
+
+    let shipped = resolve(&layers(&[]));
+    assert_eq!((shipped.jobs_at_once.value, shipped.jobs_at_once.from), (Some(2), Layer::Default));
+    let project = Values { jobs_at_once: Some(5), ..Values::default() };
+    let both = resolve(&layers(&[(Layer::Kit, kit.clone()), (Layer::Project, project)]));
+    assert_eq!((both.jobs_at_once.value, both.jobs_at_once.from), (Some(5), Layer::Project));
+    let kit_only = resolve(&layers(&[(Layer::Kit, kit)]));
+    assert_eq!((kit_only.jobs_at_once.value, kit_only.jobs_at_once.from), (Some(3), Layer::Kit));
+}
+
+#[test]
+fn jobs_at_once_outside_one_to_eight_or_not_a_number_is_refused_with_its_key() {
+    for bad in ["0", "9", "-1", "many", "[2]"] {
+        let said = refused(&format!("values:\n  jobs_at_once: {bad}\n"));
+        assert!(said.contains("values.jobs_at_once"), "{bad}: {said}");
+    }
 }
 
 #[test]

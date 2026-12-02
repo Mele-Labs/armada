@@ -12,7 +12,6 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Refusal, Sessions};
 use ipc::{
     ManifestId, Owners, SessionFact, SessionList, SessionRecord, SessionReport, SessionState,
@@ -35,7 +34,7 @@ use crate::timeline::{Doer, FileAct};
 const NATIVE_WALK_REFUSED: &str = "fleet.native_walk_refused";
 
 /// What a session's row reads from the store, taken under the lock.
-pub(crate) struct LedgerReads {
+pub struct LedgerReads {
     held: Vec<KeptAttachment>,
     hosting: Option<store::KeptHosting>,
     /// What the Job froze of its values when it started, where it froze any.
@@ -73,8 +72,10 @@ pub(crate) struct LedgerReads {
     lanes: Option<crate::lane_keeping::LaneReads>,
     /// How the Job was started, and the Job that started it.
     started: Option<ipc::SessionStarted>,
-    /// The wait of a Session still waiting on another, and the title of the one it waits on.
-    wait: Option<(store::KeptWait, Option<String>, Option<String>)>,
+    /// The waits of a Session still waiting on others, the first first, each with the title of the one it waits on.
+    wait: Vec<(store::KeptWait, Option<String>, Option<String>)>,
+    /// A Job another Job started with no wait, queued for a place below it.
+    queued: bool,
     /// The follow-ups its agent keeps for itself, still open.
     later: Vec<store::KeptLater>,
     /// The names of its live watches, the oldest first.
@@ -97,6 +98,9 @@ pub(crate) struct LedgerReads {
     away: Vec<(String, String)>,
     /// What the start card is drawn from, for a Job that waits on it.
     start: Option<crate::session_host::start_card::StartReads>,
+    /// For a live Job whose starter is live and not paused, the items it passed up to the person: present, what it
+    /// asks goes to that Job first (`started_jobs::parent_first`).
+    parent_first: Option<Vec<String>>,
 }
 
 /// A report that names nothing it can be kept against. A 422.
@@ -109,6 +113,7 @@ enum SubagentRow {
     Settled(String, ipc::ToolSubagentState),
 }
 
+internal! {
 mod ledger;
 /// The state a Jobs-list row draws, on `SessionRecord::mark`.
 pub(crate) mod marking;
@@ -116,26 +121,18 @@ pub(crate) mod marking;
 pub(crate) mod compact;
 mod shown;
 mod wire;
+}
 
-pub(crate) use ledger::{placed, Placed};
-pub(crate) use shown::steps_shown;
-pub(crate) use wire::{context_reading, mod_copy_version, mod_is_older};
+pub use ledger::{placed, Placed};
+pub use shown::steps_shown;
+pub use wire::{context_reading, mod_copy_version, mod_is_older};
 use shown::{brief_shown, origins_named, shows_a_page, sign_in_named, takes_shown, ONE_AT_A_TIME};
 use wire::{
     attachment_state, held_wire, mod_version_in, origin_text, session_state, session_wire,
     wire_instant,
 };
 
-impl<H, V, W> Sessions for Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Sessions for Fleet {
     async fn report_session(&self, report: SessionReport) -> Result<SessionRecord, Refusal> {
         let id = report.session_id.as_str().trim().to_string();
         if id.is_empty() {
@@ -244,7 +241,7 @@ where
                     return Err(self.ledger_unnamed("a kind and a target on an attachment"));
                 }
                 if attachment.kind == "artifact" {
-                    self.artifact_filed(&mut store, &session.id, &attachment.target, &attachment.detail, &now);
+                    self.feature_library().artifact_filed(&mut store, &session.id, &attachment.target, &attachment.detail, &now, &self.projects_held());
                     self.artifact_decided(&mut store, &session.id, &attachment.target, &attachment.detail, &now);
                 }
                 // A branch or pull request read from a slot the lease is another's is theirs, but a
@@ -619,6 +616,14 @@ where
         change: ipc::ChangeWaiting,
     ) -> Result<ipc::SessionWait, Refusal> {
         self.waiting_changed(caller, change).await
+    }
+
+    async fn change_places(
+        self: Arc<Self>,
+        caller: Option<api::Caller>,
+        change: ipc::ChangePlaces,
+    ) -> Result<ipc::PlacesChanged, Refusal> {
+        self.places_changed(caller, change).await
     }
 
     async fn fork_this_session(
@@ -1087,6 +1092,10 @@ where
         self.to_review_listed(project).await
     }
 
+    async fn answer_fleet_ask(self: std::sync::Arc<Self>, said: ipc::AnswerFleetAsk) -> Result<ipc::FleetAskAnswered, Refusal> {
+        self.fleet_ask_answered(said).await
+    }
+
     async fn all_done(
         &self,
         caller: Option<api::Caller>,
@@ -1141,38 +1150,6 @@ where
         conflict: ipc::RaiseConflict,
     ) -> Result<ipc::ConflictRaised, Refusal> {
         self.conflict_raised(caller, conflict).await
-    }
-
-    async fn raise_card(self: Arc<Self>, caller: Option<api::Caller>, card: ipc::RaiseCard) -> Result<ipc::CardRaised, Refusal> {
-        self.card_raised(caller, card).await
-    }
-
-    async fn revise_card(self: Arc<Self>, caller: Option<api::Caller>, revise: ipc::ReviseCard) -> Result<ipc::CardRevised, Refusal> {
-        self.card_revised(caller, revise).await
-    }
-
-    async fn settle_card(self: Arc<Self>, caller: Option<api::Caller>, settle: ipc::SettleCard) -> Result<ipc::OperatorCardSettled, Refusal> {
-        self.card_settled(caller, settle).await
-    }
-
-    async fn report_card(self: Arc<Self>, caller: Option<api::Caller>, report: ipc::ReportCard) -> Result<ipc::CardRevised, Refusal> {
-        self.card_reported(caller, report).await
-    }
-
-    async fn list_operator_acts(&self) -> Result<ipc::OperatorActsList, Refusal> {
-        self.operator_acts_listed().await
-    }
-
-    async fn set_operator_acts(&self, set: ipc::SetOperatorActs) -> Result<ipc::OperatorActsList, Refusal> {
-        self.operator_acts_set(set).await
-    }
-
-    async fn list_operator_settings(&self) -> Result<ipc::OperatorSettingsList, Refusal> {
-        self.operator_settings_listed().await
-    }
-
-    async fn set_operator_settings(self: Arc<Self>, set: ipc::SetOperatorSettings) -> Result<ipc::OperatorSettingsList, Refusal> {
-        self.operator_settings_set(set).await
     }
 
     async fn ask_held(

@@ -73,4 +73,4 @@ The `prompts_drone` module (deleted since) and
 | [8. Where prompts live](agent-prompt/8-where-prompts-live.md) |
 | [9. Known gaps](agent-prompt/9-known-gaps.md) |
 
-Section 5a, the Helm note, retired with Helm: a Job on your words is told nothing extra, and the Operator's call is section 2's.
+Section 5a, the Helm note, retired with Helm: a Job on your words is told nothing extra.

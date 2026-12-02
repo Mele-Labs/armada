@@ -26,7 +26,6 @@ use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use ipc::{Instant, ManifestId, SessionRecord, SessionTurn, SlotHolder};
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
@@ -41,11 +40,11 @@ use crate::daemon::Fleet;
 pub const EVERY: Duration = Duration::from_secs(15);
 
 /// The id Add and Wait answer for a session waiting for a slot, though no item lists it.
-pub(crate) const SLOT_CHOICE_ITEM: &str = "slot-choice";
+pub const SLOT_CHOICE_ITEM: &str = "slot-choice";
 
 /// What the person has said about a session in the line.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Choice {
+pub enum Choice {
     /// Not asked yet, or asked and not answered: the call is on his list.
     Pending,
     /// Wait for the next slot to free.
@@ -73,7 +72,7 @@ pub(super) struct Entry {
 }
 
 /// What a press of Add found for a session in a line.
-pub(crate) enum Begun {
+pub enum Begun {
     /// A slot is being made for it already.
     Out,
     /// Begun now, in the repository named.
@@ -92,7 +91,7 @@ pub(super) struct Lines {
 
 /// Who waits for a slot, by repository.
 #[derive(Default)]
-pub(crate) struct SlotQueue {
+pub struct SlotQueue {
     pub(super) waiting: Mutex<Lines>,
     wake: Notify,
     /// Held while a slot is leased to someone out of turn, and across the whole of a grant, so
@@ -103,12 +102,12 @@ pub(crate) struct SlotQueue {
 impl SlotQueue {
     /// Put the session at the back of the repository's line unless it is in it, and say how many
     /// are ahead of it, and the place it took where it was not in the line before.
-    pub(crate) fn join(&self, manifest: &str, session: &str, now: &Instant) -> (usize, Option<i64>) {
+    pub fn join(&self, manifest: &str, session: &str, now: &Instant) -> (usize, Option<i64>) {
         self.joined(manifest, session, None, now)
     }
 
     /// [`Self::join`] at `place`, ahead of everyone placed after it: a line read back from the store.
-    pub(crate) fn join_at(&self, manifest: &str, session: &str, place: i64, since: &Instant) -> usize {
+    pub fn join_at(&self, manifest: &str, session: &str, place: i64, since: &Instant) -> usize {
         self.joined(manifest, session, Some(place), since).0
     }
 
@@ -140,7 +139,7 @@ impl SlotQueue {
 
     /// How many are ahead of the session: its place if it waits, and everyone
     /// if it does not, because a newcomer goes to the back.
-    pub(crate) fn ahead_of(&self, manifest: &str, session: &str) -> usize {
+    pub fn ahead_of(&self, manifest: &str, session: &str) -> usize {
         let waiting = self.waiting.lock().expect("the line is not held across a panic");
         let Some(line) = waiting.by_manifest.get(manifest) else {
             return 0;
@@ -150,7 +149,7 @@ impl SlotQueue {
 
     /// The session is not waiting any more, in whichever line it was. Whether it had a call open
     /// on the person's list, which is then gone and wants publishing.
-    pub(crate) fn leave(&self, session: &str) -> bool {
+    pub fn leave(&self, session: &str) -> bool {
         let mut waiting = self.waiting.lock().expect("the line is not held across a panic");
         waiting.by_manifest.retain(|_, line| {
             line.retain(|one| one != session);
@@ -160,7 +159,7 @@ impl SlotQueue {
     }
 
     /// Whether the session waits for a slot: in a line, or its `armada worktree lease` still asking.
-    pub(crate) fn waits(&self, session: &str) -> bool {
+    pub fn waits(&self, session: &str) -> bool {
         let waiting = self.waiting.lock().expect("the line is not held across a panic");
         let now = std::time::Instant::now();
         waiting.entries.contains_key(session) || waiting.wants.get(session).is_some_and(|want| want.fresh(now))
@@ -169,7 +168,7 @@ impl SlotQueue {
     /// The session's wait for a slot, as its record shows it: the line's where it is in one, and
     /// otherwise its command's, while that is still heard from. A command's wait has no rows and
     /// nothing being made.
-    pub(crate) fn slot_wait(&self, session: &str) -> Option<ipc::SlotWait> {
+    pub fn slot_wait(&self, session: &str) -> Option<ipc::SlotWait> {
         let waiting = self.waiting.lock().expect("the line is not held across a panic");
         let ahead = |manifest: &str| {
             let line = waiting.by_manifest.get(manifest);
@@ -197,7 +196,7 @@ impl SlotQueue {
 
     /// The person pressed Add for a session in a line: a slot is to be made for it. `None` where it is
     /// in none.
-    pub(crate) fn creation_begun(&self, session: &str, now: &Instant) -> Option<Begun> {
+    pub fn creation_begun(&self, session: &str, now: &Instant) -> Option<Begun> {
         let mut waiting = self.waiting.lock().expect("the line is not held across a panic");
         let entry = waiting.entries.get_mut(session)?;
         if entry.creating_since.is_some() {
@@ -213,7 +212,7 @@ impl SlotQueue {
 
     /// The task making the slot is done, whichever way. Whether the session was still in a line with
     /// its call open, which is then to be published.
-    pub(crate) fn creation_ended(&self, session: &str, refused: Option<String>) -> bool {
+    pub fn creation_ended(&self, session: &str, refused: Option<String>) -> bool {
         let mut waiting = self.waiting.lock().expect("the line is not held across a panic");
         waiting.making.remove(session);
         let Some(entry) = waiting.entries.get_mut(session) else {
@@ -233,7 +232,7 @@ impl SlotQueue {
 
     /// Record what the person chose for a session that is in a line, and the repository it waits
     /// in. `None` where it is not in one.
-    pub(crate) fn choose(&self, session: &str, choice: Choice) -> Option<String> {
+    pub fn choose(&self, session: &str, choice: Choice) -> Option<String> {
         let mut waiting = self.waiting.lock().expect("the line is not held across a panic");
         let entry = waiting.entries.get_mut(session)?;
         entry.choice = choice;
@@ -252,26 +251,17 @@ impl SlotQueue {
 
     /// Whoever keeps the grant is to look now. Stored if it is not waiting, so
     /// a slot given back in the instant between two looks is not missed.
-    pub(crate) fn freed(&self) {
+    pub fn freed(&self) {
         self.wake.notify_one();
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Lease a slot for the head of each repository's line while one is free,
     /// and move that session into it. **Strictly in order**: a head that finds
     /// the pool full ends the repository's turn, so nobody behind it is served
     /// ahead of it.
-    pub(crate) async fn grant_queued_slots(self: &Arc<Self>) {
+    pub async fn grant_queued_slots(self: &Arc<Self>) {
         let queue = Arc::clone(self.hosts().slot_queue());
         let _alone = queue.granting.lock().await;
         // A command that died without telling Fleet takes its call and its reservation with it.
@@ -297,7 +287,7 @@ where
 
     /// `answer_waiting` on the slot call. **Neither choice is a message**: the agent was told to end
     /// its turn when it was queued, and is moved in when a slot is granted.
-    pub(crate) async fn slot_chosen(self: &Arc<Self>, id: &str, choice: Option<u32>) -> Result<SessionRecord, api::Refusal> {
+    pub async fn slot_chosen(self: &Arc<Self>, id: &str, choice: Option<u32>) -> Result<SessionRecord, api::Refusal> {
         match choice {
             Some(0) => {
                 let queue = self.hosts().slot_queue();
@@ -322,7 +312,7 @@ where
     /// answers at once** and makes the slot in a task ([`Self::slot_created`]), because the checkout
     /// can take a while and the person may press Free meanwhile. A command with no line gets a slot
     /// held for it, as it always did.
-    pub(crate) async fn slot_added_for(self: &Arc<Self>, id: &str) -> Result<(), api::Refusal> {
+    pub async fn slot_added_for(self: &Arc<Self>, id: &str) -> Result<(), api::Refusal> {
         let queue = Arc::clone(self.hosts().slot_queue());
         match queue.creation_begun(id, &self.instant()) {
             Some(Begun::Out) => return Ok(()),
@@ -435,7 +425,7 @@ where
     }
 
     /// Out of the line, and the call taken off his list if it was still there.
-    pub(crate) async fn line_left(&self, id: &str) {
+    pub async fn line_left(&self, id: &str) {
         let had_a_call = self.hosts().slot_queue().leave(id);
         self.line_let_go(id).await;
         if had_a_call {
@@ -446,19 +436,19 @@ where
 
     /// A wait for a slot began (`line` or `move`), kept for the split of the Job's time. A fault
     /// here fails nothing: the wait is only counted.
-    pub(crate) async fn slot_wait_began(&self, id: &str, phase: &str) {
+    pub async fn slot_wait_began(&self, id: &str, phase: &str) {
         let at = self.now().as_str().to_string();
         let _ = self.store().lock().await.begin_slot_wait(id, phase, &at);
     }
 
     /// A Job's process ended on its own, kept for the split of the Job's time.
-    pub(crate) async fn stop_kept(&self, id: &str) {
+    pub async fn stop_kept(&self, id: &str) {
         let at = self.now().as_str().to_string();
         let _ = self.store().lock().await.keep_session_stop(id, &at);
     }
 
     /// The wait of `phase` ended, or every standing wait of the Job where it is `None`.
-    pub(crate) async fn slot_wait_ended(&self, id: &str, phase: Option<&str>) {
+    pub async fn slot_wait_ended(&self, id: &str, phase: Option<&str>) {
         let at = self.now().as_str().to_string();
         let _ = self.store().lock().await.end_slot_waits(id, phase, &at);
     }
@@ -485,16 +475,7 @@ where
 
 /// Look at the lines when a slot is given back and every [`EVERY`] besides, and read who holds the
 /// slots wherever a call is open.
-pub fn keep_granting_slots<H, V, W>(fleet: Arc<Fleet<H, V, W>>, every: Duration) -> JoinHandle<()>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+pub fn keep_granting_slots(fleet: Arc<Fleet>, every: Duration) -> JoinHandle<()> {
     let queue = Arc::clone(fleet.hosts().slot_queue());
     tokio::spawn(async move {
         loop {

@@ -17,7 +17,7 @@ use crate::session_host::merge_waits::names;
 
 /// This Job's change as the person would try it.
 #[derive(Default)]
-pub(crate) struct OwnChange {
+pub struct OwnChange {
     /// Its pull requests, each with the forge's address for it, empty where the row has none.
     pub pulls: Vec<(u64, String)>,
     /// The branches it offered for the preview.
@@ -25,13 +25,13 @@ pub(crate) struct OwnChange {
 }
 
 /// The pull request an attachment row is, if it is one.
-pub(crate) fn pull_of(kind: &str, target: &str, detail: &BTreeMap<String, String>) -> Option<(u64, String)> {
+pub fn pull_of(kind: &str, target: &str, detail: &BTreeMap<String, String>) -> Option<(u64, String)> {
     let number = (kind == crate::pull_requesting::PR).then(|| target.trim().parse().ok()).flatten()?;
     Some((number, detail.get("address").cloned().unwrap_or_default()))
 }
 
 /// What of the Job's change an item asks him to try, look at or approve, if it does: `#12` or a branch.
-pub(crate) fn look_ask_of(approves: bool, options: usize, act: Option<&WaitingAct>, text: &str, change: &OwnChange) -> Option<String> {
+pub fn look_ask_of(approves: bool, options: usize, act: Option<&WaitingAct>, text: &str, change: &OwnChange) -> Option<String> {
     if !approves && options > 0 {
         return None;
     }
@@ -69,7 +69,7 @@ fn names_branch(text: &str, branch: &str) -> bool {
 }
 
 /// What the agent reads when its list is refused for an item that asks him to try its own change.
-pub(crate) fn look_item_refusal(id: &str, named: &str) -> String {
+pub fn look_item_refusal(id: &str, named: &str) -> String {
     format!(
         "Refused: item \"{id}\" asks him to try, look at or approve {named}, this Job's own change, and the Ready to try \
          card of your preview already asks him that. Call offer_preview with about, look and steps instead: his Looks good \

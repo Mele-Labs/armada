@@ -16,6 +16,7 @@ pub const PORT_RANGE_BASE: Integer = Integer("limits.portRangeBase");
 pub const PORT_BLOCK_GRANULE: Integer = Integer("limits.portBlockGranule");
 pub const WATCHES_AT_ONCE: Integer = Integer("limits.watchesAtOnce");
 pub const WATCHES_PER_JOB: Integer = Integer("limits.watchesPerJob");
+pub const STARTED_JOBS_AT_ONCE: Integer = Integer("limits.startedJobsAtOnce");
 pub const QUEUE_REQUEUES_PER_COMMIT: Integer = Integer("limits.queueRequeuesPerCommit");
 pub const MEMORY_PRESSURE_LEVEL: Integer = Integer("limits.memoryPressureLevel");
 pub const CHECKS_WHILE_SHORT: Integer = Integer("limits.checksWhileShort");
@@ -299,6 +300,21 @@ pub(super) const LIMITS: &[Entry] = &[
         shipped: Shipped::Integer(5),
         applies: Applies::Live,
         row: Some("watches-per-job"),
+        env: None,
+        tip: None,
+    },
+    // Two: the owner's ruling of 30 Nov 2026. It matches `DRONES_AT_ONCE` above, so a parent that
+    // starts Jobs gets the machine's whole width and no more, and a parent that wants another number
+    // sets its own with `change_places`.
+    Entry {
+        key: STARTED_JOBS_AT_ONCE.0,
+        section: Section::Limits,
+        title: "Jobs a Job runs at once",
+        description: "How many of the Jobs one Job started run at the same time. The rest stay queued and begin in the order they were started as a place frees. A Job may set its own number.",
+        kind: Kind::Integer { min: 1, max: 8, unit: "Jobs" },
+        shipped: Shipped::Integer(2),
+        applies: Applies::Live,
+        row: Some("started-jobs-at-once"),
         env: None,
         tip: None,
     },

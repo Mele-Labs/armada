@@ -16,6 +16,9 @@ pub(super) struct MapState {
     pub open: HashSet<String>,
     /// The maps a mock scenario shows, by the Job they are of.
     pub mock: Vec<JobMap>,
+    /// A press on a card's stepper in flight, by Job: the number the map said before it and the number asked for. It draws until
+    /// the map says anything else.
+    pub places: std::collections::HashMap<String, (u8, u8)>,
 }
 
 /// A box of the Now band: a Job, and the Jobs it started that run inside its box.

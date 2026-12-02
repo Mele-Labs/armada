@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use adapter_traits::{
-    AgentHarness, Delivery, LatestReview, PullRequestPageFacts, PullRequestWrite, ReviewSaid, Said, Vcs, WorkProduct,
+    LatestReview, PullRequestPageFacts, PullRequestWrite, ReviewSaid, Said,
 };
 use core_model::Timestamp;
 use ipc::{ManifestId, MyReviewSaid, PullMyReview, PullRequestPage, PullReviewRow, PullSinceMyReview};
@@ -33,7 +33,7 @@ impl Spoken {
 
 /// What the page's read says about reviews, kept apart from the page so the bar can be worked out
 /// once Fleet knows who he is.
-pub(crate) struct ReviewedOn {
+pub struct ReviewedOn {
     latest: BTreeMap<String, LatestReview>,
     /// The commits' short names, oldest first.
     commits: Vec<String>,
@@ -46,7 +46,7 @@ pub(crate) struct ReviewedOn {
 }
 
 impl ReviewedOn {
-    pub(crate) fn of(facts: &PullRequestPageFacts) -> Self {
+    pub fn of(facts: &PullRequestPageFacts) -> Self {
         Self {
             latest: facts.latest_reviews.clone(),
             commits: facts.commits.iter().map(|it| it.sha.clone()).collect(),
@@ -97,7 +97,7 @@ fn review_of(kept: &KeptWrittenReview) -> Option<PullMyReview> {
 }
 
 /// The review a write made, where it made one: a comment with no line comments is not a review.
-pub(crate) fn written_said(write: &PullRequestWrite) -> Option<MyReviewSaid> {
+pub fn written_said(write: &PullRequestWrite) -> Option<MyReviewSaid> {
     match write {
         PullRequestWrite::Comment { .. } => None,
         PullRequestWrite::Approve { .. } => Some(MyReviewSaid::Approved),
@@ -115,7 +115,7 @@ fn instant(review: &PullMyReview) -> Option<i64> {
 }
 
 /// The forge's review, unless the one Fleet wrote was submitted after it.
-pub(crate) fn newer_of(forge: Option<PullMyReview>, written: Option<PullMyReview>) -> Option<PullMyReview> {
+pub fn newer_of(forge: Option<PullMyReview>, written: Option<PullMyReview>) -> Option<PullMyReview> {
     match (forge, written) {
         (Some(forge), Some(written)) if instant(&forge) < instant(&written) => Some(written),
         (Some(forge), _) => Some(forge),
@@ -139,7 +139,7 @@ fn mentions(body: &str, login: &str) -> bool {
 /// What came after `mine`: the commits after the one it was written on, and what a person other
 /// than him said after it, on the review threads he wrote on or on the conversation naming him.
 /// **An app's comment is no reply.**
-pub(crate) fn since_of(on: &ReviewedOn, logins: &[String], mine: &PullMyReview) -> PullSinceMyReview {
+pub fn since_of(on: &ReviewedOn, logins: &[String], mine: &PullMyReview) -> PullSinceMyReview {
     let commits = mine.commit.as_deref().and_then(|commit| {
         let at = on.commits.iter().position(|sha| !sha.is_empty() && commit.starts_with(sha.as_str()))?;
         Some((on.commits.len() - at - 1 + on.commits_cut) as u64)
@@ -168,7 +168,7 @@ pub(crate) fn since_of(on: &ReviewedOn, logins: &[String], mine: &PullMyReview) 
 }
 
 /// His latest review on the page and what came since, where he has one.
-pub(crate) fn your_review_of(
+pub fn your_review_of(
     on: &ReviewedOn,
     logins: &[String],
     written: Option<PullMyReview>,
@@ -179,16 +179,7 @@ pub(crate) fn your_review_of(
     Some((mine, since))
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Every review Fleet wrote, by Manifest, repository lowercase and number. Unreadable is none.
     async fn written_reviews(&self) -> HashMap<(String, String, u64), PullMyReview> {
         let kept = self.store().lock().await.written_reviews().unwrap_or_default();
@@ -198,7 +189,7 @@ where
     }
 
     /// The page's *Your review* bar. Where Fleet does not know who he is, there is none.
-    pub(crate) async fn your_review_onto(&self, page: &mut PullRequestPage, on: &ReviewedOn, root: &str) {
+    pub async fn your_review_onto(&self, page: &mut PullRequestPage, on: &ReviewedOn, root: &str) {
         let mine = self.mine_in(root).await;
         if mine.logins().is_empty() {
             return;
@@ -209,7 +200,7 @@ where
     }
 
     /// Each row's review, the one Fleet wrote where that is newer than the forge's.
-    pub(crate) async fn written_onto(&self, rows: &mut [PullReviewRow]) {
+    pub async fn written_onto(&self, rows: &mut [PullReviewRow]) {
         let mut written = self.written_reviews().await;
         for row in rows {
             let key = (row.manifest_id.as_str().to_string(), row.repository.to_lowercase(), row.number);
@@ -219,7 +210,7 @@ where
 
     /// Keep the review a write just made, at the commit it was written on: the one the person read,
     /// else the head the forge shows now. Answered with what was kept.
-    pub(crate) async fn review_written(
+    pub async fn review_written(
         &self,
         manifest_id: &ManifestId,
         root: &str,

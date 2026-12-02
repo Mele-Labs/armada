@@ -14,7 +14,6 @@
 
 use std::path::Path;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     DraftBy, DraftChange, Instant, PublishWorkflowDraft, PutWorkflowDraft, SaveWorkflow, WireError, WireValue, WorkflowDraft,
@@ -39,19 +38,10 @@ const DRAFT_STALE: &str = "fleet.workflow_draft_stale";
 const DRAFT_NOT_KEPT: &str = "fleet.workflow_draft_not_kept";
 
 /// The kind a workflow's draft is kept under; a piece's is its own kind.
-pub(crate) const WORKFLOW_KIND: &str = "workflow";
+pub const WORKFLOW_KIND: &str = "workflow";
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
-    pub(crate) fn draft_not_kept(&self, why: impl std::fmt::Debug) -> Refusal {
+impl Fleet {
+    pub fn draft_not_kept(&self, why: impl std::fmt::Debug) -> Refusal {
         Refusal::Fault(WireError::raised(DRAFT_NOT_KEPT, format!("the draft could not be kept: {why:?}"), self.run_id()))
     }
 
@@ -64,7 +54,7 @@ where
 
     /// The key a draft of `workflow` in a place is kept under, once the place is one this repository can name: a
     /// source that is one of the four, and a project that is named, held, and holds this repository.
-    pub(crate) fn workflow_draft_key(
+    pub fn workflow_draft_key(
         &self,
         served: &Served,
         workflow: &str,
@@ -96,7 +86,7 @@ where
 
     /// The text published in a place now: the file Fleet holds there, or Armada's carried text. `None` where the place
     /// holds none of that id.
-    pub(crate) fn workflow_published_text(&self, served: &Served, workflow: &str, source: &str, project: Option<&str>) -> Option<String> {
+    pub fn workflow_published_text(&self, served: &Served, workflow: &str, source: &str, project: Option<&str>) -> Option<String> {
         served
             .files()
             .iter()
@@ -119,7 +109,7 @@ where
 
     /// Why `text` would not load as `workflow`, in the loader's own sentence: what a save checks, and that the text
     /// declares the id the draft is of, since publishing it would write another workflow.
-    pub(crate) fn workflow_draft_unfit(&self, served: &Served, workflow: &str, source: &str, project: Option<&str>, text: &str) -> Option<String> {
+    pub fn workflow_draft_unfit(&self, served: &Served, workflow: &str, source: &str, project: Option<&str>, text: &str) -> Option<String> {
         let scope = Self::place_scope(source, project);
         if let Err(refusal) = self.check_workflow_file(&SaveWorkflow { scope, definition: text.to_string(), overwrite: true }, served) {
             return Some(refusal.error().message.clone());
@@ -146,7 +136,7 @@ where
         }
     }
 
-    pub(crate) async fn workflow_draft_read(
+    pub async fn workflow_draft_read(
         &self,
         workflow: &WorkflowId,
         source: &str,
@@ -161,7 +151,7 @@ where
 
     /// Keep the owner's text: begin the draft from what is published if there is none, and add a change by `you`. **A text the
     /// draft already ends on adds nothing**, so an editor that puts what it holds again does not grow the list.
-    pub(crate) async fn workflow_draft_put(&self, put: PutWorkflowDraft, served: &Served) -> Result<WorkflowDraft, Refusal> {
+    pub async fn workflow_draft_put(&self, put: PutWorkflowDraft, served: &Served) -> Result<WorkflowDraft, Refusal> {
         let (id, project) = (put.workflow_id.as_str(), put.project.as_deref());
         let key = self.workflow_draft_key(served, id, &put.source, project)?;
         let published = self.workflow_published_text(served, id, &put.source, project);
@@ -224,7 +214,7 @@ where
         Ok(self.workflow_draft_wire(served, &kept))
     }
 
-    pub(crate) async fn workflow_draft_discarded(
+    pub async fn workflow_draft_discarded(
         &self,
         workflow: WorkflowId,
         source: String,
@@ -239,7 +229,7 @@ where
     }
 
     /// Write the draft through the save path, then delete it.
-    pub(crate) async fn workflow_draft_published(&self, publish: PublishWorkflowDraft, served: &Served) -> Result<WorkflowPublished, Refusal> {
+    pub async fn workflow_draft_published(&self, publish: PublishWorkflowDraft, served: &Served) -> Result<WorkflowPublished, Refusal> {
         let (id, project) = (publish.workflow_id.as_str(), publish.project.as_deref());
         let key = self.workflow_draft_key(served, id, &publish.source, project)?;
         let kept = self.store().lock().await.workflow_draft(&key).map_err(|why| self.draft_not_kept(why))?;
@@ -332,7 +322,7 @@ where
 }
 
 /// A draft's changes as the wire carries them, oldest first.
-pub(crate) fn draft_changes(draft: &KeptDraft) -> Vec<DraftChange> {
+pub fn draft_changes(draft: &KeptDraft) -> Vec<DraftChange> {
     draft
         .changes
         .iter()

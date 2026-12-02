@@ -17,7 +17,6 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::{Redirector, Refusal};
 use core_model::{
     StudioEdgeId, StudioNode, StudioNodeContent, StudioNodeId, StudioRun, StudioRunKept,
@@ -34,16 +33,7 @@ use crate::rehearsing::records;
 /// takes its colour from `stopped` alone.
 const A_SERVER_EXPECTS_NOTHING: i64 = 0;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Start one server in the checkout the Studio's repository stands in, and
     /// put a Run node on the Studio holding it.
     ///
@@ -53,7 +43,7 @@ where
     ///
     /// **The Studio names the repository**, so nothing on this call can reach
     /// another checkout, and the ports come from that checkout's own span.
-    pub(crate) async fn started_studio_server(
+    pub async fn started_studio_server(
         self: Arc<Self>,
         studio_id: ipc::StudioId,
         asked: StartStudioServer,
@@ -116,7 +106,7 @@ where
     /// directory to hold back — a server's is swept by its age like any other —
     /// so a failure here leaves a node naming an instance nobody can read,
     /// which draws as *not read yet* rather than as a wrong result.
-    pub(crate) async fn kept_what_studios_hold_of_server(&self, state: &ServerState, dir: &Path) {
+    pub async fn kept_what_studios_hold_of_server(&self, state: &ServerState, dir: &Path) {
         let printed = records::output_of(
             &dir.join(records::LOG),
             state.id.clone(),

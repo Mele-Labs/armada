@@ -38,8 +38,7 @@ pub const GROUPS: &[Group] = &[
 /// The counts, stepped by one a press.
 pub(super) const COUNTS: &[&str] = &["limits.dronesAtOnce", "limits.checksAtOnce", "limits.watchesAtOnce", "limits.watchesPerJob", "limits.queueRequeuesPerCommit", "limits.portBlockGranule"];
 
-/// A setting this page draws: any in the Limits section but a value Bridge owns, and one Tuning draws. The
-/// Operator's pause is drawn here, though the generic form leaves the Operator's settings to their own page.
+/// A setting this page draws: any in the Limits section but a value Bridge owns, and one Tuning draws.
 pub fn holds(one: &Setting) -> bool {
     entries::section_id(&one.section) == "limits" && !matches!(one.kind, SettingKind::Json) && !super::placed::tuning_holds(one)
 }

@@ -453,6 +453,11 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/sessions/change_waiting",
     },
     Route {
+        operation: "change_places",
+        method: "POST",
+        path: "/sessions/change_places",
+    },
+    Route {
         operation: "fork_this_session",
         method: "POST",
         path: "/sessions/fork_this",

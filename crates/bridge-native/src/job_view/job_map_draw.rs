@@ -62,7 +62,7 @@ impl JobView {
 
     /// Ask Fleet for the Job's map once it is on screen; `job_map.changed` keeps it current after.
     pub(super) fn want_job_map(&mut self, id: &SharedString, cx: &mut Context<Self>) {
-        if self.shown.as_ref() != Some(id) || id.as_ref() == super::UNSTARTED {
+        if self.shown.as_ref() != Some(id) {
             return;
         }
         if let Some(fleet) = self.fleet.clone() {
@@ -88,6 +88,44 @@ impl JobView {
     fn resume_child(&mut self, job: &str, window: &mut Window, cx: &mut Context<Self>) {
         let session_id = Self::session_id(&SharedString::from(job.to_string()));
         self.post("/sessions/resume".into(), ipc::encode(&ipc::ResumeSession { session_id }), window, cx, Box::new(|_, _, _, cx| cx.notify()));
+    }
+
+    /// The number the card draws: the press in flight while the map still says what it said before, else the map's own.
+    fn shown_places(&self, map: &JobMap) -> u8 {
+        match self.job_maps_state.places.get(map.session_id.as_str()) {
+            Some(&(from, to)) if map.places == from => to,
+            _ => map.places,
+        }
+    }
+
+    /// Set how many Jobs below `job` run at once. The number rises at once and Fleet's map confirms it; a refusal puts it back
+    /// and is said in a toast, as a press Fleet did not take is.
+    fn change_places(&mut self, job: &str, from: u8, to: u8, window: &mut Window, cx: &mut Context<Self>) {
+        let held = self.job_maps_state.places.get(job).filter(|(was, _)| *was == from).map_or(from, |(was, _)| *was);
+        self.job_maps_state.places.insert(job.to_string(), (held, to));
+        cx.notify();
+        let body = ipc::encode(&ipc::ChangePlaces { session_id: Some(Self::session_id(&SharedString::from(job.to_string()))), places: to });
+        let job = job.to_string();
+        self.post(
+            "/sessions/change_places".into(),
+            body,
+            window,
+            cx,
+            Box::new(move |this, answer, _, cx| {
+                if let Err(why) = answer {
+                    this.job_maps_state.places.remove(&job);
+                    cx.defer(move |cx| crate::toasts::tell(why, cx));
+                }
+                cx.notify();
+            }),
+        );
+    }
+
+    /// A press in flight is done once the map says anything but what it said before it.
+    pub(super) fn places_settled(&mut self, cx: &App) {
+        let Some(fleet) = self.fleet.clone() else { return };
+        let held = fleet.read(cx).held();
+        self.job_maps_state.places.retain(|job, (from, _)| held.job_maps.get(job).is_some_and(|map| map.places == *from));
     }
 
     // ---- the pinned surfaces -----------------------------------------------------------------
@@ -258,7 +296,7 @@ impl JobView {
                 .px(look.length(token::SPACE_3))
                 .pt(look.length(token::SPACE_1))
                 .pb(look.length(token::SPACE_3))
-                .child(self.map_body(place, map, now, this, look, cx))
+                .child(self.map_body(place, map, matches!(head, Head::Started), now, this, look, cx))
                 .into_any_element()
         });
         self.map_pin_frame(look, [line].into_iter().chain(body).collect())
@@ -286,7 +324,7 @@ impl JobView {
     pub(super) fn pane_children(&self, id: &SharedString, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let body = match self.job_map_of(id, cx) {
             Some(map) if map.nodes.is_empty() => return None,
-            Some(map) => self.map_body("tab", map, Utc::now(), None, look, cx),
+            Some(map) => self.map_body("tab", map, true, Utc::now(), None, look, cx),
             None if self.children_of(id, cx).is_empty() => return None,
             None => div().flex().flex_col().gap(look.length(token::SPACE_3)).child(skeleton_bar(look, 0.3)).child(skeleton_bar(look, 0.9)).child(skeleton_bar(look, 0.7)).into_any_element(),
         };
@@ -297,7 +335,7 @@ impl JobView {
 
     /// The bands, top to bottom; a band with nothing in it is not drawn. `place` tells the two draws of one map apart, so their
     /// elements never share an id.
-    fn map_body(&self, place: &str, map: &JobMap, now: chrono::DateTime<Utc>, this: Option<&str>, look: &Look, cx: &Context<Self>) -> AnyElement {
+    fn map_body(&self, place: &str, map: &JobMap, stepper: bool, now: chrono::DateTime<Utc>, this: Option<&str>, look: &Look, cx: &Context<Self>) -> AnyElement {
         let shape = model::shape(map);
         let gap = look.length(token::SPACE_3);
         // Two to a row where the card has the thread's width; the rail's column is too narrow for a box to read, so one.
@@ -305,7 +343,12 @@ impl JobView {
         let mut bands: Vec<AnyElement> = Vec::new();
         if !shape.now.is_empty() {
             let cells = shape.now.iter().map(|boxed| self.job_box(place, boxed.node, &boxed.inside, map, now, this, look, cx)).collect();
-            bands.push(band(look, format!("NOW \u{b7} {} at a time", map.places), grid(cells, gap, per_row)));
+            // Only the Job the map is of sets its number: the family card names it and holds no control.
+            if stepper {
+                bands.push(band_with(look, "NOW \u{b7}".into(), Some(self.places_stepper(place, map, look, cx)), grid(cells, gap, per_row)));
+            } else {
+                bands.push(band(look, format!("NOW \u{b7} {} at a time", map.places), grid(cells, gap, per_row)));
+            }
         }
         if !shape.next.is_empty() {
             let cells = shape.next.iter().map(|node| self.job_box(place, node, &[], map, now, this, look, cx)).collect();
@@ -318,6 +361,73 @@ impl JobView {
             bands.push(band(look, "DONE".into(), self.job_lines(place, &shape.done, map, look, cx)));
         }
         div().flex().flex_col().gap(look.length(token::SPACE_4)).children(bands).into_any_element()
+    }
+
+    /// `[-] 2 at a time [+]`, in the Now band's head: the number of Jobs below this one that run at once, which its person sets
+    /// from 1 to 8. Plain words in the card's ink, so only the band's name stays small capitals.
+    fn places_stepper(&self, place: &str, map: &JobMap, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let job = map.session_id.as_str();
+        let at = self.shown_places(map);
+        let said = format!("{at} at a time");
+        let less = self.places_button(place, job, map.places, "minus", "Fewer at once", at.saturating_sub(1), at <= 1, look, cx);
+        let more = self.places_button(place, job, map.places, "plus", "More at once", at + 1, at >= 8, look, cx);
+        div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_1))
+            .font_weight(FontWeight(look.number(token::WEIGHT_BODY)))
+            .text_color(look.color(token::FG_DEFAULT))
+            .child(less)
+            .child(labelled(div().id(SharedString::from(format!("map-places:{place}:{job}"))).flex_none().child(SharedString::from(said.clone())), Role::Status, said))
+            .child(more)
+            .into_any_element()
+    }
+
+    /// One of the stepper's two squares. Off, it draws in the faint ink and does nothing, but stays on the Tab path so focus is
+    /// never lost when a press reaches an end.
+    #[allow(clippy::too_many_arguments)]
+    fn places_button(&self, place: &str, job: &str, from: u8, glyph_name: &'static str, name: &'static str, to: u8, off: bool, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let act: MapAct = {
+            let job = job.to_string();
+            Rc::new(move |this, window, cx| this.change_places(&job, from, to, window, cx))
+        };
+        let by_key = act.clone();
+        let ink = look.color(if off { token::FG_SUBTLE } else { token::FG_DEFAULT });
+        labelled(
+            div()
+                .id(SharedString::from(format!("map-places-{glyph_name}:{place}:{job}")))
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(lead_width(look))
+                .rounded(look.length(token::RADIUS_SM))
+                .bg(look.color(token::BG_SUNKEN))
+                .tab_index(0)
+                .focus_visible(|style| style.border_1().border_color(look.color(token::ACCENT)))
+                .tooltip(tip(name))
+                .child(glyph(look, glyph_name, Size::Small, ink))
+                .when(!off, |button| {
+                    button
+                        .cursor_pointer()
+                        .hover(|style| style.bg(look.color(token::BG_HOVER)))
+                        .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                            if matches!(event.keystroke.key.as_str(), "enter" | "space") && !event.keystroke.modifiers.modified() {
+                                cx.stop_propagation();
+                                by_key(this, window, cx);
+                            }
+                        }))
+                        .on_click(cx.listener(move |this, _, window, cx| {
+                            cx.stop_propagation();
+                            act(this, window, cx);
+                        }))
+                })
+                .when(off, |button| button.cursor_default()),
+            Role::Button,
+            name,
+        )
+        .into_any_element()
     }
 
     /// One Job of Now or Next as a box: its title row, its steps, then the one line of what it is doing, what it asks, what it
@@ -627,17 +737,26 @@ type MapAct = Rc<dyn Fn(&mut JobView, &mut Window, &mut Context<JobView>)>;
 
 /// A band: its head, in the muted small capitals of the card, over its rows.
 fn band(look: &Look, label: String, rows: AnyElement) -> AnyElement {
+    band_with(look, label, None, rows)
+}
+
+/// A band whose head carries something after its words, on the line they stand on.
+fn band_with(look: &Look, label: String, after: Option<AnyElement>, rows: AnyElement) -> AnyElement {
     div()
         .flex()
         .flex_col()
         .gap(look.length(token::SPACE_2))
         .child(
             div()
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_1))
                 .text_size(look.length(token::TEXT_2XS))
                 .line_height(look.length(token::LEADING_2XS))
                 .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
                 .text_color(look.color(token::FG_MUTED))
-                .child(SharedString::from(label)),
+                .child(SharedString::from(label))
+                .children(after),
         )
         .child(rows)
         .into_any_element()
@@ -915,5 +1034,69 @@ mod tests {
         let (view, cx) = opened(cx, "mock-19");
         assert!(drawn_like(cx, Role::Button, "Started by").is_empty());
         assert!(!view.read_with(cx, |view, cx| view.started_by_card_draws("mock-19", cx)));
+    }
+
+    /// The Jobs the mock Fleet was asked to set the number for, in order.
+    fn asked(view: &gpui::Entity<super::super::JobView>, cx: &mut gpui::VisualTestContext) -> Vec<(Option<String>, u8)> {
+        view.read_with(cx, |view, _| {
+            view.mock_posted
+                .iter()
+                .filter(|(path, _)| path == "/sessions/change_places")
+                .map(|(_, body)| {
+                    let call = ipc::decode::<ipc::ChangePlaces>("ChangePlaces", body.as_bytes()).expect("a change_places call");
+                    (call.session_id.map(|id| id.as_str().to_string()), call.places)
+                })
+                .collect()
+        })
+    }
+
+    #[gpui::test]
+    fn the_stepper_in_the_now_band_sends_the_number_one_up_or_one_down_and_draws_it(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = opened(cx, "mock-19");
+        press(cx, Role::Button, "Jobs it started, folded");
+        assert!(drawn(cx, Role::Status, "2 at a time"));
+        press(cx, Role::Button, "More at once");
+        assert_eq!(asked(&view, cx), [(Some("mock-19".to_string()), 3)]);
+        assert!(drawn(cx, Role::Status, "3 at a time"), "the number rises at once, before the map answers");
+        press(cx, Role::Button, "Fewer at once");
+        press(cx, Role::Button, "Fewer at once");
+        assert_eq!(asked(&view, cx).iter().map(|(_, places)| *places).collect::<Vec<_>>(), [3, 2, 1]);
+        assert!(drawn(cx, Role::Status, "1 at a time"));
+    }
+
+    #[gpui::test]
+    fn the_stepper_stops_at_one_and_at_eight(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = opened(cx, "mock-19");
+        press(cx, Role::Button, "Jobs it started, folded");
+        view.update(cx, |view, _| view.job_maps_state.mock.iter_mut().find(|map| map.session_id.as_str() == "mock-19").expect("a map").places = 1);
+        fresh(cx);
+        press(cx, Role::Button, "Fewer at once");
+        assert!(asked(&view, cx).is_empty(), "at one, Fewer does nothing");
+        assert!(drawn(cx, Role::Status, "1 at a time"));
+        view.update(cx, |view, _| view.job_maps_state.mock.iter_mut().find(|map| map.session_id.as_str() == "mock-19").expect("a map").places = 8);
+        fresh(cx);
+        press(cx, Role::Button, "More at once");
+        assert!(asked(&view, cx).is_empty(), "at eight, More does nothing");
+        assert!(drawn(cx, Role::Status, "8 at a time"));
+        press(cx, Role::Button, "Fewer at once");
+        assert_eq!(asked(&view, cx), [(Some("mock-19".to_string()), 7)]);
+    }
+
+    #[gpui::test]
+    fn the_started_by_card_draws_the_number_plain_with_no_stepper(cx: &mut gpui::TestAppContext) {
+        let (_, cx) = opened(cx, "mock-22");
+        press(cx, Role::Button, "Started by Move the review sheet into its own pane, folded");
+        assert!(drawn(cx, Role::Button, "Started by Move the review sheet into its own pane, open"));
+        assert!(drawn_like(cx, Role::Button, "More at once").is_empty(), "the family card draws the number plain");
+        assert!(drawn_like(cx, Role::Button, "Fewer at once").is_empty());
+        assert!(drawn(cx, Role::Group, "Waits for Environments: PR pushed waits for you"), "the card is open and drawn, only its stepper is not");
+    }
+
+    #[gpui::test]
+    fn the_child_jobs_tab_draws_the_stepper_of_its_own_job(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = opened(cx, "mock-19");
+        view.update_in(cx, |view, _, cx| view.open_kind("children", cx));
+        fresh(cx);
+        assert!(drawn(cx, Role::Button, "More at once"), "the tab is of the Job's own map");
     }
 }

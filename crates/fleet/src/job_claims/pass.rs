@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, ClaimKind, Claimant, Delivery, Holder, HolderKind, Vcs, WorkProduct};
+use adapter_traits::{ClaimKind, Claimant, Holder, HolderKind};
 
 use super::wanting::JobRead;
 use crate::flaky_tests::{test_waits_kept, WaitEnded};
@@ -14,6 +14,7 @@ use super::words::{files_shared, item_closed, wait_over, waiting};
 use super::{exchanged, Answered, Asked, JobHeld, Wait, WaitedOn, Wanted, PASS_EVERY};
 use crate::daemon::Fleet;
 use crate::red_claim::repository_key_of;
+use store::job_clash_standing as standing;
 
 /// What a pass leaves to say: the words to each Job, sent as one notice, and each Job whose record
 /// moved.
@@ -168,18 +169,9 @@ fn waits_kept(job: &JobRead, held: &mut JobHeld, person_held: &BTreeMap<String, 
     words
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Keep every live Job's claims, once [`PASS_EVERY`] has gone by since the last pass.
-    pub(crate) async fn claims_kept(self: &Arc<Self>) {
+    pub async fn claims_kept(self: &Arc<Self>) {
         let now = self.now().epoch_millis().unwrap_or_default();
         let due = self.job_claims().with(|kept| {
             let due = kept.passed_at.is_none_or(|at| now.saturating_sub(at) >= PASS_EVERY.as_millis() as i64);
@@ -194,7 +186,7 @@ where
     }
 
     /// One pass over every live Job, whatever the time.
-    pub(crate) async fn claims_passed(self: &Arc<Self>) {
+    pub async fn claims_passed(self: &Arc<Self>) {
         let now = self.now().epoch_millis().unwrap_or_default();
         let since = self.now().as_str().to_string();
         let configured: String = self.machine_settings().now().get(config::settings::MACHINE_NAME);
@@ -209,6 +201,7 @@ where
         });
         let mut said = Said::default();
         let mut ended: Vec<WaitEnded> = Vec::new();
+        let yielding: BTreeSet<String> = jobs.iter().filter(|job| job.yields).map(|job| job.id.clone()).collect();
         for job in jobs {
             let person_held = job.person_held(&assignees);
             let (asked, wanted, before) = self.job_claims().with(|kept| {
@@ -261,7 +254,7 @@ where
                     true => waits.take().unwrap_or_default(),
                     false => Vec::new(),
                 };
-                let words = self.claims_unrepeated(&to, waits, shared).await;
+                let words = self.claims_unrepeated(&to, &job.title, waits, shared, &yielding).await;
                 if !words.is_empty() {
                     said.told.entry(to).or_default().extend(words);
                 }
@@ -289,10 +282,11 @@ where
         }
     }
 
-    /// The words to `session` that it was not told before, as the store keeps it, so a restart, which
+    /// The words to `session`, titled `title`, that it was not told before, as the store keeps it, so a restart, which
     /// forgets `held`, does not repeat them, and no file it settled with the other Job. A store that cannot say
-    /// tells again rather than stays quiet.
-    async fn claims_unrepeated(&self, session: &str, waits: Vec<Word>, shared: Vec<(Vec<Wanted>, Claimant)>) -> Vec<String> {
+    /// tells again rather than stays quiet. **A pair where either Job is `yielding` is told nothing**: its clash is kept
+    /// with the other Job first, as `settle_clash` would keep it.
+    async fn claims_unrepeated(&self, session: &str, title: &str, waits: Vec<Word>, shared: Vec<(Vec<Wanted>, Claimant)>, yielding: &BTreeSet<String>) -> Vec<String> {
         if waits.is_empty() && shared.is_empty() {
             return Vec::new();
         }
@@ -313,13 +307,28 @@ where
             }
             words.push(word.text);
         }
+        let mut kept = Vec::new();
         for (files, by) in shared {
             let holder = holder_key(&by.holder);
             // A file the pair settled which lands first is theirs already: nothing to agree.
             let settled = store.job_clash(session, &by.holder.id).ok().flatten();
-            let new: Vec<&Wanted> = files
-                .iter()
-                .filter(|file| !settled.as_ref().is_some_and(|clash| clash.settles(&file.named)))
+            let unsettled = files.iter().filter(|file| !settled.as_ref().is_some_and(|clash| clash.settles(&file.named)));
+            // A Job started to land last needs no exchange: the other goes first. One he ruled, or that waits on him,
+            // is told as any pair's is.
+            let yielder = [session, by.holder.id.as_str()].into_iter().find(|one| yielding.contains(*one));
+            if let Some(yielder) = yielder.filter(|_| settled.as_ref().is_none_or(|clash| clash.standing == standing::AGREED)) {
+                let unsettled: Vec<String> = unsettled.map(|file| file.named.clone()).collect();
+                if !unsettled.is_empty() {
+                    let (mine, theirs) = ((session, title), (by.holder.id.as_str(), by.title.as_str()));
+                    let (yielder, other) = if yielder == session { (mine, theirs) } else { (theirs, mine) };
+                    let clash = self.clash_yielded(settled.as_ref(), yielder, other, &unsettled);
+                    if store.put_job_clash(&clash).is_ok() {
+                        kept.push(clash);
+                    }
+                }
+                continue;
+            }
+            let new: Vec<&Wanted> = unsettled
                 .filter(|file| !store.claims_told_before(session, &about_file(file), &holder).unwrap_or(false))
                 .collect();
             if new.is_empty() {
@@ -329,6 +338,10 @@ where
                 let _ = store.keep_claims_told(session, &about_file(file), &holder, &now);
             }
             words.push(files_shared(&new, &by));
+        }
+        drop(store);
+        for clash in &kept {
+            self.clash_published(clash).await;
         }
         words
     }
@@ -352,7 +365,7 @@ where
 
     /// A Job ended: give back every claim it holds, so another Job need not wait the 30 minutes
     /// of its lapse. A store that does not answer leaves them to lapse.
-    pub(crate) async fn claims_given_back(&self, session: &str) {
+    pub async fn claims_given_back(&self, session: &str) {
         let _ = self.store().lock().await.forget_claims_told(session, None);
         let Some(held) = self.job_claims().with(|kept| kept.jobs.remove(session)) else { return };
         if held.sent.is_empty() {

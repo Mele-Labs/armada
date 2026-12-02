@@ -41,6 +41,7 @@ fn every_agent_body_reads_as_an_object_of_named_fields() {
         ("archive_artifact", shape::of::<crate::ArtifactRef>()),
         ("ask_in_window", shape::of::<crate::AskInWindow>()),
         ("call_test_flaky", shape::of::<crate::CallTestFlaky>()),
+        ("change_places", shape::of::<crate::ChangePlaces>()),
         ("change_waiting", shape::of::<crate::ChangeWaiting>()),
         ("claim_issue", shape::of::<crate::ClaimIssue>()),
         ("claim_note", shape::of::<crate::ClaimNote>()),

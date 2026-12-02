@@ -15,6 +15,7 @@ use ipc::{
 
 use crate::daemon::Refusal;
 
+#[api_twin::twin]
 pub trait Lifecycles: Send + Sync + 'static {
     /// `list_lifecycles` — the lifecycles that apply to one repository, and the files set aside.
     fn list_lifecycles(
@@ -34,6 +35,15 @@ pub trait Lifecycles: Send + Sync + 'static {
     fn get_workflow_lanes(
         &self,
         workflow: String,
+        scope: Option<String>,
+        manifest_id: Option<ManifestId>,
+    ) -> impl Future<Output = Result<JobLanesView, Refusal>> + Send;
+
+    /// `get_lifecycle_lanes` — the lifecycles and the rules of no workflow, as the Lifecycles page draws them, at
+    /// the level `scope` names (absent or `default` is the default's). No workflow lane and no steps.
+    /// [`Refusal::Unacceptable`] for a level nothing is kept at.
+    fn get_lifecycle_lanes(
+        &self,
         scope: Option<String>,
         manifest_id: Option<ManifestId>,
     ) -> impl Future<Output = Result<JobLanesView, Refusal>> + Send;

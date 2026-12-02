@@ -7,7 +7,7 @@
 
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, DroneEvent, Speaker, Vcs, WorkProduct};
+use adapter_traits::{DroneEvent, Speaker};
 use ipc::{SessionRow, SessionTurn, SessionVoice, SessionVoiceNamed};
 
 use super::message_reach::{refused_to, Carrier, Side, Unreachable};
@@ -23,25 +23,16 @@ use crate::timeline::{Doer, FileAct, Seen};
 
 /// How long after a turn ends a line Fleet wrote may take to begin the next one. A process takes a
 /// queued line at once, so a longer wait is a line it folded into the turn that just ended.
-const NEXT_TURN_WITHIN: std::time::Duration = if cfg!(test) {
+const NEXT_TURN_WITHIN: std::time::Duration = if cfg!(any(test, feature = "test-support")) {
     std::time::Duration::from_millis(300)
 } else {
     std::time::Duration::from_secs(10)
 };
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// One thing a process said. `generation` is the process's own: what a
     /// process let go says afterwards is not the session's.
-    pub(crate) async fn heard(self: &Arc<Self>, id: &str, generation: u64, said: Heard) {
+    pub async fn heard(self: &Arc<Self>, id: &str, generation: u64, said: Heard) {
         let runtime = self.hosts().of(id);
         if runtime.state().generation != generation {
             return;
@@ -182,7 +173,7 @@ where
 
     /// Start a replacement for a process that was gone before it took these
     /// lines, which resumes the conversation, and write them to it.
-    pub(crate) async fn send_again(
+    pub async fn send_again(
         self: &Arc<Self>,
         id: &str,
         runtime: &Arc<Runtime>,
@@ -706,7 +697,7 @@ where
     }
 
     /// `message_from_mac`: Job `from` on Mac `mac` wrote to Job `to` of this Mac, which the share filter let through.
-    pub(crate) async fn message_from_mac_delivered(self: &Arc<Self>, mac: String, message: ipc::JobMessage) -> Result<(), api::Refusal> {
+    pub async fn message_from_mac_delivered(self: &Arc<Self>, mac: String, message: ipc::JobMessage) -> Result<(), api::Refusal> {
         let to = message.to.as_str();
         let hosting = {
             let store = self.store().lock().await;
@@ -815,7 +806,7 @@ where
 const MESSAGE_JOB_ENDED: &str = "fleet.message_job_ended";
 
 /// What the agent reads of another Job's message.
-pub(crate) fn from_job(from: &str, title: &str, message: &str) -> String {
+pub fn from_job(from: &str, title: &str, message: &str) -> String {
     format!("A message from job \"{title}\" (address {}): {message}", address_of(from))
 }
 

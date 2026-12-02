@@ -52,9 +52,9 @@ fn each_state_says_where_the_ask_stands_in_a_sentence() {
 }
 
 #[test]
-fn an_ask_filed_outside_a_job_says_it_went_to_the_operator() {
+fn an_ask_filed_outside_a_job_names_no_one() {
     let (meta, job) = line(&ask_of(AskState::Backlog, "", None), &titles());
-    assert_eq!(meta, format!("You, {}, to the Operator. Backlog", date()));
+    assert_eq!(meta, format!("You, {}. Backlog", date()));
     assert_eq!(job, None);
 }
 
@@ -201,7 +201,7 @@ fn an_ask_with_no_job_at_all_has_no_link_and_s_does_nothing(cx: &mut TestAppCont
     cx.update(|window, cx| page.update(cx, |page, cx| page.focus_region(Region::Rows, window, cx)));
     cx.run_until_parked();
     assert!(drawn(cx, Role::Link, "Story: True voting with sketches"));
-    assert!(!drawn(cx, Role::Link, "Story: Keep the request when the card closes"), "said to the Operator, built by nobody");
+    assert!(!drawn(cx, Role::Link, "Story: Keep the request when the card closes"), "filed outside a Job, built by nobody");
     cx.simulate_keystrokes("j s");
     assert!(heard.borrow().is_empty());
 }

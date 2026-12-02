@@ -27,9 +27,9 @@ use super::walks_tab::{spinning, walks_in, Stand, Walked};
 use super::{Extra, JobView, Page};
 use crate::labels::labelled;
 use crate::look::{token, Look, Token};
-use crate::operator::card::card_frame;
-use crate::operator::face::WALK_KIND;
-use crate::operator::view::{kind_chip, press, pressed, Weight};
+use crate::card::card_frame;
+use crate::card::kind::WALK_KIND;
+use crate::card::press::{kind_chip, press, pressed, Weight};
 
 /// Where a walk stands, as the card and its row say it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -360,7 +360,7 @@ impl JobView {
             button("walk-ship", "Ship it", Weight::Pick, "Lands the change without previewing it in the app", may_answer, Box::new(move |this, window, cx| this.walk_verdict(&target, true, window, cx)))
         };
 
-        let frame = card_frame(&card_key(url), false, look).track_focus(&spot.focus).on_key_down(cx.listener({
+        let frame = card_frame(&card_key(url), look).track_focus(&spot.focus).on_key_down(cx.listener({
             let key = key.clone();
             move |this, event: &KeyDownEvent, window, cx| {
                 if event.keystroke.modifiers.modified() {

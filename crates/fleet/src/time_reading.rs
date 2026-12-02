@@ -3,22 +3,12 @@
 //! else. The sums are `store`'s, `time_summary.rs`; the wire maps these onto its own types.
 //! `docs/concepts/session.md`, *Where a Job's time went*.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use store::{BuildFigures, HoursRead, KeptJobTime, TimeRead, Usual, DEFAULT_HOURS, DEFAULT_SLOWEST};
 
 use crate::daemon::Fleet;
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `hours` hours (48 where not named) from `since`, which is an hour's start, or ending with this hour.
     pub async fn usage_hours_read(&self, since: Option<String>, hours: Option<u32>) -> Result<HoursRead, Refusal> {
         let now = self.now().as_str().to_string();

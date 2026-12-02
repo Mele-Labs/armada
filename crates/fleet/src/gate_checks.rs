@@ -16,7 +16,6 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use checks_runner::{Priority, TouchedRun, Writing};
 use core_model::{EdgeGrain, FieldValue, Level, ManifestId, Narrowing};
 use ipc::TestsReaching;
@@ -32,7 +31,7 @@ const TEST_CHECK: &str = "test";
 
 /// What a Job's push asks: where its worktree is and the branch pushed.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct Asked {
+pub struct Asked {
     pub job: String,
     pub worktree: String,
     pub branch: Option<String>,
@@ -56,7 +55,7 @@ pub struct GateRuns {
 
 impl GateRuns {
     /// A push of `asked.job` in `repository`. Replaces the Job's run still queued.
-    pub(crate) fn asked(&self, repository: &str, asked: Asked) {
+    pub fn asked(&self, repository: &str, asked: Asked) {
         let mut lines = self.lines.lock().unwrap_or_else(PoisonError::into_inner);
         let line = lines.entry(repository.to_string()).or_default();
         match line.queued.iter_mut().find(|one| one.job == asked.job) {
@@ -68,12 +67,12 @@ impl GateRuns {
     }
 
     /// Resolves when a push was asked since the last wake.
-    pub(crate) async fn woken(&self) {
+    pub async fn woken(&self) {
         self.woken.notified().await;
     }
 
     /// The repositories with a run owed and none going, each marked as going.
-    pub(crate) fn due(&self) -> Vec<String> {
+    pub fn due(&self) -> Vec<String> {
         let mut lines = self.lines.lock().unwrap_or_else(PoisonError::into_inner);
         lines
             .iter_mut()
@@ -86,7 +85,7 @@ impl GateRuns {
     }
 
     /// The oldest run owed in `repository`. None ends the repository's going: the next push starts it.
-    pub(crate) fn next(&self, repository: &str) -> Option<Asked> {
+    pub fn next(&self, repository: &str) -> Option<Asked> {
         let mut lines = self.lines.lock().unwrap_or_else(PoisonError::into_inner);
         let line = lines.get_mut(repository)?;
         if line.queued.is_empty() {
@@ -109,7 +108,7 @@ impl GateRuns {
 
 /// How a run came out, for the verdict.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Ended {
+pub enum Ended {
     /// No test was touched, so none ran.
     NoTestTouched,
     Passed,
@@ -119,7 +118,7 @@ pub(crate) enum Ended {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Verdict {
+pub enum Verdict {
     Green { fact: String, already_red: Vec<String> },
     /// `failed` are the tests red here and not at the base.
     Red { failed: Vec<String>, already_red: Vec<String> },
@@ -127,7 +126,7 @@ pub(crate) enum Verdict {
 
 /// What a run at the commit whose first seven characters are `sha7` comes to. **Green where every test
 /// that failed is red at the base too**; a failure the summary named no test for holds the gate.
-pub(crate) fn verdict(sha7: &str, ended: &Ended) -> Verdict {
+pub fn verdict(sha7: &str, ended: &Ended) -> Verdict {
     match ended {
         Ended::NoTestTouched => Verdict::Green { fact: format!("Checks passed at {sha7}: no test touched"), already_red: Vec::new() },
         Ended::Passed => Verdict::Green { fact: format!("Checks passed at {sha7}"), already_red: Vec::new() },
@@ -198,19 +197,10 @@ fn open_group(store: &Store, id: &str) -> Option<String> {
     plan.groups.into_iter().find(|group| group.gate.as_deref() == Some(CHECKS_GREEN) && group.closed.is_none()).map(|group| group.id)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The Job pushed its branch. Queues a run where a group gated on `checks_green` is open, and does
     /// nothing otherwise.
-    pub(crate) fn gate_check_asked(&self, store: &Store, session: &KeptSession, branch: Option<String>) {
+    pub fn gate_check_asked(&self, store: &Store, session: &KeptSession, branch: Option<String>) {
         let Some(repository) = session.manifest_id.as_deref() else { return };
         if open_group(store, &session.id).is_none() {
             return;
@@ -220,7 +210,7 @@ where
     }
 
     /// Start each repository's runs owed, on a task of its own.
-    pub(crate) fn gate_checks_started(self: &Arc<Self>) {
+    pub fn gate_checks_started(self: &Arc<Self>) {
         for repository in self.gate_runs().due() {
             let fleet = Arc::clone(self);
             tokio::spawn(async move {
@@ -322,7 +312,7 @@ where
 
     /// A run began at `sha`: kept as running and the Job drawn again. False where no group is open, and
     /// nothing is run.
-    pub(crate) async fn gate_check_began(&self, id: &str, sha: &str) -> bool {
+    pub async fn gate_check_began(&self, id: &str, sha: &str) -> bool {
         let began = {
             let mut store = self.store().lock().await;
             let run = KeptGateChecks { commit: short(sha), state: "running".into(), failed: Vec::new(), already_red: Vec::new(), at: self.timeline().now() };
@@ -336,7 +326,7 @@ where
 
     /// The runs the last Fleet began ended with it, as [`GateRuns`] does, so none is still `running`. A
     /// held `all_done` then reaches Needs you, where a kept `running` hid it for good. Called once at boot.
-    pub(crate) async fn gate_runs_lost_at_boot(&self) {
+    pub async fn gate_runs_lost_at_boot(&self) {
         let lost = self.store().lock().await.forget_running_gate_checks().unwrap_or_default();
         for id in lost {
             let _ = self.published_hosted(&id).await;
@@ -345,7 +335,7 @@ where
 
     /// A run at `sha` ended. Closes the first open `checks_green` gate where the verdict is green and
     /// keeps the run as red where it is not. Nothing is kept for a Job whose gate has closed.
-    pub(crate) async fn gate_checked(self: &Arc<Self>, id: &str, sha: &str, ended: Ended) {
+    pub async fn gate_checked(self: &Arc<Self>, id: &str, sha: &str, ended: Ended) {
         let sha7 = short(sha);
         let now = self.timeline().now();
         let mut closed = None;

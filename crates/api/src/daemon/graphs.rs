@@ -10,6 +10,7 @@ use ipc::{GraphList, GraphPoints, GraphPointsTaken, GraphShown, SessionId, ShowG
 
 use crate::daemon::Refusal;
 
+#[api_twin::twin]
 pub trait Graphs: Send + Sync + 'static {
     /// `show_graph` — check it and keep it for the Job `caller` places, else the one `show.session_id` names,
     /// replacing one of the same id in place.

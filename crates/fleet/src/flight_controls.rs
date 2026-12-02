@@ -10,14 +10,15 @@
 //! A repository's own tiles are kept where its runs are: [`repository`]. A shell tile its team
 //! committed asks before it runs on this Mac: [`approving`].
 
+internal! {
 pub(crate) mod approving;
 pub(crate) mod repository;
+}
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{FlightControl, FlightControls, FlightControlsRead, WireError, FLIGHT_CONTROLS_VERSION};
 
@@ -36,7 +37,7 @@ static WRITING: Mutex<()> = Mutex::new(());
 
 /// The rules a file keeps, the first broken one named by its field. A hand-edited file is held to
 /// them as a save is, so what is read is what could have been saved.
-pub(crate) fn check(controls: &FlightControls) -> Result<(), String> {
+pub fn check(controls: &FlightControls) -> Result<(), String> {
     if controls.version != FLIGHT_CONTROLS_VERSION {
         return Err(format!(
             "version is {}, and this Fleet reads {FLIGHT_CONTROLS_VERSION}",
@@ -84,14 +85,14 @@ fn check_list(list: &str, tiles: &[FlightControl]) -> Result<(), String> {
 }
 
 /// What the file's text comes to.
-pub(crate) fn parse(text: &str) -> Result<FlightControls, String> {
+pub fn parse(text: &str) -> Result<FlightControls, String> {
     let controls: FlightControls = toml::from_str(text).map_err(|why| why.to_string())?;
     check(&controls)?;
     Ok(controls)
 }
 
 /// The file at `path` as it is now, by `parse`. An absent file is Armada's own.
-pub(crate) async fn read_at(path: &Path, parse: fn(&str) -> Result<FlightControls, String>) -> FlightControlsRead {
+pub async fn read_at(path: &Path, parse: fn(&str) -> Result<FlightControls, String>) -> FlightControlsRead {
     match tokio::fs::read_to_string(path).await {
         Ok(text) => match parse(&text) {
             Ok(controls) => FlightControlsRead::Read { controls },
@@ -116,27 +117,18 @@ fn write_over(path: &Path, text: &str) -> std::io::Result<()> {
     std::fs::write(&staged, text).and_then(|()| std::fs::rename(&staged, path))
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     fn flight_controls_path(&self) -> PathBuf {
         PathBuf::from(&self.host().kit_home).join(FILE)
     }
 
     /// `get_flight_controls`: the file as it is now.
-    pub(crate) async fn flight_controls_read(&self) -> FlightControlsRead {
+    pub async fn flight_controls_read(&self) -> FlightControlsRead {
         read_at(&self.flight_controls_path(), parse).await
     }
 
     /// `save_flight_controls`: check, write whole, and answer with the file read again.
-    pub(crate) async fn flight_controls_saved(
+    pub async fn flight_controls_saved(
         &self,
         controls: FlightControls,
     ) -> Result<FlightControlsRead, Refusal> {
@@ -160,7 +152,7 @@ where
     }
 
     /// Write `controls` whole at `path`, already checked.
-    pub(crate) async fn flight_controls_written(&self, path: &Path, controls: &FlightControls) -> Result<(), Refusal> {
+    pub async fn flight_controls_written(&self, path: &Path, controls: &FlightControls) -> Result<(), Refusal> {
         let named = path.display().to_string();
         let text = self.flight_controls_text(&named, controls)?;
         let target = path.to_path_buf();

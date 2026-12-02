@@ -10,7 +10,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, FollowedPull, PullComment, Vcs, WorkProduct};
+use adapter_traits::{FollowedPull, PullComment};
 
 use crate::daemon::Fleet;
 use crate::my_pulls::Mine;
@@ -18,14 +18,14 @@ use crate::pull_owners::Owner;
 use crate::repositories::Served;
 
 /// The file's name in the scratch folder.
-pub(crate) fn file_of(number: u64) -> String {
+pub fn file_of(number: u64) -> String {
     format!("comments-{number}.md")
 }
 
 /// The whole file, oldest first. **One heading a comment, its fields always in this order**, so
 /// `grep -A` on an id reads that comment: then its link, then its body quoted, so a `##` it wrote
 /// is never read as a heading.
-pub(crate) fn filed(number: u64, comments: &[&PullComment]) -> String {
+pub fn filed(number: u64, comments: &[&PullComment]) -> String {
     let mut out = format!(
         "# Comments on #{number}, oldest first\n\
          Each is `## id · author · bot · path:line · resolved · written · edited`, the fields it has, \
@@ -104,27 +104,18 @@ fn taken_on_line(number: u64, count: usize, file: &Path) -> String {
     format!("#{number} already has {what}, in {}", file.display())
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// One pull request of the person's own, its comments filed for each Job that holds it.
     /// **Asked of the forge only where a Job holds it**, one call; a forge that will not answer
     /// leaves the file and the store as they were.
-    pub(crate) async fn comments_told(self: &Arc<Self>, served: &Served, pull: &FollowedPull, mine: &Mine) {
+    pub async fn comments_told(self: &Arc<Self>, served: &Served, pull: &FollowedPull, mine: &Mine) {
         let owners = self.owners_of(served, pull.number, pull.branch.as_written(), false).await;
         if owners.is_empty() {
             return;
         }
         let (root, number) = (served.root().to_string(), pull.number);
         let Some(comments) = self
-            .forge_asked(&root, move |vcs: &V, root: &str| vcs.pull_request_comments(root, number))
+            .forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| vcs.pull_request_comments(root, number))
             .await
         else {
             return;

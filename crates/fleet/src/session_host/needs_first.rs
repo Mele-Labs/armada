@@ -5,7 +5,6 @@
 //! **The Job's own order wins.** The asks it named with `order_waiting` come first, with its whys; the rest follow
 //! in the fallback order with Fleet's. An id it named whose ask is settled is passed over.
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{OrderWaiting, PartKind, SessionRecord, WaitingItem, WaitingSource, WAITING_ORDER_BLANK, WAITING_ORDER_UNKNOWN};
 use store::KeptWaitingPlace;
@@ -13,12 +12,12 @@ use store::KeptWaitingPlace;
 use crate::daemon::Fleet;
 
 /// **Fleet's whys, in one place**, so they are read against the armada-voice skill together: facts, no dashes.
-pub(crate) const WHY_BLOCKS: &str = "The work waits on your answer";
-pub(crate) const WHY_PAGE: &str = "A page to read";
-pub(crate) const WHY_TRY: &str = "The work is ready to try";
-pub(crate) const WHY_DONE: &str = "The work is done";
-pub(crate) const WHY_PROTOTYPE_NEEDS_BUILD: &str = "The prototype needs this build";
-pub(crate) const WHY_WALK_NEEDS_BUILD: &str = "The walk needs this build";
+pub const WHY_BLOCKS: &str = "The work waits on your answer";
+pub const WHY_PAGE: &str = "A page to read";
+pub const WHY_TRY: &str = "The work is ready to try";
+pub const WHY_DONE: &str = "The work is done";
+pub const WHY_PROTOTYPE_NEEDS_BUILD: &str = "The prototype needs this build";
+pub const WHY_WALK_NEEDS_BUILD: &str = "The walk needs this build";
 
 /// The fallback's bands, first to last.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -60,16 +59,17 @@ fn band_of(source: WaitingSource) -> Band {
         | WaitingSource::HeldChild
         | WaitingSource::PreviewOffer
         | WaitingSource::RuleAct
-        | WaitingSource::OperatorSuggestion
         | WaitingSource::BrowserAsk
-        | WaitingSource::OperatorUndone
         | WaitingSource::Gate
         | WaitingSource::JobConflict
         | WaitingSource::ClashOrder
         | WaitingSource::JobHeld
         | WaitingSource::GoalMet
         | WaitingSource::SecretCommands
-        | WaitingSource::AccountSignIn => Band::Blocks,
+        | WaitingSource::UatCommand
+        | WaitingSource::UatWrite
+        | WaitingSource::AccountSignIn
+        | WaitingSource::FleetAsk => Band::Blocks,
     }
 }
 
@@ -84,7 +84,7 @@ fn why_of(band: Band) -> &'static str {
 
 /// What an ask needs of the build he would refresh to: a prototype drawn by the app, or a walk of it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum NeedsBuild {
+pub enum NeedsBuild {
     Prototype,
     Walk,
 }
@@ -112,7 +112,7 @@ fn fallback(items: Vec<WaitingItem>, needs_build: &dyn Fn(&WaitingItem) -> Optio
 }
 
 /// `items` in the order the Job set, then the rest in the fallback order, each with its place from 1 and its why.
-pub(crate) fn placed(
+pub fn placed(
     items: Vec<WaitingItem>,
     said: &[KeptWaitingPlace],
     needs_build: &dyn Fn(&WaitingItem) -> Option<NeedsBuild>,
@@ -131,7 +131,7 @@ pub(crate) fn placed(
 }
 
 /// What `item` needs of the build: a walk, or an asking artifact that holds a prototype part.
-pub(crate) fn needs_build_of(item: &WaitingItem, attachments: &[ipc::Attachment]) -> Option<NeedsBuild> {
+pub fn needs_build_of(item: &WaitingItem, attachments: &[ipc::Attachment]) -> Option<NeedsBuild> {
     match item.source {
         WaitingSource::Walk | WaitingSource::WindowAsk => Some(NeedsBuild::Walk),
         _ => {
@@ -145,18 +145,9 @@ pub(crate) fn needs_build_of(item: &WaitingItem, attachments: &[ipc::Attachment]
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `order_waiting`: refused whole, naming each id, where any is not an open ask of the Job now.
-    pub(crate) async fn waiting_ordered(&self, order: OrderWaiting) -> Result<SessionRecord, Refusal> {
+    pub async fn waiting_ordered(&self, order: OrderWaiting) -> Result<SessionRecord, Refusal> {
         let id = self.waiting_session(api::asking(), order.session_id.as_ref())?;
         let mut kept: Vec<KeptWaitingPlace> = Vec::new();
         for one in &order.items {

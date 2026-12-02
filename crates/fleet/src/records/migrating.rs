@@ -197,7 +197,7 @@ fn prune_empty(dir: &Path) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tests::tmp::TempDir;
+    use crate::test_support::tmp::TempDir;
 
     fn write(dir: &Path, relative: &str, contents: &str) {
         let at = dir.join(relative);

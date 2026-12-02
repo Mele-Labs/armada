@@ -1,0 +1,180 @@
+//! The gate that keeps a project's session inside its own project. A call through the door that names a repository, a
+//! Job or a pull request outside it is refused (`api::door`'s `operator_held` asks [`Fleet::operator_call_held`]), and so
+//! is a file tool aimed at another project's checkout (`session_host::gate` asks [`Fleet::operator_gated`]). **A
+//! repository two projects hold is inside both.** A repository no project holds is nobody's, so it is not held.
+//!
+//! What a call names is read off the call as the door built it: its path for a repository or a pull request, its body for a
+//! Job or a start. **A plain read of the arguments**: a call that names its target some other way, such as a start with no
+//! `manifest_id`, which starts in the caller's own, is not held.
+
+use api::Caller;
+use ipc::door::Call;
+use ipc::{CloseSession, GateAnswer, ManifestId, SessionGate, StartAnotherSessions, TellSession};
+
+use crate::daemon::Fleet;
+
+/// The refusal for a call that names another project.
+pub const OTHER_PROJECT: &str = "fleet.operator_other_project";
+
+/// What a held call asked, as the refusal quotes it.
+const QUOTED: usize = 400;
+
+/// `text` cut to what a refusal quotes.
+fn quoted(text: &str) -> String {
+    let text = text.trim();
+    match text.char_indices().nth(QUOTED) {
+        Some((at, _)) => format!("{}...", &text[..at]),
+        None => text.to_string(),
+    }
+}
+
+/// The segments of a call's path, its query left off.
+fn segments(path: &str) -> Vec<&str> {
+    path.split('?').next().unwrap_or_default().split('/').filter(|part| !part.is_empty()).collect()
+}
+
+/// `path` with `.` and `..` resolved by reading it, never by touching disk. A relative path is returned as it came.
+fn normalised(path: &str) -> String {
+    if !path.starts_with('/') {
+        return path.to_string();
+    }
+    let mut kept: Vec<&str> = Vec::new();
+    for part in path.split('/') {
+        match part {
+            "" | "." => {}
+            ".." => {
+                kept.pop();
+            }
+            other => kept.push(other),
+        }
+    }
+    format!("/{}", kept.join("/"))
+}
+
+/// The paths a file tool's call names, each made absolute against where the call stands.
+fn paths_of(gate: &SessionGate) -> Vec<String> {
+    if !matches!(gate.tool_name.as_str(), "Read" | "Grep" | "Glob" | "Edit" | "Write" | "MultiEdit" | "NotebookEdit") {
+        return Vec::new();
+    }
+    let text = |key: &str| gate.tool_input.get(key).and_then(|said| said.as_str());
+    let named = ["file_path", "notebook_path", "path"].into_iter().filter_map(text).map(str::to_string);
+    // A Glob's pattern may itself be a path.
+    let pattern = text("pattern").filter(|pattern| pattern.starts_with('/') && gate.tool_name == "Glob").map(str::to_string);
+    named
+        .chain(pattern)
+        .map(|path| match path.starts_with('/') {
+            true => normalised(&path),
+            false if gate.cwd.starts_with('/') => normalised(&format!("{}/{path}", gate.cwd.trim_end_matches('/'))),
+            false => path,
+        })
+        .collect()
+}
+
+impl Fleet {
+    /// The deny for a file tool's call of `project`'s session that names another project's checkout, or none.
+    pub fn operator_gated(&self, gate: &SessionGate, project: &str) -> Option<GateAnswer> {
+        for path in paths_of(gate) {
+            let Some(to) = self.operator_path_outside(project, &path) else { continue };
+            let words = format!("{} {path}", if matches!(gate.tool_name.as_str(), "Read" | "Grep" | "Glob") { "read" } else { "change" });
+            return Some(GateAnswer::deny(self.held_across(project, &to, &gate.tool_name, &words)));
+        }
+        None
+    }
+
+    /// The project a path is in the checkout of, where `from` is not one of the projects that hold that repository.
+    fn operator_path_outside(&self, from: &str, path: &str) -> Option<String> {
+        let served = self.repositories().served();
+        let inside = |root: &str| path == root.trim_end_matches('/') || path.starts_with(&format!("{}/", root.trim_end_matches('/')));
+        let owner = served.iter().filter(|one| inside(one.root())).max_by_key(|one| one.root().len())?;
+        self.operator_repository_outside(from, owner.manifest().id().as_str())
+    }
+
+    /// `Admitting::call_held`: why `call` is refused to the project's session at `caller`, where it names another project. `None` for
+    /// any other caller and for a call that stays inside.
+    pub async fn operator_call_held(&self, caller: Caller, call: &Call) -> Option<String> {
+        let (session, _) = self.session_placed(&caller)?;
+        if !self.session_is_the_operator(&session) {
+            return None;
+        }
+        let from = self.operator_project_of(&session).await?;
+        let (to, words) = self.call_names_outside(&from, call).await?;
+        Some(self.held_across(&from, &to, call.operation, &words))
+    }
+
+    /// The project a call names that `from` is not in, and what it asked.
+    async fn call_names_outside(&self, from: &str, call: &Call) -> Option<(String, String)> {
+        let body = call.body.as_deref().unwrap_or_default().as_bytes();
+        let parts = segments(&call.path);
+        match call.operation {
+            "start_another_session" => {
+                let starts: StartAnotherSessions = ipc::decode_body("a start", body).ok()?;
+                let named = starts.manifest_id.iter().map(|id| (id, starts.title.clone(), starts.message.clone())).chain(starts.jobs.iter().filter_map(|job| job.manifest_id.as_ref().map(|id| (id, Some(job.title.clone()), Some(job.message.clone())))));
+                named.into_iter().find_map(|(manifest, title, message)| {
+                    let to = self.operator_repository_outside(from, manifest.as_str())?;
+                    let words = format!("start \"{}\": {}", title.unwrap_or_default(), quoted(&message.unwrap_or_default()));
+                    Some((to, words))
+                })
+            }
+            "close_session" => {
+                let close: CloseSession = ipc::decode_body("an end", body).ok()?;
+                let to = self.operator_job_outside(from, close.session_id.as_str()).await?;
+                Some((to, format!("end Job {}", close.session_id.as_str())))
+            }
+            "tell_session" => {
+                let tell: TellSession = ipc::decode_body("a message", body).ok()?;
+                let to = self.operator_job_outside(from, tell.session_id.as_str()).await?;
+                Some((to, quoted(&tell.text)))
+            }
+            // `/pull_requests/:repository/:number/merge`
+            "merge_pull_request_by_number" | "enable_auto_merge" => {
+                let (repository, number) = (parts.get(1)?, parts.get(2)?);
+                let to = self.operator_repository_outside(from, repository)?;
+                Some((to, format!("{} pull request #{number} in {repository}", if call.operation == "enable_auto_merge" { "merge when checks pass" } else { "merge" })))
+            }
+            // `/issues/:repository`, `/issues/:repository/:reference`, `/issue_queries/:repository/search`
+            "list_issues" | "get_issue" | "search_issues" => {
+                let repository = parts.get(1)?;
+                let to = self.operator_repository_outside(from, repository)?;
+                Some((to, format!("read the issues of {repository}")))
+            }
+            _ => None,
+        }
+    }
+
+    /// The repository named, as its manifest's id: its folder's name, or the id itself.
+    fn repository_id_of(&self, name: &str) -> Option<String> {
+        self.repositories().hosted().into_iter().find_map(|one| {
+            let id = one.manifest().id().as_str().to_string();
+            let folder = std::path::Path::new(one.root()).file_name().map(|folder| folder.to_string_lossy().to_string());
+            (id == name || folder.as_deref() == Some(name)).then_some(id)
+        })
+    }
+
+    /// Whether `from`'s session may act on repository `manifest`: it is in a project that holds it, or no project holds it.
+    /// `Some(project)` is a project that holds it where `from` is not one of them.
+    pub fn operator_repository_outside(&self, from: &str, manifest: &str) -> Option<String> {
+        let manifest = self.repository_id_of(manifest).unwrap_or_else(|| manifest.to_string());
+        let held = self.projects_held();
+        let holding: Vec<String> = held.holding(&ManifestId::carried(manifest).to_domain()).into_iter().map(|one| one.id().as_str().to_string()).collect();
+        match holding.iter().any(|one| one == from) {
+            true => None,
+            false => holding.into_iter().next(),
+        }
+    }
+
+    /// The project outside `from` that Job `job` is in, where it is in one.
+    pub async fn operator_job_outside(&self, from: &str, job: &str) -> Option<String> {
+        self.project_of_job(job).await.filter(|project| project != from)
+    }
+
+    /// The refusal of a call of `from`'s session that names `to`, with [`OTHER_PROJECT`]. Nothing is done.
+    fn held_across(&self, from: &str, to: &str, act: &str, words: &str) -> String {
+        let (from_name, to_name) = (self.project_name(from), self.project_name(to));
+        format!("{OTHER_PROJECT}: held: `{act}` names something in {to_name}, and this session is {from_name}'s. Nothing was done: {words}")
+    }
+
+    /// A project as he names it: its name, else its id.
+    fn project_name(&self, id: &str) -> String {
+        core_model::ScopeId::new(id).ok().and_then(|scope| self.projects_held().get(&scope).map(|one| one.name().as_str().to_string())).unwrap_or_else(|| id.to_string())
+    }
+}

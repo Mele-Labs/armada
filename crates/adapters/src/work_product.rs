@@ -25,29 +25,28 @@ use std::path::{Path, PathBuf};
 
 use adapter_traits::{
     BranchWork, Change, Changed, ChangedFile, Counted, CountedFile, Footprint, LineCount, Measured,
-    Patch, WorkProduct, Worktree,
+    Patch, WorkProduct, Worktree, AdapterError,
 };
 use git2::{Delta, Diff, DiffOptions, ObjectType, Oid, Repository};
 
 use crate::error::ReadWorkProductError;
 use crate::worktree::GitVcs;
 
-impl<F> WorkProduct for GitVcs<F> {
-    type Error = ReadWorkProductError;
-
-    fn changed_files(&self, worktree: &Worktree) -> Result<Changed, Self::Error> {
+/// The answers with this adapter's own errors, which a caller matches on. The trait boxes them.
+impl<F> GitVcs<F> {
+    pub fn changed_files(&self, worktree: &Worktree) -> Result<Changed, ReadWorkProductError> {
         let (repo, base) = opened(worktree)?;
         let diff = diff_of(&repo, base, worktree)?;
         Ok(Changed::of(files(&diff)))
     }
 
-    fn counted_files(&self, worktree: &Worktree) -> Result<Counted, Self::Error> {
+    pub fn counted_files(&self, worktree: &Worktree) -> Result<Counted, ReadWorkProductError> {
         let (repo, base) = opened(worktree)?;
         let diff = diff_of(&repo, base, worktree)?;
         Ok(Counted::of(counted(&diff)))
     }
 
-    fn footprint(&self, worktree: &Worktree) -> Result<Footprint, Self::Error> {
+    pub fn footprint(&self, worktree: &Worktree) -> Result<Footprint, ReadWorkProductError> {
         let path = worktree.path();
         let root = Path::new(path);
         let changed = self.changed_files(worktree)?;
@@ -58,7 +57,7 @@ impl<F> WorkProduct for GitVcs<F> {
         Ok(Footprint::of(entries))
     }
 
-    fn unmerged_paths(&self, worktree: &Worktree) -> Result<Vec<String>, Self::Error> {
+    pub fn unmerged_paths(&self, worktree: &Worktree) -> Result<Vec<String>, ReadWorkProductError> {
         let path = worktree.path();
         let failed = |cause| ReadWorkProductError::DiffFailed {
             worktree: path.to_string(),
@@ -81,6 +80,79 @@ impl<F> WorkProduct for GitVcs<F> {
         Ok(unmerged)
     }
 
+    pub fn patch(&self, worktree: &Worktree) -> Result<Patch, ReadWorkProductError> {
+        let (repo, base) = opened(worktree)?;
+        let diff = diff_of(&repo, base, worktree)?;
+
+        // Whole-diff rendering, patches and headers together, in git's own
+        // text. A structured walk would be Armada deciding what a hunk means,
+        // and what the Judge is handed is the diff a person would read.
+        printed(&diff, worktree.path())
+    }
+
+    pub fn branch_work(
+        &self,
+        repository: &str,
+        base: &str,
+        branch: &str,
+    ) -> Result<BranchWork, ReadWorkProductError> {
+        let repo = Repository::open(repository).map_err(|cause| {
+            ReadWorkProductError::RepositoryUnreadable {
+                worktree: repository.to_string(),
+                cause,
+            }
+        })?;
+        let diff = branch_diff_of(&repo, repository, base, branch)?;
+        Ok(BranchWork {
+            changed: Changed::of(files(&diff)),
+            patch: printed(&diff, repository)?,
+        })
+    }
+
+    pub fn commit_work(&self, repository: &str, sha: &str) -> Result<BranchWork, ReadWorkProductError> {
+        let repo = Repository::open(repository).map_err(|cause| {
+            ReadWorkProductError::RepositoryUnreadable {
+                worktree: repository.to_string(),
+                cause,
+            }
+        })?;
+        let diff = commit_diff_of(&repo, repository, sha)?;
+        Ok(BranchWork {
+            changed: Changed::of(files(&diff)),
+            patch: printed(&diff, repository)?,
+        })
+    }
+}
+
+impl<F> WorkProduct for GitVcs<F> {
+    fn changed_files(&self, worktree: &Worktree) -> Result<Changed, AdapterError> {
+        GitVcs::changed_files(self, worktree).map_err(AdapterError::new)
+    }
+
+    fn counted_files(&self, worktree: &Worktree) -> Result<Counted, AdapterError> {
+        GitVcs::counted_files(self, worktree).map_err(AdapterError::new)
+    }
+
+    fn footprint(&self, worktree: &Worktree) -> Result<Footprint, AdapterError> {
+        GitVcs::footprint(self, worktree).map_err(AdapterError::new)
+    }
+
+    fn unmerged_paths(&self, worktree: &Worktree) -> Result<Vec<String>, AdapterError> {
+        GitVcs::unmerged_paths(self, worktree).map_err(AdapterError::new)
+    }
+
+    fn patch(&self, worktree: &Worktree) -> Result<Patch, AdapterError> {
+        GitVcs::patch(self, worktree).map_err(AdapterError::new)
+    }
+
+    fn branch_work(&self, repository: &str, base: &str, branch: &str) -> Result<BranchWork, AdapterError> {
+        GitVcs::branch_work(self, repository, base, branch).map_err(AdapterError::new)
+    }
+
+    fn commit_work(&self, repository: &str, sha: &str) -> Result<BranchWork, AdapterError> {
+        GitVcs::commit_work(self, repository, sha).map_err(AdapterError::new)
+    }
+
     fn measured(&self, worktree: &Worktree) -> Measured {
         let Ok((_repo, base)) = opened(worktree) else {
             return Measured::uncommitted_only();
@@ -96,48 +168,6 @@ impl<F> WorkProduct for GitVcs<F> {
         }
     }
 
-    fn patch(&self, worktree: &Worktree) -> Result<Patch, Self::Error> {
-        let (repo, base) = opened(worktree)?;
-        let diff = diff_of(&repo, base, worktree)?;
-
-        // Whole-diff rendering, patches and headers together, in git's own
-        // text. A structured walk would be Armada deciding what a hunk means,
-        // and what the Judge is handed is the diff a person would read.
-        printed(&diff, worktree.path())
-    }
-
-    fn branch_work(
-        &self,
-        repository: &str,
-        base: &str,
-        branch: &str,
-    ) -> Result<BranchWork, Self::Error> {
-        let repo = Repository::open(repository).map_err(|cause| {
-            ReadWorkProductError::RepositoryUnreadable {
-                worktree: repository.to_string(),
-                cause,
-            }
-        })?;
-        let diff = branch_diff_of(&repo, repository, base, branch)?;
-        Ok(BranchWork {
-            changed: Changed::of(files(&diff)),
-            patch: printed(&diff, repository)?,
-        })
-    }
-
-    fn commit_work(&self, repository: &str, sha: &str) -> Result<BranchWork, Self::Error> {
-        let repo = Repository::open(repository).map_err(|cause| {
-            ReadWorkProductError::RepositoryUnreadable {
-                worktree: repository.to_string(),
-                cause,
-            }
-        })?;
-        let diff = commit_diff_of(&repo, repository, sha)?;
-        Ok(BranchWork {
-            changed: Changed::of(files(&diff)),
-            patch: printed(&diff, repository)?,
-        })
-    }
 }
 
 /// One commit as a diff from its first parent, or from the empty tree where it

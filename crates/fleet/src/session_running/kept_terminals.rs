@@ -11,7 +11,6 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use store::SessionState;
 
 use super::driven::{driven_by, Driven};
@@ -34,8 +33,8 @@ impl SessionRuns {
 
     /// A test's stand-in for a Fleet that died: every connection to a keeper closes, and what finds
     /// the keepers is left where it is.
-    #[cfg(test)]
-    pub(crate) fn connections_dropped(&self) {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn connections_dropped(&self) {
         for run in self.held.lock().expect("not poisoned").values() {
             if let Some(kept) = &run.kept {
                 kept.link.close();
@@ -44,16 +43,7 @@ impl SessionRuns {
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// How the Job's terminal `number` is kept: where its files are, and how its keeper starts.
     pub(super) fn terminal_keeping(&self, session: &str, number: u32) -> super::Keeping {
         super::Keeping {

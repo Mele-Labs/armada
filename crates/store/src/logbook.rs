@@ -11,7 +11,7 @@ use crate::error::{fault, WriteError};
 use crate::open::Store;
 
 /// Which part of the Logbook an entry is in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum LogSection {
     /// One repository's, under its key.
     Repo,

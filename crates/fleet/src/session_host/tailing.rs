@@ -11,13 +11,12 @@ use std::io::SeekFrom;
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
 use crate::daemon::Fleet;
 
 /// How often the file is read.
-pub(crate) const TAIL_EVERY: Duration = Duration::from_secs(1);
+pub const TAIL_EVERY: Duration = Duration::from_secs(1);
 
 /// The most lines served, and the longest one.
 const LINES: usize = 3;
@@ -28,7 +27,7 @@ const WINDOW: u64 = 8 * 1024;
 
 /// What the stream said of each background command, by the id of its call. In memory.
 #[derive(Default)]
-pub(crate) struct Tailing {
+pub struct Tailing {
     files: HashMap<String, String>,
     tasks: HashMap<String, String>,
     live: HashSet<String>,
@@ -36,17 +35,17 @@ pub(crate) struct Tailing {
 
 impl Tailing {
     /// The call's result said where the output goes.
-    pub(crate) fn file_told(&mut self, call: &str, file: &str) {
+    pub fn file_told(&mut self, call: &str, file: &str) {
         self.files.insert(call.to_string(), file.to_string());
     }
 
     /// The harness started the task for the call.
-    pub(crate) fn task_told(&mut self, call: &str, task: &str) {
+    pub fn task_told(&mut self, call: &str, task: &str) {
         self.tasks.insert(call.to_string(), task.to_string());
     }
 
     /// The file to tail for the call, once the path and the task are both held, and once only.
-    pub(crate) fn begin(&mut self, call: &str) -> Option<String> {
+    pub fn begin(&mut self, call: &str) -> Option<String> {
         let task = self.tasks.get(call)?;
         let file = self.files.get(call)?;
         if !trusted(file, task) || !self.live.insert(call.to_string()) {
@@ -56,12 +55,12 @@ impl Tailing {
     }
 
     /// Whether the call's command is still tailed.
-    pub(crate) fn is_live(&self, call: &str) -> bool {
+    pub fn is_live(&self, call: &str) -> bool {
         self.live.contains(call)
     }
 
     /// The task ended: the call it ran for, if one was tailed.
-    pub(crate) fn ended(&mut self, task: &str) -> Option<String> {
+    pub fn ended(&mut self, task: &str) -> Option<String> {
         let call = self.tasks.iter().find(|(_, held)| held.as_str() == task).map(|(call, _)| call.clone())?;
         self.tasks.remove(&call);
         self.files.remove(&call);
@@ -77,7 +76,7 @@ fn trusted(file: &str, task: &str) -> bool {
 /// The newest lines of what a file's end holds: a carriage return starts a line over, as a progress
 /// bar does; an escape sequence is dropped; an empty line is skipped. `whole` is false where the
 /// bytes began part way into the file, so the first line may be cut and is left out.
-pub(crate) fn last_lines(bytes: &[u8], whole: bool) -> Vec<String> {
+pub fn last_lines(bytes: &[u8], whole: bool) -> Vec<String> {
     let text = String::from_utf8_lossy(bytes);
     let mut lines: Vec<&str> = text.split('\n').collect();
     if !whole && lines.len() > 1 {
@@ -140,16 +139,7 @@ async fn tail_of(file: &str) -> Vec<String> {
     last_lines(&bytes, from == 0)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Start tailing the call's output once its path and its task are both held.
     pub(super) fn tail_wanted(self: &Arc<Self>, id: &str, call: &str) {
         let Some(file) = self.hosts().of(id).state().tailing.begin(call) else { return };

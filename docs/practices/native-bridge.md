@@ -107,7 +107,7 @@ A Job plays its walks itself first, as its own check of a screen.
 
 **A walk talks to Fleet on three routes only**: the message that carries Approve, the note, and the window closed.
 It skips the protocol check, because a Job's branch may change the wire and its own walk must still reach his Fleet.
-Fleet pins those three request shapes in `crates/fleet/src/tests/native_walk.rs`, so a change to one fails there.
+Fleet pins those three request shapes in `crates/fleet/tests/operator/native_walk.rs`, so a change to one fails there.
 
 ## Labels
 

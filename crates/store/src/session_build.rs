@@ -97,18 +97,21 @@ fn keeping(why: rusqlite::Error) -> WriteError {
     WriteError::Database(fault("keeping what a job built")(why))
 }
 
-/// Read off `timeline_events_by_repo_kind`: the merged pulls of one repository in `at, seq` order.
+/// Read off `timeline_events_by_repo_kind`: the merged pulls of one repository in `at, seq` order, each
+/// pull's holder found by its number. Left to choose, SQLite reached the holder by `holder_kind` alone and
+/// walked every attachment a Job holds for each merged pull, inside the store lock.
 pub(crate) const LANDED_PULLS: &str = "SELECT a.holder_id, t.subject_id, t.at
      FROM timeline_events t
-     JOIN ledger_attachments a
+     JOIN ledger_attachments a INDEXED BY ledger_attachments_by_target
        ON a.kind = 'pr' AND a.holder_kind = 'session' AND a.target = t.subject_id AND a.manifest_id = t.repo
      WHERE t.kind = 'pr.merged' AND t.subject_kind = 'pull_request' AND t.repo = ?1
      ORDER BY t.at DESC, t.seq DESC
      LIMIT ?2";
 
+/// From the few pulls the Job held to each one's merge, rather than back through the repository's merges.
 pub(crate) const PREVIOUS_LANDING: &str = "SELECT MAX(t.at)
-     FROM timeline_events t
-     JOIN ledger_attachments a
+     FROM ledger_attachments a
+     CROSS JOIN timeline_events t INDEXED BY timeline_events_by_subject
        ON a.kind = 'pr' AND a.holder_kind = 'session' AND a.target = t.subject_id AND a.manifest_id = t.repo
      WHERE t.kind = 'pr.merged' AND t.subject_kind = 'pull_request' AND t.repo = ?2
        AND a.holder_id = ?1 AND t.at < ?3";

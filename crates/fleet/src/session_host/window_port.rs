@@ -5,13 +5,12 @@
 
 use std::path::{Path, PathBuf};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 
 use crate::daemon::Fleet;
 
 /// The port of an address on this Mac, `localhost`, `127.0.0.1` or `[::1]` with a port named.
 /// `None` for any other address.
-pub(crate) fn local_port(url: &str) -> Option<u16> {
+pub fn local_port(url: &str) -> Option<u16> {
     let rest = url.split_once("://")?.1;
     let authority = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
     let (host, port) = authority.rsplit_once(':')?;
@@ -21,7 +20,7 @@ pub(crate) fn local_port(url: &str) -> Option<u16> {
 
 /// The slot under `root` that `cwd` runs in, as `slot-N`, where it is none of `held`. Paths are
 /// compared as the disk names them, since `lsof` says `/private/var` where a root says `/var`.
-pub(crate) fn served_elsewhere(root: &str, cwd: &Path, held: &[String]) -> Option<String> {
+pub fn served_elsewhere(root: &str, cwd: &Path, held: &[String]) -> Option<String> {
     let real = |path: &Path| path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
     let cwd = real(cwd);
     let slots = real(&Path::new(root).join(adapter_traits::SLOT_ROOT));
@@ -30,20 +29,11 @@ pub(crate) fn served_elsewhere(root: &str, cwd: &Path, held: &[String]) -> Optio
     (!ours).then_some(slot)
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// `show_window` on a local port: where the server answering there runs in a slot this Job does
     /// not hold, the Job is told so at the next look of the walk notice loop. A Job Fleet does not
     /// host, or a port nothing listens on, is told nothing.
-    pub(crate) async fn window_port_checked(&self, id: &str, url: &str) {
+    pub async fn window_port_checked(&self, id: &str, url: &str) {
         let Some(port) = local_port(url) else { return };
         let Ok((_, hosting)) = self.session_and_hosting(id).await else { return };
         let Ok(served) = self.served_named(Some(&ipc::ManifestId::carried(&hosting.manifest_id))) else { return };

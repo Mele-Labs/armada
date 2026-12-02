@@ -515,22 +515,6 @@ action   Dispatch, Primary — the view's one solid accent
 Dispatch button since its one bar took the act (10 Oct 2026), so this is the
 view's one solid accent, beside the empty space.
 
-## Operator dock
-
-The dock holds the Operator's panel, whose look is `armada-ehhu.10`'s.
-These are the tokens the dock's frame carries.
-
-```
-frame    a 1px --operator-edge top edge fading to --border-glass, over the card
-         treatment, with --operator-faint washed in from the top trailing corner
-chip     --operator-muted fill, --operator icon, beside "Operator"
-folded   the sheet the dock folds to below the breakpoint takes the same frame
-         and chip, over the sheet's --bg-overlay: --operator reads 4.65:1 on its
-         chip there, against the 3:1 a non-text mark takes
-composer --bg-sunken, --border-glass
-Send     --operator-muted fill, --operator text, --operator-edge border
-```
-
 ## Instruments
 
 **A mark that draws a measurement is an instrument, not an icon or an

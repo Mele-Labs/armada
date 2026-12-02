@@ -10,7 +10,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use ipc::{
     Event, ManifestId, OpenReviewWalk, ReviewWalk, ReviewWalkState, ServerCheckout, ServerPhase, StartedBy, WalkHow,
@@ -50,7 +49,7 @@ fn opens(place: &WalkPlace) -> &str {
 }
 
 /// The host and port an http or https address is served on.
-pub(crate) fn endpoint_of(address: &str) -> Option<(String, u16)> {
+pub fn endpoint_of(address: &str) -> Option<(String, u16)> {
     let (rest, default) = match (address.strip_prefix("https://"), address.strip_prefix("http://")) {
         (Some(rest), _) => (rest, 443),
         (_, Some(rest)) => (rest, 80),
@@ -102,19 +101,10 @@ fn walk_of(
     }
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// Hold up the place for a walk. **Answers at once**: a deployed place `ready`, a pulled-down one
     /// `checking_out`, whose work goes on a task of its own and arrives as `review_walk.changed`.
-    pub(crate) async fn review_walk_opened(
+    pub async fn review_walk_opened(
         self: Arc<Self>,
         manifest_id: ManifestId,
         open: OpenReviewWalk,
@@ -132,7 +122,7 @@ where
         // not a walk that fails a moment later.
         let number = open.number;
         let page = self
-            .forge_asked(served.root(), move |vcs: &V, root: &str| vcs.pull_request_page(root, &number.to_string()))
+            .forge_asked(served.root(), move |vcs: &dyn crate::VersionControl, root: &str| vcs.pull_request_page(root, &number.to_string()))
             .await;
         if !page.and_then(|page| page.head).is_some_and(|head| !head.trim().is_empty()) {
             return Err(Refusal::Fault(self.pr_refusal(
@@ -150,7 +140,7 @@ where
 
     /// Close a held walk: stop its server and give its bay back. **Idempotent**: one already closed
     /// or never held is answered `closed`.
-    pub(crate) async fn review_walk_closed(&self, manifest_id: ManifestId, id: String) -> Result<ReviewWalk, Refusal> {
+    pub async fn review_walk_closed(&self, manifest_id: ManifestId, id: String) -> Result<ReviewWalk, Refusal> {
         self.served_named(Some(&manifest_id))?;
         self.review_walks_swept().await;
         let going = self.review_going().lock().await.remove(&going_key(&id));
@@ -165,7 +155,7 @@ where
 
     /// Give back every bay a walk holds that nothing here is serving, and every one held past a day.
     /// **Run at the start of every review walk call**, which is how a bay a dead Fleet held is found.
-    pub(crate) async fn review_walks_swept(&self) {
+    pub async fn review_walks_swept(&self) {
         let held = self.store().lock().await.review_walks_held().unwrap_or_default();
         let now = self.now().epoch_millis();
         for row in held {

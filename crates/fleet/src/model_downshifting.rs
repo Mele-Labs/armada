@@ -9,7 +9,6 @@
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use adapter_traits::{AgentHarness, Delivery, Vcs, WorkProduct};
 use api::Refusal;
 use config::settings::{self as keys, Key};
 use ipc::{ModelDownshiftState, PlanUsage, SaveSettings, SettingValue, WireError};
@@ -24,13 +23,13 @@ use crate::model_downshift::{Downshift, Phase, Terms, Weekly};
 const DOWNSHIFT_WRONG_PHASE: &str = "fleet.downshift_wrong_phase";
 
 /// The weekly window's kind in [`PlanUsage`].
-pub(crate) const WEEKLY: &str = "seven_day";
+pub const WEEKLY: &str = "seven_day";
 
 const SESSION_KEY: &str = "models.session";
 
 /// What Fleet holds of the step down. Read from the store when first asked, and never again.
 #[derive(Default)]
-pub(crate) struct Holding {
+pub struct Holding {
     held: Mutex<Option<Downshift>>,
     /// One command at a time, so two cannot each find the state they expect and both write the file.
     acting: Mutex<()>,
@@ -38,16 +37,7 @@ pub(crate) struct Holding {
     writing: AtomicBool,
 }
 
-impl<H, V, W> Fleet<H, V, W>
-where
-    H: AgentHarness + Send + Sync + 'static,
-    H::Error: std::error::Error + Send + Sync + 'static,
-    V: Vcs + Delivery + Send + Sync + 'static,
-    V::Error: std::error::Error + Send + Sync + 'static,
-    V::CommitError: std::error::Error + Send + Sync + 'static,
-    W: WorkProduct + Send + Sync + 'static,
-    W::Error: std::error::Error + Send + Sync + 'static,
-{
+impl Fleet {
     /// The state, loaded. A store that will not answer is a refusal and loads nothing, so a state
     /// the store holds is never overwritten by a default that was only assumed.
     async fn downshift_held(&self) -> Result<MutexGuard<'_, Option<Downshift>>, Refusal> {
@@ -78,12 +68,12 @@ where
     }
 
     /// `get_model_downshift`.
-    pub(crate) async fn model_downshift_state(&self) -> Result<ModelDownshiftState, Refusal> {
+    pub async fn model_downshift_state(&self) -> Result<ModelDownshiftState, Refusal> {
         Ok(self.downshift_held().await?.as_ref().map(Downshift::wire).unwrap_or_default())
     }
 
     /// A session reported the plan's windows. The weekly one is judged against the line.
-    pub(crate) async fn downshift_read(&self, usage: &PlanUsage) {
+    pub async fn downshift_read(&self, usage: &PlanUsage) {
         let Some(weekly) = usage.windows.iter().find(|one| one.kind == WEEKLY) else { return };
         let Some(resets_at) = weekly.resets_at.as_ref() else { return };
         let settings = self.machine_settings().now();
@@ -107,7 +97,7 @@ where
 
     /// settings.json changed, by a save or by hand. Anything but a command's own write that leaves
     /// `models.session` somewhere the state does not expect ends the state.
-    pub(crate) async fn downshift_settings_moved(&self, settings: &config::settings::Resolved) {
+    pub async fn downshift_settings_moved(&self, settings: &config::settings::Resolved) {
         if self.downshift().writing.load(Ordering::SeqCst) {
             return;
         }
@@ -135,7 +125,7 @@ where
     }
 
     /// `accept_downshift`.
-    pub(crate) async fn downshift_accepted(&self) -> Result<ModelDownshiftState, Refusal> {
+    pub async fn downshift_accepted(&self) -> Result<ModelDownshiftState, Refusal> {
         let _one = self.downshift().acting.lock().await;
         let (was, to, window) = {
             let held = self.downshift_held().await?;
@@ -160,7 +150,7 @@ where
     }
 
     /// `restore_downshift`.
-    pub(crate) async fn downshift_restored(&self) -> Result<ModelDownshiftState, Refusal> {
+    pub async fn downshift_restored(&self) -> Result<ModelDownshiftState, Refusal> {
         let _one = self.downshift().acting.lock().await;
         let restore_to = {
             let held = self.downshift_held().await?;
@@ -174,7 +164,7 @@ where
     }
 
     /// `keep_downshift`.
-    pub(crate) async fn downshift_kept(&self) -> Result<ModelDownshiftState, Refusal> {
+    pub async fn downshift_kept(&self) -> Result<ModelDownshiftState, Refusal> {
         let _one = self.downshift().acting.lock().await;
         let reset = matches!(self.downshift_held().await?.as_ref().expect("loaded").phase, Some(Phase::Reset { .. }));
         if !reset {
@@ -184,7 +174,7 @@ where
     }
 
     /// `settle_downshift`.
-    pub(crate) async fn downshift_settled(&self) -> Result<ModelDownshiftState, Refusal> {
+    pub async fn downshift_settled(&self) -> Result<ModelDownshiftState, Refusal> {
         let _one = self.downshift().acting.lock().await;
         let offered = matches!(self.downshift_held().await?.as_ref().expect("loaded").phase, Some(Phase::Offered { .. }));
         if !offered {

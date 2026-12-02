@@ -15,11 +15,11 @@ use ipc::{
 };
 
 /// The Job that holds a pull request, by repository root and number, as Fleet read the ledger.
-pub(crate) type Holder = (String, u64, HubSession);
+pub type Holder = (String, u64, HubSession);
 
 /// Every line as a screen draws it, in the order Fleet serves the lines. `holders` is who holds
 /// which pull request, which only the ledger knows.
-pub(crate) fn views(lines: &MergeLines, repositories: &[RepositorySummary], holders: &[Holder]) -> MergeLineViews {
+pub fn views(lines: &MergeLines, repositories: &[RepositorySummary], holders: &[Holder]) -> MergeLineViews {
     MergeLineViews { lines: lines.lines.iter().map(|line| view_of(line, repositories, holders)).collect() }
 }
 
@@ -64,7 +64,7 @@ fn name_of(root: &str, repositories: &[RepositorySummary]) -> String {
 /// What to call one repository among the set Fleet serves: a word, then `parent/folder`, then the
 /// whole root, each rung taken only because the one above it names something else too. **Every other
 /// repository is a rival, set up or not**, since the labels share one namespace.
-pub(crate) fn label(repository: &RepositorySummary, repositories: &[RepositorySummary]) -> String {
+pub fn label(repository: &RepositorySummary, repositories: &[RepositorySummary]) -> String {
     let mut others = repositories.iter().filter(|other| other.root != repository.root);
     let word = word_of(repository);
     if !others.clone().any(|other| word_of(other) == word) {
@@ -119,7 +119,7 @@ fn pulls_of(root: &str, pulls: &[HubPullRequest], holders: &[Holder]) -> Vec<Pul
 /// The Job that holds pull request `number` of the repository at `root`, named by its title, else
 /// its id. **The number is the repository's own**, so the same number in another repository is not
 /// its holder.
-pub(crate) fn held_by_of(root: &str, number: u64, holders: &[Holder]) -> Option<HubSession> {
+pub fn held_by_of(root: &str, number: u64, holders: &[Holder]) -> Option<HubSession> {
     let (_, _, job) = holders.iter().find(|(held_root, held, _)| held_root == root && *held == number)?;
     Some(HubSession { id: job.id.clone(), title: Some(job.title.clone().unwrap_or_else(|| job.id.clone())) })
 }
@@ -128,7 +128,7 @@ pub(crate) fn held_by_of(root: &str, number: u64, holders: &[Holder]) -> Option<
 /// `bad` where ci failed, `ask` where the person can merge it, `calm` otherwise. **Mergeable there is
 /// a pull request in the queue or ready whose ci passed, and a pull request with ci passed is always
 /// one of the two**, so it is `ci` alone. Another author's is `calm`: Electron drew no subject for it.
-pub(crate) fn tone_of(pull: &HubPullRequest) -> PullTone {
+pub fn tone_of(pull: &HubPullRequest) -> PullTone {
     if !pull.mine {
         return PullTone::Calm;
     }

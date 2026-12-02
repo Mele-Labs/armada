@@ -4,7 +4,7 @@
 use store::{UsageWasteRead, WasteKind};
 
 /// The window `get_usage_waste` reads where a caller names none.
-pub(crate) const DEFAULT_WINDOW: &str = "week";
+pub const DEFAULT_WINDOW: &str = "week";
 
 /// What a kind is called, and the one act that cuts it. A new kind is a variant in the store and a line here.
 fn words(kind: WasteKind) -> (&'static str, &'static str) {
@@ -36,7 +36,7 @@ fn words(kind: WasteKind) -> (&'static str, &'static str) {
     }
 }
 
-pub(crate) fn wire(read: UsageWasteRead) -> ipc::UsageWaste {
+pub fn wire(read: UsageWasteRead) -> ipc::UsageWaste {
     let kinds: Vec<ipc::WasteKind> = read
         .kinds
         .into_iter()

@@ -22,6 +22,7 @@ use ipc::{
 
 use crate::daemon::{Redirector, Refusal};
 
+#[api_twin::twin]
 pub trait Studios: Send + Sync + 'static {
     /// `list_studios` — `manifest_id` absent is the first repository served.
     fn list_studios(
