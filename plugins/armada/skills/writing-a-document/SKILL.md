@@ -355,7 +355,8 @@ says it all. A table and a sketch are enough for most pages.
 - No network: no `fetch`, XHR or WebSocket. Images are `data:` URLs or inline
   `<svg>`. All data lives in the page.
 - No form that submits, no navigation, no new window. An in-page `#anchor` is fine.
-- Do not rely on `localStorage` or cookies.
+- A page remembers nothing. `localStorage`, `sessionStorage` and `indexedDB`
+  last one load only, in memory: the next open starts empty. Cookies are dropped.
 - Shortcuts use plain keys or ⇧ only. Bridge takes Esc and almost every ⌘
   key before the page hears it, so a ⌘J listener never fires. ⌘C, ⌘V, ⌘X, ⌘A
   and ⌘Z still reach the page.

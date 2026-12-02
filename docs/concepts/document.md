@@ -73,6 +73,8 @@ It names each `<armada-vote>` that will not count too, as *Page votes* there say
 The line is `In the page <path>, revision <n>, a script of the page threw as it was read: <message> (line <l>, column <c>). Fix the script and write the page again.`
 Bridge posts it through the kit's channel with `report_page_error`, and Fleet tells the Job once for each error of a revision, three a revision at most, keeping the count in memory.
 He is shown nothing of it: the Job revises the page.
+The native reader loads each page at a fresh private address, so WebKit gives its own scripts' errors their text and line.
+A page remembers nothing: its storage lasts that one load, in memory, and the next load starts empty.
 A page script can post such a report itself, and it reaches only its own Job, under the same cap.
 Why: a bad sketch already reached the Job, and a page script's error reached nobody (the owner approved closing it as step 1 of the documents and artifacts page, 1 Dec 2026).
 
