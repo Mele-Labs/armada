@@ -262,6 +262,24 @@ impl JobView {
     }
 
     /// Fold the card to its line, or open it again. The card measures again, as its height changed.
+    /// The step the card shows, opened full size over the window: ← and → move through every step, Esc closes it.
+    fn walk_enlarged(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(walk) = self.walk_held(url, cx) else { return };
+        let shots = walk.build.as_ref().map(|build| build.shots.clone()).unwrap_or_default();
+        let Some(page) = self.shown.as_ref().and_then(|job| self.pages.get(job)) else { return };
+        let at = self.walk_step_of(url, page, shots.len());
+        let ring: Vec<(String, String)> = shots
+            .iter()
+            .enumerate()
+            .map(|(n, shot)| (if shot.say.is_empty() { format!("Step {} of {}", n + 1, shots.len()) } else { format!("Step {} of {}: {}", n + 1, shots.len(), shot.say) }, shot.picture.clone()))
+            .collect();
+        if ring.is_empty() {
+            return;
+        }
+        let hue = crate::look::ActiveLook::look(&**cx).color(token::OPERATOR);
+        crate::option_pictures::enlarge_files(&card_key(url), &ring, at, hue, window, cx);
+    }
+
     fn walk_fold(&mut self, url: &str, fold: bool, cx: &mut Context<Self>) {
         let Some(page) = self.shown.clone().and_then(|job| self.pages.get_mut(&job)) else { return };
         let changed = if fold { page.cards.walks.folded.insert(url.to_string()) } else { page.cards.walks.folded.remove(url) };
@@ -372,6 +390,7 @@ impl JobView {
                     "up" => this.walk_fold(&key, true, cx),
                     "down" => this.walk_fold(&key, false, cx),
                     "enter" => this.open_walk(&key, false, window, cx),
+                    "space" => this.walk_enlarged(&key, window, cx),
                     _ => return,
                 }
                 cx.stop_propagation();
@@ -489,10 +508,15 @@ impl JobView {
                     "Before your notes",
                 )
             });
+            let target = key.clone();
             let shown = div()
+                .id(SharedString::from(format!("walk-shown:{key}")))
                 .relative()
                 .w_full()
                 .h(look.length(token::SPACE_12) * 6.)
+                .cursor_pointer()
+                .tooltip(tip("Full size"))
+                .on_click(cx.listener(move |this, _, window, cx| this.walk_enlarged(&target, window, cx)))
                 .rounded(look.length(token::RADIUS_LG))
                 .overflow_hidden()
                 .bg(look.color(token::BG_SUNKEN))
@@ -502,6 +526,7 @@ impl JobView {
                 .children(before)
                 .child(side("previous", "chevron-left", -1, at > 0))
                 .child(side("next", "chevron-right", 1, at + 1 < shots.len()));
+            let shown = labelled(shown, Role::Button, format!("Full size of {}", walk.title));
             let caption = {
                 let said = if shot.say.is_empty() { format!("Step {} of {}", at + 1, shots.len()) } else { format!("Step {} of {}: {}", at + 1, shots.len(), shot.say) };
                 labelled(
