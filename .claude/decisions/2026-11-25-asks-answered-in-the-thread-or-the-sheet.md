@@ -15,4 +15,4 @@ It replaces the rows of the 19 Nov record on where a press lands and where an as
 
 ## Where it landed
 
-Built on branch armada/thread-quick-cards in Job 3c0cd6ea, "Redesign Review Sheet".
+Built on branch armada/thread-quick-cards in Job 3c0cd6ea, "Redesign Review Sheet". On 1 Dec he moved every ask into the one Needs you card over the message box, one at a time: `2026-12-01-one-ask-at-a-time.md`.
