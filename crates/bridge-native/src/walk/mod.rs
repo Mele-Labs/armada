@@ -4256,7 +4256,7 @@ pub static WALKS: &[Walk] = &[
     },
     Walk {
         name: "job-map",
-        title: "Jobs below a Job: one surface that folds to a line, in four situations, and the Child Jobs tab",
+        title: "Jobs below a Job: one surface that folds to a line, in four situations, a Job that started Jobs and was started, a starter with many Jobs, and the Child Jobs tab",
         screen: Screen::JobsInApp,
         scenario: "job-workflow",
         steps: &[
@@ -4269,9 +4269,13 @@ pub static WALKS: &[Walk] = &[
             press_on("One stuck, one paused with Resume, one held on its start card, one merged, one that ended with nothing to land", "row", "Draw the child rows, Linked Job, started by Move the review sheet into its own pane in armada", "button", "Resume Backoff tuning"),
             press_on("A cap of three: three running and one queued behind a Job that has not landed", "row", "Fix the child row count, Linked Job, started by Move the review sheet into its own pane in armada", "button", "Redirect rules, queued"),
             press_on("More at once raises the number from three to four; a Job queued on an unmet wait stays queued", "button", "More at once", "button", "More at once"),
-            press_on("Only done Jobs: the card is the Done rows alone", "row", "Deliver the child tab, Linked Job, started by Move the review sheet into its own pane in armada", "button", "Tax table, merged"),
-            step("A Job that another Job started carries a second line under its own card: Started by, with who asks and its own dot ringed", Verb::Look, "button", "Started by Move the review sheet into its own pane, folded"),
-            press_on("A press opens the Jobs its starter started, with this Job's box marked and its dot ringed", "button", "Started by Move the review sheet into its own pane, folded", "status", "This Job"),
+            press_on("A Job that was started and started Jobs of its own has one card, open: its starter's map with this Job's box first, ringed, across the card, its own Jobs inside it and the rest dimmed", "row", "Deliver the child tab, Linked Job, started by Move the review sheet into its own pane in armada", "button", "Deliver the child tab, started by Move the review sheet into its own pane, open"),
+            press_on("A press folds it to one line: the starter's title, then this Job's, the starter's dots with this Job's ringed", "button", "Deliver the child tab, started by Move the review sheet into its own pane, open", "button", "Deliver the child tab, started by Move the review sheet into its own pane, folded"),
+            press_on("A press opens the tree again", "button", "Deliver the child tab, started by Move the review sheet into its own pane, folded", "status", "This Job"),
+            press_on("A Job that was only started keeps its Started by card; its starter has many Jobs, so the line folds them: a dot for each Job still going with this Job's ringed, and one check for the done ones", "row", "Fold the job map line, Linked Job, started by Native Rebuild Orchestrator in armada", "button", "Started by Native Rebuild Orchestrator, folded"),
+            press_on("Opened, the card shows every Job it started", "button", "Started by Native Rebuild Orchestrator, folded", "status", "This Job"),
+            press_on("Among sixty, a Job with Jobs of its own is the tree: its box first with a stepper of its own, the other fifty-nine dimmed", "row", "Keymap source, Linked Job, started by Native Rebuild Orchestrator in armada", "button", "Keymap source, started by Native Rebuild Orchestrator, folded"),
+            press_on("Opened, its stepper sets how many of its own Jobs run at once", "button", "Keymap source, started by Native Rebuild Orchestrator, folded", "button", "More at once"),
         ],
     },
 ];
