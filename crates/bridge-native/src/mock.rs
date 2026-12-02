@@ -63,6 +63,17 @@ pub fn questions() -> Option<ipc::JobQuestions> {
     scenario_is("job-questions").then(|| ipc::decode::<ipc::JobQuestions>("JobQuestions", include_bytes!("../fixtures/job-questions.json")).unwrap_or_else(|why| panic!("the questions fixture does not decode: {why}")))
 }
 
+/// The Jobs Job `job` started whose asks join its own, each with the place Fleet gives them in its order, as Fleet will send
+/// them on each needs row's `from` (`{session_id, title}`) and `order`. Fixture only: on `one-ask` Quiz tool for Jobs started
+/// Quiz page in Pocket, whose question stands fourth, before the build to try.
+pub fn asks_from_started(job: &str) -> &'static [(&'static str, u32)] {
+    if scenario_is("one-ask") && job == "mock-01" {
+        &[("mock-02", 4)]
+    } else {
+        &[]
+    }
+}
+
 /// Whether the scenario last named is this one.
 pub fn scenario_is(name: &str) -> bool {
     SCENARIO.lock().is_ok_and(|named| named.as_str() == name)
@@ -125,6 +136,8 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         "review-grouped" => include_bytes!("../fixtures/review-grouped.json"),
         // Build the Features screen asking four things of four kinds, and Write the feature pages a draft and a question.
         "review-asks" => include_bytes!("../fixtures/review-asks.json"),
+        // Quiz tool for Jobs asking a plan, takes and a draft, and Quiz page in Pocket, a Job it started, a question.
+        "one-ask" => include_bytes!("../fixtures/one-ask.json"),
         // The same Jobs: the first owing a draft and two native walks, Audit the docs index a draft whose
         // row has gone, and Quiet the write-clash notices a page alone.
         // The web walk's scenario: these Jobs, the first owing one walk, of a local page.
@@ -416,7 +429,10 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         }
     }
     if scenario == "review-asks" {
-        review_asks_ages(&mut sessions);
+        review_asks_ages(&mut sessions, &REVIEW_ASK_AGES);
+    }
+    if scenario == "one-ask" {
+        review_asks_ages(&mut sessions, &ONE_ASK_AGES);
     }
     if scenario == "claim-waits" {
         claim_waits(&mut sessions)?;
@@ -577,10 +593,13 @@ fn fleet_places(sessions: &mut [SessionRecord]) {
 const REVIEW_ASK_AGES: [(&str, i64); 7] =
     [("agent-place", 4), ("plan:1", 12), ("agent-stale", 30), ("try:mock-01", 60), ("draft:dra-401", 18), ("agent-tests", 41), ("document:feature-guide", 9)];
 
-fn review_asks_ages(sessions: &mut [SessionRecord]) {
+/// How long ago each `one-ask` ask was put, in minutes.
+const ONE_ASK_AGES: [(&str, i64); 5] = [("plan:1", 42), ("agent-rounds", 30), ("draft:dra-101", 22), ("agent-width", 12), ("try:mock-01", 3)];
+
+fn review_asks_ages(sessions: &mut [SessionRecord], ages: &[(&str, i64)]) {
     for one in sessions.iter_mut() {
         for item in &mut one.waiting_for {
-            if let Some((_, minutes)) = REVIEW_ASK_AGES.iter().find(|(id, _)| *id == item.id) {
+            if let Some((_, minutes)) = ages.iter().find(|(id, _)| *id == item.id) {
                 item.since = crate::snooze::instant_of(chrono::Utc::now() - chrono::Duration::minutes(*minutes));
             }
         }
@@ -828,6 +847,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "job-view" | "job-for-you" | "job-questions" | "review-palette" | "side-job" | "new-project" | "project-filter" | "asks-answered" => include_bytes!("../fixtures/job-threads.json"),
         "review-grouped" => include_bytes!("../fixtures/review-grouped-threads.json"),
         "review-asks" => include_bytes!("../fixtures/review-asks-threads.json"),
+        "one-ask" => include_bytes!("../fixtures/one-ask-threads.json"),
         "option-pictures" => include_bytes!("../fixtures/job-threads.json"),
         // The same threads, and the first Job's agent showing three commands to run.
         "run-commands" => include_bytes!("../fixtures/run-threads.json"),

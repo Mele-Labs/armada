@@ -69,6 +69,10 @@ pub(super) struct DockState {
     pub look_row: Rc<std::cell::Cell<f32>>,
     /// The question on the card in front, stepped to; absent, or answered, it is the first (`needs_card.rs`).
     pub front: Option<String>,
+    /// The ask brought to the front of the Needs you card; absent, or answered, it is the first (`one_ask.rs`).
+    pub ask_front: Option<String>,
+    /// Whether Esc folded the Needs you card to its band.
+    pub ask_folded: bool,
 }
 
 /// How many draws a run started from a row is kept in view for.
@@ -398,9 +402,14 @@ impl JobView {
         let in_band = self.band_reviews(id, cx);
         let mut things = Vec::new();
         let mut review = Vec::new();
+        // Every ask stands on the Needs you card (`one_ask.rs`), so the panel lists only what is not one.
+        let carded = !self.ask_queue(id, cx).is_empty();
         for group in self.groups(id, cx) {
+            if carded && group.kind == NeedsYouSectionKind::ToReview {
+                continue;
+            }
             if group.kind != NeedsYouSectionKind::ToReview {
-                things.extend(group.things);
+                things.extend(group.things.into_iter().filter(|thing| !(carded && matches!(thing, Thing::Sheet(_)))));
                 continue;
             }
             // A card to try is a row of the panel, not of the review sheet's pages: the sheet holds no body for it.
@@ -556,6 +565,8 @@ impl JobView {
         // The marks on the band's head are Fleet's, in its order; the question the thread's head holds that Fleet's
         // rows do not carry comes first.
         let view = self.needs_of(id, cx);
+        // The card holds every ask: the band names them by its dots, not by Fleet's marks.
+        let carded = !self.ask_queue(id, cx).is_empty();
         let on_a_row = |call: &str| view.is_some_and(|view| view.sections.iter().flat_map(|section| &section.rows).any(|row| row.id == format!("ask:{call}") || row.id == format!("perm:{call}")));
         let marks: Vec<(&'static str, String)> = things
             .iter()
@@ -594,7 +605,8 @@ impl JobView {
                     .map(|row| (icon_of(row.glyph.kind), row.glyph.said.clone())),
             )
             .collect();
-        if marks.is_empty() && restarts.is_empty() {
+        let marks: Vec<(&'static str, String)> = if carded { Vec::new() } else { marks };
+        if marks.is_empty() && restarts.is_empty() && !carded {
             if let Some(page) = self.pages.get(id) {
                 page.keys.mark("question:");
                 page.keys.sweep();
@@ -616,6 +628,7 @@ impl JobView {
                     .into_any_element()
             })
             .collect();
+        let folded_ask: Option<SharedString> = (carded && self.ask_folded(id)).then(|| self.ask_queue(id, cx).into_iter().next().map(|one| SharedString::from(one.item.name))).flatten();
         // An open item of Look is headed by the band itself: Back, where it stands, and the way to its neighbours.
         let item = if open && crate::ways::looks() { self.look_place(id, cx) } else { None };
         let mut item_keys = item.map(|place| {
@@ -640,6 +653,9 @@ impl JobView {
                 .child(div().text_size(look.length(token::TEXT_XS)).font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).child("Needs you"))
                 .children(item_keys.as_mut().and_then(|keys| keys.stands.take()))
                 .child(div().flex().items_center().gap(look.length(token::SPACE_1)).children(glyphs))
+                .children(carded.then(|| self.ask_dots(id, look, cx)).flatten())
+                // Folded, the band still names the ask in front.
+                .children(folded_ask.map(|said| div().flex_1().min_w_0().truncate().text_size(look.length(token::TEXT_XS)).child(said)))
                 .child(div().flex_1())
                 .when(folds && item.is_none(), |trigger| {
                     trigger.child(glyph(look, if open { "chevron-down" } else { "chevron-up" }, Size::Small, look.color(token::FG_INVERSE)))
@@ -730,23 +746,23 @@ impl JobView {
         // The band heads the composer's frame. Open, it rises over the thread with the panel under it,
         // and the box below stays where it was.
         let slot = div().relative().flex_none().w_full().h(high);
-        Some(
-            match panel {
-                Some(panel) => slot.child(
-                    div()
-                        .absolute()
-                        .bottom_0()
-                        .left(-edge)
-                        .right(-edge)
-                        .flex()
-                        .flex_col()
-                        .child(band)
-                        .child(panel),
-                ),
-                None => slot.child(div().absolute().top(-edge).left(-edge).right(-edge).child(band)),
-            }
-            .into_any_element(),
-        )
+        // The ask in front stands whole under the band, inside the box's frame, so the thread above stays readable.
+        let card = self.render_one_ask(id, room, cx);
+        let slot = match panel {
+            Some(panel) => slot.child(
+                div()
+                    .absolute()
+                    .bottom_0()
+                    .left(-edge)
+                    .right(-edge)
+                    .flex()
+                    .flex_col()
+                    .child(band)
+                    .child(panel),
+            ),
+            None => slot.child(div().absolute().top(-edge).left(-edge).right(-edge).child(band)),
+        };
+        Some(div().flex_none().flex().flex_col().child(slot).children(card).into_any_element())
     }
 
     /// Review all: the panel folds and the sheet opens on every ask of the Job.
@@ -759,7 +775,10 @@ impl JobView {
     fn press_needs_band(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.shown.clone() else { return };
         let alone = !self.folds(&id, cx) && self.review_applies(&id, cx);
-        if alone {
+        if !self.folds(&id, cx) && !self.ask_queue(&id, cx).is_empty() {
+            let folded = self.ask_folded(&id);
+            self.fold_ask(!folded, window, cx);
+        } else if alone {
             self.review_press(window, cx);
         } else {
             let up = self.needs_up(&id, cx);
@@ -1577,7 +1596,7 @@ impl JobView {
     }
 
     /// The row goes now; a refusal takes that back and says Fleet's reason under it.
-    fn settle_row(&mut self, item: &str, route: &'static str, body: Result<String, String>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn settle_row(&mut self, item: &str, route: &'static str, body: Result<String, String>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(job) = self.shown.clone() else { return };
         self.drop_row_box();
         if let Some(dock) = self.dock_mut() {

@@ -3345,6 +3345,23 @@ pub static WALKS: &[Walk] = &[
         ],
     },
     Walk {
+        name: "native-one-ask",
+        title: "One ask at a time: the Needs you card over the box is the one place a Job asks",
+        screen: Screen::Jobs,
+        scenario: "one-ask",
+        steps: &[
+            press_on("Quiz tool for Jobs waits on four asks. Up the thread each is a quiet line where it was raised, and no card asks", "row", "Quiz tool for Jobs", "button", "Which round layout reads better?"),
+            step("Over the box, the card holds the first ask whole: its kind, the question, why it is first, the plan's track and its answers", Verb::Look, "article", "Plan: Approve the plan for the quiz tool?"),
+            step("Next and Then name the two after it, and the band's dots stand for each", Verb::Look, "button", "Next: Which round layout reads better?"),
+            step("Approve answers the plan, and the takes step up", Verb::PressWithin("article", "Plan: Approve the plan for the quiz tool?", "Approve"), "article", "Takes: Which round layout reads better?"),
+            step("A press on a take, or its number, picks it", Verb::PressWithin("article", "Takes: Which round layout reads better?", "Pick One question at a time (Job's pick)"), "radio", "Chosen: One question at a time (Job's pick)"),
+            step("Send pick answers the takes, and the draft steps up with its words", Verb::PressWithin("article", "Takes: Which round layout reads better?", "Send pick"), "article", "Draft: Approve the pull request description?"),
+            step("The started Job's ask comes last, marked with its title", Verb::Look, "button", "Next: Which phone width do the rounds fit?"),
+            step("Approve answers the draft, and the started Job's question steps up with its options", Verb::PressWithin("article", "Draft: Approve the pull request description?", "Approve"), "article", "Question: Which phone width do the rounds fit?"),
+            step("Esc folds the card to its band, which still names the ask", Verb::Key("escape"), "button", "Needs you"),
+        ],
+    },
+    Walk {
         name: "plan-small",
         title: "The plan's small forms: one line over the message box, and a mini track on the Job's row",
         screen: Screen::Jobs,

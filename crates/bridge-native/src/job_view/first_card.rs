@@ -354,7 +354,7 @@ impl JobView {
 
     /// The answers of an ask the sheet answers by verdict, a plan, a drawing, a page or a draft, and of a build: Approve, Ask for
     /// changes and Read it, as the ask offers them. A plan's Approve goes as its own card's does, `plan`: its place, key and version.
-    fn first_answers(&self, item: &Item, plan: Option<(usize, String, u32)>, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn first_answers(&self, item: &Item, plan: Option<(usize, String, u32)>, cx: &Context<Self>) -> AnyElement {
         let look = cx.look();
         let asks = !item.read && self.item_asks(item, cx) && item.kind != Kind::Build;
         let id = item.id.clone();

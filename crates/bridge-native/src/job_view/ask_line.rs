@@ -404,10 +404,10 @@ pub(super) fn pointer(key: &str, item: &str, ask: Ask, question: &str, since: &s
         .child(glyph(look, "chevron-right", Size::Small, look.color(token::FG_MUTED)))
         .tab_index(0)
         .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
-        // Needs you brings the thread to the ask's card; a line in a card or a tab opens the sheet on it.
+        // Needs you brings the thread to the ask's card; a line in the thread brings its ask to the front of the Needs you card.
         .on_click(cx.listener(move |this, _, window, cx| match stands {
             Stands::List => this.go_to_ask(&open, window, cx),
-            Stands::Thread => this.open_ask(&open, window, cx),
+            Stands::Thread => this.ask_to_front(&open, window, cx),
         }));
     labelled(line, Role::Button, question).into_any_element()
 }

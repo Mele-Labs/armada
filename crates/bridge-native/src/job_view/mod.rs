@@ -81,6 +81,7 @@ mod quick;
 mod ready_card;
 mod on_page;
 mod todo_strip;
+mod one_ask;
 mod ready_compact;
 mod teach;
 mod pr_checks;
@@ -1169,17 +1170,10 @@ impl JobView {
             .unwrap_or_default();
         let (answered, loose_tail) = parts_fold::place(&held.items, &loose);
         cards.extend(loose_tail.into_iter().map(|(key, _)| Extra::Answer(key)));
-        // Of all he is asked, only the first in Fleet's order stands as a card; the next takes its place once it is answered.
-        let first = self.first_ask(id, cx);
-        if let Some(first) = &first {
-            cards.push(Extra::First(first_card::first_key(first)));
-        }
-        // The waiting plan and the pinned sketch stand over the thread only once they no longer ask: while the plan is first the
-        // first card is its one place, else its card is a line (`plan_card`), and the sketch's own card in the thread is.
-        let first_is_plan = first.as_ref().is_some_and(|first| first.kind == review::Kind::Plan);
+        // The thread pins no ask: the Needs you card over the box is the one place a Job asks (`one_ask.rs`). A waiting plan's
+        // card is a line while it asks (`plan_card`), and the pinned sketch stands only once it no longer asks.
         let pin = held.head.sketch.as_ref().map(|one| one.sketch.clone());
         extras.retain(|extra| match extra {
-            Extra::Plan(state) => !(first_is_plan && *state == PlanCardState::Waiting),
             Extra::Sketch(_) => pin.as_deref().is_none_or(|ledger| self.open_ask_of(id, ledger, cx).is_none()),
             _ => true,
         });
@@ -1191,10 +1185,6 @@ impl JobView {
             .filter(|item| self.dock_of(id).is_none_or(|dock| !dock.hidden.contains(item)))
             .chain(self.record(id, cx).into_iter().flat_map(|record| record.answers.iter().map(ask_line::answer_key)))
             .collect();
-        // The builds still to try are one compact card at the thread's end, so pressing one never takes him up into the history.
-        if ready_compact::asks(&held.items) && !first.as_ref().is_some_and(|first| first.kind == review::Kind::Build) {
-            cards.push(Extra::Ready);
-        }
         // Words the Judge is reading stand at the thread's end as the card their reading will be, ahead of the builds.
         let reading = cards.iter().position(|card| matches!(card, Extra::Ready)).unwrap_or(cards.len());
         cards.splice(reading..reading, self.judging_words(id, cx));
