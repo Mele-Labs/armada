@@ -9,6 +9,11 @@ publish = false
 # Embeds the token, theme and font files from `packages/tokens` when it builds.
 build = "build.rs"
 
+# The app is the library and `src/main.rs` only starts it, so the test programs and the crates split
+# out of it link one build. Its doc comments are prose, not examples to compile.
+[lib]
+doctest = false
+
 # Outside the root workspace on purpose (the root `exclude`): gpui pulls hundreds of
 # crates and Linux system libraries, and every Linux CI job and the whole-workspace
 # test map would build them. Its own lockfile is committed beside this file.
