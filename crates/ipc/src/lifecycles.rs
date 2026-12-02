@@ -186,6 +186,8 @@ pub enum RuleCondition {
     AtStep { step: String },
     /// The Job has opened a pull request.
     PullRequestOpened,
+    /// The Job's pull request changes a file these lines pick, read as a `.gitignore` reads them.
+    ChangesFiles { files: Vec<String> },
 }
 
 /// What a rule does.
@@ -221,6 +223,8 @@ pub enum RuleAct {
     RunDrone { prompt: String },
     /// Run the project's review tools on the Job's pull request. At least one.
     RunReviewTools { tools: Vec<RuleReviewTool> },
+    /// Run these judges, by their ids in Settings › Judges, on the Job's pull request. At least one.
+    RunJudges { judges: Vec<String> },
 }
 
 /// A review tool a rule runs, by its id, and where it applies.
@@ -257,7 +261,7 @@ impl RuleNarrowing {
 pub struct RuleDoing {
     pub what: RuleAct,
     /// The kind of act an autonomy default is set for: `tracker_write`, `forge_write`, `draft`,
-    /// `start_job`, `start_watch`, `tell_agent`, `run_command`, `run_agent` or `run_review_tools`.
+    /// `start_job`, `start_watch`, `tell_agent`, `run_command`, `run_agent`, `run_review_tools` or `run_judges`.
     pub kind: String,
     /// What the rule does with it: `acts`, `asks` or `off`. The rule's own word, else the kind's default.
     pub autonomy: String,
@@ -309,7 +313,7 @@ pub struct RepositoryLifecycleRules {
 /// What one kind of act is set to.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ActKindDefault {
-    /// `tracker_write`, `forge_write`, `draft`, `start_job`, `start_watch`, `tell_agent`, `run_command`, `run_agent` or `run_review_tools`.
+    /// `tracker_write`, `forge_write`, `draft`, `start_job`, `start_watch`, `tell_agent`, `run_command`, `run_agent`, `run_review_tools` or `run_judges`.
     pub kind: String,
     /// `acts`, `asks` or `off`.
     pub autonomy: String,
