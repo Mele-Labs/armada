@@ -25,6 +25,7 @@ pub(crate) fn hand_in(cx: &mut App) {
     doors.hand_over_place = Some(super::hand_over_place);
     doors.listen_scene = Some(super::listen_scene);
     doors.walk_scene = Some(super::walk_scene);
+    doors.try_scene = Some(super::ready_card::try_scene);
     doors.aim_page = Some(aim_page);
     doors.select_page = Some(select_page);
     doors.mod_panel = Some(mod_panel);

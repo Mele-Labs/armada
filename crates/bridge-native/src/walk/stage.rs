@@ -737,7 +737,7 @@ pub fn perform(step: &Step, focus: &Focus, window: &mut Window, cx: &mut App) ->
         }
         Verb::Answer(name) if name.starts_with("toasts-") => super::toasts::scene(&name["toasts-".len()..], cx).map_err(Missed),
         // What Fleet says of a Ready to try card's steps once Try it was pressed.
-        Verb::Answer(name) if name.starts_with("try-") => crate::job_view::try_scene(name, cx).map_err(Missed),
+        Verb::Answer(name) if name.starts_with("try-") => crate::screens::try_scene(name, cx).map_err(Missed),
         // A picture pasted into the sheet's open box, or a settled artifact opened in the sheet.
         Verb::Answer(name) if name.starts_with("sheet-") => crate::screens::walk_scene(name, window, cx).map_err(Missed),
         // The review sheet opened from the Jobs list, on the Features vote: every Job's asks, grouped by Job.

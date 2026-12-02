@@ -29,8 +29,6 @@ mod choose;
 mod claim_waits;
 mod moving;
 mod slot_wait;
-pub(crate) use moving::{moving_said, name_of};
-pub(crate) use margin::page_file;
 mod cards;
 pub(crate) mod composer;
 mod deck;
@@ -175,7 +173,6 @@ pub use view_tabs::{offer_tab, on_job_shown, JobShown, TabAct, TabOffer, TabOffe
 pub use judge_cards::{ask_judge_choice, ask_judge_tab, choose_to_judge};
 pub use mods_made::OpenMod;
 pub use review::{open_over, walk_scene};
-pub use ready_card::try_scene;
 mod runs;
 pub(crate) mod talk;
 mod tool_icons;

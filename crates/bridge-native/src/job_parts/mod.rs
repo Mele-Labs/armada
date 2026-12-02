@@ -3,7 +3,7 @@
 //!
 //! | Piece | File |
 //! |---|---|
-//! | How long ago, a message as plain text, a notice's name, a path segment encoded | `words.rs` |
+//! | How long ago, a message as plain text, a notice's name, a path segment encoded, a page's file name | `words.rs` |
 //! | The mono face, a glyph at the thread's sizes, a tooltip | `glyphs.rs` |
 //! | A pull request's address and Manifest, a state as a chip | `pulls.rs` |
 //! | The confirm dialog, and what a Job has in flight | `confirm.rs` |

@@ -104,6 +104,7 @@ pub(crate) struct Doors {
     pub hand_over_place: Option<fn(&mut App)>,
     pub listen_scene: Option<fn(&str, &mut App) -> Answered>,
     pub walk_scene: Option<fn(&str, &mut Window, &mut App) -> Answered>,
+    pub try_scene: Option<fn(&str, &mut App) -> Answered>,
     pub aim_page: Option<fn(ipc::WalkTarget, bool, &mut App) -> Option<async_channel::Receiver<bool>>>,
     pub select_page: Option<fn(&mut App) -> Option<async_channel::Receiver<bool>>>,
     pub mod_panel: Option<fn(String, Option<Entity<FleetConnection>>, Heard<ModPanelAsked>, &mut Window, &mut App) -> Hosted>,
@@ -194,6 +195,12 @@ pub(crate) fn listen_scene(name: &str, cx: &mut App) -> Answered {
 pub(crate) fn walk_scene(name: &str, window: &mut Window, cx: &mut App) -> Answered {
     let door = doors(cx).walk_scene.ok_or_else(|| missing("Job view"))?;
     door(name, window, cx)
+}
+
+/// A walk's scene of a Ready to try card: what Fleet says of its steps once Try it was pressed.
+pub(crate) fn try_scene(name: &str, cx: &mut App) -> Answered {
+    let door = doors(cx).try_scene.ok_or_else(|| missing("Job view"))?;
+    door(name, cx)
 }
 
 /// A walk's step aimed into the page in front: whether it found, and pressed where asked, the element. None where no page
