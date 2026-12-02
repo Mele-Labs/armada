@@ -30,6 +30,17 @@ pub struct KeptHanded {
     pub sentence: String,
 }
 
+/// A follow-up as a retro reads it, open or settled.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeptLaterSaid {
+    /// Its `<n>` in `later-<n>`.
+    pub n: i64,
+    pub sentence: String,
+    pub said_at: String,
+    /// `done`, `filed`, `dropped` or `handed`; `None` while it is open.
+    pub how: Option<String>,
+}
+
 fn id_of(n: i64) -> String {
     format!("later-{n}")
 }
@@ -60,6 +71,22 @@ impl Store {
             .query_map([session_id], |row| Ok(KeptLater { id: id_of(row.get(0)?), sentence: row.get(1)?, said_at: row.get(2)?, confirmed: row.get(3)? }))
             .and_then(|rows| rows.collect::<Result<Vec<_>, _>>())
             .map_err(fault("reading the follow-ups a job keeps for itself"))
+            .map_err(WriteError::Database)?;
+        Ok(rows)
+    }
+
+    /// Every follow-up of `session_id`, open or settled, oldest first.
+    pub fn laters_said(&self, session_id: &str) -> Result<Vec<KeptLaterSaid>, WriteError> {
+        let doing = "reading every follow-up a job kept";
+        let mut statement = self
+            .conn
+            .prepare("SELECT n, sentence, said_at, how FROM session_later WHERE session_id = ?1 ORDER BY n")
+            .map_err(fault(doing))
+            .map_err(WriteError::Database)?;
+        let rows = statement
+            .query_map([session_id], |row| Ok(KeptLaterSaid { n: row.get(0)?, sentence: row.get(1)?, said_at: row.get(2)?, how: row.get(3)? }))
+            .and_then(|rows| rows.collect::<Result<Vec<_>, _>>())
+            .map_err(fault(doing))
             .map_err(WriteError::Database)?;
         Ok(rows)
     }

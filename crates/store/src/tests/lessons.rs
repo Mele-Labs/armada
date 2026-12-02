@@ -2,10 +2,10 @@
 //! Session started for it, and the headline, what and fix an item is written
 //! with. `docs/concepts/retro.md`.
 
-use core_model::{Change, LandsIn, LessonState, Whose};
+use core_model::{Change, LandsIn, LessonReader, LessonState, Whose};
 
 use crate::tests::{at, open, TempDir};
-use crate::{RetroLine, Store};
+use crate::{KeptReopened, RetroLine, Store};
 
 fn line(said: &str) -> RetroLine {
     RetroLine {
@@ -17,6 +17,8 @@ fn line(said: &str) -> RetroLine {
         evidence: vec!["check:1".to_string()],
         lands_in: Some(LandsIn::Armada),
         change: None,
+        reader: None,
+        repeats: None,
     }
 }
 
@@ -169,4 +171,82 @@ fn the_title_what_and_fix_are_kept_with_the_item() {
     assert_eq!(kept.line, item);
     assert_eq!(kept.state, LessonState::Open);
     assert_eq!(kept.session_proposed, None);
+}
+
+/// **Who reads an item is kept with it**, and an item written without one has none.
+#[test]
+fn who_reads_an_item_is_kept_with_it() {
+    let dir = TempDir::new();
+    let mut store = open(&dir);
+    let told = RetroLine { reader: Some(LessonReader::FutureJobs), ..line("a generated file was edited") };
+    let retro = written(&mut store, "01LESSONREADER", vec![told.clone(), line("a stale base")]);
+
+    let kept = store.session_retro_lessons(retro).expect("read");
+    assert_eq!(kept[0].line, told);
+    assert_eq!(kept[1].line.reader, None);
+}
+
+/// **An item that brings back a resolved one says what the earlier was resolved with**, the issue or the Job, and
+/// is written with no link where the earlier row is gone.
+#[test]
+fn an_item_that_comes_back_reads_the_earlier_fix() {
+    let dir = TempDir::new();
+    let mut store = open(&dir);
+    let earlier = written(&mut store, "01LESSONEARLIER", vec![line("a stale base")]);
+    assert!(store.answer_session_lesson(earlier, 0, LessonState::Agreed).expect("claimed"));
+    store.keep_session_lesson_issue(earlier, 0, "bd-41").expect("kept");
+    store.reopen_session_lesson(earlier, 0).expect("left alone");
+
+    let back = RetroLine { repeats: Some((earlier, 0)), ..line("a stale base again") };
+    let lost = RetroLine { repeats: Some((earlier + 50, 0)), ..line("grep was refused") };
+    let later = written(&mut store, "01LESSONLATER", vec![back.clone(), lost]);
+
+    let kept = store.session_retro_lessons(later).expect("read");
+    assert_eq!(kept[0].line, back);
+    assert_eq!(
+        kept[0].reopened,
+        Some(KeptReopened {
+            session_id: "01LESSONEARLIER".to_string(),
+            retro_id: earlier,
+            ordinal: 0,
+            session_proposed: None,
+            issue_filed: Some("bd-41".to_string()),
+            logbook_entry: None,
+        }),
+        "an issue filed keeps the item agreed"
+    );
+    assert_eq!(kept[1].reopened, None);
+}
+
+/// **What comes back is matched against resolved items alone**: agreed or kept, off another Job's retro, and a
+/// repository's own fix for that repository alone.
+#[test]
+fn the_resolved_items_leave_out_open_dropped_and_this_jobs_own() {
+    let dir = TempDir::new();
+    let mut store = open(&dir);
+    let retro = written(
+        &mut store,
+        "01LESSONRESOLVED",
+        vec![
+            line("agreed"),
+            line("open"),
+            line("dropped"),
+            line("kept"),
+            RetroLine { lands_in: Some(LandsIn::Manifest), ..line("another repository's") },
+        ],
+    );
+    let own = written(&mut store, "01LESSONOWN", vec![line("this job's own")]);
+    assert!(store.answer_session_lesson(retro, 0, LessonState::Agreed).expect("claimed"));
+    assert!(store.answer_session_lesson(retro, 2, LessonState::Discarded).expect("claimed"));
+    assert!(store.accept_session_lesson(retro, 3, Some("01LOGBOOKENTRY")).expect("claimed"));
+    assert!(!store.accept_session_lesson(retro, 3, None).expect("claimed"), "a line is kept once");
+    assert!(store.answer_session_lesson(retro, 4, LessonState::Agreed).expect("claimed"));
+    assert!(store.answer_session_lesson(own, 0, LessonState::Agreed).expect("claimed"));
+
+    let resolved = store.resolved_session_lessons("01LESSONOWN", Some("01MANIFEST"), 10).expect("read");
+    let said: Vec<&str> = resolved.iter().map(|one| one.line.said.as_str()).collect();
+    assert_eq!(said, vec!["agreed", "kept"]);
+    assert_eq!(resolved[1].state, LessonState::Accepted);
+    assert_eq!(resolved[1].logbook_entry.as_deref(), Some("01LOGBOOKENTRY"));
+    assert_eq!(store.resolved_session_lessons("01LESSONOWN", None, 1).expect("read").len(), 1);
 }

@@ -1,6 +1,6 @@
-//! Three small vocabularies a Job's retro is written in: which door an act came
-//! through, whom a piece of friction got in the way of, and where its fix
-//! lands.
+//! The small vocabularies a Job's retro is written in: which door an act came
+//! through, whom a piece of friction got in the way of, where its fix lands,
+//! who reads it, and where it stands with the person.
 //! `docs/concepts/retro.md`.
 
 use alloc::string::String;
@@ -138,19 +138,46 @@ impl LandsIn {
     }
 }
 
+/// Who reads one item of a retro, and so what can be done with it. **Apart from
+/// [`LandsIn`]**: an owner's item is a fix to Armada, Kit or a repository, and
+/// the other two are a line somebody is told.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum LessonReader {
+    /// The person who owns the Job. He resolves it now with a Job, or files it.
+    Owner,
+    /// Later Jobs of the repository. He keeps it as a Logbook line or drops it.
+    FutureJobs,
+    /// The first mate. He keeps it or drops it.
+    FirstMate,
+}
+
+impl LessonReader {
+    pub const ALL: &'static [LessonReader] = &[LessonReader::Owner, LessonReader::FutureJobs, LessonReader::FirstMate];
+
+    pub fn as_wire(&self) -> &'static str {
+        match self {
+            LessonReader::Owner => "owner",
+            LessonReader::FutureJobs => "future_jobs",
+            LessonReader::FirstMate => "first_mate",
+        }
+    }
+
+    pub fn from_wire(value: &str) -> Option<LessonReader> {
+        LessonReader::ALL.iter().copied().find(|reader| reader.as_wire() == value)
+    }
+}
+
 /// Where a retro item stands with the person who reads it.
 ///
-/// **Apart from where its fix lands.** `Agreed` and `Accepted` are two
-/// answers to the same press: a fix that lands in Armada or in a Manifest
-/// becomes a Job a person approves, and a fix that lands in Kit has nothing
-/// to dispatch and is kept.
+/// **Apart from where its fix lands.** `Agreed` is a fix on its way, a Job
+/// started or an issue filed, and `Accepted` a line kept.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum LessonState {
     /// Nobody has answered it. Every item starts here.
     Open,
-    /// Agreed, and a Job proposed for it.
+    /// Agreed: a Job was started for it, or an issue filed.
     Agreed,
-    /// Agreed, and kept as it is: a Kit item.
+    /// Kept: a Logbook line or the first mate's, and a Kit item answered before 1 Dec 2026.
     Accepted,
     /// Disagreed with. The row stays.
     Discarded,
