@@ -282,6 +282,43 @@ pub(crate) mod tests {
 
     pub(crate) const TOO_LARGE: &[u8] = br#"{"code":"request.too_large","message":"POST /sessions/dispatch carried 14.2 MB; Fleet takes at most 10 MB.","run_id":"r","fields":{},"chain":[]}"#;
 
+    /// A stand-in Fleet on a port of its own that answers every call with `status` and `body`, and sends each
+    /// call's method and path down the channel it returns.
+    pub(crate) fn refusing(status: u16, body: &'static str) -> (u16, std::sync::mpsc::Receiver<String>) {
+        use std::io::{BufRead, BufReader, Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        let (seen, asked) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let mut reader = BufReader::new(stream.try_clone().expect("the stream"));
+                let mut first = String::new();
+                if reader.read_line(&mut first).is_err() {
+                    continue;
+                }
+                let mut length = 0usize;
+                let mut line = String::new();
+                while reader.read_line(&mut line).is_ok_and(|read| read > 2) {
+                    if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                        length = value.trim().parse().unwrap_or(0);
+                    }
+                    line.clear();
+                }
+                let _ = reader.read_exact(&mut vec![0u8; length]);
+                let _ = seen.send(first.split_whitespace().take(2).collect::<Vec<_>>().join(" "));
+                let mut stream = stream;
+                let _ = write!(stream, "HTTP/1.1 {status} X\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
+            }
+        });
+        (port, asked)
+    }
+
+    /// A port nothing answers on.
+    pub(crate) fn unanswered_port() -> u16 {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        listener.local_addr().expect("its address").port()
+    }
+
     #[test]
     fn a_bare_413_is_a_refusal_with_its_route_status_and_a_sentence_of_our_own() {
         let refusal = answered("POST", "/sessions/dispatch", Some(14_900_000), 413, b"Failed to buffer the request body: length limit exceeded".to_vec()).expect_err("a refusal");

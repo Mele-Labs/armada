@@ -450,7 +450,7 @@ impl super::FeaturesScreen {
                         let _ = this.update(cx, |this, cx| this.send(vec![write], Some(slug), cx));
                     }
                     Err(why) => {
-                        let _ = this.update(cx, |_, cx| told(why.said, cx));
+                        let _ = this.update(cx, |_, cx| refused("The feature page was not read", why, cx));
                     }
                 });
                 self.curate.sends.push(task);
@@ -649,7 +649,7 @@ impl super::FeaturesScreen {
                 });
                 let Ok(sent) = sent else { return };
                 if let Err(why) = sent.await {
-                    let _ = this.update(cx, |_, cx| told(why.said, cx));
+                    let _ = this.update(cx, |_, cx| refused("The feature was not saved", why, cx));
                     kept = false;
                     break;
                 }
@@ -676,4 +676,9 @@ impl super::FeaturesScreen {
 /// Fleet's own words, in a toast.
 fn told(said: String, cx: &mut gpui::App) {
     cx.defer(move |cx| crate::toasts::tell(said, cx));
+}
+
+/// A call that did not take: the failure toast under `what` where Fleet refused it, else its words.
+fn refused(what: &'static str, why: crate::settings::wire::Refused, cx: &mut gpui::App) {
+    cx.defer(move |cx| why.tell(what, cx));
 }
