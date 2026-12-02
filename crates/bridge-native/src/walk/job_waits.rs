@@ -18,7 +18,7 @@ pub static STEPS: [Step; 24] = [
     step("Enter on the first Job", Verb::Key("enter"), "menuitem", "PR lands"),
     step("Down to PR lands", Verb::Keys(&["down", "down"]), "menuitem", "PR lands"),
     step("Enter sets the wait: Fleet's sentence is on the line under the steps", Verb::Key("enter"), "group", "Pauses when this turn ends, until Fix the merge line freshness chip merges"),
-    step("⌘-click selects a Job without opening it", Verb::CmdPress, "row", "Move Bridge's thread rows into Fleet"),
+    step("⌘-click selects a Job without opening it", Verb::CmdPress, "row", "Move Bridge's thread rows into Fleet, Linked Job, started by Native Bridge foundation in armada"),
     step("⌘-click on a second adds it to the selection", Verb::CmdPress, "row", "Quiet the write-clash notices"),
     step("A right-click on either opens the menu for both", Verb::RightPress("Quiet the write-clash notices"), "menuitem", "Wait on a Job"),
     step("Wait on a Job opens the picker, which lists neither of the two", Verb::PressOn("menuitem", "Wait on a Job"), "searchbox", "Find a Job"),
