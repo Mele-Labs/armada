@@ -102,3 +102,13 @@ impl gpui::Global for Reopened {}
 pub(crate) fn reopened(cx: &App) -> Option<Kept> {
     cx.try_global::<Reopened>().map(|held| held.0.clone())
 }
+
+/// The Job kept open at the last run, for the list to open once Fleet lists it.
+pub(crate) fn kept_open() -> Option<String> {
+    Kept::read().open
+}
+
+/// The Job a walk's reopen left open, for the screen it builds to open again.
+pub(crate) fn reopened_job(cx: &App) -> Option<String> {
+    reopened(cx).and_then(|kept| kept.open)
+}

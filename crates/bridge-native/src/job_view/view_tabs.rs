@@ -74,15 +74,8 @@ pub fn offer_tab(offer: TabOffer, cx: &mut App) {
     offers.0.push(offer);
 }
 
-/// Told the Job that comes on screen, or none.
-#[derive(Clone, Default)]
-pub struct JobShown(pub Vec<Rc<dyn Fn(Option<String>, &mut Window, &mut App)>>);
-
-impl gpui::Global for JobShown {}
-
-pub fn on_job_shown(hook: impl Fn(Option<String>, &mut Window, &mut App) + 'static, cx: &mut App) {
-    cx.default_global::<JobShown>().0.push(Rc::new(hook));
-}
+// Who is told the Job that comes on screen is the screens' doors', so a screen below the Job view hears it.
+pub use crate::screens::{on_job_shown, JobShown};
 
 /// The Job view drawn now, set as it is made.
 pub(super) struct LiveJobView(pub WeakEntity<JobView>);

@@ -15,7 +15,7 @@ use gpui::{App, Context, ListOffset, SharedString};
 use ipc::ThreadItem;
 
 use crate::job_parts::place::write;
-pub(crate) use crate::job_parts::place::{reopened, Kept, Reopened, Spot};
+pub(crate) use crate::job_parts::place::{Kept, Reopened, Spot};
 use super::side::Zone;
 use super::JobView;
 

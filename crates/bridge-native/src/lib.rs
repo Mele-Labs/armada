@@ -103,6 +103,7 @@ mod revert;
 mod reviews;
 mod runtime_file;
 mod scene;
+mod screens;
 mod settings;
 mod since_looked;
 mod sketch;
@@ -304,6 +305,13 @@ pub fn init_app(cx: &mut App) {
     terminal::init(cx);
     keymap::install(&keymap::Rebinding::default(), cx);
     menu::install(cx);
+}
+
+/// The doors of the Job view and the sheet, for a test that builds a screen holding them without the rest of `init_app`.
+#[cfg(test)]
+pub(crate) fn hand_in_screens(cx: &mut App) {
+    job_view::hand_in(cx);
+    dispatch::screen::hand_in(cx);
 }
 
 /// The window's root on a live Fleet or on mock data.

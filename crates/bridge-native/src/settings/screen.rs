@@ -178,7 +178,7 @@ impl SettingsScreen {
         let handle = window.window_handle();
         let me = overlay.downgrade();
         let told = me.clone();
-        crate::job_view::on_job_shown(
+        crate::screens::on_job_shown(
             move |job, _, cx| {
                 if let Some(me) = told.upgrade() {
                     me.update(cx, |this, _| this.job_shown = job);

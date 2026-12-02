@@ -626,6 +626,7 @@ mod tests {
             crate::look::init(cx);
             crate::keymap::install(&crate::keymap::Rebinding::default(), cx);
             crate::titlebar::bind(cx);
+            crate::hand_in_screens(cx);
         });
     }
 
@@ -798,11 +799,11 @@ mod tests {
             let jobs = cx.new(|cx| JobsScreen::new(list, Some(threads), window, cx));
             CockpitScreen::mock_reviews(jobs, window, cx)
         });
-        let (list, view) = screen.read_with(cx, |screen, cx| (screen.jobs.read(cx).list.clone(), screen.jobs.read(cx).view().clone()));
+        let (list, area) = screen.read_with(cx, |screen, cx| (screen.jobs.read(cx).list.clone(), screen.jobs.read(cx).area().cloned().expect("the Job view is handed in")));
         list.update(cx, |list, cx| list.open("mock-04".into(), cx));
         redraw(cx);
         // The open Job's message box takes the keys.
-        cx.update(|window, cx| view.update(cx, |view, cx| view.to_composer(window, cx)));
+        cx.update(|window, cx| area.to_composer(window, cx));
         redraw(cx);
         cx.update(|_, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(PASTED.to_string())));
         cx.simulate_keystrokes("cmd-v");
