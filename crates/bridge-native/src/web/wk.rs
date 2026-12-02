@@ -73,6 +73,34 @@ const NO_PEERS: &str = r#"(() => {
   }
 })();"#;
 
+/// Run in the page's own world of a page with a kit, before any script of its: each uncaught error or rejection of the page's
+/// own scripts is handed to the kit's world through the DOM they share, as the JSON text of `{message, line, column}`, since
+/// a string crosses worlds and an object may not. Errors from before the kit listens are held until it says it does.
+const PAGE_ERRORS: &str = r##"(() => {
+  const held = [];
+  let heard = false;
+  const hand = (detail) => document.dispatchEvent(new CustomEvent("armada-script-error", { detail }));
+  const tell = (message, line, column) => {
+    const detail = JSON.stringify({ message: String(message), line: line || undefined, column: column || undefined });
+    if (heard) hand(detail);
+    else held.push(detail);
+  };
+  document.addEventListener("armada-kit-listening", () => {
+    heard = true;
+    held.splice(0).forEach(hand);
+  }, { once: true });
+  const page = location.href.split("#")[0];
+  window.addEventListener("error", (event) => {
+    // An image or a stylesheet that fails is not a script that threw; neither is a script from anywhere but the page.
+    if (event.target !== window || (event.filename && event.filename.split("#")[0] !== page)) return;
+    tell(event.message || "Script error", event.lineno, event.colno);
+  });
+  window.addEventListener("unhandledrejection", (event) => {
+    const reason = event.reason;
+    tell(`Unhandled rejection: ${reason instanceof Error ? reason.message : String(reason)}`);
+  });
+})();"##;
+
 /// What a page tells whoever holds it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Nav {
@@ -837,7 +865,7 @@ impl Native {
         let (view, navigation, kit, ui_delegate, site) = unsafe {
             let config = WKWebViewConfiguration::new(mtm);
             // The kit and its handler are in a world of Bridge's own, and never the page's: there a page script could post a
-            // press with no click of his. The page's world loses WebRTC before its own scripts run.
+            // press with no click of his. The page's world loses WebRTC before its own scripts run, and its errors go to the kit.
             let kit = options.kit.clone().map(|posts| {
                 let controller = config.userContentController();
                 let world = WKContentWorld::worldWithName(&NSString::from_str(KIT_WORLD), mtm);
@@ -847,6 +875,8 @@ impl Native {
                 controller.addUserScript(&script);
                 let peers = WKUserScript::initWithSource_injectionTime_forMainFrameOnly(mtm.alloc(), &NSString::from_str(NO_PEERS), WKUserScriptInjectionTime::AtDocumentStart, false);
                 controller.addUserScript(&peers);
+                let errors = WKUserScript::initWithSource_injectionTime_forMainFrameOnly(mtm.alloc(), &NSString::from_str(PAGE_ERRORS), WKUserScriptInjectionTime::AtDocumentStart, true);
+                controller.addUserScript(&errors);
                 (kit, world)
             });
             match options.store {

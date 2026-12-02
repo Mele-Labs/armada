@@ -98,6 +98,19 @@ fn a_pages_own_script_runs_and_cannot_press_for_him() {
     plays("native-page-scripts");
 }
 
+/// The same page's second inline script throws, and rejects a promise nothing catches, before the kit has loaded: the kit
+/// posts both, and the mock, standing in for Fleet, writes down what it would tell the Job. WebKit mutes the thrown error to
+/// `Script error.` with no line, since a page loaded with no base URL has no origin; a rejection's reason is not muted.
+#[test]
+fn a_pages_own_script_that_throws_is_posted_to_fleet() {
+    let out = super::app().args(["--walk", "native-page-scripts", "--check"]).output().expect("the app runs");
+    let notes = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "the walk did not play: {}", notes.lines().last().unwrap_or_default());
+    let told: Vec<&str> = notes.lines().filter(|line| line.contains("a page's own script threw")).collect();
+    assert!(told.iter().any(|line| line.contains(r#""message":"Script error.""#)), "no thrown error was posted: {told:?}");
+    assert!(told.iter().any(|line| line.contains("Unhandled rejection: The feed was not read")), "no rejection was posted: {told:?}");
+}
+
 /// `--check` draws a walk the same each time it is played, so a replay against the pictures he approved
 /// drifts only when the screen did: the merge strip pulses and tells the time, and its second play,
 /// set against its first, reports no step drifted.

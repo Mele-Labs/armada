@@ -35,5 +35,9 @@
   });
 })();
 </script>
+<script>
+Promise.reject(new Error("The feed was not read"));
+document.getElementById("chart").dataset.drawn = "yes";
+</script>
 </body>
 </html>

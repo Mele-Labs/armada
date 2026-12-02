@@ -2,12 +2,14 @@
 //! handed back for the kit to draw. Pure, so it is read without a page. The messages and their channels are
 //! `docs/practices/protocol/a-pages-sealed-serving.md`; the types are `ipc`'s (`PageToHost`, `HostToPage`).
 
-use ipc::{CastPageVote, HostToPage, Instant, PageAct, PageMessage, PagePress, PageToHost, PressDid, PressPageAction, SessionId, VoteCast};
+use ipc::{CastPageVote, HostToPage, Instant, PageAct, PageMessage, PagePress, PageToHost, PressDid, PressPageAction, ReportPageError, SessionId, VoteCast};
 
 /// The route a press goes to (`press_page_action`).
 pub const PRESS: &str = "/sessions/artifacts/press";
 /// The route a vote goes to (`cast_page_vote`).
 pub const VOTE: &str = "/sessions/artifacts/vote";
+/// The route a page script's uncaught error goes to (`report_page_error`).
+pub const SCRIPT_ERROR: &str = "/sessions/artifacts/script_error";
 
 /// What the kit posted, read. `None` for anything else: a message whose `armada` is not 1, or of a kind it does not post.
 pub fn read(posted: &str) -> Option<PageToHost> {
@@ -20,18 +22,21 @@ pub fn call(job: &str, posted: &PageToHost) -> (&'static str, Result<String, ipc
     match posted.clone() {
         PageToHost::Press { artifact, revision, action, words } => (PRESS, ipc::encode(&PressPageAction { session_id, artifact, revision, action, words })),
         PageToHost::Vote { artifact, revision, vote, result } => (VOTE, ipc::encode(&CastPageVote { session_id, artifact, revision, vote, result })),
+        PageToHost::ScriptError { artifact, revision, message, line, column } => (SCRIPT_ERROR, ipc::encode(&ReportPageError { session_id, artifact, revision, message, line, column })),
     }
 }
 
 /// Fleet's answer to a post, as the page draws it: the press or the cast it kept, or its refusal with its own code and
-/// sentence. `answer` is the body Fleet answered, or its sentence and code where it refused.
-pub fn reply(posted: &PageToHost, answer: Result<&[u8], (String, Option<String>)>) -> HostToPage {
+/// sentence. `answer` is the body Fleet answered, or its sentence and code where it refused. `None` for a script error:
+/// the kit draws nothing for it, whatever Fleet answered.
+pub fn reply(posted: &PageToHost, answer: Result<&[u8], (String, Option<String>)>) -> Option<HostToPage> {
     let read = match (posted, answer) {
+        (PageToHost::ScriptError { .. }, _) => return None,
         (PageToHost::Press { .. }, Ok(bytes)) => ipc::decode::<PagePress>("PagePress", bytes).map(|press| HostToPage::Pressed { press }).ok().or_else(|| queued(posted, bytes)),
         (PageToHost::Vote { .. }, Ok(bytes)) => ipc::decode::<VoteCast>("VoteCast", bytes).map(|cast| HostToPage::Voted { cast }).ok().or_else(|| queued(posted, bytes)),
         (_, Err((message, code))) => return refused(posted, code.unwrap_or_default(), message),
     };
-    read.unwrap_or_else(|| refused(posted, String::new(), "Fleet's answer could not be read".into()))
+    read.or_else(|| refused(posted, String::new(), "Fleet's answer could not be read".into()))
 }
 
 /// A press or a vote on a Job another Mac holds, kept by Fleet while that Mac sleeps: it answers 202 with the `Queued`, not the
@@ -39,20 +44,22 @@ pub fn reply(posted: &PageToHost, answer: Result<&[u8], (String, Option<String>)
 fn queued(posted: &PageToHost, bytes: &[u8]) -> Option<HostToPage> {
     let waiting = ipc::decode::<ipc::Queued>("Queued", bytes).ok()?;
     let at = Instant::carried(chrono::DateTime::from_timestamp_millis(waiting.since)?.to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
-    Some(match posted {
+    match posted {
         PageToHost::Press { revision, action, .. } => {
-            HostToPage::Pressed { press: PagePress { revision: *revision, action: action.clone(), item: None, act: PageAct::Message, at, did: PressDid::Sent } }
+            Some(HostToPage::Pressed { press: PagePress { revision: *revision, action: action.clone(), item: None, act: PageAct::Message, at, did: PressDid::Sent } })
         }
         PageToHost::Vote { revision, vote, result, .. } => {
-            HostToPage::Voted { cast: VoteCast { revision: *revision, vote: vote.clone(), form: result.form(), result: result.clone(), at } }
+            Some(HostToPage::Voted { cast: VoteCast { revision: *revision, vote: vote.clone(), form: result.form(), result: result.clone(), at } })
         }
-    })
+        PageToHost::ScriptError { .. } => None,
+    }
 }
 
-fn refused(posted: &PageToHost, code: String, message: String) -> HostToPage {
+fn refused(posted: &PageToHost, code: String, message: String) -> Option<HostToPage> {
     match posted {
-        PageToHost::Press { action, .. } => HostToPage::Refused { action: Some(action.clone()), vote: None, code, message },
-        PageToHost::Vote { vote, .. } => HostToPage::Refused { action: None, vote: Some(vote.clone()), code, message },
+        PageToHost::Press { action, .. } => Some(HostToPage::Refused { action: Some(action.clone()), vote: None, code, message }),
+        PageToHost::Vote { vote, .. } => Some(HostToPage::Refused { action: None, vote: Some(vote.clone()), code, message }),
+        PageToHost::ScriptError { .. } => None,
     }
 }
 
@@ -111,6 +118,23 @@ mod tests {
         assert_eq!((cast.session_id.as_str(), cast.vote.as_str(), cast.result.form()), ("mock-06", "row-parts", VoteForm::Score));
     }
 
+    #[test]
+    fn a_page_scripts_error_reads_and_goes_to_fleets_script_error_route_with_no_answer_to_the_page() {
+        let posted = read(r#"{"armada":1,"kind":"script_error","message":"TypeError: undefined is not an object","line":118,"column":9,"artifact":"design","revision":2}"#);
+        let error = PageToHost::ScriptError { artifact: "design".into(), revision: 2, message: "TypeError: undefined is not an object".into(), line: Some(118), column: Some(9) };
+        assert_eq!(posted.as_ref(), Some(&error));
+        let rejection = read(r#"{"armada":1,"kind":"script_error","message":"Unhandled rejection: no","artifact":"design","revision":2}"#);
+        assert!(matches!(rejection, Some(PageToHost::ScriptError { line: None, column: None, .. })), "a rejection carries no place");
+        let (route, body) = call("mock-06", &error);
+        assert_eq!(route, SCRIPT_ERROR);
+        assert_eq!(
+            ipc::decode::<ReportPageError>("ReportPageError", body.unwrap().as_bytes()).unwrap(),
+            ReportPageError { session_id: SessionId::carried("mock-06"), artifact: "design".into(), revision: 2, message: "TypeError: undefined is not an object".into(), line: Some(118), column: Some(9) }
+        );
+        assert_eq!(reply(&error, Ok(br#"{"told":true}"#)), None);
+        assert_eq!(reply(&error, Err(("no".into(), Some("fleet.page_archived".into())))), None, "nor is a refusal drawn");
+    }
+
     fn press_with(action: &str) -> PageToHost {
         PageToHost::Press { artifact: "design".into(), revision: 2, action: action.into(), words: None }
     }
@@ -118,36 +142,36 @@ mod tests {
     #[test]
     fn fleets_answer_goes_back_as_pressed_or_voted() {
         let kept = br#"{"revision":2,"action":"rebase-rate-limits","item":"api/rate-limits","act":"start","at":"2026-11-14T09:00:00Z","did":{"kind":"started","job":"mock-12"}}"#;
-        let answer = reply(&press(), Ok(kept));
+        let answer = reply(&press(), Ok(kept)).unwrap();
         assert!(matches!(&answer, HostToPage::Pressed { press } if press.act == PageAct::Start && press.did == PressDid::Started { job: SessionId::carried("mock-12") }));
         assert_eq!(started(&answer).map(SessionId::as_str), Some("mock-12"));
         let cast = br#"{"revision":2,"vote":"row-parts","form":"score","result":{"form":"score","marks":[{"take":"compact","part":"age","keep":true}]},"at":"2026-11-14T09:00:00Z"}"#;
-        assert!(matches!(reply(&score(), Ok(cast)), HostToPage::Voted { cast } if cast.vote == "row-parts"));
+        assert!(matches!(reply(&score(), Ok(cast)).unwrap(), HostToPage::Voted { cast } if cast.vote == "row-parts"));
     }
 
     #[test]
     fn a_press_or_vote_kept_for_a_sleeping_mac_goes_back_as_sent_and_not_as_a_refusal() {
         let waiting = |act: &str| format!(r#"{{"id":"01Q","mac":"01WMAC","act":{act},"since":1763500000000}}"#);
         let press = waiting(r#"{"kind":"artifact_press","body":{"session_id":"j","artifact":"design","revision":2,"action":"rebase-rate-limits"}}"#);
-        let answer = reply(&press_with("rebase-rate-limits"), Ok(press.as_bytes()));
+        let answer = reply(&press_with("rebase-rate-limits"), Ok(press.as_bytes())).unwrap();
         assert!(matches!(&answer, HostToPage::Pressed { press } if press.action == "rebase-rate-limits" && press.did == PressDid::Sent), "{answer:?}");
         let vote = waiting(r#"{"kind":"artifact_vote","body":{"session_id":"j","artifact":"design","revision":2,"vote":"row-parts","result":{"form":"score","marks":[]}}}"#);
-        let answer = reply(&score(), Ok(vote.as_bytes()));
+        let answer = reply(&score(), Ok(vote.as_bytes())).unwrap();
         assert!(matches!(&answer, HostToPage::Voted { cast } if cast.vote == "row-parts" && cast.form == VoteForm::Score && cast.revision == 2), "{answer:?}");
-        assert!(matches!(reply(&score(), Ok(b"{}")), HostToPage::Refused { .. }), "an answer that is neither stays a refusal");
+        assert!(matches!(reply(&score(), Ok(b"{}")).unwrap(), HostToPage::Refused { .. }), "an answer that is neither stays a refusal");
     }
 
     #[test]
     fn a_refusal_goes_back_on_its_own_row_or_vote_with_fleets_code_and_sentence() {
-        let answer = reply(&press_with("drop-checkout"), Err(("the Job no longer waits on `ask-checkout`".into(), Some("fleet.page_ask_not_open".into()))));
+        let answer = reply(&press_with("drop-checkout"), Err(("the Job no longer waits on `ask-checkout`".into(), Some("fleet.page_ask_not_open".into())))).unwrap();
         assert_eq!(
             answer,
             HostToPage::Refused { action: Some("drop-checkout".into()), vote: None, code: "fleet.page_ask_not_open".into(), message: "the Job no longer waits on `ask-checkout`".into() }
         );
         assert_eq!(started(&answer), None);
-        let answer = reply(&score(), Err(("`Stale branch design` is archived. Restore it to vote on it".into(), Some("fleet.page_archived".into()))));
+        let answer = reply(&score(), Err(("`Stale branch design` is archived. Restore it to vote on it".into(), Some("fleet.page_archived".into())))).unwrap();
         assert!(matches!(answer, HostToPage::Refused { action: None, vote: Some(ref vote), .. } if vote == "row-parts"));
-        assert!(matches!(reply(&press(), Ok(b"{}")), HostToPage::Refused { ref message, .. } if message == "Fleet's answer could not be read"), "an answer that does not read");
+        assert!(matches!(reply(&press(), Ok(b"{}")).unwrap(), HostToPage::Refused { ref message, .. } if message == "Fleet's answer could not be read"), "an answer that does not read");
     }
 
     #[test]

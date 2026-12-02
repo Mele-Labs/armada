@@ -1287,6 +1287,7 @@ pub fn page_answer(posted: &ipc::PageToHost) -> Result<Vec<u8>, (String, Option<
             let cast = ipc::VoteCast { revision: *revision, vote: vote.clone(), form, result: result.clone(), at: ipc::Instant::carried(PAGE_AT) };
             ipc::encode(&cast).map(String::into_bytes).map_err(|why| (format!("{why:?}"), None))
         }
+        ipc::PageToHost::ScriptError { .. } => ipc::encode(&ipc::PageErrorTold { told: true }).map(String::into_bytes).map_err(|why| (format!("{why:?}"), None)),
     }
 }
 
