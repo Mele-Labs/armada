@@ -501,6 +501,8 @@ pub struct SetupMode {
 impl super::FeaturesScreen {
     /// On mock data with no catalog: the sheet opens on the empty page. With `syncing_from`, the catalog lives only on his Macs
     /// and this Mac has nothing of it yet.
+    // The walk that mounts it is held until how it is shown is decided.
+    #[allow(dead_code)]
     pub(crate) fn mock_setup(&mut self, syncing_from: Option<&'static str>, cx: &mut Context<Self>) {
         self.setup_mode = Some(SetupMode { home: syncing_from.map(|_| Home::Macs), syncing_from, dismissed: false, again: cx.focus_handle() });
         let project = self.library_project.clone().unwrap_or_else(|| mock::PROJECT.to_string());

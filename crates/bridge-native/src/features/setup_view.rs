@@ -315,7 +315,7 @@ impl SetupSheet {
             labelled(div().id("setup-attachments").flex().flex_wrap().gap(look.length(token::SPACE_2)).children((0..self.attachments.len()).map(|at| self.attachment(at, window, cx))), Role::Group, "Attached").into_any_element()
         });
         let link_field = self.linking.then(|| {
-            let focused = self.link_box.read(cx).focus_handle(cx).is_focused(window);
+            let focused = gpui::Focusable::focus_handle(self.link_box.read(cx), cx).is_focused(window);
             labelled(
                 div()
                     .id("setup-link-field")
