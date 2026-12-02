@@ -231,6 +231,7 @@ impl Fleet {
             None => Vec::new(),
         };
         let flying = self.lifecycles_flying(store, &session.id);
+        let done_claim = self.done_claim_of(store, session, &flying).map_err(fault)?;
         let lanes = self.lanes_read(store, session, &held, hosting.as_ref().is_some_and(|hosting| hosting.workflow.is_some()));
         let stop = store.session_stop(&session.id).map_err(fault)?;
         let open_turn = store.open_turn(&session.id).map_err(fault)?;
@@ -258,6 +259,7 @@ impl Fleet {
             _ => None,
         };
         Ok(LedgerReads {
+            done_claim,
             parent_first,
             values,
             wait,
@@ -413,6 +415,7 @@ impl Fleet {
             record.waiting_for = his;
             record.with_parent = theirs;
         }
+        crate::done_claims::drawn([&mut record.waiting_for, &mut record.with_parent], reads.done_claim);
         // Waiting for a slot is no question to him: the record says so, and the Job is moved in when one frees.
         record.slot_wait = self.hosts().slot_queue().slot_wait(&session.id);
         // A call held at a gate only the person can close is his to settle.

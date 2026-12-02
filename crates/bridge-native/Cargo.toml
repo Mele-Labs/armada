@@ -36,6 +36,8 @@ gpui = { package = "gpui-pre", version = "=0.3.11", features = ["test-support"] 
 # log line. `test-support` is the headless context the walk check plays in.
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.11", features = ["runtime_shaders", "font-kit", "test-support"] }
 gpui-component = "=0.9.0"
+# The `hot` feature's patch listener for a headless walk; gpui starts its own only in `Application::run`.
+dioxus-devtools = { version = "=0.7.10", optional = true }
 # The window's text selection, which gpui-component draws and reads through: the selected words and clearing them.
 gpui-base = "=0.9.0"
 # The lucide SVGs the icon registry names, all 1,830. gpui-component already links this exact version.
@@ -99,6 +101,12 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-app-kit", "objc2-core-foundation", "WKWebView", "WKWebViewConfiguration", "WKWebsiteDataStore", "WKHTTPCookieStore", "WKWebpagePreferences", "WKSnapshotConfiguration", "WKNavigation", "WKNavigationAction", "WKNavigationDelegate", "WKPDFConfiguration", "WKContentWorld", "WKFrameInfo", "WKScriptMessage", "WKScriptMessageHandler", "WKUserContentController"] }
 raw-window-handle = "0.6"
 objc2-user-notifications = { version = "0.3", default-features = false, features = ["std", "block2", "UNNotificationContent", "UNNotificationRequest", "UNNotificationSound", "UNUserNotificationCenter"] }
+
+[features]
+# Hot reload: a debug build run under `dx serve --hot-patch` (dioxus-cli 0.7) takes changed code into its open
+# windows without a restart. gpui builds the hook into debug builds only, so a release build ignores it. Build it
+# with `--profile hot`, below.
+hot = ["gpui/hot-reload", "dep:dioxus-devtools"]
 
 [dev-dependencies]
 # The Mac's own text system for a layout test in gpui's test context: a test runs off the main thread,

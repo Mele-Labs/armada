@@ -1,4 +1,4 @@
-//! `list_lessons`, and the two acts on a Lesson. Since 23.12;
+//! `list_lessons`, and the acts on a Lesson. Since 23.12;
 //! the acts and `?state=` since 23.26. `docs/concepts/retro.md`.
 
 use axum::body::Bytes;
@@ -112,6 +112,28 @@ pub(crate) async fn disagree_lesson(
     Path(NamedLesson { lesson_id }): Path<NamedLesson>,
 ) -> Response {
     match served.retros().disagree_lesson(lesson_id).await {
+        Ok(lesson) => answer(StatusCode::OK, &lesson, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// File an issue for an item.
+pub(crate) async fn file_lesson(
+    State(served): State<Served>,
+    Path(NamedLesson { lesson_id }): Path<NamedLesson>,
+) -> Response {
+    match served.retros().file_lesson(lesson_id).await {
+        Ok(lesson) => answer(StatusCode::OK, &lesson, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// Keep an item's line: in the Logbook, or for the first mate.
+pub(crate) async fn keep_lesson(
+    State(served): State<Served>,
+    Path(NamedLesson { lesson_id }): Path<NamedLesson>,
+) -> Response {
+    match served.retros().keep_lesson(lesson_id).await {
         Ok(lesson) => answer(StatusCode::OK, &lesson, served.run_id()),
         Err(refusal) => refused(refusal),
     }

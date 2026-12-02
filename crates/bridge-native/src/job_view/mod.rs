@@ -41,6 +41,8 @@ mod dock;
 mod stuck_row;
 mod needs_card;
 mod done;
+mod goal_card;
+mod retro_pane;
 mod now;
 mod open;
 mod deferred;
@@ -180,6 +182,7 @@ mod tool_icons;
 mod tune;
 pub(crate) mod wire;
 mod waits_for;
+mod walk_card;
 mod walks_tab;
 mod workflow_card;
 
@@ -260,6 +263,8 @@ pub(crate) enum Extra {
     Spoken(u64, bool),
     /// The Job's one compact card of builds to try, pinned at the thread's end while any build is open or put off (`ready_compact`).
     Ready,
+    /// The viewer card of a native walk waiting on him, by its address, and what it draws so a change measures it again (`walk_card`).
+    Walk(String, String),
     /// The card of one revision of an artifact that holds parts, at the foot of the thread: the artifact's id and the revision (`parts_card`).
     Parts(String, u32),
     /// What he sent from the sheet on an ask no card of the thread stands for, by its key (`ask_line::answer_key`).
@@ -1074,6 +1079,7 @@ impl JobView {
     fn sync(&mut self, id: &SharedString, cx: &mut Context<Self>) {
         self.want_needs(id, cx);
         self.want_looks(id, cx);
+        self.want_retro(id, cx);
         self.want_watches(id, cx);
         self.want_graphs(id, cx);
         self.want_job_map(id, cx);
@@ -1153,6 +1159,8 @@ impl JobView {
         if ready_compact::asks(&held.items) && !first.as_ref().is_some_and(|first| first.kind == review::Kind::Build) {
             cards.push(Extra::Ready);
         }
+        // A native walk that waits on him is one viewer card after the builds, and its row in Needs you stands for it.
+        cards.extend(walk_card::cards(&held.items));
         // Words the Judge is reading stand at the thread's end as the card their reading will be, ahead of the builds.
         let reading = cards.iter().position(|card| matches!(card, Extra::Ready)).unwrap_or(cards.len());
         cards.splice(reading..reading, self.judging_words(id, cx));

@@ -38,6 +38,7 @@ mod session_focus;
 mod session_viewed;
 mod session_rail;
 mod session_limit;
+mod held_notices;
 mod session_priority;
 mod kept_looks;
 mod session_snooze;
@@ -165,6 +166,8 @@ mod project_learned;
 mod project_places;
 mod session_init;
 mod session_waiting;
+/// A done claim's retro, and the Job ending when its pull request merges.
+mod session_done_claims;
 /// A repository's Autopilot and what it picked. #2092.
 mod autopilot;
 mod autopilot_decisions;
@@ -283,6 +286,7 @@ pub use logbook::{
 pub use stop_nudges::KeptStop;
 pub use session_waits::KeptWait;
 pub use live_waits::KeptLiveWait;
+pub use held_notices::KeptHeldNotice;
 pub use session_open_turn::KeptOpenTurn;
 pub use session_build::{KeptBuild, KeptTask, LandedPull, RoadAsk, RoadTimes, WorkTimes};
 pub use fleet_builds::{KeptFleetBuild, KeptBuildSplit, KeptPullRequestWait, NewBuild};
@@ -323,7 +327,7 @@ pub use workflow_changes::{
 };
 pub use workflow_drafts::{DraftKey, KeptDraft, KeptDraftChange, NewDraftChange, BY_AGENT as DRAFT_BY_AGENT, BY_YOU as DRAFT_BY_YOU};
 pub use workflow_versions::{KeptBase, KeptVersion, NewVersion, WorkflowPlace, ORIGIN_FOUND as VERSION_FOUND, ORIGIN_PUBLISHED as VERSION_PUBLISHED};
-pub use session_later::{KeptHanded, KeptLater};
+pub use session_later::{KeptHanded, KeptLater, KeptLaterSaid};
 pub use job_shells::KeptJobTerminal;
 pub use watches::{KeptWatch, KeptWatchPart, KeptWatchReading, KeptWatchSetAside, KeptWatchTaken, KeptWatchVerdict, KeptWatchWhole, READINGS_KEPT};
 pub use notice_mutes::LiveMutes;
@@ -365,6 +369,7 @@ pub use projects::{
 };
 pub use session_init::KeptInit;
 pub use session_waiting::{KeptApproval, KeptClosed, KeptWaiting};
+pub use session_done_claims::KeptDoneClaim;
 pub use session_checks::KeptSessionCheck;
 pub use kept_looks::KeptLook;
 pub use session_gates::{KeptGate, KeptGateChecks, KeptGateHold, CHECKS_GREEN, PLAN_APPROVED, WALK_APPROVED};
@@ -389,7 +394,7 @@ pub use practice_catalogue::KeptPractices;
 pub use walk_places::{HeldReviewWalk, KeptWalkPlace};
 pub use pull_request_notes::KeptPullRequestNote;
 pub use pull_review_memory::{KeptIgnore, KeptPullOpened, KeptReviewLayout, KeptReviewRequest, KeptSeenHead, KeptViewedFile, KeptWrittenReview};
-pub use session_retro::{KeptRestart, KeptSessionLesson, KeptSessionRetro};
+pub use session_retro::{KeptReopened, KeptRestart, KeptSessionLesson, KeptSessionRetro};
 pub use attachment_versions::KeptAttachmentVersion;
 pub use session_ledger::{
     AttachmentState, Holder, HolderKind, KeptAttachment, KeptSession, SessionFigures,

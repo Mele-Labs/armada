@@ -419,6 +419,8 @@ pub async fn serve(repository: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
             fleet::lifecycles::keep_the_rules(Arc::clone(&fleet));
             // The gates its plan names, kept as Fleet sees each close.
             fleet::gate_keeping::keep_the_gates(Arc::clone(&fleet));
+            // A done claim's retro, written once its turn ends, and his Yes ending a Job once its pull request merges.
+            fleet::done_claims::keep_the_done_claims(Arc::clone(&fleet));
             // A run's state, told to Bridge after each of its servers' own facts.
             fleet::app_runs::keep_the_runs(Arc::clone(&fleet));
             // The threads clients read are followed, and a change to one is told as a tail.

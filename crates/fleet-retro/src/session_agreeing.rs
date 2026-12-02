@@ -4,7 +4,6 @@
 //! proposed on the repository the Session was started in.
 
 use api::Refusal;
-use core_model::LessonState;
 use ipc::{Lesson, WireError};
 use store::KeptSessionLesson;
 
@@ -28,7 +27,7 @@ impl RetroBook {
             .store()
             .lock()
             .await
-            .answer_session_lesson(retro, ordinal, LessonState::Discarded)
+            .discard_session_lesson(retro, ordinal)
             .map_err(|why| self.ctx.unwritten(why))?;
         let held = self.session_lesson_held(lesson_id, &session, retro, ordinal).await?;
         self.session_lesson_standing(held).await

@@ -165,6 +165,11 @@ wire_enum! {
     LandsIn, core_model::LandsIn, "a place a retro item's fix lands"
 }
 wire_enum! {
+    /// Who reads one retro item: `owner`, `future_jobs` or `first_mate`.
+    /// `docs/concepts/retro.md`, *Who reads an item*.
+    LessonReader, core_model::LessonReader, "who reads a retro item"
+}
+wire_enum! {
     /// Where a retro item stands with the person: `open`, `agreed`, `accepted`
     /// or `discarded`. Since 23.26. `docs/concepts/retro.md`.
     LessonState, core_model::LessonState, "a state a retro item is in"

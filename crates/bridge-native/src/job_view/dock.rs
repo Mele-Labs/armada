@@ -163,7 +163,7 @@ fn misread_entries(confirmed: bool) -> Vec<Entry> {
 }
 
 /// A row of the list: a filled, rounded press the panel's width, edged in the band's hue on hover.
-fn filled(look: &Look, row: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div> {
+pub(super) fn filled(look: &Look, row: gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div> {
     row.flex()
         .items_center()
         .gap(look.length(token::SPACE_3))
@@ -552,7 +552,10 @@ impl JobView {
     /// The band, and over it the panel when it is open.
     pub(super) fn render_needs(&self, id: &SharedString, room: Pixels, cx: &Context<Self>) -> Option<AnyElement> {
         let look = cx.look();
-        let (things, review) = self.things(id, cx);
+        let (mut things, review) = self.things(id, cx);
+        // A walk the thread draws a card for is no part of this band: its row in the column and the card say it.
+        let walk_card = |row: &NeedsYouRow| matches!(&row.act, NeedsYouAct::Walk { url } if self.walk_card_stands(id, url));
+        things.retain(|thing| !matches!(thing, Thing::Row(row) if walk_card(row)));
         let restarts = self.restarts(id, cx);
         // The marks on the band's head are Fleet's, in its order; the question the thread's head holds that Fleet's
         // rows do not carry comes first.
@@ -572,9 +575,12 @@ impl JobView {
                     true => view.sections.iter().flat_map(|section| &section.rows).filter(|row| row.source == ipc::WaitingSource::ReadyToTry).map(|row| &row.glyph).collect(),
                     false => Vec::new(),
                 };
+                // Fleet names a row's mark by the row's words or by the mark's own; a walk with a card has none on the band.
+                let mut walk_marks: Vec<&str> = view.sections.iter().flat_map(|section| &section.rows).filter(|row| walk_card(row)).flat_map(|row| [row.text.as_str(), row.glyph.said.as_str()]).collect();
                 view.glyphs
                     .iter()
                     .filter(|glyph| glyph.kind != NeedsYouGlyphKind::Todo)
+                    .filter(move |glyph| !(glyph.kind == NeedsYouGlyphKind::Walk && walk_marks.iter().position(|said| *said == glyph.said).is_some_and(|at| { walk_marks.swap_remove(at); true })))
                     .filter(move |glyph| match card_glyphs.iter().position(|card| card == glyph) {
                         Some(at) => {
                             card_glyphs.swap_remove(at);
@@ -1156,6 +1162,12 @@ impl JobView {
                 self.list_row(id, &key, "message-circle-question-mark", "Unanswered".into(), text, Box::new(move |this, window, cx| this.set_needs(true, Some(open.clone()), window, cx)), None, look, cx)
             }
             Thing::Row(row) => {
+                // A walk the thread draws a card for is one small row here, which brings the thread to its card.
+                if let NeedsYouAct::Walk { url } = &row.act {
+                    if let Some(small) = self.walk_card_stands(id, url).then(|| self.walk_needs_row(url, look, cx)).flatten() {
+                        return small;
+                    }
+                }
                 // Fleet's handoff card is drawn as the thread draws it, in place of a question's row.
                 if let Some(card) = (row.source == WaitingSource::Handoff).then(|| self.handoff_in_needs(id, row, look, cx)).flatten() {
                     return card;
@@ -1298,12 +1310,24 @@ impl JobView {
                 .into_any_element(),
             None => div().flex_1().min_w_0().when(buttons.is_none(), |words| words.truncate()).child(SharedString::from(text)).into_any_element(),
         };
-        let mark = div().id(SharedString::from(format!("needs-mark:{key}"))).flex_none().child(glyph(look, icon, Size::Mark, look.color(token::FG_MUTED))).tooltip(tip(said.clone()));
+        // A walk Fleet is still building is owed him at once and reads Building until it is ready.
+        let building = row.and_then(|row| match &row.act {
+            NeedsYouAct::Walk { url } => Some(url),
+            _ => None,
+        });
+        let building = building.is_some_and(|url| self.walk_building(id, url, cx));
+        let (mark_glyph, said) = if building {
+            (super::walks_tab::spinning(glyph(look, "loader-circle", Size::Mark, look.color(token::STEP_RUNNING)), key, look), SharedString::from("Building"))
+        } else {
+            (glyph(look, icon, Size::Mark, look.color(token::FG_MUTED)).into_any_element(), said)
+        };
+        let mark = div().id(SharedString::from(format!("needs-mark:{key}"))).flex_none().child(mark_glyph).tooltip(tip(said.clone()));
         // A To do's words only select, so its mark is where a press opens the note box: named as its tooltip reads.
         let mark = if done.is_some() { labelled(mark, Role::Image, said).into_any_element() } else { mark.into_any_element() };
         let line = filled(look, div().id(SharedString::from(format!("needs-row:{key}"))))
             .child(mark)
             .child(words)
+            .children(building.then(|| div().id(SharedString::from(format!("needs-building:{key}"))).flex_none().text_color(look.color(token::STEP_RUNNING)).child("Building")))
             .children(thumbs)
             .children(done)
             .children(away)
@@ -1328,7 +1352,7 @@ impl JobView {
             }
             _ => line,
         };
-        let line = labelled(line, Role::Button, format!("Open {name}")).into_any_element();
+        let line = labelled(line, Role::Button, if building { format!("Open {name}, Building") } else { format!("Open {name}") }).into_any_element();
         // A run item's run, under its row while it is held (`HeldTerminal`).
         let ran = row
             .and_then(|row| match &row.act {

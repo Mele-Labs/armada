@@ -180,7 +180,7 @@ pub(super) const MODEL: &[Entry] = &[
         key: MODELS_RETRO.0,
         section: Section::Model,
         title: "Retro model",
-        description: "The model a Job's retro is written on, once the Job ends.",
+        description: "The model a Job's retro is written on, when the Job claims done.",
         kind: Kind::Choice(Options::Models),
         shipped: Shipped::Supplied,
         applies: Applies::Live,

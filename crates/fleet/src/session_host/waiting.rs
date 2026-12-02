@@ -336,6 +336,7 @@ pub fn step_reply_item(step: &str, ended: &str) -> WaitingItem {
         create_refused: None,
         artifact: None,
         goal_met: None,
+        done: None,
         quiz: None,
     }
 }
@@ -424,6 +425,7 @@ pub fn merged(
         create_refused: None,
         artifact: None,
         goal_met: None,
+        done: None,
         quiz: None,
     }));
     let same = |item: &WaitingItem, act: &Option<(String, String)>| {
@@ -459,6 +461,7 @@ pub fn merged(
             create_refused: None,
             artifact: Some(one.artifact).filter(|named| !named.is_empty()),
             goal_met: None,
+            done: None,
             quiz: None,
         })
         .collect();
@@ -511,6 +514,7 @@ impl Fleet {
                     create_refused: None,
                     artifact: Some(one.artifact).filter(|named| !named.is_empty()),
                     goal_met: None,
+                    done: None,
                     quiz: None,
                 };
                 Some(ipc::ClosedWaiting { item, at: Instant::carried(&one.closed_at), ended })
@@ -577,7 +581,7 @@ impl Fleet {
             .filter(|one| !super::walking::is_working(one) && !super::walking::is_changed(one))
             .filter(|one| super::walking::walk_approval(&rows, &one.target).is_none())
             .filter(|one| !super::walking::replaced(&rows, &one.target))
-            .filter(|one| super::walking::build_ready(&rows, &one.target))
+            .filter(|one| super::walking::build_reaches_him(&rows, &one.target))
             .map(|one| Window {
                 url: one.target.clone(),
                 title: one
@@ -642,6 +646,7 @@ impl Fleet {
                     create_refused: None,
                     artifact: None,
                     goal_met: None,
+                    done: None,
                     quiz: None,
                 });
             }
@@ -742,6 +747,7 @@ impl Fleet {
                     create_refused: None,
                     artifact: None,
                     goal_met: None,
+                    done: None,
                     quiz: None,
                 });
             }
@@ -837,6 +843,7 @@ impl Fleet {
                         create_refused: None,
                         artifact: None,
                         goal_met: None,
+                        done: None,
                         quiz: None,
                     })
                 }
@@ -871,6 +878,7 @@ impl Fleet {
                         create_refused: None,
                         artifact: Some(format!("{DRAFT_PREFIX}{title}")),
                         goal_met: None,
+                        done: None,
                         quiz: None,
                     })
                 }
@@ -899,6 +907,7 @@ impl Fleet {
                         create_refused: None,
                         artifact: None,
                         goal_met: None,
+                        done: None,
                         quiz: None,
                     })
                 }
@@ -1104,9 +1113,10 @@ impl Fleet {
             .ok_or_else(|| self.hosted_refusal(SESSION_WAITING_UNNAMED, "a job to set it for"))
     }
 
-    /// `all_done`: the agent has nothing left to work on. **It gives back what `finish_up` gives back
-    /// first**, so one call finishes a Job, and where it is refused it names every reason at once.
-    /// A second call keeps the first instant.
+    /// `all_done`: the agent says the Job met its goal. **Fleet takes the claim and asks the person** (owner, 1 Dec
+    /// 2026): what is still open is a row of the done card (`crate::done_claims`), and nothing refuses it. **It gives
+    /// back what `finish_up` gives back first**, so one call finishes a Job. A second call keeps the first instant; a
+    /// first one asks for the claim's retro.
     pub async fn say_done(
         &self,
         caller: Option<api::Caller>,
@@ -1114,7 +1124,7 @@ impl Fleet {
     ) -> Result<SessionRecord, Refusal> {
         let id = self.waiting_session(caller, done.session_id.as_ref())?;
         let now = self.clock().now().as_str().to_string();
-        let held = {
+        {
             let mut store = self.store().lock().await;
             let session = store
                 .session(&id)
@@ -1123,23 +1133,8 @@ impl Fleet {
             if session.state == store::SessionState::Ended {
                 return Err(self.closed(&id));
             }
-            // A gate of the plan still open holds the call instead of taking it: Fleet finishes the Job
-            // when the last one closes. The follow-ups still refuse, as they do without a gate.
-            let gated = crate::gate_holding::gate_open(&store, &id);
-            self.done_holds(&mut store, &id, gated)?;
-            if gated {
-                let summary = done.summary.as_deref().map(str::trim).filter(|said| !said.is_empty());
-                store.keep_session_gate_hold(&id, &now, summary).map_err(|why| self.ledger_fault(why))?;
-                Some(self.ledger_row(&store, &session)?)
-            } else {
-                // Nothing holds it any more, so a call held earlier is taken now.
-                store.clear_session_gate_hold(&id).map_err(|why| self.ledger_fault(why))?;
-                None
-            }
-        };
-        if let Some(record) = held {
-            self.publish(ipc::Event::SessionChanged(record.clone()));
-            return Ok(record);
+            // A call held at a gate before the card asked him is taken now: the gate is a row of the card.
+            store.clear_session_gate_hold(&id).map_err(|why| self.ledger_fault(why))?;
         }
         // A job in a terminal holds no hosting, so there is nothing to give back and the call says so
         // by failing; what stays is named by `finish_up`.
@@ -1165,9 +1160,17 @@ impl Fleet {
             if let Some(result) = result {
                 store.dismiss_waiting(&id, &result).map_err(|why| self.ledger_fault(why))?;
             }
+            let claimed = store.done_since(&id).map_err(|why| self.ledger_fault(why))?.is_none();
             store
                 .keep_done(&id, &now, summary)
                 .map_err(|why| self.ledger_fault(why))?;
+            // A new claim asks for its retro, written once its turn ends (`crate::done_claims`).
+            if claimed {
+                store.keep_done_retro(&id, &now, ipc::ClaimRetro::Pending.word()).map_err(|why| self.ledger_fault(why))?;
+            }
+            // `finish_up`'s refusal above was no refusal of the claim: telling the agent when nothing is in flight
+            // would start a turn and take the claim back.
+            store.release_lifecycle_job(&id).map_err(|why| self.ledger_fault(why))?;
             // Done is one of the two ways a held task is asked about: the other is the merge.
             asked = store.ask_held_project_tasks(&id, &now).map_err(|why| self.ledger_fault(why))? > 0;
             self.ledger_row(&store, &session)?
@@ -1177,32 +1180,6 @@ impl Fleet {
             self.projects_published().await;
         }
         Ok(record)
-    }
-
-    /// Every reason `all_done` is refused, in one answer: open follow-ups, then no picture shown where
-    /// the owner looks, then what the Job holds in flight. One reason keeps its own code; with the
-    /// in-flight one among several the answer carries the in-flight code, else the first reason's.
-    /// **A gate holds the call, and covers what is in flight**: `gated` skips the in-flight reason.
-    fn done_holds(&self, store: &mut store::Store, id: &str, gated: bool) -> Result<(), Refusal> {
-        let later = self.later_open_text(store, id)?;
-        let unshown = self.picture_owed_text(store, id)?;
-        let flying = if gated { None } else { self.lifecycles_hold_text(store, id) };
-        let owed = crate::feature_library::sections_owed_text(store, id).map_err(|why| self.ledger_fault(why))?;
-        let tasks = if gated { crate::gate_holding::tasks_open_text(store, id) } else { None };
-        // A task still open is the reason a merge has not closed the gate, so it is said alone.
-        let unopened = if gated && tasks.is_none() { crate::gate_holding::merge_unopened_text(store, id) } else { None };
-        let code = match (&later, &unshown, &flying, &owed, &tasks, &unopened) {
-            (None, None, None, None, None, None) => return Ok(()),
-            (_, _, Some(_), _, _, _) => crate::lifecycles::ending::IN_FLIGHT,
-            (Some(_), _, None, _, _, _) => super::later::LATER_OPEN,
-            (None, Some(_), None, _, _, _) => super::ways_checking::PICTURE_OWED,
-            (None, None, None, Some(_), _, _) => crate::feature_library::OWED,
-            (None, None, None, None, Some(_), _) => crate::gate_holding::TASKS_OPEN,
-            (None, None, None, None, None, Some(_)) => crate::gate_holding::MERGE_UNOPENED,
-        };
-        let reasons: Vec<String> = [later, unshown, flying, owed, tasks, unopened].into_iter().flatten().collect();
-        let said = format!("all_done refused. {}", reasons.join("\n\n"));
-        Err(Refusal::IllegalMove(ipc::WireError::raised(code, said, self.run_id())))
     }
 
     /// The agent's word that it was done no longer stands. Whether it had stood.
@@ -1522,10 +1499,19 @@ impl Fleet {
                 }
                 self.send_known(terminal.then_some(session), message(body)).await
             }
-            // Derived from the turn and `done_since`, never kept: the person's words are a message to
-            // the Session, which is what makes either stop standing, so there is nothing to drop.
-            // A call a Fleet rule raised is the same: his words are a message, and dismissing is what settles it.
-            WaitingSource::Done | WaitingSource::FleetCall => {
+            // Derived from `done_since`, never kept. His Yes ends the Job, a Job above it may say it too, and
+            // Autopilot never does. His No, or his words alone, are a message to the Job, which is what takes the
+            // claim back, so there is nothing to drop.
+            WaitingSource::Done => match said.choice {
+                Some(crate::done_claims::YES) if by == Answerer::InHisPlace => {
+                    Err(self.hosted_refusal(SESSION_WAITING_UNHELD, "whether a Job met its goal is his to answer"))
+                }
+                Some(crate::done_claims::YES) => framed(|| Arc::clone(&self).done_claim_met(&id, &item.id)).await,
+                Some(_) => self.send_known(terminal.then_some(session), message(crate::done_claims::not_met(words))).await,
+                None => self.send_known(terminal.then_some(session), message(both.clone().unwrap_or_default())).await,
+            },
+            // A call a Fleet rule raised: his words are a message, and dismissing is what settles it.
+            WaitingSource::FleetCall => {
                 let body = both.clone().unwrap_or_default();
                 self.send_known(terminal.then_some(session), message(body)).await
             }

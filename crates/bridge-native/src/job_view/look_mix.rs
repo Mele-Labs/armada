@@ -1,6 +1,6 @@
 //! What a question asked in pictures works out, with nothing drawn: where a still's parts sit when it is scaled to a
 //! column, which part a press lands on, the parts taken into a mix and the words each is read by, the body Send mix
-//! posts, and which forms a Job's result is also offered in. `look_question.rs` draws it, `look_done.rs` draws the result.
+//! posts. `look_question.rs` draws it.
 
 use ipc::{AnswerWaitingParts, OptionPicture, PartPicked, PicturePart, SessionId, WaitingOption};
 
@@ -117,30 +117,6 @@ pub(super) fn body(session: &str, item: &str, taken: &[Taken]) -> AnswerWaitingP
         item_id: item.to_string(),
         parts_picked: taken.iter().map(|one| PartPicked { option: one.option, part: one.part.clone() }).collect(),
     }
-}
-
-/// What a Job made, as far as the result's Also line cares.
-#[derive(Clone, Copy, Debug, Default)]
-pub(super) struct Produced {
-    /// The Job wrote a document.
-    pub page: bool,
-    /// The Job showed a picture before it said it was done.
-    pub picture: bool,
-    /// The Job's `all_done` carries a summary to speak.
-    pub summary: bool,
-}
-
-/// The other forms a result is offered in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Form {
-    Page,
-    Picture,
-    Listen,
-}
-
-/// A chip for each form the Job produced, and none for one it did not.
-pub(super) fn also(made: Produced) -> Vec<Form> {
-    [(made.page, Form::Page), (made.picture, Form::Picture), (made.summary, Form::Listen)].into_iter().filter(|(made, _)| *made).map(|(_, form)| form).collect()
 }
 
 #[cfg(test)]
@@ -283,13 +259,5 @@ mod tests {
         assert_eq!(read.parts_picked.iter().map(|one| (one.option, one.part.as_str())).collect::<Vec<_>>(), [(0, "header"), (1, "sidebar")]);
         let json: serde_json::Value = serde_json::from_str(&posted).expect("is JSON");
         assert_eq!(json["parts_picked"][1], serde_json::json!({"option": 1, "part": "sidebar"}));
-    }
-
-    #[test]
-    fn also_offers_only_the_forms_the_job_produced() {
-        assert_eq!(also(Produced::default()), []);
-        assert_eq!(also(Produced { summary: true, ..Produced::default() }), [Form::Listen]);
-        assert_eq!(also(Produced { page: true, picture: true, summary: true }), [Form::Page, Form::Picture, Form::Listen]);
-        assert_eq!(also(Produced { page: false, picture: true, summary: false }), [Form::Picture]);
     }
 }

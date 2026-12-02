@@ -259,6 +259,8 @@ If your change touches `crates/ipc`, the route table in
 | [To review, across Jobs: `list_to_review`](protocol/to-review-across-jobs.md) |
 | [Fleet's own asks in To review: `answer_fleet_ask`](protocol/fleet-asks-in-to-review.md) |
 | [A sub project has an orchestrator: `goal`, `turn_into_orchestrator` and the `goal_met` card](protocol/a-sub-project-has-an-orchestrator.md) |
+| [A done claim put to him: `WaitingItem.done`, `DoneClaim` and Yes or No](protocol/a-done-claim-put-to-him.md) |
+| [What can be done with a retro item: `reader`, `reopened`, `file_lesson` and `keep_lesson`](protocol/what-can-be-done-with-a-retro-item.md) |
 | [A Job shows a live graph: `show_graph`, `graph_points`, `withdraw_graph`, `list_graphs` and `graphs.changed`](protocol/a-job-shows-a-live-graph.md) |
 | [A prototype drawn for the phone: `get_prototype_pictures` and `get_prototype_picture`](protocol/a-prototype-drawn-for-the-phone.md) |
 | [A Job's branch and worktree in its panes: `get_session_branch_patch` and `search_files?session_id=`](protocol/a-jobs-branch-and-worktree-in-its-panes.md) |
@@ -1359,7 +1361,8 @@ A rule's own `autonomy` is over all of them.
 
 **`HeldInstance.ended_at` is left out unless ending the Job ended the instance**, so a Fleet older than the field answers as it did and Bridge reads every instance as live.
 Ending a Job keeps each instance no end state had taken as ended, standing where it was, and raises `job_lifecycles.changed`; a Job that holds nothing raises nothing.
-`all_done` and `finish_up` are refused 409 `fleet.lifecycles_in_flight` while the Job holds one in a state its lifecycle does not end on (an unread or unmapped instance holds nothing), and `lifecycles_clear` is the notice that tells the agent that was refused once the last is over (`crates/ipc/operations/all_done.toml`).
+`finish_up` is refused 409 `fleet.lifecycles_in_flight` while the Job holds one in a state its lifecycle does not end on (an unread or unmapped instance holds nothing), and `lifecycles_clear` is the notice that tells the agent that was refused once the last is over (`crates/ipc/operations/finish_up.toml`).
+`all_done` is taken, and each one in flight is a row of the done card (`protocol/a-done-claim-put-to-him.md`).
 
 **`acts` are the acts the Job's rules planned, oldest first, and are left out when there are none**, so a Fleet older than the field answers as it did and Bridge draws no act.
 `course` is `acts` or `asks`; `standing` is `planned`, `asked`, `stuck`, `done`, `skipped`, `told` or `not_carried`; `text` is the one line the owner reads, as it was kept, and `said` is what failed or why nothing here carries it.
@@ -1714,6 +1717,7 @@ The latest run of a Job is one `session_gate_checks` row, replaced by the next r
 
 ## A held `all_done`: `gate_closed`, `gate_hold`, `WaitingSource::Gate`, `SessionPlan.held`
 
+Since 1 Dec 2026 `all_done` holds no new call, and an open gate is a row of the done card ([A done claim put to him](protocol/a-done-claim-put-to-him.md)).
 Since 8 Nov 2026. `crates/ipc/src/session_plan.rs`, `crates/ipc/src/notices.rs`, `crates/fleet/src/gate_holding.rs`, `crates/store/migrations/20261109T0000Z-session_gate_holds.table.sql`.
 **Two notice words, one source, one optional field and one receipt field**: no operation, route, event kind or error.
 Bridge's half is `gate_closed` and `gate_hold` in `classic-final:packages/protocol/src/notices.ts`, `gate` in `WaitingSource` and `GateHeld` and `held` in `classic-final:packages/protocol/src/session-plan.ts`, written by hand.
@@ -2279,3 +2283,20 @@ The protocol ID moves with `crates/ipc/src` and the operation files, and there i
 
 **Why.** Children stopped at their plan step overnight waiting on his Approve, and asked him about their own brief; `docs/concepts/session/a-job-that-started-jobs.md`, *A child asks its parent first*.
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves. Pocket and Bridge draw nothing of `with_parent`: an item there is not his.
+
+## A child's asks in its starter's queue, and a start apart: `NeedsYou.started`, `NeedsYouRow.from`, `apart`
+
+Since 1 Dec 2026. `crates/ipc/src/needs_you.rs`, `crates/ipc/src/session_starts.rs`, `crates/fleet/src/session_host/needs_you.rs`, `crates/fleet/src/session_host/agent_starting.rs`.
+**Additive only**: fields on existing types, two new types they name and one error code; no operation, route or event kind.
+The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `NeedsYou` (`get_needs_you`) | Fleet writes, Bridge reads | Gains `started`, absent when empty: `StartedAsk` `{ from: StartedFrom { session_id, title }, item: WaitingItem }` for each open ask of every live Job below, after the Job's own, `item.order` following on and `item.why` Fleet's |
+| `NeedsYouRow` | Fleet writes, Bridge reads | Gains `from`, a `StartedFrom`, absent on the Job's own rows: the Job below whose ask the row is, which answering and dismissing name |
+| `StartAnotherSession`, `StartAnotherSessions` (`start_another_session`) | A Job writes, Fleet reads | Gain `apart`, absent when false: no `started_by` or `started_to` row is written, so the Job is below nobody. With `group`, 422 `fleet.agent_start_apart_group` |
+
+**Why.** He answers a Job's asks one at a time in one card, and wanted the asks of the Jobs it started there too, after its own, unless he asked for a Job that is not its child; `docs/concepts/session/a-job-that-started-jobs.md`, *A child's asks in its starter's queue*.
+**The record does not carry them.** `SessionRecord.waiting_for` stays the Job's own, so the Dock count, the marks, To review and Pocket's push count each ask once, and no record build reads the Jobs below.
+A Bridge that draws the starter's card reads `get_needs_you` again when a Job below's `waiting_for` changes, since the starter's own record does not change with it.
+**Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves. An older reader ignores `started` and `from`.
