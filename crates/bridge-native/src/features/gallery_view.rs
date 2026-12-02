@@ -1,15 +1,16 @@
 //! The gallery drawn: each area a card under a header band in its hue, its features as tiles in rows, and a feature opened as
-//! one panel under a band of its area's hue, its pictures in cards and Also this? under them. Every value is a token.
+//! one panel under a band of its area's hue, its pictures in cards and Also this? under them, in a panel of its own in the
+//! awaiting review hue. Every value is a token.
 
 use std::sync::Arc;
 
 use chrono::Utc;
-use gpui::{div, img, prelude::*, px, AnyElement, Div, Focusable as _, FontWeight, Image, IntoElement, ObjectFit, Pixels, Render, Role, SharedString, Window};
-use gpui_component::input::Input;
+use gpui::{div, img, prelude::*, px, AnyElement, App, Div, Entity, Focusable as _, FontWeight, Image, IntoElement, ObjectFit, Pixels, Render, Role, SharedString, Window};
+use gpui_component::input::{Input, InputState};
 use ipc::{FeaturePicture, PictureBy};
 
-use super::dossier::{button, hue_among, hue_square, pill, pill_area, selected_shadow, tint};
-use super::gallery::{columns, tile_width, Gallery, Kind, NOT_THIS, YES};
+use super::dossier::{button, hue_among, hue_square, pill, pill_area, pill_quiet, selected_shadow, tint};
+use super::gallery::{columns, tile_width, Gallery, Kind, Picker, WRONG, YES};
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look};
 use crate::reviews::card_inner_radius;
@@ -45,6 +46,28 @@ fn well(look: &Look, image: Option<Arc<Image>>, tall: Pixels, fit: ObjectFit) ->
         move || bone(&look, px(0.), px(0.)).size_full().into_any_element()
     };
     div().w_full().h(tall).flex_none().rounded(radius).bg(ground).overflow_hidden().children(image.map(|image| img(image).size_full().rounded(radius).object_fit(fit).with_loading(loading)))
+}
+
+/// One of the picker's text boxes, ringed while it holds the keys.
+fn field(look: &Look, id: &'static str, input: &Entity<InputState>, name: &'static str, window: &Window, cx: &App) -> AnyElement {
+    let typing = input.read(cx).focus_handle(cx).is_focused(window);
+    let edge = if typing { ring_colour(look) } else { look.color(token::BORDER_DEFAULT) };
+    let boxed = div()
+        .id(id)
+        .flex_none()
+        .w_full()
+        .h(look.length(token::H_CONTROL))
+        .px(look.length(token::SPACE_2))
+        .flex()
+        .items_center()
+        .rounded(look.length(token::RADIUS_MD))
+        .border(look.length(token::BORDER_WIDTH))
+        .border_color(edge)
+        .bg(look.color(token::BG_BASE))
+        .key_context(crate::keymap::TEXT_BOX)
+        .text_size(look.length(token::TEXT_XS))
+        .child(Input::new(input).appearance(false));
+    labelled(boxed, Role::TextInput, name).into_any_element()
 }
 
 /// A feature with no picture: the well with a small window drawn in it, a bar across its top and lines under, and no words.
@@ -227,8 +250,8 @@ impl Gallery {
             .child(div().flex_none().whitespace_nowrap().child(SharedString::from(super::librarian::ago(one.taken_at.as_str(), Utc::now()))))
     }
 
-    /// One picture as a card: the picture whole, where it was taken, who took it and when, and its buttons; or under it the box
-    /// that asks why, where Not this feature was pressed.
+    /// One picture as a card: the picture whole, where it was taken, who took it and when, and its buttons; or under it the picker,
+    /// where Wrong feature was pressed.
     fn render_card(&self, place: usize, kind: Kind, one: &FeaturePicture, focused: bool, look: &Look, window: &Window, cx: &mut gpui::Context<Self>) -> AnyElement {
         let Some(opened) = self.opened.as_ref() else { return div().into_any_element() };
         let wide = card_width(look);
@@ -243,41 +266,17 @@ impl Gallery {
             let id = one.id.clone();
             let press = button(look, SharedString::from(format!("gallery-{}-{}", one.id, b)), words, *words == YES, false, false, None)
                 .when(on, |button| button.border_color(ring).shadow(selected_shadow(look, Some(ring))))
+                .tooltip(tip(if *words == YES { "Keep it with this feature" } else { "Move it to the feature it shows" }))
                 .on_click(cx.listener(move |this, _, window, cx| match kind.buttons().get(b).copied() {
                     Some(YES) => this.keep(&id, cx),
-                    Some(NOT_THIS) => this.ask_why(id.clone(), window, cx),
+                    Some(WRONG) => this.open_picker(id.clone(), window, cx),
                     _ => {}
                 }));
             acts = acts.child(labelled(press, Role::Button, *words));
         }
-        let why = opened.why.as_ref().filter(|why| why.picture == one.id);
-        let foot = match why {
-            Some(why) => {
-                let typing = why.input.read(cx).focus_handle(cx).is_focused(window);
-                let field = labelled(
-                    div()
-                        .id("gallery-why")
-                        .flex_1()
-                        .min_w_0()
-                        .h(look.length(token::H_CONTROL))
-                        .px(look.length(token::SPACE_2))
-                        .flex()
-                        .items_center()
-                        .rounded(look.length(token::RADIUS_MD))
-                        .border(look.length(token::BORDER_WIDTH))
-                        .border_color(if typing { ring } else { look.color(token::BORDER_DEFAULT) })
-                        .bg(look.color(token::BG_BASE))
-                        .key_context(crate::keymap::TEXT_BOX)
-                        .text_size(look.length(token::TEXT_XS))
-                        .child(Input::new(&why.input).appearance(false)),
-                    Role::TextInput,
-                    "Why",
-                );
-                let id = one.id.clone();
-                let remove = labelled(button(look, "gallery-why-remove", "Remove", true, false, false, None).tooltip(tip("Take it off this feature (Enter)")).on_click(cx.listener(move |this, _, window, cx| this.remove(&id, window, cx))), Role::Button, "Remove");
-                let cancel = labelled(button(look, "gallery-why-cancel", "Cancel", false, false, false, None).tooltip(tip("Keep it (Esc)")).on_click(cx.listener(|this, _, window, cx| this.shut_why(window, cx))), Role::Button, "Cancel");
-                div().h(look.length(token::H_CONTROL)).flex().items_center().gap(look.length(token::SPACE_2)).child(field).child(remove).child(cancel).into_any_element()
-            }
+        let picker = opened.picker.as_ref().filter(|picker| picker.picture == one.id);
+        let foot = match picker {
+            Some(picker) => self.render_picker(picker, &opened.slug, look, window, cx),
             None => div().h(look.length(token::H_CONTROL)).flex().items_center().gap(look.length(token::SPACE_2)).child(Self::facts(one, look)).child(acts).into_any_element(),
         };
         // As tall as the Cover chip on every card, so the words under the pictures of a row line up.
@@ -303,47 +302,167 @@ impl Gallery {
             .border_color(look.color(token::BORDER_SUBTLE))
             .bg(look.color(token::BG_OVERLAY))
             .shadow(look.shadows(token::SHADOW_CARD))
-            .when(focused && here && opened.button.is_none() && why.is_none(), |card| card.shadow(selected_shadow(look, Some(ring))))
+            .when(focused && here && opened.button.is_none() && picker.is_none(), |card| card.shadow(selected_shadow(look, Some(ring))))
             .child(well(look, self.images.get(&one.id).cloned(), tall, ObjectFit::Contain))
             .child(div().px(look.length(token::SPACE_1)).flex().flex_col().gap(look.length(token::SPACE_2)).child(head).child(foot));
         let name = if kind == Kind::Suggested { format!("Suggested: {said}") } else { said };
         labelled(card, Role::Article, name).into_any_element()
     }
 
-    /// One part of the page: its heading, then its cards side by side, wrapping. Also this? wears the awaiting review hue, since
-    /// every card under it waits on his Yes or Not this feature.
+    /// Wrong feature's picker, under the picture: find, the features it can go to with this one's area first, No feature,
+    /// why, and Move and Cancel.
+    fn render_picker(&self, picker: &Picker, slug: &str, look: &Look, window: &Window, cx: &mut gpui::Context<Self>) -> AnyElement {
+        let choices = self.choices(slug, &picker.find.read(cx).value());
+        let row_of = |at: usize, title: String, area: Option<String>, cx: &mut gpui::Context<Self>| {
+            let on = picker.at == at;
+            let quiet = area.is_none();
+            let line = div()
+                .id(SharedString::from(format!("gallery-choice-{at}")))
+                .flex_none()
+                .h(look.length(token::H_CONTROL_SM))
+                .px(look.length(token::SPACE_2))
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_2))
+                .rounded(look.length(token::RADIUS_SM))
+                .cursor_pointer()
+                .when(on, |line| line.bg(look.color(token::BG_HOVER)))
+                .when(!on, |line| line.hover(|style| style.bg(look.color(token::BG_HOVER))))
+                .on_click(cx.listener(move |this, _, _, cx| this.choose(at, cx)))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(look.length(token::TEXT_XS))
+                        .line_height(look.length(token::LEADING_XS))
+                        .text_color(look.color(if quiet { token::FG_MUTED } else { token::FG_DEFAULT }))
+                        .child(SharedString::from(title.clone())),
+                )
+                .children(area.map(|area| pill_quiet(look, area)));
+            labelled(line, Role::ListBoxOption, title).into_any_element()
+        };
+        // The features scroll under the find field; No feature stands under them, always in view.
+        let mut features = div().id("gallery-choices").track_scroll(&picker.scroll).max_h(look.length(token::SPACE_12) * 4.).overflow_y_scroll().flex().flex_col();
+        let mut none = None;
+        for (at, choice) in choices.iter().enumerate() {
+            match choice {
+                Some(to) => {
+                    let Some(row) = self.row(to) else { continue };
+                    let area = self.areas.iter().find(|area| area.slug == row.area).map(|area| area.title.clone());
+                    features = features.child(row_of(at, row.title.clone(), area, cx));
+                }
+                None => none = Some(row_of(at, "No feature".to_string(), None, cx)),
+            }
+        }
+        let list = div()
+            .id("gallery-choice-list")
+            .flex()
+            .flex_col()
+            .gap(look.length(token::SPACE_1))
+            .child(features)
+            .child(div().flex_none().h(look.length(token::BORDER_WIDTH)).bg(look.color(token::BORDER_SUBTLE)))
+            .children(none);
+        let rule = div()
+            .text_size(look.length(token::TEXT_2XS))
+            .line_height(look.length(token::LEADING_2XS))
+            .text_color(look.color(token::FG_MUTED))
+            .child("Kept as a catalog rule. The librarian won't file this picture here again.");
+        let go = labelled(button(look, "gallery-move", "Move", true, false, false, None).tooltip(tip("Move it to the chosen row (Return)")).on_click(cx.listener(|this, _, window, cx| this.commit(window, cx))), Role::Button, "Move");
+        let cancel = labelled(button(look, "gallery-move-cancel", "Cancel", false, false, false, None).tooltip(tip("Keep it here (Esc)")).on_click(cx.listener(|this, _, window, cx| this.shut_picker(window, cx))), Role::Button, "Cancel");
+        let acts = div().flex().items_center().justify_end().gap(look.length(token::SPACE_2)).child(cancel).child(go);
+        let body = div()
+            .id("gallery-picker")
+            .flex()
+            .flex_col()
+            .gap(look.length(token::SPACE_2))
+            .child(field(look, "gallery-find", &picker.find, "Find a feature", window, cx))
+            .child(labelled(list, Role::ListBox, "Move it to"))
+            .child(div().flex().flex_col().gap(look.length(token::SPACE_1)).child(field(look, "gallery-why", &picker.why, "Why", window, cx)).child(rule))
+            .child(acts);
+        labelled(body, Role::Group, "Wrong feature").into_any_element()
+    }
+
+    /// One part of the page: its heading, then its cards side by side, wrapping. Also this? is a panel of its own in the
+    /// awaiting review hue, its heading and what it holds in a band across its top, since every card in it waits on his Yes or
+    /// Wrong feature.
     fn render_part(&self, title: &'static str, kind: Kind, from: usize, list: &[FeaturePicture], focused: bool, look: &Look, window: &Window, cx: &mut gpui::Context<Self>) -> AnyElement {
         let asks = kind == Kind::Suggested;
-        let heading = div()
-            .flex()
-            .items_center()
-            .gap(look.length(token::SPACE_2))
-            .child(labelled(
-                div()
-                    .id(SharedString::from(format!("gallery-part-{title}")))
-                    .when(asks, |head| head.px(look.length(token::SPACE_2)).rounded(look.length(token::RADIUS_SM)).bg(look.color(token::STATUS_AWAITING_REVIEW_BG)).text_color(look.color(token::STATUS_AWAITING_REVIEW)))
-                    .when(!asks, |head| head.text_color(look.color(token::FG_DEFAULT)))
-                    .text_size(look.length(token::TEXT_SM))
-                    .line_height(look.length(token::LEADING_SM))
-                    .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
-                    .child(title),
-                Role::Heading,
-                title,
-            ));
-        let mut cards = div().flex().flex_wrap().gap(look.length(token::SPACE_4));
+        let feature = self.opened.as_ref().and_then(|opened| self.row(&opened.slug)).map(|row| row.title.clone()).unwrap_or_default();
+        let named = labelled(
+            div()
+                .id(SharedString::from(format!("gallery-part-{title}")))
+                .flex_none()
+                .text_color(look.color(if asks { token::STATUS_AWAITING_REVIEW } else { token::FG_DEFAULT }))
+                .text_size(look.length(token::TEXT_SM))
+                .line_height(look.length(token::LEADING_SM))
+                .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+                .child(title),
+            Role::Heading,
+            title,
+        );
+        let mut cards = div().flex().flex_wrap().items_start().gap(look.length(token::SPACE_4));
         if list.is_empty() {
-            let title = self.opened.as_ref().and_then(|opened| self.row(&opened.slug)).map(|row| row.title.clone()).unwrap_or_default();
             let wide = card_width(look);
-            cards = cards.child(div().w(wide).p(look.length(token::SPACE_2)).child(no_picture(look, &title, screen_height(wide - look.length(token::SPACE_2) * 2.))));
+            cards = cards.child(div().w(wide).p(look.length(token::SPACE_2)).child(no_picture(look, &feature, screen_height(wide - look.length(token::SPACE_2) * 2.))));
         }
         for (i, one) in list.iter().enumerate() {
             cards = cards.child(self.render_card(from + i, kind, one, focused, look, window, cx));
         }
-        labelled(div().id(SharedString::from(format!("gallery-{title}"))).flex_none().flex().flex_col().gap(look.length(token::SPACE_3)).child(heading).child(cards), Role::Region, title).into_any_element()
+        let part = div().id(SharedString::from(format!("gallery-{title}"))).flex_none().flex().flex_col();
+        let part = if asks {
+            let hue = token::STATUS_AWAITING_REVIEW;
+            let band = div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_3))
+                .px(look.length(token::SPACE_4))
+                .py(look.length(token::SPACE_3))
+                .rounded_t(card_inner_radius(look))
+                .bg(tint(look, look.color(token::BG_RAISED), hue, 0.16))
+                .border_b(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(hue).opacity(0.35))
+                .child(named)
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_size(look.length(token::TEXT_XS))
+                        .line_height(look.length(token::LEADING_XS))
+                        .text_color(look.color(token::FG_MUTED))
+                        .child(SharedString::from(format!("Pictures the librarian thinks show {feature}"))),
+                );
+            part.rounded(look.length(token::RADIUS_LG))
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(hue).opacity(0.5))
+                .bg(tint(look, look.color(token::BG_RAISED), hue, 0.06))
+                .child(band)
+                .child(div().p(look.length(token::SPACE_4)).child(cards))
+        } else {
+            // Where the last picture moved went, beside the heading it left.
+            let said = self.opened.as_ref().and_then(|opened| opened.said.clone());
+            let heading = div().flex().items_center().gap(look.length(token::SPACE_3)).child(named).children(said.map(|said| {
+                labelled(
+                    div()
+                        .id("gallery-said")
+                        .min_w_0()
+                        .truncate()
+                        .text_size(look.length(token::TEXT_XS))
+                        .line_height(look.length(token::LEADING_XS))
+                        .text_color(look.color(token::FG_MUTED))
+                        .child(SharedString::from(said.clone())),
+                    Role::Status,
+                    said,
+                )
+            }));
+            part.gap(look.length(token::SPACE_3)).child(heading).child(cards)
+        };
+        labelled(part, Role::Region, title).into_any_element()
     }
 
     fn render_opened(&self, slug: &str, look: &Look, window: &Window, cx: &mut gpui::Context<Self>) -> AnyElement {
-        let focused = self.focus.is_focused(window) || self.opened.as_ref().is_some_and(|opened| opened.why.is_some());
+        let focused = self.focus.is_focused(window) || self.opened.as_ref().is_some_and(|opened| opened.picker.is_some());
         let standing = self.pictures.get(slug).cloned().unwrap_or_default();
         let suggested = self.suggested.get(slug).cloned().unwrap_or_default();
         let mut body = div().id("gallery-feature-body").track_scroll(&self.page_scroll).overflow_y_scroll().flex_1().min_h_0().flex().flex_col().gap(look.length(token::GAP_SECTION)).p(look.length(token::SPACE_6));

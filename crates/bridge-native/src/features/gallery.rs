@@ -1,17 +1,19 @@
 //! The Features place as a gallery, as People in Photos shows a person by a face: each area a band with its features as tiles,
 //! each tile the feature's cover, its newest standing picture, with its title under it. Opening a tile shows every standing
-//! picture newest first, each with Not this feature, and under Also this? the pictures the librarian thinks may belong to it,
-//! each with Yes and Not this feature. `docs/concepts/feature-catalog.md`, *Pictures*.
+//! picture newest first, each with Wrong feature, and under Also this? the pictures the librarian thinks may belong to it,
+//! each with Yes and Wrong feature. Wrong feature opens a picker under the picture: the project's features, then No feature.
+//! `docs/concepts/feature-catalog.md`, *Pictures*.
 //!
 //! Mock first: it plays on `mock::gallery` and reads no Fleet until he approves the look. The keys are the `features` scope's:
 //! the arrows move between tiles and cards, Enter opens a tile or presses the button the keys are on, Tab goes through a card's
-//! buttons, and Esc goes back.
+//! buttons, and Esc goes back. In the picker ↑ and ↓ move through the rows, Return moves the picture, Tab goes between its
+//! two fields and Esc puts it away.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
 use chrono::DateTime;
-use gpui::{point, px, AppContext as _, Context, Entity, FocusHandle, Image, ImageFormat, KeyDownEvent, ScrollHandle, Subscription, Window};
+use gpui::{point, px, AppContext as _, Context, Entity, FocusHandle, Focusable as _, Image, ImageFormat, KeyDownEvent, Keystroke, ScrollHandle, Subscription, Window};
 use gpui_component::input::{InputEvent, InputState};
 use ipc::{FeatureAreaRow, FeaturePicture, FeatureRow};
 
@@ -29,14 +31,14 @@ impl Kind {
     /// The card's buttons, in the order Tab reaches them.
     pub(super) fn buttons(self) -> &'static [&'static str] {
         match self {
-            Kind::Standing => &[NOT_THIS],
-            Kind::Suggested => &[YES, NOT_THIS],
+            Kind::Standing => &[WRONG],
+            Kind::Suggested => &[YES, WRONG],
         }
     }
 }
 
 pub(super) const YES: &str = "Yes";
-pub(super) const NOT_THIS: &str = "Not this feature";
+pub(super) const WRONG: &str = "Wrong feature";
 
 /// The feature open over the gallery, and where the keys are on it.
 pub(super) struct Opened {
@@ -45,14 +47,21 @@ pub(super) struct Opened {
     pub at: usize,
     /// The button of that card the keys are on, by its place in `Kind::buttons`. None while they are on the card itself.
     pub button: Option<usize>,
-    pub why: Option<Why>,
+    pub picker: Option<Picker>,
+    /// The line that says where the last picture moved went.
+    pub said: Option<String>,
 }
 
-/// The box that asks why a picture is not this feature, open under that picture.
-pub(super) struct Why {
+/// Wrong feature's picker, open under its picture: a find field, the features it can move to, No feature, and why.
+pub(super) struct Picker {
     pub picture: String,
-    pub input: Entity<InputState>,
-    _sub: Subscription,
+    pub find: Entity<InputState>,
+    pub why: Entity<InputState>,
+    /// The row the keys are on, by its place in `Gallery::choices`.
+    pub at: usize,
+    pub scroll: ScrollHandle,
+    _typed: Subscription,
+    _keys: Subscription,
 }
 
 pub struct Gallery {
@@ -186,7 +195,7 @@ impl Gallery {
     pub(super) fn open(&mut self, at: (usize, usize), window: &mut Window, cx: &mut Context<Self>) {
         let Some(slug) = self.areas.get(at.0).and_then(|area| area.features.get(at.1)).map(|row| row.slug.clone()) else { return };
         self.cursor = at;
-        self.opened = Some(Opened { slug, at: 0, button: None, why: None });
+        self.opened = Some(Opened { slug, at: 0, button: None, picker: None, said: None });
         self.page_scroll.set_offset(point(px(0.), px(0.)));
         window.focus(&self.focus, cx);
         cx.notify();
@@ -264,7 +273,7 @@ impl Gallery {
         let Some((kind, id)) = self.cards(&opened.slug).get(opened.at).map(|(kind, one)| (*kind, one.id.clone())) else { return };
         match kind.buttons().get(button).copied() {
             Some(YES) => self.keep(&id, cx),
-            Some(NOT_THIS) => self.ask_why(id, window, cx),
+            Some(WRONG) => self.open_picker(id, window, cx),
             _ => {}
         }
     }
@@ -288,49 +297,163 @@ impl Gallery {
         cx.notify();
     }
 
-    /// Not this feature: the box that asks why opens under the picture, with the keys in it.
-    pub(super) fn ask_why(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
+    /// What Wrong feature can move a picture of `slug` to, as its rows: the features whose title or area has `query` in it,
+    /// those of `slug`'s own area first, then None for No feature, always last.
+    pub(super) fn choices(&self, slug: &str, query: &str) -> Vec<Option<String>> {
+        let home = self.row(slug).map(|row| row.area.clone()).unwrap_or_default();
+        let query = query.trim().to_lowercase();
+        let mut rows: Vec<&FeatureRow> = self
+            .areas
+            .iter()
+            .flat_map(|area| area.features.iter().map(move |row| (area, row)))
+            .filter(|(area, row)| row.slug != slug && (query.is_empty() || row.title.to_lowercase().contains(&query) || area.title.to_lowercase().contains(&query)))
+            .map(|(_, row)| row)
+            .collect();
+        rows.sort_by_key(|row| row.area != home);
+        rows.into_iter().map(|row| Some(row.slug.clone())).chain(std::iter::once(None)).collect()
+    }
+
+    /// Wrong feature: the picker opens under the picture, with the keys in its find field.
+    pub(super) fn open_picker(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
         let Some(slug) = self.opened.as_ref().map(|opened| opened.slug.clone()) else { return };
         let place = self.cards(&slug).iter().position(|(_, one)| one.id == id);
-        let input = cx.new(|cx| InputState::new(window, cx).placeholder("What is wrong with it"));
-        let picture = id.clone();
-        let sub = cx.subscribe_in(&input, window, move |this, _, event: &InputEvent, window, cx| match event {
-            InputEvent::PressEnter { .. } => this.remove(&picture, window, cx),
-            InputEvent::Change => cx.notify(),
-            _ => {}
+        let find = cx.new(|cx| InputState::new(window, cx).placeholder("Find a feature"));
+        let why = cx.new(|cx| InputState::new(window, cx).placeholder("What is wrong with it"));
+        let typed = cx.subscribe_in(&find, window, |this, _, event: &InputEvent, _, cx| {
+            if let InputEvent::Change = event {
+                if let Some(picker) = this.opened.as_mut().and_then(|opened| opened.picker.as_mut()) {
+                    picker.at = 0;
+                    picker.scroll.scroll_to_item(0);
+                }
+                cx.notify();
+            }
         });
-        let focus = input.clone();
+        // The text boxes bind ↑, ↓, Return, Tab and Esc themselves, so the picker takes them before any binding does.
+        let (me, here) = (cx.entity().downgrade(), window.window_handle().window_id());
+        let keys = cx.intercept_keystrokes(move |event, window, cx| {
+            if window.window_handle().window_id() != here {
+                return;
+            }
+            let Some(me) = me.upgrade() else { return };
+            if me.update(cx, |gallery, cx| gallery.picker_key(&event.keystroke, window, cx)) {
+                cx.stop_propagation();
+            }
+        });
+        let focus = find.clone();
         if let Some(opened) = self.opened.as_mut() {
             opened.at = place.unwrap_or(opened.at);
             opened.button = None;
-            opened.why = Some(Why { picture: id, input, _sub: sub });
+            opened.picker = Some(Picker { picture: id, find, why, at: 0, scroll: ScrollHandle::new(), _typed: typed, _keys: keys });
         }
         window.defer(cx, move |window, cx| focus.update(cx, |input, cx| input.focus(window, cx)));
         cx.notify();
     }
 
-    /// The why box put away with nothing removed, the keys back on the card.
-    pub(super) fn shut_why(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// The picker put away with nothing moved, the keys back on the card.
+    pub(super) fn shut_picker(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(opened) = self.opened.as_mut() {
-            opened.why = None;
+            opened.picker = None;
         }
         window.focus(&self.focus, cx);
         cx.notify();
     }
 
-    /// Remove the picture from the feature, with what he wrote in the box as why. Fleet's `remove_feature_picture` keeps the
-    /// row marked removed and the why as a catalog rule; the mock only takes it off.
+    /// The picker's keys, while one of its fields holds them. True where the key was the picker's.
+    fn picker_key(&mut self, keystroke: &Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(picker) = self.opened.as_ref().and_then(|opened| opened.picker.as_ref()) else { return false };
+        let in_find = picker.find.read(cx).focus_handle(cx).is_focused(window);
+        let in_why = picker.why.read(cx).focus_handle(cx).is_focused(window);
+        let mods = &keystroke.modifiers;
+        if !(in_find || in_why) || mods.platform || mods.control || mods.alt {
+            return false;
+        }
+        match keystroke.key.as_str() {
+            "down" => self.step_choice(1, cx),
+            "up" => self.step_choice(-1, cx),
+            "enter" => self.commit(window, cx),
+            "escape" => self.shut_picker(window, cx),
+            "tab" => {
+                let to = if in_find { picker.why.clone() } else { picker.find.clone() };
+                to.update(cx, |input, cx| input.focus(window, cx));
+                cx.notify();
+            }
+            _ => return false,
+        }
+        true
+    }
+
+    /// The row `by` places along, held at the first and the last.
+    fn step_choice(&mut self, by: isize, cx: &mut Context<Self>) {
+        let Some(opened) = self.opened.as_ref() else { return };
+        let Some(picker) = opened.picker.as_ref() else { return };
+        let last = self.choices(&opened.slug, &picker.find.read(cx).value()).len().saturating_sub(1);
+        let next = (picker.at as isize + by).clamp(0, last as isize) as usize;
+        self.choose(next, cx);
+    }
+
+    /// The keys put on the row at `at`, as a press on it does.
+    pub(super) fn choose(&mut self, at: usize, cx: &mut Context<Self>) {
+        let Some(picker) = self.opened.as_mut().and_then(|opened| opened.picker.as_mut()) else { return };
+        if picker.at != at {
+            crate::ui_sounds::moved();
+            picker.at = at;
+            picker.scroll.scroll_to_item(at);
+            cx.notify();
+        }
+    }
+
+    /// Move: the picture goes to the row the keys are on, or off the feature where that is No feature. Fleet keeps what he
+    /// wrote as why as a catalog rule; the mock keeps nothing.
+    pub(super) fn commit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(opened) = self.opened.as_ref() else { return };
+        let Some(picker) = opened.picker.as_ref() else { return };
+        let id = picker.picture.clone();
+        let chosen = self.choices(&opened.slug, &picker.find.read(cx).value()).get(picker.at).cloned();
+        match chosen {
+            Some(Some(to)) => self.move_picture(&id, &to, window, cx),
+            Some(None) => self.remove(&id, window, cx),
+            None => {}
+        }
+    }
+
+    /// The picture off this feature and onto `to`'s pictures, in its place by when it was taken. No op on the wire carries
+    /// this yet, so the mock alone does it.
+    pub(super) fn move_picture(&mut self, id: &str, to: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(slug) = self.opened.as_ref().map(|opened| opened.slug.clone()) else { return };
+        let mut taken = None;
+        for list in [self.pictures.get_mut(&slug), self.suggested.get_mut(&slug)].into_iter().flatten() {
+            if let Some(at) = list.iter().position(|one| one.id == id) {
+                taken = Some(list.remove(at));
+            }
+        }
+        let Some(one) = taken else { return };
+        let there = self.pictures.entry(to.to_string()).or_default();
+        there.push(one);
+        newest_first(there);
+        self.set_cover(to);
+        let title = self.row(to).map(|row| row.title.clone()).unwrap_or_default();
+        self.settle(&slug, Some(format!("Moved to {title}")), window, cx);
+    }
+
+    /// No feature: the picture off the feature. Fleet's `remove_feature_picture` keeps the row marked removed and the why as
+    /// a catalog rule; the mock only takes it off.
     pub(super) fn remove(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(slug) = self.opened.as_ref().map(|opened| opened.slug.clone()) else { return };
         for list in [self.pictures.get_mut(&slug), self.suggested.get_mut(&slug)].into_iter().flatten() {
             list.retain(|one| one.id != id);
         }
-        self.set_cover(&slug);
-        let last = self.cards(&slug).len().saturating_sub(1);
+        self.settle(&slug, None, window, cx);
+    }
+
+    /// After a picture left `slug`: its cover again, the picker put away, the keys on the card now in its place.
+    fn settle(&mut self, slug: &str, said: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+        self.set_cover(slug);
+        let last = self.cards(slug).len().saturating_sub(1);
         if let Some(opened) = self.opened.as_mut() {
-            opened.why = None;
+            opened.picker = None;
             opened.button = None;
             opened.at = opened.at.min(last);
+            opened.said = said;
         }
         window.focus(&self.focus, cx);
         cx.notify();
@@ -351,8 +474,8 @@ impl Gallery {
             return;
         }
         let Some(opened) = self.opened.as_mut() else { return };
-        if opened.why.is_some() {
-            self.shut_why(window, cx);
+        if opened.picker.is_some() {
+            self.shut_picker(window, cx);
         } else if opened.button.is_some() {
             opened.button = None;
             cx.notify();
