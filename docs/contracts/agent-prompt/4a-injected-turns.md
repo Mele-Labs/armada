@@ -11,6 +11,7 @@ which is an assembled prompt and therefore governed here.
 | --- | --- | --- |
 | **The plan change turn** | A person's `add_task` or `drop_task` reaches a Job with a working Drone | Drafted, not sanctioned |
 | **The peer turn** | Another Job in the same repository first claims, or lands a change to, a path this Job claims, or declared a need on a file before this Job did, or Fleet found that what this Job wrote conflicts with another agent's or with the base. Rides the next opening brief where no Drone is live | Drafted, not sanctioned |
+| **The review tools report** | The last review tool of a set has ended on a pull request the Job holds. A notice about code delivery, so a Job on a workflow with no code is sent none | Drafted, not sanctioned |
 | **The poke** | Liveness nudge, bounded by `poke_limit` | Drafted, not sanctioned |
 | **The clarification reprompt** | Evidence arrived but was insufficient | Drafted, not sanctioned |
 | **The force-interrupt directive** | A thrashing verdict | Drafted, not sanctioned |
@@ -340,6 +341,55 @@ the run and nothing else. Its own `Occasion`, `Fix`.
 │ there, the sentence saying why nothing was
 │ drafted)
 └────────────────────────────────────────────────
+```
+
+## The review tools report
+
+Fires once when the last review tool of a set has ended on a Job's pull request, with the wire in [the review tools a rule runs on a pull request](../../practices/protocol/the-checks-a-rule-runs-on-a-pull-request.md).
+It lists each tool's findings with their ids, places and a sentence of detail, and names a tool that failed with Fleet's reason.
+It is sent where nothing was found too, and then says there is no finding to mark.
+It is not the checks report: that one is a Drone's own Checks, and this one is the owner's review tools reading the pull request.
+
+**The Job has one fix round, and the report says so.** It names what to do with a finding, and each way answers with `mark_check_finding`.
+
+| The Job | Marks the finding | With |
+|---|---|---|
+| Fixed it, committed and pushed | `fixed` | The commit |
+| Holds it to be wrong | `disputed` | One sentence of reason |
+| Cannot or will not settle it | `for_owner` | One sentence of reason |
+
+**A dispute is the Job's argument, and the owner rules on it.** The reason is one sentence the owner reads beside the finding, so it names what the finding missed and not what the Job did.
+A finding the Job fixed is checked by a re-run of the tools its push touched, and the Job gets no second round of its own.
+The owner's Send back gives the Job one more round for that finding alone.
+
+**The Job calls `ready_for_checks` when its pull request is ready**, so a tool whose `on` includes `ready` runs on the head it pushed.
+
+**Fleet's own report.** The text is `check_set_said` in `crates/fleet/src/check_sets.rs`, built from the set and nothing else, and says this wording since 2 Dec 2026.
+The word when the owner sends a finding back is `sent_back_said` in `crates/fleet/src/check_rounds.rs`, sent as the same notice.
+
+**Drafted wording. Not sanctioned.**
+
+```
+The review tools finished on #<number> at <head>.
+
+<tool>, <n> findings
+<id>  <place>  <title>  <detail>
+<tool> found nothing.
+<tool> failed: <Fleet's reason>
+
+Fix the findings you agree are clear, commit and push, then call mark_check_finding for each with the commit as fixed.
+Where you hold one to be wrong, call it with disputed and one sentence in why.
+Bring the rest to the owner: call it with for_owner true and one sentence in why.
+This is your one round: the tools your push touches run again, and what is left goes to the owner.
+When the pull request is ready for checks, call ready_for_checks.
+```
+
+When the owner sends a finding back:
+
+```
+The owner sent <id> on #<number> back to you: <title>.
+
+This is one more round, for this finding alone. Fix it, commit and push, then call mark_check_finding with the commit as fixed, or with disputed or for_owner and one sentence in why. Its tool runs again on your push, and what is left goes to the owner.
 ```
 
 ## The poke

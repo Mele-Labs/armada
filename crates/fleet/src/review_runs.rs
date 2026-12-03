@@ -301,6 +301,8 @@ struct Plan {
     diff: Option<PullRequestDiff>,
     /// What a change-set run stands on, and nothing else's.
     sets: Option<crate::review_change_sets::SetsAsked>,
+    /// The model a tool's front matter names. Absent runs it on `models.review`.
+    model: Option<String>,
 }
 
 impl Fleet {
@@ -365,6 +367,7 @@ impl Fleet {
         let served = self.served_for_review(&manifest_id)?;
         let unacceptable = |code: &'static str, said: String| Refusal::Unacceptable(self.pr_refusal(code, said));
         // What is asked, as a key and a label, before anything is read or spent.
+        let mut model = None;
         let (name, label, asking, shape) = match start.kind {
             ReviewRunKind::Ask => {
                 let question = start.name.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -423,6 +426,7 @@ impl Fleet {
                         format!("no {} is defined as `{}`", kind_word(kind), start.name),
                     ));
                 };
+                model = def.model.clone().filter(|named| !named.trim().is_empty());
                 (def.id.clone(), def.id.clone(), def.prompt.clone(), shape_of(kind, &def.id))
             }
         };
@@ -569,6 +573,7 @@ impl Fleet {
             finding,
             diff,
             sets,
+            model,
         };
         let fleet = Arc::clone(&self);
         let started = run.clone();
@@ -675,7 +680,11 @@ impl Fleet {
                 None => None,
             };
             let prompt = brief(plan, run, &diff.patch, &diff.files, before.as_deref(), told.as_ref());
-            let ask = Ask::put(reviewing.model.clone(), &prompt, reviewing.environment.clone())
+            let model = match &plan.model {
+                Some(named) => adapter_traits::Model::named(named).map_err(|why| spent(format!("the tool's model `{named}` is not one: {why:?}")))?,
+                None => reviewing.model.clone(),
+            };
+            let ask = Ask::put(model, &prompt, reviewing.environment.clone())
                 .and_then(|ask| Ok(ask.reading(Reading::checkout(&path, READ_TURNS)?)))
                 .map_err(|why| spent(format!("the question could not be put: {why:?}")))?;
             let (answered, micros) = asked_and_costed(&reviewing, &ask).await;

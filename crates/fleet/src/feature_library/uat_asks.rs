@@ -86,6 +86,7 @@ fn ask_item(ask: &KeptUatAsk) -> WaitingItem {
         read: None,
         about_jobs: Vec::new(),
         area: None,
+        check_leftovers: None,
     }
 }
 

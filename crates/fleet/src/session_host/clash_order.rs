@@ -107,6 +107,7 @@ fn clash_item(clash: &KeptClash, session: &str) -> WaitingItem {
         read: None,
         about_jobs: Vec::new(),
         area: None,
+        check_leftovers: None,
     }
 }
 

@@ -40,6 +40,7 @@ fn item(id: &str, source: Source) -> WaitingItem {
         read: None,
         about_jobs: Vec::new(),
         area: None,
+        check_leftovers: None,
     }
 }
 

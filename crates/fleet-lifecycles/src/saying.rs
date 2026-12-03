@@ -42,7 +42,7 @@ pub fn said(act: &Act, on: Option<&InstanceRef>, lifecycles: &[Lifecycle]) -> St
         Act::RunCommand { command } => format!("Run {}", command.as_str()),
         Act::RunSkill { skill } => format!("Run the {} skill", skill.as_str()),
         Act::RunDrone { prompt } => format!("Start a Drone: {}", quoted(prompt)),
-        Act::RunReviewTools { tools } => {
+        Act::RunReviewTools { tools, .. } => {
             let ids: Vec<&str> = tools.iter().map(|tool| tool.id.as_str()).collect();
             format!("Run the review tools {}", ids.join(", "))
         }

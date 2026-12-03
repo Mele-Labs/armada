@@ -72,6 +72,7 @@ fn account_sign_in_item(ask: &KeptSignIn) -> WaitingItem {
         read: None,
         about_jobs: Vec::new(),
         area: None,
+        check_leftovers: None,
     }
 }
 

@@ -60,6 +60,7 @@ mod asides;
 mod pull_review_lists;
 mod pull_review_memory;
 mod review_runs;
+mod pr_checks;
 mod layout;
 mod key_bindings;
 mod kit_pieces;

@@ -117,6 +117,7 @@ fn job_ask_item(ask: &KeptJobAsk) -> Option<WaitingItem> {
         read: None,
         about_jobs: Vec::new(),
         area: None,
+        check_leftovers: None,
     })
 }
 

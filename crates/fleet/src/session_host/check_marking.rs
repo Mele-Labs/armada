@@ -2,8 +2,9 @@
 //! on its pull request. `docs/practices/protocol/the-checks-a-rule-runs-on-a-pull-request.md`.
 //!
 //! **Fleet reads what it is told.** A commit it names is looked for on the pull request's branch as the
-//! forge lists it, a finding id must be one the set holds, and nothing is kept until the set has ended,
-//! so a mark is never made against findings that are still coming.
+//! forge lists it, a finding id must be one the set holds, and nothing is kept until its tool has ended,
+//! so a mark is never made against findings that are still coming. **A finding is marked where its tool last
+//! ended**, so a mark after a re-run is the re-run's. The mark that ends a round moves it on (`crate::check_rounds`).
 
 use api::Refusal;
 use ipc::{CheckFindingMarked, FindingMark, MarkCheckFinding};
@@ -19,7 +20,7 @@ impl Fleet {
     /// Keep the mark and draw the set again. Refused unless the set has ended, the finding is one of its own,
     /// and a `fixed` commit is on the pull request's branch.
     pub async fn check_finding_marked(
-        &self,
+        self: &std::sync::Arc<Self>,
         caller: Option<api::Caller>,
         mark: MarkCheckFinding,
     ) -> Result<CheckFindingMarked, Refusal> {
@@ -29,44 +30,50 @@ impl Fleet {
             return Err(self.closed(&id));
         }
         let refused = |why: String| self.hosted_refusal(REFUSED, &why);
-        let kept = match (mark.fixed.as_deref().map(str::trim), mark.for_owner) {
-            (Some(commit), false) if commit.len() >= 7 && commit.bytes().all(|byte| byte.is_ascii_hexdigit()) => FindingMark::Fixed { commit: commit.to_lowercase() },
-            (Some(commit), false) => return Err(refused(format!("`{commit}` is not a commit: give at least seven hexadecimal characters"))),
-            (None, true) => FindingMark::ForOwner,
-            _ => return Err(refused(String::from("say either fixed with a commit or for_owner true, and not both"))),
+        let kept = match (mark.fixed.as_deref().map(str::trim), mark.for_owner, mark.disputed) {
+            (Some(commit), false, false) if commit.len() >= 7 && commit.bytes().all(|byte| byte.is_ascii_hexdigit()) => FindingMark::Fixed { commit: commit.to_lowercase() },
+            (Some(commit), false, false) => return Err(refused(format!("`{commit}` is not a commit: give at least seven hexadecimal characters"))),
+            (None, true, false) => FindingMark::ForOwner,
+            (None, false, true) => FindingMark::Disputed,
+            _ => return Err(refused(String::from("say one of fixed with a commit, for_owner true or disputed true"))),
         };
         let why = mark.why.as_deref().map(str::trim).filter(|why| !why.is_empty()).map(str::to_string);
         if mark.why.is_some() && why.is_none() {
             return Err(refused(String::from("a why with nothing in it is not one")));
         }
+        // The owner rules on a dispute from its reason, so one without a reason cannot be spelled.
+        if kept == FindingMark::Disputed && why.is_none() {
+            return Err(refused(String::from("a dispute says why the finding is wrong, in one sentence in why")));
+        }
         if why.as_deref().is_some_and(|why| why.chars().count() > WHY_AT_MOST) {
             return Err(refused(format!("why is one sentence of at most {WHY_AT_MOST} characters")));
         }
-        let set = {
+        let sets: Vec<store::KeptCheckSet> = {
             let store = self.store().lock().await;
             let sets = store.check_sets_of(&id).map_err(|why| self.ledger_fault(why))?;
-            sets.into_iter().rev().find(|set| set.number == mark.number)
+            sets.into_iter().filter(|set| set.number == mark.number).collect()
         };
-        let Some(set) = set else {
+        if sets.is_empty() {
             return Err(refused(format!("no review tools ran on #{} for this job", mark.number)));
+        }
+        // The finding is marked where its tool last ended, so a mark after a re-run is the re-run's.
+        let set = match self.finding_located(&sets, &mark.finding, false).await {
+            Ok((set, _)) => set,
+            Err(true) => {
+                return Err(Refusal::IllegalMove(ipc::WireError::raised(
+                    RUNNING,
+                    format!("a review tool of #{} is still going, and the job is told when the last ends", mark.number),
+                    self.run_id(),
+                )))
+            }
+            Err(false) => return Err(refused(format!("no finding {} in the review tools of #{}", mark.finding, mark.number))),
         };
-        let (view, _) = self.check_set_view(&set).await;
-        if !view.finished {
-            return Err(Refusal::IllegalMove(ipc::WireError::raised(
-                RUNNING,
-                format!("a review tool of #{} is still going, and the job is told when the last ends", mark.number),
-                self.run_id(),
-            )));
-        }
-        let known = view.tools.iter().flat_map(|tool| tool.findings.iter()).any(|finding| finding.id == mark.finding);
-        if !known {
-            return Err(refused(format!("no finding {} in the review tools of #{}", mark.finding, mark.number)));
-        }
         if let FindingMark::Fixed { commit } = &kept {
             self.commit_on_branch(&set.manifest_id, set.number, &set.head, commit).await.map_err(refused)?;
         }
         let (word, commit) = match &kept {
             FindingMark::Fixed { commit } => ("fixed", Some(commit.as_str())),
+            FindingMark::Disputed => ("disputed", None),
             _ => ("for_owner", None),
         };
         let at = self.now().as_str().to_string();
@@ -76,6 +83,8 @@ impl Fleet {
             .keep_check_mark(set.id, &mark.finding, word, commit, why.as_deref(), &at)
             .map_err(|why| self.ledger_fault(why))?;
         self.check_set_drawn(&set).await;
+        // The last mark of the round, or of a finding the owner sent back, may end it.
+        self.check_round_advanced(&id, &set.manifest_id, set.number).await;
         Ok(CheckFindingMarked { number: mark.number, finding: mark.finding, mark: kept })
     }
 

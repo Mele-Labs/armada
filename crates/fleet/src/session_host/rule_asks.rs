@@ -57,6 +57,7 @@ fn rule_act_item(act: &KeptRuleAct) -> Option<WaitingItem> {
         read: None,
         about_jobs: Vec::new(),
         area: None,
+        check_leftovers: None,
     })
 }
 

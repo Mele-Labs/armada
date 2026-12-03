@@ -51,6 +51,7 @@ pub fn not_ours_item(kept: &KeptWatchWhole) -> Option<WaitingItem> {
         read: None,
         about_jobs: Vec::new(),
         area: None,
+        check_leftovers: None,
     })
 }
 

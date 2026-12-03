@@ -673,6 +673,7 @@ fn card_items(scenario: &str, sessions: &mut [SessionRecord]) {
                 read: None,
                 about_jobs: Vec::new(),
                 area: None,
+                check_leftovers: None,
             });
         }
     }

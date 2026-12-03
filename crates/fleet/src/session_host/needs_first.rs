@@ -76,7 +76,8 @@ fn band_of(source: WaitingSource) -> Band {
         | WaitingSource::UatCommand
         | WaitingSource::UatWrite
         | WaitingSource::AccountSignIn
-        | WaitingSource::FleetAsk => Band::Blocks,
+        | WaitingSource::FleetAsk
+        | WaitingSource::CheckLeftovers => Band::Blocks,
     }
 }
 

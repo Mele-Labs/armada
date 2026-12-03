@@ -69,6 +69,7 @@ fn secret_command_item(ask: &KeptSecretCommands) -> WaitingItem {
         read: None,
         about_jobs: Vec::new(),
         area: None,
+        check_leftovers: None,
     }
 }
 
