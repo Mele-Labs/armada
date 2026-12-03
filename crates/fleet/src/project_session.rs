@@ -16,6 +16,7 @@ mod gate;
 mod hearing;
 mod holds;
 mod journal;
+mod notes;
 mod record;
 mod session;
 mod undo;
@@ -25,6 +26,8 @@ pub use gate::OTHER_PROJECT;
 pub use hearing::keep_the_ends_told;
 pub use contract::{DEFAULT_NAME, FIRST_MATE_REFUSED};
 pub use holds::{HOLD_REFUSED, NO_SUCH_HOLD};
+pub use notes::{NOTE_NOT_YOURS, NOTE_SETTLE_REFUSED, NO_SUCH_HELD_NOTE};
+pub(crate) use notes::NotesNow;
 pub use undo::{NOT_UNDONE, NO_SUCH_ACT};
 pub use session::NOT_THE_OPERATOR;
 

@@ -93,6 +93,10 @@ impl Fleet {
             return;
         }
         for (manifest, read) in self.notes_left().await {
+            // A note on Armada waits on Armada's first mate where one runs, and is filed if it does nothing.
+            if self.note_left_held_for_first_mate(&manifest, &read).await {
+                continue;
+            }
             if let Err(why) = self.note_filed(&manifest, &read).await {
                 self.warned("a note left on a screen was not filed as an ask", format!("{}: {why:?}", read.id));
             }
