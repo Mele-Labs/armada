@@ -157,6 +157,18 @@ pub struct SessionHeld {
     /// Whether it waits on its start card. `false` is a Job that has begun, or is about to once the proposer has
     /// read its brief.
     pub held: bool,
+    /// **Set where no Job was started**: the start went to the project's first mate, and `session_id` is blank.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub to_first_mate: Option<StartToFirstMate>,
+}
+
+/// A start that went to the project's first mate in place of starting a Job.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StartToFirstMate {
+    /// The held start's id, as `list_held_starts` lists it.
+    pub start: String,
+    /// What the caller is told of it.
+    pub said: String,
 }
 
 /// A Session as another's thread names it, to open it by.

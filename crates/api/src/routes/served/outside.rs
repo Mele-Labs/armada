@@ -210,6 +210,31 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/first_mate/notes/:note/settle",
     },
     Route {
+        operation: "list_held_starts",
+        method: "GET",
+        path: "/projects/project/:project/first_mate/starts",
+    },
+    Route {
+        operation: "settle_start",
+        method: "POST",
+        path: "/projects/project/:project/first_mate/starts/:start/settle",
+    },
+    Route {
+        operation: "list_reminders",
+        method: "GET",
+        path: "/projects/project/:project/first_mate/reminders",
+    },
+    Route {
+        operation: "set_reminder",
+        method: "POST",
+        path: "/projects/project/:project/first_mate/reminders",
+    },
+    Route {
+        operation: "drop_reminder",
+        method: "POST",
+        path: "/projects/project/:project/first_mate/reminders/:reminder/drop",
+    },
+    Route {
         operation: "read_metrics",
         method: "GET",
         path: "/projects/project/:project/metrics",

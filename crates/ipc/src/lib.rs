@@ -894,7 +894,7 @@ pub use design_catalogue::{
 };
 pub use style_sources::{KeptFont, KeptSheet, KeptStyles, StyleKind, StyleSource, StyleSources, StyleToken};
 pub use session_starts::{
-    ForkThisSession, HandToSession, SessionHeld, SessionLink, HeldOrRefused, SessionsHeld, StartAnotherSession,
+    ForkThisSession, HandToSession, SessionHeld, SessionLink, StartToFirstMate, HeldOrRefused, SessionsHeld, StartAnotherSession,
     StartAnotherSessions, AGENT_START_UNPLACED,
 };
 pub use job_map::{
@@ -931,10 +931,7 @@ pub use needs_you::{
 };
 pub use to_review::{AnswerFleetAsk, FleetAsk, FleetAskAnswered, FleetAskKind, ItemForm, ToReview, ToReviewAnswer, ToReviewCard, ToReviewGroup, ToReviewHead, ToReviewItem, ToReviewJob, ToReviewKind, ToReviewSubProject};
 pub use draft_document::{ConvertDraftToDocument, DraftDocument};
-pub use first_mate::{
-    FirstMateAct, FirstMateActOutcome, FirstMateActs, FirstMateContract, FirstMateNote, FirstMateNotes, FirstMateSwitch, FirstMateSwitchMode, FirstMateSwitchName, HoldSetBy, NoteKind, NoteOutcome,
-    NoteSettled, ProjectHold, ProjectHolds, SetHold, SettleNote, UndoChoice, UndoFirstMateAct,
-};
+pub use first_mate::{FirstMateNote, FirstMateNotes, NoteKind, NoteOutcome, NoteSettled, SettleNote, HeldStart, HeldStartState, HeldStarts, SettleStart, StartOutcome, FirstMateAct, FirstMateActOutcome, FirstMateActs, UndoChoice, UndoFirstMateAct, FirstMateReminder, FirstMateReminders, SetReminder, FirstMateContract, FirstMateSwitch, FirstMateSwitchMode, FirstMateSwitchName, HoldSetBy, ProjectHold, ProjectHolds, SetHold};
 pub use quiz::{
     AnswerQuizRound, DiscussQuizQuestion, QuizAnswer, QuizEnd, QuizOption, QuizQuestion, QuizQuestionView, QuizRoundSent, QuizSaid, QuizSpeaker, QuizView, SendQuizRound,
 };

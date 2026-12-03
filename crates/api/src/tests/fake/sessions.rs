@@ -383,6 +383,7 @@ impl Sessions for FakeDaemon {
             title: start.title,
             fork: false,
             held: true,
+            to_first_mate: None,
         })
     }
 
@@ -457,6 +458,7 @@ impl Sessions for FakeDaemon {
             title: fork.title,
             fork: true,
             held: true,
+            to_first_mate: None,
         })
     }
 

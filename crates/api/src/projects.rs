@@ -180,6 +180,31 @@ pub(crate) async fn lift_hold(State(served): State<Served>, Path((project, hold)
     }
 }
 
+pub(crate) async fn list_reminders(State(served): State<Served>, Path(project): Path<String>) -> Response {
+    match served.projects().list_reminders(project).await {
+        Ok(reminders) => answer(StatusCode::OK, &reminders, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn set_reminder(State(served): State<Served>, Path(project): Path<String>, body: Bytes) -> Response {
+    let set: ipc::SetReminder = match decoded(&served, "a reminder", &body) {
+        Ok(set) => set,
+        Err(response) => return response,
+    };
+    match served.projects().set_reminder(project, set).await {
+        Ok(reminder) => answer(StatusCode::OK, &reminder, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn drop_reminder(State(served): State<Served>, Path((project, reminder)): Path<(String, String)>) -> Response {
+    match served.projects().drop_reminder(project, reminder).await {
+        Ok(reminders) => answer(StatusCode::OK, &reminders, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 /// `?since=` on `list_first_mate_acts`, optional.
 #[derive(serde::Deserialize)]
 pub(crate) struct ActsSince {
@@ -205,6 +230,24 @@ pub(crate) async fn undo_first_mate_act(State(served): State<Served>, Path((proj
     };
     match served.projects_shared().undo_first_mate_act(project, act, undo).await {
         Ok(undone) => answer(StatusCode::OK, &undone, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn list_held_starts(State(served): State<Served>, Path(project): Path<String>) -> Response {
+    match served.projects().list_held_starts(project).await {
+        Ok(starts) => answer(StatusCode::OK, &starts, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn settle_start(State(served): State<Served>, Path((project, start)): Path<(String, String)>, body: Bytes) -> Response {
+    let settle: ipc::SettleStart = match decoded(&served, "a start settled", &body) {
+        Ok(settle) => settle,
+        Err(response) => return response,
+    };
+    match served.projects_shared().settle_start(project, start, settle).await {
+        Ok(settled) => answer(StatusCode::OK, &settled, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }

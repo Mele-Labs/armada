@@ -896,6 +896,26 @@ impl Projects for Fleet {
         self.hold_lifted(project, hold).await
     }
 
+    async fn list_reminders(&self, project: String) -> Result<ipc::FirstMateReminders, Refusal> {
+        self.reminders_listed(project).await
+    }
+
+    async fn set_reminder(&self, project: String, set: ipc::SetReminder) -> Result<ipc::FirstMateReminder, Refusal> {
+        self.reminder_set(project, set).await
+    }
+
+    async fn drop_reminder(&self, project: String, reminder: String) -> Result<ipc::FirstMateReminders, Refusal> {
+        self.reminder_dropped(project, reminder).await
+    }
+
+    async fn list_held_starts(&self, project: String) -> Result<ipc::HeldStarts, Refusal> {
+        self.held_starts_listed(project).await
+    }
+
+    async fn settle_start(self: Arc<Self>, project: String, start: String, settle: ipc::SettleStart) -> Result<ipc::HeldStart, Refusal> {
+        self.start_settled(project, start, settle).await
+    }
+
     async fn hold_changed(self: Arc<Self>, project: String, rule: String, held: bool) {
         self.hold_news_told(&project, &rule, held).await;
     }

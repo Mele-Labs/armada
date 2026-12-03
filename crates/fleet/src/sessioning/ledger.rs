@@ -258,10 +258,11 @@ impl Fleet {
             }
             _ => None,
         };
-        // What a Job of a project whose first mate runs asks goes to that first mate first, until the hold lapses.
+        // What a Job of a project whose first mate runs asks goes to that first mate first, until the hold lapses, and not past
+        // its daily token cap, when it reaches him directly.
         let first_mate_first = match &hosting {
             Some(hosting) if session.state == store::SessionState::Live && !hosting.operator => match hosting.project.as_deref() {
-                Some(project) if crate::project_session::channel::running_in(store, project).map_err(fault)?.is_some() => {
+                Some(project) if crate::project_session::channel::running_in(store, project).map_err(fault)?.is_some() && !self.first_mate_past_cap(project) => {
                     Some(store.linked_told_keys(&session.id, crate::project_session::channel::PASSED_UP).map_err(fault)?)
                 }
                 _ => None,

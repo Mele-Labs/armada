@@ -291,6 +291,8 @@ const OPERATOR_ALSO_OFFERED: &[&str] = &[
     "tell_session",
     // A pause that lands where a turn ends. `stop_session`, which ends a runaway turn at once, is an `Operator` row.
     "pause_session",
+    // The machine's load and memory, which a start held for it past the building cap is judged against.
+    "get_vitals",
 ];
 
 /// The acts a Job has and the Operator does not: its Needs you list, the end of its work, its plan,
