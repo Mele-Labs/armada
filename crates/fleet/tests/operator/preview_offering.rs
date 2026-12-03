@@ -712,6 +712,9 @@ fn waiting(id: &str, text: &str, approves: bool, act: Option<(ipc::WaitingActKin
         options: options.iter().map(|label| ipc::WaitingOption { label: (*label).into(), description: None, picture: None }).collect(),
         steps: Vec::new(),
         artifact: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
     }
 }
 

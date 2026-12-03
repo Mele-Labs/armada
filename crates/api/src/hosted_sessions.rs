@@ -170,7 +170,7 @@ pub(crate) async fn send_session_message(
     if let Some(mac) = served.other_macs().mac_holding_job(sent.message.session_id.as_str()).await {
         return across(&served, mac, ipc::JobAct::Message(sent)).await;
     }
-    match served.hosted_sessions_shared().send_session_message_aiming(sent.message, sent.aim).await {
+    match served.hosted_sessions_shared().send_session_message_on_screen(sent.message, sent.aim, sent.on_screen).await {
         Ok(record) => answer(StatusCode::ACCEPTED, &record, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -1306,6 +1306,31 @@ pub(crate) async fn order_waiting(
     };
     match served.hosted_sessions_shared().order_waiting(order).await {
         Ok(record) if door.is_some() => answer(StatusCode::OK, &Receipt::needs_first(&record), served.run_id()),
+        Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// One open ask put off for later, to the end of the Job's order. 200 with the row; 422 for an id that is not an open ask.
+pub(crate) async fn later_waiting(State(served): State<Served>, body: Bytes) -> Response {
+    let later: ipc::LaterWaiting = match ipc::decode_body("an ask to put off for later", &body) {
+        Ok(later) => later,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.hosted_sessions_shared().later_waiting(later).await {
+        Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// The talk a first mate's next replies join. 200 with its row; 422 for a caller that is not a project's session, or an
+/// item not on its list.
+pub(crate) async fn join_talk(State(served): State<Served>, body: Bytes) -> Response {
+    let join: ipc::JoinTalk = match ipc::decode_body("a talk to join", &body) {
+        Ok(join) => join,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.hosted_sessions_shared().join_talk(join).await {
         Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
         Err(refusal) => refused(refusal),
     }

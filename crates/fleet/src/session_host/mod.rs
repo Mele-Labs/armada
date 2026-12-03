@@ -66,6 +66,8 @@ mod artifact_seen;
 mod for_you;
 /// What a Job needs first: the place and the why of each open ask.
 pub(crate) mod needs_first;
+/// His one message box to a first mate, sorted into talks.
+mod talks;
 pub(crate) mod drafting;
 pub(crate) mod lapsed_asks;
 pub(crate) mod approval_items;
@@ -679,6 +681,9 @@ pub struct State {
     /// This Job's `SendMessage`s whose carrier one side settled and the other has not yet followed.
     /// In memory. `message_reach`.
     pub messages_settled: Vec<message_reach::Settled>,
+    /// A project's first mate's talk in force (`join_talk`): an item id of its waiting list, or empty for the plain
+    /// conversation. Stamped on each reply it writes after. In memory: a restart starts with none.
+    pub talk: Option<String>,
 }
 
 impl State {
@@ -776,6 +781,7 @@ impl State {
             healed_into: None,
             moved_onto: None,
             messages_settled: Vec::new(),
+            talk: None,
         }
     }
 }

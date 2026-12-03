@@ -145,6 +145,10 @@ pub fn check_card_items(cards: &[KeptCheckCard], job: &str) -> Vec<WaitingItem> 
                 done: None,
                 quiz: None,
                 check_leftovers: Some(card),
+                read: None,
+                about_jobs: Vec::new(),
+                area: None,
+                first_mate: None,
             })
         })
         .collect()

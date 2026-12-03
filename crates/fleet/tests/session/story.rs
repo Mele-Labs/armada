@@ -389,6 +389,7 @@ mod telling {
             queued: false,
             edited_at: None,
             aside: None,
+            talk: None,
         }
     }
 
@@ -527,6 +528,7 @@ mod answered {
             edited_at: None,
             aside: None,
             sketches: Vec::new(),
+            talk: None,
         };
         rig.fleet.row_put(id.as_str(), reply).await;
         row

@@ -141,6 +141,9 @@ pub async fn waits_to_run(rig: &Rig, command: &str) -> Vec<ipc::WaitingItem> {
                     options: Vec::new(),
                     steps: Vec::new(),
                     artifact: None,
+                    read: None,
+                    about_jobs: Vec::new(),
+                    area: None,
                 }],
             },
         )

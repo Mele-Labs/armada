@@ -201,7 +201,7 @@ impl HostedSessions for Fleet {
         sent: SendSessionMessage,
     ) -> Result<SessionRecord, Refusal> {
         let terminal = self.terminal_session(sent.session_id.as_str()).await?;
-        self.mod_message_sent(terminal, sent, None).await
+        self.mod_message_sent(terminal, sent, None, None).await
     }
 
     /// The route a client's message takes: the person writing to the Job is him in it.
@@ -212,7 +212,20 @@ impl HostedSessions for Fleet {
     ) -> Result<SessionRecord, Refusal> {
         let terminal = self.terminal_session(sent.session_id.as_str()).await?;
         self.visit_kept(sent.session_id.as_str()).await;
-        self.mod_message_sent(terminal, sent, aim).await
+        self.mod_message_sent(terminal, sent, aim, None).await
+    }
+
+    /// The route a client's message takes with the item on his screen: one line naming it goes ahead of his words.
+    async fn send_session_message_on_screen(
+        self: Arc<Self>,
+        sent: SendSessionMessage,
+        aim: Option<ipc::ModAim>,
+        on_screen: Option<String>,
+    ) -> Result<SessionRecord, Refusal> {
+        let terminal = self.terminal_session(sent.session_id.as_str()).await?;
+        self.visit_kept(sent.session_id.as_str()).await;
+        let ahead = self.on_screen_line(sent.session_id.as_str(), on_screen.as_deref()).await;
+        self.mod_message_sent(terminal, sent, aim, ahead).await
     }
 
     async fn edit_session_message(self: Arc<Self>, edit: ipc::EditSessionMessage) -> Result<SessionRecord, Refusal> {
@@ -673,6 +686,14 @@ impl HostedSessions for Fleet {
 
     async fn order_waiting(self: Arc<Self>, order: ipc::OrderWaiting) -> Result<SessionRecord, Refusal> {
         self.waiting_ordered(order).await
+    }
+
+    async fn later_waiting(self: Arc<Self>, later: ipc::LaterWaiting) -> Result<SessionRecord, Refusal> {
+        self.waiting_put_off(later).await
+    }
+
+    async fn join_talk(self: Arc<Self>, join: ipc::JoinTalk) -> Result<SessionRecord, Refusal> {
+        self.talk_joined(join).await
     }
 
     async fn order_for_you(self: Arc<Self>, order: ipc::OrderForYou) -> Result<ipc::ForYou, Refusal> {

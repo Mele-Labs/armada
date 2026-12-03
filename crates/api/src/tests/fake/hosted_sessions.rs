@@ -464,6 +464,14 @@ impl HostedSessions for FakeDaemon {
         Err(nothing_hosted())
     }
 
+    async fn later_waiting(self: Arc<Self>, _later: ipc::LaterWaiting) -> Result<SessionRecord, Refusal> {
+        Err(nothing_hosted())
+    }
+
+    async fn join_talk(self: Arc<Self>, _join: ipc::JoinTalk) -> Result<SessionRecord, Refusal> {
+        Err(nothing_hosted())
+    }
+
     async fn order_for_you(self: Arc<Self>, order: ipc::OrderForYou) -> Result<ipc::ForYou, Refusal> {
         self.get_for_you(order.session_id).await
     }

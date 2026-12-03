@@ -571,7 +571,7 @@ impl JobView {
                 let mut lines: Vec<String> = answers.iter().map(|(question, chosen)| format!("Answering your earlier question \"{question}\": {}", chosen.join(", "))).collect();
                 lines.extend(notes.iter().map(|(question, words)| format!("Note on \"{question}\": {words}")));
                 let text = lines.join("\n");
-                ("/sessions/message", encoded(&SendSessionMessageBody { message: SendSessionMessage { session_id, text, attachments: Vec::new(), mentions: Vec::new(), sketches: Vec::new() }, aim: None }))
+                ("/sessions/message", encoded(&SendSessionMessageBody { message: SendSessionMessage { session_id, text, attachments: Vec::new(), mentions: Vec::new(), sketches: Vec::new() }, aim: None, on_screen: None }))
             }
             Source::Waiting(item) => {
                 let choice = answers.first().and_then(|(_, chosen)| chosen.first()).and_then(|label| self.waiting_choice(id, item, label, cx));

@@ -63,7 +63,11 @@ pub(super) fn card_items(asked: &CallInFlight, picked: &[QuestionAnswer]) -> Vec
                 goal_met: None,
                 done: None,
                 quiz: None,
+                read: None,
+                about_jobs: Vec::new(),
+                area: None,
                 check_leftovers: None,
+                first_mate: None,
             })
             .collect();
     }
@@ -97,7 +101,11 @@ pub(super) fn card_items(asked: &CallInFlight, picked: &[QuestionAnswer]) -> Vec
         goal_met: None,
         done: None,
         quiz: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
         check_leftovers: None,
+        first_mate: None,
     }]
 }
 

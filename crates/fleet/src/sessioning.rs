@@ -108,6 +108,8 @@ pub struct LedgerReads {
     first_mate_first: Option<Vec<String>>,
     /// The claim of a Job whose done stands, which its `done` item carries.
     done_claim: Option<ipc::DoneClaim>,
+    /// The first mate's readings of its asks (`read_item`), drawn on those still open.
+    first_mate_readings: Vec<store::KeptFirstMateReading>,
 }
 
 /// A report that names nothing it can be kept against. A 422.

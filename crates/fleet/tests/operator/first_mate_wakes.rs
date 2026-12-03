@@ -96,7 +96,7 @@ async fn set(wake: &Wake, words: &str, at: Option<String>, daily_at: Option<&str
 }
 
 fn asking(id: &str) -> WaitingInput {
-    WaitingInput { id: id.into(), text: format!("{id}?"), act: None, options: Vec::new(), approves: false, steps: Vec::new(), artifact: None }
+    WaitingInput { id: id.into(), text: format!("{id}?"), act: None, options: Vec::new(), approves: false, steps: Vec::new(), artifact: None, read: None, about_jobs: Vec::new(), area: None }
 }
 
 async fn raised(wake: &Wake, id: &str) {

@@ -57,6 +57,7 @@ impl Store {
                     params![session, item],
                 )?;
                 transaction.execute("DELETE FROM session_waiting WHERE session_id = ?1 AND item_id = ?2", params![session, item])?;
+                transaction.execute("DELETE FROM session_waiting_first_mate WHERE session_id = ?1 AND item_id = ?2", params![session, item])?;
             }
             transaction.commit()?;
             Ok(true)

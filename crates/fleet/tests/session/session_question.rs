@@ -334,6 +334,9 @@ async fn a_reply_in_a_turn_where_the_agent_listed_items_asks_nothing_more() {
         options: Vec::new(),
         steps: Vec::new(),
         artifact: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
     };
 
     a_turn(&rig, &id, "order lunch").await;
@@ -563,6 +566,9 @@ async fn a_question_that_repeats_an_open_waiting_item_is_refused_naming_the_item
         options: vec![choice("S"), choice("L")],
         steps: Vec::new(),
         artifact: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
     };
     rig.fleet
         .waiting_for(None, ipc::SetWaitingFor { session_id: Some(id.clone()), items: vec![listed] })

@@ -270,6 +270,7 @@ impl Fleet {
             _ => None,
         };
         Ok(LedgerReads {
+            first_mate_readings: store.first_mate_readings(&session.id).map_err(fault)?,
             done_claim,
             parent_first,
             first_mate_first,
@@ -591,6 +592,7 @@ impl Fleet {
                 record.waiting_for = crate::session_host::sketching::answerable(std::mem::take(&mut record.waiting_for), held.clone());
             }
         }
+        crate::project_session::item_reading::drawn([&mut record.waiting_for, &mut record.with_parent, &mut record.with_first_mate], reads.first_mate_readings);
         let thread = super::marking::Thread { lapsed, checks_running, spoken };
         let on_screen = self.hosts().on_screen.now(&session.id);
         record.mark = Some(super::marking::mark_of(&record, &thread, on_screen, self.now().epoch_millis()));

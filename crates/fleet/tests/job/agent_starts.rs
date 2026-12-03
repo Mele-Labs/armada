@@ -329,7 +329,7 @@ async fn the_parents_agent_is_told_once_of_each_question_a_linked_session_asks_a
     let held = Arc::clone(&rig.fleet).start_another_session(caller(), handing(&rig, "g1")).await.expect("held");
     let child = held.session_id.as_str().to_string();
 
-    let question = |id: &str, text: &str| WaitingInput { approves: false, id: id.into(), text: text.into(), act: None, options: Vec::new(), steps: Vec::new(), artifact: None };
+    let question = |id: &str, text: &str| WaitingInput { approves: false, id: id.into(), text: text.into(), act: None, options: Vec::new(), steps: Vec::new(), artifact: None, read: None, about_jobs: Vec::new(), area: None };
     let ask = |items: Vec<WaitingInput>| SetWaitingFor { items, session_id: Some(held.session_id.clone()) };
     rig.fleet.waiting_for(None, ask(vec![question("q1", "Sort by name or by version?")])).await.expect("set");
     eventually_told(&rig, "asks you first", 1).await;
