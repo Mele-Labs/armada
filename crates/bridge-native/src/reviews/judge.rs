@@ -1,7 +1,8 @@
-//! Judge on a pull request a Job holds: a press in the page's head asks that Job's Judge to read it, the button and the
-//! inbox row carry the reading's mark, and its notes stand under Review comments, each with Send to job and Dismiss.
+//! Judge on a pull request a Job holds: a press in the page's head asks that Job's Judge to read it, each judge that read
+//! it has a mark beside the press, the inbox row carries one mark for them all, and the shown judge's notes stand under
+//! Review comments, each with Send to job and Dismiss.
 //!
-//! **Only a press starts a reading, and a note reaches the Job only if he sends it.** The reading rides on the holding Job's
+//! **A press or a rule starts a reading, and a note reaches the Job only if he sends it.** The reading rides on the holding Job's
 //! record, which the Jobs list keeps current, so nothing here holds a copy of it past the frame that drew it. A pull
 //! request no Job holds has no Judge: the Job is the one Fleet asks.
 
@@ -53,15 +54,52 @@ pub(super) struct Open {
     pub sending: bool,
 }
 
+/// A press waiting on a new reading: the judge type asked, and the id of that judge's reading held at the press.
+pub(super) struct Asked {
+    pub judge: String,
+    pub held: Option<String>,
+}
+
+/// One judge on a pull request: its reading, or the press waiting where it has none yet.
+pub(super) struct Judged<'a> {
+    pub judge: String,
+    pub name: String,
+    pub reading: Option<&'a JudgeReading>,
+    /// A press asked this judge and its new reading has not come.
+    pub going: bool,
+}
+
+impl Judged<'_> {
+    pub fn mark(&self) -> Option<Mark> {
+        if self.going {
+            return Some(Mark::Reading);
+        }
+        self.reading.and_then(mark_of_reading)
+    }
+
+    /// Where its reading stands, naming the judge, as its mark's tooltip and name say it.
+    pub fn said(&self) -> String {
+        let name = &self.name;
+        match (self.mark(), self.reading) {
+            (Some(Mark::Reading), _) => format!("Judge reading as {name}"),
+            (Some(mark), _) => mark.said(Some(name.as_str())),
+            (None, Some(one)) if one.state == JudgeState::Failed => format!("{name}: {}", one.failed.as_deref().unwrap_or("The Judge could not read it")),
+            (None, _) => format!("Judged as {name}"),
+        }
+    }
+}
+
 /// What the page knows of the Judge beyond what the holding Job's record says.
 pub(super) struct Judging {
     pub jobs: Option<Entity<JobsList>>,
-    /// The walk's readings, by pull request: the mock has no Job to keep them.
-    pub mock: HashMap<u64, JudgeReading>,
+    /// The walk's readings, by pull request, one a judge type: the mock has no Job to keep them.
+    pub mock: HashMap<u64, Vec<JudgeReading>>,
     pub types: crate::judge_types::Held,
     pub open: Option<Open>,
-    /// Pull requests asked and not yet answered by a new reading: the id of the reading held at the press.
-    pub asked: HashMap<u64, Option<String>>,
+    /// Pull requests asked and not yet answered by a new reading of the judge asked.
+    pub asked: HashMap<u64, Asked>,
+    /// The judge whose notes the page shows, by pull request, once his press on a mark chose it.
+    pub shown: HashMap<u64, String>,
     /// Notes settled here, by reading and note, until Fleet's record says so.
     pub settled: HashMap<String, JudgeNoteHow>,
     /// Why Send or Dismiss was refused, by pull request.
@@ -73,8 +111,20 @@ pub(super) struct Judging {
 }
 
 impl Judging {
-    pub fn new(mock: HashMap<u64, JudgeReading>) -> Self {
-        Judging { jobs: None, mock, types: Default::default(), open: None, asked: HashMap::new(), settled: HashMap::new(), refused: HashMap::new(), marked: HashSet::new(), mock_runs: HashMap::new(), watch: None }
+    pub fn new(mock: HashMap<u64, Vec<JudgeReading>>) -> Self {
+        Judging {
+            jobs: None,
+            mock,
+            types: Default::default(),
+            open: None,
+            asked: HashMap::new(),
+            shown: HashMap::new(),
+            settled: HashMap::new(),
+            refused: HashMap::new(),
+            marked: HashSet::new(),
+            mock_runs: HashMap::new(),
+            watch: None,
+        }
     }
 }
 
@@ -102,9 +152,15 @@ impl ReviewsScreen {
         self.judging.jobs = Some(list);
     }
 
-    /// A press waits on a new reading; once the record holds one, the wait is over.
+    /// A press waits on a new reading of the judge it asked; once the record holds one, the wait is over.
     fn judge_answered(&mut self, cx: &mut Context<Self>) {
-        let done: Vec<u64> = self.judging.asked.iter().filter(|(number, held)| self.judge_reading(**number, cx).is_some_and(|one| Some(&one.id) != held.as_ref())).map(|(number, _)| *number).collect();
+        let done: Vec<u64> = self
+            .judging
+            .asked
+            .iter()
+            .filter(|(number, asked)| self.judge_readings(**number, cx).iter().any(|one| crate::judge_types::judge_of(one) == asked.judge && Some(&one.id) != asked.held.as_ref()))
+            .map(|(number, _)| *number)
+            .collect();
         for number in done {
             self.judging.asked.remove(&number);
         }
@@ -118,55 +174,78 @@ impl ReviewsScreen {
         }
     }
 
-    /// The newest reading of a pull request by the Job holding it.
-    pub(super) fn judge_reading<'a>(&'a self, number: u64, cx: &'a App) -> Option<&'a JudgeReading> {
-        if !self.is_live() {
-            return self.judging.mock.get(&number);
-        }
-        let holder = self.holder_of(number)?;
-        let id = number.to_string();
-        let record = self.judging.jobs.as_ref()?.read(cx).record(&holder.id)?;
-        record.judge_readings.iter().filter(|one| one.artifact.kind == JudgeKind::PullRequest && one.artifact.id == id).max_by(|a, b| a.asked_at.as_str().cmp(b.asked_at.as_str()))
+    /// Every judge's reading of a pull request by the Job holding it: Fleet keeps one a judge type, so a judge a rule ran
+    /// stands beside the one pressed.
+    pub(super) fn judge_readings<'a>(&'a self, number: u64, cx: &'a App) -> Vec<&'a JudgeReading> {
+        let held: Vec<&JudgeReading> = if self.is_live() {
+            let id = number.to_string();
+            let record = self.holder_of(number).and_then(|holder| self.judging.jobs.as_ref()?.read(cx).record(&holder.id));
+            record.map(|record| record.judge_readings.iter().filter(|one| one.artifact.kind == JudgeKind::PullRequest && one.artifact.id == id).collect()).unwrap_or_default()
+        } else {
+            self.judging.mock.get(&number).map(|held| held.iter().collect()).unwrap_or_default()
+        };
+        crate::judge_types::one_each(held)
     }
 
-    /// What the page's mark says: reading, notes waiting or clean, and the words for its tooltip.
-    pub(super) fn judge_mark(&self, number: u64, cx: &App) -> Option<(Mark, String)> {
-        let reading = self.judge_reading(number, cx);
-        if let Some(held) = self.judging.asked.get(&number) {
-            if reading.map(|one| &one.id) == held.as_ref() {
-                return Some((Mark::Reading, Mark::Reading.said(None)));
-            }
+    /// The judges of a pull request, each with its reading, and the judge a press asked where it has none yet.
+    pub(super) fn judges_of<'a>(&'a self, number: u64, cx: &'a App) -> Vec<Judged<'a>> {
+        let asked = self.judging.asked.get(&number);
+        let mut all: Vec<Judged<'a>> = self
+            .judge_readings(number, cx)
+            .into_iter()
+            .map(|one| {
+                let judge = crate::judge_types::judge_of(one).to_string();
+                let going = asked.is_some_and(|asked| asked.judge == judge && asked.held.as_deref() == Some(one.id.as_str()));
+                Judged { name: crate::judge_types::name_of(one), judge, reading: Some(one), going }
+            })
+            .collect();
+        if let Some(asked) = asked.filter(|asked| !all.iter().any(|one| one.judge == asked.judge)) {
+            all.push(Judged { judge: asked.judge.clone(), name: self.judge_type_name(number, &asked.judge, cx), reading: None, going: true });
         }
-        let reading = reading?;
-        let mark = mark_of_reading(reading)?;
-        Some((mark, mark.said(Some(&crate::judge_types::name_of(reading)))))
+        all
+    }
+
+    /// A judge type's name as the list read for the pull request's Job says it.
+    fn judge_type_name(&self, number: u64, judge: &str, cx: &App) -> String {
+        let listed = match self.judge_types_read(number, cx) {
+            Some(Ok(list)) => list.iter().find(|one| one.id == judge).map(|one| one.name.clone()),
+            _ => None,
+        };
+        listed.unwrap_or_else(|| crate::judge_types::titled(judge))
+    }
+
+    /// The judge whose notes the page shows: the one his press chose, else the one asked, else the first with notes not
+    /// settled, else the one that read last. Notes stay unsettled once opened, so showing them does not move the choice.
+    pub(super) fn judge_shown<'a, 'b>(&self, number: u64, judges: &'b [Judged<'a>]) -> Option<&'b Judged<'a>> {
+        let chosen = self.judging.shown.get(&number).and_then(|judge| judges.iter().find(|one| one.judge == *judge));
+        let unsettled = |one: &&Judged<'_>| one.reading.is_some_and(|read| read.state == JudgeState::Done && read.notes.iter().any(|note| self.judge_how(read, note).is_none()));
+        chosen
+            .or_else(|| judges.iter().find(|one| one.going))
+            .or_else(|| judges.iter().find(unsettled))
+            .or_else(|| judges.iter().filter(|one| one.reading.is_some()).max_by(|a, b| a.reading.map(|one| one.asked_at.as_str()).cmp(&b.reading.map(|one| one.asked_at.as_str()))))
+    }
+
+    /// The mark of all the judges where one column holds it: notes waiting, else reading, else clean where every judge
+    /// found nothing. Its words name each judge.
+    pub(super) fn judge_mark(&self, number: u64, cx: &App) -> Option<(Mark, String)> {
+        let judges = self.judges_of(number, cx);
+        let marks: Vec<Option<Mark>> = judges.iter().map(Judged::mark).collect();
+        let mark = [Mark::Notes, Mark::Reading].into_iter().find(|mark| marks.contains(&Some(*mark))).or_else(|| (!marks.is_empty() && marks.iter().all(|one| *one == Some(Mark::Clean))).then_some(Mark::Clean))?;
+        Some((mark, judges.iter().map(Judged::said).collect::<Vec<_>>().join(". ")))
     }
 
     /// Where the button was last drawn, which the box hangs from and whose own press is not an outside one.
     fn judge_button_at(&self, window: &Window, cx: &App) -> Option<gpui::Bounds<gpui::Pixels>> {
-        let number = self.judging.open.as_ref()?.number;
-        let name = self.judge_name(number, cx);
-        cx.try_global::<crate::labels::LabelBook>().and_then(|book| book.find(window.window_handle().window_id(), Role::Button, &name).map(|drawn| drawn.bounds))
+        self.judging.open.as_ref()?;
+        cx.try_global::<crate::labels::LabelBook>().and_then(|book| book.find(window.window_handle().window_id(), Role::Button, "Judge").map(|drawn| drawn.bounds))
     }
 
-    /// The press's name, which says where the reading stands.
-    fn judge_name(&self, number: u64, cx: &App) -> String {
-        match self.judge_mark(number, cx) {
-            Some((_, said)) => format!("Judge, {said}"),
-            None => "Judge".to_string(),
-        }
-    }
-
-    /// The Judge's press in the head, where a Job holds the pull request: its mark, its Job in the tooltip, and the box under it.
-    pub(super) fn judge_button(&self, page: &Page, look: &Look, cx: &mut Context<Self>) -> Option<AnyElement> {
+    /// The Judge's press in the head, where a Job holds the pull request, its Job in the tooltip and the box under it;
+    /// then a mark for each judge that read it, which shows that judge's notes.
+    pub(super) fn judge_button(&self, page: &Page, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let holder = self.holder_of(page.number)?;
-        let mark = self.judge_mark(page.number, cx);
         let key = shortcut_of(JUDGE);
-        let said = match (&mark, self.judge_reading(page.number, cx).and_then(|one| one.failed.clone())) {
-            (Some((_, said)), _) => format!("{said}. Job {}", holder.title),
-            (None, Some(why)) => format!("{why}. Job {}", holder.title),
-            (None, None) => format!("Ask the Judge of {} to read it", holder.title),
-        };
+        let said = format!("Ask the Judge of {} to read it", holder.title);
         let said = if key.is_empty() { said } else { format!("{said} ({key})") };
         let open = self.judging.open.as_ref().is_some_and(|open| open.number == page.number);
         let number = page.number;
@@ -175,12 +254,40 @@ impl ReviewsScreen {
             .draw(look, cx)
             .when(open, |button| button.bg(look.color(token::BG_HOVER)))
             .tooltip(tip(said))
-            .on_click(cx.listener(|this, _, window, cx| this.toggle_judge(window, cx)))
-            .children(mark.map(|(mark, _)| mark_face(mark, &format!("page-{number}"), look)));
-        Some(labelled(button, Role::Button, self.judge_name(number, cx)).into_any_element())
+            .on_click(cx.listener(|this, _, window, cx| this.toggle_judge(window, cx)));
+        let judges = self.judges_of(number, cx);
+        let shown = self.judge_shown(number, &judges).map(|one| one.judge.clone());
+        let marks: Vec<AnyElement> = judges
+            .iter()
+            .map(|one| {
+                let said = one.said();
+                let face = match one.mark() {
+                    Some(mark) => mark_face(mark, &format!("page-{number}-{}", one.judge), look),
+                    // Read, or failed: the balance as it was, and the tooltip says which.
+                    None => glyph("scale", look.length(token::SPACE_3), look.color(token::FG_MUTED)).into_any_element(),
+                };
+                let judge = one.judge.clone();
+                let mark = Btn::new(SharedString::from(format!("page-judge-{number}-{}", one.judge)), one.name.clone(), Weight::Secondary)
+                    .draw(look, cx)
+                    .when(shown.as_deref() == Some(one.judge.as_str()), |mark| mark.bg(look.color(token::BG_HOVER)))
+                    .tooltip(tip(said.clone()))
+                    .on_click(cx.listener(move |this, _, _, cx| this.show_judge(number, &judge, cx)))
+                    .child(face);
+                labelled(mark, Role::Button, said).into_any_element()
+            })
+            .collect();
+        let row = div().flex().items_center().gap(look.length(token::SPACE_1)).child(labelled(button, Role::Button, "Judge")).children(marks);
+        Some(row.into_any_element())
     }
 
-    /// An inbox row's mark of the same reading, in a column of its own so the titles line up.
+    /// A press on a judge's mark: Review comments in front, with that judge's notes.
+    pub(super) fn show_judge(&mut self, number: u64, judge: &str, cx: &mut Context<Self>) {
+        self.judging.shown.insert(number, judge.to_string());
+        self.bring_kind("pr-findings", cx);
+        cx.notify();
+    }
+
+    /// An inbox row's mark of the judges' readings, in a column of its own so the titles line up.
     pub(super) fn judge_row_mark(&self, number: u64, look: &Look, cx: &App) -> Option<AnyElement> {
         let (mark, said) = self.judge_mark(number, cx)?;
         let face = div().id(SharedString::from(format!("judge-mark-{number}"))).flex().items_center().justify_center().tooltip(tip(said.clone())).child(mark_face(mark, &format!("row-{number}"), look));
@@ -376,8 +483,11 @@ impl ReviewsScreen {
             Some(Ok(list)) => crate::judge_chips::chosen_in(list, &open.chosen).map(|one| one.id.clone()),
             _ => None,
         };
-        let held = self.judge_reading(number, cx).map(|one| one.id.clone());
-        self.judging.asked.insert(number, held);
+        // A press that names no type reads as Adversarial, so that is the judge whose new reading it waits on.
+        let asked = judge.clone().unwrap_or_else(|| crate::judge_types::DEFAULT.to_string());
+        let held = self.judge_readings(number, cx).into_iter().find(|one| crate::judge_types::judge_of(one) == asked).map(|one| one.id.clone());
+        self.judging.shown.insert(number, asked.clone());
+        self.judging.asked.insert(number, Asked { judge: asked, held });
         if let Some(open) = self.judging.open.as_mut() {
             open.sending = true;
             open.said = None;
@@ -426,15 +536,12 @@ impl ReviewsScreen {
 
     // ---- The notes ---------------------------------------------------------------------------------------
 
-    /// Judged as the type: the reading's notes under Review comments, a header band in the Judge's hue over them. A reading
-    /// going says so, a failed one says why, and one with nothing to say says that.
+    /// Judged as the type: the shown judge's notes under Review comments, a header band in the Judge's hue over them. A
+    /// reading going says so, a failed one says why, and one with nothing to say says that.
     pub(super) fn judge_section(&mut self, page: &Page, look: &Look, cx: &mut Context<Self>) -> Option<AnyElement> {
         let holder = self.holder_of(page.number)?;
-        let reading = self.judge_reading(page.number, cx).cloned();
-        let going = self.judging.asked.get(&page.number).is_some_and(|held| reading.as_ref().map(|one| &one.id) == held.as_ref());
-        if reading.is_none() && !going {
-            return None;
-        }
+        let judges = self.judges_of(page.number, cx);
+        let (reading, going) = self.judge_shown(page.number, &judges).map(|one| (one.reading.cloned(), one.going))?;
         let hue = look.color(token::STATUS_AWAITING_REVIEW);
         let name = reading.as_ref().filter(|_| !going).map(crate::judge_types::name_of);
         let head = match &name {
@@ -712,8 +819,34 @@ mod tests {
         (reviews, cx)
     }
 
-    fn reading_of(reviews: &Entity<ReviewsScreen>, number: u64, cx: &mut VisualTestContext) -> Option<String> {
-        reviews.read_with(cx, |reviews, cx| reviews.judge_reading(number, cx).map(|one| one.id.clone()))
+    fn reading_of(reviews: &Entity<ReviewsScreen>, number: u64, cx: &mut VisualTestContext) -> Vec<String> {
+        reviews.read_with(cx, |reviews, cx| reviews.judge_readings(number, cx).into_iter().map(|one| one.id.clone()).collect())
+    }
+
+    /// A finished reading of pull request 2231 by `judge`, with a note waiting where `note` names one.
+    fn judged(id: &str, judge: &str, name: &str, note: Option<&str>) -> JudgeReading {
+        let notes = note.map(|claim| format!(r#"{{"id":"n1","claim":"{claim}"}}"#)).unwrap_or_default();
+        let wire = format!(
+            r#"{{"id":"{id}","artifact":{{"kind":"pull_request","id":"2231","title":"T"}},"prompt":"","judge":"{judge}","judge_name":"{name}","state":"done","asked_at":"2026-11-09T10:00:00Z","read":false,"notes":[{notes}]}}"#
+        );
+        ipc::decode::<JudgeReading>("a reading", wire.as_bytes()).expect("a reading")
+    }
+
+    /// The page of 2231 open and drawn, three frames over, as the person sees it.
+    fn drawn_open(reviews: &Entity<ReviewsScreen>, cx: &mut VisualTestContext) {
+        cx.update(|window, cx| reviews.update(cx, |reviews, cx| reviews.show(2231, window, cx)));
+        redraw(cx);
+    }
+
+    fn redraw(cx: &mut VisualTestContext) {
+        for _ in 0..3 {
+            cx.run_until_parked();
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+        }
+    }
+
+    fn drawn(cx: &mut VisualTestContext, role: Role, name: &str) -> Option<gpui::Bounds<gpui::Pixels>> {
+        cx.update(|window, cx| cx.try_global::<crate::labels::LabelBook>().and_then(|book| book.find(window.window_handle().window_id(), role, name)).map(|one| one.bounds))
     }
 
     #[gpui::test]
@@ -728,13 +861,48 @@ mod tests {
             ],
             cx,
         );
-        assert_eq!(reading_of(&reviews, 2231, cx).as_deref(), Some("newer"), "of the readings of this pull request, the newer is the one; another kind or number is not, however new");
+        assert_eq!(reading_of(&reviews, 2231, cx), ["newer"], "of one judge's readings of this pull request, the newer is the one; another kind or number is not, however new");
+    }
+
+    #[gpui::test]
+    fn two_judges_reading_one_pull_request_each_draw_a_mark_in_its_head(cx: &mut TestAppContext) {
+        let (reviews, cx) = page_of_a_holder(vec![judged("by-code", "code", "Code", Some("The retry loop has no cap")), judged("by-adversarial", "adversarial", "Adversarial", None)], cx);
+        assert_eq!(reading_of(&reviews, 2231, cx), ["by-adversarial", "by-code"], "each judge keeps its own reading, in the order of their names");
+        drawn_open(&reviews, cx);
+        assert!(drawn(cx, Role::Button, "Judge").is_some(), "the press that asks a judge stands as before");
+        let code = drawn(cx, Role::Button, "Judged as Code: notes waiting").expect("Code's mark is drawn, named with its state");
+        let adversarial = drawn(cx, Role::Button, "Judged as Adversarial: nothing missed").expect("Adversarial's mark is drawn beside it");
+        assert_eq!(code.size.height, adversarial.size.height, "the marks on one line share a height");
+        assert_eq!(code.origin.y, adversarial.origin.y, "and a line");
+        let row = reviews.read_with(cx, |reviews, cx| reviews.judge_mark(2231, cx));
+        assert_eq!(row.map(|(mark, _)| mark), Some(Mark::Notes), "the inbox row's one column says notes wait, since one judge left some");
+    }
+
+    #[gpui::test]
+    fn a_press_on_one_judges_mark_shows_that_judges_reading_alone(cx: &mut TestAppContext) {
+        let (reviews, cx) = page_of_a_holder(vec![judged("by-code", "code", "Code", Some("The retry loop has no cap")), judged("by-adversarial", "adversarial", "Adversarial", None)], cx);
+        drawn_open(&reviews, cx);
+        assert!(drawn(cx, Role::Heading, "Judged as Code").is_some(), "the notes waiting are the ones shown first");
+
+        let adversarial = drawn(cx, Role::Button, "Judged as Adversarial: nothing missed").expect("Adversarial's mark");
+        cx.simulate_click(adversarial.center(), gpui::Modifiers::none());
+        redraw(cx);
+        assert!(drawn(cx, Role::Heading, "Judged as Adversarial").is_some(), "the press shows the reading of the judge pressed");
+        assert!(drawn(cx, Role::Status, "Nothing missed").is_some(), "which found nothing");
+        assert!(drawn(cx, Role::Heading, "Judged as Code").is_none(), "and not the other judge's");
+        assert!(drawn(cx, Role::Group, "Note: The retry loop has no cap").is_none(), "nor its notes");
+
+        let code = drawn(cx, Role::Button, "Judged as Code: notes waiting").expect("Code's mark");
+        cx.simulate_click(code.center(), gpui::Modifiers::none());
+        redraw(cx);
+        assert!(drawn(cx, Role::Group, "Note: The retry loop has no cap").is_some(), "a press on Code's mark shows its note");
+        assert!(drawn(cx, Role::Heading, "Judged as Adversarial").is_none());
     }
 
     #[gpui::test]
     fn a_job_holding_only_other_readings_has_none_for_this_pull_request(cx: &mut TestAppContext) {
         let (reviews, cx) = page_of_a_holder(vec![reading("job-kind", "job", "2231", "2026-11-09T12:00:00Z"), reading("other-number", "pull_request", "2198", "2026-11-09T12:00:00Z")], cx);
-        assert_eq!(reading_of(&reviews, 2231, cx), None, "a Job's own reading and another pull request's are not this one's");
+        assert!(reading_of(&reviews, 2231, cx).is_empty(), "a Job's own reading and another pull request's are not this one's");
     }
 
     #[gpui::test]
@@ -745,7 +913,7 @@ mod tests {
             assert!(reviews.holder_of(2231).is_some(), "the held one has its Judge");
             assert!(reviews.holder_of(2232).is_none(), "the unheld one has none");
         });
-        assert_eq!(reading_of(&reviews, 2232, cx), None);
+        assert!(reading_of(&reviews, 2232, cx).is_empty());
 
         reviews.update_in(cx, |reviews, window, cx| {
             reviews.open = Some(2232);
