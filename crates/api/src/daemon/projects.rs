@@ -90,6 +90,13 @@ pub trait Projects: Send + Sync + 'static {
     /// (`fleet.errand_refused`) for a blank why.
     fn end_errand(&self, project: String, errand: String, end: ipc::EndErrand) -> impl Future<Output = Result<ipc::Errand, Refusal>> + Send;
 
+    /// `read_item` — the first mate's reading of one open ask of a Job of the project, kept beside the Job's own, and the
+    /// Job's row as it stands. [`Refusal::NotFound`] for a project he has none of or a Job not of it
+    /// (`fleet.item_reading_elsewhere`), [`Refusal::Unacceptable`] for an ask not open (`fleet.item_reading_closed`), a
+    /// reading that names no ask or says nothing (`fleet.item_reading_refused`), or a Job in `about_jobs` Fleet does not
+    /// know (`fleet.session_waiting_job`).
+    fn read_item(&self, project: String, read: ipc::ReadItem) -> impl Future<Output = Result<ipc::SessionRecord, Refusal>> + Send;
+
     /// `list_holds` — the holds on the project, the oldest first. [`Refusal::NotFound`] for a project he has none of.
     fn list_holds(&self, project: String) -> impl Future<Output = Result<ipc::ProjectHolds, Refusal>> + Send;
 

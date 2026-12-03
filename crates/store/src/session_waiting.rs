@@ -70,6 +70,20 @@ pub struct KeptApproval {
     pub at: String,
 }
 
+/// A project's first mate's reading of one open ask of a Job, kept apart from the Job's own so its `waiting_for` never
+/// writes over it. Empty strings where it gave none. `at` is RFC3339.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeptFirstMateReading {
+    pub item_id: String,
+    pub read: String,
+    pub about_jobs: Vec<String>,
+    pub area: String,
+    pub at: String,
+}
+
+/// The SQL that drops the first mate's reading of one ask, run in the same write that closes it.
+const READING_DROPPED: &str = "DELETE FROM session_waiting_first_mate WHERE session_id = ?1 AND item_id = ?2";
+
 /// The Job ids an item is about, as kept one a line.
 fn jobs_of(kept: &str) -> Vec<String> {
     kept.lines().filter(|line| !line.is_empty()).map(str::to_string).collect()
@@ -147,6 +161,14 @@ impl Store {
         let doing = "keeping what a job waits on";
         let kept = (|| {
             let transaction = self.conn.transaction()?;
+            // An item the agent dropped closes, and the first mate's reading of it goes; one whose id stays keeps it.
+            let before: Vec<String> = transaction
+                .prepare("SELECT item_id FROM session_waiting WHERE session_id = ?1")?
+                .query_map([session_id], |row| row.get(0))?
+                .collect::<Result<_, _>>()?;
+            for gone in before.iter().filter(|id| !items.iter().any(|item| &item.item_id == *id)) {
+                transaction.execute(READING_DROPPED, params![session_id, gone])?;
+            }
             transaction.execute("DELETE FROM session_waiting WHERE session_id = ?1", [session_id])?;
             for (position, item) in items.iter().enumerate() {
                 transaction.execute(
@@ -396,6 +418,7 @@ impl Store {
                     closed.area,
                 ],
             )?;
+            transaction.execute(READING_DROPPED, params![session_id, closed.item_id])?;
             transaction.execute(
                 "UPDATE session_waiting_dismissed SET closed_at = NULL
                  WHERE session_id = ?1 AND closed_at IS NOT NULL AND rowid NOT IN (
@@ -520,6 +543,7 @@ impl Store {
                 "DELETE FROM session_waiting WHERE session_id = ?1 AND item_id = ?2",
                 params![session_id, approval.item_id],
             )?;
+            transaction.execute(READING_DROPPED, params![session_id, approval.item_id])?;
             transaction.commit()
         })();
         kept.map_err(fault(doing)).map_err(WriteError::Database)
@@ -538,8 +562,39 @@ impl Store {
                 "DELETE FROM session_waiting WHERE session_id = ?1 AND item_id = ?2",
                 params![session_id, item_id],
             )?;
+            transaction.execute(READING_DROPPED, params![session_id, item_id])?;
             transaction.commit()
         })();
         kept.map_err(fault(doing)).map_err(WriteError::Database)
+    }
+
+    /// The first mate's readings of a session's asks. Some may be of asks no longer open, which a reader leaves out.
+    pub fn first_mate_readings(&self, session_id: &str) -> Result<Vec<KeptFirstMateReading>, WriteError> {
+        let doing = "reading the first mate's readings of a job's asks";
+        let mut statement = self
+            .conn
+            .prepare("SELECT item_id, reading, about_jobs, area, at FROM session_waiting_first_mate WHERE session_id = ?1")
+            .map_err(fault(doing))
+            .map_err(WriteError::Database)?;
+        let rows = statement
+            .query_map([session_id], |row| {
+                Ok(KeptFirstMateReading { item_id: row.get(0)?, read: row.get(1)?, about_jobs: jobs_of(&row.get::<_, String>(2)?), area: row.get(3)?, at: row.get(4)? })
+            })
+            .map_err(fault(doing))
+            .map_err(WriteError::Database)?;
+        rows.collect::<Result<_, _>>().map_err(fault(doing)).map_err(WriteError::Database)
+    }
+
+    /// Keep the first mate's reading of one ask, in place of any it gave before.
+    pub fn keep_first_mate_reading(&mut self, session_id: &str, reading: &KeptFirstMateReading) -> Result<(), WriteError> {
+        self.conn
+            .execute(
+                "INSERT INTO session_waiting_first_mate (session_id, item_id, reading, about_jobs, area, at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                 ON CONFLICT (session_id, item_id) DO UPDATE SET reading = ?3, about_jobs = ?4, area = ?5, at = ?6",
+                params![session_id, reading.item_id, reading.read, reading.about_jobs.join("\n"), reading.area, reading.at],
+            )
+            .map(|_| ())
+            .map_err(fault("keeping the first mate's reading of a job's ask"))
+            .map_err(WriteError::Database)
     }
 }

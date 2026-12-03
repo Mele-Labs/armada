@@ -16,6 +16,9 @@ Native's press is the Jobs screens' work (`docs/concepts/artifact.md`).
 Any Job may pass them, and Bridge draws them on the first mate's items.
 Fleet trims `read` and `area` and maps no area itself; a Job it does not know refuses the call (`fleet.session_waiting_job`).
 It keeps all three as it keeps `artifact`, on the open item and the closed one, and serves them as `WaitingItem.read`, `about_jobs` and `area`.
+**The first mate reads a Job's ask with `read_item`**, never with the Job's `waiting_for`, which it is not offered (the parent Job's ruling, 3 Dec 2026).
+Its reading rides on the Job's open ask as `WaitingItem.first_mate`, beside the Job's own `read`, `about_jobs` and `area`, and neither writes over the other.
+Fleet keeps it apart from the Job's list, so a `waiting_for` that keeps the ask's id keeps it, and drops it when the ask closes or the Job drops it (`crates/ipc/operations/read_item.toml`).
 **`waiting_for` refuses an item with a `walk` act**, and tells the agent to call `show_window`: the window is the one record of a walk, and its item leaves at his Approve.
 On 19 Oct 2026 Jobs listed walks in their own words, one with no window behind it and one that stayed after he approved.
 Only the act says it (`walk_asks.rs`); Fleet does not read the item's words, and an item kept before the rule is left off every read.

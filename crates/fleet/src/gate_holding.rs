@@ -136,6 +136,7 @@ pub fn item_of(plan: &KeptPlan, session: &str, nothing_runs: bool) -> Option<Wai
         about_jobs: Vec::new(),
         area: None,
         check_leftovers: None,
+        first_mate: None,
     })
 }
 

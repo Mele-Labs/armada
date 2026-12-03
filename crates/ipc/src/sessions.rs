@@ -1160,6 +1160,27 @@ pub struct WaitingItem {
     /// On a `check_leftovers` item only: what the review tools left on the pull request. Absent otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check_leftovers: Option<crate::CheckLeftovers>,
+    /// The project's first mate's reading of this ask, from `read_item`, beside the Job's own `read`, `about_jobs` and
+    /// `area`, which it never changes. Present only while the item is open. Absent where the first mate gave none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_mate: Option<FirstMateReading>,
+}
+
+/// A first mate's reading of one of its Jobs' open asks (`read_item`). The Job's `waiting_for` keeps it on an item whose
+/// id stays, and it goes when the item closes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FirstMateReading {
+    /// Its one-line read of the ask. Absent where it gave none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read: Option<String>,
+    /// The Jobs the ask is about. Absent where it names none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub about_jobs: Vec<SessionId>,
+    /// The feature catalog area it judged the ask in. Absent where it named none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area: Option<String>,
+    /// When it attached the reading, RFC 3339.
+    pub at: String,
 }
 
 fn is_unplaced(order: &u32) -> bool {

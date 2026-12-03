@@ -494,6 +494,7 @@ fn page_ask_item(ask: PageAsk) -> ipc::WaitingItem {
         about_jobs: Vec::new(),
         area: None,
         check_leftovers: None,
+        first_mate: None,
     }
 }
 

@@ -215,6 +215,26 @@ pub struct EndErrand {
     pub why: String,
 }
 
+/// `read_item`: the first mate's reading of one open ask of one of its project's Jobs, attached beside the Job's own. The
+/// project is read from the path. At least one of `read`, `about_jobs` and `area` is given, and a second reading of the
+/// same item replaces the first.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ReadItem {
+    /// The Job whose ask it is.
+    pub session_id: crate::SessionId,
+    /// The ask's `id` on that Job's record.
+    pub item: String,
+    /// Its one-line read. Fleet trims it, and a blank one is none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read: Option<String>,
+    /// The Jobs the ask is about. Fleet refuses one it does not know.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub about_jobs: Vec<crate::SessionId>,
+    /// The feature catalog area of the ask, its own judgement. Fleet trims it and maps nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area: Option<String>,
+}
+
 /// `list_errands`: the errands of one project, the open ones first, then the ended ones, the newest first.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Errands {

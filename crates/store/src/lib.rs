@@ -394,7 +394,7 @@ pub use projects::{
     Edited, KeptAsked, KeptHolder, KeptProject, KeptProjectRow, KeptProjects, KeptRowItem, KeptTaskIssue, KeptTaskPull, KeptTaskState, LOOSE as LOOSE_PROJECT,
 };
 pub use session_init::KeptInit;
-pub use session_waiting::{KeptApproval, KeptClosed, KeptWaiting};
+pub use session_waiting::{KeptApproval, KeptClosed, KeptFirstMateReading, KeptWaiting};
 pub use session_done_claims::KeptDoneClaim;
 pub use session_checks::KeptSessionCheck;
 pub use kept_looks::KeptLook;

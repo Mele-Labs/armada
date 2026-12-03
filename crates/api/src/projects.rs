@@ -193,6 +193,17 @@ pub(crate) async fn end_errand(State(served): State<Served>, Path((project, erra
     }
 }
 
+pub(crate) async fn read_item(State(served): State<Served>, Path(project): Path<String>, body: Bytes) -> Response {
+    let read: ipc::ReadItem = match decoded(&served, "a reading of an ask", &body) {
+        Ok(read) => read,
+        Err(response) => return response,
+    };
+    match served.projects().read_item(project, read).await {
+        Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 pub(crate) async fn list_holds(State(served): State<Served>, Path(project): Path<String>) -> Response {
     match served.projects().list_holds(project).await {
         Ok(holds) => answer(StatusCode::OK, &holds, served.run_id()),

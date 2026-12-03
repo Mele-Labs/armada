@@ -67,6 +67,7 @@ pub fn plan_item(session: &str, version: u32, since: &str) -> WaitingItem {
         about_jobs: Vec::new(),
         area: None,
         check_leftovers: None,
+        first_mate: None,
     }
 }
 

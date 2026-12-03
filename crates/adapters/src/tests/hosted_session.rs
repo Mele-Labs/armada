@@ -239,7 +239,7 @@ fn the_operator_is_told_every_story_kind_from_the_file() {
 #[test]
 fn the_first_mates_rules_name_its_acts_and_its_hard_lines() {
     let told = crate::hosted_session::operator_rules();
-    for act in ["list_jobs", "tell_session", "wait_on_job", "clear_wait", "pause_session", "resume_session", "stop_session", "prioritise_session", "set_hold", "list_holds", "lift_hold", "list_first_mate_acts", "set_reminder", "list_reminders", "drop_reminder", "start_another_job", "settle_start", "list_held_starts", "get_vitals", "file_ask", "settle_note", "list_notes", "write_brings_example", "set_errand", "list_errands", "end_errand", "propose_draft", "join_talk"] {
+    for act in ["list_jobs", "tell_session", "wait_on_job", "clear_wait", "pause_session", "resume_session", "stop_session", "prioritise_session", "set_hold", "list_holds", "lift_hold", "list_first_mate_acts", "set_reminder", "list_reminders", "drop_reminder", "start_another_job", "settle_start", "list_held_starts", "get_vitals", "file_ask", "settle_note", "list_notes", "write_brings_example", "set_errand", "list_errands", "end_errand", "propose_draft", "join_talk", "read_item"] {
         assert!(told.contains(&format!("`{act}`")), "`{act}` is named: {told}");
     }
     assert!(told.contains("you act only on your own project's Jobs, and you cannot change your own contract"), "{told}");

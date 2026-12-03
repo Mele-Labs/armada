@@ -67,6 +67,7 @@ pub(super) fn card_items(asked: &CallInFlight, picked: &[QuestionAnswer]) -> Vec
                 about_jobs: Vec::new(),
                 area: None,
                 check_leftovers: None,
+                first_mate: None,
             })
             .collect();
     }
@@ -104,6 +105,7 @@ pub(super) fn card_items(asked: &CallInFlight, picked: &[QuestionAnswer]) -> Vec
         about_jobs: Vec::new(),
         area: None,
         check_leftovers: None,
+        first_mate: None,
     }]
 }
 

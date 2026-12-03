@@ -9,7 +9,7 @@
 
 use api::Caller;
 use ipc::door::Call;
-use ipc::{ClearWait, CloseSession, FileAsk, GateAnswer, ManifestId, PauseSession, PrioritiseSession, ResumeSession, SessionGate, StartAnotherSessions, StopSession, TellSession, WaitOnJob};
+use ipc::{ClearWait, CloseSession, FileAsk, GateAnswer, ManifestId, PauseSession, PrioritiseSession, ReadItem, ResumeSession, SessionGate, StartAnotherSessions, StopSession, TellSession, WaitOnJob};
 
 use crate::daemon::Fleet;
 
@@ -198,6 +198,21 @@ impl Fleet {
                     _ => format!("set a hold on {}", self.project_name(project)),
                 };
                 Some((project.to_string(), words))
+            }
+            // `/projects/project/:project/first_mate/items/read`: the project is in the path and the Job in the body, and both
+            // must be its own.
+            "read_item" => {
+                let project = parts.get(2)?;
+                let read: Option<ReadItem> = ipc::decode_body("a reading of an ask", body).ok();
+                let job = read.as_ref().map(|read| read.session_id.as_str().to_string()).unwrap_or_default();
+                let words = format!("read an ask of Job {job}");
+                if *project != from {
+                    return Some((project.to_string(), words));
+                }
+                // A body that does not read reaches the route, which refuses it.
+                read?;
+                let to = self.operator_job_outside(from, &job).await?;
+                Some((to, words))
             }
             // `/asks/file`: the project is in the body.
             "file_ask" => {

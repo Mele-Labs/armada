@@ -258,6 +258,7 @@ fn what_a_job_asks_waits_on_the_first_mate_unless_it_is_his_by_kind_by_time_by_w
         about_jobs: Vec::new(),
         area: None,
         check_leftovers: None,
+        first_mate: None,
     };
     let now = Timestamp::from_rfc3339("2026-12-02T10:30:00.000Z");
     let incoming = [("2026-12-02T10:00:00.000Z".to_string(), false), ("2026-12-02T10:10:00.000Z".to_string(), true), ("2026-12-02T10:20:00.000Z".to_string(), false)];

@@ -40,6 +40,7 @@ fn item(id: &str, source: Source, act: Option<(Act, &str)>, choices: &[&str], or
         about_jobs: Vec::new(),
         area: None,
         check_leftovers: None,
+        first_mate: None,
     }
 }
 

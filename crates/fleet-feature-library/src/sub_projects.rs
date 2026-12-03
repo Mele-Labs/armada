@@ -105,6 +105,7 @@ pub fn goal_met_item(ask: &GoalAsk, done: Option<&str>) -> Option<WaitingItem> {
         about_jobs: Vec::new(),
         area: None,
         check_leftovers: None,
+        first_mate: None,
     })
 }
 

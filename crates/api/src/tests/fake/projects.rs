@@ -215,6 +215,11 @@ impl Projects for FakeDaemon {
         })
     }
 
+    async fn read_item(&self, project: String, read: ipc::ReadItem) -> Result<ipc::SessionRecord, Refusal> {
+        held(&project)?;
+        Err(Refusal::NotFound(raised("fleet.item_reading_elsewhere", &format!("project {project} has no Job {}", read.session_id.as_str()))))
+    }
+
     async fn list_holds(&self, project: String) -> Result<ipc::ProjectHolds, Refusal> {
         held(&project)?;
         Ok(ipc::ProjectHolds::default())

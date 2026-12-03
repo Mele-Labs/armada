@@ -39,6 +39,7 @@ pub fn call_item(call: &store::KeptCall) -> WaitingItem {
         about_jobs: Vec::new(),
         area: None,
         check_leftovers: None,
+        first_mate: None,
     }
 }
 

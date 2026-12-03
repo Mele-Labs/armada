@@ -49,6 +49,7 @@ pub fn delivery_item(since: Instant) -> WaitingItem {
         about_jobs: Vec::new(),
         area: None,
         check_leftovers: None,
+        first_mate: None,
     }
 }
 

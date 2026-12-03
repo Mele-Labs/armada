@@ -158,6 +158,7 @@ fn item(id: &str, text: &str, source: WaitingSource) -> WaitingItem {
         about_jobs: Vec::new(),
         area: None,
         check_leftovers: None,
+        first_mate: None,
     }
 }
 

@@ -1040,6 +1040,7 @@ fn surface(served: Served) -> Router {
             get(crate::projects::list_errands).post(crate::projects::set_errand),
         )
         .route("/projects/project/:project/first_mate/errands/:errand/end", post(crate::projects::end_errand))
+        .route("/projects/project/:project/first_mate/items/read", post(crate::projects::read_item))
         .route(
             "/projects/project/:project/holds",
             get(crate::projects::list_holds).post(crate::projects::set_hold),

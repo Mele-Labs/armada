@@ -66,6 +66,7 @@ impl LapsedOne {
             about_jobs: Vec::new(),
             area: None,
             check_leftovers: None,
+            first_mate: None,
         }
     }
 }

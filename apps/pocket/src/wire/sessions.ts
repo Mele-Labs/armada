@@ -623,6 +623,26 @@ export type WaitingItem = {
   quiz?: QuizView;
   /** On a `check_leftovers` item only: what the review tools left on the pull request. Absent otherwise. */
   check_leftovers?: CheckLeftovers;
+  /**
+   * The project's first mate's reading of this ask, from `read_item`, beside the Job's own `read`, `about_jobs` and
+   * `area`, which it never changes. Present only while the item is open. Absent where the first mate gave none.
+   */
+  first_mate?: FirstMateReading;
+};
+
+/**
+ * A first mate's reading of one of its Jobs' open asks (`read_item`). The Job's `waiting_for` keeps it on an item whose
+ * id stays, and it goes when the item closes.
+ */
+export type FirstMateReading = {
+  /** Its one-line read of the ask. Absent where it gave none. */
+  read?: string;
+  /** The Jobs the ask is about. Absent where it names none. */
+  about_jobs?: SessionId[];
+  /** The feature catalog area it judged the ask in. Absent where it named none. */
+  area?: string;
+  /** When it attached the reading, RFC 3339. */
+  at: string;
 };
 
 /**
