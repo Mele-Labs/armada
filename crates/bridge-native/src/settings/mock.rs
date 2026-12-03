@@ -720,7 +720,7 @@ impl MockFleet {
             cap_cents: Some(400),
         };
         let rule = ipc::LifecycleRule {
-            id: "review-my-prs".into(),
+            id: "review_my_prs".into(),
             name: "Review my PRs".into(),
             scope: ipc::PieceScope::Within { id: "work-api".into() },
             when: ipc::RuleWhen::Job { event: "pull_request_opened".into() },
@@ -789,7 +789,7 @@ impl MockFleet {
         let pick = |id: &str, features: &[&str]| ipc::RuleReviewTool { id: id.into(), only: ipc::RuleNarrowing { features: features.iter().map(|one| one.to_string()).collect(), ..ipc::RuleNarrowing::default() }, on: ipc::ReviewTrigger::when_unsaid(), blocking: false, off: false };
         let act = ipc::RuleAct::RunReviewTools { tools: vec![pick("risks", &[]), pick("adversarial-review", &["billing"]), pick("simplify", &[])], cap_cents: None };
         let rule = ipc::LifecycleRule {
-            id: "review-my-prs".into(),
+            id: "review_my_prs".into(),
             name: "Review my PRs".into(),
             scope: ipc::PieceScope::Within { id: "work-api".into() },
             when: ipc::RuleWhen::Job { event: "pull_request_opened".into() },

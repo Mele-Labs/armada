@@ -30,7 +30,7 @@ use crate::lanes_editor::rule as rules;
 use crate::look::{token, Look};
 
 /// The project's one rule, by the id its file carries and the name it is read by.
-pub const RULE_ID: &str = "review-my-prs";
+pub const RULE_ID: &str = "review_my_prs";
 pub const RULE_NAME: &str = "Review my PRs";
 
 /// A chip on a tool's second line, in the order drawn.

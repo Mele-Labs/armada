@@ -261,7 +261,7 @@ A press on a chip switches it, Edit opens the tool's prompt and model in place, 
 A row switched off keeps its chips, drawn quieter and pressed the same, so a check is set up before it runs.
 The foot holds the cap per pull request, in dollars, and says it is kept with the project.
 
-They edit one rule, *Review my PRs* (`review-my-prs`): its tools, each with its `on`, `blocking` and narrowing, and the rule's `cap_cents`.
+They edit one rule, *Review my PRs* (`review_my_prs`): its tools, each with its `on`, `blocking` and narrowing, and the rule's `cap_cents`.
 A switch off keeps the tool in the rule with `off: true` and its settings, and Fleet never runs a tool that says `off`.
 The first switch on or chip pressed makes the rule, and it goes once no tool is on and no tool switched off has settings of its own.
 The scope chip says All files, or the paths the tool is narrowed to, and a press on it opens the rule in the Workflow editor.

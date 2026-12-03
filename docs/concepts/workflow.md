@@ -213,7 +213,7 @@ At least one tool is named.
 
 ```yaml
 version: 1
-rule_id: review-my-prs
+rule_id: review_my_prs
 name: Review my PRs
 when: { job: pull_request_opened }
 do:
