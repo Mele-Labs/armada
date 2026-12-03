@@ -3409,13 +3409,13 @@ pub static WALKS: &[Walk] = &[
     },
     Walk {
         name: "native-ways-buttons",
-        title: "Answering with buttons: a question in Needs you is one line, answered in the review sheet with a press or 1 to 9",
+        title: "Answering with buttons: a question stands on the Needs you card, answered there or in the review sheet with a press or 1 to 9",
         screen: Screen::Jobs,
         scenario: "ways-buttons",
         steps: &[
             step("A Job that asks two questions", Verb::Press, "row", "Endpoint cleanup"),
-            step("Needs you lists each question as one line: the question and its age. Nothing is answered there", Verb::Open("button", "Needs you"), "button", "The old /v1/sessions endpoint has no callers left. What happens to it?"),
-            step("The other question waits under it", Verb::Look, "button", "Land on a branch or a pull request?"),
+            step("The Needs you card holds the first question whole, its options as buttons", Verb::Look, "article", "Question: The old /v1/sessions endpoint has no callers left. What happens to it?"),
+            step("The other question waits as a dot in the band", Verb::Look, "button", "Question: Land on a branch or a pull request?"),
             step("Review all opens the review sheet on the first question, where it is answered", Verb::Open("button", "Review all"), "dialog", "Review"),
             step("Its options are the sheet's choices", Verb::Look, "radio", "Keep it a week"),
             step("3 chooses the third; nothing is sent yet", Verb::Key("3"), "radio", "Chosen: Remove it now"),
