@@ -1468,7 +1468,7 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::Jobs,
         scenario: "jobs-two-judges",
         steps: &[
-            step("Two judges read this Job: Adversarial left a note and Code found nothing", Verb::Look, "row", "Move Bridge's thread rows into Fleet"),
+            step("Two judges read this Job: Adversarial left a note and Code found nothing", Verb::Look, "row", "Move Bridge's thread rows into Fleet, Linked Job, started by Native Bridge foundation in armada"),
             step(
                 "Its row keeps one mark in its column: notes wait where any judge left some, and the tooltip names each judge",
                 Verb::Hover,
