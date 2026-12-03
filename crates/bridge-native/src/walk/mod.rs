@@ -1588,7 +1588,7 @@ pub static WALKS: &[Walk] = &[
             step("Code's notes on the plan follow under a band of their own", Verb::Hover, "group", "Notes from Code on the plan"),
             step("Each group and task holds a band for each judge that wrote on it", Verb::Hover, "group", "Notes from Code on Fleet reports how far behind"),
             press_on(
-                "A note is one line until it opens: the chevron or the claim opens it",
+                "A note is its claim in two lines until it opens: the chevron or the claim opens it",
                 "button",
                 "Open The plan adds a field to the wire without a protocol bump or a default for an older Fleet",
                 "button",

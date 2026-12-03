@@ -1105,7 +1105,8 @@ impl JobView {
             .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
             .text_color(hue)
             .cursor_pointer()
-            .when(!open, |claim| claim.truncate().tooltip(tip(note.claim.clone())))
+            // Two lines folded: one line left a twelve-word claim at three words beside the buttons.
+            .when(!open, |claim| claim.line_clamp(2).text_ellipsis().tooltip(tip(note.claim.clone())))
             .child(SharedString::from(note.claim.clone()))
             .on_click(flip(&open_key));
         let mark = raised.map(|raised| {
@@ -1132,12 +1133,15 @@ impl JobView {
                 .flex()
                 .items_center()
                 .gap(look.length(token::SPACE_2))
+                // Opened, the answers sit under what the note says, so the claim has the card's width to wrap in.
+                .when(open, |row| row.pl(look.length(token::H_CONTROL_SM) + look.length(token::SPACE_2)))
                 .child(act("finding-send", "Send to Job", Tone::Secondary, "Goes to the Job as your message", JudgeNoteHow::Sent, shortcut_of("judge_note_send")))
                 .child(act("finding-dismiss", "Dismiss", Tone::Ghost, "Leaves it unsent", JudgeNoteHow::Dismissed, shortcut_of("judge_note_dismiss"))),
             Role::Group,
             "Answers",
         );
-        let head = div().flex().items_start().gap(look.length(token::SPACE_2)).min_w_0().child(chevron).child(claim).children(mark).child(acts);
+        let (beside, under) = if open { (None, Some(acts)) } else { (Some(acts), None) };
+        let head = div().flex().items_start().gap(look.length(token::SPACE_2)).min_w_0().child(chevron).child(claim).children(mark).children(beside);
         let body = open.then(|| self.note_body(at, note, &found.key, &all_key, whole, look, cx));
         labelled(
             div()
@@ -1163,7 +1167,8 @@ impl JobView {
                     }
                 })
                 .child(head)
-                .children(body),
+                .children(body)
+                .children(under),
             Role::Group,
             name,
         )
@@ -1202,6 +1207,7 @@ impl JobView {
                 div()
                     .id(SharedString::from(format!("note-read-all:{key}")))
                     .flex_none()
+                    .self_start()
                     .text_size(look.length(token::TEXT_2XS))
                     .line_height(look.length(token::LEADING_2XS))
                     .text_color(look.color(token::ACCENT))
@@ -1366,7 +1372,8 @@ fn finding_key(at: &Pinned, note: &JudgeNote) -> String {
 /// and a hairline across the rest of the row.
 fn judge_band(id: &str, reading: &JudgeReading, count: usize, name: String, look: &Look) -> AnyElement {
     // A chart hue picked by the judge's id, so a judge keeps its colour on every card and two judges' bands tell apart.
-    let series = [token::CHART_1, token::CHART_2, token::CHART_3, token::CHART_4, token::CHART_5, token::CHART_6];
+    // Orange and amber are left out: the notes under the band are amber already.
+    let series = [token::CHART_1, token::CHART_3, token::CHART_5, token::CHART_6];
     let at = crate::judge_types::judge_of(reading).bytes().fold(0usize, |sum, byte| sum.wrapping_mul(31).wrapping_add(usize::from(byte))) % series.len();
     let hue = look.color(series[at]);
     let judge = crate::judge_types::name_of(reading);
