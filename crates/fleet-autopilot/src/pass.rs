@@ -40,7 +40,8 @@ impl AutopilotBook {
     }
 
     /// The open reports nothing holds: not one a live Job holds, nor one of `taken`, nor one the
-    /// Operator linked to an issue, which is offered in its place. **A Job that has ended holds
+    /// Operator linked to an issue, which is offered in its place, nor one Armada's first mate holds
+    /// or settled other than with a Job. **A Job that has ended holds
     /// none**, so a report it did not get fixed is offered again. `attached` is the kind a Job's
     /// attachment of a report is kept under.
     pub async fn reports_offered(
@@ -65,7 +66,12 @@ impl AutopilotBook {
                         .is_some_and(|session| session.state == store::SessionState::Live)
             });
             let linked = store.bug_report_issue(&report.id).map_err(|why| format!("{why:?}"))?.is_some();
-            if held || linked {
+            // Armada's first mate holds it, or settled it some way other than a Job.
+            let sorting = store.first_mate_note(&report.id).map_err(|why| format!("{why:?}"))?.is_some_and(|note| match note.outcome.as_deref() {
+                None => note.lapsed_at.is_none(),
+                Some(outcome) => outcome != "job",
+            });
+            if held || linked || sorting {
                 taken.insert(format!("{REPORT_URL}{}", report.id));
             }
         }

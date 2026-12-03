@@ -46,6 +46,10 @@ pub struct FirstMateContract {
     /// What happens to his Jobs overnight. Keep running where he said nothing.
     #[serde(default, skip_serializing_if = "FirstMateNights::keeps_running")]
     pub nights: FirstMateNights,
+    /// How many of the project's Jobs may build at once. The first mate holds a start a Job asked for past it and starts
+    /// it later; Fleet tells it the cap and how many build now with each start. None is no cap.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub building_cap: Option<u32>,
     /// When it was last saved, RFC 3339. Absent where it never was. Ignored on a save.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub saved_at: Option<String>,
@@ -217,6 +221,46 @@ pub struct Errands {
     pub errands: Vec<Errand>,
 }
 
+/// One time a project's first mate asked Fleet to wake it at, with its own words.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FirstMateReminder {
+    /// Names the reminder when it is dropped.
+    pub id: String,
+    /// The project, by id.
+    pub project: String,
+    /// What the first mate is woken with, in its own words.
+    pub words: String,
+    /// The next wake, RFC 3339 in UTC.
+    pub next_at: String,
+    /// Whether it wakes every day at `daily_at` and not once.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub daily: bool,
+    /// The local `HH:MM` a daily one wakes at.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub daily_at: Option<String>,
+    /// When it was set, RFC 3339.
+    pub set_at: String,
+}
+
+/// `set_reminder`: when to wake the first mate, and the words to wake it with. The project is read from the path. **Exactly
+/// one of `at` and `daily_at`.**
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SetReminder {
+    pub words: String,
+    /// Once, at this instant, RFC 3339, which must be in the future.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+    /// Every day at this local time, `HH:MM`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub daily_at: Option<String>,
+}
+
+/// `list_reminders` and `drop_reminder`: the reminders one project's first mate keeps now, the soonest first.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FirstMateReminders {
+    pub reminders: Vec<FirstMateReminder>,
+}
+
 /// What became of an act of the first mate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -279,4 +323,152 @@ pub struct UndoFirstMateAct {
     /// For the undo of a Job the first mate started: what to do with it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub choice: Option<UndoChoice>,
+}
+
+/// What the first mate did with a start a Job asked for. `kind` names it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum StartOutcome {
+    /// It started a Job for it, this one.
+    Started { session_id: String },
+    /// It told a running Job to take the work on, this one.
+    Folded { session_id: String },
+    /// It filed the work with `file_ask`, as the ask whose `ask_id` this is, and started nothing.
+    Filed { reference: String },
+    /// It starts it later, past the project's building cap. Settled again once it does.
+    Queued,
+    /// It started nothing, for this reason.
+    Dropped { reason: String },
+}
+
+/// Where a start a Job asked for stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HeldStartState {
+    /// It waits on the first mate.
+    Held,
+    /// The first mate starts it later.
+    Queued,
+    /// The first mate settled it: `outcome` says how.
+    Settled,
+    /// Nothing settled it in time, so it went to him as a Job's start does with no first mate.
+    Lapsed,
+}
+
+/// One start a Job asked for, held for its project's first mate.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeldStart {
+    /// Names the start when it is settled.
+    pub id: String,
+    /// The project, by id.
+    pub project: String,
+    /// The Job that asked for it.
+    pub job: String,
+    /// The title and the first message the Job gave.
+    pub title: String,
+    pub message: String,
+    /// The story kind and the workflow the Job named, where it named one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workflow: Option<String>,
+    /// When it was held, RFC 3339.
+    pub held_at: String,
+    pub state: HeldStartState,
+    /// How the first mate settled it, the last time it did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outcome: Option<StartOutcome>,
+    /// When it was settled or lapsed, RFC 3339.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settled_at: Option<String>,
+}
+
+/// `list_held_starts`: the starts one project's Jobs asked for, the oldest first.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeldStarts {
+    pub starts: Vec<HeldStart>,
+}
+
+/// `settle_start`: what the first mate did with a start. The project and the start are read from the path.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SettleStart {
+    pub outcome: StartOutcome,
+}
+
+/// What Armada's first mate did with a note or bug report about Armada.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum NoteOutcome {
+    /// A Job takes it: a running one it was sent to, or one started for it.
+    Job { session_id: String },
+    /// Filed to the tracker, as the issue's reference.
+    Issue { reference: String },
+    /// Kept for later, off his list until he asks for it.
+    Held,
+    /// Dropped, and why. The reason is never blank.
+    Dropped { reason: String },
+    /// A repeat of another note, by that note's id.
+    MergedInto { note: String },
+}
+
+/// What was done with a note, when and by which first mate's session.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NoteSettled {
+    pub outcome: NoteOutcome,
+    /// When it was settled, RFC 3339.
+    pub at: String,
+    /// The session of the first mate that settled it.
+    pub by: String,
+}
+
+/// `settle_note`: what Armada's first mate did with a note. The note is read from the path.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SettleNote {
+    pub outcome: NoteOutcome,
+}
+
+/// What a held note is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NoteKind {
+    /// A bug report a Job made with `report_bug`.
+    Bug,
+    /// A note he left on a screen of Armada with the annotation layer. Its `id` is the note's own, the name of its
+    /// `.armada/annotations/<id>.json`, so Bridge shows what was done with it on the note.
+    Annotation,
+}
+
+/// One note or bug report about Armada held for Armada's first mate.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FirstMateNote {
+    /// The note's own id: a bug report's `id`, or an annotation's.
+    pub id: String,
+    pub kind: NoteKind,
+    /// Its one line.
+    pub title: String,
+    /// What it says.
+    pub words: String,
+    /// The Job that sent it. Empty for an annotation, which he left himself.
+    pub session_id: String,
+    /// That Job's title when it sent it; empty where it had none, and for an annotation.
+    pub job_title: String,
+    /// The project of that Job, where it is in one, or the project an annotation was held in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
+    /// When it was held for the first mate, RFC 3339. It reaches him by itself fifteen minutes after, unsettled.
+    pub held_at: String,
+    /// When it stopped waiting on the first mate unsettled, RFC 3339, and took the path it takes without one. Absent while it
+    /// waits, and for one the first mate settled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lapsed_at: Option<String>,
+    /// What the first mate did with it. Absent until it settles it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settled: Option<NoteSettled>,
+}
+
+/// `list_notes`: for the first mate, the notes held for it that it has not settled; for the person, every note ever held,
+/// settled or not. The oldest first.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FirstMateNotes {
+    pub notes: Vec<FirstMateNote>,
 }

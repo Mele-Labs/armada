@@ -194,12 +194,21 @@ The timeline enters each change as `session.copy`, naming what changed and who.
 
 ### A rule that runs review tools
 
-**A rule's act `run_review_tools` runs review tools on the Job's pull request when it opens.**
+**A rule's act `run_review_tools` runs review tools on the Job's pull request, each at the moments its `on` names.**
 It is one act in a rule's `do`, and `crates/core-model/src/rule/act.rs` lists the acts a rule has.
 [Pull review](pull-review.md), *Agent runs*, owns what Fleet does with the tools it started.
 
-A tool is a bare id, or `{ id, only }` where it is narrowed.
+A tool is a bare id, or `{ id, on, blocking, only }` with the keys it needs.
 At least one tool is named.
+
+| Key | Holds | Default |
+|---|---|---|
+| `on` | A list of `opened`, `push`, `ready` | `opened` |
+| `blocking` | `true` or `false` | `false` |
+| `only` | The narrowing below | Always |
+
+**`cap_cents` is a key of the act, beside `tools`**: the most one pull request's runs may cost, in cents.
+[Pull review](pull-review.md), *Agent runs*, owns what happens at the cap.
 
 ```yaml
 version: 1
@@ -208,9 +217,10 @@ name: Review my PRs
 when: { job: pull_request_opened }
 do:
   - run_review_tools:
+      cap_cents: 400
       tools:
         - risks
-        - { id: adversarial, only: { workflow: [feature], files: ['src/billing/**'], feature: [billing] } }
+        - { id: adversarial, on: [opened, push], blocking: true, only: { workflow: [feature], files: ['src/billing/**'], feature: [billing] } }
 ```
 
 `only` has three lists, and a list left out does not narrow.
@@ -227,7 +237,17 @@ Why: `workflow: [feature]` with `files: ['src/billing/**']` is a feature Job tha
 **Rule.** Fleet sets aside a rule that names a tool no review tool has, and names the tool and the reason.
 Why: config cannot know the tools, so Fleet hands the ids in when it reads the rules (`crates/fleet/src/piece_places.rs`).
 
-**Rule.** The act runs when the Job's pull request opens, and a later push starts nothing.
+| `on` | Runs the tool when |
+|---|---|
+| `opened` | The Job opens its pull request |
+| `push` | A push to the head touches a file `only.files` matches, or any file where the tool has none |
+| `ready` | The Job calls `ready_for_checks` |
+
+**Rule.** A tool runs at each moment its `on` names and at no other.
+Why: a tool with no `on` runs on `opened` alone, as every tool did before `on` existed.
+
+**Rule.** A blocking tool's open finding holds Armada's landing of the pull request and the Job's `all_done`.
+Why: [Pull review](pull-review.md), *Agent runs*, owns the hold and the three ways a finding clears.
 
 The keys are read by `crates/config/src/rule/acts.rs`, the narrowing by `crates/core-model/src/rule/narrowing.rs`.
 [Settings › Pull requests](pull-review.md#switching-review-tools-on) edits one such rule, and the Workflow editor shows it with the Do field *Run review tools*.

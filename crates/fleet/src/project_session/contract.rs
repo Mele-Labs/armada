@@ -35,6 +35,9 @@ fn unkeepable(contract: &FirstMateContract) -> Option<&'static str> {
     if matches!(&contract.nights, FirstMateNights::PauseAt { at } if !clock_time(at)) {
         return Some("the time to pause his Jobs at night is not HH:MM, such as 22:30");
     }
+    if contract.building_cap == Some(0) {
+        return Some("a building cap of 0 would let none of its Jobs build; leave the cap out for none");
+    }
     None
 }
 
@@ -60,6 +63,9 @@ pub(super) fn told(contract: &FirstMateContract) -> String {
         FirstMateNights::KeepRunning => "Nights: keep his Jobs running.".to_string(),
         FirstMateNights::PauseAt { at } => format!("Nights: pause his Jobs at {at}, and resume them in the morning when he is back."),
     });
+    if let Some(cap) = contract.building_cap {
+        out.push(format!("Building cap: {cap} of this project's Jobs build at once. Start more later, when Vitals and the Jobs building allow."));
+    }
     out.join("\n\n")
 }
 

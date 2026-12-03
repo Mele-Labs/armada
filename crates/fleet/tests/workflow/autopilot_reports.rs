@@ -336,3 +336,63 @@ async fn a_proposal_names_no_weekly_cap() {
     assert_eq!(proposed.settings.weekly_cap_percent, None);
     assert!(!proposed.settings.on_autopilot.reports);
 }
+
+/// A row of `report` held for Armada's first mate, settled with `outcome` where it is given.
+fn sorting(report: &KeptBugReport, outcome: Option<&str>) -> store::KeptFirstMateNote {
+    store::KeptFirstMateNote {
+        note: report.id.clone(),
+        kind: "bug".into(),
+        project: "shipyard".into(),
+        held_at: "2026-11-03T08:00:00.000Z".into(),
+        told_at: None,
+        lapsed_at: None,
+        outcome: outcome.map(str::to_string),
+        detail: outcome.map(|_| "why".to_string()),
+        settled_at: outcome.map(|_| "2026-11-03T08:05:00.000Z".to_string()),
+        settled_by: outcome.map(|_| "mate".to_string()),
+        manifest: None,
+        batch: None,
+        title: None,
+        words: None,
+        payload: None,
+    }
+}
+
+/// **A report Armada's first mate holds, or settled other than with a Job, is not offered**: it is sorting it, or sorted it.
+/// One whose hold lapsed, and one it gave a Job, are offered as before.
+#[tokio::test]
+async fn a_report_armadas_first_mate_holds_or_settled_is_not_offered() {
+    let (rig, judge, _) = rig_picking(NOTHING, true);
+    let held = a_report("01R00000000000000000AAAAAA", "Held one");
+    let dropped = a_report("01R00000000000000000BBBBBB", "Dropped one");
+    let filed = a_report("01R00000000000000000CCCCCC", "Filed one");
+    let lapsed = a_report("01R00000000000000000DDDDDD", "Lapsed one");
+    let given = a_report("01R00000000000000000EEEEEE", "Given one");
+    for one in [&held, &dropped, &filed, &lapsed, &given] {
+        keep(&rig, one.clone()).await;
+    }
+    {
+        let mut store = rig.fleet.store().lock().await;
+        let rows = [
+            sorting(&held, None),
+            sorting(&dropped, Some("dropped")),
+            sorting(&filed, Some("issue")),
+            store::KeptFirstMateNote { lapsed_at: Some("2026-11-03T08:15:00.000Z".into()), ..sorting(&lapsed, None) },
+            sorting(&given, Some("job")),
+        ];
+        for row in rows {
+            assert!(store.hold_first_mate_note(&row).expect("held"));
+        }
+    }
+    start(&rig, false, true).await;
+
+    rig.fleet.autopilot_pass().await.expect("passed");
+
+    let asked = question(&judge);
+    for offered in ["R-DDDDDD Lapsed one", "R-EEEEEE Given one"] {
+        assert!(asked.contains(offered), "{offered} is offered: {asked}");
+    }
+    for left in ["R-AAAAAA", "R-BBBBBB", "R-CCCCCC"] {
+        assert!(!asked.contains(left), "{left} is not offered: {asked}");
+    }
+}

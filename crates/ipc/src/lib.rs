@@ -460,7 +460,7 @@ pub use lifecycles::{
     ActKindDefault, AppliedLifecycle, AutonomyLayer, RepositoryAutonomy, AppliedRule, HeldInstance, InFlight, InstanceLink, InstanceMove, InstanceStanding, JobLifecycles,
     LifecycleDefinition, LifecycleRule, LifecycleStateDefinition, LifecycleTransition, PieceKept, PieceLeftOut,
     PieceRank, PieceScope, RepositoryLifecycleRules, RepositoryLifecycles, RuleAct, RuleAmong,
-    RuleActReading, RuleCondition, RuleDoing, RuleNarrowing, RuleOnFailure, RuleReviewTool, RuleTarget, RuleWhen, StateReadFrom,
+    ReviewTrigger, RuleActReading, RuleCondition, RuleDoing, RuleNarrowing, RuleOnFailure, RuleReviewTool, RuleTarget, RuleWhen, StateReadFrom,
 };
 pub use amending::{
     CheckDraft, CommandDraft, EditManifest, EvidenceDraft, LinkDraft, ManifestDeclared,
@@ -791,7 +791,8 @@ pub use review_change_sets::{
     PracticeVerdict,
 };
 pub use pr_checks::{
-    CheckFindingMarked, FindingMark, MarkCheckFinding, PrCheckFinding, PrCheckTool, PrCheckToolState, PrChecksState,
+    CheckFindingMarked, CheckLeftover, CheckLeftovers, ChecksStarted, FindingMark, MarkCheckFinding, PrCheckFinding, PrCheckTool,
+    PrCheckToolState, PrChecksState, ReadyForChecks, ReleaseCheckCap, RuleOnDispute, SendBackCheckFinding, WaiveCheckFinding,
 };
 pub use pull_request_notes::{
     NoteSide, NoteStatus, PullRequestNote, PullRequestNotes, ResolvePullRequestNote, SavePullRequestNote,
@@ -893,7 +894,7 @@ pub use design_catalogue::{
 };
 pub use style_sources::{KeptFont, KeptSheet, KeptStyles, StyleKind, StyleSource, StyleSources, StyleToken};
 pub use session_starts::{
-    ForkThisSession, HandToSession, SessionHeld, SessionLink, HeldOrRefused, SessionsHeld, StartAnotherSession,
+    ForkThisSession, HandToSession, SessionHeld, SessionLink, StartToFirstMate, HeldOrRefused, SessionsHeld, StartAnotherSession,
     StartAnotherSessions, AGENT_START_UNPLACED,
 };
 pub use job_map::{
@@ -930,7 +931,7 @@ pub use needs_you::{
 };
 pub use to_review::{AnswerFleetAsk, FleetAsk, FleetAskAnswered, FleetAskKind, ItemForm, ToReview, ToReviewAnswer, ToReviewCard, ToReviewGroup, ToReviewHead, ToReviewItem, ToReviewJob, ToReviewKind, ToReviewSubProject};
 pub use draft_document::{ConvertDraftToDocument, DraftDocument};
-pub use first_mate::{EndErrand, Errand, ErrandState, Errands, SetErrand, BringsExample, BringsExamples, FirstMateNights, WriteBringsExample, FirstMateAct, FirstMateActOutcome, FirstMateActs, FirstMateContract, FirstMateSwitch, FirstMateSwitchMode, FirstMateSwitchName, HoldSetBy, ProjectHold, ProjectHolds, SetHold, UndoChoice, UndoFirstMateAct};
+pub use first_mate::{FirstMateNote, FirstMateNotes, NoteKind, NoteOutcome, NoteSettled, SettleNote, HeldStart, HeldStartState, HeldStarts, SettleStart, StartOutcome, FirstMateAct, FirstMateActOutcome, FirstMateActs, UndoChoice, UndoFirstMateAct, FirstMateReminder, FirstMateReminders, SetReminder, FirstMateContract, FirstMateSwitch, FirstMateSwitchMode, FirstMateSwitchName, HoldSetBy, ProjectHold, ProjectHolds, SetHold, EndErrand, Errand, ErrandState, Errands, SetErrand, BringsExample, BringsExamples, FirstMateNights, WriteBringsExample};
 pub use quiz::{
     AnswerQuizRound, DiscussQuizQuestion, QuizAnswer, QuizEnd, QuizOption, QuizQuestion, QuizQuestionView, QuizRoundSent, QuizSaid, QuizSpeaker, QuizView, SendQuizRound,
 };

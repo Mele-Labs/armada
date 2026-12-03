@@ -383,6 +383,7 @@ impl Sessions for FakeDaemon {
             title: start.title,
             fork: false,
             held: true,
+            to_first_mate: None,
         })
     }
 
@@ -457,6 +458,7 @@ impl Sessions for FakeDaemon {
             title: fork.title,
             fork: true,
             held: true,
+            to_first_mate: None,
         })
     }
 
@@ -798,7 +800,11 @@ impl Sessions for FakeDaemon {
         Ok(ipc::NoteClaimed { note_id: claim.note_id, session_id: ipc::SessionId::carried("s-1"), title: "A Job".to_string(), given: false })
     }
 
-    async fn mark_check_finding(&self, _caller: Option<crate::Caller>, mark: ipc::MarkCheckFinding) -> Result<ipc::CheckFindingMarked, Refusal> {
+    async fn ready_for_checks(self: Arc<Self>, _caller: Option<crate::Caller>, _ready: ipc::ReadyForChecks) -> Result<ipc::ChecksStarted, Refusal> {
+        Ok(ipc::ChecksStarted { number: 12, head: Some("9a8b7c6".into()), tools: vec!["risks".into()], refused: Vec::new() })
+    }
+
+    async fn mark_check_finding(self: Arc<Self>, _caller: Option<crate::Caller>, mark: ipc::MarkCheckFinding) -> Result<ipc::CheckFindingMarked, Refusal> {
         let mark_of = match mark.fixed {
             Some(commit) => ipc::FindingMark::Fixed { commit },
             None => ipc::FindingMark::ForOwner,
@@ -901,6 +907,7 @@ impl Sessions for FakeDaemon {
             at: ipc::Instant::carried("2026-10-29T09:00:00Z"),
             kept: None,
             fixed: None,
+            settled: None,
         })
     }
 
