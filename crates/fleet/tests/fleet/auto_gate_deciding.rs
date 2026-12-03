@@ -127,6 +127,16 @@ fn appending_and_redirecting_a_descriptor_are_not_overwriting() {
     }
 }
 
+/// **Scratch space needs no slot**: a session holding none writes `/tmp` unasked, and a path
+/// outside it still asks.
+#[test]
+fn a_redirect_or_removal_in_tmp_runs_without_a_slot() {
+    for line in ["gh run list > /tmp/runs.log", "rm /tmp/runs.log", "echo hi > /private/tmp/a.txt"] {
+        assert_eq!(because(&shell(line)), None, "should have run: {line}");
+    }
+    assert_eq!(because(&shell("echo hi > /etc/hosts")), Some(Because::Destructive));
+}
+
 /// His second class.
 #[test]
 fn sending_code_where_other_people_read_it_asks() {
