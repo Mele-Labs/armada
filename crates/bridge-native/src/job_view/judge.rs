@@ -1362,10 +1362,13 @@ fn finding_key(at: &Pinned, note: &JudgeNote) -> String {
     format!("finding:{}:{}{}", at.reading.id, note.id, if at.twin { ":judged" } else { "" })
 }
 
-/// The band over one judge's notes on the plan card: the judge's name on a pill in the Judge's hue, how many notes, and a
-/// hairline across the rest of the row.
+/// The band over one judge's notes on the plan card: the judge's name on a pill in that judge's own hue, how many notes,
+/// and a hairline across the rest of the row.
 fn judge_band(id: &str, reading: &JudgeReading, count: usize, name: String, look: &Look) -> AnyElement {
-    let hue = look.color(token::STATUS_AWAITING_REVIEW);
+    // A chart hue picked by the judge's id, so a judge keeps its colour on every card and two judges' bands tell apart.
+    let series = [token::CHART_1, token::CHART_2, token::CHART_3, token::CHART_4, token::CHART_5, token::CHART_6];
+    let at = crate::judge_types::judge_of(reading).bytes().fold(0usize, |sum, byte| sum.wrapping_mul(31).wrapping_add(usize::from(byte))) % series.len();
+    let hue = look.color(series[at]);
     let judge = crate::judge_types::name_of(reading);
     let notes = if count == 1 { "1 note".to_string() } else { format!("{count} notes") };
     labelled(
