@@ -57,8 +57,6 @@ thread_local! {
 }
 
 /// Electron's gap between the panel and a preview, and the narrowest a preview beside it may be.
-/// Fleet's code for an item no longer waiting (`SESSION_WAITING_UNHELD`, raised by `settled_already`).
-const SETTLED_ALREADY: &str = "fleet.session_waiting_unheld";
 const GAP: f32 = 8.;
 const MIN_BESIDE: f32 = 160.;
 
@@ -668,7 +666,8 @@ impl JobView {
                     "/sessions/waiting/dismiss",
                     body,
                     move |this, _, cx| {
-                        if this.refused.as_ref().and_then(|refusal| refusal.code.as_deref()) == Some(SETTLED_ALREADY) {
+                        // Fleet's `SESSION_WAITING_UNHELD`: the round was settled already.
+                        if this.refused.as_ref().and_then(|refusal| refusal.code.as_deref()) == Some("fleet.session_waiting_unheld") {
                             if let Some(page) = this.pages.get_mut(&job) {
                                 page.dock.hidden.insert(row);
                             }

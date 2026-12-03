@@ -20,6 +20,7 @@ mod holds;
 pub(crate) mod item_reading;
 mod journal;
 mod notes;
+mod notes_across;
 mod reminders;
 mod session;
 mod starts;

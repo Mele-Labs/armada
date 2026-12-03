@@ -246,6 +246,15 @@ pub trait OtherMacs: Send + Sync + 'static {
     /// it, and it is resumed here. [`Refusal::NotFound`] for a Job not moving to `mac`.
     fn move_settled_from_mac(self: Arc<Self>, mac: String, settled: ipc::MoveSettled) -> impl Future<Output = Result<(), Refusal>> + Send;
 
+    /// `act_from_mac`'s `hold_note` — a bug report or a note of his made on Mac `mac`, held for the first mate of the
+    /// shared project it names, as a note made here is. Answered `taken: false` where no first mate runs there or the
+    /// note's hold has passed. [`Refusal::NotFound`] for a project that is not shared.
+    fn note_from_mac(self: Arc<Self>, mac: String, note: ipc::NoteFromMac) -> impl Future<Output = Result<ipc::NoteTaken, Refusal>> + Send;
+
+    /// `act_from_mac`'s `note_back` — what Mac `mac`'s first mate did with a note this Mac sent it, or that it stopped
+    /// waiting there. [`Refusal::NotFound`] for a note this Mac never sent to `mac`.
+    fn note_back_from_mac(self: Arc<Self>, mac: String, back: ipc::NoteBack) -> impl Future<Output = Result<(), Refusal>> + Send;
+
     /// `share_job_conversation` — up to [`CONVERSATION_PIECE`] bytes of Job `job`'s conversation from byte `from`,
     /// for Mac `mac`, which the Job is moving to. [`Refusal::NotFound`] for any other Job or Mac.
     fn share_job_conversation(&self, mac: String, job: SessionId, from: u64) -> impl Future<Output = Result<Vec<u8>, Refusal>> + Send;

@@ -68,6 +68,48 @@ pub enum JobAct {
     MarginSendHeld(crate::SendHeldMargin),
     /// His Make this change, Accept, Reject or Settle on a margin thread. Since 26 Nov 2026.
     MarginAct(crate::ActOnMargin),
+    /// A bug report or a note of his made on the sending Mac, for the first mate of a shared project this Mac holds.
+    /// Answered with a [`NoteTaken`]. Since 3 Dec 2026.
+    HoldNote(NoteFromMac),
+    /// What the first mate on the sending Mac did with a note this Mac sent it, or that it stopped waiting there.
+    /// Since 3 Dec 2026.
+    NoteBack(NoteBack),
+}
+
+/// A note crossing to the Mac whose first mate it waits on: what that first mate is told of it, and when it was made.
+/// `id` is the note's own on the Mac it was made on, so the outcome crossing back names it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NoteFromMac {
+    pub id: String,
+    pub kind: crate::NoteKind,
+    /// The shared project, which the receiving Mac holds.
+    pub project: String,
+    pub title: String,
+    pub words: String,
+    /// The Job that reported a bug, on the sending Mac, and its title. Empty for a note he left himself.
+    #[serde(default)]
+    pub session_id: String,
+    #[serde(default)]
+    pub job_title: String,
+    /// When it was made, RFC 3339: its hold runs from here on both Macs.
+    pub held_at: String,
+}
+
+/// Whether the receiving Mac's first mate took a [`NoteFromMac`]. **Not taken where no first mate runs there, or its hold
+/// has passed**, and the sending Mac takes the direct way at once.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NoteTaken {
+    pub taken: bool,
+}
+
+/// A note's end on the Mac whose first mate held it: settled, or `lapsed_at` when it stopped waiting there unsettled.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NoteBack {
+    pub id: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settled: Option<crate::NoteSettled>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lapsed_at: Option<String>,
 }
 
 /// How a move ended on the Mac the Job went to.
@@ -150,7 +192,7 @@ impl JobAct {
             JobAct::MarginSendHeld(one) => Some(&one.session_id),
             JobAct::MarginAct(one) => Some(&one.session_id),
             JobAct::ArtifactArchive(one) | JobAct::ArtifactRestore(one) => one.session_id.as_ref(),
-            JobAct::Start(_) | JobAct::Dispatch(_) | JobAct::Arrive(_) => None,
+            JobAct::Start(_) | JobAct::Dispatch(_) | JobAct::Arrive(_) | JobAct::HoldNote(_) | JobAct::NoteBack(_) => None,
         }
     }
 
@@ -197,6 +239,8 @@ impl JobAct {
             JobAct::MarginComment(_) => "margin_comment",
             JobAct::MarginSendHeld(_) => "margin_send_held",
             JobAct::MarginAct(_) => "margin_act",
+            JobAct::HoldNote(_) => "hold_note",
+            JobAct::NoteBack(_) => "note_back",
         }
     }
 }

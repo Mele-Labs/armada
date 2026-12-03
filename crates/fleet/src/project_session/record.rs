@@ -14,6 +14,10 @@ use crate::daemon::Fleet;
 /// How much of what it said an act keeps.
 const WORDS: usize = 2000;
 
+/// Calls a first mate makes that change nothing, so are no act: its hook asking whether a tool call may run, which
+/// carries every read it makes, and joining a talk.
+const NOT_ACTS: &[&str] = &["ask_the_person", "join_talk"];
+
 /// What the store keeps for an act Fleet did, and for one it refused.
 pub(super) const DONE: &str = "done";
 const REFUSED: &str = "refused";
@@ -150,8 +154,14 @@ fn drafted(call: &Call, foreseen: Option<String>, settled: Option<Settled>, outc
                 })
                 .collect()
         }
-        _ => one(said("session_id"), body.to_string(), None),
+        _ => one(said("session_id"), plain_words(body, call.operation), None),
     }
+}
+
+/// What a call with no reading of its own says, in words: the first field a person would read, or the act's name. Never
+/// the call's raw body, which the Record would show him as JSON.
+fn plain_words(body: &str, operation: &str) -> String {
+    ["title", "text", "message", "why", "sentence", "for"].iter().find_map(|field| named_in(body, field)).unwrap_or_else(|| operation.replace('_', " "))
 }
 
 pub(super) fn act_of(kept: KeptFirstMateAct) -> FirstMateAct {
@@ -216,6 +226,9 @@ impl Fleet {
 
     /// `Admitting::first_mate_acted`: the acts of a first mate's call kept, one each. Nothing for a caller that is not one.
     pub async fn first_mate_act_kept(&self, caller: Caller, call: &Call, foreseen: Option<String>, outcome: Result<&[u8], &str>) {
+        if NOT_ACTS.contains(&call.operation) {
+            return;
+        }
         let Some((session, project)) = self.first_mate_placed(&caller).await else { return };
         let at = self.now().as_str().to_string();
         let settled = match call.operation {
