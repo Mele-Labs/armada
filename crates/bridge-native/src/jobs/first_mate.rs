@@ -55,6 +55,8 @@ pub(crate) struct MockMate {
     pub acts: Vec<ipc::FirstMateAct>,
     pub seen: Option<String>,
     pub catch_up: Option<String>,
+    /// Notes he left, as Armada's first mate settled them.
+    pub notes: Vec<ipc::FirstMateNote>,
 }
 
 impl gpui::Global for MockMate {}
@@ -949,6 +951,12 @@ pub(crate) fn begin_mock(scenario: &str, cx: &mut App) {
         ],
         seen: Some("2026-11-12T09:00:00Z".into()),
         catch_up: Some("Two landed and nothing failed. One thing waits on you: the merge line clash.".into()),
+        notes: vec![
+            note("n1", "The toast covers the message box", Some(ipc::NoteOutcome::Job { session_id: "mock-06".into() }), false),
+            note("n2", "Settings rows sit too close", Some(ipc::NoteOutcome::Issue { reference: "armada-b71c".into() }), false),
+            note("n3", "Pin numbers skip after a done note", Some(ipc::NoteOutcome::Dropped { reason: "Fixed by #4250".into() }), false),
+            note("n4", "The merge line chip flickers", None, false),
+        ],
     });
 }
 
@@ -965,6 +973,22 @@ fn act(id: &str, at: &str, operation: &str, job: Option<&str>, words: &str, outc
         outcome,
         why: why.map(str::to_string),
         undone_at: undone.then(|| "2026-11-11T19:00:00Z".to_string()),
+    }
+}
+
+/// One note of the walk's, as Armada's first mate settled it.
+fn note(id: &str, title: &str, outcome: Option<ipc::NoteOutcome>, lapsed: bool) -> ipc::FirstMateNote {
+    ipc::FirstMateNote {
+        id: id.into(),
+        kind: ipc::NoteKind::Annotation,
+        title: title.into(),
+        words: String::new(),
+        session_id: String::new(),
+        job_title: String::new(),
+        project: Some("armada".into()),
+        held_at: "2026-11-12T08:30:00Z".into(),
+        lapsed_at: lapsed.then(|| "2026-11-12T08:45:00Z".into()),
+        settled: outcome.map(|outcome| ipc::NoteSettled { outcome, at: "2026-11-12T08:35:00Z".into(), by: crate::mock::FIRST_MATE.into() }),
     }
 }
 

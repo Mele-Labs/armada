@@ -79,14 +79,18 @@ pub(in crate::jobs) struct Record {
     answer: Entity<InputState>,
     undoing: Option<String>,
     refused: Option<(String, String)>,
+    /// Your notes in place of its acts, and the notes as Fleet answered.
+    mine: bool,
+    notes: Option<Result<Vec<ipc::FirstMateNote>, String>>,
     _read: Option<Task<()>>,
     _undo: Option<Task<()>>,
+    _notes: Option<Task<()>>,
 }
 
 impl Record {
     pub(super) fn new(window: &mut Window, cx: &mut Context<MateView>) -> Record {
         let answer = cx.new(|cx| InputState::new(window, cx).placeholder("Your real answer"));
-        Record { acts: None, since: None, earlier: false, asking: None, answer, undoing: None, refused: None, _read: None, _undo: None }
+        Record { acts: None, since: None, earlier: false, asking: None, answer, undoing: None, refused: None, mine: false, notes: None, _read: None, _undo: None, _notes: None }
     }
 }
 
@@ -122,6 +126,103 @@ impl MateView {
                 cx.notify();
             });
         }));
+    }
+
+    /// Your notes: every note he left, with what the first mate did with it.
+    fn show_notes(&mut self, mine: bool, cx: &mut Context<Self>) {
+        self.log.mine = mine;
+        cx.notify();
+        if !mine {
+            return;
+        }
+        if let Some(mock) = Self::mock(cx) {
+            self.log.notes = Some(Ok(mock.notes));
+            return;
+        }
+        let Some(port) = self.list.upgrade().and_then(|list| list.read(cx).port(cx)) else { return };
+        let read = cx.background_executor().spawn(crate::annotate::settled::read(port));
+        self.log._notes = Some(cx.spawn(async move |this, cx| {
+            let read = read.await;
+            let _ = this.update(cx, |this, cx| {
+                this.log.notes = Some(read);
+                cx.notify();
+            });
+        }));
+    }
+
+    fn render_notes(&self, look: &Look, cx: &mut Context<Self>) -> AnyElement {
+        let project = self.project(cx);
+        let notes = match &self.log.notes {
+            None => return div().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_SUBTLE)).child("Reading your notes").into_any_element(),
+            Some(Err(why)) => return div().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::STATUS_COMPLETED_FAILED)).child(why.clone()).into_any_element(),
+            Some(Ok(notes)) => notes.clone(),
+        };
+        let mut mine: Vec<ipc::FirstMateNote> = notes.into_iter().filter(|note| note.kind == ipc::NoteKind::Annotation && (note.project.is_none() || note.project == project)).collect();
+        mine.reverse();
+        if mine.is_empty() {
+            return div().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_SUBTLE)).child("No notes yet").into_any_element();
+        }
+        let rows: Vec<AnyElement> = mine
+            .iter()
+            .map(|note| {
+                let outcome = crate::annotate::settled::outcome_line(note, |id| self.job_title(Some(id), cx));
+                let when = DateTime::parse_from_rfc3339(&note.held_at).ok().map(|at| crate::settings::time::clock(at.with_timezone(&Local))).unwrap_or_default();
+                labelled(
+                    div()
+                        .id(SharedString::from(format!("note-{}", note.id)))
+                        .flex()
+                        .items_center()
+                        .gap(look.length(token::SPACE_3))
+                        .py(px(6.))
+                        .border_t(look.length(token::BORDER_WIDTH))
+                        .border_color(look.color(token::BORDER_SUBTLE))
+                        .text_size(look.length(token::TEXT_XS))
+                        .child(glyph("map-pin", look.length(token::SPACE_3), look.color(token::ACCENT)))
+                        .child(
+                            div()
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .child(div().truncate().child(note.title.clone()))
+                                .child(div().text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::FG_MUTED)).child(outcome.clone())),
+                        )
+                        .child(div().flex_none().w(look.length(token::SPACE_12) * 1.75).whitespace_nowrap().text_right().text_color(look.color(token::FG_SUBTLE)).child(when)),
+                    Role::ListItem,
+                    format!("{}: {outcome}", note.title),
+                )
+                .into_any_element()
+            })
+            .collect();
+        div().flex().flex_col().children(rows).into_any_element()
+    }
+
+    /// What it did, or your notes.
+    fn render_filter(&self, look: &Look, cx: &mut Context<Self>) -> AnyElement {
+        let chip = |id: &'static str, name: &'static str, mine: bool, cx: &mut Context<Self>| {
+            let on = self.log.mine == mine;
+            labelled(
+                div()
+                    .id(id)
+                    .px(look.length(token::SPACE_3))
+                    .py(px(2.))
+                    .rounded_full()
+                    .text_size(look.length(token::TEXT_2XS))
+                    .cursor_pointer()
+                    .when(on, |chip| chip.bg(look.color(token::BG_OVERLAY)).text_color(look.color(token::FG_DEFAULT)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))))
+                    .when(!on, |chip| chip.text_color(look.color(token::FG_MUTED)).hover(|style| style.text_color(look.color(token::FG_DEFAULT))))
+                    .on_click(cx.listener(move |this, _, _, cx| this.show_notes(mine, cx)))
+                    .child(name),
+                Role::RadioButton,
+                name,
+            )
+        };
+        labelled(
+            div().id("record-filter").flex().gap(look.length(token::SPACE_1)).child(chip("record-acts", "What it did", false, cx)).child(chip("record-notes", "Your notes", true, cx)),
+            Role::RadioGroup,
+            "Show",
+        )
+        .into_any_element()
     }
 
     /// Undo on an act: one that needs his answer or his choice opens them under it first.
@@ -292,6 +393,11 @@ impl MateView {
     /// The Record: the catch-up card, what he can still undo, and Earlier folded.
     pub(super) fn render_record(&self, cx: &mut Context<Self>) -> AnyElement {
         let look = cx.look().clone();
+        let filter = self.render_filter(&look, cx);
+        if self.log.mine {
+            let notes = self.render_notes(&look, cx);
+            return div().flex().flex_col().gap(look.length(token::SPACE_3)).child(filter).child(notes).into_any_element();
+        }
         let acts = match &self.log.acts {
             None => return div().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_SUBTLE)).child("Reading its record").into_any_element(),
             Some(Err(why)) => return div().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::STATUS_COMPLETED_FAILED)).child(why.clone()).into_any_element(),
@@ -359,6 +465,7 @@ impl MateView {
             .flex()
             .flex_col()
             .gap(look.length(token::SPACE_1))
+            .child(div().mb(look.length(token::SPACE_2)).child(filter))
             .child(card)
             .when(!still_rows.is_empty(), |record| record.child(heading("You can still undo")).children(still_rows))
             .children(fold)

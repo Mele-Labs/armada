@@ -8,9 +8,10 @@ const CLASH: &str = "Two Jobs change the merge line. Which lands first?";
 const SWITCH: &str = "Move Answer simple asks from Try to On?";
 const STARTED: &str = "Started Pocket sign-in on the phone";
 const UNDO_STARTED: &str = "Undo: Started Pocket sign-in on the phone";
+const NOTE: &str = "The toast covers the message box: The first mate sent it to Quiet the write-clash notices";
 const WAITING: &str = "Back to: Two Jobs change the merge line. Which lands first?";
 
-pub static STEPS: [Step; 19] = [
+pub static STEPS: [Step; 20] = [
     step("The first mate's row stands over the Jobs, with a dot while something waits on you", Verb::Look, "button", "First mate"),
     step("⌘0 opens it where a Job opens: one item it brings, the Jobs it is about, and its read", Verb::Key("cmd-0"), "article", CLASH),
     step("Its pick is the first answer, the first mate pointing at it", Verb::Look, "radio", "Freshness chip first, thread rows rebase, my pick"),
@@ -29,5 +30,6 @@ pub static STEPS: [Step; 19] = [
     press_on("Undo on a Job it started asks what becomes of the Job", "button", UNDO_STARTED, "button", "Keep its work"),
     press_on("Keep its work pauses it, and the act folds under Earlier", "button", "Keep its work", "button", "Earlier"),
     press_on("Earlier holds the rest: undone, refused, or past undoing", "button", "Earlier", "listitem", STARTED),
+    press_on("Your notes: each note you left, and what the first mate did with it", "radio", "Your notes", "listitem", NOTE),
     step("Esc goes back to the Jobs", Verb::Key("escape"), "button", "First mate"),
 ];
