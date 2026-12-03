@@ -829,6 +829,27 @@ pub static STEPS: &[Step] = &[
     press_on("Create mod starts an empty Mod Job and gets Settings out of the way", "button", "Create mod", "button", "Menu"),
 ];
 
+/// `first-mate-contract`: Settings › First mate under Armada. A kind of change it brings turns on, a file it flags is added,
+/// a thing it does on its own moves from Try to On, and the whole contract opens as text.
+pub const FIRST_MATE: &str = "first-mate-contract";
+
+pub static FIRST_MATE_STEPS: &[Step] = &[
+    step("\u{2318}, opens Settings editing every project", Verb::Key("cmd-,"), "combobox", "Editing Every project"),
+    press_on("The picker", "combobox", "Editing Every project", "menu", "Editing"),
+    step("\u{2193} twice and Enter pick Armada", Verb::Keys(&["down", "down", "enter"]), "combobox", "Editing Armada"),
+    press_on("First mate, under Project: whether it runs, its name and its colour", "button", "First mate", "row", "Runs"),
+    step("What it brings you before approving: UI changes, and a line in your own words", Verb::Look, "row", "Brings you before approving"),
+    press_on("Database changes turns on", "button", "Database changes", "row", "Brings you before approving"),
+    step("A file it flags, typed", Verb::Type("packages/tokens/**"), "textbox", "Add a file or folder"),
+    step("Enter adds it to the list", Verb::Key("enter"), "button", "Remove packages/tokens/**"),
+    step("What it does on its own: Off, Try or On for each", Verb::WheelTo("region", "First mate", 200), "row", "Does on its own"),
+    press_on("Answer simple asks moves from Try to On", "radio", "Answer simple asks: On", "radio", "Answer simple asks: On"),
+    step("The rules you taught it, each with a press that removes it", Verb::WheelTo("region", "First mate", 200), "row", "Rules you taught it"),
+    press_on("Edit as text opens the whole contract as words", "button", "Edit as text", "textbox", "The contract as text"),
+    step("Under the rules, with Save and Cancel", Verb::Wheel("region", "First mate", 600), "button", "Save"),
+    step("Esc puts the text away", Verb::Key("escape"), "button", "Edit as text"),
+];
+
 /// `native-claims-store`: Settings › Claims store under Storefront. Deploy asks for a Cloudflare token, a paste Cloudflare cannot
 /// read asks again, a token typed and Deploy again put a store up with the Macs signed in to it and the Deploy row reads Update the store, Use none takes it away, and Join by address is refused in
 /// Fleet's words.

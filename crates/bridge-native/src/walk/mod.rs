@@ -4069,6 +4069,13 @@ pub static WALKS: &[Walk] = &[
         steps: crate::settings::walk::MERGE_PROJECT_STEPS,
     },
     Walk {
+        name: crate::settings::walk::FIRST_MATE,
+        title: "Settings › First mate: what it brings you and what it does on its own",
+        screen: Screen::Settings,
+        scenario: "jobs-many",
+        steps: crate::settings::walk::FIRST_MATE_STEPS,
+    },
+    Walk {
         name: crate::settings::walk::CLAIMS_STORE,
         title: "Settings › Claims store: deploy, use none and join",
         screen: Screen::Settings,

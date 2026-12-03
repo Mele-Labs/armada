@@ -1,0 +1,652 @@
+//! Settings › First mate: a project's contract with its first mate, in rows. Whether it runs, its name and colour; what it
+//! brings you before approving and the paths it flags; Off, Try or On for each thing it may do unasked; the rules you
+//! taught it; and the whole of it as text. `.armada/documents/first-mate-bridge.html`, approved 2 and 3 Dec 2026.
+//!
+//! **Each change saves the contract whole** (`save_first_mate`), as Fleet keeps it, and the page draws what Fleet answers.
+//! Jobs building at once, nights and the two examples under each line of what it brings are not on the wire yet (Job
+//! e678b794 builds them), so the page draws none of them.
+
+use std::collections::BTreeMap;
+
+use gpui::{div, prelude::*, px, svg, AnyElement, Context, Entity, FocusHandle, Focusable, FontWeight, Hsla, Keystroke, Role, SharedString, Subscription, Task, Window};
+use gpui_component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
+use ipc::{FirstMateContract, FirstMateSwitch, FirstMateSwitchMode as Mode, FirstMateSwitchName as Name};
+
+use super::entries::Entry;
+use super::overlay::SettingsOverlay;
+use super::rows::{rows_card, says, segment, segment_track, split_row, Pick, Row};
+use super::view::{ghost_with, refusal, ringed, switch_track, tip};
+use crate::assets::icon_path;
+use crate::labels::labelled;
+use crate::look::{token, Look, Token};
+
+/// The kinds of change Fleet names in `brings`; any other line is his own words.
+const KINDS: [(&str, &str); 3] = [("ui", "UI changes"), ("database", "Database changes"), ("api_contracts", "API contract changes")];
+
+/// The things it may do unasked, in the order the page draws them, with what each covers.
+const SWITCHES: [(Name, &str, &str); 3] = [
+    (Name::AnswerSimpleAsks, "Answer simple asks", "Questions a Job could settle from the docs"),
+    (Name::NudgeStuckJobs, "Nudge stuck Jobs", "Jobs looping or idle for 20 minutes"),
+    (Name::FoldDuplicateWork, "Fold duplicate work", "Two Jobs doing the same thing"),
+];
+
+const MODES: [(Mode, &str); 3] = [(Mode::Off, "Off"), (Mode::Trial, "Try"), (Mode::Acting, "On")];
+
+/// Its colours: blank is the first mate's own, and each other is a design-system token by name.
+const COLOURS: [(&str, Token, &str); 4] = [("", token::OPERATOR, "Violet"), ("kind-setup", token::KIND_SETUP, "Teal"), ("kind-gate", token::KIND_GATE, "Rose"), ("kind-delivery", token::KIND_DELIVERY, "Green")];
+
+/// The page's state: the contract read for the project picked, and its fields.
+pub struct MatePage {
+    project: Option<String>,
+    state: Option<Result<FirstMateContract, String>>,
+    saving: bool,
+    refused: Option<String>,
+    /// Edit as text is open, its words in `words`.
+    text: bool,
+    name: Entity<InputState>,
+    add_brings: Entity<InputState>,
+    add_path: Entity<InputState>,
+    add_rule: Entity<InputState>,
+    words: Entity<TextareaState>,
+    keys: BTreeMap<String, FocusHandle>,
+    _read: Option<Task<()>>,
+    _save: Option<Task<()>>,
+    _fields: Vec<Subscription>,
+}
+
+/// What a press does, by its name.
+fn press_of(name: &str) -> Option<Press> {
+    let (head, tail) = name.split_once(':').unwrap_or((name, ""));
+    Some(match head {
+        "runs" => Press::Runs,
+        "colour" => Press::Colour(tail.parse().ok()?),
+        "kind" => Press::Kind(tail.parse().ok()?),
+        "remove-brings" => Press::Remove(List::Brings, tail.parse().ok()?),
+        "remove-path" => Press::Remove(List::Paths, tail.parse().ok()?),
+        "remove-rule" => Press::Remove(List::Rules, tail.parse().ok()?),
+        "switch" => {
+            let (at, mode) = tail.split_once(':')?;
+            Press::Switch(at.parse().ok()?, mode.parse().ok()?)
+        }
+        "edit-text" => Press::EditText,
+        "save-text" => Press::SaveText,
+        "cancel-text" => Press::CancelText,
+        _ => return None,
+    })
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum List {
+    Brings,
+    Paths,
+    Rules,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Press {
+    Runs,
+    Colour(usize),
+    Kind(usize),
+    Remove(List, usize),
+    Switch(usize, usize),
+    EditText,
+    SaveText,
+    CancelText,
+}
+
+/// The mode a switch is in; one the contract leaves out is off.
+fn mode_of(contract: &FirstMateContract, name: Name) -> Mode {
+    contract.switches.iter().find(|one| one.name == name).map_or(Mode::Off, |one| one.mode)
+}
+
+/// The contract with one press applied, or `None` where the press changes nothing in it.
+fn pressed(contract: &FirstMateContract, press: Press) -> Option<FirstMateContract> {
+    let mut next = contract.clone();
+    match press {
+        Press::Runs => next.on = !next.on,
+        Press::Colour(at) => next.accent = COLOURS.get(at)?.0.to_string(),
+        Press::Kind(at) => {
+            let kind = KINDS.get(at)?.0;
+            match next.brings.iter().position(|line| line == kind) {
+                Some(found) => {
+                    next.brings.remove(found);
+                }
+                None => next.brings.insert(0, kind.to_string()),
+            }
+        }
+        Press::Remove(list, at) => {
+            let lines = match list {
+                List::Brings => &mut next.brings,
+                List::Paths => &mut next.pinned_paths,
+                List::Rules => &mut next.rules,
+            };
+            // His own lines of what it brings are counted apart from the kinds Fleet names.
+            let at = if list == List::Brings { own_lines(&contract.brings).nth(at)?.0 } else { at };
+            if at >= lines.len() {
+                return None;
+            }
+            lines.remove(at);
+        }
+        Press::Switch(at, mode) => {
+            let name = SWITCHES.get(at)?.0;
+            let mode = MODES.get(mode)?.0;
+            next.switches.retain(|one| one.name != name);
+            next.switches.push(FirstMateSwitch { name, mode });
+            next.switches.sort_by_key(|one| SWITCHES.iter().position(|(name, ..)| *name == one.name));
+        }
+        Press::EditText | Press::SaveText | Press::CancelText => return None,
+    }
+    Some(next)
+}
+
+/// His own lines of what it brings, with their place in `brings`.
+fn own_lines(brings: &[String]) -> impl Iterator<Item = (usize, &String)> {
+    brings.iter().enumerate().filter(|(_, line)| !KINDS.iter().any(|(kind, _)| kind == line))
+}
+
+impl MatePage {
+    pub fn new(window: &mut Window, cx: &mut Context<SettingsOverlay>) -> MatePage {
+        let name = cx.new(|cx| InputState::new(window, cx).placeholder("First mate"));
+        let add_brings = cx.new(|cx| InputState::new(window, cx).placeholder("Add what it brings you, in your words"));
+        let add_path = cx.new(|cx| InputState::new(window, cx).placeholder("Add a file or folder, such as crates/ipc/**"));
+        let add_rule = cx.new(|cx| InputState::new(window, cx).placeholder("Add a rule"));
+        let words = cx.new(|cx| TextareaState::new(window, cx).auto_grow(6, 18));
+        let enter = |field: &'static str| move |this: &mut SettingsOverlay, _: &Entity<InputState>, event: &InputEvent, window: &mut Window, cx: &mut Context<SettingsOverlay>| {
+            match event {
+                InputEvent::PressEnter { .. } => this.mate_typed(field, window, cx),
+                InputEvent::Blur if field == "name" => this.mate_typed(field, window, cx),
+                _ => {}
+            }
+        };
+        let fields = vec![
+            cx.subscribe_in(&name, window, enter("name")),
+            cx.subscribe_in(&add_brings, window, enter("brings")),
+            cx.subscribe_in(&add_path, window, enter("path")),
+            cx.subscribe_in(&add_rule, window, enter("rule")),
+        ];
+        MatePage { project: None, state: None, saving: false, refused: None, text: false, name, add_brings, add_path, add_rule, words, keys: BTreeMap::new(), _read: None, _save: None, _fields: fields }
+    }
+
+    /// Settings opened again: the contract is read again the next time the page is drawn.
+    pub fn reopen(&mut self) {
+        self.project = None;
+        self.text = false;
+    }
+
+    fn contract(&self) -> Option<&FirstMateContract> {
+        self.state.as_ref().and_then(|state| state.as_ref().ok())
+    }
+
+    /// The names of the presses the page draws, in the order Tab reaches them.
+    fn presses(&self) -> Vec<String> {
+        let Some(contract) = self.contract() else { return Vec::new() };
+        let mut names = vec!["runs".to_string()];
+        names.extend((0..COLOURS.len()).map(|at| format!("colour:{at}")));
+        names.extend((0..KINDS.len()).map(|at| format!("kind:{at}")));
+        names.extend((0..own_lines(&contract.brings).count()).map(|at| format!("remove-brings:{at}")));
+        names.extend((0..contract.pinned_paths.len()).map(|at| format!("remove-path:{at}")));
+        for at in 0..SWITCHES.len() {
+            names.extend((0..MODES.len()).map(|mode| format!("switch:{at}:{mode}")));
+        }
+        names.extend((0..contract.rules.len()).map(|at| format!("remove-rule:{at}")));
+        if self.text {
+            names.extend(["save-text".to_string(), "cancel-text".to_string()]);
+        } else {
+            names.push("edit-text".to_string());
+        }
+        names
+    }
+}
+
+impl SettingsOverlay {
+    /// Read the contract of the project picked, once each time the page is drawn for one.
+    pub(super) fn read_mate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((id, _)) = self.scope.project.clone() else {
+            self.mate.project = None;
+            return;
+        };
+        if self.mate.project.as_deref() == Some(id.as_str()) {
+            return;
+        }
+        self.mate.project = Some(id.clone());
+        self.mate.state = None;
+        self.mate.refused = None;
+        self.mate.text = false;
+        let read = self.wire.first_mate(&id, cx);
+        self.mate._read = Some(cx.spawn_in(window, async move |this, cx| {
+            let answer = read.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                if this.mate.project.as_deref() == Some(id.as_str()) {
+                    this.mate_took(answer.map_err(|refused| refused.said), window, cx);
+                }
+            });
+        }));
+    }
+
+    /// What Fleet answered: the contract is drawn, and its name put in its field.
+    fn mate_took(&mut self, answer: Result<FirstMateContract, String>, window: &mut Window, cx: &mut Context<Self>) {
+        if let Ok(contract) = &answer {
+            let name = contract.name.clone();
+            self.mate.name.update(cx, |state, cx| state.set_value(name, window, cx));
+        }
+        self.mate.state = Some(answer);
+        self.mate_keys(cx);
+        cx.notify();
+    }
+
+    /// A key for every press the page draws.
+    pub(super) fn mate_keys(&mut self, cx: &mut Context<Self>) {
+        for name in self.mate.presses() {
+            self.mate.keys.entry(name).or_insert_with(|| cx.focus_handle().tab_stop(true));
+        }
+    }
+
+    /// The page's stops, in the order it draws them, its fields among them.
+    pub(super) fn mate_stops(&self, cx: &gpui::App) -> Vec<FocusHandle> {
+        let page = &self.mate;
+        let key = |name: &str| page.keys.get(name).cloned();
+        let field = |input: &Entity<InputState>| input.read(cx).focus_handle(cx);
+        let Some(contract) = page.contract() else { return Vec::new() };
+        let mut stops: Vec<FocusHandle> = Vec::new();
+        stops.extend(key("runs"));
+        stops.push(field(&page.name));
+        stops.extend((0..COLOURS.len()).filter_map(|at| key(&format!("colour:{at}"))));
+        stops.extend((0..KINDS.len()).filter_map(|at| key(&format!("kind:{at}"))));
+        stops.extend((0..own_lines(&contract.brings).count()).filter_map(|at| key(&format!("remove-brings:{at}"))));
+        stops.push(field(&page.add_brings));
+        stops.extend((0..contract.pinned_paths.len()).filter_map(|at| key(&format!("remove-path:{at}"))));
+        stops.push(field(&page.add_path));
+        for at in 0..SWITCHES.len() {
+            stops.extend((0..MODES.len()).filter_map(|mode| key(&format!("switch:{at}:{mode}"))));
+        }
+        stops.extend((0..contract.rules.len()).filter_map(|at| key(&format!("remove-rule:{at}"))));
+        stops.push(field(&page.add_rule));
+        if page.text {
+            stops.push(page.words.read(cx).focus_handle(cx));
+            stops.extend(key("save-text"));
+            stops.extend(key("cancel-text"));
+        } else {
+            stops.extend(key("edit-text"));
+        }
+        stops
+    }
+
+    /// Enter or Space on a press presses it.
+    pub(super) fn mate_key(&mut self, key: &Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let mods = &key.modifiers;
+        if mods.platform || mods.control || mods.alt {
+            return false;
+        }
+        match key.key.as_str() {
+            "escape" if self.mate.text => {
+                self.press_mate("cancel-text", window, cx);
+                true
+            }
+            "enter" | "space" => {
+                let Some(name) = self.mate.keys.iter().find(|(name, focus)| focus.is_focused(window) && self.mate.presses().contains(name)).map(|(name, _)| name.clone()) else { return false };
+                self.press_mate(&name, window, cx);
+                true
+            }
+            _ => false,
+        }
+    }
+
+    pub(super) fn press_mate(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(press) = press_of(name) else { return };
+        let Some(contract) = self.mate.contract().cloned() else { return };
+        match press {
+            Press::EditText => {
+                let words = contract.words.clone();
+                self.mate.words.update(cx, |state, cx| state.set_value(words, window, cx));
+                self.mate.text = true;
+                self.mate_keys(cx);
+                let focus = self.mate.words.read(cx).focus_handle(cx);
+                window.focus(&focus, cx);
+                cx.notify();
+            }
+            Press::CancelText => {
+                self.mate.text = false;
+                self.mate_keys(cx);
+                if let Some(focus) = self.mate.keys.get("edit-text").cloned() {
+                    window.focus(&focus, cx);
+                }
+                cx.notify();
+            }
+            Press::SaveText => {
+                let words = self.mate.words.read(cx).value().to_string();
+                self.mate.text = false;
+                self.mate_keys(cx);
+                self.save_mate(FirstMateContract { words, ..contract }, window, cx);
+            }
+            _ => {
+                if let Some(next) = pressed(&contract, press) {
+                    self.save_mate(next, window, cx);
+                }
+            }
+        }
+    }
+
+    /// Enter in a field: the name is saved as typed, and an Add field adds its line and empties.
+    fn mate_typed(&mut self, field: &'static str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(contract) = self.mate.contract().cloned() else { return };
+        let input = match field {
+            "name" => &self.mate.name,
+            "brings" => &self.mate.add_brings,
+            "path" => &self.mate.add_path,
+            _ => &self.mate.add_rule,
+        }
+        .clone();
+        let typed = input.read(cx).value().trim().to_string();
+        let mut next = contract.clone();
+        match field {
+            "name" if typed != contract.name => next.name = typed,
+            "name" => return,
+            _ if typed.is_empty() => return,
+            "brings" => next.brings.push(typed),
+            "path" => next.pinned_paths.push(typed),
+            _ => next.rules.push(typed),
+        }
+        if field != "name" {
+            input.update(cx, |state, cx| state.set_value("", window, cx));
+        }
+        self.save_mate(next, window, cx);
+    }
+
+    /// The contract saved whole; the page draws what Fleet kept, or says why it kept nothing.
+    fn save_mate(&mut self, contract: FirstMateContract, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(project) = self.mate.project.clone() else { return };
+        self.mate.saving = true;
+        self.mate.refused = None;
+        // Drawn at once as he left it, so a press answers under his finger; Fleet's answer replaces it.
+        self.mate.state = Some(Ok(contract.clone()));
+        self.mate_keys(cx);
+        let save = self.wire.save_first_mate(&project, contract, cx);
+        self.mate._save = Some(cx.spawn_in(window, async move |this, cx| {
+            let answer = save.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                if this.mate.project.as_deref() != Some(project.as_str()) {
+                    return;
+                }
+                this.mate.saving = false;
+                match answer {
+                    Ok(kept) => this.mate_took(Ok(kept), window, cx),
+                    Err(refused) => {
+                        this.mate.refused = Some(refused.said);
+                        // What Fleet still keeps is read again, so the page never shows a change it refused.
+                        this.mate.project = None;
+                        this.read_mate(window, cx);
+                        cx.notify();
+                    }
+                }
+            });
+        }));
+        cx.notify();
+    }
+
+    // ---- drawing --------------------------------------------------------------------------------
+
+    pub(super) fn render_mate(&self, entry: &'static Entry, look: &Look, window: &Window, cx: &Context<Self>) -> AnyElement {
+        let Some((_, project)) = &self.scope.project else {
+            return self.rows_page(entry, "Each project has its own first mate.".into(), false, Vec::new(), Vec::new(), look, window, cx);
+        };
+        let purpose = SharedString::from(format!("What {project}'s first mate brings you, and what it does on its own."));
+        let cards = match &self.mate.state {
+            Some(Ok(contract)) => self.mate_cards(contract, look, window, cx),
+            Some(Err(said)) => vec![labelled(refusal(look, said.clone()).id("mate-read-refused"), Role::Alert, said.clone()).into_any_element()],
+            None => vec![self.row_bones(look, self.spread(look, window, cx))],
+        };
+        self.rows_page(entry, purpose, false, Vec::new(), cards, look, window, cx)
+    }
+
+    fn mate_cards(&self, contract: &FirstMateContract, look: &Look, window: &Window, cx: &Context<Self>) -> Vec<AnyElement> {
+        let spread = self.spread(look, window, cx);
+        let page = &self.mate;
+        let own = look.color(COLOURS.iter().find(|(word, ..)| *word == contract.accent).map_or(token::OPERATOR, |(_, colour, _)| *colour));
+        let row = |id: &str, title: &str, said: Option<&str>, control: AnyElement, first: bool| {
+            let row = Row {
+                id: SharedString::from(format!("mate-row-{id}")),
+                title: SharedString::from(title.to_string()),
+                tip: None,
+                chips: Vec::new(),
+                says: said.map(|said| says(look, said.to_string()).into_any_element()).into_iter().collect(),
+                changed: false,
+                glyph: None,
+                control,
+            };
+            labelled(split_row(look, spread, row, first), Role::Row, title.to_string()).into_any_element()
+        };
+        let mut cards = Vec::new();
+
+        // Whether it runs, and what it is called.
+        let runs = self.mate_press(look, "runs", if contract.on { "On" } else { "Off" }, window, cx, |press| press.child(switch_track(look, contract.on, false)));
+        let colours = div().flex().gap(look.length(token::SPACE_2)).children(COLOURS.iter().enumerate().map(|(at, (word, colour, said))| {
+            let on = *word == contract.accent;
+            self.mate_press(look, &format!("colour:{at}"), said, window, cx, |press| {
+                press
+                    .size(look.length(token::SPACE_6))
+                    .rounded_full()
+                    .border_2()
+                    .border_color(if on { look.color(token::FG_DEFAULT) } else { gpui::transparent_black() })
+                    .child(div().m(px(2.)).size_full().rounded_full().bg(look.color(*colour)))
+                    .tooltip(tip(*said))
+            })
+        }));
+        cards.push(
+            rows_card(
+                look,
+                "mate-who",
+                vec![
+                    row("runs", "Runs", Some("Off ends its session; its row stays, grey."), div().flex().child(runs).into_any_element(), true),
+                    row("name", "Name", Some("What its row and its items are called."), field(look, "mate-name", "Name", &page.name), false),
+                    row("colour", "Colour", None, colours.into_any_element(), false),
+                ],
+            )
+            .into_any_element(),
+        );
+
+        // What it brings you before approving, and the paths it flags.
+        let kinds = div().flex().flex_wrap().gap(look.length(token::SPACE_2)).children(KINDS.iter().enumerate().map(|(at, (kind, said))| {
+            let on = contract.brings.iter().any(|line| line == kind);
+            self.mate_press(look, &format!("kind:{at}"), said, window, cx, |press| pill(look, press, on, own).child(*said))
+        }));
+        let own_words = own_lines(&contract.brings).enumerate().map(|(at, (_, line))| self.mate_line(look, &format!("remove-brings:{at}"), line, window, cx)).collect::<Vec<_>>();
+        let brings = div()
+            .flex()
+            .flex_col()
+            .gap(look.length(token::SPACE_2))
+            .child(kinds)
+            .children(own_words)
+            .child(field(look, "mate-add-brings", "Add what it brings you", &page.add_brings));
+        let paths = div()
+            .flex()
+            .flex_col()
+            .gap(look.length(token::SPACE_2))
+            .children(contract.pinned_paths.iter().enumerate().map(|(at, path)| self.mate_line(look, &format!("remove-path:{at}"), path, window, cx)))
+            .child(field(look, "mate-add-path", "Add a file or folder", &page.add_path));
+        cards.push(
+            rows_card(
+                look,
+                "mate-brings",
+                vec![
+                    row("brings", "Brings you before approving", Some("It asks you about these and settles the rest."), brings.into_any_element(), true),
+                    row("paths", "Files it flags", Some("A Job that changes any of these is brought to you."), paths.into_any_element(), false),
+                ],
+            )
+            .into_any_element(),
+        );
+
+        // What it does on its own.
+        let mut acts = vec![row("acts", "Does on its own", Some("Try: it tells you what it would have done, and does nothing."), div().into_any_element(), true)];
+        acts.extend(SWITCHES.iter().enumerate().map(|(at, (name, title, said))| {
+            let now = mode_of(contract, *name);
+            let track = segment_track(look, SharedString::from(format!("mate-modes-{at}"))).children(MODES.iter().enumerate().map(|(n, (mode, word))| {
+                let pick = if *mode == now { Pick::Set } else { Pick::No };
+                let name = format!("switch:{at}:{n}");
+                let focus = self.mate.keys.get(&name).cloned();
+                let segment = segment(look, SharedString::from(format!("mate-{name}")), SharedString::from(*word), pick, false)
+                    .on_click(cx.listener(move |this, _, window, cx| this.press_mate(&name, window, cx)));
+                let segment = match focus {
+                    Some(focus) => ringed(look, segment, &focus, window).track_focus(&focus),
+                    None => segment,
+                };
+                labelled(segment, Role::RadioButton, format!("{title}: {word}")).into_any_element()
+            }));
+            row(&format!("switch-{at}"), title, Some(said), div().flex().child(labelled(track, Role::RadioGroup, title.to_string())).into_any_element(), false)
+        }));
+        cards.push(rows_card(look, "mate-acts", acts).into_any_element());
+
+        // The rules it was taught.
+        let rules = div()
+            .flex()
+            .flex_col()
+            .gap(look.length(token::SPACE_2))
+            .children(contract.rules.iter().enumerate().map(|(at, rule)| self.mate_line(look, &format!("remove-rule:{at}"), rule, window, cx)))
+            .child(field(look, "mate-add-rule", "Add a rule", &page.add_rule));
+        cards.push(rows_card(look, "mate-rules", vec![row("rules", "Rules you taught it", Some("It keeps to these over anything else."), rules.into_any_element(), true)]).into_any_element());
+
+        // The whole of it as text.
+        if page.text {
+            let box_ = labelled(
+                div().id("mate-words").key_context(crate::keymap::TEXT_BOX).text_size(look.length(token::TEXT_SM)).child(Textarea::new(&page.words)),
+                Role::TextInput,
+                "The contract as text",
+            );
+            let presses = div()
+                .flex()
+                .gap(look.length(token::SPACE_2))
+                .child(self.mate_press(look, "save-text", "Save", window, cx, |press| button(look, press, true).child("Save")))
+                .child(self.mate_press(look, "cancel-text", "Cancel", window, cx, |press| button(look, press, false).child("Cancel")));
+            cards.push(
+                rows_card(look, "mate-text", vec![div().id("mate-text-body").flex().flex_col().gap(look.length(token::SPACE_3)).p(look.length(token::SPACE_6)).child(box_).child(presses).into_any_element()])
+                    .into_any_element(),
+            );
+        } else {
+            let edit = self.mate_press(look, "edit-text", "Edit as text", window, cx, |press| {
+                press.child(ghost_with(look, "mate-edit-text-face", Some("file"), "Edit as text", false))
+            });
+            cards.push(div().flex().child(edit).into_any_element());
+        }
+        if let Some(said) = &page.refused {
+            cards.push(labelled(refusal(look, said.clone()).id("mate-refused"), Role::Alert, said.clone()).into_any_element());
+        }
+        cards
+    }
+
+    /// A press by name: its key, its ring, its click.
+    fn mate_press(&self, look: &Look, name: &str, heard: &str, window: &Window, cx: &Context<Self>, face: impl FnOnce(gpui::Stateful<gpui::Div>) -> gpui::Stateful<gpui::Div>) -> AnyElement {
+        let owned = name.to_string();
+        let press = div()
+            .id(SharedString::from(format!("mate-{name}")))
+            .flex_none()
+            .cursor_pointer()
+            .on_click(cx.listener(move |this, _, window, cx| this.press_mate(&owned, window, cx)));
+        let press = face(press);
+        let press = match self.mate.keys.get(name) {
+            Some(focus) => ringed(look, press, focus, window).track_focus(focus),
+            None => press,
+        };
+        labelled(press, Role::Button, heard.to_string()).into_any_element()
+    }
+
+    /// One line of a list, its words and the press that removes it.
+    fn mate_line(&self, look: &Look, name: &str, line: &str, window: &Window, cx: &Context<Self>) -> AnyElement {
+        let remove = self.mate_press(look, name, &format!("Remove {line}"), window, cx, |press| {
+            press
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(look.length(token::H_CONTROL_SM))
+                .rounded(look.length(token::RADIUS_MD))
+                .hover(|style| style.bg(look.color(token::BG_HOVER)))
+                .child(svg().path(icon_path("x")).size(look.length(token::SPACE_3)).text_color(look.color(token::FG_MUTED)))
+                .tooltip(tip("Remove"))
+        });
+        div()
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .pl(look.length(token::SPACE_3))
+            .pr(look.length(token::SPACE_1))
+            .py(px(2.))
+            .rounded(look.length(token::RADIUS_MD))
+            .border(look.length(token::BORDER_WIDTH))
+            .border_color(look.color(token::BORDER_DEFAULT))
+            .bg(look.color(token::BG_SUNKEN))
+            .text_size(look.length(token::TEXT_SM))
+            .child(div().flex_1().min_w_0().text_color(look.color(token::FG_DEFAULT)).child(line.to_string()))
+            .child(remove)
+            .into_any_element()
+    }
+}
+
+/// A text field as wide as its column.
+fn field(look: &Look, id: &'static str, label: &'static str, input: &Entity<InputState>) -> AnyElement {
+    labelled(div().id(id).w_full().key_context(crate::keymap::TEXT_BOX).text_size(look.length(token::TEXT_SM)).child(Input::new(input)), Role::TextInput, label).into_any_element()
+}
+
+/// A kind of change as a pill: filled in its colour while it brings you that kind.
+fn pill(look: &Look, press: gpui::Stateful<gpui::Div>, on: bool, own: Hsla) -> gpui::Stateful<gpui::Div> {
+    press
+        .flex()
+        .items_center()
+        .gap(look.length(token::SPACE_1))
+        .px(look.length(token::SPACE_3))
+        .h(look.length(token::H_CONTROL_SM))
+        .rounded_full()
+        .border(look.length(token::BORDER_WIDTH))
+        .text_size(look.length(token::TEXT_XS))
+        .when(on, |pill| pill.bg(Hsla { a: 0.16, ..own }).border_color(Hsla { a: 0.38, ..own }).text_color(own).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))))
+        .when(!on, |pill| pill.border_color(look.color(token::BORDER_DEFAULT)).text_color(look.color(token::FG_MUTED)).hover(|style| style.text_color(look.color(token::FG_DEFAULT))))
+}
+
+/// Save and Cancel under the text.
+fn button(look: &Look, press: gpui::Stateful<gpui::Div>, primary: bool) -> gpui::Stateful<gpui::Div> {
+    press
+        .flex()
+        .items_center()
+        .h(look.length(token::H_CONTROL_SM))
+        .px(look.length(token::SPACE_3))
+        .rounded(look.length(token::RADIUS_MD))
+        .border(look.length(token::BORDER_WIDTH))
+        .text_size(look.length(token::TEXT_XS))
+        .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+        .when(primary, |button| button.bg(look.color(token::ACCENT)).border_color(look.color(token::ACCENT)).text_color(look.color(token::FG_INVERSE)))
+        .when(!primary, |button| button.bg(look.color(token::BG_OVERLAY)).border_color(look.color(token::BORDER_STRONG)).text_color(look.color(token::FG_DEFAULT)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn armada() -> FirstMateContract {
+        FirstMateContract { brings: vec!["ui".into(), "Anything that changes how a Job lands".into()], rules: vec!["Never approve a look".into()], ..Default::default() }
+    }
+
+    #[test]
+    fn a_kind_turns_off_and_on_and_his_own_words_stay() {
+        let off = pressed(&armada(), Press::Kind(0)).unwrap();
+        assert_eq!(off.brings, vec!["Anything that changes how a Job lands"]);
+        let on = pressed(&off, Press::Kind(1)).unwrap();
+        assert_eq!(on.brings, vec!["database", "Anything that changes how a Job lands"]);
+    }
+
+    #[test]
+    fn removing_his_first_own_line_skips_the_kinds() {
+        let next = pressed(&armada(), Press::Remove(List::Brings, 0)).unwrap();
+        assert_eq!(next.brings, vec!["ui"]);
+    }
+
+    #[test]
+    fn a_switch_moves_to_the_mode_pressed_and_keeps_the_page_order() {
+        let next = pressed(&armada(), Press::Switch(1, 2)).unwrap();
+        let next = pressed(&next, Press::Switch(0, 1)).unwrap();
+        assert_eq!(next.switches.iter().map(|one| (one.name, one.mode)).collect::<Vec<_>>(), vec![(Name::AnswerSimpleAsks, Mode::Trial), (Name::NudgeStuckJobs, Mode::Acting)]);
+    }
+
+    #[test]
+    fn every_press_the_page_names_is_read_back() {
+        for name in ["runs", "colour:3", "kind:2", "remove-brings:0", "remove-path:1", "remove-rule:0", "switch:2:1", "edit-text", "save-text", "cancel-text"] {
+            assert!(press_of(name).is_some(), "{name}");
+        }
+    }
+}

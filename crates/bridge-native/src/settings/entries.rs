@@ -49,6 +49,8 @@ pub enum Body {
     Values(super::project::Page),
     /// The store a project's Jobs send their claims to: its address, the Macs signed in, Deploy and Join (`store.rs`).
     Store,
+    /// A project's first mate contract (`first_mate.rs`).
+    FirstMate,
     /// Every act with a key, each key a control (`KeyboardSettings`).
     Keyboard,
     /// The theme field, then the theme mods (`ThemeSettings`, `ModList`).
@@ -101,7 +103,7 @@ pub enum Side {
 /// A page goes under the project picked where a project layer can set anything it holds: a value of
 /// `ValuesSet`, the project's share switch, or a workflow (a project's own workflows come with #3505).
 pub fn side(entry: &Entry) -> Side {
-    let project = !super::project::keys_of(entry.body).is_empty() || matches!(entry.body, Body::Lifecycles | Body::Workflows | Body::Store);
+    let project = !super::project::keys_of(entry.body).is_empty() || matches!(entry.body, Body::Lifecycles | Body::Workflows | Body::Store | Body::FirstMate);
     if project {
         Side::Project
     } else {
@@ -166,6 +168,7 @@ pub const SECTIONS: &[Section] = &[
     Section { id: "spacing", label: "Spacing", palette: "Spacing", words: &["Spacing", "density", "compact", "default", "roomy", "room", "dense"] },
     Section { id: "pull-requests", label: "Pull requests", palette: "Pull requests", words: &["How work lands", "delivery", "auto land", "draft", "ready", "merging", "merge", "review model", "reviews", "review tools", "offer", "project"] },
     Section { id: "starting-jobs", label: "Starting Jobs", palette: "Starting Jobs", words: &["Starting Jobs", "start at once", "ask me", "tracker", "issues", "linear", "beads", "project"] },
+    Section { id: "first-mate", label: "First mate", palette: "First mate", words: &["First mate", "contract", "brings", "asks", "rules", "try", "on its own", "pinned", "files", "project"] },
     Section { id: "claims-store", label: "Claims store", palette: "Claims store", words: &["Claims store", "claims", "store", "deploy", "join", "cloudflare", "token", "address", "team", "macs", "signed in", "project"] },
     Section { id: "look", label: "Look", palette: "Look", words: &["Look", "theme", "layout", "spacing", "density", "project"] },
     Section {
@@ -181,6 +184,7 @@ pub const ENTRIES: &[Entry] = &[
     page("values:pull-requests", "Pull requests", Group::Project, Body::Values(super::project::Page::PullRequests), "git-merge", RUNNING),
     page("values:starting-jobs", "Starting Jobs", Group::Project, Body::Values(super::project::Page::StartingJobs), "play", SUCCESS),
     page("values:look", "Look", Group::Project, Body::Values(super::project::Page::Look), "layers", REVIEW),
+    page("project:first-mate", "First mate", Group::Project, Body::FirstMate, "bot", token::OPERATOR),
     page("project:claims-store", "Claims store", Group::Project, Body::Store, "database", DELIVERY),
     page("project:shared", "Other Macs", Group::Project, Body::Shared, "globe", RUNNING),
     page("kit:lifecycles", "Lifecycles", Group::Kit, Body::Lifecycles, "rows-3", DELIVERY),
@@ -278,6 +282,7 @@ pub(super) fn words_of(entry: &Entry, list: Option<&SettingsList>) -> String {
         Body::Shared => &["shared"],
         Body::Account => &["account", "macs"],
         Body::Store => &["claims-store"],
+        Body::FirstMate => &["first-mate"],
         Body::Layout => &["layout"],
         Body::Time => &["time"],
         Body::Motion => &["motion"],
