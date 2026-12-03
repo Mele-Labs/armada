@@ -7,7 +7,9 @@ export type PrChecksState =
   /** A tool is still queued or reading. */
   | "running"
   /** Every tool is done or failed, and the Job was told. */
-  | "finished";
+  | "finished"
+  /** A run would pass the rule's `cap_cents` for this pull request, and waits for the owner. */
+  | "held_at_cap";
 
 /** Where one tool of a set stands. */
 export type PrCheckToolState =
@@ -17,7 +19,10 @@ export type PrCheckToolState =
   /** It ended with no answer that held up, and `failed` says why. */
   | "failed";
 
-/** What the Job said of a finding. **`unmarked` is what it has not said**, and Bridge draws it as for the owner. */
+/**
+ * What the Job, or the owner after it, said of a finding. **`unmarked` is what nobody has said**, and
+ * Bridge draws it as for the owner.
+ */
 export type FindingMark =
   /** Fixed in this commit, which Fleet read on the pull request's branch. */
   | {
@@ -30,6 +35,19 @@ export type FindingMark =
     }
   | {
       kind: "unmarked";
+    }
+  /** The Job holds the finding wrong, and its reason is the finding's `why`. */
+  | {
+      kind: "disputed";
+    }
+  /** The owner cleared it. `reason` is his line, or the Job's dispute where he agreed with it. */
+  | {
+      kind: "waived";
+      reason: string;
+    }
+  /** The owner sent it back to the Job for one more round. */
+  | {
+      kind: "sent_back";
     };
 
 /** One thing a tool found, as the Job was told it. */
@@ -42,6 +60,8 @@ export type PrCheckFinding = {
   mark: FindingMark;
   /** The sentence the Job gave with its mark. Absent where it gave none. */
   why?: string;
+  /** Its tool is blocking on the rule, so while it is open it holds the merge. */
+  blocking?: boolean;
 };
 
 /** One tool of a set. */
@@ -50,8 +70,46 @@ export type PrCheckTool = {
   id: string;
   name: string;
   state: PrCheckToolState;
+  /** The rule sets it blocking. Absent is advisory. */
+  blocking?: boolean;
   /** Why a failed tool failed, in Fleet's words. */
   failed?: string;
   /** In the order the tool gave them. Empty while it runs and where it found nothing. */
   findings?: PrCheckFinding[];
+};
+
+/** The card in Needs you for one pull request whose fix round left something. */
+export type CheckLeftovers = {
+  /**
+   * `owner/name`, as the forge names the repository, or its manifest id where the forge gave no name. The
+   * owner's acts take either.
+   */
+  repository: string;
+  number: number;
+  /** The pull request's title. */
+  title: string;
+  /** What is left, blocking first. A tool that failed to run is one finding here. */
+  findings: CheckLeftover[];
+  /** How many findings the Job fixed in its round. */
+  fixed: number;
+  /** A blocking finding is still open, so the merge is held. */
+  merge_held?: boolean;
+  /** Runs a rule would start wait past the pull request's `cap_cents`, until the owner calls `release_check_cap`. */
+  held_at_cap?: boolean;
+};
+
+/** One finding left on the card. */
+export type CheckLeftover = {
+  /** The finding's id, `risks-1`. */
+  id: string;
+  /** The tool's name. */
+  tool: string;
+  blocking?: boolean;
+  place?: ReviewPlace;
+  title: string;
+  /** A sentence or two on what is wrong. For a tool that failed to run, Fleet's reason. */
+  detail: string;
+  mark: FindingMark;
+  /** The Job's sentence with its mark: for `disputed`, its reason. Absent where it gave none. */
+  why?: string;
 };

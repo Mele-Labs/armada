@@ -323,7 +323,7 @@ impl LanesEditor {
                     return;
                 }
                 pick.only.paths = added;
-                sentence.dos[at] = Some(RuleAct::RunReviewTools { tools: picks });
+                sentence.dos[at] = Some(RuleAct::RunReviewTools { tools: picks, cap_cents: sentence.cap(at) });
                 format!("Added {line} to the files a review tool of {name} looks at")
             }
         };

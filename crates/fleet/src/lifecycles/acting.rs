@@ -178,7 +178,7 @@ impl Fleet {
             Act::Forge { write, .. } => self.rule_forge_written(row, write).await,
             // Planned and recorded, and nothing here does it: `carries` keeps them from being planned for doing.
             Act::RunCommand { .. } | Act::RunSkill { .. } | Act::RunDrone { .. } => Err(String::from("Fleet does not do this kind of act")),
-            Act::RunReviewTools { tools } => self.rule_review_tools_run(row, tools).await,
+            Act::RunReviewTools { tools, .. } => self.rule_review_tools_run(row, tools).await,
             Act::RunJudges { judges } => self.rule_judges_run(row, judges).await,
         }
     }

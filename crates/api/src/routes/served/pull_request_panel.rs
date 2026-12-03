@@ -60,6 +60,26 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/review_runs/:repository/:number",
     },
     Route {
+        operation: "waive_check_finding",
+        method: "POST",
+        path: "/review_checks/waive",
+    },
+    Route {
+        operation: "send_back_check_finding",
+        method: "POST",
+        path: "/review_checks/send_back",
+    },
+    Route {
+        operation: "rule_on_dispute",
+        method: "POST",
+        path: "/review_checks/dispute",
+    },
+    Route {
+        operation: "release_check_cap",
+        method: "POST",
+        path: "/review_checks/release_cap",
+    },
+    Route {
         operation: "start_review_search",
         method: "POST",
         path: "/review_searches",

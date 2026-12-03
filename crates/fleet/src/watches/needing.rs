@@ -48,6 +48,7 @@ pub fn not_ours_item(kept: &KeptWatchWhole) -> Option<WaitingItem> {
         goal_met: None,
         done: None,
         quiz: None,
+        check_leftovers: None,
     })
 }
 

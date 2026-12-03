@@ -129,7 +129,7 @@ fn unfit_rule(piece: &LifecyclePiece) -> Option<String> {
             ipc::RuleAct::RunDrone { prompt } => ("run_agent.drone", prompt.trim().is_empty()),
             ipc::RuleAct::Draft { template, .. } => ("draft.template", template.trim().is_empty()),
             ipc::RuleAct::StartJob { prompt, .. } => ("start_job.prompt", prompt.trim().is_empty()),
-            ipc::RuleAct::RunReviewTools { tools } => ("run_review_tools.tools", tools.is_empty()),
+            ipc::RuleAct::RunReviewTools { tools, .. } => ("run_review_tools.tools", tools.is_empty()),
             _ => return None,
         };
         empty.then(|| format!("`do[{at}].{key}` is empty: say what it is"))

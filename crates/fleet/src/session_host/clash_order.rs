@@ -104,6 +104,7 @@ fn clash_item(clash: &KeptClash, session: &str) -> WaitingItem {
         goal_met: None,
         done: None,
         quiz: None,
+        check_leftovers: None,
     }
 }
 

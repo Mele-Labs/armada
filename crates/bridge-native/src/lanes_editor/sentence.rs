@@ -188,6 +188,11 @@ impl Sentence {
         self.judge_ids.iter().any(|id| !self.judge_picks(at).contains(id))
     }
 
+    /// The spend cap of a Do that runs review tools, kept through an edit to its tools.
+    fn cap(&self, at: usize) -> Option<u32> {
+        self.dos.get(at).and_then(Option::as_ref).and_then(rule::review_cap)
+    }
+
     /// Whether Add tool has a tool left to add.
     fn can_add_tool(&self, at: usize) -> bool {
         self.tool_ids.iter().any(|id| !self.picks(at).iter().any(|one| one.id == *id))
@@ -541,8 +546,8 @@ impl LanesEditor {
             Slot::When => rule::when_options(&vocab),
             Slot::If(_) => rule::condition_options(&vocab),
             Slot::Do(_) => rule::act_options(&vocab, sentence.when.as_ref()),
-            Slot::AddTool(at) => rule::add_tool_options(&vocab, sentence.picks(at)),
-            Slot::AddNarrow(at, tool) => rule::add_narrowing_options(&vocab, sentence.picks(at), tool),
+            Slot::AddTool(at) => rule::add_tool_options(&vocab, sentence.picks(at), sentence.cap(at)),
+            Slot::AddNarrow(at, tool) => rule::add_narrowing_options(&vocab, sentence.picks(at), sentence.cap(at), tool),
             Slot::AddJudge(at) => rule::add_judge_options(&vocab, sentence.judge_picks(at)),
             Slot::AddIf | Slot::Ask | Slot::Tool(..) | Slot::Narrow(..) | Slot::Judge(..) | Slot::File(..) | Slot::AddFiles(_) => return,
         };
@@ -649,8 +654,8 @@ impl LanesEditor {
         let vocab = self.vocab();
         let Some(sentence) = self.sentence.as_mut() else { return };
         let (at, act, back) = match slot {
-            Slot::Tool(at, tool) => (at, rule::without_tool(sentence.picks(at), tool), Slot::AddTool(at)),
-            Slot::Narrow(at, tool, one) => (at, rule::without_narrowing(sentence.picks(at), tool, one), Slot::AddNarrow(at, tool)),
+            Slot::Tool(at, tool) => (at, rule::without_tool(sentence.picks(at), sentence.cap(at), tool), Slot::AddTool(at)),
+            Slot::Narrow(at, tool, one) => (at, rule::without_narrowing(sentence.picks(at), sentence.cap(at), tool, one), Slot::AddNarrow(at, tool)),
             _ => return,
         };
         let Some(act) = act else { return };

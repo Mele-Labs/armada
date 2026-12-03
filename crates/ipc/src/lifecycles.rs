@@ -222,9 +222,34 @@ pub enum RuleAct {
     RunSkill { skill: String },
     RunDrone { prompt: String },
     /// Run the project's review tools on the Job's pull request. At least one.
-    RunReviewTools { tools: Vec<RuleReviewTool> },
+    RunReviewTools {
+        tools: Vec<RuleReviewTool>,
+        /// What the tools may spend on one pull request, in US cents. Past it a run waits for the owner.
+        /// Absent is no cap.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        cap_cents: Option<u32>,
+    },
     /// Run these judges, by their ids in Settings › Judges, on the Job's pull request. At least one.
     RunJudges { judges: Vec<String> },
+}
+
+/// A moment a review tool of a rule runs at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReviewTrigger {
+    /// The Job opened the pull request.
+    Opened,
+    /// A push to the pull request that changes a file the tool's `only.paths` admits.
+    Push,
+    /// The Job said its pull request is ready, with `ready_for_checks`.
+    Ready,
+}
+
+impl ReviewTrigger {
+    /// What a tool with no `on` runs at, so a rule saved before triggers reads as it ran.
+    pub fn when_unsaid() -> Vec<ReviewTrigger> {
+        vec![ReviewTrigger::Opened]
+    }
 }
 
 /// A review tool a rule runs, by its id, and where it applies.
@@ -233,6 +258,12 @@ pub struct RuleReviewTool {
     pub id: String,
     #[serde(default, skip_serializing_if = "RuleNarrowing::is_empty")]
     pub only: RuleNarrowing,
+    /// The moments it runs at. Absent reads as `[opened]`; empty runs it only by hand.
+    #[serde(default = "ReviewTrigger::when_unsaid")]
+    pub on: Vec<ReviewTrigger>,
+    /// An open finding of it holds the merge. Absent is advisory.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub blocking: bool,
 }
 
 /// Where a review tool applies: empty means always, any entry of one list matches, and every list

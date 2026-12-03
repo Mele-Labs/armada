@@ -272,6 +272,21 @@ async fn the_mark_check_finding_tool_reaches_its_route_with_its_body() {
     assert!(!body.contains("undecodable"), "the body did not decode: {body}");
 }
 
+/// The agent's ready tool reaches its route: the fake answers the tools it started.
+#[tokio::test]
+async fn the_ready_for_checks_tool_reaches_its_route() {
+    let app = wired(holding_one());
+    let (status, body) = call(
+        &app,
+        r#"{"jsonrpc":"2.0","id":8,"method":"tools/call",
+            "params":{"name":"ready_for_checks","arguments":{"body":{}}}}"#,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(body.contains("risks") && body.contains("9a8b7c6"), "{body}");
+    assert!(!body.contains("undecodable"), "the body did not decode: {body}");
+}
+
 /// The handshake says which Manifest the session is inside and what stands in
 /// for the stream it does not get.
 #[tokio::test]

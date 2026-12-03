@@ -8,7 +8,7 @@
 
 use std::rc::Rc;
 
-use ipc::{LifecycleDefinition, LifecyclePiece, LifecycleRule, PieceScope, PlanGate, RuleAct, RuleAmong, RuleCondition, RuleDoing, RuleNarrowing, RuleOnFailure, RuleReviewTool, RuleTarget, RuleWhen, StateReadFrom};
+use ipc::{LifecycleDefinition, LifecyclePiece, LifecycleRule, PieceScope, PlanGate, ReviewTrigger, RuleAct, RuleAmong, RuleCondition, RuleDoing, RuleNarrowing, RuleOnFailure, RuleReviewTool, RuleTarget, RuleWhen, StateReadFrom};
 
 /// `RuleWhen::Job`'s `event`, as the variant's doc comment lists them, with how each reads after "When".
 pub const JOB_EVENTS: [(&str, &str); 4] = [("started", "the Job starts"), ("pull_request_opened", "a pull request is opened"), ("landed", "the Job lands"), ("ended", "the Job ends")];
@@ -265,7 +265,7 @@ pub fn act_phrase(vocab: &Vocab, act: &RuleAct) -> String {
         RuleAct::RunCommand { command } => said(command, "run a command"),
         RuleAct::RunSkill { skill } => format!("run the {skill} skill"),
         RuleAct::RunDrone { prompt } => said(prompt, "run a Drone"),
-        RuleAct::RunReviewTools { tools } => {
+        RuleAct::RunReviewTools { tools, .. } => {
             let named: Vec<String> = tools.iter().map(|tool| vocab.review_tool_name(&tool.id)).collect();
             format!("run review tools {}", named.join(", "))
         }
@@ -489,7 +489,7 @@ pub fn act_options(vocab: &Vocab, when: Option<&RuleWhen>) -> Vec<Opt> {
     out.push(opt("Run a skill", Next::Words { name: "Skill", make: Rc::new(|skill| Set::Act(RuleAct::RunSkill { skill })) }));
     out.push(opt("Run a Drone", Next::Words { name: "Prompt", make: Rc::new(|prompt| Set::Act(RuleAct::RunDrone { prompt })) }));
     if !vocab.review_tools.is_empty() {
-        let tools = vocab.review_tools.iter().map(|(id, name)| set(name.clone(), Set::Act(RuleAct::RunReviewTools { tools: vec![RuleReviewTool { id: id.clone(), only: RuleNarrowing::default() }] }))).collect();
+        let tools = vocab.review_tools.iter().map(|(id, name)| set(name.clone(), Set::Act(RuleAct::RunReviewTools { tools: vec![RuleReviewTool { id: id.clone(), only: RuleNarrowing::default(), on: ReviewTrigger::when_unsaid(), blocking: false }], cap_cents: None }))).collect();
         out.push(opt("Run review tools", Next::More(tools)));
     }
     if !vocab.judges.is_empty() {
@@ -504,7 +504,15 @@ pub fn act_options(vocab: &Vocab, when: Option<&RuleWhen>) -> Vec<Opt> {
 /// The tools an act runs, where it runs review tools.
 pub fn review_picks(act: &RuleAct) -> Option<&[RuleReviewTool]> {
     match act {
-        RuleAct::RunReviewTools { tools } => Some(tools),
+        RuleAct::RunReviewTools { tools, .. } => Some(tools),
+        _ => None,
+    }
+}
+
+/// The act's spend cap, where it runs review tools: an edit to its tools keeps it.
+pub fn review_cap(act: &RuleAct) -> Option<u32> {
+    match act {
+        RuleAct::RunReviewTools { cap_cents, .. } => *cap_cents,
         _ => None,
     }
 }
@@ -531,22 +539,23 @@ pub fn narrowing_count(only: &RuleNarrowing) -> usize {
     only.workflows.len() + only.paths.len() + only.features.len()
 }
 
-/// The act with `tools`, or none where the last was taken out: a rule that runs review tools runs at least one.
-fn with_picks(tools: Vec<RuleReviewTool>) -> Option<RuleAct> {
-    (!tools.is_empty()).then_some(RuleAct::RunReviewTools { tools })
+/// The act with `tools` and `cap_cents`, or none where the last was taken out: a rule that runs review tools runs at
+/// least one.
+fn with_picks(tools: Vec<RuleReviewTool>, cap_cents: Option<u32>) -> Option<RuleAct> {
+    (!tools.is_empty()).then_some(RuleAct::RunReviewTools { tools, cap_cents })
 }
 
 /// The act with the tool at `at` taken out. None where it was the last.
-pub fn without_tool(picks: &[RuleReviewTool], at: usize) -> Option<RuleAct> {
+pub fn without_tool(picks: &[RuleReviewTool], cap_cents: Option<u32>, at: usize) -> Option<RuleAct> {
     let mut tools = picks.to_vec();
     if at < tools.len() {
         tools.remove(at);
     }
-    with_picks(tools)
+    with_picks(tools, cap_cents)
 }
 
 /// The act with the `n`th entry of the tool at `at`'s narrowing taken out, in the order `narrowing_chips` lists them.
-pub fn without_narrowing(picks: &[RuleReviewTool], at: usize, n: usize) -> Option<RuleAct> {
+pub fn without_narrowing(picks: &[RuleReviewTool], cap_cents: Option<u32>, at: usize, n: usize) -> Option<RuleAct> {
     let mut tools = picks.to_vec();
     let only = &mut tools.get_mut(at)?.only;
     let (workflows, files) = (only.workflows.len(), only.paths.len());
@@ -557,25 +566,25 @@ pub fn without_narrowing(picks: &[RuleReviewTool], at: usize, n: usize) -> Optio
     } else if n - workflows - files < only.features.len() {
         only.features.remove(n - workflows - files);
     }
-    with_picks(tools)
+    with_picks(tools, cap_cents)
 }
 
 /// What Add tool offers: each tool the repository has that the rule does not run yet, which adds it with no narrowing.
-pub fn add_tool_options(vocab: &Vocab, picks: &[RuleReviewTool]) -> Vec<Opt> {
+pub fn add_tool_options(vocab: &Vocab, picks: &[RuleReviewTool], cap_cents: Option<u32>) -> Vec<Opt> {
     vocab
         .review_tools
         .iter()
         .filter(|(id, _)| !picks.iter().any(|one| one.id == *id))
         .map(|(id, name)| {
             let mut tools = picks.to_vec();
-            tools.push(RuleReviewTool { id: id.clone(), only: RuleNarrowing::default() });
-            set(name.clone(), Set::Act(RuleAct::RunReviewTools { tools }))
+            tools.push(RuleReviewTool { id: id.clone(), only: RuleNarrowing::default(), on: ReviewTrigger::when_unsaid(), blocking: false });
+            set(name.clone(), Set::Act(RuleAct::RunReviewTools { tools, cap_cents }))
         })
         .collect()
 }
 
 /// What Add workflow, files or feature offers for the tool at `at`: a workflow to pick, and words for files and a feature.
-pub fn add_narrowing_options(vocab: &Vocab, picks: &[RuleReviewTool], at: usize) -> Vec<Opt> {
+pub fn add_narrowing_options(vocab: &Vocab, picks: &[RuleReviewTool], cap_cents: Option<u32>, at: usize) -> Vec<Opt> {
     let Some(held) = picks.get(at) else { return Vec::new() };
     let with = |change: Rc<dyn Fn(&mut RuleNarrowing, String)>| {
         let picks = picks.to_vec();
@@ -585,7 +594,7 @@ pub fn add_narrowing_options(vocab: &Vocab, picks: &[RuleReviewTool], at: usize)
             if !said.is_empty() {
                 change(&mut tools[at].only, said);
             }
-            Set::Act(RuleAct::RunReviewTools { tools })
+            Set::Act(RuleAct::RunReviewTools { tools, cap_cents })
         }
     };
     let mut out = Vec::new();
@@ -764,8 +773,8 @@ mod tests {
 
     #[test]
     fn a_review_tool_s_files_narrowing_opens_the_picker_and_not_a_words_box() {
-        let picks = vec![RuleReviewTool { id: "risks".into(), only: RuleNarrowing::default() }];
-        let options = add_narrowing_options(&vocab(), &picks, 0);
+        let picks = vec![RuleReviewTool { id: "risks".into(), only: RuleNarrowing::default(), on: ReviewTrigger::when_unsaid(), blocking: false }];
+        let options = add_narrowing_options(&vocab(), &picks, None, 0);
         assert!(matches!(options.iter().find(|one| one.label == "Files").map(|one| &one.next), Some(Next::Files)));
     }
 }
