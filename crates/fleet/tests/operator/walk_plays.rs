@@ -7,6 +7,7 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
+use api::Sessions;
 use ipc::{ShowWindow, WalkBuildState};
 
 use fleet::approved_looks::{played_with, Played};
