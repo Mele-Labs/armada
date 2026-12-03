@@ -16,9 +16,6 @@ fn seen_key(project: &str) -> String {
     format!("first-mate:seen:{project}")
 }
 
-/// Fleet's refusal of a read of what his other Mac keeps while the link to it is down.
-const MAC_UNREACHABLE: &str = "fleet.other_mac_unreachable";
-
 /// What an Undo of an act needs from him, by its operation, as `undo_first_mate_act` has them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Needs {
@@ -157,7 +154,7 @@ pub(in crate::jobs) struct Record {
     answer: Entity<InputState>,
     undoing: Option<String>,
     refused: Option<(String, String)>,
-    /// The record is kept on his other Mac and the link to it is down, so it could not be read (`MAC_UNREACHABLE`).
+    /// The record is kept on his other Mac and the link to it is down, so it could not be read.
     away: bool,
     /// Acts opened to their whole words and refusal; each is cut to two lines until he does.
     opened: std::collections::HashSet<String>,
@@ -201,7 +198,8 @@ impl MateView {
                 (200, bytes) => ipc::decode::<ipc::FirstMateActs>("FirstMateActs", &bytes).map(|acts| acts.acts).map_err(|why| (false, why.to_string())),
                 (status, bytes) => {
                     let refused = crate::refusal::Refusal::read("GET", &route, status, &bytes);
-                    Err((refused.code.as_deref() == Some(MAC_UNREACHABLE), refused.to_string()))
+                    // Fleet's `other_macs::MAC_UNREACHABLE`: the link to the Mac that keeps it is down.
+                    Err((refused.code.as_deref() == Some("fleet.other_mac_unreachable"), refused.to_string()))
                 }
             }
         });
