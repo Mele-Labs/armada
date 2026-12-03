@@ -86,6 +86,12 @@ A feature can be tagged with `@` in any composer that tags a Job or a file.
 Fleet adds a line ahead of the message, which the thread never shows: it names the feature and says to read its page with `get_feature_brief`, by project and slug.
 A tag whose id is not `<project>/<slug>` adds no line, and the person's words still say what they meant.
 
+The same box tags a design entry and an artifact, in groups of their own between Features and Files.
+A design entry is a component or a pattern of the design catalogue: its line names it and says to read it with `get_design_catalogue`, by area and name, and a component's line also names its file.
+An artifact is a sketch, draft or page of a Job in the project: its line names its kind and its Job and says to read it with `get_artifact`, by Job and artifact id.
+A tag whose id does not fit adds no line, as a feature's does not.
+The wire is `docs/practices/protocol/a-message-tags-a-design-entry-or-an-artifact.md`.
+
 ## Decisions
 
 A decision is something the owner settled in a Job.
