@@ -576,6 +576,59 @@ mod tests {
         assert_eq!(answered_in, "mock-02", "and answers it in the Job that asked");
     }
 
+    /// The Job on screen over a Fleet that holds, for the first Job, a Needs you with one row the second Job asks.
+    fn starter_over_fleet<'a>(
+        cx: &'a mut TestAppContext,
+    ) -> (Entity<JobView>, Entity<crate::jobs::JobsList>, Entity<crate::fleet::FleetConnection>, &'a mut VisualTestContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::look::init(cx);
+        });
+        let jobs = crate::mock::jobs("needs-quiz").expect("the fixture decodes");
+        let threads = crate::mock::threads("needs-quiz").expect("the threads decode");
+        let fleet = cx.new(crate::fleet::FleetConnection::idle);
+        let list = cx.new(|cx| crate::jobs::JobsList::mock_over(&jobs, fleet.clone(), cx));
+        let (view, cx) = cx.add_window_view({
+            let (list, threads) = (list.clone(), threads.clone());
+            move |window, cx| JobView::new(list, Some(threads), window, cx)
+        });
+        cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(900.)));
+        list.update(cx, |list, cx| list.open("mock-01".to_string().into(), cx));
+        redraw(cx);
+        (view, list, fleet, cx)
+    }
+
+    /// The round of a Job below settles: only that Job's own list moves, and the starter's Needs you, which holds the Job's row,
+    /// is read again all the same.
+    #[gpui::test]
+    fn a_round_settling_below_reads_the_starters_needs_you_again(cx: &mut TestAppContext) {
+        let (view, list, fleet, cx) = starter_over_fleet(cx);
+        let wire = r#"{"session_id":"mock-01","sections":[{"kind":"questions","label":"Questions","rows":[{"id":"quiz:first-mate-2","source":"quiz","text":"Quiz: First mate, round 2","since":"2026-11-30T09:12:00Z","glyph":{"kind":"question","said":"Question"},"act":{"kind":"none"},"dismiss":"plain","from":{"session_id":"mock-02","title":"First mate"}}]}],"fold":true,"review_in_band":false,"glyphs":[]}"#;
+        let held: ipc::NeedsYou = ipc::decode("NeedsYou", wire.as_bytes()).expect("the view decodes");
+        let key_now = |view: &Entity<JobView>, cx: &mut VisualTestContext| {
+            view.read_with(cx, |view, cx| {
+                let record = view.record("mock-01", cx).expect("the starter's record").clone();
+                view.needs_read_key("mock-01", &record, cx)
+            })
+        };
+        let first = key_now(&view, cx);
+        assert!(first.below.is_empty(), "no view is held, so no Job below is named yet");
+        let below = list.read_with(cx, |list, _| list.record("mock-02").expect("the Job below").waiting_for.clone());
+        assert!(!below.is_empty(), "the Job below holds the round");
+        let read_for = crate::fleet::NeedsKey { own: first.own.clone(), below: vec![("mock-02".to_string(), below)] };
+        fleet.update(cx, |fleet, _| fleet.hold_needs("mock-01", held, read_for));
+        let key = key_now(&view, cx);
+        assert!(fleet.read_with(cx, |fleet, _| fleet.held().needs_current("mock-01", &key)), "read for the lists as they stand");
+
+        // The round settles in the Job below: its record loses the round, and the starter's record is the same.
+        let mut records = crate::mock::jobs("needs-quiz").expect("the fixture decodes");
+        records.iter_mut().find(|job| job.id.as_str() == "mock-02").expect("the Job below").waiting_for.clear();
+        list.update(cx, |list, cx| list.replace_records(records, cx));
+        let key = key_now(&view, cx);
+        assert_eq!(key.own, first.own, "the starter's own list did not move");
+        assert!(!fleet.read_with(cx, |fleet, _| fleet.held().needs_current("mock-01", &key)), "the view held is no longer the one Fleet would give");
+    }
+
     /// A round of a quiz is in front: the second Job's, on the mock scenario that waits it there.
     #[gpui::test]
     fn the_round_end_keeps_every_pick(cx: &mut TestAppContext) {

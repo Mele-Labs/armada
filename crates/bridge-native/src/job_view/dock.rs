@@ -279,7 +279,8 @@ impl JobView {
             self.mock_needs.insert(id.to_string(), view);
             return;
         };
-        if fleet.read(cx).held().needs_current(id, &record.waiting_for) {
+        let key = self.needs_read_key(id, record, cx);
+        if fleet.read(cx).held().needs_current(id, &key) {
             // A row put away that Fleet's view no longer holds is Fleet's now: it may come back, as a walk shown again does.
             let lapsed = self.thread(id, cx).and_then(|held| held.head.lapsed.as_ref().map(|lapsed| lapsed.id.clone()));
             let held: Vec<String> = fleet.read(cx).held().needs.get(id.as_str()).into_iter().flat_map(|held| held.view.sections.iter().flat_map(|section| section.rows.iter().map(|row| row.id.clone()))).collect();
@@ -288,8 +289,14 @@ impl JobView {
             }
             return;
         }
-        let waiting = record.waiting_for.clone();
-        fleet.update(cx, |fleet, cx| fleet.read_needs(id, waiting, cx));
+        fleet.update(cx, |fleet, cx| fleet.read_needs(id, key, cx));
+    }
+
+    /// What the Job's Needs you is read for now: its own `waiting_for`, and that of each Job below a row of the
+    /// held view names in `from`, whose asks Fleet joins in. A Job below that has no record reads as an empty list.
+    pub(super) fn needs_read_key(&self, id: &str, record: &ipc::SessionRecord, cx: &gpui::App) -> crate::fleet::NeedsKey {
+        let below = self.fleet.as_ref().and_then(|fleet| fleet.read(cx).held().needs.get(id)).map(|held| crate::fleet::jobs_below(&held.view)).unwrap_or_default();
+        crate::fleet::NeedsKey { own: record.waiting_for.clone(), below: below.into_iter().map(|job| { let waiting = self.record(&job, cx).map(|below| below.waiting_for.clone()).unwrap_or_default(); (job, waiting) }).collect() }
     }
 
     /// The sections of the list, in Fleet's order and under Fleet's labels, each row a thing to press.
