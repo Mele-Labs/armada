@@ -12,9 +12,6 @@ use ipc::{CloseSession, ManifestId, SessionVoice, StartSession};
 use crate::daemon::Fleet;
 use crate::session_host::Marked;
 
-/// The model it decides on. **Opus whatever the Job default says**: its calls are judgement, and it hands quick replies
-/// and lookups to a subagent on a fast model itself. `.armada/documents/first-mate.html`, *Its contract and how it learns*.
-const MODEL: &str = "opus";
 
 /// Its first turn. Its rules are in its system prompt, so this only wakes it.
 const BEGIN: &str = "You are up. Your watch starts now.";
@@ -108,14 +105,17 @@ impl Fleet {
         adapters::OperatorPrompt::default()
     }
 
-    /// The start of `project`'s session, on Opus at the Session default's effort. **The one start both a first session
+    /// The start of `project`'s session, on the strongest model switched on, Opus where it is, whatever the Job default
+    /// says: its calls are judgement, and it hands quick replies and lookups to a subagent on a fast model itself. The
+    /// roster runs strongest first, and a model not on it would be set back to the Job default at the process's start.
+    /// At the Session default's effort. **The one start both a first session
     /// and its successor take.**
     pub async fn operator_start_of(&self, project: &str, title: Option<String>) -> StartSession {
         StartSession {
             project: Some(project.to_string()),
             manifest_id: ManifestId::carried(""),
             title,
-            model: Some(MODEL.to_string()),
+            model: self.models_on().into_iter().next(),
             effort: None,
             mode: None,
             root: None,

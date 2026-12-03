@@ -101,7 +101,8 @@ async fn project_added(rig: &fleet_support::session_host::Rig, name: &str) -> St
     added.projects.into_iter().find(|one| one.name == name).expect("the project").id
 }
 
-/// **The first mate runs while its contract is on**: the tick starts its session under the name he gave it, on Opus,
+/// **The first mate runs while its contract is on**: the tick starts its session under the name he gave it, on the
+/// strongest model,
 /// and ends it once he turns it off.
 #[tokio::test]
 async fn a_contract_switched_on_starts_the_first_mate_and_switched_off_ends_it() {
@@ -117,7 +118,7 @@ async fn a_contract_switched_on_starts_the_first_mate_and_switched_off_ends_it()
     assert_eq!(row.title.as_deref(), Some("Mate"), "under his name for it");
     eventually(|| async { rig.stand_in.starts().iter().any(|one| one.session == id) }).await;
     let start = rig.stand_in.starts().into_iter().find(|one| one.session == id).expect("its process");
-    assert!(start.model.as_deref().is_some_and(|model| model.contains("opus")), "on Opus: {:?}", start.model);
+    assert_eq!(start.model, rig.fleet.models_on().into_iter().next(), "on the strongest model switched on, Opus where it is");
 
     let read = api::Projects::get_first_mate(rig.fleet.as_ref(), project.clone()).await.expect("read");
     assert_eq!(read.rules, on.rules, "kept whole");
