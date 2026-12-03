@@ -1058,7 +1058,7 @@ pub static WALKS: &[Walk] = &[
         scenario: "page-scripts",
         steps: &[
             press_on("A Job that owes you a page whose own script tries to press Rebase it", "row", "Quiet the write-clash notices", "button", "Needs you"),
-            press_on("The page opens in its own tab, and its script runs", "button", "Needs you", "region", "Page"),
+            press_on("The card holds the page; Review all opens it in the review sheet, and its script runs", "button", "Review all", "region", "Page"),
             in_page("The page's own script ran", "status", "The page's own script ran", None, false),
             in_page("It finds no handler of the kit's in its world, so its post goes nowhere", "status", "found no handler", None, false),
             in_page("It has no peer connection to reach the network with", "status", "has no peer connection", None, false),
@@ -1067,7 +1067,7 @@ pub static WALKS: &[Walk] = &[
             // A toast waits while he reads the page alone (`toasts::reading`), so the page is left before looking for one.
             step("Esc puts the page away", Verb::Key("escape"), "button", "Needs you"),
             step("and no Job started: nothing the page did reached Fleet", Verb::Absent("button", "Stale branch design started Retry webhooks on a 503"), "button", "Needs you"),
-            press_on("Open again, its script runs again", "button", "Needs you", "region", "Page"),
+            press_on("Opened again with Review all, its script runs again", "button", "Review all", "region", "Page"),
             in_page("His own press on Rebase it does", "button", "Rebase it", None, true),
             in_page("Fleet's answer reaches the kit: the row says the Job it started", "status", "started Job", None, false),
             step("and once the page is put away, a toast says it too", Verb::Key("escape"), "button", "Stale branch design started Retry webhooks on a 503"),
