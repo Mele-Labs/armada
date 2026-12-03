@@ -102,10 +102,13 @@ impl Fleet {
         }
     }
 
-    /// `get_first_mate`.
+    /// `get_first_mate`, with since when it is past today's cap where it is.
     pub async fn first_mate_read(&self, project: String) -> Result<FirstMateContract, Refusal> {
         let project = self.operator_project_known(&project).await?;
-        self.first_mate_of(&project).await
+        let contract = self.first_mate_of(&project).await?;
+        // A cap he took off since the last tick is no cap now.
+        let past_cap_since = self.first_mate_past_cap_since(&project).filter(|_| contract.daily_tokens.is_some());
+        Ok(FirstMateContract { past_cap_since, ..contract })
     }
 
     /// `save_first_mate`: the contract kept whole. The tick starts or ends the session.
@@ -115,7 +118,7 @@ impl Fleet {
             return Err(Refusal::Unacceptable(WireError::raised(FIRST_MATE_REFUSED, format!("nothing was kept: {why}"), self.run_id())));
         }
         let saved_at = self.now().as_str().to_string();
-        let contract = FirstMateContract { project: project.clone(), saved_at: None, ..contract };
+        let contract = FirstMateContract { project: project.clone(), saved_at: None, past_cap_since: None, ..contract };
         let text = ipc::encode(&contract).map_err(|why| Refusal::Fault(WireError::raised(FIRST_MATE_REFUSED, why.to_string(), self.run_id())))?;
         let kept = KeptFirstMate { project: project.clone(), on: contract.on, contract: text, saved_at: saved_at.clone() };
         self.store().lock().await.keep_first_mate(&kept).map_err(|why| self.ledger_fault(why))?;

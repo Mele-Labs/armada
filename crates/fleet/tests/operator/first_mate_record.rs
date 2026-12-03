@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use api::{Admitting, HostedSessions, Projects};
-use ipc::{FirstMateAct, FirstMateActOutcome, PauseSession, SessionId, SetHold, UndoChoice, UndoFirstMateAct};
+use ipc::{FirstMateAct, FirstMateActOutcome, PauseSession, SessionId, SetHold, SetReminder, UndoChoice, UndoFirstMateAct};
 
 use fleet_support::session_host::eventually;
 
@@ -197,4 +197,43 @@ async fn undoing_a_start_needs_a_choice_and_end_ends_the_job() {
     undo(&two, &act.id, UndoFirstMateAct { answer: None, choice: Some(UndoChoice::End) }).await.expect("ended");
     let row = two.rig.fleet.store().lock().await.session(&job).expect("read").expect("kept");
     assert_eq!(row.state, store::SessionState::Ended, "the Job is ended");
+}
+
+/// **A reminder the first mate sets is kept with its words and its time as given**, `at` for once and `daily_at` for daily,
+/// so the record tells a wake at 14:00 from one tomorrow.
+#[tokio::test]
+async fn a_reminder_set_is_kept_with_its_words_and_its_time_as_given() {
+    let two = two().await;
+    let path = format!("/projects/project/{}/first_mate/reminders", two.a);
+    let daily = call("set_reminder", "POST", path.clone(), Some(r#"{"words":"look at the deploy","daily_at":"14:00"}"#.into()));
+    let once = call("set_reminder", "POST", path, Some(r#"{"words":"read the retro","at":"2026-12-04T09:00:00Z","for_him":true}"#.into()));
+    two.rig.fleet.first_mate_acted(two.caller_a, &daily, None, Ok(NOTHING)).await;
+    two.rig.fleet.first_mate_acted(two.caller_a, &once, None, Ok(NOTHING)).await;
+
+    let acts = acts_of(&two, &two.a).await;
+    let read: Vec<_> = acts.iter().map(|one| (one.operation.as_str(), one.words.as_str(), one.detail.as_deref(), one.job.as_deref())).collect();
+    assert_eq!(read, [("set_reminder", "look at the deploy", Some("14:00"), None), ("set_reminder", "read the retro", Some("2026-12-04T09:00:00Z"), None)]);
+}
+
+/// **A reminder the first mate drops is kept with the words it dropped**, read before the drop, and with its id where
+/// the project kept none of that id.
+#[tokio::test]
+async fn a_reminder_dropped_is_kept_with_its_words_read_before_the_drop() {
+    let two = two().await;
+    let fleet = two.rig.fleet.as_ref();
+    let set = SetReminder { words: "look at the deploy".into(), at: None, daily_at: Some("14:00".into()), for_him: false };
+    let kept = Projects::set_reminder(fleet, two.a.clone(), set).await.expect("kept");
+    let drop = |id: &str| call("drop_reminder", "POST", format!("/projects/project/{}/first_mate/reminders/{id}/drop", two.a), None);
+
+    let foreseen = fleet.first_mate_foresaw(two.caller_a, &drop(&kept.id)).await;
+    assert_eq!(foreseen.as_deref(), Some("look at the deploy"), "the words are read before the drop");
+    Projects::drop_reminder(fleet, two.a.clone(), kept.id.clone()).await.expect("dropped");
+    fleet.first_mate_acted(two.caller_a, &drop(&kept.id), foreseen, Ok(NOTHING)).await;
+    let gone = drop("r-gone");
+    let none = fleet.first_mate_foresaw(two.caller_a, &gone).await;
+    fleet.first_mate_acted(two.caller_a, &gone, none, Err("fleet.no_such_reminder: none")).await;
+
+    let acts = acts_of(&two, &two.a).await;
+    let read: Vec<_> = acts.iter().map(|one| (one.operation.as_str(), one.words.as_str(), one.detail.as_deref())).collect();
+    assert_eq!(read, [("drop_reminder", "look at the deploy", Some("dropped")), ("drop_reminder", "r-gone", Some("dropped"))]);
 }

@@ -2452,3 +2452,25 @@ A lead's starts go through the first mate like any Job's, and a Job the first ma
 **Skew.**
 The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 Bridge draws no held start yet.
+
+## A first mate past its cap, his reminders, and held starts in its record: `past_cap_since`, `for_him`, `FirstMateAct.detail`
+
+Since 3 Dec 2026.
+`crates/ipc/src/first_mate.rs`, `crates/ipc/operations/get_first_mate.toml`, `crates/ipc/operations/set_reminder.toml`, `crates/ipc/operations/list_first_mate_acts.toml`, `crates/ipc/operations/undo_first_mate_act.toml`, `crates/fleet/src/project_session/wakes.rs`, `crates/fleet/src/project_session/record.rs`, `crates/fleet/src/project_session/undo.rs`.
+**No new operation**: four optional fields on existing types, and Undo of three more acts, refused with the existing 422 `fleet.first_mate_act_not_undone`.
+The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `FirstMateContract.past_cap_since` (`get_first_mate`) | Fleet writes, Bridge reads | RFC 3339, since when the first mate is past `daily_tokens` today. Absent under the cap or with none. Held in memory, so after a restart it reads from the first tick that finds it past. Ignored on a save |
+| `SetReminder.for_him`, `FirstMateReminder.for_him` (`set_reminder`, `list_reminders`) | The first mate writes, Bridge reads | True where he asked for the reminder, absent for a wake the first mate set for itself |
+| `FirstMateAct.detail` (`list_first_mate_acts`) | Fleet writes, Bridge and the first mate read | The kind of act: a `settle_start`'s outcome `kind` (`started`, `folded`, `filed`, `queued`, `allowed`, `dropped`), a `set_reminder`'s `at` or `daily_at`, `dropped` for `drop_reminder`, a `command_started_sessions` act. A `settle_start` keeps `job` as the asking Job and `words` as the start's title, `Queued past the cap of 2, <title>` where it was queued at the cap |
+| `undo_first_mate_act` on a `settle_start` | Bridge writes, Fleet reads | `folded`, `dropped` and `queued` hold the start for the first mate again and tell it once. `started` and `filed` stay refused |
+
+**Why.**
+Bridge's first mate page shows the daily cap reached and since when, tells his reminders from the first mate's own wakes, and draws a held start's settle in the record with the Job that asked.
+`.armada/documents/first-mate.html`, *The record*.
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+An older reader ignores the new fields.

@@ -18,9 +18,11 @@ pub struct KeptFirstMateReminder {
     /// The local `HH:MM` of a daily reminder.
     pub at_time: Option<String>,
     pub set_at: String,
+    /// Whether he asked for it, not the first mate for its own wake.
+    pub for_him: bool,
 }
 
-const COLUMNS: &str = "id, project, words, next_at, daily, at_time, set_at";
+const COLUMNS: &str = "id, project, words, next_at, daily, at_time, set_at, for_him";
 
 fn kept(row: &rusqlite::Row<'_>) -> rusqlite::Result<KeptFirstMateReminder> {
     Ok(KeptFirstMateReminder {
@@ -31,6 +33,7 @@ fn kept(row: &rusqlite::Row<'_>) -> rusqlite::Result<KeptFirstMateReminder> {
         daily: row.get::<_, i64>(4)? != 0,
         at_time: row.get(5)?,
         set_at: row.get(6)?,
+        for_him: row.get::<_, i64>(7)? != 0,
     })
 }
 
@@ -39,8 +42,17 @@ impl Store {
     pub fn keep_first_mate_reminder(&mut self, reminder: &KeptFirstMateReminder) -> Result<(), WriteError> {
         self.conn
             .execute(
-                &format!("INSERT OR REPLACE INTO first_mate_reminders ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)"),
-                params![reminder.id, reminder.project, reminder.words, reminder.next_at, i64::from(reminder.daily), reminder.at_time, reminder.set_at],
+                &format!("INSERT OR REPLACE INTO first_mate_reminders ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)"),
+                params![
+                    reminder.id,
+                    reminder.project,
+                    reminder.words,
+                    reminder.next_at,
+                    i64::from(reminder.daily),
+                    reminder.at_time,
+                    reminder.set_at,
+                    i64::from(reminder.for_him)
+                ],
             )
             .map(|_| ())
             .map_err(fault("keeping a first mate's reminder"))
