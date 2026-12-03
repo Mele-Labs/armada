@@ -1807,8 +1807,17 @@ impl JobsList {
             }
             let mates: Vec<SessionRecord> = held.jobs.iter().filter(|job| job.operator).cloned().collect();
             let mates_moved = mates != this.mates;
+            let mut offs: Vec<String> = Vec::new();
             if mates_moved {
+                // A project whose first mate ran and runs no more says so once (decided 3 Dec): its row turns grey.
+                let live = |all: &[SessionRecord]| -> Vec<String> { all.iter().filter(|one| one.state == SessionState::Live).filter_map(|one| one.hosted.as_ref()?.project.clone()).collect() };
+                let now = live(&mates);
+                let gone: Vec<String> = live(&this.mates).into_iter().filter(|project| !now.contains(project)).collect();
                 this.mates = mates;
+                for project in gone {
+                    let name = names.projects.get(&project).cloned().unwrap_or(project);
+                    offs.push(format!("The first mate of {name} is off"));
+                }
             }
             let builds = built::Builds::of(held.offers.as_ref()).with_build(held.build.as_ref(), crate::pairing::macs(cx));
             if !unmoved && (jobs != this.jobs || names != this.names) {
@@ -1828,6 +1837,9 @@ impl JobsList {
                 cx.notify();
             }
             this.refresh_leads(false, cx);
+            for said in offs {
+                crate::toasts::tell(said, cx);
+            }
         });
         let (scope, group, order) = read_deck();
         crate::queued::begin(true, cx);
