@@ -261,7 +261,7 @@ mod tests {
         fleet.update(cx, |fleet, _| {
             fleet.hold_threads(threads.values().cloned());
             fleet.hold_merge_lines(vec![line], crate::mock::repositories());
-            fleet.hold_needs(JOB, needs_with_stuck_row(), waiting);
+            fleet.hold_needs(JOB, needs_with_stuck_row(), crate::fleet::NeedsKey::of(&waiting));
         });
         let list = cx.new(|cx| crate::jobs::JobsList::mock_over(&jobs, fleet.clone(), cx));
         let (view, cx) = cx.add_window_view({

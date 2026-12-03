@@ -76,12 +76,37 @@ impl HeldThread {
     }
 }
 
-/// A Job's Needs you as Fleet grouped it (`GET /sessions/needs_you`), with the `waiting_for` it was
-/// read for: when the record's list is not this one, the view is read again.
+/// What a Job's Needs you was read for: the Job's own `waiting_for`, and the `waiting_for` of each Job below
+/// that a row of the view held names in `from`. Fleet joins those Jobs' asks into the starter's view, so a round
+/// settling below moves only the lower Job's list, and the starter's view is read again all the same.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct NeedsKey {
+    pub own: Vec<WaitingItem>,
+    /// The Jobs below, by id in order, each with its list; empty where no row of the view is another Job's.
+    pub below: Vec<(String, Vec<WaitingItem>)>,
+}
+
+impl NeedsKey {
+    /// The key for a Job with no Job below.
+    pub fn of(own: &[WaitingItem]) -> Self {
+        Self { own: own.to_vec(), below: Vec::new() }
+    }
+}
+
+/// The Jobs below that rows of this view stand for, by id in order, each once.
+pub fn jobs_below(view: &NeedsYou) -> Vec<String> {
+    let mut named: Vec<String> = view.sections.iter().flat_map(|section| section.rows.iter()).filter_map(|row| row.from.as_ref().map(|from| from.session_id.as_str().to_string())).collect();
+    named.sort();
+    named.dedup();
+    named
+}
+
+/// A Job's Needs you as Fleet grouped it (`GET /sessions/needs_you`), with the key it was read for: when the
+/// key now is not this one, the view is read again.
 #[derive(Clone, Debug, PartialEq)]
 pub struct HeldNeeds {
     pub view: NeedsYou,
-    pub read_for: Vec<WaitingItem>,
+    pub read_for: NeedsKey,
 }
 
 /// What Fleet has said, folded. Plain data, so a fold is tested without a window.
@@ -299,8 +324,8 @@ impl Held {
     }
 
     /// Whether the view held for this Job was read for this very list, so asking again would answer the same.
-    pub fn needs_current(&self, session: &str, waiting: &[WaitingItem]) -> bool {
-        self.needs.get(session).is_some_and(|held| held.read_for == waiting)
+    pub fn needs_current(&self, session: &str, key: &NeedsKey) -> bool {
+        self.needs.get(session).is_some_and(|held| held.read_for == *key)
     }
 
     /// A thread read whole replaces the one held.
@@ -937,10 +962,10 @@ pub struct FleetConnection {
     /// The Jobs in `failed` whose Mac could not be reached when the read failed: no toast, and a read again once it can.
     asleep_failed: BTreeSet<String>,
     /// The Jobs whose Needs you is being read now, by the `waiting_for` asked for.
-    needs_reading: BTreeMap<String, Vec<WaitingItem>>,
+    needs_reading: BTreeMap<String, NeedsKey>,
     /// The Jobs whose last Needs you read failed, by the `waiting_for` asked for: not asked again until
     /// the list changes, or the redraw a failure causes would ask for ever.
-    needs_failed: BTreeMap<String, Vec<WaitingItem>>,
+    needs_failed: BTreeMap<String, NeedsKey>,
     /// The build read every [`FOLLOW`] after an act, until the report stops saying a change is under way.
     following: Option<Task<()>>,
     /// The workflow changes asked for, by id and the definition the card showed, so one is asked
@@ -1351,9 +1376,9 @@ impl FleetConnection {
     }
 
     /// Read a Job's Needs you (`GET /sessions/needs_you`) off the main thread and hold it, for the
-    /// `waiting_for` the Job's record carries now. Asked again only when that list is not the one held, being
-    /// read or failed for: a view calls this each time the record moves and the call is a compare.
-    pub fn read_needs(&mut self, session: &str, waiting: Vec<WaitingItem>, cx: &mut Context<Self>) {
+    /// key the Job's record and the Jobs below it carry now. Asked again only when that key is not the one held,
+    /// being read or failed for: a view calls this each time a record moves and the call is a compare.
+    pub fn read_needs(&mut self, session: &str, waiting: NeedsKey, cx: &mut Context<Self>) {
         let Some(port) = self.held.port() else { return };
         if self.held.needs_current(session, &waiting)
             || self.needs_reading.get(session) == Some(&waiting)
@@ -1802,8 +1827,8 @@ impl FleetConnection {
         self.held.repositories = Some(repositories);
     }
 
-    /// A Job's Needs you, as read for the `waiting_for` its record holds.
-    pub fn hold_needs(&mut self, job: &str, view: NeedsYou, read_for: Vec<WaitingItem>) {
+    /// A Job's Needs you, as read for the key its record and the Jobs below it hold.
+    pub fn hold_needs(&mut self, job: &str, view: NeedsYou, read_for: NeedsKey) {
         self.held.needs.insert(job.to_string(), HeldNeeds { view, read_for });
     }
 
