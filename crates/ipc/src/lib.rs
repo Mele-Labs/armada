@@ -931,7 +931,7 @@ pub use needs_you::{
 };
 pub use to_review::{AnswerFleetAsk, FleetAsk, FleetAskAnswered, FleetAskKind, ItemForm, ToReview, ToReviewAnswer, ToReviewCard, ToReviewGroup, ToReviewHead, ToReviewItem, ToReviewJob, ToReviewKind, ToReviewSubProject};
 pub use draft_document::{ConvertDraftToDocument, DraftDocument};
-pub use first_mate::{FirstMateNote, FirstMateNotes, NoteKind, NoteOutcome, NoteSettled, SettleNote, HeldStart, HeldStartState, HeldStarts, SettleStart, StartOutcome, FirstMateAct, FirstMateActOutcome, FirstMateActs, UndoChoice, UndoFirstMateAct, FirstMateReminder, FirstMateReminders, SetReminder, FirstMateContract, FirstMateSwitch, FirstMateSwitchMode, FirstMateSwitchName, HoldSetBy, ProjectHold, ProjectHolds, SetHold, EndErrand, Errand, ErrandState, Errands, ReadItem, SetErrand, BringsExample, BringsExamples, FirstMateNights, WriteBringsExample};
+pub use first_mate::{FirstMateNote, FirstMateNotes, NoteKind, NoteOutcome, NoteSettled, SettleNote, HeldStart, HeldStartState, HeldStarts, SettleStart, StartOutcome, FirstMateAct, FirstMateActOutcome, FirstMateActs, FirstMateUndoFromMac, UndoChoice, UndoFirstMateAct, FirstMateReminder, FirstMateReminders, SetReminder, FirstMateContract, FirstMateSwitch, FirstMateSwitchMode, FirstMateSwitchName, HoldSetBy, ProjectHold, ProjectHolds, SetHold, EndErrand, Errand, ErrandState, Errands, ReadItem, SetErrand, BringsExample, BringsExamples, FirstMateNights, WriteBringsExample};
 pub use quiz::{
     AnswerQuizRound, DiscussQuizQuestion, QuizAnswer, QuizEnd, QuizOption, QuizQuestion, QuizQuestionView, QuizRoundSent, QuizSaid, QuizSpeaker, QuizView, SendQuizRound,
 };

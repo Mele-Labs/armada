@@ -12,6 +12,7 @@ use ipc::{
     ArtifactPageShared, BugReports, Event, JobAct, JobArtifact, JobMessage, JobThread, JobThreadRead, MacAct, MacClaimsWaiting, MacNamed, OpenOtherMacPage, OtherMacBugReports, OtherMacEvent,
     OtherMacPageOpened, OtherMacPreviewOffers, OtherMacProjects, OtherMacSessions, ProjectActFromMac, Projects, QueuedList, SessionId, SessionList, SessionThread, SessionWindow, TakeBack,
 };
+use ipc::{FirstMateAct, FirstMateActs, FirstMateUndoFromMac};
 use ipc::{ArrivingJob, JobTerminals, ManifestSummary, MoveJobToMac, SessionRunUnderway, StartSession, TerminalFromMac, TerminalOfJob};
 
 use crate::daemon::Refusal;
@@ -126,6 +127,14 @@ pub trait OtherMacs: Send + Sync + 'static {
     /// `share_job_thread` — a shared Job's thread. [`Refusal::NotFound`] for any other, worded as for a Job
     /// that does not exist.
     fn share_job_thread(self: Arc<Self>, read: JobThreadRead) -> impl Future<Output = Result<JobThread, Refusal>> + Send;
+
+    /// `share_first_mate_acts` — a shared project's first mate Record, as `list_first_mate_acts` answers it.
+    /// [`Refusal::NotFound`] for any other project, worded as for one that does not exist.
+    fn share_first_mate_acts(&self, project: String, since: Option<String>) -> impl Future<Output = Result<FirstMateActs, Refusal>> + Send;
+
+    /// `undo_first_mate_act_from_mac` — an Undo pressed on another Mac's Record of a shared project's first mate, run as
+    /// `undo_first_mate_act` runs it here. [`Refusal::NotFound`] for any other project, worded as for one that does not exist.
+    fn undo_first_mate_act_from_mac(self: Arc<Self>, sent: FirstMateUndoFromMac) -> impl Future<Output = Result<FirstMateAct, Refusal>> + Send;
 
     /// `share_job_session` — a shared Job's row and thread, as `get_session` answers, cut to `window` where there is one.
     /// [`Refusal::NotFound`] for a Job not shared, worded as for one that does not exist.
