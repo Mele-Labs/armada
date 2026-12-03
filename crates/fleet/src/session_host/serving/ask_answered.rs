@@ -55,6 +55,8 @@ impl Fleet {
         if terminal {
             self.terminal_ask_answered(&id, &waiting, &crate::asks::Said::of(&said))
                 .await?;
+        } else {
+            self.ask_settled(&id, &waiting, said_answer).await;
         }
         if by_him && said_answer == CallAnswer::AllowOnce {
             self.feature_library().questions_decided(&id, &said).await;
