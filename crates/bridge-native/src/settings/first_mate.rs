@@ -3,12 +3,15 @@
 //! taught it; and the whole of it as text. `.armada/documents/first-mate-bridge.html`, approved 2 and 3 Dec 2026.
 //!
 //! **Each change saves the contract whole** (`save_first_mate`), as Fleet keeps it, and the page draws what Fleet answers.
-//! Jobs building at once, nights and the two examples under each line of what it brings are not on the wire yet (Job
-//! e678b794 builds them), so the page draws none of them.
+//! Limits holds how many Jobs build at once (`building_cap`). Nights and the two examples under each line of what it
+//! brings are not on the wire yet (Job e678b794 builds them), so the page draws none of them.
 
 use std::collections::BTreeMap;
 
-use gpui::{div, prelude::*, px, svg, AnyElement, Context, Entity, FocusHandle, Focusable, FontWeight, Hsla, Keystroke, Role, SharedString, Subscription, Task, Window};
+use std::cell::Cell;
+use std::rc::Rc;
+
+use gpui::{canvas, div, prelude::*, px, svg, AnyElement, Bounds, Context, Entity, FocusHandle, Focusable, FontWeight, Hsla, Keystroke, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Role, SharedString, Subscription, Task, Window};
 use gpui_component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use ipc::{FirstMateContract, FirstMateSwitch, FirstMateSwitchMode as Mode, FirstMateSwitchName as Name};
 
@@ -19,6 +22,21 @@ use super::view::{ghost_with, refusal, ringed, switch_track, tip};
 use crate::assets::icon_path;
 use crate::labels::labelled;
 use crate::look::{token, Look, Token};
+
+/// The slider's stops for Jobs building at once, the last no cap.
+const CAPS: [Option<u32>; 9] = [Some(1), Some(2), Some(3), Some(4), Some(5), Some(6), Some(7), Some(8), None];
+
+/// The stop a cap stands at: a cap past the slider's last number stands at that number.
+fn cap_at(cap: Option<u32>) -> usize {
+    match cap {
+        None => CAPS.len() - 1,
+        Some(n) => (n.clamp(1, 8) - 1) as usize,
+    }
+}
+
+fn cap_said(cap: Option<u32>) -> String {
+    cap.map_or("No cap".to_string(), |n| n.to_string())
+}
 
 /// The kinds of change Fleet names in `brings`; any other line is his own words.
 const KINDS: [(&str, &str); 3] = [("ui", "UI changes"), ("database", "Database changes"), ("api_contracts", "API contract changes")];
@@ -49,6 +67,8 @@ pub struct MatePage {
     add_rule: Entity<InputState>,
     words: Entity<TextareaState>,
     keys: BTreeMap<String, FocusHandle>,
+    /// Where the cap's slider is drawn, so a press or a drag on it picks the stop under the pointer.
+    cap_track: Rc<Cell<Option<Bounds<Pixels>>>>,
     _read: Option<Task<()>>,
     _save: Option<Task<()>>,
     _fields: Vec<Subscription>,
@@ -68,6 +88,7 @@ fn press_of(name: &str) -> Option<Press> {
             let (at, mode) = tail.split_once(':')?;
             Press::Switch(at.parse().ok()?, mode.parse().ok()?)
         }
+        "cap" => Press::Cap(CAPS.get(tail.parse::<usize>().ok()?).copied()?),
         "edit-text" => Press::EditText,
         "save-text" => Press::SaveText,
         "cancel-text" => Press::CancelText,
@@ -89,6 +110,7 @@ enum Press {
     Kind(usize),
     Remove(List, usize),
     Switch(usize, usize),
+    Cap(Option<u32>),
     EditText,
     SaveText,
     CancelText,
@@ -134,6 +156,8 @@ fn pressed(contract: &FirstMateContract, press: Press) -> Option<FirstMateContra
             next.switches.push(FirstMateSwitch { name, mode });
             next.switches.sort_by_key(|one| SWITCHES.iter().position(|(name, ..)| *name == one.name));
         }
+        Press::Cap(cap) if cap == contract.building_cap => return None,
+        Press::Cap(cap) => next.building_cap = cap,
         Press::EditText | Press::SaveText | Press::CancelText => return None,
     }
     Some(next)
@@ -164,7 +188,7 @@ impl MatePage {
             cx.subscribe_in(&add_path, window, enter("path")),
             cx.subscribe_in(&add_rule, window, enter("rule")),
         ];
-        MatePage { project: None, state: None, saving: false, refused: None, text: false, name, add_brings, add_path, add_rule, words, keys: BTreeMap::new(), _read: None, _save: None, _fields: fields }
+        MatePage { project: None, state: None, saving: false, refused: None, text: false, name, add_brings, add_path, add_rule, words, keys: BTreeMap::new(), cap_track: Rc::default(), _read: None, _save: None, _fields: fields }
     }
 
     /// Settings opened again: the contract is read again the next time the page is drawn.
@@ -185,6 +209,7 @@ impl MatePage {
         names.extend((0..KINDS.len()).map(|at| format!("kind:{at}")));
         names.extend((0..own_lines(&contract.brings).count()).map(|at| format!("remove-brings:{at}")));
         names.extend((0..contract.pinned_paths.len()).map(|at| format!("remove-path:{at}")));
+        names.push("cap".to_string());
         for at in 0..SWITCHES.len() {
             names.extend((0..MODES.len()).map(|mode| format!("switch:{at}:{mode}")));
         }
@@ -259,6 +284,7 @@ impl SettingsOverlay {
         for at in 0..SWITCHES.len() {
             stops.extend((0..MODES.len()).filter_map(|mode| key(&format!("switch:{at}:{mode}"))));
         }
+        stops.extend(key("cap"));
         stops.extend((0..contract.rules.len()).filter_map(|at| key(&format!("remove-rule:{at}"))));
         stops.push(field(&page.add_rule));
         if page.text {
@@ -277,12 +303,20 @@ impl SettingsOverlay {
         if mods.platform || mods.control || mods.alt {
             return false;
         }
+        let on_cap = self.mate.keys.get("cap").is_some_and(|focus| focus.is_focused(window));
         match key.key.as_str() {
+            "left" | "right" if on_cap => {
+                let Some(contract) = self.mate.contract() else { return false };
+                let at = cap_at(contract.building_cap);
+                let next = if key.key == "left" { at.saturating_sub(1) } else { (at + 1).min(CAPS.len() - 1) };
+                self.press_mate(&format!("cap:{next}"), window, cx);
+                true
+            }
             "escape" if self.mate.text => {
                 self.press_mate("cancel-text", window, cx);
                 true
             }
-            "enter" | "space" => {
+            "enter" | "space" if !on_cap => {
                 let Some(name) = self.mate.keys.iter().find(|(name, focus)| focus.is_focused(window) && self.mate.presses().contains(name)).map(|(name, _)| name.clone()) else { return false };
                 self.press_mate(&name, window, cx);
                 true
@@ -495,6 +529,16 @@ impl SettingsOverlay {
         }));
         cards.push(rows_card(look, "mate-acts", acts).into_any_element());
 
+        // How far it lets the project run.
+        cards.push(
+            rows_card(
+                look,
+                "mate-limits",
+                vec![row("cap", "Jobs building at once", Some("Past this, it holds a Job's start and starts it once one lands."), self.cap_slider(contract, look, window, cx), true)],
+            )
+            .into_any_element(),
+        );
+
         // The rules it was taught.
         let rules = div()
             .flex()
@@ -530,6 +574,66 @@ impl SettingsOverlay {
             cards.push(labelled(refusal(look, said.clone()).id("mate-refused"), Role::Alert, said.clone()).into_any_element());
         }
         cards
+    }
+
+    /// The stop under the pointer on the cap's slider, saved where it moved.
+    fn slide_cap(&mut self, x: Pixels, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(bounds) = self.mate.cap_track.get() else { return };
+        let share = ((x - bounds.origin.x) / bounds.size.width).clamp(0., 1.);
+        let at = ((CAPS.len() - 1) as f32 * share).round() as usize;
+        self.press_mate(&format!("cap:{at}"), window, cx);
+    }
+
+    /// Jobs building at once as a slider of stops, 1 to 8 and then no cap, its value at its right.
+    fn cap_slider(&self, contract: &FirstMateContract, look: &Look, window: &Window, cx: &Context<Self>) -> AnyElement {
+        let share = cap_at(contract.building_cap) as f32 / (CAPS.len() - 1) as f32;
+        let rail = look.length(token::SPACE_1);
+        let knob = look.length(token::SPACE_4);
+        let tall = look.length(token::H_BADGE);
+        let kept = self.mate.cap_track.clone();
+        let focus = self.mate.keys.get("cap").cloned();
+        let focused = focus.as_ref().is_some_and(|focus| focus.is_focused(window));
+        let track = div()
+            .id("mate-cap")
+            .relative()
+            .w(look.length(token::SPACE_12) * 4.)
+            .h(tall)
+            .cursor_pointer()
+            .child(canvas(move |bounds, _, _| kept.set(Some(bounds)), |_, _, _, _| {}).absolute().left_0().top_0().size_full())
+            .child(div().absolute().left_0().right_0().top(tall / 2. - rail / 2.).h(rail).rounded(look.length(token::RADIUS_SM)).bg(look.color(token::BG_HOVER)))
+            .child(
+                div()
+                    .absolute()
+                    .top(tall / 2. - knob / 2.)
+                    .left(gpui::relative(share))
+                    .ml(-knob * share)
+                    .size(knob)
+                    .rounded_full()
+                    .bg(look.color(token::FG_DEFAULT))
+                    .when(focused, |knob| knob.border(look.length(token::FOCUS_RING_WIDTH)).border_color(super::view::ring_colour(look))),
+            )
+            .on_mouse_down(MouseButton::Left, cx.listener(|this, event: &MouseDownEvent, window, cx| {
+                if let Some(focus) = this.mate.keys.get("cap").cloned() {
+                    window.focus(&focus, cx);
+                }
+                this.slide_cap(event.position.x, window, cx);
+            }))
+            .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, cx| {
+                if event.pressed_button == Some(MouseButton::Left) {
+                    this.slide_cap(event.position.x, window, cx);
+                }
+            }));
+        let track = match &focus {
+            Some(focus) => track.track_focus(focus),
+            None => track,
+        };
+        div()
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_3))
+            .child(labelled(track, Role::Slider, format!("Jobs building at once: {}", cap_said(contract.building_cap))))
+            .child(div().flex_none().w(look.length(token::SPACE_12)).text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(cap_said(contract.building_cap)))
+            .into_any_element()
     }
 
     /// A press by name: its key, its ring, its click.
@@ -644,8 +748,18 @@ mod tests {
     }
 
     #[test]
+    fn the_cap_moves_to_the_stop_pressed_and_the_last_stop_is_no_cap() {
+        let contract = FirstMateContract { building_cap: Some(3), ..armada() };
+        assert_eq!(cap_at(contract.building_cap), 2);
+        assert_eq!(pressed(&contract, press_of("cap:4").unwrap()).unwrap().building_cap, Some(5));
+        assert_eq!(pressed(&contract, press_of("cap:8").unwrap()).unwrap().building_cap, None);
+        assert_eq!(pressed(&contract, press_of("cap:2").unwrap()), None);
+        assert_eq!(cap_at(Some(20)), 7);
+    }
+
+    #[test]
     fn every_press_the_page_names_is_read_back() {
-        for name in ["runs", "colour:3", "kind:2", "remove-brings:0", "remove-path:1", "remove-rule:0", "switch:2:1", "edit-text", "save-text", "cancel-text"] {
+        for name in ["runs", "colour:3", "kind:2", "remove-brings:0", "remove-path:1", "remove-rule:0", "switch:2:1", "cap:8", "edit-text", "save-text", "cancel-text"] {
             assert!(press_of(name).is_some(), "{name}");
         }
     }
