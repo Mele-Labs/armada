@@ -165,7 +165,7 @@ impl SettingsOverlay {
     pub(super) fn kept_by(&self, cx: &gpui::App) -> Option<SharedString> {
         let (id, _) = self.scope.project.as_ref()?;
         let mac = self.scope.projects.as_ref()?.projects.iter().find(|one| one.id == *id)?.mac.as_deref()?;
-        Some(crate::job_view::name_of(crate::pairing::macs(cx), mac, false).into())
+        Some(crate::move_to_mac::name_of(crate::pairing::macs(cx), mac, false).into())
     }
 
     /// Whether a press changes the store, which a copy leaves to the Mac that keeps the project.

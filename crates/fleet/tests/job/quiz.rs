@@ -115,6 +115,34 @@ async fn a_round_that_breaks_a_rule_is_refused_with_each_broken_part_named() {
     assert!(!tree.join(".armada/documents").exists(), "a refusal writes no page");
 }
 
+/// `features.quizzes`, saved as a person saves it in Settings.
+async fn quizzes_switched(rig: &Rig, on: bool) {
+    let save = ipc::SaveSettings { changes: std::collections::BTreeMap::from([("features.quizzes".to_string(), Some(ipc::SettingValue::Bool(on)))]) };
+    api::Settings::save_settings(rig.fleet.as_ref(), save).await.expect("saved");
+}
+
+#[tokio::test]
+async fn switched_off_a_round_is_refused_in_a_sentence_and_a_kept_one_waits_until_it_is_on() {
+    let rig = rig_placing(None);
+    let (id, tree) = in_a_worktree(&rig).await;
+    send_round(&rig, round_of(&id, "First mate", vec![asks()])).await.expect("kept while on");
+    assert_eq!(waiting_quiz(&rig, &id).await.len(), 1);
+
+    quizzes_switched(&rig, false).await;
+    match send_round(&rig, round_of(&id, "Landing", vec![asks()])).await {
+        Err(Refusal::Unacceptable(why)) => {
+            assert_eq!(why.code, "fleet.quizzes_off");
+            assert!(why.message.contains("quizzes are switched off in Settings"), "{}", why.message);
+        }
+        other => panic!("refused as unacceptable: {other:?}"),
+    }
+    assert!(waiting_quiz(&rig, &id).await.is_empty(), "no round is raised while quizzes are off");
+    assert!(!tree.join(".armada/documents/quiz-landing.html").exists(), "a refusal writes no page");
+
+    quizzes_switched(&rig, true).await;
+    assert_eq!(waiting_quiz(&rig, &id).await.len(), 1, "the round kept before is raised again");
+}
+
 #[tokio::test]
 async fn a_good_round_answers_its_id_and_number_and_the_number_counts_up_for_each_title() {
     let rig = rig_placing(None);

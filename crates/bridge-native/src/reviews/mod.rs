@@ -37,7 +37,7 @@ use gpui_component::input::{Input, InputEvent, InputState, TextareaState};
 use ipc::PullReviewList;
 
 use crate::dropdown::{Dropdown, Entry, Picked};
-use crate::job_view::pane_tree::{self as tree, Arrangement, Dir, Shape, Size};
+use crate::pane_tree::{self as tree, Arrangement, Dir, Shape, Size};
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look};
 use crate::titlebar::parts::{card, sans, Btn, Weight};

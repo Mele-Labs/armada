@@ -5,3 +5,10 @@
   status = "Proposed"
   reserved = "Something a person turned off and can turn on again from the same row. Never paused work, never a disabled control, never a skipped Check."
   notes = "Proposed 21 Oct 2026 for the walk `session-loadout`, with the live MCP group in a hosted Job's Loadout. Its row offers `Turn on` beside it. Tooltip `Off`. `power` and `power-off` are reserved elsewhere, `circle-*` to Judge verdicts, `pause` to Freeze dispatch and `circle-pause` to a paused Job, and `shield-off` to a Check not run. A switch at rest says the person's choice and nothing went wrong. --fg-muted."
+
+  [[icons.toggle-left.usage]]
+    means = "A part of Armada he switched off, or a Fleet notice off for every Job, on its row in Settings › Hidden and off"
+    group = "View"
+    size = "16px"
+    status = "Proposed"
+    notes = "Proposed 2 Dec 2026 for the native walk `native-hidden-and-off`. The row's state chip: Quizzes, the Job story or the feature catalog in `--kind-gate` with the tooltip `Off`, and a notice in `--kind-setup` with the tooltip `Off for every Job`. Switch on stands in the row's own column, as Turn on does in the Loadout."

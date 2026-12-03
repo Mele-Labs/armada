@@ -480,16 +480,16 @@ fn first_line(text: &str) -> String {
 }
 
 /// The drafts with words, labelled by the place that kept them. `drafts` are the dispatch sheet's, the
-/// Operator's, the annotation's and the walks' (`drafts.rs`), `by_job` the Job views' (`job_view/composer.rs`),
+/// Operator's, the annotation's and the walks' (`drafts.rs`), `by_job` the Job views' (`job_parts/drafts.rs`),
 /// and `title_of` a Job's title by its id.
-pub(crate) fn kept_in(drafts: &HashMap<String, String>, by_job: &HashMap<String, crate::job_view::composer::Kept>, title_of: &dyn Fn(&str) -> Option<String>) -> Vec<KeptDraft> {
+pub(crate) fn kept_in(drafts: &HashMap<String, String>, by_job: &HashMap<String, crate::job_parts::drafts::Kept>, title_of: &dyn Fn(&str) -> Option<String>) -> Vec<KeptDraft> {
     let mut listed: Vec<KeptDraft> = drafts
         .iter()
         .filter_map(|(key, words)| {
             let (kind, label, words) = match key.as_str() {
                 "dispatch:request" => ("Dispatch sheet", "Dispatch sheet", words.clone()),
                 // The Operator's box keeps its words and chips together as one text.
-                "operator:compose" => ("Composer", "Operator composer", ipc::decode::<crate::job_view::composer::Kept>("the Operator's draft", words.as_bytes()).map(|kept| kept.text).unwrap_or_else(|_| words.clone())),
+                "operator:compose" => ("Composer", "Operator composer", ipc::decode::<crate::job_parts::drafts::Kept>("the Operator's draft", words.as_bytes()).map(|kept| kept.text).unwrap_or_else(|_| words.clone())),
                 "annotate:note" => ("Note", "Note", words.clone()),
                 key if key.starts_with("walk-note:") => ("Note", "Note", words.clone()),
                 _ => return None,
@@ -520,14 +520,14 @@ pub(crate) fn kept_in(drafts: &HashMap<String, String>, by_job: &HashMap<String,
 /// What the stores kept in their files, read now.
 pub(crate) fn kept_now(title_of: &dyn Fn(&str) -> Option<String>) -> Vec<KeptDraft> {
     let drafts = crate::drafts::file().map(|path| crate::drafts::read_file(&path)).unwrap_or_default();
-    let by_job = crate::job_view::composer::read_drafts_file();
+    let by_job = crate::job_parts::drafts::read_drafts_file();
     kept_in(&drafts, &by_job, title_of)
 }
 
 // ---- Start a Job to fix it -----------------------------------------------------------------------
 
 /// The repository the fix is for, among those Fleet serves, by the name the picker gives it.
-pub(crate) fn armada_repository(served: &[crate::dispatch::live::Served]) -> Option<ManifestId> {
+pub(crate) fn armada_repository(served: &[crate::job_parts::start::Served]) -> Option<ManifestId> {
     served.iter().find(|one| one.name.as_ref().eq_ignore_ascii_case("armada")).map(|one| one.id.clone())
 }
 
@@ -735,7 +735,7 @@ mod tests {
 
     #[test]
     fn the_panel_lists_each_draft_with_words_by_the_place_that_kept_it() {
-        use crate::job_view::composer::Kept;
+        use crate::job_parts::drafts::Kept;
         let drafts: HashMap<String, String> = [
             ("dispatch:request", "Fix the toast\nand more"),
             ("operator:compose", r#"{"text":"\nAsk about the queue","tags":[]}"#),

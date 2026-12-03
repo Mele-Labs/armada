@@ -472,7 +472,7 @@ impl TitleBar {
         let (name, members, lines): (SharedString, Vec<gpui::Div>, Vec<(&str, SharedString)>) = match pick {
             Pick::Project(at) => {
                 let Some(project) = face.project_at(at) else { return div().into_any_element() };
-                let held_by = face.held_by(at).map(|mac| crate::job_view::name_of(crate::pairing::macs(cx), mac, false));
+                let held_by = face.held_by(at).map(|mac| crate::move_to_mac::name_of(crate::pairing::macs(cx), mac, false));
                 let members = project
                     .members
                     .iter()

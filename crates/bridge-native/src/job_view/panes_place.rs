@@ -578,9 +578,9 @@ impl JobView {
 
     // ---- what is in the panes ----------------------------------------------------------------
 
-    /// Whether no pane holds a tab of this kind.
+    /// Whether no pane holds a tab of this kind, or Settings › Layout has it off.
     pub(super) fn tab_closed(&self, kind: &str) -> bool {
-        !tree::has_kind(&self.arrangement(), kind)
+        super::tabs::laid_off(kind) || !tree::has_kind(&self.arrangement(), kind)
     }
 
     /// The front tab of every pane that has a zone in front, the focused pane's first.
@@ -901,9 +901,9 @@ pub(super) fn front_of(pane: &Pane) -> Option<&Tab> {
     visible(pane).find(|tab| pane.active.as_deref() == Some(tab.id.as_str())).or_else(|| visible(pane).next())
 }
 
-/// A pane's tabs.
+/// A pane's tabs that Settings › Layout has not turned off.
 pub(super) fn visible(pane: &Pane) -> impl Iterator<Item = &Tab> {
-    pane.tabs.iter()
+    pane.tabs.iter().filter(|tab| !super::tabs::laid_off(&tab.kind))
 }
 
 #[cfg(test)]

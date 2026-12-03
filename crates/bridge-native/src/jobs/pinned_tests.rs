@@ -267,9 +267,9 @@ fn end_all_on_the_done_card_asks_once_naming_the_jobs_and_keeping_them_ends_none
 fn what_a_job_holds_in_flight_reads_one_line_each_with_its_state_where_it_has_one() {
     let mut job = two().remove(0);
     job.in_flight = vec![holding("PR #812", "In the merge queue"), holding("ARM-41", "")];
-    assert_eq!(crate::job_view::head::in_flight_of(&job), ["PR #812: In the merge queue", "ARM-41"]);
+    assert_eq!(crate::job_parts::confirm::in_flight_of(&job), ["PR #812: In the merge queue", "ARM-41"]);
     job.in_flight.clear();
-    assert!(crate::job_view::head::in_flight_of(&job).is_empty());
+    assert!(crate::job_parts::confirm::in_flight_of(&job).is_empty());
 }
 
 #[gpui::test]

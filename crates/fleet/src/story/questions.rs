@@ -149,6 +149,9 @@ fn question_wire(kept: KeptQuestion) -> JobQuestion {
 impl Fleet {
     /// The Job's turn ended: its open questions are due a read. **One quick write and nothing awaited on the model.**
     pub async fn questions_due_at(&self, session: &str) {
+        if !self.job_story_on() {
+            return;
+        }
         self.hosts().question_tries().cleared(session, None);
         if let Err(why) = self.store().lock().await.questions_due(session) {
             self.session_warned(session, "its questions were not marked due a read", format!("{why:?}"));
@@ -157,6 +160,9 @@ impl Fleet {
 
     /// One pass of the notice loop: the due questions are read, each on its own task, and none is awaited.
     pub async fn questions_reading(self: &Arc<Self>) {
+        if !self.job_story_on() {
+            return;
+        }
         drop(self.questions_taken_to_read().await);
     }
 

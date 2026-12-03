@@ -39,3 +39,10 @@
   size = "14px"
   status = "Proposed"
   notes = "Proposed 21 Nov 2026 for the walk `planning-margin`. A bubble with words in it, the agent's answer beside his comment. Tooltip `Answered, the page is unchanged`."
+
+  [[icons.message-square-text.usage]]
+    means = "A kind of Fleet notice, on its row in Settings › Hidden and off"
+    group = "View"
+    size = "16px"
+    status = "Proposed"
+    notes = "Proposed 2 Dec 2026 for the native walk `native-hidden-and-off`. What the row is, in `--fg-muted` before its name: words Fleet tells a Job, as a bubble with words in it."

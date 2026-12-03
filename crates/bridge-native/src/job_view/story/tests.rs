@@ -269,6 +269,8 @@ fn ready(cx: &mut TestAppContext) {
         crate::look::init(cx);
         crate::keymap::install(&crate::keymap::Rebinding::default(), cx);
         crate::titlebar::bind(cx);
+        // The overlay's Story layer is made through the Job view's door.
+        crate::job_view::hand_in(cx);
         // A request an earlier test left is not this test's.
         story_link::take(cx);
     });
@@ -563,7 +565,7 @@ fn kinds(overlay: &gpui::Entity<FeatureOverlay>, cx: &mut VisualTestContext) -> 
             overlay.depth(),
             match overlay.top() {
                 Some(Content::Page(_)) => "page",
-                Some(Content::Story(_)) => "story",
+                Some(Content::Story(..)) => "story",
                 None => "none",
             },
         )
@@ -585,7 +587,7 @@ fn a_pages_story_link_replaces_what_the_overlay_draws_and_each_esc_goes_back_one
     assert!(drawn(cx, Role::Button, "Back"), "one Back");
     assert_eq!(kinds(&overlay, cx), (2, "story"), "the page under it is not the top: no second layer");
     let story = overlay.read_with(cx, |overlay, _| match overlay.top() {
-        Some(Content::Story(story)) => story.clone(),
+        Some(Content::Story(story, _)) => story.clone().downcast::<StoryTab>().expect("the Job view's Story"),
         _ => panic!("a story"),
     });
     assert_eq!(unfolded(&story, cx).as_deref(), Some("ask-ask-3"), "at the ask the link named");

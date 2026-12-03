@@ -165,6 +165,7 @@ nothing: check the id against the table.
 |---|---|---|---|---|
 | `dashboard.panels` | `list`, `field`, `merge-line`, `activity`, `bays`, `controls`, `dispatch`, `autopilot` | `list` | no | no |
 | `job.panels` | `done`, `now`, `next` | `now` | no | no |
+| `job.tabs` | `browser`, `for-you`, `qa`, `deferred`, `plan`, `story`, `feature`, `changes`, `pulls`, `issues`, `jobs`, `children`, `ledger`, `files`, `request`, `subagents`, `checks`, `workflow`, `system`, `bays`, `spine`, `judge`, `artifacts`, `walks`, `loadout`, `tokens`, `graphs`, `prototype` | none | no | no |
 | `rail` | `operator`, `overview`, `sessions`, `kit`, `mods`, `settings`, `guides`, `workflows`, `studios`, `logbook`, `reviews`, `issues`, `projects` | `overview`, `mods`, `settings` | no | no |
 
 `crates/ipc/layout-registry.json` is the list Fleet checks. **`rail`
@@ -174,7 +175,9 @@ panels: `list` the Jobs list, `merge-line` the merge queue, `controls` Flight
 control. A right column the layout empties gives its room to the stage.
 `job.panels` is the panels an open Job stacks in the right column, telling the
 Job as a story: `done` (what it made, drawn as Completed), `now` (what runs, and what waits on the
-person) and `next` (what is left). The Field is `field` in `dashboard.panels`.
+person) and `next` (what is left). `job.tabs` is the tabs a Job's panes hold, by kind, with `-` for `_`:
+`for-you` is For you, `request` the API Client, `feature` a feature's page. Done and Open
+are hidden through `job.panels`. The Field is `field` in `dashboard.panels`.
 Hiding a place takes it off the tab bar or the strip and nothing else:
 it stays in the palette and in links.
 

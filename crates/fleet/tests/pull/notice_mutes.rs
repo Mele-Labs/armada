@@ -43,3 +43,23 @@ async fn an_hour_mute_ends_after_an_hour_and_a_nameless_one_is_refused() {
     let refused = fleet.set_notice_mute(mute(NoticeScope::Job { session_id: " ".into() }, true)).await;
     assert!(refused.is_err());
 }
+
+#[tokio::test]
+async fn a_notice_switched_off_in_settings_is_off_for_every_job_and_a_word_that_is_no_notice_is_ignored() {
+    let home = TempDir::new();
+    let fleet = fleet_support::daemon::a_fleet(&home, FakeWorkProduct::changed(&[]));
+    let words = |said: &[&str]| ipc::SaveSettings {
+        changes: std::collections::BTreeMap::from([(
+            "features.noticesOff".to_string(),
+            Some(ipc::SettingValue::List(said.iter().map(|word| ipc::SettingValue::Text((*word).to_string())).collect())),
+        )]),
+    };
+    assert!(!fleet.notice_switched_off(Notice::PrChecksFailed), "every notice is on as it ships");
+
+    fleet.save_settings_now(words(&["pr_checks_failed", "not_a_notice"])).await.expect("saved");
+    assert!(fleet.notice_switched_off(Notice::PrChecksFailed));
+    assert!(!fleet.notice_switched_off(Notice::PrConflicts), "only the word listed");
+
+    fleet.save_settings_now(words(&[])).await.expect("saved");
+    assert!(!fleet.notice_switched_off(Notice::PrChecksFailed), "switched on again");
+}

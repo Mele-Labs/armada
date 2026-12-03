@@ -19,6 +19,7 @@ fn ready(cx: &mut TestAppContext) {
         crate::look::init(cx);
         crate::keymap::install(&crate::keymap::Rebinding::default(), cx);
         crate::titlebar::bind(cx);
+        crate::hand_in_screens(cx);
     });
 }
 
@@ -111,6 +112,14 @@ fn hiding_every_block_shows_nothing_here_yet_with_add_block(cx: &mut TestAppCont
     assert!(drawn(cx, Role::Status, "Nothing here yet"), "the empty state says so");
     assert!(drawn(cx, Role::Button, "Add block"), "and offers the way back");
     assert!(!drawn(cx, Role::Region, "Floor plan"));
+}
+
+#[test]
+fn a_block_is_hidden_only_where_the_preset_draws_it_and_his_layout_does_not() {
+    let mut layout = preset();
+    assert!(super::left_off(&layout).is_empty());
+    layout.hide(HomeBlockKind::FloorPlan);
+    assert_eq!(super::left_off(&layout), [HomeBlockKind::FloorPlan], "System stats ships off, so it is no hide of his");
 }
 
 #[gpui::test]

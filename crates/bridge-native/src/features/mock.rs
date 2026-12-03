@@ -7,6 +7,15 @@ use ipc::{Ask, AskKind, AskState, FeatureAreaRow, FeatureAsks, FeatureDecision, 
 /// The project the mock's library belongs to.
 pub const PROJECT: &str = "armada";
 
+/// The Job the mock Story is of, and the one it hands a bug to.
+pub const STORY_JOB: &str = "job-feature-catalog";
+pub const STORY_OTHER: &str = "job-one-artifact";
+
+/// The titles of the Jobs the mock Story names.
+pub fn story_titles() -> super::page_model::Titles {
+    [(STORY_JOB, "Feature Catalog"), (STORY_OTHER, "One artifact that grows")].into_iter().map(|(id, title)| (id.to_string(), title.to_string())).collect()
+}
+
 fn feature(area: &str, slug: &str, title: &str, summary: &str) -> FeatureRow {
     FeatureRow {
         id: format!("feature-{slug}"),

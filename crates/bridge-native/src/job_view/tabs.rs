@@ -40,7 +40,7 @@ pub(super) const KINDS: &[(&str, &str, &str)] = &[
     ("children", "Child Jobs", "git-branch"),
     ("ledger", "Ledger", "files"),
     ("files", "Files", "folder-tree"),
-    (crate::api_client::KIND, crate::api_client::NAME, "arrow-right-left"),
+    (crate::job_view::api_client::KIND, crate::job_view::api_client::NAME, "arrow-right-left"),
     ("subagents", "Subagents", "zap"),
     ("checks", "Checks", "shield-check"),
     ("workflow", "Workflow", "workflow"),
@@ -54,6 +54,29 @@ pub(super) const KINDS: &[(&str, &str, &str)] = &[
     ("graphs", "Graphs", "chart-line"),
     ("prototype", "Prototype", "app-window"),
 ];
+
+/// A tab hidden in Settings › Layout or by its own Hide, or one whose part of Armada is switched off: neither drawn nor
+/// offered by +.
+pub(super) fn laid_off(tab: &str) -> bool {
+    if (tab == "story" && !crate::switches::job_story()) || (tab == super::feature_tab::KIND && !crate::switches::feature_catalog()) {
+        return true;
+    }
+    match layout_row(tab) {
+        Some((region, id)) => crate::settings::layout::hidden(region, &id),
+        None => false,
+    }
+}
+
+/// Where a kind of tab is hidden: its region in the layout and its id there. The thread and Now are never hidden.
+pub(super) fn layout_row(tab: &str) -> Option<(&'static str, String)> {
+    match tab {
+        "thread" | "now" => None,
+        other => {
+            let id = other.replace('_', "-");
+            crate::settings::layout::row_of("job.tabs", &id).map(|_| ("job.tabs", id))
+        }
+    }
+}
 
 impl JobView {
     /// A kind of tab a Job has, opened by an act of the Job's own (Plan from Now, Judge from the plan): in front where it
@@ -84,7 +107,7 @@ impl JobView {
             if self.rearrange(None, false, move |arrangement| tree::add_tab(arrangement, &target, kind, Extras::default()), cx) {
                 self.focus_in_pane(pane, window, cx);
                 // The API Client takes the keys in its address, where the others leave them on their tab.
-                if kind == crate::api_client::KIND {
+                if kind == crate::job_view::api_client::KIND {
                     self.focus_api_client(window, cx);
                 }
             }
@@ -102,7 +125,7 @@ impl JobView {
         let prototype = self.shown.as_ref().is_some_and(|job| self.has_prototype(job));
         let entries: Vec<Entry> = KINDS
             .iter()
-            .filter(|&&(id, _, _)| !(id == "thread" && tree::has_kind(&arrangement, id)) && (id != "prototype" || prototype))
+            .filter(|&&(id, _, _)| !laid_off(id) && !(id == "thread" && tree::has_kind(&arrangement, id)) && (id != "prototype" || prototype))
             .map(|&(id, word, glyph)| Entry::Item { id, label: word.into(), icon: Some(glyph), danger: false, key: None, off: None })
             .chain(offers.iter().map(|offer| Entry::Item { id: offer.id, label: offer.label.clone(), icon: Some(offer.glyph), danger: false, key: None, off: None }))
             .collect();

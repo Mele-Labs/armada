@@ -300,12 +300,12 @@ impl JobsList {
             crate::toasts::tell(why, cx);
             return;
         }
-        let in_flight = crate::job_view::head::in_flight_of(job);
+        let in_flight = crate::job_parts::confirm::in_flight_of(job);
         if in_flight.is_empty() {
             self.end_row(id, cx);
             return;
         }
-        let confirm = cx.new(|cx| crate::job_view::head::Confirm::new("In flight", &["Ending the Job leaves these where they stand."], ("In flight", in_flight), "End job", "Keep going", true, cx));
+        let confirm = cx.new(|cx| crate::job_parts::confirm::Confirm::new("In flight", &["Ending the Job leaves these where they stand."], ("In flight", in_flight), "End job", "Keep going", true, cx));
         let job = id.clone();
         self.open_confirm(confirm, window, cx, move |this, cx| this.end_row(&job, cx));
     }
@@ -329,12 +329,12 @@ impl JobsList {
             let Some(job) = self.record(id) else { continue };
             list.push(title_of(job).to_string());
             under.push(false);
-            for held in crate::job_view::head::in_flight_of(job) {
+            for held in crate::job_parts::confirm::in_flight_of(job) {
                 list.push(held);
                 under.push(true);
             }
         }
-        let confirm = cx.new(|cx| crate::job_view::head::Confirm::new("End these Jobs?", &[], ("Jobs", list), "End all", "Keep them", true, cx).with_under(under));
+        let confirm = cx.new(|cx| crate::job_parts::confirm::Confirm::new("End these Jobs?", &[], ("Jobs", list), "End all", "Keep them", true, cx).with_under(under));
         self.open_confirm(confirm, window, cx, move |this, cx| {
             for id in &ids {
                 this.end_row(id, cx);
@@ -343,8 +343,8 @@ impl JobsList {
     }
 
     /// Open a sheet over the list with the keys on it. Yes runs `yes`; any way out gives the keys back to the list.
-    fn open_confirm(&mut self, confirm: Entity<crate::job_view::head::Confirm>, window: &mut Window, cx: &mut Context<Self>, yes: impl Fn(&mut Self, &mut Context<Self>) + 'static) {
-        let decided = cx.subscribe_in(&confirm, window, move |this, _, _: &crate::job_view::head::Decided, _, cx| yes(this, cx));
+    fn open_confirm(&mut self, confirm: Entity<crate::job_parts::confirm::Confirm>, window: &mut Window, cx: &mut Context<Self>, yes: impl Fn(&mut Self, &mut Context<Self>) + 'static) {
+        let decided = cx.subscribe_in(&confirm, window, move |this, _, _: &crate::job_parts::confirm::Decided, _, cx| yes(this, cx));
         let dismissed = cx.subscribe_in(&confirm, window, |this, _, _: &DismissEvent, window, cx| {
             this.confirm = None;
             window.focus(&this.focus, cx);

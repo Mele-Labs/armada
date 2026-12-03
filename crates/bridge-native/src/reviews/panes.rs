@@ -11,7 +11,7 @@ use gpui::{canvas, div, prelude::*, px, relative, AnyElement, Context, DragMoveE
 use super::model::{self, Page};
 use super::rail_width;
 use super::{panel, panel_inner_radius, said, tabs, ReviewsScreen};
-use crate::job_view::pane_tree::{self as tree, Dir, Node, Pane, Side, Size, Zone};
+use crate::pane_tree::{self as tree, Dir, Node, Pane, Side, Size, Zone};
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look};
 use crate::titlebar::parts::{glyph, mono, sans, small, tip};

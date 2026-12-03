@@ -35,7 +35,7 @@ const fn row(id: &'static str, label: &'static str, icon: &'static str, hideable
 
 /// `LAYOUT` in `classic-final:packages/shell/src/layout.tsx`, in its order; the places are `PLACES`. Classic's Job
 /// panels went: Done and Open into the Plan tab on 30 Nov 2026, leaving only Now, which cannot be hidden.
-pub const REGIONS: [Region; 2] = [
+pub const REGIONS: [Region; 3] = [
     Region {
         id: "dashboard.panels",
         label: "Cockpit panels",
@@ -48,6 +48,41 @@ pub const REGIONS: [Region; 2] = [
             row("controls", "Flight control", "panel-bottom", true),
             row("dispatch", "Dispatch", "send", true),
             row("autopilot", "Autopilot", "plane", true),
+        ],
+    },
+    // The kinds a Job's panes hold, as `job_view::tabs::KINDS` names them, `_` written `-`. The thread and Now are never
+    // hidden.
+    Region {
+        id: "job.tabs",
+        label: "Job tabs",
+        rows: &[
+            row("browser", "Browser", "globe", true),
+            row("for-you", "For you", "user-check", true),
+            row("qa", "Q&A", "messages-square", true),
+            row("deferred", "Deferred", "circle-dashed", true),
+            row("plan", "Plan", "list-checks", true),
+            row("story", "Story", "book-open", true),
+            row("feature", "Feature pages", "puzzle", true),
+            row("changes", "Changes", "diff", true),
+            row("pulls", "Pull Requests", "git-pull-request", true),
+            row("issues", "Issues", "ticket", true),
+            row("jobs", "Jobs", "link", true),
+            row("children", "Child Jobs", "git-branch", true),
+            row("ledger", "Ledger", "files", true),
+            row("files", "Files", "folder-tree", true),
+            row("request", "API Client", "arrow-right-left", true),
+            row("subagents", "Subagents", "zap", true),
+            row("checks", "Checks", "shield-check", true),
+            row("workflow", "Workflow", "workflow", true),
+            row("system", "System", "cpu", true),
+            row("bays", "Bays", "layout-grid", true),
+            row("judge", "Judge", "scale", true),
+            row("artifacts", "Artifacts", "shapes", true),
+            row("walks", "Walks", "footprints", true),
+            row("loadout", "Loadout", "layers", true),
+            row("tokens", "Tokens", "chart-column", true),
+            row("graphs", "Graphs", "chart-line", true),
+            row("prototype", "Prototype", "app-window", true),
         ],
     },
     Region {
@@ -79,6 +114,16 @@ thread_local! {
 /// Take Fleet's `layout_choices` text, on a read or after a save. Text with a problem chooses nothing.
 pub fn hold(text: &str) {
     HELD.with(|held| *held.borrow_mut() = ipc::layout::choices(text));
+}
+
+/// His own choices as held now, for a Hide outside Settings to change one row of.
+pub fn own() -> BTreeMap<String, Choice> {
+    HELD.with(|held| held.borrow().clone())
+}
+
+/// The row a region names by this id.
+pub fn row_of(region: &str, id: &str) -> Option<&'static Row> {
+    REGIONS.iter().find(|one| one.id == region)?.rows.iter().find(|row| row.id == id)
 }
 
 /// Whether he has switched this panel or place off (`useLayout(region).shown`). One a region cannot hide is always

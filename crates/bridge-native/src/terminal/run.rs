@@ -143,11 +143,7 @@ pub fn reads_as_shell(source: &str) -> bool {
 /// Redraw the Job view a run is drawn in: its height follows what the run has printed. After the current
 /// update, as a run item is started from inside the Job view's own.
 fn redraw(cx: &mut App) {
-    cx.defer(|cx| {
-        if let Some(view) = crate::job_view::JobView::live(cx) {
-            view.update(cx, |_, cx| cx.notify());
-        }
-    });
+    cx.defer(crate::screens::redraw_job_view);
 }
 
 /// A run's pane, opened where Job `job` works once it is drawn and measured.
