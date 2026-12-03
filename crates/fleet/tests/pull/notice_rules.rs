@@ -176,6 +176,46 @@ async fn a_notice_switched_off_in_settings_is_held_like_a_mute_and_switching_it_
     assert_eq!(notices(&rig, &id).await.len(), 2, "switched on again, it is told");
 }
 
+/// 3 Dec 2026, his words: "first mate should not be notified of any guard or gates or anything that a normal job does."
+/// One word from each family Fleet sends a Job, each settled for its caller and none written to the first mate's thread.
+/// What he taught it is still told.
+#[tokio::test]
+async fn a_project_first_mate_is_told_none_of_a_jobs_notices_and_still_hears_what_he_taught_it() {
+    let rig = rig_placing(None);
+    fleet_support::project_session::project_started(&rig, "Armada").await;
+    let id = SessionId::carried(fleet_support::project_session::live(&rig).await.expect("its first mate"));
+    eventually(|| async { rig.stand_in.process_of(id.as_str()).is_some() }).await;
+    let index = rig.stand_in.starts().iter().position(|one| one.session == id.as_str()).expect("its process");
+    rig.stand_in.init(index);
+
+    let families = [
+        Notice::BehindBase,
+        Notice::PrMerged,
+        Notice::PrChecksFailed,
+        Notice::WriteClash,
+        Notice::MainRed,
+        Notice::GateHold,
+        Notice::GateClosed,
+        Notice::RailNudge,
+        Notice::UsageTrip,
+        Notice::ContextHandoff,
+        Notice::RetroNote,
+        Notice::BuildMoved,
+        Notice::Claims,
+        Notice::RedStreak,
+        Notice::WalkFailed,
+    ];
+    for notice in families {
+        let told = Arc::clone(&rig.fleet).told_by_fleet(id.as_str(), "A word for a Job.", notice).await;
+        assert!(told.expect("answered"), "{notice:?} is settled, so its caller does not ask again");
+    }
+    assert!(notices(&rig, &id).await.is_empty(), "none reaches the first mate's thread");
+
+    let taught = Arc::clone(&rig.fleet).told_news_by_fleet(id.as_str(), "From now on: plain words.", Notice::Taught).await;
+    assert!(taught.expect("answered"));
+    assert_eq!(notices(&rig, &id).await, vec![("taught".to_string(), "From now on: plain words.".to_string())]);
+}
+
 /// The Job holds a pull request the ledger follows, as `detail` says; and the forge's last listing
 /// of the repository's open pull requests, when one is given.
 async fn holding(rig: &Rig, id: &SessionId, number: u64, detail: &[(&str, &str)], listed: Option<OpenPull>) {

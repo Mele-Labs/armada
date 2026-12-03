@@ -2021,6 +2021,21 @@ test('a second browser call in the same session is not told again and carries no
   expect(outside(posts)).toHaveLength(1)
 })
 
+// The Job browser reminder is a word to a Job, and a project's first mate is sent none.
+test('a project\'s first mate that opens a browser is not reminded of the Job browser', async ($, on) => {
+  const { posts, clock } = world(on, { env: { ARMADA_SESSION: 'S1', ARMADA_OPERATOR: '1' } })
+  on('tool.call', { tool: 'Bash' }, () => ({ result: { stdout: 'ok', stderr: '', interrupted: false }, text: 'ok' }))
+  await $.session.start({ cwd: '/repos/armada', surface: null, isInteractive: false })
+  await clock.settle()
+
+  const ran = await $.tool.call({ tool: 'Bash', command: 'cmux browser open https://example.com/a' })
+  await clock.settle()
+
+  expect(ran.text).toBe('ok')
+  expect(ran.context).toBeUndefined()
+  expect(outside(posts)).toEqual([])
+})
+
 test('a Playwright test run in a shell is not a browser outside Bridge', async ($, on) => {
   const { posts, clock } = world(on)
   on('tool.call', { tool: 'Bash' }, () => ({ result: { stdout: 'ok', stderr: '', interrupted: false }, text: 'ok' }))
@@ -2512,6 +2527,18 @@ test('a Drone is not handed feature pages', async ($, on) => {
   on('tool.call', { tool: 'Read' }, () => ({ result: 'file text' }))
   await $.tool.call({ tool: 'Read', file_path: '/repos/armada/crates/a/one.rs' })
   expect(handoffAsks).toEqual([])
+})
+
+// 3 Dec 2026: a project's first mate is sent none of the words a Job is, and feature pages are a Job's.
+test('a project\'s first mate is handed no feature pages, by a read or by a prompt', async ($, on) => {
+  const { handoffAsks, contexts } = world(on, { env: { ARMADA_SESSION: 'S1', ARMADA_OPERATOR: '1' }, handoff: PAGE })
+  on('tool.call', { tool: 'Read' }, () => ({ result: 'file text' }))
+  const read = await $.tool.call({ tool: 'Read', file_path: '/repos/armada/crates/pages/voting/a.rs' })
+  await $.prompt.submit({ text: 'Add rank votes.\n\nFeature: voting-on-takes', wait: false, origin: {} } as never)
+
+  expect(handoffAsks).toEqual([])
+  expect(read.context ?? []).toEqual([])
+  expect(contexts).toEqual([undefined])
 })
 
 test('a prompt that names a feature by a Feature line or a backticked slug carries its page, and any other prompt asks nothing', async ($, on) => {

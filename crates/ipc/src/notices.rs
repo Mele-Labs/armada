@@ -148,6 +148,20 @@ impl Notice {
         )
     }
 
+    /// Whether a project's first mate is told it. **It waits on its own events**, so it hears no word Fleet sends a Job:
+    /// only what he taught it, the wake back into a turn a limit or a sign-in cut short, and the answers to its own asks.
+    pub fn heard_by_a_first_mate(self) -> bool {
+        matches!(
+            self,
+            Notice::Taught
+                | Notice::LimitWake
+                | Notice::SignInWake
+                | Notice::SecretCommands
+                | Notice::UatAsks
+                | Notice::AccountSignIn
+        )
+    }
+
     /// The notice [`Notice::word`] spells `word`, for one kept by its word. `None` for a word no
     /// notice has. The word is the wire spelling, which `every_notice_carries_the_word_it_is_spelt_as_on_the_wire` holds.
     pub fn of_word(word: &str) -> Option<Notice> {
