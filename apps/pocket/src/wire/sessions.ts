@@ -14,6 +14,7 @@ import type { JudgeReading } from "./judge";
 import type { InFlight } from "./lifecycles";
 import type { LiveWait } from "./live-waits";
 import type { LoadoutSummary } from "./loadout";
+import type { CheckLeftovers } from "./pr-checks";
 import type { PullRequestDraft } from "./pull-requests";
 import type { QuizView } from "./quiz";
 import type { RingBand } from "./ring-band";
@@ -463,7 +464,16 @@ export type WaitingSource =
    * request. Only ever the row of a `FleetAsk` in `list_to_review`'s `fleet`, answered with `answer_fleet_ask`.
    * Since 1 Dec 2026.
    */
-  | "fleet_ask";
+  | "fleet_ask"
+  /**
+   * Fleet: the Job's fix round on what its review tools found left something on one of its pull requests.
+   * Kept in the store and replaced as it changes, never the agent's: id `check_leftovers:<repository>#<number>`,
+   * text `#<number> <title>: <n> left after the Job's fix round`, a `message` act that opens the Job, and
+   * `check_leftovers` the card. Answered on the card with `waive_check_finding`, `send_back_check_finding` and
+   * `rule_on_dispute`, never with `answer_waiting`, and gone once nothing is left. Dismissing it is refused.
+   * Listed only while the Job is live. Since 2 Dec 2026.
+   */
+  | "check_leftovers";
 
 /**
  * What a Session is doing, read from what happened and never from what the agent said. One answer,
@@ -605,6 +615,8 @@ export type WaitingItem = {
   why?: string;
   /** On a `quiz` item only: the round to draw. Absent otherwise. */
   quiz?: QuizView;
+  /** On a `check_leftovers` item only: what the review tools left on the pull request. Absent otherwise. */
+  check_leftovers?: CheckLeftovers;
 };
 
 /**

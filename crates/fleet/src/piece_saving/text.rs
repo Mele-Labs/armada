@@ -13,8 +13,8 @@
 use std::collections::BTreeMap;
 
 use ipc::{
-    AutonomyToSave, LifecycleDefinition, LifecycleRule, PieceScope, RuleAct, RuleAmong, RuleCondition, RuleTarget,
-    RuleWhen, StateReadFrom,
+    AutonomyToSave, LifecycleDefinition, LifecycleRule, PieceScope, ReviewTrigger, RuleAct, RuleAmong, RuleCondition,
+    RuleTarget, RuleWhen, StateReadFrom,
 };
 use serde::Serialize;
 
@@ -259,15 +259,26 @@ struct AgentText<'a> {
 
 #[derive(Serialize)]
 struct ReviewToolsText<'a> {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cap_cents: Option<u32>,
     tools: Vec<ReviewToolText<'a>>,
 }
 
-/// A tool nothing narrows is its bare id, as the file reads it.
+/// A tool that says nothing but its id is its bare id, as the file reads it; otherwise each key
+/// it needs, and none at its default.
 #[derive(Serialize)]
 #[serde(untagged)]
 enum ReviewToolText<'a> {
     Bare(&'a str),
-    Narrowed { id: &'a str, only: NarrowingText<'a> },
+    Keyed {
+        id: &'a str,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        on: Option<&'a [ReviewTrigger]>,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        blocking: bool,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        only: Option<NarrowingText<'a>>,
+    },
 }
 
 #[derive(Serialize)]
@@ -315,16 +326,22 @@ fn act_of(act: &RuleAct) -> ActText<'_> {
         RuleAct::RunCommand { command } => ActText::Command { run_command: CommandText { command } },
         RuleAct::RunSkill { skill } => ActText::Agent { run_agent: AgentText { skill: Some(skill), drone: None } },
         RuleAct::RunDrone { prompt } => ActText::Agent { run_agent: AgentText { skill: None, drone: Some(prompt) } },
-        RuleAct::RunReviewTools { tools } => ActText::ReviewTools {
+        RuleAct::RunReviewTools { tools, cap_cents } => ActText::ReviewTools {
             run_review_tools: ReviewToolsText {
+                cap_cents: *cap_cents,
                 tools: tools
                     .iter()
-                    .map(|tool| match tool.only.is_empty() {
-                        true => ReviewToolText::Bare(&tool.id),
-                        false => ReviewToolText::Narrowed {
-                            id: &tool.id,
-                            only: NarrowingText { workflows: &tool.only.workflows, paths: &tool.only.paths, features: &tool.only.features },
-                        },
+                    .map(|tool| {
+                        let on = (tool.on != ReviewTrigger::when_unsaid()).then_some(tool.on.as_slice());
+                        let only = (!tool.only.is_empty()).then(|| NarrowingText {
+                            workflows: &tool.only.workflows,
+                            paths: &tool.only.paths,
+                            features: &tool.only.features,
+                        });
+                        match (on, tool.blocking, only) {
+                            (None, false, None) => ReviewToolText::Bare(&tool.id),
+                            (on, blocking, only) => ReviewToolText::Keyed { id: &tool.id, on, blocking, only },
+                        }
                     })
                     .collect(),
             },

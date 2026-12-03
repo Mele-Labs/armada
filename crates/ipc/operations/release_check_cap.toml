@@ -1,0 +1,16 @@
+[operations.release_check_cap]
+kind = "command"
+transport = "HTTP"
+agent_access = "Bridge only"
+description = "Let the review runs held past a pull request's spend cap go on, until its next push"
+notes = """
+`POST /review_checks/release_cap`, body `ReleaseCheckCap`: `repository` and `number`, as `waive_check_finding` names them. Answered with `ChecksStarted`: the tools started, at the `head` they read, and any `refused` with Fleet's reason. Empty where nothing was held.
+
+**What the cap counts.** The rule's `cap_cents` is held against the cost every run kept for the pull request recorded, the runs he pressed by hand included. At or past it, a run the rule would start is kept in its set with no run, the set is `held_at_cap`, and the card in Needs you says so (`CheckLeftovers.held_at_cap`). A result kept for the head is no run, and still answers.
+
+**A release lasts until the next push.** Fleet keeps the head the forge says now: every held run starts, and any the rule starts at that head runs whatever the spend. A push moves the head, and the next run past the cap is held again. A rule with no `cap_cents` has no cap.
+
+A 422 `fleet.check_act_refused` for a repository Fleet does not serve, or a pull request the forge will not say the head of. Nothing is kept.
+
+`agent_access` is Bridge only: the spend is his to allow.
+"""

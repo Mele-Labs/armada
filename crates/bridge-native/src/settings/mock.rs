@@ -139,7 +139,7 @@ fn with_models(mut list: SettingsList) -> SettingsList {
 
 /// The review tools every mock repository resolves: Armada's, this project's own and Kit's.
 fn resolved_tools() -> Vec<ipc::ReviewTool> {
-    let one = |id: &str, name: &str, source: ipc::ReviewToolSource| ipc::ReviewTool { id: id.into(), kind: ipc::ReviewToolKind::Tool, name: name.into(), prompt: format!("Read the change for {}.", name.to_lowercase()), source, replaces: None, hides: None };
+    let one = |id: &str, name: &str, source: ipc::ReviewToolSource| ipc::ReviewTool { id: id.into(), kind: ipc::ReviewToolKind::Tool, name: name.into(), prompt: format!("Read the change for {}.", name.to_lowercase()), model: None, source, replaces: None, hides: None };
     vec![
         one("risks", "Risks", ipc::ReviewToolSource::Armada),
         one("bugs", "Possible bugs", ipc::ReviewToolSource::Armada),
@@ -761,8 +761,8 @@ impl MockFleet {
     pub fn review_rule_project(&mut self) {
         let member = ipc::ProjectMember { manifest_id: ipc::ManifestId::carried("sample-api"), folder: None };
         self.projects.projects.push(ipc::Project { id: "work-api".into(), name: "work-api".into(), members: vec![member], ..ipc::Project::default() });
-        let pick = |id: &str, features: &[&str]| ipc::RuleReviewTool { id: id.into(), only: ipc::RuleNarrowing { features: features.iter().map(|one| one.to_string()).collect(), ..ipc::RuleNarrowing::default() } };
-        let act = ipc::RuleAct::RunReviewTools { tools: vec![pick("risks", &[]), pick("adversarial-review", &["billing"]), pick("simplify", &[])] };
+        let pick = |id: &str, features: &[&str]| ipc::RuleReviewTool { id: id.into(), only: ipc::RuleNarrowing { features: features.iter().map(|one| one.to_string()).collect(), ..ipc::RuleNarrowing::default() }, on: ipc::ReviewTrigger::when_unsaid(), blocking: false };
+        let act = ipc::RuleAct::RunReviewTools { tools: vec![pick("risks", &[]), pick("adversarial-review", &["billing"]), pick("simplify", &[])], cap_cents: None };
         let rule = ipc::LifecycleRule {
             id: "review-my-prs".into(),
             name: "Review my PRs".into(),

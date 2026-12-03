@@ -678,6 +678,7 @@ fn card_items(scenario: &str, sessions: &mut [SessionRecord]) {
                 goal_met: None,
                 done: None,
                 quiz: None,
+                check_leftovers: None,
             });
         }
     }

@@ -79,7 +79,7 @@ async fn a_finding_of_a_tool_pressed_by_hand_is_marked_like_one_of_a_rule() {
     pressed(&rig, "alpha", false).await;
     until_told(&rig, &job).await;
 
-    let marked = rig.fleet.mark_check_finding(None, mark(&job, "alpha-1", Some("b42a108"), false, Some("Bounded the loop."))).await.expect("marked");
+    let marked = Arc::clone(&rig.fleet).mark_check_finding(None, mark(&job, "alpha-1", Some("b42a108"), false, Some("Bounded the loop."))).await.expect("marked");
 
     assert_eq!((marked.number, marked.finding.as_str(), marked.mark.clone()), (12, "alpha-1", FindingMark::Fixed { commit: "b42a108".into() }));
     let (_, _, tools) = row_of_set(&rig, &job).await;

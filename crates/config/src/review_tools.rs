@@ -6,8 +6,8 @@
 //! [`crate::Catalogue`]'s for workflows, and so is the other half of it: **a file that does not fit
 //! is left out and named, wherever it came from**, and the others stand.
 //!
-//! A definition is one file, `<id>.md`: front matter naming `kind` (`tool` or `explanation`) and
-//! `name`, then the prompt. **The id is the name lower cased with its words joined by a dash**, so
+//! A definition is one file, `<id>.md`: front matter naming `kind` (`tool` or `explanation`),
+//! `name` and, optionally, the `model` it runs on, then the prompt. **The id is the name lower cased with its words joined by a dash**, so
 //! two places define the same thing by naming it the same. What shape an answer takes is not a
 //! definition's to say: it is Fleet's, by kind and id.
 //!
@@ -41,7 +41,7 @@ const CARRIED: [(&str, &str); 10] = [
     ("what-changed.md", include_str!("../review-tools/what-changed.md")),
 ];
 
-const KEYS: &[&str] = &["kind", "name"];
+const KEYS: &[&str] = &["kind", "name", "model"];
 const KINDS: &[(&str, ToolKind)] = &[("tool", ToolKind::Tool), ("explanation", ToolKind::Explanation)];
 const KIND_WORDS: &[&str] = &["tool", "explanation"];
 
@@ -138,6 +138,8 @@ pub struct Def {
     pub kind: ToolKind,
     pub name: String,
     pub prompt: String,
+    /// The model its front matter names. Absent runs it on the project's review model.
+    pub model: Option<String>,
     pub source: ToolSource,
     /// The place a definition of the same id was replaced from, where this one replaced one.
     pub replaces: Option<ToolSource>,
@@ -187,13 +189,22 @@ pub fn id_of(name: &str) -> String {
     id
 }
 
-/// The text of a definition's file: what a save writes.
-pub fn file_of(kind: ToolKind, name: &str, prompt: &str) -> String {
-    let quoted = serde_yaml_ng::to_string(name).unwrap_or_else(|_| format!("\"{name}\""));
+/// The text of a definition's file: what a save writes. A blank `model` writes none.
+pub fn file_of(kind: ToolKind, name: &str, model: Option<&str>, prompt: &str) -> String {
+    let quote = |text: &str| {
+        serde_yaml_ng::to_string(text)
+            .map(|quoted| quoted.trim_end().to_string())
+            .unwrap_or_else(|_| format!("\"{text}\""))
+    };
+    let model = model
+        .map(str::trim)
+        .filter(|model| !model.is_empty())
+        .map(|model| format!("model: {}\n", quote(model)))
+        .unwrap_or_default();
     format!(
-        "---\nkind: {}\nname: {}\n---\n{}\n",
+        "---\nkind: {}\nname: {}\n{model}---\n{}\n",
         kind.as_wire(),
-        quoted.trim_end(),
+        quote(name),
         prompt.trim()
     )
 }
@@ -202,10 +213,11 @@ pub fn file_of(kind: ToolKind, name: &str, prompt: &str) -> String {
 /// held to. `Ok` is the id the file would be found by.
 pub fn fit(kind: ToolKind, name: &str, prompt: &str) -> Result<String, String> {
     let path = Path::new("review-tool.md");
-    parse(path, &file_of(kind, name, prompt)).map(|(_, _, id, _)| id)
+    parse(path, &file_of(kind, name, None, prompt)).map(|(_, _, id, _, _)| id)
 }
 
-type Parsed = (ToolKind, String, String, String);
+/// Kind, name, id, prompt and model.
+type Parsed = (ToolKind, String, String, String, Option<String>);
 
 /// Split a file into its front matter and what follows. Shared with `judge_types`, whose files open the
 /// same way.
@@ -265,7 +277,7 @@ fn parse(path: &Path, text: &str) -> Result<Parsed, String> {
     })?;
     let mut out: Vec<Refusal> = Vec::new();
     let mut table = Table::open("", &root, &mut out);
-    let (kind, name) = match table.as_mut() {
+    let (kind, name, model) = match table.as_mut() {
         Some(table) => (
             table
                 .required("kind", &mut out)
@@ -273,8 +285,11 @@ fn parse(path: &Path, text: &str) -> Result<Parsed, String> {
             table
                 .required("name", &mut out)
                 .and_then(|v| yaml::text("name", v, &mut out)),
+            table
+                .optional("model")
+                .and_then(|v| yaml::text("model", v, &mut out)),
         ),
-        None => (None, None),
+        None => (None, None, None),
     };
     if let Some(table) = table {
         table.close(KEYS, &mut out);
@@ -290,7 +305,7 @@ fn parse(path: &Path, text: &str) -> Result<Parsed, String> {
         return Err("it names no kind or no name".to_string());
     };
     let (name, id, prompt) = named_and_worded(&name, prompt)?;
-    Ok((kind, name, id, prompt))
+    Ok((kind, name, id, prompt, model.map(|model| model.trim().to_string())))
 }
 
 /// Merge the definitions in hand. **The order they arrive in decides nothing** and the source decides
@@ -338,12 +353,13 @@ pub fn resolve(written: impl IntoIterator<Item = Written>) -> Resolved {
                 }
                 continue;
             }
-            let ((kind, name, id, prompt), _) = files.remove(0);
+            let ((kind, name, id, prompt, model), _) = files.remove(0);
             let def = Def {
                 id: id.clone(),
                 kind,
                 name,
                 prompt,
+                model,
                 source: place,
                 replaces: None,
                 hides: None,
@@ -351,7 +367,8 @@ pub fn resolve(written: impl IntoIterator<Item = Written>) -> Resolved {
             match defs.iter().position(|held| held.id == id) {
                 Some(at) => {
                     let replaced = &defs[at];
-                    let differs = (replaced.kind, &replaced.name, &replaced.prompt) != (def.kind, &def.name, &def.prompt);
+                    let differs = (replaced.kind, &replaced.name, &replaced.prompt, &replaced.model)
+                        != (def.kind, &def.name, &def.prompt, &def.model);
                     let hides = (place == ToolSource::Kit && replaced.source == ToolSource::Repository && differs)
                         .then_some(ToolSource::Repository);
                     defs[at] = Def {

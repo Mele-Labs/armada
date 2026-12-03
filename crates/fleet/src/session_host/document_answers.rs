@@ -108,6 +108,7 @@ pub fn document_items<'a>(
             goal_met: None,
             done: None,
             quiz: None,
+            check_leftovers: None,
         })
 }
 

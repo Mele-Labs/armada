@@ -1,0 +1,14 @@
+[operations.rule_on_dispute]
+kind = "command"
+transport = "HTTP"
+agent_access = "Bridge only"
+description = "Rule on a Job's dispute of a review finding: agree to waive it with the Job's reason, or disagree to send it back"
+notes = """
+`POST /review_checks/dispute`, body `RuleOnDispute`: `repository`, `number`, `finding` and `agree`. Answered with `CheckFindingMarked`.
+
+**`agree` is `waive_check_finding` with the Job's `why` as the reason. Not agreeing is `send_back_check_finding`.**
+
+A 422 `fleet.check_act_refused` as `waive_check_finding` refuses, and for a finding the Job did not mark `disputed`. Nothing is kept.
+
+`agent_access` is Bridge only: the owner rules on what his Job's round left.
+"""
