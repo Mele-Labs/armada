@@ -1,12 +1,12 @@
-//! The card in Needs you for one pull request whose fix round left something (`WaitingSource::CheckLeftovers`,
-//! `ipc::CheckLeftovers`, `docs/concepts/pull-review.md`): its title, a line on what the Job fixed and whether the merge
-//! is held, and each finding left with what he can do with it. A disputed finding shows the Job's reason with Agree,
+//! The ask on the Needs you card for one pull request whose fix round left something (`WaitingSource::CheckLeftovers`,
+//! `ipc::CheckLeftovers`, `docs/concepts/pull-review.md`): the card heads it with its kind and the PR, and this draws its
+//! answers, a line on what the Job fixed and whether the merge is held, and each finding left with what he can do with it. A disputed finding shows the Job's reason with Agree,
 //! waive and Disagree, send back; any other finding Waive…, which asks a line of reason, and Send back to Job. Runs held
 //! at the cap show Let runs go on. A press settles the finding on the card at once; a refusal takes that back and says
 //! Fleet's reason under it.
 
 use gpui::{div, prelude::*, AnyElement, Context, FontWeight, Role, SharedString, Window};
-use ipc::{CheckLeftover, CheckLeftovers, FindingMark, NeedsYouRow, ReleaseCheckCap, RuleOnDispute, SendBackCheckFinding, WaiveCheckFinding, WaitingSource};
+use ipc::{CheckLeftover, CheckLeftovers, FindingMark, ReleaseCheckCap, RuleOnDispute, SendBackCheckFinding, WaiveCheckFinding, WaitingSource};
 
 use super::acts::{button, refusal, Tone};
 use super::dock::RowBoxFor;
@@ -60,62 +60,31 @@ impl JobView {
         self.record(id, cx)?.waiting_for.iter().find(|one| one.id == item && one.source == WaitingSource::CheckLeftovers)?.check_leftovers.as_ref()
     }
 
-    /// Fleet's leftovers card drawn in Needs you, in place of a question's row. None where the item carries no card.
-    pub(super) fn leftovers_in_needs(&self, id: &SharedString, row: &NeedsYouRow, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
-        let card = self.leftovers_of(id, &row.id, cx)?;
-        Some(self.leftovers_card(id, &row.id, card, look, cx))
-    }
-
-    fn leftovers_card(&self, id: &SharedString, item: &str, card: &CheckLeftovers, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let title = format!("PR #{} \u{b7} {}", card.number, card.title);
-        let hue = look.color(if card.merge_held { token::STATUS_COMPLETED_FAILED } else { token::STATUS_AWAITING_REVIEW });
-        let band = look.color(if card.merge_held { token::STATUS_COMPLETED_FAILED_BG } else { token::STATUS_AWAITING_REVIEW_BG });
-        let state = if card.merge_held { "Merge held by a blocking finding" } else { "Left after the Job's fix round" };
-        let head = div()
-            .flex()
-            .items_center()
-            .gap(look.length(token::SPACE_2))
-            .px(look.length(token::SPACE_4))
-            .py(look.length(token::SPACE_3))
-            .bg(band)
-            .child(div().id(SharedString::from(format!("leftovers-state:{item}"))).flex_none().child(glyph(look, "shield-alert", Size::Mark, hue)).tooltip(tip(state)))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(look.length(token::TEXT_SM))
-                    .line_height(look.length(token::LEADING_SM))
-                    .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
-                    .text_color(look.color(token::FG_DEFAULT))
-                    .child(SharedString::from(title.clone())),
-            );
+    /// The leftovers ask's answers on the Needs you card and in the sheet, under its kind and the PR as its question: what the
+    /// Job fixed and whether the merge is held, the cap's release where runs wait at it, then each finding left with its acts.
+    /// None where the item carries no card.
+    pub(super) fn leftovers_answers(&self, job: &str, item: &str, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        let card = self.leftovers_of(job, item, cx)?;
+        let id = SharedString::from(job.to_string());
         let said = round_said(card);
         let line = labelled(
-            div().id(SharedString::from(format!("leftovers-round:{item}"))).text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(said.clone())),
+            div().id(SharedString::from(format!("leftovers-round:{item}"))).text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(said.clone())),
             Role::Status,
             said,
         );
-        let cap = card.held_at_cap.then(|| self.leftovers_cap(id, item, card, look, cx));
-        let findings: Vec<AnyElement> = card.findings.iter().map(|one| self.leftover(id, item, card, one, look, cx)).collect();
-        labelled(
+        let cap = card.held_at_cap.then(|| self.leftovers_cap(&id, item, card, look, cx));
+        let findings: Vec<AnyElement> = card.findings.iter().map(|one| self.leftover(&id, item, card, one, look, cx)).collect();
+        Some(
             div()
                 .id(SharedString::from(format!("leftovers:{item}")))
-                .w_full()
                 .flex()
                 .flex_col()
-                .overflow_hidden()
-                .rounded(look.length(token::RADIUS_LG))
-                .border(look.length(token::BORDER_WIDTH))
-                .border_color(look.color(token::BORDER_DEFAULT))
-                .bg(look.color(token::BG_RAISED))
-                .shadow_sm()
-                .child(head)
-                .child(div().flex().flex_col().gap(look.length(token::SPACE_3)).px(look.length(token::SPACE_4)).pt(look.length(token::SPACE_3)).pb(look.length(token::SPACE_4)).child(line).children(cap).child(labelled(div().id(SharedString::from(format!("leftovers-list:{item}"))).flex().flex_col().children(findings), Role::List, "Findings left"))),
-            Role::Region,
-            title,
+                .gap(look.length(token::SPACE_3))
+                .child(line)
+                .children(cap)
+                .child(labelled(div().id(SharedString::from(format!("leftovers-list:{item}"))).flex().flex_col().children(findings), Role::List, "Findings left"))
+                .into_any_element(),
         )
-        .into_any_element()
     }
 
     /// Runs held at the cap: the line that says so, and the press that lets them go on.
@@ -228,7 +197,7 @@ impl JobView {
         };
         let said_key = format!("leftover:{key}");
         let refused = self.dock_of(id).and_then(|dock| dock.said.get(&said_key).cloned());
-        let waiving = self.row_box_under(id, &key, look, cx);
+        let waiving = self.row_box_under(id, &key, look, cx).map(|area| self.waive_in_view(id, area, look));
         let name = format!("{}, {} {weight}, {}", one.title, one.tool, place_said(one).unwrap_or_default());
         labelled(
             div()
@@ -261,6 +230,35 @@ impl JobView {
         .into_any_element()
     }
 
+    /// The Waive box, brought into view on the Needs you card for a few draws after it opens: it opens under its finding,
+    /// which may stand at the card's foot.
+    fn waive_in_view(&self, id: &SharedString, area: AnyElement, look: &Look) -> AnyElement {
+        let Some(dock) = self.dock_of(id) else { return area };
+        let (scroll, left, gap) = (dock.ask_scroll.clone(), dock.ask_reveal.clone(), look.length(token::SPACE_4));
+        let watch = gpui::canvas(
+            move |bounds, window, _| {
+                if left.get() == 0 || scroll.bounds().size.height <= gpui::px(0.) {
+                    return;
+                }
+                left.set(left.get() - 1);
+                let below = bounds.bottom() - scroll.bounds().bottom() + gap;
+                if below > gpui::px(0.) {
+                    let at = scroll.offset();
+                    scroll.set_offset(gpui::point(at.x, at.y - below));
+                    window.refresh();
+                } else {
+                    left.set(0);
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full();
+        div().relative().child(area).child(watch).into_any_element()
+    }
+
     /// A finding's two acts: on a dispute, Agree, waive and Disagree, send back; on any other, Waive… and Send back to Job.
     #[allow(clippy::too_many_arguments)]
     fn leftover_acts(&self, id: &SharedString, item: &str, card: &CheckLeftovers, one: &CheckLeftover, disputed: bool, look: &Look, cx: &Context<Self>) -> AnyElement {
@@ -288,7 +286,18 @@ impl JobView {
             let open = key.clone();
             let (j2, r2, f2, i2) = (job, repository, finding, item.to_string());
             (
-                act("leftover-waive", "Waive\u{2026}", "Clears it with a line of reason kept with the PR", Tone::Secondary, Box::new(move |this, window, cx| this.open_row_box(&open, RowBoxFor::Waive, window, cx))),
+                act(
+                    "leftover-waive",
+                    "Waive\u{2026}",
+                    "Clears it with a line of reason kept with the PR",
+                    Tone::Secondary,
+                    Box::new(move |this, window, cx| {
+                        this.open_row_box(&open, RowBoxFor::Waive, window, cx);
+                        if let Some(dock) = this.dock_mut() {
+                            dock.ask_reveal.set(super::dock::REVEAL_DRAWS);
+                        }
+                    }),
+                ),
                 act("leftover-send-back", "Send back to Job", "Sends it back to the Job for one more round", Tone::Secondary, Box::new(move |this, window, cx| this.send_back_leftover(&j2, &i2, &r2, number, &f2, window, cx))),
             )
         };

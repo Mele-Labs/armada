@@ -53,6 +53,10 @@ pub(super) struct DockState {
     pub leftovers: HashMap<String, super::leftovers_card::Settled>,
     /// Leftovers cards whose held runs he let go on, by item.
     pub leftovers_released: HashSet<String>,
+    /// Where the Needs you card is scrolled, so the Waive box opened under a finding is brought into view.
+    pub ask_scroll: gpui::ScrollHandle,
+    /// How many more draws bring the Waive box into view on the card.
+    pub ask_reveal: Rc<std::cell::Cell<u8>>,
     /// Where each command pressed here stands, by the command: a restart's key and a run item's row.
     pub runs: HashMap<String, RunMark>,
     /// The one-line box open under a row: a reason for putting it away, or a note for its Done.
@@ -86,7 +90,7 @@ pub(super) struct DockState {
 }
 
 /// How many draws a run started from a row is kept in view for.
-const REVEAL_DRAWS: u8 = 12;
+pub(super) const REVEAL_DRAWS: u8 = 12;
 
 /// What a row's open box is for.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1234,10 +1238,6 @@ impl JobView {
                 if let Some(card) = (row.source == WaitingSource::Handoff).then(|| self.handoff_in_needs(id, row, look, cx)).flatten() {
                     return card;
                 }
-                // So is the card of what a pull request's review tools left.
-                if let Some(card) = (row.source == WaitingSource::CheckLeftovers).then(|| self.leftovers_in_needs(id, row, look, cx)).flatten() {
-                    return card;
-                }
                 let command = match &row.act {
                     NeedsYouAct::Run { command } | NeedsYouAct::Restart { command, .. } | NeedsYouAct::Steps { command: Some(command), .. } => Some(command),
                     _ => None,
@@ -1982,9 +1982,6 @@ impl JobView {
         }
         if let Thing::Row(row) = thing {
             if let Some(card) = (row.source == WaitingSource::Handoff).then(|| self.handoff_in_needs(id, row, look, cx)).flatten() {
-                return Pinned::body(card);
-            }
-            if let Some(card) = (row.source == WaitingSource::CheckLeftovers).then(|| self.leftovers_in_needs(id, row, look, cx)).flatten() {
                 return Pinned::body(card);
             }
         }

@@ -720,6 +720,34 @@ fn leftovers_job(sessions: &mut [SessionRecord]) {
         held_at_cap: true,
     };
     let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == "mock-02") else { return };
+    // A question first, so the card steps to the leftovers with ‹ and ›.
+    let option = |label: &str, description: &str| ipc::WaitingOption { label: label.into(), description: Some(description.into()), picture: None };
+    one.waiting_for.push(WaitingItem {
+        order: 0,
+        why: String::new(),
+        approves: false,
+        id: "agent-export-dates".into(),
+        text: "Which date format does the export write?".into(),
+        since: ipc::Instant::carried("2026-11-09T14:10:00Z"),
+        source: WaitingSource::Agent,
+        act: Some(ipc::WaitingAct { kind: WaitingActKind::Message, target: "mock-02".into(), on: None }),
+        options: vec![option("ISO 8601 (Recommended)", "What the importer reads already."), option("Day, month, year", "What the invoices print. The importer needs a change.")],
+        steps: Vec::new(),
+        place: None,
+        confirmed: false,
+        holders: Vec::new(),
+        creating_since: None,
+        create_refused: None,
+        artifact: None,
+        goal_met: None,
+        done: None,
+        quiz: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
+        check_leftovers: None,
+        first_mate: None,
+    });
     one.waiting_for.push(WaitingItem {
         order: 0,
         why: String::new(),

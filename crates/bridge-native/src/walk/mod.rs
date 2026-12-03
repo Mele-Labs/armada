@@ -229,8 +229,8 @@ pub struct Walk {
     pub steps: &'static [Step],
 }
 
-/// The leftovers card's region, as `native-check-leftovers` aims at it.
-const CARD: &str = "PR #212 \u{b7} Add invoice export";
+/// The leftovers ask on the Needs you card, as `native-check-leftovers` aims at it.
+const CARD: &str = "Checks left: PR #212 \u{b7} Add invoice export";
 
 /// The screens a walk can play on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -3169,28 +3169,29 @@ pub static WALKS: &[Walk] = &[
     },
     Walk {
         name: "native-check-leftovers",
-        title: "What a pull request's review tools left after the Job's fix round, as one card in Needs you",
+        title: "What a pull request's review tools left after the Job's fix round, as an ask on the Needs you card",
         screen: Screen::Jobs,
         scenario: "check-leftovers",
         steps: &[
-            step("A Job whose pull request's review tools left something: Needs you at the right holds the card", Verb::Press, "row", "Native Bridge foundation"),
-            step("In the thread, the checks card marks Risks blocking", Verb::Wheel("region", "Thread", -240), "group", "Risks, blocking"),
-            step("Its finding holds the merge, and the Job's dispute stands under it", Verb::Look, "listitem", "Retry loop has no cap in sync_orders, blocking, Disputed: sync_orders stops after five tries, in the caller."),
-            step("The column's band is put away, so the card is read in the panel over the thread", Verb::Gone, "button", "Hide Step and Needs you"),
-            step("Needs you over the thread holds the card under Questions", Verb::Press, "button", "Needs you"),
-            step("The card: the pull request, what the Job fixed and that the merge is held", Verb::Look, "region", CARD),
+            step("A Job whose pull request's review tools left something: the Needs you card over the box asks its question first", Verb::Press, "row", "Native Bridge foundation"),
+            step("\u{203a} steps to the next ask: what the review tools left, with the pull request as its question", Verb::Open("button", "Next ask"), "article", CARD),
+            step("Under it, what the Job fixed and that the merge is held", Verb::Look, "status", "The Job fixed 3 findings. The merge is held."),
             step("Runs past the cap wait, with the press that lets them go on", Verb::Look, "button", "Let runs go on"),
             step("A blocking finding the Job disputes: its reason in the sunken block, with Agree and Disagree", Verb::Look, "listitem", "Date filter built by string concatenation, SQL safety Blocking, src/db/export.rs:48\u{2013}52"),
             step("Agree's tooltip says it waives it with the Job's reason", Verb::Hover, "button", "Agree, waive, Date filter built by string concatenation"),
-            step("Further down, an advisory finding: Waive and Send back", Verb::Wheel("region", "Questions", 600), "listitem", "Empty invoice list writes a header alone, Possible bugs Advisory, src/export/csv.rs:110"),
+            step("Further down, an advisory finding: Waive and Send back", Verb::Wheel("article", CARD, 600), "listitem", "Empty invoice list writes a header alone, Possible bugs Advisory, src/export/csv.rs:110"),
             step("Waive asks one line of reason", Verb::Press, "button", "Waive\u{2026}, Empty invoice list writes a header alone"),
             step("He gives it", Verb::Typed("The importer treats an empty file as no invoices"), "textbox", "Reason for waiving"),
             step("Enter waives it", Verb::Key("enter"), "status", "Empty invoice list writes a header alone, Waived"),
-            step("Back up to the disputed one", Verb::Wheel("region", "Questions", -600), "button", "Agree, waive, Date filter built by string concatenation"),
+            step("Back up to the disputed one", Verb::Wheel("article", CARD, -600), "button", "Agree, waive, Date filter built by string concatenation"),
             step("Agree waives it with the Job's reason", Verb::Gone, "button", "Agree, waive, Date filter built by string concatenation"),
             step("It is waived", Verb::Look, "status", "Date filter built by string concatenation, Waived"),
             step("Let runs go on starts the runs held past the cap", Verb::Gone, "button", "Let runs go on"),
             step("They go on until the next push", Verb::Look, "status", "Runs go on until the next push"),
+            step("\u{2039} steps back to the question, which still waits", Verb::Open("button", "Previous ask"), "article", "Question: Which date format does the export write?"),
+            step("Esc folds the card to its band, and the thread has its room", Verb::Key("escape"), "region", "Thread"),
+            step("In the thread, the checks card marks Risks blocking", Verb::Wheel("region", "Thread", -240), "group", "Risks, blocking"),
+            step("Its finding holds the merge, and the Job's dispute stands under it", Verb::Look, "listitem", "Retry loop has no cap in sync_orders, blocking, Disputed: sync_orders stops after five tries, in the caller."),
         ],
     },
     Walk {

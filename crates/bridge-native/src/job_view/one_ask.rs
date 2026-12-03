@@ -282,6 +282,7 @@ impl JobView {
             .flex_none()
             .max_h(room * 0.55)
             .overflow_y_scroll()
+            .when_some(self.dock_of(id).map(|dock| dock.ask_scroll.clone()), |card, scroll| card.track_scroll(&scroll))
             .flex()
             .flex_col()
             .gap(look.length(token::SPACE_3))
@@ -306,6 +307,7 @@ impl JobView {
         let page = self.pages.get(id)?;
         match item.kind {
             Kind::Question => Some(self.option_buttons(now, look, cx)),
+            Kind::Leftovers => self.leftovers_answers(now.job(), &item.id, look, cx),
             Kind::Artifact if now.from.is_none() => self.parts_inside(SHEET, artifact_in(item)?, Some(&item.name), page, look, cx),
             Kind::Build if now.from.is_none() => self.build_answers(item, look, cx),
             Kind::Plan if now.from.is_none() => {
