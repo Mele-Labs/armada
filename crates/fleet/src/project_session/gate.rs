@@ -9,7 +9,7 @@
 
 use api::Caller;
 use ipc::door::Call;
-use ipc::{ClearWait, CloseSession, GateAnswer, ManifestId, PauseSession, PrioritiseSession, ResumeSession, SessionGate, StartAnotherSessions, StopSession, TellSession, WaitOnJob};
+use ipc::{ClearWait, CloseSession, FileAsk, GateAnswer, ManifestId, PauseSession, PrioritiseSession, ResumeSession, SessionGate, StartAnotherSessions, StopSession, TellSession, WaitOnJob};
 
 use crate::daemon::Fleet;
 
@@ -191,6 +191,15 @@ impl Fleet {
                     _ => format!("set a hold on {}", self.project_name(project)),
                 };
                 Some((project.to_string(), words))
+            }
+            // `/asks/file`: the project is in the body.
+            "file_ask" => {
+                let file: FileAsk = ipc::decode_body("an ask to file", body).ok()?;
+                let project = file.project.trim();
+                if project == from {
+                    return None;
+                }
+                Some((project.to_string(), format!("file an ask in {}: {}", self.project_name(project), quoted(&file.words))))
             }
             // `/projects/project/:project/first_mate/starts`, `.../starts/:start/settle`
             "list_held_starts" | "settle_start" => {

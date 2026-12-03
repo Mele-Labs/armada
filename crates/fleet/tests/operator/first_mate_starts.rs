@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use api::{Admitting, Caller, HostedSessions, Projects, Refusal, Sessions};
-use ipc::{FirstMateContract, HeldStart, HeldStartState, SessionHeld, SessionId, SettleStart, StartAnotherSession, StartOutcome};
+use ipc::{AskKind, FileAsk, FirstMateContract, HeldStart, HeldStartState, SessionHeld, SessionId, SettleStart, StartAnotherSession, StartOutcome};
 
 use fleet_support::peer::Placing;
 use fleet_support::planted::Held;
@@ -134,6 +134,18 @@ async fn a_jobs_start_with_no_first_mate_starts_as_before() {
     assert!(held_of(&starts, &starts.beta).await.is_empty() && held_of(&starts, &starts.alpha).await.is_empty());
 }
 
+/// **An `apart` start is his own ask a Job relays**, and his starts run at once.
+#[tokio::test]
+async fn an_apart_start_runs_at_once_with_the_first_mate_running() {
+    let starts = starts().await;
+
+    let held = started(&starts, starts.for_mine, StartAnotherSession { apart: true, ..asked("His own ask") }).await;
+
+    assert!(held.to_first_mate.is_none() && !held.session_id.as_str().is_empty(), "{held:?}");
+    assert!(held_of(&starts, &starts.alpha).await.is_empty(), "nothing is held for the first mate");
+    assert_eq!(told(&starts, &starts.mate, "asked to start a Job"), 0, "and it is told nothing");
+}
+
 #[tokio::test]
 async fn a_start_of_a_plan_group_marked_own_job_starts_at_once() {
     let starts = starts().await;
@@ -182,8 +194,15 @@ async fn the_first_mates_settle_is_kept_and_the_asking_job_is_told_once() {
     assert_eq!((done.state, done.outcome), (HeldStartState::Settled, Some(StartOutcome::Started { session_id: its_job.clone() })));
     eventually(|| async { told(&starts, &starts.mine, &format!("started Job {its_job} for your start")) == 1 }).await;
 
-    settled(&starts, &second, StartOutcome::Filed { reference: "armada-a3f2".into() }).await.expect("filed");
-    eventually(|| async { told(&starts, &starts.mine, "as armada-a3f2 and started no Job") == 1 }).await;
+    let elsewhere = settled(&starts, &second, StartOutcome::Filed { reference: "armada-a3f2".into() }).await.expect_err("no such ask");
+    assert!(format!("{elsewhere:?}").contains("fleet.start_refused") && format!("{elsewhere:?}").contains("file_ask"), "{elsewhere:?}");
+    let filing = |project: &str| FileAsk { project: project.to_string(), kind: AskKind::Idea, words: "Fix the logger".into(), title: None, features: Vec::new(), note: None };
+    let theirs = starts.rig.fleet.ask_kept(filing(&starts.beta)).await.expect("filed in Beta").ask_id;
+    let other = settled(&starts, &second, StartOutcome::Filed { reference: theirs }).await.expect_err("an ask of another project");
+    assert!(format!("{other:?}").contains("fleet.start_refused"), "{other:?}");
+    let ask = starts.rig.fleet.ask_kept(filing(&starts.alpha)).await.expect("filed").ask_id;
+    settled(&starts, &second, StartOutcome::Filed { reference: ask.clone() }).await.expect("filed");
+    eventually(|| async { told(&starts, &starts.mine, &format!("as ask {ask} and started no Job")) == 1 }).await;
 
     let twice = settled(&starts, &first, StartOutcome::Dropped { reason: "done".into() }).await.expect_err("settled already");
     assert!(format!("{twice:?}").contains("fleet.start_settled"), "{twice:?}");
@@ -235,6 +254,19 @@ async fn the_first_mate_settles_and_lists_starts_of_its_own_project_only() {
         assert!(held.starts_with("fleet.operator_other_project"), "{held}");
         assert!(held.ends_with(words), "`{}` is held with what it asked: {held}", other.operation);
     }
+}
+
+/// **The first mate files an ask in its own project only**: `file_ask` names its project in its body, and another's is held.
+#[tokio::test]
+async fn the_first_mate_files_an_ask_in_its_own_project_only() {
+    let two = two().await;
+    let file = |project: &str| call("file_ask", "POST", "/asks/file".to_string(), Some(format!(r#"{{"project":"{project}","kind":"idea","words":"Fix the logger"}}"#)));
+
+    assert_eq!(two.rig.fleet.call_held(two.caller_a, &file(&two.a)).await, None, "its own project");
+    let held = two.rig.fleet.call_held(two.caller_a, &file(&two.b)).await.expect("held");
+    assert!(held.starts_with("fleet.operator_other_project"), "{held}");
+    assert!(held.ends_with("file an ask in Beta: Fix the logger"), "{held}");
+    assert_eq!(two.rig.fleet.call_held(two.caller_b, &file(&two.b)).await, None, "Beta's own");
 }
 
 #[tokio::test]

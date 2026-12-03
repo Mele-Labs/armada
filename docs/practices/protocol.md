@@ -2355,7 +2355,7 @@ The protocol ID moves with `crates/ipc/src` and the operation files, and there i
 | `SessionHeld` (`start_another_session`) | Fleet writes, a Job reads | Gains `to_first_mate`, absent where a Job was made: `StartToFirstMate` `{ start, said }`, the held start's id and what the Job is told. `session_id` is then blank |
 | `FirstMateContract` (`get_first_mate`, `save_first_mate`) | Bridge writes, Fleet reads | Gains `building_cap`, absent for none: how many of the project's Jobs may build at once. 0 is refused 422 `fleet.first_mate_refused` |
 | `list_held_starts` (`GET /projects/project/:project/first_mate/starts`) | Bridge and the first mate read | `HeldStarts` `{ starts }`, the oldest first, each `{ id, project, job, title, message, kind?, workflow?, held_at, state, outcome?, settled_at? }` |
-| `settle_start` (`POST /projects/project/:project/first_mate/starts/:start/settle`) | The first mate writes, Fleet reads | `SettleStart` `{ outcome }`, a `StartOutcome` tagged by `kind`: `started` or `folded` with `session_id`, `filed` with `reference`, `queued`, `dropped` with `reason`. Answers the `HeldStart` |
+| `settle_start` (`POST /projects/project/:project/first_mate/starts/:start/settle`) | The first mate writes, Fleet reads | `SettleStart` `{ outcome }`, a `StartOutcome` tagged by `kind`: `started` or `folded` with `session_id`, `filed` with `reference`, the `ask_id` `file_ask` answered, `queued`, `dropped` with `reason`. Answers the `HeldStart` |
 
 **Why.**
 Twenty Jobs started from notes compete for one Mac.

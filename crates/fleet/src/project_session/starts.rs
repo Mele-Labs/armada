@@ -6,7 +6,7 @@
 //! **Nothing waits on the first mate alone**: a start it leaves for [`HOLD`](crate::started_jobs::HOLD), or queues and then
 //! stops running, starts as it would have with no first mate, in the asking Job's name (`first_mate_starts_lapsed`). Not
 //! held: a plan group marked `own_job`, the first mate's own starts, and every start the person makes, which never come
-//! through `start_another_job` from a Job. `.armada/documents/first-mate.html`, *What goes first*.
+//! through `start_another_job` from a Job, nor relayed by one as `apart`. `.armada/documents/first-mate.html`, *What goes first*.
 
 use std::sync::Arc;
 
@@ -69,8 +69,9 @@ fn start_said(asker: &str, job: &str, id: &str, start: &StartAnotherSession, rep
     format!(
         "Job \"{asker}\" ({job}) asked to start a Job, and the start is held for you as start {id}: \"{}\" in repository {repository}.\n\n\
          Its brief:\n{}\n\n{cap} Read get_vitals for the machine. \
-         Start it with start_another_job naming the repository, fold it into a running Job with tell_session, file it as an issue, \
-         or start it later past the cap. Then settle it with settle_start naming start {id}. Start nothing from an issue unasked. \
+         Start it with start_another_job naming the repository, fold it into a running Job with tell_session, file it with file_ask, \
+         or start it later past the cap. Then settle it with settle_start naming start {id}, and a filed one with the ask_id file_ask answered. \
+         Start nothing from a filed ask unasked. \
          If you do nothing it starts by itself after {hold} minutes.",
         start.title.trim(),
         start.message.trim(),
@@ -82,7 +83,7 @@ fn outcome_said(title: &str, outcome: &StartOutcome) -> String {
     match outcome {
         StartOutcome::Started { session_id } => format!("This project's first mate started Job {session_id} for your start \"{title}\"."),
         StartOutcome::Folded { session_id } => format!("This project's first mate folded your start \"{title}\" into Job {session_id}, which takes the work on."),
-        StartOutcome::Filed { reference } => format!("This project's first mate filed your start \"{title}\" as {reference} and started no Job."),
+        StartOutcome::Filed { reference } => format!("This project's first mate filed your start \"{title}\" as ask {reference} and started no Job."),
         StartOutcome::Queued => format!("This project's first mate queued your start \"{title}\" and starts it later, when the project's Jobs building allow."),
         StartOutcome::Dropped { reason } => format!("This project's first mate started nothing for your start \"{title}\": {reason}"),
     }
@@ -90,10 +91,10 @@ fn outcome_said(title: &str, outcome: &StartOutcome) -> String {
 
 impl Fleet {
     /// Where `me`'s start goes to its project's first mate, the start kept, the first mate told and the answer for `me`.
-    /// **`None` starts it as before**: `me` is the first mate, the start hands a group of its plan marked `own_job`, or
-    /// `me`'s project has no first mate running.
+    /// **`None` starts it as before**: `me` is the first mate, the start is `apart`, which is his own ask a Job relays, the
+    /// start hands a group of its plan marked `own_job`, or `me`'s project has no first mate running.
     pub(crate) async fn start_held_for_first_mate(self: &Arc<Self>, me: &str, start: &StartAnotherSession) -> Result<Option<SessionHeld>, Refusal> {
-        if self.session_is_the_operator(me) || self.starts_own_job(me, start.group.as_deref()).await {
+        if start.apart || self.session_is_the_operator(me) || self.starts_own_job(me, start.group.as_deref()).await {
             return Ok(None);
         }
         let Some(project) = self.project_of_job(me).await else { return Ok(None) };
@@ -169,7 +170,13 @@ impl Fleet {
                     return Err(refused(format!("no Job {} is known", session_id.trim())));
                 }
             }
-            StartOutcome::Filed { reference } if reference.trim().is_empty() => return Err(refused("the issue is blank".to_string())),
+            StartOutcome::Filed { reference } => {
+                // The ask `file_ask` answered, filed in this project.
+                let filed = self.store().lock().await.ask(reference.trim()).map_err(|why| self.ledger_fault(why))?;
+                if !filed.is_some_and(|ask| ask.project.as_deref() == Some(project.as_str())) {
+                    return Err(refused(format!("no ask `{}` is filed in this project; file it with file_ask and give the ask_id it answers", reference.trim())));
+                }
+            }
             StartOutcome::Dropped { reason } if reason.trim().is_empty() => return Err(refused("the reason is blank".to_string())),
             _ => {}
         }

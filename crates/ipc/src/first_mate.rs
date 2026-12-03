@@ -224,7 +224,7 @@ pub enum StartOutcome {
     Started { session_id: String },
     /// It told a running Job to take the work on, this one.
     Folded { session_id: String },
-    /// It filed the work as an issue, this one, and started nothing.
+    /// It filed the work with `file_ask`, as the ask whose `ask_id` this is, and started nothing.
     Filed { reference: String },
     /// It starts it later, past the project's building cap. Settled again once it does.
     Queued,
