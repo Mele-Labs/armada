@@ -58,6 +58,15 @@ pub trait Projects: Send + Sync + 'static {
     /// no view, or a project whose file did not read.
     fn save_project_board(&self, project: String, save: ipc::SaveProjectBoard) -> impl Future<Output = Result<ipc::ProjectBoard, Refusal>> + Send;
 
+    /// `get_first_mate` — the project's first mate contract, or the default, off, where none was saved.
+    /// [`Refusal::NotFound`] for a project he has none of.
+    fn get_first_mate(&self, project: String) -> impl Future<Output = Result<ipc::FirstMateContract, Refusal>> + Send;
+
+    /// `save_first_mate` — the contract kept whole, and the project's session started or ended on the next tick.
+    /// [`Refusal::NotFound`] for a project he has none of, [`Refusal::Unacceptable`] for a blank rule or line, or a cap of 0.
+    /// **The person's alone**: `crate::callers::THE_PERSONS_OWN` refuses it to anything inside a Job or the first mate.
+    fn save_first_mate(&self, project: String, contract: ipc::FirstMateContract) -> impl Future<Output = Result<ipc::FirstMateContract, Refusal>> + Send;
+
     /// `read_metrics` — a reading for each live metric recipe the project keeps, each fetched only where its last attempt is
     /// older than its interval. [`Refusal::NotFound`] for a project he has none of.
     fn read_metrics(&self, project: String) -> impl Future<Output = Result<ipc::MetricReadings, Refusal>> + Send;

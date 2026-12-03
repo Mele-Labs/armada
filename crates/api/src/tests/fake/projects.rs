@@ -158,6 +158,16 @@ impl Projects for FakeDaemon {
         Ok(ipc::ProjectBoard { project, layout: save.layout })
     }
 
+    async fn get_first_mate(&self, project: String) -> Result<ipc::FirstMateContract, Refusal> {
+        held(&project)?;
+        Ok(ipc::FirstMateContract { project, ..ipc::FirstMateContract::default() })
+    }
+
+    async fn save_first_mate(&self, project: String, contract: ipc::FirstMateContract) -> Result<ipc::FirstMateContract, Refusal> {
+        held(&project)?;
+        Ok(ipc::FirstMateContract { project, ..contract })
+    }
+
     async fn read_metrics(&self, project: String) -> Result<ipc::MetricReadings, Refusal> {
         held(&project)?;
         Ok(ipc::MetricReadings { project, readings: Vec::new() })
