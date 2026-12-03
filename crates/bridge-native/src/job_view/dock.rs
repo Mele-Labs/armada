@@ -1263,7 +1263,7 @@ impl JobView {
         let marks = rows.iter().map(|row| glyph(look, icon_of(row.glyph.kind), Size::Mark, look.color(token::FG_MUTED)));
         labelled(
             filled(look, div().id("needs-row:review"))
-                .child(div().id("needs-mark:review").flex_none().flex().items_center().gap(look.length(token::SPACE_1)).children(marks).tooltip(RichTip::new("panel-right-open", "Review", "Opens the review sheet on the pages listed here.").then("Nothing is sent until you answer.").build()))
+                .child(labelled(div().id("needs-mark:review").flex_none().flex().items_center().gap(look.length(token::SPACE_1)).children(marks).tooltip(RichTip::new("panel-right-open", "Review", "Opens the review sheet on the pages listed here.").then("Nothing is sent until you answer.").build()), Role::Image, "Review"))
                 .child(div().flex_1().min_w_0().truncate().child(SharedString::from(said)))
                 .tab_index(0)
                 .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
@@ -1449,8 +1449,8 @@ impl JobView {
             (glyph(look, icon, Size::Mark, look.color(token::FG_MUTED)).into_any_element(), said)
         };
         let mark = div().id(SharedString::from(format!("needs-mark:{key}"))).flex_none().child(mark_glyph).tooltip(mark_tip(if building { "loader-circle" } else { icon }, said.clone(), row, building).build());
-        // A To do's words only select, so its mark is where a press opens the note box: named as its tooltip reads.
-        let mark = if done.is_some() { labelled(mark, Role::Image, said).into_any_element() } else { mark.into_any_element() };
+        // The mark is named as its tooltip reads; on a To do it is also where a press opens the note box.
+        let mark = labelled(mark, Role::Image, said).into_any_element();
         let line = filled(look, div().id(SharedString::from(format!("needs-row:{key}"))))
             .child(mark)
             .child(words)

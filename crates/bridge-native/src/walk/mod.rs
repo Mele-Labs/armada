@@ -3288,6 +3288,18 @@ pub static WALKS: &[Walk] = &[
         ],
     },
     Walk {
+        name: "needs-band-tips",
+        title: "The Needs band's tooltips: Review all, a row's mark and a To do's mark",
+        screen: Screen::Jobs,
+        scenario: "jobs-screens",
+        steps: &[
+            step("A Job that waits on you: the band over its box has Review all", Verb::Press, "row", "Fix the merge line freshness chip"),
+            step("Review all says it opens the review sheet on every ask of the Job, and that nothing is sent until he answers", Verb::Hover, "button", "Review all"),
+            step("A row's mark says what a press on the row does: the pull request opens", Verb::Hover, "img", "Opens the pull request"),
+            step("A To do's mark says a press opens a note box, and that the Job is told it is done", Verb::Hover, "img", "To do"),
+        ],
+    },
+    Walk {
         name: "needs-plan",
         title: "A plan alone is named in the band as well as on its card",
         screen: Screen::Jobs,
