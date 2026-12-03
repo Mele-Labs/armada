@@ -3,13 +3,18 @@
 //! to it once on the next tick, and kept off his list until it settles it with `settle_note` or the channel's
 //! [`HOLD`](crate::started_jobs::HOLD) passes, when it reaches him unsettled. **With none running, nothing is held** and
 //! a report reaches him as it always did. What it did is kept on the note, so the report's own row carries it.
+//!
+//! **His notes on a screen of Armada wait on it too** (`annotation` rows): those `send_notes_to_features` would start a Job
+//! for, and those left unsent that `notes_filed` would file as an ask. Unsettled past the hold, each takes that path
+//! then. Bridge keeps a note as a file, so what the first mate did with one stays in the store.
 //! `.armada/documents/first-mate-leads-and-plans.html`, *Notes, bugs and the Job cap*.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use api::Refusal;
-use ipc::{FirstMateNote, FirstMateNotes, NoteKind, NoteOutcome, NoteSettled, SettleNote, WireError};
+use ipc::annotations::NoteRead;
+use ipc::{FirstMateNote, FirstMateNotes, NoteKind, NoteOutcome, NoteSettled, SendNotesToFeatures, SettleNote, WireError};
 use store::{KeptBugReport, KeptFirstMateNote, Store};
 
 use super::channel::running_in;
@@ -22,8 +27,38 @@ pub const NOTE_NOT_YOURS: &str = "fleet.note_not_yours";
 /// An outcome missing what it names, or naming what Fleet does not keep.
 pub const NOTE_SETTLE_REFUSED: &str = "fleet.note_settle_refused";
 
-/// What the store keeps for a bug report's note.
+/// What the store keeps for a bug report's note, and for a note he left on a screen.
 const BUG: &str = "bug";
+const ANNOTATION: &str = "annotation";
+
+/// How much of a note's first line its title keeps.
+const TITLE: usize = 120;
+
+/// A note's first line, cut to [`TITLE`] characters.
+fn first_line(text: &str) -> String {
+    text.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or_default().chars().take(TITLE).collect()
+}
+
+/// A row holding an annotation for `project`'s first mate.
+fn annotation_row(note: String, project: &str, manifest: &str, held_at: &str, said: &str, words: String) -> KeptFirstMateNote {
+    KeptFirstMateNote {
+        note,
+        kind: ANNOTATION.to_string(),
+        project: project.to_string(),
+        held_at: held_at.to_string(),
+        told_at: None,
+        lapsed_at: None,
+        outcome: None,
+        detail: None,
+        settled_at: None,
+        settled_by: None,
+        manifest: Some(manifest.to_string()),
+        batch: None,
+        title: Some(first_line(said)),
+        words: Some(words),
+        payload: None,
+    }
+}
 
 /// What an outcome is kept as, and the one value it carries.
 fn kept_as(outcome: &NoteOutcome) -> (&'static str, Option<&str>) {
@@ -89,8 +124,21 @@ fn words_of(report: &KeptBugReport) -> String {
     words.join("\n")
 }
 
-/// The note `kept` holds, read with its report. None where the report is gone.
+/// The note `kept` holds: an annotation as kept, a bug read with its report. None where the report is gone.
 fn note_of(store: &Store, kept: &KeptFirstMateNote) -> Option<FirstMateNote> {
+    if kept.kind == ANNOTATION {
+        return Some(FirstMateNote {
+            id: kept.note.clone(),
+            kind: NoteKind::Annotation,
+            title: kept.title.clone().unwrap_or_default(),
+            words: kept.words.clone().unwrap_or_default(),
+            session_id: String::new(),
+            job_title: String::new(),
+            project: Some(kept.project.clone()),
+            held_at: kept.held_at.clone(),
+            settled: settled_of(kept),
+        });
+    }
     let report = store.bug_report(&kept.note).ok().flatten()?;
     Some(FirstMateNote {
         id: report.id.clone(),
@@ -113,6 +161,16 @@ fn note_said(note: &FirstMateNote) -> String {
         title => format!("\"{title}\" ({})", note.session_id),
     };
     let id = &note.id;
+    if note.kind == NoteKind::Annotation {
+        return format!(
+            "He left a note on a screen of Armada: \"{}\" (note {id}). It is held for you as Armada's first mate.\n\n{}\n\n\
+             His notes are his asks. Sort it, then settle it with settle_note naming note {id}: job for the Job that takes it, one Job per \
+             feature area for several left in one sitting, issue once it is filed, held to keep it for later, dropped with a reason, or \
+             merged_into the note it repeats. If you do nothing, after {hold} minutes Fleet starts a Job for it or files it as an ask, as it does without you.",
+            note.title.trim(),
+            note.words.trim(),
+        );
+    }
     format!(
         "A bug in Armada, reported by Job {job}: \"{}\" (note {id}). It is held for you as Armada's first mate, and the person does not see it yet.\n\n{}\n\n\
          Sort it, then settle it with settle_note naming note {id}: merged_into the note it repeats, job for the Job that takes it, \
@@ -138,12 +196,21 @@ impl Fleet {
         self.projects_held().holding(&own.to_domain()).into_iter().map(|one| one.id().as_str().to_string()).collect()
     }
 
-    /// Hold `report`, just kept, for Armada's first mate where one runs: the first of the projects holding Armada's own
-    /// repository whose first mate is on, live and not paused. Whether it was held. **A report the first mate made itself is
-    /// not held**, and is his.
+    /// Armada's first mate, where one runs, and its project: the first of the projects holding Armada's own repository whose
+    /// first mate is on, live and not paused.
+    fn armadas_first_mate(&self, store: &Store) -> Option<(String, String)> {
+        self.armadas_projects().into_iter().find_map(|project| running_in(store, &project).ok().flatten().map(|mate| (project, mate)))
+    }
+
+    /// Whether `manifest` is Armada's own repository.
+    fn is_armadas(&self, manifest: &str) -> bool {
+        self.armadas_own().is_some_and(|own| own.as_str() == manifest)
+    }
+
+    /// Hold `report`, just kept, for Armada's first mate where one runs. Whether it was held. **A report the first mate made
+    /// itself is not held**, and is his.
     pub(crate) fn note_held_for_first_mate(&self, store: &mut Store, report: &KeptBugReport) -> bool {
-        let found = self.armadas_projects().into_iter().find_map(|project| running_in(store, &project).ok().flatten().map(|mate| (project, mate)));
-        let Some((project, mate)) = found else { return false };
+        let Some((project, mate)) = self.armadas_first_mate(store) else { return false };
         if mate == report.session_id {
             return false;
         }
@@ -158,8 +225,96 @@ impl Fleet {
             detail: None,
             settled_at: None,
             settled_by: None,
+            manifest: None,
+            batch: None,
+            title: None,
+            words: None,
+            payload: None,
         };
         store.hold_first_mate_note(&kept).unwrap_or(false)
+    }
+
+    /// Hold the notes of `sent`, which would start a Job in `project`, for Armada's first mate where they are on Armada's
+    /// repository and one runs. Whether they were held: then a Job is started for those it leaves unsettled when the hold
+    /// passes, with the send kept whole on the first row.
+    pub(crate) async fn notes_held_for_first_mate(&self, sent: &SendNotesToFeatures, project: &str, features: &[String]) -> bool {
+        if !self.is_armadas(sent.manifest_id.as_str()) {
+            return false;
+        }
+        let Ok(payload) = ipc::encode(&SendNotesToFeatures { project: Some(project.to_string()), ..sent.clone() }) else { return false };
+        let (held_at, batch) = (self.now().as_str().to_string(), self.mint().ulid().as_str().to_lowercase());
+        let mut store = self.store().lock().await;
+        let Some((mate_project, _)) = self.armadas_first_mate(&store) else { return false };
+        let on = features.join(", ");
+        for (at, note) in sent.notes.iter().enumerate() {
+            let place = note.place.component.as_deref().unwrap_or(note.place.selector.as_str());
+            let words = format!("{}\nOn {}, at {place}. Features: {on}.", note.said.trim(), note.address);
+            let row = KeptFirstMateNote {
+                batch: Some(batch.clone()),
+                payload: (at == 0).then(|| payload.clone()),
+                ..annotation_row(note.note_id.clone().unwrap_or_default(), &mate_project, sent.manifest_id.as_str(), &held_at, &note.said, words)
+            };
+            if let Err(why) = store.hold_first_mate_note(&row) {
+                self.warned("a note on Armada was not held for its first mate", format!("{}: {why:?}", row.note));
+            }
+        }
+        true
+    }
+
+    /// Hold `read`, left unsent on `manifest` and about to be filed as an ask, for Armada's first mate where it is on Armada's
+    /// repository and one runs. Whether it was held: then it is filed when the hold passes unsettled.
+    pub(crate) async fn note_left_held_for_first_mate(&self, manifest: &str, read: &NoteRead) -> bool {
+        if !self.is_armadas(manifest) || read.text.trim().is_empty() {
+            return false;
+        }
+        let held_at = self.now().as_str().to_string();
+        let mut store = self.store().lock().await;
+        let Some((project, _)) = self.armadas_first_mate(&store) else { return false };
+        let place = [read.screen.as_deref(), read.component.as_deref()].into_iter().flatten().collect::<Vec<_>>().join(", ");
+        let words = match place.is_empty() {
+            true => read.text.trim().to_string(),
+            false => format!("{}\nOn {place}.", read.text.trim()),
+        };
+        store.hold_first_mate_note(&annotation_row(read.id.clone(), &project, manifest, &held_at, &read.text, words)).unwrap_or(false)
+    }
+
+    /// The annotations whose hold just passed unsettled, sent down the path they took before: a Job started for each send
+    /// with the notes the first mate left, and each note left unsent filed as an ask.
+    async fn annotations_lapsed(self: &Arc<Self>, lapsed: Vec<KeptFirstMateNote>) {
+        let (mut batches, mut left): (Vec<String>, Vec<KeptFirstMateNote>) = (Vec::new(), Vec::new());
+        for kept in lapsed.into_iter().filter(|one| one.kind == ANNOTATION) {
+            match &kept.batch {
+                Some(batch) if !batches.contains(batch) => batches.push(batch.clone()),
+                Some(_) => {}
+                None => left.push(kept),
+            }
+        }
+        for batch in batches {
+            let rows: Vec<KeptFirstMateNote> = self.store().lock().await.first_mate_notes().unwrap_or_default().into_iter().filter(|one| one.batch.as_deref() == Some(batch.as_str())).collect();
+            let Some(sent) = rows.iter().find_map(|one| one.payload.as_deref()).and_then(|payload| ipc::decode_body::<SendNotesToFeatures>("notes held for a first mate", payload.as_bytes()).ok()) else { continue };
+            let open: Vec<&str> = rows.iter().filter(|one| one.outcome.is_none()).map(|one| one.note.as_str()).collect();
+            let notes: Vec<_> = sent.notes.iter().filter(|note| note.note_id.as_deref().is_some_and(|id| open.contains(&id))).cloned().collect();
+            let Some(project) = sent.project.clone().filter(|_| !notes.is_empty()) else { continue };
+            if let Err(why) = Box::pin(self.notes_started(&SendNotesToFeatures { notes, ..sent }, &project)).await {
+                self.warned("notes on Armada its first mate left were not given a Job", format!("{batch}: {why:?}"));
+            }
+        }
+        for kept in left {
+            let Some(manifest) = kept.manifest.clone() else { continue };
+            let Some(read) = self.note_file_read(&manifest, &kept.note).await else { continue };
+            if let Err(why) = self.note_filed(&manifest, &read).await {
+                self.warned("a note on Armada its first mate left was not filed as an ask", format!("{}: {why:?}", kept.note));
+            }
+        }
+    }
+
+    /// The note `id` left on `manifest`, read from its file again. None where he removed it.
+    async fn note_file_read(&self, manifest: &str, id: &str) -> Option<NoteRead> {
+        let served = self.repositories().hosted().into_iter().find(|one| one.manifest().id().as_str() == manifest)?;
+        let places = adapters::annotation_places(std::path::Path::new(served.root()));
+        let file = format!("{id}.json");
+        let bytes = tokio::task::spawn_blocking(move || places.into_iter().map(|dir| dir.join(&file)).find(|path| path.is_file()).and_then(|path| std::fs::read(path).ok())).await.ok().flatten()?;
+        ipc::annotations::note_read(&bytes).ok()
     }
 
     /// The notes as his list reads them now. **A note waits only while its first mate runs**: one whose first mate stopped
@@ -186,17 +341,20 @@ impl Fleet {
     }
 
     /// Once a tick: each note held for a first mate that runs and not yet told is told to it, once; and each whose hold
-    /// passed unsettled is his, and his list is published once for them.
+    /// passed unsettled is his: his list of bug reports is published once for them, and an annotation takes the path it
+    /// took before.
     pub async fn first_mate_notes_moved(self: &Arc<Self>) {
         let Some(now) = self.now().epoch_millis() else { return };
         let at = self.now().as_str().to_string();
         let (tell, lapsed) = {
             let mut store = self.store().lock().await;
             let open: Vec<KeptFirstMateNote> = store.first_mate_notes().unwrap_or_default().into_iter().filter(|one| one.outcome.is_none() && one.lapsed_at.is_none()).collect();
-            let (mut tell, mut lapsed) = (Vec::new(), false);
+            let (mut tell, mut lapsed) = (Vec::new(), Vec::new());
             for kept in open {
                 if !waiting(&kept, now) {
-                    lapsed |= store.first_mate_note_lapsed(&kept.note, &at).unwrap_or(false);
+                    if store.first_mate_note_lapsed(&kept.note, &at).unwrap_or(false) {
+                        lapsed.push(kept);
+                    }
                     continue;
                 }
                 if kept.told_at.is_some() {
@@ -212,9 +370,10 @@ impl Fleet {
         for (mate, note) in tell {
             let _ = self.told_of_a_linked_ask(&mate, &note_said(&note)).await;
         }
-        if lapsed {
+        if lapsed.iter().any(|one| one.kind == BUG) {
             self.bug_reports_moved().await;
         }
+        self.annotations_lapsed(lapsed).await;
     }
 
     /// `list_notes`: the notes still waiting on the first mate placed on the call, the oldest first.
@@ -243,7 +402,7 @@ impl Fleet {
         let settled = {
             let mut store = self.store().lock().await;
             let held = store.first_mate_note(&note).map_err(|why| self.ledger_fault(why))?;
-            let Some(held) = held.filter(|one| store.bug_report(&one.note).ok().flatten().is_some()) else {
+            let Some(held) = held.filter(|one| one.kind == ANNOTATION || store.bug_report(&one.note).ok().flatten().is_some()) else {
                 return Err(Refusal::NotFound(WireError::raised(NO_SUCH_HELD_NOTE, format!("no note {note} is held for a first mate"), self.run_id())));
             };
             if held.project != project {
@@ -259,7 +418,8 @@ impl Fleet {
                 if *into == note {
                     return Err(refused(format!("note {note} cannot be merged into itself")));
                 }
-                if store.bug_report(into).map_err(|why| self.ledger_fault(why))?.is_none() {
+                let report = store.bug_report(into).map_err(|why| self.ledger_fault(why))?;
+                if report.is_none() && store.first_mate_note(into).map_err(|why| self.ledger_fault(why))?.is_none() {
                     return Err(refused(format!("no note {into} to merge it into")));
                 }
             }
@@ -270,7 +430,9 @@ impl Fleet {
         let Some(settled) = settled else {
             return Err(Refusal::NotFound(WireError::raised(NO_SUCH_HELD_NOTE, format!("no note {note} is held for a first mate"), self.run_id())));
         };
-        self.bug_reports_moved().await;
+        if settled.kind == NoteKind::Bug {
+            self.bug_reports_moved().await;
+        }
         Ok(settled)
     }
 }

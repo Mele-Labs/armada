@@ -210,6 +210,9 @@ pub struct SettleNote {
 pub enum NoteKind {
     /// A bug report a Job made with `report_bug`.
     Bug,
+    /// A note he left on a screen of Armada with the annotation layer. Bridge keeps it as a file, so what the first mate
+    /// did with it is kept in Fleet's store and on no row Bridge reads yet.
+    Annotation,
 }
 
 /// One note or bug report about Armada held for Armada's first mate.
@@ -222,11 +225,11 @@ pub struct FirstMateNote {
     pub title: String,
     /// What it says.
     pub words: String,
-    /// The Job that sent it.
+    /// The Job that sent it. Empty for an annotation, which he left himself.
     pub session_id: String,
-    /// That Job's title when it sent it; empty where it had none.
+    /// That Job's title when it sent it; empty where it had none, and for an annotation.
     pub job_title: String,
-    /// The project of that Job, where it is in one.
+    /// The project of that Job, where it is in one, or the project an annotation was held in.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project: Option<String>,
     /// When it was held for the first mate, RFC 3339. It reaches him by itself fifteen minutes after, unsettled.

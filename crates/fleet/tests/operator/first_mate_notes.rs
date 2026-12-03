@@ -1,16 +1,18 @@
 //! **A bug in Armada goes to Armada's first mate first**: the first mate of a project that holds Armada's own repository.
 //! A report a Job of any project makes while it runs is told to it once and kept off his list until it settles it or the
-//! hold passes; with it off, the report is his at once. What it did is kept on the report's own row.
+//! hold passes; with it off, the report is his at once. What it did is kept on the report's own row. **His notes on a
+//! screen of Armada wait on it the same way**, and take the path they took before once the hold passes unsettled.
 //! `fleet::project_session::notes`.
 
 use std::sync::{Arc, Mutex};
 
-use api::{Caller, Projects};
-use ipc::{BugReport, Event, FirstMateContract, ManifestId, NoteOutcome, ReportBug, SessionId, SettleNote};
+use api::{Caller, Features, HostedSessions, Projects, Story};
+use ipc::{BugReport, Event, FirstMateContract, ManifestId, NoteElement, NoteOutcome, NotePlace, NoteState, ReportBug, SendNotesToFeatures, SessionId, SessionNote, SettleNote};
 
 use fleet::repositories::{Located, SetUp};
 use fleet_support::peer::Placing;
 use fleet_support::planted::Held;
+use fleet_support::feature_library::{seeded, SOMEWHERE};
 use fleet_support::projects::a_second_repository;
 use fleet_support::session_host::{eventually, rig_fitted, Rig};
 use fleet::test_support::tmp::TempDir;
@@ -28,6 +30,7 @@ struct Notes {
     theirs: String,
     their_caller: Caller,
     job: String,
+    armada: std::path::PathBuf,
     _home: TempDir,
 }
 
@@ -49,11 +52,19 @@ async fn switched(rig: &Rig, project: &str, on: bool) {
 }
 
 async fn notes() -> Notes {
+    notes_sorted_by(None).await
+}
+
+/// [`notes`], its sorter answering what `judge` says where it is given.
+async fn notes_sorted_by(judge: Option<Arc<testkit::FakeJudge>>) -> Notes {
     let (peers, clock) = (Placing::nothing(), Arc::new(Held::started()));
     let (plant, ticking) = (Arc::clone(&peers), Arc::clone(&clock));
     let rig = rig_fitted(move |fittings| {
         fittings.peers = plant;
         fittings.clock = ticking;
+        if let Some(judge) = judge {
+            fittings.judge = judge;
+        }
     });
     let home = TempDir::new();
     let armada = armadas_own_repository(&rig, &home);
@@ -64,7 +75,8 @@ async fn notes() -> Notes {
     let (mate, theirs) = (session_of(&rig, &shipyard).await, session_of(&rig, &beta).await);
     let (caller, their_caller) = (caller_on(&rig, &peers, &mate, 52_400), caller_on(&rig, &peers, &theirs, 52_401));
     let job = job_in(&rig, &second, Some(&beta), "Beta's Job").await;
-    Notes { rig, clock, shipyard, mate, caller, theirs, their_caller, job, _home: home }
+    let armada = home.path().join("armada");
+    Notes { rig, clock, shipyard, mate, caller, theirs, their_caller, job, armada, _home: home }
 }
 
 async fn reported(notes: &Notes, title: &str) -> String {
@@ -198,4 +210,87 @@ async fn a_bug_its_first_mate_leaves_reaches_him_unsettled_after_the_hold() {
     assert!(row.settled.is_none(), "unsettled");
     assert!(listed(&his(&notes).await, &id));
     assert!(held_for(&notes, notes.caller).await.is_empty(), "no longer held for the first mate");
+}
+
+// His notes on a screen of Armada.
+
+/// The Job that holds note `id`, where Fleet sent it to one.
+async fn claimed(notes: &Notes, id: &str) -> Option<store::KeptNoteClaim> {
+    notes.rig.fleet.store().lock().await.note_claim(id).expect("read")
+}
+
+fn on_screen(id: &str, said: &str) -> SessionNote {
+    SessionNote {
+        said: said.to_string(),
+        address: "armada://native/Jobs".to_string(),
+        note_id: Some(id.to_string()),
+        place: NotePlace { selector: "button \"Rank\"".into(), element: NoteElement { tag: "button".into(), text: "Rank".into(), label: None }, location: "/".into(), ..NotePlace::default() },
+        state: NoteState::default(),
+        crop: None,
+        job: Vec::new(),
+    }
+}
+
+/// **Notes on Armada that no Job is on wait on Armada's first mate** in place of the Job Fleet would start, and those it
+/// leaves unsettled past the hold get that Job then.
+#[tokio::test]
+async fn notes_on_armada_no_job_is_on_wait_on_its_first_mate_and_a_job_is_started_for_those_it_leaves() {
+    let notes = notes().await;
+    notes.rig.fleet.upsert_features(None, seeded(&notes.shipyard)).await.expect("seeded");
+    let sent = SendNotesToFeatures {
+        manifest_id: ManifestId::carried("armada"),
+        project: Some(notes.shipyard.clone()),
+        paths: vec![SOMEWHERE.to_string()],
+        features: Vec::new(),
+        words: "The rank chip clips".into(),
+        notes: vec![on_screen("n-chip", "The rank chip clips"), on_screen("n-tab", "The tab is cut off")],
+    };
+
+    let routed = Arc::clone(&notes.rig.fleet).send_notes_to_features(sent).await.expect("routed");
+
+    assert!(routed.started.is_none() && routed.offered.is_empty(), "no Job is started: {routed:?}");
+    notes.rig.fleet.first_mate_notes_moved().await;
+    eventually(|| async { sent_to(&notes.rig, &notes.mate).iter().any(|one| one.contains("(note n-chip)")) && sent_to(&notes.rig, &notes.mate).iter().any(|one| one.contains("(note n-tab)")) }).await;
+    let told = sent_to(&notes.rig, &notes.mate).into_iter().find(|one| one.contains("(note n-chip)")).expect("told");
+    assert!(told.contains("The rank chip clips") && told.contains("settle_note") && told.contains("one Job per feature area"), "{told}");
+    assert_eq!(held_for(&notes, notes.caller).await, ["n-chip".to_string(), "n-tab".to_string()]);
+    settled_by(&notes, Some(notes.caller), "n-tab", NoteOutcome::Dropped { reason: "the tab is fixed already".into() }).await.expect("settled");
+    assert!(claimed(&notes, "n-chip").await.is_none(), "no Job holds it while it waits");
+
+    notes.clock.on(15 * 60);
+    notes.rig.fleet.first_mate_notes_moved().await;
+
+    let started = claimed(&notes, "n-chip").await.expect("a Job was started for the note it left");
+    assert!(!started.claimed_by.is_empty());
+    assert!(claimed(&notes, "n-tab").await.is_none(), "the note it settled is not sent to it");
+}
+
+/// **A note left unsent on Armada waits on Armada's first mate** in place of the ask Fleet would file, and is filed once
+/// the hold passes unsettled.
+#[tokio::test]
+async fn a_note_left_unsent_on_armada_waits_on_its_first_mate_and_is_filed_after_the_hold() {
+    let judge = Arc::new(testkit::FakeJudge::saying("kind: new_ask\nask_kind: bug\nask: none\ntitle: Rank bar is too tight"));
+    let notes = notes_sorted_by(Some(judge)).await;
+    notes.rig.fleet.upsert_features(None, seeded(&notes.shipyard)).await.expect("seeded");
+    notes.rig.fleet.notes_watch().note_wait_is(std::time::Duration::ZERO);
+    notes.rig.fleet.sources_handed().await;
+    let dir = notes.armada.join(".armada/annotations");
+    std::fs::create_dir_all(&dir).expect("made");
+    let body = "{\n  \"id\": \"n-rank\",\n  \"status\": \"open\",\n  \"text\": \"The rank bar is too tight\",\n  \"source\": { \"file\": \"crates/pages/voting/ranks.rs\" },\n  \"element\": { \"tag\": \"div\" },\n  \"screen\": \"takes\"\n}\n";
+    std::fs::write(dir.join("n-rank.json"), body).expect("written");
+    let asks = || async { notes.rig.fleet.list_feature_asks(notes.shipyard.clone(), None).await.expect("listed").asks };
+
+    notes.rig.fleet.sources_handed().await;
+
+    assert!(asks().await.is_empty(), "not filed while it waits");
+    let held = notes.rig.fleet.store().lock().await.first_mate_note("n-rank").expect("read").expect("held");
+    assert_eq!(held.kind, "annotation");
+    notes.rig.fleet.first_mate_notes_moved().await;
+    eventually(|| async { sent_to(&notes.rig, &notes.mate).iter().any(|one| one.contains("(note n-rank)")) }).await;
+
+    notes.clock.on(15 * 60);
+    notes.rig.fleet.first_mate_notes_moved().await;
+
+    let filed = asks().await;
+    assert_eq!(filed.iter().map(|one| one.first_row.as_str()).collect::<Vec<_>>(), ["note:n-rank"], "filed as before");
 }

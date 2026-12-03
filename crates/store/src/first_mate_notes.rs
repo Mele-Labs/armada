@@ -1,4 +1,5 @@
 //! The notes and bug reports about Armada held for Armada's first mate, each with what it did with them once it has.
+//! A bug report's words are read from the report; an annotation's are kept here, with what its lapse needs.
 
 use rusqlite::{params, OptionalExtension};
 
@@ -10,7 +11,7 @@ use crate::open::Store;
 pub struct KeptFirstMateNote {
     /// The note's own id: a bug report's.
     pub note: String,
-    /// `bug` for a bug report.
+    /// `bug` for a bug report, `annotation` for a note he left on a screen.
     pub kind: String,
     /// The project whose first mate holds it.
     pub project: String,
@@ -26,9 +27,18 @@ pub struct KeptFirstMateNote {
     pub settled_at: Option<String>,
     /// The first mate's session that settled it.
     pub settled_by: Option<String>,
+    /// An annotation's repository.
+    pub manifest: Option<String>,
+    /// The send an annotation came in, so its lapse starts one Job for the send. None for one left unsent.
+    pub batch: Option<String>,
+    /// An annotation's line and words, as the first mate is told them.
+    pub title: Option<String>,
+    pub words: Option<String>,
+    /// What an annotation's lapse needs: the send, encoded, on its batch's first row, or the note's file.
+    pub payload: Option<String>,
 }
 
-const COLUMNS: &str = "note, kind, project, held_at, told_at, lapsed_at, outcome, detail, settled_at, settled_by";
+const COLUMNS: &str = "note, kind, project, held_at, told_at, lapsed_at, outcome, detail, settled_at, settled_by, manifest, batch, title, words, payload";
 
 fn kept(row: &rusqlite::Row<'_>) -> rusqlite::Result<KeptFirstMateNote> {
     Ok(KeptFirstMateNote {
@@ -42,6 +52,11 @@ fn kept(row: &rusqlite::Row<'_>) -> rusqlite::Result<KeptFirstMateNote> {
         detail: row.get(7)?,
         settled_at: row.get(8)?,
         settled_by: row.get(9)?,
+        manifest: row.get(10)?,
+        batch: row.get(11)?,
+        title: row.get(12)?,
+        words: row.get(13)?,
+        payload: row.get(14)?,
     })
 }
 
@@ -50,7 +65,7 @@ impl Store {
     pub fn hold_first_mate_note(&mut self, note: &KeptFirstMateNote) -> Result<bool, WriteError> {
         self.conn
             .execute(
-                &format!("INSERT INTO first_mate_notes ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) ON CONFLICT DO NOTHING"),
+                &format!("INSERT INTO first_mate_notes ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15) ON CONFLICT DO NOTHING"),
                 params![
                     note.note,
                     note.kind,
@@ -61,7 +76,12 @@ impl Store {
                     note.outcome,
                     note.detail,
                     note.settled_at,
-                    note.settled_by
+                    note.settled_by,
+                    note.manifest,
+                    note.batch,
+                    note.title,
+                    note.words,
+                    note.payload
                 ],
             )
             .map(|held| held == 1)

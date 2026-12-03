@@ -2363,5 +2363,7 @@ Armada's first mate, the first mate of a project that holds Armada's own reposit
 
 **Skew.**
 The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+His notes on a screen of Armada wait the same way, as `NoteKind` `annotation`, in place of the Job `send_notes_to_features` would start and the ask Fleet would file for one left unsent.
+An annotation has no row on the wire, so what was done with one stays in Fleet's store.
 An older reader ignores `settled`.
 Nothing in Bridge draws it yet.
