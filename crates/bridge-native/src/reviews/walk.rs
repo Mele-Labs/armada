@@ -104,8 +104,9 @@ pub static STEPS: [Step; 80] = [
 
 /// The `reviews-two-judges` walk: a pull request two judges read, Code with notes waiting and Adversarial with nothing
 /// missed, each a mark beside the Judge press that shows its own reading.
-pub static JUDGES: [Step; 9] = [
+pub static JUDGES: [Step; 10] = [
     step("Reviews in the strip. The pull request open last time opens at once", Verb::PressOn("tab", "Reviews"), "heading", INVOICE),
+    step("The inbox reads the forge again, and its rows land", Verb::Lands, "row", ROW),
     step("Open the pull request a Job holds: two judges have read it", Verb::PressOn("row", ROW), "heading", "Why, from Tobias"),
     step("The inbox row keeps one mark for them all: notes wait, and its tooltip names each judge", Verb::Hover, "img", "Judged as Adversarial: nothing missed. Judged as Code: notes waiting"),
     step("In the head, the Judge press asks a judge to read it", Verb::Look, "button", "Judge"),
