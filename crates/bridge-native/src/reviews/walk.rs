@@ -101,3 +101,17 @@ pub static STEPS: [Step; 80] = [
     step("On an ignored row the menu offers Stop ignoring", Verb::RightOpen("row", RATE), "menuitem", "Stop ignoring"),
     step("Stop ignoring: it goes back to Review requested, still seen", Verb::PressOn("menuitem", "Stop ignoring"), "row", RATE),
 ];
+
+/// The `reviews-two-judges` walk: a pull request two judges read, Code with notes waiting and Adversarial with nothing
+/// missed, each a mark beside the Judge press that shows its own reading.
+pub static JUDGES: [Step; 9] = [
+    step("Reviews in the strip. The pull request open last time opens at once", Verb::PressOn("tab", "Reviews"), "heading", INVOICE),
+    step("Open the pull request a Job holds: two judges have read it", Verb::PressOn("row", ROW), "heading", "Why, from Tobias"),
+    step("The inbox row keeps one mark for them all: notes wait, and its tooltip names each judge", Verb::Hover, "img", "Judged as Adversarial: nothing missed. Judged as Code: notes waiting"),
+    step("In the head, the Judge press asks a judge to read it", Verb::Look, "button", "Judge"),
+    step("Beside it, a mark for each judge that read it. Code left notes", Verb::Hover, "button", "Judged as Code: notes waiting"),
+    step("Adversarial found nothing", Verb::Hover, "button", "Judged as Adversarial: nothing missed"),
+    step("Under Review comments, the notes waiting are shown first: Code's", Verb::Look, "group", "Note: The retry loop has no cap on attempts"),
+    step("A press on Adversarial's mark shows its reading in their place", Verb::PressOn("button", "Judged as Adversarial: nothing missed"), "heading", "Judged as Adversarial"),
+    step("A press on Code's mark brings its notes back", Verb::PressOn("button", "Judged as Code: notes waiting"), "group", "Note: A full queue drops its oldest webhook without telling the sender"),
+];

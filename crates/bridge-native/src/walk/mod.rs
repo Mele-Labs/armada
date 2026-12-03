@@ -461,6 +461,13 @@ pub static WALKS: &[Walk] = &[
         steps: &crate::reviews::walk::STEPS,
     },
     Walk {
+        name: "reviews-two-judges",
+        title: "Reviews: a pull request two judges read, a mark for each",
+        screen: Screen::Reviews,
+        scenario: "jobs-many",
+        steps: &crate::reviews::walk::JUDGES,
+    },
+    Walk {
         name: "native-run",
         title: "Run a command an agent showed, from the thread and from Needs you",
         screen: Screen::Jobs,
