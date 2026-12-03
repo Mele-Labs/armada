@@ -66,9 +66,6 @@ On an artifact, the press opens a small box, **Verify that**, for an optional li
 The same press names a **judge type**, which says what the Judge looks for ([Judge types](#judge-types)).
 Left empty, the Judge asks only what its type asks, and the default type, Adversarial, asks for **what the person or the agent missed**.
 
-> **Rule.** The Judge runs only when a person presses it, or when a rule he saved runs it on a pull request.
-> Why: it spends the strongest model on an open question, and his press or his rule decides when that is worth it. Nothing else starts it on a schedule or at a boundary.
-
 A rule's `run_judges` starts one reading for each judge type it names, when the Job opens its pull request ([Workflow](workflow.md#a-rule-that-runs-judges)).
 Each judge type keeps its own reading of an artifact, and asking one again replaces only its own.
 
