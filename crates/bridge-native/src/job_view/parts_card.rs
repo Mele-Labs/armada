@@ -2515,7 +2515,7 @@ mod tests {
 
     #[gpui::test]
     fn a_vote_is_picked_on_the_needs_you_card_and_leaves_the_sheet(cx: &mut gpui::TestAppContext) {
-        // The Job put the vote first, so the Needs you card over the box holds it.
+        // The Job put the vote first, so the Needs you card over the box holds it, titled by the Job's words for it.
         let (view, cx) = folds_job(cx, |jobs| {
             let job = jobs.iter_mut().find(|job| job.id.as_str() == JOB).expect("the Job");
             let wire = br#"{"id":"agent-rollout","text":"Pick the rollout order","since":"2026-11-14T10:05:00Z","source":"agent","artifact":"sketch:Rollout order","order":1,"why":"The rollout waits on your pick"}"#;

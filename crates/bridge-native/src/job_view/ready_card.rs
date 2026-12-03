@@ -1037,7 +1037,10 @@ impl JobView {
             if id.contains('@') { asking.find(|asking| asking == id) } else { asking.next() }
         });
         let Some(pick) = pick else { return self.go_to_ready(job, id, window, cx) };
-        self.open_review_with(super::review::Scope::Job(job.to_string()), None, Some(&pick), window, cx);
+        // A build put off that nothing waits on him for any more is in no list, so the sheet opens on it as on an artifact he opened.
+        let listed = self.job_asks(job, None, cx).iter().any(|item| item.id == pick);
+        let opened = (!listed).then_some(pick.as_str());
+        self.open_review_with(super::review::Scope::Job(job.to_string()), opened, Some(&pick), window, cx);
         self.review_open() || self.go_to_ready(job, id, window, cx)
     }
 

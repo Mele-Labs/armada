@@ -683,6 +683,10 @@ impl JobView {
         if let Some(page) = opened.filter(|page| !items.iter().any(|item| page_of_item(&item.id) == Some(*page))) {
             items.extend(self.document_item(job, page, cx));
         }
+        // A build put off that no Ready to try row stands for any more is read in the sheet he opened on it from its row.
+        if let Some(build) = opened.filter(|build| !items.iter().any(|item| item.id == *build)) {
+            items.extend(self.thread(job, cx).into_iter().flat_map(|held| builds_to_try(job, &held.items)).filter(|item| item.id == build));
+        }
         // One item per artifact: a waiting row naming it already stands for it, so a second is dropped.
         let mut seen = std::collections::HashSet::new();
         items.retain(|item| super::reader_sheet::artifact_in(item).is_none_or(|artifact| seen.insert(artifact.to_string())));
@@ -906,7 +910,11 @@ impl JobView {
             self.pages.entry(SharedString::from(group.job.clone())).or_insert_with(Page::new);
         }
         let first = match (artifact, pick) {
-            (Some(artifact), _) => Some(standing_for(&groups, &id, artifact).unwrap_or_else(|| self.opened_key(&id, artifact, cx))),
+            (Some(artifact), _) => Some(
+                standing_for(&groups, &id, artifact)
+                    .or_else(|| groups.iter().filter(|group| group.job == id.as_ref()).flat_map(|group| &group.items).find(|item| item.kind == Kind::Build && item.id == artifact).map(Item::key))
+                    .unwrap_or_else(|| self.opened_key(&id, artifact, cx)),
+            ),
             (None, Some(pick)) => Some(key_of(&id, pick)),
             (None, None) => groups.first().and_then(|group| group.items.first()).map(Item::key),
         };

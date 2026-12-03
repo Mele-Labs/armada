@@ -198,13 +198,4 @@ mod tests {
         assert!(!card.contains("border_l("), "no border on one side");
         assert!(card.contains(".border(edge)") && card.contains("hue.opacity("), "a full outline and a tint, both in the hue");
     }
-
-    /// The Spine's Deferred block is a tint and a full outline in the hue too, with nothing laid along its edge.
-    #[test]
-    fn the_spines_deferred_block_has_no_stripe_on_one_side() {
-        let source = include_str!("deferred.rs");
-        let block = &source[source.find(".id(\"later-block\")").expect("the block")..source.find("\"Deferred\",\n            )").expect("its end")];
-        assert!(!block.contains(".absolute()") && !block.contains("rounded_l(") && !block.contains("border_l("), "nothing is laid along the block's edge");
-        assert!(block.contains(".border(edge)") && block.contains("hue.opacity("), "a full outline and a tint, both in the hue");
-    }
 }

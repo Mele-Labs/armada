@@ -373,17 +373,18 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_question_first_leaves_the_build_to_the_band_and_the_thread_draws_no_card_for_it(cx: &mut gpui::TestAppContext) {
+    fn a_question_first_leaves_the_build_behind_it_on_the_card_and_the_thread_draws_no_card_for_it(cx: &mut gpui::TestAppContext) {
         let wire = r#"{"id":"pick","text":"Which colour","since":"2026-11-16T10:00:00Z","source":"agent","act":{"kind":"answer","target":"pick"},"options":[{"label":"Blue"},{"label":"Green"}]}"#;
         let question = ipc::decode::<ipc::WaitingItem>("item", wire.as_bytes()).expect("an item decodes");
         let (view, cx) = on_screen_waiting(cx, "tool-edit", 1400., 6000., false, vec![question], false);
-        view.update_in(cx, |view, window, cx| view.set_needs(true, None, window, cx));
         redraw(cx);
+        // The Needs you card holds every ask, so the build waits on it behind the question, and the thread draws no card for it.
         view.read_with(cx, |view, cx| {
-            let (things, _) = view.things("tool-edit", cx);
-            assert!(things.iter().any(is_ready_row), "the band lists the build beside the question: {}", things.len());
+            let queue: Vec<_> = view.ask_queue("tool-edit", cx).into_iter().map(|one| (one.item.kind, one.item.id)).collect();
+            assert!(queue.iter().any(|one| one.0 == super::super::review::Kind::Question), "the question waits on the card: {queue:?}");
+            assert!(queue.iter().any(|one| one.0 == super::super::review::Kind::Build), "the build waits on the card behind it: {queue:?}");
         });
-        assert!(drawn(cx, Role::Button, "Needs you"), "the question keeps the band");
+        assert!(drawn_like(cx, Role::Group, "Ready to try").is_empty() && drawn_like(cx, Role::Article, "Ready to try:").is_empty(), "the thread draws no card for the build");
     }
 
     /// The review panel's chosen build, and how many builds it lists.
@@ -459,7 +460,8 @@ mod tests {
 
     #[gpui::test]
     fn a_build_put_off_stays_a_row_in_a_job_with_no_ready_to_try_item(cx: &mut gpui::TestAppContext) {
-        let (view, cx) = on_screen_high(cx, "tool-done", 1400., 6000.);
+        // Under the label root, so the book holds the last frame alone and the row is counted once.
+        let (view, cx) = super::super::parts_fold::rooted_job(cx, "ready-to-try", "tool-done", gpui::size(gpui::px(1400.), gpui::px(6000.)), |_| {});
         let asks = view.read_with(cx, |view, cx| view.job_asks("tool-done", None, cx));
         assert!(asks.iter().all(|one| one.kind != super::super::review::Kind::Build), "nothing waits on him for its builds: {asks:?}");
         let row = drawn_like(cx, Role::Button, "Toast pile drawn as a stack, Later until ");

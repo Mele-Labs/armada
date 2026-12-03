@@ -1098,7 +1098,8 @@ mod tests {
             let book = cx.global::<crate::labels::LabelBook>();
             let id = window.window_handle().window_id();
             let Some(sheet) = book.find(id, Role::Dialog, "Review").map(|one| one.bounds) else { return false };
-            book.drawn(id).iter().any(|one| one.role == role && one.name.as_ref() == name && sheet.contains(&one.bounds.center()))
+            // Inside the sheet, not the Needs you card it covers.
+            book.drawn(id).iter().any(|one| one.role == role && one.name.as_ref() == name && sheet.contains(&one.bounds.center()) && one.path.iter().any(|outer| outer == "Review"))
         })
     }
 
@@ -1152,11 +1153,12 @@ mod tests {
 
     #[gpui::test]
     fn a_group_the_new_version_took_out_stands_struck_in_the_track(cx: &mut gpui::TestAppContext) {
-        let (_, cx) = rooted_job(cx, "plan-track", "plan-tr-5", size(px(1440.), px(900.)), |jobs| {
+        let (view, cx) = rooted_job(cx, "plan-track", "plan-tr-5", size(px(1440.), px(900.)), |jobs| {
             let job = jobs.iter_mut().find(|one| one.id.as_str() == "plan-tr-5").expect("the fixture has it");
             let changes = job.plan.as_mut().and_then(|plan| plan.changes.as_mut()).expect("changes");
             changes.removed.push(ipc::PlanRemoved { group: "g9".into(), text: "Docs for the Paused list".into() });
         });
+        open_plan(&view, cx);
         assert!(drawn(cx, Role::ListItem, "Removed: Docs for the Paused list"), "the removed group stands in the track: {:?}", drawn_like(cx, Role::ListItem, ""));
         assert!(drawn(cx, Role::Button, "Pause and Resume on the row"), "beside the groups that stay");
     }

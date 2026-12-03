@@ -400,7 +400,10 @@ impl JobView {
     pub(super) fn for_you_beyond_rows(&self, id: &str, cx: &gpui::App) -> Vec<&ForYouItem> {
         let Some(read) = self.for_you.read.get(id).and_then(Option::as_ref) else { return Vec::new() };
         let (things, _) = self.things(id, cx);
-        read.waiting.iter().filter(|item| !held_by_a_row(item, &things)).collect()
+        // An ask on the Needs you card is held there: the panel no longer lists it, so its row is not the only one.
+        let carded: Vec<String> = self.ask_queue(id, cx).into_iter().filter(|one| one.from.is_none()).map(|one| one.item.id).collect();
+        let on_card = |item: &ForYouItem| matches!(&item.opens, ForYouOpens::Waiting { id } if carded.iter().any(|one| super::ask_line::same_item(one, id)));
+        read.waiting.iter().filter(|item| !held_by_a_row(item, &things) && !on_card(item)).collect()
     }
 
     /// Those rows as Open draws them: the title, and Review, which presses as the tab's own does.
