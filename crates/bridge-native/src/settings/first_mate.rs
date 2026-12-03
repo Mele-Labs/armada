@@ -3,8 +3,9 @@
 //! taught it; and the whole of it as text. `.armada/documents/first-mate-bridge.html`, approved 2 and 3 Dec 2026.
 //!
 //! **Each change saves the contract whole** (`save_first_mate`), as Fleet keeps it, and the page draws what Fleet answers.
-//! Limits holds how many Jobs build at once (`building_cap`). Nights and the two examples under each line of what it
-//! brings are not on the wire yet (Job e678b794 builds them), so the page draws none of them.
+//! Limits holds how many Jobs build at once (`building_cap`) and what happens at night (`nights`). Under each line of what
+//! it brings stand the first mate's two examples, one it would bring and one it would not; he corrects one in place and it
+//! is kept as his (`write_brings_example`), apart from the contract.
 
 use std::collections::BTreeMap;
 
@@ -13,7 +14,7 @@ use std::rc::Rc;
 
 use gpui::{canvas, div, prelude::*, px, svg, AnyElement, Bounds, Context, Entity, FocusHandle, Focusable, FontWeight, Hsla, Keystroke, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels, Role, SharedString, Subscription, Task, Window};
 use gpui_component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
-use ipc::{FirstMateContract, FirstMateSwitch, FirstMateSwitchMode as Mode, FirstMateSwitchName as Name};
+use ipc::{BringsExample, FirstMateContract, FirstMateNights, FirstMateSwitch, FirstMateSwitchMode as Mode, FirstMateSwitchName as Name};
 
 use super::entries::Entry;
 use super::overlay::SettingsOverlay;
@@ -32,6 +33,16 @@ fn cap_at(cap: Option<u32>) -> usize {
         None => CAPS.len() - 1,
         Some(n) => (n.clamp(1, 8) - 1) as usize,
     }
+}
+
+/// The time a night pause starts where none was set.
+const NIGHT_AT: &str = "19:00";
+
+/// A time as `HH:MM`, 00:00 to 23:59, or nothing.
+fn night_at(typed: &str) -> Option<String> {
+    let (hours, minutes) = typed.trim().split_once(':')?;
+    let (hours, minutes) = (hours.parse::<u32>().ok()?, minutes.parse::<u32>().ok()?);
+    (hours < 24 && minutes < 60 && typed.trim().len() <= 5).then(|| format!("{hours:02}:{minutes:02}"))
 }
 
 fn cap_said(cap: Option<u32>) -> String {
@@ -69,6 +80,13 @@ pub struct MatePage {
     keys: BTreeMap<String, FocusHandle>,
     /// Where the cap's slider is drawn, so a press or a drag on it picks the stop under the pointer.
     cap_track: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// The time Jobs pause at night, while they do.
+    night: Entity<InputState>,
+    /// The first mate's examples under the lines it brings, and a field for each: the line, then whether it would bring it.
+    examples: Vec<BringsExample>,
+    example_fields: BTreeMap<(String, bool), Entity<InputState>>,
+    _examples: Option<Task<()>>,
+    _example_fields: Vec<Subscription>,
     _read: Option<Task<()>>,
     _save: Option<Task<()>>,
     _fields: Vec<Subscription>,
@@ -89,6 +107,7 @@ fn press_of(name: &str) -> Option<Press> {
             Press::Switch(at.parse().ok()?, mode.parse().ok()?)
         }
         "cap" => Press::Cap(CAPS.get(tail.parse::<usize>().ok()?).copied()?),
+        "night" => Press::Night(tail.parse().ok()?),
         "edit-text" => Press::EditText,
         "save-text" => Press::SaveText,
         "cancel-text" => Press::CancelText,
@@ -111,6 +130,8 @@ enum Press {
     Remove(List, usize),
     Switch(usize, usize),
     Cap(Option<u32>),
+    /// 0 keeps running, 1 pauses.
+    Night(usize),
     EditText,
     SaveText,
     CancelText,
@@ -158,6 +179,11 @@ fn pressed(contract: &FirstMateContract, press: Press) -> Option<FirstMateContra
         }
         Press::Cap(cap) if cap == contract.building_cap => return None,
         Press::Cap(cap) => next.building_cap = cap,
+        Press::Night(0) if contract.nights == FirstMateNights::KeepRunning => return None,
+        Press::Night(0) => next.nights = FirstMateNights::KeepRunning,
+        Press::Night(1) if matches!(contract.nights, FirstMateNights::PauseAt { .. }) => return None,
+        Press::Night(1) => next.nights = FirstMateNights::PauseAt { at: NIGHT_AT.to_string() },
+        Press::Night(_) => return None,
         Press::EditText | Press::SaveText | Press::CancelText => return None,
     }
     Some(next)
@@ -174,11 +200,12 @@ impl MatePage {
         let add_brings = cx.new(|cx| InputState::new(window, cx).placeholder("Add what it brings you, in your words"));
         let add_path = cx.new(|cx| InputState::new(window, cx).placeholder("Add a file or folder, such as crates/ipc/**"));
         let add_rule = cx.new(|cx| InputState::new(window, cx).placeholder("Add a rule"));
+        let night = cx.new(|cx| InputState::new(window, cx).placeholder(NIGHT_AT));
         let words = cx.new(|cx| TextareaState::new(window, cx).auto_grow(6, 18));
         let enter = |field: &'static str| move |this: &mut SettingsOverlay, _: &Entity<InputState>, event: &InputEvent, window: &mut Window, cx: &mut Context<SettingsOverlay>| {
             match event {
                 InputEvent::PressEnter { .. } => this.mate_typed(field, window, cx),
-                InputEvent::Blur if field == "name" => this.mate_typed(field, window, cx),
+                InputEvent::Blur if field == "name" || field == "night" => this.mate_typed(field, window, cx),
                 _ => {}
             }
         };
@@ -187,8 +214,30 @@ impl MatePage {
             cx.subscribe_in(&add_brings, window, enter("brings")),
             cx.subscribe_in(&add_path, window, enter("path")),
             cx.subscribe_in(&add_rule, window, enter("rule")),
+            cx.subscribe_in(&night, window, enter("night")),
         ];
-        MatePage { project: None, state: None, saving: false, refused: None, text: false, name, add_brings, add_path, add_rule, words, keys: BTreeMap::new(), cap_track: Rc::default(), _read: None, _save: None, _fields: fields }
+        MatePage {
+            project: None,
+            state: None,
+            saving: false,
+            refused: None,
+            text: false,
+            name,
+            add_brings,
+            add_path,
+            add_rule,
+            words,
+            keys: BTreeMap::new(),
+            cap_track: Rc::default(),
+            night,
+            examples: Vec::new(),
+            example_fields: BTreeMap::new(),
+            _examples: None,
+            _example_fields: Vec::new(),
+            _read: None,
+            _save: None,
+            _fields: fields,
+        }
     }
 
     /// Settings opened again: the contract is read again the next time the page is drawn.
@@ -210,6 +259,7 @@ impl MatePage {
         names.extend((0..own_lines(&contract.brings).count()).map(|at| format!("remove-brings:{at}")));
         names.extend((0..contract.pinned_paths.len()).map(|at| format!("remove-path:{at}")));
         names.push("cap".to_string());
+        names.extend(["night:0".to_string(), "night:1".to_string()]);
         for at in 0..SWITCHES.len() {
             names.extend((0..MODES.len()).map(|mode| format!("switch:{at}:{mode}")));
         }
@@ -253,6 +303,12 @@ impl SettingsOverlay {
         if let Ok(contract) = &answer {
             let name = contract.name.clone();
             self.mate.name.update(cx, |state, cx| state.set_value(name, window, cx));
+            let at = match &contract.nights {
+                FirstMateNights::PauseAt { at } => at.clone(),
+                FirstMateNights::KeepRunning => NIGHT_AT.to_string(),
+            };
+            self.mate.night.update(cx, |state, cx| state.set_value(at, window, cx));
+            self.read_examples(window, cx);
         }
         self.mate.state = Some(answer);
         self.mate_keys(cx);
@@ -277,7 +333,14 @@ impl SettingsOverlay {
         stops.push(field(&page.name));
         stops.extend((0..COLOURS.len()).filter_map(|at| key(&format!("colour:{at}"))));
         stops.extend((0..KINDS.len()).filter_map(|at| key(&format!("kind:{at}"))));
-        stops.extend((0..own_lines(&contract.brings).count()).filter_map(|at| key(&format!("remove-brings:{at}"))));
+        let examples = |line: &String| [true, false].into_iter().filter_map(|bring| page.example_fields.get(&(line.clone(), bring)).map(|input| field(input))).collect::<Vec<_>>();
+        for (kind, _) in KINDS.iter().filter(|(kind, _)| contract.brings.iter().any(|line| line == kind)) {
+            stops.extend(examples(&kind.to_string()));
+        }
+        for (at, (_, line)) in own_lines(&contract.brings).enumerate() {
+            stops.extend(key(&format!("remove-brings:{at}")));
+            stops.extend(examples(line));
+        }
         stops.push(field(&page.add_brings));
         stops.extend((0..contract.pinned_paths.len()).filter_map(|at| key(&format!("remove-path:{at}"))));
         stops.push(field(&page.add_path));
@@ -285,6 +348,11 @@ impl SettingsOverlay {
             stops.extend((0..MODES.len()).filter_map(|mode| key(&format!("switch:{at}:{mode}"))));
         }
         stops.extend(key("cap"));
+        stops.extend(key("night:0"));
+        stops.extend(key("night:1"));
+        if matches!(contract.nights, FirstMateNights::PauseAt { .. }) {
+            stops.push(field(&page.night));
+        }
         stops.extend((0..contract.rules.len()).filter_map(|at| key(&format!("remove-rule:{at}"))));
         stops.push(field(&page.add_rule));
         if page.text {
@@ -367,6 +435,7 @@ impl SettingsOverlay {
             "name" => &self.mate.name,
             "brings" => &self.mate.add_brings,
             "path" => &self.mate.add_path,
+            "night" => &self.mate.night,
             _ => &self.mate.add_rule,
         }
         .clone();
@@ -375,6 +444,19 @@ impl SettingsOverlay {
         match field {
             "name" if typed != contract.name => next.name = typed,
             "name" => return,
+            "night" => {
+                let Some(at) = night_at(&typed) else {
+                    self.mate.refused = Some(format!("{typed} is not a time. Write it as 19:00."));
+                    cx.notify();
+                    return;
+                };
+                if contract.nights == (FirstMateNights::PauseAt { at: at.clone() }) {
+                    return;
+                }
+                next.nights = FirstMateNights::PauseAt { at };
+                self.save_mate(next, window, cx);
+                return;
+            }
             _ if typed.is_empty() => return,
             "brings" => next.brings.push(typed),
             "path" => next.pinned_paths.push(typed),
@@ -415,6 +497,81 @@ impl SettingsOverlay {
             });
         }));
         cx.notify();
+    }
+
+    /// Read the first mate's examples under the lines it brings, and give each a field with its words.
+    fn read_examples(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(project) = self.mate.project.clone() else { return };
+        let read = self.wire.brings_examples(&project, cx);
+        self.mate._examples = Some(cx.spawn_in(window, async move |this, cx| {
+            let answer = read.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                if this.mate.project.as_deref() != Some(project.as_str()) {
+                    return;
+                }
+                match answer {
+                    Ok(examples) => this.took_examples(examples.examples, window, cx),
+                    Err(refused) => crate::log::Note::warn("the first mate's examples were not read").field("why", refused.said.as_str()).emit(),
+                }
+            });
+        }));
+    }
+
+    fn took_examples(&mut self, examples: Vec<BringsExample>, window: &mut Window, cx: &mut Context<Self>) {
+        for example in &examples {
+            for (bring, words) in [(true, &example.would_bring), (false, &example.would_not)] {
+                let key = (example.line.clone(), bring);
+                let input = match self.mate.example_fields.get(&key) {
+                    Some(input) => input.clone(),
+                    None => {
+                        let input = cx.new(|cx| InputState::new(window, cx));
+                        let line = example.line.clone();
+                        let saves = cx.subscribe_in(&input, window, move |this, _, event: &InputEvent, window, cx| match event {
+                            InputEvent::PressEnter { .. } | InputEvent::Blur => this.save_example(&line, window, cx),
+                            _ => {}
+                        });
+                        self.mate._example_fields.push(saves);
+                        self.mate.example_fields.insert(key, input.clone());
+                        input
+                    }
+                };
+                let words = words.clone();
+                input.update(cx, |state, cx| state.set_value(words, window, cx));
+            }
+        }
+        self.mate.examples = examples;
+        cx.notify();
+    }
+
+    /// His correction of a line's examples, kept as he wrote it; the first mate reads it the next time it reads the line.
+    fn save_example(&mut self, line: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(project) = self.mate.project.clone() else { return };
+        let Some(kept) = self.mate.examples.iter().find(|one| one.line == line).cloned() else { return };
+        let typed = |bring: bool| self.mate.example_fields.get(&(line.to_string(), bring)).map(|input| input.read(cx).value().trim().to_string()).unwrap_or_default();
+        let (would_bring, would_not) = (typed(true), typed(false));
+        if would_bring == kept.would_bring && would_not == kept.would_not {
+            return;
+        }
+        let write = ipc::WriteBringsExample { line: line.to_string(), would_bring, would_not };
+        let save = self.wire.write_brings_example(&project, write, cx);
+        self.mate.refused = None;
+        self.mate._examples = Some(cx.spawn_in(window, async move |this, cx| {
+            let answer = save.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                match answer {
+                    Ok(kept) => {
+                        let mut examples = this.mate.examples.clone();
+                        examples.iter_mut().filter(|one| one.line == kept.line).for_each(|one| *one = kept.clone());
+                        this.took_examples(examples, window, cx);
+                    }
+                    Err(refused) => {
+                        this.mate.refused = Some(refused.said);
+                        let examples = this.mate.examples.clone();
+                        this.took_examples(examples, window, cx);
+                    }
+                }
+            });
+        }));
     }
 
     // ---- drawing --------------------------------------------------------------------------------
@@ -483,12 +640,17 @@ impl SettingsOverlay {
             let on = contract.brings.iter().any(|line| line == kind);
             self.mate_press(look, &format!("kind:{at}"), said, window, cx, |press| pill(look, press, on, own).child(*said))
         }));
-        let own_words = own_lines(&contract.brings).enumerate().map(|(at, (_, line))| self.mate_line(look, &format!("remove-brings:{at}"), line, window, cx)).collect::<Vec<_>>();
+        let kind_examples = KINDS.iter().filter(|(kind, _)| contract.brings.iter().any(|line| line == kind)).filter_map(|(kind, said)| self.examples_of(look, kind, Some(said))).collect::<Vec<_>>();
+        let own_words = own_lines(&contract.brings)
+            .enumerate()
+            .map(|(at, (_, line))| div().flex().flex_col().gap(look.length(token::SPACE_1)).child(self.mate_line(look, &format!("remove-brings:{at}"), line, window, cx)).children(self.examples_of(look, line, None)).into_any_element())
+            .collect::<Vec<_>>();
         let brings = div()
             .flex()
             .flex_col()
             .gap(look.length(token::SPACE_2))
             .child(kinds)
+            .children(kind_examples)
             .children(own_words)
             .child(field(look, "mate-add-brings", "Add what it brings you", &page.add_brings));
         let paths = div()
@@ -534,7 +696,10 @@ impl SettingsOverlay {
             rows_card(
                 look,
                 "mate-limits",
-                vec![row("cap", "Jobs building at once", Some("Past this, it holds a Job's start and starts it once one lands."), self.cap_slider(contract, look, window, cx), true)],
+                vec![
+                    row("cap", "Jobs building at once", Some("Past this, it holds a Job's start and starts it once one lands."), self.cap_slider(contract, look, window, cx), true),
+                    row("night", "At night", Some("Paused Jobs resume in the morning when you are back."), self.night_choice(contract, look, window, cx), false),
+                ],
             )
             .into_any_element(),
         );
@@ -634,6 +799,65 @@ impl SettingsOverlay {
             .child(labelled(track, Role::Slider, format!("Jobs building at once: {}", cap_said(contract.building_cap))))
             .child(div().flex_none().w(look.length(token::SPACE_12)).text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(cap_said(contract.building_cap)))
             .into_any_element()
+    }
+
+    /// Keep running or Pause at a time, and the time while it pauses.
+    fn night_choice(&self, contract: &FirstMateContract, look: &Look, window: &Window, cx: &Context<Self>) -> AnyElement {
+        let pauses = matches!(contract.nights, FirstMateNights::PauseAt { .. });
+        let track = segment_track(look, SharedString::from("mate-nights")).children([(0, "Keep running"), (1, "Pause at")].into_iter().map(|(n, word)| {
+            let pick = if pauses == (n == 1) { Pick::Set } else { Pick::No };
+            let name = format!("night:{n}");
+            let focus = self.mate.keys.get(&name).cloned();
+            let segment = segment(look, SharedString::from(format!("mate-{name}")), SharedString::from(word), pick, false).on_click(cx.listener(move |this, _, window, cx| this.press_mate(&name, window, cx)));
+            let segment = match focus {
+                Some(focus) => ringed(look, segment, &focus, window).track_focus(&focus),
+                None => segment,
+            };
+            labelled(segment, Role::RadioButton, format!("At night: {word}")).into_any_element()
+        }));
+        div()
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .child(labelled(track, Role::RadioGroup, "At night"))
+            .when(pauses, |row| {
+                row.child(labelled(div().id("mate-night-at").w(look.length(token::SPACE_12) * 1.5).key_context(crate::keymap::TEXT_BOX).text_size(look.length(token::TEXT_SM)).child(Input::new(&self.mate.night)), Role::TextInput, "Pause at"))
+            })
+            .into_any_element()
+    }
+
+    /// The first mate's two examples under a line it brings, each a field he corrects in place; nothing before it wrote them.
+    fn examples_of(&self, look: &Look, line: &str, named: Option<&str>) -> Option<AnyElement> {
+        self.mate.examples.iter().find(|one| one.line == line)?;
+        let example = |bring: bool| -> Option<AnyElement> {
+            let input = self.mate.example_fields.get(&(line.to_string(), bring))?;
+            let (icon, hue, said) = if bring { ("check", token::STATUS_COMPLETED_SUCCESS, "Would bring") } else { ("x", token::FG_SUBTLE, "Would not") };
+            Some(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(look.length(token::SPACE_2))
+                    .child(svg().flex_none().path(icon_path(icon)).size(look.length(token::SPACE_3)).text_color(look.color(hue)))
+                    .child(
+                        labelled(
+                            div().id(SharedString::from(format!("mate-example-{}-{line}", if bring { "bring" } else { "not" }))).flex_1().min_w_0().key_context(crate::keymap::TEXT_BOX).text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(Input::new(input).appearance(false)),
+                            Role::TextInput,
+                            format!("{said}, under {}", named.unwrap_or(line)),
+                        ),
+                    )
+                    .into_any_element(),
+            )
+        };
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .pl(look.length(token::SPACE_3))
+                .children(named.map(|named| div().text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::FG_SUBTLE)).child(named.to_string())))
+                .children(example(true))
+                .children(example(false))
+                .into_any_element(),
+        )
     }
 
     /// A press by name: its key, its ring, its click.
@@ -759,8 +983,19 @@ mod tests {
 
     #[test]
     fn every_press_the_page_names_is_read_back() {
-        for name in ["runs", "colour:3", "kind:2", "remove-brings:0", "remove-path:1", "remove-rule:0", "switch:2:1", "cap:8", "edit-text", "save-text", "cancel-text"] {
+        for name in ["runs", "colour:3", "kind:2", "remove-brings:0", "remove-path:1", "remove-rule:0", "switch:2:1", "cap:8", "night:1", "edit-text", "save-text", "cancel-text"] {
             assert!(press_of(name).is_some(), "{name}");
         }
+    }
+
+    #[test]
+    fn pausing_at_night_starts_at_seven_and_keeps_a_time_he_set() {
+        let paused = pressed(&armada(), press_of("night:1").unwrap()).unwrap();
+        assert_eq!(paused.nights, FirstMateNights::PauseAt { at: "19:00".into() });
+        assert_eq!(pressed(&paused, press_of("night:1").unwrap()), None);
+        assert_eq!(pressed(&paused, press_of("night:0").unwrap()).unwrap().nights, FirstMateNights::KeepRunning);
+        assert_eq!(night_at("7:30").as_deref(), Some("07:30"));
+        assert_eq!(night_at("24:00"), None);
+        assert_eq!(night_at("evening"), None);
     }
 }

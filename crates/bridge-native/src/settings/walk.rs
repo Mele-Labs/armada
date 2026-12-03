@@ -830,7 +830,8 @@ pub static STEPS: &[Step] = &[
 ];
 
 /// `first-mate-contract`: Settings › First mate under Armada. A kind of change it brings turns on, a file it flags is added,
-/// a thing it does on its own moves from Try to On, and the whole contract opens as text.
+/// its example under UI changes is corrected in place, a thing it does on its own moves from Try to On, Jobs pause at night,
+/// and the whole contract opens as text.
 pub const FIRST_MATE: &str = "first-mate-contract";
 
 pub static FIRST_MATE_STEPS: &[Step] = &[
@@ -839,6 +840,11 @@ pub static FIRST_MATE_STEPS: &[Step] = &[
     step("\u{2193} twice and Enter pick Armada", Verb::Keys(&["down", "down", "enter"]), "combobox", "Editing Armada"),
     press_on("First mate, under Project: whether it runs, its name and its colour", "button", "First mate", "row", "Runs"),
     step("What it brings you before approving: UI changes, and a line in your own words", Verb::Lead("region", "First mate"), "row", "Brings you before approving"),
+    step("Under each line, its two examples: one it would bring you and one it would not", Verb::Lead("region", "First mate"), "textbox", "Would bring, under UI changes"),
+    press_on("An example it got wrong changes in place", "textbox", "Would not, under UI changes", "textbox", "Would not, under UI changes"),
+    step("Its words chosen", Verb::Keys(&["cmd-a"]), "textbox", "Would not, under UI changes"),
+    step("Your own", Verb::Typed("A spacing change under 4px"), "textbox", "Would not, under UI changes"),
+    step("Enter keeps it; the first mate reads the line again", Verb::Key("enter"), "textbox", "Would not, under UI changes"),
     press_on("Database changes turns on", "button", "Database changes", "row", "Brings you before approving"),
     step("The files it flags", Verb::Lead("region", "First mate"), "row", "Files it flags"),
     step("A file typed", Verb::Type("packages/tokens/**"), "textbox", "Add a file or folder"),
@@ -848,6 +854,8 @@ pub static FIRST_MATE_STEPS: &[Step] = &[
     step("Limits: how many Jobs build at once, no cap until you set one", Verb::Lead("region", "First mate"), "slider", "Jobs building at once: No cap"),
     press_on("A press on the slider sets it there", "slider", "Jobs building at once: No cap", "slider", "Jobs building at once: 5"),
     step("\u{2192} steps it one", Verb::Key("right"), "slider", "Jobs building at once: 6"),
+    step("At night: Jobs keep running, or pause at a time", Verb::Lead("region", "First mate"), "radio", "At night: Keep running"),
+    press_on("Pause at pauses them at seven", "radio", "At night: Pause at", "textbox", "Pause at"),
     step("The rules you taught it, each with a press that removes it", Verb::Lead("region", "First mate"), "row", "Rules you taught it"),
     press_on("Edit as text opens the whole contract as words", "button", "Edit as text", "textbox", "The contract as text"),
     step("Under the rules, with Save and Cancel", Verb::Lead("region", "First mate"), "textbox", "The contract as text"),

@@ -54,6 +54,8 @@ pub struct MockFleet {
     pub stores: super::mock_store::MockStores,
     /// Each project's first mate contract, as `GET /projects/project/:project/first_mate` answers it.
     pub first_mates: BTreeMap<String, ipc::FirstMateContract>,
+    /// Each project's examples under the lines its first mate brings, as `list_brings_examples` answers them.
+    pub brings_examples: BTreeMap<String, Vec<ipc::BringsExample>>,
     /// The presses of Settings › Account's Register on GitHub, and what Fleet answers them with.
     pub sign_in_app: super::sign_in_app::MockSignInApp,
     /// The logins signed in on this Mac and the sign-in in flight (`mock_account.rs`).
@@ -172,6 +174,7 @@ impl MockFleet {
             lanes_from_text: false,
             stores: super::mock_store::MockStores::new(),
             first_mates: BTreeMap::from([("armada".to_string(), first_mate())]),
+            brings_examples: BTreeMap::from([("armada".to_string(), brings_examples())]),
             sign_in_app: super::sign_in_app::MockSignInApp::new(),
             accounts: super::mock_account::MockAccounts::new(),
             mods: crate::mock::mods(),
@@ -857,6 +860,26 @@ impl MockFleet {
         Ok(kept)
     }
 
+    /// The examples of the lines the contract has now, in its order, as Fleet answers them.
+    pub fn brings_examples(&self, project: &str) -> ipc::BringsExamples {
+        let lines = self.first_mate(project).map(|contract| contract.brings).unwrap_or_default();
+        let kept = self.brings_examples.get(project).cloned().unwrap_or_default();
+        ipc::BringsExamples { examples: lines.iter().filter_map(|line| kept.iter().find(|one| one.line == *line).cloned()).collect() }
+    }
+
+    /// Kept in place of the line's last, refused as Fleet refuses a line the contract lacks or a blank field.
+    pub fn write_brings_example(&mut self, project: &str, write: ipc::WriteBringsExample) -> Result<ipc::BringsExample, Refused> {
+        let lines = self.first_mate(project).map(|contract| contract.brings).unwrap_or_default();
+        if !lines.contains(&write.line) || write.would_bring.trim().is_empty() || write.would_not.trim().is_empty() {
+            return Err(Refused::said("An example is blank, or its line is not in the contract."));
+        }
+        let kept = ipc::BringsExample { line: write.line, would_bring: write.would_bring, would_not: write.would_not, written_at: "2026-12-03T09:00:00Z".to_string() };
+        let examples = self.brings_examples.entry(project.to_string()).or_default();
+        examples.retain(|one| one.line != kept.line);
+        examples.push(kept.clone());
+        Ok(kept)
+    }
+
     pub fn project_store(&self, project: &str) -> Result<ipc::ProjectStoreState, Refused> {
         self.stores.read(project)
     }
@@ -991,6 +1014,15 @@ mod tests {
         assert_eq!(fleet.preferences.look_questions, ipc::LookQuestions::PicturesMix);
         assert!(fleet.save_put("look_questions", Put::Text("pictures_mix".into())).is_ok());
     }
+}
+
+/// What Armada's first mate wrote under each line it brings.
+fn brings_examples() -> Vec<ipc::BringsExample> {
+    let example = |line: &str, would_bring: &str, would_not: &str| ipc::BringsExample { line: line.into(), would_bring: would_bring.into(), would_not: would_not.into(), written_at: "2026-12-02T18:05:00Z".into() };
+    vec![
+        example("ui", "A new row in the Jobs list", "A colour token renamed with no change on screen"),
+        example("Anything that changes how a Job lands", "A Job that turns off the merge queue for its branch", "A Job that adds a test to the landing checks"),
+    ]
 }
 
 /// Armada's first mate, as the walk of its contract opens on it.

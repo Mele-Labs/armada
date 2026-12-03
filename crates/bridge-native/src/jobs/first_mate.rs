@@ -6,8 +6,9 @@
 //! the pick is the first option, with the pixel first mate pointing at it; a chosen row is a field, so its words change in
 //! place; the last row is his own answer. An option sent as it reads is its `choice`, and changed words or his own are `text`.
 //!
-//! The wire does not carry yet an item's read, the Jobs it is about, its area, Later, or the errands (Job e678b794 builds them);
-//! the view draws them from [`Extra`] and [`MockMate`] where present, and draws nothing in their place where not.
+//! An item's read, the Jobs it is about and its area are the first mate's own fields on the item. Which talk a reply joined is
+//! Fleet's stamp on it (`join_talk`): the item's, or the plain conversation, which takes the item's place until he goes back.
+//! A walk draws all of it from [`MockMate`], with the one line over the question, which the wire does not carry.
 
 use gpui::{px, AnyElement};
 use gpui_component::input::{Textarea, TextareaState};
@@ -21,35 +22,43 @@ use crate::titlebar::parts::{glyph, kbd, tip, Btn, Weight};
 
 const ANSWER: &str = "/sessions/waiting/answer";
 const MESSAGE: &str = "/sessions/message";
+const LATER: &str = "/sessions/waiting/later";
 
 /// The talk box's draft, per first mate.
 fn talk_key(session: &str) -> String {
     format!("first-mate:talk:{session}")
 }
 
-/// What an item says beyond Fleet's item, until the wire carries it.
+/// What an item says beyond its question and answers.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Extra {
-    /// One line over the question naming what it is about.
+    /// One line over the question naming what it is about. A walk's only: the wire does not carry it.
     pub from: Option<String>,
     /// The first mate's read, one line.
     pub read: Option<String>,
     /// The Jobs it is about, by id.
     pub about: Vec<String>,
+    /// The area it is in.
+    pub area: Option<String>,
 }
 
-/// What a walk's first mate holds that Fleet does not serve yet: each item's extras, its errands, the project's areas, its
-/// contract and its talk.
+impl Extra {
+    fn of(item: &WaitingItem) -> Extra {
+        Extra { from: None, read: item.read.clone(), about: item.about_jobs.iter().map(|id| id.as_str().to_string()).collect(), area: item.area.clone() }
+    }
+}
+
+/// A walk's first mate: each item's extras, its errands, the project's areas, its contract and its talk.
 #[derive(Clone, Default)]
 pub(crate) struct MockMate {
     pub extras: HashMap<String, Extra>,
     pub errands: Vec<String>,
     pub areas: Vec<String>,
     pub contract: Option<ipc::FirstMateContract>,
-    /// Its talk, oldest first: whether he said it, and the words.
-    pub talk: Vec<(bool, String)>,
+    /// Its talk about one item, oldest first: the item, then whether he said it and the words.
+    pub talk: (String, Vec<(bool, String)>),
     /// Talk that is not about the item on screen: words he says that start it, and the first mate's reply. Stands in for
-    /// which talk a message joined, which the wire does not carry yet.
+    /// the first mate sorting what he says.
     pub asides: Vec<(String, String)>,
     /// Its record, his last look at it, and the catch-up's sentence, which the wire does not carry yet.
     pub acts: Vec<ipc::FirstMateAct>,
@@ -99,9 +108,14 @@ pub(crate) struct MateView {
     settled: Vec<String>,
     later: Vec<String>,
     said: Vec<(bool, String)>,
-    /// The plain conversation under Talk, oldest first, and whether it stands in the item's place now.
+    /// On mock data: the plain conversation under Talk, oldest first, and whether it stands in the item's place now.
     plain: Vec<(bool, String)>,
     aside: bool,
+    /// On a live Fleet: how many plain rows there were when he went back to the item. A new one sets it aside again.
+    back_at: Option<usize>,
+    /// Its open errands as Fleet last answered, read each time the view opens.
+    errands: Vec<ipc::Errand>,
+    _errands: Option<gpui::Task<()>>,
     /// The item's scroll, and a choice waiting to be scrolled into view: a short window keeps the field below the fold.
     scroll: gpui::ScrollHandle,
     reveal: std::rc::Rc<std::cell::Cell<bool>>,
@@ -148,6 +162,9 @@ impl MateView {
             said: Vec::new(),
             plain: Vec::new(),
             aside: false,
+            back_at: None,
+            errands: Vec::new(),
+            _errands: None,
             scroll: gpui::ScrollHandle::new(),
             reveal: std::rc::Rc::new(std::cell::Cell::new(false)),
             refused: None,
@@ -172,52 +189,87 @@ impl MateView {
         list.read(cx).mates.iter().find(|one| one.id.as_str() == self.session.as_ref())
     }
 
-    /// The items it brings, his order first, less what he settled or put Later on mock data, Later's last.
+    /// The project's areas for the chips: a walk's, else the areas of its items in their order.
+    fn areas(&self, cx: &App) -> Vec<String> {
+        if let Some(mock) = Self::mock(cx) {
+            return mock.areas;
+        }
+        let mut areas: Vec<String> = Vec::new();
+        for area in self.record(cx).into_iter().flat_map(|record| record.waiting_for.iter()).filter_map(|item| item.area.clone()) {
+            if !areas.contains(&area) {
+                areas.push(area);
+            }
+        }
+        areas
+    }
+
+    /// The items it brings, the chosen area's first, then his order, less what he settled here, Later's last.
     fn items(&self, cx: &App) -> Vec<Item> {
         let Some(record) = self.record(cx) else { return Vec::new() };
         let mock = Self::mock(cx);
-        let mut waiting: Vec<&WaitingItem> = record.waiting_for.iter().filter(|item| !self.settled.contains(&item.id)).collect();
-        waiting.sort_by_key(|item| (self.later.contains(&item.id), item.order));
+        let area = self.areas(cx).get(self.area).cloned();
+        let extra = |item: &WaitingItem| match &mock {
+            Some(mock) => mock.extras.get(&item.id).cloned().unwrap_or_default(),
+            None => Extra::of(item),
+        };
+        let mut waiting: Vec<(&WaitingItem, Extra)> = record.waiting_for.iter().filter(|item| !self.settled.contains(&item.id)).map(|item| (item, extra(item))).collect();
+        waiting.sort_by_key(|(item, extra)| (self.later.contains(&item.id), area.is_some() && extra.area.is_some() && extra.area != area, item.order));
         waiting
             .into_iter()
-            .map(|item| Item {
+            .map(|(item, extra)| Item {
                 id: item.id.clone(),
                 question: item.text.clone().into(),
-                extra: mock.as_ref().and_then(|mock| mock.extras.get(&item.id).cloned()).unwrap_or_default(),
+                extra,
                 answers: item.options.iter().enumerate().map(|(at, option)| Answer { label: option.label.clone().into(), pick: at == 0 }).collect(),
             })
             .collect()
     }
 
-    /// What its talk says, oldest first: the thread's words between him and it, then what he said here on mock data.
-    fn talk(&self, cx: &App) -> Vec<(bool, String)> {
-        let mut said = match Self::mock(cx) {
-            Some(mock) => mock.talk,
-            None => self
-                .list
-                .upgrade()
-                .and_then(|list| list.read(cx).fleet())
-                .and_then(|fleet| {
-                    fleet.read(cx).held().threads.get(self.session.as_ref()).map(|thread| {
-                        thread
-                            .items
-                            .iter()
-                            .filter_map(|item| match item {
-                                ipc::ThreadItem::Row { row: ipc::SessionRow::Message { from, text, .. } } => match from {
-                                    ipc::SessionVoice::You => Some((true, text.clone())),
-                                    ipc::SessionVoice::Agent => Some((false, text.clone())),
-                                    _ => None,
-                                },
-                                _ => None,
-                            })
-                            .collect()
-                    })
-                })
-                .unwrap_or_default(),
+    /// The thread's words between him and it, oldest first, each with the talk Fleet stamped on it.
+    fn thread(&self, cx: &App) -> Vec<Said> {
+        let Some(fleet) = self.list.upgrade().and_then(|list| list.read(cx).fleet()) else { return Vec::new() };
+        let held = fleet.read(cx).held();
+        let Some(thread) = held.threads.get(self.session.as_ref()) else { return Vec::new() };
+        thread
+            .items
+            .iter()
+            .filter_map(|item| match item {
+                ipc::ThreadItem::Row { row: ipc::SessionRow::Message { from, text, talk, .. } } => match from {
+                    ipc::SessionVoice::You => Some(Said { mine: true, words: text.clone(), talk: talk.clone() }),
+                    ipc::SessionVoice::Agent => Some(Said { mine: false, words: text.clone(), talk: talk.clone() }),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The item's talk and the plain conversation, each oldest first and its last six. `aside` is which one is on screen.
+    fn talks(&self, item: Option<&str>, aside: bool, cx: &App) -> (Vec<(bool, String)>, Vec<(bool, String)>) {
+        let (mut about, mut plain) = match Self::mock(cx) {
+            Some(mock) => {
+                let (about, said) = mock.talk;
+                let said = said.into_iter().map(|(mine, words)| Said { mine, words, talk: Some(about.clone()) }).collect();
+                (sorted(said, item, aside).0, self.plain.clone())
+            }
+            None => sorted(self.thread(cx), item, aside),
         };
-        said.extend(self.said.iter().cloned());
-        let from = said.len().saturating_sub(6);
-        said.split_off(from)
+        about.extend(self.said.iter().cloned());
+        let last = |mut said: Vec<(bool, String)>| {
+            let from = said.len().saturating_sub(6);
+            said.split_off(from)
+        };
+        (last(about), last(std::mem::take(&mut plain)))
+    }
+
+    /// Whether the plain conversation stands in the item's place: the first mate joined it, and nothing new was said
+    /// there since he went back to the item.
+    fn aside(&self, cx: &App) -> bool {
+        if Self::mock(cx).is_some() {
+            return self.aside;
+        }
+        let joined = self.record(cx).and_then(|record| record.hosted.as_ref()).and_then(|hosted| hosted.talk.as_deref()) == Some("");
+        joined && self.back_at.is_none_or(|at| plain_replies(&self.thread(cx)) > at)
     }
 
     fn contract(&self, cx: &App) -> Option<ipc::FirstMateContract> {
@@ -243,6 +295,28 @@ impl MateView {
                     cx.notify();
                 }
                 Err(why) => Note::warn("the first mate's contract was not read").field("why", why.as_str()).emit(),
+            });
+        }));
+    }
+
+    /// Read its errands from Fleet: it sets and ends them as he talks to it.
+    pub(super) fn read_errands(&mut self, project: String, port: u16, cx: &mut Context<Self>) {
+        let route = format!("/projects/project/{}/first_mate/errands", crate::link::percent_encoded(&project));
+        let read = cx.background_executor().spawn(async move {
+            let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| why.to_string())?;
+            match runtime.block_on(crate::transport::get(port, &route))? {
+                (200, bytes) => ipc::decode::<ipc::Errands>("Errands", &bytes).map_err(|why| why.to_string()),
+                (status, bytes) => Err(crate::refusal::Refusal::read("GET", &route, status, &bytes).to_string()),
+            }
+        });
+        self._errands = Some(cx.spawn(async move |this, cx| {
+            let read = read.await;
+            let _ = this.update(cx, |this, cx| match read {
+                Ok(errands) => {
+                    this.errands = errands.errands.into_iter().filter(|errand| errand.state == ipc::ErrandState::Open).collect();
+                    cx.notify();
+                }
+                Err(why) => Note::warn("the first mate's errands were not read").field("why", why.as_str()).emit(),
             });
         }));
     }
@@ -317,12 +391,26 @@ impl MateView {
         .detach();
     }
 
-    /// Later: the item goes last. On mock data only, until Fleet keeps Later itself.
+    /// Later: Fleet moves the item last on the first mate's list and tells it; on mock data it goes last here.
     fn later(&mut self, id: String, cx: &mut Context<Self>) {
-        self.later.retain(|one| *one != id);
-        self.later.push(id);
         self.chosen = None;
         cx.notify();
+        let Some(port) = self.list.upgrade().and_then(|list| list.read(cx).port(cx)) else {
+            self.later.retain(|one| *one != id);
+            self.later.push(id);
+            return;
+        };
+        let Ok(body) = ipc::encode(&ipc::LaterWaiting { session_id: SessionId::carried(self.session.to_string()), id }) else { return };
+        let sent = cx.background_executor().spawn(post(port, LATER, body));
+        cx.spawn(async move |this, cx| {
+            if let Err(why) = sent.await {
+                let _ = this.update(cx, |this, cx| {
+                    this.refused = Some(why.into());
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
     }
 
     /// ⌘↵ in the talk box: his words go to the first mate.
@@ -349,8 +437,10 @@ impl MateView {
             cx.notify();
             return;
         };
+        // Fleet tells the first mate which item was on screen, and it sorts the words itself (`join_talk`).
+        let on_screen = if self.aside(cx) { None } else { self.items(cx).first().map(|item| item.id.clone()) };
         let message = ipc::SendSessionMessage { session_id: SessionId::carried(self.session.to_string()), text: words, attachments: Vec::new(), mentions: Vec::new(), sketches: Vec::new() };
-        let Ok(body) = ipc::encode(&ipc::SendSessionMessageBody { message, aim: None }) else { return };
+        let Ok(body) = ipc::encode(&ipc::SendSessionMessageBody { message, aim: None, on_screen }) else { return };
         let sent = cx.background_executor().spawn(post(port, MESSAGE, body));
         cx.spawn(async move |this, cx| {
             if let Err(why) = sent.await {
@@ -414,7 +504,7 @@ impl MateView {
                 name,
             )
         };
-        let areas = Self::mock(cx).map(|mock| mock.areas).unwrap_or_default();
+        let areas = self.areas(cx);
         let chips = areas.into_iter().enumerate().map(|(at, name)| {
             let on = self.area == at;
             let operator = look.color(token::OPERATOR);
@@ -580,9 +670,11 @@ impl MateView {
         .into_any_element()
     }
 
-    fn render_talk(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let said = if self.aside { self.plain.clone() } else { self.talk(cx) };
-        bubbles(&cx.look().clone(), said, !self.aside)
+    /// The item's talk under it, or the plain conversation in its place; with no item, the plain conversation alone.
+    fn render_talk(&self, item: Option<&str>, aside: bool, cx: &mut Context<Self>) -> impl IntoElement {
+        let (about, plain) = self.talks(item, aside, cx);
+        let alone = aside || item.is_none();
+        bubbles(&cx.look().clone(), if alone { plain } else { about }, !alone)
     }
 
     /// The plain conversation in the item's place: the item waiting as one quiet line he presses to go back to it.
@@ -606,6 +698,7 @@ impl MateView {
                 .hover(|style| style.bg(look.color(token::BG_HOVER)).text_color(look.color(token::FG_DEFAULT)))
                 .on_click(cx.listener(|this, _, window, cx| {
                     this.aside = false;
+                    this.back_at = Some(plain_replies(&this.thread(cx)));
                     this.focus.focus(window, cx);
                     cx.notify();
                 }))
@@ -618,6 +711,43 @@ impl MateView {
         )
         .into_any_element()
     }
+}
+
+/// One message between him and the first mate, with the talk Fleet stamped on it: an item's id, or empty for the plain
+/// conversation.
+#[derive(Clone, Debug)]
+struct Said {
+    mine: bool,
+    words: String,
+    talk: Option<String>,
+}
+
+/// The first mate's replies in the plain conversation.
+fn plain_replies(said: &[Said]) -> usize {
+    said.iter().filter(|one| !one.mine && one.talk.as_deref() == Some("")).count()
+}
+
+/// The thread split into the talk of `item` and the plain conversation. A reply goes where Fleet stamped it, and one with no
+/// stamp stays under the item; his words go with the reply after them, and with the talk on screen (`aside` for the plain
+/// one) where none answered yet. Talk of another item, one settled before, is left out.
+fn sorted(said: Vec<Said>, item: Option<&str>, aside: bool) -> (Vec<(bool, String)>, Vec<(bool, String)>) {
+    let mut joined: Vec<Option<String>> = vec![None; said.len()];
+    let mut next = None;
+    for (at, one) in said.iter().enumerate().rev() {
+        if !one.mine {
+            next = Some(one.talk.clone().unwrap_or_else(|| item.unwrap_or_default().to_string()));
+        }
+        joined[at] = Some(next.clone().unwrap_or_else(|| if aside { String::new() } else { item.unwrap_or_default().to_string() }));
+    }
+    let (mut about, mut plain) = (Vec::new(), Vec::new());
+    for (one, talk) in said.into_iter().zip(joined) {
+        match talk.as_deref() {
+            Some("") => plain.push((one.mine, one.words)),
+            Some(talk) if Some(talk) == item => about.push((one.mine, one.words)),
+            _ => {}
+        }
+    }
+    (about, plain)
 }
 
 /// Talk as bubbles, his on the right: under a rule where it follows the item, alone where it stands in its place.
@@ -673,7 +803,10 @@ impl MateView {
     fn render_rail(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let look = cx.look().clone();
         let heading = |name: &'static str| div().mt(look.length(token::SPACE_3)).mb(look.length(token::SPACE_1)).text_size(look.length(token::TEXT_2XS)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_MUTED)).child(name);
-        let errands = Self::mock(cx).map(|mock| mock.errands).unwrap_or_default();
+        let errands = match Self::mock(cx) {
+            Some(mock) => mock.errands,
+            None => self.errands.iter().map(|errand| errand.words.clone()).collect(),
+        };
         let switches = self.contract(cx).map(|contract| contract.switches).unwrap_or_default();
         let named = |name: ipc::FirstMateSwitchName| match name {
             ipc::FirstMateSwitchName::AnswerSimpleAsks => "Answer simple asks",
@@ -728,9 +861,10 @@ impl Render for MateView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = cx.look().clone();
         let items = self.items(cx);
+        let aside = self.aside(cx);
         let head = self.render_head(cx);
         let body: AnyElement = match (self.tab, items.first()) {
-            (Tab::Talk, Some(item)) if self.aside => self.render_waiting(item, cx),
+            (Tab::Talk, Some(item)) if aside => self.render_waiting(item, cx),
             (Tab::Talk, Some(item)) => self.render_item(item, window, cx),
             (Tab::Record, _) => self.render_record(cx),
             _ => div().into_any_element(),
@@ -744,7 +878,7 @@ impl Render for MateView {
                 .child("Next")
                 .child(div().min_w_0().truncate().text_color(look.color(token::FG_MUTED)).child(next.question.clone()))
         });
-        let talk = self.render_talk(cx);
+        let talk = self.render_talk(items.first().map(|item| item.id.as_str()), aside, cx);
         let talk_box = self.render_box(cx);
         let rail = self.render_rail(cx);
         labelled(
@@ -788,7 +922,7 @@ impl Render for MateView {
                                 .gap(look.length(token::SPACE_4))
                                 .overflow_y_scroll()
                                 .child(body)
-                                .when(self.tab == Tab::Talk && !self.aside, |main| main.children(next))
+                                .when(self.tab == Tab::Talk && !aside, |main| main.children(next))
                                 .when(self.tab == Tab::Talk, |main| main.child(talk)),
                         )
                         .when(self.tab == Tab::Talk, |main| main.child(div().flex_none().child(talk_box))),
@@ -822,7 +956,10 @@ impl JobsList {
             None => cx.new(|cx| MateView::new(&me, session, window, cx)),
         };
         if let (Some(project), Some(port)) = (self.project.clone(), self.port(cx)) {
-            view.update(cx, |view, cx| view.read_contract(project, port, cx));
+            view.update(cx, |view, cx| {
+                view.read_contract(project.clone(), port, cx);
+                view.read_errands(project, port, cx);
+            });
         }
         let keys = view.read(cx).focus().clone();
         self.mate = Some((view, self.picks));
@@ -919,8 +1056,9 @@ pub(crate) fn begin_mock(scenario: &str, cx: &mut App) {
         from: Some("Both write merge_strip.rs".into()),
         read: Some("The chip is ready and the thread rows are not. The chip lands today; the thread rows lose half a day to rebase.".into()),
         about: vec!["mock-01".into(), "mock-03".into()],
+        area: Some("Bridge".into()),
     };
-    let switch = Extra { from: Some("Ten days on Try, none undone".into()), read: None, about: Vec::new() };
+    let switch = Extra { from: Some("Ten days on Try, none undone".into()), read: None, about: Vec::new(), area: None };
     cx.set_global(MockMate {
         extras: HashMap::from([("mate-clash".to_string(), clash), ("mate-switch".to_string(), switch)]),
         errands: vec!["Hold #4258 until #4256 lands".into(), "Close stale branches, Fridays".into()],
@@ -935,10 +1073,13 @@ pub(crate) fn begin_mock(scenario: &str, cx: &mut App) {
             ],
             ..Default::default()
         }),
-        talk: vec![
-            (true, "Does the thread rows Job have to redo much?".into()),
-            (false, "I asked it. Its row code changes in three places, about half a day.".into()),
-        ],
+        talk: (
+            "mate-clash".into(),
+            vec![
+                (true, "Does the thread rows Job have to redo much?".into()),
+                (false, "I asked it. Its row code changes in three places, about half a day.".into()),
+            ],
+        ),
         asides: vec![("pocket".into(), "Not yet. The Pocket sign-in Job is on its second try; I nudged it ten minutes ago.".into())],
         acts: vec![
             act("m7", "2026-11-11T18:00:00Z", "set_hold", None, "Nothing lands on Bridge until the toast pile is in", Done, None, true),
@@ -1021,4 +1162,33 @@ fn reveal(scroll: gpui::ScrollHandle, pending: std::rc::Rc<std::cell::Cell<bool>
     .top_0()
     .left_0()
     .size_full()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn said(mine: bool, words: &str, talk: Option<&str>) -> Said {
+        Said { mine, words: words.into(), talk: talk.map(str::to_string) }
+    }
+
+    #[test]
+    fn each_reply_goes_to_the_talk_fleet_stamped_and_his_words_follow_the_reply_after_them() {
+        let thread = vec![
+            said(false, "old item", Some("settled")),
+            said(true, "how long is the rebase", None),
+            said(false, "half a day", Some("clash")),
+            said(true, "is pocket sign-in done", None),
+            said(false, "not yet", Some("")),
+            said(false, "untagged", None),
+            said(true, "waiting on a reply", None),
+        ];
+        let (about, plain) = sorted(thread.clone(), Some("clash"), false);
+        let words = |talk: &[(bool, String)]| talk.iter().map(|(_, words)| words.clone()).collect::<Vec<_>>();
+        assert_eq!(words(&about), ["how long is the rebase", "half a day", "untagged", "waiting on a reply"]);
+        assert_eq!(words(&plain), ["is pocket sign-in done", "not yet"]);
+        let (_, plain) = sorted(thread.clone(), Some("clash"), true);
+        assert_eq!(words(&plain).last().map(String::as_str), Some("waiting on a reply"));
+        assert_eq!(plain_replies(&thread), 1);
+    }
 }
