@@ -3244,8 +3244,8 @@ button.pk-map__row {
 }
 .pk-sr {
   position: absolute;
-  width: 1px;
-  height: 1px;
+  width: var(--border-width);
+  height: var(--border-width);
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
@@ -3295,9 +3295,9 @@ button.pk-map__row {
 .pk-mate-row__dot {
   display: block;
   flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
+  width: calc(var(--dot) + var(--border-width));
+  height: calc(var(--dot) + var(--border-width));
+  border-radius: 50%;
   background: var(--status-awaiting-review);
 }
 
@@ -3352,7 +3352,7 @@ button.pk-map__row {
   min-height: var(--h-control-sm);
   padding: 0 var(--space-3);
   border: 0;
-  border-radius: 999px;
+  border-radius: calc(var(--h-control-sm) / 2);
   background: transparent;
   color: var(--fg-subtle);
   font: inherit;
@@ -3389,7 +3389,7 @@ button.pk-map__row {
 .pk-mate-item__jobs {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: calc(var(--space-1) / 2);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -3433,7 +3433,7 @@ button.pk-map__row {
   flex-direction: column;
   gap: var(--space-1);
   margin-top: var(--space-2);
-  padding-left: calc(24px + var(--space-2));
+  padding-left: calc(var(--space-6) + var(--space-2));
 }
 .pk-mate-answer {
   position: relative;
@@ -3460,7 +3460,7 @@ button.pk-map__row {
 .pk-mate-answer__pick {
   position: absolute;
   top: 50%;
-  left: calc(-24px - var(--space-2));
+  left: calc(-1 * (var(--space-6) + var(--space-2)));
   display: flex;
   color: var(--operator);
   transform: translateY(-50%);
@@ -3484,13 +3484,13 @@ button.pk-map__row {
 }
 .pk-mate-answer__radio {
   flex: none;
-  width: 14px;
-  height: 14px;
-  border: 1.5px solid var(--fg-muted);
-  border-radius: 999px;
+  width: calc(var(--space-3) + var(--border-width) * 2);
+  height: calc(var(--space-3) + var(--border-width) * 2);
+  border: calc(var(--border-width) * 1.5) solid var(--fg-muted);
+  border-radius: 50%;
 }
 .pk-mate-answer__radio[data-on] {
-  border: 4px solid var(--operator);
+  border: calc(var(--border-width) * 4) solid var(--operator);
 }
 .pk-mate-answer__field {
   flex: 1;
@@ -3508,7 +3508,7 @@ button.pk-map__row {
   align-items: center;
   justify-content: space-between;
   margin-top: var(--space-2);
-  padding-left: calc(24px + var(--space-2));
+  padding-left: calc(var(--space-6) + var(--space-2));
 }
 /* Send is filled in its colour once a row is chosen, as native's; grey until then. */
 .pk-mate-send[data-ready] .armada-button:not(:disabled) {
@@ -3692,7 +3692,7 @@ button.pk-map__row {
 .pk-record__words {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: calc(var(--space-1) / 2);
   min-width: 0;
 }
 .pk-record__words--glyph {
@@ -3703,7 +3703,7 @@ button.pk-map__row {
 .pk-record__words--glyph > span:last-child {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: calc(var(--space-1) / 2);
   min-width: 0;
 }
 .pk-record__state {
@@ -3861,7 +3861,7 @@ button.pk-map__row {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 2px;
+  gap: calc(var(--space-1) / 2);
   min-width: 0;
 }
 .pk-set-row__title {
@@ -3931,10 +3931,10 @@ button.pk-map__row {
 .pk-set-colour {
   width: var(--space-6);
   height: var(--space-6);
-  border: 2px solid transparent;
-  border-radius: 999px;
+  border: var(--edge-active) solid transparent;
+  border-radius: 50%;
   background: var(--operator) content-box;
-  padding: 2px;
+  padding: var(--edge-active);
 }
 .pk-set-colour[data-colour="kind-setup"] {
   background-color: var(--kind-setup);
@@ -3951,7 +3951,7 @@ button.pk-map__row {
 .pk-set-examples {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: calc(var(--space-1) / 2);
   padding-left: var(--space-3);
 }
 .pk-set-example {
@@ -3974,7 +3974,7 @@ button.pk-map__row {
   align-items: center;
   gap: var(--space-1);
   padding: 0 var(--space-2);
-  border-radius: 999px;
+  border-radius: calc(var(--leading-xs) / 2);
   background: var(--status-awaiting-review-bg);
   color: var(--status-awaiting-review);
   font-size: var(--text-xs);
