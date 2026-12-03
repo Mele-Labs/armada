@@ -146,6 +146,40 @@ pub(crate) async fn save_first_mate(State(served): State<Served>, Path(project):
     }
 }
 
+pub(crate) async fn list_holds(State(served): State<Served>, Path(project): Path<String>) -> Response {
+    match served.projects().list_holds(project).await {
+        Ok(holds) => answer(StatusCode::OK, &holds, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn set_hold(State(served): State<Served>, Path(project): Path<String>, body: Bytes) -> Response {
+    let set: ipc::SetHold = match decoded(&served, "a hold", &body) {
+        Ok(set) => set,
+        Err(response) => return response,
+    };
+    match served.projects().set_hold(project, set).await {
+        Ok(hold) => {
+            served.projects_shared().hold_changed(hold.project.clone(), hold.rule.clone(), true).await;
+            answer(StatusCode::OK, &hold, served.run_id())
+        }
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn lift_hold(State(served): State<Served>, Path((project, hold)): Path<(String, String)>) -> Response {
+    let before = served.projects().list_holds(project.clone()).await.ok();
+    match served.projects().lift_hold(project.clone(), hold.clone()).await {
+        Ok(holds) => {
+            if let Some(lifted) = before.and_then(|before| before.holds.into_iter().find(|one| one.id == hold)) {
+                served.projects_shared().hold_changed(project, lifted.rule, false).await;
+            }
+            answer(StatusCode::OK, &holds, served.run_id())
+        }
+        Err(refusal) => refused(refusal),
+    }
+}
+
 pub(crate) async fn read_metrics(State(served): State<Served>, Path(project): Path<String>) -> Response {
     match served.projects().read_metrics(project).await {
         Ok(readings) => answer(StatusCode::OK, &readings, served.run_id()),

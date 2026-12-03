@@ -1,0 +1,15 @@
+[operations.set_hold]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Operator"
+description = "Sets a hold on a project: a rule every Job of the project follows until the person lifts it"
+notes = """
+`POST /projects/project/:project/holds`, body `SetHold`: `rule`, in his words, such as "no local builds, CI only". Answers the `ProjectHold` as kept, with its `id`, `set_at` and `set_by` (`first_mate` when the project's first mate set it, `you` when he did).
+
+**Fleet carries the rule to every Job**, as it carries the Settings note: it is in each start note of a Job in the project and in every helper's brief, and each of the project's running Jobs is told once. A Job never has to read a list.
+
+**Only on his word, and only on its own project.** `agent_access` is `Operator`: a first mate sets a hold when he asks it to and for no other reason, and the door holds it to its own project (`fleet.operator_other_project`).
+
+Refused with nothing kept: 404 `fleet.no_such_project` for a project he has none of; 422 `fleet.hold_refused` for a blank rule.
+"""

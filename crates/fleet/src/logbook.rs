@@ -82,17 +82,24 @@ impl Fleet {
     /// note, then the owner's ways (`crate::ways`). A Session Fleet does not know, or one
     /// with no repository, is handed the habits alone.
     pub async fn logbook_for_subagent(&self, session: &str, prompt: &str) -> String {
-        let manifest = {
+        let (manifest, project) = {
             let store = self.store().lock().await;
-            store.session(session).ok().flatten().and_then(|row| row.manifest_id)
+            (store.session(session).ok().flatten().and_then(|row| row.manifest_id), store.hosting(session).ok().flatten().and_then(|hosting| hosting.project))
         };
         let root = manifest.and_then(|id| self.served_named(Some(&ipc::ManifestId::carried(&id))).ok()).map(|one| one.root().to_string());
         let named = recalling::named_paths(prompt, root.as_deref().unwrap_or_default());
         let all = self.logbook_read(root.as_deref().unwrap_or_default()).await;
         let handed = recalling::for_subagent(all, &named, recalling::SUBAGENT_TOKENS - noting::SUBAGENT_HEADER_TOKENS);
         self.logbooks().marked(&handed).await;
-        // The owner's ways go to every helper too, so what it hands back is what he takes in.
-        let ways = self.ways_note();
+        // The owner's ways go to every helper too, so what it hands back is what he takes in, and so do the holds on
+        // the session's project.
+        let ways = match project {
+            Some(project) => match self.holds_note(&project).await {
+                Some(holds) => format!("{holds}\n\n{}", self.ways_note()),
+                None => self.ways_note(),
+            },
+            None => self.ways_note(),
+        };
         match noting::subagent_note(&handed) {
             Some(note) => format!("{note}\n\n{ways}"),
             None => ways,
