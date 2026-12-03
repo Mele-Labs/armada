@@ -160,6 +160,19 @@ impl Store {
         Ok(moved > 0)
     }
 
+    /// `job` added last to the Jobs of the open sub project `session` leads, where it leads one and `job` is not among
+    /// them already. The sub project's id where it was added.
+    pub fn join_led_sub_project(&mut self, session: &str, job: &str) -> Result<Option<String>, WriteError> {
+        let Some(mut led) = self.sub_project_orchestrated_by(session)? else { return Ok(None) };
+        if led.jobs.iter().any(|one| one == job) {
+            return Ok(None);
+        }
+        led.jobs.push(job.to_string());
+        let doing = "adding a Job to a sub project";
+        self.conn.execute("UPDATE sub_projects SET jobs = ?2 WHERE id = ?1", params![led.id, json(&led.jobs)]).map_err(failed(doing))?;
+        Ok(Some(led.id))
+    }
+
     /// Drop the sub project `id`. False where none is kept under it.
     pub fn drop_sub_project(&mut self, id: &str) -> Result<bool, WriteError> {
         let doing = "ungrouping a sub project";

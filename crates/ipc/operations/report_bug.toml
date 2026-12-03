@@ -13,5 +13,7 @@ notes = """
 
 **`bug_reports.changed` is published** with every report on this Mac, whole, once the report is kept.
 
+**Armada's first mate sorts it first, where one runs**: the first mate of a project that holds Armada's own repository, on, live and not paused. The report is held for it, told to it once within a tick, and left out of `list_bug_reports` until it settles it with `settle_note` or fifteen minutes pass. With none running, the report is listed at once.
+
 `agent_access` is `Yes`: the agent is the one that saw Armada get it wrong.
 """

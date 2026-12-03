@@ -4,7 +4,9 @@ transport = "HTTP"
 agent_access = "No"
 description = "A project's first mate contract: whether it runs, its name and colour, what it brings you, its switches, your rules and its daily cap"
 notes = """
-`GET /projects/project/:project/first_mate`. Answers `FirstMateContract`. **A project that saved none answers the default**, off and empty, with no `saved_at`, so Bridge draws the same cards either way. `.armada/documents/first-mate.html`, *Its contract and how it learns*.
+`GET /projects/project/:project/first_mate`. Answers `FirstMateContract`, `nights` included. **A project that saved none answers the default**, off and empty, with no `saved_at`, so Bridge draws the same cards either way. `.armada/documents/first-mate.html`, *Its contract and how it learns*.
+
+`past_cap_since`, RFC 3339, is since when the first mate is past `daily_tokens` today: the first tick that read it past. Absent under the cap, with no cap, and from a day's local midnight until it is past again. Fleet holds it in memory, so after a restart it reads from the first tick that finds it past, within 30 seconds.
 
 404 `fleet.no_such_project` for a project he has none of.
 """

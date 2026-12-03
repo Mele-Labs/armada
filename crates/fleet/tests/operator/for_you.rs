@@ -20,7 +20,7 @@ use fleet_support::session_host::{eventually, rig_placing, Rig};
 const SCENE: &str = r#"{"nodes":[{"id":"a","kind":"box","x":0,"y":0,"title":"Bay"}],"edges":[]}"#;
 
 fn ask(id: &str, text: &str, approves: bool) -> WaitingInput {
-    WaitingInput { id: id.into(), text: text.into(), act: None, options: Vec::new(), approves, steps: Vec::new(), artifact: None }
+    WaitingInput { id: id.into(), text: text.into(), act: None, options: Vec::new(), approves, steps: Vec::new(), artifact: None, read: None, about_jobs: Vec::new(), area: None }
 }
 
 async fn states(rig: &Rig, id: &SessionId, items: Vec<WaitingInput>) {

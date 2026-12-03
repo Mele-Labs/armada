@@ -23,6 +23,9 @@ fn asking(id: &str, approves: bool, options: &[&str]) -> WaitingInput {
         approves,
         steps: Vec::new(),
         artifact: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
     }
 }
 

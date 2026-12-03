@@ -5,10 +5,10 @@
 use std::sync::Arc;
 
 use api::Refusal;
-use ipc::{ClearWait, CloseSession, FirstMateAct, PauseSession, ResumeSession, SessionId, SetHold, UndoChoice, UndoFirstMateAct, WireError};
+use ipc::{ClearWait, CloseSession, FirstMateAct, PauseSession, ResumeSession, SessionId, SetHold, StartOutcome, UndoChoice, UndoFirstMateAct, WireError};
 use store::KeptFirstMateAct;
 
-use super::record::{act_of, DONE};
+use super::record::{act_of, kind_of, DONE};
 use crate::daemon::Fleet;
 
 /// The refusal for an id the project keeps no act of.
@@ -74,6 +74,8 @@ impl Fleet {
                 };
                 self.undo_start(&job, choice).await
             }
+            ("settle_start", Some(kind @ ("folded" | "dropped" | "queued"))) => self.undo_settle(kept, kind).await,
+            ("settle_start", Some(kind)) => Err(self.act_not_undone(format!("a `{kind}` settle_start can't be undone"))),
             (other, _) => Err(self.act_not_undone(format!("`{other}` can't be undone"))),
         }
     }
@@ -127,6 +129,43 @@ impl Fleet {
             Ok(_) => Ok(()),
             Err(_) => Err(self.act_not_undone(format!("job {job} could not be told"))),
         }
+    }
+
+    /// A start the first mate folded, dropped or queued, held for it again from now and open to settle anew, where it is
+    /// still as that settle left it. The first mate is told once; the asking Job hears of its next settle.
+    async fn undo_settle(self: &Arc<Self>, act: &KeptFirstMateAct, kind: &str) -> Result<(), Refusal> {
+        let Some(id) = act.start.as_deref() else {
+            return Err(self.act_not_undone("the start it settled was not kept"));
+        };
+        let kept = self.store().lock().await.first_mate_start(id).map_err(|why| self.ledger_fault(why))?.filter(|one| one.project == act.project);
+        let Some(kept) = kept else {
+            return Err(self.act_not_undone(format!("start {id} is no longer kept")));
+        };
+        let outcome = kept.outcome.as_deref().and_then(|outcome| ipc::decode_body::<StartOutcome>("a start settled", outcome.as_bytes()).ok());
+        let state = if kind == "queued" { "queued" } else { "settled" };
+        let moved_on = || {
+            let now_is = match &outcome {
+                Some(outcome) if kept.state == "settled" => format!("settled as {}", kind_of(outcome)),
+                _ => kept.state.clone(),
+            };
+            self.act_not_undone(format!("start {id} moved on since and is {now_is}, so nothing changed"))
+        };
+        if kept.state != state || outcome.as_ref().map(kind_of) != Some(kind) {
+            return Err(moved_on());
+        }
+        let at = self.now().as_str().to_string();
+        if !self.store().lock().await.reopen_first_mate_start(id, state, kept.outcome.as_deref(), &at).map_err(|why| self.ledger_fault(why))? {
+            return Err(moved_on());
+        }
+        if let Some(mate) = self.first_mate_to_wake(&act.project).await {
+            let hold = crate::started_jobs::HOLD.as_secs() / 60;
+            let said = format!(
+                "He undid how you settled start {id}, \"{}\", which you had {kind}. It is held for you again: settle it with settle_start naming start {id}. If you do nothing it starts by itself after {hold} minutes.",
+                kept.title
+            );
+            let _ = self.told_the_first_mate(&mate, &said).await;
+        }
+        Ok(())
     }
 
     /// A Job the first mate started, ended, kept with its turn stopped and paused, or let go.

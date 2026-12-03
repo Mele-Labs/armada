@@ -33,6 +33,7 @@ fn a_message_row_carries_its_notice_and_an_older_row_reads_without_one() {
         edited_at: None,
         aside: None,
         sketches: Vec::new(),
+        talk: None,
     };
     let plain = encode(&row(None)).unwrap();
     assert!(!plain.contains("notice"), "{plain}");
@@ -57,6 +58,7 @@ fn a_message_row_carries_its_sketches_and_an_older_row_reads_without_them() {
         edited_at: None,
         aside: None,
         sketches,
+        talk: None,
     };
     let plain = encode(&row(Vec::new())).unwrap();
     assert!(!plain.contains("sketches"), "{plain}");

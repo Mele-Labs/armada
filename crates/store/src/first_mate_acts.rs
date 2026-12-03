@@ -22,13 +22,15 @@ pub struct KeptFirstMateAct {
     pub outcome: String,
     /// Why it was refused.
     pub why: Option<String>,
-    /// What Fleet keeps to reverse it.
+    /// What Fleet keeps to reverse it, or the kind of act it was.
     pub detail: Option<String>,
+    /// The held start a `settle_start` settled, by id, which its Undo holds again.
+    pub start: Option<String>,
     /// When he undid it, none until then.
     pub undone_at: Option<String>,
 }
 
-const COLUMNS: &str = "id, project, at, operation, job, words, outcome, why, detail, undone_at";
+const COLUMNS: &str = "id, project, at, operation, job, words, outcome, why, detail, undone_at, start";
 
 fn kept(row: &rusqlite::Row<'_>) -> rusqlite::Result<KeptFirstMateAct> {
     Ok(KeptFirstMateAct {
@@ -42,6 +44,7 @@ fn kept(row: &rusqlite::Row<'_>) -> rusqlite::Result<KeptFirstMateAct> {
         why: row.get(7)?,
         detail: row.get(8)?,
         undone_at: row.get(9)?,
+        start: row.get(10)?,
     })
 }
 
@@ -50,8 +53,8 @@ impl Store {
     pub fn keep_first_mate_act(&mut self, act: &KeptFirstMateAct) -> Result<(), WriteError> {
         self.conn
             .execute(
-                &format!("INSERT OR REPLACE INTO first_mate_acts ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)"),
-                params![act.id, act.project, act.at, act.operation, act.job, act.words, act.outcome, act.why, act.detail, act.undone_at],
+                &format!("INSERT OR REPLACE INTO first_mate_acts ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)"),
+                params![act.id, act.project, act.at, act.operation, act.job, act.words, act.outcome, act.why, act.detail, act.undone_at, act.start],
             )
             .map(|_| ())
             .map_err(fault("keeping an act of a first mate"))

@@ -191,6 +191,7 @@ async fn a_thread_on_your_words(fleet: &Arc<Reading>, manifest: &str, said: &[(i
             edited_at: None,
             aside: None,
             sketches: Vec::new(),
+            talk: None,
         };
         let body = ipc::encode(&row).expect("a row");
         store

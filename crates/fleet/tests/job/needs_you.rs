@@ -40,7 +40,11 @@ fn item(id: &str, source: Source, act: Option<(WaitingActKind, &str)>, choices: 
         goal_met: None,
         done: None,
         quiz: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
         check_leftovers: None,
+        first_mate: None,
     }
 }
 
@@ -626,7 +630,7 @@ const MAC: &str = "Restart the Mac, then check the armada rows in Files and Fold
 async fn stated(rig: &Rig, id: &SessionId) {
     let set = ipc::SetWaitingFor {
         session_id: Some(id.clone()),
-        items: vec![ipc::WaitingInput { id: "mac".into(), text: MAC.into(), act: None, options: Vec::new(), steps: Vec::new(), approves: false, artifact: None }],
+        items: vec![ipc::WaitingInput { id: "mac".into(), text: MAC.into(), act: None, options: Vec::new(), steps: Vec::new(), approves: false, artifact: None, read: None, about_jobs: Vec::new(), area: None }],
     };
     rig.fleet.waiting_for(None, set).await.expect("stated");
 }

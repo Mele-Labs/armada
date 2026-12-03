@@ -344,6 +344,7 @@ impl Fleet {
             edited_at: None,
             aside: None,
             sketches: Vec::new(),
+            talk: None,
         };
         let row_id = row.id().to_string();
         self.row_put(id, row).await;

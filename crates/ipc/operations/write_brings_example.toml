@@ -1,0 +1,15 @@
+[operations.write_brings_example]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Operator"
+description = "Writes the two examples under one line of what a project's first mate brings the person: one it would bring him, one it would not"
+notes = """
+`POST /projects/project/:project/first_mate/brings_examples`, body `WriteBringsExample`: `line`, one of the contract's `brings` lines as written there, `would_bring` and `would_not`, each in a sentence. Answers the `BringsExample` as kept, with `written_at`. Writing a line again replaces its examples.
+
+**They are the first mate's reading of his line, not his contract.** Fleet keeps them apart from the contract (`save_first_mate`, his alone), and his correction of a line is a save of the contract as ever. A first mate writes them again when he changes a line.
+
+Refused with nothing kept: 404 `fleet.no_such_project` for a project he has none of; 422 `fleet.brings_example_refused` for a `line` that is not one of the contract's `brings` lines now, or a blank field.
+
+`agent_access` is `Operator`: the door holds the first mate to its own project (`fleet.operator_other_project`), and keeps each write in its record.
+"""

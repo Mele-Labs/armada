@@ -312,6 +312,16 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/sessions/waiting/order",
     },
     Route {
+        operation: "later_waiting",
+        method: "POST",
+        path: "/sessions/waiting/later",
+    },
+    Route {
+        operation: "join_talk",
+        method: "POST",
+        path: "/sessions/talk",
+    },
+    Route {
         operation: "order_for_you",
         method: "POST",
         path: "/sessions/for_you/order",

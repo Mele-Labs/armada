@@ -79,6 +79,7 @@ const SESSION_WAITING_MERGING: &str = "fleet.session_waiting_merging";
 const SESSION_WAITING_LOOK: &str = "fleet.session_waiting_look";
 const SESSION_WAITING_ARTIFACT_ASKS: &str = "fleet.session_waiting_artifact_asks";
 const SESSION_WAITING_MAC: &str = "fleet.session_waiting_mac";
+pub(crate) const SESSION_WAITING_JOB: &str = "fleet.session_waiting_job";
 pub(super) const HELD_CHILD_SETTLED_BY: &str = "a held Job is settled by pressing Start on it, or ending it";
 
 /// The last line of a message answering an agent item: it need not say the item again. It says the
@@ -341,7 +342,11 @@ pub fn step_reply_item(step: &str, ended: &str) -> WaitingItem {
         goal_met: None,
         done: None,
         quiz: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
         check_leftovers: None,
+        first_mate: None,
     }
 }
 
@@ -431,7 +436,11 @@ pub fn merged(
         goal_met: None,
         done: None,
         quiz: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
         check_leftovers: None,
+        first_mate: None,
     }));
     let same = |item: &WaitingItem, act: &Option<(String, String)>| {
         matches!((&item.act, act), (Some(a), Some((kind, target)))
@@ -468,7 +477,11 @@ pub fn merged(
             goal_met: None,
             done: None,
             quiz: None,
+            read: Some(one.read).filter(|read| !read.is_empty()),
+            about_jobs: one.about_jobs.iter().map(ipc::SessionId::carried).collect(),
+            area: Some(one.area).filter(|area| !area.is_empty()),
             check_leftovers: None,
+            first_mate: None,
         })
         .collect();
     items.extend(
@@ -522,7 +535,11 @@ impl Fleet {
                     goal_met: None,
                     done: None,
                     quiz: None,
+                    read: Some(one.read).filter(|read| !read.is_empty()),
+                    about_jobs: one.about_jobs.iter().map(ipc::SessionId::carried).collect(),
+                    area: Some(one.area).filter(|area| !area.is_empty()),
                     check_leftovers: None,
+                    first_mate: None,
                 };
                 Some(ipc::ClosedWaiting { item, at: Instant::carried(&one.closed_at), ended })
             })
@@ -655,7 +672,11 @@ impl Fleet {
                     goal_met: None,
                     done: None,
                     quiz: None,
+                    read: None,
+                    about_jobs: Vec::new(),
+                    area: None,
                     check_leftovers: None,
+                    first_mate: None,
                 });
             }
         }
@@ -757,7 +778,11 @@ impl Fleet {
                     goal_met: None,
                     done: None,
                     quiz: None,
+                    read: None,
+                    about_jobs: Vec::new(),
+                    area: None,
                     check_leftovers: None,
+                    first_mate: None,
                 });
             }
             // A Job its agent started waits on the person's Start; answering or dismissing it is refused.
@@ -856,7 +881,11 @@ impl Fleet {
                         goal_met: None,
                         done: None,
                         quiz: None,
+                        read: None,
+                        about_jobs: Vec::new(),
+                        area: None,
                         check_leftovers: None,
+                        first_mate: None,
                     })
                 }
                 // A draft that joined an artifact is asked for by the artifact.
@@ -892,7 +921,11 @@ impl Fleet {
                         goal_met: None,
                         done: None,
                         quiz: None,
+                        read: None,
+                        about_jobs: Vec::new(),
+                        area: None,
                         check_leftovers: None,
+                        first_mate: None,
                     })
                 }
                 // Fleet's handoff card, while the Job is live to hand on.
@@ -922,7 +955,11 @@ impl Fleet {
                         goal_met: None,
                         done: None,
                         quiz: None,
+                        read: None,
+                        about_jobs: Vec::new(),
+                        area: None,
                         check_leftovers: None,
+                        first_mate: None,
                     })
                 }
                 _ => None,
@@ -1022,6 +1059,14 @@ impl Fleet {
                 artifacts.insert(item.id.trim().to_string(), held);
             }
         }
+        // The Jobs an item is about are Jobs Fleet knows.
+        let named: Vec<&str> = set.items.iter().flat_map(|item| item.about_jobs.iter().map(|job| job.as_str().trim())).filter(|job| !job.is_empty()).collect();
+        if !named.is_empty() {
+            let store = self.store().lock().await;
+            if let Some(unknown) = named.into_iter().find(|job| store.session(job).ok().flatten().is_none()) {
+                return Err(self.hosted_refusal(SESSION_WAITING_JOB, &format!("Refused: no Job is named {unknown}. Call waiting_for again with Jobs Fleet knows in about_jobs.")));
+            }
+        }
         // Boxed: this settling is large already, and an unboxed future here overflowed a test thread's stack.
         Box::pin(self.pictures_kept(&id, &mut set.items)).await?;
         if let Some(lapsed) = self.rows_of(&id).await.ok().and_then(|rows| lapsed_question(&rows)) {
@@ -1097,6 +1142,9 @@ impl Fleet {
                             .map(|line| line.trim().to_string())
                             .filter(|line| !line.is_empty())
                             .collect(),
+                        read: one.read.as_deref().map(str::trim).unwrap_or_default().to_string(),
+                        about_jobs: one.about_jobs.iter().map(|job| job.as_str().trim().to_string()).filter(|job| !job.is_empty()).collect(),
+                        area: one.area.as_deref().map(str::trim).unwrap_or_default().to_string(),
                     }
                 })
                 .collect();
@@ -1874,6 +1922,9 @@ impl Fleet {
             steps: item.steps.clone(),
             since: item.since.as_str().to_string(),
             closed_at: self.clock().now().as_str().to_string(),
+            read: item.read.clone().unwrap_or_default(),
+            about_jobs: item.about_jobs.iter().map(|job| job.as_str().to_string()).collect(),
+            area: item.area.clone().unwrap_or_default(),
         }
     }
 
@@ -1961,6 +2012,9 @@ impl Fleet {
                 artifact: kept.artifact,
                 act_on: kept.act_on,
                 steps: kept.steps,
+                read: kept.read,
+                about_jobs: kept.about_jobs,
+                area: kept.area,
             })
         };
         // The agent's next `waiting_for` replaces its whole list, so it is told, or the reopening is undone.

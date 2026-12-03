@@ -253,6 +253,10 @@ impl Fleet {
                     }),
                     check_leftovers: None,
                     id,
+                    read: None,
+                    about_jobs: Vec::new(),
+                    area: None,
+                    first_mate: None,
                 }
             })
             .collect()

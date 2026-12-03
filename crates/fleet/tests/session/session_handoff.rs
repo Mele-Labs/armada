@@ -699,3 +699,35 @@ async fn an_approved_walk_and_an_answered_draft_stay_settled_and_open_ones_still
         assert!(rows.iter().any(|one| matches!(one, ipc::SessionRow::Draft { id, .. } if id == row)), "the draft row {row}: {rows:?}");
     }
 }
+
+#[tokio::test]
+async fn a_lead_handed_on_leaves_its_sub_project_to_its_successor_and_is_told_its_goal() {
+    let rig = rig(None);
+    let (old, _) = rig.an_agent_that_has_spoken().await;
+    let sub = store::KeptSubProject {
+        id: "sub-checkout".to_string(),
+        project: "armada".to_string(),
+        name: "Checkout".to_string(),
+        goal: "A buyer pays in one step".to_string(),
+        jobs: Vec::new(),
+        features: Vec::new(),
+        orchestrator: Some(old.as_str().to_string()),
+        started_at: "2026-11-29T10:00:00Z".to_string(),
+        not_yet_at: None,
+        ended_at: None,
+    };
+    rig.fleet.store().lock().await.put_sub_project(&sub).expect("kept");
+
+    asked_and_answered(&rig, &old, HANDOFF_YES).await;
+
+    let new = others(&rig, &old).await.remove(0);
+    // The mark settles as the old Job ends, a step before the sub project moves.
+    eventually(|| async { rig.fleet.store().lock().await.sub_project_orchestrated_by(new.id.as_str()).unwrap().is_some() }).await;
+    let store = rig.fleet.store().lock().await;
+    assert_eq!(store.sub_project_orchestrated_by(new.id.as_str()).unwrap().map(|one| one.id), Some("sub-checkout".to_string()));
+    assert!(store.sub_project_orchestrated_by(old.as_str()).unwrap().is_none(), "the ended Job leads none");
+    drop(store);
+    let told = start_of(&rig, &new.id).await.note.expect("a note");
+    assert!(told.contains("You now lead this sub project in place of the Job you carry on from"), "{told}");
+    assert!(told.contains("A buyer pays in one step"), "the goal: {told}");
+}

@@ -20,6 +20,9 @@ fn steps_item(id: &ipc::SessionId) -> SetWaitingFor {
                 options: vec![WaitingOption { label: "Yes".into(), description: None, picture: None }],
                 steps: vec!["first".into(), "second".into()],
                 artifact: None,
+                read: None,
+                about_jobs: Vec::new(),
+                area: None,
             },
             WaitingInput {
                 approves: false,
@@ -29,6 +32,9 @@ fn steps_item(id: &ipc::SessionId) -> SetWaitingFor {
                 options: Vec::new(),
                 steps: Vec::new(),
                 artifact: None,
+                read: None,
+                about_jobs: Vec::new(),
+                area: None,
             },
         ],
     }

@@ -1,0 +1,16 @@
+[operations.later_waiting]
+kind = "command"
+transport = "HTTP"
+agent_access = "No"
+description = "Puts one open ask of a Job off for later: it moves to the end of the Job's order"
+notes = """
+`POST /sessions/waiting/later`, body `LaterWaiting` `{ session_id, id }`: the Job, and the id of one of its open asks as `SessionRecord.waiting_for` serves it. Answers 200 with the `SessionRecord`, and publishes `session.changed`.
+
+**The ask moves to the end of the Job's order**, kept in the same order `order_waiting` keeps (`waiting_order`), with `why` *He put it off for later.* Every other open ask keeps its place and its why ahead of it, named in that order, and an ask raised after it follows the order in Fleet's fallback, after it. The Job's next `order_waiting` replaces the whole order, this one included. `docs/concepts/session/waiting-on-the-person.md`, *What he needs first*.
+
+**A project's first mate is told once**, as Fleet's word that asks nothing: *He put this off for later: <the item's text>.* Any other Job is told nothing.
+
+Refused with nothing changed: 422 `fleet.waiting_order_unknown`, naming the id and listing the Job's open asks, for an id that is not an open ask now; 422 `fleet.waiting_later_his` for a call placed inside a Job.
+
+`agent_access` is `No`: what he sees first is his say, so neither a Job nor the first mate puts an ask off for him. A Job calling the port around the door is refused (`api::callers::THE_PERSONS_OWN`).
+"""

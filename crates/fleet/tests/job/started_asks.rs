@@ -22,6 +22,9 @@ fn a_command(id: &str) -> WaitingInput {
         approves: false,
         steps: Vec::new(),
         artifact: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
     }
 }
 

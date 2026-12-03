@@ -229,6 +229,9 @@ async fn a_clean_run_of_a_step_command_leaves_the_item_with_steps_standing() {
                     options: Vec::new(),
                     steps: vec!["Build it: `echo built`".into(), "Check it".into()],
                     artifact: None,
+                    read: None,
+                    about_jobs: Vec::new(),
+                    area: None,
                 }],
             },
         )
