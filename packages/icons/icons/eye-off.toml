@@ -4,3 +4,10 @@
   size = "16px"
   status = "Proposed"
   notes = "Proposed 31 Oct 2026 for the walk `livelier-thread`. Hides the quick bar, for this Job or for all Jobs. Tooltip `Hide quick replies`. Drawn at 16px, stroke 2. Refused: `eye`, reserved to Review."
+
+  [[icons.eye-off.usage]]
+    means = "A panel, place or tab he hid: Hide on a right press, and the state of its row in Settings › Hidden and off"
+    group = "View"
+    size = "16px"
+    status = "Proposed"
+    notes = "Proposed 2 Dec 2026 for the native walk `native-hidden-and-off`. Hide on a Job's tab, on a place and on the merge queue wears it, and so does the row's state chip on Hidden and off, tinted in `--kind-step`, with the tooltip `Hidden` and Show in the row's own column."

@@ -33,6 +33,7 @@ Every entry is drawn until a layout hides it.
 |---|---|---|---|---|
 | `dashboard.panels` | The Cockpit's panels: `list`, `field`, `merge-line`, `activity`, `bays`, `controls`, `dispatch`, `autopilot` | `list` | no | |
 | `job.panels` | An open Job's panels: `done`, `now`, `next` | `now` | no | |
+| `job.tabs` | The tabs a Job's panes hold, by kind: `browser`, `for-you`, `qa`, `deferred`, `plan`, `story`, `feature`, `changes`, `pulls`, `issues`, `jobs`, `children`, `ledger`, `files`, `request`, `subagents`, `checks`, `workflow`, `system`, `bays`, `spine`, `judge`, `artifacts`, `walks`, `loadout`, `tokens`, `graphs`, `prototype` | | no | |
 | `rail` | The places: `operator`, `overview`, `sessions`, `kit`, `mods`, `settings`, `guides`, `workflows`, `studios`, `logbook`, `reviews`, `issues`, `projects` | `overview`, `mods`, `settings` | no | |
 
 **`rail` is the region of places, and it hides them and never orders them.** The key keeps its name and its label is Places.
@@ -57,7 +58,21 @@ The Field is not in this region: it stands in the Cockpit's lower left as `field
 `workflow`, `blueprint`, `field` and `landing` were ids of this region before the story, so a layout that names one is ignored like any id this build does not have.
 `progress` and `mods` were ids of this region before the story, so a layout that names either is ignored like any id this build does not have.
 
-`dashboard.tabs` went with the old Cockpit (#2301), and `job.tabs` with the Job's tabs, so a layout that names either is ignored like any region this build does not have.
+**`job.tabs` is the kinds of tab a Job's panes hold, and it hides them and never orders them.**
+A hidden kind is not drawn in any pane and + does not offer it.
+An id is the tab's kind with `-` for `_`: `request` is the API Client and `feature` a feature's page.
+The thread is never hidden, and Done, Now and Open are hidden through `job.panels`.
+A right press on a tab offers Hide, which writes the owner's own choice for the region.
+
+A right press on the merge queue offers Hide too, for `merge-line`.
+Settings › Hidden and off lists each entry his own choice hides, with Show.
+It lists Step and Needs you and the quick replies he hid for every Job, the parts of a Job's row he switched off and the Cockpit home's blocks he took off too.
+It lists the quizzes, Job story, feature catalog and Fleet notices switched off.
+A part or a block that ships off is not listed: only what the shipped screen draws and his choice does not.
+An entry a layout mod hides is not listed there: the mod's row in Settings › Layout says so.
+
+`dashboard.tabs` went with the old Cockpit (#2301), so a layout that names it is ignored like any region this build does not have.
+`job.tabs` went with the old Job tabs and came back for the panes, so an id an old layout gives it that is not a kind above is ignored.
 A layout is machine-wide, with no repository in it.
 The layouts a person saves from the Layout control over a Job's panes, or a pull request's in Reviews, are not layout mods: they are kept on this Mac for that kind of owner alone ([Pull review](pull-review.md), *The panes*).
 

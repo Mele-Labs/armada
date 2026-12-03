@@ -57,14 +57,29 @@ pub(super) const KINDS: &[(&str, &str, &str)] = &[
     ("prototype", "Prototype", "app-window"),
 ];
 
-/// Done or Open switched off in Settings › Layout: neither drawn nor offered by +. Open is the registry's `next`.
+/// A tab hidden in Settings › Layout or by its own Hide, or one whose part of Armada is switched off: neither drawn nor
+/// offered by +. Done and Open are `job.panels`, Open as the registry's `next`.
 pub(super) fn laid_off(tab: &str) -> bool {
-    let panel = match tab {
-        "done" => "done",
-        "open" => "next",
-        _ => return false,
-    };
-    crate::settings::layout::hidden("job.panels", panel)
+    if (tab == "story" && !crate::switches::job_story()) || (tab == super::feature_tab::KIND && !crate::switches::feature_catalog()) {
+        return true;
+    }
+    match layout_row(tab) {
+        Some((region, id)) => crate::settings::layout::hidden(region, &id),
+        None => false,
+    }
+}
+
+/// Where a kind of tab is hidden: its region in the layout and its id there. The thread and Now are never hidden.
+pub(super) fn layout_row(tab: &str) -> Option<(&'static str, String)> {
+    match tab {
+        "thread" | "now" => None,
+        "done" => Some(("job.panels", "done".to_string())),
+        "open" => Some(("job.panels", "next".to_string())),
+        other => {
+            let id = other.replace('_', "-");
+            crate::settings::layout::row_of("job.tabs", &id).map(|_| ("job.tabs", id))
+        }
+    }
 }
 
 impl JobView {

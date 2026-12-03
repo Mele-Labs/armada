@@ -702,6 +702,7 @@ Bridge calls neither yet.
 
 **A mute stops the send of every notice, and is kept on disk.** `told_by_fleet` reads it for any word, before a Fleet mod's rule.
 A notice it holds back is not marked told, so lifting the mute resumes it, and an hour mute ends at its time across a restart.
+**A notice switched off in Settings is off for every Job.** `features.noticesOff` lists the words, and the same check holds the notice back as a mute does, so switching it on resumes it (`crates/config/settings.toml`, *Notices switched off*).
 **Rows are stored, not rebuilt**, so a row kept before this change has no `notice` and is never read as one.
 
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.

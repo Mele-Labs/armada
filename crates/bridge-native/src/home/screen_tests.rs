@@ -114,6 +114,14 @@ fn hiding_every_block_shows_nothing_here_yet_with_add_block(cx: &mut TestAppCont
     assert!(!drawn(cx, Role::Region, "Floor plan"));
 }
 
+#[test]
+fn a_block_is_hidden_only_where_the_preset_draws_it_and_his_layout_does_not() {
+    let mut layout = preset();
+    assert!(super::left_off(&layout).is_empty());
+    layout.hide(HomeBlockKind::FloorPlan);
+    assert_eq!(super::left_off(&layout), [HomeBlockKind::FloorPlan], "System stats ships off, so it is no hide of his");
+}
+
 #[gpui::test]
 fn add_block_lists_the_kinds_that_are_off_the_grid_and_a_pick_puts_it_on(cx: &mut TestAppContext) {
     let (home, cx) = home_alone(cx);

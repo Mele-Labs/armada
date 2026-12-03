@@ -288,8 +288,7 @@ const OPERATOR_ALSO_OFFERED: &[&str] = &[
     "get_pull_request",
     "get_pull_request_detail",
     "tell_session",
-    // A runaway Job's turn ended at once, and a pause that lands where a turn ends.
-    "stop_session",
+    // A pause that lands where a turn ends. `stop_session`, which ends a runaway turn at once, is an `Operator` row.
     "pause_session",
 ];
 

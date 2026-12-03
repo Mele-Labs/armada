@@ -88,6 +88,10 @@ impl Fleet {
     /// Each note that waited out its ten minutes open and sent to no Job, filed as an ask. **The note's own id is the key**,
     /// so a note seen twice is one ask, as `file_ask` keeps it.
     pub async fn notes_filed(&self) {
+        // A note waits unfiled while `features.jobStory` is off, and is filed once it is on.
+        if !self.job_story_on() {
+            return;
+        }
         for (manifest, read) in self.notes_left().await {
             if let Err(why) = self.note_filed(&manifest, &read).await {
                 self.warned("a note left on a screen was not filed as an ask", format!("{}: {why:?}", read.id));

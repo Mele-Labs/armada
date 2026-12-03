@@ -16,6 +16,11 @@
 //! **Each build's binary is copied out to `bins/<commit>`**, the last `limits.walkBuildsKept` of a repository, so a
 //! walk that is running is never written over by the next build.
 //!
+//! **A build is played before it is Ready** (`crate::walk_plays`): every walk of the row, the one
+//! shown and each take's, through the repository's `walks.shots`, under the build's env and turns. A
+//! walk that does not play fails the row as a failed build does. An app that declares no `shots` is
+//! not played, and its walks are Ready once built and listed.
+//!
 //! **The row carries where it stands** (`ipc::WalkBuild`). Building and Failed ask him nothing,
 //! and a Failed one is told to the Job, never to him.
 
@@ -31,6 +36,7 @@ use ipc::{SessionRow, WalkBuild, WalkBuildState};
 
 use crate::approved_looks::tail_of;
 use crate::daemon::Fleet;
+use crate::walk_plays::{after_plays, failed_told, Play, Stopped};
 
 /// Under Fleet's support folder: `<repository key>/trees/<job>` and `<repository key>/bins/<commit>`.
 pub const DIR: &str = "walk-builds";
@@ -310,7 +316,9 @@ impl Fleet {
     pub async fn walk_build_wanted(&self, session: &str, url: &str) -> (WalkBuild, Option<Ask>) {
         match self.walk_place(session).await {
             Ok((place, commit)) => {
-                if self.walk_in_his_build(&place, &commit, url).await {
+                // His build is linked in as the build of `commit`, so the ask builds nothing and only plays the walk.
+                let his = self.walk_in_his_build(&place, &commit, url).await;
+                if his && place.walks.shots().is_none() {
                     return (WalkBuild { state: WalkBuildState::Ready, commit, at: self.instant(), why: None, shots: Vec::new(), noted: None }, None);
                 }
                 let build = WalkBuild { state: WalkBuildState::Building, commit: commit.clone(), at: self.instant(), why: None, shots: Vec::new(), noted: None };
@@ -325,8 +333,9 @@ impl Fleet {
     }
 
     /// **Nothing to build where the build he runs already holds `commit` and plays the walk**: its
-    /// binary is linked in as the build of `commit`, so the walk is Ready at once and opens from it. Only
-    /// Armada's own commits are under his build, so another repository's walk is always built.
+    /// binary is linked in as the build of `commit`, so the ask finds it kept and only plays the walk
+    /// before it is Ready. Only Armada's own commits are under his build, so another repository's walk
+    /// is always built.
     async fn walk_in_his_build(&self, place: &Place, commit: &str, url: &str) -> bool {
         let Some(name) = crate::native_walks::walk_name(url) else { return false };
         if !self.build_holds(self.preview_build().as_ref(), "", commit) {
@@ -482,8 +491,9 @@ impl Fleet {
         }
     }
 
-    /// Build one ask, and write how it went on the walk's row. A walk that has gone, or moved to a
-    /// newer commit, since it was asked for is not built.
+    /// Build one ask, play each of the row's walks headless, and write how it went on the walk's row.
+    /// A walk that has gone, or moved to a newer commit, since it was asked for is not built. **A walk
+    /// that does not play is Failed, never Ready**, and the Job is told which and where it stopped.
     pub async fn walk_built(self: &Arc<Self>, ask: &Ask) {
         let Some((SessionRow::Window { build: Some(held), .. }, names)) = self.walk_row_of(&ask.session, &ask.url).await else { return };
         if held.commit != ask.commit || held.state != WalkBuildState::Building {
@@ -500,28 +510,48 @@ impl Fleet {
             },
             Err(why) => Err(why),
         };
-        let (state, why, shots) = match result {
+        let played = match result {
             Ok(binary) => {
-                let shots = walk_shots(&ask.place.walks, &binary, names.first().map(String::as_str)).await.unwrap_or_else(|why| {
-                    self.session_warned(&ask.session, "the walk's step pictures were not taken", why);
-                    Vec::new()
-                });
-                (WalkBuildState::Ready, None, shots)
+                let mut plays: Vec<(String, Play)> = Vec::new();
+                for name in &names {
+                    // A take may be the walk shown: one play of each walk is enough.
+                    if plays.iter().any(|(played, _)| played == name) {
+                        continue;
+                    }
+                    let play = self.walk_played(ask, &binary, name).await;
+                    let failed = play.is_err();
+                    plays.push((name.clone(), play));
+                    if failed {
+                        break;
+                    }
+                }
+                after_plays(plays).map_err(|why| (why, Stopped::Play))
             }
-            Err(why) => (WalkBuildState::Failed, Some(why), Vec::new()),
+            Err(why) => Err((why, Stopped::Build)),
         };
-        let build = WalkBuild { state, commit: ask.commit.clone(), at: self.instant(), why: why.clone(), shots, noted: None };
+        let (state, why, shots) = match &played {
+            Ok(shots) => (WalkBuildState::Ready, None, shots.clone()),
+            Err((why, _)) => (WalkBuildState::Failed, Some(why.clone()), Vec::new()),
+        };
+        let build = WalkBuild { state, commit: ask.commit.clone(), at: self.instant(), why, shots, noted: None };
         if !self.walk_build_set(&ask.session, &ask.url, Some(&ask.commit), build).await {
             return;
         }
-        if let Some(why) = why {
-            let text = format!(
-                "Your native walk {} did not build at {short}: {why}. The person is not asked about it until it builds. \
-                 Fix it and commit: it builds again from your branch.",
-                ask.url
-            );
-            let _ = self.told_by_fleet(&ask.session, &text, ipc::Notice::WalkFailed).await;
+        if let Err((why, stopped)) = played {
+            let _ = self.told_by_fleet(&ask.session, &failed_told(&ask.url, &short, &why, stopped), ipc::Notice::WalkFailed).await;
         }
+    }
+
+    /// What a walk's build and its headless plays run with.
+    pub(crate) fn walk_env(&self, session: &str) -> Vec<(String, String)> {
+        vec![
+            ("PATH".to_string(), self.host().path.clone()),
+            ("HOME".to_string(), self.host().home.clone()),
+            // What a loaded machine reads to hold this Job's compilers in their turn.
+            (Holder::SESSION_ENV.to_string(), session.to_string()),
+            // ...and keeps the Job from being told of it: Fleet started it, not the Job.
+            (crate::build_turns::FLEETS_OWN_ENV.to_string(), "1".to_string()),
+        ]
     }
 
     /// The binary of the ask's commit: kept already, or built in the repository's tree and copied out.
@@ -544,14 +574,7 @@ impl Fleet {
         .map_err(|why| why.to_string())??;
         let mut words = words_of(walks.build(), &[])?.into_iter();
         let program = words.next().expect("a command has a program");
-        let env = [
-            ("PATH".to_string(), self.host().path.clone()),
-            ("HOME".to_string(), home),
-            // What a loaded machine reads to hold this Job's compilers in their turn.
-            (Holder::SESSION_ENV.to_string(), ask.session.clone()),
-            // ...and keeps the Job from being told of it: Fleet started it, not the Job.
-            (crate::build_turns::FLEETS_OWN_ENV.to_string(), "1".to_string()),
-        ];
+        let env = self.walk_env(&ask.session);
         let attempt = checks_runner::run_words(
             program,
             words.collect(),
@@ -605,22 +628,6 @@ impl Fleet {
         }
         (commits, jobs)
     }
-}
-
-/// A picture of each step of `walk`, played headless from the build at `binary` into `shots/<walk>` beside it, so
-/// the pictures go when the build is pruned. **A walk that does not play is still Ready**: it opens, and his card
-/// shows no pictures.
-async fn walk_shots(walks: &Walks, binary: &Path, walk: Option<&str>) -> Result<Vec<ipc::WalkShot>, String> {
-    let Some(walk) = walk else { return Ok(Vec::new()) };
-    let into = binary.parent().ok_or("the build is kept in no folder")?.join("shots").join(walk);
-    let _ = std::fs::remove_dir_all(&into);
-    std::fs::create_dir_all(&into).map_err(|why| format!("{}: {why}", into.display()))?;
-    let words = words_of(walks.shots(), &[("binary", &binary.display().to_string()), ("walk", walk), ("shots", &into.display().to_string())])?;
-    let played = crate::approved_looks::played(binary, &words).await?;
-    if played.code != Some(0) {
-        return Err(format!("the walk {walk} did not play (exit {:?}): {}", played.code, played.stderr));
-    }
-    Ok(shots_in(&into, walk))
 }
 
 /// The pictures `walk` left in `into`, in step order by name, each with its line from `<walk>-steps.txt` where the

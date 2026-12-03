@@ -36,6 +36,14 @@ pub struct Tuning {
     pub dispute_reviews: bool,
     /// Whether the close of a reply is read for an ask: `features.readRepliesForNeeds`.
     pub reads_replies: bool,
+    /// Whether a Job may run a quiz: `features.quizzes`.
+    pub quizzes: bool,
+    /// Whether his messages are sorted and each Job's story kept: `features.jobStory`.
+    pub job_story: bool,
+    /// Whether each project's feature catalog is kept and handed to Jobs: `features.featureCatalog`.
+    pub feature_catalog: bool,
+    /// The words of the notices no Job is sent: `features.noticesOff`.
+    pub notices_off: Vec<String>,
     /// When the librarian runs, which parts, and its night's model share: `features.librarian*`.
     pub librarian: crate::feature_library::librarian::Librarian,
     pub judge_model: Model,
@@ -79,6 +87,10 @@ impl Tuning {
             ),
             dispute_reviews: settings.chosen(keys::DISPUTE_REVIEWS).unwrap_or(self.dispute_reviews),
             reads_replies: settings.chosen(keys::READ_REPLIES_FOR_NEEDS).unwrap_or(self.reads_replies),
+            quizzes: settings.chosen(keys::QUIZZES).unwrap_or(self.quizzes),
+            job_story: settings.chosen(keys::JOB_STORY).unwrap_or(self.job_story),
+            feature_catalog: settings.chosen(keys::FEATURE_CATALOG).unwrap_or(self.feature_catalog),
+            notices_off: settings.chosen(keys::NOTICES_OFF).map_or_else(|| self.notices_off.clone(), |saved| words_listed(saved.as_ref())),
             librarian: self.librarian.overlaid_by(settings),
             judge_model: model(keys::MODELS_JUDGE, keys::EFFORT_JUDGE, &self.judge_model),
             proposer_model: model(keys::MODELS_PROPOSER, keys::EFFORT_PROPOSER, &self.proposer_model),
@@ -92,6 +104,23 @@ impl Tuning {
                 .map_or(self.standing_rules_bytes, |kib| usize::try_from(kib).unwrap_or(0) * 1024),
             prompts: self.prompts.overlaid_by(settings),
         }
+    }
+}
+
+/// The words a saved list holds. **Lenient**: a value that is not a list of words reads as none, so a hand edit
+/// gone wrong sends every notice rather than none.
+fn words_listed(saved: Option<&store::settings_file::SettingValue>) -> Vec<String> {
+    use store::settings_file::SettingValue;
+    match saved {
+        Some(SettingValue::List(items)) => items
+            .iter()
+            .filter_map(|item| match item {
+                SettingValue::Text(word) => Some(word.trim().to_string()),
+                _ => None,
+            })
+            .filter(|word| !word.is_empty())
+            .collect(),
+        _ => Vec::new(),
     }
 }
 
@@ -123,6 +152,10 @@ impl crate::daemon::Fittings {
             workflows_off: Default::default(),
             dispute_reviews: false,
             reads_replies: true,
+            quizzes: true,
+            job_story: true,
+            feature_catalog: true,
+            notices_off: Vec::new(),
             librarian: crate::feature_library::librarian::Librarian::shipped(),
             judge_model: self.judge_model.clone(),
             proposer_model: self.proposer_model.clone(),

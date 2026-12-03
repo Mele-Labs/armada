@@ -103,7 +103,9 @@ impl Fleet {
         }
         open.extend(store.live_watch_names(id)?.into_iter().map(|name| fact(OpenFactKind::Watch, name, None)));
         open.extend(crate::gate_holding::open_rows(store, id).into_iter().map(|(title, waits)| fact(OpenFactKind::Gate, title, Some(waits))));
-        for (feature, sections) in crate::feature_library::sections_owed(store, id)? {
+        // A Job owes no feature sections while `features.featureCatalog` is off.
+        let owed = if self.feature_catalog_on() { crate::feature_library::sections_owed(store, id)? } else { Vec::new() };
+        for (feature, sections) in owed {
             let owed = sections.iter().map(|one| one.name()).collect::<Vec<_>>().join(", ");
             open.push(fact(OpenFactKind::FeatureSections, feature, Some(owed)));
         }

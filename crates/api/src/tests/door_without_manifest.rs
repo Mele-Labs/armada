@@ -306,13 +306,13 @@ async fn an_act_its_project_switched_off_is_unlisted_and_refused_by_the_switchs_
     let (daemon, app) = hosting_a_session();
     *daemon.session_is_the_operator.lock().expect("not poisoned") = true;
     let on = posted(&app, SESSION, LISTING).await;
-    for tool in ["close_session", "start_another_job", "merge_pull_request_by_number", "show_sketch"] {
+    for tool in ["close_session", "start_another_job", "tell_session", "show_sketch"] {
         assert!(on.contains(&named(tool)), "`{tool}` is offered while its switch is on: {on}");
     }
 
-    *daemon.operator_switched_off.lock().expect("not poisoned") = vec!["close_session", "start_another_session", "merge_pull_request_by_number"];
+    *daemon.operator_switched_off.lock().expect("not poisoned") = vec!["close_session", "start_another_session", "tell_session"];
     let off = posted(&app, SESSION, LISTING).await;
-    for tool in ["close_session", "start_another_job", "merge_pull_request_by_number"] {
+    for tool in ["close_session", "start_another_job", "tell_session"] {
         assert!(!off.contains(&named(tool)), "`{tool}` is left out while its switch is off: {off}");
     }
     assert!(off.contains(&named("show_sketch")), "{off}");

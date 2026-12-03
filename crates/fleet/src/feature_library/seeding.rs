@@ -45,6 +45,9 @@ impl Fleet {
     /// Each running project that holds no feature and that the seed fits, seeded by Fleet itself. **A project the seed does not fit is remembered, so a tick does not look at its repositories again**; one that is
     /// seeded holds features and is passed over. What was left out is logged.
     pub async fn projects_seeded(&self) {
+        if !self.feature_catalog_on() {
+            return;
+        }
         let Ok(carried) = Seed::armada() else { return };
         let projects: Vec<String> = self.projects_held().running().map(|one| one.id().as_str().to_string()).collect();
         for id in projects {
@@ -75,6 +78,9 @@ impl Fleet {
     /// it holds features. **Once**: the project's seed is marked in the same write as its terms, and a term a Job already
     /// wrote is left as it is.
     pub async fn glossaries_seeded(&self) {
+        if !self.feature_catalog_on() {
+            return;
+        }
         let Ok(carried) = Seed::armada() else { return };
         if carried.glossary.is_empty() {
             return;
