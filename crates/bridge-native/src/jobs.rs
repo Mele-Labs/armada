@@ -1820,6 +1820,9 @@ impl JobsList {
             } else if builds != this.builds {
                 this.builds = builds;
                 this.relist(cx);
+            } else if mates_moved {
+                // A first mate's items mark its project in the switcher.
+                this.relist(cx);
             }
             if this.resume_open() || mates_moved {
                 cx.notify();
@@ -2395,10 +2398,16 @@ impl JobsList {
     /// Draw the list again from the Jobs, the scope, the search and the order.
     fn relist(&mut self, cx: &mut Context<Self>) {
         // The switcher marks each project with a Job that needs him, as Home's Needs you reads them.
-        let needing = match &self.fleet {
+        let mut needing = match &self.fleet {
             Some(fleet) => crate::home::projects_needing(&self.jobs, fleet.read(cx).held().projects.as_ref()),
             None => crate::home::projects_needing(&self.jobs, Some(&crate::mock::projects())),
         };
+        // So does a project whose first mate brings him something, which is never a Job in the list.
+        for project in self.mates.iter().filter(|mate| mate.state == SessionState::Live && !mate.waiting_for.is_empty()).filter_map(|mate| mate.hosted.as_ref()?.project.clone()) {
+            if !needing.contains(&project) {
+                needing.push(project);
+            }
+        }
         crate::titlebar::hold_needing(needing, cx);
         crate::titlebar::hold_in_no_project(self.jobs.iter().any(|job| self.names.project_of(job).is_none()), cx);
         let lines = self.folded(self.lines_now());
