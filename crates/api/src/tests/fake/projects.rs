@@ -48,6 +48,7 @@ fn echoed(project: &str, said: String) -> ipc::Projects {
             shared_with_macs: false,
             store: None,
             mac: None,
+            first_mate: None,
             rows: vec![
                 task("r1", "Write the page"),
                 ProjectRow::Issue {

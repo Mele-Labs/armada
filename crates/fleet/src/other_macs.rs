@@ -261,7 +261,7 @@ impl OtherMacs for Fleet {
 
     async fn share_projects(&self) -> Result<ipc::Projects, Refusal> {
         let own = api::Projects::list_projects(self).await?;
-        Ok(self.projects_for_other_mac(own).sent())
+        Ok(self.with_first_mates(self.projects_for_other_mac(own)).await.sent())
     }
 
     async fn job_for_phone(&self, job: &str) -> bool {
