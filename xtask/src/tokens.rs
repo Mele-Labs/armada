@@ -239,6 +239,8 @@ pub const THEME: &[(&str, Slot)] = &[
     ("--ask-", Slot::NsFull("color")),
     // Which series a mark of a graph belongs to, from chart.css. Never a status, never text.
     ("--chart-", Slot::NsFull("color")),
+    // The first mate's pixel figure, from colors.css. Fixed inks, never a status.
+    ("--mate-", Slot::NsFull("color")),
     ("--verdict-", Slot::NsFull("color")),
     ("--run-", Slot::NsFull("color")),
     // A worktree slot's bay, aliased in status.css below Job level.

@@ -8,9 +8,13 @@
 //! Read-only by construction all the same: `Reading::checkout` gives the call the three read tools and no
 //! other.
 //!
-//! **Only a press starts one.** An ask answers at once with the reading `reading`; the call goes on a
+//! **A press starts one, or a rule the person saved** (`run_judges`, `crate::lifecycles`), through the one
+//! door [`Fleet::judge_started`]. An ask answers at once with the reading `reading`; the call goes on a
 //! task of its own, and the Job's `session.changed` is published when it starts, when it ends, when a
 //! note is settled and when the notes are opened.
+//!
+//! **One reading a judge type an artifact**, so two judges on one pull request keep a reading each, and
+//! a press with a judge answers or replaces that judge's reading alone.
 
 use std::num::NonZeroU8;
 use std::path::Path;
@@ -18,6 +22,7 @@ use std::sync::Arc;
 
 use adapter_traits::{Ask, Reading};
 use api::{JudgeReadings, Refusal};
+use config::judge_types::ADVERSARIAL;
 use core_model::{Component, Envelope, FieldValue, Level};
 use ipc::{
     AskJudge, DeleteJudgeType, DismissJudgeNote, JudgeNoteHow, JudgeReading, JudgeTypes, ManifestId, MarkJudgeRead, SaveJudgeType,
@@ -41,31 +46,41 @@ const NO_SUCH_JUDGE_NOTE: &str = "fleet.no_such_judge_note";
 const READ_TURNS: NonZeroU8 = NonZeroU8::new(40).expect("forty is not zero");
 
 /// What marks a reading going in this process, in the set an agent run's keys share.
-fn going_key(session: &str, kind: &str, artifact: &str) -> String {
-    format!("judge:{session}:{kind}:{artifact}")
+fn going_key(session: &str, kind: &str, artifact: &str, judge: &str) -> String {
+    format!("judge:{session}:{kind}:{artifact}:{judge}")
+}
+
+/// What a start found: a reading it started, or the judge's reading of the artifact already going.
+pub enum Judged {
+    Started(JudgeReading),
+    Going(JudgeReading),
+}
+
+impl Judged {
+    pub fn reading(self) -> JudgeReading {
+        match self {
+            Judged::Started(reading) | Judged::Going(reading) => reading,
+        }
+    }
 }
 
 /// What the call answered, or why it did not, and what it cost either way.
 type Read = Result<(Vec<KeptJudgeNote>, Option<u64>), (String, Option<u64>)>;
 
 impl Fleet {
-    /// `ask_judge`. A reading going for the artifact is answered whatever the press said; a finished one
-    /// is replaced by a fresh reading with a fresh `id`.
+    /// `ask_judge`.
     pub async fn judge_asked(self: Arc<Self>, ask: AskJudge) -> Result<JudgeReading, Refusal> {
+        self.judge_started(ask).await.map(Judged::reading)
+    }
+
+    /// Start the judge type `ask.judge` reading the artifact. That judge's reading going for the artifact
+    /// is answered whatever the ask said; a finished one is replaced by a fresh reading with a fresh `id`,
+    /// and another judge's reading of the artifact is left as it is.
+    pub(crate) async fn judge_started(self: Arc<Self>, ask: AskJudge) -> Result<Judged, Refusal> {
         let id = ask.session_id.as_str().trim().to_string();
         let (session, hosting) = self.judged_job(&id).await?;
         if session.state == store::SessionState::Ended {
             return Err(self.closed(&id));
-        }
-        let (kind, artifact) = (kind_word(ask.artifact.kind), ask.artifact.id.trim().to_string());
-        let key = going_key(&id, kind, &artifact);
-        let kept = self.store().lock().await.judge_reading_of(&id, kind, &artifact).map_err(|why| self.ledger_fault(why))?;
-        if let Some(mut kept) = kept.filter(|kept| kept.state == READING) {
-            if self.review_going().lock().await.contains(&key) {
-                return Ok(reading_of(&kept));
-            }
-            kept = self.died(kept);
-            self.judge_kept(&id, &kept).await;
         }
         // The type the press reads as, named and worded now, so an id nobody defines refuses the ask and a type
         // edited while the call runs changes nothing it was asked.
@@ -76,11 +91,21 @@ impl Fleet {
         };
         let project = self.project_of_job(&id).await;
         let chosen = self.judge_type_chosen(root.as_deref(), project.as_deref(), ask.judge.as_deref())?;
+        let (kind, artifact) = (kind_word(ask.artifact.kind), ask.artifact.id.trim().to_string());
+        let key = going_key(&id, kind, &artifact, &chosen.id);
+        let kept = self.store().lock().await.judge_reading_of(&id, kind, &artifact, &chosen.id).map_err(|why| self.ledger_fault(why))?;
+        if let Some(mut kept) = kept.filter(|kept| kept.state == READING) {
+            if self.review_going().lock().await.contains(&key) {
+                return Ok(Judged::Going(reading_of(&kept)));
+            }
+            kept = self.died(kept);
+            self.judge_kept(&id, &kept).await;
+        }
         if !self.review_going().lock().await.insert(key.clone()) {
             // Another press started it between the read and here.
-            let kept = self.store().lock().await.judge_reading_of(&id, kind, &artifact).ok().flatten();
+            let kept = self.store().lock().await.judge_reading_of(&id, kind, &artifact, &chosen.id).ok().flatten();
             if let Some(kept) = kept {
-                return Ok(reading_of(&kept));
+                return Ok(Judged::Going(reading_of(&kept)));
             }
         }
         let reading = KeptJudgeReading {
@@ -102,7 +127,7 @@ impl Fleet {
         self.judge_kept(&id, &reading).await;
         let answer = reading_of(&reading);
         tokio::spawn(async move { self.judge_driven(id, reading, key, chosen.prompt).await });
-        Ok(answer)
+        Ok(Judged::Started(answer))
     }
 
     /// `send_judge_note`: the note goes to the agent as the person's message, then it is settled. **Sent
@@ -159,7 +184,8 @@ impl Fleet {
             .map(|one| {
                 // A set held this instant is a reading being started or ended, so it counts as going.
                 let going = || {
-                    self.review_going().try_lock().map_or(true, |going| going.contains(&going_key(id, &one.kind, &one.artifact_id)))
+                    let judge = one.judge.as_deref().unwrap_or(ADVERSARIAL);
+                    self.review_going().try_lock().map_or(true, |going| going.contains(&going_key(id, &one.kind, &one.artifact_id, judge)))
                 };
                 match one.state == READING && !going() {
                     true => reading_of(&self.died(one.clone())),

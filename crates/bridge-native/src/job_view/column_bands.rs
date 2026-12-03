@@ -300,7 +300,8 @@ impl JobView {
     /// The band over the column, for a pane that holds it: one card of its own with the step line, and under a hairline Needs you. With
     /// nothing waiting on him the card is the step line alone; with no step to say and nothing waiting, there is no card.
     pub(super) fn column_bands(&self, job: &SharedString, pane: &str, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
-        if !self.bands_pane(pane) || !self.band_shown(Band::Column) {
+        // The first mate's items stand on its card over the box, and it has no steps.
+        if !self.bands_pane(pane) || !self.band_shown(Band::Column) || self.is_mate(job, cx) {
             return None;
         }
         let strip = self.strip_for(job, cx);

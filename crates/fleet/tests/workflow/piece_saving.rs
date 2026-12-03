@@ -27,6 +27,16 @@ do:
         - { id: simplify, only: { files: ['**/*.rs'] } }
 ";
 
+const RUNS_JUDGES: &str = "version: 1
+rule_id: judge_migrations
+name: Judge migrations
+when: { job: pull_request_opened }
+if:
+  - job: { changes: ['db/migrations/', '!db/migrations/README.md'] }
+do:
+  - run_judges: { judges: [system-design, adversarial] }
+";
+
 const TICKET: &str = "version: 1
 lifecycle_id: ticket
 name: Ticket
@@ -278,6 +288,18 @@ async fn review_tools_are_written_bare_or_narrowed_and_come_back_the_same() {
     let written = std::fs::read_to_string(&saved.file).expect("a file");
     assert!(written.contains("run_review_tools:\n    tools:\n    - risks\n    - id: adversarial\n      only:\n        workflow:\n        - feature\n        - bug\n        files:\n        - src/billing/**\n        feature:\n        - billing\n"), "{written}");
     assert!(!written.contains("simplify\n") || written.contains("id: simplify"), "{written}");
+    assert_eq!(config::parse_rule(Path::new(&saved.file), &written).expect("reads"), read, "{written}");
+}
+
+/// A rule that asks whether files changed and runs judges is written as the keys a person writes.
+#[tokio::test]
+async fn judges_and_changed_files_are_written_as_a_person_writes_them_and_come_back_the_same() {
+    let rig = rig_placing(None);
+    let (read, piece) = rule_of(RUNS_JUDGES);
+    let saved = rig.fleet.lifecycle_piece_saved(saving(piece, false)).expect("saved");
+    let written = std::fs::read_to_string(&saved.file).expect("a file");
+    assert!(written.contains("changes:\n"), "{written}");
+    assert!(written.contains("run_judges:\n    judges:\n    - system-design\n    - adversarial\n"), "{written}");
     assert_eq!(config::parse_rule(Path::new(&saved.file), &written).expect("reads"), read, "{written}");
 }
 

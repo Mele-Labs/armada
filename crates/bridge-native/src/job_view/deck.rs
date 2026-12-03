@@ -656,9 +656,27 @@ impl JobView {
             }
             // Dismiss ends the quiz with nothing answered; Fleet tells the Job not to ask it again.
             Source::Quiz(card) => {
-                let owner = self.quiz_owner(id, &format!("quiz:{}", card.round), cx);
-                let body = encoded(&DismissWaiting { session_id: SessionId::carried(owner), item_id: format!("quiz:{}", card.round), reason: None, misread: false });
-                self.post_with(id.clone(), "/sessions/waiting/dismiss", body, |_, _, _| {}, window, cx);
+                let item = format!("quiz:{}", card.round);
+                let owner = self.quiz_owner(id, &item, cx);
+                let body = encoded(&DismissWaiting { session_id: SessionId::carried(owner), item_id: item.clone(), reason: None, misread: false });
+                let (job, row) = (id.clone(), item);
+                // A round already settled below is no longer waiting: Fleet refuses with that code and the row has nothing left to dismiss.
+                self.post_with(
+                    id.clone(),
+                    "/sessions/waiting/dismiss",
+                    body,
+                    move |this, _, cx| {
+                        // Fleet's `SESSION_WAITING_UNHELD`: the round was settled already.
+                        if this.refused.as_ref().and_then(|refusal| refusal.code.as_deref()) == Some("fleet.session_waiting_unheld") {
+                            if let Some(page) = this.pages.get_mut(&job) {
+                                page.dock.hidden.insert(row);
+                            }
+                            cx.notify();
+                        }
+                    },
+                    window,
+                    cx,
+                );
             }
             Source::Waiting(item) => {
                 let body = encoded(&DismissWaiting { session_id: SessionId::carried(id.to_string()), item_id: item.clone(), reason: None, misread: false });

@@ -2,7 +2,7 @@
 // Bridge's own wire mapping (`kit/screens/sessions-wire`), then laid on `SessionThread`'s rows the way Bridge's
 // `session-thread-rows.ts` does, with one difference: a walk window is a row saying it opens on the Mac.
 
-import { AppWindow } from "lucide-react";
+import { AppWindow, MessageCircleQuestion } from "lucide-react";
 import type {
   AskOffer,
   AskedQuestion,
@@ -48,6 +48,40 @@ export const handedOf = (
   kind: "replaces" | "replaced_by",
 ): string | undefined =>
   record?.attachments.find((one) => one.kind === kind && one.state === "spent")?.target;
+
+/**
+ * A first mate's replies, each under a quiet line naming the item Fleet stamped its talk with (`join_talk`): that item's
+ * question. A reply in the plain conversation, or about an item no longer waiting, has none.
+ */
+export function withTalk(
+  rows: readonly SessionThreadRow[],
+  wire: WireThread["rows"],
+  items: readonly WaitingItem[],
+): SessionThreadRow[] {
+  const talks = new Map<string, string>();
+  for (const row of wire)
+    if (row.kind === "message" && row.talk !== undefined && row.talk !== "")
+      talks.set(row.id, row.talk);
+  return rows.flatMap((row): SessionThreadRow[] => {
+    const talk = row.kind === "message" && row.from === "agent" ? talks.get(row.id) : undefined;
+    const question = items.find((one) => one.id === talk)?.text;
+    return question === undefined
+      ? [
+          row,
+        ]
+      : [
+          {
+            id: `talk-${row.id}`,
+            at: row.at,
+            kind: "act",
+            icon: MessageCircleQuestion,
+            said: "The ask this reply is about",
+            text: question,
+          },
+          row,
+        ];
+  });
+}
 
 /** **A Job that took another's place carries that Job's turns above its own**, over a plain rule, as Bridge draws it: one Job, one scroll. */
 export function withEarlier(

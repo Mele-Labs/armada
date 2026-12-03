@@ -5,11 +5,12 @@
 use std::sync::Arc;
 
 use api::Refusal;
-use ipc::{ClearWait, CloseSession, FirstMateAct, PauseSession, ResumeSession, SessionId, SetHold, StartOutcome, UndoChoice, UndoFirstMateAct, WireError};
+use ipc::{ClearWait, CloseSession, FirstMateAct, FirstMateUndoFromMac, PauseSession, ResumeSession, SessionId, SetHold, StartOutcome, UndoChoice, UndoFirstMateAct, WireError};
 use store::KeptFirstMateAct;
 
 use super::record::{act_of, kind_of, DONE};
 use crate::daemon::Fleet;
+use crate::other_macs::{MAC_UNREACHABLE, MAC_UNREADABLE};
 
 /// The refusal for an id the project keeps no act of.
 pub const NO_SUCH_ACT: &str = "fleet.no_such_first_mate_act";
@@ -25,6 +26,11 @@ impl Fleet {
     /// `undo_first_mate_act`: the act reversed, then marked undone. **Refused, nothing changes**, for an act already
     /// undone, one that was refused, one that cannot be undone, and one whose Job has moved on.
     pub async fn first_mate_act_reversed(self: &Arc<Self>, project: String, act: String, undo: UndoFirstMateAct) -> Result<FirstMateAct, Refusal> {
+        if !self.project_own(&project) {
+            if let Some(mac) = self.copy_of_project(Some(&project)).await? {
+                return self.undo_sent_to_mac(&mac, FirstMateUndoFromMac { project, act, undo }).await;
+            }
+        }
         let project = self.operator_project_known(&project).await?;
         let kept = self.store().lock().await.first_mate_act(&act).map_err(|why| self.ledger_fault(why))?;
         let Some(kept) = kept.filter(|one| one.project == project) else {
@@ -42,6 +48,28 @@ impl Fleet {
         store.first_mate_act_undone(&act, &at).map_err(|why| self.ledger_fault(why))?;
         let marked = store.first_mate_act(&act).map_err(|why| self.ledger_fault(why))?.unwrap_or(KeptFirstMateAct { undone_at: Some(at), ..kept });
         Ok(act_of(marked))
+    }
+
+    /// An Undo on his other Mac's Record, run there. **Sent at once and never queued**, since an Undo replayed later
+    /// could reverse what he built on since: where that Mac cannot be reached, it is refused naming the Mac.
+    async fn undo_sent_to_mac(&self, mac: &str, sent: FirstMateUndoFromMac) -> Result<FirstMateAct, Refusal> {
+        let body = self.encoded(&sent)?.into_bytes();
+        let answered = match self.phone_switch() {
+            Ok(switch) => switch.send_other_mac(mac, "/other_mac/first_mate_undo", body).await.ok(),
+            Err(_) => None,
+        };
+        let (status, bytes) = match answered {
+            Some((status, bytes)) if status != 502 && status != 503 => (status, bytes),
+            _ => {
+                let name = self.store().lock().await.paired_mac(mac).ok().flatten().map_or_else(|| format!("Mac {mac}"), |row| row.name);
+                return Err(Refusal::Fault(WireError::raised(MAC_UNREACHABLE, format!("{name} can't be reached, so nothing was undone."), self.run_id())));
+            }
+        };
+        if (200..300).contains(&status) {
+            return ipc::decode("an act undone on another Mac", &bytes)
+                .map_err(|why| Refusal::Fault(WireError::raised(MAC_UNREADABLE, format!("Mac {mac} sent an act this build cannot read: {why}"), self.run_id())));
+        }
+        Err(self.refusal_passed_on(mac, status, &bytes))
     }
 
     /// What reverses `kept`, done.

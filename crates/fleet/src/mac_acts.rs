@@ -88,6 +88,9 @@ impl Fleet {
         }
         match (&sent.act, sent.act.session_id()) {
             (_, Some(job)) => self.act_from_other_mac(job).await?,
+            // A note goes only to the first mate of a shared project; what crosses back names a note sent from here.
+            (JobAct::HoldNote(note), None) => self.start_from_other_mac(Some(&note.project))?,
+            (JobAct::NoteBack(_), None) => {}
             (JobAct::Arrive(job), None) => self.arrival_checked(job).await?,
             (_, None) => self.start_from_other_mac(sent.act.starts_in())?,
         }

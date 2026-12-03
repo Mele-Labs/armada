@@ -41,6 +41,8 @@ pub(crate) fn mounted() -> Router<Served> {
         .route("/queued/take_back", post(crate::mac_acts::take_back_queued))
         .route("/other_mac/events", get(share_events))
         .route("/other_mac/thread", get(share_job_thread))
+        .route("/other_mac/first_mate_acts", get(share_first_mate_acts))
+        .route("/other_mac/first_mate_undo", post(undo_first_mate_act_from_mac))
         .route("/other_mac/session", get(share_job_session))
         .route("/other_mac/artifacts", get(share_job_artifacts))
         .route("/other_mac/artifact_page", get(share_job_artifact_page))
@@ -199,6 +201,30 @@ struct WhichThread {
     before: Option<String>,
     limit: Option<u32>,
     upto: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct WhichRecord {
+    project: String,
+    since: Option<String>,
+}
+
+async fn share_first_mate_acts(State(served): State<Served>, Query(which): Query<WhichRecord>) -> Response {
+    match served.other_macs().share_first_mate_acts(which.project, which.since).await {
+        Ok(acts) => answer(StatusCode::OK, &acts, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+async fn undo_first_mate_act_from_mac(State(served): State<Served>, body: Bytes) -> Response {
+    let sent: ipc::FirstMateUndoFromMac = match ipc::decode_body("an Undo from another Mac", &body) {
+        Ok(sent) => sent,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.other_macs_shared().undo_first_mate_act_from_mac(sent).await {
+        Ok(act) => answer(StatusCode::OK, &act, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
 }
 
 async fn share_job_thread(State(served): State<Served>, Query(which): Query<WhichThread>) -> Response {

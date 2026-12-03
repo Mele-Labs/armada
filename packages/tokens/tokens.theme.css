@@ -66,6 +66,8 @@
   --color-operator-faint: var(--operator-faint);
   --color-you: var(--you);
   --color-you-edge: var(--you-edge);
+  --color-mate-skin: var(--mate-skin);
+  --color-mate-mouth: var(--mate-mouth);
   --color-diff-add-bg: var(--diff-add-bg);
   --color-diff-add-fg: var(--diff-add-fg);
   --color-diff-del-bg: var(--diff-del-bg);

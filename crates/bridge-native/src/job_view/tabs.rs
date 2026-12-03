@@ -6,7 +6,8 @@
 //! the kinds other parts of the app put there (`view_tabs.rs`), the Terminal first. Spine, Done and
 //! Open are not offered: the Plan tab took them in (30 Nov 2026). The tab
 //! opens in the pane whose + was pressed, as a new one even where a tab of the kind is open, as
-//! Classic's `addTab`. The thread is the one kind there is one of.
+//! Classic's `addTab`. The thread is the one kind there is one of. The first mate's + offers its own two,
+//! Record and Does on its own, first; a Job's never does.
 
 use gpui::{div, prelude::*, Anchor, Context, DismissEvent, Entity, Focusable, Pixels, Point, Role, SharedString, Stateful, Subscription, Window};
 
@@ -54,6 +55,9 @@ pub(super) const KINDS: &[(&str, &str, &str)] = &[
     ("graphs", "Graphs", "chart-line"),
     ("prototype", "Prototype", "app-window"),
 ];
+
+/// The first mate's own kinds, which only its + offers, first, while it has none of them open (`pane_tree::MATE_KINDS`).
+pub(super) const MATE_KINDS: &[(&str, &str, &str)] = &[("record", "Record", "scroll-text"), ("on_its_own", "Does on its own", "bot")];
 
 /// A tab hidden in Settings › Layout or by its own Hide, or one whose part of Armada is switched off: neither drawn nor
 /// offered by +.
@@ -123,8 +127,12 @@ impl JobView {
         let into = super::panes_place::view_pane_of(&arrangement, pane);
         // Prototype is offered where the Job has a scene: it is the way back to a tab he closed.
         let prototype = self.shown.as_ref().is_some_and(|job| self.has_prototype(job));
-        let entries: Vec<Entry> = KINDS
+        let mate = self.shown.as_ref().is_some_and(|job| self.is_mate(job, cx));
+        let own: &[(&str, &str, &str)] = if mate { MATE_KINDS } else { &[] };
+        let entries: Vec<Entry> = own
             .iter()
+            .filter(|&&(id, _, _)| !tree::has_kind(&arrangement, id))
+            .chain(KINDS.iter())
             .filter(|&&(id, _, _)| !laid_off(id) && !(id == "thread" && tree::has_kind(&arrangement, id)) && (id != "prototype" || prototype))
             .map(|&(id, word, glyph)| Entry::Item { id, label: word.into(), icon: Some(glyph), danger: false, key: None, off: None })
             .chain(offers.iter().map(|offer| Entry::Item { id: offer.id, label: offer.label.clone(), icon: Some(offer.glyph), danger: false, key: None, off: None }))
@@ -152,7 +160,7 @@ impl JobView {
                 this.open_prototype_tab(window, cx);
                 return;
             }
-            if let Some(kind) = KINDS.iter().map(|one| one.0).find(|kind| kind == id) {
+            if let Some(kind) = MATE_KINDS.iter().chain(KINDS).map(|one| one.0).find(|kind| kind == id) {
                 this.add_to_pane(&target, kind, window, cx);
             }
         });

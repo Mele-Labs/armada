@@ -1,5 +1,5 @@
-//! A Job's Judge readings: one a `(kind, artifact)`, replaced whole when asked again, the oldest asked
-//! read first, a note settled once and a reading marked read.
+//! A Job's Judge readings: one a `(kind, artifact, judge type)`, replaced whole when that judge is asked
+//! again, the oldest asked read first, a note settled once and a reading marked read.
 
 use crate::tests::{open, TempDir};
 use crate::{KeptJudgeNote, KeptJudgeReading};
@@ -49,14 +49,14 @@ fn a_reading_is_kept_per_artifact_replaced_whole_and_read_back_oldest_asked_firs
     store.keep_judge_reading("s1", &plan).unwrap();
     assert_eq!(store.judge_readings("s1").unwrap(), vec![plan.clone(), pull.clone()], "it reads back as it was kept, oldest asked first");
     assert_eq!(store.judge_reading("s1", "r1").unwrap(), Some(plan.clone()));
-    assert_eq!(store.judge_reading_of("s1", "pull_request", "812").unwrap(), Some(pull.clone()));
+    assert_eq!(store.judge_reading_of("s1", "pull_request", "812", "adversarial").unwrap(), Some(pull.clone()));
 
     // Asked again for the plan: a new id, and the old reading and its notes are gone.
     let again = reading("r3", "plan", "2", "2026-10-31T09:10:00.000Z", "failed", Vec::new());
     store.keep_judge_reading("s1", &again).unwrap();
     assert_eq!(store.judge_readings("s1").unwrap(), vec![pull, again.clone()]);
     assert_eq!(store.judge_reading("s1", "r1").unwrap(), None, "a reading asked again is gone");
-    assert_eq!(store.judge_reading_of("s1", "plan", "2").unwrap(), Some(again));
+    assert_eq!(store.judge_reading_of("s1", "plan", "2", "adversarial").unwrap(), Some(again));
     assert_eq!(store.judge_readings("s2").unwrap(), Vec::new(), "another Job's are its own");
 }
 
@@ -86,5 +86,36 @@ fn a_reading_is_marked_read_and_asking_again_clears_it() {
     assert!(store.judge_reading("s1", "r1").unwrap().expect("kept").read);
 
     store.keep_judge_reading("s1", &reading("r2", "doc", "notes.html", "2026-10-31T09:05:00.000Z", "done", Vec::new())).unwrap();
-    assert!(!store.judge_reading_of("s1", "doc", "notes.html").unwrap().expect("kept").read, "a fresh reading is unread");
+    assert!(!store.judge_reading_of("s1", "doc", "notes.html", "adversarial").unwrap().expect("kept").read, "a fresh reading is unread");
+}
+
+#[test]
+fn two_judges_keep_a_reading_each_of_one_artifact_and_asking_one_again_leaves_the_other() {
+    let dir = TempDir::new();
+    let mut store = open(&dir);
+    let as_judge = |id: &str, judge: Option<&str>, asked: &str, notes: Vec<KeptJudgeNote>| KeptJudgeReading {
+        judge: judge.map(str::to_string),
+        judge_name: judge.map(str::to_string),
+        ..reading(id, "pull_request", "12", asked, "done", notes)
+    };
+    let before_types = as_judge("r1", None, "2026-10-31T09:00:00.000Z", vec![note("n1", None)]);
+    let design = as_judge("r2", Some("system-design"), "2026-10-31T09:01:00.000Z", vec![note("n1", None)]);
+    let api = as_judge("r3", Some("api-review"), "2026-10-31T09:02:00.000Z", Vec::new());
+    for one in [&before_types, &design, &api] {
+        store.keep_judge_reading("s1", one).unwrap();
+    }
+    assert_eq!(store.judge_readings("s1").unwrap(), vec![before_types.clone(), design.clone(), api.clone()], "three judges, three readings");
+    assert_eq!(store.judge_reading_of("s1", "pull_request", "12", "system-design").unwrap(), Some(design.clone()));
+    assert_eq!(store.judge_reading_of("s1", "pull_request", "12", "api-review").unwrap(), Some(api.clone()));
+    assert_eq!(store.judge_reading_of("s1", "pull_request", "12", "adversarial").unwrap(), Some(before_types), "one kept before judge types reads as adversarial");
+    assert_eq!(store.judge_reading_of("s1", "pull_request", "12", "security").unwrap(), None);
+
+    // Asked again as adversarial: it replaces the reading kept before types, and no other judge's.
+    let adversarial = as_judge("r4", Some("adversarial"), "2026-10-31T09:03:00.000Z", Vec::new());
+    store.keep_judge_reading("s1", &adversarial).unwrap();
+    // Asked again as system design: its reading and notes go, and api review's stays.
+    let design_again = as_judge("r5", Some("system-design"), "2026-10-31T09:04:00.000Z", Vec::new());
+    store.keep_judge_reading("s1", &design_again).unwrap();
+    assert_eq!(store.judge_readings("s1").unwrap(), vec![api, adversarial, design_again]);
+    assert_eq!(store.judge_reading("s1", "r2").unwrap(), None, "the judge's old reading is gone");
 }

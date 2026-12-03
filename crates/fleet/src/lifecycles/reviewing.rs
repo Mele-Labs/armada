@@ -11,17 +11,8 @@ use std::sync::Arc;
 use core_model::rule::{ReviewToolPick, ReviewTrigger};
 use store::KeptRuleAct;
 
-use super::keeping::PULL_REQUEST;
+use super::pulling::{number_of, pulls_held};
 use crate::daemon::Fleet;
-
-/// The pull request a rule's act is for: the one it is done to, else the one whose entering set it off, else
-/// the pull request the Job holds, the latest if it holds several.
-fn number_of(row: &KeptRuleAct, held: &[String]) -> Option<u64> {
-    let named = row.on.iter().chain(row.entered.iter()).find(|(lifecycle, _)| lifecycle == PULL_REQUEST).map(|(_, key)| key.as_str());
-    named
-        .and_then(|key| key.trim_start_matches('#').parse::<u64>().ok())
-        .or_else(|| held.iter().rev().find_map(|target| target.parse::<u64>().ok()))
-}
 
 impl Fleet {
     /// Start the runs and keep the set. `Ok` says what was started, `Err` why nothing was.
@@ -30,13 +21,7 @@ impl Fleet {
         let (manifest, held) = {
             let store = self.store().lock().await;
             let manifest = store.session(job).map_err(|why| why.to_string())?.and_then(|one| one.manifest_id).ok_or("the Job is in no repository")?;
-            let held: Vec<String> = store
-                .attachments_of(&store::Holder::session(job))
-                .map_err(|why| why.to_string())?
-                .into_iter()
-                .filter(|one| one.kind == crate::pull_requesting::PR && one.state != store::AttachmentState::GivenBack)
-                .map(|one| one.target)
-                .collect();
+            let held = pulls_held(&store, job).map_err(|why| why.to_string())?;
             (manifest, held)
         };
         let number = number_of(row, &held).ok_or("the Job has no pull request to run review tools on")?;

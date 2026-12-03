@@ -320,6 +320,8 @@ export type Line = {
 export type Home = {
   /** More than one Mac is paired, so each row names its Mac. */
   several: boolean;
+  /** Each project's first mate, pinned over the list when its project is picked. */
+  mates: Item[];
   /** Jobs blocked on him, over every project, listed above the projects. */
   needs: Item[];
   /** Jobs with built work to look at, over every project, listed under Needs you. */
@@ -339,25 +341,29 @@ export type Home = {
   troubled: Mac[];
 };
 
+/** A Job as the list reads it: its mark and the words for it. */
+export function itemOf(mac: Mac, session: PhoneSession): Item {
+  const read = rowStateOf(session);
+  return {
+    mac,
+    session,
+    ...read,
+    ...(session.mark === undefined || session.mark.state === read.state
+      ? {}
+      : {
+          // Ready for him keeps the waiting state's bucket, so Needs you's scope still finds it; `readyOf` tells it apart.
+          state: session.mark.state === "ready" ? "waiting" : session.mark.state,
+        }),
+  };
+}
+
 export function homeOf({ macs }: Pick<Fleet, "macs">): Home {
-  const all: Item[] = macs
+  const every: Item[] = macs
     .filter((mac) => mac.paired)
-    .flatMap((mac) =>
-      mac.live.map((session) => {
-        const read = rowStateOf(session);
-        return {
-          mac,
-          session,
-          ...read,
-          ...(session.mark === undefined || session.mark.state === read.state
-            ? {}
-            : {
-                // Ready for him keeps the waiting state's bucket, so Needs you's scope still finds it; `readyOf` tells it apart.
-                state: session.mark.state === "ready" ? "waiting" : session.mark.state,
-              }),
-        };
-      }),
-    );
+    .flatMap((mac) => mac.live.map((session) => itemOf(mac, session)));
+  // A project's first mate is pinned over its list and never a row of it; its project is still one to pick.
+  const mates = every.filter((one) => one.session.first_mate === true);
+  const all = every.filter((one) => !mates.includes(one));
   /** Fleet's mark files a Job under Needs you or Ready for you, and the list lifts it out of its project. */
   // A Gateway that sends no mark: a row with the Needs you lamp (waiting, stuck, stopped and asking) is Needs you.
   const needs = all.filter((one) =>
@@ -427,7 +433,7 @@ export function homeOf({ macs }: Pick<Fleet, "macs">): Home {
   }
   const projects = [
     ...new Set(
-      all.flatMap((one) =>
+      every.flatMap((one) =>
         one.session.project === undefined
           ? []
           : [
@@ -449,6 +455,7 @@ export function homeOf({ macs }: Pick<Fleet, "macs">): Home {
   ];
   return {
     several: macs.length > 1,
+    mates,
     needs,
     ready,
     repositories,

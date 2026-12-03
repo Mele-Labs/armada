@@ -105,3 +105,25 @@ async fn his_pick_and_his_dismiss_of_a_jobs_items_are_kept_apart_from_what_the_j
     assert!(after.attachments.iter().all(|one| one.kind != "answer"), "served typed, not as ledger rows");
     assert!(told(&rig.rows(&id).await).iter().any(|one| one.contains("Cards")), "the Job is told as before");
 }
+
+#[tokio::test]
+async fn dismissing_a_takes_ask_settles_its_part_and_the_artifact_stops_asking() {
+    let rig = rig_placing(None);
+    let id = rig.start().await;
+    rig.fleet.add_part(None, takes(&id)).await.unwrap();
+    let before = rig.fleet.get_job_artifacts(id.clone()).await.unwrap().remove(0);
+    assert_eq!((before.state, before.parts[0].state), (ipc::ArtifactState::Asking, PartState::Open));
+
+    let away = DismissWaiting { session_id: id.clone(), item_id: "sketch:Catalog".into(), reason: None, misread: false };
+    Arc::clone(&rig.fleet).dismiss_waiting(away).await.unwrap();
+
+    let after = rig.fleet.get_job_artifacts(id.clone()).await.unwrap().remove(0);
+    assert_eq!(after.state, ipc::ArtifactState::Dismissed, "no part asks, so the artifact no longer does");
+    assert_eq!(after.parts[0].state, PartState::Dismissed, "the part is settled as his dismissal");
+    assert!(after.archived.is_none(), "dismissed is not archived: it stays readable");
+
+    // The Job archiving it afterwards hides the ledger's mark of his Dismiss; the settled part still says so.
+    let named = ipc::ArtifactRef { session_id: Some(id.clone()), artifact: "sketch:Catalog".into() };
+    let archived = Arc::clone(&rig.fleet).archive_artifact(None, ipc::ArtifactBy::Agent, named).await.expect("archived");
+    assert_eq!(archived.state, ipc::ArtifactState::Dismissed, "still reads his dismissal, not Asking");
+}

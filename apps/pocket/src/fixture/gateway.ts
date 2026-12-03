@@ -22,6 +22,7 @@ import type {
 import type { LiveChange, PhoneSession } from "../gateway";
 import type { AnswerFleetAsk, FleetAskAnswered } from "../wire";
 import { DESIGN_PAGE, sealedPage, SHOTS } from "./artifacts";
+import { mateAnswered, seedMates } from "./firstMate";
 import { offersOf, toReviewOf } from "./review";
 import type { FixtureMac } from "./wire";
 
@@ -95,6 +96,9 @@ export function answer(
   }
   if (!path.startsWith("/api/")) return said(404, "Not found.");
   if (!signed) return said(400, "This request is not signed.");
+  seedMates(mac);
+  const mate = mateAnswered(mac, posted, method, path, body);
+  if (mate !== undefined) return mate;
   const id = url.searchParams.get("session_id") ?? "";
   if (method === "GET") {
     switch (path) {

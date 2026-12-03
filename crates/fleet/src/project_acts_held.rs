@@ -36,7 +36,8 @@ impl Fleet {
             ProjectAct::GiveUp { gone, into, absorbed } => self.give_up_run(&gone, &into, &absorbed, None).await,
             ProjectAct::EditProject { project, edit } => Projects::edit_project(self, project, edit).await,
             ProjectAct::DeleteProject { project } => Projects::delete_project(self, project).await,
+            ProjectAct::SaveFirstMate { project, contract } => self.first_mate_saved_from_mac(project, *contract, sent.at).await,
         }?;
-        Ok(self.projects_for_other_mac(answered).sent())
+        Ok(self.with_first_mates(self.projects_for_other_mac(answered)).await.sent())
     }
 }

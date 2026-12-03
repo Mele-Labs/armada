@@ -309,7 +309,7 @@ impl ReviewsScreen {
             refreshed: false,
             layouts: Layouts::new(arrangement.clone()),
             arrangement,
-            rail_width: rail_width::load(),
+            rail_width: rail_width::DEFAULT,
             control,
             area: Rc::default(),
             strips: Rc::default(),

@@ -182,6 +182,7 @@ pub struct SettingsOverlay {
     pub workflows: super::workflows::WorkflowsPage,
     /// Pull requests › the review tools a rule runs on every pull request.
     pub review_rule: super::review_rule::ReviewRule,
+    pub judge_rule: super::judge_rule::JudgeRule,
     /// Settings › Judges.
     pub judges: super::judges::JudgesPage,
     /// Where each slider's track was drawn last frame, by key, so a press reads as a figure.
@@ -314,6 +315,7 @@ impl SettingsOverlay {
             workflows: super::workflows::WorkflowsPage::new(window, cx),
             judges: super::judges::JudgesPage::new(window, cx),
             review_rule: super::review_rule::ReviewRule::new(window, cx),
+            judge_rule: Default::default(),
             tracks: Rc::default(),
             meter: None,
             keys: None,
@@ -791,6 +793,7 @@ impl SettingsOverlay {
                 if let Ok(projects) = projects {
                     this.scope.projects = Some(projects);
                     this.read_review_rule(window, cx);
+                    this.read_judge_rule(window, cx);
                 }
                 let scope = &mut this.scope;
                 match every {
@@ -1285,7 +1288,7 @@ impl SettingsOverlay {
         if key == "escape" && self.review_rule_escape(window, cx) {
             return true;
         }
-        if matches!(key, "enter" | "space" | "up" | "down") && self.review_rule_key(key, window, cx) {
+        if matches!(key, "enter" | "space" | "up" | "down") && (self.review_rule_key(key, window, cx) || self.judge_rule_key(key, window, cx)) {
             return true;
         }
         let Some(cell) = self.cell_focused(window) else { return false };

@@ -44,7 +44,7 @@ pub fn key(repository: &str, project: Option<&str>) -> String {
 }
 
 /// A type's id said as a name, for a reading kept before names were kept with it.
-fn titled(id: &str) -> String {
+pub fn titled(id: &str) -> String {
     let said = id.replace('-', " ");
     let mut chars = said.chars();
     chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default()
@@ -53,6 +53,20 @@ fn titled(id: &str) -> String {
 /// The name of the type a reading was read as: the one it had then. A reading kept before judge types read as Adversarial.
 pub fn name_of(reading: &JudgeReading) -> String {
     reading.judge_name.clone().or_else(|| reading.judge.as_deref().map(titled)).unwrap_or_else(|| titled(DEFAULT))
+}
+
+/// The id of the type a reading was read as, which Fleet keeps one reading of an artifact by.
+pub fn judge_of(reading: &JudgeReading) -> &str {
+    reading.judge.as_deref().unwrap_or(DEFAULT)
+}
+
+/// The readings of one artifact, one a judge type and the newest where two stand, in the order of the judges' names, so
+/// a judge's mark keeps its place when it reads again.
+pub fn one_each(mut readings: Vec<&JudgeReading>) -> Vec<&JudgeReading> {
+    readings.sort_by(|a, b| judge_of(a).cmp(judge_of(b)).then_with(|| b.asked_at.as_str().cmp(a.asked_at.as_str())));
+    readings.dedup_by(|later, kept| judge_of(later) == judge_of(kept));
+    readings.sort_by_cached_key(|one| (name_of(one), judge_of(one).to_string()));
+    readings
 }
 
 /// What a box holds of the lists it has read: each by its key, and the read going for it.
@@ -80,6 +94,21 @@ mod tests {
         assert_eq!(name_of(&read("")), "Adversarial");
         assert_eq!(name_of(&read(r#","judge":"system-design""#)), "System design");
         assert_eq!(name_of(&read(r#","judge":"code","judge_name":"Code (mine)""#)), "Code (mine)");
+    }
+
+    #[test]
+    fn each_judge_keeps_its_newest_reading_in_the_order_of_the_names() {
+        let wire = |id: &str, judge: &str, at: &str| format!(r#"{{"id":"{id}","artifact":{{"kind":"pull_request","id":"7","title":"t"}},"prompt":"","state":"done","asked_at":"{at}","read":false,"notes":[]{judge}}}"#);
+        let read = |id: &str, judge: &str, at: &str| ipc::decode::<JudgeReading>("reading", wire(id, judge, at).as_bytes()).expect("a reading");
+        let held = [
+            read("security-old", r#","judge":"security","judge_name":"Security""#, "2026-11-09T09:00:00Z"),
+            read("unnamed", "", "2026-11-09T08:00:00Z"),
+            read("code", r#","judge":"code","judge_name":"Code""#, "2026-11-09T10:00:00Z"),
+            read("security-new", r#","judge":"security","judge_name":"Security""#, "2026-11-09T11:00:00Z"),
+            read("adversarial", r#","judge":"adversarial""#, "2026-11-09T07:00:00Z"),
+        ];
+        let ids: Vec<&str> = one_each(held.iter().collect()).into_iter().map(|one| one.id.as_str()).collect();
+        assert_eq!(ids, ["unnamed", "code", "security-new"], "a reading kept before judge types is Adversarial's, and the newer of two is the judge's");
     }
 
     #[test]

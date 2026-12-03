@@ -576,6 +576,137 @@ mod tests {
         assert_eq!(answered_in, "mock-02", "and answers it in the Job that asked");
     }
 
+    /// The Job on screen over a Fleet that holds, for the first Job, a Needs you with one row the second Job asks.
+    fn starter_over_fleet<'a>(
+        cx: &'a mut TestAppContext,
+    ) -> (Entity<JobView>, Entity<crate::jobs::JobsList>, Entity<crate::fleet::FleetConnection>, &'a mut VisualTestContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::look::init(cx);
+        });
+        let jobs = crate::mock::jobs("needs-quiz").expect("the fixture decodes");
+        let threads = crate::mock::threads("needs-quiz").expect("the threads decode");
+        let fleet = cx.new(crate::fleet::FleetConnection::idle);
+        let list = cx.new(|cx| crate::jobs::JobsList::mock_over(&jobs, fleet.clone(), cx));
+        let (view, cx) = cx.add_window_view({
+            let (list, threads) = (list.clone(), threads.clone());
+            move |window, cx| JobView::new(list, Some(threads), window, cx)
+        });
+        cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(900.)));
+        list.update(cx, |list, cx| list.open("mock-01".to_string().into(), cx));
+        redraw(cx);
+        (view, list, fleet, cx)
+    }
+
+    /// The round of a Job below settles: only that Job's own list moves, and the starter's Needs you, which holds the Job's row,
+    /// is read again all the same.
+    #[gpui::test]
+    fn a_round_settling_below_reads_the_starters_needs_you_again(cx: &mut TestAppContext) {
+        let (view, list, fleet, cx) = starter_over_fleet(cx);
+        let wire = r#"{"session_id":"mock-01","sections":[{"kind":"questions","label":"Questions","rows":[{"id":"quiz:first-mate-2","source":"quiz","text":"Quiz: First mate, round 2","since":"2026-11-30T09:12:00Z","glyph":{"kind":"question","said":"Question"},"act":{"kind":"none"},"dismiss":"plain","from":{"session_id":"mock-02","title":"First mate"}}]}],"fold":true,"review_in_band":false,"glyphs":[]}"#;
+        let held: ipc::NeedsYou = ipc::decode("NeedsYou", wire.as_bytes()).expect("the view decodes");
+        let key_now = |view: &Entity<JobView>, cx: &mut VisualTestContext| {
+            view.read_with(cx, |view, cx| {
+                let record = view.record("mock-01", cx).expect("the starter's record").clone();
+                view.needs_read_key("mock-01", &record, cx)
+            })
+        };
+        let first = key_now(&view, cx);
+        assert!(first.below.is_empty(), "no view is held, so no Job below is named yet");
+        let below = list.read_with(cx, |list, _| list.record("mock-02").expect("the Job below").waiting_for.clone());
+        assert!(!below.is_empty(), "the Job below holds the round");
+        let read_for = crate::fleet::NeedsKey { own: first.own.clone(), below: vec![("mock-02".to_string(), below)] };
+        fleet.update(cx, |fleet, _| fleet.hold_needs("mock-01", held, read_for));
+        let key = key_now(&view, cx);
+        assert!(fleet.read_with(cx, |fleet, _| fleet.held().needs_current("mock-01", &key)), "read for the lists as they stand");
+
+        // The round settles in the Job below: its record loses the round, and the starter's record is the same.
+        let mut records = crate::mock::jobs("needs-quiz").expect("the fixture decodes");
+        records.iter_mut().find(|job| job.id.as_str() == "mock-02").expect("the Job below").waiting_for.clear();
+        list.update(cx, |list, cx| list.replace_records(records, cx));
+        let key = key_now(&view, cx);
+        assert_eq!(key.own, first.own, "the starter's own list did not move");
+        assert!(!fleet.read_with(cx, |fleet, _| fleet.held().needs_current("mock-01", &key)), "the view held is no longer the one Fleet would give");
+    }
+
+    /// A stand-in Fleet that refuses every POST with `code`, and answers a read `{}`.
+    fn refusing_fleet(code: &'static str) -> u16 {
+        use std::io::{BufRead, BufReader, Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                std::thread::spawn(move || {
+                    let mut reader = BufReader::new(stream.try_clone().expect("the stream"));
+                    let mut first = String::new();
+                    if reader.read_line(&mut first).is_err() {
+                        return;
+                    }
+                    let mut length = 0usize;
+                    let mut line = String::new();
+                    while reader.read_line(&mut line).is_ok_and(|read| read > 2) {
+                        if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                            length = value.trim().parse().unwrap_or(0);
+                        }
+                        line.clear();
+                    }
+                    let mut sent = vec![0u8; length];
+                    let _ = reader.read_exact(&mut sent);
+                    let route = first.split_whitespace().nth(1).unwrap_or_default().split('?').next().unwrap_or_default().to_string();
+                    let session = first.split("session_id=").nth(1).and_then(|rest| rest.split(['&', ' ']).next()).unwrap_or("mock-02").to_string();
+                    let (status, answer) = if first.starts_with("POST") {
+                        let error = ipc::WireError::raised(code, "nothing is waiting under that item. It was settled already, or the job stopped waiting", ipc::RunId::carried("run"));
+                        ("409 Conflict", ipc::encode(&error).expect("the error encodes"))
+                    } else {
+                        // A read a Job keeps asking is told in shape; one with no shape here is named, not looped on.
+                        let answer = match route.as_str() {
+                            "/watches" => format!(r#"{{"session_id":"{session}","watches":[]}}"#),
+                            "/sessions/graphs" => format!(r#"{{"session_id":"{session}","graphs":[],"feeds":[]}}"#),
+                            "/settings" => r#"{"path":"/tmp/settings.json","refused":null,"settings":[]}"#.to_string(),
+                            other => {
+                                eprintln!("stand-in Fleet read: {other}");
+                                "{}".to_string()
+                            }
+                        };
+                        ("200 OK", answer)
+                    };
+                    let mut stream = stream;
+                    let _ = write!(stream, "HTTP/1.1 {status}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{answer}", answer.len());
+                });
+            }
+        });
+        port
+    }
+
+    /// Dismiss on the round of the open Job, against a Fleet that refuses it with `code`: whether the row is put away here.
+    fn dismissed_against(cx: &mut TestAppContext, code: &'static str) -> bool {
+        let (view, list, fleet, cx) = starter_over_fleet(cx);
+        let port = refusing_fleet(code);
+        fleet.update(cx, |fleet, cx| fleet.connect_at(port, cx));
+        list.update(cx, |list, cx| list.open("mock-02".to_string().into(), cx));
+        redraw(cx);
+        let key = "quiz:first-mate-2";
+        let card = view.read_with(cx, |view, cx| view.quiz_card("mock-02", key, cx).expect("the round is waiting on the Job").0);
+        view.update_in(cx, |view, window, cx| view.deck_skip(&"mock-02".into(), &Source::Quiz(Rc::new(card)), window, cx));
+        for _ in 0..50 {
+            cx.run_until_parked();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        view.read_with(cx, |view, _| view.pages.get("mock-02").is_some_and(|page| page.dock.hidden.contains(key)))
+    }
+
+    /// Fleet says nothing is waiting under the round (settled below already): the card leaves, as Dismiss meant it to.
+    #[gpui::test]
+    fn dismissing_a_round_already_settled_puts_its_row_away(cx: &mut TestAppContext) {
+        assert!(dismissed_against(cx, "fleet.session_waiting_unheld"));
+    }
+
+    /// Any other refusal keeps the row: Fleet did not say the round is gone.
+    #[gpui::test]
+    fn dismissing_a_round_another_refusal_keeps_its_row(cx: &mut TestAppContext) {
+        assert!(!dismissed_against(cx, "fleet.some_other_refusal"));
+    }
+
     /// A round of a quiz is in front: the second Job's, on the mock scenario that waits it there.
     #[gpui::test]
     fn the_round_end_keeps_every_pick(cx: &mut TestAppContext) {

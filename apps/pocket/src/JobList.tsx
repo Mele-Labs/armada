@@ -3,7 +3,17 @@
 // started folds under it; folded, its starter carries one glyph per state its sub-Jobs are in.
 
 import type { CSSProperties } from "react";
-import { ChevronDown, ChevronRight, Eye, Link as Linked, PowerOff, Unplug } from "lucide-react";
+import {
+  Bot,
+  ChevronDown,
+  ChevronRight,
+  Eye,
+  Gauge,
+  Layers,
+  Link as Linked,
+  PowerOff,
+  Unplug,
+} from "lucide-react";
 import {
   bucketOf,
   sessionGlyphOf,
@@ -14,6 +24,7 @@ import { Stamp } from "./kit/components/primitives/Stamp/Stamp";
 import { Tooltip } from "./kit/components/primitives/Tooltip/Tooltip";
 
 import type { Item, Line, Mac } from "./fleet";
+import type { PhoneLead } from "./gateway";
 import { lampOf, owesOf, readyOf, standingOf, type Owes } from "./rowState";
 import { MAC_HUES } from "./Notch";
 
@@ -212,6 +223,7 @@ export function JobRow({
   const ready = readyOf(item);
   const glyphSaid =
     session.mark === undefined && state !== "done" && state !== "idle" ? said : WORDS[state];
+  const phase = session.lead === undefined ? undefined : phaseOf(session.lead);
   return (
     <li
       className="pk-job"
@@ -302,7 +314,11 @@ export function JobRow({
               </Tooltip>
             )}
             {several ? <MacDot mac={item.mac} macs={macs} /> : null}
-            <StateGlyph state={state} ready={ready} said={ready ? READY : glyphSaid} />
+            {phase === undefined ? (
+              <StateGlyph state={state} ready={ready} said={ready ? READY : glyphSaid} />
+            ) : (
+              <LeadMark phase={phase} />
+            )}
           </span>
           {chips.length === 0 && says === "" ? null : (
             <span className="pk-job__second">
@@ -324,6 +340,88 @@ export function JobRow({
         )}
       </div>
     </li>
+  );
+}
+
+/**
+ * The phase a lead is on, native's `phase_of`: the first building, else the first not landed; Planning before it has phases.
+ * None once every phase landed, and the row then draws its state.
+ */
+export function phaseOf(lead: PhoneLead): string | undefined {
+  if (lead.phases.length === 0) return "Planning";
+  return (
+    lead.phases.find((one) => one.state === "building") ??
+    lead.phases.find((one) => one.state !== "landed")
+  )?.title;
+}
+
+/** A lead's glyph in the accent where a Job's state would be, and the phase it is on beside it. Native's `row_mark`. */
+export function LeadMark({ phase }: { phase: string }) {
+  return (
+    <>
+      <span className="pk-lead-mark__phase">{phase}</span>
+      <Tooltip label={`Lead, on ${phase}`}>
+        <span className="pk-glyph pk-lead-mark" role="img" aria-label={`Lead, on ${phase}`}>
+          <Layers size={16} aria-hidden="true" />
+        </span>
+      </Tooltip>
+    </>
+  );
+}
+
+/**
+ * A project's first mate, pinned over its list (native's `render_mate_row`): its glyph and name in its colour, and an amber dot
+ * while something waits on him. Past its daily cap it is grey with a gauge; off, grey with the power glyph, and a press opens
+ * its settings.
+ */
+export function MateRow({
+  name,
+  accent,
+  look,
+  waiting,
+  onOpen,
+}: {
+  name: string;
+  accent: string;
+  look: "on" | "capped" | "off";
+  waiting: boolean;
+  onOpen: () => void;
+}) {
+  const said = look === "off" ? "First mate, off" : name;
+  const row = (
+    <button
+      type="button"
+      className="pk-mate-row"
+      data-look={look}
+      data-accent={accent || undefined}
+      aria-label={said}
+      onClick={onOpen}
+    >
+      <Bot size={16} aria-hidden="true" />
+      <span className="pk-mate-row__name">{look === "off" ? "First mate" : name}</span>
+      {look !== "capped" ? null : (
+        <Tooltip label="Past today's token cap. Jobs ask you directly until midnight">
+          <span className="pk-glyph" role="img" aria-label="Past today's token cap">
+            <Gauge size={16} aria-hidden="true" />
+          </span>
+        </Tooltip>
+      )}
+      {!waiting || look === "off" ? null : (
+        <Tooltip label="Something waits on you">
+          <span className="pk-mate-row__dot" role="img" aria-label="Something waits on you" />
+        </Tooltip>
+      )}
+      {look !== "off" ? null : (
+        <span className="pk-glyph" aria-hidden="true">
+          <PowerOff size={16} aria-hidden="true" />
+        </span>
+      )}
+    </button>
+  );
+  return look === "off" ? (
+    <Tooltip label="Off. Press to switch it on in Settings">{row}</Tooltip>
+  ) : (
+    row
   );
 }
 

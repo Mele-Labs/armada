@@ -86,6 +86,10 @@ impl Admitting for Fleet {
         self.operator_call_held(caller, call).await
     }
 
+    async fn call_resolved(&self, caller: Caller, call: &ipc::door::Call) -> Option<ipc::door::Call> {
+        self.operator_call_resolved(caller, call).await
+    }
+
     async fn first_mate_foresees(&self, caller: Caller, call: &ipc::door::Call) -> Option<String> {
         self.first_mate_foresaw(caller, call).await
     }

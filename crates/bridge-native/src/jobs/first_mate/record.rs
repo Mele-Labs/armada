@@ -1,6 +1,8 @@
 //! The first mate's Record: every act it made through Fleet's door (`list_first_mate_acts`), with Undo on what can still be
-//! undone (`undo_first_mate_act`). A catch-up card on top holds what it did since he last looked; under it, what he can still
-//! undo; the rest folds under Earlier. Approved 2 Dec 2026 (the Record tab) and 3 Dec (the long Record).
+//! undone (`undo_first_mate_act`): what he can still undo on top, the newest first, and the rest folded under Earlier. Reads
+//! are not acts and never show. A catch-up card stands over them only where there is a catch-up sentence, which the wire does
+//! not carry yet. Approved 2 Dec 2026 (the Record tab) and 3 Dec (the long Record); his notes of 3 Dec on #4291 took the card
+//! of every call away and gave each act its own words.
 
 use chrono::{DateTime, Local};
 use gpui::{px, AnyElement, Task};
@@ -85,14 +87,60 @@ pub(super) fn line(act: &FirstMateAct, job: Option<&str>) -> String {
             None => format!("Set itself a wake: {words}"),
         },
         "drop_reminder" => format!("Dropped a wake: {words}"),
+        "set_errand" => format!("Took an errand: {}", own_words(act)),
+        "end_errand" => format!("Ended an errand: {}", own_words(act)),
+        "dispute_fleet" => format!("Disputed a Fleet notice: {}", own_words(act)),
+        "report_bug" => format!("Reported a bug in Armada: {}", own_words(act)),
+        // A kind with no label of its own reads as its own words, never a stock line.
         other => {
+            let words = own_words(act);
+            if !words.is_empty() {
+                return words;
+            }
             let mut said = other.replace('_', " ");
             if let Some(first) = said.get(..1) {
                 said.replace_range(..1, &first.to_uppercase());
             }
-            format!("{said}, {job}")
+            said
         }
     }
+}
+
+/// Whether the call made something happen. Fleet keeps every call the first mate makes through its door, so a read, a list or
+/// an ask is kept too; none of them did anything, so none is an act.
+pub(super) fn is_act(act: &FirstMateAct) -> bool {
+    let operation = act.operation.as_str();
+    !(operation == ipc::door::ASKS_A_PERSON || operation == "recall" || ["list_", "get_", "search_"].iter().any(|read| operation.starts_with(read)))
+}
+
+/// An act's own words: Fleet keeps the call's body where it has no case for the operation, so the first of its words fields
+/// stands for it, and a body with none reads as nothing.
+fn own_words(act: &FirstMateAct) -> String {
+    let words = act.words.trim();
+    if !words.starts_with('{') {
+        return words.to_string();
+    }
+    ["text", "words", "title", "why", "sentence", "summary", "question", "message", "rule"].iter().find_map(|field| field_in(words, field)).unwrap_or_default()
+}
+
+/// A string field of a JSON body, by a scan of its text: `"field":"value"`, with `\"` and `\\` read back.
+fn field_in(body: &str, field: &str) -> Option<String> {
+    let key = format!("\"{field}\"");
+    let mut rest = &body[body.find(&key)? + key.len()..];
+    rest = rest.trim_start().strip_prefix(':')?.trim_start().strip_prefix('"')?;
+    let mut said = String::new();
+    let mut chars = rest.chars();
+    while let Some(one) = chars.next() {
+        match one {
+            '"' => return Some(said.trim().to_string()).filter(|said| !said.is_empty()),
+            '\\' => match chars.next()? {
+                'n' | 't' => said.push(' '),
+                other => said.push(other),
+            },
+            other => said.push(other),
+        }
+    }
+    None
 }
 
 /// The Record's state in the first mate's view.
@@ -106,6 +154,8 @@ pub(in crate::jobs) struct Record {
     answer: Entity<InputState>,
     undoing: Option<String>,
     refused: Option<(String, String)>,
+    /// Acts opened to their whole words and refusal; each is cut to two lines until he does.
+    opened: std::collections::HashSet<String>,
     /// Your notes in place of its acts, and the notes as Fleet answered.
     mine: bool,
     notes: Option<Result<Vec<ipc::FirstMateNote>, String>>,
@@ -117,7 +167,7 @@ pub(in crate::jobs) struct Record {
 impl Record {
     pub(super) fn new(window: &mut Window, cx: &mut Context<MateView>) -> Record {
         let answer = cx.new(|cx| InputState::new(window, cx).placeholder("Your real answer"));
-        Record { acts: None, since: None, earlier: false, asking: None, answer, undoing: None, refused: None, mine: false, notes: None, _read: None, _undo: None, _notes: None }
+        Record { acts: None, since: None, earlier: false, asking: None, answer, undoing: None, refused: None, opened: Default::default(), mine: false, notes: None, _read: None, _undo: None, _notes: None }
     }
 }
 
@@ -326,11 +376,14 @@ impl MateView {
     fn render_act(&self, act: &FirstMateAct, look: &Look, cx: &mut Context<Self>) -> AnyElement {
         let said = line(act, self.job_title(act.job.as_deref(), cx).as_deref());
         let when = DateTime::parse_from_rfc3339(&act.at).ok().map(|at| crate::settings::time::clock(at.with_timezone(&Local))).unwrap_or_default();
-        let state: Option<SharedString> = match (&act.outcome, &act.undone_at) {
-            (FirstMateActOutcome::Refused, _) => Some(format!("Refused: {}", act.why.clone().unwrap_or_default()).into()),
-            (_, Some(_)) => Some("Undone".into()),
-            _ => None,
+        // A refusal's words go under the act's, where they wrap: beside it, one long unbroken line took the whole row.
+        let (state, why): (Option<SharedString>, Option<String>) = match (&act.outcome, &act.undone_at) {
+            (FirstMateActOutcome::Refused, _) => (Some("Refused".into()), act.why.clone().filter(|why| !why.trim().is_empty())),
+            (_, Some(_)) => (Some("Undone".into()), None),
+            _ => (None, None),
         };
+        let open = self.log.opened.contains(&act.id);
+        let toggled = act.id.clone();
         let can = undoable(act);
         let pending = self.log.undoing.as_deref() == Some(act.id.as_str());
         let undo = can.then(|| {
@@ -353,16 +406,40 @@ impl MateView {
                 .flex()
                 .flex_col()
                 .gap(look.length(token::SPACE_1))
+                .w_full()
+                .min_w_0()
+                .overflow_hidden()
                 .py(px(6.))
                 .border_t(look.length(token::BORDER_WIDTH))
                 .border_color(look.color(token::BORDER_SUBTLE))
                 .child(
                     div()
                         .flex()
-                        .items_center()
+                        .items_start()
                         .gap(look.length(token::SPACE_3))
                         .text_size(look.length(token::TEXT_XS))
-                        .child(div().flex_1().min_w_0().when(!can, |words| words.text_color(look.color(token::FG_MUTED))).child(said.clone()))
+                        .child(
+                            // Its words and its refusal, two lines each until he opens the act with a press.
+                            div()
+                                .id(SharedString::from(format!("act-words-{}", act.id)))
+                                .flex_1()
+                                .min_w_0()
+                                .flex()
+                                .flex_col()
+                                .gap(px(2.))
+                                .cursor_pointer()
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    if !this.log.opened.remove(&toggled) {
+                                        this.log.opened.insert(toggled.clone());
+                                    }
+                                    cx.notify();
+                                }))
+                                .child(div().when(!can, |words| words.text_color(look.color(token::FG_MUTED))).when(!open, |words| words.line_clamp(2).text_ellipsis()).child(said.clone()))
+                                .children(why.map(|why: String| {
+                                    let line = div().id(SharedString::from(format!("act-why-{}", act.id))).text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::STATUS_COMPLETED_FAILED)).when(!open, |why| why.line_clamp(2).text_ellipsis()).child(why);
+                                    labelled(line, Role::Paragraph, "Why it was refused")
+                                })),
+                        )
                         .children(state.map(|state| div().flex_none().text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::FG_SUBTLE)).child(state)))
                         .child(div().flex_none().w(look.length(token::SPACE_12) * 1.75).whitespace_nowrap().text_right().text_color(look.color(token::FG_SUBTLE)).child(when))
                         .child(div().flex_none().w(look.length(token::SPACE_12) * 1.5).flex().justify_end().children(undo)),
@@ -430,23 +507,16 @@ impl MateView {
             Some(Err(why)) => return div().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::STATUS_COMPLETED_FAILED)).child(why.clone()).into_any_element(),
             Some(Ok(acts)) => acts.clone(),
         };
-        let after = |act: &FirstMateAct| match (self.log.since, DateTime::parse_from_rfc3339(&act.at)) {
-            (Some(since), Ok(at)) => at > since,
-            (None, _) => true,
-            (_, Err(_)) => false,
-        };
-        let (new, old): (Vec<FirstMateAct>, Vec<FirstMateAct>) = acts.into_iter().partition(|act| after(act));
-        let (mut still, mut earlier): (Vec<FirstMateAct>, Vec<FirstMateAct>) = old.into_iter().partition(undoable);
+        let (mut still, mut earlier): (Vec<FirstMateAct>, Vec<FirstMateAct>) = acts.into_iter().filter(is_act).partition(undoable);
         still.reverse();
         earlier.reverse();
         let sentence = Self::mock(cx).and_then(|mock| mock.catch_up);
         let since = self.log.since.map(|at| format!("Since {}", crate::settings::time::clock(at))).unwrap_or_else(|| "What it did".to_string());
         let heading = |words: &'static str| div().mt(look.length(token::SPACE_2)).text_size(look.length(token::TEXT_2XS)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_MUTED)).child(words);
-        let new_rows: Vec<AnyElement> = new.iter().map(|act| self.render_act(act, &look, cx)).collect();
         let still_rows: Vec<AnyElement> = still.iter().map(|act| self.render_act(act, &look, cx)).collect();
         let earlier_rows: Vec<AnyElement> = if self.log.earlier { earlier.iter().map(|act| self.render_act(act, &look, cx)).collect() } else { Vec::new() };
-        let quiet = new.is_empty();
-        let card = labelled(
+        // The catch-up stands only with a sentence of what changed since his last look.
+        let card = sentence.map(|sentence| labelled(
             div()
                 .id("mate-catch-up")
                 .flex()
@@ -458,12 +528,10 @@ impl MateView {
                 .border_color(look.color(token::OPERATOR_EDGE))
                 .bg(look.color(token::OPERATOR_FAINT))
                 .child(div().text_size(look.length(token::TEXT_SM)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child(since.clone()))
-                .children(sentence.map(|words| div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).child(words)))
-                .when(quiet, |card| card.child(div().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_SUBTLE)).child("Nothing new")))
-                .children(new_rows),
+                .child(div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).child(sentence)),
             Role::Region,
             "Catch-up",
-        );
+        ));
         let fold = (!earlier.is_empty()).then(|| {
             let open = self.log.earlier;
             labelled(
@@ -493,7 +561,8 @@ impl MateView {
             .flex_col()
             .gap(look.length(token::SPACE_1))
             .child(div().mb(look.length(token::SPACE_2)).child(filter))
-            .child(card)
+            .children(card)
+            .when(still_rows.is_empty() && earlier.is_empty(), |record| record.child(div().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_SUBTLE)).child("Nothing yet")))
             .when(!still_rows.is_empty(), |record| record.child(heading("You can still undo")).children(still_rows))
             .children(fold)
             .children(earlier_rows)
@@ -543,7 +612,24 @@ mod tests {
     fn a_line_names_the_job_and_leaves_out_a_raw_body() {
         assert_eq!(line(&act("tell_session", FirstMateActOutcome::Done, false), Some("Pebble ticks")), "Told Pebble ticks: Keep the 40 ms tick");
         assert_eq!(line(&act("pause_session", FirstMateActOutcome::Done, false), Some("Docs audit")), "Paused Docs audit");
-        assert_eq!(line(&act("set_priority", FirstMateActOutcome::Done, false), Some("Docs audit")), "Set priority, Docs audit");
+        // A kind with no label reads as its own words, never as its operation and a stock Job.
+        assert_eq!(line(&act("set_priority", FirstMateActOutcome::Done, false), Some("Docs audit")), "Keep the 40 ms tick");
+    }
+
+    /// His notes of 3 Dec on #4291: every row read "Ask the person, a Job" over a call's raw body, and the reads it made stood
+    /// among its acts. A read never shows, and an act with no label reads as its own words.
+    #[test]
+    fn a_read_is_no_act_and_an_unlabelled_act_reads_as_its_own_words() {
+        for read in ["list_jobs", "get_feature_brief", "search_issues", "recall", "ask_the_person"] {
+            assert!(!is_act(&act(read, FirstMateActOutcome::Done, false)), "{read} did nothing, so it is no act");
+        }
+        for done in ["tell_session", "dispute_fleet", "settle_start", "set_priority"] {
+            assert!(is_act(&act(done, FirstMateActOutcome::Done, false)), "{done} is an act");
+        }
+        let body = |operation: &str, words: &str| FirstMateAct { operation: operation.into(), words: words.into(), ..act("", FirstMateActOutcome::Done, false) };
+        assert_eq!(line(&body("dispute_fleet", r#"{"notice_words":"Fleet says","why":"It names a \"paused\" Job"}"#), None), r#"Disputed a Fleet notice: It names a "paused" Job"#);
+        assert_eq!(line(&body("move_job", r#"{"session_id":"s-1","title":"Pocket sign-in"}"#), None), "Pocket sign-in", "the body's own words");
+        assert_eq!(line(&body("move_job", r#"{"session_id":"s-1"}"#), None), "Move job", "a body with no words reads as what it did, with no stock Job");
     }
 
     #[test]

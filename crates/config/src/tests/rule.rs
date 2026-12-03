@@ -372,3 +372,38 @@ fn review_tools_with_none_named_or_a_key_that_is_not_read_are_refused() {
         assert!(said.contains(expected), "{expected:?} is not in:\n{said}");
     }
 }
+
+#[test]
+fn a_rule_runs_judges_by_their_ids() {
+    let rule = parsed(
+        "version: 1\nrule_id: judged\nname: Judged\nwhen: { job: pull_request_opened }\ndo:\n  - run_judges: { judges: [system-design, adversarial] }\n",
+    );
+    assert_eq!(rule.does(), [Act::RunJudges { judges: vec![words("system-design"), words("adversarial")] }]);
+    assert_eq!(rule.does()[0].kind().as_wire(), "run_judges");
+}
+
+#[test]
+fn judges_with_none_named_or_a_key_that_is_not_read_are_refused() {
+    let file = |does: &str| format!("version: 1\nrule_id: r\nname: R\nwhen: {{ job: ended }}\ndo:\n  - run_judges:{does}\n");
+    for (does, expected) in [
+        (" {}", "`do[0].run_judges.judges` is required"),
+        (" { judges: [] }", "`do[0].run_judges.judges` is empty"),
+        (" { judges: [adversarial], when: always }", "`do[0].run_judges.when` is not a key Armada reads"),
+    ] {
+        let said = said(&file(does));
+        assert!(said.contains(expected), "{expected:?} is not in:\n{said}");
+    }
+}
+
+#[test]
+fn a_rule_asks_whether_the_pull_request_changes_files() {
+    let rule = parsed(
+        "version: 1\nrule_id: migrations\nname: Migrations\nwhen: { job: pull_request_opened }\nif:\n  - job: { changes: ['db/migrations/', '!db/migrations/README.md'] }\ndo:\n  - run_judges: { judges: [adversarial] }\n",
+    );
+    assert_eq!(
+        rule.conditions(),
+        [Condition::Job(JobCondition::ChangesFiles(vec![words("db/migrations/"), words("!db/migrations/README.md")]))]
+    );
+    let none = "version: 1\nrule_id: r\nname: R\nwhen: { job: ended }\nif:\n  - job: { changes: [] }\ndo:\n  - run_judges: { judges: [adversarial] }\n";
+    assert!(said(none).contains("`if[0].job.changes` is empty"), "{}", said(none));
+}

@@ -49,6 +49,10 @@ pub fn said(act: &Act, on: Option<&InstanceRef>, lifecycles: &[Lifecycle]) -> St
                 false => format!("Run the review tools {}", ids.join(", ")),
             }
         }
+        Act::RunJudges { judges } => {
+            let ids: Vec<&str> = judges.iter().map(Words::as_str).collect();
+            format!("Run the judges {}", ids.join(", "))
+        }
     }
 }
 

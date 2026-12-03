@@ -230,7 +230,7 @@ do:
 | Key | Holds | Matches when |
 |---|---|---|
 | `workflow` | Workflow ids | The Job follows one of them |
-| `files` | Globs, `*` within a directory, `**` across | The pull request changes a file one matches |
+| `files` | Lines in `.gitignore` form, over paths from the repository root | The pull request changes a file the lines pick |
 | `feature` | Feature-library slugs | A changed file belongs to one of them |
 
 **Rule.** An empty narrowing means always; within a list any entry matches; across the lists that are written, all must.
@@ -253,6 +253,34 @@ Why: [Pull review](pull-review.md), *Agent runs*, owns the hold and the three wa
 
 The keys are read by `crates/config/src/rule/acts.rs`, the narrowing by `crates/core-model/src/rule/narrowing.rs`.
 [Settings › Pull requests](pull-review.md#switching-review-tools-on) edits one such rule, and the Workflow editor shows it with the Do field *Run review tools*.
+
+### A rule that runs judges
+
+**A rule's act `run_judges` starts a [Judge](judge.md) reading of the Job's pull request for each judge type it names.**
+Settings › Pull requests › Judges saves one such rule for each judge he sets to run, with `rule_id` `judge_<id>`, the id's hyphens as underscores, since a rule id holds none.
+A `changes` condition limits it to a pull request that changes a file its lines pick.
+
+```yaml
+version: 1
+rule_id: judge_system_design
+name: Judge the migrations
+when: { job: pull_request_opened }
+if:
+  - job: { changes: ['db/migrations/', '!db/migrations/README.md'] }
+do:
+  - run_judges: { judges: [system-design] }
+```
+
+`changes` holds lines in `.gitignore` form, over paths from the repository root, as `files` does above.
+Fleet reads the files from the forge only for a rule heard now that has the condition, and a pull request the forge will not answer for changes nothing, so the rule does not run.
+
+**Rule.** Each judge keeps its own reading of the pull request, and a press on one judge's reading leaves the others'.
+Why: two judges a rule runs on one pull request read for different things, so neither may replace the other.
+
+**Rule.** The act runs when the Job's pull request opens, and a later push starts nothing.
+A judge whose reading is still going is not started again.
+Fleet sets aside a rule that names a judge type no place defines, and a type gone by the time the act runs is named in what the act says, while the others start.
+`crates/fleet/src/lifecycles/judges.rs` does the act.
 
 ### Where a definition comes from
 

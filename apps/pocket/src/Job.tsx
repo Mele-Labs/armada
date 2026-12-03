@@ -38,7 +38,13 @@ import { Textarea } from "./kit/components/primitives/Textarea/Textarea";
 import { Tooltip } from "./kit/components/primitives/Tooltip/Tooltip";
 import type { DropdownMenuEntry } from "./kit/components/primitives/DropdownMenu/DropdownMenu";
 import { tokensSaid } from "./kit/components/compositions/SessionFrame/ContextFigure";
-import type { CallAnswer, QuestionAnswer, StartCondition, WaitingItem } from "./wire";
+import type {
+  AnswerWaiting,
+  CallAnswer,
+  QuestionAnswer,
+  StartCondition,
+  WaitingItem,
+} from "./wire";
 import type { Session, SessionMode, SessionWait, StartWhen } from "./kit/screens/draft/sessions";
 import {
   START_WHEN,
@@ -108,6 +114,7 @@ import {
   takesWords,
   withArtifacts,
   withEarlier,
+  withTalk,
   type AskKind,
   type JobLink,
   type OpenDraft,
@@ -603,7 +610,44 @@ function WaitingFacts({
   );
 }
 
-function Thread({ machine, id, several }: { machine: Machine; id: string; several: boolean }) {
+/** What answers one of the Job's asks, sent through the Job's own replies. */
+export type AskActs = {
+  answer: (given: Omit<AnswerWaiting, "session_id">) => Promise<boolean>;
+  later: (item: string) => Promise<boolean>;
+};
+
+/**
+ * A Job's thread drawn inside another screen, a first mate's or a lead's, under that screen's own header: what sits above
+ * the thread, the box's label, and, for a first mate, its asks with choices as one card of its own.
+ */
+export type Inside = {
+  label: string;
+  above?: ReactNode;
+  /**
+   * Every item the Job waits on as the screen's own card at the thread's foot, in place of Pocket's, and the item it shows:
+   * what he sends from the box while it shows is about that item. A reply Fleet stamped with an item's talk carries its
+   * question over it, quietly.
+   */
+  card?: (
+    items: readonly WaitingItem[],
+    acts: AskActs,
+  ) => {
+    card: ReactNode;
+    onScreen?: string;
+  };
+};
+
+export function Thread({
+  machine,
+  id,
+  several,
+  inside,
+}: {
+  machine: Machine;
+  id: string;
+  several: boolean;
+  inside?: Inside;
+}) {
   const [read, reread] = useJob(machine, id);
   const [says, run] = useReply(machine);
   const [skipped, setSkipped] = useState<string | undefined>(undefined);
@@ -652,6 +696,12 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
   );
   const [tryCards] = useTryCards(machine, id, trying);
   if (read.thread === undefined) {
+    if (inside !== undefined)
+      return (
+        <div className="pk-body">
+          <Trouble says={read.error ?? ""} />
+        </div>
+      );
     return (
       <section className="pk-screen" aria-label="Job">
         <Band title="" onBack={home} back="Home" />
@@ -993,11 +1043,28 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
         card: () => card,
       });
   }
+  // A screen that draws the Job's waiting items itself (a first mate's) takes every one of them, in place of Pocket's cards.
+  const brought = inside?.card?.(waiting, {
+    answer: (given) =>
+      run(() =>
+        acts.answerWaiting({
+          session_id: id,
+          ...given,
+        }),
+      ),
+    later: (item) =>
+      run(() =>
+        acts.later({
+          session_id: id,
+          id: item,
+        }),
+      ),
+  });
   const trailing = (
     <div className="pk-trailing">
       {loose}
-      <FirstAsk asks={inAskOrder(foot)} />
-      {presses.map(({ item, opens, dismissible }) => (
+      {brought === undefined ? <FirstAsk asks={inAskOrder(foot)} /> : brought.card}
+      {(brought === undefined ? presses : []).map(({ item, opens, dismissible }) => (
         <PressCard
           key={item.id}
           text={item.text}
@@ -1038,7 +1105,7 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
           </Button>
         </div>
       )}
-      {onMac.map((item) => (
+      {(brought === undefined ? onMac : []).map((item) => (
         <OnMac key={item.id} text={item.text} />
       ))}
       <Trouble says={says} />
@@ -1056,6 +1123,264 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
         waiting_session: id,
         condition,
       }),
+    );
+  const body =
+    wait !== undefined ? (
+      <div className="armada-session-frame__centre">
+        <div className="pk-waiting">
+          <WaitingFacts machine={machine} wait={wait} open={openJob} change={changeWhen} />
+          {trailing}
+        </div>
+        <footer className="pk-bar pk-bar--pair pk-bar--tall">
+          <Button
+            variant="secondary"
+            aria-pressed={approved}
+            onClick={() =>
+              void run(() =>
+                acts.changeWaiting({
+                  waiting_session: id,
+                  held: approved,
+                }),
+              )
+            }
+          >
+            {approved ? <Check size={14} aria-hidden="true" /> : null}
+            {approved ? "Approved" : "Approve"}
+          </Button>
+          <Button
+            variant="primary"
+            onClick={() =>
+              void run(() =>
+                acts.startWaiting({
+                  session_id: id,
+                }),
+              )
+            }
+          >
+            Start now
+          </Button>
+        </footer>
+      </div>
+    ) : (
+      <div className="armada-session-frame__centre">
+        {starter === undefined ? (
+          <JobMapLine
+            machine={machine}
+            id={id}
+            title={session.title ?? "This Job"}
+            openJob={openJob}
+          />
+        ) : (
+          <JobFamilyLine
+            machine={machine}
+            id={id}
+            title={session.title ?? "This Job"}
+            from={starter}
+            openJob={openJob}
+          />
+        )}
+        <WithKeptStyles machine={machine}>
+          <SessionThread
+            sessionId={`${machine.origin} ${id}`}
+            rows={withArtifacts(
+              withEarlier(
+                brought === undefined
+                  ? rowsOf(session)
+                  : withTalk(rowsOf(session), read.thread.rows, waiting),
+                earlier.thread,
+              ),
+              artifacts.artifacts,
+              openArtifact,
+            ).map((row) => {
+              // A prototype's ledger scene is empty: its card's well is the Mac's picture of its first state.
+              const well =
+                row.kind === "sketch"
+                  ? prototypeWellOf(
+                      machine,
+                      id,
+                      artifacts.artifacts?.find((one) => one.id === row.sketch),
+                    )
+                  : undefined;
+              return well === undefined
+                ? row
+                : {
+                    ...row,
+                    well,
+                  };
+            })}
+            {...((read.onOlder ?? earlier.onOlder) === undefined
+              ? {}
+              : {
+                  onOlder: (read.onOlder ?? earlier.onOlder)!,
+                })}
+            {...(approval === undefined
+              ? {}
+              : {
+                  approval,
+                })}
+            working={session.turn.state === "working"}
+            {...(session.activity?.now === undefined
+              ? {}
+              : {
+                  doing: session.activity.now,
+                })}
+            {...(session.turnSince === undefined
+              ? {}
+              : {
+                  turnSince: session.turnSince,
+                })}
+            {...(session.running === undefined
+              ? {}
+              : {
+                  background: session.running,
+                })}
+            onStopRunning={(running) =>
+              void run(() =>
+                acts.stopRunning({
+                  session_id: id,
+                  id: running,
+                }),
+              )
+            }
+            {...(session.activity?.tails === undefined
+              ? {}
+              : {
+                  tails: session.activity.tails,
+                })}
+            onStop={() =>
+              void run(() =>
+                acts.stop({
+                  session_id: id,
+                }),
+              )
+            }
+            onAnswer={onAnswer}
+            onOpenSession={openJob}
+            onOpenFile={(path) => go(filePath(machine.origin, id, path))}
+            onReadMedia={(path) => readShownMedia(machine, id, path)}
+            onReadPicture={(path) => readViewedPicture(machine, id, path)}
+            onOpenSketch={(sketch) => go(sketchPath(machine.origin, id, sketch))}
+            onAnswerSketch={(sketch, answer) =>
+              void run(() => acts.answerSketch(sketchAnswerOf(session, sketch, answer)), reread)
+            }
+            onWithdrawSketch={(sketch) =>
+              void run(() =>
+                acts.dismissWaiting({
+                  session_id: id,
+                  item_id: sketch,
+                }),
+              )
+            }
+            onWithdrawDocument={(page) =>
+              void run(() =>
+                acts.dismissWaiting({
+                  session_id: id,
+                  item_id: `document:${page}`,
+                }),
+              )
+            }
+            screenOf={(page, revision) => {
+              const held = documentOf(session, page);
+              return (
+                <PageScreen
+                  machine={machine}
+                  id={id}
+                  path={held?.revisions[revision - 1]}
+                  title={held?.title ?? page}
+                  keptStyles={held?.keptStyles}
+                />
+              );
+            }}
+            onOpenDocument={(page) => go(documentPath(machine.origin, id, page))}
+            onAnswerDocument={(page, answer) =>
+              void run(() => acts.answerDocument(documentAnswerOf(session, page, answer)), reread)
+            }
+            trailing={trailing}
+          />
+        </WithKeptStyles>
+        {session.dead !== undefined ? null : (
+          <div className="pk-dock">
+            <SessionComposer
+              compact
+              slim
+              sketchless
+              enterBreaks
+              working={session.turn.state === "working"}
+              mode={session.mode ?? "auto"}
+              onMode={(mode) =>
+                tune({
+                  mode,
+                })
+              }
+              model={session.model ?? null}
+              effort={session.effort ?? null}
+              {...(models === undefined
+                ? {}
+                : {
+                    defaultModel: models.session,
+                  })}
+              models={models?.models ?? NONE}
+              efforts={effortsOf(session, models)}
+              onTune={(next) =>
+                tune({
+                  model: next.model ?? models?.session,
+                  effort: next.effort ?? undefined,
+                })
+              }
+              commands={NONE}
+              taggable={[
+                ...jobTags(
+                  fleet.macs.find((mac) => mac.machine.origin === machine.origin)?.live ?? NONE,
+                  id,
+                ),
+                ...features,
+              ]}
+              tags={NONE}
+              onTags={NOBODY}
+              drawn={NONE}
+              onDraw={NOBODY}
+              onRemoveDrawn={NOBODY}
+              {...(inside === undefined
+                ? {}
+                : {
+                    label: inside.label,
+                  })}
+              draftKey={keep("message")}
+              onSend={(sent) =>
+                run(async () => {
+                  const attachments = await uploadsOf(sent.files);
+                  await acts.message({
+                    session_id: id,
+                    text: sent.text.trim(),
+                    ...(brought?.onScreen === undefined
+                      ? {}
+                      : {
+                          on_screen: brought.onScreen,
+                        }),
+                    ...(attachments.length === 0
+                      ? {}
+                      : {
+                          attachments,
+                        }),
+                    ...(sent.tags.length === 0
+                      ? {}
+                      : {
+                          mentions: mentionsOf(sent.tags),
+                        }),
+                  });
+                })
+              }
+            />
+          </div>
+        )}
+      </div>
+    );
+  if (inside !== undefined)
+    return (
+      <div className="pk-inside">
+        {inside.above}
+        {body}
+      </div>
     );
   return (
     <section className="pk-screen" aria-label={session.title ?? "Job"}>
@@ -1097,248 +1422,7 @@ function Thread({ machine, id, several }: { machine: Machine; id: string; severa
           }}
           back={<Back label="Home" onClick={home} />}
         >
-          {wait !== undefined ? (
-            <div className="armada-session-frame__centre">
-              <div className="pk-waiting">
-                <WaitingFacts machine={machine} wait={wait} open={openJob} change={changeWhen} />
-                {trailing}
-              </div>
-              <footer className="pk-bar pk-bar--pair pk-bar--tall">
-                <Button
-                  variant="secondary"
-                  aria-pressed={approved}
-                  onClick={() =>
-                    void run(() =>
-                      acts.changeWaiting({
-                        waiting_session: id,
-                        held: approved,
-                      }),
-                    )
-                  }
-                >
-                  {approved ? <Check size={14} aria-hidden="true" /> : null}
-                  {approved ? "Approved" : "Approve"}
-                </Button>
-                <Button
-                  variant="primary"
-                  onClick={() =>
-                    void run(() =>
-                      acts.startWaiting({
-                        session_id: id,
-                      }),
-                    )
-                  }
-                >
-                  Start now
-                </Button>
-              </footer>
-            </div>
-          ) : (
-            <div className="armada-session-frame__centre">
-              {starter === undefined ? (
-                <JobMapLine
-                  machine={machine}
-                  id={id}
-                  title={session.title ?? "This Job"}
-                  openJob={openJob}
-                />
-              ) : (
-                <JobFamilyLine
-                  machine={machine}
-                  id={id}
-                  title={session.title ?? "This Job"}
-                  from={starter}
-                  openJob={openJob}
-                />
-              )}
-              <WithKeptStyles machine={machine}>
-                <SessionThread
-                  sessionId={`${machine.origin} ${id}`}
-                  rows={withArtifacts(
-                    withEarlier(rowsOf(session), earlier.thread),
-                    artifacts.artifacts,
-                    openArtifact,
-                  ).map((row) => {
-                    // A prototype's ledger scene is empty: its card's well is the Mac's picture of its first state.
-                    const well =
-                      row.kind === "sketch"
-                        ? prototypeWellOf(
-                            machine,
-                            id,
-                            artifacts.artifacts?.find((one) => one.id === row.sketch),
-                          )
-                        : undefined;
-                    return well === undefined
-                      ? row
-                      : {
-                          ...row,
-                          well,
-                        };
-                  })}
-                  {...((read.onOlder ?? earlier.onOlder) === undefined
-                    ? {}
-                    : {
-                        onOlder: (read.onOlder ?? earlier.onOlder)!,
-                      })}
-                  {...(approval === undefined
-                    ? {}
-                    : {
-                        approval,
-                      })}
-                  working={session.turn.state === "working"}
-                  {...(session.activity?.now === undefined
-                    ? {}
-                    : {
-                        doing: session.activity.now,
-                      })}
-                  {...(session.turnSince === undefined
-                    ? {}
-                    : {
-                        turnSince: session.turnSince,
-                      })}
-                  {...(session.running === undefined
-                    ? {}
-                    : {
-                        background: session.running,
-                      })}
-                  onStopRunning={(running) =>
-                    void run(() =>
-                      acts.stopRunning({
-                        session_id: id,
-                        id: running,
-                      }),
-                    )
-                  }
-                  {...(session.activity?.tails === undefined
-                    ? {}
-                    : {
-                        tails: session.activity.tails,
-                      })}
-                  onStop={() =>
-                    void run(() =>
-                      acts.stop({
-                        session_id: id,
-                      }),
-                    )
-                  }
-                  onAnswer={onAnswer}
-                  onOpenSession={openJob}
-                  onOpenFile={(path) => go(filePath(machine.origin, id, path))}
-                  onReadMedia={(path) => readShownMedia(machine, id, path)}
-                  onReadPicture={(path) => readViewedPicture(machine, id, path)}
-                  onOpenSketch={(sketch) => go(sketchPath(machine.origin, id, sketch))}
-                  onAnswerSketch={(sketch, answer) =>
-                    void run(
-                      () => acts.answerSketch(sketchAnswerOf(session, sketch, answer)),
-                      reread,
-                    )
-                  }
-                  onWithdrawSketch={(sketch) =>
-                    void run(() =>
-                      acts.dismissWaiting({
-                        session_id: id,
-                        item_id: sketch,
-                      }),
-                    )
-                  }
-                  onWithdrawDocument={(page) =>
-                    void run(() =>
-                      acts.dismissWaiting({
-                        session_id: id,
-                        item_id: `document:${page}`,
-                      }),
-                    )
-                  }
-                  screenOf={(page, revision) => {
-                    const held = documentOf(session, page);
-                    return (
-                      <PageScreen
-                        machine={machine}
-                        id={id}
-                        path={held?.revisions[revision - 1]}
-                        title={held?.title ?? page}
-                        keptStyles={held?.keptStyles}
-                      />
-                    );
-                  }}
-                  onOpenDocument={(page) => go(documentPath(machine.origin, id, page))}
-                  onAnswerDocument={(page, answer) =>
-                    void run(
-                      () => acts.answerDocument(documentAnswerOf(session, page, answer)),
-                      reread,
-                    )
-                  }
-                  trailing={trailing}
-                />
-              </WithKeptStyles>
-              {session.dead !== undefined ? null : (
-                <div className="pk-dock">
-                  <SessionComposer
-                    compact
-                    slim
-                    sketchless
-                    enterBreaks
-                    working={session.turn.state === "working"}
-                    mode={session.mode ?? "auto"}
-                    onMode={(mode) =>
-                      tune({
-                        mode,
-                      })
-                    }
-                    model={session.model ?? null}
-                    effort={session.effort ?? null}
-                    {...(models === undefined
-                      ? {}
-                      : {
-                          defaultModel: models.session,
-                        })}
-                    models={models?.models ?? NONE}
-                    efforts={effortsOf(session, models)}
-                    onTune={(next) =>
-                      tune({
-                        model: next.model ?? models?.session,
-                        effort: next.effort ?? undefined,
-                      })
-                    }
-                    commands={NONE}
-                    taggable={[
-                      ...jobTags(
-                        fleet.macs.find((mac) => mac.machine.origin === machine.origin)?.live ??
-                          NONE,
-                        id,
-                      ),
-                      ...features,
-                    ]}
-                    tags={NONE}
-                    onTags={NOBODY}
-                    drawn={NONE}
-                    onDraw={NOBODY}
-                    onRemoveDrawn={NOBODY}
-                    draftKey={keep("message")}
-                    onSend={(sent) =>
-                      run(async () => {
-                        const attachments = await uploadsOf(sent.files);
-                        await acts.message({
-                          session_id: id,
-                          text: sent.text.trim(),
-                          ...(attachments.length === 0
-                            ? {}
-                            : {
-                                attachments,
-                              }),
-                          ...(sent.tags.length === 0
-                            ? {}
-                            : {
-                                mentions: mentionsOf(sent.tags),
-                              }),
-                        });
-                      })
-                    }
-                  />
-                </div>
-              )}
-            </div>
-          )}
+          {body}
         </SessionFrame>
       </div>
     </section>

@@ -81,6 +81,19 @@ pub const FORWARDED: &[(Method, &str)] = &[
     (Method::GET, "/api/models"),
     // A project's features, which a Job's message box offers on `@`.
     (Method::GET, "/api/features"),
+    // A project's first mate, as he reads and sets it: its contract and the examples it wrote for each line, its
+    // errands, the reminders it keeps, what it did and his Undo, the starts it holds, his notes, and an item put Later.
+    // Its own acts, such as settling a note or a start, stay off the phone.
+    (Method::GET, "/api/projects/project/:project/first_mate"),
+    (Method::POST, "/api/projects/project/:project/first_mate"),
+    (Method::GET, "/api/projects/project/:project/first_mate/brings_examples"),
+    (Method::GET, "/api/projects/project/:project/first_mate/errands"),
+    (Method::GET, "/api/projects/project/:project/first_mate/reminders"),
+    (Method::GET, "/api/projects/project/:project/first_mate/acts"),
+    (Method::POST, "/api/projects/project/:project/first_mate/acts/:act/undo"),
+    (Method::GET, "/api/projects/project/:project/first_mate/starts"),
+    (Method::GET, "/api/first_mate/notes"),
+    (Method::POST, "/api/sessions/waiting/later"),
 ];
 
 /// [`FORWARDED`], each to [`forward`].
