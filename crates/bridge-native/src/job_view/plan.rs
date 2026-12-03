@@ -63,7 +63,7 @@ impl JobView {
         let job = self.shown.clone().unwrap_or_default();
         let record = self.record(&job, cx).and_then(|record| record.plan.as_ref()).filter(|plan| plan.version == card.version);
         let answer = page.cards.answers.get(&key);
-        let (reading, earlier) = self.record(&job, cx).map(|held| plan_readings(held, card.version)).unwrap_or_default();
+        let (readings, earlier) = self.record(&job, cx).map(|held| plan_readings(held, card.version)).unwrap_or_default();
         let approved = card.state == PlanCardState::Approved || matches!(answer, Some(Answer::Approved | Answer::Going));
         let going = matches!(answer, Some(Answer::Going));
         let aside = !approved && (card.state == PlanCardState::SetAside || matches!(answer, Some(Answer::SetAside)));
@@ -149,7 +149,7 @@ impl JobView {
             };
             column = column.child(head);
             // The Judge's notes are pinned to the plan while it waits and is open; its keys answer wherever focus is on the card.
-            let pinned = record.filter(|_| live).map(|plan| Pinned::on_card(ix, &key, reading, &earlier, plan)).unwrap_or_default();
+            let pinned = record.filter(|_| live).map(|plan| Pinned::on_card(ix, &key, &readings, &earlier, plan)).unwrap_or_default();
             if !folded {
                 if let Some(plan) = record {
                     column = column.child(self.plan_body(ix, &key, plan, &pinned, page, look, cx));
@@ -159,7 +159,7 @@ impl JobView {
                 }
                 // Sent back or dismissed, here or in the sheet, it waits for the Job's next plan with nothing to press.
                 if !matches!(answer, Some(Answer::SentBack(_) | Answer::Dismissed | Answer::Withdrawn)) {
-                    column = column.child(self.plan_answers(ix, &key, card.version, record, reading, &earlier, aside, page, look, approve, cx));
+                    column = column.child(self.plan_answers(ix, &key, card.version, record, &readings, &earlier, aside, page, look, approve, cx));
                 }
             }
         }
@@ -316,7 +316,7 @@ impl JobView {
         key: &str,
         version: u32,
         record: Option<&SessionPlan>,
-        reading: Option<&ipc::JudgeReading>,
+        readings: &[&ipc::JudgeReading],
         earlier: &[&ipc::JudgeReading],
         aside: bool,
         page: &Page,
@@ -390,7 +390,7 @@ impl JobView {
         if noting {
             column = column.children(self.box_of(key, Mode::Note, "Note", look, cx));
         }
-        let row = row.child(self.judge_press(ix, key, super::judge::plan_artifact(version), reading, earlier, page, look, cx));
+        let row = row.child(self.judge_press(ix, key, super::judge::plan_artifact(version), readings, earlier, page, look, cx));
         column
             .child(labelled(super::acts::gated(row.id(SharedString::from(format!("answers:{key}"))), self.off_shown_to("/sessions/plan/approve", cx)), Role::Toolbar, "Answers"))
             .into_any_element()

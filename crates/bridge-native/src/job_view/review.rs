@@ -2448,16 +2448,16 @@ impl JobView {
         let (key, version) = self.sheet_plan(item, cx)?;
         let page = self.pages.get(item.job.as_str())?;
         let record = self.record(&item.job, cx)?;
-        let (reading, earlier) = plan_readings(record, version);
-        Some(self.plan_answers(SHEET, &key, version, record.plan.as_ref(), reading, &earlier, false, page, look, |this: &mut JobView, window: &mut Window, cx: &mut Context<JobView>| this.review_approve(window, cx), cx))
+        let (readings, earlier) = plan_readings(record, version);
+        Some(self.plan_answers(SHEET, &key, version, record.plan.as_ref(), &readings, &earlier, false, page, look, |this: &mut JobView, window: &mut Window, cx: &mut Context<JobView>| this.review_approve(window, cx), cx))
     }
 
     /// The Judge's press at the bar's end, on a plan: its box opens over the bar, and Read the notes goes to them in the body.
     fn review_judge(&self, item: &Item, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let (key, version) = self.sheet_plan(item, cx)?;
         let page = self.pages.get(item.job.as_str())?;
-        let (reading, earlier) = plan_readings(self.record(&item.job, cx)?, version);
-        Some(self.judge_press(SHEET, &key, plan_artifact(version), reading, &earlier, page, look, cx))
+        let (readings, earlier) = plan_readings(self.record(&item.job, cx)?, version);
+        Some(self.judge_press(SHEET, &key, plan_artifact(version), &readings, &earlier, page, look, cx))
     }
 
     /// The body of the chosen ask, by kind: what its card shows, without its answers.

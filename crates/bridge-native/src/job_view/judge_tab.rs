@@ -31,9 +31,9 @@ pub(super) struct JudgePane {
     _enter: Subscription,
 }
 
-/// The reading of the whole Job, going or kept.
+/// The newest reading of the whole Job, going or kept. Fleet keeps one a judge type; the tab draws the last asked.
 pub(super) fn whole_reading<'a>(record: &'a SessionRecord, job: &str) -> Option<&'a JudgeReading> {
-    record.judge_readings.iter().find(|one| one.artifact.kind == JudgeKind::Job && one.artifact.id == job)
+    super::judge::readings_of(record, JudgeKind::Job, job).into_iter().max_by(|a, b| a.asked_at.as_str().cmp(b.asked_at.as_str()))
 }
 
 impl JobView {
@@ -41,7 +41,7 @@ impl JobView {
         let Some(record) = self.record(id, cx) else { return (Press::Idle, None) };
         let reading = whole_reading(record, id);
         let Some(page) = self.pages.get(id) else { return (Press::Idle, None) };
-        let judging = matches!(page.cards.answers.get(&format!("judge:{KEY}")), Some(Answer::Judging(held)) if *held == reading.map(|one| one.id.clone()));
+        let judging = super::judge::judging_in(page.cards.answers.get(&format!("judge:{KEY}")), &super::judge::readings_of(record, JudgeKind::Job, id));
         let waiting = |note: &ipc::JudgeNote| reading.is_none_or(|one| how_of(page, one, note).is_none());
         let failed = reading.and_then(|one| one.failed.clone());
         (press_of(reading, judging, waiting), failed)
@@ -149,10 +149,11 @@ impl JobView {
         area.update(cx, |area, cx| area.set_value("", window, cx));
         let title = self.record(&job, cx).map(|record| record.title.clone().unwrap_or_default()).filter(|title| !title.is_empty()).unwrap_or_else(|| "the Job".to_string());
         let judge = self.judge_asked_as(super::judge::Chips::Tab, cx);
-        let held = self.record(&job, cx).and_then(|record| whole_reading(record, &job)).map(|one| one.id.clone());
+        let asked = judge.clone().unwrap_or_else(|| crate::judge_types::DEFAULT.to_string());
+        let held = self.record(&job, cx).and_then(|record| super::judge::readings_of(record, JudgeKind::Job, &job).into_iter().find(|one| crate::judge_types::judge_of(one) == asked)).map(|one| one.id.clone());
         let mark = format!("judge:{KEY}");
         if let Some(page) = self.pages.get_mut(&job) {
-            page.cards.answers.insert(mark.clone(), Answer::Judging(held));
+            page.cards.answers.insert(mark.clone(), Answer::Judging { judge: asked, held });
             page.cards.said.remove(KEY);
             if let Some(pane) = page.judge.as_mut() {
                 pane.asked = Some(prompt.clone());
@@ -186,7 +187,7 @@ impl JobView {
         let (state, _) = self.whole_state(&id, cx);
         let reading = self.record(&id, cx).and_then(|record| whole_reading(record, &id));
         // While the asking is this frame's, what was asked is what was just typed.
-        let judging = matches!(page.cards.answers.get(&format!("judge:{KEY}")), Some(Answer::Judging(_)));
+        let judging = matches!(page.cards.answers.get(&format!("judge:{KEY}")), Some(Answer::Judging { .. }));
         let prompt = if judging { pane.asked.clone() } else { reading.map(|one| one.prompt.clone()) };
         let refused = page.cards.said.get(KEY).cloned();
         let gate = look.color(token::KIND_GATE);

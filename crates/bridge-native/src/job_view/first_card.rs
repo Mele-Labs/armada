@@ -224,8 +224,8 @@ impl JobView {
                 let card = self.thread(&job, cx).and_then(|held| held.head.plan.clone());
                 let plan = card.as_ref().and_then(|card| record.plan.as_ref().filter(|plan| plan.version == card.version));
                 let body = card.as_ref().zip(plan).map(|(card, plan)| {
-                    let (reading, earlier) = plan_readings(record, plan.version);
-                    let pinned = Pinned::on_card(ix, &card.id, reading, &earlier, plan);
+                    let (readings, earlier) = plan_readings(record, plan.version);
+                    let pinned = Pinned::on_card(ix, &card.id, &readings, &earlier, plan);
                     self.plan_body(ix, &card.id, plan, &pinned, page, look, cx)
                 });
                 let own = card.as_ref().map(|card| (ix, card.id.clone(), card.version));

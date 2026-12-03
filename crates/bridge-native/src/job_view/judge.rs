@@ -3,7 +3,7 @@
 //! its tasks, each with Send to Job and Dismiss, and the keys that run down them are the registry's
 //! (`plan_judge`, `finding_move`, `judge_note_send`, `judge_note_dismiss`).
 //!
-//! **Only a press starts a reading, and a note reaches the agent only if the person sends it.** A
+//! **A press or a rule starts a reading, and a note reaches the agent only if the person sends it.** A
 //! note settled here reads as settled in this frame; a refusal takes it back and says Fleet's reason
 //! on the card. The reading itself rides on the Job's record, so nothing here holds a copy of it.
 
@@ -37,14 +37,22 @@ fn shortcut_of(id: &str) -> &'static str {
     ACTIONS.iter().find(|row| row.id == id).map_or("", |row| row.shortcut)
 }
 
-/// The reading of one artifact, going or kept: Fleet keeps one per kind and id.
-pub(super) fn reading_of<'a>(record: &'a SessionRecord, kind: JudgeKind, id: &str) -> Option<&'a JudgeReading> {
-    record.judge_readings.iter().find(|one| one.artifact.kind == kind && one.artifact.id == id)
+/// The readings of one artifact, going or kept: Fleet keeps one per kind, id and judge type, so each judge that read it has
+/// its own, in the order of the judges' names.
+pub(super) fn readings_of<'a>(record: &'a SessionRecord, kind: JudgeKind, id: &str) -> Vec<&'a JudgeReading> {
+    crate::judge_types::one_each(record.judge_readings.iter().filter(|one| one.artifact.kind == kind && one.artifact.id == id).collect())
 }
 
-/// The reading of the plan at `version`, going or kept.
-pub(super) fn plan_reading(record: &SessionRecord, version: u32) -> Option<&JudgeReading> {
-    reading_of(record, JudgeKind::Plan, &version.to_string())
+/// The readings of the plan at `version`, going or kept, one a judge.
+pub(super) fn plan_version_readings(record: &SessionRecord, version: u32) -> Vec<&JudgeReading> {
+    readings_of(record, JudgeKind::Plan, &version.to_string())
+}
+
+/// Whether a press still waits on the judge it asked: that judge's reading of the artifact is the one that stood at the
+/// press, or there is still none.
+pub(super) fn judging_in(answer: Option<&Answer>, readings: &[&JudgeReading]) -> bool {
+    let Some(Answer::Judging { judge, held }) = answer else { return false };
+    readings.iter().find(|one| crate::judge_types::judge_of(one) == judge.as_str()).map(|one| &one.id) == held.as_ref()
 }
 
 /// The readings of earlier plan versions that still hold a note nobody has sent or dismissed, oldest first.
@@ -63,9 +71,9 @@ pub(super) fn earlier_plan_readings(record: &SessionRecord, version: u32) -> Vec
 
 /// The readings the notes on plan `version` come from: its own, and the earlier versions' still open, which only the plan
 /// now recorded carries.
-pub(super) fn plan_readings(record: &SessionRecord, version: u32) -> (Option<&JudgeReading>, Vec<&JudgeReading>) {
+pub(super) fn plan_readings(record: &SessionRecord, version: u32) -> (Vec<&JudgeReading>, Vec<&JudgeReading>) {
     let current = record.plan.as_ref().is_some_and(|plan| plan.version == version);
-    (plan_reading(record, version), if current { earlier_plan_readings(record, version) } else { Vec::new() })
+    (plan_version_readings(record, version), if current { earlier_plan_readings(record, version) } else { Vec::new() })
 }
 
 /// The plan at `version`, as a judge is asked to read it.
@@ -91,6 +99,25 @@ pub(super) fn with_earlier(state: Press, earlier: Option<bool>) -> Press {
         (Press::Idle | Press::Clean | Press::Unread, Some(true)) => Press::Unread,
         (Press::Clean, Some(false)) => Press::Idle,
         (state, _) => state,
+    }
+}
+
+/// The press of several judges' readings: reading while one reads, notes waiting while one has some, clean only where
+/// every judge found nothing, and failed only where every one failed.
+pub(super) fn press_of_all(states: &[Press]) -> Press {
+    let all = |state: Press| !states.is_empty() && states.iter().all(|one| *one == state);
+    [Press::Reading, Press::Unread].into_iter().find(|state| states.contains(state)).or_else(|| [Press::Clean, Press::Failed].into_iter().find(|state| all(*state))).unwrap_or(Press::Idle)
+}
+
+/// What a press says of one judge's reading, naming the judge.
+pub(super) fn judged_said(state: Press, reading: &JudgeReading) -> String {
+    let name = crate::judge_types::name_of(reading);
+    match state {
+        Press::Reading => format!("Judge reading as {name}"),
+        Press::Unread => format!("Judged as {name}: notes waiting"),
+        Press::Clean => format!("Judged as {name}: nothing missed"),
+        Press::Failed => format!("{name}: {}", reading.failed.as_deref().unwrap_or("The Judge could not read it")),
+        Press::Idle => format!("Judged as {name}"),
     }
 }
 
@@ -160,17 +187,17 @@ impl<'a> Pinned<'a> {
         plan.groups.iter().flat_map(|group| std::iter::once(group.id.as_str()).chain(group.tasks.iter().map(|task| task.id.as_str()))).collect()
     }
 
-    /// Everything the plan card draws notes from: the current version's reading, then the earlier versions' open notes.
-    /// A note about a part the current plan still holds stands at that part; any other stands with the plan's own.
-    pub fn on_card(ix: usize, key: &'a str, reading: Option<&'a JudgeReading>, earlier: &[&'a JudgeReading], plan: &'a SessionPlan) -> Vec<Self> {
+    /// Everything the plan card draws notes from: each judge's reading of the current version, then the earlier versions'
+    /// open notes. A note about a part the current plan still holds stands at that part; any other stands with the plan's own.
+    pub fn on_card(ix: usize, key: &'a str, readings: &[&'a JudgeReading], earlier: &[&'a JudgeReading], plan: &'a SessionPlan) -> Vec<Self> {
         let carried = earlier.iter().map(|one| Self { ix, key, reading: *one, known: Self::parts_of(plan), carried: true, twin: false });
-        Self::new(ix, key, reading, plan).into_iter().chain(carried).collect()
+        readings.iter().filter_map(|one| Self::new(ix, key, Some(*one), plan)).chain(carried).collect()
     }
 
     /// The notes pinned to the recorded plan while it waits, read from the Job's record.
     pub fn of_plan(ix: usize, key: &'a str, record: &'a SessionRecord, plan: &'a SessionPlan) -> Vec<Self> {
-        let (reading, earlier) = plan_readings(record, plan.version);
-        Self::on_card(ix, key, reading, &earlier, plan)
+        let (readings, earlier) = plan_readings(record, plan.version);
+        Self::on_card(ix, key, &readings, &earlier, plan)
     }
 
     /// The notes of a reading of the whole Job: every one stands as a note on the whole.
@@ -231,34 +258,34 @@ impl JobView {
 
     // ---- The press and its box -------------------------------------------------------------
 
-    /// The Judge's press, and the box it opens under it: on the plan card, or smaller in a row of the Job's lists.
+    /// The Judge's press, and the box it opens under it: on the plan card, or smaller in a row of the Job's lists. Where
+    /// several judges read the artifact, the press is the state of them all and its tooltip names each judge's.
     #[allow(clippy::too_many_arguments)]
-    pub(super) fn judge_press(&self, ix: usize, key: &str, artifact: JudgeArtifact, reading: Option<&JudgeReading>, earlier: &[&JudgeReading], page: &Page, look: &Look, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn judge_press(&self, ix: usize, key: &str, artifact: JudgeArtifact, readings: &[&JudgeReading], earlier: &[&JudgeReading], page: &Page, look: &Look, cx: &Context<Self>) -> AnyElement {
         let job = self.judge_job().unwrap_or_default();
         let plan = artifact.kind == JudgeKind::Plan;
         let (side, size) = if plan { (look.length(token::H_CONTROL), Size::Mark) } else { (look.length(token::H_CONTROL_SM), Size::Small) };
-        let judging = matches!(page.cards.answers.get(&format!("judge:{key}")), Some(Answer::Judging(held)) if *held == reading.map(|one| one.id.clone()));
-        let waiting = |note: &JudgeNote| reading.is_none_or(|one| how_of(page, one, note).is_none());
+        let judging = judging_in(page.cards.answers.get(&format!("judge:{key}")), readings);
+        let each: Vec<Press> = readings.iter().map(|one| press_of(Some(*one), false, |note| how_of(page, one, note).is_none())).collect();
         // Notes of earlier plan versions still waiting count as notes waiting.
         let open_earlier = |one: &JudgeReading| one.notes.iter().any(|note| how_of(page, one, note).is_none());
         let earlier_waiting = earlier.iter().any(|one| open_earlier(one));
         let earlier_unread = earlier.iter().any(|one| !one.read && open_earlier(one));
-        let state = with_earlier(press_of(reading, judging, waiting), earlier_waiting.then_some(earlier_unread));
-        let judged_as = reading.map(crate::judge_types::name_of);
-        let said = match (state, &judged_as) {
+        let state = with_earlier(if judging { Press::Reading } else { press_of_all(&each) }, earlier_waiting.then_some(earlier_unread));
+        let said = match (state, readings) {
             (Press::Reading, _) => "Judge reading".to_string(),
-            (Press::Unread, Some(name)) => format!("Judged as {name}: notes waiting"),
-            (Press::Unread, None) => "Notes waiting".to_string(),
-            (Press::Clean, Some(name)) => format!("Judged as {name}: nothing missed"),
-            (Press::Clean, None) => "Nothing missed".to_string(),
-            (Press::Failed, _) => reading.and_then(|one| one.failed.clone()).unwrap_or_else(|| "Send a judge to read it".to_string()),
-            (Press::Idle, Some(name)) => format!("Judged as {name}"),
-            (Press::Idle, None) => "Send a judge to read it".to_string(),
+            (Press::Unread, []) => "Notes waiting".to_string(),
+            (Press::Clean, []) => "Nothing missed".to_string(),
+            (_, []) => "Send a judge to read it".to_string(),
+            (Press::Failed, [one]) => one.failed.clone().unwrap_or_else(|| "Send a judge to read it".to_string()),
+            // Notes of an earlier version waiting make a clean reading's press read as notes waiting.
+            (state, [one]) => judged_said(state, one),
+            (_, all) => all.iter().zip(&each).map(|(one, state)| judged_said(*state, one)).collect::<Vec<_>>().join(". "),
         };
         let spot = page.keys.spot(&format!("judge-press:{key}"), cx);
         let edges = spot.bounds.clone();
         let open = self.judge.as_ref().is_some_and(|open| open.job == job && open.key == key);
-        let noted = earlier_waiting || reading.is_some_and(|one| one.state == JudgeState::Done && !one.notes.is_empty());
+        let noted = earlier_waiting || readings.iter().any(|one| one.state == JudgeState::Done && !one.notes.is_empty());
         let mark = match state {
             Press::Reading => glyph(look, "circle-dot", size, look.color(token::STEP_RUNNING))
                 .with_animation(SharedString::from(format!("judge-reading:{key}")), Animation::new(look.duration(token::DURATION_PULSE)).repeat().with_easing(gpui::pulsating_between(0.4, 1.)), |mark, delta| mark.opacity(delta))
@@ -641,13 +668,15 @@ impl JobView {
         let Open { job, key, artifact, area, sheet, .. } = open;
         let words = artifact.kind == JudgeKind::Excerpt;
         let prompt = area.read(cx).value().trim().to_string();
-        let held = self.record(&job, cx).and_then(|record| reading_of(record, artifact.kind, &artifact.id)).map(|one| one.id.clone());
+        // A box that names no type asks as Adversarial, so that is the judge whose new reading the press waits on.
+        let asked = judge.clone().unwrap_or_else(|| crate::judge_types::DEFAULT.to_string());
+        let held = self.record(&job, cx).and_then(|record| readings_of(record, artifact.kind, &artifact.id).into_iter().find(|one| crate::judge_types::judge_of(one) == asked)).map(|one| one.id.clone());
         // A row, or a plan in the review sheet, has no place in the thread's list: the list measures again.
         let ix = if artifact.kind == JudgeKind::Plan && !self.review_open() { self.plan_ix(&job, cx) } else { Some(super::acts::SHEET) };
         let mark = format!("judge:{key}");
         if let Some(page) = self.pages.get_mut(&job) {
             page.cards.boxes.remove(&format!("judge:{key}:Judge"));
-            page.cards.answers.insert(mark.clone(), Answer::Judging(held));
+            page.cards.answers.insert(mark.clone(), Answer::Judging { judge: asked, held });
             page.cards.said.remove(&key);
             // The selection's bar goes with the press: there is nothing left to give focus back to.
             match page.keys.spot_of(&format!("judge-press:{key}")).filter(|_| !words) {
@@ -731,16 +760,17 @@ impl JobView {
         });
     }
 
-    /// Open a row at its notes, which stand under it: the first note still waiting takes focus.
+    /// Open a row at its notes, which stand under it: the first note still waiting of any judge takes focus, else the first.
     pub(super) fn show_row_notes(&mut self, artifact: &JudgeArtifact, window: &mut Window, cx: &mut Context<Self>) {
         if super::judge_cards::in_thread(artifact.kind) {
             return self.show_card_notes(artifact, window, cx);
         }
         let Some(job) = self.shown.clone() else { return };
         let Some(page) = self.pages.get(&job) else { return };
-        let Some(reading) = self.record(&job, cx).and_then(|record| reading_of(record, artifact.kind, &artifact.id)) else { return };
-        let first = reading.notes.iter().find(|note| how_of(page, reading, note).is_none()).or_else(|| reading.notes.first());
-        if let Some(spot) = first.and_then(|note| page.keys.spot_of(&format!("finding:{}:{}", reading.id, note.id))) {
+        let Some(record) = self.record(&job, cx) else { return };
+        let notes: Vec<(&JudgeReading, &JudgeNote)> = readings_of(record, artifact.kind, &artifact.id).into_iter().flat_map(|one| one.notes.iter().map(move |note| (one, note))).collect();
+        let first = notes.iter().find(|(one, note)| how_of(page, one, note).is_none()).or_else(|| notes.first());
+        if let Some(spot) = first.and_then(|(one, note)| page.keys.spot_of(&format!("finding:{}:{}", one.id, note.id))) {
             window.focus(&spot.focus, cx);
         }
         cx.notify();
@@ -842,7 +872,7 @@ impl JobView {
     pub(super) fn judge_read(&mut self, job: &SharedString, cx: &mut Context<Self>) {
         let Some(record) = self.record(job, cx) else { return };
         let whole = self.pages.get(job).is_some_and(|page| page.judge.is_some()).then(|| super::judge_tab::whole_reading(record, job)).flatten();
-        let plan = record.plan.as_ref().and_then(|plan| plan_reading(record, plan.version));
+        let plan = record.plan.as_ref().map(|plan| plan_version_readings(record, plan.version)).unwrap_or_default();
         let earlier = record.plan.as_ref().map(|plan| earlier_plan_readings(record, plan.version)).unwrap_or_default();
         let rows_drawn = matches!(self.zone_shown(), Some(super::side::Zone::Ledger | super::side::Zone::Pulls | super::side::Zone::Subagents));
         // A reading of a card or of words in the thread has its notes in the thread, which is drawn while the Job is.
@@ -1226,7 +1256,7 @@ mod tests {
         let earlier = plan_reading_of(2, &["n1", "n2:g1", "n3:gone", "!n4"]);
         let plan = plan(r#"{"id":"g1","agent":"a","title":"G","paths":[],"tasks":[{"id":"t1","text":"T","state":"open"}]}"#);
         // The current version has no reading at all: its earlier notes still stand.
-        let on_card = Pinned::on_card(0, "plan:v3", None, &[&earlier], &plan);
+        let on_card = Pinned::on_card(0, "plan:v3", &[], &[&earlier], &plan);
         assert_eq!(on_card.len(), 1);
         let carried = &on_card[0];
         assert_eq!(carried.raised_on().as_deref(), Some("v2"));
@@ -1235,11 +1265,56 @@ mod tests {
         assert_eq!(carried.reading.id, "r2");
         // The current reading comes first and is never marked.
         let current = plan_reading_of(3, &["!c1", "c2"]);
-        let on_card = Pinned::on_card(0, "plan:v3", Some(&current), &[&earlier], &plan);
+        let on_card = Pinned::on_card(0, "plan:v3", &[&current], &[&earlier], &plan);
         assert_eq!(on_card.len(), 2);
         assert_eq!(on_card[0].raised_on(), None);
         assert_eq!(on_card[0].whole().len(), 2, "this version's own settled note stays as a muted line");
         assert_eq!(on_card[1].raised_on().as_deref(), Some("v2"));
+    }
+
+    /// `reading` as judge type `judge`, named `name`, with its own id.
+    fn as_judge(mut reading: JudgeReading, judge: &str, name: &str) -> JudgeReading {
+        reading.id = format!("{}-{judge}", reading.id);
+        reading.judge = Some(judge.to_string());
+        reading.judge_name = Some(name.to_string());
+        reading
+    }
+
+    #[test]
+    fn each_judges_reading_of_the_plan_pins_its_own_notes() {
+        let code = as_judge(plan_reading_of(3, &["c1", "c2:g1"]), "code", "Code");
+        let adversarial = as_judge(plan_reading_of(3, &["a1"]), "adversarial", "Adversarial");
+        let record = record_of(vec![code, adversarial, plan_reading_of(2, &["!e1"])]);
+        let readings = plan_version_readings(&record, 3);
+        assert_eq!(readings.iter().map(|one| one.id.as_str()).collect::<Vec<_>>(), ["r3-adversarial", "r3-code"], "one a judge, in the order of their names, and no other version's");
+        let plan = plan(r#"{"id":"g1","agent":"a","title":"G","paths":[],"tasks":[]}"#);
+        let on_card = Pinned::on_card(0, "plan:v3", &readings, &[], &plan);
+        let whole: Vec<Vec<&str>> = on_card.iter().map(|one| one.whole().iter().map(|note| note.id.as_str()).collect()).collect();
+        assert_eq!(whole, [vec!["a1"], vec!["c1"]], "neither judge's notes hide the other's");
+        assert_eq!(on_card[1].at("g1").len(), 1, "and each stands at the part it is about");
+    }
+
+    #[test]
+    fn several_judges_make_one_press_that_waits_on_notes_before_it_says_clean() {
+        assert_eq!(press_of_all(&[Press::Clean, Press::Unread]), Press::Unread, "one judge's notes waiting is the press's dot");
+        assert_eq!(press_of_all(&[Press::Unread, Press::Reading]), Press::Reading, "one judge reading is the press reading");
+        assert_eq!(press_of_all(&[Press::Clean, Press::Clean]), Press::Clean, "nothing missed only where no judge missed anything");
+        assert_eq!(press_of_all(&[Press::Clean, Press::Failed]), Press::Idle, "a failed judge leaves no check");
+        assert_eq!(press_of_all(&[Press::Failed, Press::Failed]), Press::Failed);
+        assert_eq!(press_of_all(&[]), Press::Idle);
+    }
+
+    #[test]
+    fn a_press_waits_on_the_judge_it_asked_and_not_on_another() {
+        let code = as_judge(reading(DONE), "code", "Code");
+        let adversarial = as_judge(reading(DONE), "adversarial", "Adversarial");
+        let asked = |judge: &str, held: Option<&str>| Answer::Judging { judge: judge.to_string(), held: held.map(str::to_string) };
+        let both = [&adversarial, &code];
+        assert!(judging_in(Some(&asked("code", Some("r1-code"))), &both), "Code's reading is still the one it held");
+        assert!(!judging_in(Some(&asked("code", None)), &both), "Code read for the first time: its reading came");
+        assert!(judging_in(Some(&asked("security", None)), &both), "a judge with no reading yet is still reading, whoever else has read");
+        assert!(!judging_in(Some(&asked("adversarial", Some("an-older-one"))), &both), "Adversarial's new reading answers it");
+        assert!(!judging_in(None, &both));
     }
 
     #[test]
