@@ -164,11 +164,11 @@ async fn the_operator_is_offered_no_job_only_act_and_a_call_to_one_is_refused() 
 
     let operator = posted(&app, SESSION, LISTING).await;
 
-    for tool in ["waiting_for", "list_closed_waiting", "all_done", "finish_up", "record_plan", "offer_preview", "withdraw_preview", "defer_later", "settle_later", "raise_conflict", "ask_held", "withdraw_held", "settle_clash", "write_feature_sections"] {
+    for tool in ["all_done", "finish_up", "record_plan", "offer_preview", "withdraw_preview", "defer_later", "settle_later", "raise_conflict", "ask_held", "withdraw_held", "settle_clash", "write_feature_sections"] {
         assert!(job.contains(&named(tool)), "`{tool}` is a Job's: {job}");
         assert!(!operator.contains(&named(tool)), "`{tool}` is a Job's alone, and offered to the Operator: {operator}");
     }
-    for tool in ["show_sketch", "report_bug", "start_another_job", "handoff_brief", "list_issues", "message_job"] {
+    for tool in ["show_sketch", "report_bug", "start_another_job", "handoff_brief", "list_issues", "message_job", "waiting_for", "list_closed_waiting"] {
         assert!(operator.contains(&named(tool)), "`{tool}` is still the Operator's: {operator}");
     }
     let refused = posted(&app, SESSION, &calling("all_done", r#"{"summary":"done"}"#)).await;
@@ -234,7 +234,7 @@ fn the_operators_reach_refuses_a_jobs_own_acts_by_name() {
     let operator = job.clone().the_operator();
     assert!(job.may("all_done"));
     assert!(!operator.may("all_done"));
-    assert!(!operator.may("waiting_for"));
+    assert!(operator.may("waiting_for"), "a first mate asks him with its own Needs you list");
     assert!(operator.may("show_sketch"));
     assert!(operator.refusing("all_done").starts_with("`all_done` is not the Operator's to call"), "{}", operator.refusing("all_done"));
 }

@@ -7,6 +7,8 @@
 //! **The same ask rows, with no Job.** `session_id` and `said_in` are empty, the words are kept as a message of that empty
 //! Job under the key `note:<id>` or the ask's own id, and the ask opens in the backlog since nothing builds it yet.
 
+use std::sync::Arc;
+
 use api::Refusal;
 use ipc::annotations::NoteRead;
 use ipc::{Ask, AskKind, FileAsk, MessageKind};
@@ -87,7 +89,7 @@ impl Fleet {
 
     /// Each note that waited out its ten minutes open and sent to no Job, filed as an ask. **The note's own id is the key**,
     /// so a note seen twice is one ask, as `file_ask` keeps it.
-    pub async fn notes_filed(&self) {
+    pub async fn notes_filed(self: &Arc<Self>) {
         // A note waits unfiled while `features.jobStory` is off, and is filed once it is on.
         if !self.job_story_on() {
             return;

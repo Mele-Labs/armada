@@ -494,6 +494,7 @@ impl Fleet {
                     shared_with_macs: read.is_some_and(|one| one.shared_with_macs()),
                     store: read.and_then(|one| one.store()).map(crate::project_store::store_on_the_wire),
                     mac: None,
+                    first_mate: None,
                     id: project.id,
                     rows,
                 }
@@ -763,6 +764,7 @@ impl Projects for Fleet {
                 shared_with_macs: one.shared_with_macs(),
                 store: one.store().map(crate::project_store::store_on_the_wire),
                 mac: None,
+                first_mate: None,
             })
             .collect();
         Ok(ipc::Projects { projects, loose: Vec::new(), left_out: held.left_out().iter().map(left_out_on_the_wire).collect(), left_behind: Vec::new() })

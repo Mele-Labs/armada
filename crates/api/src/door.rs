@@ -295,13 +295,13 @@ const OPERATOR_ALSO_OFFERED: &[&str] = &[
     "get_vitals",
 ];
 
-/// The acts a Job has and the Operator does not: its Needs you list, the end of its work, its plan,
-/// its preview, its Later items and its feature sections, and the asks a Job sends the Operator.
+/// The acts a Job has and the Operator does not: the end of its work, its plan, its preview, its Later
+/// items and its feature sections, and the asks a Job sends the Operator. **Its Needs you list is its
+/// own**: a first mate asks him with `waiting_for` and ends its turn, so his box reaches it while he
+/// thinks it over, which AskUserQuestion, parking its turn, would not.
 /// **Refused by leaving them out**, so the Operator is never told to call one and a call is not a
 /// tool this Fleet offers it.
 pub(crate) const JOB_ONLY: &[&str] = &[
-    "waiting_for",
-    "list_closed_waiting",
     "all_done",
     "finish_up",
     "record_plan",
@@ -541,6 +541,12 @@ async fn operator_served(
 ) -> Answered {
     let kept = placed.is_the_operator() && call.method != "GET";
     let admitting = doorway.served.admitting();
+    // Its own project named by name is read as its id, before the gate asks whose project the call names.
+    let resolved = match placed.is_the_operator() {
+        true => admitting.call_resolved(caller, call).await,
+        false => None,
+    };
+    let call = resolved.as_ref().unwrap_or(call);
     if let Some(why) = operator_held(doorway, placed, call, caller).await {
         if kept {
             admitting.first_mate_acted(caller, call, None, Err(&why)).await;

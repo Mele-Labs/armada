@@ -189,6 +189,63 @@ async fn a_subagents_call_sets_its_own_now_and_leaves_the_sessions() {
     assert_eq!(activity(&rig, &id).await, None, "a turn beginning clears the subagents' lines with the Session's own");
 }
 
+/// The Agent call sets `now` to the subagent words and nothing else clears it before the turn ends, so a turn parked on a
+/// question showed "Running a subagent" long after the subagent returned. The last subagent ending clears it.
+#[tokio::test]
+async fn the_last_subagent_ending_clears_the_sessions_running_a_subagent_line() {
+    let rig = rig_placing(None);
+    let id = rig.start().await;
+    let by = |agent: &str, input: &str| -> SessionGate {
+        let call = format!(
+            r#"{{"session_id":"{}","cwd":"/work","tool_name":"Read","tool_input":{input},"agent_id":"{agent}"}}"#,
+            id.as_str()
+        );
+        ipc::decode("a gate", call.as_bytes()).expect("a gate")
+    };
+    let settled = |agent: &str| ipc::SessionReport {
+        harness: String::from(adapters::HOSTED_HARNESS),
+        session_id: id.clone(),
+        fact: ipc::SessionFact::Settled {
+            attachment: ipc::AttachmentNamed { kind: String::from("subagent"), target: agent.into() },
+            state: ipc::AttachmentState::Spent,
+        },
+    };
+
+    rig.gate(&id, "Agent", r#"{"prompt":"x"}"#).await;
+    Arc::clone(&rig.fleet).gate_session_call(by("sub-1", r#"{"file_path":"/elsewhere/a.rs"}"#)).await.unwrap();
+    Arc::clone(&rig.fleet).gate_session_call(by("sub-2", r#"{"file_path":"/elsewhere/b.rs"}"#)).await.unwrap();
+    assert_eq!(activity(&rig, &id).await.expect("kept").now.as_deref(), Some("Running a subagent"));
+
+    rig.fleet.report_session(settled("sub-1")).await.unwrap();
+    assert_eq!(activity(&rig, &id).await.expect("kept").now.as_deref(), Some("Running a subagent"), "one is still at work");
+
+    rig.fleet.report_session(settled("sub-2")).await.unwrap();
+    assert_eq!(activity(&rig, &id).await, None, "the last one over leaves nothing on the row");
+}
+
+/// Another call's words are the Session's own, and a subagent ending does not take them.
+#[tokio::test]
+async fn a_subagent_ending_leaves_a_now_that_is_not_the_subagent_words() {
+    let rig = rig_placing(None);
+    let id = rig.start().await;
+    let gate = format!(
+        r#"{{"session_id":"{}","cwd":"/work","tool_name":"Read","tool_input":{{"file_path":"/elsewhere/a.rs"}},"agent_id":"sub-1"}}"#,
+        id.as_str()
+    );
+    rig.gate(&id, "Read", r#"{"file_path":"/elsewhere/own.rs"}"#).await;
+    Arc::clone(&rig.fleet).gate_session_call(ipc::decode("a gate", gate.as_bytes()).expect("a gate")).await.unwrap();
+    let over = ipc::SessionReport {
+        harness: String::from(adapters::HOSTED_HARNESS),
+        session_id: id.clone(),
+        fact: ipc::SessionFact::Settled {
+            attachment: ipc::AttachmentNamed { kind: String::from("subagent"), target: "sub-1".into() },
+            state: ipc::AttachmentState::Spent,
+        },
+    };
+    rig.fleet.report_session(over).await.unwrap();
+    assert_eq!(activity(&rig, &id).await.expect("kept").now.as_deref(), Some("Reading own.rs"));
+}
+
 #[tokio::test]
 async fn quick_changes_publish_the_first_and_one_trailing_and_a_repeat_publishes_nothing() {
     let rig = rig_placing(None);

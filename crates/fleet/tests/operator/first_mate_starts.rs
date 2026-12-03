@@ -124,6 +124,38 @@ async fn a_jobs_start_with_its_first_mate_running_is_held_for_it_and_told_to_it_
     assert_eq!(told(&starts, &starts.mate, "asked to start a Job"), 1, "told once");
 }
 
+/// What the first mate was told of `title`'s start.
+fn start_said_of(starts: &Starts, title: &str) -> String {
+    sent_to(starts, &starts.mate).into_iter().find(|one| one.contains("asked to start a Job") && one.contains(&format!("Do {title}."))).expect("told")
+}
+
+/// 'Building' means mid-turn: a Job idle on an open pull request fills none of the cap, and one whose turn works does.
+#[tokio::test]
+async fn idle_jobs_do_not_fill_the_building_cap_and_a_working_one_does() {
+    let starts = starts().await;
+    let other = running(&starts.rig, &starts.rig.manifest, &starts.alpha, "Alpha's second Job").await;
+    let turn = |id: &str, to: ipc::SessionTurn| starts.rig.fleet.hosts().of(id).state().turn = to;
+    turn(&starts.mine, ipc::SessionTurn::Idle);
+    turn(&other, ipc::SessionTurn::Idle);
+
+    started(&starts, starts.for_mine, asked("First")).await;
+    eventually(|| async { told(&starts, &starts.mate, "Do First.") > 0 }).await;
+    let said = start_said_of(&starts, "First");
+    assert!(said.contains("cap for this project is 2 Jobs at once, and 0 of its Jobs are building now."), "two idle Jobs fill nothing: {said}");
+
+    turn(&starts.mine, ipc::SessionTurn::Working { woken_by: None });
+    started(&starts, starts.for_mine, asked("Second")).await;
+    eventually(|| async { told(&starts, &starts.mate, "Do Second.") > 0 }).await;
+    let said = start_said_of(&starts, "Second");
+    assert!(said.contains("and 1 of its Jobs are building now."), "one working Job fills one: {said}");
+
+    turn(&other, ipc::SessionTurn::Working { woken_by: None });
+    started(&starts, starts.for_mine, asked("Third")).await;
+    eventually(|| async { told(&starts, &starts.mate, "Do Third.") > 0 }).await;
+    let said = start_said_of(&starts, "Third");
+    assert!(said.contains("and 2 of its Jobs are building now."), "two working Jobs fill the cap: {said}");
+}
+
 #[tokio::test]
 async fn a_jobs_start_with_no_first_mate_starts_as_before() {
     let starts = starts().await;

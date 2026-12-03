@@ -103,7 +103,14 @@ impl Fleet {
     }
 
     /// `get_first_mate`, with since when it is past today's cap where it is.
+    /// **A copy of a project his other Mac holds is read from the copy**, which carries that Mac's contract: its first mate
+    /// runs there, and this Mac shows the same row.
     pub async fn first_mate_read(&self, project: String) -> Result<FirstMateContract, Refusal> {
+        if !self.project_own(&project) {
+            if let Some(copy) = self.copies_held().await?.into_iter().find(|one| one.id == project) {
+                return Ok(copy.first_mate.map_or_else(|| FirstMateContract { project: project.clone(), ..FirstMateContract::default() }, |contract| *contract));
+            }
+        }
         let project = self.operator_project_known(&project).await?;
         let contract = self.first_mate_of(&project).await?;
         // A cap he took off since the last tick is no cap now.
@@ -122,6 +129,10 @@ impl Fleet {
         let text = ipc::encode(&contract).map_err(|why| Refusal::Fault(WireError::raised(FIRST_MATE_REFUSED, why.to_string(), self.run_id())))?;
         let kept = KeptFirstMate { project: project.clone(), on: contract.on, contract: text, saved_at: saved_at.clone() };
         self.store().lock().await.keep_first_mate(&kept).map_err(|why| self.ledger_fault(why))?;
+        // The copy on his other Mac carries the contract, so it hears of the change.
+        if self.project_shared(&project) {
+            self.projects_published().await;
+        }
         Ok(FirstMateContract { saved_at: Some(saved_at), ..contract })
     }
 

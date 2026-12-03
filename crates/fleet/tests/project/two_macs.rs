@@ -20,6 +20,8 @@ use tower::ServiceExt;
 
 mod acting;
 mod artifacts;
+mod first_mate_notes;
+mod first_mate_row;
 mod job_moves;
 mod kit;
 mod margins;

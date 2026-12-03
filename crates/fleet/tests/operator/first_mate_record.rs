@@ -237,3 +237,23 @@ async fn a_reminder_dropped_is_kept_with_its_words_read_before_the_drop() {
     let read: Vec<_> = acts.iter().map(|one| (one.operation.as_str(), one.words.as_str(), one.detail.as_deref())).collect();
     assert_eq!(read, [("drop_reminder", "look at the deploy", Some("dropped")), ("drop_reminder", "r-gone", Some("dropped"))]);
 }
+
+/// **What changes nothing is no act, and an act Fleet has no reading for keeps words, never its raw call.** Its hook asking
+/// whether a tool call may run, the way every read of a first mate comes, and joining a talk keep nothing. A sketch keeps
+/// its title, and a call with no field a person reads keeps its name.
+#[tokio::test]
+async fn a_first_mates_reads_are_no_acts_and_an_act_with_no_reading_keeps_its_words() {
+    let two = two().await;
+    let asked = call("ask_the_person", "POST", String::from("/calls/permission"), Some(String::from(r#"{"tool_name":"mcp__armada-fleet__list_notes","input":{}}"#)));
+    let joined = call("join_talk", "POST", String::from("/sessions/talk"), Some(String::from("{}")));
+    let sketch = call("show_sketch", "POST", String::from("/sessions/sketch"), Some(String::from(r#"{"title":"Where your issues go","asks":false,"scene":{"nodes":[]}}"#)));
+    let bare = call("finish_up", "POST", String::from("/sessions/finish_up"), Some(String::from("{}")));
+
+    for each in [&asked, &joined, &sketch, &bare] {
+        two.rig.fleet.first_mate_acted(two.caller_a, each, None, Ok(NOTHING)).await;
+    }
+
+    let acts = acts_of(&two, &two.a).await;
+    let kept: Vec<(&str, &str)> = acts.iter().map(|act| (act.operation.as_str(), act.words.as_str())).collect();
+    assert_eq!(kept, vec![("show_sketch", "Where your issues go"), ("finish_up", "finish up")]);
+}

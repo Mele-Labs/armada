@@ -59,6 +59,11 @@ pub struct Project {
     /// project; what a copy refuses (its place, its store, a Job link) is `fleet.other_mac_project_held`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mac: Option<String>,
+    /// On a copy, the first mate's contract the Mac holding the project keeps for it, where one is saved: one contract
+    /// per project, the same on both Macs, read here from the copy. **Absent on this Mac's own projects**, whose
+    /// contract `get_first_mate` reads. Since 3 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_mate: Option<Box<crate::FirstMateContract>>,
 }
 
 /// A project's claims store as its file names it. `docs/contracts/central-store.md`, *A store per project*.

@@ -473,11 +473,14 @@ impl JobView {
         if self.arranged.jobs.contains_key(job) {
             return;
         }
-        self.arranged.jobs.insert(job.clone(), Placed::new(tree::default_arrangement()));
+        // The first mate opens on its own: its thread, and Record and Does on its own to the right.
+        let mate = self.is_mate(job, cx);
+        self.arranged.jobs.insert(job.clone(), Placed::new(if mate { tree::mate_arrangement() } else { tree::default_arrangement() }));
         let read = pane_store::read(&pane_store::job_key(job), cx);
         let job = job.clone();
         cx.spawn(async move |this, cx| {
-            let kept = read.await.map(|kept| {
+            // One kept before the first mate had its own is a Job's, and goes.
+            let kept = read.await.filter(|kept| !mate || kept.offered.iter().any(|one| one == tree::MATE_LAID)).map(|kept| {
                 // A side panel's tab holds what this run read, so a kept one comes back with nothing to draw: it goes.
                 let panels: Vec<String> = tree::panes_of(&kept.root).into_iter().flat_map(|pane| pane.tabs.iter()).filter(|tab| tab.kind == "terminal" && tab.terminal.as_deref().is_some_and(|key| key.starts_with("panel:"))).map(|tab| tab.id.clone()).collect();
                 panels.iter().fold(kept, |was, tab| tree::close_tab(&was, tab).into_owned())
@@ -490,6 +493,10 @@ impl JobView {
                     // tab took in opens as Plan.
                     placed.arrangement = tree::thread_in_front(&tree::rename_kinds(&kept, &tree::RETIRED_JOB_KINDS));
                     cx.notify();
+                }
+                // Story, Artifacts and the rest a Job produced are a Job's.
+                if mate {
+                    return;
                 }
                 // With Needs you hidden the tabs are all he has of those lists, so they stay.
                 if this.band_shown(super::column_bands::Band::Column) {
@@ -927,6 +934,32 @@ mod tests {
         let mut arrangement = tree::legacy_arrangement();
         arrangement.offered.push("story".to_string());
         arrangement
+    }
+
+    /// The first mate is laid out as a Job, with its own tabs: its thread, and to its right Record in front of Does on its own.
+    /// Neither is a Job's, in its defaults or its +, and nothing a Job produced is put in beside them.
+    #[test]
+    fn the_first_mate_opens_on_its_thread_with_record_and_does_on_its_own_and_a_job_never_gets_them() {
+        let arrangement = tree::mate_arrangement();
+        let Node::Split(root) = &arrangement.root else { panic!("the root is a pane") };
+        assert_eq!(root.dir, Dir::Row);
+        let (Node::Pane(thread), Node::Pane(right)) = (&*root.a, &*root.b) else { panic!("two panes") };
+        assert_eq!(kinds(thread), ["thread"]);
+        assert_eq!(kinds(right), ["record", "on_its_own"]);
+        assert_eq!(front_of(right).map(|tab| tab.kind.as_str()), Some("record"), "Record is in front");
+        assert_eq!(front_of(thread).map(|tab| tab.kind.as_str()), Some("thread"));
+        assert_eq!(arrangement.focus, thread.id);
+        assert!(arrangement.offered.iter().any(|one| one == tree::MATE_LAID), "it is known as the first mate's when it is read back");
+        let puts: [for<'a> fn(&'a Arrangement) -> Out<'a>; 3] = [offer_story, leave_now, offer_children_tab];
+        for put in puts {
+            assert!(matches!(put(&arrangement), Cow::Borrowed(_)), "nothing a Job produced is put in");
+        }
+        let job = tree::default_arrangement();
+        for mine in tree::MATE_KINDS {
+            assert!(!tree::has_kind(&job, mine), "a Job's defaults hold no {mine}");
+            assert!(super::super::tabs::KINDS.iter().all(|(kind, _, _)| *kind != mine), "a Job's + offers no {mine}");
+            assert!(super::super::tabs::MATE_KINDS.iter().any(|(kind, _, _)| *kind == mine), "the first mate's + offers {mine}");
+        }
     }
 
     /// A new Job: the thread, then one column pane that holds what the Job produced and Story after it. The strip and Needs you are bands over it, not tabs.

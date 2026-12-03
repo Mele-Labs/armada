@@ -250,6 +250,24 @@ fn the_first_mates_rules_name_its_acts_and_its_hard_lines() {
     }
 }
 
+/// The first mate's rules say to pass its project's id as `:project`, never the project's name: a name is refused as another project.
+#[test]
+fn the_first_mates_rules_say_to_pass_its_projects_id_and_not_its_name() {
+    let told = crate::hosted_session::operator_rules();
+    assert!(told.contains("`/projects/project/:project/first_mate/errands`"), "a path with `:project` is named: {told}");
+    assert!(told.contains("Pass your project's id from your start note as `:project`, never its name"), "{told}");
+}
+
+/// The first mate asks with a `waiting_for` item and ends its turn, so his box reaches it: AskUserQuestion parks the turn.
+#[test]
+fn the_first_mates_rules_say_to_ask_with_a_waiting_item_and_to_answer_his_box_under_the_item() {
+    let told = crate::hosted_session::operator_rules();
+    let asking = told.split("\n\n").find(|block| block.starts_with("Asking him.")).expect("an asking paragraph");
+    for named in ["`waiting_for` item with options", "your pick first", "one question each", "end your turn", "Never use AskUserQuestion", "`join_talk`", "raise the item again"] {
+        assert!(asking.contains(named), "{named} in the asking paragraph: {asking}");
+    }
+}
+
 /// The Operator's style is the mod's file of that name, so a rename of either fails here.
 #[test]
 fn the_operator_style_is_the_mods() {

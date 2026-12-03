@@ -992,3 +992,39 @@ async fn a_phone_reaches_a_jobs_artifacts_thread_file_and_to_review_through_the_
         assert_eq!(calls.lock().unwrap().len(), before + 1, "{other} {path} reached Fleet");
     }
 }
+
+#[test]
+fn the_first_mate_is_marked_with_its_project_and_a_lead_carries_its_plan_as_phases() {
+    let mate = row_with(r#","operator":true,"hosted":{"turn":{"state":"idle"},"mode":"auto","running":true,"project":"p1"}"#, &[]);
+    assert!(mate.contains(r#""first_mate":true"#) && mate.contains(r#""project_id":"p1""#), "{mate}");
+    let job = row_with("", &[]);
+    assert!(!job.contains("first_mate") && !job.contains("lead"), "{job}");
+
+    let task = |text: &str, state: &str| format!(r#"{{"id":"{text}","text":"{text}","state":"{state}"}}"#);
+    let group = |title: &str, tasks: &[String], closed: bool| {
+        let gate = if closed { r#","gate_closed":{"at":"2026-12-03T10:00:00Z","fact":"Pull request #1 merged"}"# } else { "" };
+        format!(r#"{{"id":"{title}","title":"{title}","agent":"general-purpose","paths":[],"tasks":[{}]{gate}}}"#, tasks.join(","))
+    };
+    let groups = [
+        group("Sync model", &[task("Model", "done")], false),
+        group("Offline queue", &[task("Queue store", "working"), task("Queue limits", "open")], false),
+        group("Push relay", &[task("Relay", "open")], true),
+        group("Polish", &[task("Copy", "failed")], false),
+    ];
+    let plan = format!(r#","plan":{{"version":1,"recorded_at":"2026-12-03T09:00:00Z","approved":true,"scope":[],"groups":[{}]}}"#, groups.join(","));
+    let planned = ipc::decode::<ipc::SessionRecord>("a job", record("j1", "bridge", "live", &plan).as_bytes()).unwrap();
+    let lead = ipc::encode(&crate::phone_sessions::PhoneLead::of("Pocket sync", &planned)).unwrap();
+    assert_eq!(
+        lead,
+        concat!(
+            r#"{"goal":"Pocket sync","phases":["#,
+            r#"{"title":"Sync model","state":"landed","tasks":[{"title":"Model","state":"landed"}]},"#,
+            r#"{"title":"Offline queue","state":"building","tasks":[{"title":"Queue store","state":"building"},{"title":"Queue limits","state":"next"}]},"#,
+            r#"{"title":"Push relay","state":"landed","tasks":[{"title":"Relay","state":"next"}]},"#,
+            r#"{"title":"Polish","state":"next","tasks":[{"title":"Copy","state":"next"}]}]}"#
+        )
+    );
+    // A lead with no plan yet has no phases, which the row reads as Planning.
+    let bare = ipc::decode::<ipc::SessionRecord>("a job", record("j2", "bridge", "live", "").as_bytes()).unwrap();
+    assert_eq!(ipc::encode(&crate::phone_sessions::PhoneLead::of("Goal", &bare)).unwrap(), r#"{"goal":"Goal","phases":[]}"#);
+}

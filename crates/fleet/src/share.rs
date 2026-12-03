@@ -92,7 +92,8 @@ impl Fleet {
             Event::JobThreadTail(tail) => tail.session_id.clone(),
             Event::JobThreadChanged(changed) => changed.session_id.clone(),
             Event::ProjectsChanged(projects) => {
-                return Some(Crosses(Event::ProjectsChanged(self.projects_for_other_mac(projects.clone()).sent())));
+                let shared = self.with_first_mates(self.projects_for_other_mac(projects.clone())).await;
+                return Some(Crosses(Event::ProjectsChanged(shared.sent())));
             }
             Event::PreviewOffersChanged(offers) => {
                 return Some(Crosses(Event::PreviewOffersChanged(self.preview_offers_cut(offers.clone()))));
@@ -291,6 +292,19 @@ impl Fleet {
             std::iter::once(piece.name.as_str()).chain(piece.files.values().map(String::as_str)).all(|text| crate::home::secrets::leak(text).is_none())
         });
         Crosses(offer)
+    }
+
+    /// `shared` with each project's first mate contract on it, where one is saved: one contract per project, read on the
+    /// other Mac from its copy (*Two Macs*, 3 Dec). Only a project the filter let through carries one.
+    pub async fn with_first_mates(&self, shared: Crosses<Projects>) -> Crosses<Projects> {
+        let mut projects = shared.sent();
+        for project in &mut projects.projects {
+            let saved = self.store().lock().await.first_mate(&project.id).ok().flatten().is_some();
+            if saved {
+                project.first_mate = self.first_mate_of(&project.id).await.ok().map(Box::new);
+            }
+        }
+        Crosses(projects)
     }
 
     pub fn projects_for_other_mac(&self, projects: Projects) -> Crosses<Projects> {

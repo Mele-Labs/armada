@@ -5,6 +5,7 @@ import type { CallAnswer, CallInFlight, CallKind, QuestionAnswer } from "./call"
 import type { DisputeSpotted } from "./disputes";
 import type { Via } from "./enums";
 import type { Instant } from "./ids";
+import type { ModAim } from "./mods";
 import type { PrCheckTool, PrChecksState } from "./pr-checks";
 import type { RequestBy, RequestHeader } from "./requests";
 import type { CheckBlame, SessionCheckState } from "./session-checks";
@@ -107,6 +108,20 @@ export type SendSessionMessage = {
    */
   sketches?: SentSketch[];
 };
+
+/**
+ * `send_session_message`'s body: the message, and what he picked in an empty Mod Job. The aim
+ * rides beside the message, not in it, so a message built anywhere else needs no word of it.
+ */
+export type SendSessionMessageBody = {
+  /** The kind of mod he is aiming for, `source` for a change to Armada's code. Read with his first message only. */
+  aim?: ModAim;
+  /**
+   * The item of the Job's waiting list on his screen as he sent, by its id. Fleet puts one line naming it ahead of
+   * the words the agent reads, and the thread keeps his words alone. An id not on the list now adds nothing.
+   */
+  on_screen?: string;
+} & SendSessionMessage;
 
 /** `answer_session_ask`: one of the ask's own offers. */
 export type AnswerSessionAsk = {
