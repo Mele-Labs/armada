@@ -168,7 +168,7 @@ impl KeptIdeas {
     fn row(&self, idea: &ParkedIdea, look: &Look, cx: &Context<Self>) -> AnyElement {
         let words = SharedString::from(words_of(idea));
         let repository = idea.dispatch.start.manifest_id.as_str().to_string();
-        let kept = match crate::job_view::age(&idea.at, chrono::Local::now()) {
+        let kept = match crate::job_parts::words::age(&idea.at, chrono::Local::now()) {
             Some(age) => format!("{repository}, kept {age}"),
             None => repository,
         };

@@ -128,6 +128,24 @@ pub(crate) async fn save_project_board(State(served): State<Served>, Path(projec
     }
 }
 
+pub(crate) async fn get_first_mate(State(served): State<Served>, Path(project): Path<String>) -> Response {
+    match served.projects().get_first_mate(project).await {
+        Ok(contract) => answer(StatusCode::OK, &contract, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn save_first_mate(State(served): State<Served>, Path(project): Path<String>, body: Bytes) -> Response {
+    let contract: ipc::FirstMateContract = match decoded(&served, "a first mate's contract", &body) {
+        Ok(contract) => contract,
+        Err(response) => return response,
+    };
+    match served.projects().save_first_mate(project, contract).await {
+        Ok(contract) => answer(StatusCode::OK, &contract, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 pub(crate) async fn read_metrics(State(served): State<Served>, Path(project): Path<String>) -> Response {
     match served.projects().read_metrics(project).await {
         Ok(readings) => answer(StatusCode::OK, &readings, served.run_id()),

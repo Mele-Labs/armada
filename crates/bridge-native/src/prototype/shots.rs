@@ -13,7 +13,7 @@ use gpui::{px, size, AnyWindowHandle, AppContext, Entity, HeadlessAppContext};
 
 use super::window::PrototypeWindow;
 use super::Source;
-use crate::dispatch::face::Offered;
+use crate::job_parts::start::Offered;
 
 /// The sample scene as the mock Job saved it.
 fn sample() -> Result<Source, String> {

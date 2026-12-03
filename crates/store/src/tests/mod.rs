@@ -20,6 +20,8 @@ mod story_asks;
 mod job_times;
 mod delivery_picks;
 mod live_waits;
+mod first_mate_contracts;
+mod first_mate_pauses;
 mod held_notices;
 mod job_values;
 mod home_kinds;

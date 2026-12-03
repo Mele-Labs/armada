@@ -488,6 +488,19 @@ pub(super) const PIN: &str = "pin";
 pub(super) const DELETE: &str = "delete";
 const SAVE_ASKED: &str = "save-asked";
 
+/// Quick replies shown again in all Jobs, which Settings › Hidden and off has saved: each Job view that has read the look
+/// takes it at once and draws again, since a view reads `thread.look` only once.
+pub(crate) fn quick_on_in_all_jobs(cx: &mut gpui::App) {
+    for view in super::column_bands::kept_views(cx) {
+        view.update(cx, |view, cx| {
+            if view.composer.quick.look.is_some() {
+                view.composer.quick.put("quickOff", SettingValue::Bool(false));
+                cx.notify();
+            }
+        });
+    }
+}
+
 impl JobView {
     /// Read `thread.look` once from Fleet.
     pub(super) fn want_look(&mut self, cx: &mut Context<Self>) {

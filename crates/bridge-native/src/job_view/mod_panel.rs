@@ -2,33 +2,19 @@
 //! (`shared-panel/mod.tsx`): Settings' mod rows open it over any screen. Its body is the one the Job
 //! view draws; its presses go to Fleet itself, and a press that opens a Job asks the Job view to.
 
-use std::rc::Rc;
-
 use gpui::{div, prelude::*, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Role, SharedString, Subscription, Task, Window};
 use ipc::{ModKind, ModSummary};
 
 use super::mods_made::{made_title, panel_body};
 use super::rows::{glyph, tip, Size};
 use crate::fleet::FleetConnection;
+use crate::job_parts::mods::list_of;
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook};
 use crate::refusal::Failed;
 
-/// What the panel asks of the surface that hosts it.
-#[derive(Clone, Debug, PartialEq)]
-pub enum ModPanelAsked {
-    /// Its close was pressed, or Esc: the host takes it away.
-    Close,
-    /// A Job opened from it, Change it's or the one that made the mod: the host gets out of the way.
-    OpenedJob,
-}
-
-/// Opens a Job in the Job view, with words kept in its message box where there are some. Set by the
-/// Job view.
-#[derive(Clone)]
-pub struct OpenJobFrom(pub Rc<dyn Fn(String, Option<String>, &mut App)>, pub Rc<dyn Fn(&str, &App) -> Option<String>>);
-
-impl gpui::Global for OpenJobFrom {}
+// What the panel asks of its host, and the Job view's way to open a Job, are the screens' doors' (`crate::screens`).
+pub use crate::screens::{ModPanelAsked, OpenJobFrom};
 
 pub struct ModPanel {
     name: String,
@@ -54,20 +40,8 @@ impl ModPanel {
         ModPanel { name: name.into(), fleet, switched: None, focus: cx.focus_handle(), _watch: watch }
     }
 
-    /// Whether Fleet lists a mod by that name, so a host never opens a panel on nothing.
-    pub fn lists(name: &str, fleet: Option<&Entity<FleetConnection>>, cx: &App) -> bool {
-        Self::list_of(fleet, cx).iter().any(|one| one.name == name)
-    }
-
-    fn list_of(fleet: Option<&Entity<FleetConnection>>, cx: &App) -> Vec<ModSummary> {
-        match fleet {
-            Some(fleet) => fleet.read(cx).held().mods.clone().unwrap_or_default(),
-            None => crate::mock::mods(),
-        }
-    }
-
     fn row(&self, cx: &App) -> Option<ModSummary> {
-        Self::list_of(self.fleet.as_ref(), cx).into_iter().find(|one| one.name == self.name)
+        list_of(self.fleet.as_ref(), cx).into_iter().find(|one| one.name == self.name)
     }
 
     fn on(&self, row: &ModSummary) -> bool {

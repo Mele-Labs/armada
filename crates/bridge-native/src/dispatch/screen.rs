@@ -203,6 +203,45 @@ pub fn bind(cx: &mut App) {
     cx.bind_keys([gpui::KeyBinding::new("cmd-y", gpui_component::input::Redo, Some("dispatch > Input"))]);
     cx.on_action(|_: &Toggle, cx: &mut App| reach(cx, |this, window, cx| this.toggle_layer(window, cx)));
     cx.on_action(|_: &Shoot, cx: &mut App| reach(cx, |this, window, cx| this.shoot_layer(window, cx)));
+    hand_in(cx);
+}
+
+/// The sheet's doors, for the screens below it (`crate::screens`).
+pub fn hand_in(cx: &mut App) {
+    let doors = cx.default_global::<crate::screens::Doors>();
+    doors.dispatch_screen = Some(made);
+    doors.sheet_scene = Some(walk_scene);
+    doors.start_with = Some(start_with);
+    doors.start_mod = Some(start_mod);
+    doors.report_at = Some(report_at);
+    doors.snooze_ask = Some(snooze_ask);
+    doors.teach_row = Some(teach_row);
+    doors.start_queued = Some(start_queued);
+    doors.open_dispatch = Some(open_dispatch);
+    doors.open_drafted = Some(open_drafted);
+    doors.open_new_project = Some(open_new_project);
+    doors.open_project_members = Some(open_project_members);
+    doors.open_build_notes = Some(open_build_notes);
+    doors.hold_build_notes = Some(hold_build_notes);
+}
+
+/// The screen the sheet is made from, over `jobs` and, where given, over `under`, and the focus its keys sit within.
+fn made(jobs: Entity<JobsScreen>, records: &[SessionRecord], under: Option<AnyView>, window: &mut Window, cx: &mut App) -> (AnyView, FocusHandle) {
+    let screen = cx.new(|cx| {
+        let screen = DispatchScreen::new(jobs, records, window, cx);
+        match under {
+            Some(under) => screen.over(under),
+            None => screen,
+        }
+    });
+    let within = screen.read(cx).within.clone();
+    (screen.into(), within)
+}
+
+/// A walk's scene of the screen in front.
+fn walk_scene(name: &str, window: &mut Window, cx: &mut App) -> Result<(), String> {
+    let screen = live(cx).ok_or_else(|| "no dispatch screen is drawn yet".to_string())?;
+    screen.update(cx, |screen, cx| screen.scene(name, window, cx))
 }
 
 /// The palette's start row: the sheet opens holding the words typed (`one-bar.tsx`).
@@ -421,7 +460,7 @@ impl DispatchScreen {
     fn open_sheet(&mut self, add: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.refresh_face(window, cx);
         let here = here_name(cx);
-        let voice = self.jobs.read(cx).view().read(cx).voice();
+        let voice = self.jobs.read(cx).area().map_or(crate::voice::Engine::Apple, |area| area.voice(cx));
         let live = self.jobs.read(cx).list.read(cx).fleet().is_some();
         self.sheet.update(cx, |sheet, _| sheet.set_voice(voice, live));
         self.sheet.update(cx, |sheet, cx| sheet.set_here(here, cx));

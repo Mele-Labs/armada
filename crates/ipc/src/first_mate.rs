@@ -1,0 +1,73 @@
+//! A project's first mate: the contract the person writes for it, which Fleet keeps in its store and only the person's
+//! own route changes. `.armada/documents/first-mate.html`, *Its contract and how it learns*.
+
+use serde::{Deserialize, Serialize};
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+/// `get_first_mate` and `save_first_mate`: one project's contract, whole. **A project with none saved answers the
+/// default**, off, so Bridge draws the same cards either way.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FirstMateContract {
+    /// The project, by id. Read from the path on a save; the body's is ignored.
+    #[serde(default)]
+    pub project: String,
+    /// Whether the first mate runs. Fleet starts its session within a tick of this turning on and ends it when it turns
+    /// off.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub on: bool,
+    /// What it is called where a title is drawn. `First mate` where blank.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// Its own colour, a design-system accent token. Blank is Bridge's default for it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub accent: String,
+    /// The contract in his words: what counts as simple, when it speaks up, nights. What *Edit as text* opens.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub words: String,
+    /// What it brings him rather than settling itself: `ui`, `database`, `api_contracts`, or a line in his own words.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub brings: Vec<String>,
+    /// Paths a Job touching any of is flagged to him.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pinned_paths: Vec<String>,
+    /// What it may do unasked. A switch absent is off.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub switches: Vec<FirstMateSwitch>,
+    /// The rules he taught it, a row each, which he may remove.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<String>,
+    /// Its daily token cap. Past it the first mate stops acting, he is told once, and Jobs reach him directly. None is
+    /// no cap.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub daily_tokens: Option<u64>,
+    /// When it was last saved, RFC 3339. Absent where it never was. Ignored on a save.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub saved_at: Option<String>,
+}
+
+/// One thing the first mate may do unasked, and how far.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FirstMateSwitch {
+    pub name: FirstMateSwitchName,
+    pub mode: FirstMateSwitchMode,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FirstMateSwitchName {
+    AnswerSimpleAsks,
+    NudgeStuckJobs,
+    FoldDuplicateWork,
+}
+
+/// `trial` says what it would do and does nothing; `acting` does it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FirstMateSwitchMode {
+    Off,
+    Trial,
+    Acting,
+}

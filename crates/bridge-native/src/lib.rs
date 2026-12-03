@@ -41,7 +41,6 @@ mod drafts;
 // No screen opens a file yet; the first one that does calls it.
 #[allow(dead_code)]
 mod editor;
-mod api_client;
 mod features;
 mod first_run;
 mod fleet;
@@ -49,10 +48,12 @@ mod fleet_asks;
 mod frames;
 mod grid;
 mod graph;
+mod hiding;
 mod history;
 // Nothing draws the Cockpit's home grid yet; its blocks wait for it.
 #[allow(dead_code)]
 mod home;
+mod job_parts;
 mod job_tokens;
 mod job_view;
 mod judge_chips;
@@ -86,6 +87,7 @@ mod new_project;
 mod dials;
 mod notify;
 mod pairing;
+mod pane_tree;
 mod palette;
 mod parts;
 mod paste_link;
@@ -102,9 +104,11 @@ mod revert;
 mod reviews;
 mod runtime_file;
 mod scene;
+mod screens;
 mod settings;
 mod since_looked;
 mod sketch;
+mod switches;
 mod slot_wait;
 mod snooze;
 mod sketch_png;
@@ -305,6 +309,13 @@ pub fn init_app(cx: &mut App) {
     menu::install(cx);
 }
 
+/// The doors of the Job view and the sheet, for a test that builds a screen holding them without the rest of `init_app`.
+#[cfg(test)]
+pub(crate) fn hand_in_screens(cx: &mut App) {
+    job_view::hand_in(cx);
+    dispatch::screen::hand_in(cx);
+}
+
 /// The window's root on a live Fleet or on mock data.
 struct Shell {
     screen: gpui::AnyView,
@@ -422,6 +433,7 @@ pub fn run() -> ExitCode {
                 }
             }
             Err(why) => {
+                // Fleet tells the Job this note's `why`, the last line a headless play writes.
                 log::Note::warn("the walk did not play").field("walk", walk.name).field("why", why).emit();
                 if look.is_some() { ExitCode::from(2) } else { ExitCode::FAILURE }
             }
@@ -489,7 +501,9 @@ pub fn run() -> ExitCode {
                 .open_window(options("Armada".into()), |window, cx| {
                     ui_sounds::allow();
                     let fleet = cx.new(FleetConnection::new);
+                    job_view::follow_shells(&fleet, cx);
                     terminal::shells::hold_live(&fleet, cx);
+                    hiding::hold_live(&fleet, cx);
                     titlebar::offer_crash(&fleet, cx);
                     scene::mock_view::hold_live(&fleet, cx);
                     let look = cx.new(|cx| LookController::new(&fleet, window, cx));

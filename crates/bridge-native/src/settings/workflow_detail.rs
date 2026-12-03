@@ -18,7 +18,7 @@ use super::view::{bone, mono, ringed, tip};
 use super::wire::Refused;
 use super::workflows::{Listed, Place};
 use crate::assets::icon_path;
-use crate::job_view::OpenJobFrom;
+use crate::screens::OpenJobFrom;
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look};
 

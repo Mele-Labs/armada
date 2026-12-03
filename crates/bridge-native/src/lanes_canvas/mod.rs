@@ -22,8 +22,8 @@ use gpui::{
 };
 use ipc::{JobLanesView, LaneNodeKind, LaneView};
 
-use crate::job_view::rows::{glyph, tip, Size};
-use crate::job_view::sketch_pad::{rail_frame, rail_group};
+use crate::job_parts::glyphs::{glyph, tip, Size};
+use crate::job_parts::rails::{rail_frame, rail_group};
 use crate::labels::labelled;
 use crate::look::{token, Look};
 use draw::{lane_chip, lane_head, lane_node};

@@ -118,7 +118,7 @@ impl JobsList {
                     .child(mark_face(mark, id, look))
                     .on_click(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
-                        crate::job_view::ask_judge_tab(&job, window, cx);
+                        crate::screens::ask_judge_tab(&job, window, cx);
                         this.open_job(&job, cx);
                     }))
             }
@@ -132,7 +132,7 @@ impl JobsList {
         if self.record(id).is_none() {
             return;
         }
-        crate::job_view::ask_judge_choice(id, window, cx);
+        crate::screens::ask_judge_choice(id, window, cx);
         self.open_job(id, cx);
     }
 }

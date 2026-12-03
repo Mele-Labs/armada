@@ -24,9 +24,9 @@ pub fn run(id: &str, at: Point<Pixels>, pressed: Option<Drawn>, cx: &mut App) {
     match id {
         MOD => {
             let Some(pressed) = pressed else { return };
-            crate::dispatch::screen::start_mod(&pressed, cx);
+            crate::screens::start_mod(&pressed, cx);
         }
-        REPORT => crate::dispatch::screen::report_at(at, cx),
+        REPORT => crate::screens::report_at(at, cx),
         _ => {}
     }
 }

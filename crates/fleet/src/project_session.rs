@@ -6,9 +6,12 @@
 //! (`hearing`, written to `journal`), and the gate that keeps its calls inside its own project (`gate`, read at the
 //! door by `api::door`'s `operator_held`).
 //!
-//! **Nothing starts a session until the first mate brings its contract**: no project wants one (`session`).
+//! **A project's session runs while its first mate contract is on** (`contract`), which only the person's own route
+//! writes.
 
 internal! {
+pub(crate) mod channel;
+mod contract;
 mod gate;
 mod hearing;
 mod journal;
@@ -17,11 +20,14 @@ mod session;
 
 pub use gate::OTHER_PROJECT;
 pub use hearing::keep_the_ends_told;
-pub use session::{NOT_THE_OPERATOR, TITLE};
+pub use contract::{DEFAULT_NAME, FIRST_MATE_REFUSED};
+pub use session::NOT_THE_OPERATOR;
 
 /// What a running Fleet holds for the sessions: one writer of the journal and one start or end at a time. In memory.
 #[derive(Default)]
 pub struct Seat {
     journal: tokio::sync::Mutex<()>,
     session: tokio::sync::Mutex<()>,
+    /// Each project's contract as its running session was last told it.
+    told: std::sync::Mutex<std::collections::HashMap<String, String>>,
 }

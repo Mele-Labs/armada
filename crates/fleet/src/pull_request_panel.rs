@@ -519,7 +519,7 @@ impl PullRequestPanel for Fleet {
         manifest_id: ManifestId,
         start: ipc::StartReviewRun,
     ) -> Result<ipc::ReviewRun, Refusal> {
-        self.review_run_started(manifest_id, start).await
+        self.review_run_started_by_hand(manifest_id, start).await
     }
 
     async fn get_review_runs(&self, manifest_id: ManifestId, number: u64) -> Result<ipc::ReviewRuns, Refusal> {

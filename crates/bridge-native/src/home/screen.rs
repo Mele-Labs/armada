@@ -48,6 +48,31 @@ enum Source {
     Mock,
 }
 
+/// The home on a live Fleet, for Settings › Hidden and off to read the blocks he hid and put one back.
+struct LiveHome(WeakEntity<HomeScreen>);
+
+impl gpui::Global for LiveHome {}
+
+/// The blocks the home draws as it ships that his kept layout leaves off, in the preset's order.
+pub fn blocks_hidden(cx: &App) -> Vec<HomeBlockKind> {
+    let Some(home) = cx.try_global::<LiveHome>().and_then(|live| live.0.upgrade()) else { return Vec::new() };
+    let stored = &home.read(cx).stored;
+    if !stored.edited {
+        return Vec::new();
+    }
+    left_off(&stored.layout)
+}
+
+fn left_off(layout: &HomeLayout) -> Vec<HomeBlockKind> {
+    layout::preset().blocks.iter().map(|one| one.kind).filter(|kind| layout.block(*kind).is_none()).collect()
+}
+
+/// Put a hidden block back on the home, as Add block does, and keep the layout.
+pub fn show_block(kind: HomeBlockKind, cx: &mut App) {
+    let Some(home) = cx.try_global::<LiveHome>().and_then(|live| live.0.upgrade()) else { return };
+    home.update(cx, |home, cx| home.add_block(kind, cx));
+}
+
 /// The layout as it stands here: what Fleet kept, else the preset.
 struct Stored {
     layout: HomeLayout,
@@ -115,6 +140,8 @@ pub struct HomeScreen {
 impl HomeScreen {
     /// On Fleet.
     pub fn live(fleet: &Entity<FleetConnection>, features: Entity<FeaturesScreen>, list: Entity<JobsList>, cx: &mut Context<Self>) -> Self {
+        let me = cx.entity().downgrade();
+        cx.set_global(LiveHome(me));
         let system = cx.new(|cx| SystemBlock::live(fleet, cx));
         let ideas = cx.new(|cx| super::kept::KeptIdeas::live(fleet, cx));
         let mut this = Self::new(Source::Live(fleet.clone()), ideas, features, list, system, cx);

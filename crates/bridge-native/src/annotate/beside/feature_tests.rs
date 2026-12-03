@@ -12,6 +12,7 @@ fn ready(cx: &mut TestAppContext) {
         gpui_component::init(cx);
         crate::look::init(cx);
         crate::keymap::install(&crate::keymap::Rebinding::default(), cx);
+        crate::hand_in_screens(cx);
     });
 }
 
@@ -273,7 +274,7 @@ fn a_story_opened_from_the_page_replaces_it_and_one_esc_goes_back(cx: &mut TestA
     cx.simulate_keystrokes("f");
     settle(cx);
     let overlay = layer.read_with(cx, |layer, cx| layer.features_overlay(cx)).expect("the page is open");
-    cx.update(|window, cx| overlay.update(cx, |overlay, cx| overlay.push_story(ipc::SessionId::carried(crate::job_view::story::mock::JOB), "ask-3".into(), window, cx)));
+    cx.update(|window, cx| overlay.update(cx, |overlay, cx| overlay.push_story(ipc::SessionId::carried(crate::features::mock::STORY_JOB), "ask-3".into(), window, cx)));
     settle(cx);
     assert_eq!(overlay.read_with(cx, |overlay, _| overlay.depth()), 2);
     assert!(drawn(cx, Role::Dialog, "Feature page"), "still the one panel");

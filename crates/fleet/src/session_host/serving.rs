@@ -480,6 +480,10 @@ impl HostedSessions for Fleet {
     }
 
     async fn pause_session(&self, asked: ipc::PauseSession) -> Result<SessionRecord, Refusal> {
+        // The first mate's pause waits for the Job's turn to end, and is kept as its own.
+        if self.first_mate_asking().is_some() {
+            return self.first_mate_paused(asked).await;
+        }
         self.session_paused(asked).await
     }
 
@@ -613,6 +617,10 @@ impl HostedSessions for Fleet {
     }
 
     async fn resume_session(self: Arc<Self>, asked: ipc::ResumeSession) -> Result<SessionRecord, Refusal> {
+        // The first mate lifts only a pause it made.
+        if self.first_mate_asking().is_some() {
+            return self.first_mate_resumed(asked).await;
+        }
         self.session_resumed(asked).await
     }
 

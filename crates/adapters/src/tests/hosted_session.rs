@@ -213,7 +213,7 @@ fn every_launch_tells_the_job_its_id_once_after_the_rules() {
 fn the_operator_is_told_no_job_id_and_runs_with_its_own_style() {
     let operator = rendered(&launching(false, SessionMode::Auto).as_operator(OperatorPrompt::default()));
     let told = appended(&operator);
-    assert!(told.contains("You are the Operator of one project"), "{told}");
+    assert!(told.contains("You are the first mate of one project"), "{told}");
     assert!(!told.contains("job id"), "{told}");
     assert!(!told.contains(rules()), "{told}");
     let settings = value_after(&operator, "--settings").expect("settings");
@@ -233,6 +233,21 @@ fn the_operator_is_told_every_story_kind_from_the_file() {
         assert!(told.contains(&format!("- `{}`, {}, \"{} …\": {}", kind.id, kind.name, kind.opening, kind.starts)), "{} is told: {told}", kind.id);
     }
     assert!(!crate::hosted_session::OPERATOR_RULES.contains("design_plan"), "the rules name no kind's workflow themselves");
+}
+
+/// The first mate's rules name the acts Fleet's door offers it, hold its two hard lines, and give it no merge.
+#[test]
+fn the_first_mates_rules_name_its_acts_and_its_hard_lines() {
+    let told = crate::hosted_session::operator_rules();
+    for act in ["list_jobs", "tell_session", "wait_on_job", "clear_wait", "pause_session", "resume_session", "stop_session", "prioritise_session", "start_another_job", "propose_draft"] {
+        assert!(told.contains(&format!("`{act}`")), "`{act}` is named: {told}");
+    }
+    assert!(told.contains("you act only on your own project's Jobs, and you cannot change your own contract"), "{told}");
+    assert!(told.contains("you never merge"), "{told}");
+    assert!(told.contains("Never poll, loop or sleep"), "it wakes only on events: {told}");
+    for gone in ["raise_card", "merge_pull_request", "enable_auto_merge", "Operator"] {
+        assert!(!told.contains(gone), "{gone}: {told}");
+    }
 }
 
 /// The Operator's style is the mod's file of that name, so a rename of either fails here.
@@ -914,7 +929,7 @@ fn the_operator_prompt_is_his_words_then_the_rules_then_his_addition() {
     let rendered = rendered(&launching(false, SessionMode::Auto).as_operator(prompt));
     let told = appended(&rendered);
     let at = |needle: &str| told.find(needle).unwrap_or_else(|| panic!("{needle} is told: {told}"));
-    let (words, rules, extra) = (at("WORDS:"), at("You are the Operator of one project"), at("EXTRA:"));
+    let (words, rules, extra) = (at("WORDS:"), at("You are the first mate of one project"), at("EXTRA:"));
     assert!(words < rules && rules < extra, "order {words} {rules} {extra}");
     let settings = value_after(&rendered, "--settings").expect("settings");
     assert!(settings.contains("\"outputStyle\":\"terse\""), "{settings}");

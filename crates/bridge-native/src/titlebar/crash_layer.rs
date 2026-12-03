@@ -348,14 +348,14 @@ impl TitleBar {
         let held = fleet.read(cx).held();
         let (port, repositories) = (held.port(), held.repositories.clone().unwrap_or_default());
         let Some(port) = port else { return self.crash_answered(Err("Fleet is not connected".into()), cx) };
-        let Some(repository) = crash::armada_repository(&crate::dispatch::live::served(&repositories)) else {
+        let Some(repository) = crash::armada_repository(&crate::job_parts::start::served(&repositories)) else {
             return self.crash_answered(Err("Fleet serves no repository named armada".into()), cx);
         };
         let ran = cx.background_executor().spawn(async move {
             let job = crash::fix_it(&offer.crash, offer.macos.as_deref(), repository).map_err(|why| why.to_string())?;
             let words = job.start.request.clone().unwrap_or_default();
             let body = ipc::encode(&job).map_err(|why| why.to_string())?;
-            let bytes = crate::dispatch::live::ask(port, "/sessions/dispatch".into(), Some(body))?;
+            let bytes = crate::job_parts::start::ask(port, "/sessions/dispatch".into(), Some(body))?;
             let done = ipc::decode::<ipc::JobDispatched>("JobDispatched", &bytes).map_err(|why| why.to_string())?;
             Ok::<_, crate::refusal::Failed>(Dispatched { job: done.session.map(|record| record.id.as_str().to_string()), held: done.parked, words })
         });

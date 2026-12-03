@@ -12,8 +12,6 @@ use ipc::{CloseSession, ManifestId, SessionVoice, StartSession};
 use crate::daemon::Fleet;
 use crate::session_host::Marked;
 
-/// What the session is called where a title is drawn.
-pub const TITLE: &str = "Operator";
 
 /// Its first turn. Its rules are in its system prompt, so this only wakes it.
 const BEGIN: &str = "You are up. Your watch starts now.";
@@ -71,12 +69,15 @@ impl Fleet {
     /// that does not. **Fleet makes no project here**: a repository in no project stays in none.
     pub async fn project_sessions_kept(self: &Arc<Self>) {
         let _one = self.project_session_seat().session.lock().await;
-        let wanted = self.project_sessions_wanted();
+        let wanted = self.project_sessions_wanted().await;
         let live = self.operator_sessions().await;
         for project in wanted.iter().filter(|project| !live.iter().any(|(has, _)| has == *project)) {
             if let Err(why) = self.project_session_started(project).await {
                 self.warned("a project's session did not start", format!("{project}: {why:?}"));
             }
+        }
+        for (project, id) in live.iter().filter(|(has, _)| wanted.contains(has)) {
+            self.contract_told(project, id).await;
         }
         for (_, id) in live.iter().filter(|(has, _)| !wanted.contains(has)) {
             if let Err(why) = self.closed_and_parked(CloseSession { session_id: ipc::SessionId::carried(id) }).await {
@@ -85,36 +86,58 @@ impl Fleet {
         }
     }
 
-    /// The projects whose session should run now. **None, until the first mate brings its contract**: the per-project
-    /// settings that switched the Operator on went with it, so a session an earlier Fleet left running is ended.
-    fn project_sessions_wanted(&self) -> Vec<String> {
-        Vec::new()
+    /// Tell `project`'s running session its contract where it reads otherwise than it was last told. **A session's own
+    /// start reads the contract**, so the first time a session is seen here only marks the contract it started with.
+    async fn contract_told(self: &Arc<Self>, project: &str, id: &str) {
+        let contract = super::contract::told(&self.first_mate_of(project).await.unwrap_or_default());
+        let before = self.project_session_seat().told.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(project.to_string(), contract.clone());
+        if before.is_none_or(|before| before == contract) {
+            return;
+        }
+        let text = format!("He changed your contract. It now reads:\n\n{contract}");
+        if let Err(why) = self.told_news_by_fleet(id, &text, ipc::Notice::Taught).await {
+            self.warned("a first mate was not told its contract changed", format!("{project}: {why:?}"));
+        }
     }
 
-    /// Start `project`'s session, and send its first turn. **Only a tick that finds it wanted calls this**, and no project
-    /// is wanted until the first mate brings its contract, so only the tests start one now.
+    /// The projects whose session should run now: those whose first mate contract is on (`contract`). A session of a
+    /// project whose contract is off, or of one he no longer has, is ended.
+    async fn project_sessions_wanted(&self) -> Vec<String> {
+        self.first_mates_on().await
+    }
+
+    /// Start `project`'s session under its first mate's name, and send its first turn. A tick that finds it wanted calls
+    /// this.
     pub async fn project_session_started(self: &Arc<Self>, project: &str) -> Result<String, Refusal> {
         let dir = self.operator_dir().join(project);
         std::fs::create_dir_all(&dir).map_err(|why| self.hosted_refusal("fleet.operator_session_folder", &format!("the session's folder could not be made: {why}")))?;
-        let start = self.operator_start_of(project, Some(TITLE.to_string())).await;
+        // The contract its start reads, marked as told.
+        let contract = super::contract::told(&self.first_mate_of(project).await.unwrap_or_default());
+        self.project_session_seat().told.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(project.to_string(), contract);
+        let start = self.operator_start_of(project, Some(self.first_mate_name(project).await)).await;
         let id = self.started_hosted(start, Marked::Operator).await?.id.as_str().to_string();
         self.first_message_from(&id, SessionVoice::You, BEGIN).await?;
         Ok(id)
     }
 
-    /// What `project`'s session is started with beyond the model: the shipped prompt and style.
-    pub async fn operator_prompt_of(&self, _project: &str) -> adapters::OperatorPrompt {
-        adapters::OperatorPrompt::default()
+    /// What `project`'s session is started with beyond the model: the first mate's rules, then its contract as he
+    /// wrote it, read again at every start, so a session restarted or handed on holds the contract as saved.
+    pub async fn operator_prompt_of(&self, project: &str) -> adapters::OperatorPrompt {
+        let contract = self.first_mate_of(project).await.unwrap_or_default();
+        adapters::OperatorPrompt { extra: super::contract::told(&contract), ..adapters::OperatorPrompt::default() }
     }
 
-    /// The start of `project`'s session, on the Session default's model and effort. **The one start both a first session
+    /// The start of `project`'s session, on the strongest model switched on, Opus where it is, whatever the Job default
+    /// says: its calls are judgement, and it hands quick replies and lookups to a subagent on a fast model itself. The
+    /// roster runs strongest first, and a model not on it would be set back to the Job default at the process's start.
+    /// At the Session default's effort. **The one start both a first session
     /// and its successor take.**
     pub async fn operator_start_of(&self, project: &str, title: Option<String>) -> StartSession {
         StartSession {
             project: Some(project.to_string()),
             manifest_id: ManifestId::carried(""),
             title,
-            model: None,
+            model: self.models_on().into_iter().next(),
             effort: None,
             mode: None,
             root: None,

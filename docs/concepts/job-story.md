@@ -25,6 +25,7 @@ The owner approved the design on 16 Nov 2026.
 | A project's asks by feature slug, `list_feature_asks` | Built in Fleet; the feature library files asks under slugs later |
 | Asks from outside a Job: notes, voice | Built: a note on a screen is filed by Fleet itself, under the features it belongs to |
 | A question linked to the reply that answers it, `list_job_questions`, `mark_answer_read`, `answer_unread` on the record | Built in Fleet; native draws the Q&A tab, the folded answer and the row's dot later |
+| `features.jobStory`, the switch in Settings: off sorts, reads and files nothing | Built in Fleet and native |
 
 ## Sorting a message
 

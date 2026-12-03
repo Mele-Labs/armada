@@ -75,6 +75,9 @@ pub enum Body {
     Mods(Option<ipc::ModKind>),
     /// The judge types a project sees: Armada's, his own in Kit, and the repository's (`judges.rs`).
     Judges,
+    /// Everything hidden by a Hide or a layout switch, and every part of Armada switched off, each with the way back
+    /// (`hidden.rs`).
+    Hidden,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -165,6 +168,12 @@ pub const SECTIONS: &[Section] = &[
     Section { id: "starting-jobs", label: "Starting Jobs", palette: "Starting Jobs", words: &["Starting Jobs", "start at once", "ask me", "tracker", "issues", "linear", "beads", "project"] },
     Section { id: "claims-store", label: "Claims store", palette: "Claims store", words: &["Claims store", "claims", "store", "deploy", "join", "cloudflare", "token", "address", "team", "macs", "signed in", "project"] },
     Section { id: "look", label: "Look", palette: "Look", words: &["Look", "theme", "layout", "spacing", "density", "project"] },
+    Section {
+        id: "hidden",
+        label: "Hidden and off",
+        palette: "Hidden and off",
+        words: &["Hidden and off", "hide", "hidden", "show", "switched off", "switch on", "quizzes", "job story", "feature catalog", "notices", "tabs", "places", "panels", "merge queue"],
+    },
 ];
 
 /// Every entry this build draws, in Classic's order within each group.
@@ -196,6 +205,7 @@ pub const ENTRIES: &[Entry] = &[
     page("bridge:words", "Words", Group::Mods, Body::Mods(Some(ipc::ModKind::Words)), "link", DELIVERY),
     page("bridge:tracker", "Tracker", Group::Mods, Body::Mods(Some(ipc::ModKind::Tracker)), "ticket", FAILED),
     page("bridge:fleet", "Fleet", Group::Mods, Body::Mods(Some(ipc::ModKind::Fleet)), "drone", SUCCESS),
+    page("bridge:hidden", "Hidden and off", Group::Bridge, Body::Hidden, "eye-off", ESCALATED),
     page("bridge:ways", "Ways of working", Group::Bridge, Body::Ways, "message-square", RUNNING),
     page("bridge:spacing", "Spacing", Group::Bridge, Body::Schema(&["spacing"]), "rows-3", REVIEW),
     page("bridge:keyboard", "Keyboard shortcuts", Group::Bridge, Body::Keyboard, "terminal", SUCCESS),
@@ -273,6 +283,7 @@ pub(super) fn words_of(entry: &Entry, list: Option<&SettingsList>) -> String {
         Body::Motion => &["motion"],
         Body::Ways => &["ways"],
         Body::Judges => &["judges"],
+        Body::Hidden => &["hidden"],
         Body::Values(page) => &[page.section()],
         Body::Repository | Body::Keyboard | Body::Lifecycles | Body::Workflows | Body::Tuning => &[],
     };
@@ -362,7 +373,7 @@ mod tests {
             mac,
             [
                 "kit:models", "kit:prompts", "kit:judges", "kit:harness", "fleet:limits", "fleet:tuning", "fleet:timeouts", "fleet:retention", "fleet:plan", "fleet:token-use", "fleet:machine", "fleet:account", "fleet:features",
-                "fleet:repository", "bridge:all", "bridge:theme", "bridge:layout", "bridge:words", "bridge:tracker", "bridge:fleet", "bridge:ways", "bridge:spacing", "bridge:keyboard", "bridge:time", "bridge:motion", "bridge:editor",
+                "fleet:repository", "bridge:all", "bridge:theme", "bridge:layout", "bridge:words", "bridge:tracker", "bridge:fleet", "bridge:hidden", "bridge:ways", "bridge:spacing", "bridge:keyboard", "bridge:time", "bridge:motion", "bridge:editor",
                 "bridge:terminal", "bridge:links",
             ],
             "everything else, in today's order"

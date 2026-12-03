@@ -8,14 +8,16 @@
 //! apply yet (tweak, layout, words, commands, tab, instrument), which come back with the mod-kit group.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
-use gpui::{canvas, div, prelude::*, px, svg, Pixels, AnyElement, App, Context, Entity, FocusHandle, Focusable, Hsla, KeyDownEvent, Keystroke, Role, SharedString, Subscription, Window};
+use gpui::{canvas, div, prelude::*, px, svg, Pixels, AnyElement, AnyView, App, Context, FocusHandle, Hsla, KeyDownEvent, Keystroke, Role, SharedString, Subscription, Window};
 use ipc::{AddressFound, Condition, Does, FleetFile, FleetRule, ModChecked, ModKind, ModOrigin, ModPromoted, ModSummary, RuleScope, TrackerTry, WordsFile};
 
 use super::overlay::SettingsOverlay;
 use super::view::{card, ghost, ringed, switch_track, tip};
 use crate::assets::icon_path;
-use crate::job_view::{notice_name, ModPanel, ModPanelAsked, OpenJobFrom};
+use crate::job_parts::words::notice_name;
+use crate::screens::{ModPanelAsked, OpenJobFrom};
 use crate::labels::labelled;
 use crate::look::{token, Look};
 
@@ -432,10 +434,12 @@ pub fn fleet_also(file: &FleetFile) -> Option<String> {
 
 // ---- the rows' own state ------------------------------------------------------------------------
 
-/// A mod's panel opened from its row, beside the page.
+/// A mod's panel opened from its row, beside the page: the Job view's, drawn here.
 pub struct Opened {
     pub name: String,
-    pub view: Entity<ModPanel>,
+    pub view: AnyView,
+    /// Where its keys go.
+    pub focus: FocusHandle,
     _asked: Subscription,
 }
 
@@ -486,7 +490,7 @@ impl SettingsOverlay {
 
     /// Whether a press on the row opens the mod's panel: only where Fleet lists it, so it never opens on nothing.
     fn opens(&self, name: &str, cx: &App) -> bool {
-        ModPanel::lists(name, self.wire.fleet().as_ref(), cx)
+        crate::job_parts::mods::listed(name, self.wire.fleet().as_ref(), cx)
     }
 
     /// A row's own controls, in the order Tab and the arrows reach them; what Promote opened is not among them.
@@ -697,16 +701,21 @@ impl SettingsOverlay {
     /// opened from it closes Settings.
     fn open_panel(&mut self, name: String, window: &mut Window, cx: &mut Context<Self>) {
         let fleet = self.wire.fleet();
-        let view = cx.new(|cx| ModPanel::new(name.clone(), fleet, cx));
-        let asked = cx.subscribe_in(&view, window, |this, _, asked: &ModPanelAsked, window, cx| match asked {
-            ModPanelAsked::Close => this.close_panel(window, cx),
-            ModPanelAsked::OpenedJob => {
-                this.mods.panel = None;
-                this.close(window, cx);
-            }
+        let me = cx.entity().downgrade();
+        let asked = Rc::new(move |asked: &ModPanelAsked, window: &mut Window, cx: &mut App| {
+            let Some(me) = me.upgrade() else { return };
+            me.update(cx, |this, cx| match asked {
+                ModPanelAsked::Close => this.close_panel(window, cx),
+                ModPanelAsked::OpenedJob => {
+                    this.mods.panel = None;
+                    this.close(window, cx);
+                }
+            });
         });
-        window.focus(&view.focus_handle(cx), cx);
-        self.mods.panel = Some(Opened { name, view, _asked: asked });
+        // The panel is the Job view's: with none handed in, the row opens nothing.
+        let Some(opened) = crate::screens::mod_panel(name.clone(), fleet, asked, window, cx) else { return };
+        window.focus(&opened.focus, cx);
+        self.mods.panel = Some(Opened { name, view: opened.view, focus: opened.focus, _asked: opened.heard });
         cx.notify();
     }
 

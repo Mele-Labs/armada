@@ -409,6 +409,9 @@ impl SettingsOverlay {
     /// kept a draft of it.
     pub fn set_list(&mut self, list: SettingsList, window: &mut Window, cx: &mut Context<Self>) {
         let was = self.list.take();
+        // A walk's switches are Settings' own list; over a live Fleet the connection has read the same list already.
+        crate::switches::set_features(&list);
+        cx.refresh_windows();
         for one in &list.settings {
             if !entries::drawn(one) && !super::limits::holds(one) {
                 continue;
@@ -829,7 +832,7 @@ impl SettingsOverlay {
                 // His sheet for a new one opens over the app, where Settings was.
                 "new-project" => {
                     this.close(window, cx);
-                    crate::dispatch::screen::open_new_project(cx);
+                    crate::screens::open_new_project(cx);
                     return;
                 }
                 id if super::project::row_act(id).is_some() => {
@@ -983,6 +986,9 @@ impl SettingsOverlay {
         if let Body::Layout = shown.body {
             return self.layout_stops(cx);
         }
+        if let Body::Hidden = shown.body {
+            return self.hidden_stops(cx);
+        }
         if let Body::Time = shown.body {
             return self.time_stops(cx);
         }
@@ -1125,7 +1131,7 @@ impl SettingsOverlay {
         }
         // A mod's panel beside the page takes its own keys; Esc outside it puts it away.
         if let Some(opened) = &self.mods.panel {
-            if key.key == "escape" && !opened.view.focus_handle(cx).contains_focused(window, cx) {
+            if key.key == "escape" && !opened.focus.contains_focused(window, cx) {
                 self.close_panel(window, cx);
                 return true;
             }

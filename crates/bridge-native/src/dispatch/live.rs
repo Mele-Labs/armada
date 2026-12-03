@@ -3,58 +3,14 @@
 //! data. What the sheet draws stays `face.rs`.
 
 use gpui::SharedString;
-use ipc::{ManifestId, RepositorySummary, StartAfter, StartBase, StartCondition, WaitReading};
+use ipc::{StartAfter, StartBase, StartCondition, WaitReading};
 
 use super::face::{Chip, Cycle, Face, InProject, Mark, Mentions, Offered, Part, Reading, Tuning, Wait};
-use crate::refusal::Failed;
-
-/// A repository Fleet serves: the name its chip carries and the id a Job there starts with.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) struct Served {
-    pub name: SharedString,
-    pub id: ManifestId,
-    /// Where it is checked out: what a queued idea keeps, as Electron's does.
-    pub root: String,
-    /// No Manifest has loaded: the title bar's picker says `Not set up`, and so does this one.
-    pub not_set_up: bool,
-}
-
-/// The served repositories that can start a Job: each by the name the title bar's picker gives it, with the
-/// id it starts on (its Manifest's, else the one Fleet gives a repository with none). One with neither is left out.
-pub(crate) fn served(repositories: &[RepositorySummary]) -> Vec<Served> {
-    let listed = crate::titlebar::repositories_of(repositories, &[]);
-    repositories
-        .iter()
-        .zip(listed)
-        .filter_map(|(one, listed)| {
-            let id = one.manifest.as_ref().map(|manifest| manifest.id.clone()).or_else(|| one.implicit_id.clone())?;
-            Some(Served { name: listed.name, id, root: one.root.clone(), not_set_up: listed.not_set_up })
-        })
-        .collect()
-}
-
-/// A project and its repositories by the names the picker gives them, in its members' order.
-pub(crate) type ProjectRepositories = (InProject, Vec<SharedString>);
+pub(crate) use crate::job_parts::start::{ask, call, call_model, project_repositories, projects_of, served, ProjectRepositories, Served};
 
 /// A project as the sheet's picker lists it: with the line `from` the Mac it is from, where it is a copy of another
 /// Mac's.
 pub(crate) type Listed = (ProjectRepositories, Option<SharedString>);
-
-/// One project as the title bar holds it, with the repositories of its members once, in their order.
-pub(crate) fn project_repositories(project: &crate::titlebar::Project, repositories: &[crate::titlebar::Repository]) -> ProjectRepositories {
-    let mut names: Vec<SharedString> = Vec::new();
-    for member in &project.members {
-        if let Some(one) = repositories.get(member.repository).filter(|one| !names.contains(&one.name)) {
-            names.push(one.name.clone());
-        }
-    }
-    (InProject { id: project.id.clone(), name: project.name.clone() }, names)
-}
-
-/// His own projects as the title bar holds them.
-pub(crate) fn projects_of(projects: &[crate::titlebar::Project], repositories: &[crate::titlebar::Repository]) -> Vec<ProjectRepositories> {
-    projects.iter().map(|project| project_repositories(project, repositories)).collect()
-}
 
 /// A row of the picker before it is keyed: a project once, or a repository in no project.
 #[derive(Clone, Debug, PartialEq)]
@@ -195,39 +151,6 @@ pub(super) fn tuning(models: Option<&ipc::ModelChoices>) -> Tuning {
     }
 }
 
-/// Ask Fleet: a POST where there is a body, else a GET. Blocks, so it runs on the background executor. A refusal
-/// is Fleet's own sentence.
-pub(crate) fn call(port: u16, path: String, body: Option<String>) -> Result<Vec<u8>, String> {
-    Ok(answered(port, path, body, false)?)
-}
-
-/// The same, keeping a refusal whole for the failure toast.
-pub(crate) fn ask(port: u16, path: String, body: Option<String>) -> Result<Vec<u8>, Failed> {
-    answered(port, path, body, false)
-}
-
-/// A POST to a route that asks a model inside the request: the proposal and the wait read wait as long
-/// as Electron's do.
-pub(super) fn call_model(port: u16, path: String, body: String) -> Result<Vec<u8>, String> {
-    Ok(answered(port, path, Some(body), true)?)
-}
-
-fn answered(port: u16, path: String, body: Option<String>, model: bool) -> Result<Vec<u8>, Failed> {
-    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| why.to_string())?;
-    let (method, sent) = match &body {
-        Some(body) => ("POST", Some(body.len())),
-        None => ("GET", None),
-    };
-    let (status, bytes) = runtime.block_on(async {
-        match body {
-            Some(body) if model => crate::transport::post_to_model(port, &path, body).await,
-            Some(body) => crate::transport::post(port, &path, body).await,
-            None => crate::transport::get(port, &path).await,
-        }
-    })?;
-    Ok(crate::refusal::answered(method, &path, sent, status, bytes)?)
-}
-
 // -- waits ---------------------------------------------------------------------------------------
 
 /// A condition by the key its part of the sentence cycles it by. A part of the plan is named by its id: the
@@ -345,6 +268,7 @@ pub(super) fn after_of(wait: &Wait) -> StartAfter {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ipc::ManifestId;
 
     /// The mock Mac's picker at rest: his projects as the walks' fixture has them, then every repository.
     fn rest() -> Face {

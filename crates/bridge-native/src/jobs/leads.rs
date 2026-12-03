@@ -347,7 +347,7 @@ pub(super) fn holds(job: &SessionRecord) -> String {
     if let Some(item) = job.waiting_for.iter().find(|item| item.source != WaitingSource::Done) {
         return match item.source {
             WaitingSource::ReadyToTry => "Ready to try: waits on your Looks good".into(),
-            _ => format!("Waits on you: {}", crate::job_view::plain_of(&item.text)),
+            _ => format!("Waits on you: {}", crate::job_parts::words::plain_of(&item.text)),
         };
     }
     if let Some(held) = super::built::held_said(job) {
