@@ -71,8 +71,6 @@ pub(super) struct DockState {
     pub front: Option<String>,
     /// The ask brought to the front of the Needs you card; absent, or answered, it is the first (`one_ask.rs`).
     pub ask_front: Option<String>,
-    /// The card's front when Fleet last changed what waits: a new ask placed before it does not take its place.
-    pub card_front: Option<String>,
     /// What the panel would show whole, with nothing pressed, when Fleet last changed what waits: a second thing arriving keeps it open.
     pub showing: Option<String>,
     /// Whether Esc folded the Needs you card to its band.
@@ -466,6 +464,11 @@ impl JobView {
         only.then(|| Self::thing_key(&things[0]))
     }
 
+    /// Whether he has started on the thing under `key` (`item:` or `question:` then its deck's key).
+    fn started_on(decks: &HashMap<String, Deck>, key: &str) -> bool {
+        key.split_once(':').and_then(|(_, raw)| decks.get(raw)).is_some_and(Deck::started)
+    }
+
     pub(super) fn thing_key(thing: &Thing) -> String {
         match thing {
             Thing::Ask(ask) => format!("question:{}", ask.call.call),
@@ -499,25 +502,21 @@ impl JobView {
                 })
                 .collect()
         };
-        // What he has in front of him stays there until he answers it, skips it or moves away himself: a new ask joins the
-        // list or the card's dots and takes neither the panel nor the card's front from under him.
+        // What he has started on stays in front until he answers it, skips it or moves away himself: a new ask joins the list
+        // and takes the panel's lone round or question from under him only where he has not touched it. The card's front holds
+        // the same way, pinned when he starts on it (`one_ask.rs`, `hold_front`), so Fleet's order alone still moves it.
         let (whole, present) = {
             let (things, review) = self.things(id, cx);
             (Self::only_key(&things, &review), things.iter().map(Self::thing_key).collect::<HashSet<String>>())
         };
         let up = self.needs_up(id, cx);
-        let queue: Vec<String> = self.ask_queue(id, cx).into_iter().map(|one| one.item.id).collect();
         if let Some(dock) = self.pages.get_mut(id).map(|page| &mut page.dock) {
+            let was = dock.showing.take();
             if up && dock.detail.is_none() && whole.is_none() {
-                dock.detail = dock.showing.take().filter(|was| present.contains(was));
+                dock.detail = was.filter(|was| present.contains(was) && Self::started_on(&dock.decks, was));
             }
             // Kept folded too: the arrive that opens the panel reads it folded, and the next must still know what it showed.
             dock.showing = whole;
-            let held = dock.ask_front.clone().filter(|front| queue.contains(front));
-            if held.is_none() {
-                dock.ask_front = dock.card_front.take().filter(|was| queue.contains(was));
-            }
-            dock.card_front = dock.ask_front.clone().filter(|front| queue.contains(front)).or_else(|| queue.first().cloned());
         }
         // The thread's first card already stands for the Job's first ask, so a new question opens no panel over it (his note
         // of 26 Nov: the list kept opening with the card behind it).

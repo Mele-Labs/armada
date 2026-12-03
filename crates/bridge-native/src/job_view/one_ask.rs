@@ -4,7 +4,7 @@
 //! with ‹ and › to step through them (his ruling of 2 Dec 2026, in place of Next and Then). Answered, the next steps up. The
 //! thread draws an ask as a quiet line where it was raised, and a press on the line brings it to the front here.
 
-use gpui::{div, prelude::*, AnyElement, Context, FontWeight, KeyDownEvent, Pixels, Role, SharedString, Window};
+use gpui::{div, prelude::*, AnyElement, Context, FontWeight, KeyDownEvent, MouseButton, Pixels, Role, SharedString, Window};
 use ipc::{AnswerWaiting, SessionId, SessionRow, ThreadItem};
 
 use std::rc::Rc;
@@ -82,6 +82,21 @@ impl JobView {
         }
         window.focus(&self.dock_focus, cx);
         cx.notify();
+    }
+
+    /// He starts on the ask in front, by a press or a key on the card: it stays in front while he answers it, whatever Fleet then
+    /// asks or reorders. Until then Fleet's order moves it.
+    fn hold_front(&mut self, cx: &gpui::App) {
+        let Some(job) = self.shown.clone() else { return };
+        let queue = self.ask_queue(&job, cx);
+        let held = self.dock_of(&job).and_then(|dock| dock.ask_front.as_ref()).is_some_and(|front| queue.iter().any(|one| &one.item.id == front));
+        if held {
+            return;
+        }
+        let Some(now) = queue.first().map(|one| one.item.id.clone()) else { return };
+        if let Some(dock) = self.dock_mut() {
+            dock.ask_front = Some(now);
+        }
     }
 
     /// Esc on the card folds it to its band; a press on the band opens it again.
@@ -263,6 +278,7 @@ impl JobView {
             .id("one-ask")
             .when(!self.needs_up(id, cx), |card| card.track_focus(&self.dock_focus))
             .on_key_down(cx.listener(Self::on_ask_key))
+            .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| this.hold_front(cx)))
             .flex_none()
             .max_h(room * 0.55)
             .overflow_y_scroll()
@@ -582,13 +598,14 @@ impl JobView {
     /// The card's keys: a number answers the option or picks the take, Esc folds the card. The takes keep their own keys.
     fn on_ask_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.shown.clone() else { return };
+        if !self.dock_focus.contains_focused(window, cx) {
+            return;
+        }
+        self.hold_front(cx);
         let queue = self.ask_queue(&id, cx);
         let Some(now) = queue.get(self.front_at(&id, &queue)).cloned() else { return };
         let key = event.keystroke.key.as_str();
         let plain = !event.keystroke.modifiers.modified();
-        if !self.dock_focus.contains_focused(window, cx) {
-            return;
-        }
         if now.item.kind == Kind::Artifact {
             if let Some(artifact) = artifact_in(&now.item).map(str::to_string) {
                 let large = self.pages.get(&id).is_some_and(|page| page.cards.parts.any_large());
