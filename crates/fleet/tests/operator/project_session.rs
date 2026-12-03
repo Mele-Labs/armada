@@ -118,6 +118,8 @@ async fn a_contract_switched_on_starts_the_first_mate_and_switched_off_ends_it()
     eventually(|| async { rig.stand_in.starts().iter().any(|one| one.session == id) }).await;
     let start = rig.stand_in.starts().into_iter().find(|one| one.session == id).expect("its process");
     assert!(start.model.as_deref().is_some_and(|model| model.contains("opus")), "on Opus: {:?}", start.model);
+    let prompt = start.operator.as_ref().expect("a first mate's prompt");
+    assert!(prompt.extra.contains("- No local builds"), "its contract follows its rules: {}", prompt.extra);
 
     let read = api::Projects::get_first_mate(rig.fleet.as_ref(), project.clone()).await.expect("read");
     assert_eq!(read.rules, on.rules, "kept whole");
@@ -140,4 +142,27 @@ async fn a_project_with_no_contract_reads_off_and_a_blank_rule_is_kept_nowhere()
 
     let unknown = api::Projects::get_first_mate(rig.fleet.as_ref(), "nobody".into()).await.expect_err("no such project");
     assert!(format!("{unknown:?}").contains("fleet.no_such_project"), "{unknown:?}");
+}
+
+/// **A contract he changes reaches the running first mate**, once, in the words it is told at a start.
+#[tokio::test]
+async fn a_changed_contract_is_told_to_the_running_first_mate_once() {
+    let rig = rig_placing(None);
+    let project = project_added(&rig, "Home").await;
+    let on = ipc::FirstMateContract { on: true, ..ipc::FirstMateContract::default() };
+    api::Projects::save_first_mate(rig.fleet.as_ref(), project.clone(), on.clone()).await.expect("kept");
+    rig.fleet.project_sessions_kept().await;
+    let id = live(&rig).await.expect("started");
+    eventually(|| async { rig.stand_in.process_of(&id).is_some() }).await;
+    rig.fleet.project_sessions_kept().await;
+    let sent = || rig.stand_in.process_of(&id).expect("running").sent.lock().unwrap().join("\n");
+    assert!(!sent().contains("He changed your contract"), "the contract it started with is not news: {}", sent());
+
+    let changed = ipc::FirstMateContract { rules: vec!["CI only".into()], ..on };
+    api::Projects::save_first_mate(rig.fleet.as_ref(), project, changed).await.expect("kept");
+    rig.fleet.project_sessions_kept().await;
+    eventually(|| async { sent().contains("He changed your contract") }).await;
+    assert!(sent().contains("- CI only"), "{}", sent());
+    rig.fleet.project_sessions_kept().await;
+    assert_eq!(sent().matches("He changed your contract").count(), 1, "told once");
 }

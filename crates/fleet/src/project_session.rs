@@ -27,4 +27,6 @@ pub use session::NOT_THE_OPERATOR;
 pub struct Seat {
     journal: tokio::sync::Mutex<()>,
     session: tokio::sync::Mutex<()>,
+    /// Each project's contract as its running session was last told it.
+    told: std::sync::Mutex<std::collections::HashMap<String, String>>,
 }

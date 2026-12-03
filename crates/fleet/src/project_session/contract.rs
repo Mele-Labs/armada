@@ -29,6 +29,43 @@ fn unkeepable(contract: &FirstMateContract) -> Option<&'static str> {
     None
 }
 
+/// The contract as the first mate is told it, under its rules: a heading, then each part he filled, as lines.
+pub(super) fn told(contract: &FirstMateContract) -> String {
+    let mut out = vec!["Your contract for this project, as he wrote it. Only he changes it.".to_string()];
+    let lines = |head: &str, rows: &[String]| match rows.is_empty() {
+        true => None,
+        false => Some(format!("{head}\n{}", rows.iter().map(|row| format!("- {}", row.trim())).collect::<Vec<_>>().join("\n"))),
+    };
+    if !contract.words.trim().is_empty() {
+        out.push(contract.words.trim().to_string());
+    }
+    out.extend(lines("Bring him:", &contract.brings));
+    out.extend(lines("Flag to him any Job that touches:", &contract.pinned_paths));
+    let switches: Vec<String> = contract.switches.iter().map(|one| format!("{}: {}", switch_said(one.name), mode_said(one.mode))).collect();
+    out.extend(lines("Switches:", &switches));
+    out.extend(lines("His rules:", &contract.rules));
+    if let Some(cap) = contract.daily_tokens {
+        out.push(format!("Daily cap: {cap} tokens. Past it, stop acting and tell him once."));
+    }
+    out.join("\n\n")
+}
+
+fn switch_said(name: ipc::FirstMateSwitchName) -> &'static str {
+    match name {
+        ipc::FirstMateSwitchName::AnswerSimpleAsks => "answer simple asks",
+        ipc::FirstMateSwitchName::NudgeStuckJobs => "nudge stuck Jobs",
+        ipc::FirstMateSwitchName::FoldDuplicateWork => "fold duplicate work",
+    }
+}
+
+fn mode_said(mode: ipc::FirstMateSwitchMode) -> &'static str {
+    match mode {
+        ipc::FirstMateSwitchMode::Off => "off",
+        ipc::FirstMateSwitchMode::Trial => "in trial, so say what you would do and do nothing",
+        ipc::FirstMateSwitchMode::Acting => "acting",
+    }
+}
+
 impl Fleet {
     /// `project`'s contract as kept, or the default, off, where none was saved. A kept contract that no longer reads
     /// answers the default, and is warned of.
