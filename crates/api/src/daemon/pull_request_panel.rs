@@ -137,6 +137,13 @@ pub trait PullRequestPanel: Send + Sync + 'static {
         ruling: ipc::RuleOnDispute,
     ) -> impl Future<Output = Result<ipc::CheckFindingMarked, Refusal>> + Send;
 
+    /// `release_check_cap` — the review runs held past a pull request's cap go on, until its next
+    /// push. [`Refusal::Unacceptable`] for a repository that is not served or a head the forge will not say.
+    fn release_check_cap(
+        self: std::sync::Arc<Self>,
+        release: ipc::ReleaseCheckCap,
+    ) -> impl Future<Output = Result<ipc::ChecksStarted, Refusal>> + Send;
+
     /// `get_review_runs` — every run kept or going for a pull request, newest first.
     fn get_review_runs(
         &self,

@@ -129,9 +129,10 @@ fn the_leftovers_card_round_trips_and_an_unheld_merge_leaves_no_key() {
         ],
         fixed: 3,
         merge_held: true,
+        held_at_cap: true,
     };
     round_trips(&card);
-    let free = CheckLeftovers { merge_held: false, findings: Vec::new(), ..card };
+    let free = CheckLeftovers { merge_held: false, held_at_cap: false, findings: Vec::new(), ..card };
     let spelled = encode(&free).expect("plain data");
-    assert!(!spelled.contains("merge_held") && !spelled.contains("null"), "{spelled}");
+    assert!(!spelled.contains("merge_held") && !spelled.contains("held_at_cap") && !spelled.contains("null"), "{spelled}");
 }

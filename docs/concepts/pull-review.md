@@ -244,6 +244,8 @@ The owner's decision of 2 Dec 2026 reverses the earlier rule that checks never h
 
 **A spend cap holds the runs a rule starts.** The rule's `cap_cents` is the most one pull request's runs may cost, counted from the cost kept with each run.
 At the cap, the runs still to start wait and the set is `held_at_cap`, and the card asks him to let them go on.
+Every run kept for the pull request counts, the ones he started by hand included.
+Letting them go on lasts until the next push: the held runs start, and so does anything the rule starts before the head moves.
 
 ## Switching review tools on
 
@@ -423,6 +425,7 @@ It reads the routes Fleet already serves for the lists, the page, the seen heads
 | Definition routes | `crates/ipc/operations/list_review_tools.toml`, `save_review_tool.toml` |
 | Run engine | `crates/fleet/src/review_runs.rs` |
 | A rule's tools, their narrowing, the set and the word to the Job | `crates/fleet/src/lifecycles/reviewing.rs`, `crates/fleet/src/check_sets.rs`, `crates/store/src/check_sets.rs`, `crates/core-model/src/rule/narrowing.rs` |
+| When the tools run, the fix round and its card, the merge hold and the cap | `crates/fleet/src/check_triggers.rs`, `crates/fleet/src/check_rounds.rs`, `crates/fleet/src/check_caps.rs` |
 | The act's file text and a rule set aside for an unknown tool | `crates/config/src/rule/acts.rs`, `crates/config/src/rule/applying.rs`, `crates/fleet/src/piece_places.rs` |
 | `mark_check_finding` | `crates/ipc/operations/mark_check_finding.toml` |
 | The PR checks card in the thread | `crates/bridge-native/src/job_view/pr_checks.rs` |

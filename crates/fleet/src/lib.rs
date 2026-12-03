@@ -329,6 +329,8 @@ mod check_sets;
 mod check_triggers;
 /// A Job's one fix round on its review tools, the leftovers card, the owner's acts and the merge hold.
 mod check_rounds;
+/// The spend cap on a pull request's review runs, and the owner letting held runs go on.
+mod check_caps;
 /// Change sets, the overview and a practice check, in the run engine. `docs/concepts/pull-review.md`.
 mod review_change_sets;
 /// A change-set run's answer held to what it was told, and the diff's hunks it is told.

@@ -534,6 +534,10 @@ impl PullRequestPanel for Fleet {
         self.check_dispute_ruled(ruling).await
     }
 
+    async fn release_check_cap(self: std::sync::Arc<Self>, release: ipc::ReleaseCheckCap) -> Result<ipc::ChecksStarted, Refusal> {
+        self.check_cap_released(release).await
+    }
+
     async fn get_review_runs(&self, manifest_id: ManifestId, number: u64) -> Result<ipc::ReviewRuns, Refusal> {
         self.review_runs_read(manifest_id, number).await
     }

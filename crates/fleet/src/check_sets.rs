@@ -43,6 +43,11 @@ pub struct SetView {
     pub finished: bool,
 }
 
+/// What a tool held at the cap is drawn as: still to run, with no run.
+fn held_tool(id: &str, name: String, blocking: bool) -> PrCheckTool {
+    PrCheckTool { id: id.to_string(), name, state: PrCheckToolState::Running, blocking, failed: None, findings: Vec::new() }
+}
+
 fn mark_of(marks: &BTreeMap<String, KeptCheckMark>, id: &str) -> (FindingMark, Option<String>) {
     let Some(kept) = marks.get(id) else { return (FindingMark::Unmarked, None) };
     let mark = match kept.mark.as_str() {
@@ -107,11 +112,12 @@ pub fn check_set_said(number: u64, head: &str, tools: &[PrCheckTool], details: &
 impl Fleet {
     /// The set as the thread draws it, and the word the Job is told, from the runs kept now.
     pub async fn check_set_view(&self, set: &KeptCheckSet) -> (SetView, BTreeMap<String, String>) {
-        let (runs, marks) = {
+        let (runs, marks, held) = {
             let store = self.store().lock().await;
             (
                 store.review_runs(&set.manifest_id, set.number).unwrap_or_default(),
                 store.check_marks(set.id).unwrap_or_default().into_iter().map(|kept| (kept.finding.clone(), kept)).collect::<BTreeMap<_, _>>(),
+                store.check_tools_held(set.id).unwrap_or_default(),
             )
         };
         let rule = {
@@ -126,6 +132,10 @@ impl Fleet {
             let name = resolved.as_ref().and_then(|resolved| resolved.get(tool)).map_or_else(|| tool.clone(), |def| def.name.clone());
             let run = runs.iter().find(|row| row.kind == "tool" && row.name == *tool && row.head == set.head).map(run_of);
             let Some(run) = run else {
+                if held.contains(tool) {
+                    tools.push(held_tool(tool, name, blocking(tool)));
+                    continue;
+                }
                 let failed = Some(String::from("no run of it was kept"));
                 tools.push(PrCheckTool { id: tool.clone(), name, state: PrCheckToolState::Failed, blocking: blocking(tool), failed, findings: Vec::new() });
                 continue;
@@ -156,7 +166,11 @@ impl Fleet {
             at: Instant::carried(set.started_at.clone()),
             number: set.number,
             head: set.head.clone(),
-            state: if finished { PrChecksState::Finished } else { PrChecksState::Running },
+            state: match (finished, held.is_empty()) {
+                (true, _) => PrChecksState::Finished,
+                (false, false) => PrChecksState::HeldAtCap,
+                (false, true) => PrChecksState::Running,
+            },
             tools: tools.clone(),
         };
         (SetView { row, tools, finished }, details)

@@ -172,11 +172,22 @@ impl Fleet {
         }
         let head = self.pull_head(manifest, number).await;
         let kept: Vec<store::KeptReviewRun> = self.store().lock().await.review_runs(manifest, number).unwrap_or_default();
+        let capped = match head.as_deref() {
+            Some(head) => self.check_capped(job, manifest, number, head).await,
+            None => None,
+        };
         let mut started = Vec::new();
+        let mut held = Vec::new();
         for tool in tools {
             let answered = head.as_deref().is_some_and(|head| {
                 kept.iter().any(|row| row.kind == "tool" && row.name == *tool && row.head == head && row.state == "done")
             });
+            // Past the cap a run waits for the owner; a result kept for the head costs nothing and still answers.
+            if let Some(why) = capped.as_deref().filter(|_| !answered) {
+                out.refused.push(format!("{tool}: {why}"));
+                held.push(tool.clone());
+                continue;
+            }
             let start = StartReviewRun { number, kind: ReviewRunKind::Tool, name: tool.clone(), again: !answered, place: None, finding: None, since: None };
             match Arc::clone(self).review_run_started(ManifestId::carried(manifest.to_string()), start).await {
                 Ok(run) => started.push(run),
@@ -184,8 +195,13 @@ impl Fleet {
             }
         }
         // Runs read the head the forge says as each starts, so a push between two starts leaves one off the set.
-        let Some(head) = started.first().map(|run| run.head.clone()) else { return out };
+        let head = match (started.first(), head) {
+            (Some(run), _) => run.head.clone(),
+            (None, Some(head)) if !held.is_empty() => head,
+            _ => return out,
+        };
         out.tools = started.iter().filter(|run| run.head == head).map(|run| run.name.clone()).collect();
+        let keeping: Vec<String> = out.tools.iter().chain(held.iter()).cloned().collect();
         let at = self.now().as_str().to_string();
         let set = {
             let mut store = self.store().lock().await;
@@ -196,11 +212,12 @@ impl Fleet {
                 .find(|one| one.manifest_id == manifest && one.number == number && one.head == head)
                 .map(|one| one.tools)
                 .unwrap_or_default();
-            let Ok(mut set) = store.keep_check_set(job, manifest, number, &head, &out.tools, &at) else { return out };
+            let Ok(mut set) = store.keep_check_set(job, manifest, number, &head, &keeping, &at) else { return out };
+            let _ = store.hold_check_tools(set.id, &held);
             if rerun {
                 let _ = store.mark_check_set_rerun(set.id);
                 set.rerun = true;
-            } else if set.told_at.is_some() && out.tools.iter().any(|tool| !before.contains(tool)) {
+            } else if set.told_at.is_some() && keeping.iter().any(|tool| !before.contains(tool)) {
                 let _ = store.untell_check_set(set.id);
                 let _ = store.reopen_check_round(set.id);
                 set.told_at = None;
@@ -209,6 +226,9 @@ impl Fleet {
         };
         // A run kept for this head answers at once and moves nothing, so the set is read now and not only when one moves.
         self.check_set_settled(set.id).await;
+        if !held.is_empty() {
+            self.check_card_kept(job, manifest, number).await;
+        }
         out.set = Some(set);
         out
     }

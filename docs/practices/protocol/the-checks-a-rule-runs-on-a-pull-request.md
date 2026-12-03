@@ -19,12 +19,12 @@ The act itself, `run_review_tools`, is the rule's and was added with the rule fi
 | `waive_check_finding` (`POST /review_checks/waive`, Bridge only) | Bridge writes | `WaiveCheckFinding` `{ repository, number, finding, reason }`. The finding is `waived` with his `reason` |
 | `send_back_check_finding` (`POST /review_checks/send_back`, Bridge only) | Bridge writes | `SendBackCheckFinding` `{ repository, number, finding }`. The finding is `sent_back`, and the Job is told and has one more round for it |
 | `rule_on_dispute` (`POST /review_checks/dispute`, Bridge only) | Bridge writes | `RuleOnDispute` `{ repository, number, finding, agree }`. `agree` makes it `waived`, with the Job's `why` as the `reason`; not agreeing makes it `sent_back` |
-| `release_check_cap` | Bridge writes | `ReleaseCheckCap` `{ repository, number }`: the runs held past the pull request's cap go on |
-| `CheckLeftovers` | Fleet writes, Bridge reads | The card in Needs you for one pull request, a `WaitingItem` of source `check_leftovers` with id `check_leftovers:<repository>#<number>` that carries it as `check_leftovers`: `{ repository, number, title, findings[], fixed, merge_held? }`. `fixed` counts the findings the Job fixed in its round, and `merge_held` is `true` while a blocking finding is open |
+| `release_check_cap` (`POST /review_checks/release_cap`, Bridge only) | Bridge writes | `ReleaseCheckCap` `{ repository, number }`: the runs held past the pull request's cap go on, and so does any the rule starts until the next push. Answers `ChecksStarted` |
+| `CheckLeftovers` | Fleet writes, Bridge reads | The card in Needs you for one pull request, a `WaitingItem` of source `check_leftovers` with id `check_leftovers:<repository>#<number>` that carries it as `check_leftovers`: `{ repository, number, title, findings[], fixed, merge_held?, held_at_cap? }`. `fixed` counts the findings the Job fixed in its round, `merge_held` is `true` while a blocking finding is open, and `held_at_cap` while runs wait past the cap, when the card is raised with no finding too |
 | `CheckLeftover` | Fleet writes, Bridge reads | One finding on the card: `{ id, tool, blocking?, place?, title, detail, mark, why? }`. `tool` is the tool's name, `detail` a sentence or two, or Fleet's reason for a tool that failed to run, and `why` the Job's sentence, which for `disputed` is its reason |
 | `RuleAct::RunReviewTools` | Bridge writes, Fleet reads | `{ tools[], cap_cents? }`. `cap_cents` is the most one pull request's runs may cost, and absent is no cap |
 | `RuleReviewTool` | Bridge writes, Fleet reads | `{ id, only?, on, blocking? }`. `on` is a list of `ReviewTrigger`, `opened`, `push` or `ready`, and absent reads as `["opened"]`, so a rule saved before triggers runs as it did; an empty list runs the tool only by hand. `blocking` absent is advisory. Scope stays `only.paths` |
-| `ReviewTool` | Fleet writes, Bridge reads | `model?`: the model the tool file's front matter names. Absent runs it on the project's review model |
+| `ReviewTool` | Fleet writes, Bridge reads | `model?`: the model the tool file's front matter names, which its runs use. Absent runs it on the project's review model |
 
 **Where the reason travels.** A dispute's reason is the finding's `why`, the Job's own sentence, as every mark of the Job's already carried one.
 A waive's reason is the owner's, so it rides in the mark, `waived` with `reason`, as `fixed` carries its commit, and a waive with no reason cannot be spelled.
@@ -34,8 +34,11 @@ A finding that was disputed and then waived keeps both.
 Where the forge gave the repository no name, the card names it by its manifest id, and the acts take either, so Bridge passes back what the card says.
 A tool that failed to run is left on the card under the tool's own id, and the acts take that id for its failure.
 
-**Not yet served.** `release_check_cap` has no operation file and no route yet.
-It is added with the cap, so no operation stands in the inventory with nothing serving it.
+**The cap counts every run kept for the pull request**, the ones the owner pressed by hand included, by the cost each recorded.
+At or past `cap_cents`, a tool the rule would start is kept in its set with no run (`check_set_held`), the set is `held_at_cap`, and the card says so; a result kept for the head is no run and still answers.
+**A release lasts until the next push**: Fleet keeps the head the forge says when the owner lets the runs go (`check_cap_releases`), starts every held tool, and starts any the rule asks for at that head whatever the spend.
+A push moves the head, so the next run past the cap is held again.
+Both tables are migration `20261203T0120Z-check_sets.cap.sql`, new tables only.
 | `Notice::ReviewChecks` (`review_checks`) | Fleet sends | The one word to the Job when the last tool of a set ends. A notice about code delivery, so a Job on a workflow that carries no code is sent none |
 
 **Refusals.**

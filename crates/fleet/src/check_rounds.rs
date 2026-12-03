@@ -119,7 +119,11 @@ pub fn check_card_items(cards: &[KeptCheckCard], job: &str) -> Vec<WaitingItem> 
         .iter()
         .filter_map(|kept| {
             let card: CheckLeftovers = ipc::decode("a card of what the review tools left", kept.card.as_bytes()).ok()?;
-            let text = format!("#{} {}: {} left after the Job's fix round", card.number, card.title, card.findings.len());
+            let text = match (card.findings.len(), card.held_at_cap) {
+                (0, _) => format!("#{} {}: review runs held at the cost cap", card.number, card.title),
+                (left, false) => format!("#{} {}: {left} left after the Job's fix round", card.number, card.title),
+                (left, true) => format!("#{} {}: {left} left, and review runs held at the cost cap", card.number, card.title),
+            };
             Some(WaitingItem {
                 order: 0,
                 why: String::new(),
@@ -277,14 +281,19 @@ impl Fleet {
     /// is open and no re-run is going**, so the card shows what the round left and not what is still moving.
     pub async fn check_card_kept(&self, job: &str, manifest: &str, number: u64) {
         let sets = self.job_sets(job, manifest, number).await;
+        // Runs held at the cap wait on him, so the card asks whatever else is moving.
+        let mut held_at_cap = false;
+        for set in &sets {
+            held_at_cap |= !self.store().lock().await.check_tools_held(set.id).unwrap_or_default().is_empty();
+        }
         for set in sets.iter().filter(|set| set.rerun) {
-            if !self.check_set_view(set).await.0.finished {
+            if !held_at_cap && !self.check_set_view(set).await.0.finished {
                 return;
             }
         }
         let latest = sets.iter().rev().find(|set| !set.rerun && set.told_at.is_some());
         let round_over = latest.is_some_and(|set| set.round_ended_at.is_some());
-        if latest.is_some() && !round_over {
+        if !held_at_cap && latest.is_some() && !round_over {
             return;
         }
         let standing = match round_over {
@@ -292,7 +301,7 @@ impl Fleet {
             false => Vec::new(),
         };
         let findings = leftovers_of(&standing);
-        if findings.is_empty() {
+        if findings.is_empty() && !held_at_cap {
             let _ = self.store().lock().await.drop_check_card(job, manifest, number);
             let _ = self.published_hosted(job).await;
             return;
@@ -309,6 +318,7 @@ impl Fleet {
             merge_held: standing.iter().any(|one| held_by(one).is_some()),
             findings,
             fixed,
+            held_at_cap,
         };
         let Ok(body) = ipc::encode(&card) else { return };
         let at = self.now().as_str().to_string();
@@ -367,7 +377,7 @@ impl Fleet {
     }
 
     /// The manifest of the repository an owner's act names, as `owner/name` or as a manifest id.
-    async fn check_repository_of(&self, repository: &str) -> Result<String, Refusal> {
+    pub(crate) async fn check_repository_of(&self, repository: &str) -> Result<String, Refusal> {
         let wanted = repository.trim().to_lowercase();
         if let Some(one) = self.named_repositories().await.into_iter().find(|one| one.slug == wanted) {
             return Ok(one.manifest_id.as_str().to_string());
@@ -378,7 +388,7 @@ impl Fleet {
         }
     }
 
-    fn act_refused(&self, said: String) -> Refusal {
+    pub(crate) fn act_refused(&self, said: String) -> Refusal {
         Refusal::Unacceptable(ipc::WireError::raised(ACT_REFUSED, said, self.run_id()))
     }
 

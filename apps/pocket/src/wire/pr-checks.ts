@@ -94,6 +94,8 @@ export type CheckLeftovers = {
   fixed: number;
   /** A blocking finding is still open, so the merge is held. */
   merge_held?: boolean;
+  /** Runs a rule would start wait past the pull request's `cap_cents`, until the owner calls `release_check_cap`. */
+  held_at_cap?: boolean;
 };
 
 /** One finding left on the card. */

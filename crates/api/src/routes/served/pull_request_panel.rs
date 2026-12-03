@@ -75,6 +75,11 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/review_checks/dispute",
     },
     Route {
+        operation: "release_check_cap",
+        method: "POST",
+        path: "/review_checks/release_cap",
+    },
+    Route {
         operation: "start_review_search",
         method: "POST",
         path: "/review_searches",

@@ -249,6 +249,10 @@ impl PullRequestPanel for FakeDaemon {
         Ok(ipc::CheckFindingMarked { number: ruling.number, finding: ruling.finding, mark })
     }
 
+    async fn release_check_cap(self: std::sync::Arc<Self>, release: ipc::ReleaseCheckCap) -> Result<ipc::ChecksStarted, Refusal> {
+        Ok(ipc::ChecksStarted { number: release.number, head: None, tools: Vec::new(), refused: Vec::new() })
+    }
+
     async fn get_review_runs(&self, _manifest_id: ManifestId, _number: u64) -> Result<ipc::ReviewRuns, Refusal> {
         Ok(ipc::ReviewRuns { runs: Vec::new() })
     }

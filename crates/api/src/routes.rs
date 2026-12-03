@@ -266,6 +266,7 @@ fn surface(served: Served) -> Router {
         .route("/review_checks/waive", post(crate::pull_request_panel::waive_check_finding))
         .route("/review_checks/send_back", post(crate::pull_request_panel::send_back_check_finding))
         .route("/review_checks/dispute", post(crate::pull_request_panel::rule_on_dispute))
+        .route("/review_checks/release_cap", post(crate::pull_request_panel::release_check_cap))
         .merge(crate::review_walks::mounted())
         .merge(crate::pull_review_memory::mounted())
         .merge(crate::other_macs::mounted())

@@ -226,6 +226,18 @@ pub(crate) async fn rule_on_dispute(State(served): State<Served>, body: Bytes) -
     }
 }
 
+/// 422 `fleet.check_act_refused` for a repository that is not served or a head the forge will not say.
+pub(crate) async fn release_check_cap(State(served): State<Served>, body: Bytes) -> Response {
+    let release: ipc::ReleaseCheckCap = match ipc::decode_body("a pull request whose review cap to let go", &body) {
+        Ok(release) => release,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.pull_request_panel_shared().release_check_cap(release).await {
+        Ok(started) => answer(StatusCode::OK, &started, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 pub(crate) async fn get_review_runs(
     State(served): State<Served>,
     Path((repository, number)): Path<(String, u64)>,

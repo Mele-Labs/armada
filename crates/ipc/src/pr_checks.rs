@@ -197,6 +197,9 @@ pub struct CheckLeftovers {
     /// A blocking finding is still open, so the merge is held.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub merge_held: bool,
+    /// Runs a rule would start wait past the pull request's `cap_cents`, until the owner calls `release_check_cap`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub held_at_cap: bool,
 }
 
 /// One finding left on the card.

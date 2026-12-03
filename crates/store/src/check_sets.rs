@@ -329,6 +329,53 @@ impl Store {
             .map_err(failed("keeping the head the review tools last read"))
     }
 
+    /// Keep `tools` of a set held at the cap, with no run.
+    pub fn hold_check_tools(&mut self, set: i64, tools: &[String]) -> Result<(), WriteError> {
+        for tool in tools {
+            self.conn
+                .execute("INSERT INTO check_set_held (set_id, tool) VALUES (?1, ?2) ON CONFLICT DO NOTHING", params![set, tool])
+                .map_err(failed("holding a review tool at the cap"))?;
+        }
+        Ok(())
+    }
+
+    /// The tools of a set held at the cap, in the order they were held.
+    pub fn check_tools_held(&self, set: i64) -> Result<Vec<String>, WriteError> {
+        let doing = "reading the review tools held at the cap";
+        let mut statement = self.conn.prepare("SELECT tool FROM check_set_held WHERE set_id = ?1 ORDER BY rowid").map_err(failed(doing))?;
+        let tools: Vec<String> = statement.query_map([set], |row| row.get(0)).map_err(failed(doing))?.collect::<Result<_, _>>().map_err(failed(doing))?;
+        Ok(tools)
+    }
+
+    /// Let a set's held tools go: they start, or are held again, as a new start decides.
+    pub fn release_check_tools(&mut self, set: i64) -> Result<(), WriteError> {
+        self.conn.execute("DELETE FROM check_set_held WHERE set_id = ?1", [set]).map(drop).map_err(failed("letting held review tools go"))
+    }
+
+    /// The head at which the owner last let a pull request's runs go past its cap. `None` where he never did.
+    pub fn check_cap_released(&self, manifest: &str, number: u64) -> Result<Option<String>, WriteError> {
+        self.conn
+            .query_row(
+                "SELECT head FROM check_cap_releases WHERE manifest_id = ?1 AND number = ?2",
+                params![manifest, i64::try_from(number).unwrap_or(i64::MAX)],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(failed("reading where the review cap was let go"))
+    }
+
+    /// Keep `head` as where the owner let a pull request's runs go past its cap.
+    pub fn release_check_cap(&mut self, manifest: &str, number: u64, head: &str) -> Result<(), WriteError> {
+        self.conn
+            .execute(
+                "INSERT INTO check_cap_releases (manifest_id, number, head) VALUES (?1, ?2, ?3) \
+                 ON CONFLICT (manifest_id, number) DO UPDATE SET head = excluded.head",
+                params![manifest, i64::try_from(number).unwrap_or(i64::MAX), head],
+            )
+            .map(drop)
+            .map_err(failed("keeping where the review cap was let go"))
+    }
+
     fn sets_where(&self, condition: &str, parameters: impl rusqlite::Params) -> Result<Vec<KeptCheckSet>, WriteError> {
         let doing = "reading sets of review tools";
         let mut statement = self.conn.prepare(&format!("SELECT {COLUMNS} FROM check_sets WHERE {condition} ORDER BY id")).map_err(failed(doing))?;
