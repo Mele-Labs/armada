@@ -95,6 +95,7 @@ mod web_pages;
 mod page_tab;
 mod parts_card;
 mod parts_fold;
+mod typing;
 mod parts_reader;
 mod live_pill;
 mod page_graphs;
@@ -606,6 +607,8 @@ pub struct JobView {
     review_from: Option<FocusHandle>,
     /// His notes on a sketch's parts, held until he sends them, by the sketch they are on (`sketch:<job>:<card>`).
     sketch_notes: HashMap<String, Vec<sketch_notes::Held>>,
+    /// The box he is typing in, which nothing Fleet sends moves him out of (`typing.rs`).
+    typing: Option<typing::Typing>,
     /// The last subagent threads read, newest last.
     subagents_read: Vec<(String, subagent_read::SubagentRead)>,
     /// The subagents a press on a thread's row opened as tabs, by `{job}/{subagent}`, for those the Job's ledger does not hold.
@@ -842,6 +845,7 @@ impl JobView {
             detail_zoom: None,
             review_from: None,
             sketch_notes: HashMap::new(),
+            typing: None,
             subagents_read: Vec::new(),
             subagents_opened: HashMap::new(),
             forks_read: HashMap::new(),
@@ -1225,7 +1229,10 @@ impl JobView {
         // Items put in front, of this Job or the one above it, leave the person where they were reading. So
         // does a row drawn again under the top: gpui's splice puts the top at the range's start otherwise.
         let shift = (lead + before + added) as isize - (page.lead + page.before) as isize;
-        // A thread that follows its tail needs no top kept: putting one back would stop it following.
+        // A thread that follows its tail needs no top kept: putting one back would stop it following. While he types in one of
+        // its boxes it stops following, so the box stays where he is (`typing.rs`).
+        self.hold_thread(id);
+        let page = self.pages.get_mut(id).expect("the page was just read");
         let top = (page.version.is_some() && !page.list.is_following_tail()).then(|| page.list.logical_scroll_top());
         page.list.splice(from_list..page.count, total - from_list);
         if let Some(top) = top.filter(|top| shift != 0 || added_earlier > 0 || top.item_ix >= from_list) {
@@ -1452,6 +1459,7 @@ impl Render for JobView {
             cx.notify();
         }
         self.tend_kept(window, cx);
+        self.tend_typing(window, cx);
         self.sync_walk_tabs(&id, cx);
         self.sync_web_walks(&id, window, cx);
         self.sync_page_tabs(&id, window, cx);

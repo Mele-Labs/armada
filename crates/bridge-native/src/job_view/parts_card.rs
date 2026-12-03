@@ -119,6 +119,14 @@ impl PartsState {
         self.large.get(key).copied()
     }
 
+    /// The takes note that has the keys and words in it, by its part.
+    pub(super) fn typed_note(&self, window: &Window, cx: &gpui::App) -> Option<String> {
+        self.notes.iter().find(|(_, input)| {
+            let input = input.read(cx);
+            input.focus_handle(cx).contains_focused(window, cx) && !input.value().trim().is_empty()
+        }).map(|(key, _)| key.clone())
+    }
+
     /// Whether any take is drawn large, so Esc puts it back before it folds the Needs you card.
     pub(super) fn any_large(&self) -> bool {
         !self.large.is_empty()
@@ -840,7 +848,7 @@ impl JobView {
             return Some(self.folded_parts(fold, page, look, cx));
         }
         // Only the Job's first open ask stands as a card, the thread's first card (`first_card`): while this one asks it is one line.
-        if !tab && !sheet && asking && self.asking_item(&job, id, cx).is_some() {
+        if !tab && !sheet && asking && self.asking_item(&job, id, cx).is_some() && self.typing_artifact(&job).is_none_or(|typed| typed != id) {
             return self.parts_pointer("thread", id, look, cx);
         }
         // In its own tab it is read only, under the same line: no pick, verdict or Dismiss is drawn there.
@@ -2523,12 +2531,12 @@ mod tests {
         });
         let held = |view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, _| view.artifact_items(JOB, None).iter().any(|one| one.artifact.as_deref() == Some("sketch:Rollout order")));
         assert!(held(&view, cx), "the sheet holds the vote while it waits");
-        let card = labelled_bounds(cx, gpui::Role::Article, "Takes: Rollout order");
+        let card = labelled_bounds(cx, gpui::Role::Article, "Takes: Pick the rollout order");
         // The take's head, where its radio stands: the picture under it opens the take larger.
         let take = labelled_in(cx, gpui::Role::RadioButton, "Pick B", card);
         cx.simulate_click(take.origin + gpui::point(px(16.), px(16.)), gpui::Modifiers::none());
         redraw(cx);
-        let card = labelled_bounds(cx, gpui::Role::Article, "Takes: Rollout order");
+        let card = labelled_bounds(cx, gpui::Role::Article, "Takes: Pick the rollout order");
         let send = labelled_in(cx, gpui::Role::Button, "Send pick", card);
         cx.simulate_click(send.center(), gpui::Modifiers::none());
         redraw(cx);

@@ -86,7 +86,7 @@ impl JobView {
 
     /// He starts on the ask in front, by a press or a key on the card: it stays in front while he answers it, whatever Fleet then
     /// asks or reorders. Until then Fleet's order moves it.
-    fn hold_front(&mut self, cx: &gpui::App) {
+    pub(super) fn hold_front(&mut self, cx: &gpui::App) {
         let Some(job) = self.shown.clone() else { return };
         let queue = self.ask_queue(&job, cx);
         let held = self.dock_of(&job).and_then(|dock| dock.ask_front.as_ref()).is_some_and(|front| queue.iter().any(|one| &one.item.id == front));

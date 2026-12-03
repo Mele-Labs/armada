@@ -488,6 +488,10 @@ impl JobView {
 
     /// A question that has not opened the panel yet opens it, once.
     pub(super) fn arrive(&mut self, id: &SharedString, cx: &gpui::App) {
+        // While he types, a new ask is not seen yet and opens no panel over him: it does once he stops (`typing.rs`).
+        if self.typing_in(id) {
+            return;
+        }
         // Nothing missing forgets that the tools band was put away.
         if self.record(id, cx).is_some_and(|record| record.tools_missing.is_none()) {
             if let Some(page) = self.pages.get_mut(id) {
