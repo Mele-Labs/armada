@@ -183,6 +183,36 @@ mod tests {
         (seen.get(), ticking())
     }
 
+    struct Many {
+        renders: std::rc::Rc<std::cell::Cell<usize>>,
+    }
+
+    impl Render for Many {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            self.renders.set(self.renders.get() + 1);
+            div().size_full().children((0..10).map(|_| moving(true, |_| div().size_4())))
+        }
+    }
+
+    #[gpui::test]
+    fn ten_running_loops_redraw_on_one_timer_at_most_thirty_times_a_second(cx: &mut TestAppContext) {
+        reset();
+        let renders = std::rc::Rc::new(std::cell::Cell::new(0));
+        let held = renders.clone();
+        let (_, cx) = cx.add_window_view(move |_, _| Many { renders: held });
+        cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        let from = renders.get();
+        for _ in 0..100 {
+            cx.executor().advance_clock(Duration::from_millis(10));
+            cx.run_until_parked();
+        }
+        let drawn = renders.get() - from;
+        assert!((20..=31).contains(&drawn), "{drawn} redraws in a second");
+    }
+
     #[gpui::test]
     fn a_running_loop_in_the_active_window_moves_and_asks_one_tick(cx: &mut TestAppContext) {
         assert_eq!(drawn(true, true, false, cx), (Some(true), true));
