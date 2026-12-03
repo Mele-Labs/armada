@@ -67,7 +67,7 @@ impl Fleet {
         let now = self.now();
         let mut standings = Vec::new();
         for who in holders {
-            if let Some(standing) = self.writing_in(&who).await {
+            if let Some(standing) = self.clashing_in(&who).await {
                 standings.push((who, standing));
             }
         }
@@ -93,6 +93,32 @@ impl Fleet {
             if !changed.is_empty() {
                 self.writes().wrote(who, &standing.manifest, changed, &now);
             }
+        }
+    }
+
+    /// **A Job the person resumed is checked again as if new**: its pause took it out of the table,
+    /// so it is credited with what its worktrees changed since the base, and every pair on those
+    /// files is due. Only then can a clash with it be told.
+    pub async fn writes_credited(&self, who: &Who) {
+        let Some(standing) = self.clashing_in(who).await else {
+            return;
+        };
+        let Some(served) = self.repositories().serving(&standing.manifest) else {
+            return;
+        };
+        let base = base_of(&served);
+        let under = beside(&self.worktrees_in(&standing.manifest).await, who);
+        let worktrees = standing.worktrees.clone();
+        let changed = tokio::task::spawn_blocking(move || {
+            worktrees
+                .iter()
+                .flat_map(|worktree| own_since_base(worktree, &base, &under).unwrap_or_default())
+                .collect::<BTreeSet<String>>()
+        })
+        .await
+        .unwrap_or_default();
+        if !changed.is_empty() {
+            self.writes().wrote(who, &standing.manifest, changed, &self.now());
         }
     }
 
@@ -137,7 +163,7 @@ impl Fleet {
             if held_in != manifest {
                 continue;
             }
-            if let Some(standing) = self.writing_in(&who).await {
+            if let Some(standing) = self.clashing_in(&who).await {
                 all.push((who, standing.worktrees));
             }
         }
@@ -146,7 +172,7 @@ impl Fleet {
 
     /// A holder's standing, or nothing after it has been dropped from the table.
     async fn writing_in_or_left(&self, who: &Who) -> Option<Standing> {
-        let standing = self.writing_in(who).await;
+        let standing = self.clashing_in(who).await;
         if standing.is_none() {
             self.writes().left(who);
         }

@@ -206,7 +206,10 @@ Where git will not answer, the last reading stands.
 **What each side is told.** The fact git gave: the files whose lines both write, and the branch that holds the other's writes, the one checked out in the worktree that clashed.
 A Job holding several slots is named by the slot whose changes conflict, not by the branch it was cut on.
 A Job hears it as a message from Fleet (`docs/concepts/session.md`, *What Fleet tells a Job*), with no instruction and no one blamed.
-Where the other Job is paused, the notice says so.
+**Nothing is told about a paused Job, and nothing to one.** Decided by the owner, 3 Dec 2026: "Fleet shouldn't notify you about a paused job."
+A paused Job is no holder: its pause takes it out of the table with its clashes, and a check that finds it paused drops it again.
+Its Resume checks it again as if new: it is credited with what its worktrees changed since the base, so each pair on those files is due, and only then can a clash with it be told.
+Confirmed 3 Dec 2026: a Job was told five times that it clashed with a Job paused the whole time, and the first notice told it to message that Job.
 **Told once per file per peer**, main a peer of its own: a file added to the overlap is told alone, a file already told is never said again, and a cleared one is never said.
 A file stays quiet here because it was told: the order two Jobs settle (*Claims a Job holds*) quiets only the claims notice.
 Each file told is kept in the store (`clash_told_paths`), and a notice by its words (`clash_told`), so a restart that refills the table repeats nothing.
@@ -291,6 +294,9 @@ Who is told of a shared file is chosen in one place, `shared_told_to` in `crates
 
 **The two Jobs settle which lands first. Fleet does not.** Decided by the owner, 27 Nov 2026: Fleet detects the shared file and tells both Jobs; no lead agent orders them and Fleet pauses neither.
 The notice reads `<Job> also writes <files>. Message it at <address> to agree which of you lands first, record that with settle_clash, and call raise_conflict if you cannot agree.`
+**A Job is never told to message a Job it cannot write to.** Where `message_job` would refuse the other Job, as one on a Mac that does not share it, the notice reads `<Job> also writes <files>. It cannot be messaged from this Job.`
+**Nothing is told while either Job is paused.** The pass holds the shared file back unsaid, and tells it once neither is paused, while the other Job still holds the file.
+Decided by the owner, 3 Dec 2026.
 
 | What happens | What Fleet keeps |
 |---|---|
