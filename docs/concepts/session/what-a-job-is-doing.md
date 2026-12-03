@@ -62,6 +62,11 @@ His own Stop press passes over the stop it leaves, as the migration did for ever
 Some stops are fine and get nudged too, which is what reading a week of them after landing is for.
 Kept in `stop_nudges` (one row a Job).
 
+**A project's first mate is told none of the words a Job is** (the owner, 3 Dec 2026: "first mate should not be notified of any guard or gates or anything that a normal job does").
+The one check every notice passes settles each unsent, so no caller asks again (`session_host/serving/telling.rs`).
+It still hears what he taught it, the wake after a limit or a sign-in, and the answers to its own asks (`Notice::heard_by_a_first_mate`).
+The mod hands it no feature pages and no Job browser reminder, as it hands it no Logbook and no reply check.
+
 **A stopped Job asks him to press nothing** (the owner, 3 Nov 2026: "If the app detects a stopped job, it should restart it. If it fails to restart it should dispatch a repair job unless fleet is down and the app is in a unhealthy state").
 It raises no item.
 A process that dies in a turn is started again once ([What a restart does to a job](a-job-fleet-hosts.md)).
