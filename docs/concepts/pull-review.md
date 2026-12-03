@@ -257,15 +257,18 @@ Letting them go on lasts until the next push: the held runs start, and so does a
 A row names the tool, where it came from and its model, and carries a switch, chips for its triggers (PR opened, Push, Job ready, Others' PRs), Blocking or Advisory, and its scope, and Edit.
 Others' PRs is `others`: the tool is offered on a pull request no Job opened, with Run review and Not now, and never runs by itself.
 `others` replaces the project's `review_on_new_pr`, which Fleet still reads so nothing is lost, and Bridge's next save of the rule moves it onto `others`.
-A press on a chip switches it, Edit opens the tool's prompt and model in place, and New check adds a tool.
+A press on a chip switches it, Edit opens the tool's prompt, model and files in place, and New check adds a tool.
+The Model field opens the composer's harness, model and effort panel, whose first row, Review model, leaves the file naming none.
+The Files field writes the rule's `only.paths` for the tool, and empty is all files.
 A row switched off keeps its chips, drawn quieter and pressed the same, so a check is set up before it runs.
 The foot holds the cap per pull request, in dollars, and says it is kept with the project.
 
 They edit one rule, *Review my PRs* (`review_my_prs`): its tools, each with its `on`, `blocking` and narrowing, and the rule's `cap_cents`.
 A switch off keeps the tool in the rule with `off: true` and its settings, and Fleet never runs a tool that says `off`.
 The first switch on or chip pressed makes the rule, and it goes once no tool is on and no tool switched off has settings of its own.
-The scope chip says All files, or the paths the tool is narrowed to, and a press on it opens the rule in the Workflow editor.
-A tool's prompt and `model` stay in its own file ([Review tools](#review-tools)); the rule holds the rest.
+The scope chip says All files, or the paths the tool is narrowed to, and a press on it opens a box of globs split by commas, which Enter keeps and Esc puts away.
+The paths narrow every trigger: a tool runs only when the pull request changes one of them.
+A tool's prompt, `model`, `effort` and `harness` stay in its own file ([Review tools](#review-tools)); the rule holds the rest.
 
 **The rule is kept with the project, wherever the project is kept** ([Project](project.md)), as a piece within the project and saved at once through `save_lifecycle_piece`.
 **The Workflow editor shows the same rule**, as a rule whose Do field is *Run review tools*, with each tool a chip and a row under the sentence for what narrows it.
@@ -357,6 +360,8 @@ The server is stopped first, the bay released next and the row deleted last, so 
 **A review tool or explanation is one file: its kind, its name, its prompt and, optionally, its `model`.** What shape its answer takes is not the file's to say.
 A tool answers findings, the four explanations Armada carries answer the shape their id has, and any other explanation answers text.
 **`model` is a front matter key naming the model the tool runs on**, so a narrow, scoped tool can run on a cheaper one; a file without it runs on `models.review`.
+`effort` names how hard it thinks (`low`, `medium`, `high`, `xhigh` or `max`), and a file without it thinks at the model's own; a file naming another word is left out and named.
+`harness` names the harness it runs under, and Fleet runs one today, so a file naming another is refused when it is run.
 
 | Place | Whose | Wins over |
 |---|---|---|

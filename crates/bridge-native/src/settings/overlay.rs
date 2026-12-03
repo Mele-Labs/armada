@@ -1113,7 +1113,7 @@ impl SettingsOverlay {
             return true;
         }
         // A choice's list open over Settings takes its own keys.
-        if self.popup.is_some() {
+        if self.popup.is_some() || self.review_rule_tune_open() {
             return false;
         }
         // The lanes take their own keys while they hold them; an Esc they leave comes back to `render_lanes`.

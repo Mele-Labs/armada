@@ -947,7 +947,8 @@ pub static REVIEW_RULE_STEPS: &[Step] = &[
 
 /// `native-review-checks`: Pull requests › Review checks. Every tool has its chips under its name: the moments it runs at
 /// with Others' PRs, Blocking or Advisory, the files it reads and Edit. A tool switched off draws them quieter and is set
-/// up the same, and its switch only says whether it runs. New check and the cap per PR stand at the foot.
+/// up the same, and its switch only says whether it runs. New check and the cap per PR stand at the foot. Edit and New
+/// check take the composer's harness, model and effort panel, and the files the check reads on every trigger.
 pub const REVIEW_CHECKS: &str = "native-review-checks";
 
 pub static REVIEW_CHECKS_STEPS: &[Step] = &[
@@ -955,17 +956,20 @@ pub static REVIEW_CHECKS_STEPS: &[Step] = &[
     step("\u{2318}P opens the Editing picker", Verb::Key("cmd-p"), "menu", "Editing"),
     press_on("work-api picked", "menuitem", "work-api", "button", "Pull requests"),
     press_on("Pull requests: the review checks of the project", "button", "Pull requests", "group", "Review tools"),
-    step("Each check says where it came from and its model, with its switch at the right", Verb::Wheel("region", "Pull requests", 1400), "switch", "Possible bugs, on"),
+    step("Each check says where it came from, its model and its effort, with its switch at the right", Verb::Wheel("region", "Pull requests", 1400), "switch", "Possible bugs, on"),
     step("A check switched on has its chips: the moments it runs at, Blocking, its files and Edit", Verb::Look, "switch", "Possible bugs: Blocking"),
     step("A check switched off keeps its chips, quieter", Verb::Look, "switch", "Risks: PR opened"),
     press_on("Push off: it runs when the PR opens alone, saved at once", "switch", "Possible bugs: Push", "switch", "Possible bugs: Push"),
     press_on("Advisory to Blocking: its open findings hold the merge", "switch", "API breaking changes: Advisory", "switch", "API breaking changes: Blocking"),
     step("Others' PRs offers a check on a PR no Job opened", Verb::Hover, "switch", "API breaking changes: Others' PRs"),
     press_on("Switched on, it is offered in Needs you and never runs by itself", "switch", "API breaking changes: Others' PRs", "switch", "API breaking changes: Others' PRs"),
+    step("The files chip: it runs only when the PR changes one of them, on every trigger", Verb::Hover, "button", "SQL safety: src/db/**"),
     press_on("The files chip opens the globs it reads", "button", "SQL safety: src/db/**", "textbox", "Files SQL safety reads"),
     step("Another glob, after a comma", Verb::Type(", migrations/**"), "textbox", "Files SQL safety reads"),
     step("Enter keeps them", Verb::Key("enter"), "button", "SQL safety: src/db/**, migrations/**"),
-    press_on("Edit opens the check's prompt and model in place", "button", "Possible bugs: Edit", "textbox", "Prompt of Possible bugs"),
+    press_on("Edit opens the check's prompt, model and files in place", "button", "Possible bugs: Edit", "textbox", "Prompt of Possible bugs"),
+    step("Its model is the composer's panel, set to Opus at high effort", Verb::Look, "button", "Model of Possible bugs"),
+    step("Its files are empty: it reads all files", Verb::Look, "textbox", "Files Possible bugs reads"),
     step("Armada's own check is saved as your copy", Verb::Look, "button", "Save"),
     step("Esc puts it away", Verb::Key("escape"), "button", "Possible bugs: Edit"),
     press_on("Risks set up while off: Push on, saved, and it stays off", "switch", "Risks: Push", "switch", "Risks, on"),
@@ -974,6 +978,13 @@ pub static REVIEW_CHECKS_STEPS: &[Step] = &[
     press_on("New check opens its form at the foot", "button", "New check", "textbox", "New check's name"),
     step("Its name", Verb::Type("Migrations"), "textbox", "New check's name"),
     step("Its prompt", Verb::Type("Read the migrations for a lock held across a long write."), "textbox", "New check's prompt"),
+    press_on("Model opens the harness, model and effort panel, the review model first", "button", "New check's model", "menuitemcheckbox", "Review model"),
+    step("The one harness Fleet runs stands above the models", Verb::Look, "toolbar", "Harness"),
+    press_on("Sonnet picked", "menuitemcheckbox", "Sonnet 5.5", "menuitemcheckbox", "Sonnet 5.5"),
+    press_on("At high effort", "menuitemcheckbox", "high", "menuitemcheckbox", "high"),
+    step("Esc puts the panel away, and the field says Sonnet at high effort", Verb::Key("escape"), "button", "New check's model"),
+    step("The files it reads, on every trigger", Verb::Type("migrations/**"), "textbox", "New check's files"),
     press_on("Save writes it in Kit, and it joins the list switched off", "button", "Save", "switch", "Migrations, on"),
+    step("Its files chip reads the glob typed", Verb::Look, "button", "Migrations: migrations/**"),
     step("The cap per PR, in dollars", Verb::Look, "textbox", "Cap per PR"),
 ];

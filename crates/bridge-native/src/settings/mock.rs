@@ -121,7 +121,7 @@ fn with_models(mut list: SettingsList) -> SettingsList {
 
 /// The review tools every mock repository resolves: Armada's, this project's own and Kit's.
 fn resolved_tools() -> Vec<ipc::ReviewTool> {
-    let one = |id: &str, name: &str, source: ipc::ReviewToolSource| ipc::ReviewTool { id: id.into(), kind: ipc::ReviewToolKind::Tool, name: name.into(), prompt: format!("Read the change for {}.", name.to_lowercase()), model: None, source, replaces: None, hides: None };
+    let one = |id: &str, name: &str, source: ipc::ReviewToolSource| ipc::ReviewTool { id: id.into(), kind: ipc::ReviewToolKind::Tool, name: name.into(), prompt: format!("Read the change for {}.", name.to_lowercase()), model: None, effort: None, harness: None, source, replaces: None, hides: None };
     vec![
         one("risks", "Risks", ipc::ReviewToolSource::Armada),
         one("bugs", "Possible bugs", ipc::ReviewToolSource::Armada),
@@ -679,6 +679,8 @@ impl MockFleet {
             ipc::ReviewToolScope::Repository => ipc::ReviewToolSource::Repository,
         };
         let model = save.model.filter(|model| !model.trim().is_empty());
+        let effort = save.effort.filter(|effort| !effort.trim().is_empty());
+        let harness = save.harness.filter(|harness| !harness.trim().is_empty());
         match self.resolved_tools.iter_mut().find(|one| one.id == id) {
             Some(held) if held.source == source && !save.overwrite => return Err(Refused { code: Some("fleet.review_tool_exists".into()), ..Refused::said(format!("There is a check named {} already", save.name.trim())) }),
             Some(held) => {
@@ -688,8 +690,10 @@ impl MockFleet {
                 }
                 held.prompt = save.prompt;
                 held.model = model;
+                held.effort = effort;
+                held.harness = harness;
             }
-            None => self.resolved_tools.push(ipc::ReviewTool { id, kind: save.kind, name: save.name.trim().to_string(), prompt: save.prompt, model, source, replaces: None, hides: None }),
+            None => self.resolved_tools.push(ipc::ReviewTool { id, kind: save.kind, name: save.name.trim().to_string(), prompt: save.prompt, model, effort, harness, source, replaces: None, hides: None }),
         }
         Ok(ipc::ReviewTools { tools: self.resolved_tools.clone(), left_out: Vec::new() })
     }
@@ -700,9 +704,9 @@ impl MockFleet {
     pub fn review_checks_project(&mut self) {
         let member = ipc::ProjectMember { manifest_id: ipc::ManifestId::carried("sample-api"), folder: None };
         self.projects.projects.push(ipc::Project { id: "work-api".into(), name: "work-api".into(), members: vec![member], ..ipc::Project::default() });
-        let tool = |id: &str, name: &str, model: &str, source: ipc::ReviewToolSource| ipc::ReviewTool { id: id.into(), kind: ipc::ReviewToolKind::Tool, name: name.into(), prompt: format!("Read the change for {}.", name.to_lowercase()), model: Some(model.into()), source, replaces: None, hides: None };
+        let tool = |id: &str, name: &str, model: &str, source: ipc::ReviewToolSource| ipc::ReviewTool { id: id.into(), kind: ipc::ReviewToolKind::Tool, name: name.into(), prompt: format!("Read the change for {}.", name.to_lowercase()), model: Some(model.into()), effort: None, harness: None, source, replaces: None, hides: None };
         self.resolved_tools = vec![
-            tool("bugs", "Possible bugs", "opus", ipc::ReviewToolSource::Armada),
+            ipc::ReviewTool { effort: Some("high".into()), ..tool("bugs", "Possible bugs", "opus", ipc::ReviewToolSource::Armada) },
             tool("sql-safety", "SQL safety", "sonnet", ipc::ReviewToolSource::Repository),
             tool("api-breaking-changes", "API breaking changes", "opus", ipc::ReviewToolSource::Armada),
             tool("risks", "Risks", "opus", ipc::ReviewToolSource::Armada),

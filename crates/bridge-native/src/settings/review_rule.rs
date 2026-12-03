@@ -1,7 +1,8 @@
 //! Pull requests › Review checks: each review tool a repository of the project has, one row each. The row says the
 //! tool's name, where it came from and the model it runs on, and at its right the switch that says whether the rule runs
 //! it. Under it, on or off, a line of chips: the moments it runs at (PR opened, Push, Job ready, Others' PRs), Blocking
-//! or Advisory, the files it reads, and Edit, which opens its prompt and model in place. A tool switched off draws them
+//! or Advisory, the files it reads, and Edit, which opens its prompt, model and files in place. The model is the
+//! composer's harness, model and effort panel, its first row the project's review model. A tool switched off draws them
 //! quieter and is set up the same. At the foot, New check writes a tool of Kit's, and the cap per PR beside it is what
 //! the tools may spend on one pull request.
 //!
@@ -10,8 +11,9 @@
 //! switched off has settings of its own. Others' PRs is the `others` moment, which took the place of the project's
 //! `review_on_new_pr`: a save moves the tools that value still names into the rule and clears it. The rule is saved at
 //! once, through `save_lifecycle_piece`, as a piece within the project. A tool the rule narrows by workflow or feature
-//! says how under its name, and a press on that line opens the rule in the workflow editor. A tool's prompt and model
-//! are its own file, saved through `save_review_tool`.
+//! says how under its name, and a press on that line opens the rule in the workflow editor. A tool's prompt, model,
+//! effort and harness are its own file, saved through `save_review_tool`; its files are the rule's `only.paths`, on
+//! every trigger, and the file holds nothing of them.
 //!
 //! The tools and the rule are read off the main thread when the project's page is shown.
 
@@ -25,6 +27,7 @@ use super::overlay::SettingsOverlay;
 use super::project::{Column, Key};
 use super::view::{bone, ghost_with, mono, refusal, ringed, small, switch_track, tip};
 use crate::assets::icon_path;
+use crate::job_view::tune::{display_of, effort_meter, effort_place, TunePicker, Tuned};
 use crate::labels::labelled;
 use crate::lanes_editor::rule as rules;
 use crate::look::{token, Look};
@@ -66,9 +69,10 @@ struct Fields {
     name: Entity<InputState>,
     /// The prompt, of the tool being edited or the new check.
     prompt: Entity<TextareaState>,
-    model: Entity<InputState>,
     /// The globs of the tool whose files are being edited, split by commas.
     globs: Entity<InputState>,
+    /// The files field of the Edit and New check forms, split by commas.
+    files: Entity<InputState>,
     /// The cap per PR, in dollars.
     cap: Entity<InputState>,
 }
@@ -78,7 +82,7 @@ struct Fields {
 enum Open {
     /// The files a tool reads, by its id.
     Scope(String),
-    /// A tool's prompt and model, by its id.
+    /// A tool's prompt, model and files, by its id.
     Edit(String),
     /// New check.
     New,
@@ -104,6 +108,11 @@ pub struct ReviewRule {
     form_save: FocusHandle,
     form_cancel: FocusHandle,
     fields: Fields,
+    /// What the open form's Model field holds, and its key.
+    tuning: FormTuning,
+    tune_key: FocusHandle,
+    /// The harness, model and effort panel, while it is open under the Model field.
+    tune: Option<(Entity<TunePicker>, Vec<Subscription>)>,
     open: Option<Open>,
     /// What Fleet said of the last save, where it refused.
     refused: Option<String>,
@@ -120,8 +129,8 @@ impl ReviewRule {
         let fields = Fields {
             name: cx.new(|cx| InputState::new(window, cx).placeholder("Name")),
             prompt: cx.new(|cx| TextareaState::new(window, cx).auto_grow(4, 16)),
-            model: cx.new(|cx| InputState::new(window, cx).placeholder("Review model")),
             globs: cx.new(|cx| InputState::new(window, cx).placeholder("All files")),
+            files: cx.new(|cx| InputState::new(window, cx).placeholder("All files")),
             cap: cx.new(|cx| InputState::new(window, cx).placeholder("No cap")),
         };
         // Enter keeps the files or the cap typed; leaving the cap keeps it too.
@@ -149,6 +158,9 @@ impl ReviewRule {
             form_save: cx.focus_handle().tab_stop(true),
             form_cancel: cx.focus_handle().tab_stop(true),
             fields,
+            tuning: FormTuning::default(),
+            tune_key: cx.focus_handle().tab_stop(true),
+            tune: None,
             open: None,
             refused: None,
             form_refused: None,
@@ -160,6 +172,14 @@ impl ReviewRule {
     }
 }
 
+/// The harness, model and effort a form saves into the tool's file, each absent for the review model's own.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct FormTuning {
+    model: Option<String>,
+    effort: Option<String>,
+    harness: Option<String>,
+}
+
 /// One row: the tool, where it came from, its model, how the rule narrows it, and what the rule says of it.
 struct Shown {
     id: String,
@@ -167,6 +187,8 @@ struct Shown {
     kind: ReviewToolKind,
     source: ReviewToolSource,
     model: Option<String>,
+    effort: Option<String>,
+    harness: Option<String>,
     /// The rule runs it. Off, its chips still say how it is set up.
     on: bool,
     /// How the rule narrows the tool by workflow or feature, said as the line that opens the rule.
@@ -188,6 +210,24 @@ pub fn source_said(source: ReviewToolSource) -> &'static str {
 /// The model a tool runs on, as its row says it: the project's review model where its file names none.
 pub fn model_line(model: Option<&str>) -> String {
     model.filter(|model| !model.trim().is_empty()).map_or_else(|| "Review model".to_string(), crate::job_view::subagent_read::model_said)
+}
+
+/// An effort as a row and the Model field say it: `High`.
+pub fn effort_said(effort: &str) -> String {
+    match effort {
+        "xhigh" => "Extra high".to_string(),
+        word => word.chars().take(1).flat_map(char::to_uppercase).chain(word.chars().skip(1)).collect(),
+    }
+}
+
+/// Where a tool came from, its model and its effort, as the line under its name: `Armada's · Opus · High`. A harness
+/// its file names is said first among them.
+pub fn tuning_line(source: ReviewToolSource, harness: Option<&str>, model: Option<&str>, effort: Option<&str>) -> String {
+    let mut parts = vec![source_said(source).to_string()];
+    parts.extend(harness.map(str::to_string));
+    parts.push(model_line(model));
+    parts.extend(effort.map(effort_said));
+    parts.join(" \u{b7} ")
 }
 
 /// The tools the rule runs, where it runs any.
@@ -349,6 +389,8 @@ impl ReviewRule {
                     kind: tool.kind,
                     source: tool.source,
                     model: tool.model.clone(),
+                    effort: tool.effort.clone(),
+                    harness: tool.harness.clone(),
                     on: pick.is_some_and(|pick| !pick.off),
                     narrowed: elsewhere.as_ref().and_then(|only| narrowing_said(only, workflow_name)),
                     triggers: pick.map_or_else(ReviewTrigger::when_unsaid, |pick| pick.on.clone()),
@@ -399,6 +441,15 @@ enum Stop {
     New,
     FormSave,
     FormCancel,
+}
+
+/// The name the open form's Model field is read by: the tool it edits, or the new check's.
+fn tune_name(open: &Option<Open>, tool_name: Option<&str>) -> String {
+    match (open, tool_name) {
+        (Some(Open::New), _) => "New check's model".to_string(),
+        (_, Some(name)) => format!("Model of {name}"),
+        _ => "Model".to_string(),
+    }
 }
 
 impl SettingsOverlay {
@@ -526,8 +577,8 @@ impl SettingsOverlay {
         let fields = &self.review_rule.fields;
         match &self.review_rule.open {
             Some(Open::Scope(_)) => vec![fields.globs.read(cx).focus_handle(cx)],
-            Some(Open::Edit(_)) => vec![Focusable::focus_handle(fields.prompt.read(cx), cx), fields.model.read(cx).focus_handle(cx)],
-            Some(Open::New) => vec![fields.name.read(cx).focus_handle(cx), Focusable::focus_handle(fields.prompt.read(cx), cx), fields.model.read(cx).focus_handle(cx)],
+            Some(Open::Edit(_)) => vec![Focusable::focus_handle(fields.prompt.read(cx), cx), self.review_rule.tune_key.clone(), fields.files.read(cx).focus_handle(cx)],
+            Some(Open::New) => vec![fields.name.read(cx).focus_handle(cx), Focusable::focus_handle(fields.prompt.read(cx), cx), self.review_rule.tune_key.clone(), fields.files.read(cx).focus_handle(cx)],
             None => Vec::new(),
         }
     }
@@ -647,6 +698,12 @@ impl SettingsOverlay {
     /// A chip pressed: a moment or Blocking switched and saved at once, the files or the prompt opened in place.
     pub fn press_review_chip(&mut self, tool: &str, chip: Chip, window: &mut Window, cx: &mut Context<Self>) {
         let Some((project, _)) = self.scope.project.clone() else { return };
+        // The files and the prompt open whatever is being saved: opening a box saves nothing.
+        match chip {
+            Chip::Scope => return self.open_review_scope(tool, window, cx),
+            Chip::Edit => return self.open_review_edit(tool, window, cx),
+            _ => {}
+        }
         if !self.review_rule_ready() {
             return;
         }
@@ -657,8 +714,7 @@ impl SettingsOverlay {
                 with_pick(current.as_ref(), tool, &project, |pick| pick.on = toggled(&pick.on, trigger))
             }
             Chip::Blocking => with_pick(current.as_ref(), tool, &project, |pick| pick.blocking = !pick.blocking),
-            Chip::Scope => return self.open_review_scope(tool, window, cx),
-            Chip::Edit => return self.open_review_edit(tool, window, cx),
+            Chip::Scope | Chip::Edit => return,
         };
         if next != current {
             self.save_review_rule(next, window, cx);
@@ -670,7 +726,8 @@ impl SettingsOverlay {
         if self.review_rule.open == Some(Open::Scope(tool.to_string())) {
             return self.close_review_form(window, cx);
         }
-        let paths = picks_of(self.review_rule_now().as_ref()).into_iter().find(|one| one.id == tool).map(|one| one.only.paths.join(", ")).unwrap_or_default();
+        let paths = self.paths_of(tool);
+        self.review_rule.tune = None;
         self.review_rule.open = Some(Open::Scope(tool.to_string()));
         self.review_rule.form_refused = None;
         self.review_rule.fields.globs.update(cx, |field, cx| {
@@ -700,15 +757,23 @@ impl SettingsOverlay {
         cx.notify();
     }
 
-    /// A tool's prompt and model, opened under its row. A second press puts them away.
+    /// The files the rule reads `tool` on, as the fields show them.
+    fn paths_of(&self, tool: &str) -> String {
+        picks_of(self.review_rule_now().as_ref()).into_iter().find(|one| one.id == tool).map(|one| one.only.paths.join(", ")).unwrap_or_default()
+    }
+
+    /// A tool's prompt, model and files, opened under its row. A second press puts them away.
     fn open_review_edit(&mut self, tool: &str, window: &mut Window, cx: &mut Context<Self>) {
         if self.review_rule.open == Some(Open::Edit(tool.to_string())) {
             return self.close_review_form(window, cx);
         }
-        let Some((prompt, model)) = self.review_rule.tool(tool).map(|one| (one.prompt.clone(), one.model.clone().unwrap_or_default())) else { return };
+        let Some((prompt, tuning)) = self.review_rule.tool(tool).map(|one| (one.prompt.clone(), FormTuning { model: one.model.clone(), effort: one.effort.clone(), harness: one.harness.clone() })) else { return };
+        let paths = self.paths_of(tool);
         self.review_rule.open = Some(Open::Edit(tool.to_string()));
         self.review_rule.form_refused = None;
-        self.review_rule.fields.model.update(cx, |field, cx| field.set_value(model, window, cx));
+        self.review_rule.tuning = tuning;
+        self.review_rule.tune = None;
+        self.review_rule.fields.files.update(cx, |field, cx| field.set_value(paths, window, cx));
         self.review_rule.fields.prompt.update(cx, |field, cx| {
             field.set_value(prompt, window, cx);
             field.focus(window, cx);
@@ -723,7 +788,9 @@ impl SettingsOverlay {
         }
         self.review_rule.open = Some(Open::New);
         self.review_rule.form_refused = None;
-        self.review_rule.fields.model.update(cx, |field, cx| field.set_value("", window, cx));
+        self.review_rule.tuning = FormTuning::default();
+        self.review_rule.tune = None;
+        self.review_rule.fields.files.update(cx, |field, cx| field.set_value("", window, cx));
         self.review_rule.fields.prompt.update(cx, |field, cx| field.set_value("", window, cx));
         self.review_rule.fields.name.update(cx, |field, cx| {
             field.set_value("", window, cx);
@@ -741,6 +808,7 @@ impl SettingsOverlay {
             None => None,
         };
         self.review_rule.form_refused = None;
+        self.review_rule.tune = None;
         if let Some(back) = back {
             window.focus(&back, cx);
         }
@@ -763,20 +831,22 @@ impl SettingsOverlay {
             return;
         }
         let prompt = self.review_rule.fields.prompt.read(cx).value().to_string();
-        let model = Some(self.review_rule.fields.model.read(cx).value().trim().to_string()).filter(|model| !model.is_empty());
-        let save = match self.review_rule.open.clone() {
+        let FormTuning { model, effort, harness } = self.review_rule.tuning.clone();
+        let paths = globs_of(&self.review_rule.fields.files.read(cx).value());
+        let (save, edited) = match self.review_rule.open.clone() {
             Some(Open::Edit(tool)) => {
                 let Some(one) = self.review_rule.tool(&tool) else { return };
                 // Armada's own file is never written: an edit of it is Kit's copy, which takes its place.
                 let scope = if one.source == ReviewToolSource::Repository { ipc::ReviewToolScope::Repository } else { ipc::ReviewToolScope::Kit };
-                ipc::SaveReviewTool { scope, kind: one.kind, name: one.name.clone(), prompt, model, overwrite: one.source != ReviewToolSource::Armada }
+                (ipc::SaveReviewTool { scope, kind: one.kind, name: one.name.clone(), prompt, model, effort, harness, overwrite: one.source != ReviewToolSource::Armada }, Some(tool))
             }
             Some(Open::New) => {
                 let name = self.review_rule.fields.name.read(cx).value().trim().to_string();
-                ipc::SaveReviewTool { scope: ipc::ReviewToolScope::Kit, kind: ReviewToolKind::Tool, name, prompt, model, overwrite: false }
+                (ipc::SaveReviewTool { scope: ipc::ReviewToolScope::Kit, kind: ReviewToolKind::Tool, name, prompt, model, effort, harness, overwrite: false }, None)
             }
             _ => return,
         };
+        let name = save.name.trim().to_string();
         if save.name.trim().is_empty() || save.prompt.trim().is_empty() {
             self.review_rule.form_refused = Some("A check needs a name and a prompt".into());
             cx.notify();
@@ -791,15 +861,71 @@ impl SettingsOverlay {
                 this.review_rule.saving = false;
                 match done {
                     Ok(read) => {
+                        // The files are the rule's: the tool saved, the rule reads it on the files typed.
+                        let id = edited.or_else(|| read.tools.iter().find(|one| one.name == name).map(|one| one.id.clone()));
                         this.review_rule.take_tools(read.tools);
                         this.make_review_rule_stops(cx);
                         this.close_review_form(window, cx);
+                        if let Some(id) = id {
+                            this.save_review_files(&id, paths, window, cx);
+                        }
                     }
                     Err(why) => this.review_rule.form_refused = Some(why.said),
                 }
                 cx.notify();
             });
         }));
+        cx.notify();
+    }
+
+    /// The rule reads `tool` on `paths`, all files where none is, saved where that changed it.
+    fn save_review_files(&mut self, tool: &str, paths: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((project, _)) = self.scope.project.clone() else { return };
+        if !self.review_rule_ready() {
+            return;
+        }
+        let current = self.review_rule_now();
+        let next = with_pick(current.as_ref(), tool, &project, |pick| pick.only.paths = paths);
+        if next != current {
+            self.save_review_rule(next, window, cx);
+        }
+    }
+
+    /// Whether the harness, model and effort panel is open: it takes its own keys.
+    pub(super) fn review_rule_tune_open(&self) -> bool {
+        self.review_rule.tune.is_some()
+    }
+
+    /// The harness, model and effort panel, opened under the open form's Model field. A second press puts it away.
+    fn open_review_tune(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.review_rule.tune.take().is_some() {
+            cx.notify();
+            return;
+        }
+        let tool_name = match &self.review_rule.open {
+            Some(Open::Edit(id)) => self.review_rule.tool(id).map(|one| one.name.clone()),
+            _ => None,
+        };
+        let name = tune_name(&self.review_rule.open, tool_name.as_deref());
+        let Some(at) = super::view::bounds_of(window, cx, Role::Button, &name).map(|bounds| bounds.bottom_left()) else { return };
+        let held = self.models.held.as_ref().and_then(|held| held.as_ref().ok());
+        let offered = held.map(|held| held.offered.clone());
+        let harnesses = held.map(|held| held.harnesses.clone()).unwrap_or_default();
+        let default = self.slot_word(super::models::Slot::Reviews);
+        let FormTuning { model, effort, harness } = self.review_rule.tuning.clone();
+        let picker = cx.new(|cx| TunePicker::new(offered, default, model, effort, at, cx).for_review(harnesses, harness));
+        let tuned = cx.subscribe_in(&picker, window, |this, _, tuned: &Tuned, _, cx| {
+            this.review_rule.tuning = FormTuning { model: tuned.model.clone(), effort: tuned.effort.clone(), harness: tuned.harness.clone() };
+            cx.notify();
+        });
+        let dismissed = cx.subscribe_in(&picker, window, |this, _, _: &gpui::DismissEvent, window, cx| {
+            this.review_rule.tune = None;
+            window.focus(&this.review_rule.tune_key, cx);
+            cx.notify();
+        });
+        let keys = Focusable::focus_handle(picker.read(cx), cx);
+        window.defer(cx, move |window, cx| window.focus(&keys, cx));
+        self.review_rule.tune = Some((picker, vec![tuned, dismissed]));
         cx.notify();
     }
 
@@ -831,6 +957,10 @@ impl SettingsOverlay {
     /// Space and Enter press the stop that has the keys; ↑ and ↓ move among the stops, and past either end to the row
     /// beside. False where none of them has the keys.
     pub(super) fn review_rule_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.review_rule.tune_key.is_focused(window) && matches!(key, "enter" | "space") {
+            self.open_review_tune(window, cx);
+            return true;
+        }
         let stops = self.review_rule_keys(cx);
         let Some(at) = stops.iter().position(|(handle, _)| handle.is_focused(window)) else { return false };
         match key {
@@ -907,7 +1037,8 @@ pub fn block(this: &SettingsOverlay, look: &Look, window: &Window, cx: &Context<
             .child(labelled(list, Role::List, title))
             .children(foot)
             .children(refused)
-            .children(footer),
+            .children(footer)
+            .children(this.review_rule.tune.as_ref().map(|(picker, _)| picker.clone())),
         Role::Group,
         title,
     )
@@ -918,7 +1049,8 @@ pub fn block(this: &SettingsOverlay, look: &Look, window: &Window, cx: &Context<
 /// tool switched off, every chip is quieter and unfilled, and still pressed the same.
 #[allow(clippy::too_many_arguments)]
 fn chip(this: &SettingsOverlay, tool: &Shown, kind: Chip, said: String, on: bool, hue: Option<(Hsla, Hsla)>, wide: Option<gpui::Pixels>, hover: &'static str, look: &Look, window: &Window, cx: &Context<SettingsOverlay>) -> AnyElement {
-    let off = !this.live || this.review_rule.saving;
+    // Opening the files or the prompt saves nothing, so those two take a press while a save is out.
+    let off = !this.live || (this.review_rule.saving && !matches!(kind, Chip::Scope | Chip::Edit));
     let (ink, ground, edge) = match (tool.on, on, hue) {
         (true, true, Some((ink, ground))) => (ink, ground, ink),
         (true, true, None) => (look.color(token::FG_DEFAULT), look.color(token::ACCENT_MUTED), look.color(token::ACCENT)),
@@ -999,9 +1131,9 @@ fn chips(this: &SettingsOverlay, one: &Shown, column: gpui::Pixels, look: &Look,
             window,
             cx,
         ))
-        .child(chip(this, one, Chip::Scope, scope, !one.paths.is_empty(), None, None, "The files it reads. Press to change them", look, window, cx));
+        .child(chip(this, one, Chip::Scope, scope, !one.paths.is_empty(), None, None, "Runs only when the PR changes one of these files, on every trigger", look, window, cx));
     let edit_open = matches!(&this.review_rule.open, Some(Open::Edit(id)) if *id == one.id);
-    let edit = chip(this, one, Chip::Edit, "Edit".into(), edit_open, None, None, "Its prompt and model", look, window, cx);
+    let edit = chip(this, one, Chip::Edit, "Edit".into(), edit_open, None, None, "Its prompt, model and files", look, window, cx);
     div().flex().items_start().gap(look.length(token::SPACE_3)).child(left).child(div().flex_none().w(column).flex().justify_end().child(edit)).into_any_element()
 }
 
@@ -1077,6 +1209,61 @@ fn well(look: &Look, id: &str, children: Vec<AnyElement>) -> AnyElement {
         .into_any_element()
 }
 
+/// The Model field: the harness, model and effort the check runs on, as a select that opens the composer's panel.
+fn tune_field(this: &SettingsOverlay, name: String, look: &Look, window: &Window, cx: &Context<SettingsOverlay>) -> AnyElement {
+    let FormTuning { model, effort, .. } = &this.review_rule.tuning;
+    let held = this.models.held.as_ref().and_then(|held| held.as_ref().ok());
+    let offered = held.map(|held| held.offered.as_slice());
+    let shown = match model {
+        Some(model) => offered.and_then(|offered| offered.iter().find(|one| one.name == *model)).map_or_else(|| model_line(Some(model)), display_of),
+        None => "Review model".to_string(),
+    };
+    let said = match effort {
+        Some(effort) => format!("{shown} \u{b7} {}", effort_said(effort)),
+        None => shown,
+    };
+    let default = this.slot_word(super::models::Slot::Reviews);
+    let (steps, lit) = effort_place(offered, &default, model.as_deref(), effort.as_deref());
+    let key = &this.review_rule.tune_key;
+    let open = this.review_rule.tune.is_some();
+    let select = div()
+        .id(SharedString::from(format!("review-tune-{name}")))
+        .track_focus(key)
+        .flex()
+        .items_center()
+        .justify_between()
+        .gap(look.length(token::SPACE_2))
+        .h(look.length(token::H_CONTROL_LG))
+        .px(look.length(token::SPACE_3))
+        .rounded(look.length(token::RADIUS_MD))
+        .border(look.length(token::BORDER_WIDTH))
+        .border_color(look.color(if open { token::ACCENT } else { token::BORDER_DEFAULT }))
+        .bg(look.color(token::BG_BASE))
+        .text_size(look.length(token::TEXT_SM))
+        .text_color(look.color(token::FG_DEFAULT))
+        .cursor_pointer()
+        .hover(|style| style.bg(look.color(token::BG_HOVER)))
+        .tooltip(tip("The harness, model and effort it runs on"))
+        .on_click(cx.listener(|this, _, window, cx| {
+            window.focus(&this.review_rule.tune_key, cx);
+            this.open_review_tune(window, cx);
+        }))
+        .child(div().flex().items_center().gap(look.length(token::SPACE_2)).child(SharedString::from(said)).children((steps > 0).then(|| effort_meter(look, steps, lit))))
+        .child(gpui::svg().flex_none().path(icon_path("chevron-down")).size(look.length(token::SPACE_3)).text_color(look.color(token::FG_MUTED)));
+    div()
+        .flex()
+        .flex_col()
+        .gap(look.length(token::SPACE_1))
+        .child(small(look, "Model", look.color(token::FG_MUTED)))
+        .child(labelled(ringed(look, select, key, window), Role::Button, name))
+        .into_any_element()
+}
+
+/// The Files field of a form: the globs the rule reads the check on, split by commas. Empty is all files.
+fn files_field(this: &SettingsOverlay, name: String, look: &Look) -> AnyElement {
+    field(look, "Files, split by commas. Runs only when the PR changes one, on every trigger", name, line_field(look, &this.review_rule.fields.files, false))
+}
+
 /// The prompt, framed in mono as Judges frames it.
 fn prompt_field(this: &SettingsOverlay, look: &Look, name: String) -> AnyElement {
     let boxed = div()
@@ -1101,7 +1288,7 @@ fn row(this: &SettingsOverlay, n: usize, one: Shown, column: gpui::Pixels, look:
     let (glyph, kind_said) = kind_glyph(one.kind);
     let off = !this.live || this.review_rule.saving;
     let id = one.id.clone();
-    let meta = small(look, format!("{} \u{b7} {}", source_said(one.source), model_line(one.model.as_deref())), look.color(token::FG_SUBTLE));
+    let meta = small(look, tuning_line(one.source, one.harness.as_deref(), one.model.as_deref(), one.effort.as_deref()), look.color(token::FG_SUBTLE));
     let narrowed: Option<AnyElement> = match (&one.narrowed, this.review_rule.links.get(&one.id)) {
         (Some(said), Some(link)) => {
             let line = div()
@@ -1159,7 +1346,8 @@ fn row(this: &SettingsOverlay, n: usize, one: Shown, column: gpui::Pixels, look:
             &format!("review-edit-{}", one.id),
             vec![
                 prompt_field(this, look, format!("Prompt of {}", one.name)),
-                field(look, "Model", format!("Model of {}", one.name), line_field(look, &this.review_rule.fields.model, false)),
+                tune_field(this, format!("Model of {}", one.name), look, window, cx),
+                files_field(this, format!("Files {} reads", one.name), look),
                 small(look, if one.source == ReviewToolSource::Armada { "Saved as your own copy, which takes the place of Armada's" } else { "Saved in its own file" }, look.color(token::FG_SUBTLE)).into_any_element(),
                 form_acts(this, look, window, cx),
             ],
@@ -1220,7 +1408,8 @@ fn foot(this: &SettingsOverlay, column: gpui::Pixels, look: &Look, window: &Wind
             vec![
                 field(look, "Name", "New check's name".into(), line_field(look, &this.review_rule.fields.name, false)),
                 prompt_field(this, look, "New check's prompt".into()),
-                field(look, "Model", "New check's model".into(), line_field(look, &this.review_rule.fields.model, false)),
+                tune_field(this, "New check's model".into(), look, window, cx),
+                files_field(this, "New check's files".into(), look),
                 small(look, "Kept in Kit on this Mac", look.color(token::FG_SUBTLE)).into_any_element(),
                 form_acts(this, look, window, cx),
             ],
@@ -1373,6 +1562,62 @@ mod tests {
             _ => None,
         });
         assert_eq!(left, Some(Vec::new()), "the same save clears the value");
+    }
+
+    fn drawn(cx: &mut gpui::VisualTestContext) {
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+    }
+
+    #[gpui::test]
+    fn the_files_chip_opens_its_globs_even_while_a_save_is_out_and_enter_keeps_them_on_the_pick(cx: &mut gpui::TestAppContext) {
+        let (overlay, cx) = checks_opened(cx);
+        overlay.update(cx, |this, _| {
+            this.picked = super::super::overlay::FIRST_VALUES;
+            this.review_rule.saving = true;
+        });
+        cx.update(|window, cx| overlay.update(cx, |this, cx| this.press_review_chip("sql-safety", Chip::Scope, window, cx)));
+        cx.run_until_parked();
+        let shown = overlay.read_with(cx, |this, cx| (this.review_rule.open.clone(), this.review_rule.fields.globs.read(cx).value().to_string()));
+        assert_eq!(shown, (Some(Open::Scope("sql-safety".into())), "src/db/**".to_string()), "the box opens with what the rule reads");
+        overlay.update(cx, |this, _| this.review_rule.saving = false);
+        cx.update(|window, cx| overlay.update(cx, |this, cx| this.review_rule.fields.globs.update(cx, |field, cx| field.set_value("src/db/**, migrations/**", window, cx))));
+        drawn(cx);
+        let chip = cx.update(|window, cx| super::super::view::bounds_of(window, cx, Role::Button, "SQL safety: src/db/**").is_some());
+        let boxed = cx.update(|window, cx| super::super::view::bounds_of(window, cx, Role::TextInput, "Files SQL safety reads").is_some());
+        assert_eq!((chip, boxed), (true, true), "the chip and the box are drawn");
+        cx.simulate_keystrokes("enter");
+        drawn(cx);
+        let sql = held_pick(&overlay, cx, "sql-safety").expect("kept in the rule");
+        assert_eq!(sql.only.paths, ["src/db/**", "migrations/**"]);
+        assert_eq!(overlay.read_with(cx, |this, _| this.review_rule.open.clone()), None, "Enter puts the box away");
+    }
+
+    #[gpui::test]
+    fn the_new_check_form_saves_its_files_on_the_pick_and_its_effort_in_its_file(cx: &mut gpui::TestAppContext) {
+        let (overlay, cx) = checks_opened(cx);
+        cx.update(|window, cx| {
+            overlay.update(cx, |this, cx| {
+                this.open_review_new(window, cx);
+                this.review_rule.fields.name.update(cx, |field, cx| field.set_value("Migrations", window, cx));
+                this.review_rule.fields.prompt.update(cx, |field, cx| field.set_value("Read the migrations.", window, cx));
+                this.review_rule.fields.files.update(cx, |field, cx| field.set_value("migrations/**, db/schema.sql", window, cx));
+                this.review_rule.tuning = FormTuning { model: Some("sonnet".into()), effort: Some("high".into()), harness: Some("claude".into()) };
+                this.save_review_form(window, cx);
+            })
+        });
+        cx.run_until_parked();
+        let pick = held_pick(&overlay, cx, "migrations").expect("the rule reads it on its files");
+        assert_eq!((pick.only.paths.as_slice(), pick.off), (["migrations/**".to_string(), "db/schema.sql".to_string()].as_slice(), true), "taken in switched off");
+        let tool = overlay.read_with(cx, |this, _| this.review_rule.tool("migrations").map(|one| (one.model.clone(), one.effort.clone(), one.harness.clone())));
+        assert_eq!(tool, Some((Some("sonnet".into()), Some("high".into()), Some("claude".into()))));
+    }
+
+    #[test]
+    fn the_row_says_where_it_came_from_its_model_and_its_effort() {
+        assert_eq!(tuning_line(ReviewToolSource::Armada, None, Some("opus"), Some("high")), "Armada's \u{b7} Opus \u{b7} High");
+        assert_eq!(tuning_line(ReviewToolSource::Kit, None, None, None), "Yours \u{b7} Review model");
     }
 
     #[test]

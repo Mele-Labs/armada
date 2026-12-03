@@ -3,6 +3,9 @@
 //!
 //! ↑ and ↓ move between the models and pick the one they land on, ← and → slide the effort, Enter
 //! and Esc put the panel away. A model list Fleet has not answered for draws its rows as shapes.
+//!
+//! Settings' review checks open the same panel under their Model field, with the harnesses Fleet runs
+//! above the models and the first row named for the review model.
 
 use gpui::{
     anchored, deferred, div, prelude::*, svg, Anchor, Animation, AnimationExt, App, Context, DismissEvent, EventEmitter,
@@ -14,19 +17,29 @@ use crate::assets::icon_path;
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look};
 
-/// What was picked: a model and an effort, each absent for the machine's own.
-pub(super) struct Tuned {
+/// What was picked: a harness, a model and an effort, each absent for the machine's own.
+pub(crate) struct Tuned {
     pub model: Option<String>,
     pub effort: Option<String>,
+    pub harness: Option<String>,
 }
 
-pub(super) struct TunePicker {
+pub(crate) struct TunePicker {
     models: Option<Vec<OfferedModel>>,
     default: String,
     model: Option<String>,
     effort: Option<String>,
     at: Point<Pixels>,
     focus: FocusHandle,
+    /// What the first row says in place of `Default · <model>`.
+    default_said: Option<String>,
+    /// The harnesses offered above the models, none where the panel offers no choice of harness.
+    harnesses: Vec<String>,
+    harness: Option<String>,
+    /// Which corner of the panel stands at `at`: its foot over the composer's bar, its top under a field.
+    anchor: Anchor,
+    /// Over what it stands: the composer's bar, or Settings, which is itself drawn over the app.
+    priority: usize,
 }
 
 impl EventEmitter<Tuned> for TunePicker {}
@@ -45,7 +58,7 @@ fn efforts_of<'a>(models: &'a [OfferedModel], model: Option<&str>, default: &str
 }
 
 /// The effort meter: one bar for each step, as tall as its place, lit up to the one picked.
-pub(super) fn effort_meter(look: &Look, steps: usize, lit: Option<usize>) -> impl IntoElement {
+pub(crate) fn effort_meter(look: &Look, steps: usize, lit: Option<usize>) -> impl IntoElement {
     let height = look.length(token::SPACE_3) - gpui::px(2.);
     labelled(
         div()
@@ -73,7 +86,23 @@ pub(super) fn effort_meter(look: &Look, steps: usize, lit: Option<usize>) -> imp
 
 impl TunePicker {
     pub fn new(models: Option<Vec<OfferedModel>>, default: String, model: Option<String>, effort: Option<String>, at: Point<Pixels>, cx: &mut Context<Self>) -> Self {
-        TunePicker { models, default, model, effort, at, focus: cx.focus_handle() }
+        TunePicker { models, default, model, effort, at, focus: cx.focus_handle(), default_said: None, harnesses: Vec::new(), harness: None, anchor: Anchor::BottomLeft, priority: 1 }
+    }
+
+    /// The panel as a review check's Model field opens it: under the field, the harnesses first, and the
+    /// first row the review model.
+    pub fn for_review(mut self, harnesses: Vec<String>, harness: Option<String>) -> Self {
+        self.default_said = Some("Review model".into());
+        self.harnesses = harnesses;
+        self.harness = harness;
+        self.anchor = Anchor::TopLeft;
+        self.priority = 4;
+        self
+    }
+
+    fn pick_harness(&mut self, harness: Option<String>, cx: &mut Context<Self>) {
+        self.harness = harness;
+        self.tuned(cx);
     }
 
     /// The models Jobs may use, with the default's row first.
@@ -112,7 +141,7 @@ impl TunePicker {
     }
 
     fn tuned(&mut self, cx: &mut Context<Self>) {
-        cx.emit(Tuned { model: self.model.clone(), effort: self.effort.clone() });
+        cx.emit(Tuned { model: self.model.clone(), effort: self.effort.clone(), harness: self.harness.clone() });
         cx.notify();
     }
 
@@ -201,10 +230,13 @@ impl Render for TunePicker {
                 .enumerate()
                 .map(|(at, one)| {
                     let (label, name): (SharedString, SharedString) = match one {
-                        None => {
-                            let named = models.iter().find(|model| model.name == self.default).map_or(self.default.clone(), |model| display_of(model));
-                            (format!("Default \u{b7} {named}").into(), format!("Default, {named}").into())
-                        }
+                        None => match &self.default_said {
+                            Some(said) => (said.clone().into(), said.clone().into()),
+                            None => {
+                                let named = models.iter().find(|model| model.name == self.default).map_or(self.default.clone(), |model| display_of(model));
+                                (format!("Default \u{b7} {named}").into(), format!("Default, {named}").into())
+                            }
+                        },
                         Some(model) => (display_of(model).into(), display_of(model).into()),
                     };
                     row(SharedString::from(format!("tune-model-{at}")), label, name, at == selected, at, cx).into_any_element()
@@ -260,8 +292,47 @@ impl Render for TunePicker {
                     ),
                 )
         });
+        // With one harness it is the one chip, picked: the panel says what the check runs under.
+        let harness_row = (!self.harnesses.is_empty()).then(|| {
+            let chosen = self.harness.clone().or_else(|| self.harnesses.first().cloned());
+            let one = |harness: &String, cx: &Context<Self>| {
+                let on = chosen.as_ref() == Some(harness);
+                let value = Some(harness.clone());
+                labelled(
+                    div()
+                        .id(SharedString::from(format!("harness-{harness}")))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .h(look.length(token::H_CONTROL_SM))
+                        .px(look.length(token::SPACE_2))
+                        .rounded(look.length(token::RADIUS_MD))
+                        .text_size(look.length(token::TEXT_XS))
+                        .text_color(if on { look.color(token::TEXT_ON_ACCENT) } else { look.color(token::FG_MUTED) })
+                        .when(on, |step| step.bg(look.color(token::ACCENT)))
+                        .when(!on, |step| step.hover(|style| style.bg(look.color(token::BG_HOVER))))
+                        .cursor_pointer()
+                        .child(SharedString::from(harness.clone()))
+                        .on_click(cx.listener(move |this, _, _, cx| this.pick_harness(value.clone(), cx))),
+                    Role::MenuItemCheckBox,
+                    harness.clone(),
+                )
+            };
+            div()
+                .flex()
+                .flex_col()
+                .gap(look.length(token::SPACE_1))
+                .px(look.length(token::SPACE_3))
+                .pt(look.length(token::SPACE_2))
+                .pb(look.length(token::SPACE_3))
+                .border_b(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::BORDER_SUBTLE))
+                .child(div().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_SUBTLE)).child("Harness"))
+                .child(labelled(div().id("tune-harness").flex().gap(look.length(token::SPACE_1)).children(self.harnesses.iter().map(|harness| one(harness, cx))), Role::Toolbar, "Harness"))
+        });
+        let below = self.anchor == Anchor::TopLeft;
         deferred(
-            anchored().position(self.at).anchor(Anchor::BottomLeft).snap_to_window_with_margin(look.length(token::SPACE_1)).child(labelled(
+            anchored().position(self.at).anchor(self.anchor).snap_to_window_with_margin(look.length(token::SPACE_1)).child(labelled(
                 div()
                     .id("tune")
                     .track_focus(&self.focus)
@@ -269,7 +340,8 @@ impl Render for TunePicker {
                     .on_mouse_down_out(cx.listener(|_, _, _, cx| cx.emit(DismissEvent)))
                     .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
                     .occlude()
-                    .mb(look.length(token::SPACE_2))
+                    .when(!below, |panel| panel.mb(look.length(token::SPACE_2)))
+                    .when(below, |panel| panel.mt(look.length(token::SPACE_1)))
                     .w(look.length(token::SPACE_12) * 6.)
                     .flex()
                     .flex_col()
@@ -280,23 +352,24 @@ impl Render for TunePicker {
                     .bg(look.color(token::BG_OVERLAY))
                     .shadow(look.shadows(token::SHADOW_OVERLAY))
                     .font_weight(FontWeight(look.number(token::WEIGHT_BODY)))
+                    .children(harness_row)
                     .child(labelled(div().id("tune-models").flex().flex_col().children(rows), Role::Menu, "Model"))
                     .children(effort_row),
                 Role::Dialog,
                 "Model and effort",
             )),
         )
-        .with_priority(1)
+        .with_priority(self.priority)
     }
 }
 
 /// A model as the picker names it: the harness's own label, or the alias where it gave none.
-pub(super) fn display_of(model: &OfferedModel) -> String {
+pub(crate) fn display_of(model: &OfferedModel) -> String {
     if model.display.is_empty() { model.name.clone() } else { model.display.clone() }
 }
 
 /// What the trigger says for a model and effort (`Model <name>, effort <level or auto>`).
-pub(super) fn trigger_name(models: Option<&[OfferedModel]>, default: &str, model: Option<&str>, effort: Option<&str>) -> (String, String) {
+pub(crate) fn trigger_name(models: Option<&[OfferedModel]>, default: &str, model: Option<&str>, effort: Option<&str>) -> (String, String) {
     let name = model.unwrap_or(default);
     let shown = models.and_then(|models| models.iter().find(|one| one.name == name)).map_or_else(|| name.to_string(), display_of);
     let said = format!("Model {shown}, effort {}", effort.unwrap_or("auto"));
@@ -304,7 +377,7 @@ pub(super) fn trigger_name(models: Option<&[OfferedModel]>, default: &str, model
 }
 
 /// Where the effort sits among a model's steps: its place, or `None` for Auto.
-pub(super) fn effort_place(models: Option<&[OfferedModel]>, default: &str, model: Option<&str>, effort: Option<&str>) -> (usize, Option<usize>) {
+pub(crate) fn effort_place(models: Option<&[OfferedModel]>, default: &str, model: Option<&str>, effort: Option<&str>) -> (usize, Option<usize>) {
     let steps = models.map_or(&[][..], |models| efforts_of(models, model, default));
     let at = effort.and_then(|effort| steps.iter().position(|one| one == effort));
     (steps.len(), at)
