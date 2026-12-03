@@ -15,6 +15,7 @@ use store::KeptFeature;
 use super::belonging::{all_here, looked_for, wholly_elsewhere, Holder, Listed};
 use super::seeding::Seed;
 use crate::daemon::Fleet;
+use core_model::{Component, Envelope, FieldValue, Level};
 
 type Read = (BTreeSet<String>, BTreeMap<String, Vec<KeptFeature>>, BTreeSet<String>);
 
@@ -156,7 +157,7 @@ impl Fleet {
             Ok(false) => {}
             Ok(true) => return true,
             Err(why) => {
-                eprintln!("warn: the catalog repair could not read whether it ran: {why}");
+                self.catalog_noted(Level::Warn, "the catalog repair could not read whether it ran", &[("why", why.to_string())]);
                 return true;
             }
         }
@@ -169,7 +170,7 @@ impl Fleet {
         let (own, catalogs, glossed) = match read {
             Ok(read) => read,
             Err(why) => {
-                eprintln!("warn: the catalog repair could not read the catalogs: {why}");
+                self.catalog_noted(Level::Warn, "the catalog repair could not read the catalogs", &[("why", why.to_string())]);
                 return false;
             }
         };
@@ -181,8 +182,8 @@ impl Fleet {
         let written = repair_written(&mut *self.store().lock().await, &repair, &at);
         match written {
             Ok(said) if said.is_empty() => {}
-            Ok(said) => eprintln!("fleet: repaired the catalog: {}", said.join("; ")),
-            Err(why) => eprintln!("warn: the catalog repair stopped part way, and runs again at the next start: {why}"),
+            Ok(said) => self.catalog_noted(Level::Info, "repaired the catalog", &[("moved", said.join("; "))]),
+            Err(why) => self.catalog_noted(Level::Warn, "the catalog repair stopped part way, and runs again at the next start", &[("why", why.to_string())]),
         }
         true
     }
@@ -192,12 +193,23 @@ impl Fleet {
     pub async fn catalog_carried(&self, gone: &str, kept: &str) {
         let mut store = self.store().lock().await;
         match store.catalog_moved(gone, kept) {
-            Ok(true) => eprintln!("fleet: the catalog of project {gone} moved to {kept} with the merge"),
+            Ok(true) => self.catalog_noted(Level::Info, "a merged project's catalog moved to the kept one", &[("gone", gone.to_string()), ("kept", kept.to_string())]),
             Ok(false) if store.project_has_features(gone).unwrap_or(false) => {
-                eprintln!("warn: project {kept} holds features already, so the features of project {gone} stay under its id")
+                self.catalog_noted(Level::Warn, "the kept project holds features already, so the gone one's stay under its id", &[("gone", gone.to_string()), ("kept", kept.to_string())])
             }
             Ok(false) => {}
-            Err(why) => eprintln!("warn: the catalog of project {gone} did not move to {kept}: {why}"),
+            Err(why) => self.catalog_noted(Level::Warn, "a merged project's catalog did not move to the kept one", &[("gone", gone.to_string()), ("kept", kept.to_string()), ("why", why.to_string())]),
         }
+    }
+}
+
+impl Fleet {
+    /// One line of the catalog's repair or carry, through the envelope.
+    fn catalog_noted(&self, level: Level, msg: &str, fields: &[(&str, String)]) {
+        let mut said = Envelope::new(self.now(), level, Component::Fleet, self.run().clone(), msg);
+        for (key, value) in fields {
+            said = said.with_field(*key, FieldValue::Str(value.clone()));
+        }
+        crate::transcript::note_aloud(&said);
     }
 }
