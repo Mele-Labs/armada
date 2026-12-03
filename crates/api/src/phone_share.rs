@@ -11,12 +11,13 @@ use axum::extract::{MatchedPath, Request, State};
 use axum::http::{header, Method, StatusCode, Uri};
 use axum::middleware::Next;
 use axum::response::{IntoResponse, Response};
-use ipc::{AnswerFleetAsk, AnswerItems, DispatchOn, FleetAsk, JobDispatched, ManifestSummary, PreviewOffers, Projects, SessionList, StartSession, ToReview};
+use ipc::{AnswerFleetAsk, AnswerItems, DispatchOn, FirstMateNotes, FleetAsk, JobDispatched, ManifestSummary, PreviewOffers, Projects, SessionList, StartSession, SubProjects, ToReview};
 use serde::de::DeserializeOwned;
 use serde::Deserialize;
 
 use crate::acting::{CALLER_HEADER, PHONE};
 use crate::answers::{answer, refused};
+use crate::daemon::Refusal;
 use crate::served::Served;
 
 /// An id no Job has, asked in place of a Job the phone does not see.
@@ -56,6 +57,12 @@ enum Ruling {
     Start,
     /// A dispatch, which starts here where it names no other Mac.
     Dispatch,
+    /// A project's first mate, the path's `:project`: one the phone does not see is answered as not there.
+    ProjectInPath,
+    /// The notes held for the first mates, cut to those of a project it sees or of none.
+    Notes,
+    /// The sub projects, cut to those of a project it sees.
+    SubProjects,
 }
 
 /// The acts the phone forwards, each naming its Job in its body.
@@ -91,6 +98,7 @@ const ACTS: &[&str] = &[
     "/sessions/judge/dismiss",
     "/sessions/judge/read",
     "/sessions/waiting/done",
+    "/sessions/waiting/later",
 ];
 
 fn ruling(method: &Method, path: &str) -> Option<Ruling> {
@@ -123,6 +131,20 @@ fn ruling(method: &Method, path: &str) -> Option<Ruling> {
         "/sessions/run/:run_id/observe" if get => Some(Ruling::RunInPath),
         "/sessions/start" if post => Some(Ruling::Start),
         "/sessions/dispatch" if post => Some(Ruling::Dispatch),
+        // His reads of a project's first mate, his contract and his Undo. Its own acts are not the phone's.
+        "/projects/project/:project/first_mate" if get || post => Some(Ruling::ProjectInPath),
+        "/projects/project/:project/first_mate/acts/:act/undo" if post => Some(Ruling::ProjectInPath),
+        "/projects/project/:project/first_mate/brings_examples"
+        | "/projects/project/:project/first_mate/errands"
+        | "/projects/project/:project/first_mate/reminders"
+        | "/projects/project/:project/first_mate/acts"
+        | "/projects/project/:project/first_mate/starts"
+            if get =>
+        {
+            Some(Ruling::ProjectInPath)
+        }
+        "/first_mate/notes" if get => Some(Ruling::Notes),
+        "/sub_projects" if get => Some(Ruling::SubProjects),
         act if post && ACTS.contains(&act) => Some(Ruling::JobInBody),
         _ => None,
     }
@@ -378,6 +400,47 @@ pub(crate) async fn to_the_phone(State(served): State<Served>, request: Request,
             Some(Err(as_said)) => as_said,
             None => StatusCode::BAD_GATEWAY.into_response(),
         },
+        Ruling::ProjectInPath => {
+            // `/projects/project/<project>/…`: the project is the fourth segment. The route has read it from the path
+            // already, so one the phone does not see is answered here, as a route answers a project Fleet does not hold.
+            let project = request.uri().path().split('/').nth(3).unwrap_or_default().to_string();
+            if !project.is_empty() && served.other_macs().project_for_phone(&project).await {
+                return next.run(request).await;
+            }
+            refused(Refusal::NotFound(ipc::WireError::raised("fleet.no_such_project", format!("there is no project {project}"), served.run_id().clone())))
+        }
+        Ruling::Notes => match read::<FirstMateNotes>(next.run(request).await).await {
+            Some(Ok(mut list)) => {
+                let mut notes = Vec::with_capacity(list.notes.len());
+                for note in std::mem::take(&mut list.notes) {
+                    let seen = match &note.project {
+                        Some(project) => served.other_macs().project_for_phone(project).await,
+                        None => true,
+                    };
+                    if seen {
+                        notes.push(note);
+                    }
+                }
+                list.notes = notes;
+                answer(StatusCode::OK, &list, served.run_id())
+            }
+            Some(Err(as_said)) => as_said,
+            None => StatusCode::BAD_GATEWAY.into_response(),
+        },
+        Ruling::SubProjects => match read::<SubProjects>(next.run(request).await).await {
+            Some(Ok(mut list)) => {
+                let mut subs = Vec::with_capacity(list.sub_projects.len());
+                for sub in std::mem::take(&mut list.sub_projects) {
+                    if served.other_macs().project_for_phone(&sub.project).await {
+                        subs.push(sub);
+                    }
+                }
+                list.sub_projects = subs;
+                answer(StatusCode::OK, &list, served.run_id())
+            }
+            Some(Err(as_said)) => as_said,
+            None => StatusCode::BAD_GATEWAY.into_response(),
+        },
         Ruling::Start | Ruling::Dispatch => {
             let (parts, body) = request.into_parts();
             let Ok(bytes) = to_bytes(body, MOST_READ).await else {
@@ -482,6 +545,14 @@ mod tests {
         assert_eq!(ruling(&Method::POST, "/sessions/fleet_asks/answer"), Some(Ruling::FleetAskInBody));
         assert_eq!(ruling(&Method::GET, "/sessions/run/:run_id/observe"), Some(Ruling::RunInPath));
         assert_eq!(ruling(&Method::GET, "/features"), Some(Ruling::ProjectInQuery));
+        assert_eq!(ruling(&Method::GET, "/projects/project/:project/first_mate"), Some(Ruling::ProjectInPath));
+        assert_eq!(ruling(&Method::POST, "/projects/project/:project/first_mate/acts/:act/undo"), Some(Ruling::ProjectInPath));
+        assert_eq!(ruling(&Method::GET, "/first_mate/notes"), Some(Ruling::Notes));
+        assert_eq!(ruling(&Method::GET, "/sub_projects"), Some(Ruling::SubProjects));
+        assert_eq!(ruling(&Method::POST, "/sessions/waiting/later"), Some(Ruling::JobInBody));
+        assert_eq!(ruling(&Method::POST, "/first_mate/notes/:note/settle"), None, "the first mate's own acts are not the phone's");
+        assert_eq!(ruling(&Method::POST, "/projects/project/:project/first_mate/starts/:start/settle"), None);
+        assert_eq!(ruling(&Method::POST, "/projects/project/:project/first_mate/leads"), None);
         assert_eq!(ruling(&Method::GET, "/settings"), None, "a route the phone has no use for is not there");
         assert_eq!(ruling(&Method::POST, "/sessions"), None);
     }

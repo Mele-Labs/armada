@@ -27,6 +27,7 @@ import {
   UAT_SCENE,
   uatRound,
 } from "./artifacts";
+import { mateJobs, type Mates } from "./firstMate";
 import { bigMap, childMap, phoneMap } from "./jobMap";
 import { fleetAsksAt, RV_SKETCH, RV_SKETCH_TEXT, rvArtifacts } from "./review";
 
@@ -80,6 +81,8 @@ export type FixtureMac = {
   features?: Record<string, FeaturesBody>;
   usage: PlanUsage;
   models: ModelChoices;
+  /** The first mates' contracts, records and the rest, once `seedMates` gave the Mac its first mates. `firstMate.ts`. */
+  mates?: Mates;
 };
 
 /** The Armada project's catalog, as `list_features` answers it: areas in their order, each with its features. */
@@ -263,6 +266,9 @@ const SKETCH_CALL_SCENE = {
   nodes: SKETCH_SCENE.nodes.map(({ kept: _kept, ...node }: { kept?: string }) => node),
 };
 
+/** The harness every fixture Job runs on, named once. */
+export const HARNESS = "claude";
+
 function record(
   now: number,
   id: string,
@@ -272,7 +278,7 @@ function record(
 ): SessionRecord {
   const made: SessionRecord = {
     id,
-    harness: "claude",
+    harness: HARNESS,
     origin: "bridge",
     manifest_id: "armada",
     cwd: "/Users/user/armada",
@@ -2337,6 +2343,9 @@ ${Array.from(
  * the tests' lists stay as they are.
  */
 export function markWaiting(jobs: PhoneSession[]): void {
+  // The studio Mac's list, the server's copy alone, takes the first mates and the lead (`firstMate.ts`).
+  if (jobs.some((job) => job.id === "a1") && !jobs.some((job) => job.first_mate === true))
+    jobs.push(...mateJobs(Date.now()));
   for (const job of jobs) {
     if (job.mark !== undefined) continue;
     const parked =

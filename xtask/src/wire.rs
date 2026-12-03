@@ -96,6 +96,18 @@ pub const ROOTS: &[&str] = &[
     "WaitingItem",
     "WaitingOption",
     "WaitingSource",
+    // A project's first mate, read and set from the phone: its contract, what it did, its errands, the reminders he
+    // asked for, the starts it holds, his notes, and an item put Later.
+    "BringsExamples",
+    "Errands",
+    "FirstMateActs",
+    "FirstMateContract",
+    "FirstMateNotes",
+    "FirstMateReminders",
+    "HeldStarts",
+    "LaterWaiting",
+    "SendSessionMessageBody",
+    "UndoFirstMateAct",
 ];
 
 /// Every generated file as `(path from the root, contents)`.

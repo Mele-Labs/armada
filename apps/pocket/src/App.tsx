@@ -12,6 +12,9 @@ import { start, useFleet } from "./fleet";
 import { Home } from "./Home";
 import { ToReview } from "./ToReview";
 import { Job } from "./Job";
+import { LeadView } from "./Lead";
+import { MateView } from "./Mate";
+import { MateSettings } from "./MateSettings";
 import { Pair } from "./Pair";
 import { subscribe } from "./push";
 import { go, launchList, onList, routeOf, usePath, type Route } from "./router";
@@ -73,6 +76,14 @@ function Screen({ route }: { route: Route }) {
       return <ArtifactsView origin={route.origin} id={route.id} />;
     case "try":
       return <TryView origin={route.origin} id={route.id} card={route.card} />;
+    case "mate":
+      return <MateView key={`${route.origin} ${route.id}`} origin={route.origin} id={route.id} />;
+    case "mate_settings":
+      return (
+        <MateSettings key={`${route.origin} ${route.id}`} origin={route.origin} id={route.id} />
+      );
+    case "lead":
+      return <LeadView key={`${route.origin} ${route.id}`} origin={route.origin} id={route.id} />;
   }
 }
 

@@ -42,8 +42,13 @@ async function startOver(here: string): Promise<void> {
   });
 }
 
+/** The first mate's Record opens with a catch-up of the last hour and a half the first time, as if he looked then. */
+const SEEN = "armada:kept:first-mate:seen:armada";
+
 export async function seed(): Promise<void> {
   await startOver(window.location.origin);
+  if (localStorage.getItem(SEEN) === null)
+    localStorage.setItem(SEEN, JSON.stringify(new Date(Date.now() - 90 * 60_000).toISOString()));
   if ((await machines()).length > 0) return;
   const here = window.location.origin;
   for (const [origin, name] of [

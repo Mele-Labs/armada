@@ -7,13 +7,16 @@ import { useRef, useState } from "react";
 import { ChevronDown, Search } from "lucide-react";
 import { bucketOf } from "./kit/components/compositions/SessionFrame/SessionFrame";
 
+import type { FirstMateContract } from "./wire";
+
+import { accentOf, mateName, mateRoute, useRead } from "./firstMate";
 import { actsOn } from "./jobState";
 import { homeOf, useFleet, type Item, type Line } from "./fleet";
-import { JobRow, MacRow } from "./JobList";
+import { JobRow, MacRow, MateRow } from "./JobList";
 import { readyOf } from "./rowState";
 import { Notch } from "./Notch";
 import { Places } from "./ToReview";
-import { draftPath, go, jobPath, pairPath } from "./router";
+import { draftPath, go, jobPath, leadPath, matePath, mateSettingsPath, pairPath } from "./router";
 import { Loading } from "./ui";
 
 /** Which Jobs the list holds, as native's scope does; the phone has no ended Jobs to show. */
@@ -25,6 +28,34 @@ const SCOPES = {
   all: "All",
 } as const;
 type Scope = keyof typeof SCOPES;
+
+/** The picked project's first mate, pinned over the list, read with its contract for its name, its colour and whether it runs. */
+function PinnedMate({ item }: { item: Item }) {
+  const { session } = item;
+  const [contract] = useRead<FirstMateContract>(
+    item.mac.machine,
+    session.project_id === undefined ? undefined : mateRoute(session.project_id),
+  );
+  const held = contract.value;
+  const look =
+    held?.on === false || session.ended_at !== undefined
+      ? "off"
+      : held?.past_cap_since !== undefined
+        ? "capped"
+        : "on";
+  const origin = item.mac.machine.origin;
+  return (
+    <div className="pk-mate-pin">
+      <MateRow
+        name={mateName(held, session.title)}
+        accent={accentOf(held)}
+        look={look}
+        waiting={session.waiting}
+        onOpen={() => go((look === "off" ? mateSettingsPath : matePath)(origin, session.id))}
+      />
+    </div>
+  );
+}
 
 const inScope = (scope: Scope, item: Item): boolean => {
   const draft = item.session.held || item.session.blank === true;
@@ -94,7 +125,7 @@ function shownOf(lines: readonly Line[], folded: ReadonlySet<string>) {
 
 export function Home() {
   const fleet = useFleet();
-  const { several, needs, ready, repositories, projects, lone, troubled } = homeOf(fleet);
+  const { several, mates, needs, ready, repositories, projects, lone, troubled } = homeOf(fleet);
   const [scope, setScope] = useState<Scope>("active");
   const [words, setWords] = useState("");
   const [kept, setKept] = useState(() => localStorage.getItem(PICKED) ?? "");
@@ -139,6 +170,7 @@ export function Home() {
     (item.session.project === undefined
       ? repositoryRow(item.session.repository ?? "")
       : projectRow(item.session.project));
+  const mate = mates.find((one) => one.session.project !== undefined && inPick(one));
   const groups = repositories
     .filter((one) => (one.project ? projectRow(one.name) : repositoryRow(one.name)) === picked)
     .map((one) => ({
@@ -257,6 +289,7 @@ export function Home() {
         </label>
       </div>
       <div className="pk-body pk-home">
+        {mate === undefined ? null : <PinnedMate key={keyOf(mate)} item={mate} />}
         {troubled.length === 0 ? null : (
           <ul className="pk-jobs" aria-label="Macs">
             {troubled.map((mac) => (
@@ -297,7 +330,15 @@ export function Home() {
                     kids={kids}
                     folded={folded.has(keyOf(line.item))}
                     onFold={() => fold(line.item)}
-                    onOpen={() => go((session.held ? draftPath : jobPath)(origin, session.id))}
+                    onOpen={() =>
+                      go(
+                        (session.held
+                          ? draftPath
+                          : session.lead !== undefined
+                            ? leadPath
+                            : jobPath)(origin, session.id),
+                      )
+                    }
                     {...(line.item.state === "done"
                       ? {
                           onEnd: () =>

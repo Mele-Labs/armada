@@ -14,8 +14,9 @@ import type {
   DiscussQuizQuestion,
   DismissWaiting,
   KeptStyles,
+  LaterWaiting,
   SendPlanChanges,
-  SendSessionMessage,
+  SendSessionMessageBody,
   SessionThread as WireThread,
   StartSessionRun,
   StartWaitingNow,
@@ -198,8 +199,10 @@ export type Acts = {
   answerDocument: (body: AnswerDocument) => Promise<void>;
   approvePlan: (body: ApprovePlan) => Promise<void>;
   planChanges: (body: SendPlanChanges) => Promise<void>;
-  message: (body: SendSessionMessage) => Promise<void>;
+  message: (body: SendSessionMessageBody) => Promise<void>;
   dismissWaiting: (body: DismissWaiting) => Promise<void>;
+  /** Puts one ask off: it moves to the end of the Job's order. */
+  later: (body: LaterWaiting) => Promise<void>;
   begin: (body: BeginSession) => Promise<void>;
   stop: (body: JobOnly) => Promise<void>;
   /** Stops one subagent or background command of the Job, by its id; the turn goes on. */
@@ -236,6 +239,7 @@ export function actsOn(machine: Machine, reread: () => void): Acts {
     planChanges: send("/api/sessions/plan/changes"),
     message: send("/api/sessions/message"),
     dismissWaiting: send("/api/sessions/waiting/dismiss"),
+    later: send("/api/sessions/waiting/later"),
     begin: send("/api/sessions/begin"),
     stop: send("/api/sessions/stop"),
     stopRunning: send("/api/sessions/stop_running"),

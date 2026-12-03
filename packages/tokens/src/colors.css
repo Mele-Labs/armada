@@ -62,6 +62,12 @@
   --you: #E8C547;
   --you-edge: color-mix(in srgb, var(--you) 55%, transparent); /* the message card's border */
 
+  /* The first mate's pixel figure: its skin and mouth, fixed inks the figure keeps in every
+     theme, as native paints it. Its cap and shirt take the first mate's own colour; its
+     white, badge and eyes are --fg-default, --status-awaiting-review and --bg-base. */
+  --mate-skin: #F2C9A0;
+  --mate-mouth: #C77D5A;
+
   /* Diff */
   --diff-add-bg: #14301F;
   --diff-add-fg: #6FD196;
