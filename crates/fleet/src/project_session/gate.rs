@@ -9,7 +9,7 @@
 
 use api::Caller;
 use ipc::door::Call;
-use ipc::{ClearWait, CloseSession, GateAnswer, ManifestId, PauseSession, PrioritiseSession, ResumeSession, SessionGate, StartAnotherSessions, StopSession, TellSession, WaitOnJob};
+use ipc::{ClearWait, CloseSession, FileAsk, GateAnswer, ManifestId, PauseSession, PrioritiseSession, ResumeSession, SessionGate, StartAnotherSessions, StopSession, TellSession, WaitOnJob};
 
 use crate::daemon::Fleet;
 
@@ -179,7 +179,9 @@ impl Fleet {
             }
             // `/projects/project/:project/holds`, `/projects/project/:project/holds/:hold/lift`
             // `/projects/project/:project/first_mate/acts`
-            "list_holds" | "set_hold" | "lift_hold" | "list_first_mate_acts" => {
+            // `/projects/project/:project/first_mate/brings_examples`, `/projects/project/:project/first_mate/errands`
+            // and `/projects/project/:project/first_mate/errands/:errand/end`
+            "list_holds" | "set_hold" | "lift_hold" | "list_first_mate_acts" | "write_brings_example" | "list_brings_examples" | "set_errand" | "end_errand" | "list_errands" => {
                 let project = parts.get(2)?;
                 if *project == from {
                     return None;
@@ -188,7 +190,46 @@ impl Fleet {
                     "list_holds" => format!("read the holds on {}", self.project_name(project)),
                     "list_first_mate_acts" => format!("read the acts of the first mate of {}", self.project_name(project)),
                     "lift_hold" => format!("lift a hold on {}", self.project_name(project)),
+                    "list_errands" => format!("read the errands of the first mate of {}", self.project_name(project)),
+                    "set_errand" => format!("keep an errand for the first mate of {}", self.project_name(project)),
+                    "end_errand" => format!("end an errand of the first mate of {}", self.project_name(project)),
+                    "list_brings_examples" => format!("read the brings examples of the first mate of {}", self.project_name(project)),
+                    "write_brings_example" => format!("write a brings example for the first mate of {}", self.project_name(project)),
                     _ => format!("set a hold on {}", self.project_name(project)),
+                };
+                Some((project.to_string(), words))
+            }
+            // `/asks/file`: the project is in the body.
+            "file_ask" => {
+                let file: FileAsk = ipc::decode_body("an ask to file", body).ok()?;
+                let project = file.project.trim();
+                if project == from {
+                    return None;
+                }
+                Some((project.to_string(), format!("file an ask in {}: {}", self.project_name(project), quoted(&file.words))))
+            }
+            // `/projects/project/:project/first_mate/starts`, `.../starts/:start/settle`
+            "list_held_starts" | "settle_start" => {
+                let project = parts.get(2)?;
+                if *project == from {
+                    return None;
+                }
+                let words = match call.operation {
+                    "list_held_starts" => format!("read the starts held for the first mate of {}", self.project_name(project)),
+                    _ => format!("settle a start a Job of {} asked for", self.project_name(project)),
+                };
+                Some((project.to_string(), words))
+            }
+            // `/projects/project/:project/first_mate/reminders`, `.../reminders/:reminder/drop`
+            "list_reminders" | "set_reminder" | "drop_reminder" => {
+                let project = parts.get(2)?;
+                if *project == from {
+                    return None;
+                }
+                let words = match call.operation {
+                    "list_reminders" => format!("read the reminders of {}", self.project_name(project)),
+                    "drop_reminder" => format!("drop a reminder of {}", self.project_name(project)),
+                    _ => format!("set a reminder for {}", self.project_name(project)),
                 };
                 Some((project.to_string(), words))
             }

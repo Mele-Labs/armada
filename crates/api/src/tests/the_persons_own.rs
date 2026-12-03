@@ -213,3 +213,25 @@ async fn a_jobs_undo_of_an_act_of_the_first_mate_is_refused_and_the_persons_is_a
     let (status, _) = call(&app, "POST", uri, BRIDGE, "{}").await;
     assert_eq!(status, StatusCode::OK);
 }
+
+/// **The examples the first mate writes do not open its contract.** A save of the contract with nights in it is still
+/// refused to a Job, and the route the examples are written on is not the person's own, so it is no way round.
+#[tokio::test]
+async fn writing_brings_examples_does_not_open_the_contract_to_a_job() {
+    let app = wired();
+    let contract = "/projects/project/alpha/first_mate";
+    let examples = "/projects/project/alpha/first_mate/brings_examples";
+
+    let (status, body) = call(&app, "POST", contract, JOB, r#"{"nights":{"pause_at":{"at":"22:00"}}}"#).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let refused: WireError = ipc::decode("a refusal", &body).expect("decodes");
+    assert!(refused.message.starts_with("`save_first_mate` is refused to a Job"), "{}", refused.message);
+
+    // The table is read by a route's template, as the layer reads the matched path.
+    assert_eq!(the_persons("POST", "/projects/project/:project/first_mate").map(|(name, _)| name), Some("save_first_mate"));
+    assert_eq!(the_persons("POST", "/projects/project/:project/first_mate/brings_examples"), None, "the examples are not the person's own");
+    let (status, _) = call(&app, "POST", examples, JOB, r#"{"line":"ui","would_bring":"a new screen","would_not":"a rename"}"#).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = call(&app, "POST", contract, JOB, r#"{"nights":"keep_running"}"#).await;
+    assert_eq!(status, StatusCode::FORBIDDEN, "still refused after the examples were written");
+}

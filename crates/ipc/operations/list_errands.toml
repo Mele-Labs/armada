@@ -1,0 +1,15 @@
+[operations.list_errands]
+ask_tool = "none"
+kind = "query"
+transport = "HTTP"
+agent_access = "Operator"
+description = "The errands of a project's first mate: the open ones first, then the ended ones, the newest first"
+notes = """
+`GET /projects/project/:project/first_mate/errands`. Answers `Errands`: `errands`, each `Errand` with its `id`, `project`, `words`, `until`, `every`, `state` (`open` or `ended`), `set_at`, `ended_at` and `ended_why`. The open ones come oldest first, as he handed them over, then the ended ones, the newest ended first.
+
+Kept in Fleet's store, per project. Bridge reads the same route to draw the errands rail.
+
+404 `fleet.no_such_project` for a project he has none of.
+
+`agent_access` is `Operator`: a first mate reads the errands of its own project, which the door holds it to.
+"""

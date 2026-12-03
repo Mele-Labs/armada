@@ -2341,3 +2341,54 @@ Fleet keeps every call the first mate makes that is not a read, so it can read w
 **Skew.**
 The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 Nothing in Bridge draws the record yet.
+
+## A Job's start held for its first mate, and the building cap: `list_held_starts`, `settle_start`, `SessionHeld.to_first_mate`, `building_cap`
+
+Since 3 Dec 2026.
+`crates/ipc/src/first_mate.rs`, `crates/ipc/src/session_starts.rs`, `crates/ipc/operations/list_held_starts.toml`, `crates/ipc/operations/settle_start.toml`, `crates/fleet/src/project_session/starts.rs`.
+**Two operations and their types**: `HeldStart`, `HeldStarts`, `HeldStartState`, `SettleStart`, `StartOutcome` and `StartToFirstMate`; three error codes, 404 `fleet.no_such_start`, 422 `fleet.start_refused` and 409 `fleet.start_settled`.
+Two fields on existing types.
+The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `SessionHeld` (`start_another_session`) | Fleet writes, a Job reads | Gains `to_first_mate`, absent where a Job was made: `StartToFirstMate` `{ start, said }`, the held start's id and what the Job is told. `session_id` is then blank |
+| `FirstMateContract` (`get_first_mate`, `save_first_mate`) | Bridge writes, Fleet reads | Gains `building_cap`, absent for none: how many of the project's Jobs may build at once. 0 is refused 422 `fleet.first_mate_refused` |
+| `list_held_starts` (`GET /projects/project/:project/first_mate/starts`) | Bridge and the first mate read | `HeldStarts` `{ starts }`, the oldest first, each `{ id, project, job, title, message, kind?, workflow?, held_at, state, outcome?, settled_at? }` |
+| `settle_start` (`POST /projects/project/:project/first_mate/starts/:start/settle`) | The first mate writes, Fleet reads | `SettleStart` `{ outcome }`, a `StartOutcome` tagged by `kind`: `started` or `folded` with `session_id`, `filed` with `reference`, the `ask_id` `file_ask` answered, `queued`, `dropped` with `reason`. Answers the `HeldStart` |
+
+**Why.**
+Twenty Jobs started from notes compete for one Mac.
+A start a Job asks for goes to its project's first mate, which folds it, starts it, queues it past the building cap against Vitals, or files it; one it leaves for 15 minutes starts as before.
+`.armada/documents/first-mate.html`, *What goes first*.
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+Pocket and Bridge draw nothing of held starts or the cap yet.
+
+## Bug reports go to Armada's first mate first: `list_notes`, `settle_note`, and `BugReport.settled`
+
+Since 3 Dec 2026.
+`crates/ipc/src/first_mate.rs`, `crates/ipc/src/bug_reports.rs`, `crates/ipc/operations/list_notes.toml`, `crates/ipc/operations/settle_note.toml`, `crates/fleet/src/project_session/notes.rs`.
+**Two operations and their types**: `FirstMateNote`, `FirstMateNotes`, `NoteKind`, `NoteOutcome`, `NoteSettled` and `SettleNote`, and one optional field, `BugReport.settled`; three error codes, 404 `fleet.no_such_held_note`, 422 `fleet.note_not_yours` and 422 `fleet.note_settle_refused`.
+The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `list_notes` (`GET /first_mate/notes`) | The first mate reads, Bridge reads | `FirstMateNotes` `{ notes }`, the oldest first, each `{ id, kind, title, words, session_id, job_title, project?, held_at, lapsed_at?, settled? }`: for the first mate on the call, the notes still held for it; for Bridge, every note ever held, settled ones too, an annotation by its own id |
+| `settle_note` (`POST /first_mate/notes/:note/settle`) | The first mate writes, Fleet reads | `SettleNote` `{ outcome }`, `NoteOutcome` tagged by `kind`: `job` `{ session_id }`, `issue` `{ reference }`, `held`, `dropped` `{ reason }`, `merged_into` `{ note }`. Answers the `FirstMateNote` with `settled` |
+| `BugReport.settled` on `list_bug_reports` and `bug_reports.changed` | Fleet writes, Bridge reads | `NoteSettled` `{ outcome, at, by }`, absent until the first mate settled the report. A report still held for a first mate that runs is left out of the list |
+
+**Why.**
+Notes about Armada left from any project went straight to him.
+Armada's first mate, the first mate of a project that holds Armada's own repository, now sorts a bug report first, and what it did stays on the report so Bridge can show it.
+**Nothing waits on it alone**: with it off, or past fifteen minutes unsettled, a report is his as before.
+One held while it ran is his on the next tick once it stops running.
+`.armada/documents/first-mate-leads-and-plans.html`, *Notes, bugs and the Job cap*.
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+His notes on a screen of Armada wait the same way, as `NoteKind` `annotation`, in place of the Job `send_notes_to_features` would start and the ask Fleet would file for one left unsent.
+Bridge reads what was done with an annotation from `list_notes`, matching each to its `.armada/annotations/<id>.json` by `id`.
+An older reader ignores `settled`.
+Nothing in Bridge draws it yet.

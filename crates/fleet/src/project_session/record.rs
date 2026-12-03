@@ -69,6 +69,8 @@ fn drafted(call: &Call, foreseen: Option<String>, outcome: Result<&[u8], &str>) 
             one(None, said("rule").unwrap_or_default(), made)
         }
         "lift_hold" => one(None, foreseen.clone().unwrap_or_default(), foreseen),
+        "set_errand" => one(None, said("words").unwrap_or_else(|| body.to_string()), None),
+        "end_errand" => one(None, said("why").unwrap_or_else(|| body.to_string()), None),
         "start_another_session" => match outcome {
             Ok(answer) => {
                 let started = started_in(answer);

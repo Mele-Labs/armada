@@ -1,0 +1,17 @@
+[operations.list_notes]
+ask_tool = "none"
+kind = "query"
+transport = "HTTP"
+agent_access = "Operator"
+description = "The notes and bug reports about Armada held for Armada's first mate, the oldest first: for the first mate those it has not settled, so it can merge repeats and settle each; for Bridge every one, with what was done with it"
+notes = """
+`GET /first_mate/notes`. Answers `FirstMateNotes`: `notes`, each `FirstMateNote` `{ id, kind, title, words, session_id, job_title, project?, held_at, lapsed_at?, settled? }`. `kind` is `bug` for a bug report a Job made with `report_bug`, its `words` what went wrong, then its steps, errors and logs, and `project` the project of the Job that sent it. `kind` is `annotation` for a note he left on a screen of Armada, its `id` the note's own, the name of its `.armada/annotations/<id>.json`, its `words` his and where he left it, `session_id` and `job_title` empty, and `project` the first mate's. `lapsed_at` is when it stopped waiting unsettled and took the path it takes without a first mate: fifteen minutes on, or the next tick after its first mate stopped running. `settled` is `NoteSettled` `{ outcome, at, by }`, what the first mate did with it.
+
+**The first mate reads only notes still held for it**: unsettled and inside their fifteen minutes, so one that restarted reads what it still owes. One whose hold lapsed is his, and it may still settle it by id. Another project's first mate reads an empty list.
+
+**Bridge reads every note ever held**, settled and lapsed ones too, so each note shows what was done with it. A call with no caller placed on it is Bridge's.
+
+422 `fleet.not_the_operator` for a Job that is not a project's first mate.
+
+`agent_access` is `Operator`: of the agents, only a first mate reads notes. `settle_note` says what it did with one.
+"""

@@ -174,6 +174,31 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/projects/project/:project/first_mate",
     },
     Route {
+        operation: "list_brings_examples",
+        method: "GET",
+        path: "/projects/project/:project/first_mate/brings_examples",
+    },
+    Route {
+        operation: "write_brings_example",
+        method: "POST",
+        path: "/projects/project/:project/first_mate/brings_examples",
+    },
+    Route {
+        operation: "list_errands",
+        method: "GET",
+        path: "/projects/project/:project/first_mate/errands",
+    },
+    Route {
+        operation: "set_errand",
+        method: "POST",
+        path: "/projects/project/:project/first_mate/errands",
+    },
+    Route {
+        operation: "end_errand",
+        method: "POST",
+        path: "/projects/project/:project/first_mate/errands/:errand/end",
+    },
+    Route {
         operation: "list_holds",
         method: "GET",
         path: "/projects/project/:project/holds",
@@ -197,6 +222,42 @@ pub(super) const ROUTES: &[Route] = &[
         operation: "undo_first_mate_act",
         method: "POST",
         path: "/projects/project/:project/first_mate/acts/:act/undo",
+    },
+    // The notes and bug reports about Armada held for Armada's first mate, and what it did with each.
+    Route {
+        operation: "list_notes",
+        method: "GET",
+        path: "/first_mate/notes",
+    },
+    Route {
+        operation: "settle_note",
+        method: "POST",
+        path: "/first_mate/notes/:note/settle",
+    },
+    Route {
+        operation: "list_held_starts",
+        method: "GET",
+        path: "/projects/project/:project/first_mate/starts",
+    },
+    Route {
+        operation: "settle_start",
+        method: "POST",
+        path: "/projects/project/:project/first_mate/starts/:start/settle",
+    },
+    Route {
+        operation: "list_reminders",
+        method: "GET",
+        path: "/projects/project/:project/first_mate/reminders",
+    },
+    Route {
+        operation: "set_reminder",
+        method: "POST",
+        path: "/projects/project/:project/first_mate/reminders",
+    },
+    Route {
+        operation: "drop_reminder",
+        method: "POST",
+        path: "/projects/project/:project/first_mate/reminders/:reminder/drop",
     },
     Route {
         operation: "read_metrics",

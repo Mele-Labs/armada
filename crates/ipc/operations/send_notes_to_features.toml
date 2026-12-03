@@ -12,6 +12,8 @@ notes = """
 
 **No live job on the features: Fleet starts one at once**, not held, with `words` as its request and the notes as its first turn, and it holds the notes from the start.
 
+**Notes on Armada wait on Armada's first mate where one runs**, in place of that start: on Armada's own repository (the manifest `armada`), with the first mate of a project holding it on, live and not paused, Fleet starts no Job, answers with neither `offered` nor `started`, and holds each note for the first mate (`settle_note`). Those it leaves unsettled fifteen minutes on are sent to a Job started for them then, as above.
+
 **Refusals.** Features and paths that name no feature are a 422 `fleet.notes_no_feature`, and Bridge offers its Job picker instead. An empty `notes` is a 422 `fleet.notes_empty`. A note with no `note_id` is a 422 `fleet.notes_unnamed`.
 
 `docs/concepts/feature-catalog.md`, *A note on a screen*.
