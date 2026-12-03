@@ -2,17 +2,21 @@
 //! The pick is the first answer, with the pixel first mate pointing at it; a digit chooses a row and its words change in
 //! place; Send answers, and the next item stands in its place. `.armada/documents/first-mate-bridge.html`, 3 Dec 2026.
 
-use super::{step, Step, Verb};
+use super::{press_on, step, Step, Verb};
 
 const CLASH: &str = "Two Jobs change the merge line. Which lands first?";
 const SWITCH: &str = "Move Answer simple asks from Try to On?";
+const WAITING: &str = "Back to: Two Jobs change the merge line. Which lands first?";
 
-pub static STEPS: [Step; 11] = [
+pub static STEPS: [Step; 14] = [
     step("The first mate's row stands over the Jobs, with a dot while something waits on you", Verb::Look, "button", "First mate"),
     step("⌘0 opens it where a Job opens: one item it brings, the Jobs it is about, and its read", Verb::Key("cmd-0"), "article", CLASH),
     step("Its pick is the first answer, the first mate pointing at it", Verb::Look, "radio", "Freshness chip first, thread rows rebase, my pick"),
     step("On the right, its errands and what it does on its own", Verb::Look, "region", "Errands and what it does on its own"),
     step("Under the item, your talk with it about this", Verb::Look, "textbox", "Tell the first mate"),
+    step("Ask it about something else", Verb::Type("Is the Pocket build still red?"), "textbox", "Tell the first mate"),
+    step("Not about the item: the talk takes its place, and the item waits as one line", Verb::Key("cmd-enter"), "button", WAITING),
+    press_on("The line goes back to the item", "button", WAITING, "article", CLASH),
     step("2 chooses the second answer, and its words become a field you can change", Verb::Key("2"), "textbox", "Your answer"),
     step("Change the words in place", Verb::Typed(", rebase the chip"), "textbox", "Your answer"),
     step("Send answers it", Verb::PressOn("button", "Send"), "article", SWITCH),

@@ -46,6 +46,9 @@ pub(crate) struct MockMate {
     pub contract: Option<ipc::FirstMateContract>,
     /// Its talk, oldest first: whether he said it, and the words.
     pub talk: Vec<(bool, String)>,
+    /// Talk that is not about the item on screen: words he says that start it, and the first mate's reply. Stands in for
+    /// which talk a message joined, which the wire does not carry yet.
+    pub asides: Vec<(String, String)>,
 }
 
 impl gpui::Global for MockMate {}
@@ -88,6 +91,12 @@ pub(crate) struct MateView {
     settled: Vec<String>,
     later: Vec<String>,
     said: Vec<(bool, String)>,
+    /// The plain conversation under Talk, oldest first, and whether it stands in the item's place now.
+    plain: Vec<(bool, String)>,
+    aside: bool,
+    /// The item's scroll, and a choice waiting to be scrolled into view: a short window keeps the field below the fold.
+    scroll: gpui::ScrollHandle,
+    reveal: std::rc::Rc<std::cell::Cell<bool>>,
     refused: Option<SharedString>,
     sending: bool,
     _subs: Vec<Subscription>,
@@ -125,6 +134,10 @@ impl MateView {
             settled: Vec::new(),
             later: Vec::new(),
             said: Vec::new(),
+            plain: Vec::new(),
+            aside: false,
+            scroll: gpui::ScrollHandle::new(),
+            reveal: std::rc::Rc::new(std::cell::Cell::new(false)),
             refused: None,
             sending: false,
             _subs: vec![sends, says, watch],
@@ -201,6 +214,7 @@ impl MateView {
         let words = item.answers.get(at).map(|answer| answer.label.to_string()).unwrap_or_default();
         self.chosen = Some(at);
         self.chosen_for = Some(item.id.clone());
+        self.reveal.set(true);
         self.refused = None;
         self.field.update(cx, |input, cx| {
             let end = words.encode_utf16().count() as u32;
@@ -282,7 +296,18 @@ impl MateView {
         self.talk.update(cx, |input, cx| input.set_value(String::new(), window, cx));
         crate::drafts::keep(&talk_key(&self.session), "", cx);
         let Some(port) = self.list.upgrade().and_then(|list| list.read(cx).port(cx)) else {
-            self.said.push((true, words));
+            // The first mate sorts what he says: about the item, it stays in the item's talk; not about it, the plain
+            // conversation takes the item's place and the item waits. The mock's asides stand in for its answer.
+            let aside = Self::mock(cx).and_then(|mock| mock.asides.into_iter().find(|(starts, _)| words.to_lowercase().contains(&starts.to_lowercase())));
+            match aside {
+                Some((_, reply)) => {
+                    self.plain.push((true, words));
+                    self.plain.push((false, reply));
+                    self.aside = true;
+                }
+                None if self.aside => self.plain.push((true, words)),
+                None => self.said.push((true, words)),
+            }
             cx.notify();
             return;
         };
@@ -450,6 +475,7 @@ impl MateView {
                             .child(mate_sprite::figure(each, operator)),
                     )
                 })
+                .when(on, |row| row.child(reveal(self.scroll.clone(), self.reveal.clone())))
                 .child(radio)
                 .child(words)
                 .child(div().flex_none().w(look.length(token::SPACE_6)).flex().justify_end().when(at < 9, |key| key.child(kbd((at + 1).to_string(), &look))));
@@ -514,8 +540,49 @@ impl MateView {
     }
 
     fn render_talk(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let said = if self.aside { self.plain.clone() } else { self.talk(cx) };
+        bubbles(&cx.look().clone(), said, !self.aside)
+    }
+
+    /// The plain conversation in the item's place: the item waiting as one quiet line he presses to go back to it.
+    fn render_waiting(&self, item: &Item, cx: &mut Context<Self>) -> AnyElement {
         let look = cx.look().clone();
-        let said = self.talk(cx);
+        let heard = format!("Back to: {}", item.question);
+        labelled(
+            div()
+                .id("mate-waiting-item")
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_2))
+                .px(look.length(token::SPACE_3))
+                .py(px(6.))
+                .rounded(look.length(token::RADIUS_MD))
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::BORDER_SUBTLE))
+                .text_size(look.length(token::TEXT_XS))
+                .text_color(look.color(token::FG_MUTED))
+                .cursor_pointer()
+                .hover(|style| style.bg(look.color(token::BG_HOVER)).text_color(look.color(token::FG_DEFAULT)))
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.aside = false;
+                    this.focus.focus(window, cx);
+                    cx.notify();
+                }))
+                .tooltip(tip("Back to the item it brought"))
+                .child(glyph("corner-up-left", look.length(token::SPACE_3), look.color(token::FG_SUBTLE)))
+                .child(div().flex_none().text_color(look.color(token::FG_SUBTLE)).child("Waits"))
+                .child(div().flex_1().min_w_0().truncate().child(item.question.clone())),
+            Role::Button,
+            heard,
+        )
+        .into_any_element()
+    }
+}
+
+/// Talk as bubbles, his on the right: under a rule where it follows the item, alone where it stands in its place.
+fn bubbles(look: &Look, said: Vec<(bool, String)>, ruled: bool) -> impl IntoElement {
+    let look = look.clone();
+    {
         let bubble = |mine: bool, words: String| {
             div()
                 .max_w(gpui::relative(0.78))
@@ -532,9 +599,12 @@ impl MateView {
             .flex()
             .flex_col()
             .gap(look.length(token::SPACE_2))
-            .when(!said.is_empty(), |talk| talk.pt(look.length(token::SPACE_4)).border_t(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)))
+            .when(ruled && !said.is_empty(), |talk| talk.pt(look.length(token::SPACE_4)).border_t(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)))
             .children(said.into_iter().map(|(mine, words)| bubble(mine, words)))
     }
+}
+
+impl MateView {
 
     fn render_box(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let look = cx.look().clone();
@@ -619,6 +689,7 @@ impl Render for MateView {
         let items = self.items(cx);
         let head = self.render_head(cx);
         let body: AnyElement = match (self.tab, items.first()) {
+            (Tab::Talk, Some(item)) if self.aside => self.render_waiting(item, cx),
             (Tab::Talk, Some(item)) => self.render_item(item, window, cx),
             _ => div().into_any_element(),
         };
@@ -664,6 +735,7 @@ impl Render for MateView {
                         .child(
                             div()
                                 .id("mate-scroll")
+                                .track_scroll(&self.scroll)
                                 // The pixel first mate stands in the margin left of the pick; the scroll would clip it there.
                                 .ml(-look.length(token::SPACE_8))
                                 .pl(look.length(token::SPACE_8))
@@ -674,7 +746,8 @@ impl Render for MateView {
                                 .gap(look.length(token::SPACE_4))
                                 .overflow_y_scroll()
                                 .child(body)
-                                .when(self.tab == Tab::Talk, |main| main.children(next).child(talk)),
+                                .when(self.tab == Tab::Talk && !self.aside, |main| main.children(next))
+                                .when(self.tab == Tab::Talk, |main| main.child(talk)),
                         )
                         .when(self.tab == Tab::Talk, |main| main.child(div().flex_none().child(talk_box))),
                 )
@@ -791,5 +864,37 @@ pub(crate) fn begin_mock(scenario: &str, cx: &mut App) {
             (true, "Does the thread rows Job have to redo much?".into()),
             (false, "I asked it. Its row code changes in three places, about half a day.".into()),
         ],
+        asides: vec![("pocket".into(), "Not yet. The Pocket sign-in Job is on its second try; I nudged it ten minutes ago.".into())],
     });
+}
+
+/// Scrolls the item the least that shows the row this fills, once, then lets go of the request (as Settings' `reveal`).
+fn reveal(scroll: gpui::ScrollHandle, pending: std::rc::Rc<std::cell::Cell<bool>>) -> impl IntoElement {
+    gpui::canvas(
+        move |bounds, window, _| {
+            let view = scroll.bounds();
+            if !pending.get() || view.size.height == Pixels::ZERO {
+                return;
+            }
+            pending.set(false);
+            let mut by = Pixels::ZERO;
+            if bounds.bottom() > view.bottom() {
+                by = bounds.bottom() - view.bottom();
+            }
+            if bounds.top() - by < view.top() {
+                by = bounds.top() - view.top();
+            }
+            if by == Pixels::ZERO {
+                return;
+            }
+            let offset = scroll.offset();
+            scroll.set_offset(gpui::point(offset.x, (offset.y - by).max(-scroll.max_offset().y).min(Pixels::ZERO)));
+            window.refresh();
+        },
+        |_, _, _, _| {},
+    )
+    .absolute()
+    .top_0()
+    .left_0()
+    .size_full()
 }
