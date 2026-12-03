@@ -25,12 +25,12 @@ const DIFF: &str = "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1,2 +1
 
 const FINDINGS: &str = r#"{"findings":[{"title":"Overflow","body":"`x` can wrap.","severity":"high","at":{"path":"a.rs","side":"right","start":1,"end":2},"comment":"This can wrap past its limit. Check the bound first."}]}"#;
 
-const NONE: &str = r#"{"findings":[]}"#;
+pub(super) const NONE: &str = r#"{"findings":[]}"#;
 
 const RULE: &str = "version: 1\nrule_id: checks\nname: Run the review tools\nwhen: { job: pull_request_opened }\ndo:\n  - run_review_tools: { tools: [alpha, beta] }\n";
 
 /// A rig whose forge says pull request 12 changes `files`, whose repository defines `tools`, and whose model answers `judge`.
-fn rig_reading(judge: FakeJudge, files: &[&str], tools: &[&str]) -> Rig {
+pub(super) fn rig_reading(judge: FakeJudge, files: &[&str], tools: &[&str]) -> Rig {
     let diff = PullRequestDiff { files: files.iter().map(|file| file.to_string()).collect(), patch: DIFF.into() };
     let rig = rig_fitted(move |fittings| {
         fittings.judge = Arc::new(judge);
@@ -93,7 +93,7 @@ async fn on_workflow(rig: &Rig, job: &SessionId, workflow: &str) {
 }
 
 /// Wait until every run kept for pull request 12 has ended, then say what there is.
-async fn ended(rig: &Rig) -> Vec<ipc::ReviewRun> {
+pub(super) async fn ended(rig: &Rig) -> Vec<ipc::ReviewRun> {
     for _ in 0..500 {
         let runs = rig.fleet.get_review_runs(rig.manifest.clone(), 12).await.expect("read").runs;
         if runs.iter().all(|run| matches!(run.state, ReviewRunState::Done | ReviewRunState::Failed)) {
@@ -109,7 +109,7 @@ async fn rows_of(rig: &Rig, job: &SessionId) -> Vec<SessionRow> {
 }
 
 /// What the Job was told by the review tools' notice, in order.
-async fn told_of(rig: &Rig, job: &SessionId) -> Vec<String> {
+pub(super) async fn told_of(rig: &Rig, job: &SessionId) -> Vec<String> {
     rows_of(rig, job)
         .await
         .into_iter()
@@ -120,7 +120,7 @@ async fn told_of(rig: &Rig, job: &SessionId) -> Vec<String> {
         .collect()
 }
 
-async fn until_told(rig: &Rig, job: &SessionId) -> Vec<String> {
+pub(super) async fn until_told(rig: &Rig, job: &SessionId) -> Vec<String> {
     for _ in 0..500 {
         let told = told_of(rig, job).await;
         if !told.is_empty() {
@@ -132,7 +132,7 @@ async fn until_told(rig: &Rig, job: &SessionId) -> Vec<String> {
 }
 
 /// The row of the Job's set, as the thread holds it now.
-async fn row_of_set(rig: &Rig, job: &SessionId) -> (u64, PrChecksState, Vec<ipc::PrCheckTool>) {
+pub(super) async fn row_of_set(rig: &Rig, job: &SessionId) -> (u64, PrChecksState, Vec<ipc::PrCheckTool>) {
     let mut found: Vec<_> = rows_of(rig, job)
         .await
         .into_iter()
@@ -145,7 +145,7 @@ async fn row_of_set(rig: &Rig, job: &SessionId) -> (u64, PrChecksState, Vec<ipc:
     found.remove(0)
 }
 
-fn mark(job: &SessionId, finding: &str, fixed: Option<&str>, for_owner: bool, why: Option<&str>) -> MarkCheckFinding {
+pub(super) fn mark(job: &SessionId, finding: &str, fixed: Option<&str>, for_owner: bool, why: Option<&str>) -> MarkCheckFinding {
     MarkCheckFinding {
         session_id: Some(job.clone()),
         number: 12,
@@ -275,7 +275,7 @@ async fn through_the_rule(rig: &Rig) -> SessionId {
     job
 }
 
-fn answering_one_and_failing_the_other() -> FakeJudge {
+pub(super) fn answering_one_and_failing_the_other() -> FakeJudge {
     FakeJudge::answering(&[("alpha problems", FINDINGS), ("beta problems", "This is not the shape asked for.")])
 }
 
