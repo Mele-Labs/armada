@@ -36,21 +36,21 @@ fn two_repositories() -> (Rig, ManifestId, TempDir, Arc<Placing>) {
 }
 
 /// A project named `name` holding `members`, by its id.
-async fn project_holding(rig: &Rig, name: &str, members: &[&ManifestId]) -> String {
+pub(crate) async fn project_holding(rig: &Rig, name: &str, members: &[&ManifestId]) -> String {
     let members = Some(members.iter().map(|one| ProjectMember { manifest_id: (*one).clone(), folder: None }).collect());
     let added = rig.fleet.add_project(NewProject { name: name.into(), members, place: None, values: None }).await.expect("added");
     added.projects.into_iter().find(|one| one.name == name).expect("the project").id
 }
 
 /// `project`'s session, started and its process up.
-async fn session_of(rig: &Rig, project: &str) -> String {
+pub(crate) async fn session_of(rig: &Rig, project: &str) -> String {
     let id = rig.fleet.project_session_started(project).await.expect("started");
     eventually(|| async { rig.stand_in.process_of(&id).is_some() }).await;
     id
 }
 
 /// A caller whose connection `session`'s process holds, as the door places one: port `from` on this Fleet's own.
-fn caller_on(rig: &Rig, peers: &Placing, session: &str, from: u16) -> Caller {
+pub(crate) fn caller_on(rig: &Rig, peers: &Placing, session: &str, from: u16) -> Caller {
     let pid = rig.fleet.hosts().of(session).state().process.as_ref().and_then(|process| process.pid()).expect("a running process");
     let relay = 40_000 + u32::from(from);
     peers.holding(relay, from, rig.fleet.host().port);
@@ -150,7 +150,7 @@ async fn a_job_of_another_project_is_held_and_so_is_a_file_under_its_repository_
 }
 
 /// A Job started in `manifest` for `project`, or for none.
-async fn job_in(rig: &Rig, manifest: &ManifestId, project: Option<&str>, title: &str) -> String {
+pub(crate) async fn job_in(rig: &Rig, manifest: &ManifestId, project: Option<&str>, title: &str) -> String {
     let start = ipc::StartSession {
         project: project.map(str::to_string),
         manifest_id: manifest.clone(),

@@ -467,7 +467,7 @@ impl Fleet {
             let message = match by {
                 Some(job) => {
                     let title = self.started_title(job).await;
-                    plan_marks::approved_by(&plan, &format!("Job \"{title}\" ({job}), which is above this job and not the person,"))
+                    plan_marks::approved_by(&plan, &format!("Job \"{title}\" ({job}), {} and not the person,", self.answerer_said(job)))
                 }
                 None => plan_marks::approved_message(&plan),
             };

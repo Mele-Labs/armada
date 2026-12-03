@@ -66,6 +66,10 @@ pub struct StartedJob {
     /// `approve`, or hand it to him with `pass_up`. Since 1 Dec 2026.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub with_parent: Vec<WaitingItem>,
+    /// What it holds for its project's first mate first, kept off the person's Needs you: the first mate settles each with
+    /// `answer` or `approve`, or hands it to him with `pass_up`, and he gets one it drops by itself after 15 minutes. Since 2 Dec 2026.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub with_first_mate: Vec<WaitingItem>,
     /// The Job it waits on before it starts, and the condition. Absent once it has started.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub waits: Option<SessionWait>,
@@ -103,6 +107,7 @@ impl StartedJob {
             }),
             waiting_for: record.waiting_for.clone(),
             with_parent: record.with_parent.clone(),
+            with_first_mate: record.with_first_mate.clone(),
             waits: record.waits.clone(),
             also_waits: record.also_waits.clone(),
             queued_for_place: record.queued_for_place,

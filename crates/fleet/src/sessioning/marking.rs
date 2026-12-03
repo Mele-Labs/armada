@@ -64,8 +64,8 @@ fn state_of(record: &SessionRecord, thread: &Thread, read: bool) -> JobState {
         return JobState::Limited;
     }
     let asked = hosted.and_then(|one| one.asked.as_ref()).or(record.terminal.as_ref().and_then(|one| one.asked.as_ref()));
-    // A card held for the Job above waits on that Job, not on him.
-    let held_above = record.with_parent.iter().any(|one| one.source == WaitingSource::AskCard);
+    // A card held for the Job above, or for its project's first mate, waits on them, not on him.
+    let held_above = record.with_parent.iter().chain(&record.with_first_mate).any(|one| one.source == WaitingSource::AskCard);
     if asked.is_some() && !held_above {
         return JobState::Waiting;
     }
