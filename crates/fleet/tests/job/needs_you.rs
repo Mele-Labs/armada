@@ -40,6 +40,7 @@ fn item(id: &str, source: Source, act: Option<(WaitingActKind, &str)>, choices: 
         goal_met: None,
         done: None,
         quiz: None,
+        check_leftovers: None,
     }
 }
 
@@ -97,6 +98,7 @@ fn cases() -> Vec<Case> {
         case(item("account_sign_in:1", Source::AccountSignIn, Some((Act::Answer, "account_sign_in:1")), &["Signed in", "Skip"], &[]), Section::Questions, Dismiss::Skip, false),
         case(item("disk:armada", Source::FleetAsk, None, &["Drop them", "Leave them"], &[]), Section::Questions, Dismiss::None, false),
         case(item("quiz:1", Source::Quiz, Some((Act::Answer, "quiz:1")), &[], &[]), Section::Questions, Dismiss::Plain, false),
+        case(item("check_leftovers:acme/shop#12", Source::CheckLeftovers, Some(own), &[], &[]), Section::Questions, Dismiss::None, false),
     ]
 }
 
@@ -139,6 +141,7 @@ fn counted(source: Source) -> usize {
         Source::UatWrite => 33,
         Source::FleetAsk => 34,
         Source::Quiz => 35,
+        Source::CheckLeftovers => 36,
     }
 }
 
@@ -185,7 +188,7 @@ fn needs_you_places_every_source_in_one_section_and_says_how_it_is_put_away() {
     let all = cases();
     let mut seen: Vec<usize> = all.iter().map(|one| counted(one.item.source)).collect();
     seen.sort_unstable();
-    assert_eq!(seen, (0..36).collect::<Vec<_>>(), "every source is named once");
+    assert_eq!(seen, (0..37).collect::<Vec<_>>(), "every source is named once");
 
     let items: Vec<WaitingItem> = all.iter().map(|one| one.item.clone()).collect();
     let view = view_of(&items);
@@ -261,6 +264,7 @@ fn owed_table() -> Vec<(Source, OwedKind)> {
         (Source::AccountSignIn, Needs),
         (Source::FleetAsk, Needs),
         (Source::Quiz, Needs),
+        (Source::CheckLeftovers, Needs),
     ]
 }
 
@@ -335,7 +339,7 @@ fn needs_you_offers_no_dismissal_where_fleet_refuses_it() {
             assert_eq!(row.dismiss, Dismiss::None, "{:?} is answered, not dismissed", item.source);
         }
     }
-    assert_eq!(refused, 8, "delivery, slot_choice, task_done, held_child, gate, job_conflict, clash_order and goal_met");
+    assert_eq!(refused, 9, "delivery, slot_choice, task_done, held_child, gate, job_conflict, clash_order, goal_met and check_leftovers");
 }
 
 #[test]

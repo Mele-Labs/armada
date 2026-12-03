@@ -189,6 +189,55 @@ pub(crate) async fn start_review_run(
     }
 }
 
+/// 422 `fleet.check_act_refused` for a repository, pull request or finding that is not so, a tool
+/// still going, or a blank or over-long reason.
+pub(crate) async fn waive_check_finding(State(served): State<Served>, body: Bytes) -> Response {
+    let waive: ipc::WaiveCheckFinding = match ipc::decode_body("a review finding to waive", &body) {
+        Ok(waive) => waive,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.pull_request_panel().waive_check_finding(waive).await {
+        Ok(marked) => answer(StatusCode::OK, &marked, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// Refused as `waive_check_finding` is.
+pub(crate) async fn send_back_check_finding(State(served): State<Served>, body: Bytes) -> Response {
+    let back: ipc::SendBackCheckFinding = match ipc::decode_body("a review finding to send back", &body) {
+        Ok(back) => back,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.pull_request_panel_shared().send_back_check_finding(back).await {
+        Ok(marked) => answer(StatusCode::OK, &marked, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// Refused as `waive_check_finding` is, and for a finding the Job did not dispute.
+pub(crate) async fn rule_on_dispute(State(served): State<Served>, body: Bytes) -> Response {
+    let ruling: ipc::RuleOnDispute = match ipc::decode_body("a ruling on a disputed review finding", &body) {
+        Ok(ruling) => ruling,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.pull_request_panel_shared().rule_on_dispute(ruling).await {
+        Ok(marked) => answer(StatusCode::OK, &marked, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// 422 `fleet.check_act_refused` for a repository that is not served or a head the forge will not say.
+pub(crate) async fn release_check_cap(State(served): State<Served>, body: Bytes) -> Response {
+    let release: ipc::ReleaseCheckCap = match ipc::decode_body("a pull request whose review cap to let go", &body) {
+        Ok(release) => release,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.pull_request_panel_shared().release_check_cap(release).await {
+        Ok(started) => answer(StatusCode::OK, &started, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 pub(crate) async fn get_review_runs(
     State(served): State<Served>,
     Path((repository, number)): Path<(String, u64)>,

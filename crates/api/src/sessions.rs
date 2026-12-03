@@ -935,8 +935,24 @@ pub(crate) async fn mark_check_finding(
         Ok(mark) => mark,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.sessions().mark_check_finding(crate::acting::asking(), mark).await {
+    match served.sessions_shared().mark_check_finding(crate::acting::asking(), mark).await {
         Ok(marked) => answer(StatusCode::OK, &marked, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// The agent says its pull request is ready for its review tools. 200 with the tools started; 422 where the job
+/// holds no pull request. **The session is placed by the connection.**
+pub(crate) async fn ready_for_checks(
+    State(served): State<Served>,
+    body: Bytes,
+) -> Response {
+    let ready: ipc::ReadyForChecks = match ipc::decode_body("which job is ready for its checks", &body) {
+        Ok(ready) => ready,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.sessions_shared().ready_for_checks(crate::acting::asking(), ready).await {
+        Ok(started) => answer(StatusCode::OK, &started, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }

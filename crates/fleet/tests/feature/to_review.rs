@@ -36,6 +36,7 @@ fn item(id: &str, source: Source, act: Option<(Act, &str)>, choices: &[&str], or
         goal_met: None,
         done: None,
         quiz: None,
+        check_leftovers: None,
     }
 }
 

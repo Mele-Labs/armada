@@ -12,7 +12,7 @@
 use std::collections::BTreeMap;
 
 use gpui::{div, prelude::*, AnyElement, Context, FocusHandle, FontWeight, Role, SharedString, Task, Toggled, Window};
-use ipc::{LifecycleRule, PieceScope, ReviewToolKind, ReviewToolSource, RuleAct, RuleNarrowing, RuleReviewTool, RuleWhen};
+use ipc::{LifecycleRule, PieceScope, ReviewToolKind, ReviewToolSource, ReviewTrigger, RuleAct, RuleNarrowing, RuleReviewTool, RuleWhen};
 
 use super::overlay::SettingsOverlay;
 use super::project::{Column, Key};
@@ -93,7 +93,7 @@ pub fn after_toggle(current: Option<&LifecycleRule>, tool: &str, on: bool, proje
     let mut picks = picks_of(current);
     let held = picks.iter().position(|one| one.id == tool);
     match (on, held) {
-        (true, None) => picks.push(RuleReviewTool { id: tool.to_string(), only: RuleNarrowing::default() }),
+        (true, None) => picks.push(RuleReviewTool { id: tool.to_string(), only: RuleNarrowing::default(), on: ReviewTrigger::when_unsaid(), blocking: false }),
         (false, Some(at)) => {
             picks.remove(at);
         }
@@ -105,8 +105,12 @@ pub fn after_toggle(current: Option<&LifecycleRule>, tool: &str, on: bool, proje
         (true, Some(at)) => {
             rule.does.remove(at);
         }
-        (false, Some(at)) => rule.does[at].what = RuleAct::RunReviewTools { tools: picks },
-        (false, None) => rule.does.push(rules::doing(&rules::Vocab::default(), None, RuleAct::RunReviewTools { tools: picks })),
+        (false, Some(at)) => {
+            if let RuleAct::RunReviewTools { tools, .. } = &mut rule.does[at].what {
+                *tools = picks;
+            }
+        }
+        (false, None) => rule.does.push(rules::doing(&rules::Vocab::default(), None, RuleAct::RunReviewTools { tools: picks, cap_cents: None })),
         (true, None) => {}
     }
     (!rule.does.is_empty()).then_some(rule)

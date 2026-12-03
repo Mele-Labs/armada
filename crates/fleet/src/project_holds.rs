@@ -62,6 +62,7 @@ pub fn task_done_item(asked: &KeptAsked) -> WaitingItem {
         goal_met: None,
         done: None,
         quiz: None,
+        check_leftovers: None,
     }
 }
 
