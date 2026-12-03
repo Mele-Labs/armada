@@ -124,7 +124,11 @@ impl Fleet {
     /// wrote it, read again at every start, so a session restarted or handed on holds the contract as saved.
     pub async fn operator_prompt_of(&self, project: &str) -> adapters::OperatorPrompt {
         let contract = self.first_mate_of(project).await.unwrap_or_default();
-        adapters::OperatorPrompt { extra: super::contract::told(&contract), ..adapters::OperatorPrompt::default() }
+        let named = format!(
+            "Your project is {} and its id is {project}. Pass that id as `:project`, never the name, in every path that names a project.",
+            self.project_name(project)
+        );
+        adapters::OperatorPrompt { extra: format!("{named}\n\n{}", super::contract::told(&contract)), ..adapters::OperatorPrompt::default() }
     }
 
     /// The start of `project`'s session, on the strongest model switched on, Opus where it is, whatever the Job default

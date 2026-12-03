@@ -104,6 +104,31 @@ impl Fleet {
         Some(self.held_across(&from, &to, call.operation, &words))
     }
 
+    /// `Admitting::call_resolved`.
+    pub async fn operator_call_resolved(&self, caller: Caller, call: &Call) -> Option<Call> {
+        let prefix = "/projects/project/";
+        let rest = call.path.strip_prefix(prefix)?;
+        let end = rest.find(['/', '?']).unwrap_or(rest.len());
+        let named = &rest[..end];
+        let (session, _) = self.session_placed(&caller)?;
+        if !self.session_is_the_operator(&session) {
+            return None;
+        }
+        let from = self.operator_project_of(&session).await?;
+        if named == from {
+            return None;
+        }
+        // Its own name, and no other project's: two projects of one name are told apart by their ids alone.
+        let held = self.projects_held();
+        let mut bearing = held.running().filter(|one| one.name().as_str() == named);
+        let own = bearing.next().filter(|one| one.id().as_str() == from)?;
+        if bearing.next().is_some() {
+            return None;
+        }
+        let path = format!("{prefix}{}{}", own.id().as_str(), &rest[end..]);
+        Some(Call { path, ..call.clone() })
+    }
+
     /// The project a call names that `from` is not in, and what it asked.
     async fn call_names_outside(&self, from: &str, call: &Call) -> Option<(String, String)> {
         let body = call.body.as_deref().unwrap_or_default().as_bytes();
@@ -302,7 +327,7 @@ impl Fleet {
     }
 
     /// A project as he names it: its name, else its id.
-    fn project_name(&self, id: &str) -> String {
+    pub(super) fn project_name(&self, id: &str) -> String {
         if id == NO_PROJECT {
             return "no project".to_string();
         }
