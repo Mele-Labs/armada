@@ -387,8 +387,8 @@ impl JobView {
             .on_key_down(cx.listener(Self::on_ask_key))
             .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| this.hold_front(cx)))
             .flex_none()
-            .max_h(room * share)
-            .when(foot.is_none(), |card| card.overflow_y_scroll())
+            .max_h(room * 0.55)
+            .overflow_y_scroll()
             .flex()
             .flex_col()
             .gap(look.length(token::SPACE_3))
@@ -398,6 +398,9 @@ impl JobView {
             .bg(look.color(token::BG_RAISED))
             .border_b(look.length(token::BORDER_WIDTH))
             .border_color(look.color(token::BORDER_SUBTLE))
+            // A round or takes may stand taller, and with the pick row pinned at the foot only the takes scroll, not the card.
+            .max_h(room * share)
+            .when(foot.is_some(), |card| card.overflow_y_hidden())
             // Each part keeps its height and the card scrolls, so nothing in it is squeezed under the next.
             .when(!mate, |card| card.child(head.flex_none()).when(!quiz, |card| card.child(div().flex_none().flex().flex_col().gap(look.length(token::SPACE_1)).child(question).children(why))))
             .when(mate, |card| card.child(div().flex_none().child(self.mate_ask(now, cx))))
@@ -413,8 +416,8 @@ impl JobView {
         let item = &now.item;
         let page = self.pages.get(id)?;
         match item.kind {
-            Kind::Question => Some(self.option_buttons(now, look, cx)),
             Kind::Quiz => self.quiz_in_card(id, &item.id, look, cx),
+            Kind::Question => Some(self.option_buttons(now, look, cx)),
             Kind::Artifact if now.from.is_none() => self.parts_inside(SHEET, artifact_in(item)?, Some(&item.name), page, look, cx),
             Kind::Build if now.from.is_none() => self.build_answers(item, look, cx),
             Kind::Plan if now.from.is_none() => {

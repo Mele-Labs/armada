@@ -44,10 +44,10 @@ pub(super) enum Kind {
     /// A build the Job offered to try, one item for each still asking: drawn as the Ready to try card draws it, with what he approved
     /// and what was built side by side, and answered there (`ready_card.rs`), so the sheet offers no Approve or Dismiss of its own.
     Build,
-    /// A question the Job put with options and nothing to read: answered by an option, or in words.
-    Question,
     /// A round of a quiz: only the Needs you card holds it, one ask among the others (`deck_quiz::quiz_asks`). The sheet never does.
     Quiz,
+    /// A question the Job put with options and nothing to read: answered by an option, or in words.
+    Question,
 }
 
 impl Kind {
@@ -1147,12 +1147,13 @@ impl JobView {
     /// What the sheet draws an ask as.
     pub(super) fn ask_of(&self, item: &Item) -> Ask {
         match item.kind {
+            Kind::Quiz => Ask::Question,
             Kind::Plan => Ask::Plan,
             Kind::Sketch => Ask::Drawing,
             Kind::Document => Ask::Page,
             Kind::Draft => Ask::Draft,
             Kind::Build => Ask::Build,
-            Kind::Question | Kind::Quiz => Ask::Question,
+            Kind::Question => Ask::Question,
             Kind::Artifact => self.artifact_ask(item),
         }
     }
@@ -2605,6 +2606,7 @@ impl JobView {
         let job = item.job.as_str();
         let (Some(held), Some(page)) = (self.thread(job, cx), self.pages.get(job)) else { return self.review_skeleton(look) };
         match item.kind {
+            Kind::Quiz => self.review_skeleton(look),
             Kind::Artifact if ask == Ask::Takes => self.sheet_takes(item, look, cx).unwrap_or_else(|| self.review_parts(item, look, cx)),
             Kind::Artifact => self.review_parts(item, look, cx),
             Kind::Build => match self.build_card(item, cx) {
@@ -2612,7 +2614,6 @@ impl JobView {
                 None => self.review_skeleton(look),
             },
             Kind::Question => self.review_question(item, look, cx),
-            Kind::Quiz => self.review_skeleton(look),
             Kind::Plan => {
                 let card = held.head.plan.as_ref();
                 let record = self.record(job, cx);
