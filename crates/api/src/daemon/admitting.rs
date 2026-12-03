@@ -134,7 +134,7 @@ impl WordsReach {
 
     /// This session is the Operator's own: what it is offered at the door beyond a hosted session's is
     /// the `Operator` rows and the reads and acts across repositories its rules name. **None of a Job's
-    /// own acts** ([`crate::door::JOB_ONLY`]): it is not a Job, so it has no Needs you list and no end.
+    /// own acts** ([`crate::door::JOB_ONLY`]): it is not a Job, so it has no end, though it keeps a Needs you list.
     pub fn the_operator(mut self) -> WordsReach {
         self.operator = true;
         self.may.retain(|operation| !crate::door::JOB_ONLY.contains(operation));
