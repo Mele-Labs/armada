@@ -472,8 +472,8 @@ impl JobView {
     /// then the plan's track, live once he approved it, or the thread's card with its answers while it waits on him, or the
     /// workflow's steps where the Job has no plan, each row with
     /// its menu; what has not landed and what Fleet is to do; and Everything made, folded at the foot. A done step opens to
-    /// the gate that closed after it and what it made. With neither a plan nor a workflow's steps, the head and the Brief; with
-    /// none of them, no body.
+    /// the gate that closed after it and what it made. With neither a plan nor a workflow's steps, the head and the Brief, then
+    /// what has not landed and Everything made, as Open and Done drew them for any Job; with none of them, no body.
     pub(super) fn pane_plan(&self, id: &SharedString, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let job = self.record(id, cx)?;
         let work = self.work(job, cx);
@@ -487,10 +487,6 @@ impl JobView {
             div().flex().items_center().gap(look.length(token::SPACE_2)).min_w_0().children(self.workflow_named(&work, look, cx)).children(acts)
         });
         let column = div().id("pane-plan").flex().flex_col().gap(look.length(token::SPACE_2)).text_size(look.length(token::TEXT_XS));
-        // A workflow with no step set, or no workflow, and no plan: the head and the Brief alone.
-        if plan.is_none() && !work.stepped() {
-            return (head.is_some() || brief.is_some()).then(|| labelled(column.children(head).children(brief), Role::Region, "Plan").into_any_element());
-        }
         let pressed = |key: &str| self.panes.plan_open.contains(key);
         let flip: Rc<dyn Fn(&mut JobView, &str, &mut Context<JobView>)> = Rc::new(|this, key, cx| {
             if !this.panes.plan_open.remove(key) {
@@ -498,6 +494,15 @@ impl JobView {
             }
             cx.notify();
         });
+        // A workflow with no step set, or no workflow, and no plan: no track, but a Mod Job's mods, a report or a stacked
+        // branch still show here, as Done and Open showed them for any Job.
+        if plan.is_none() && !work.stepped() {
+            let open = self.open_work(id, job, look, cx);
+            let (_, toggle, made) = self.done_parts(id, look, cx);
+            let made = made.map(|made| self.everything_made(&scope, toggle, made, flip.clone(), look, cx));
+            let any = head.is_some() || brief.is_some() || open.is_some() || made.is_some();
+            return any.then(|| labelled(column.children(head).children(brief).children(open).children(made), Role::Region, "Plan").into_any_element());
+        }
         let mut column = column.children(head).children(brief);
         match plan {
             Some(plan) => {
