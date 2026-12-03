@@ -773,7 +773,7 @@ mod tests {
 
     #[test]
     fn a_review_tool_s_files_narrowing_opens_the_picker_and_not_a_words_box() {
-        let picks = vec![RuleReviewTool { id: "risks".into(), only: RuleNarrowing::default(), on: ReviewTrigger::when_unsaid(), blocking: false }];
+        let picks = vec![RuleReviewTool { id: "risks".into(), only: RuleNarrowing::default(), on: ReviewTrigger::when_unsaid(), blocking: false, off: false, ask: false }];
         let options = add_narrowing_options(&vocab(), &picks, None, 0);
         assert!(matches!(options.iter().find(|one| one.label == "Files").map(|one| &one.next), Some(Next::Files)));
     }
