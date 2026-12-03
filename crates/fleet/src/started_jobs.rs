@@ -190,6 +190,11 @@ pub const HOLD: Duration = Duration::from_secs(15 * 60);
 /// sign in, a secret, a command to run, and an item the first mate passed up (`passed_up`), one raised in reply to words
 /// he wrote, one at least [`HOLD`] old at `now`, and one whose time does not read, so nothing stays hidden.
 pub fn asks_first_mate_first(item: &WaitingItem, passed_up: &[String], incoming: &[(String, bool)], now: &Timestamp) -> bool {
+    asks_first_mate_since(item, passed_up, incoming, now, item.since.as_str())
+}
+
+/// [`asks_first_mate_first`] with the hold counted from `since`.
+fn asks_first_mate_since(item: &WaitingItem, passed_up: &[String], incoming: &[(String, bool)], now: &Timestamp, since: &str) -> bool {
     let first = match item.source {
         WaitingSource::Walk
         | WaitingSource::Draft
@@ -199,7 +204,18 @@ pub fn asks_first_mate_first(item: &WaitingItem, passed_up: &[String], incoming:
         | WaitingSource::GoalMet => raised_unprompted(item, passed_up, incoming),
         _ => asks_parent_first(item, passed_up, incoming),
     };
-    first && lapses_at(item.since.as_str()).zip(now.epoch_millis()).is_some_and(|(lapses, now)| now < lapses)
+    first && lapses_at(since).zip(now.epoch_millis()).is_some_and(|(lapses, now)| now < lapses)
+}
+
+/// When `item` began to wait on the first mate: when the Job above passed it up (`parent_passed`, each item's id and the
+/// time), where it did, so the first mate has its whole hold for what a lead could not settle, else when it was raised.
+pub fn held_for_first_mate_since<'a>(item: &'a WaitingItem, parent_passed: &'a [(String, String)]) -> &'a str {
+    let raised = item.since.as_str();
+    let millis = |at: &str| Timestamp::from_rfc3339(at).epoch_millis();
+    match parent_passed.iter().find(|(id, _)| *id == item.id) {
+        Some((_, passed)) if millis(passed) > millis(raised) => passed.as_str(),
+        _ => raised,
+    }
 }
 
 /// When an item raised at `since` stops waiting on the first mate, in milliseconds since the epoch, where `since` reads.
@@ -215,5 +231,16 @@ pub fn first_mate_first(
     incoming: &[(String, bool)],
     now: &Timestamp,
 ) -> (Vec<WaitingItem>, Vec<WaitingItem>) {
-    items.into_iter().partition(|item| !asks_first_mate_first(item, passed_up, incoming, now))
+    first_mate_first_since(items, passed_up, incoming, now, &[])
+}
+
+/// [`first_mate_first`] with each item the Job above passed up held from when it did ([`held_for_first_mate_since`]).
+pub fn first_mate_first_since(
+    items: Vec<WaitingItem>,
+    passed_up: &[String],
+    incoming: &[(String, bool)],
+    now: &Timestamp,
+    parent_passed: &[(String, String)],
+) -> (Vec<WaitingItem>, Vec<WaitingItem>) {
+    items.into_iter().partition(|item| !asks_first_mate_since(item, passed_up, incoming, now, held_for_first_mate_since(item, parent_passed)))
 }

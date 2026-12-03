@@ -42,6 +42,16 @@ impl Store {
         read().map_err(fault("reading what a linked Job's parent was told")).map_err(WriteError::Database)
     }
 
+    /// Every `(key, told_at)` kept for `child` under `event`, oldest first. Writes nothing.
+    pub fn linked_told_times(&self, child: &str, event: &str) -> Result<Vec<(String, String)>, WriteError> {
+        let read = || -> rusqlite::Result<Vec<(String, String)>> {
+            let mut asked = self.conn.prepare("SELECT key, told_at FROM session_linked_told WHERE child = ?1 AND event = ?2 ORDER BY told_at, key")?;
+            let times = asked.query_map((child, event), |row| Ok((row.get(0)?, row.get(1)?)))?.collect();
+            times
+        };
+        read().map_err(fault("reading what a linked Job's parent was told")).map_err(WriteError::Database)
+    }
+
     /// Each `(child, key, told_at)` kept under `event` with none kept under `then` for the same child and key, oldest first.
     pub fn linked_told_not_followed(&self, event: &str, then: &str) -> Result<Vec<(String, String, String)>, WriteError> {
         let read = || -> rusqlite::Result<Vec<(String, String, String)>> {

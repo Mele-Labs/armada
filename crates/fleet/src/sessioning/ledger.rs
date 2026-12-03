@@ -269,7 +269,12 @@ impl Fleet {
             },
             _ => None,
         };
+        let parent_passed = match first_mate_first {
+            Some(_) => store.linked_told_times(&session.id, crate::linked_following::PASSED_UP).map_err(fault)?,
+            None => Vec::new(),
+        };
         Ok(LedgerReads {
+            parent_passed,
             first_mate_readings: store.first_mate_readings(&session.id).map_err(fault)?,
             done_claim,
             parent_first,
@@ -431,7 +436,7 @@ impl Fleet {
             }
             if let Some(passed_up) = reads.first_mate_first.as_deref() {
                 let (his, theirs) =
-                    crate::started_jobs::first_mate_first(std::mem::take(&mut record.waiting_for), passed_up, &incoming, &self.now());
+                    crate::started_jobs::first_mate_first_since(std::mem::take(&mut record.waiting_for), passed_up, &incoming, &self.now(), &reads.parent_passed);
                 record.waiting_for = his;
                 record.with_first_mate = theirs;
             }

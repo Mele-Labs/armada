@@ -225,7 +225,11 @@ impl HostedSessions for Fleet {
         let terminal = self.terminal_session(sent.session_id.as_str()).await?;
         self.visit_kept(sent.session_id.as_str()).await;
         let ahead = self.on_screen_line(sent.session_id.as_str(), on_screen.as_deref()).await;
-        self.mod_message_sent(terminal, sent, aim, ahead).await
+        let (lead, words) = (sent.session_id.as_str().to_string(), sent.text.clone());
+        let record = Arc::clone(&self).mod_message_sent(terminal, sent, aim, ahead).await?;
+        // His words to a lead reach its first mate too, so a clash with what he told it comes back to him.
+        self.lead_words_told(&lead, &words).await;
+        Ok(record)
     }
 
     async fn edit_session_message(self: Arc<Self>, edit: ipc::EditSessionMessage) -> Result<SessionRecord, Refusal> {
