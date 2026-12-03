@@ -123,7 +123,8 @@ pub enum Act {
     /// Run these review tools, each by its id and narrowed as its pick says, on the Job's pull
     /// request. At least one. **A tool whose narrowing does not admit the Job is skipped**
     /// ([`Narrowing::admits`](super::Narrowing::admits)), not failed.
-    RunReviewTools { tools: Vec<ReviewToolPick> },
+    /// **`cap_cents` is what the tools may spend on one pull request**; absent is no cap.
+    RunReviewTools { tools: Vec<ReviewToolPick>, cap_cents: Option<u32> },
 }
 
 impl Act {

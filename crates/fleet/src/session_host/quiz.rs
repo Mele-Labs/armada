@@ -251,6 +251,7 @@ impl Fleet {
                         left: topics_of(round),
                         wrap_pick: round.wrap_pick,
                     }),
+                    check_leftovers: None,
                     id,
                 }
             })

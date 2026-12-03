@@ -1,0 +1,14 @@
+[operations.send_back_check_finding]
+kind = "command"
+transport = "HTTP"
+agent_access = "Bridge only"
+description = "Send one finding a Job's review tools left back to the Job for one more round"
+notes = """
+`POST /review_checks/send_back`, body `SendBackCheckFinding`: `repository`, `number` and `finding`, as `waive_check_finding` names them. Answered with `CheckFindingMarked`, the finding now `sent_back`.
+
+**The Job is told, and has one more round for this finding alone.** Its word is a `review_checks` notice naming the finding. Once the Job marks it again, and has pushed where it marks it fixed, the finding's tool runs again at the new head, once, and the card is raised again from what that run leaves.
+
+A 422 `fleet.check_act_refused` as `waive_check_finding` refuses. Nothing is kept.
+
+`agent_access` is Bridge only: the owner rules on what his Job's round left.
+"""
