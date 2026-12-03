@@ -150,6 +150,11 @@ struct Opened<'a> {
 /// The first mate of Armada opened as ⌘0 opens it, in a window that draws the Job view, against a stand-in Fleet whose contract
 /// has it on.
 fn opened(cx: &mut TestAppContext) -> Opened<'_> {
+    opened_with(cx, |_| {})
+}
+
+/// [`opened`], with the records Fleet holds changed by `edit` first.
+fn opened_with(cx: &mut TestAppContext, edit: impl FnOnce(&mut Vec<ipc::SessionRecord>)) -> Opened<'_> {
     cx.update(|cx| {
         gpui_component::init(cx);
         crate::look::init(cx);
@@ -160,7 +165,8 @@ fn opened(cx: &mut TestAppContext) -> Opened<'_> {
     let port = stand_in_fleet(seen, kept.clone());
     let fleet = cx.new(crate::fleet::FleetConnection::idle);
     fleet.update(cx, |fleet, cx| fleet.connect_at(port, cx));
-    let records = crate::mock::jobs("first-mate").expect("the fixture decodes");
+    let mut records = crate::mock::jobs("first-mate").expect("the fixture decodes");
+    edit(&mut records);
     let list = cx.new(|cx| JobsList::mock_over(&records, fleet.clone(), cx));
     // The Job view stands where the screen draws it, over the same list.
     let (_, cx) = cx.add_window_view({
@@ -251,4 +257,43 @@ fn the_switch_beside_its_name_turns_it_off_and_settings_reads_it_off(cx: &mut Te
     settings.update_in(cx, |settings, window, cx| settings.open_mate_page_on("armada", window, cx));
     cx.run_until_parked();
     assert_eq!(settings.read_with(cx, |settings, _| settings.mate_page_runs()), Some(false), "Settings shows it off");
+}
+
+/// His words of 3 Dec: "I have no way to discuss these cards with the first mate." What he says about the item on the card and
+/// the first mate's reply to it, which joined that item's talk, are drawn under the card and nowhere else in the thread.
+#[gpui::test]
+fn talk_about_the_item_on_its_card_is_drawn_under_the_card_and_not_down_the_thread(cx: &mut TestAppContext) {
+    let Opened { cx, list: _, fleet, asked: _, kept: _ } = opened(cx);
+    assert_eq!(drawn(cx, Role::Group, "Talk about this"), 0, "no talk yet, so nothing under the card");
+
+    let row = |wire: &str| ipc::decode::<ThreadItem>("row", wire.as_bytes()).expect("the row decodes");
+    let items = vec![
+        row(r#"{"kind":"row","row":{"kind":"message","id":"fm-3","at":"2026-12-03T13:52:00Z","from":{"kind":"you"},"text":"Why does the chip go first?"}}"#),
+        row(r#"{"kind":"row","row":{"kind":"message","id":"fm-4","at":"2026-12-03T13:52:20Z","from":{"kind":"agent"},"text":"It is ready and the rows are not.","talk":"mate-clash"}}"#),
+    ];
+    let tail = JobThreadTail { session_id: ipc::SessionId::carried(FIRST_MATE), from: None, items, head: thread().head };
+    fleet.update(cx, |fleet, cx| fleet.fold_events(vec![Event::JobThreadTail(tail)], cx));
+    redraw(cx);
+
+    assert_eq!(drawn(cx, Role::Group, "Talk about this"), 1, "the talk stands under the item");
+    let (card, talk) = (bounds(cx, Role::Article, CLASH).expect("the card"), bounds(cx, Role::Group, "Talk about this").expect("the talk"));
+    assert!(card.contains(&talk.origin) && talk.top() > bounds(cx, Role::Button, "Send").expect("Send").bottom(), "inside the card, under its answers: {card:?} {talk:?}");
+    assert_eq!(drawn(cx, Role::Group, "Agent message"), 1, "its reply is not drawn down the thread as well");
+}
+
+/// The first mate went on to the plain conversation: the item waits as one quiet line, and pressing it brings the card back.
+#[gpui::test]
+fn plain_talk_sets_the_item_aside_as_one_line_he_presses_to_bring_it_back(cx: &mut TestAppContext) {
+    let Opened { cx, list: _, fleet: _, asked: _, kept: _ } = opened_with(cx, |records| {
+        if let Some(hosted) = records.iter_mut().find(|record| record.id.as_str() == FIRST_MATE).and_then(|record| record.hosted.as_mut()) {
+            hosted.talk = Some(String::new());
+        }
+    });
+    let waiting = format!("Waiting: {CLASH}");
+    assert_eq!((drawn(cx, Role::Article, CLASH), drawn(cx, Role::Button, &waiting)), (0, 1), "the card steps aside as one line");
+
+    let line = bounds(cx, Role::Button, &waiting).expect("the line");
+    cx.simulate_click(line.center(), gpui::Modifiers::none());
+    redraw(cx);
+    assert_eq!((drawn(cx, Role::Article, CLASH), drawn(cx, Role::Button, &waiting)), (1, 0), "pressed, the card is back");
 }

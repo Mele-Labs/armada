@@ -818,6 +818,8 @@ impl JobView {
                         let _ = this.update_in(cx, |this, window, cx| {
                             // To a first mate, the item in front of its card goes with the words, so Fleet stamps the talk.
                             let on_screen = this.mate_on_screen(&job, cx);
+                            // What he writes next is for the first mate to sort again; an item he brought back stays only until then.
+                            this.mate.back = None;
                             let body = SendSessionMessageBody { message: SendSessionMessage { attachments: uploads, ..message }, aim: None, on_screen };
                             let body = ipc::encode(&body);
                             if let (Ok(posted), Some(page)) = (&body, this.pages.get_mut(&job)) {

@@ -114,6 +114,7 @@ mod row_views;
 mod judge_tab;
 mod lanes;
 mod mate_card;
+mod mate_talk;
 mod lanes_copy;
 mod ledger;
 mod mods_made;
