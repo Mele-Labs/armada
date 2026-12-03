@@ -784,11 +784,7 @@ impl FeaturesScreen {
         if let Some(page) = &self.project_page {
             page.update(cx, |page, cx| page.enter(cx));
         }
-        if self.bar.is_none() {
-            if let Some(bar) = titlebar::live(cx) {
-                self.bar = Some(cx.observe(&bar, |this, _, cx| this.moved(cx)));
-            }
-        }
+        self.hook_bar(cx);
         self.read(cx);
     }
 
@@ -799,12 +795,23 @@ impl FeaturesScreen {
             return;
         }
         self.entered = true;
+        self.hook_bar(cx);
+        self.read(cx);
+    }
+
+    /// The title bar moved to another project: follow it, as the Cockpit tells the floor where the bar was drawn after it.
+    pub(crate) fn follow_bar(&mut self, cx: &mut Context<Self>) {
+        self.hook_bar(cx);
+        self.moved(cx);
+    }
+
+    /// Follow the title bar from now on, where it is drawn and not followed yet.
+    fn hook_bar(&mut self, cx: &mut Context<Self>) {
         if self.bar.is_none() {
             if let Some(bar) = titlebar::live(cx) {
                 self.bar = Some(cx.observe(&bar, |this, _, cx| this.moved(cx)));
             }
         }
-        self.read(cx);
     }
 
     /// Another place in front: the screen stops following Fleet until it is entered again.

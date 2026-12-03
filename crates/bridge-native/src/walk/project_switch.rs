@@ -1,0 +1,20 @@
+//! The Cockpit follows the title bar's project: the window opens on Armada with a Job open, ⌃⌘2 moves the bar to
+//! Storefront, the Job closes for the Cockpit's home, and the Floor plan draws Storefront's areas, with no project chips of
+//! its own. ⌃⌘3 moves it to Ledger, whose library has no features yet, so the floor draws its code map. The libraries are
+//! the mock's (`features/mock.rs`, `library_of`).
+
+use super::{step, Step, Verb};
+
+const JOB: &str = "Fix the merge line freshness chip";
+const THREAD: &str = "Thread: Fix the merge line freshness chip";
+const HOME: &str = "Needs you";
+
+pub static STEPS: &[Step] = &[
+    step("The window opens on the Cockpit, the title bar on Armada, and the home at the right", Verb::Look, "region", HOME),
+    step("The Floor plan draws Armada's areas, and has no project chips of its own. The home scrolls to it", Verb::Wheel("group", "Home", 700), "heading", "Running a Job"),
+    step("Open one of Armada's Jobs", Verb::Open("row", JOB), "row", THREAD),
+    step("⌃⌘2 moves the title bar to Storefront: the Job closes and the Cockpit's home is back", Verb::Key("ctrl-cmd-2"), "region", HOME),
+    step("The Floor plan draws Storefront's areas now", Verb::Wheel("group", "Home", 700), "heading", "Checkout"),
+    step("Armada's areas are gone from it", Verb::Absent("heading", "Running a Job"), "heading", "Checkout"),
+    step("⌃⌘3 moves the bar to Ledger, which has no features yet: the floor draws its code map", Verb::Key("ctrl-cmd-3"), "region", "Code map"),
+];

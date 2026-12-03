@@ -76,8 +76,13 @@ struct Scope {
 
 /// The bar's scope, none until it has settled on one.
 fn scope_of(cx: &App) -> Option<Scope> {
-    let bar = titlebar::live(cx)?;
-    let face = &bar.read(cx).face;
+    // Before the bar is drawn, the face it will open on: a walk's, set before its screens are made.
+    let bar = titlebar::live(cx);
+    let opening = cx.try_global::<titlebar::scenes::Opening>().map(|opening| &opening.0);
+    let face = match &bar {
+        Some(bar) => &bar.read(cx).face,
+        None => opening?,
+    };
     let scope = Scope { project: face.scoped_project().map(str::to_string), lone: face.lone_repository().map(str::to_string), no_project: face.no_project() };
     (scope.project.is_some() || scope.lone.is_some() || scope.no_project).then_some(scope)
 }
@@ -580,6 +585,11 @@ impl CockpitScreen {
         self.jobs.update(cx, |jobs, cx| {
             jobs.leave_job(window, cx);
         });
+        // The floor draws the new project's plan, though the bar was drawn after the floor first followed it.
+        if let Some(project) = &self.features {
+            let library = project.read(cx).library_screen();
+            library.update(cx, |library, cx| library.follow_bar(cx));
+        }
     }
 }
 

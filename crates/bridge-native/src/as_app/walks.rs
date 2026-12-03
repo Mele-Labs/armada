@@ -77,6 +77,12 @@ fn two_selected_jobs_move_into_a_project_and_one_moves_out() {
     plays("native-move-job-to-project");
 }
 
+/// A project switch in the title bar closes the open Job for the Cockpit's home, and the floor draws the new project's plan.
+#[test]
+fn a_project_switch_closes_the_job_and_the_floor_follows_the_bar() {
+    plays("cockpit-project-switch");
+}
+
 /// For you lists what waits on the Job's owner, what it is building and what is landing; the keys move over the rows,
 /// Option Down moves a waiting row, Enter opens one and Backspace withdraws it.
 #[test]
