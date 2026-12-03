@@ -1,0 +1,404 @@
+//! The first mate's Record: every act it made through Fleet's door (`list_first_mate_acts`), with Undo on what can still be
+//! undone (`undo_first_mate_act`). A catch-up card on top holds what it did since he last looked; under it, what he can still
+//! undo; the rest folds under Earlier. Approved 2 Dec 2026 (the Record tab) and 3 Dec (the long Record).
+
+use chrono::{DateTime, Local};
+use gpui::{px, AnyElement, Task};
+use gpui_component::input::{Input, InputState};
+use ipc::{FirstMateAct, FirstMateActOutcome, UndoChoice, UndoFirstMateAct};
+
+use super::*;
+
+/// When he last looked at the Record, per project: the catch-up holds what came after.
+fn seen_key(project: &str) -> String {
+    format!("first-mate:seen:{project}")
+}
+
+/// What an Undo of an act needs from him, by its operation, as `undo_first_mate_act` has them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Needs {
+    Nothing,
+    /// His real answer, sent to the Job.
+    Answer,
+    /// What becomes of a Job it started.
+    Choice,
+    /// It cannot be undone.
+    Never,
+}
+
+pub(super) fn needs(operation: &str) -> Needs {
+    match operation {
+        "pause_session" | "wait_on_job" | "set_hold" | "lift_hold" | "tell_session" => Needs::Nothing,
+        "command_started_sessions" | "answer" | "approve" => Needs::Answer,
+        "start_another_session" => Needs::Choice,
+        _ => Needs::Never,
+    }
+}
+
+/// Whether he can still undo the act: Fleet did it, he has not undone it, and its operation has an Undo.
+pub(super) fn undoable(act: &FirstMateAct) -> bool {
+    act.outcome == FirstMateActOutcome::Done && act.undone_at.is_none() && needs(&act.operation) != Needs::Never
+}
+
+/// The act as one line, by its operation: `words` is the message, the rule or the started Job's title where Fleet keeps
+/// those, and the call's body otherwise, which is left out.
+pub(super) fn line(act: &FirstMateAct, job: Option<&str>) -> String {
+    let job = job.unwrap_or("a Job");
+    let words = act.words.trim();
+    match act.operation.as_str() {
+        "tell_session" => format!("Told {job}: {words}"),
+        "command_started_sessions" => format!("Answered {job} for you: {words}"),
+        "answer" => format!("Answered {job} for you"),
+        "approve" => format!("Approved for you in {job}"),
+        "set_hold" => format!("Held: {words}"),
+        "lift_hold" => format!("Lifted the hold: {words}"),
+        "start_another_session" if act.outcome == FirstMateActOutcome::Done => format!("Started {words}"),
+        "start_another_session" => "Started a Job".to_string(),
+        "pause_session" => format!("Paused {job}"),
+        "resume_session" => format!("Resumed {job}"),
+        "wait_on_job" => format!("Made {job} wait"),
+        "stop_session" => format!("Stopped {job}'s turn"),
+        other => {
+            let mut said = other.replace('_', " ");
+            if let Some(first) = said.get(..1) {
+                said.replace_range(..1, &first.to_uppercase());
+            }
+            format!("{said}, {job}")
+        }
+    }
+}
+
+/// The Record's state in the first mate's view.
+pub(in crate::jobs) struct Record {
+    acts: Option<Result<Vec<FirstMateAct>, String>>,
+    /// When he last looked before this visit: the catch-up holds what came after.
+    since: Option<DateTime<Local>>,
+    earlier: bool,
+    /// The act whose Undo asks for his answer or his choice, open under it.
+    asking: Option<String>,
+    answer: Entity<InputState>,
+    undoing: Option<String>,
+    refused: Option<(String, String)>,
+    _read: Option<Task<()>>,
+    _undo: Option<Task<()>>,
+}
+
+impl Record {
+    pub(super) fn new(window: &mut Window, cx: &mut Context<MateView>) -> Record {
+        let answer = cx.new(|cx| InputState::new(window, cx).placeholder("Your real answer"));
+        Record { acts: None, since: None, earlier: false, asking: None, answer, undoing: None, refused: None, _read: None, _undo: None }
+    }
+}
+
+impl MateView {
+    fn project(&self, cx: &App) -> Option<String> {
+        self.record(cx)?.hosted.as_ref()?.project.clone()
+    }
+
+    /// The Record opens: its acts are read, and the catch-up holds what came after his last look, which is now.
+    pub(super) fn open_record(&mut self, cx: &mut Context<Self>) {
+        let Some(project) = self.project(cx) else { return };
+        if let Some(mock) = Self::mock(cx) {
+            self.log.acts.get_or_insert(Ok(mock.acts));
+            self.log.since = mock.seen.as_deref().and_then(|at| DateTime::parse_from_rfc3339(at).ok()).map(|at| at.with_timezone(&Local));
+            return;
+        }
+        let key = seen_key(&project);
+        self.log.since = crate::drafts::kept(&key, cx).and_then(|at| DateTime::parse_from_rfc3339(&at).ok()).map(|at| at.with_timezone(&Local));
+        crate::drafts::keep(&key, &Local::now().to_rfc3339(), cx);
+        let Some(port) = self.list.upgrade().and_then(|list| list.read(cx).port(cx)) else { return };
+        let route = format!("/projects/project/{project}/first_mate/acts");
+        let read = cx.background_executor().spawn(async move {
+            let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| why.to_string())?;
+            match runtime.block_on(crate::transport::get(port, &route))? {
+                (200, bytes) => ipc::decode::<ipc::FirstMateActs>("FirstMateActs", &bytes).map(|acts| acts.acts).map_err(|why| why.to_string()),
+                (status, bytes) => Err(crate::refusal::Refusal::read("GET", &route, status, &bytes).to_string()),
+            }
+        });
+        self.log._read = Some(cx.spawn(async move |this, cx| {
+            let acts = read.await;
+            let _ = this.update(cx, |this, cx| {
+                this.log.acts = Some(acts);
+                cx.notify();
+            });
+        }));
+    }
+
+    /// Undo on an act: one that needs his answer or his choice opens them under it first.
+    fn undo(&mut self, act: &FirstMateAct, window: &mut Window, cx: &mut Context<Self>) {
+        match needs(&act.operation) {
+            Needs::Never => {}
+            Needs::Nothing => self.send_undo(act.id.clone(), UndoFirstMateAct::default(), cx),
+            Needs::Answer | Needs::Choice => {
+                self.log.asking = Some(act.id.clone());
+                self.log.refused = None;
+                self.log.answer.update(cx, |input, cx| input.set_value(String::new(), window, cx));
+                if needs(&act.operation) == Needs::Answer {
+                    let focus = self.log.answer.read(cx).focus_handle(cx);
+                    window.focus(&focus, cx);
+                }
+                cx.notify();
+            }
+        }
+    }
+
+    fn send_undo(&mut self, id: String, undo: UndoFirstMateAct, cx: &mut Context<Self>) {
+        self.log.undoing = Some(id.clone());
+        self.log.refused = None;
+        cx.notify();
+        let Some(project) = self.project(cx) else { return };
+        let port = self.list.upgrade().and_then(|list| list.read(cx).port(cx));
+        let Some(port) = port else {
+            // On mock data the act reads undone at once, as Fleet answers it.
+            if let Some(Ok(acts)) = self.log.acts.as_mut() {
+                for act in acts.iter_mut().filter(|act| act.id == id) {
+                    act.undone_at = Some(Local::now().to_rfc3339());
+                }
+            }
+            self.log.undoing = None;
+            self.log.asking = None;
+            return;
+        };
+        let route = format!("/projects/project/{project}/first_mate/acts/{id}/undo");
+        let Ok(body) = ipc::encode(&undo) else { return };
+        let sent = cx.background_executor().spawn(async move {
+            let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| why.to_string())?;
+            match runtime.block_on(crate::transport::post(port, &route, body))? {
+                (status, bytes) if (200..300).contains(&status) => ipc::decode::<FirstMateAct>("FirstMateAct", &bytes).map_err(|why| why.to_string()),
+                (status, bytes) => Err(crate::refusal::Refusal::read("POST", &route, status, &bytes).to_string()),
+            }
+        });
+        self.log._undo = Some(cx.spawn(async move |this, cx| {
+            let answered = sent.await;
+            let _ = this.update(cx, |this, cx| {
+                this.log.undoing = None;
+                match answered {
+                    Ok(done) => {
+                        if let Some(Ok(acts)) = this.log.acts.as_mut() {
+                            for act in acts.iter_mut().filter(|act| act.id == done.id) {
+                                *act = done.clone();
+                            }
+                        }
+                        this.log.asking = None;
+                    }
+                    Err(why) => this.log.refused = Some((id, why)),
+                }
+                cx.notify();
+            });
+        }));
+    }
+
+    fn job_title(&self, job: Option<&str>, cx: &App) -> Option<String> {
+        let id = job?;
+        let list = self.list.upgrade()?;
+        let list = list.read(cx);
+        Some(list.record(id).map(|one| titled(one.title.as_deref())).unwrap_or_else(|| id.to_string()))
+    }
+
+    fn render_act(&self, act: &FirstMateAct, look: &Look, cx: &mut Context<Self>) -> AnyElement {
+        let said = line(act, self.job_title(act.job.as_deref(), cx).as_deref());
+        let when = DateTime::parse_from_rfc3339(&act.at).ok().map(|at| crate::settings::time::clock(at.with_timezone(&Local))).unwrap_or_default();
+        let state: Option<SharedString> = match (&act.outcome, &act.undone_at) {
+            (FirstMateActOutcome::Refused, _) => Some(format!("Refused: {}", act.why.clone().unwrap_or_default()).into()),
+            (_, Some(_)) => Some("Undone".into()),
+            _ => None,
+        };
+        let can = undoable(act);
+        let pending = self.log.undoing.as_deref() == Some(act.id.as_str());
+        let undo = can.then(|| {
+            let held = act.clone();
+            labelled(
+                Btn::new(SharedString::from(format!("undo-{}", act.id)), "Undo", Weight::Ghost)
+                    .pending(pending)
+                    .draw(look, cx)
+                    .on_click(cx.listener(move |this, _, window, cx| this.undo(&held, window, cx)))
+                    .tooltip(tip("Undo what the first mate did")),
+                Role::Button,
+                format!("Undo: {said}"),
+            )
+        });
+        let asking = (self.log.asking.as_deref() == Some(act.id.as_str())).then(|| self.render_asking(act, look, cx));
+        let refused = self.log.refused.as_ref().filter(|(id, _)| *id == act.id).map(|(_, why)| div().text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::STATUS_COMPLETED_FAILED)).child(why.clone()));
+        labelled(
+            div()
+                .id(SharedString::from(format!("act-{}", act.id)))
+                .flex()
+                .flex_col()
+                .gap(look.length(token::SPACE_1))
+                .py(px(6.))
+                .border_t(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::BORDER_SUBTLE))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(look.length(token::SPACE_3))
+                        .text_size(look.length(token::TEXT_XS))
+                        .child(div().flex_1().min_w_0().when(!can, |words| words.text_color(look.color(token::FG_MUTED))).child(said.clone()))
+                        .children(state.map(|state| div().flex_none().text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::FG_SUBTLE)).child(state)))
+                        .child(div().flex_none().w(look.length(token::SPACE_12) * 1.75).whitespace_nowrap().text_right().text_color(look.color(token::FG_SUBTLE)).child(when))
+                        .child(div().flex_none().w(look.length(token::SPACE_12) * 1.5).flex().justify_end().children(undo)),
+                )
+                .children(asking)
+                .children(refused),
+            Role::ListItem,
+            said,
+        )
+        .into_any_element()
+    }
+
+    /// Under an act whose Undo needs more: his real answer, or what becomes of the Job it started.
+    fn render_asking(&self, act: &FirstMateAct, look: &Look, cx: &mut Context<Self>) -> AnyElement {
+        let id = act.id.clone();
+        if needs(&act.operation) == Needs::Choice {
+            let choice = |name: &'static str, label: &'static str, said: &'static str, choice: UndoChoice, cx: &mut Context<Self>| {
+                let id = id.clone();
+                labelled(
+                    Btn::new(SharedString::from(format!("undo-{name}")), label, Weight::Secondary)
+                        .draw(look, cx)
+                        .on_click(cx.listener(move |this, _, _, cx| this.send_undo(id.clone(), UndoFirstMateAct { answer: None, choice: Some(choice) }, cx)))
+                        .tooltip(tip(said)),
+                    Role::Button,
+                    label,
+                )
+            };
+            return div()
+                .flex()
+                .gap(look.length(token::SPACE_2))
+                .child(choice("end", "End it", "End the Job it started", UndoChoice::End, cx))
+                .child(choice("keep", "Keep its work", "Stop its turn and pause it", UndoChoice::Keep, cx))
+                .child(choice("let-go", "Let it run", "Mark it undone and change nothing", UndoChoice::LetGo, cx))
+                .into_any_element();
+        }
+        let ready = !self.log.answer.read(cx).value().trim().is_empty();
+        div()
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .child(labelled(div().id("undo-answer").flex_1().min_w_0().child(Input::new(&self.log.answer)), Role::TextInput, "Your real answer"))
+            .child(labelled(
+                Btn::new("undo-send", "Undo and send", Weight::Secondary).disabled(!ready).draw(look, cx).when(ready, |button| {
+                    button.on_click(cx.listener(move |this, _, _, cx| {
+                        let answer = this.log.answer.read(cx).value().trim().to_string();
+                        this.send_undo(id.clone(), UndoFirstMateAct { answer: Some(answer), choice: None }, cx);
+                    }))
+                }),
+                Role::Button,
+                "Undo and send",
+            ))
+            .into_any_element()
+    }
+
+    /// The Record: the catch-up card, what he can still undo, and Earlier folded.
+    pub(super) fn render_record(&self, cx: &mut Context<Self>) -> AnyElement {
+        let look = cx.look().clone();
+        let acts = match &self.log.acts {
+            None => return div().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_SUBTLE)).child("Reading its record").into_any_element(),
+            Some(Err(why)) => return div().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::STATUS_COMPLETED_FAILED)).child(why.clone()).into_any_element(),
+            Some(Ok(acts)) => acts.clone(),
+        };
+        let after = |act: &FirstMateAct| match (self.log.since, DateTime::parse_from_rfc3339(&act.at)) {
+            (Some(since), Ok(at)) => at > since,
+            (None, _) => true,
+            (_, Err(_)) => false,
+        };
+        let (new, old): (Vec<FirstMateAct>, Vec<FirstMateAct>) = acts.into_iter().partition(|act| after(act));
+        let (mut still, mut earlier): (Vec<FirstMateAct>, Vec<FirstMateAct>) = old.into_iter().partition(undoable);
+        still.reverse();
+        earlier.reverse();
+        let sentence = Self::mock(cx).and_then(|mock| mock.catch_up);
+        let since = self.log.since.map(|at| format!("Since {}", crate::settings::time::clock(at))).unwrap_or_else(|| "What it did".to_string());
+        let heading = |words: &'static str| div().mt(look.length(token::SPACE_2)).text_size(look.length(token::TEXT_2XS)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_MUTED)).child(words);
+        let new_rows: Vec<AnyElement> = new.iter().map(|act| self.render_act(act, &look, cx)).collect();
+        let still_rows: Vec<AnyElement> = still.iter().map(|act| self.render_act(act, &look, cx)).collect();
+        let earlier_rows: Vec<AnyElement> = if self.log.earlier { earlier.iter().map(|act| self.render_act(act, &look, cx)).collect() } else { Vec::new() };
+        let quiet = new.is_empty();
+        let card = labelled(
+            div()
+                .id("mate-catch-up")
+                .flex()
+                .flex_col()
+                .gap(look.length(token::SPACE_1))
+                .p(look.length(token::SPACE_4))
+                .rounded(look.length(token::RADIUS_LG))
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::OPERATOR_EDGE))
+                .bg(look.color(token::OPERATOR_FAINT))
+                .child(div().text_size(look.length(token::TEXT_SM)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child(since.clone()))
+                .children(sentence.map(|words| div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).child(words)))
+                .when(quiet, |card| card.child(div().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_SUBTLE)).child("Nothing new")))
+                .children(new_rows),
+            Role::Region,
+            "Catch-up",
+        );
+        let fold = (!earlier.is_empty()).then(|| {
+            let open = self.log.earlier;
+            labelled(
+                div()
+                    .id("mate-earlier")
+                    .flex()
+                    .items_center()
+                    .gap(look.length(token::SPACE_1))
+                    .mt(look.length(token::SPACE_2))
+                    .text_size(look.length(token::TEXT_2XS))
+                    .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+                    .text_color(look.color(token::FG_MUTED))
+                    .cursor_pointer()
+                    .hover(|style| style.text_color(look.color(token::FG_DEFAULT)))
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        this.log.earlier = !this.log.earlier;
+                        cx.notify();
+                    }))
+                    .child(glyph(if open { "chevron-down" } else { "chevron-right" }, look.length(token::SPACE_3), look.color(token::FG_SUBTLE)))
+                    .child("Earlier"),
+                Role::Button,
+                "Earlier",
+            )
+        });
+        div()
+            .flex()
+            .flex_col()
+            .gap(look.length(token::SPACE_1))
+            .child(card)
+            .when(!still_rows.is_empty(), |record| record.child(heading("You can still undo")).children(still_rows))
+            .children(fold)
+            .children(earlier_rows)
+            .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn act(operation: &str, outcome: FirstMateActOutcome, undone: bool) -> FirstMateAct {
+        FirstMateAct {
+            id: "a1".into(),
+            project: "armada".into(),
+            at: "2026-12-03T09:00:00Z".into(),
+            operation: operation.into(),
+            job: Some("s-1".into()),
+            words: "Keep the 40 ms tick".into(),
+            outcome,
+            why: None,
+            undone_at: undone.then(|| "2026-12-03T10:00:00Z".into()),
+        }
+    }
+
+    #[test]
+    fn only_a_done_act_not_undone_with_an_undo_can_be_undone() {
+        assert!(undoable(&act("tell_session", FirstMateActOutcome::Done, false)));
+        assert!(!undoable(&act("tell_session", FirstMateActOutcome::Done, true)));
+        assert!(!undoable(&act("tell_session", FirstMateActOutcome::Refused, false)));
+        assert!(!undoable(&act("set_priority", FirstMateActOutcome::Done, false)));
+        assert_eq!(needs("start_another_session"), Needs::Choice);
+        assert_eq!(needs("approve"), Needs::Answer);
+    }
+
+    #[test]
+    fn a_line_names_the_job_and_leaves_out_a_raw_body() {
+        assert_eq!(line(&act("tell_session", FirstMateActOutcome::Done, false), Some("Pebble ticks")), "Told Pebble ticks: Keep the 40 ms tick");
+        assert_eq!(line(&act("pause_session", FirstMateActOutcome::Done, false), Some("Docs audit")), "Paused Docs audit");
+        assert_eq!(line(&act("set_priority", FirstMateActOutcome::Done, false), Some("Docs audit")), "Set priority, Docs audit");
+    }
+}

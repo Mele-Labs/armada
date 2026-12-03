@@ -14,6 +14,8 @@ use gpui_component::input::{Textarea, TextareaState};
 use ipc::{SessionId, WaitingItem};
 
 use super::mate_sprite;
+
+mod record;
 use super::*;
 use crate::titlebar::parts::{glyph, kbd, tip, Btn, Weight};
 
@@ -49,6 +51,10 @@ pub(crate) struct MockMate {
     /// Talk that is not about the item on screen: words he says that start it, and the first mate's reply. Stands in for
     /// which talk a message joined, which the wire does not carry yet.
     pub asides: Vec<(String, String)>,
+    /// Its record, his last look at it, and the catch-up's sentence, which the wire does not carry yet.
+    pub acts: Vec<ipc::FirstMateAct>,
+    pub seen: Option<String>,
+    pub catch_up: Option<String>,
 }
 
 impl gpui::Global for MockMate {}
@@ -99,6 +105,7 @@ pub(crate) struct MateView {
     reveal: std::rc::Rc<std::cell::Cell<bool>>,
     refused: Option<SharedString>,
     sending: bool,
+    log: record::Record,
     _subs: Vec<Subscription>,
 }
 
@@ -140,6 +147,7 @@ impl MateView {
             reveal: std::rc::Rc::new(std::cell::Cell::new(false)),
             refused: None,
             sending: false,
+            log: record::Record::new(window, cx),
             _subs: vec![sends, says, watch],
         }
     }
@@ -365,6 +373,9 @@ impl MateView {
                     .when(on, |tab| tab.bg(look.color(token::BG_OVERLAY)).text_color(look.color(token::FG_DEFAULT)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))))
                     .when(!on, |tab| tab.text_color(look.color(token::FG_MUTED)).hover(|style| style.text_color(look.color(token::FG_DEFAULT))))
                     .on_click(cx.listener(move |this, _, _, cx| {
+                        if which == Tab::Record && this.tab != Tab::Record {
+                            this.open_record(cx);
+                        }
                         this.tab = which;
                         cx.notify();
                     }))
@@ -691,6 +702,7 @@ impl Render for MateView {
         let body: AnyElement = match (self.tab, items.first()) {
             (Tab::Talk, Some(item)) if self.aside => self.render_waiting(item, cx),
             (Tab::Talk, Some(item)) => self.render_item(item, window, cx),
+            (Tab::Record, _) => self.render_record(cx),
             _ => div().into_any_element(),
         };
         let next = items.get(1).map(|next| {
@@ -869,6 +881,7 @@ pub(crate) fn begin_mock(scenario: &str, cx: &mut App) {
         return;
     }
     use ipc::{FirstMateSwitch as Switch, FirstMateSwitchMode as Mode, FirstMateSwitchName as Name};
+    use ipc::FirstMateActOutcome::{Done, Refused};
     let clash = Extra {
         from: Some("Both write merge_strip.rs".into()),
         read: Some("The chip is ready and the thread rows are not. The chip lands today; the thread rows lose half a day to rebase.".into()),
@@ -894,7 +907,34 @@ pub(crate) fn begin_mock(scenario: &str, cx: &mut App) {
             (false, "I asked it. Its row code changes in three places, about half a day.".into()),
         ],
         asides: vec![("pocket".into(), "Not yet. The Pocket sign-in Job is on its second try; I nudged it ten minutes ago.".into())],
+        acts: vec![
+            act("m7", "2026-11-11T18:00:00Z", "set_hold", None, "Nothing lands on Bridge until the toast pile is in", Done, None, true),
+            act("m6", "2026-11-12T07:30:00Z", "tell_session", Some("mock-15"), "Rebase on main", Refused, Some("That Job has ended"), false),
+            act("m5", "2026-11-12T08:10:00Z", "start_another_session", Some("mock-05"), "Pocket sign-in on the phone", Done, None, false),
+            act("m1", "2026-11-12T10:15:00Z", "approve", Some("mock-02"), "", Done, None, false),
+            act("m2", "2026-11-12T10:42:00Z", "tell_session", Some("mock-06"), "Leave the notices on the merge line; the clash is settled.", Done, None, false),
+            act("m3", "2026-11-12T11:03:00Z", "pause_session", Some("mock-04"), "", Done, None, false),
+            act("m4", "2026-11-12T11:40:00Z", "lift_hold", None, "Hold #4258 until #4256 lands", Done, None, false),
+        ],
+        seen: Some("2026-11-12T09:00:00Z".into()),
+        catch_up: Some("Two landed and nothing failed. One thing waits on you: the merge line clash.".into()),
     });
+}
+
+/// One act of the walk's record.
+#[allow(clippy::too_many_arguments)]
+fn act(id: &str, at: &str, operation: &str, job: Option<&str>, words: &str, outcome: ipc::FirstMateActOutcome, why: Option<&str>, undone: bool) -> ipc::FirstMateAct {
+    ipc::FirstMateAct {
+        id: id.into(),
+        project: "armada".into(),
+        at: at.into(),
+        operation: operation.into(),
+        job: job.map(str::to_string),
+        words: words.into(),
+        outcome,
+        why: why.map(str::to_string),
+        undone_at: undone.then(|| "2026-11-11T19:00:00Z".to_string()),
+    }
 }
 
 /// Scrolls the item the least that shows the row this fills, once, then lets go of the request (as Settings' `reveal`).

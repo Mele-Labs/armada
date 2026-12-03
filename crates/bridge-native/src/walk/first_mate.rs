@@ -6,9 +6,11 @@ use super::{press_on, step, Step, Verb};
 
 const CLASH: &str = "Two Jobs change the merge line. Which lands first?";
 const SWITCH: &str = "Move Answer simple asks from Try to On?";
+const STARTED: &str = "Started Pocket sign-in on the phone";
+const UNDO_STARTED: &str = "Undo: Started Pocket sign-in on the phone";
 const WAITING: &str = "Back to: Two Jobs change the merge line. Which lands first?";
 
-pub static STEPS: [Step; 14] = [
+pub static STEPS: [Step; 19] = [
     step("The first mate's row stands over the Jobs, with a dot while something waits on you", Verb::Look, "button", "First mate"),
     step("⌘0 opens it where a Job opens: one item it brings, the Jobs it is about, and its read", Verb::Key("cmd-0"), "article", CLASH),
     step("Its pick is the first answer, the first mate pointing at it", Verb::Look, "radio", "Freshness chip first, thread rows rebase, my pick"),
@@ -22,5 +24,10 @@ pub static STEPS: [Step; 14] = [
     step("Send answers it", Verb::PressOn("button", "Send"), "article", SWITCH),
     step("The next item stands in its place", Verb::Look, "radio", "Move it to On, my pick"),
     step("The area chips narrow what it brings", Verb::Look, "group", "Areas"),
+    press_on("Record holds what it did: since your last look on top", "tab", "Record", "region", "Catch-up"),
+    step("Under it, what you can still undo", Verb::Look, "listitem", STARTED),
+    press_on("Undo on a Job it started asks what becomes of the Job", "button", UNDO_STARTED, "button", "Keep its work"),
+    press_on("Keep its work pauses it, and the act folds under Earlier", "button", "Keep its work", "button", "Earlier"),
+    press_on("Earlier holds the rest: undone, refused, or past undoing", "button", "Earlier", "listitem", STARTED),
     step("Esc goes back to the Jobs", Verb::Key("escape"), "button", "First mate"),
 ];
