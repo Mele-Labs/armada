@@ -165,7 +165,7 @@ impl Fleet {
         if holders.is_empty() || listed.is_empty() {
             return false;
         }
-        let read = catalogs_read(&self.store().lock().await, &listed);
+        let read = catalogs_read(&*self.store().lock().await, &listed);
         let (own, catalogs, glossed) = match read {
             Ok(read) => read,
             Err(why) => {
@@ -178,7 +178,7 @@ impl Fleet {
             return false;
         };
         let at = self.now().as_str().to_string();
-        let written = repair_written(&mut self.store().lock().await, &repair, &at);
+        let written = repair_written(&mut *self.store().lock().await, &repair, &at);
         match written {
             Ok(said) if said.is_empty() => {}
             Ok(said) => eprintln!("fleet: repaired the catalog: {}", said.join("; ")),

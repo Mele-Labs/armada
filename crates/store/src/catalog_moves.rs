@@ -9,11 +9,10 @@ use crate::error::{fault, WriteError};
 use crate::open::Store;
 
 /// Every table that keeps part of a project's catalog under its `project` column.
-const CATALOG: [&str; 19] = [
+const CATALOG: [&str; 18] = [
     "feature_areas",
     "features",
     "feature_aliases",
-    "feature_proposals",
     "feature_pictures",
     "feature_doc_drift",
     "feature_doc_gone",
@@ -89,7 +88,7 @@ impl Store {
             for table in OF_FEATURE {
                 tx.execute(&format!("DELETE FROM {table} WHERE feature_id = ?1"), [id]).map_err(failed(doing))?;
             }
-            for table in ["feature_upkeep", "feature_proposals", "feature_aliases"] {
+            for table in ["feature_upkeep", "feature_aliases"] {
                 tx.execute(&format!("DELETE FROM {table} WHERE project = ?1 AND slug = ?2"), params![project, slug]).map_err(failed(doing))?;
             }
             tx.execute(

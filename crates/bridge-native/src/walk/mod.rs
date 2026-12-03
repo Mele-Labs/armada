@@ -2647,7 +2647,7 @@ pub static WALKS: &[Walk] = &[
         name: "cockpit-project-switch",
         title: "A project switch closes the open Job, and the Cockpit's floor draws the new project's plan",
         screen: Screen::Cockpit,
-        scenario: "jobs-many",
+        scenario: "project-filter",
         steps: project_switch::STEPS,
     },
     Walk {
