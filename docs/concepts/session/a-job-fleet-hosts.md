@@ -72,7 +72,8 @@ A job on his other Mac that is paused there is refused the same way, and his oth
 The CLI's own `SendMessage` reaches only a job whose process runs.
 To a job between turns, on its start card or on his other Mac, Fleet carries the message itself, and the mod answers the call with Fleet's word, `Queued for job "…" (s-…)` and why, so the CLI never says the job is not reachable.
 The mod's ask and Fleet's reading of the call off the sender's stream settle the carrier between them, whichever comes first.
-`ListAgents` lists only jobs with a running process, so the mod adds the live jobs with none (`quiet_jobs`, a terminal job named by `?session_id=`), each marked between turns or not started. A paused job is not listed, since no job may write to it.
+`ListAgents` lists only jobs with a running process, so the mod adds the live jobs with none (`quiet_jobs`, a terminal job named by `?session_id=`), each marked between turns or not started.
+A paused job is not listed, since no job may write to it.
 **`message_job` is the act beside `SendMessage`.**
 Fleet carries it whatever runs, with no mod in between, and its answer says whether the job's agent was sent it or it was queued, and why.
 It refuses a job Fleet hosts nothing of, such as one in a terminal, which reads a `SendMessage` while its agent runs.

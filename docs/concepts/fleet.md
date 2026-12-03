@@ -295,7 +295,8 @@ Who is told of a shared file is chosen in one place, `shared_told_to` in `crates
 **The two Jobs settle which lands first. Fleet does not.** Decided by the owner, 27 Nov 2026: Fleet detects the shared file and tells both Jobs; no lead agent orders them and Fleet pauses neither.
 The notice reads `<Job> also writes <files>. Message it at <address> to agree which of you lands first, record that with settle_clash, and call raise_conflict if you cannot agree.`
 **A Job is never told to message a Job it cannot write to.** Where `message_job` would refuse the other Job, as one on a Mac that does not share it, the notice reads `<Job> also writes <files>. It cannot be messaged from this Job.`
-**Nothing is told while either Job is paused.** The pass holds the shared file back unsaid, and tells it once neither is paused, while the other Job still holds the file. Decided by the owner, 3 Dec 2026.
+**Nothing is told while either Job is paused.** The pass holds the shared file back unsaid, and tells it once neither is paused, while the other Job still holds the file.
+Decided by the owner, 3 Dec 2026.
 
 | What happens | What Fleet keeps |
 |---|---|
