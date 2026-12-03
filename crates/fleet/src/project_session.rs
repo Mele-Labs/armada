@@ -32,7 +32,7 @@ mod wakes;
 pub use gate::OTHER_PROJECT;
 pub use hearing::keep_the_ends_told;
 pub use brings::BRINGS_EXAMPLE_REFUSED;
-pub use contract::{DEFAULT_NAME, FIRST_MATE_REFUSED};
+pub use contract::{contract_checked, DEFAULT_NAME, FIRST_MATE_REFUSED};
 pub use errands::{ERRAND_ENDED, ERRAND_REFUSED, NO_SUCH_ERRAND};
 pub use holds::{HOLD_REFUSED, NO_SUCH_HOLD};
 pub use item_reading::{ITEM_READING_CLOSED, ITEM_READING_ELSEWHERE, ITEM_READING_REFUSED};

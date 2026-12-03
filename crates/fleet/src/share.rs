@@ -316,6 +316,15 @@ impl Fleet {
         Crosses(Projects { projects: shared, loose: Vec::new(), left_out: Vec::new(), left_behind: Vec::new() })
     }
 
+    /// A read of a project's first mate Record, or an Undo on it, from another Mac goes on only where the project is
+    /// this Mac's own and shared. **Otherwise it is refused exactly as for a project that does not exist.**
+    pub fn first_mate_record_shared(&self, project: &str) -> Result<(), Refusal> {
+        match self.project_shared(project) {
+            true => Ok(()),
+            false => Err(Refusal::NotFound(WireError::raised(NO_SUCH_PROJECT, format!("there is no project {project}"), self.run_id()))),
+        }
+    }
+
     /// A task act from another Mac goes on only where its row, or its project, is in a shared project of this
     /// Mac. **Otherwise it is refused exactly as the act is on a row or a project that does not exist**, so the
     /// refusal does not say the row is here. A row moves only into another shared project.
@@ -340,7 +349,7 @@ impl Fleet {
             // A merge is for projects this Mac shares: the one it keeps, and the one it gives up.
             ProjectAct::Absorb { kept, .. } => project_shared(Some(kept)),
             ProjectAct::GiveUp { gone, .. } => project_shared(Some(gone)),
-            ProjectAct::DeleteProject { project } => project_shared(Some(project)),
+            ProjectAct::DeleteProject { project } | ProjectAct::SaveFirstMate { project, .. } => project_shared(Some(project)),
             // Where the file is kept is chosen only here, so an edit that names a place is refused whole.
             ProjectAct::EditProject { project, edit } => {
                 project_shared(Some(project))?;

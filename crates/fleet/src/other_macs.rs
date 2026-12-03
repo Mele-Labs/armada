@@ -347,6 +347,16 @@ impl OtherMacs for Fleet {
         }
     }
 
+    async fn share_first_mate_acts(&self, project: String, since: Option<String>) -> Result<ipc::FirstMateActs, Refusal> {
+        self.first_mate_record_shared(&project)?;
+        self.first_mate_acts_listed(project, since).await
+    }
+
+    async fn undo_first_mate_act_from_mac(self: Arc<Self>, sent: ipc::FirstMateUndoFromMac) -> Result<ipc::FirstMateAct, Refusal> {
+        self.first_mate_record_shared(&sent.project)?;
+        self.first_mate_act_reversed(sent.project, sent.act, sent.undo).await
+    }
+
     async fn share_job_thread(self: Arc<Self>, read: JobThreadRead) -> Result<JobThread, Refusal> {
         self.act_from_other_mac(&read.session_id).await?;
         self.job_thread_served(read).await

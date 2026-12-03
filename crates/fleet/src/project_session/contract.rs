@@ -41,6 +41,12 @@ fn unkeepable(contract: &FirstMateContract) -> Option<&'static str> {
     None
 }
 
+/// Whether `contract` would keep, and why not where it would not: the check the home Mac makes, made on the copy first
+/// so a refusal does not wait on a Mac that sleeps.
+pub fn contract_checked(contract: &FirstMateContract) -> Result<(), &'static str> {
+    unkeepable(contract).map_or(Ok(()), Err)
+}
+
 /// The contract as the first mate is told it, under its rules: a heading, then each part he filled, as lines.
 pub(super) fn told(contract: &FirstMateContract) -> String {
     let mut out = vec!["Your contract for this project, as he wrote it. Only he changes it.".to_string()];
@@ -107,7 +113,7 @@ impl Fleet {
     /// runs there, and this Mac shows the same row.
     pub async fn first_mate_read(&self, project: String) -> Result<FirstMateContract, Refusal> {
         if !self.project_own(&project) {
-            if let Some(copy) = self.copies_held().await?.into_iter().find(|one| one.id == project) {
+            if let Some(copy) = self.project_copies().await?.into_iter().find(|one| one.id == project) {
                 return Ok(copy.first_mate.map_or_else(|| FirstMateContract { project: project.clone(), ..FirstMateContract::default() }, |contract| *contract));
             }
         }
@@ -118,11 +124,24 @@ impl Fleet {
         Ok(FirstMateContract { past_cap_since, ..contract })
     }
 
-    /// `save_first_mate`: the contract kept whole. The tick starts or ends the session.
+    /// A contract refused as one that would not keep, for `why`.
+    pub fn first_mate_refused(&self, why: &str) -> Refusal {
+        Refusal::Unacceptable(WireError::raised(FIRST_MATE_REFUSED, format!("nothing was kept: {why}"), self.run_id()))
+    }
+
+    /// `save_first_mate`: the contract kept whole. The tick starts or ends the session. **On a copy of a project his other
+    /// Mac holds, it goes to that Mac**, as an edit of the copy does, since its first mate runs there; the answer is the
+    /// contract as the copy shows it.
     pub async fn first_mate_saved(&self, project: String, contract: FirstMateContract) -> Result<FirstMateContract, Refusal> {
+        if !self.project_own(&project) {
+            if let Some(mac) = self.copy_of_project(Some(&project)).await? {
+                self.act_on_copy(&mac, ipc::ProjectAct::SaveFirstMate { project: project.clone(), contract: Box::new(contract) }).await?;
+                return self.first_mate_read(project).await;
+            }
+        }
         let project = self.operator_project_known(&project).await?;
         if let Some(why) = unkeepable(&contract) {
-            return Err(Refusal::Unacceptable(WireError::raised(FIRST_MATE_REFUSED, format!("nothing was kept: {why}"), self.run_id())));
+            return Err(self.first_mate_refused(why));
         }
         let saved_at = self.now().as_str().to_string();
         let contract = FirstMateContract { project: project.clone(), saved_at: None, past_cap_since: None, ..contract };
@@ -134,6 +153,18 @@ impl Fleet {
             self.projects_published().await;
         }
         Ok(FirstMateContract { saved_at: Some(saved_at), ..contract })
+    }
+
+    /// A contract saved on his other Mac's copy of `project`, kept here where `at`, when he saved it there, is not older
+    /// than the contract kept here. **An older one leaves the kept contract as it is**, as an older edit leaves a task's
+    /// field.
+    pub async fn first_mate_saved_from_mac(&self, project: String, contract: FirstMateContract, at: Option<i64>) -> Result<ipc::Projects, Refusal> {
+        let kept_at = self.store().lock().await.first_mate(&project).map_err(|why| self.ledger_fault(why))?.and_then(|kept| crate::build_noting::utc_millis(&kept.saved_at));
+        let stale = matches!((at, kept_at), (Some(at), Some(kept_at)) if at < kept_at);
+        if !stale {
+            self.first_mate_saved(project, contract).await?;
+        }
+        api::Projects::list_projects(self).await
     }
 
     /// The projects whose first mate is on and that he still has.
