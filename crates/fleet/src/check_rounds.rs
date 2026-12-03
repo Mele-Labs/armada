@@ -147,8 +147,8 @@ pub fn check_card_items(cards: &[KeptCheckCard], job: &str) -> Vec<WaitingItem> 
 }
 
 impl Fleet {
-    /// Each tool of `sets` as it stands: the newest set in which it ended. A tool still going, or held at the cap,
-    /// stands where its last ended run left it.
+    /// Each tool of `sets` as it stands: the newest set in which it ended, in the order the tools were first kept. A
+    /// tool still going, or held at the cap, stands where its last ended run left it.
     pub async fn tools_standing(&self, sets: &[KeptCheckSet]) -> Vec<Standing> {
         let mut out: Vec<Standing> = Vec::new();
         for set in sets.iter().rev() {
@@ -163,7 +163,9 @@ impl Fleet {
                 out.push(Standing { set: set.clone(), tool, details, waived });
             }
         }
-        out.reverse();
+        // In the order the tools were first kept, so a re-run does not move its tool to the end.
+        let order: Vec<&String> = sets.iter().flat_map(|set| set.tools.iter()).collect();
+        out.sort_by_key(|one| order.iter().position(|tool| **tool == one.tool.id));
         out
     }
 

@@ -339,7 +339,7 @@ fn needs_you_offers_no_dismissal_where_fleet_refuses_it() {
             assert_eq!(row.dismiss, Dismiss::None, "{:?} is answered, not dismissed", item.source);
         }
     }
-    assert_eq!(refused, 8, "delivery, slot_choice, task_done, held_child, gate, job_conflict, clash_order and goal_met");
+    assert_eq!(refused, 9, "delivery, slot_choice, task_done, held_child, gate, job_conflict, clash_order, goal_met and check_leftovers");
 }
 
 #[test]
