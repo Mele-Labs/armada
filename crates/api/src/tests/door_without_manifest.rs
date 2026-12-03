@@ -205,6 +205,8 @@ async fn a_job_calling_read_item_is_refused_at_the_door() {
     let refused = posted(&app, SESSION, &calling("read_item", r#"{"session_id":"s-1","item":"merge","read":"green"}"#)).await;
     assert!(refused.contains("\"isError\":true"), "{refused}");
     assert!(refused.contains("not a tool this Fleet offers"), "{refused}");
+    let inside = crate::WordsReach::of_a_hosted_session();
+    assert!(!inside.may("read_item"), "and at a door inside a Manifest: {}", inside.refusing("read_item"));
 }
 
 /// At a door inside a Manifest the reach decides, and it refuses the same acts by name.
