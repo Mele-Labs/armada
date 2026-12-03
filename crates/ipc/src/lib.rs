@@ -330,6 +330,8 @@ mod package_manifest;
 mod artifact;
 /// An artifact's parts. `add_part`, `answer_part`.
 mod artifact_parts;
+/// One artifact read across a project's Jobs. `get_artifact`, `get_project_artifacts`.
+mod artifact_read;
 /// His answer to one ask, as its thread card shows it.
 mod ask_answers;
 mod sketch;
@@ -869,6 +871,7 @@ pub use artifact::{
     ArtifactArchived, ArtifactBy, ArtifactFor, ArtifactForm, ArtifactLink, ArtifactLinkKind, ArtifactRef, ArtifactRevision, ArtifactSeen, ArtifactState, CastPageVote, ForLink, HostToPage, JobArtifact, MarkArtifactSeen, PageAct, PageMessage, PageMessages, PagePress, PageToHost, PressDid, PressPageAction, SaveArtifactEdit, VoteCast, VoteForm, VoteMark, VoteResult,
     ARTIFACT_FOR, ARTIFACT_WITHDRAWN_BY, MOST_FOR_CHARS, MOST_FOR_LINKS,
 };
+pub use artifact_read::{ArtifactRead, GetArtifact, PageText, ProjectArtifact};
 pub use ask_answers::{AnswerHow, AnsweredAsk};
 pub use artifact_parts::{
     AddPart, AnswerPart, ArtifactPart, CheckedPart, NewPart, NewTake, PartAction, PartAnswer, PartContent, PartHow, PartKind, PartState, PartTake,
