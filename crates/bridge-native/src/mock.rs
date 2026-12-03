@@ -809,7 +809,7 @@ pub const FIRST_MATE: &str = "s-f1a7e000";
 
 fn first_mate_session() -> Result<SessionRecord, String> {
     let raw = format!(
-        r#"{{"id":"{FIRST_MATE}","harness":"claude-code","origin":"bridge","cwd":"/sessions/armada","state":"live",
+        r#"{{"id":"{FIRST_MATE}","harness":"harness","origin":"bridge","cwd":"/sessions/armada","state":"live",
         "started_at":"2026-11-12T08:00:00Z","last_seen_at":"2026-11-12T09:40:00Z","usage":{{}},"attachments":[],"standing":"idle",
         "operator":true,"hosted":{{"turn":{{"state":"idle"}},"mode":"auto","running":false,"project":"armada"}},
         "waiting_for":[
@@ -830,7 +830,7 @@ pub const LEAD: &str = "s-1ead0001";
 
 fn lead_session() -> Result<SessionRecord, String> {
     let raw = format!(
-        r#"{{"id":"{LEAD}","harness":"claude-code","origin":"bridge","cwd":"/repos/armada","state":"live","title":"Pocket sync",
+        r#"{{"id":"{LEAD}","harness":"harness","origin":"bridge","cwd":"/repos/armada","state":"live","title":"Pocket sync",
         "manifest_id":"armada","started_at":"2026-11-12T07:00:00Z","last_seen_at":"2026-11-12T09:40:00Z","usage":{{}},"attachments":[],
         "standing":"working","waiting_for":[]}}"#
     );
