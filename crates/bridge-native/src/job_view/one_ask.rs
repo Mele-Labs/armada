@@ -310,6 +310,16 @@ impl JobView {
         // A round names itself and its question in its own band, so the card does not say them again.
         let quiz = now.item.kind == Kind::Quiz;
         let share = if quiz || ask == super::review::Ask::Takes { ROOMY_SHARE } else { 0.55 };
+        // The takes' pick row stands at the card's foot and only the takes scroll above it, so Send pick is never off screen.
+        let foot = match (&now.item.kind, now.from.is_none(), self.pages.get(id)) {
+            (Kind::Artifact, true, Some(page)) => artifact_in(&now.item).and_then(|artifact| self.asked_pick_row(SHEET, artifact, &now.item.name, page, look, cx)),
+            _ => None,
+        };
+        let body = if foot.is_some() {
+            body.map(|body| div().id("one-ask-takes").flex_shrink(1.).min_h_0().overflow_y_scroll().child(body).into_any_element())
+        } else {
+            body.map(|body| div().flex_none().child(body).into_any_element())
+        };
         let card = div()
             .id("one-ask")
             .when(!self.needs_up(id, cx), |card| card.track_focus(&self.dock_focus))
@@ -317,7 +327,7 @@ impl JobView {
             .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| this.hold_front(cx)))
             .flex_none()
             .max_h(room * share)
-            .overflow_y_scroll()
+            .when(foot.is_none(), |card| card.overflow_y_scroll())
             .flex()
             .flex_col()
             .gap(look.length(token::SPACE_3))
@@ -330,7 +340,8 @@ impl JobView {
             // Each part keeps its height and the card scrolls, so nothing in it is squeezed under the next.
             .when(!mate, |card| card.child(head.flex_none()).when(!quiz, |card| card.child(div().flex_none().flex().flex_col().gap(look.length(token::SPACE_1)).child(question).children(why))))
             .when(mate, |card| card.child(div().flex_none().child(self.mate_ask(now, cx))))
-            .children(body.map(|body| div().flex_none().child(body)));
+            .children(body)
+            .children(foot.map(|foot| div().flex_none().child(foot)));
         let said = if mate { now.item.name.clone() } else { format!("{word}: {}", now.item.name) };
         Some(labelled(card, Role::Article, said).into_any_element())
     }

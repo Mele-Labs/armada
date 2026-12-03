@@ -1014,6 +1014,37 @@ impl JobView {
         )
     }
 
+    /// The takes' note, Send pick and Dismiss, which the Needs you card pins under its scrolling takes so Send pick is always in
+    /// view. None where no single vote of artifact `id` asks for a pick.
+    pub(super) fn asked_pick_row(&self, ix: usize, id: &str, asked: &str, page: &Page, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        let job = self.shown.clone()?;
+        let artifact = self.artifact_of(&job, id)?;
+        let parts: Vec<ArtifactPart> = artifact.parts.iter().map(|part| effective(part, &part_key(id, &part.id), &page.cards.parts)).collect();
+        if page.cards.answers.get(id) == Some(&Answer::Withdrawn) || stand_of(&parts, artifact.state) != Stand::Asking || several_picks(&parts) {
+            return None;
+        }
+        let part = parts.iter().find(|part| is_pick(part))?;
+        let PartContent::Takes { takes, .. } = &part.content else { return None };
+        let c = Ctx {
+            ix,
+            id,
+            job,
+            page,
+            look,
+            tab: false,
+            sheet: false,
+            words: parts.iter().find(|part| is_words_like(part)).map(|part| part.id.clone()),
+            takes: Some(part.id.clone()),
+            several: false,
+            prototype: parts.iter().any(|part| matches!(part.content, PartContent::Prototype(_))),
+            lone: parts.len() == 1,
+            asked: Some(asked),
+        };
+        let key = part_key(id, &part.id);
+        let chosen = c.state().chosen.get(&key).is_some_and(|at| *at < takes.len());
+        Some(self.pick_row(&c, &key, chosen, true, cx))
+    }
+
     /// The footer of the artifact in the review panel, pinned under its parts and read as the card would read it.
     pub(super) fn parts_pinned_footer(&self, ix: usize, id: &str, page: &Page, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let artifact = self.artifact_of(self.shown.as_ref()?, id)?;
@@ -1463,7 +1494,8 @@ impl JobView {
             }
         };
         // In the review panel the words box and Send pick stand in its foot beside the answers, so the pick is never off screen.
-        let send = if c.several { open.then(|| self.note_row(c, key)) } else { (open && !c.sheet).then(|| self.pick_row(c, key, chosen.is_some(), target, cx)) };
+        // In the Needs you card it is pinned to the card's foot instead (`asked_pick_row`), under the takes as they scroll.
+        let send = if c.several { open.then(|| self.note_row(c, key)) } else { (open && !c.sheet && c.asked.is_none()).then(|| self.pick_row(c, key, chosen.is_some(), target, cx)) };
         let answered = (!part.is_open_ask() && part.asks).then(|| self.answered_line(c, key, part));
         div()
             .flex()
