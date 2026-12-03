@@ -24,6 +24,9 @@ use crate::daemon::Fleet;
 
 pub use fleet_feature_library::librarian::*;
 
+/// The feature catalog is switched off in Settings (`features.featureCatalog`). A 422.
+const CATALOG_OFF: &str = "fleet.feature_catalog_off";
+
 impl Fleet {
     /// `run_librarian`: the enabled parts for one project, now. **Whatever the setting says, a press runs.**
     pub(super) async fn librarian_pressed(&self, caller: Option<api::Caller>, run: RunLibrarian) -> Result<LibrarianRan, Refusal> {
@@ -34,6 +37,9 @@ impl Fleet {
     /// One run for `project`, started by `by`, and its record. **Each step is told on the stream as it moves**, and a
     /// press of Stop skips the steps after the one running. One run of a project goes at a time.
     async fn librarian_ran(&self, project: &str, by: &str) -> Result<LibrarianRan, Refusal> {
+        if !self.feature_catalog_on() {
+            return Err(self.hosted_refusal(CATALOG_OFF, "the feature catalog is switched off in Settings, so the librarian does not run"));
+        }
         let Some(roots) = self.seed_roots(project) else {
             return Err(self.hosted_refusal(super::seeding::PROJECT, &format!("no project is named `{project}`")));
         };
@@ -228,7 +234,7 @@ impl Fleet {
     /// nothing is read.**
     pub async fn librarians_due(&self) {
         let set = self.librarian_set();
-        if set.runs == Runs::OnPress {
+        if set.runs == Runs::OnPress || !self.feature_catalog_on() {
             return;
         }
         let projects: Vec<String> = self.projects_held().running().map(|one| one.id().as_str().to_string()).collect();

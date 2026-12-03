@@ -937,11 +937,15 @@ walks:
 - **`take`** is added to `open` once for each variation the Job showed, given `${name}` and `${walk}`.
   A repository without it has walks with no takes, and a Job that shows one with variations is refused.
 - **`shots`** plays a walk with no window and writes a picture a step into `${shots}`.
+  Fleet plays every walk of a row with it after each build, and a walk that does not play is a Failed build, told to the Job with the line it ended on.
 - **`against`** does the same and compares with the pictures in `${against}`, writing `report.json` (`ipc::LookReport`) into `${out}`.
   Exit 0 is the same, 1 is a drift, and any other code is a walk that could not be compared.
+- **`shots` and `against` are written together, or neither.**
+  One without the other is refused at load, at the key left out.
+  Neither is an app with no headless play: its walks are Ready once built and listed, carry no pictures, and keep no approved look.
 - **`seed`** is optional: a folder under the tree that a first build starts from, cloned from the same folder of the repository's preview checkout.
 - **A command that names a `${...}` it is not given, or leaves out one it needs, is refused at load**, naming the key.
-  Every key but `take` and `seed` is required, and an unknown key is refused as anywhere else.
+  Every key but `take`, `seed`, `shots` and `against` is required, and an unknown key is refused as anywhere else.
 - **No `walks:` is a repository that cannot show a native walk.**
   `show_window` on `armada://walk/<name>` is refused, naming `walks:` in the repository's `armada.yml`.
 - **The root's to say.** A workspace's file that names `walks` is refused, because the tree Fleet builds is the repository's.

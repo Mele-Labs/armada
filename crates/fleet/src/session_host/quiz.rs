@@ -31,6 +31,8 @@ const QUIZ_SETTLED: &str = "fleet.quiz_settled";
 const QUIZ_DISCUSS_BLANK: &str = "fleet.quiz_discuss_blank";
 /// The page would not keep. A 500.
 const QUIZ_UNKEPT: &str = "fleet.quiz_unkept";
+/// Quizzes are switched off in Settings (`features.quizzes`). A 422.
+const QUIZZES_OFF: &str = "fleet.quizzes_off";
 
 /// The id of a round's item: `quiz:<round>`.
 pub const QUIZ_ITEM_PREFIX: &str = "quiz:";
@@ -201,6 +203,10 @@ impl Fleet {
     /// The Needs you items of the Job's open rounds, one each, oldest first. `rounds` are the open ones and `threads` the
     /// Job's margin threads, which hold each question's talk.
     pub(super) fn quiz_items(&self, session: &str, rounds: &[KeptQuizRound], threads: &[KeptMarginThread]) -> Vec<WaitingItem> {
+        // Switched off, a kept round stays kept and is not raised; it is raised again once quizzes are on.
+        if !self.quizzes_on() {
+            return Vec::new();
+        }
         rounds
             .iter()
             .filter(|round| round.answered_at.is_none())
@@ -253,6 +259,9 @@ impl Fleet {
 
     /// `quiz`: keep the round, write the quiz's page, and tell the Job to end its turn. **Nothing is kept for a refusal.**
     pub async fn quiz_round_sent(self: Arc<Self>, caller: Option<api::Caller>, send: SendQuizRound) -> Result<QuizRoundSent, Refusal> {
+        if !self.quizzes_on() {
+            return Err(self.hosted_refusal(QUIZZES_OFF, "quizzes are switched off in Settings, so the round was not sent: ask in your reply instead"));
+        }
         let broken = refusals(&send);
         if !broken.is_empty() {
             return Err(self.hosted_refusal(QUIZ_REFUSED, &format!("the round is refused: {}", broken.join("; "))));

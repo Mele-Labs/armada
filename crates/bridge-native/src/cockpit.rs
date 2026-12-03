@@ -69,6 +69,17 @@ struct Here(WeakEntity<CockpitScreen>, AnyWindowHandle);
 
 impl Global for Here {}
 
+/// A place's row in the layout's `rail`: the Cockpit is kept under `overview`, Jobs under `sessions` and Project under
+/// `features`, the ids saved layouts have always used. Every place the bar draws has a row, so each Hide is kept by Fleet.
+fn rail_id(place: &'static str) -> &'static str {
+    match place {
+        "cockpit" => "overview",
+        "jobs" => "sessions",
+        "project" => "features",
+        other => other,
+    }
+}
+
 /// The strip's places: the Cockpit first, where the window is one, else Jobs as Electron's `DECK_TABS` have it.
 fn with_places(mut face: Face, here: Front, cockpit: bool, reviews: bool, kit: bool, features: bool) -> Face {
     if cockpit {
@@ -80,7 +91,12 @@ fn with_places(mut face: Face, here: Front, cockpit: bool, reviews: bool, kit: b
     } else if !face.places.iter().any(|place| place.id == "jobs") {
         face.places.insert(0, Place { id: "jobs", label: "Jobs", glyph: "box", shown: true, hideable: true });
     }
-    // Project is the second place, straight after the Cockpit.
+    // Project is the second place, straight after the Cockpit. With the feature catalog switched off it is no place at
+    // all, so View does not offer it either.
+    let features = features && crate::switches::feature_catalog();
+    if !features {
+        face.places.retain(|place| place.id != "project");
+    }
     if features && !face.places.iter().any(|place| place.id == "project") {
         face.places.push(Place { id: "project", label: "Project", glyph: "layout-dashboard", shown: true, hideable: true });
     }
@@ -90,10 +106,10 @@ fn with_places(mut face: Face, here: Front, cockpit: bool, reviews: bool, kit: b
     if kit && !face.places.iter().any(|place| place.id == "kit") {
         face.places.push(Place { id: "kit", label: "Kit", glyph: "briefcase", shown: true, hideable: true });
     }
-    // Settings > Layout's choice for a place that has a row there, read each time the places are drawn. Project's row is still
-    // kept under `features`, the id the saved layout has always used for it.
-    for place in face.places.iter_mut().filter(|place| matches!(place.id, "kit" | "project")) {
-        place.shown = !crate::settings::layout::hidden("rail", if place.id == "project" { "features" } else { place.id });
+    // Settings > Layout's choice for each place, read each time the places are drawn, so a Hide kept by Fleet holds after a
+    // restart. One the rail may not hide, such as the Cockpit, reads as shown.
+    for place in face.places.iter_mut() {
+        place.shown = !crate::settings::layout::hidden("rail", rail_id(place.id));
     }
     face.here = Some(here.id());
     face
@@ -208,6 +224,14 @@ impl CockpitScreen {
         let behind = cx.try_global::<AskedSink>().cloned();
         let drawn = reviews.as_ref().map(|reviews| reviews.downgrade());
         cx.set_global(AskedSink(Rc::new(move |asked: &Asked, cx: &mut App| {
+            // Hide on a place, or its View row: his own choice for the rail, kept by Fleet. Every place has a row
+            // (`rail_id`); the check keeps an id the registry lacks out of the saved text.
+            if let Asked::PlaceShown { id, shown } = asked {
+                let (id, shown) = (rail_id(*id), *shown);
+                if crate::settings::layout::row_of("rail", id).is_some() {
+                    cx.defer(move |cx| crate::hiding::set_shown("rail", id, shown, cx));
+                }
+            }
             // A project or a repository picked: the inbox draws only its pull requests, so it draws again once the bar has taken the pick.
             if matches!(asked, Asked::Project(_) | Asked::Repository(_) | Asked::NoProject) {
                 if let Some(reviews) = drawn.clone() {

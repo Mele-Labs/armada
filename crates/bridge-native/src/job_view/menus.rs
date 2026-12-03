@@ -1,5 +1,5 @@
 //! The menus a row opens: a right press on it, the ContextMenu key or Shift+F10 while it has focus.
-//! A Fleet notice offers Teach and the three mutes; a command, a check and a draft offer Teach.
+//! A Fleet notice offers Teach and the mutes; a command, a check and a draft offer Teach.
 //! The menu opens at the pointer for a press and under the row for a key, and focus returns to
 //! the row when it shuts.
 
@@ -33,10 +33,11 @@ fn opens_menu(event: &KeyDownEvent) -> bool {
     key == "menu" || (key == "f10" && event.keystroke.modifiers.shift)
 }
 
-/// The mute choices and the id each carries.
-const MUTES: [(&str, &str); 3] = [("job", "For job"), ("repo", "For repo"), ("hour", "For 1 hour")];
+/// The mute choices and the id each carries. For every job switches the notice off in Settings, where Hidden and off
+/// brings it back.
+const MUTES: [(&str, &str); 4] = [("job", "For job"), ("repo", "For repo"), ("hour", "For 1 hour"), ("every", "For every job")];
 
-/// The entries a Fleet notice's menu holds: Teach first, then a heading and the three mutes when
+/// The entries a Fleet notice's menu holds: Teach first, then a heading and the mutes when
 /// the notice names a kind that can be turned off.
 pub(super) fn notice_entries(word: Option<&str>) -> Vec<Entry> {
     let mut entries = vec![Entry::Act { id: "teach", label: "Teach".into(), icon: Some("graduation-cap"), danger: false }];
@@ -96,6 +97,12 @@ impl JobView {
         Rc::new(move |this, id, window, cx| {
             if id == "teach" {
                 this.teach_open(Teach { kind: "notice", text: text.clone(), at: at.clone(), ids: word.iter().cloned().collect() }, window, cx);
+                return;
+            }
+            if id == "every" {
+                if let Some(word) = word.as_deref().filter(|word| notice_of(word).is_some()) {
+                    crate::hiding::set_notice(word, false, cx);
+                }
                 return;
             }
             let Some(job) = this.shown.clone() else { return };
@@ -164,10 +171,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_notice_that_names_a_kind_offers_teach_then_the_three_mutes() {
+    fn a_notice_that_names_a_kind_offers_teach_then_the_mutes() {
         let entries = notice_entries(Some("pr_checks_failed"));
         let ids: Vec<_> = entries.iter().filter_map(|entry| match entry { Entry::Act { id, .. } => Some(*id), _ => None }).collect();
-        assert_eq!(ids, ["teach", "job", "repo", "hour"]);
+        assert_eq!(ids, ["teach", "job", "repo", "hour", "every"]);
         assert!(matches!(entries[2], Entry::Label("Disable checks failed")));
     }
 

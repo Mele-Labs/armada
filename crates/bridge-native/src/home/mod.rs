@@ -15,7 +15,7 @@ mod tests;
 pub use blocks::HomeBlockKind;
 pub use needs::{projects_needing, NeedCard, NeedsCards};
 pub use placeholder::PlaceholderBlock;
-pub use screen::{HomeEvent, HomeScreen};
+pub use screen::{blocks_hidden, show_block, HomeEvent, HomeScreen};
 
 /// The floor plan as a block: `Floor` made with `Floor::plan`, which draws the map or the code map alone, as many columns as its
 /// box holds.

@@ -132,9 +132,18 @@ impl JobView {
             entries.push(Entry::Rule);
             entries.extend(moves);
         }
+        // Hide takes the kind off every Job's panes and keeps it off; Settings › Hidden and off brings it back.
+        let hide = super::tabs::layout_row(&tab.kind);
+        let hide_label = hide.as_ref().and_then(|(region, id)| crate::settings::layout::row_of(region, id)).map(|row| format!("Hide {}", row.label));
+        entries.push(Entry::Rule);
+        if let Some(label) = hide_label {
+            entries.push(Entry::Item { id: "hide", label: label.into(), icon: Some("eye-off"), danger: false, key: None, off: None });
+        }
         if !own_close {
-            entries.push(Entry::Rule);
             entries.push(Entry::Item { id: "close", label: "Close".into(), icon: Some("x"), danger: false, key: None, off: None });
+        }
+        if matches!(entries.last(), Some(Entry::Rule)) {
+            entries.pop();
         }
         let back = window.focused(cx);
         let menu = cx.new(|cx| Dropdown::new("Tab", entries, at, gpui::Anchor::TopLeft, from_keys, cx).at_point(window, cx));
@@ -147,6 +156,10 @@ impl JobView {
                 window.defer(cx, move |window, cx| act(window, cx));
             } else if *id == "close" {
                 this.close_tab_id(&tab_id, window, cx);
+            } else if *id == "hide" {
+                if let Some((region, row)) = hide.as_ref() {
+                    crate::hiding::set_shown(region, row, false, cx);
+                }
             } else if is_move(id) {
                 this.move_tab_picked(id, &tab_id, window, cx);
             } else {

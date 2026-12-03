@@ -111,6 +111,22 @@ async fn a_message_he_sends_is_sorted_after_delivery_and_opens_an_ask_in_its_job
 }
 
 #[tokio::test]
+async fn switched_off_a_message_is_delivered_and_never_sorted_even_once_it_is_on_again() {
+    let (rig, judge) = rig_saying(BUG).await;
+    let switched = |on: bool| ipc::SaveSettings { changes: std::collections::BTreeMap::from([("features.jobStory".to_string(), Some(ipc::SettingValue::Bool(on)))]) };
+    api::Settings::save_settings(rig.fleet.as_ref(), switched(false)).await.expect("saved");
+    let id = rig.start_titled(Some("Fix votes")).await;
+    told_once(&rig, &id, "the votes show as never cast").await;
+    let _ = the_message_of(&rig.rows(&id).await);
+
+    api::Settings::save_settings(rig.fleet.as_ref(), switched(true)).await.expect("saved");
+    sorted(&rig).await;
+    assert!(rig.fleet.list_message_kinds(id.clone()).await.expect("listed").messages.is_empty(), "nothing was queued while it was off");
+    assert!(rig.fleet.list_job_asks(id.clone()).await.expect("listed").asks.is_empty());
+    assert!(judge.asked().iter().all(|asked| !asked.contains("The message:\nthe votes show as never cast")), "no model call for it");
+}
+
+#[tokio::test]
 async fn a_read_that_fails_leaves_the_message_unsorted_and_the_message_delivered() {
     let judge = Arc::new(FakeJudge::that_fails("the sorting model"));
     let planted = Arc::clone(&judge);

@@ -21,6 +21,9 @@ impl Fleet {
     /// The files each Job wrote since the last time, filed under the features that own them. Cheap where nothing was
     /// written or nothing grew.
     pub async fn feature_writes_filed(&self) {
+        if !self.feature_catalog_on() {
+            return;
+        }
         let holders = self.writes().holders();
         if holders.is_empty() {
             return;

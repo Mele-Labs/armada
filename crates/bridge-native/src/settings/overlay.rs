@@ -407,6 +407,9 @@ impl SettingsOverlay {
     /// kept a draft of it.
     pub fn set_list(&mut self, list: SettingsList, window: &mut Window, cx: &mut Context<Self>) {
         let was = self.list.take();
+        // A walk's switches are Settings' own list; over a live Fleet the connection has read the same list already.
+        crate::switches::set_features(&list);
+        cx.refresh_windows();
         for one in &list.settings {
             if !entries::drawn(one) && !super::limits::holds(one) {
                 continue;
@@ -979,6 +982,9 @@ impl SettingsOverlay {
         }
         if let Body::Layout = shown.body {
             return self.layout_stops(cx);
+        }
+        if let Body::Hidden = shown.body {
+            return self.hidden_stops(cx);
         }
         if let Body::Time = shown.body {
             return self.time_stops(cx);

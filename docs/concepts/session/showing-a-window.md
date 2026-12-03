@@ -110,7 +110,12 @@ Each build is kept by commit, as many to a repository as `limits.walkBuildsKept`
 **A build or tree an open walk still points at is never pruned**, whatever its age, so his walk still opens however many Jobs built after it.
 **The window row carries where the build stands**: Building, Ready or Failed, with the commit.
 A walk still Building reaches him at once, marked Building, with Open greyed until it is Ready; a Failed one is the Job's, never his.
-**A Ready build carries a picture of each step and its line**, taken by playing the walk headless with `walks.shots`, so his card shows the walk before he opens it.
+**A build is played headless before it is Ready.**
+Every walk of the row, the one shown and each take's, is played with `walks.shots` from the kept build, with the build's environment and at its priority, so a loaded machine holds it in the build's turns.
+A walk that does not play is Failed and leaves his list, as a failed build does: the Job is told the walk and the line the play ended on, such as `step 2: nothing named "Done" to press`, and to fix it and commit.
+A repository whose `walks:` declares no `shots` is not played, and its walks are Ready once built and listed.
+A walk his own running build holds at the Job's commit is linked in as that commit's build, so it is played and not built.
+**A Ready build carries a picture of each step and its line**, those of the walk shown, so his card shows the walk before he opens it.
 They are paths on his Mac beside the kept build, gone when it is pruned, and none reaches the Job.
 **His notes on a walk stay on its build**, with the commit he wrote them on.
 From the moment they reach the Job until its turn ends, the walk reads as being changed and asks him nothing.

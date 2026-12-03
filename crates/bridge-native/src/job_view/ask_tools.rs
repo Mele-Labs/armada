@@ -63,10 +63,20 @@ pub(crate) fn painted(look: &Look) -> Vec<(&'static str, &'static str, gpui::Hsl
     ask_tools().iter().map(|tool| (tool.id, tool.glyph, look.color(Token(tool.hue)))).collect()
 }
 
+/// Whether a tool's part of Armada is on: Quiz and Features are not offered while Settings has them switched off.
+fn offered(id: &str) -> bool {
+    match id {
+        "quiz" => crate::switches::quizzes(),
+        "features" => crate::switches::feature_catalog(),
+        _ => true,
+    }
+}
+
 /// The list's rows, in the order `ask_tools.toml` lists them, the heading over the first.
 pub(crate) fn rows() -> Vec<Row> {
     ask_tools()
         .iter()
+        .filter(|tool| offered(tool.id))
         .enumerate()
         .map(|(at, tool)| Row {
             group: (at == 0).then_some(ASK_FOR),
@@ -266,6 +276,19 @@ mod tests {
         assert_eq!(rows.iter().map(|row| row.group).collect::<Vec<_>>(), [Some("Ask the agent for"), None, None, None, None, None, None, None, None, None, None]);
         assert_eq!(rows[4].says, "options side by side; you pick one");
         assert_eq!(rows[4].pick, Pick::Tag { kind: TagKind::Tool, id: "takes".into(), title: "Takes".into(), url: None });
+    }
+
+    #[test]
+    fn a_tool_whose_part_is_switched_off_is_not_offered_and_the_heading_stays_on_the_first() {
+        crate::switches::hold_feature(crate::switches::QUIZZES, false);
+        crate::switches::hold_feature(crate::switches::FEATURE_CATALOG, false);
+        let offered = rows();
+        let names: Vec<&str> = offered.iter().map(|row| row.name.as_str()).collect();
+        assert_eq!(names, ["Sketch", "Prototype", "Diagram", "Graph", "Takes", "Document", "Browser", "Terminal", "API Client"]);
+        assert_eq!(offered[0].group, Some("Ask the agent for"));
+        crate::switches::hold_feature(crate::switches::QUIZZES, true);
+        crate::switches::hold_feature(crate::switches::FEATURE_CATALOG, true);
+        assert_eq!(rows().len(), 11);
     }
 
     #[test]

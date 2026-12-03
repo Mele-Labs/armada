@@ -23,6 +23,10 @@ impl Fleet {
     /// `hand_over_features`. **Quiet where there is nothing to hand**: a Job Fleet does not know, an ended one and a project
     /// with no library answer an empty text and keep nothing.
     pub(super) async fn features_handed_over(&self, hand: HandOverFeatures) -> Result<FeaturesHandedOver, Refusal> {
+        // `features.featureCatalog` off: nothing is owed, and nothing is kept as handed, so a page is owed again once it is on.
+        if !self.feature_catalog_on() {
+            return Ok(FeaturesHandedOver { features: Vec::new(), text: String::new() });
+        }
         self.feature_library()
             .features_handed_over(hand, &self.projects_held(), named_in, async || self.feature_writes_filed().await, async || self.owner_logins().await)
             .await

@@ -116,6 +116,10 @@ impl Fleet {
     }
 
     async fn look_compared(&self, session: &str, look: &KeptLook, place: &crate::walk_builds::Place, commit: &str, wait: Duration) -> Compared {
+        // A look is kept only where the app plays headless, so this is a declaration changed since.
+        let Some(against) = place.walks.against() else {
+            return Compared::Unrun(format!("{} was not compared with the look he approved: this repository's app no longer has a headless play", look.url));
+        };
         let (sender, mut receiver) = tokio::sync::watch::channel::<Option<Result<PathBuf, String>>>(None);
         self.walk_builds().asked(Ask {
             session: session.to_string(),
@@ -139,7 +143,7 @@ impl Fleet {
             return Compared::Unrun(format!("{} could not be made: {why}", out.display()));
         }
         let words = match crate::walk_builds::words_of(
-            place.walks.against(),
+            against,
             &[
                 ("binary", &binary.display().to_string()),
                 ("walk", &look.walk),

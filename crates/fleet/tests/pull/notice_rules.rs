@@ -1,6 +1,7 @@
 //! A Fleet mod's rule for a notice, obeyed where every notice is sent: quiet writes nothing, batch
 //! sends what came in a while as one message, call raises the notice as an item on the Job as well
-//! as telling it, the nearest place's rule wins, and the owner's mute is read before any rule.
+//! as telling it, the nearest place's rule wins, and the owner's mute, or a word he switched off for
+//! every Job, is read before any rule.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -152,6 +153,27 @@ async fn a_mute_beats_a_rule_and_is_not_a_handled_notice() {
     rig.fleet.store().lock().await.lift_mute(Notice::PrMerged.word(), "job", id.as_str()).unwrap();
     assert!(Arc::clone(&rig.fleet).told_news_by_fleet(id.as_str(), "#4 merged into main.", Notice::PrMerged).await.expect("answered"));
     assert_eq!(notices(&rig, &id).await.len(), 1, "the rule applies once the mute is lifted");
+}
+
+#[tokio::test]
+async fn a_notice_switched_off_in_settings_is_held_like_a_mute_and_switching_it_on_resumes_it() {
+    let rig = rig_placing(None);
+    let id = rig.start().await;
+    let off = |words: &[&str]| {
+        let listed = words.iter().map(|word| SettingValue::Text((*word).to_string())).collect();
+        SaveSettings { changes: BTreeMap::from([("features.noticesOff".to_string(), Some(SettingValue::List(listed)))]) }
+    };
+    rig.fleet.save_settings(off(&[Notice::PrMerged.word()])).await.expect("saved");
+
+    let told = Arc::clone(&rig.fleet).told_news_by_fleet(id.as_str(), "#4 merged into main.", Notice::PrMerged).await;
+    assert!(!told.expect("answered"), "held back as a mute holds it, so it is asked again");
+    assert!(notices(&rig, &id).await.is_empty(), "no line in the thread");
+    let other = Arc::clone(&rig.fleet).told_news_by_fleet(id.as_str(), "#4 conflicts with main.", Notice::PrConflicts).await;
+    assert!(other.expect("answered"), "a word not listed is told");
+
+    rig.fleet.save_settings(off(&[])).await.expect("saved");
+    assert!(Arc::clone(&rig.fleet).told_news_by_fleet(id.as_str(), "#4 merged into main.", Notice::PrMerged).await.expect("answered"));
+    assert_eq!(notices(&rig, &id).await.len(), 2, "switched on again, it is told");
 }
 
 /// The Job holds a pull request the ledger follows, as `detail` says; and the forge's last listing
