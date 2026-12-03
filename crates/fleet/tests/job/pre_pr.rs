@@ -158,3 +158,56 @@ async fn a_check_is_held_to_the_budget_and_the_tail_the_settings_say() {
     let shipped = ran(vec![check("loud", "seq 1 100", 1)]).await;
     assert!(shipped.says.contains("90\n91"), "forty lines are told where nothing is saved: {}", shipped.says);
 }
+
+/// Bounds whose whole answer lasts `whole`, each Check still given the shipped budget.
+fn lasting(whole: std::time::Duration) -> Bounds {
+    Bounds { whole, ..Bounds::SHIPPED }
+}
+
+/// **The answer comes within its whole time, however long the Checks would take**: the hook stops
+/// waiting soon after, and could then only say Fleet did not answer. A Check the time cut short is
+/// unrun, not failed, so a pull request whose other Checks passed opens on its second try.
+#[tokio::test]
+async fn a_check_the_whole_time_cuts_short_is_unrun_and_named() {
+    let started = std::time::Instant::now();
+    let answered = ran_with(
+        vec![check("quick", "true", 0), check("slow", "sleep 30", 0), check("after", "true", 0)],
+        lasting(std::time::Duration::from_secs(2)),
+    )
+    .await;
+
+    assert!(started.elapsed() < std::time::Duration::from_secs(10), "answered after {:?}", started.elapsed());
+    assert!(answered.passed, "every Check that ran passed: {answered:?}");
+    assert_eq!(answered.checks.iter().map(|one| one.name.as_str()).collect::<Vec<_>>(), ["quick"]);
+    assert_eq!(answered.unrun, ["slow", "after"]);
+    assert!(answered.says.contains("did not all run"), "{}", answered.says);
+    assert!(answered.says.contains("slow, after"), "{}", answered.says);
+    assert!(answered.says.contains("gh pr create again"), "{}", answered.says);
+}
+
+/// A Check that fails is still told as failed beside the ones the time never reached.
+#[tokio::test]
+async fn a_failure_is_told_with_what_the_time_never_reached() {
+    let answered = ran_with(
+        vec![check("broken", "false", 0), check("slow", "sleep 30", 0)],
+        lasting(std::time::Duration::from_secs(2)),
+    )
+    .await;
+
+    assert!(!answered.passed);
+    assert_eq!(answered.unrun, ["slow"]);
+    assert!(answered.says.contains("broken failed"), "{}", answered.says);
+    assert!(answered.says.contains("Not run"), "{}", answered.says);
+}
+
+/// **A Check's own budget still fails it**: one that runs past what it is given, with time left in the
+/// answer, has failed as before, and is not set aside as unrun.
+#[tokio::test]
+async fn a_check_past_its_own_budget_still_fails() {
+    let bounds = Bounds { budget: std::time::Duration::from_secs(1), ..Bounds::SHIPPED };
+    let answered = ran_with(vec![check("slow", "sleep 30", 0)], bounds).await;
+
+    assert!(!answered.passed);
+    assert!(answered.unrun.is_empty(), "{answered:?}");
+    assert!(answered.says.contains("timed out after 1s"), "{}", answered.says);
+}
