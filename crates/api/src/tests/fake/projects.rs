@@ -219,6 +219,7 @@ impl Projects for FakeDaemon {
             job_title: String::new(),
             project: None,
             held_at: "2026-12-03T01:00:00Z".into(),
+            lapsed_at: None,
             settled: Some(ipc::NoteSettled { outcome: settle.outcome, at: "2026-12-03T01:05:00Z".into(), by: "mate".into() }),
         })
     }

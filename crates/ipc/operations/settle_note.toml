@@ -9,9 +9,9 @@ notes = """
 
 **Armada's first mate is the first mate of a project that holds Armada's own repository** (the manifest `armada`), on, live and not paused. While it runs, a bug report a Job makes with `report_bug`, from any project, is held for it: told to it once with how to settle it, and left out of `list_bug_reports` until it settles it or fifteen minutes pass (`started_jobs::HOLD`). With none running, a report reaches him as it did before.
 
-**His notes on a screen of Armada wait on it too**, as `annotation` notes: those `send_notes_to_features` would start a Job for, and those left unsent that Fleet would file as an ask. One it leaves unsettled fifteen minutes on takes that path then.
+**His notes on a screen of Armada wait on it too**, as `annotation` notes: those `send_notes_to_features` would start a Job for, and those left unsent that Fleet would file as an ask. One it leaves unsettled fifteen minutes on, or holds when it stops running, takes that path then.
 
-**What it did is kept on the note**, so the report's own row in `list_bug_reports` carries `settled` once it is settled, and Bridge draws it there. An annotation is Bridge's own file and has no row on the wire, so what was done with one is kept in Fleet's store only. A note it does not settle in time reaches him unsettled, as any report does. The settle is kept in the first mate's record as every act it makes through the door is.
+**What it did is kept on the note**, so the report's own row in `list_bug_reports` carries `settled` once it is settled, and Bridge draws it there. An annotation is Bridge's own file, so Bridge reads what was done with one from `list_notes`, by the note's id. A note it does not settle in time reaches him unsettled, as any report does. The settle is kept in the first mate's record as every act it makes through the door is.
 
 Refused with nothing kept: 422 `fleet.not_the_operator` for a caller that is not a project's first mate; 404 `fleet.no_such_held_note` for a note Fleet never held for a first mate; 422 `fleet.note_not_yours` for a first mate of another project than the one the note was held for; 422 `fleet.note_settle_refused` for a blank `reason`, `reference`, `session_id` or `note`, a `session_id` that names no Job, or a `merged_into` naming the note itself or one Fleet neither keeps as a report nor holds.
 

@@ -210,15 +210,15 @@ pub struct SettleNote {
 pub enum NoteKind {
     /// A bug report a Job made with `report_bug`.
     Bug,
-    /// A note he left on a screen of Armada with the annotation layer. Bridge keeps it as a file, so what the first mate
-    /// did with it is kept in Fleet's store and on no row Bridge reads yet.
+    /// A note he left on a screen of Armada with the annotation layer. Its `id` is the note's own, the name of its
+    /// `.armada/annotations/<id>.json`, so Bridge shows what was done with it on the note.
     Annotation,
 }
 
 /// One note or bug report about Armada held for Armada's first mate.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FirstMateNote {
-    /// The note's own id: a bug report's `id`.
+    /// The note's own id: a bug report's `id`, or an annotation's.
     pub id: String,
     pub kind: NoteKind,
     /// Its one line.
@@ -234,12 +234,17 @@ pub struct FirstMateNote {
     pub project: Option<String>,
     /// When it was held for the first mate, RFC 3339. It reaches him by itself fifteen minutes after, unsettled.
     pub held_at: String,
+    /// When it stopped waiting on the first mate unsettled, RFC 3339, and took the path it takes without one. Absent while it
+    /// waits, and for one the first mate settled.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lapsed_at: Option<String>,
     /// What the first mate did with it. Absent until it settles it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settled: Option<NoteSettled>,
 }
 
-/// `list_notes`: the notes held for Armada's first mate that it has not settled, the oldest first.
+/// `list_notes`: for the first mate, the notes held for it that it has not settled; for the person, every note ever held,
+/// settled or not. The oldest first.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FirstMateNotes {
     pub notes: Vec<FirstMateNote>,

@@ -1,7 +1,8 @@
 //! **A bug in Armada goes to Armada's first mate first**: the first mate of a project that holds Armada's own repository.
 //! A report a Job of any project makes while it runs is told to it once and kept off his list until it settles it or the
 //! hold passes; with it off, the report is his at once. What it did is kept on the report's own row. **His notes on a
-//! screen of Armada wait on it the same way**, and take the path they took before once the hold passes unsettled.
+//! screen of Armada wait on it the same way**, and take the path they took before once the hold passes unsettled or it
+//! stops running. He reads every note, with what was done with it.
 //! `fleet::project_session::notes`.
 
 use std::sync::{Arc, Mutex};
@@ -293,4 +294,87 @@ async fn a_note_left_unsent_on_armada_waits_on_its_first_mate_and_is_filed_after
 
     let filed = asks().await;
     assert_eq!(filed.iter().map(|one| one.first_row.as_str()).collect::<Vec<_>>(), ["note:n-rank"], "filed as before");
+}
+
+/// The notes as the person reads them, from Bridge: no caller.
+async fn his_notes(notes: &Notes) -> Vec<ipc::FirstMateNote> {
+    api::asked_by(None, Projects::list_notes(notes.rig.fleet.as_ref())).await.expect("listed").notes
+}
+
+/// The notes of two screens of Armada, sent while no Job is on them.
+fn sent_on_armada(notes: &Notes) -> SendNotesToFeatures {
+    SendNotesToFeatures {
+        manifest_id: ManifestId::carried("armada"),
+        project: Some(notes.shipyard.clone()),
+        paths: vec![SOMEWHERE.to_string()],
+        features: Vec::new(),
+        words: "The rank chip clips".into(),
+        notes: vec![on_screen("n-chip", "The rank chip clips"), on_screen("n-tab", "The tab is cut off")],
+    }
+}
+
+/// **The person reads every note held for a first mate**, settled ones too, each by its own id with what was done with
+/// it, while the first mate reads only what it still owes.
+#[tokio::test]
+async fn he_reads_every_note_with_what_was_done_with_it() {
+    let notes = notes().await;
+    notes.rig.fleet.upsert_features(None, seeded(&notes.shipyard)).await.expect("seeded");
+    let bug = reported(&notes, "Preview restart drops the lease").await;
+    Arc::clone(&notes.rig.fleet).send_notes_to_features(sent_on_armada(&notes)).await.expect("routed");
+    let dropped = NoteOutcome::Dropped { reason: "the tab is fixed already".into() };
+    settled_by(&notes, Some(notes.caller), "n-tab", dropped.clone()).await.expect("settled");
+
+    let read = his_notes(&notes).await;
+
+    let mut ids: Vec<&str> = read.iter().map(|one| one.id.as_str()).collect();
+    ids.sort_unstable();
+    let mut expected = vec![bug.as_str(), "n-chip", "n-tab"];
+    expected.sort_unstable();
+    assert_eq!(ids, expected, "every note, the settled one too");
+    let note = |id: &str| read.iter().find(|one| one.id == id).expect("listed").clone();
+    assert_eq!(note(bug.as_str()).kind, ipc::NoteKind::Bug);
+    assert_eq!(note("n-chip").kind, ipc::NoteKind::Annotation);
+    assert!(note("n-chip").settled.is_none() && note("n-chip").lapsed_at.is_none(), "it still waits");
+    let tab = note("n-tab").settled.expect("what was done with it");
+    assert_eq!((tab.outcome, tab.by.as_str()), (dropped, notes.mate.as_str()));
+    let mut owed = held_for(&notes, notes.caller).await;
+    owed.sort_unstable();
+    let mut unsettled = vec![bug.clone(), "n-chip".to_string()];
+    unsettled.sort_unstable();
+    assert_eq!(owed, unsettled, "the first mate reads only what it still owes");
+
+    notes.clock.on(15 * 60);
+    notes.rig.fleet.first_mate_notes_moved().await;
+
+    let read = his_notes(&notes).await;
+    let chip = read.iter().find(|one| one.id == "n-chip").expect("still listed");
+    assert!(chip.lapsed_at.is_some() && chip.settled.is_none(), "it lapsed unsettled: {chip:?}");
+}
+
+/// **Nothing waits on a first mate that is not running**: once Armada's first mate stops, the next tick sends what was
+/// held for it down the path it takes without one, before the hold passes.
+#[tokio::test]
+async fn what_waits_on_a_first_mate_that_stops_is_his_on_the_next_tick() {
+    let notes = notes().await;
+    notes.rig.fleet.upsert_features(None, seeded(&notes.shipyard)).await.expect("seeded");
+    let bug = reported(&notes, "Preview restart drops the lease").await;
+    Arc::clone(&notes.rig.fleet).send_notes_to_features(sent_on_armada(&notes)).await.expect("routed");
+    notes.rig.fleet.first_mate_notes_moved().await;
+    assert!(claimed(&notes, "n-chip").await.is_none(), "held while it runs");
+    let seen: Arc<Mutex<Vec<ipc::BugReports>>> = Arc::default();
+    let heard = Arc::clone(&seen);
+    notes.rig.fleet.events().tap(move |event| {
+        if let Event::BugReportsChanged(reports) = event {
+            heard.lock().unwrap().push(reports.clone());
+        }
+    });
+
+    switched(&notes.rig, &notes.shipyard, false).await;
+    notes.rig.fleet.first_mate_notes_moved().await;
+
+    assert!(claimed(&notes, "n-chip").await.is_some(), "a Job was started for the notes at once");
+    assert!(claimed(&notes, "n-tab").await.is_some());
+    assert!(seen.lock().unwrap().iter().any(|one| listed(&one.reports, &bug)), "the bug is published as his");
+    let kept = notes.rig.fleet.store().lock().await.first_mate_note(&bug).expect("read").expect("kept");
+    assert!(kept.lapsed_at.is_some() && kept.outcome.is_none(), "lapsed unsettled");
 }

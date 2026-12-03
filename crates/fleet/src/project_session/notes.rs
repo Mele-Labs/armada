@@ -1,12 +1,13 @@
 //! Bug reports about Armada go to **Armada's first mate** first: the first mate of a project that holds Armada's own
 //! repository, on, live and not paused. A report a Job makes while one runs is held for it (`hold_first_mate_note`), told
 //! to it once on the next tick, and kept off his list until it settles it with `settle_note` or the channel's
-//! [`HOLD`](crate::started_jobs::HOLD) passes, when it reaches him unsettled. **With none running, nothing is held** and
-//! a report reaches him as it always did. What it did is kept on the note, so the report's own row carries it.
+//! [`HOLD`](crate::started_jobs::HOLD) passes, or the first mate stops running, when it reaches him unsettled. **With none
+//! running, nothing is held** and a report reaches him as it always did. What it did is kept on the note, so the report's
+//! own row carries it.
 //!
 //! **His notes on a screen of Armada wait on it too** (`annotation` rows): those `send_notes_to_features` would start a Job
 //! for, and those left unsent that `notes_filed` would file as an ask. Unsettled past the hold, each takes that path
-//! then. Bridge keeps a note as a file, so what the first mate did with one stays in the store.
+//! then. Bridge keeps a note as a file, and reads what was done with each from `list_notes`, which answers him every note.
 //! `.armada/documents/first-mate-leads-and-plans.html`, *Notes, bugs and the Job cap*.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -136,6 +137,7 @@ fn note_of(store: &Store, kept: &KeptFirstMateNote) -> Option<FirstMateNote> {
             job_title: String::new(),
             project: Some(kept.project.clone()),
             held_at: kept.held_at.clone(),
+            lapsed_at: kept.lapsed_at.clone(),
             settled: settled_of(kept),
         });
     }
@@ -149,6 +151,7 @@ fn note_of(store: &Store, kept: &KeptFirstMateNote) -> Option<FirstMateNote> {
         session_id: report.session_id,
         job_title: report.job_title,
         held_at: kept.held_at.clone(),
+        lapsed_at: kept.lapsed_at.clone(),
         settled: settled_of(kept),
     })
 }
@@ -341,8 +344,8 @@ impl Fleet {
     }
 
     /// Once a tick: each note held for a first mate that runs and not yet told is told to it, once; and each whose hold
-    /// passed unsettled is his: his list of bug reports is published once for them, and an annotation takes the path it
-    /// took before.
+    /// passed unsettled, or whose first mate stopped running, is his: his list of bug reports is published once for them,
+    /// and an annotation takes the path it took before. **Nothing waits on a first mate that is not running.**
     pub async fn first_mate_notes_moved(self: &Arc<Self>) {
         let Some(now) = self.now().epoch_millis() else { return };
         let at = self.now().as_str().to_string();
@@ -350,8 +353,10 @@ impl Fleet {
             let mut store = self.store().lock().await;
             let open: Vec<KeptFirstMateNote> = store.first_mate_notes().unwrap_or_default().into_iter().filter(|one| one.outcome.is_none() && one.lapsed_at.is_none()).collect();
             let (mut tell, mut lapsed) = (Vec::new(), Vec::new());
+            let mut runs: BTreeMap<String, Option<String>> = BTreeMap::new();
             for kept in open {
-                if !waiting(&kept, now) {
+                let mate = runs.entry(kept.project.clone()).or_insert_with(|| running_in(&store, &kept.project).ok().flatten()).clone();
+                let Some(mate) = mate.filter(|_| waiting(&kept, now)) else {
                     if store.first_mate_note_lapsed(&kept.note, &at).unwrap_or(false) {
                         lapsed.push(kept);
                     }
@@ -360,7 +365,7 @@ impl Fleet {
                 if kept.told_at.is_some() {
                     continue;
                 }
-                let (Ok(Some(mate)), Some(note)) = (running_in(&store, &kept.project), note_of(&store, &kept)) else { continue };
+                let Some(note) = note_of(&store, &kept) else { continue };
                 if store.first_mate_note_told(&kept.note, &at).unwrap_or(false) {
                     tell.push((mate, note));
                 }
@@ -376,14 +381,23 @@ impl Fleet {
         self.annotations_lapsed(lapsed).await;
     }
 
-    /// `list_notes`: the notes still waiting on the first mate placed on the call, the oldest first.
+    /// `list_notes`, the oldest first: for the first mate placed on the call, the notes still waiting on it; for the person,
+    /// with no caller, every note held for a first mate, with what was done with it, so Bridge shows it on the note.
     pub async fn first_mate_notes_listed(&self) -> Result<FirstMateNotes, Refusal> {
-        let mate = self.operator_called(api::asking())?;
-        let project = self.operator_project_of(&mate).await.unwrap_or_default();
-        let Some(now) = self.now().epoch_millis() else { return Ok(FirstMateNotes::default()) };
+        let caller = api::asking();
+        self.owner_or_operator_called(caller)?;
+        let project = match caller {
+            None => None,
+            Some(_) => Some(self.operator_project_of(&self.operator_called(caller)?).await.unwrap_or_default()),
+        };
+        let now = self.now().epoch_millis();
         let store = self.store().lock().await;
         let kept = store.first_mate_notes().map_err(|why| self.ledger_fault(why))?;
-        let notes = kept.iter().filter(|one| one.project == project && waiting(one, now)).filter_map(|one| note_of(&store, one)).collect();
+        let asked = |one: &&KeptFirstMateNote| match &project {
+            None => true,
+            Some(project) => one.project == *project && now.is_some_and(|now| waiting(one, now)),
+        };
+        let notes = kept.iter().filter(asked).filter_map(|one| note_of(&store, one)).collect();
         Ok(FirstMateNotes { notes })
     }
 

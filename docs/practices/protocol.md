@@ -2351,7 +2351,7 @@ The protocol ID moves with `crates/ipc/src` and the operation files, and there i
 
 | Where | Side | Carries |
 | --- | --- | --- |
-| `list_notes` (`GET /first_mate/notes`) | The first mate reads | `FirstMateNotes` `{ notes }`, the oldest first, each `{ id, kind, title, words, session_id, job_title, project?, held_at, settled? }`: the notes still held for the first mate on the call |
+| `list_notes` (`GET /first_mate/notes`) | The first mate reads, Bridge reads | `FirstMateNotes` `{ notes }`, the oldest first, each `{ id, kind, title, words, session_id, job_title, project?, held_at, lapsed_at?, settled? }`: for the first mate on the call, the notes still held for it; for Bridge, every note ever held, settled ones too, an annotation by its own id |
 | `settle_note` (`POST /first_mate/notes/:note/settle`) | The first mate writes, Fleet reads | `SettleNote` `{ outcome }`, `NoteOutcome` tagged by `kind`: `job` `{ session_id }`, `issue` `{ reference }`, `held`, `dropped` `{ reason }`, `merged_into` `{ note }`. Answers the `FirstMateNote` with `settled` |
 | `BugReport.settled` on `list_bug_reports` and `bug_reports.changed` | Fleet writes, Bridge reads | `NoteSettled` `{ outcome, at, by }`, absent until the first mate settled the report. A report still held for a first mate that runs is left out of the list |
 
@@ -2359,11 +2359,12 @@ The protocol ID moves with `crates/ipc/src` and the operation files, and there i
 Notes about Armada left from any project went straight to him.
 Armada's first mate, the first mate of a project that holds Armada's own repository, now sorts a bug report first, and what it did stays on the report so Bridge can show it.
 **Nothing waits on it alone**: with it off, or past fifteen minutes unsettled, a report is his as before.
+One held while it ran is his on the next tick once it stops running.
 `.armada/documents/first-mate-leads-and-plans.html`, *Notes, bugs and the Job cap*.
 
 **Skew.**
 The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 His notes on a screen of Armada wait the same way, as `NoteKind` `annotation`, in place of the Job `send_notes_to_features` would start and the ask Fleet would file for one left unsent.
-An annotation has no row on the wire, so what was done with one stays in Fleet's store.
+Bridge reads what was done with an annotation from `list_notes`, matching each to its `.armada/annotations/<id>.json` by `id`.
 An older reader ignores `settled`.
 Nothing in Bridge draws it yet.
