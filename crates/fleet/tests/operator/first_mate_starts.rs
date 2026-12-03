@@ -280,3 +280,60 @@ async fn a_building_cap_of_0_is_refused_and_one_kept_is_read_back() {
     Projects::save_first_mate(two.rig.fleet.as_ref(), two.a.clone(), three).await.expect("kept");
     assert_eq!(Projects::get_first_mate(two.rig.fleet.as_ref(), two.a.clone()).await.expect("read").building_cap, Some(3));
 }
+
+/// `session` made the lead of an open sub project of `project`.
+async fn leading(starts: &Starts, session: &str) -> String {
+    let sub = store::KeptSubProject {
+        id: "sub-checkout".to_string(),
+        project: starts.alpha.clone(),
+        name: "Checkout".to_string(),
+        goal: "A buyer pays in one step".to_string(),
+        jobs: Vec::new(),
+        features: Vec::new(),
+        orchestrator: Some(session.to_string()),
+        started_at: "2026-12-03T10:00:00Z".to_string(),
+        not_yet_at: None,
+        ended_at: None,
+    };
+    starts.rig.fleet.store().lock().await.put_sub_project(&sub).expect("kept");
+    sub.id
+}
+
+/// **A lead's start goes through the first mate like any Job's**, which is told it is a lead's; its `allowed` starts it in
+/// the lead's name, so the Job is the lead's own and one of its sub project's.
+#[tokio::test]
+async fn a_leads_start_goes_to_the_first_mate_and_allowed_makes_it_the_leads_own_job() {
+    let starts = starts().await;
+    let sub = leading(&starts, &starts.mine).await;
+
+    let held = started(&starts, starts.for_mine, asked("Build the pay button")).await;
+    let to = held.to_first_mate.expect("it went to the first mate");
+    eventually(|| async { told(&starts, &starts.mate, &format!("start {}", to.start)) > 0 }).await;
+    let said = sent_to(&starts, &starts.mate).into_iter().find(|one| one.contains("asked to start a Job")).expect("told");
+    assert!(said.contains("This Job is a lead") && said.contains("allowed"), "{said}");
+
+    let done = settled(&starts, &to.start, StartOutcome::Allowed).await.expect("settled");
+    assert_eq!((done.state, done.outcome), (HeldStartState::Settled, Some(StartOutcome::Allowed)));
+    let made = started_by(&starts, &starts.mine).await;
+    assert_eq!(made.len(), 1, "started in the lead's name");
+    let kept = starts.rig.fleet.store().lock().await.sub_project(&sub).unwrap().expect("kept");
+    assert_eq!(kept.jobs, made, "one of its sub project's Jobs");
+    eventually(|| async { told(&starts, &starts.mine, "let your start") > 0 }).await;
+}
+
+/// **A lead runs its Jobs two at a time**, whatever its project sets, and only the person changes that.
+#[tokio::test]
+async fn a_lead_runs_two_jobs_at_once_and_only_the_person_changes_it() {
+    let starts = starts().await;
+    leading(&starts, &starts.mine).await;
+    assert_eq!(starts.rig.fleet.places_of(&starts.mine).await, 2);
+
+    let own = ipc::ChangePlaces { session_id: None, places: 4 };
+    let refused = Arc::clone(&starts.rig.fleet).places_changed(Some(starts.for_mine), own).await.expect_err("refused");
+    assert!(format!("{refused:?}").contains("fleet.places_of_a_lead"), "{refused:?}");
+    assert_eq!(starts.rig.fleet.places_of(&starts.mine).await, 2);
+
+    let his = ipc::ChangePlaces { session_id: Some(SessionId::carried(&starts.mine)), places: 3 };
+    Arc::clone(&starts.rig.fleet).places_changed(None, his).await.expect("his");
+    assert_eq!(starts.rig.fleet.places_of(&starts.mine).await, 3, "his number wins");
+}

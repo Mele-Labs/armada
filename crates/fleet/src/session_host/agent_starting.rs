@@ -378,6 +378,11 @@ impl Fleet {
             .unwrap_or_default();
         if let Some(linked) = linked {
             self.started_linked(caller, &new, &manifest, linked.group, linked.yields).await?;
+            // A Job a lead starts is one of its sub project's.
+            let joined = self.store().lock().await.join_led_sub_project(caller, &new);
+            if let Err(why) = joined {
+                self.session_warned(caller, "a Job this lead started was not added to its sub project", format!("{why:?}"));
+            }
         }
         self.row_put(
             caller,
