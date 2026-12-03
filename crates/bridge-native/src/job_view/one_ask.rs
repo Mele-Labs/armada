@@ -398,7 +398,9 @@ impl JobView {
             .child(labelled(how, Role::Button, "Show me how"))
             .child(labelled(skip, Role::Button, "Skip"))
             .child(remind);
-        Some(div().flex().flex_col().gap(look.length(token::SPACE_2)).child(about).children(state).child(labelled(answers, Role::Toolbar, "Answers")).into_any_element())
+        // Fleet's reason, where it refused a Skip or a Remind me pressed here, stands under the buttons.
+        let refused = self.shown.as_ref().and_then(|job| self.pages.get(job)).and_then(|page| page.cards.said.get(&card.id).cloned()).map(|why| super::acts::refusal(look, &card.id, why));
+        Some(div().flex().flex_col().gap(look.length(token::SPACE_2)).child(about).children(state).child(labelled(answers, Role::Toolbar, "Answers")).children(refused).into_any_element())
     }
 
     /// A question's options as buttons, each with its number, the Job's pick marked; then Answer in words.

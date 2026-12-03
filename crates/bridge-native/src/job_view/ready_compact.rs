@@ -1,25 +1,16 @@
-//! The builds to try, listed as the body of the first card.
+//! A Job's builds to try, in the order the review sheet lists them.
 //!
 //! **A Job's builds to try are one thing, not one card each** (the owner's take B, 16 Nov 2026), and the thread holds no card of
 //! their own for them (the owner, 1 Dec 2026): the Needs you card steps through them, and the band and its review sheet hold
-//! them. While a build is the first ask the first card's body is the Refresh keys and a row for each build still to answer,
-//! with a state dot, what it is about on one line and a word on the right. The thread items of those builds draw nothing; a
-//! build he answered, or the Job withdrew or replaced, stays one line at its own time. A press on a row, or Enter, opens that
-//! build whole under the rows, in place. The review sheet hosts the same detail (`ready_detail`).
+//! them. In the thread an open build draws nothing, a build put off is a row that says when it comes back, and a build he
+//! answered, or the Job withdrew or replaced, is one line at its own time.
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Local};
-use gpui::{div, prelude::*, AnyElement, Context, FontWeight, KeyDownEvent, Role, SharedString, Window};
 use ipc::{Instant, ReadyState, ThreadItem, ThreadReadyToTry};
 
 use super::acts::Answer;
-use super::band_card::Act;
-use super::ready_card::{clock, pending, Parts, Preview, RefreshKeys, Standing, NOT_IN_PREVIEW};
-use super::rows::{glyph, tip, Size};
-use super::{JobView, Page};
-use crate::labels::labelled;
-use crate::look::{token, Look};
+use super::ready_card::Standing;
 
 /// One build of a Job: where it stands in the thread, the card, and how it stands now.
 pub(super) struct Build<'a> {
@@ -83,221 +74,15 @@ pub(super) fn first_change(was: &[Signed], now: &[Signed]) -> Option<usize> {
     was.iter().filter(|one| apart(one, now)).chain(now.iter().filter(|one| apart(one, was))).map(|(at, ..)| *at).min()
 }
 
-/// The first picture of each build still listed on the card, read from the Job's own tree as a `Read` call's are.
-pub(super) fn shots(items: &[ThreadItem]) -> Vec<ipc::SentFile> {
-    items
-        .iter()
-        .filter_map(|item| match item {
-            ThreadItem::ReadyToTry(card) if matches!(card.state, ReadyState::Open | ReadyState::Later) => card.pictures.first().and_then(|path| super::pictures::read_picture(path)),
-            _ => None,
-        })
-        .collect()
-}
-
-/// The word at the right of a build's row.
-fn word_of(build: &Build, preview: &Preview, answers: &HashMap<String, Answer>, now: DateTime<Local>) -> String {
-    match build.standing {
-        Standing::Open if pending(build.standing, preview) => preview.word().unwrap_or(NOT_IN_PREVIEW).to_string(),
-        Standing::Open => "Ready".to_string(),
-        Standing::Later => until(build.card, answers).map_or_else(|| "Later".to_string(), |at| format!("Later until {}", clock(&at, now))),
-        other => other.word().to_string(),
-    }
-}
-
-/// The glyph of a state dot.
-fn dot_of(standing: Standing) -> &'static str {
-    match standing {
-        Standing::Open => "circle-dot",
-        Standing::Later => "clock",
-        Standing::Good => "circle-check",
-        Standing::Skipped => "skip-forward",
-        Standing::Rework => "pencil",
-        Standing::Withdrawn => "x",
-        Standing::Replaced => "refresh-cw",
-    }
-}
-
-/// Whether `extra` is the card the builds to try stand in: the first card while a build is the first ask.
-pub(super) fn holds_builds(extra: &super::Extra) -> bool {
-    matches!(extra, super::Extra::First(key) if key.starts_with(super::first_card::FIRST_BUILD))
-}
-
-impl Page {
-    /// The element the first card holding the builds is drawn at, after the thread's items, while a build is its first ask.
-    pub(super) fn ready_at(&self) -> Option<usize> {
-        self.extras.iter().position(holds_builds).map(|at| self.items + at)
-    }
-}
-
-impl JobView {
-    /// The builds to try as the first card's body: the Refresh keys and a row for each build still to answer. The build he opened
-    /// unfolds whole under its own row. It has no frame or band of its own.
-    pub(super) fn ready_compact(&self, all: &[Build], ix: usize, page: &Page, look: &Look, now: DateTime<Local>, cx: &Context<Self>) -> AnyElement {
-        let listed: Vec<&Build> = all.iter().filter(|build| build.standing.asks()).collect();
-        let job = self.shown.clone().unwrap_or_default();
-        let ids: Vec<String> = listed.iter().map(|build| build.card.id.clone()).collect();
-        let previews: Vec<Preview> = listed.iter().map(|build| self.preview_of(build.card, cx)).collect();
-        // The Refresh keys stand while any listed build is outside the preview, and take a press only once one is ready for it. The nearest
-        // is one a Refresh would bring in, else one still checked, else one off the list.
-        let near = |preview: &&Preview| match preview {
-            Preview::NotIn => 0,
-            Preview::Checking => 1,
-            _ => 2,
-        };
-        let refresh = previews.iter().filter(|preview| **preview != Preview::In).min_by_key(near).map(|preview| RefreshKeys { ready: preview.refreshes(), why: preview.tip() });
-        let head = refresh.map(|keys| self.refresh_strip("thread", keys, look, cx));
-        let picked = page.cards.ready_pick.as_deref();
-        let wide = f32::from(self.pane.unwrap_or(gpui::px(720.)) - look.length(token::SPACE_4) * 2.);
-        let rows: Vec<AnyElement> = listed
-            .iter()
-            .zip(previews)
-            .enumerate()
-            .map(|(at, (build, preview))| {
-                let card = build.card;
-                let open = picked == Some(card.id.as_str());
-                let spot = page.keys.spot(&format!("ready-row:{}", card.id), cx);
-                let waits = pending(build.standing, &preview);
-                let ink = look.color(if waits { token::STATUS_AWAITING_REVIEW } else { build.standing.ink() });
-                let word = word_of(build, &preview, &page.cards.answers, now);
-                let said = format!("{}, {word}", card.about);
-                let (pressed, keyed, opened, ids, neighbours) = (card.id.clone(), card.id.clone(), job.clone(), ids.clone(), job.clone());
-                let dot_tip: SharedString = if waits { preview.tip() } else { build.standing.tip().into() };
-                let dot = labelled(
-                    div().id(SharedString::from(format!("ready-dot:{}", card.id))).flex_none().tooltip(tip(dot_tip.clone())).child(glyph(look, dot_of(build.standing), Size::Mark, ink)),
-                    Role::Image,
-                    dot_tip,
-                );
-                let row = div()
-                    .id(SharedString::from(format!("ready-row:{}", card.id)))
-                    .track_focus(&spot.focus)
-                    .flex()
-                    .items_center()
-                    .gap(look.length(token::SPACE_3))
-                    .px(look.length(token::SPACE_4))
-                    .py(look.length(token::SPACE_2))
-                    .border(look.length(token::BORDER_WIDTH))
-                    .border_color(gpui::transparent_black())
-                    .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
-                    .cursor_pointer()
-                    .when(open, |row| row.bg(look.color(token::SURFACE_ROW_SELECTED)))
-                    .hover(|style| style.bg(look.color(token::SURFACE_ROW_HOVER)))
-                    .child(dot)
-                    .child(
-                        div()
-                            .id(SharedString::from(format!("ready-about:{}", card.id)))
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_size(look.length(token::TEXT_SM))
-                            .line_height(look.length(token::LEADING_SM))
-                            .text_color(look.color(token::FG_DEFAULT))
-                            .tooltip(tip(card.about.clone()))
-                            .child(SharedString::from(card.about.clone())),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
-                            .text_size(look.length(token::TEXT_XS))
-                            .line_height(look.length(token::LEADING_XS))
-                            .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
-                            .text_color(if build.standing == Standing::Open { ink } else { look.color(token::FG_MUTED) })
-                            .child(SharedString::from(word)),
-                    )
-                    .child(glyph(look, if open { "chevron-down" } else { "chevron-right" }, Size::Small, look.color(token::FG_MUTED)))
-                    .on_click(cx.listener(move |this, _, _, cx| this.ready_open(&opened, &pressed, cx)))
-                    .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
-                        if event.keystroke.modifiers.modified() {
-                            return;
-                        }
-                        match event.keystroke.key.as_str() {
-                            "enter" | "space" => {
-                                cx.stop_propagation();
-                                this.ready_open(&neighbours, &keyed, cx);
-                            }
-                            "escape" if this.ready_opened(&neighbours) => {
-                                cx.stop_propagation();
-                                this.ready_close(&neighbours, cx);
-                            }
-                            digit @ ("1" | "2" | "3" | "4") => this.ready_digit(&neighbours, digit, window, cx),
-                            super::ready_card::TRY_KEY => this.ready_try_key(&neighbours, window, cx),
-                            key @ ("up" | "down") => {
-                                cx.stop_propagation();
-                                let to = if key == "down" { (at + 1).min(ids.len() - 1) } else { at.saturating_sub(1) };
-                                let spot = this.pages.get(&neighbours).and_then(|page| page.keys.spot_of(&format!("ready-row:{}", ids[to])));
-                                if let Some(spot) = spot {
-                                    if to != at {
-                                        crate::ui_sounds::moved();
-                                    }
-                                    window.focus(&spot.focus, cx);
-                                }
-                            }
-                            _ => {}
-                        }
-                    }));
-                // The build he opened reads right under its own row, as the row unfolding, not at the card's foot.
-                let detail = open.then(|| self.ready_detail_inside(card, ix, wide, page, now, look, cx));
-                div().flex().flex_col().child(labelled(row, Role::Button, said)).children(detail).into_any_element()
-            })
-            .collect();
-        labelled(div().id("ready-compact").flex().flex_col().children(head).child(div().flex().flex_col().py(look.length(token::SPACE_1)).children(rows)), Role::Group, "Ready to try").into_any_element()
-    }
-
-    /// A press on a build's row: it unfolds under that row and the thread follows its tail to the card at its end; a press
-    /// on the open one shuts it again.
-    pub(super) fn ready_open(&mut self, job: &str, id: &str, cx: &mut Context<Self>) {
-        let Some(page) = self.pages.get_mut(job) else { return };
-        let Some(at) = page.ready_at() else { return };
-        let shut = page.cards.ready_pick.as_deref() == Some(id);
-        page.cards.ready_pick = (!shut).then(|| id.to_string());
-        page.remeasure(at);
-        if !shut {
-            page.list.set_follow_mode(gpui::FollowMode::Tail);
-        }
-        cx.notify();
-    }
-
-    /// Whether a build of the Job stands open under the first card's rows.
-    fn ready_opened(&self, job: &str) -> bool {
-        self.pages.get(job).is_some_and(|page| page.cards.ready_pick.is_some())
-    }
-
-    /// Esc on a row shuts the build opened under the rows.
-    fn ready_close(&mut self, job: &str, cx: &mut Context<Self>) {
-        let Some(page) = self.pages.get_mut(job) else { return };
-        let Some(at) = page.ready_at() else { return };
-        page.cards.ready_pick = None;
-        page.remeasure(at);
-        cx.notify();
-    }
-
-    /// 1, 2 and 3 on a row answer the build opened under the rows as its buttons do, unless a box is open for his words.
-    fn ready_digit(&mut self, job: &str, digit: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let act = match digit {
-            "1" => Act::Approve,
-            "2" => Act::Ask,
-            "4" => Act::Skip,
-            _ => Act::Open,
-        };
-        let found = {
-            let (Some(page), Some(held)) = (self.pages.get(job), self.thread(job, cx)) else { return };
-            let Some(pick) = page.cards.ready_pick.as_deref() else { return };
-            let all = builds(&held.items, &page.cards.answers);
-            let noting = page.cards.modes.contains_key(pick);
-            all.iter().find(|build| build.card.id == pick).filter(|build| build.standing.asks() && super::ready_card::live(build.card) && !noting).and_then(|build| page.ready_at().map(|at| (build.card.clone(), at)))
-        };
-        let Some((card, at)) = found else { return };
-        cx.stop_propagation();
-        let run = self.ready_run(at, &card, Parts::of(&card));
-        run(self, act, window, cx);
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::dock::Thing;
     use super::super::parts_fold::{drawn, drawn_like, redraw};
     use super::*;
-    use gpui::Role;
+    use super::super::ready_card::Preview;
+    use super::super::JobView;
+    use chrono::Local;
+    use gpui::{AppContext as _, Role};
     use ipc::ReadyAnswer;
 
     fn named(id: &str, about: &str, at: &str, rest: &str) -> ThreadItem {
@@ -484,7 +269,9 @@ mod tests {
         redraw(cx);
         assert!(!key_in(cx, "Refresh both Macs", CARD), "no second press while another Mac's Refresh stands");
         assert!(drawn(cx, Role::Status, "Refreshing"), "the card's key reads Refreshing");
-        assert!(drawn(cx, Role::Status, "Started on Air"), "and names the Mac that started it");
+        // The key's tooltip names the Mac that started it, as the card draws it from Fleet's report.
+        let said = cx.update(|_, cx| fleet.read(cx).held().build.as_ref().and_then(crate::titlebar::refreshing).map(|now| now.tip(crate::pairing::macs(cx))));
+        assert_eq!(said.as_deref(), Some("Building Fleet. Started on Air"), "and its tooltip names the Mac that started it");
         fleet.update(cx, |fleet, cx| fleet.build_said(build_report(r#"{"on":"preview"}"#), cx));
         redraw(cx);
         assert!(key_in(cx, "Refresh both Macs", CARD) && !drawn(cx, Role::Status, "Refreshing"), "claim cleared, the key is Refresh both Macs again");
@@ -663,9 +450,7 @@ mod tests {
         let (view, cx) = on_screen(cx, "tool-edit", 1400.);
         let first = view.read_with(cx, |view, cx| view.first_ask("tool-edit", cx)).expect("a build is open");
         assert_eq!(first.kind, super::super::review::Kind::Build, "the Job's first ask is a build");
-        let extras = view.read_with(cx, |view, _| view.pages.get("tool-edit").expect("a page").extras.clone());
-        assert!(!extras.iter().any(holds_builds), "the thread holds no card for the builds: {extras:?}");
-        assert!(drawn_like(cx, Role::Group, "Ready to try").is_empty(), "nor draws one");
+        assert!(drawn_like(cx, Role::Group, "Ready to try").is_empty(), "the thread draws no card for the builds");
         assert!(drawn(cx, Role::Article, &format!("{CARD}: {}", first.name)), "the card over the box holds it");
         for answer in ["Show me how", "Skip", "Remind me"] {
             assert!(drawn(cx, Role::Button, answer), "with its answer {answer}");
@@ -673,9 +458,14 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_build_put_off_keeps_the_card_at_the_end(cx: &mut gpui::TestAppContext) {
-        let (view, cx) = on_screen_high(cx, "tool-done", 1400., 700.);
-        view.read_with(cx, |view, _| assert!(view.pages.get("tool-done").expect("a page").ready_at().is_some()));
+    fn a_build_put_off_stays_a_row_in_a_job_with_no_ready_to_try_item(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = on_screen_high(cx, "tool-done", 1400., 6000.);
+        let asks = view.read_with(cx, |view, cx| view.job_asks("tool-done", None, cx));
+        assert!(asks.iter().all(|one| one.kind != super::super::review::Kind::Build), "nothing waits on him for its builds: {asks:?}");
+        let row = drawn_like(cx, Role::Button, "Toast pile drawn as a stack, Later until ");
+        assert_eq!(row.len(), 1, "the build put off is a row that says when it comes back: {row:?}");
+        press(cx, Role::Button, &row[0]);
+        assert_eq!(view.read_with(cx, |view, _| view.review_open()), true, "a press on it opens the review sheet on it");
     }
 
     #[gpui::test]
@@ -742,26 +532,18 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_refused_answer_takes_it_back_and_says_fleets_sentence_on_the_build(cx: &mut gpui::TestAppContext) {
+    fn a_refused_answer_on_the_card_takes_it_back_and_says_fleets_sentence_under_its_buttons(cx: &mut gpui::TestAppContext) {
         let (view, cx) = on_screen(cx, "tool-edit", 1400.);
-        let full = id_of(&view, FULL, cx);
-        view.update(cx, |view, cx| view.ready_open("tool-edit", &full, cx));
-        redraw(cx);
-        let (held, at) = view.read_with(cx, |view, cx| {
-            let held = view.thread("tool-edit", cx).expect("a thread");
-            let card = held.items.iter().find_map(|item| match item {
-                ThreadItem::ReadyToTry(card) if card.about == FULL => Some(card.clone()),
-                _ => None,
-            });
-            (card.expect("the card"), view.pages.get("tool-edit").and_then(|page| page.ready_at()).expect("a place"))
-        });
+        bring(&view, FULL, cx);
+        let held = card_of(&view, FULL, cx);
+        // What Remind me's menu sends for a time already past, as the card sends it.
         let past = Instant::carried((Local::now() - chrono::Duration::hours(1)).to_rfc3339());
-        view.update_in(cx, |view, window, cx| view.answer_ready(at, &held, ReadyAnswer::Remind { until: past }, window, cx));
+        view.update_in(cx, |view, window, cx| view.answer_ready(super::super::acts::SHEET, &held, ReadyAnswer::Remind { until: past }, window, cx));
         redraw(cx);
         let said = view.read_with(cx, |view, _| view.pages.get(view.shown.as_ref().expect("shown")).and_then(|page| page.cards.said.get(&held.id).map(|why| why.to_string())));
         assert_eq!(said.as_deref(), Some("a time to remind him at that has not passed"));
-        assert!(drawn(cx, Role::Status, "Refused"), "the sentence stands where he answered");
-        assert!(drawn(cx, Role::Button, "Looks good"), "the build stays open");
+        assert!(status_in(cx, "Refused", CARD), "the sentence stands on the card where he answered");
+        assert!(drawn(cx, Role::Article, &format!("{CARD}: {FULL}")) && drawn(cx, Role::Button, "Skip"), "the build stays on the card, still to answer");
     }
 
     #[gpui::test]
@@ -778,6 +560,14 @@ mod tests {
     /// Whether a Refresh preview button is drawn inside the labelled element whose name starts with `inside`.
     fn refresh_in(cx: &mut gpui::VisualTestContext, inside: &str) -> bool {
         key_in(cx, "Refresh preview", inside)
+    }
+
+    /// Whether a status named `name` is drawn inside the labelled element whose name starts with `inside`.
+    fn status_in(cx: &mut gpui::VisualTestContext, name: &str, inside: &str) -> bool {
+        cx.update(|window, cx| {
+            let id = window.window_handle().window_id();
+            cx.global::<crate::labels::LabelBook>().drawn(id).iter().any(|one| one.role == Role::Status && one.name == name && one.path.iter().any(|name| name.starts_with(inside)))
+        })
     }
 
     fn key_in(cx: &mut gpui::VisualTestContext, key: &str, inside: &str) -> bool {

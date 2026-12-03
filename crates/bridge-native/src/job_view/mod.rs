@@ -298,9 +298,6 @@ pub(crate) enum Extra {
     Parts(String, u32),
     /// What he sent from the sheet on an ask no card of the thread stands for, by its key (`ask_line::answer_key`).
     Answer(String),
-    /// The Job's first open ask in Fleet's order, by its card's key (`first_key`): the one ask that stands as a card, under a bar of the steps
-    /// it leads (`first_card`).
-    First(String),
 }
 
 /// The person's words, drawn in the thread the moment they are sent and until Fleet's own row for

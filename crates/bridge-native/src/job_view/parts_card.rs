@@ -431,10 +431,6 @@ impl JobView {
     pub(super) fn parts_ix(&self, artifact: &str) -> Option<usize> {
         let job = self.shown.as_ref()?;
         let page = self.pages.get(job)?;
-        // The Job's first ask is answered on the first card, so its parts stand there.
-        if let Some(at) = page.extras.iter().position(|extra| matches!(extra, Extra::First(key) if key == artifact)) {
-            return Some(page.items + at);
-        }
         let newest = self.artifact_of(job, artifact)?.revisions.last()?.number;
         if let Some(held) = page.anchors.iter().find(|one| one.artifact == artifact && one.revision == newest) {
             return Some(held.item);

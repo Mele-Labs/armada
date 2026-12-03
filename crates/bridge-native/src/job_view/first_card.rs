@@ -1,96 +1,15 @@
-//! What a Job needs first: of every ask the Job has open, only the first in Fleet's order stands as a card in the thread, and
-//! the next takes its place once it is answered (the scene "What a Job needs first", approved 25 Nov). A bar of steps heads the
-//! card: the ask answered last, the ask now, the next, then the third or how many more, and Open Review Sheet. Under the
-//! question stands why it is first, then the ask's own answers.
+//! What a Job needs first: the Job's first open ask in Fleet's order, and the answers the Needs you card gives an ask the sheet
+//! answers by verdict (`one_ask`). The thread's own first card, with its bar of steps, is gone: the card over the box holds the asks.
 
 use gpui::{div, prelude::*, AnyElement, Context, FontWeight, Hsla, Role, SharedString, Stateful, Window};
-use ipc::{AnswerHow, AnsweredAsk, ItemHow};
+use ipc::ItemHow;
 
-use super::ask_card::card_key;
-use super::judge::{plan_readings, Pinned};
-use super::reader_sheet::artifact_in;
-use super::review::{answer_batch, instant, page_of_item, Ask, Item, Kind, Verdict};
+use super::review::{answer_batch, page_of_item, Item, Kind, Verdict};
 use super::rows::{glyph, tip, Size};
-use super::{JobView, Page};
+use super::JobView;
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look};
 use crate::card::press::pressed;
-
-/// One step of the bar.
-#[derive(Clone, Debug, PartialEq)]
-pub(super) enum Step {
-    /// The ask he answered last, since the first still open was put to him.
-    Done(String),
-    Now(Ask, String),
-    Next(Ask, String),
-    /// How many asks follow the next one, where more than two follow the ask now.
-    More(usize),
-}
-
-/// The bar's steps: `done` where he answered one since the first open ask was put, the ask now, the next, then the third or
-/// how many more where more than two follow the ask now. `asks` are the open asks in order, each with its kind and short words.
-pub(super) fn steps(done: Option<String>, asks: &[(Ask, String)]) -> Vec<Step> {
-    let mut steps: Vec<Step> = done.into_iter().map(Step::Done).collect();
-    let Some((now, words)) = asks.first() else { return steps };
-    steps.push(Step::Now(*now, words.clone()));
-    let after = &asks[1..];
-    match after {
-        [] => {}
-        [next] => steps.push(Step::Next(next.0, next.1.clone())),
-        [next, third] => steps.extend([Step::Next(next.0, next.1.clone()), Step::Next(third.0, third.1.clone())]),
-        [next, rest @ ..] => steps.extend([Step::Next(next.0, next.1.clone()), Step::More(rest.len())]),
-    }
-    steps
-}
-
-/// An ask's short words on the bar, from its kind: what he does to it.
-pub(super) fn step_words(ask: Ask, read: bool) -> &'static str {
-    match ask {
-        Ask::Takes => "Pick one",
-        Ask::Question => "Answer",
-        Ask::Build => "Try the build",
-        Ask::Page if read => "Read a page",
-        Ask::Page => "Approve a page",
-        Ask::Plan => "Approve the plan",
-        Ask::Drawing => "Approve a drawing",
-        Ask::Prototype => "Approve a prototype",
-        Ask::Draft => "Approve a draft",
-    }
-}
-
-/// The short words of an ask he answered, as its step read while it was open.
-pub(super) fn answered_words(answer: &AnsweredAsk) -> &'static str {
-    let item = answer.item.as_str();
-    if answer.how == AnswerHow::Picked {
-        return step_words(Ask::Takes, false);
-    }
-    if item.starts_with("ask:") || answer.how == AnswerHow::Answered {
-        return step_words(Ask::Question, false);
-    }
-    match item.split_once(':').map(|(kind, _)| kind) {
-        Some("read") => step_words(Ask::Page, true),
-        Some("document") => step_words(Ask::Page, false),
-        Some("plan") => step_words(Ask::Plan, false),
-        Some("draft") => step_words(Ask::Draft, false),
-        Some("sketch") => step_words(Ask::Drawing, false),
-        Some("try") => step_words(Ask::Build, false),
-        _ => "Answered",
-    }
-}
-
-/// The key the first card takes for `item`: the question's card key, the artifact's own, a build's `first-build:<item>`, else
-/// `first:<item>`.
-pub(super) fn first_key(item: &Item) -> String {
-    match item.kind {
-        Kind::Question => card_key(&item.id),
-        Kind::Artifact => artifact_in(item).unwrap_or(&item.id).to_string(),
-        Kind::Build => format!("{FIRST_BUILD}{}", item.id),
-        _ => format!("first:{}", item.id),
-    }
-}
-
-/// How the first card's key starts while a build is the first ask: that card holds the builds to try, so no card of their own stands.
-pub(super) const FIRST_BUILD: &str = "first-build:";
 
 /// A button of the card: its glyph, then its words where `words`, else the glyph alone with its words for a tooltip.
 pub(super) fn glyph_button(look: &Look, id: String, said: &'static str, icon: &'static str, kind: super::sketch_card::Kind, words: bool) -> Stateful<gpui::Div> {
@@ -140,216 +59,6 @@ impl JobView {
     pub(super) fn open_ask_of(&self, job: &str, item: &str, cx: &gpui::App) -> Option<Item> {
         let plan = item.starts_with("plan:");
         self.job_asks(job, None, cx).into_iter().find(|one| super::ask_line::same_item(&one.id, item) || (plan && one.kind == Kind::Plan))
-    }
-
-    /// The first card at list place `ix`: the bar of steps, a hairline, the question and why it is first, then its answers.
-    pub(super) fn first_card(&self, ix: usize, page: &Page, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
-        let job = self.shown.clone()?;
-        let record = self.record(&job, cx)?;
-        let asks = self.job_asks(&job, None, cx);
-        let first = asks.first()?.clone();
-        let ask = self.ask_of(&first);
-        // A plan is answered by its own card, drawn here whole: its three answers settle this ask, and no bar or second set stands over it.
-        if first.kind == Kind::Plan {
-            let card = self.thread(&job, cx).and_then(|held| held.head.plan.clone());
-            if let Some(card) = card.filter(|card| record.plan.as_ref().is_some_and(|plan| plan.version == card.version)) {
-                return Some(self.plan_card_whole(ix, &card, Some(format!("{}: {}", ask.mark().1, first.name)), page, look, cx));
-            }
-        }
-        // One he answered stands done on the bar while the asks put with or before it are still open.
-        let since = asks.iter().map(|one| instant(&one.since)).min().unwrap_or(i64::MAX);
-        // An answer to an ask still open, such as a note on the plan that still waits, finished nothing: the ask is the step now,
-        // and stood done beside it as well it read twice (his note of 27 Nov: the same plan twice).
-        let open = |answer: &AnsweredAsk| asks.iter().any(|one| super::ask_line::same_item(&one.id, &answer.item) || (one.kind == Kind::Plan && answer.item.starts_with("plan:")));
-        let done = record.answers.iter().filter(|one| instant(one.at.as_str()) >= since && !open(one)).max_by_key(|one| instant(one.at.as_str())).map(|one| answered_words(one).to_string());
-        let words: Vec<(Ask, String)> = asks
-            .iter()
-            .map(|one| {
-                let kind = self.ask_of(one);
-                // A question with options is a pick, as the takes of an artifact are.
-                let picks = one.kind == Kind::Question && record.waiting_for.iter().any(|row| row.id == one.id && !row.options.is_empty());
-                (kind, step_words(if picks { Ask::Takes } else { kind }, one.read).to_string())
-            })
-            .collect();
-        let bar = self.step_bar(&steps(done, &words), look, cx);
-        let (_, why) = self.fleet_place(&job, &first, cx);
-        let why = why.trim().to_string();
-        let key = first_key(&first);
-        let head = div()
-            .flex()
-            .flex_col()
-            .gap(look.length(token::SPACE_1))
-            .px(look.length(token::SPACE_4))
-            .pt(look.length(token::SPACE_4))
-            .child(labelled(
-                // A plan's name is a small label in the waiting hue: the plan's own headline under it is the card's title.
-                div()
-                    .id(SharedString::from(format!("first-question:{}", first.id)))
-                    .when(first.kind != Kind::Plan, |name| {
-                        name.text_size(look.length(token::TEXT_LG))
-                            .line_height(look.length(token::LEADING_LG))
-                            .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
-                            .text_color(look.color(token::FG_DEFAULT))
-                    })
-                    .when(first.kind == Kind::Plan, |name| {
-                        name.text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).text_color(look.color(token::STEP_WAITING))
-                    })
-                    .child(SharedString::from(first.name.clone())),
-                Role::Heading,
-                first.name.clone(),
-            ))
-            .children((!why.is_empty()).then(|| {
-                labelled(
-                    div()
-                        .id(SharedString::from(format!("first-why:{}", first.id)))
-                        .text_size(look.length(token::TEXT_SM))
-                        .line_height(look.length(token::LEADING_SM))
-                        .text_color(look.color(token::FG_MUTED))
-                        .child(SharedString::from(why.clone())),
-                    Role::Label,
-                    why.clone(),
-                )
-            }));
-        let padded = |children: Vec<AnyElement>| div().flex().flex_col().gap(look.length(token::SPACE_3)).px(look.length(token::SPACE_4)).pt(look.length(token::SPACE_3)).pb(look.length(token::SPACE_4)).children(children).into_any_element();
-        let body = match first.kind {
-            Kind::Question => {
-                let waiting = record.waiting_for.iter().find(|one| one.id == first.id)?;
-                padded(self.question_body(ix, waiting, &first.name, page, look, cx))
-            }
-            Kind::Artifact => self.parts_inside(ix, artifact_in(&first)?, None, page, look, cx)?,
-            // The builds to try stand in this card, the Refresh keys and a row for each, and no card of their own beside it.
-            Kind::Build => self.ready_inside(ix, page, look, cx)?,
-            // The plan itself, as its own card draws it, above its answers; Read it still opens it whole in the sheet.
-            Kind::Plan => {
-                let card = self.thread(&job, cx).and_then(|held| held.head.plan.clone());
-                let plan = card.as_ref().and_then(|card| record.plan.as_ref().filter(|plan| plan.version == card.version));
-                let body = card.as_ref().zip(plan).map(|(card, plan)| {
-                    let (reading, earlier) = plan_readings(record, plan.version);
-                    let pinned = Pinned::on_card(ix, &card.id, reading, &earlier, plan);
-                    self.plan_body(ix, &card.id, plan, &pinned, page, look, cx)
-                });
-                let own = card.as_ref().map(|card| (ix, card.id.clone(), card.version));
-                padded(body.into_iter().chain([self.first_answers(&first, own, false, cx)]).collect())
-            }
-            _ => padded(vec![self.first_answers(&first, None, false, cx)]),
-        };
-        let spot = page.keys.spot(&format!("card:{key}"), cx);
-        let aim = key.clone();
-        let card = div()
-            .id(SharedString::from(format!("first:{}", first.id)))
-            .flex()
-            .flex_col()
-            .min_w_0()
-            .when(self.band_narrow(look), |card| card.mx(-(look.length(token::SPACE_4) + look.length(token::SPACE_1))))
-            .overflow_hidden()
-            .rounded(look.length(token::RADIUS_LG))
-            .border(look.length(token::BORDER_WIDTH))
-            .border_color(look.color(token::STEP_WAITING))
-            .bg(look.color(token::BG_RAISED))
-            .track_focus(&spot.focus)
-            .on_mouse_down(gpui::MouseButton::Left, cx.listener(move |this, _, _, _| this.aim(&aim)))
-            .child(bar)
-            .child(div().flex_none().w_full().h(look.length(token::BORDER_WIDTH)).bg(look.color(token::BORDER_SUBTLE)))
-            .child(head)
-            .child(body);
-        // An artifact keeps the name its card in the thread had, so a walk or a reader finds it by the same words.
-        let named = match artifact_in(&first).and_then(|artifact| self.artifact_of(&job, artifact)).filter(|_| first.kind == Kind::Artifact) {
-            Some(held) => format!("Artifact: {}, Revision {}", held.title, held.revisions.last().map_or(1, |last| last.number)),
-            None => format!("{}: {}", ask.mark().1, first.name),
-        };
-        Some(labelled(card, Role::Article, named).into_any_element())
-    }
-
-    /// The bar across the card's top: each step with a chevron between, a divider, then Open Review Sheet.
-    fn step_bar(&self, steps: &[Step], look: &Look, cx: &Context<Self>) -> AnyElement {
-        let chevron = || glyph(look, "chevron-right", Size::Small, look.color(token::BORDER_STRONG)).into_any_element();
-        let roomy = self.pane.is_none_or(|width| width >= look.length(token::SPACE_12) * 13.);
-        let mut row: Vec<AnyElement> = Vec::new();
-        for (at, step) in steps.iter().enumerate() {
-            if at > 0 {
-                row.push(chevron());
-            }
-            row.push(self.step(at, step, roomy, look, cx));
-        }
-        let divider = div().flex_none().w(look.length(token::BORDER_WIDTH)).h(look.length(token::SPACE_6)).bg(look.color(token::BORDER_SUBTLE));
-        let open = labelled(
-            // Where the thread is too narrow for the steps' words and the button's, the steps keep the room and the button is its glyph.
-            pressed(glyph_button(look, "first-review".into(), "Open Review Sheet", "layout-grid", super::sketch_card::Kind::Ghost, roomy).tooltip(tip(if roomy { "Every ask of this Job, in order" } else { "Open Review Sheet" })), cx, |this, window, cx| {
-                this.open_first_review(window, cx)
-            }),
-            Role::Button,
-            "Open Review Sheet",
-        );
-        labelled(
-            div()
-                .id("first-steps")
-                .flex()
-                .items_center()
-                .gap(look.length(token::SPACE_1))
-                .p(look.length(token::SPACE_2))
-                .children(row)
-                .child(divider)
-                .child(open),
-            Role::List,
-            "Steps",
-        )
-        .into_any_element()
-    }
-
-    /// One step: its glyph and its words, the ask now tinted in the waiting hue. In a narrow thread the step now keeps its words, a
-    /// step after it is its glyph with its words in the tooltip, and `N more` is its words.
-    fn step(&self, at: usize, step: &Step, roomy: bool, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let waiting = look.color(token::STEP_WAITING);
-        let muted = look.color(token::FG_MUTED);
-        let (icon, ink, words, said, state, now) = match step {
-            Step::Done(words) => ("check", look.color(token::STATUS_COMPLETED_SUCCESS), words.clone(), format!("Done: {words}"), "Answered", false),
-            Step::Now(ask, words) => (ask.mark().0, waiting, words.clone(), format!("Now: {words}"), "Now", true),
-            Step::Next(ask, words) => (ask.mark().0, muted, words.clone(), format!("Next: {words}"), "Next", false),
-            Step::More(more) => ("list-ordered", muted, format!("{more} more"), format!("{more} more"), "More asks after these", false),
-        };
-        let more = matches!(step, Step::More(_));
-        let (show_glyph, show_words) = if roomy || now { (true, true) } else { (!more, more) };
-        let tooltip = if show_words { state.to_string() } else { said.clone() };
-        let cell = div()
-            .id(SharedString::from(format!("first-step:{at}")))
-            .when(roomy || now, |cell| cell.flex_1())
-            .when(!roomy && !now, |cell| cell.flex_none())
-            .when(!now, |cell| cell.min_w_0())
-            .flex()
-            .items_center()
-            .justify_center()
-            .gap(look.length(token::SPACE_2))
-            .p(look.length(token::SPACE_2))
-            .rounded(look.length(token::RADIUS_MD))
-            .when(now, |cell| cell.bg(look.color(token::STATUS_AWAITING_REVIEW_BG)))
-            .tooltip(tip(tooltip))
-            .when(show_glyph, |cell| cell.child(glyph(look, icon, Size::Large, ink)))
-            .when(show_words, |cell| {
-                cell.child(
-                    div()
-                        .when(now, |words| words.whitespace_nowrap())
-                        .when(!now, |words| words.min_w_0().truncate())
-                        .text_size(look.length(token::TEXT_SM))
-                        .line_height(look.length(token::LEADING_SM))
-                        .font_weight(FontWeight(look.number(if now { token::WEIGHT_HEADING } else { token::WEIGHT_BODY })))
-                        .text_color(if now { waiting } else { muted })
-                        .child(SharedString::from(words)),
-                )
-            });
-        if more {
-            let cell = cell.cursor_pointer().hover(|style| style.bg(look.color(token::BG_HOVER))).tab_index(0).focus_visible(|style| style.border_color(look.color(token::ACCENT)));
-            return labelled(pressed(cell, cx, |this, window, cx| this.open_first_review(window, cx)), Role::Button, said).into_any_element();
-        }
-        labelled(cell, Role::ListItem, said).into_any_element()
-    }
-
-    /// Open Review Sheet and `N more`: the sheet on this Job's asks, the first chosen.
-    pub(super) fn open_first_review(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(job) = self.shown.clone() else { return };
-        match self.first_ask(&job, cx) {
-            Some(first) => self.open_review_on(&first.id, window, cx),
-            None => self.open_review(window, cx),
-        }
     }
 
     /// The answers of an ask the sheet answers by verdict, a plan, a drawing, a page or a draft, and of a build: Approve, Ask for
@@ -425,7 +134,6 @@ impl JobView {
 
 #[cfg(test)]
 mod tests {
-    use super::{steps, Step};
     use crate::job_view::parts_fold::{drawn, drawn_like, redraw, rooted_job};
     use crate::job_view::review::{in_fleet_order, Ask, Item, Kind};
     use crate::job_view::JobView;
@@ -433,10 +141,6 @@ mod tests {
 
     const FIRST: &str = "Which colour does the stale chip take?";
     const SECOND: &str = "Where does the chip show how far behind it is?";
-
-    fn asks(n: usize) -> Vec<(Ask, String)> {
-        (0..n).map(|at| (Ask::Question, format!("Ask {at}"))).collect()
-    }
 
     fn press(cx: &mut gpui::VisualTestContext, role: Role, name: &str) {
         let at = cx
@@ -458,8 +162,7 @@ mod tests {
     }
 
     #[test]
-    fn a_prototype_step_says_approve_a_prototype() {
-        assert_eq!(super::step_words(Ask::Prototype, false), "Approve a prototype");
+    fn a_prototype_asks_to_be_approved() {
         assert_eq!(Ask::Prototype.wants(), "Approve");
     }
 
@@ -496,8 +199,6 @@ mod tests {
         redraw(cx);
         let first = view.read_with(cx, |view, cx| view.first_ask("mock-01", cx)).expect("an ask is open");
         assert_eq!(first.kind, Kind::Plan, "with the questions answered the plan is first");
-        let extras = view.read_with(cx, |view, _| view.pages.get("mock-01").map(|page| page.extras.clone()).unwrap_or_default());
-        assert!(!extras.iter().any(|extra| matches!(extra, crate::job_view::Extra::First(_))), "the thread builds no first card: {extras:?}");
         assert!(!drawn(cx, Role::Article, "Plan to approve"), "the plan's own card is a line while it asks");
         assert_eq!(drawn_like(cx, Role::Article, "Plan: "), [format!("Plan: {}", first.name)], "the plan stands once, in the Needs you card");
         assert!(drawn(cx, Role::Button, "Approve") && drawn(cx, Role::Button, "Read it"), "its answers are Approve and Read it");
@@ -611,18 +312,5 @@ mod tests {
         in_fleet_order(&mut items, &[(0, String::new()), (2, String::new()), (0, String::new()), (1, String::new())]);
         let ids: Vec<&str> = items.iter().map(|one| one.id.as_str()).collect();
         assert_eq!(ids, ["first", "second", "loose", "young"]);
-    }
-
-    #[test]
-    fn the_bar_names_the_ask_now_the_next_and_how_many_more() {
-        assert_eq!(steps(None, &asks(1)), [Step::Now(Ask::Question, "Ask 0".into())]);
-        assert_eq!(steps(None, &asks(3)), [Step::Now(Ask::Question, "Ask 0".into()), Step::Next(Ask::Question, "Ask 1".into()), Step::Next(Ask::Question, "Ask 2".into())], "two after the ask now are both named");
-        assert_eq!(steps(None, &asks(7)), [Step::Now(Ask::Question, "Ask 0".into()), Step::Next(Ask::Question, "Ask 1".into()), Step::More(5)], "seven read now, next and 5 more");
-        assert_eq!(
-            steps(Some("Pick one".into()), &asks(2)),
-            [Step::Done("Pick one".into()), Step::Now(Ask::Question, "Ask 0".into()), Step::Next(Ask::Question, "Ask 1".into())],
-            "the one answered stands done before the ask now"
-        );
-        assert!(steps(Some("Pick one".into()), &[]).iter().all(|step| matches!(step, Step::Done(_))), "nothing open leaves no step now");
     }
 }
