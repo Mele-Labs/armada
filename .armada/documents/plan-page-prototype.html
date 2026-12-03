@@ -1,0 +1,391 @@
+<scene title="Plan page" first="refine">
+
+  <!-- Title bar, as the app draws it -->
+  <box dir="row" align="center" gap="4" pad="2 4" data-part="Title bar">
+    <glyph name="activity" tone="fg-muted"></glyph>
+    <box dir="row" gap="2" align="center" pad="1 3" edge="border-default" radius="md">
+      <glyph name="layers" tone="accent"></glyph><text style="heading">Acme</text><text tone="fg-muted">web-app</text><glyph name="chevron-down" tone="fg-subtle"></glyph>
+    </box>
+    <box grow></box>
+    <box dir="row" gap="2" align="center" pad="1 3" fill="bg-raised" radius="md"><glyph name="box"></glyph><text style="heading">Jobs</text></box>
+    <box dir="row" gap="2" align="center"><glyph name="search" tone="fg-muted"></glyph><text style="mono" tone="fg-subtle">⌘K</text></box>
+    <box grow></box>
+    <glyph name="bell" tone="fg-subtle"></glyph>
+    <glyph name="menu" tone="fg-subtle"></glyph>
+  </box>
+
+  <!-- ============ 1. Refine running ============ -->
+  <state id="refine" title="Refine running" says="A spike Job answers the last question; nothing waits on you">
+    <box dir="row" gap="2" align="stretch">
+
+      <box w="300" gap="2" pad="3" fill="bg-sunken" radius="md" edge="border-subtle" data-part="Jobs list">
+        <box dir="row" gap="2">
+          <box grow dir="row" gap="2" align="center" pad="1 2" edge="border-default" radius="md"><glyph name="search" tone="fg-subtle"></glyph><text tone="fg-subtle">Search Jobs</text></box>
+          <box dir="row" gap="1" align="center" pad="1 2" edge="border-default" radius="md"><text tone="fg-muted">By project</text><glyph name="chevron-down" tone="fg-subtle"></glyph></box>
+        </box>
+        <box gap="1" pad="2 3" fill="accent-faint" edge="accent" radius="md" data-part="The plan's Job">
+          <box dir="row" gap="2" align="center"><box grow><text style="heading">Export a project as an archive</text></box><glyph name="loader-circle" tone="running"></glyph></box>
+          <box dir="row" gap="2" align="center"><chip tone="neutral">Plan</chip><text style="small" tone="fg-muted">Refine</text></box>
+        </box>
+        <box gap="1" pad="2 3" fill="bg-raised" radius="md" data-part="Spike Job">
+          <box dir="row" gap="2" align="center"><glyph name="git-fork" tone="fg-subtle"></glyph><box grow><text>Spike: plain unzip</text></box><glyph name="loader-circle" tone="running"></glyph></box>
+          <box dir="row" gap="2" align="center"><chip tone="neutral">Spike</chip></box>
+        </box>
+        <box gap="1" pad="2 3" fill="bg-raised" radius="md">
+          <box dir="row" gap="2" align="center"><glyph name="git-fork" tone="fg-subtle"></glyph><box grow><text tone="fg-muted">Spike: streamed zip</text></box><glyph name="circle-check" tone="success"></glyph></box>
+          <box dir="row" gap="2" align="center"><chip tone="neutral">Spike</chip></box>
+        </box>
+      </box>
+
+      <box grow fill="bg-sunken" radius="md" edge="border-subtle" data-part="Thread">
+        <box dir="row" align="center" gap="3" pad="2 3" data-part="Job tabs">
+          <box dir="row" gap="2" align="center"><glyph name="list-checks" tone="accent"></glyph><text style="heading">Export a project as an archive</text><glyph name="ellipsis" tone="fg-subtle"></glyph><glyph name="x" tone="fg-subtle"></glyph></box>
+          <glyph name="plus" tone="fg-subtle"></glyph>
+        </box>
+        <box grow gap="4" pad="4 6">
+          <text>I'll start two spikes for Refine's questions and fold their answers into the plan.</text>
+          <box dir="row" gap="3" align="center" pad="2 3" edge="border-subtle" radius="md"><glyph name="wrench" tone="fg-subtle"></glyph><box grow><text style="mono" tone="fg-muted">start_another_job</text></box><text style="mono" tone="fg-subtle">2 Jobs</text></box>
+          <box dir="row" gap="3" align="center" pad="2 3" fill="bg-raised" radius="md"><glyph name="circle-check" tone="success"></glyph><text tone="success">Plan approved</text><box grow><text tone="fg-muted">Refine · 1 of 2 answered</text></box><text tone="accent">Open plan</text><glyph name="chevron-right" tone="accent"></glyph></box>
+        </box>
+        <box pad="3">
+          <box edge="border-default" radius="md" fill="bg-base">
+            <box h="60"></box>
+            <box dir="row" gap="3" align="center" pad="2 3"><box dir="row" gap="1" align="center" pad="1 2" edge="border-default" radius="sm"><text>Auto</text><glyph name="chevron-down" tone="fg-subtle"></glyph></box><text tone="fg-muted">Opus 5.5</text><glyph name="paperclip" tone="fg-subtle"></glyph><box grow></box><glyph name="mic" tone="fg-subtle"></glyph><glyph name="send" tone="fg-muted"></glyph><text tone="fg-muted">Send</text></box>
+          </box>
+        </box>
+      </box>
+
+      <box w="600" fill="bg-sunken" radius="md" edge="border-subtle" data-part="Plan tab">
+        <box dir="row" gap="4" align="center" pad="2 3" data-part="Panel tabs">
+          <box dir="row" gap="1" align="center"><glyph name="git-pull-request" tone="fg-subtle"></glyph><text tone="fg-muted">Pull Requests</text></box>
+          <box dir="row" gap="1" align="center"><glyph name="ticket" tone="fg-subtle"></glyph><text tone="fg-muted">Issues</text></box>
+          <box dir="row" gap="1" align="center"><glyph name="book-open" tone="fg-subtle"></glyph><text tone="fg-muted">Story</text></box>
+          <box dir="row" gap="1" align="center" pad="1 2" fill="bg-raised" radius="sm"><glyph name="list-checks"></glyph><text style="heading">Plan</text><glyph name="x" tone="fg-subtle"></glyph></box>
+          <box grow></box><glyph name="plus" tone="fg-subtle"></glyph>
+        </box>
+        <box gap="3" pad="3 4">
+          <text style="small" tone="accent">Plan approved · Refine</text>
+          <text style="title">Export a project as an archive</text>
+          <box gap="1" data-part="Track">
+            <box dir="row" gap="3" align="center" pad="1 2"><glyph name="circle-check" tone="success"></glyph><box grow><text>Idea</text></box><text style="small" tone="fg-muted">Goal and limits</text></box>
+            <box dir="row" gap="3" align="center" pad="1 2"><glyph name="stamp" tone="warning"></glyph><box grow><text tone="warning">Your Approve</text></box><text style="small" tone="success">Approved</text></box>
+            <box gap="3" pad="3" edge="accent" radius="md" fill="bg-raised" data-part="Refine">
+              <box dir="row" gap="3" align="center"><glyph name="loader-circle" tone="running"></glyph><box grow><text style="heading">Refine</text></box><text style="small" tone="fg-muted">1 of 2 answered</text></box>
+              <text style="small" tone="fg-muted">Settle the archive format, and prove a 2 GB project exports in under a minute.</text>
+              <box dir="row" gap="3" align="start" data-part="Question 1">
+                <glyph name="circle-check" tone="success"></glyph>
+                <box grow gap="1"><text>Does a streamed zip keep memory flat?</text><text style="small" tone="fg-muted">Yes · 140 MB peak on the 2 GB fixture · Spike: streamed zip</text></box>
+              </box>
+              <box dir="row" gap="3" align="start" data-part="Question 2">
+                <glyph name="loader-circle" tone="running"></glyph>
+                <box grow gap="1"><text>Can an archive be opened without the app?</text><text style="small" tone="fg-muted">Spike: plain unzip is answering</text></box>
+              </box>
+              <box dir="row" gap="3" align="center" data-part="Decided"><glyph name="lock" tone="fg-subtle"></glyph><box grow><text style="small" tone="fg-muted">Decided: zip, not tar. One archive per project.</text></box></box>
+            </box>
+            <box dir="row" gap="3" align="center" pad="1 2"><glyph name="stamp" tone="warning"></glyph><box grow><text tone="warning">Your Approve</text></box></box>
+            <box dir="row" gap="3" align="center" pad="1 2"><glyph name="circle" tone="fg-subtle"></glyph><box grow><text tone="fg-muted">Implement</text></box><text style="small" tone="fg-subtle">3 Jobs</text></box>
+            <box dir="row" gap="3" align="center" pad="1 2"><glyph name="circle" tone="fg-subtle"></glyph><box grow><text tone="fg-muted">Land</text></box></box>
+          </box>
+        </box>
+      </box>
+
+    </box>
+  </state>
+
+  <!-- ============ 2. A Job's answer to accept ============ -->
+  <state id="answer" title="A Job's answer" says="Spike: plain unzip answered; the answer waits on your Accept">
+    <box dir="row" gap="2" align="stretch">
+
+      <box w="300" gap="2" pad="3" fill="bg-sunken" radius="md" edge="border-subtle" data-part="Jobs list">
+        <box dir="row" gap="2">
+          <box grow dir="row" gap="2" align="center" pad="1 2" edge="border-default" radius="md"><glyph name="search" tone="fg-subtle"></glyph><text tone="fg-subtle">Search Jobs</text></box>
+          <box dir="row" gap="1" align="center" pad="1 2" edge="border-default" radius="md"><text tone="fg-muted">By project</text><glyph name="chevron-down" tone="fg-subtle"></glyph></box>
+        </box>
+        <box gap="1" pad="2 3" fill="accent-faint" edge="accent" radius="md" data-part="The plan's Job">
+          <box dir="row" gap="2" align="center"><box grow><text style="heading">Export a project as an archive</text></box><glyph name="circle-dot" tone="warning"></glyph></box>
+          <box dir="row" gap="2" align="center"><chip tone="neutral">Plan</chip><text style="small" tone="fg-muted">An answer to accept</text></box>
+        </box>
+        <box gap="1" pad="2 3" fill="bg-raised" radius="md">
+          <box dir="row" gap="2" align="center"><glyph name="git-fork" tone="fg-subtle"></glyph><box grow><text tone="fg-muted">Spike: plain unzip</text></box><glyph name="circle-check" tone="success"></glyph></box>
+          <box dir="row" gap="2" align="center"><chip tone="neutral">Spike</chip></box>
+        </box>
+        <box gap="1" pad="2 3" fill="bg-raised" radius="md">
+          <box dir="row" gap="2" align="center"><glyph name="git-fork" tone="fg-subtle"></glyph><box grow><text tone="fg-muted">Spike: streamed zip</text></box><glyph name="circle-check" tone="success"></glyph></box>
+          <box dir="row" gap="2" align="center"><chip tone="neutral">Spike</chip></box>
+        </box>
+      </box>
+
+      <box grow fill="bg-sunken" radius="md" edge="border-subtle" data-part="Thread">
+        <box dir="row" align="center" gap="3" pad="2 3" data-part="Job tabs">
+          <box dir="row" gap="2" align="center"><glyph name="list-checks" tone="accent"></glyph><text style="heading">Export a project as an archive</text><glyph name="ellipsis" tone="fg-subtle"></glyph><glyph name="x" tone="fg-subtle"></glyph></box>
+          <glyph name="plus" tone="fg-subtle"></glyph>
+        </box>
+        <box grow gap="4" pad="4 6">
+          <text>I'll start two spikes for Refine's questions and fold their answers into the plan.</text>
+          <box dir="row" gap="3" align="center" pad="2 3" edge="border-subtle" radius="md"><glyph name="wrench" tone="fg-subtle"></glyph><box grow><text style="mono" tone="fg-muted">start_another_job</text></box><text style="mono" tone="fg-subtle">2 Jobs</text></box>
+          <box dir="row" gap="3" align="center" pad="2 3" fill="bg-raised" radius="md"><glyph name="git-fork" tone="fg-subtle"></glyph><box grow><text tone="fg-muted">Spike: plain unzip answered question 2</text></box><text tone="accent">Open plan</text><glyph name="chevron-right" tone="accent"></glyph></box>
+        </box>
+        <box pad="3">
+          <box edge="border-default" radius="md" fill="bg-base">
+            <box h="60"></box>
+            <box dir="row" gap="3" align="center" pad="2 3"><box dir="row" gap="1" align="center" pad="1 2" edge="border-default" radius="sm"><text>Auto</text><glyph name="chevron-down" tone="fg-subtle"></glyph></box><text tone="fg-muted">Opus 5.5</text><glyph name="paperclip" tone="fg-subtle"></glyph><box grow></box><glyph name="mic" tone="fg-subtle"></glyph><glyph name="send" tone="fg-muted"></glyph><text tone="fg-muted">Send</text></box>
+          </box>
+        </box>
+      </box>
+
+      <box w="600" fill="bg-sunken" radius="md" edge="border-subtle" data-part="Plan tab">
+        <box dir="row" gap="4" align="center" pad="2 3" data-part="Panel tabs">
+          <box dir="row" gap="1" align="center"><glyph name="git-pull-request" tone="fg-subtle"></glyph><text tone="fg-muted">Pull Requests</text></box>
+          <box dir="row" gap="1" align="center"><glyph name="ticket" tone="fg-subtle"></glyph><text tone="fg-muted">Issues</text></box>
+          <box dir="row" gap="1" align="center"><glyph name="book-open" tone="fg-subtle"></glyph><text tone="fg-muted">Story</text></box>
+          <box dir="row" gap="1" align="center" pad="1 2" fill="bg-raised" radius="sm"><glyph name="list-checks"></glyph><text style="heading">Plan</text><glyph name="x" tone="fg-subtle"></glyph></box>
+          <box grow></box><glyph name="plus" tone="fg-subtle"></glyph>
+        </box>
+        <box gap="3" pad="3 4">
+          <text style="small" tone="accent">Plan approved · Refine</text>
+          <text style="title">Export a project as an archive</text>
+          <box gap="1" data-part="Track">
+            <box dir="row" gap="3" align="center" pad="1 2"><glyph name="circle-check" tone="success"></glyph><box grow><text>Idea</text></box><text style="small" tone="fg-muted">Goal and limits</text></box>
+            <box dir="row" gap="3" align="center" pad="1 2"><glyph name="stamp" tone="warning"></glyph><box grow><text tone="warning">Your Approve</text></box><text style="small" tone="success">Approved</text></box>
+            <box gap="3" pad="3" edge="border-default" radius="md" fill="bg-raised" data-part="Refine">
+              <box dir="row" gap="3" align="center"><glyph name="loader-circle" tone="running"></glyph><box grow><text style="heading">Refine</text></box><text style="small" tone="fg-muted">1 of 2 answered</text></box>
+              <text style="small" tone="fg-muted">Settle the archive format, and prove a 2 GB project exports in under a minute.</text>
+              <box dir="row" gap="3" align="start" data-part="Question 1">
+                <glyph name="circle-check" tone="success"></glyph>
+                <box grow gap="1"><text>Does a streamed zip keep memory flat?</text><text style="small" tone="fg-muted">Yes · 140 MB peak on the 2 GB fixture · Spike: streamed zip</text></box>
+              </box>
+              <box dir="row" gap="3" align="start" data-part="Question 2">
+                <glyph name="circle-dot" tone="warning"></glyph>
+                <box grow gap="2">
+                  <text>Can an archive be opened without the app?</text>
+                  <box gap="2" pad="2 3" edge="accent" radius="md" fill="accent-faint" data-part="The Job's answer">
+                    <box dir="row" gap="2" align="center"><glyph name="git-fork" tone="fg-subtle"></glyph><box grow><text style="small" tone="fg-muted">Spike: plain unzip answers</text></box></box>
+                    <text>Yes. A plain unzip lists all 412 files, and each opens.</text>
+                    <text style="small" tone="fg-muted">unzip -l run · commit 7c2e</text>
+                    <box dir="row" gap="2" align="center"><button kind="primary" glyph="check" goes="approve">Accept</button><button kind="ghost">Reject</button></box>
+                  </box>
+                </box>
+              </box>
+              <box dir="row" gap="3" align="center" data-part="Decided"><glyph name="lock" tone="fg-subtle"></glyph><box grow><text style="small" tone="fg-muted">Decided: zip, not tar. One archive per project.</text></box></box>
+            </box>
+            <box dir="row" gap="3" align="center" pad="1 2"><glyph name="stamp" tone="warning"></glyph><box grow><text tone="warning">Your Approve</text></box></box>
+            <box dir="row" gap="3" align="center" pad="1 2"><glyph name="circle" tone="fg-subtle"></glyph><box grow><text tone="fg-muted">Implement</text></box><text style="small" tone="fg-subtle">3 Jobs</text></box>
+            <box dir="row" gap="3" align="center" pad="1 2"><glyph name="circle" tone="fg-subtle"></glyph><box grow><text tone="fg-muted">Land</text></box></box>
+          </box>
+        </box>
+      </box>
+
+    </box>
+  </state>
+
+  <!-- ============ 3. Refine answered: approve it ============ -->
+  <state id="approve" title="Refine answered" says="Both questions answered; your Approve opens Implement">
+    <box dir="row" gap="2" align="stretch">
+
+      <box w="300" gap="2" pad="3" fill="bg-sunken" radius="md" edge="border-subtle" data-part="Jobs list">
+        <box dir="row" gap="2">
+          <box grow dir="row" gap="2" align="center" pad="1 2" edge="border-default" radius="md"><glyph name="search" tone="fg-subtle"></glyph><text tone="fg-subtle">Search Jobs</text></box>
+          <box dir="row" gap="1" align="center" pad="1 2" edge="border-default" radius="md"><text tone="fg-muted">By project</text><glyph name="chevron-down" tone="fg-subtle"></glyph></box>
+        </box>
+        <box gap="1" pad="2 3" fill="accent-faint" edge="accent" radius="md" data-part="The plan's Job">
+          <box dir="row" gap="2" align="center"><box grow><text style="heading">Export a project as an archive</text></box><glyph name="circle-dot" tone="warning"></glyph></box>
+          <box dir="row" gap="2" align="center"><chip tone="neutral">Plan</chip><text style="small" tone="fg-muted">Refine waits on your Approve</text></box>
+        </box>
+      </box>
+
+      <box grow fill="bg-sunken" radius="md" edge="border-subtle" data-part="Thread">
+        <box dir="row" align="center" gap="3" pad="2 3" data-part="Job tabs">
+          <box dir="row" gap="2" align="center"><glyph name="list-checks" tone="accent"></glyph><text style="heading">Export a project as an archive</text><glyph name="ellipsis" tone="fg-subtle"></glyph><glyph name="x" tone="fg-subtle"></glyph></box>
+          <glyph name="plus" tone="fg-subtle"></glyph>
+        </box>
+        <box grow gap="4" pad="4 6">
+          <text>Both spikes ended. Refine is answered; Implement holds three Jobs.</text>
+          <box dir="row" gap="3" align="center" pad="2 3" fill="bg-raised" radius="md"><glyph name="stamp" tone="warning"></glyph><box grow><text tone="fg-muted">Refine waits on your Approve</text></box><text tone="accent">Open plan</text><glyph name="chevron-right" tone="accent"></glyph></box>
+        </box>
+        <box pad="3">
+          <box edge="border-default" radius="md" fill="bg-base">
+            <box h="60"></box>
+            <box dir="row" gap="3" align="center" pad="2 3"><box dir="row" gap="1" align="center" pad="1 2" edge="border-default" radius="sm"><text>Auto</text><glyph name="chevron-down" tone="fg-subtle"></glyph></box><text tone="fg-muted">Opus 5.5</text><glyph name="paperclip" tone="fg-subtle"></glyph><box grow></box><glyph name="mic" tone="fg-subtle"></glyph><glyph name="send" tone="fg-muted"></glyph><text tone="fg-muted">Send</text></box>
+          </box>
+        </box>
+      </box>
+
+      <box w="600" fill="bg-sunken" radius="md" edge="border-subtle" data-part="Plan tab">
+        <box dir="row" gap="4" align="center" pad="2 3" data-part="Panel tabs">
+          <box dir="row" gap="1" align="center"><glyph name="git-pull-request" tone="fg-subtle"></glyph><text tone="fg-muted">Pull Requests</text></box>
+          <box dir="row" gap="1" align="center"><glyph name="ticket" tone="fg-subtle"></glyph><text tone="fg-muted">Issues</text></box>
+          <box dir="row" gap="1" align="center"><glyph name="book-open" tone="fg-subtle"></glyph><text tone="fg-muted">Story</text></box>
+          <box dir="row" gap="1" align="center" pad="1 2" fill="bg-raised" radius="sm"><glyph name="list-checks"></glyph><text style="heading">Plan</text><glyph name="x" tone="fg-subtle"></glyph></box>
+          <box grow></box><glyph name="plus" tone="fg-subtle"></glyph>
+        </box>
+        <box gap="3" pad="3 4">
+          <text style="small" tone="accent">Plan approved · Refine answered</text>
+          <text style="title">Export a project as an archive</text>
+          <box gap="1" data-part="Track">
+            <box dir="row" gap="3" align="center" pad="1 2"><glyph name="circle-check" tone="success"></glyph><box grow><text>Idea</text></box><text style="small" tone="fg-muted">Goal and limits</text></box>
+            <box dir="row" gap="3" align="center" pad="1 2"><glyph name="stamp" tone="warning"></glyph><box grow><text tone="warning">Your Approve</text></box><text style="small" tone="success">Approved</text></box>
+            <box gap="3" pad="3" edge="border-default" radius="md" fill="bg-raised" data-part="Refine">
+              <box dir="row" gap="3" align="center"><glyph name="circle-check" tone="success"></glyph><box grow><text style="heading">Refine</text></box><text style="small" tone="fg-muted">2 of 2 answered</text></box>
+              <box dir="row" gap="3" align="start" data-part="Question 1">
+                <glyph name="circle-check" tone="success"></glyph>
+                <box grow gap="1"><text>Does a streamed zip keep memory flat?</text><text style="small" tone="fg-muted">Yes · 140 MB peak on the 2 GB fixture</text></box>
+              </box>
+              <box dir="row" gap="3" align="start" data-part="Question 2">
+                <glyph name="circle-check" tone="success"></glyph>
+                <box grow gap="1"><text>Can an archive be opened without the app?</text><text style="small" tone="fg-muted">Yes · a plain unzip lists all 412 files</text></box>
+              </box>
+              <box dir="row" gap="3" align="start" data-part="Noticed"><glyph name="sticky-note" tone="fg-subtle"></glyph><box grow><text style="small" tone="fg-muted">Noticed, not done: large binary files are stored, not compressed. Goes into Implement.</text></box></box>
+            </box>
+            <box gap="3" pad="3" edge="accent" radius="md" fill="accent-faint" data-part="Your Approve">
+              <box dir="row" gap="3" align="center"><glyph name="stamp" tone="warning"></glyph><box grow><text style="heading">Your Approve</text></box><text style="small" tone="fg-muted">opens Implement</text></box>
+              <box dir="row" gap="2" align="center"><button kind="primary" glyph="check" goes="implement">Approve</button><button kind="secondary">Suggest</button><button kind="ghost">Not yet</button></box>
+            </box>
+            <box dir="row" gap="3" align="center" pad="1 2"><glyph name="circle" tone="fg-subtle"></glyph><box grow><text tone="fg-muted">Implement</text></box><text style="small" tone="fg-subtle">3 Jobs</text></box>
+            <box dir="row" gap="3" align="center" pad="1 2"><glyph name="circle" tone="fg-subtle"></glyph><box grow><text tone="fg-muted">Land</text></box></box>
+          </box>
+        </box>
+      </box>
+
+    </box>
+  </state>
+
+  <!-- ============ 4. Implement ready to start ============ -->
+  <state id="implement" title="Implement ready" says="Three Jobs listed in order; Start begins them two at a time">
+    <box dir="row" gap="2" align="stretch">
+
+      <box w="300" gap="2" pad="3" fill="bg-sunken" radius="md" edge="border-subtle" data-part="Jobs list">
+        <box dir="row" gap="2">
+          <box grow dir="row" gap="2" align="center" pad="1 2" edge="border-default" radius="md"><glyph name="search" tone="fg-subtle"></glyph><text tone="fg-subtle">Search Jobs</text></box>
+          <box dir="row" gap="1" align="center" pad="1 2" edge="border-default" radius="md"><text tone="fg-muted">By project</text><glyph name="chevron-down" tone="fg-subtle"></glyph></box>
+        </box>
+        <box gap="1" pad="2 3" fill="accent-faint" edge="accent" radius="md" data-part="The plan's Job">
+          <box dir="row" gap="2" align="center"><box grow><text style="heading">Export a project as an archive</text></box><glyph name="circle-dot" tone="warning"></glyph></box>
+          <box dir="row" gap="2" align="center"><chip tone="neutral">Plan</chip><text style="small" tone="fg-muted">Implement is ready to start</text></box>
+        </box>
+      </box>
+
+      <box grow fill="bg-sunken" radius="md" edge="border-subtle" data-part="Thread">
+        <box dir="row" align="center" gap="3" pad="2 3" data-part="Job tabs">
+          <box dir="row" gap="2" align="center"><glyph name="list-checks" tone="accent"></glyph><text style="heading">Export a project as an archive</text><glyph name="ellipsis" tone="fg-subtle"></glyph><glyph name="x" tone="fg-subtle"></glyph></box>
+          <glyph name="plus" tone="fg-subtle"></glyph>
+        </box>
+        <box grow gap="4" pad="4 6">
+          <text>Refine approved. Implement's three Jobs wait for your Start.</text>
+          <box dir="row" gap="3" align="center" pad="2 3" fill="bg-raised" radius="md"><glyph name="circle-check" tone="success"></glyph><text tone="success">Refine approved</text><box grow><text tone="fg-muted">Implement · 3 Jobs</text></box><text tone="accent">Open plan</text><glyph name="chevron-right" tone="accent"></glyph></box>
+        </box>
+        <box pad="3">
+          <box edge="border-default" radius="md" fill="bg-base">
+            <box h="60"></box>
+            <box dir="row" gap="3" align="center" pad="2 3"><box dir="row" gap="1" align="center" pad="1 2" edge="border-default" radius="sm"><text>Auto</text><glyph name="chevron-down" tone="fg-subtle"></glyph></box><text tone="fg-muted">Opus 5.5</text><glyph name="paperclip" tone="fg-subtle"></glyph><box grow></box><glyph name="mic" tone="fg-subtle"></glyph><glyph name="send" tone="fg-muted"></glyph><text tone="fg-muted">Send</text></box>
+          </box>
+        </box>
+      </box>
+
+      <box w="600" fill="bg-sunken" radius="md" edge="border-subtle" data-part="Plan tab">
+        <box dir="row" gap="4" align="center" pad="2 3" data-part="Panel tabs">
+          <box dir="row" gap="1" align="center"><glyph name="git-pull-request" tone="fg-subtle"></glyph><text tone="fg-muted">Pull Requests</text></box>
+          <box dir="row" gap="1" align="center"><glyph name="ticket" tone="fg-subtle"></glyph><text tone="fg-muted">Issues</text></box>
+          <box dir="row" gap="1" align="center"><glyph name="book-open" tone="fg-subtle"></glyph><text tone="fg-muted">Story</text></box>
+          <box dir="row" gap="1" align="center" pad="1 2" fill="bg-raised" radius="sm"><glyph name="list-checks"></glyph><text style="heading">Plan</text><glyph name="x" tone="fg-subtle"></glyph></box>
+          <box grow></box><glyph name="plus" tone="fg-subtle"></glyph>
+        </box>
+        <box gap="3" pad="3 4">
+          <text style="small" tone="accent">Plan approved · Implement</text>
+          <text style="title">Export a project as an archive</text>
+          <box gap="1" data-part="Track">
+            <box dir="row" gap="3" align="center" pad="1 2"><glyph name="circle-check" tone="success"></glyph><box grow><text>Idea</text></box><text style="small" tone="fg-muted">Goal and limits</text></box>
+            <box dir="row" gap="3" align="center" pad="1 2"><glyph name="stamp" tone="warning"></glyph><box grow><text tone="warning">Your Approve</text></box><text style="small" tone="success">Approved</text></box>
+            <box dir="row" gap="3" align="center" pad="1 2"><glyph name="circle-check" tone="success"></glyph><box grow><text>Refine</text></box><text style="small" tone="fg-muted">2 of 2 answered</text></box>
+            <box dir="row" gap="3" align="center" pad="1 2"><glyph name="stamp" tone="warning"></glyph><box grow><text tone="warning">Your Approve</text></box><text style="small" tone="success">Approved</text></box>
+            <box gap="3" pad="3" edge="accent" radius="md" fill="bg-raised" data-part="Implement">
+              <box dir="row" gap="3" align="center"><glyph name="circle" tone="accent"></glyph><box grow><text style="heading">Implement</text></box><text style="small" tone="fg-muted">3 Jobs</text></box>
+              <text style="small" tone="fg-muted">Export a 2 GB project as a streamed zip in under a minute.</text>
+              <box gap="2" data-part="Jobs">
+                <box dir="row" gap="3" align="center"><text style="mono" tone="fg-subtle">1</text><box grow><text>Write the archive</text></box><chip tone="neutral">Feature</chip></box>
+                <box dir="row" gap="3" align="center"><text style="mono" tone="fg-subtle">2</text><box grow><text>Export button and progress</text></box><chip tone="neutral">Feature</chip></box>
+                <box dir="row" gap="3" align="center"><text style="mono" tone="fg-subtle">3</text><box grow><text>Compress large files</text></box><text style="small" tone="fg-subtle">after 1</text><chip tone="neutral">Feature</chip></box>
+              </box>
+              <box dir="row" gap="3" align="center"><button kind="primary" glyph="play" goes="running">Start these Jobs</button><text style="small" tone="fg-muted">Two at a time, each with this phase as its brief</text></box>
+            </box>
+            <box dir="row" gap="3" align="center" pad="1 2"><glyph name="circle" tone="fg-subtle"></glyph><box grow><text tone="fg-muted">Land</text></box></box>
+          </box>
+        </box>
+      </box>
+
+    </box>
+  </state>
+
+  <!-- ============ 5. Implement running ============ -->
+  <state id="running" title="Implement running" says="Two Jobs running, the third waits on the first">
+    <box dir="row" gap="2" align="stretch">
+
+      <box w="300" gap="2" pad="3" fill="bg-sunken" radius="md" edge="border-subtle" data-part="Jobs list">
+        <box dir="row" gap="2">
+          <box grow dir="row" gap="2" align="center" pad="1 2" edge="border-default" radius="md"><glyph name="search" tone="fg-subtle"></glyph><text tone="fg-subtle">Search Jobs</text></box>
+          <box dir="row" gap="1" align="center" pad="1 2" edge="border-default" radius="md"><text tone="fg-muted">By project</text><glyph name="chevron-down" tone="fg-subtle"></glyph></box>
+        </box>
+        <box gap="1" pad="2 3" fill="accent-faint" edge="accent" radius="md" data-part="The plan's Job">
+          <box dir="row" gap="2" align="center"><box grow><text style="heading">Export a project as an archive</text></box><glyph name="loader-circle" tone="running"></glyph></box>
+          <box dir="row" gap="2" align="center"><chip tone="neutral">Plan</chip><text style="small" tone="fg-muted">Implement</text></box>
+        </box>
+        <box gap="1" pad="2 3" fill="bg-raised" radius="md">
+          <box dir="row" gap="2" align="center"><glyph name="git-fork" tone="fg-subtle"></glyph><box grow><text>Write the archive</text></box><glyph name="loader-circle" tone="running"></glyph></box>
+          <box dir="row" gap="2" align="center"><chip tone="neutral">Feature</chip></box>
+        </box>
+        <box gap="1" pad="2 3" fill="bg-raised" radius="md">
+          <box dir="row" gap="2" align="center"><glyph name="git-fork" tone="fg-subtle"></glyph><box grow><text>Export button and progress</text></box><glyph name="loader-circle" tone="running"></glyph></box>
+          <box dir="row" gap="2" align="center"><chip tone="neutral">Feature</chip></box>
+        </box>
+      </box>
+
+      <box grow fill="bg-sunken" radius="md" edge="border-subtle" data-part="Thread">
+        <box dir="row" align="center" gap="3" pad="2 3" data-part="Job tabs">
+          <box dir="row" gap="2" align="center"><glyph name="list-checks" tone="accent"></glyph><text style="heading">Export a project as an archive</text><glyph name="ellipsis" tone="fg-subtle"></glyph><glyph name="x" tone="fg-subtle"></glyph></box>
+          <glyph name="plus" tone="fg-subtle"></glyph>
+        </box>
+        <box grow gap="4" pad="4 6">
+          <text>Started Implement's first two Jobs. Compress large files starts when Write the archive lands.</text>
+          <box dir="row" gap="3" align="center" pad="2 3" edge="border-subtle" radius="md"><glyph name="wrench" tone="fg-subtle"></glyph><box grow><text style="mono" tone="fg-muted">start_another_job</text></box><text style="mono" tone="fg-subtle">2 Jobs</text></box>
+          <box dir="row" gap="3" align="center" pad="2 3" fill="bg-raised" radius="md"><glyph name="loader-circle" tone="running"></glyph><box grow><text tone="fg-muted">Implement · 2 running, 1 waits</text></box><text tone="accent">Open plan</text><glyph name="chevron-right" tone="accent"></glyph></box>
+        </box>
+        <box pad="3">
+          <box edge="border-default" radius="md" fill="bg-base">
+            <box h="60"></box>
+            <box dir="row" gap="3" align="center" pad="2 3"><box dir="row" gap="1" align="center" pad="1 2" edge="border-default" radius="sm"><text>Auto</text><glyph name="chevron-down" tone="fg-subtle"></glyph></box><text tone="fg-muted">Opus 5.5</text><glyph name="paperclip" tone="fg-subtle"></glyph><box grow></box><glyph name="mic" tone="fg-subtle"></glyph><glyph name="send" tone="fg-muted"></glyph><text tone="fg-muted">Send</text></box>
+          </box>
+        </box>
+      </box>
+
+      <box w="600" fill="bg-sunken" radius="md" edge="border-subtle" data-part="Plan tab">
+        <box dir="row" gap="4" align="center" pad="2 3" data-part="Panel tabs">
+          <box dir="row" gap="1" align="center"><glyph name="git-pull-request" tone="fg-subtle"></glyph><text tone="fg-muted">Pull Requests</text></box>
+          <box dir="row" gap="1" align="center"><glyph name="ticket" tone="fg-subtle"></glyph><text tone="fg-muted">Issues</text></box>
+          <box dir="row" gap="1" align="center"><glyph name="book-open" tone="fg-subtle"></glyph><text tone="fg-muted">Story</text></box>
+          <box dir="row" gap="1" align="center" pad="1 2" fill="bg-raised" radius="sm"><glyph name="list-checks"></glyph><text style="heading">Plan</text><glyph name="x" tone="fg-subtle"></glyph></box>
+          <box grow></box><glyph name="plus" tone="fg-subtle"></glyph>
+        </box>
+        <box gap="3" pad="3 4">
+          <text style="small" tone="accent">Plan approved · Implement</text>
+          <text style="title">Export a project as an archive</text>
+          <box gap="1" data-part="Track">
+            <box dir="row" gap="3" align="center" pad="1 2"><glyph name="circle-check" tone="success"></glyph><box grow><text>Idea</text></box><text style="small" tone="fg-muted">Goal and limits</text></box>
+            <box dir="row" gap="3" align="center" pad="1 2"><glyph name="stamp" tone="warning"></glyph><box grow><text tone="warning">Your Approve</text></box><text style="small" tone="success">Approved</text></box>
+            <box dir="row" gap="3" align="center" pad="1 2"><glyph name="circle-check" tone="success"></glyph><box grow><text>Refine</text></box><text style="small" tone="fg-muted">2 of 2 answered</text></box>
+            <box dir="row" gap="3" align="center" pad="1 2"><glyph name="stamp" tone="warning"></glyph><box grow><text tone="warning">Your Approve</text></box><text style="small" tone="success">Approved</text></box>
+            <box gap="3" pad="3" edge="accent" radius="md" fill="bg-raised" data-part="Implement">
+              <box dir="row" gap="3" align="center"><glyph name="loader-circle" tone="running"></glyph><box grow><text style="heading">Implement</text></box><text style="small" tone="fg-muted">0 of 3 landed</text></box>
+              <box gap="2" data-part="Jobs">
+                <box dir="row" gap="3" align="center"><glyph name="loader-circle" tone="running"></glyph><box grow><text>Write the archive</text></box><text style="small" tone="fg-muted">pull request open</text></box>
+                <box dir="row" gap="3" align="center"><glyph name="loader-circle" tone="running"></glyph><box grow><text>Export button and progress</text></box><text style="small" tone="fg-muted">writing tests</text></box>
+                <box dir="row" gap="3" align="center"><glyph name="hourglass" tone="fg-subtle"></glyph><box grow><text tone="fg-muted">Compress large files</text></box><text style="small" tone="fg-subtle">starts when 1 lands</text></box>
+              </box>
+            </box>
+            <box dir="row" gap="3" align="center" pad="1 2"><glyph name="circle" tone="fg-subtle"></glyph><box grow><text tone="fg-muted">Land</text></box><text style="small" tone="fg-subtle">checks green</text></box>
+          </box>
+        </box>
+      </box>
+
+    </box>
+  </state>
+
+</scene>

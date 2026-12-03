@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>A plan page that runs its phases as Jobs</title>
+<meta name="armada-review" content="approve">
+<meta name="armada-for" content="The design you approved on 1 Dec 2026, with how it is built. Your Approve lets me build it in the order below.">
+<link rel="armada-for" href="https://github.com/rickykoter/seamux/tree/main/deep-plan" title="deep-plan">
+<link rel="stylesheet" href="armada-kit.css">
+<style>
+  .chip { display: inline-block; padding: 0 var(--space-2); border-radius: 999px; font-size: var(--text-xs); background: var(--bg-raised); border: 1px solid var(--border-default); }
+</style>
+</head>
+<body>
+<h1>A plan page that runs its phases as Jobs</h1>
+<p>Approve this page to have it built in the order below, or comment beside any passage. A plan lives in its orchestrator Job's Plan tab, drawn as one page. Each phase is a group of that plan. A phase starts its Jobs from the page, each Job gets that phase as its brief, and its findings come back as edits on the plan that you accept. The next phase starts when you approve it.</p>
+
+<h2>What you'd see</h2>
+<armada-sketch title="One plan, four phases"><script type="application/json">
+{"nodes":[
+  {"id":"idea","kind":"box","x":0,"y":0,"title":"Idea","body":"Goal, what it is not, the strongest case against it","icon":"file","step":1},
+  {"id":"refine","kind":"box","x":330,"y":0,"title":"Refine","body":"Quiz rounds settle the choices and the risks; spike Jobs answer questions","icon":"scale","step":2},
+  {"id":"impl","kind":"box","x":660,"y":0,"title":"Implement","body":"One Job per piece, in order, two at a time","icon":"hammer","step":3},
+  {"id":"land","kind":"box","x":990,"y":0,"title":"Land","body":"Pull requests merged; the plan closes when no notes are open","icon":"git-merge","step":4},
+  {"id":"page","kind":"box","x":495,"y":220,"title":"The plan page","body":"Phases, questions, decisions, Jobs and their answers","icon":"scroll-text","color":"blue"},
+  {"id":"you","kind":"box","x":495,"y":420,"title":"You","body":"Accept or reject each edit; approve the page to open the next phase","icon":"eye"}
+],"edges":[
+  {"id":"e1","from":"idea","to":"refine","label":"you approve","step":2},
+  {"id":"e2","from":"refine","to":"impl","label":"you approve","step":3},
+  {"id":"e3","from":"impl","to":"land","label":"checks green","step":4},
+  {"id":"e4","from":"page","to":"refine","label":"Start these Jobs","line":"dashed"},
+  {"id":"e5","from":"refine","to":"page","label":"findings as edits","path":"curve"},
+  {"id":"e6","from":"page","to":"you","label":"edits to accept","head":"both"}
+]}
+</script></armada-sketch>
+
+<h3>A phase section</h3>
+<ul>
+<li>Its goal in one line, and a state chip: <span class="chip">Approved</span> <span class="chip">Running</span> <span class="chip">Waits on Refine</span>.</li>
+<li>Its questions, each with a "proved when" line, and the answer once a Job gives it, with evidence links.</li>
+<li>The decisions its Jobs must not reopen.</li>
+<li>Its Jobs: what each does, its agent, where it works, what it waits on, and Start these Jobs.</li>
+</ul>
+
+<h2>How it starts</h2>
+<p>These are your answers from 1 Dec 2026.</p>
+<table>
+<thead><tr><th>Moment</th><th>What happens</th></tr></thead>
+<tbody>
+<tr><td>You know it is big</td><td>New Job, Plan kind. It opens at Idea with an empty plan page.</td></tr>
+<tr><td>A Job grows into more</td><td>The agent offers once and you confirm, or you promote it yourself at any time. It becomes the orchestrator in place, and a Sub project forms around it.</td></tr>
+<tr><td>Work in hand at promotion</td><td>Its open branch or pull request becomes the first phase's Job under the plan.</td></tr>
+</tbody>
+</table>
+
+<h2>What a Job gets and sends back</h2>
+<table>
+<thead><tr><th>Gets</th><th>Sends back</th></tr></thead>
+<tbody>
+<tr><td>Its phase section: goal, questions with "proved when", decisions, scope and code places</td><td>A yes or no on each question, with evidence links</td></tr>
+<tr><td>The plan's Decisions section and your rules</td><td>Suggested edits on the plan page, which you accept or reject as in margin talk</td></tr>
+<tr><td>A link back to the orchestrator</td><td>Anything noticed and not done, as notes the plan must close before it ends</td></tr>
+</tbody>
+</table>
+<p>The page is the plan's memory. After a context reset the orchestrator reads the page, so no summary has to carry IDs and decisions by hand.</p>
+
+<h2>How it is built</h2>
+<p>Three joints follow from the design you approved, read from it by the Planning Jobs Job on 1 Dec 2026; comment on any you would set otherwise. Everything else is a part that is already on main.</p>
+<armada-sketch title="How the plan page would be built"><script type="application/json">
+{"nodes":[
+  {"id":"start","kind":"box","x":0,"y":0,"title":"Plan kind or Promote","body":"New Job with the Plan workflow, or turn into orchestrator on a Job that grew","icon":"rocket","step":1},
+  {"id":"orch","kind":"box","x":330,"y":0,"title":"Orchestrator Job","body":"Records the plan; each group is a phase, four by default","icon":"bot","step":1},
+  {"id":"page","kind":"box","x":660,"y":0,"title":"The Plan tab","body":"The plan drawn as a page: each group's goal, questions, decisions, Jobs","icon":"scroll-text","color":"blue","step":2},
+  {"id":"fleet","kind":"box","x":660,"y":200,"title":"The recorded plan","body":"Groups gain questions with proved when, and decisions; Fleet keeps each version","icon":"server","step":2},
+  {"id":"jobs","kind":"box","x":330,"y":400,"title":"The phase's Jobs","body":"Started in the Sub project with the section as brief, two at a time","icon":"hammer","step":3},
+  {"id":"thread","kind":"box","x":660,"y":400,"title":"Threads in the Job's voice","body":"A yes or no per question with evidence, and suggested edits","icon":"git-merge","step":4},
+  {"id":"you","kind":"box","x":990,"y":400,"title":"You","body":"Accept or Reject each edit; Approve the page to close the phase","icon":"eye","step":5},
+  {"id":"close","kind":"box","x":990,"y":0,"title":"Plan closes","body":"Goal met? once every phase landed and no thread is open","icon":"shield-check","color":"green","step":6}
+],"edges":[
+  {"id":"a","from":"start","to":"orch","label":"becomes","step":1},
+  {"id":"b","from":"orch","to":"page","label":"writes","step":2},
+  {"id":"c","from":"page","to":"fleet","label":"each revision","step":2},
+  {"id":"d","from":"fleet","to":"jobs","label":"Start these Jobs","step":3},
+  {"id":"e","from":"jobs","to":"thread","label":"answer and suggest","step":4},
+  {"id":"f","from":"thread","to":"you","label":"to accept","step":5},
+  {"id":"g","from":"you","to":"page","label":"Accept writes; Approve closes the phase","path":"curve","step":5},
+  {"id":"h","from":"page","to":"close","label":"last phase approved","step":6}
+]}
+</script></armada-sketch>
+<table>
+<thead><tr><th>Joint</th><th>How</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td>Where a phase lives</td><td>A group of the orchestrator's recorded plan. A group gains questions, each with a "proved when" line and its answer, and the decisions its Jobs must not reopen. The Plan tab draws the plan as the page.</td><td>Your 2 Dec 2026 answer: one Plan tab, phases are groups. Groups already carry gates, tasks, Jobs of their own and your comments, so there is one source.</td></tr>
+<tr><td>How a Job answers</td><td>An answer act: yes or no with evidence links. Fleet shows it on that question's line of the plan, in the Job's voice, for you to accept, and your Accept records the plan's next version.</td><td>The design asks for a yes or no with evidence the plan can hold on, and edits you accept; the act gives both.</td></tr>
+<tr><td>What a phase is in Fleet</td><td>A plan group, and its gate is the phase gate: your Approve opens the next group's Start. A Plan workflow starts the plan with Idea, Refine, Implement and Land as its groups, and sets <code>orchestrates: true</code> so its Job is an orchestrator from its start, by the same rule as Orchestrate.</td><td>Groups are already written per plan and already end on gates, so per-plan phases with four by default need no new mechanism.</td></tr>
+<tr><td>How Refine settles its choices</td><td>The orchestrator calls the quiz tool's <code>quiz</code> act titled "Refine: &lt;plan&gt;". Its rounds come to you as the orchestrator's; on Wrap up its page asks your Approve, and the Refine section links that approved page.</td><td>The quiz tool's Job confirmed on 1 Dec 2026 that an orchestrator may call it. It reaches main after its own preview, so Refine falls back to comments on the plan page until then.</td></tr>
+<tr><td>Where it is drawn</td><td>The native Bridge only.</td><td>Your 10 Nov 2026 call to put new screens in the native app.</td></tr>
+</tbody>
+</table>
+
+<h2>Built on</h2>
+<ul>
+<li>Sub projects, the orchestrator, turning a Job into one, and Goal met?, built by Feature Catalog and now owned by the Sub projects and orchestrators Job (<code>docs/concepts/feature-catalog.md</code>). Their Fleet half is on main; their screens land after your walk. Its branch <code>armada/orchestrate-sub-project</code> makes an Orchestrate Job an orchestrator from its start with the workflow field <code>orchestrates: true</code>, and the Plan workflow sets it too, so a New Job with Plan needs no promotion. Closing changes the Goal met? flow, which that Job agrees first.</li>
+<li>Margin talk: comments, suggested edits, Accept and Reject. Fleet's half is on main; the page reader in Bridge is on <code>armada/planning-doc-mocks</code>, offered for your preview and landing after your try. A Job cannot yet suggest an edit on another Job's page, so step 3 adds that.</li>
+<li>Starting Jobs below a Job, two at a time, each told to wait on an earlier one: on main. The Jobs wait on other Jobs Job is adding waits on a live Job ending, pushing or landing a pull request, or finishing a plan group or task. It lands first, and Start these Jobs chains a phase's Jobs with it.</li>
+<li>The quiz tool, being built: rounds that settle choices, ending on a page you approve.</li>
+<li>Plan gates that already exist: your approval, checks green, every started Job ended.</li>
+<li><code>armada-1622</code>: a plan cannot yet carry the design it came from. This closes it.</li>
+</ul>
+
+<h2>Order of work</h2>
+<ol>
+<li>Phases on the plan: a group gains questions, each with "proved when" and its answer, and decisions; on a Plan Job the Plan tab draws the plan as the page.</li>
+<li>Start these Jobs: starts a phase's Jobs in the Sub project with the group as brief, in order, two at a time.</li>
+<li>Findings back: a started Job answers its questions and suggests edits on its orchestrator's plan, in its own voice, and you accept them after the plan is approved too.</li>
+<li>The phase gate: the next group's Start opens on your Approve of the phase, and the Plan workflow starts a plan with the four groups.</li>
+<li>Plan kind in New Job, Promote on a Job, and the agent's one-time offer.</li>
+<li>Closing: the plan ends when every phase has landed and no thread is open.</li>
+</ol>
+<p>Comments on a plan's lines, and suggested edits while it waits on you, are on main; step 3 opens them to a started Job. Fleet's half of every step can start now.</p>
+
+<h2>Still open</h2>
+<ul>
+<li>How Goal met? also waits on open threads and unlanded phases: to agree with the Sub projects and orchestrators Job before step 6.</li>
+</ul>
+
+<h2>What is not planned</h2>
+<p>No phase moves on without your approval. No score on a quiz. A plan spans one project, as a Sub project does.</p>
+
+<h2>Decisions</h2>
+<ul>
+<li>1 Dec 2026: the plan page is the spine, picked over a phase board and a single orchestrator thread.</li>
+<li>1 Dec 2026: phases are written per plan, with Idea, Refine, Implement and Land as the default.</li>
+<li>1 Dec 2026: a spike Job reports only as edits to the plan page, so there is one page to read.</li>
+<li>1 Dec 2026: the quiz settles Refine's choices once it lands.</li>
+<li>2 Dec 2026: the plan page is the existing Plan tab, and each phase is a group of the recorded plan, picked over a Plan page tab of its own and two views in one tab. It replaces the 1 Dec readings that a phase is a marked section of an HTML page and a step of the orchestrator's workflow.</li>
+<li>1 Dec 2026, following from the design (read by Planning Jobs, not yet yours): a Job answers a question with an answer act, shown to you as an edit to accept.</li>
+<li>1 Dec 2026, agreed with Feature Catalog: the Plan workflow is its own workflow beside Orchestrate and sets <code>orchestrates: true</code>, the workflow property that makes a Job an orchestrator from its start. A plan's Goal met? also waits on landed phases and open threads, with its shape brought first to the Sub projects and orchestrators Job, which owns that flow from 2 Dec 2026.</li>
+</ul>
+</body>
+</html>
