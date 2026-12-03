@@ -253,6 +253,12 @@ pub fn begin(cx: &mut App) {
     begin_with(rest(), cx);
 }
 
+/// [`begin`] on No project, where the Reviews inbox lists every pull request: the mock's projects hold none of its
+/// repositories, so on Armada it would list none.
+pub fn begin_on_no_project(cx: &mut App) {
+    begin_with(Face { scoped: None, chosen: None, no_project: true, ..rest() }, cx);
+}
+
 /// Fleet's id of the project a walk's bar opens on, before the bar is drawn.
 pub fn opening_project(cx: &App) -> Option<String> {
     cx.try_global::<Opening>().and_then(|opening| opening.0.scoped_project().map(str::to_string))

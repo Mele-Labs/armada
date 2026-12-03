@@ -104,7 +104,12 @@ impl Stage {
             }
             Screen::Reviews => {
                 super::strip_marks::leave(cx);
-                crate::titlebar::scenes::begin(cx);
+                // The inbox narrows to the bar's project, and the mock's hold none of its pull requests' repositories.
+                if walk.name.starts_with("reviews") {
+                    crate::titlebar::scenes::begin_on_no_project(cx);
+                } else {
+                    crate::titlebar::scenes::begin(cx);
+                }
                 let jobs = crate::mock::jobs(walk.scenario)?;
                 let list: Entity<JobsList> = cx.new(|cx| JobsList::mock(&jobs, cx));
                 let keys = list.read(cx).focus_handle().clone();
