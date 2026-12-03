@@ -89,13 +89,13 @@ impl TunePicker {
         TunePicker { models, default, model, effort, at, focus: cx.focus_handle(), default_said: None, harnesses: Vec::new(), harness: None, anchor: Anchor::BottomLeft, priority: 1 }
     }
 
-    /// The panel as a review check's Model field opens it: under the field, the harnesses first, and the
-    /// first row the review model.
-    pub fn for_review(mut self, harnesses: Vec<String>, harness: Option<String>) -> Self {
+    /// The panel as a review check's Model field opens it: under the field where there is room, over it where not,
+    /// the harnesses first, the first row the review model, and wide enough for every effort.
+    pub fn for_review(mut self, harnesses: Vec<String>, harness: Option<String>, below: bool) -> Self {
         self.default_said = Some("Review model".into());
         self.harnesses = harnesses;
         self.harness = harness;
-        self.anchor = Anchor::TopLeft;
+        self.anchor = if below { Anchor::TopLeft } else { Anchor::BottomLeft };
         self.priority = 4;
         self
     }
@@ -179,6 +179,8 @@ impl Render for TunePicker {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = cx.look();
         let selected = self.row_at();
+        // A review check's panel: wider, and its efforts wrap rather than run past its edge.
+        let review = self.default_said.is_some();
         let row = |id: SharedString, label: SharedString, name: SharedString, ticked: bool, at: usize, cx: &Context<Self>| {
             labelled(
                 div()
@@ -282,6 +284,7 @@ impl Render for TunePicker {
                         div()
                             .id("tune-effort")
                             .flex()
+                            .when(review, |steps| steps.flex_wrap())
                             .gap(look.length(token::SPACE_1))
                             .child(step("effort-auto".into(), "Auto".into(), chosen.is_none(), None, cx))
                             .children(steps.iter().map(|effort| {
@@ -342,7 +345,7 @@ impl Render for TunePicker {
                     .occlude()
                     .when(!below, |panel| panel.mb(look.length(token::SPACE_2)))
                     .when(below, |panel| panel.mt(look.length(token::SPACE_1)))
-                    .w(look.length(token::SPACE_12) * 6.)
+                    .w(look.length(token::SPACE_12) * if review { 7.5 } else { 6. })
                     .flex()
                     .flex_col()
                     .p(look.length(token::SPACE_1))

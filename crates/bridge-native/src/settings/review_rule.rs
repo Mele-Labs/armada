@@ -907,13 +907,19 @@ impl SettingsOverlay {
             _ => None,
         };
         let name = tune_name(&self.review_rule.open, tool_name.as_deref());
-        let Some(at) = super::view::bounds_of(window, cx, Role::Button, &name).map(|bounds| bounds.bottom_left()) else { return };
+        let Some(field) = super::view::bounds_of(window, cx, Role::Button, &name) else { return };
         let held = self.models.held.as_ref().and_then(|held| held.as_ref().ok());
+        // Under the field where the panel fits above the window's foot, over it where not: a row for each model and
+        // the review model, and about four more for the harness, the effort and the panel's edges.
+        let rows = held.map_or(3, |held| held.offered.iter().filter(|one| one.on).count() + 1);
+        let tall = crate::look::ActiveLook::look(&**cx).length(token::H_CONTROL_LG) * (rows as f32 + 4.);
+        let below = field.bottom() + tall < window.viewport_size().height;
+        let at = if below { field.bottom_left() } else { field.origin };
         let offered = held.map(|held| held.offered.clone());
         let harnesses = held.map(|held| held.harnesses.clone()).unwrap_or_default();
         let default = self.slot_word(super::models::Slot::Reviews);
         let FormTuning { model, effort, harness } = self.review_rule.tuning.clone();
-        let picker = cx.new(|cx| TunePicker::new(offered, default, model, effort, at, cx).for_review(harnesses, harness));
+        let picker = cx.new(|cx| TunePicker::new(offered, default, model, effort, at, cx).for_review(harnesses, harness, below));
         let tuned = cx.subscribe_in(&picker, window, |this, _, tuned: &Tuned, _, cx| {
             this.review_rule.tuning = FormTuning { model: tuned.model.clone(), effort: tuned.effort.clone(), harness: tuned.harness.clone() };
             cx.notify();
