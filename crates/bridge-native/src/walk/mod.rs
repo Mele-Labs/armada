@@ -1554,6 +1554,30 @@ pub static WALKS: &[Walk] = &[
         ],
     },
     Walk {
+        name: "jobs-two-judges",
+        title: "A Job two judges read: one mark on its row, each reading under its judge's name",
+        screen: Screen::Jobs,
+        scenario: "jobs-two-judges",
+        steps: &[
+            step("Two judges read this Job: Adversarial left a note and Code found nothing", Verb::Look, "row", "Move Bridge's thread rows into Fleet"),
+            step(
+                "Its row keeps one mark in its column: notes wait where any judge left some, and the tooltip names each judge",
+                Verb::Hover,
+                "button",
+                "Judged as Adversarial: notes waiting. Judged as Code: nothing missed, Move Bridge's thread rows into Fleet",
+            ),
+            step("A check only where every judge found nothing", Verb::Hover, "button", "Judged as Adversarial: nothing missed. Judged as Code: nothing missed, Audit the docs index"),
+            step(
+                "A press on the mark opens the Job at its Judge tab, each judge's reading under its name",
+                Verb::PressOn("button", "Judged as Adversarial: notes waiting. Judged as Code: nothing missed, Move Bridge's thread rows into Fleet"),
+                "heading",
+                "Judged as Adversarial",
+            ),
+            step("Adversarial's note waits under its name", Verb::Look, "list", "Notes from the judge"),
+            step("Code's reading stands under its own name: nothing missed", Verb::Look, "heading", "Judged as Code"),
+        ],
+    },
+    Walk {
         name: "native-thread-presses",
         title: "What a press does in a Job's thread",
         screen: Screen::Jobs,
