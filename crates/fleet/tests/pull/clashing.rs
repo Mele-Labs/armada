@@ -280,6 +280,41 @@ async fn a_holder_that_ends_takes_its_clashes_with_it() {
     assert!(!rig.fleet.writes().holders().iter().any(|(who, ..)| *who == Who::Session("sess-a".into())));
 }
 
+/// Mark `id` paused, or resumed, as the person's press keeps it.
+async fn paused(rig: &Rig, id: &str, paused: bool) {
+    let mut hosting = rig.fleet.store().lock().await.hosting(id).expect("read").expect("hosted");
+    hosting.paused_at = paused.then(|| String::from("2026-12-03T09:00:00Z"));
+    rig.fleet.store().lock().await.keep_hosting(&hosting).expect("kept");
+}
+
+/// The owner's ruling, 3 Dec 2026: **Fleet tells no Job of a clash with a paused Job**, and a paused Job
+/// is told of none. Its Resume checks it again as if new, and only then is the clash told.
+#[tokio::test]
+async fn a_paused_job_is_in_no_clash_until_its_resume_checks_it_again() {
+    let rig = a_hosted_rig();
+    let one = rig.a_hosted_session_in_slot(1, "f.txt", 5, "a").await;
+    let other = rig.a_hosted_session_in_slot(2, "f.txt", 5, "b").await;
+    paused(&rig, &other, true).await;
+
+    rig.checks(&one, &other).await;
+
+    assert!(rig.notices_of(&one).await.is_empty(), "nothing about a paused Job");
+    assert!(rig.notices_of(&other).await.is_empty(), "nothing to a paused Job");
+    assert!(rig.clashes().await.clashes.is_empty());
+    assert!(!rig.fleet.writes().holders().iter().any(|(who, ..)| *who == Who::Session(other.clone())));
+
+    paused(&rig, &other, false).await;
+    rig.fleet.pause_lifted(&other).await;
+    assert!(
+        rig.fleet.writes().holders().iter().any(|(who, ..)| *who == Who::Session(other.clone())),
+        "the Resume credits what it changed"
+    );
+    rig.checks(&one, &other).await;
+
+    assert_eq!(rig.notices_of(&one).await, vec![Some(String::from("write_clash"))]);
+    assert_eq!(rig.clashes().await.clashes.len(), 1);
+}
+
 /// The next `write_clashes.changed` within `wait`, passing every other event by.
 async fn pushed(watching: &mut api::Subscription, wait: Duration) -> Option<ipc::AllWriteClashes> {
     tokio::time::timeout(wait, async {

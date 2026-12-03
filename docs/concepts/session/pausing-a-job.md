@@ -18,7 +18,8 @@ Once the Job holds its slot again it carries on (below).
 A pause while it waits calls the wait off.
 
 **Only a person's Resume lifts a pause, or the wait that made it (below), and nothing else wakes the Job.** Its process is not started by any message, its lease is not taken by any call, and Fleet's notices answer "not told" so the watch, limit, pull request and batched notices ask again after Resume.
-A person's message and another Job's word are written to the thread at once and kept, in the order they came, in the table the start card keeps its own turns in (`held_later_turns`).
+A person's message is written to the thread at once and kept, in the order they came, in the table the start card keeps its own turns in (`held_later_turns`).
+**Another Job's message is refused**, its parent's included (`a-job-fleet-hosts.md`), and **no clash is told about a paused Job or to one** (`../fleet.md`, *Write clashes* and *Claims a Job holds*): its Resume checks its writes again as if it were new. Decided by the owner, 3 Dec 2026.
 A message may land while the Resume waits for a slot; it is kept the same way.
 **When the Job holds its slot again, at the Resume or when the line grants one,** the kept turns go as its next turns.
 With none kept, Fleet tells it "You were paused and have been resumed. Carry on with what you were doing."

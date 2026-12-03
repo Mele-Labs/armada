@@ -189,6 +189,10 @@ async fn two_jobs_writing_one_file_are_both_told_and_both_carry_on() {
     assert!(to_second.len() == 1 && to_second[0].contains("Job \"Tidy the log\" on octocat's Mac home also writes `src/log.rs`"), "{to_second:?}");
     let to_first = home.told(&first).await;
     assert!(to_first.len() == 1 && to_first[0].contains("Job \"Quiet the log\" on octocat's Mac work also writes `src/log.rs`"), "{to_first:?}");
+    // 3 Dec 2026: neither Mac shares its Jobs, so neither Job is told to message a Job it cannot write to.
+    for word in [&to_first[0], &to_second[0]] {
+        assert!(word.ends_with("It cannot be messaged from this Job.") && !word.contains("Message it"), "{word}");
+    }
     for (mac, job) in [(&home, &first), (&work, &second)] {
         let record = mac.record(job).await;
         assert!(record.claim_waits.is_empty(), "a file is never waited on");
@@ -375,4 +379,41 @@ async fn a_pair_where_one_job_yields_is_never_told_and_its_clash_keeps_the_other
         assert_eq!((clash.standing, clash.files.as_slice(), clash.first.as_ref()), (ipc::ClashStanding::Agreed, ["src/log.rs".to_string()].as_slice(), Some(&other)));
         assert_eq!(clash.jobs[0].session_id, sweep, "kept as the sweep's own settle_clash would keep it");
     }
+}
+
+/// The owner's ruling, 3 Dec 2026: "Fleet shouldn't notify you about a paused job." A file two Jobs write is told to
+/// neither while one is paused, and its Resume tells both, as if the clash were new.
+#[tokio::test]
+async fn a_file_shared_with_a_paused_job_is_told_to_neither_until_it_is_resumed() {
+    let (shared, remote) = (FakeStore::new(), FakeBeadsRemote::new());
+    let home = mac("home", &shared, &remote).await;
+    let one = home.job("Tidy the log").await;
+    let two = home.job("Sub project and orchestrator work").await;
+    let paused = |at: Option<&str>| {
+        let (fleet, id, at) = (Arc::clone(&home.rig.fleet), two.as_str().to_string(), at.map(str::to_string));
+        async move {
+            let mut hosting = fleet.store().lock().await.hosting(&id).expect("read").expect("hosted");
+            hosting.paused_at = at;
+            fleet.store().lock().await.keep_hosting(&hosting).expect("kept");
+        }
+    };
+    home.writes(&one, "src/log.rs");
+    home.writes(&two, "src/log.rs");
+    paused(Some("2026-12-03T09:00:00Z")).await;
+
+    home.pass(1).await;
+    home.pass(300).await;
+    home.pass(300).await;
+
+    assert!(home.told(&one).await.is_empty(), "nothing about a paused Job: {:?}", home.told(&one).await);
+    assert!(home.told(&two).await.is_empty(), "nothing to a paused Job: {:?}", home.told(&two).await);
+
+    paused(None).await;
+    home.pass(300).await;
+
+    let address = fleet::session_host::address_of(two.as_str());
+    let to_one = home.told(&one).await;
+    assert!(to_one.len() == 1 && to_one[0].contains(&format!("also writes `src/log.rs`. Message it at {address}")), "{to_one:?}");
+    let to_two = home.told(&two).await;
+    assert!(to_two.len() == 1 && to_two[0].contains("Job \"Tidy the log\" on octocat's Mac home also writes `src/log.rs`"), "{to_two:?}");
 }
