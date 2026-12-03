@@ -53,6 +53,8 @@ impl Extra {
 pub(crate) struct MockMate {
     pub extras: HashMap<String, Extra>,
     pub errands: Vec<String>,
+    /// What he asked it to remind him of: when, and the words.
+    pub reminders: Vec<(String, String)>,
     pub areas: Vec<String>,
     pub contract: Option<ipc::FirstMateContract>,
     /// Its talk about one item, oldest first: the item, then whether he said it and the words.
@@ -803,9 +805,9 @@ impl MateView {
     fn render_rail(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let look = cx.look().clone();
         let heading = |name: &'static str| div().mt(look.length(token::SPACE_3)).mb(look.length(token::SPACE_1)).text_size(look.length(token::TEXT_2XS)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_MUTED)).child(name);
-        let errands = match Self::mock(cx) {
-            Some(mock) => mock.errands,
-            None => self.errands.iter().map(|errand| errand.words.clone()).collect(),
+        let (errands, reminders) = match Self::mock(cx) {
+            Some(mock) => (mock.errands, mock.reminders),
+            None => (self.errands.iter().map(|errand| errand.words.clone()).collect(), Vec::new()),
         };
         let switches = self.contract(cx).map(|contract| contract.switches).unwrap_or_default();
         let named = |name: ipc::FirstMateSwitchName| match name {
@@ -830,8 +832,18 @@ impl MateView {
                 .border_color(look.color(token::BORDER_SUBTLE))
                 .bg(look.color(token::BG_SUNKEN))
                 .text_size(look.length(token::TEXT_XS))
-                .when(!errands.is_empty(), |rail| {
-                    rail.child(heading("Errands")).children(errands.into_iter().map(|words| div().py(px(3.)).text_color(look.color(token::FG_MUTED)).child(words)))
+                .when(!errands.is_empty() || !reminders.is_empty(), |rail| {
+                    rail.child(heading("Errands"))
+                        .children(errands.into_iter().map(|words| div().py(px(3.)).text_color(look.color(token::FG_MUTED)).child(words)))
+                        // What he asked to be reminded of stands with the errands he handed it, each with its time.
+                        .children(reminders.into_iter().map(|(when, words)| {
+                            div()
+                                .flex()
+                                .gap(look.length(token::SPACE_2))
+                                .py(px(3.))
+                                .child(div().flex_none().text_color(look.color(token::FG_SUBTLE)).child(when))
+                                .child(div().flex_1().min_w_0().text_color(look.color(token::FG_MUTED)).child(words))
+                        }))
                 })
                 .when(!switches.is_empty(), |rail| {
                     rail.child(heading("Does on its own")).children(switches.into_iter().map(|switch| {
@@ -1062,6 +1074,7 @@ pub(crate) fn begin_mock(scenario: &str, cx: &mut App) {
     cx.set_global(MockMate {
         extras: HashMap::from([("mate-clash".to_string(), clash), ("mate-switch".to_string(), switch)]),
         errands: vec!["Hold #4258 until #4256 lands".into(), "Close stale branches, Fridays".into()],
+        reminders: vec![("14:00".into(), "Check the Pocket build on the phone".into())],
         areas: vec!["Bridge".into(), "Fleet".into(), "Pocket".into(), "Docs".into()],
         contract: Some(ipc::FirstMateContract {
             project: "armada".into(),

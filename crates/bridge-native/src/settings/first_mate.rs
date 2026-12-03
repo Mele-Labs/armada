@@ -3,7 +3,8 @@
 //! taught it; and the whole of it as text. `.armada/documents/first-mate-bridge.html`, approved 2 and 3 Dec 2026.
 //!
 //! **Each change saves the contract whole** (`save_first_mate`), as Fleet keeps it, and the page draws what Fleet answers.
-//! Limits holds how many Jobs build at once (`building_cap`) and what happens at night (`nights`). Under each line of what
+//! Limits holds how many Jobs build at once (`building_cap`), its daily token cap (`daily_tokens`) and what happens at
+//! night (`nights`). Under each line of what
 //! it brings stand the first mate's two examples, one it would bring and one it would not; he corrects one in place and it
 //! is kept as his (`write_brings_example`), apart from the contract.
 
@@ -45,6 +46,28 @@ fn night_at(typed: &str) -> Option<String> {
     (hours < 24 && minutes < 60 && typed.trim().len() <= 5).then(|| format!("{hours:02}:{minutes:02}"))
 }
 
+/// A daily token cap as typed: blank is no cap, and a figure may carry commas or spaces between its digits.
+fn tokens_typed(typed: &str) -> Result<Option<u64>, ()> {
+    let digits: String = typed.chars().filter(|one| !matches!(one, ',' | ' ' | '_')).collect();
+    if digits.is_empty() {
+        return Ok(None);
+    }
+    digits.parse::<u64>().map(Some).map_err(|_| ())
+}
+
+/// A figure with its thousands apart, as the field shows it.
+fn tokens_said(tokens: u64) -> String {
+    let digits = tokens.to_string();
+    let mut said = String::new();
+    for (at, digit) in digits.chars().enumerate() {
+        if at > 0 && (digits.len() - at) % 3 == 0 {
+            said.push(',');
+        }
+        said.push(digit);
+    }
+    said
+}
+
 fn cap_said(cap: Option<u32>) -> String {
     cap.map_or("No cap".to_string(), |n| n.to_string())
 }
@@ -82,6 +105,8 @@ pub struct MatePage {
     cap_track: Rc<Cell<Option<Bounds<Pixels>>>>,
     /// The time Jobs pause at night, while they do.
     night: Entity<InputState>,
+    /// Its daily token cap, blank for none.
+    tokens: Entity<InputState>,
     /// The first mate's examples under the lines it brings, and a field for each: the line, then whether it would bring it.
     examples: Vec<BringsExample>,
     example_fields: BTreeMap<(String, bool), Entity<InputState>>,
@@ -201,11 +226,12 @@ impl MatePage {
         let add_path = cx.new(|cx| InputState::new(window, cx).placeholder("Add a file or folder, such as crates/ipc/**"));
         let add_rule = cx.new(|cx| InputState::new(window, cx).placeholder("Add a rule"));
         let night = cx.new(|cx| InputState::new(window, cx).placeholder(NIGHT_AT));
+        let tokens = cx.new(|cx| InputState::new(window, cx).placeholder("No cap"));
         let words = cx.new(|cx| TextareaState::new(window, cx).auto_grow(6, 18));
         let enter = |field: &'static str| move |this: &mut SettingsOverlay, _: &Entity<InputState>, event: &InputEvent, window: &mut Window, cx: &mut Context<SettingsOverlay>| {
             match event {
                 InputEvent::PressEnter { .. } => this.mate_typed(field, window, cx),
-                InputEvent::Blur if field == "name" || field == "night" => this.mate_typed(field, window, cx),
+                InputEvent::Blur if matches!(field, "name" | "night" | "tokens") => this.mate_typed(field, window, cx),
                 _ => {}
             }
         };
@@ -215,6 +241,7 @@ impl MatePage {
             cx.subscribe_in(&add_path, window, enter("path")),
             cx.subscribe_in(&add_rule, window, enter("rule")),
             cx.subscribe_in(&night, window, enter("night")),
+            cx.subscribe_in(&tokens, window, enter("tokens")),
         ];
         MatePage {
             project: None,
@@ -230,6 +257,7 @@ impl MatePage {
             keys: BTreeMap::new(),
             cap_track: Rc::default(),
             night,
+            tokens,
             examples: Vec::new(),
             example_fields: BTreeMap::new(),
             _examples: None,
@@ -308,6 +336,8 @@ impl SettingsOverlay {
                 FirstMateNights::KeepRunning => NIGHT_AT.to_string(),
             };
             self.mate.night.update(cx, |state, cx| state.set_value(at, window, cx));
+            let tokens = contract.daily_tokens.map(tokens_said).unwrap_or_default();
+            self.mate.tokens.update(cx, |state, cx| state.set_value(tokens, window, cx));
             self.read_examples(window, cx);
         }
         self.mate.state = Some(answer);
@@ -348,6 +378,7 @@ impl SettingsOverlay {
             stops.extend((0..MODES.len()).filter_map(|mode| key(&format!("switch:{at}:{mode}"))));
         }
         stops.extend(key("cap"));
+        stops.push(field(&page.tokens));
         stops.extend(key("night:0"));
         stops.extend(key("night:1"));
         if matches!(contract.nights, FirstMateNights::PauseAt { .. }) {
@@ -436,6 +467,7 @@ impl SettingsOverlay {
             "brings" => &self.mate.add_brings,
             "path" => &self.mate.add_path,
             "night" => &self.mate.night,
+            "tokens" => &self.mate.tokens,
             _ => &self.mate.add_rule,
         }
         .clone();
@@ -444,6 +476,19 @@ impl SettingsOverlay {
         match field {
             "name" if typed != contract.name => next.name = typed,
             "name" => return,
+            "tokens" => {
+                let Ok(cap) = tokens_typed(&typed) else {
+                    self.mate.refused = Some(format!("{typed} is not a number of tokens. Write it as 2,000,000, or leave it blank for no cap."));
+                    cx.notify();
+                    return;
+                };
+                if cap == contract.daily_tokens {
+                    return;
+                }
+                next.daily_tokens = cap;
+                self.save_mate(next, window, cx);
+                return;
+            }
             "night" => {
                 let Some(at) = night_at(&typed) else {
                     self.mate.refused = Some(format!("{typed} is not a time. Write it as 19:00."));
@@ -698,6 +743,7 @@ impl SettingsOverlay {
                 "mate-limits",
                 vec![
                     row("cap", "Jobs building at once", Some("Past this, it holds a Job's start and starts it once one lands."), self.cap_slider(contract, look, window, cx), true),
+                    row("tokens", "Daily tokens", Some("Past this, it stops acting until midnight and Jobs ask you directly."), self.tokens_field(look, window, cx), false),
                     row("night", "At night", Some("Paused Jobs resume in the morning when you are back."), self.night_choice(contract, look, window, cx), false),
                 ],
             )
@@ -799,6 +845,29 @@ impl SettingsOverlay {
             .child(labelled(track, Role::Slider, format!("Jobs building at once: {}", cap_said(contract.building_cap))))
             .child(div().flex_none().w(look.length(token::SPACE_12)).text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(cap_said(contract.building_cap)))
             .into_any_element()
+    }
+
+    /// Its daily token cap as Settings' number field: the figure, its unit inside at the right.
+    fn tokens_field(&self, look: &Look, window: &Window, cx: &Context<Self>) -> AnyElement {
+        let state = &self.mate.tokens;
+        let focus = state.read(cx).focus_handle(cx);
+        let unit = div().text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).text_color(look.color(token::FG_SUBTLE)).child("tokens");
+        let frame = div()
+            .id("mate-tokens")
+            .key_context(crate::keymap::TEXT_BOX)
+            .flex_none()
+            .w(look.length(token::SPACE_12) * 4.)
+            .h(look.length(token::H_CONTROL))
+            .flex()
+            .items_center()
+            .rounded(look.length(token::RADIUS_MD))
+            .border(look.length(token::BORDER_WIDTH))
+            .border_color(look.color(token::BORDER_DEFAULT))
+            .bg(look.color(token::BG_SUNKEN))
+            .text_size(look.length(token::TEXT_BASE))
+            .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+            .child(Input::new(state).appearance(false).bordered(false).suffix(unit));
+        labelled(ringed(look, frame, &focus, window), Role::TextInput, "Daily tokens").into_any_element()
     }
 
     /// Keep running or Pause at a time, and the time while it pauses.
@@ -986,6 +1055,15 @@ mod tests {
         for name in ["runs", "colour:3", "kind:2", "remove-brings:0", "remove-path:1", "remove-rule:0", "switch:2:1", "cap:8", "night:1", "edit-text", "save-text", "cancel-text"] {
             assert!(press_of(name).is_some(), "{name}");
         }
+    }
+
+    #[test]
+    fn a_daily_cap_reads_with_its_commas_and_blank_is_no_cap() {
+        assert_eq!(tokens_typed("2,000,000"), Ok(Some(2_000_000)));
+        assert_eq!(tokens_typed(" "), Ok(None));
+        assert_eq!(tokens_typed("lots"), Err(()));
+        assert_eq!(tokens_said(2_000_000), "2,000,000");
+        assert_eq!(tokens_said(950), "950");
     }
 
     #[test]
