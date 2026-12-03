@@ -3733,7 +3733,7 @@ impl JobsList {
         // A snoozed Job is quiet to the eye as well: its edge stays amber and nothing moves.
         let needs = row.mark.is_some_and(|mark| mark.lamp == JobLamp::Needs) && !opened && row.snoozed.is_none() && !row.asleep;
         // A lead names the phase it is on, with its own glyph, in place of its state.
-        let lead_mark = lead::row_mark(&row.id, look, cx);
+        let lead_mark = lead::row_mark(self, &row.id, look, cx);
         let state = row.mark.filter(|_| !row.paused && !row.asleep && lead_mark.is_none()).map(|mark| (glyph_of(mark.state, row.pr.as_deref()), hue_of(mark.state)));
         let rail = look.length(token::BORDER_WIDTH) * 2.;
         // Pocket's tree (`pocket.css`, `.pk-guide`): each level steps in by space-6.

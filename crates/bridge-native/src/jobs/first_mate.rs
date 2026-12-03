@@ -849,7 +849,7 @@ impl MateView {
 }
 
 /// An answer posted to Fleet, or its refusal in Fleet's words.
-async fn post(port: u16, route: &'static str, body: String) -> Result<(), String> {
+pub(super) async fn post(port: u16, route: &'static str, body: String) -> Result<(), String> {
     let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| why.to_string())?;
     match runtime.block_on(crate::transport::post(port, route, body))? {
         (status, _) if (200..300).contains(&status) => Ok(()),
