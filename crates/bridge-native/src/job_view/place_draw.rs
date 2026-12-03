@@ -316,6 +316,8 @@ impl JobView {
                     "Tabs",
                 ),
             )
+            // The first mate's switch stands beside its name, on its thread's strip.
+            .children(if thread_like { self.mate_switch(&job, look, cx) } else { None })
             .child(self.add_button(&add_id, look, cx))
             .children(self.strip_end(one, zoomed, tabs.is_empty(), look, cx));
 

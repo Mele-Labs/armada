@@ -329,6 +329,10 @@ impl SettingsOverlay {
     /// What Fleet answered: the contract is drawn, and its name put in its field.
     fn mate_took(&mut self, answer: Result<FirstMateContract, String>, window: &mut Window, cx: &mut Context<Self>) {
         if let Ok(contract) = &answer {
+            // The switch beside the first mate's name reads what Settings last had from Fleet, and this from it.
+            if let Some(project) = self.mate.project.clone() {
+                crate::jobs::first_mate::contract_kept(&project, contract, cx);
+            }
             let name = contract.name.clone();
             self.mate.name.update(cx, |state, cx| state.set_value(name, window, cx));
             let at = match &contract.nights {
@@ -1031,6 +1035,21 @@ fn button(look: &Look, press: gpui::Stateful<gpui::Div>, primary: bool) -> gpui:
         .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
         .when(primary, |button| button.bg(look.color(token::ACCENT)).border_color(look.color(token::ACCENT)).text_color(look.color(token::FG_INVERSE)))
         .when(!primary, |button| button.bg(look.color(token::BG_OVERLAY)).border_color(look.color(token::BORDER_STRONG)).text_color(look.color(token::FG_DEFAULT)))
+}
+
+/// The First mate page on `project` as it reads it from Fleet, for a test that sets a switch elsewhere and looks here.
+#[cfg(test)]
+impl SettingsOverlay {
+    pub(crate) fn open_mate_page_on(&mut self, project: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.scope.project = Some((project.to_string(), project.to_string()));
+        self.mate.project = None;
+        self.read_mate(window, cx);
+    }
+
+    /// Whether the page's switch reads On; None before Fleet answered.
+    pub(crate) fn mate_page_runs(&self) -> Option<bool> {
+        self.mate.contract().map(|contract| contract.on)
+    }
 }
 
 #[cfg(test)]

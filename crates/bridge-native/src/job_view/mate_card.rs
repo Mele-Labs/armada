@@ -5,7 +5,7 @@
 //! his own answer. Send stays grey until a row is chosen, and Enter sends: an option as it reads is its `choice`, changed
 //! words or his own are `text`. Later puts the item after the rest.
 
-use gpui::{div, prelude::*, px, AnyElement, App, Context, Entity, FontWeight, Role, SharedString, Subscription, Window};
+use gpui::{div, prelude::*, px, AnyElement, App, Context, Entity, FocusHandle, FontWeight, Role, SharedString, Subscription, Window};
 use gpui_component::input::{InputEvent, Textarea, TextareaState};
 use ipc::{AnswerWaiting, LaterWaiting, SessionId, WaitingItem};
 
@@ -23,6 +23,8 @@ pub(super) struct MateCard {
     field: Entity<TextareaState>,
     /// The item and the row, by place: past the options is his own answer.
     chosen: Option<(String, usize)>,
+    /// The key of the switch that turns the first mate on and off, beside its name.
+    runs: FocusHandle,
 }
 
 impl MateCard {
@@ -33,7 +35,41 @@ impl MateCard {
             InputEvent::Change => cx.notify(),
             _ => {}
         });
-        (MateCard { field, chosen: None }, sends)
+        (MateCard { field, chosen: None, runs: cx.focus_handle() }, sends)
+    }
+}
+
+impl JobView {
+    /// The switch beside the first mate's name, on its thread's strip: it writes the contract Settings writes, so the two read
+    /// the same. Off, the view still opens on its last thread, and On starts it again. Space or Enter flips it from its key.
+    pub(super) fn mate_switch(&self, job: &str, look: &Look, cx: &mut Context<Self>) -> Option<AnyElement> {
+        if !self.is_mate(job, cx) {
+            return None;
+        }
+        let mate = self.list.read(cx).mate_view()?;
+        let on = mate.read(cx).runs(cx)?;
+        let said = if on { "First mate: on" } else { "First mate: off" };
+        let flip = mate.clone();
+        let keyed = mate.clone();
+        let face = div()
+            .id("first-mate-runs")
+            .flex_none()
+            .flex()
+            .items_center()
+            .px(look.length(token::SPACE_2))
+            .cursor_pointer()
+            .track_focus(&self.mate.runs)
+            .tab_stop(true)
+            .tooltip(tip(if on { "On. Press to switch the first mate off" } else { "Off. Press to switch the first mate on" }))
+            .on_click(move |_, _, cx| flip.update(cx, |mate, cx| mate.flip_runs(cx)))
+            .on_key_down(move |event: &gpui::KeyDownEvent, _, cx| {
+                if matches!(event.keystroke.key.as_str(), "space" | "enter") && !event.keystroke.modifiers.modified() {
+                    keyed.update(cx, |mate, cx| mate.flip_runs(cx));
+                    cx.stop_propagation();
+                }
+            })
+            .child(crate::settings::view::switch_track(look, on, false));
+        Some(labelled(face, Role::Switch, said).into_any_element())
     }
 }
 

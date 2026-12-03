@@ -1,6 +1,7 @@
 //! The first mate's Talk is the Job view on its session (his ruling of 3 Dec 2026: a message he sent showed nothing, as the
 //! old view never had Fleet read its thread). Opening it reads the thread from Fleet, a reply Fleet streams after is drawn, and
-//! the item it brings stands as the first mate's card over the message box.
+//! the item it brings stands as the first mate's card over the message box. Its Record shows acts alone, each in its own words
+//! and kept to its row, and the switch beside its name writes the contract Settings reads.
 
 use super::*;
 use gpui::{Role, TestAppContext, VisualTestContext};
@@ -22,9 +23,40 @@ fn thread() -> JobThread {
     ipc::decode::<JobThread>("thread", wire.as_bytes()).expect("the thread decodes")
 }
 
-/// A stand-in Fleet that answers a read of the first mate's thread with [`thread`], anything else with `{}`, and sends each
-/// request's path down `seen`.
-fn stand_in_fleet(seen: std::sync::mpsc::Sender<String>) -> u16 {
+/// The refusal Fleet gave a call it could not read: one line with no space in it, as wide as the pane many times over.
+fn unbroken() -> String {
+    format!(r#"{{"code":"api.undecodable_request","message":"{}"}}"#, "x".repeat(600))
+}
+
+/// The first mate's record as Fleet keeps it: an act refused with a long unbroken reason, a read, and an act with no label of
+/// its own whose words are the call's body.
+fn acts() -> String {
+    let act = |id: &str, operation: &str, words: &str, refused: Option<String>| ipc::FirstMateAct {
+        id: id.into(),
+        project: "armada".into(),
+        at: "2026-12-03T13:50:00Z".into(),
+        operation: operation.into(),
+        job: None,
+        words: words.into(),
+        detail: None,
+        outcome: if refused.is_some() { ipc::FirstMateActOutcome::Refused } else { ipc::FirstMateActOutcome::Done },
+        why: refused,
+        undone_at: None,
+    };
+    ipc::encode(&ipc::FirstMateActs {
+        acts: vec![
+            act("a1", "tell_session", "Rebase the chip on main", Some(unbroken())),
+            act("a2", "list_jobs", "{}", None),
+            act("a3", "dispute_fleet", r#"{"why":"It names a paused Job"}"#, None),
+        ],
+    })
+    .expect("the acts encode")
+}
+
+/// A stand-in Fleet that answers a read of the first mate's thread with [`thread`], its record with [`acts`], and its contract
+/// with what `kept` holds, which a POST of the contract replaces, as Fleet keeps it; anything else with `{}`. Each request's
+/// method and path, and a POST's body, go down `seen`.
+fn stand_in_fleet(seen: std::sync::mpsc::Sender<String>, kept: std::sync::Arc<std::sync::Mutex<String>>) -> u16 {
     use std::io::{BufRead, BufReader, Read, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
     let port = listener.local_addr().expect("its address").port();
@@ -33,7 +65,7 @@ fn stand_in_fleet(seen: std::sync::mpsc::Sender<String>) -> u16 {
         // Each connection on its own thread, and a read that waits no more than a second, so one that sends nothing holds
         // up no other.
         for stream in listener.incoming().flatten() {
-            let (seen, read) = (seen.clone(), read.clone());
+            let (seen, read, kept) = (seen.clone(), read.clone(), kept.clone());
             std::thread::spawn(move || {
                 let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(1)));
                 let mut reader = BufReader::new(stream.try_clone().expect("the stream"));
@@ -51,9 +83,15 @@ fn stand_in_fleet(seen: std::sync::mpsc::Sender<String>) -> u16 {
                 }
                 let mut sent = vec![0u8; length];
                 let _ = reader.read_exact(&mut sent);
+                let method = first.split_whitespace().next().unwrap_or_default().to_string();
                 let path = first.split_whitespace().nth(1).unwrap_or_default().to_string();
-                let body = answer(&path, read);
-                let _ = seen.send(path);
+                let sent = String::from_utf8_lossy(&sent).to_string();
+                let contract = path.starts_with("/projects/project/") && path.ends_with("/first_mate");
+                if contract && method == "POST" {
+                    *kept.lock().expect("the contract") = sent.clone();
+                }
+                let body = if contract { kept.lock().expect("the contract").clone() } else { answer(&path, read) };
+                let _ = seen.send(if method == "POST" { format!("POST {path} {sent}") } else { path });
                 let mut stream = stream;
                 let _ = write!(stream, "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{body}", body.len());
             });
@@ -72,6 +110,7 @@ fn answer(path: &str, thread: String) -> String {
         "/sessions/graphs" => format!(r#"{{"session_id":"{FIRST_MATE}","graphs":[],"feeds":[]}}"#),
         "/sessions/quick" => r#"{"asked":[],"learnt":[]}"#.to_string(),
         "/settings" => include_str!("../settings/mock-settings.json").to_string(),
+        acts if acts.ends_with("/first_mate/acts") => self::acts(),
         _ => "{}".to_string(),
     }
 }
@@ -98,14 +137,27 @@ fn drawn(cx: &mut VisualTestContext, role: Role, name: &str) -> usize {
     cx.update(|window, cx| cx.try_global::<LabelBook>().map_or(0, |book| book.drawn(window.window_handle().window_id()).iter().filter(|one| one.role == role && one.name.as_ref() == name).count()))
 }
 
-#[gpui::test]
-fn opening_the_first_mate_reads_its_thread_draws_a_streamed_reply_and_its_item_on_the_card(cx: &mut TestAppContext) {
+/// What a test of the opened first mate holds: its window, the list, Fleet's connection, what the stand-in was asked, and the
+/// contract it keeps.
+struct Opened<'a> {
+    cx: &'a mut VisualTestContext,
+    list: gpui::Entity<JobsList>,
+    fleet: gpui::Entity<crate::fleet::FleetConnection>,
+    asked: std::sync::mpsc::Receiver<String>,
+    kept: std::sync::Arc<std::sync::Mutex<String>>,
+}
+
+/// The first mate of Armada opened as ⌘0 opens it, in a window that draws the Job view, against a stand-in Fleet whose contract
+/// has it on.
+fn opened(cx: &mut TestAppContext) -> Opened<'_> {
     cx.update(|cx| {
         gpui_component::init(cx);
         crate::look::init(cx);
     });
     let (seen, asked) = std::sync::mpsc::channel();
-    let port = stand_in_fleet(seen);
+    let on = ipc::FirstMateContract { project: "armada".into(), on: true, ..Default::default() };
+    let kept = std::sync::Arc::new(std::sync::Mutex::new(ipc::encode(&on).expect("the contract encodes")));
+    let port = stand_in_fleet(seen, kept.clone());
     let fleet = cx.new(crate::fleet::FleetConnection::idle);
     fleet.update(cx, |fleet, cx| fleet.connect_at(port, cx));
     let records = crate::mock::jobs("first-mate").expect("the fixture decodes");
@@ -119,6 +171,17 @@ fn opening_the_first_mate_reads_its_thread_draws_a_streamed_reply_and_its_item_o
     list.update(cx, |list, cx| list.keep_to_project(Some("armada".into()), cx));
     cx.update(|window, cx| list.update(cx, |list, cx| list.open_mate(window, cx)));
     redraw(cx);
+    Opened { cx, list, fleet, asked, kept }
+}
+
+/// Where the window drew the first element of `role` named `name`.
+fn bounds(cx: &mut VisualTestContext, role: Role, name: &str) -> Option<gpui::Bounds<gpui::Pixels>> {
+    cx.update(|window, cx| cx.try_global::<LabelBook>()?.find(window.window_handle().window_id(), role, name).map(|one| one.bounds))
+}
+
+#[gpui::test]
+fn opening_the_first_mate_reads_its_thread_draws_a_streamed_reply_and_its_item_on_the_card(cx: &mut TestAppContext) {
+    let Opened { cx, list: _, fleet, asked, kept: _ } = opened(cx);
 
     // Fleet was asked for its thread, as for any Job opened, and holds it.
     let paths: Vec<String> = asked.try_iter().collect();
@@ -145,4 +208,47 @@ fn opening_the_first_mate_reads_its_thread_draws_a_streamed_reply_and_its_item_o
     assert_eq!(drawn(cx, Role::Tab, "First mate: Does on its own"), 1, "Does on its own");
     assert_eq!(drawn(cx, Role::Group, "Areas"), 1, "the area chips at Record's head");
     assert_eq!(drawn(cx, Role::Tab, "Job column: Artifacts"), 0, "no tab of a Job's");
+}
+
+/// His notes of 3 Dec on #4291. A refusal of one long unbroken line drew its act's words one letter a line down the row: the
+/// words keep their column and the refusal is cut under them. A read is no act and never shows, and an act with no label of
+/// its own reads as its own words.
+#[gpui::test]
+fn record_keeps_a_long_refusal_to_its_row_shows_no_read_and_gives_each_act_its_words(cx: &mut TestAppContext) {
+    let Opened { cx, .. } = opened(cx);
+    // None of these can be undone, so all three stand under Earlier, folded until he opens it.
+    let earlier = bounds(cx, Role::Button, "Earlier").expect("Earlier is drawn");
+    cx.simulate_click(earlier.center(), gpui::Modifiers::none());
+    redraw(cx);
+    let row = bounds(cx, Role::ListItem, "Told a Job: Rebase the chip on main").expect("the refused act is drawn");
+    assert!(row.size.height < gpui::px(120.), "its words keep their column, not a letter a line: {row:?}");
+    assert!(row.size.width > gpui::px(200.), "and the row its width: {row:?}");
+    let why = bounds(cx, Role::Paragraph, "Why it was refused").expect("the refusal is drawn under it");
+    assert!(why.origin.x + why.size.width <= row.origin.x + row.size.width + gpui::px(1.), "nothing runs past the row: {why:?} in {row:?}");
+    assert!(why.size.height < gpui::px(40.), "the refusal is cut to two lines until it is opened: {why:?}");
+    assert_eq!(drawn(cx, Role::ListItem, "List jobs"), 0, "a read is no act");
+    assert_eq!(drawn(cx, Role::ListItem, "Disputed a Fleet notice: It names a paused Job"), 1, "an act in its own words");
+    assert_eq!(drawn(cx, Role::Region, "Catch-up"), 0, "no card of every call over them");
+}
+
+/// His third note of 3 Dec on #4291: the first mate is switched on and off from itself. The switch beside its name posts the
+/// contract Settings writes, and Settings, reading the contract from Fleet, shows the change.
+#[gpui::test]
+fn the_switch_beside_its_name_turns_it_off_and_settings_reads_it_off(cx: &mut TestAppContext) {
+    let Opened { cx, fleet, asked, kept, .. } = opened(cx);
+    let switch = bounds(cx, Role::Switch, "First mate: on").expect("the switch reads On beside its name");
+    let _ = asked.try_iter().count();
+    cx.simulate_click(switch.center(), gpui::Modifiers::none());
+    redraw(cx);
+    let posted: Vec<String> = asked.try_iter().filter(|said| said.starts_with("POST /projects/project/armada/first_mate ")).collect();
+    assert_eq!(posted.len(), 1, "the press posts the contract as Settings does");
+    assert!(!posted[0].contains(r#""on":true"#), "with the first mate off: {posted:?}");
+    assert!(!kept.lock().expect("the contract").contains(r#""on":true"#), "and Fleet keeps it off");
+    assert_eq!(drawn(cx, Role::Switch, "First mate: off"), 1, "the switch reads Off");
+
+    // Settings reads the contract from Fleet as its First mate page does, and shows it off.
+    let (settings, cx) = cx.add_window_view(|window, cx| crate::settings::overlay::SettingsOverlay::new(crate::settings::wire::Wire::Live(fleet.clone()), window, cx));
+    settings.update_in(cx, |settings, window, cx| settings.open_mate_page_on("armada", window, cx));
+    cx.run_until_parked();
+    assert_eq!(settings.read_with(cx, |settings, _| settings.mate_page_runs()), Some(false), "Settings shows it off");
 }
