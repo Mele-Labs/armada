@@ -438,19 +438,14 @@ pub fn perform(step: &Step, focus: &Focus, window: &mut Window, cx: &mut App) ->
             let id = window.window_handle().window_id();
             let find_in = |cx: &App| -> Result<(Drawn, Drawn), Missed> {
                 let drawn = cx.try_global::<LabelBook>().map(|book| book.drawn(id).to_vec()).unwrap_or_default();
-                let card = drawn
-                    .iter()
-                    .rev()
-                    .find(|one| one.role == gpui::Role::Article && one.name == article)
-                    .cloned()
-                    .ok_or_else(|| Missed(format!("no article named \"{article}\"")))?;
-                let button = drawn
-                    .iter()
-                    .rev()
-                    .find(|one| one.role == gpui::Role::Button && one.name == on && card.bounds.contains(&one.bounds.center()))
-                    .cloned()
-                    .ok_or_else(|| Missed(format!("no button named \"{on}\" in \"{article}\"")))?;
-                Ok((card, button))
+                let mut cards = drawn.iter().rev().filter(|one| one.role == gpui::Role::Article && one.name == article).peekable();
+                if cards.peek().is_none() {
+                    return Err(Missed(format!("no article named \"{article}\"")));
+                }
+                // The Needs you card over the box takes the name of the thread card it holds, so the article meant is the one with the button.
+                cards
+                    .find_map(|card| drawn.iter().rev().find(|one| one.role == gpui::Role::Button && one.name == on && card.bounds.contains(&one.bounds.center())).map(|button| (card.clone(), button.clone())))
+                    .ok_or_else(|| Missed(format!("no button named \"{on}\" in \"{article}\"")))
             };
             let (_, button) = find_in(cx)?;
             let button = reveal(button, window, cx);
