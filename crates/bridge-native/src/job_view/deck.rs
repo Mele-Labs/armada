@@ -607,6 +607,8 @@ impl JobView {
                     }
                     return;
                 };
+                // The round is answered in the Job that asked it, which is a Job below this one when it is in this one's queue.
+                let session_id = SessionId::carried(self.quiz_owner(id, key, cx));
                 ("/sessions/quiz/answer", encoded(&ipc::AnswerQuizRound { session_id, round: card.round.clone(), answers: sent, end }))
             }
         };
@@ -654,7 +656,8 @@ impl JobView {
             }
             // Dismiss ends the quiz with nothing answered; Fleet tells the Job not to ask it again.
             Source::Quiz(card) => {
-                let body = encoded(&DismissWaiting { session_id: SessionId::carried(id.to_string()), item_id: format!("quiz:{}", card.round), reason: None, misread: false });
+                let owner = self.quiz_owner(id, &format!("quiz:{}", card.round), cx);
+                let body = encoded(&DismissWaiting { session_id: SessionId::carried(owner), item_id: format!("quiz:{}", card.round), reason: None, misread: false });
                 self.post_with(id.clone(), "/sessions/waiting/dismiss", body, |_, _, _| {}, window, cx);
             }
             Source::Waiting(item) => {

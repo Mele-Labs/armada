@@ -818,6 +818,44 @@ impl Wire {
         self.port(cx).map_or_else(unreachable, |port| request(port, Ask::Post(path, String::new()), "Projects", cx))
     }
 
+    /// `GET /projects/project/:project/first_mate`: its contract, or the default where it saved none.
+    pub fn first_mate(&mut self, project: &str, cx: &App) -> Task<Result<ipc::FirstMateContract, Refused>> {
+        if let Wire::Mock(mock) = self {
+            return Task::ready(mock.first_mate(project));
+        }
+        let path = format!("/projects/project/{}/first_mate", crate::link::percent_encoded(project));
+        self.port(cx).map_or_else(unreachable, |port| request(port, Ask::Get(path), "FirstMateContract", cx))
+    }
+
+    /// `POST /projects/project/:project/first_mate`: the contract saved whole, answered as kept.
+    pub fn save_first_mate(&mut self, project: &str, contract: ipc::FirstMateContract, cx: &App) -> Task<Result<ipc::FirstMateContract, Refused>> {
+        if let Wire::Mock(mock) = self {
+            return Task::ready(mock.save_first_mate(project, contract));
+        }
+        let path = format!("/projects/project/{}/first_mate", crate::link::percent_encoded(project));
+        let said = body(&contract);
+        self.port(cx).map_or_else(unreachable, |port| request(port, Ask::Post(path, said), "FirstMateContract", cx))
+    }
+
+    /// `GET /projects/project/:project/first_mate/brings_examples`: the first mate's two examples under each line it brings.
+    pub fn brings_examples(&mut self, project: &str, cx: &App) -> Task<Result<ipc::BringsExamples, Refused>> {
+        if let Wire::Mock(mock) = self {
+            return Task::ready(Ok(mock.brings_examples(project)));
+        }
+        let path = format!("/projects/project/{}/first_mate/brings_examples", crate::link::percent_encoded(project));
+        self.port(cx).map_or_else(unreachable, |port| request(port, Ask::Get(path), "BringsExamples", cx))
+    }
+
+    /// `POST /projects/project/:project/first_mate/brings_examples`: his correction of one line's examples, kept.
+    pub fn write_brings_example(&mut self, project: &str, write: ipc::WriteBringsExample, cx: &App) -> Task<Result<ipc::BringsExample, Refused>> {
+        if let Wire::Mock(mock) = self {
+            return Task::ready(mock.write_brings_example(project, write));
+        }
+        let path = format!("/projects/project/{}/first_mate/brings_examples", crate::link::percent_encoded(project));
+        let said = body(&write);
+        self.port(cx).map_or_else(unreachable, |port| request(port, Ask::Post(path, said), "BringsExample", cx))
+    }
+
     /// `GET /projects/project/:project/store`: the store the project names, the Macs signed in to it, and whether a
     /// deploy or a join can run now.
     pub fn project_store(&mut self, project: &str, cx: &App) -> Task<Result<ipc::ProjectStoreState, Refused>> {

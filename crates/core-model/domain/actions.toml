@@ -778,6 +778,17 @@ destructive = false
 confirms = false
 notes = "Opens the Work list's Filter menu with its search field focused, from anywhere on the deck outside a text box. ↑ from the list's first row does the same. `/` is `review_filter` on the Reviews tab: a different scope, so neither is the other's conflict."
 
+[actions.select_first_mate]
+kind = "Action"
+tier = "Global"
+verb = "Open the first mate"
+icon = "bot"
+shortcut = "⌘0"
+scope = "anywhere"
+destructive = false
+confirms = false
+notes = "Opens the project's first mate where a Job opens, with the keys on it, from anywhere, a text box included. Its row is pinned at the top of the Jobs list. ⌘0 was free: ⌘J is the side chat and ⌥1–⌥9 choose a repository. Added 3 Dec 2026 with the first mate in Bridge (`.armada/documents/first-mate-bridge.html`)."
+
 [actions.deck_reorder]
 kind = "Action"
 tier = "Contextual"

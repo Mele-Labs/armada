@@ -75,7 +75,7 @@ struct Subject {
 pub(super) struct Beside {
     layer: WeakEntity<Layer>,
     /// Where features are read from: Fleet, or the mock's own. With none given a note's card draws no chips.
-    from: Option<Source>,
+    pub(super) from: Option<Source>,
     /// The note whose card is open, by id and by key.
     shown: Option<(u32, String)>,
     reads: HashMap<String, Read>,
