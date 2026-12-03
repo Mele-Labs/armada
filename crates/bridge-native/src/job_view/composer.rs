@@ -816,7 +816,9 @@ impl JobView {
                             .spawn(async move { encoded_files(files).into_iter().chain(drawn.iter().map(crate::sketch_png::upload)).collect::<Vec<_>>() })
                             .await;
                         let _ = this.update_in(cx, |this, window, cx| {
-                            let body = SendSessionMessageBody { message: SendSessionMessage { attachments: uploads, ..message }, aim: None, on_screen: None };
+                            // To a first mate, the item in front of its card goes with the words, so Fleet stamps the talk.
+                            let on_screen = this.mate_on_screen(&job, cx);
+                            let body = SendSessionMessageBody { message: SendSessionMessage { attachments: uploads, ..message }, aim: None, on_screen };
                             let body = ipc::encode(&body);
                             if let (Ok(posted), Some(page)) = (&body, this.pages.get_mut(&job)) {
                                 if let Some(one) = page.pending.iter_mut().find(|one| one.key == key) {

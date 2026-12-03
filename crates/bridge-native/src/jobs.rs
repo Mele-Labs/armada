@@ -166,7 +166,7 @@ mod board;
 mod board_clashes;
 pub(crate) mod first_mate;
 pub(crate) mod lead;
-mod mate_sprite;
+pub(crate) mod mate_sprite;
 mod leads;
 #[cfg(test)]
 mod leads_tests;
@@ -1704,6 +1704,10 @@ pub struct JobsList {
     mates: Vec<SessionRecord>,
     /// The first mate's view, with the picks as they stood when it opened: a Job opened since stands in its place.
     mate: Option<(Entity<first_mate::MateView>, u64)>,
+    /// The Job area's view, which the first mate's Talk draws: its thread is a Job's thread.
+    job_view: Option<gpui::AnyView>,
+    /// The first mate's area chip he chose, whose items its card brings first.
+    mate_area: Option<String>,
     /// The open lead's view, kept while it stays the open Job.
     lead: Option<Entity<lead::LeadView>>,
 }
@@ -1937,6 +1941,8 @@ impl JobsList {
             board: None,
             mates,
             mate: None,
+            job_view: None,
+            mate_area: None,
             lead: None,
         };
         if fleet_held {
@@ -2206,8 +2212,9 @@ impl JobsList {
         });
     }
 
+    /// A Job by its id, or a first mate: its Talk is the Job view on its session.
     pub fn record(&self, id: &str) -> Option<&SessionRecord> {
-        self.jobs.iter().find(|job| job.id.as_str() == id)
+        self.jobs.iter().chain(self.mates.iter()).find(|job| job.id.as_str() == id)
     }
 
     /// The Cockpit has a home: the Job area draws it where no Job is open.
@@ -2232,6 +2239,7 @@ impl JobsList {
         }
         self.opened = None;
         self.card = None;
+        self.mate = None;
         cx.emit(Left);
         cx.notify();
         true
@@ -4611,6 +4619,8 @@ impl JobsScreen {
     ) -> Self {
         let remember = list.read(cx).remember;
         let area = crate::screens::job_area(list.clone(), threads, window, cx);
+        let view = area.as_ref().map(|area| area.view());
+        list.update(cx, |list, _| list.job_view = view);
         let left = remember
             .then(|| columns_file().and_then(|path| std::fs::read_to_string(path).ok()).and_then(|text| text.trim().parse::<f32>().ok()))
             .flatten();

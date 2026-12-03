@@ -814,7 +814,8 @@ fn first_mate_session() -> Result<SessionRecord, String> {
         "operator":true,"hosted":{{"turn":{{"state":"idle"}},"mode":"auto","running":false,"project":"armada"}},
         "waiting_for":[
           {{"id":"mate-clash","text":"Two Jobs change the merge line. Which lands first?","since":"2026-11-12T09:30:00Z","source":"agent",
-            "act":{{"kind":"answer","target":"mate-clash"}},"order":1,
+            "act":{{"kind":"answer","target":"mate-clash"}},"order":1,"area":"Bridge","about_jobs":["mock-01","mock-03"],
+            "read":"The chip is ready and the thread rows are not. The chip lands today; the thread rows lose half a day to rebase.",
             "options":[{{"label":"Freshness chip first, thread rows rebase"}},{{"label":"Combine into one branch"}},{{"label":"Thread rows first"}}]}},
           {{"id":"mate-switch","text":"Move Answer simple asks from Try to On?","since":"2026-11-12T09:35:00Z","source":"agent",
             "act":{{"kind":"answer","target":"mate-switch"}},"order":2,
@@ -935,6 +936,11 @@ pub fn threads(scenario: &str) -> Result<HashMap<String, JobThread>, String> {
     }
     if scenario == "judge-cards" || scenario == "judge-types" {
         judged_cards(&mut all)?;
+    }
+    // The first mate's Talk is its thread: the one his Fleet held on 3 Dec 2026, his question and its reply.
+    if scenario == "first-mate" {
+        let thread = ipc::decode::<JobThread>("first mate thread", include_bytes!("../fixtures/first-mate-thread.json")).map_err(|why| why.to_string())?;
+        all.insert(FIRST_MATE.to_string(), thread);
     }
     // The Job with a To do is the Job under way again, its thread and all.
     if scenario == "plan-small" {
