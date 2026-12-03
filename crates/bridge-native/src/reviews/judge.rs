@@ -230,7 +230,7 @@ impl ReviewsScreen {
     pub(super) fn judge_mark(&self, number: u64, cx: &App) -> Option<(Mark, String)> {
         let judges = self.judges_of(number, cx);
         let marks: Vec<Option<Mark>> = judges.iter().map(Judged::mark).collect();
-        let mark = [Mark::Notes, Mark::Reading].into_iter().find(|mark| marks.contains(&Some(*mark))).or_else(|| (!marks.is_empty() && marks.iter().all(|one| *one == Some(Mark::Clean))).then_some(Mark::Clean))?;
+        let mark = crate::jobs::judging::mark_of_all(&marks)?;
         Some((mark, judges.iter().map(Judged::said).collect::<Vec<_>>().join(". ")))
     }
 
