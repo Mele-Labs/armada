@@ -10,19 +10,23 @@ use crate::labels::labelled;
 use crate::look::{token, ActiveLook};
 
 impl JobView {
-    /// The Job's open To do items in Fleet's order, which is the order the agent listed them in.
+    /// The Job's open To do items in Fleet's order, which is the order the agent listed them in. An item naming an artifact
+    /// is that artifact's ask, which the Needs you card holds alone, though Fleet's view gives it Done as it does any agent
+    /// item with no options.
     pub(super) fn todos<'a>(&'a self, id: &str, cx: &'a gpui::App) -> Vec<&'a NeedsYouRow> {
         let hidden = self.dock_of(id).map(|dock| &dock.hidden);
+        let asks = |row: &NeedsYouRow| self.record(id, cx).is_some_and(|record| record.waiting_for.iter().any(|item| item.id == row.id && item.artifact.is_some()));
         self.needs_of(id, cx)
             .into_iter()
             .flat_map(|view| view.sections.iter().flat_map(|section| &section.rows))
-            .filter(|row| is_todo(row) && !hidden.is_some_and(|hidden| hidden.contains(&row.id)))
+            .filter(|row| is_todo(row) && !hidden.is_some_and(|hidden| hidden.contains(&row.id)) && !asks(row))
             .collect()
     }
 
     /// The strip between the thread and the box: the first To do, its place among them where there is more than one,
-    /// and its row as Needs you drew it, Done, the remove control and the steps under it.
-    pub(super) fn render_todo_strip(&self, id: &SharedString, cx: &Context<Self>) -> Option<AnyElement> {
+    /// and its row as Needs you drew it, Done, the remove control and the steps under it. `beside` is the plan's line,
+    /// which ends the head so the two keep one line.
+    pub(super) fn render_todo_strip(&self, id: &SharedString, beside: Option<AnyElement>, cx: &Context<Self>) -> Option<AnyElement> {
         let todos = self.todos(id, cx);
         let first = *todos.first()?;
         let look = cx.look();
@@ -39,7 +43,8 @@ impl JobView {
             .line_height(look.length(token::LEADING_2XS))
             .text_color(look.color(token::FG_MUTED))
             .child(div().font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child("To do"))
-            .children(place);
+            .children(place)
+            .children(beside.map(|line| div().flex_1().min_w_0().flex().justify_end().child(line)));
         Some(
             labelled(
                 div()
@@ -47,6 +52,8 @@ impl JobView {
                     .flex_none()
                     .flex()
                     .flex_col()
+                    // The composer reaches a bleed past the thread's words each side; the strip stands as wide as the thread's cards.
+                    .when(!self.band_narrow(look), |strip| strip.mx(super::bleed(look)))
                     .gap(look.length(token::SPACE_2))
                     .p(look.length(token::SPACE_2))
                     .rounded(look.length(token::RADIUS_LG))

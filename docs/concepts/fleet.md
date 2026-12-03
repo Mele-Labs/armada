@@ -823,6 +823,7 @@ A note, a mark or a tip Fleet does not know is a 404, `fleet.build_note_unknown`
 
 **Each note is also a Ready to try card in the thread of the Job that offered it**, so he answers the work where the Job talks to him.
 The card is a `ready_to_try` item of `get_job_thread`, id `try:<branch>@<tip>`, drawn at the offer.
+Bridge draws a card as one line at the offer once it is settled; while it is open or put off the thread draws no card of its own for it, so the first card holds it while it is the Job's first ask, and Needs you and its review sheet hold it always.
 It carries the note, `in_build`, and what the offer gave the card beside the note.
 `approved` is the sketch or page he approved that the branch builds, named by the offer as an artifact id or title, at a revision (the newest where none is named), with its title, form and when he approved it.
 An artifact the Job does not hold is refused, `fleet.artifact_not_held`, and so is a revision it does not have, `fleet.preview_approved_revision_unknown`.

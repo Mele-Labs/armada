@@ -1,0 +1,174 @@
+{
+  "threads": [
+    {
+      "session_id": "mock-01",
+      "head": {
+        "trail": {
+          "started": "2026-11-30T08:58:00Z",
+          "bays": [
+            {
+              "slot": 4,
+              "from": "2026-11-30T09:00:00Z"
+            }
+          ]
+        },
+        "plan": {
+          "id": "plan:v1",
+          "version": 1,
+          "state": "waiting"
+        }
+      },
+      "items": [
+        {
+          "kind": "row",
+          "row": {
+            "kind": "message",
+            "id": "m-101",
+            "at": "2026-11-30T08:58:00Z",
+            "text": "Build a quiz tool for Jobs: a few rounds of questions on what a Job did, answered here or on the phone.",
+            "from": {
+              "kind": "you"
+            }
+          }
+        },
+        {
+          "kind": "row",
+          "row": {
+            "kind": "message",
+            "id": "m-102",
+            "at": "2026-11-30T09:00:00Z",
+            "text": "The plan for the quiz tool is up. Fleet keeps the rounds, Bridge draws one round at a time, and the page in Pocket is a Job of its own.",
+            "from": {
+              "kind": "agent"
+            }
+          }
+        },
+        {
+          "kind": "row",
+          "row": {
+            "kind": "message",
+            "id": "m-103",
+            "at": "2026-11-30T09:10:00Z",
+            "text": "I drew a round two ways: one question at a time, or every question of the round on one page.",
+            "from": {
+              "kind": "agent"
+            }
+          }
+        },
+        {
+          "kind": "row",
+          "row": {
+            "kind": "message",
+            "id": "m-104",
+            "at": "2026-11-30T09:15:00Z",
+            "text": "Started Quiz page in Pocket for the phone page.",
+            "from": {
+              "kind": "agent"
+            }
+          }
+        },
+        {
+          "kind": "row",
+          "row": {
+            "kind": "draft",
+            "id": "dra-101",
+            "at": "2026-11-30T09:20:00Z",
+            "title": "Pull request description",
+            "text": "**A quiz for Jobs**\n\nA Job can put a short quiz to you: a few rounds of questions on what it did. Each round shows one question with its answers, and the number keys answer it.\n\nFleet keeps the rounds and your answers, so a quiz answered on the phone reads the same here.",
+            "for_line": {
+              "text": "The description of the quiz tool's pull request.",
+              "links": []
+            }
+          }
+        },
+        {
+          "kind": "row",
+          "row": {
+            "kind": "message",
+            "id": "m-105",
+            "at": "2026-11-30T09:21:00Z",
+            "text": "The pull request description is drafted.",
+            "from": {
+              "kind": "agent"
+            }
+          }
+        },
+        {
+          "kind": "ready_to_try",
+          "id": "try:native/quiz@7c1d2e3f7c1d2e3f7c1d2e3f7c1d2e3f7c1d2e3f",
+          "at": "2026-11-30T09:40:00Z",
+          "offered_at": "2026-11-30T09:40:00Z",
+          "branch": "native/quiz",
+          "tip": "7c1d2e3f7c1d2e3f7c1d2e3f7c1d2e3f7c1d2e3f",
+          "about": "Quiz rounds over the message box, one question at a time",
+          "in_build": false,
+          "state": "open",
+          "look": "Open a Job with a quiz and answer a round from the keys.",
+          "steps": [
+            {
+              "say": "Open Quiz tool for Jobs"
+            },
+            {
+              "say": "Answer the round's first question with 1"
+            },
+            {
+              "say": "Press Send round"
+            }
+          ]
+        },
+        {
+          "kind": "row",
+          "row": {
+            "kind": "message",
+            "id": "m-106",
+            "at": "2026-11-30T09:41:00Z",
+            "text": "The quiz rounds are built. I am waiting on your answers.",
+            "from": {
+              "kind": "agent"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "session_id": "mock-02",
+      "head": {
+        "trail": {
+          "started": "2026-11-30T08:58:00Z",
+          "bays": [
+            {
+              "slot": 4,
+              "from": "2026-11-30T09:00:00Z"
+            }
+          ]
+        }
+      },
+      "items": [
+        {
+          "kind": "row",
+          "row": {
+            "kind": "message",
+            "id": "m-201",
+            "at": "2026-11-30T09:15:00Z",
+            "text": "Draw the quiz's round page in Pocket, for answering on the phone.",
+            "from": {
+              "kind": "you"
+            }
+          }
+        },
+        {
+          "kind": "row",
+          "row": {
+            "kind": "message",
+            "id": "m-202",
+            "at": "2026-11-30T09:30:00Z",
+            "text": "The round page is drawn. It needs one width to lay out for.",
+            "from": {
+              "kind": "agent"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
