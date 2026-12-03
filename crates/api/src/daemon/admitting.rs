@@ -38,6 +38,27 @@ pub trait Admitting: Send + Sync + 'static {
         async { None }
     }
 
+    /// What Fleet reads off a first mate's call before it runs, to keep with the act because the call changes it: the
+    /// rule of a hold it lifts. **`None` by default** and for every caller but a project's first mate.
+    fn first_mate_foresees(&self, caller: Caller, call: &ipc::door::Call) -> impl Future<Output = Option<String>> + Send {
+        let _ = (caller, call);
+        async { None }
+    }
+
+    /// A project's first mate made `call` through the door and it was answered: `Ok` with the answer's body where Fleet did
+    /// it, `Err` with why where the gate or Fleet refused. Fleet keeps the act in its record, so the first mate can read
+    /// what it did and he can undo it. **Never called for a read**, and nothing to do by default.
+    fn first_mate_acted(
+        &self,
+        caller: Caller,
+        call: &ipc::door::Call,
+        foreseen: Option<String>,
+        outcome: Result<&[u8], &str>,
+    ) -> impl Future<Output = ()> + Send {
+        let _ = (caller, call, foreseen, outcome);
+        async {}
+    }
+
     /// The key on a tool's `_meta` the agent's harness reads as loading it at the start, for the
     /// rows the inventory marks `always_loaded`. **`None` by default**, which marks none.
     fn always_loads(&self) -> Option<&'static str> {

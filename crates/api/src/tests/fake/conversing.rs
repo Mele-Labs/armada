@@ -29,6 +29,11 @@ impl crate::Admitting for FakeDaemon {
         let (port, may) = planted?;
         (caller.port() == Some(port)).then(|| crate::WordsReach::deciding(may, "a test withheld it"))
     }
+
+    /// Keeps each act the door tells it of, as the operation and whether it was done.
+    async fn first_mate_acted(&self, _caller: crate::Caller, call: &ipc::door::Call, _foreseen: Option<String>, outcome: Result<&[u8], &str>) {
+        self.first_mate_acts.lock().expect("not poisoned").push((call.operation, outcome.is_ok()));
+    }
 }
 
 impl Conversations for FakeDaemon {
