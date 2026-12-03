@@ -837,6 +837,56 @@ mod tests {
         assert!(!rows.iter().any(|key| key.contains("quiz:")), "and no row of the panel: {rows:?}");
     }
 
+    /// Two rounds open on one Job are two asks of the card. Paged to the second, a number picks on the second round's question
+    /// in front and leaves the first round as it was. Before the rounds were asks, a press on a round's row folded the panel
+    /// so neither opened, and a number answered the first round whichever was in front.
+    #[gpui::test]
+    fn two_rounds_are_two_asks_and_a_number_picks_on_the_one_in_front(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::look::init(cx);
+        });
+        let (first, second) = ("quiz:first-mate-2", "quiz:first-mate-3");
+        let mut jobs = crate::mock::jobs("needs-quiz").expect("the fixture decodes");
+        let job = jobs.iter_mut().find(|job| job.id.as_str() == "mock-02").expect("the Job the round waits on");
+        let mut round = job.waiting_for.iter().find(|one| one.id == first).expect("the first round waits").clone();
+        round.id = second.to_string();
+        round.text = "Quiz: First mate, round 3".to_string();
+        job.waiting_for.push(round);
+        let threads = crate::mock::threads("needs-quiz").expect("the threads decode");
+        let list = cx.new(|cx| crate::jobs::JobsList::mock(&jobs, cx));
+        let (view, cx) = cx.add_window_view({
+            let list = list.clone();
+            move |window, cx| JobView::new(list, Some(threads), window, cx)
+        });
+        cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(900.)));
+        list.update(cx, |list, cx| list.open("mock-02".to_string().into(), cx));
+        redraw(cx);
+
+        let queued = view.read_with(cx, |view, cx| view.ask_queue("mock-02", cx).into_iter().map(|one| (one.item.kind, one.item.id)).collect::<Vec<_>>());
+        let quiz = super::super::review::Kind::Quiz;
+        assert_eq!(queued, vec![(quiz, first.to_string()), (quiz, second.to_string())], "each round is an ask of its own");
+
+        let next = drawn_at(cx, Role::Button, "Next ask");
+        cx.simulate_click(next, gpui::Modifiers::none());
+        redraw(cx);
+        let front = view.read_with(cx, |view, cx| {
+            let queue = view.ask_queue("mock-02", cx);
+            queue[view.front_at("mock-02", &queue)].item.id.clone()
+        });
+        assert_eq!(front, second, "› brings the second round to the front");
+
+        view.update_in(cx, |view, window, cx| window.focus(&view.dock_focus, cx));
+        cx.simulate_keystrokes("1");
+        redraw(cx);
+        let (picked_second, picked_first) = view.read_with(cx, |view, _| {
+            let decks = view.dock_of("mock-02").map(|dock| dock.decks.clone()).unwrap_or_default();
+            (decks.get(second).map(|deck| deck.picked.clone()), decks.get(first).map(|deck| deck.picked.clone()))
+        });
+        assert_eq!(picked_second.as_ref().and_then(|picked| picked.first()), Some(&vec![0]), "1 picks the first option of the second round's question in front");
+        assert!(picked_first.is_none_or(|picked| picked.iter().all(Vec::is_empty)), "and the first round is untouched");
+    }
+
     /// A quiz round can be put away whole: its card draws Dismiss beside Skip question.
     #[gpui::test]
     fn a_quiz_round_draws_dismiss(cx: &mut TestAppContext) {
