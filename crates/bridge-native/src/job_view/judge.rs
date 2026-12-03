@@ -871,7 +871,7 @@ impl JobView {
     /// Judge tab, and a row's under the row while the Ledger or Subagents tab is in front.
     pub(super) fn judge_read(&mut self, job: &SharedString, cx: &mut Context<Self>) {
         let Some(record) = self.record(job, cx) else { return };
-        let whole = self.pages.get(job).is_some_and(|page| page.judge.is_some()).then(|| super::judge_tab::whole_reading(record, job)).flatten();
+        let whole = if self.pages.get(job).is_some_and(|page| page.judge.is_some()) { super::judge_tab::whole_readings(record, job) } else { Vec::new() };
         let plan = record.plan.as_ref().map(|plan| plan_version_readings(record, plan.version)).unwrap_or_default();
         let earlier = record.plan.as_ref().map(|plan| earlier_plan_readings(record, plan.version)).unwrap_or_default();
         let rows_drawn = matches!(self.zone_shown(), Some(super::side::Zone::Ledger | super::side::Zone::Pulls | super::side::Zone::Subagents));

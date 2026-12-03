@@ -1,7 +1,7 @@
 //! The Judge of the whole Job (`JudgeTab.tsx`), a tab of the top pane: the toolbelt's Judge and its key
 //! open it, or bring it forward, as Electron's `JudgeAct` shows the Judge layer. At its foot, what
-//! judging is and a box that asks; above that, what was asked and how the reading stands: its shape
-//! while it reads, why it failed, or its notes. A clean reading says so.
+//! judging is and a box that asks; above that, each judge's reading under its judge's name, with what was
+//! asked and how the reading stands: its shape while it reads, why it failed, or its notes. A clean reading says so.
 //!
 //! The tab's × shuts it; nothing else does, as a tab in Electron is closed by its ×.
 
@@ -10,7 +10,7 @@ use gpui_component::input::{InputEvent, Textarea, TextareaState};
 use ipc::{AskJudge, JudgeArtifact, JudgeKind, JudgeReading, JudgeState, SessionId, SessionRecord};
 
 use super::acts::{Answer, SHEET};
-use super::judge::{how_of, press_of, Pinned, Press};
+use super::judge::{how_of, judged_said, press_of, press_of_all, Pinned, Press};
 use super::rows::{glyph, Size};
 use super::JobView;
 use crate::labels::labelled;
@@ -31,36 +31,69 @@ pub(super) struct JudgePane {
     _enter: Subscription,
 }
 
-/// The newest reading of the whole Job, going or kept. Fleet keeps one a judge type; the tab draws the last asked.
-pub(super) fn whole_reading<'a>(record: &'a SessionRecord, job: &str) -> Option<&'a JudgeReading> {
-    super::judge::readings_of(record, JudgeKind::Job, job).into_iter().max_by(|a, b| a.asked_at.as_str().cmp(b.asked_at.as_str()))
+/// Each judge's reading of the whole Job, going or kept: Fleet keeps one a judge type, in the order of the judges' names.
+pub(super) fn whole_readings<'a>(record: &'a SessionRecord, job: &str) -> Vec<&'a JudgeReading> {
+    super::judge::readings_of(record, JudgeKind::Job, job)
+}
+
+/// One judge's part of the tab: its reading, or none yet where it was just asked.
+struct Section<'a> {
+    judge: String,
+    name: String,
+    reading: Option<&'a JudgeReading>,
+    going: bool,
 }
 
 impl JobView {
-    fn whole_state(&self, id: &SharedString, cx: &gpui::App) -> (Press, Option<String>) {
-        let Some(record) = self.record(id, cx) else { return (Press::Idle, None) };
-        let reading = whole_reading(record, id);
-        let Some(page) = self.pages.get(id) else { return (Press::Idle, None) };
-        let judging = super::judge::judging_in(page.cards.answers.get(&format!("judge:{KEY}")), &super::judge::readings_of(record, JudgeKind::Job, id));
-        let waiting = |note: &ipc::JudgeNote| reading.is_none_or(|one| how_of(page, one, note).is_none());
-        let failed = reading.and_then(|one| one.failed.clone());
-        (press_of(reading, judging, waiting), failed)
+    /// Where the judges of the whole Job stand together, and the words that name each judge's reading.
+    fn whole_state(&self, id: &SharedString, cx: &gpui::App) -> (Press, String) {
+        let ask = "Send a judge to read it".to_string();
+        let Some(record) = self.record(id, cx) else { return (Press::Idle, ask) };
+        let Some(page) = self.pages.get(id) else { return (Press::Idle, ask) };
+        let readings = whole_readings(record, id);
+        let judging = super::judge::judging_in(page.cards.answers.get(&format!("judge:{KEY}")), &readings);
+        let each: Vec<Press> = readings.iter().map(|one| press_of(Some(*one), false, |note| how_of(page, one, note).is_none())).collect();
+        let state = if judging { Press::Reading } else { press_of_all(&each) };
+        let said = match (state, readings.as_slice()) {
+            (Press::Reading, _) => "Judge reading".to_string(),
+            (_, []) => ask,
+            (Press::Failed, [one]) => one.failed.clone().unwrap_or(ask),
+            (state, [one]) => judged_said(state, one),
+            (_, all) => all.iter().zip(&each).map(|(one, state)| judged_said(*state, one)).collect::<Vec<_>>().join(". "),
+        };
+        (state, said)
     }
 
-    /// The toolbelt's Judge: a balance that reads the last reading's state, as `JudgeAct` draws it.
-    pub(super) fn judge_act(&self, id: &SharedString, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let (state, failed) = self.whole_state(id, cx);
-        let judged_as = self.record(id, cx).and_then(|record| whole_reading(record, id)).map(crate::judge_types::name_of);
-        let said = match (state, &judged_as) {
-            (Press::Reading, _) => "Judge reading".to_string(),
-            (Press::Unread, Some(name)) => format!("Judged as {name}: notes waiting"),
-            (Press::Unread, None) => "Notes waiting".to_string(),
-            (Press::Clean, Some(name)) => format!("Judged as {name}: nothing missed"),
-            (Press::Clean, None) => "Nothing missed".to_string(),
-            (Press::Failed, _) => failed.unwrap_or_else(|| "Send a judge to read it".to_string()),
-            (Press::Idle, Some(name)) => format!("Judged as {name}"),
-            (Press::Idle, None) => "Send a judge to read it".to_string(),
+    /// The tab's parts, one a judge: each judge's reading, then the judge just asked where it has none yet.
+    fn sections<'a>(&'a self, id: &SharedString, cx: &'a gpui::App) -> Vec<Section<'a>> {
+        let Some(page) = self.pages.get(id) else { return Vec::new() };
+        let readings = self.record(id, cx).map(|record| whole_readings(record, id)).unwrap_or_default();
+        let answer = page.cards.answers.get(&format!("judge:{KEY}"));
+        let asked = match answer {
+            Some(Answer::Judging { judge, .. }) if super::judge::judging_in(answer, &readings) => Some(judge.clone()),
+            _ => None,
         };
+        let mut all: Vec<Section<'a>> = readings
+            .iter()
+            .map(|one| {
+                let judge = crate::judge_types::judge_of(one).to_string();
+                let going = one.state == JudgeState::Reading || asked.as_deref() == Some(judge.as_str());
+                Section { name: crate::judge_types::name_of(one), judge, reading: Some(*one), going }
+            })
+            .collect();
+        if let Some(judge) = asked.filter(|asked| !all.iter().any(|one| one.judge == *asked)) {
+            let listed = match self.judge_list(cx) {
+                Some(Ok(list)) => list.iter().find(|one| one.id == judge).map(|one| one.name.clone()),
+                _ => None,
+            };
+            all.push(Section { name: listed.unwrap_or_else(|| crate::judge_types::titled(&judge)), judge, reading: None, going: true });
+        }
+        all
+    }
+
+    /// The toolbelt's Judge: a balance that reads the judges' state, as `JudgeAct` draws it.
+    pub(super) fn judge_act(&self, id: &SharedString, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let (state, said) = self.whole_state(id, cx);
         let mark = match state {
             Press::Reading => glyph(look, "circle-dot", Size::Mark, look.color(token::STEP_RUNNING))
                 .with_animation("whole-judge-reading", Animation::new(look.duration(token::DURATION_PULSE)).repeat().with_easing(gpui::pulsating_between(0.4, 1.)), |mark, delta| mark.opacity(delta))
@@ -179,27 +212,29 @@ impl JobView {
         );
     }
 
-    /// The tab's body: the reading, and at its foot what judging is and the box.
+    /// The tab's body: each judge's reading, and at its foot what judging is and the box.
     pub(super) fn pane_judge(&self, id: &SharedString, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let page = self.pages.get(id)?;
         let pane = page.judge.as_ref()?;
         let id = id.clone();
         let (state, _) = self.whole_state(&id, cx);
-        let reading = self.record(&id, cx).and_then(|record| whole_reading(record, &id));
         // While the asking is this frame's, what was asked is what was just typed.
         let judging = matches!(page.cards.answers.get(&format!("judge:{KEY}")), Some(Answer::Judging { .. }));
-        let prompt = if judging { pane.asked.clone() } else { reading.map(|one| one.prompt.clone()) };
+        let asked_as = match page.cards.answers.get(&format!("judge:{KEY}")) {
+            Some(Answer::Judging { judge, .. }) => Some(judge.as_str()),
+            _ => None,
+        };
         let refused = page.cards.said.get(KEY).cloned();
         let gate = look.color(token::KIND_GATE);
-        let asked = prompt.map(|prompt| {
-            let (term, said) = if prompt.is_empty() { ("Asked", "What did we miss?".to_string()) } else { ("Asked", prompt) };
+        let asked_line = |prompt: String| {
+            let said = if prompt.is_empty() { "What did we miss?".to_string() } else { prompt };
             div()
                 .flex()
                 .flex_col()
                 .gap(look.length(token::SPACE_1))
-                .child(div().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(term))
+                .child(div().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child("Asked"))
                 .child(div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(said)))
-        });
+        };
         let said_line = |icon: Option<&'static str>, words: String, ink: gpui::Hsla| {
             div()
                 .flex()
@@ -212,29 +247,65 @@ impl JobView {
                 .child(SharedString::from(words))
                 .into_any_element()
         };
-        let stands: Option<AnyElement> = if state == Press::Reading {
-            Some(labelled(
-                div().id("judge-pending").flex().flex_col().gap(look.length(token::SPACE_2)).children([0.3, 0.9, 0.6].into_iter().enumerate().map(|(at, wide)| {
+        let pending = |judge: &str| {
+            labelled(
+                div().id(SharedString::from(format!("judge-pending-{judge}"))).flex().flex_col().gap(look.length(token::SPACE_2)).children([0.3, 0.9, 0.6].into_iter().enumerate().map(|(at, wide)| {
                     div()
                         .h(look.length(token::SPACE_3))
                         .w(gpui::relative(wide))
                         .rounded(look.length(token::RADIUS_SM))
                         .bg(look.color(token::FG_DEFAULT).opacity(0.07))
-                        .with_animation(SharedString::from(format!("judge-pending-{at}")), Animation::new(look.duration(token::DURATION_PULSE)).repeat().with_easing(gpui::pulsating_between(0.5, 1.)), |shape, at| shape.opacity(at))
+                        .with_animation(SharedString::from(format!("judge-pending-{judge}-{at}")), Animation::new(look.duration(token::DURATION_PULSE)).repeat().with_easing(gpui::pulsating_between(0.5, 1.)), |shape, at| shape.opacity(at))
                 })),
                 Role::Status,
                 "Judge reading",
             )
-            .into_any_element())
-        } else {
-            reading.map(|one| match one.state {
-            JudgeState::Failed => said_line(None, one.failed.clone().unwrap_or_default(), look.color(token::STEP_FAILED)),
-            JudgeState::Done if one.notes.is_empty() => said_line(Some("circle-check"), "Nothing missed".to_string(), look.color(token::FG_DEFAULT)),
-            _ => Pinned::whole_job(SHEET, KEY, one)
-                .and_then(|at| self.notes_list(&at, at.whole(), "Notes from the judge".to_string(), page, look, cx))
-                .unwrap_or_else(|| div().into_any_element()),
-            })
+            .into_any_element()
         };
+        // Each judge's reading under its judge's name: its shape while it reads, why it failed, or its notes.
+        let sections: Vec<AnyElement> = self
+            .sections(&id, cx)
+            .into_iter()
+            .map(|section| {
+                let head = if section.going { format!("Judge reading as {}", section.name) } else { format!("Judged as {}", section.name) };
+                let mine = judging && asked_as == Some(section.judge.as_str());
+                let prompt = if mine { pane.asked.clone() } else { section.reading.map(|one| one.prompt.clone()) };
+                let stands: Option<AnyElement> = if section.going {
+                    Some(pending(&section.judge))
+                } else {
+                    section.reading.map(|one| match one.state {
+                        JudgeState::Failed => said_line(None, one.failed.clone().unwrap_or_default(), look.color(token::STEP_FAILED)),
+                        JudgeState::Done if one.notes.is_empty() => said_line(Some("circle-check"), "Nothing missed".to_string(), look.color(token::FG_DEFAULT)),
+                        _ => Pinned::whole_job(SHEET, KEY, one)
+                            .and_then(|at| self.notes_list(&at, at.whole(), "Notes from the judge".to_string(), page, look, cx))
+                            .unwrap_or_else(|| div().into_any_element()),
+                    })
+                };
+                labelled(
+                    div()
+                        .id(SharedString::from(format!("judge-pane-{}", section.judge)))
+                        .flex()
+                        .flex_col()
+                        .gap(look.length(token::SPACE_3))
+                        .child(labelled(
+                            div()
+                                .id(SharedString::from(format!("judge-pane-head-{}", section.judge)))
+                                .text_size(look.length(token::TEXT_SM))
+                                .line_height(look.length(token::LEADING_SM))
+                                .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+                                .text_color(look.color(token::FG_DEFAULT))
+                                .child(SharedString::from(head.clone())),
+                            Role::Heading,
+                            head.clone(),
+                        ))
+                        .children(prompt.map(asked_line))
+                        .children(stands),
+                    Role::Group,
+                    head,
+                )
+                .into_any_element()
+            })
+            .collect();
         let reading_box = div()
             .id("judge-pane-reading")
             .flex_1()
@@ -242,9 +313,8 @@ impl JobView {
             .overflow_y_scroll()
             .flex()
             .flex_col()
-            .gap(look.length(token::SPACE_3))
-            .children(asked)
-            .children(stands)
+            .gap(look.length(token::SPACE_4))
+            .children(sections)
             .children(refused.map(|why| super::acts::refusal(look, KEY, why)));
         let what = |words: &'static str| div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_MUTED)).child(words);
         let reading_now = state == Press::Reading;
@@ -317,5 +387,26 @@ impl JobView {
             )
             .into_any_element(),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::Role;
+
+    use super::super::parts_fold::{drawn, drawn_like, redraw, rooted_job};
+
+    #[gpui::test]
+    fn the_judge_tab_draws_each_judges_reading_of_the_job_under_its_name(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "jobs-two-judges", "mock-03", gpui::size(gpui::px(1400.), gpui::px(900.)), |_| {});
+        view.update_in(cx, |view, window, cx| view.open_judge_pane(window, cx));
+        redraw(cx);
+        let heads = drawn_like(cx, Role::Heading, "Judged as ");
+        let at = |name: &str| heads.iter().position(|one| one == name);
+        assert!(at("Judged as Adversarial").is_some(), "Adversarial's reading stands under its name: {heads:?}");
+        assert!(at("Judged as Code").is_some(), "and Code's under its own: {heads:?}");
+        assert!(at("Judged as Adversarial") < at("Judged as Code"), "in the order of the names");
+        assert!(drawn(cx, Role::Group, "Finding: The plan names no test for the new state"), "Adversarial's note waits");
+        assert_eq!(drawn_like(cx, Role::List, "Notes from the judge").len(), 1, "one list of notes: Code found nothing");
     }
 }
