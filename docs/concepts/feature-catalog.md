@@ -414,6 +414,19 @@ An orchestrator that reaches its context limit is handed on to a successor, whic
 A sub project kept before orchestrators gets one from the first `list_sub_projects` that lists it, with its name as its goal.
 Fleet tries that once, so a start that fails is not tried at every read.
 
+### Leads
+
+The orchestrator of an open sub project is called a lead.
+A lead plans its goal and starts its Jobs; it never lands work of its own.
+
+> **Rule.** A lead takes no slot.
+> Why: it never lands, so a slot it held would only keep a Job that builds from one (the owner, 3 Dec 2026).
+
+Fleet treats a lead as a Job that carries no code, whatever workflow it follows.
+Its commands, such as `bd`, run where it stands, and so does a write of its own page under `.armada/documents`, which git ignores.
+It is not leased a slot when it wakes, which it does on every notice from its Jobs.
+A write into the code still takes a slot, so a lead that edits a file holds one as any Job does.
+
 ### Goal met?
 
 When the orchestrator calls `all_done`, or every Job of the sub project merged a pull request or ended, the orchestrator's waiting list holds a Goal met? card.

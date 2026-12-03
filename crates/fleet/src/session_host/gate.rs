@@ -139,10 +139,11 @@ impl Fleet {
             }
             Err(_) => return GateAnswer::pass(),
         };
-        // A Job on a workflow that carries no code runs the commands and scripts its environment
-        // allows without a slot: they are not changes to the repository. A write into the checkout,
-        // such as its own document, still takes the lease below.
-        let no_code = self.carries_no_code(&served, hosting.workflow.as_deref());
+        // A Job on a workflow that carries no code, and a lead, runs the commands and scripts its
+        // environment allows without a slot: they are not changes to the repository. Its own pages
+        // under `.armada/documents` are ignored by git, so they take none either; any other write
+        // into the checkout still takes the lease below.
+        let no_code = self.carries_no_code(&served, hosting.workflow.as_deref()) || self.leads(&id).await;
         let root = served.root().trim_end_matches('/').to_string();
         // The pool is read here, so the ledger's slot is the pool's before it decides.
         let hosting = self.follow_the_pool(&id, &served, hosting).await;
@@ -195,6 +196,7 @@ impl Fleet {
                 (Place::Elsewhere, _) => GateAnswer::pass(),
                 (Place::Slot(slot), _) if held(slot) => GateAnswer::pass(),
                 (Place::Slot(slot), _) => GateAnswer::deny(not_held(&path, slot)),
+                (Place::Main, None) if no_code && own_page(&absolute(&gate, &path), &root) => GateAnswer::pass(),
                 (Place::Main, None) => self.leased(&id, &served).await,
                 (Place::Main, Some(_)) if path.starts_with('/') => GateAnswer::deny(format!(
                     "{path} is in the main checkout. This job writes in its own slot at \
@@ -308,13 +310,22 @@ impl Fleet {
             .is_some_and(|held| held.carries_no_code())
     }
 
-    /// [`Self::carries_no_code`] for the workflow `session` follows. A session Fleet does not host,
-    /// or whose repository is not served, carries code.
+    /// [`Self::carries_no_code`] for the workflow `session` follows, or `session` is a lead. A
+    /// session Fleet does not host, or whose repository is not served, carries code.
     pub async fn job_carries_no_code(&self, session: &str) -> bool {
+        if self.leads(session).await {
+            return true;
+        }
         let hosting = self.store().lock().await.hosting(session).ok().flatten();
         let Some(hosting) = hosting else { return false };
         let Some(served) = self.repositories().serving(&hosting.manifest_id) else { return false };
         self.carries_no_code(&served, hosting.workflow.as_deref())
+    }
+
+    /// Whether `session` is a lead: the orchestrator of an open sub project. **A lead never lands**,
+    /// so it carries no code whatever workflow it follows, and holds no slot.
+    pub async fn leads(&self, session: &str) -> bool {
+        self.store().lock().await.sub_project_orchestrated_by(session).ok().flatten().is_some()
     }
 
     /// A first write into the checkout. **Behind everyone already waiting**, so a slot
@@ -371,7 +382,9 @@ impl Fleet {
         let manifest = served.manifest().id().as_str();
         let queue = self.hosts().slot_queue();
         let unleased = hosting.lease_slot.is_none() && mode_of(&hosting.mode) != SessionMode::Plan;
-        if !unleased {
+        // A Job that carries no code, a lead among them, wakes where it stands: it writes nothing
+        // a slot holds, and a lead wakes on every child's notice.
+        if !unleased || self.job_carries_no_code(id).await {
             return hosting.clone();
         }
         // Behind a line already: the call is raised now, and the first write queues as before.
@@ -568,6 +581,13 @@ fn setup_file(at: &str, root: &str) -> bool {
     }
     let named = at.rsplit('/').next().unwrap_or_default();
     !at.starts_with(&format!("{root}/.git/")) && SETUP_NAMES.contains(&named)
+}
+
+/// Whether `at`, absolute and normalised, is one of a Job's own pages in `root`'s checkout: under
+/// `.armada/documents/`, which git ignores, so writing it changes nothing in the repository.
+fn own_page(at: &str, root: &str) -> bool {
+    let root = root.trim_end_matches('/');
+    place_of(at, root) == Place::Main && at.starts_with(&format!("{root}/.armada/documents/")) && !at.contains("/../")
 }
 
 /// Setup's session's call, before `root` has a Manifest. A relative path is read
