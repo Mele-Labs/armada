@@ -158,6 +158,65 @@ pub struct BringsExamples {
     pub examples: Vec<BringsExample>,
 }
 
+/// Whether an errand still stands.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ErrandState {
+    /// He handed it over and it has not ended.
+    Open,
+    /// The first mate ended it, with a reason.
+    Ended,
+}
+
+/// One errand he handed a project's first mate, kept by Fleet so a restart or a hand on at the context limit loses
+/// nothing.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Errand {
+    /// Names the errand when it is ended.
+    pub id: String,
+    /// The project, by id.
+    pub project: String,
+    /// The errand in his words, such as "pause all Jobs until the migration lands, then resume them".
+    pub words: String,
+    /// When it lapses, in his words or as a time. Kept as text, never read by Fleet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<String>,
+    /// How often it repeats, in his words or as a time. Kept as text, and Fleet does nothing with it yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub every: Option<String>,
+    pub state: ErrandState,
+    /// When it was handed over, RFC 3339.
+    pub set_at: String,
+    /// When it ended, RFC 3339. Absent while it is open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_at: Option<String>,
+    /// Why it ended, in the first mate's words. Absent while it is open.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_why: Option<String>,
+}
+
+/// `set_errand`: the errand to keep. The project is read from the path.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SetErrand {
+    pub words: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub every: Option<String>,
+}
+
+/// `end_errand`: why the errand ends. The project and the errand are read from the path.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EndErrand {
+    pub why: String,
+}
+
+/// `list_errands`: the errands of one project, the open ones first, then the ended ones, the newest first.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Errands {
+    pub errands: Vec<Errand>,
+}
+
 /// What became of an act of the first mate.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

@@ -1,0 +1,13 @@
+[operations.end_errand]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Operator"
+description = "Ends an errand of a project's first mate, with why"
+notes = """
+`POST /projects/project/:project/first_mate/errands/:errand/end`, body `EndErrand`: `why`, in the first mate's words. `errand` is the `id` from `list_errands` or `set_errand`. Answers the `Errand` as it stands, `state` `ended`, with `ended_at` and `ended_why`. An ended errand stays listed, after the open ones.
+
+Refused with nothing changed: 404 `fleet.no_such_project` for a project he has none of; 404 `fleet.no_such_errand` for an errand the project does not keep; 409 `fleet.errand_ended` for one already ended; 422 `fleet.errand_refused` for a blank `why`.
+
+`agent_access` is `Operator`: the door holds the first mate to its own project and keeps the call in its record.
+"""

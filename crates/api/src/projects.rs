@@ -164,6 +164,35 @@ pub(crate) async fn write_brings_example(State(served): State<Served>, Path(proj
     }
 }
 
+pub(crate) async fn list_errands(State(served): State<Served>, Path(project): Path<String>) -> Response {
+    match served.projects().list_errands(project).await {
+        Ok(errands) => answer(StatusCode::OK, &errands, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn set_errand(State(served): State<Served>, Path(project): Path<String>, body: Bytes) -> Response {
+    let set: ipc::SetErrand = match decoded(&served, "an errand", &body) {
+        Ok(set) => set,
+        Err(response) => return response,
+    };
+    match served.projects().set_errand(project, set).await {
+        Ok(errand) => answer(StatusCode::OK, &errand, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn end_errand(State(served): State<Served>, Path((project, errand)): Path<(String, String)>, body: Bytes) -> Response {
+    let end: ipc::EndErrand = match decoded(&served, "an errand's end", &body) {
+        Ok(end) => end,
+        Err(response) => return response,
+    };
+    match served.projects().end_errand(project, errand, end).await {
+        Ok(errand) => answer(StatusCode::OK, &errand, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 pub(crate) async fn list_holds(State(served): State<Served>, Path(project): Path<String>) -> Response {
     match served.projects().list_holds(project).await {
         Ok(holds) => answer(StatusCode::OK, &holds, served.run_id()),

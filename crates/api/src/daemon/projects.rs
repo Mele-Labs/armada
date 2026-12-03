@@ -77,6 +77,19 @@ pub trait Projects: Send + Sync + 'static {
     /// a line the contract does not have or a blank field. **Not part of the contract**, which only he writes.
     fn write_brings_example(&self, project: String, write: ipc::WriteBringsExample) -> impl Future<Output = Result<ipc::BringsExample, Refusal>> + Send;
 
+    /// `list_errands` — the project's errands, the open ones first, then the ended ones, the newest first.
+    /// [`Refusal::NotFound`] for a project he has none of.
+    fn list_errands(&self, project: String) -> impl Future<Output = Result<ipc::Errands, Refusal>> + Send;
+
+    /// `set_errand` — an errand he handed the first mate, kept. [`Refusal::NotFound`] for a project he has none of,
+    /// [`Refusal::Unacceptable`] (`fleet.errand_refused`) for blank words.
+    fn set_errand(&self, project: String, set: ipc::SetErrand) -> impl Future<Output = Result<ipc::Errand, Refusal>> + Send;
+
+    /// `end_errand` — an errand ended, with why. [`Refusal::NotFound`] for a project he has none of or an errand it does
+    /// not keep, [`Refusal::IllegalMove`] (`fleet.errand_ended`) for one already ended, [`Refusal::Unacceptable`]
+    /// (`fleet.errand_refused`) for a blank why.
+    fn end_errand(&self, project: String, errand: String, end: ipc::EndErrand) -> impl Future<Output = Result<ipc::Errand, Refusal>> + Send;
+
     /// `list_holds` — the holds on the project, the oldest first. [`Refusal::NotFound`] for a project he has none of.
     fn list_holds(&self, project: String) -> impl Future<Output = Result<ipc::ProjectHolds, Refusal>> + Send;
 

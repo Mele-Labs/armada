@@ -892,6 +892,18 @@ impl Projects for Fleet {
         self.brings_example_written(project, write).await
     }
 
+    async fn list_errands(&self, project: String) -> Result<ipc::Errands, Refusal> {
+        self.errands_listed(project).await
+    }
+
+    async fn set_errand(&self, project: String, set: ipc::SetErrand) -> Result<ipc::Errand, Refusal> {
+        self.errand_set(project, set).await
+    }
+
+    async fn end_errand(&self, project: String, errand: String, end: ipc::EndErrand) -> Result<ipc::Errand, Refusal> {
+        self.errand_ended(project, errand, end).await
+    }
+
     async fn list_holds(&self, project: String) -> Result<ipc::ProjectHolds, Refusal> {
         self.holds_listed(project).await
     }

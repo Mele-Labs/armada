@@ -13,6 +13,7 @@ internal! {
 mod brings;
 pub(crate) mod channel;
 mod contract;
+mod errands;
 mod gate;
 mod hearing;
 mod holds;
@@ -26,6 +27,7 @@ pub use gate::OTHER_PROJECT;
 pub use hearing::keep_the_ends_told;
 pub use brings::BRINGS_EXAMPLE_REFUSED;
 pub use contract::{DEFAULT_NAME, FIRST_MATE_REFUSED};
+pub use errands::{ERRAND_ENDED, ERRAND_REFUSED, NO_SUCH_ERRAND};
 pub use holds::{HOLD_REFUSED, NO_SUCH_HOLD};
 pub use undo::{NOT_UNDONE, NO_SUCH_ACT};
 pub use session::NOT_THE_OPERATOR;
