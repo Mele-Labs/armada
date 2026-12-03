@@ -180,6 +180,31 @@ pub(crate) async fn lift_hold(State(served): State<Served>, Path((project, hold)
     }
 }
 
+pub(crate) async fn list_reminders(State(served): State<Served>, Path(project): Path<String>) -> Response {
+    match served.projects().list_reminders(project).await {
+        Ok(reminders) => answer(StatusCode::OK, &reminders, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn set_reminder(State(served): State<Served>, Path(project): Path<String>, body: Bytes) -> Response {
+    let set: ipc::SetReminder = match decoded(&served, "a reminder", &body) {
+        Ok(set) => set,
+        Err(response) => return response,
+    };
+    match served.projects().set_reminder(project, set).await {
+        Ok(reminder) => answer(StatusCode::OK, &reminder, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn drop_reminder(State(served): State<Served>, Path((project, reminder)): Path<(String, String)>) -> Response {
+    match served.projects().drop_reminder(project, reminder).await {
+        Ok(reminders) => answer(StatusCode::OK, &reminders, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 pub(crate) async fn read_metrics(State(served): State<Served>, Path(project): Path<String>) -> Response {
     match served.projects().read_metrics(project).await {
         Ok(readings) => answer(StatusCode::OK, &readings, served.run_id()),

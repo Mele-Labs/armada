@@ -190,6 +190,19 @@ impl Fleet {
                 };
                 Some((project.to_string(), words))
             }
+            // `/projects/project/:project/first_mate/reminders`, `.../reminders/:reminder/drop`
+            "list_reminders" | "set_reminder" | "drop_reminder" => {
+                let project = parts.get(2)?;
+                if *project == from {
+                    return None;
+                }
+                let words = match call.operation {
+                    "list_reminders" => format!("read the reminders of {}", self.project_name(project)),
+                    "drop_reminder" => format!("drop a reminder of {}", self.project_name(project)),
+                    _ => format!("set a reminder for {}", self.project_name(project)),
+                };
+                Some((project.to_string(), words))
+            }
             _ => None,
         }
     }

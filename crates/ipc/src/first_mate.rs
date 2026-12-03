@@ -107,3 +107,43 @@ pub struct SetHold {
 pub struct ProjectHolds {
     pub holds: Vec<ProjectHold>,
 }
+
+/// One time a project's first mate asked Fleet to wake it at, with its own words.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FirstMateReminder {
+    /// Names the reminder when it is dropped.
+    pub id: String,
+    /// The project, by id.
+    pub project: String,
+    /// What the first mate is woken with, in its own words.
+    pub words: String,
+    /// The next wake, RFC 3339 in UTC.
+    pub next_at: String,
+    /// Whether it wakes every day at `daily_at` and not once.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub daily: bool,
+    /// The local `HH:MM` a daily one wakes at.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub daily_at: Option<String>,
+    /// When it was set, RFC 3339.
+    pub set_at: String,
+}
+
+/// `set_reminder`: when to wake the first mate, and the words to wake it with. The project is read from the path. **Exactly
+/// one of `at` and `daily_at`.**
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SetReminder {
+    pub words: String,
+    /// Once, at this instant, RFC 3339, which must be in the future.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub at: Option<String>,
+    /// Every day at this local time, `HH:MM`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub daily_at: Option<String>,
+}
+
+/// `list_reminders` and `drop_reminder`: the reminders one project's first mate keeps now, the soonest first.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FirstMateReminders {
+    pub reminders: Vec<FirstMateReminder>,
+}

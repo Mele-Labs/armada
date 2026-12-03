@@ -1030,6 +1030,11 @@ fn surface(served: Served) -> Router {
         )
         .route("/projects/project/:project/holds/:hold/lift", post(crate::projects::lift_hold))
         .route(
+            "/projects/project/:project/first_mate/reminders",
+            get(crate::projects::list_reminders).post(crate::projects::set_reminder),
+        )
+        .route("/projects/project/:project/first_mate/reminders/:reminder/drop", post(crate::projects::drop_reminder))
+        .route(
             "/projects/project/:project/metrics",
             get(crate::projects::read_metrics).post(crate::projects::save_metric),
         )

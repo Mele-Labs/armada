@@ -128,6 +128,8 @@ mod quizzes;
 mod first_mate_contracts;
 /// The pauses a first mate asked for on its Jobs.
 mod first_mate_pauses;
+mod first_mate_reminders;
+mod first_mate_days;
 mod project_holds;
 /// What was said on top of a Job's For you: order, lines, withdrawals and added rows.
 mod for_you;
@@ -346,6 +348,7 @@ pub use artifact_seen::KeptArtifactSeen;
 pub use quizzes::KeptQuizRound;
 pub use first_mate_contracts::KeptFirstMate;
 pub use first_mate_pauses::KeptFirstMatePause;
+pub use first_mate_reminders::KeptFirstMateReminder;
 pub use project_holds::KeptProjectHold;
 pub use margin_threads::{KeptMarginMessage, KeptMarginNote, KeptMarginPlanSpot, KeptMarginRound, KeptMarginSuggestion, KeptMarginThread};
 pub use for_you::{KeptForYouAdded, KeptForYouMark, NewForYouAdded};

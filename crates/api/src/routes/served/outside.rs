@@ -189,6 +189,21 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/projects/project/:project/holds/:hold/lift",
     },
     Route {
+        operation: "list_reminders",
+        method: "GET",
+        path: "/projects/project/:project/first_mate/reminders",
+    },
+    Route {
+        operation: "set_reminder",
+        method: "POST",
+        path: "/projects/project/:project/first_mate/reminders",
+    },
+    Route {
+        operation: "drop_reminder",
+        method: "POST",
+        path: "/projects/project/:project/first_mate/reminders/:reminder/drop",
+    },
+    Route {
         operation: "read_metrics",
         method: "GET",
         path: "/projects/project/:project/metrics",

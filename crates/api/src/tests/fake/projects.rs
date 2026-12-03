@@ -183,6 +183,29 @@ impl Projects for FakeDaemon {
         Ok(ipc::ProjectHolds::default())
     }
 
+    async fn list_reminders(&self, project: String) -> Result<ipc::FirstMateReminders, Refusal> {
+        held(&project)?;
+        Ok(ipc::FirstMateReminders::default())
+    }
+
+    async fn set_reminder(&self, project: String, set: ipc::SetReminder) -> Result<ipc::FirstMateReminder, Refusal> {
+        held(&project)?;
+        Ok(ipc::FirstMateReminder {
+            id: "reminder-1".into(),
+            project,
+            words: set.words,
+            next_at: set.at.unwrap_or_default(),
+            daily: set.daily_at.is_some(),
+            daily_at: set.daily_at,
+            set_at: "2026-12-02T18:40:00Z".into(),
+        })
+    }
+
+    async fn drop_reminder(&self, project: String, _reminder: String) -> Result<ipc::FirstMateReminders, Refusal> {
+        held(&project)?;
+        Ok(ipc::FirstMateReminders::default())
+    }
+
     async fn read_metrics(&self, project: String) -> Result<ipc::MetricReadings, Refusal> {
         held(&project)?;
         Ok(ipc::MetricReadings { project, readings: Vec::new() })

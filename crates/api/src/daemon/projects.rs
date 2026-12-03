@@ -80,6 +80,19 @@ pub trait Projects: Send + Sync + 'static {
     /// has none of, or a hold it does not keep.
     fn lift_hold(&self, project: String, hold: String) -> impl Future<Output = Result<ipc::ProjectHolds, Refusal>> + Send;
 
+    /// `list_reminders` — the reminders the project's first mate asked Fleet to wake it with, the soonest first.
+    /// [`Refusal::NotFound`] for a project he has none of.
+    fn list_reminders(&self, project: String) -> impl Future<Output = Result<ipc::FirstMateReminders, Refusal>> + Send;
+
+    /// `set_reminder` — a time to wake the first mate at, once or daily, with its own words. [`Refusal::NotFound`] for a
+    /// project he has none of, [`Refusal::Unacceptable`] (`fleet.reminder_refused`) for blank words, neither or both times,
+    /// or a time that does not read or is not in the future. The first mate sets one on its own project, which the door holds it to.
+    fn set_reminder(&self, project: String, set: ipc::SetReminder) -> impl Future<Output = Result<ipc::FirstMateReminder, Refusal>> + Send;
+
+    /// `drop_reminder` — a reminder dropped, and the reminders the project keeps now answered. [`Refusal::NotFound`] for a
+    /// project he has none of, or a reminder it does not keep.
+    fn drop_reminder(&self, project: String, reminder: String) -> impl Future<Output = Result<ipc::FirstMateReminders, Refusal>> + Send;
+
     /// A `set_hold` or `lift_hold` was answered: `rule` is now held on `project`, or no longer. **Takes the `Arc`**
     /// because the project's running Jobs are told, which starts turns on tasks of their own. Nothing to do by default.
     fn hold_changed(self: Arc<Self>, _project: String, _rule: String, _held: bool) -> impl Future<Output = ()> + Send {

@@ -60,6 +60,7 @@ pub fn keep_noticing(
         let mut pages_read = tokio::time::Instant::now();
         let mut stops_swept: Option<tokio::time::Instant> = None;
         let mut steps_read: Option<tokio::time::Instant> = None;
+        let mut reminders_read: Option<tokio::time::Instant> = None;
         let mut alive = tokio::time::Instant::now();
         let mut turns_looked = tokio::time::Instant::now();
         loop {
@@ -105,6 +106,11 @@ pub fn keep_noticing(
             fleet.limits_lifted().await;
             // Each project's first mate: its session started where its contract is on, and ended where it is off.
             fleet.project_sessions_kept().await;
+            // A reminder a first mate set that came due, its daily retro, and its daily token cap read.
+            if reminders_read.is_none_or(|at| at.elapsed() >= crate::project_session::WAKES_EVERY) {
+                reminders_read = Some(tokio::time::Instant::now());
+                fleet.first_mate_reminders_due().await;
+            }
             // What a first mate holds for a Job and dropped, past its hold: the Job's row drawn again with it his.
             fleet.first_mate_holds_lapsed().await;
             // Snoozed Jobs whose time has come, back in front of the person.
