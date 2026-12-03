@@ -1598,6 +1598,74 @@
    "overridden_by_env": null
   },
   {
+   "key": "features.quizzes",
+   "group": "Features",
+   "section": "Features",
+   "title": "Quizzes",
+   "description": "A Job can put rounds of questions to you through a quiz. Off, Fleet refuses a round and Bridge draws no question card.",
+   "tip": null,
+   "kind": {
+    "kind": "boolean"
+   },
+   "default": true,
+   "value": true,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "features.jobStory",
+   "group": "Features",
+   "section": "Features",
+   "title": "Job story",
+   "description": "Fleet sorts your messages into asks and keeps each Job's story. Off, nothing is sorted and Bridge draws no Story tab.",
+   "tip": null,
+   "kind": {
+    "kind": "boolean"
+   },
+   "default": true,
+   "value": true,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "features.featureCatalog",
+   "group": "Features",
+   "section": "Features",
+   "title": "Feature catalog",
+   "description": "Fleet keeps each project's feature catalog and hands a Job the pages of the features it works in. Off, nothing is kept or handed and Bridge draws no Project place.",
+   "tip": null,
+   "kind": {
+    "kind": "boolean"
+   },
+   "default": true,
+   "value": true,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "features.noticesOff",
+   "group": "Features",
+   "section": "Features",
+   "title": "Notices switched off",
+   "description": "Fleet notices no Job is sent, by their words, such as pr_checks_failed.",
+   "tip": null,
+   "kind": {
+    "kind": "json"
+   },
+   "default": [],
+   "value": [],
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
    "key": "features.draftPullRequests",
    "group": "Features",
    "section": "Features",

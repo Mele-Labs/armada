@@ -16,6 +16,14 @@ pub const DRAFT_PULL_REQUESTS: Flag = Flag("features.draftPullRequests");
 pub const OPEN_GUIDES_FIRST_TIME: Flag = Flag("features.openGuidesFirstTime");
 pub const WORKFLOWS: Flag = Flag("features.workflows");
 pub const DISPUTE_REVIEWS: Flag = Flag("features.disputeReviews");
+/// Whether a Job may run a quiz through Fleet: off, `quiz` is refused and no round is drawn.
+pub const QUIZZES: Flag = Flag("features.quizzes");
+/// Whether Fleet sorts his messages into asks and tells each Job's story.
+pub const JOB_STORY: Flag = Flag("features.jobStory");
+/// Whether Fleet keeps a project's feature catalog and hands a Job its pages.
+pub const FEATURE_CATALOG: Flag = Flag("features.featureCatalog");
+/// The Fleet notices switched off for every Job, by their words (`ipc::Notice::word`): a JSON list of words.
+pub const NOTICES_OFF: Json = Json("features.noticesOff");
 /// When the librarian runs: `on_press` (the shipped one), `after_merges` or `nightly`.
 pub const LIBRARIAN_RUNS: Words = Words("features.librarianRuns");
 /// Which of the librarian's parts run, by name.
@@ -196,6 +204,54 @@ pub(super) const FEATURES: &[Entry] = &[
         shipped: Shipped::Boolean(false),
         applies: Applies::Live,
         row: Some("dispute-reviews"),
+        env: None,
+        tip: None,
+    },
+    Entry {
+        key: QUIZZES.0,
+        section: Section::Features,
+        title: "Quizzes",
+        description: "A Job can put rounds of questions to you through a quiz. Off, Fleet refuses a round and Bridge draws no question card.",
+        kind: Kind::Boolean,
+        shipped: Shipped::Boolean(true),
+        applies: Applies::Live,
+        row: Some("quizzes"),
+        env: None,
+        tip: None,
+    },
+    Entry {
+        key: JOB_STORY.0,
+        section: Section::Features,
+        title: "Job story",
+        description: "Fleet sorts your messages into asks and keeps each Job's story. Off, nothing is sorted and Bridge draws no Story tab.",
+        kind: Kind::Boolean,
+        shipped: Shipped::Boolean(true),
+        applies: Applies::Live,
+        row: Some("job-story-switch"),
+        env: None,
+        tip: None,
+    },
+    Entry {
+        key: FEATURE_CATALOG.0,
+        section: Section::Features,
+        title: "Feature catalog",
+        description: "Fleet keeps each project's feature catalog and hands a Job the pages of the features it works in. Off, nothing is kept or handed and Bridge draws no Project place.",
+        kind: Kind::Boolean,
+        shipped: Shipped::Boolean(true),
+        applies: Applies::Live,
+        row: Some("feature-catalog-switch"),
+        env: None,
+        tip: None,
+    },
+    Entry {
+        key: NOTICES_OFF.0,
+        section: Section::Features,
+        title: "Notices switched off",
+        description: "Fleet notices no Job is sent, by their words, such as pr_checks_failed.",
+        kind: Kind::Json,
+        shipped: Shipped::Nothing,
+        applies: Applies::Live,
+        row: Some("notices-switched-off"),
         env: None,
         tip: None,
     },

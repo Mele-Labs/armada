@@ -20,6 +20,7 @@ Fleet's half is `crates/fleet/src/session_host/quiz.rs` and `quiz_page.rs`, the 
 | The quiz page with its Decisions rows, Discuss and More like this on each row, and Not settled | Built in Fleet |
 | The question card: boxes on a several-pick, costs, a note, Discuss, More like this, Skip question, Next then Send round, the round end | Built in native; walk `quiz-card` |
 | Discuss from a page row opening a talk on that row | A message to the Job today; a native margin thread on the page is owed |
+| `features.quizzes`, the switch in Settings: off refuses `quiz` with `fleet.quizzes_off` and raises no round; a kept round comes back once it is on | Built in Fleet and native |
 
 ## How a round goes
 

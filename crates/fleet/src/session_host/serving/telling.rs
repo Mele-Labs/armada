@@ -169,7 +169,7 @@ impl Fleet {
         self.noticed(session, text, true, notice).await
     }
 
-    /// **The one check for every word**, so no notice is sent past it: a Job waiting for a slot, the person's mute, then
+    /// **The one check for every word**, so no notice is sent past it: a Job waiting for a slot, a word switched off for every Job, the person's mute, then
     /// the Fleet mods' rule (the Job's own, else the repository's, else everywhere's, of those whose
     /// pattern finds words in this notice) with the first of its conditions that holds, then the
     /// notice as it has always been sent, or held while the Job is out of usage.
@@ -182,6 +182,10 @@ impl Fleet {
         }
         // A Job waiting for a slot hears nothing until it is moved in, and the caller tells it then.
         if self.hosts().slot_queue().waits(session) {
+            return Ok(Told::Unheard);
+        }
+        // A word switched off in Settings is held as a mute holds it, so switching it on resumes it.
+        if self.notice_switched_off(notice) {
             return Ok(Told::Unheard);
         }
         match self.verdict_on(session, text, notice).await {
