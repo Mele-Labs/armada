@@ -283,7 +283,7 @@ async fn a_walk_that_failed_is_refused_on_the_press_with_why() {
     built_all(&rig).await;
     let failed = said(rig.fleet.open_native_walk(press(&id, URL)).await);
 
-    assert!(failed.contains("did not build") && failed.contains("broke"), "{failed}");
+    assert!(failed.contains("the build failed") && failed.contains("broke"), "{failed}");
     assert!(!running(&rig, &id, URL));
 }
 
