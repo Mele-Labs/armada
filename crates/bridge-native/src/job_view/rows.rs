@@ -1542,6 +1542,8 @@ pub(super) fn tag_kind(kind: TagKind) -> &'static str {
         TagKind::Tool => "Tool",
         TagKind::Request => "Request",
         TagKind::Feature => "Feature",
+        TagKind::Design => "Design",
+        TagKind::Artifact => "Artifact",
     }
 }
 
@@ -1645,7 +1647,12 @@ impl MarkdownPlugin for TagPlugin {
         };
         // A request's chip reads its tool and its name.
         let words = if tag.kind == TagKind::Request { super::ask_tools::request_words(&tag.title) } else { tag.title.clone() };
-        let glyph = tool.map_or(tag_glyph(tag.kind), |(_, glyph, _)| *glyph);
+        // An artifact wears its form's glyph, read off its id.
+        let own = match tag.kind {
+            TagKind::Artifact => super::offer::form_look(super::offer::artifact_form(tag.id.split_once('/').map_or("", |(_, id)| id))).0,
+            kind => tag_glyph(kind),
+        };
+        let glyph = tool.map_or(own, |(_, glyph, _)| *glyph);
         let (edge, fill, glyph_ink) = match tool {
             Some((_, _, hue)) => (hue.opacity(0.6), hue.opacity(0.16), *hue),
             None => (paint.border, paint.fill, if link { ink } else { paint.glyph }),
@@ -1689,6 +1696,8 @@ fn tag_glyph(kind: TagKind) -> &'static str {
         TagKind::Tool => "wrench",
         TagKind::Request => "arrow-right-left",
         TagKind::Feature => "layers",
+        TagKind::Design => super::offer::DESIGN_GLYPH,
+        TagKind::Artifact => "scroll-text",
     }
 }
 

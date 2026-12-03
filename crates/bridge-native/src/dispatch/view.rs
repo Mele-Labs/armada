@@ -263,6 +263,7 @@ impl DispatchSheet {
                     standing: None,
                     insert: one.title.clone(),
                     feature: None,
+                    tag: None,
                 })
                 .collect();
             listbox("Jobs", &rows, active, look, cx.listener(|this, at: &usize, _, cx| this.wait_on(*at, cx)))
@@ -822,7 +823,7 @@ fn listbox(label: &'static str, rows: &[Row], active: usize, look: &Look, choose
                     cx.stop_propagation();
                     pick(&at, window, cx);
                 })
-                .child(glyph(row.glyph.icon(), look.length(token::SPACE_3), look.color(token::FG_MUTED)))
+                .child(glyph(row.glyph.icon(), look.length(token::SPACE_3), look.color(row.glyph.hue().unwrap_or(token::FG_MUTED))))
                 .child(div().flex_none().text_color(look.color(token::FG_DEFAULT)).child(row.name.clone()))
                 .children(row.says.clone().map(|says| div().flex_1().min_w_0().truncate().text_color(look.color(token::FG_MUTED)).child(says)))
                 .children(row.standing.clone().map(|standing| div().flex_none().text_color(look.color(token::FG_SUBTLE)).child(standing))),
