@@ -4,13 +4,13 @@
 
 import { useState } from "react";
 import {
+  Bookmark,
   Bot,
   ChevronDown,
   ChevronRight,
   CircleX,
   Clock,
   CornerDownRight,
-  Hourglass,
   ListOrdered,
   Merge,
   SquareTerminal,
@@ -392,7 +392,7 @@ function NoteRow({ note, titled }: { note: FirstMateNote; titled: Titled }) {
           ) : note.lapsed_at !== undefined ? (
             <CornerDownRight size={14} aria-hidden="true" />
           ) : (
-            <Hourglass size={14} aria-hidden="true" />
+            <Bookmark size={14} aria-hidden="true" />
           )}
         </span>
       </Tooltip>

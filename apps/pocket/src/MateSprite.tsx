@@ -16,14 +16,14 @@ const GRID = [
   "HHHHHHHH....",
 ] as const;
 
-/** The figure's fixed inks, as native paints them; `H` takes the first mate's colour from `currentColor`. */
+/** The figure's inks, as native paints them, spelt with tokens; `H` takes the first mate's colour from `currentColor`. */
 const INK: Record<string, string> = {
   H: "currentColor",
-  W: "#E4E9EF",
-  A: "#E5A93D",
-  S: "#F2C9A0",
-  E: "#0F1419",
-  M: "#C77D5A",
+  W: "var(--fg-default)",
+  A: "var(--status-awaiting-review)",
+  S: "var(--mate-skin)",
+  E: "var(--bg-base)",
+  M: "var(--mate-mouth)",
 };
 
 export function MateSprite({ each = 2 }: { each?: number }) {

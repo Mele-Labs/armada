@@ -266,6 +266,9 @@ const SKETCH_CALL_SCENE = {
   nodes: SKETCH_SCENE.nodes.map(({ kept: _kept, ...node }: { kept?: string }) => node),
 };
 
+/** The harness every fixture Job runs on, named once. */
+export const HARNESS = "claude";
+
 function record(
   now: number,
   id: string,
@@ -275,7 +278,7 @@ function record(
 ): SessionRecord {
   const made: SessionRecord = {
     id,
-    harness: "claude",
+    harness: HARNESS,
     origin: "bridge",
     manifest_id: "armada",
     cwd: "/Users/user/armada",

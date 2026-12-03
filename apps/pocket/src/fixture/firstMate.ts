@@ -21,7 +21,7 @@ import type {
 
 import type { PhoneSession } from "../gateway";
 import type { Answered, Posted } from "./gateway";
-import type { FixtureMac } from "./wire";
+import { type FixtureMac, HARNESS } from "./wire";
 
 export const MATE = "fm1";
 export const LEAD = "ld1";
@@ -194,7 +194,7 @@ function record(
 ): SessionRecord {
   return {
     id,
-    harness: "claude",
+    harness: HARNESS,
     origin: "bridge",
     manifest_id: project,
     cwd: `/Users/user/${project}`,
