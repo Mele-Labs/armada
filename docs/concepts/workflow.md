@@ -255,12 +255,12 @@ The keys are read by `crates/config/src/rule/acts.rs`, the narrowing by `crates/
 ### A rule that runs judges
 
 **A rule's act `run_judges` starts a [Judge](judge.md) reading of the Job's pull request for each judge type it names.**
-Settings › Pull requests › Judges saves one such rule for each judge he sets to run, with `rule_id` `judge-<id>`.
+Settings › Pull requests › Judges saves one such rule for each judge he sets to run, with `rule_id` `judge_<id>`, the id's hyphens as underscores, since a rule id holds none.
 A `changes` condition limits it to a pull request that changes a file its lines pick.
 
 ```yaml
 version: 1
-rule_id: judge-system-design
+rule_id: judge_system_design
 name: Judge the migrations
 when: { job: pull_request_opened }
 if:

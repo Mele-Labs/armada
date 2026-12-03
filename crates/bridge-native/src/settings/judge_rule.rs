@@ -1,7 +1,7 @@
 //! Pull requests › Judges: each judge type a project sees, with a switch at its right that says whether the judge reads every
 //! pull request a Job of the project opens.
 //!
-//! **Each judge that is switched on is a rule of its own**, `judge-<id>`: when a Job opens a pull request, run that judge. A
+//! **Each judge that is switched on is a rule of its own**, `judge_<id>` with the id's hyphens as underscores: when a Job opens a pull request, run that judge. A
 //! switch on makes the rule and a switch off takes it away, saved at once through `save_lifecycle_piece` as a piece within the
 //! project, as `review_rule` keeps Review my PRs. A rule that holds a condition on files says so in place of where the judge
 //! came from, and a press on that line opens the rule in Settings › Lifecycles.
@@ -50,9 +50,10 @@ struct Shown {
     only: Option<String>,
 }
 
-/// The id of the rule that runs judge `id`.
+/// The id of the rule that runs judge `id`. A rule id is lower case letters, digits and underscores, so a judge's
+/// hyphens become underscores: Fleet refuses a rule whose id holds one.
 pub fn rule_id(id: &str) -> String {
-    format!("judge-{id}")
+    format!("judge_{}", id.replace('-', "_"))
 }
 
 /// The name of the rule that runs `judge`.
@@ -140,7 +141,7 @@ impl SettingsOverlay {
                     Some(Ok(read)) => Ok(read
                         .rules
                         .into_iter()
-                        .filter(|one| one.kept.overridden_by.is_none() && one.rule.scope == (PieceScope::Within { id: id.clone() }) && one.rule.id.starts_with("judge-"))
+                        .filter(|one| one.kept.overridden_by.is_none() && one.rule.scope == (PieceScope::Within { id: id.clone() }) && one.rule.id.starts_with("judge_"))
                         .map(|one| one.rule)
                         .collect()),
                     Some(Err(why)) => Err(why.said),
@@ -406,7 +407,7 @@ mod tests {
     #[test]
     fn a_switch_on_makes_a_rule_of_the_judge_s_own_that_runs_it_when_a_pull_request_is_opened() {
         let rule = made_rule("api-review", "API review", "work-api");
-        assert_eq!((rule.id.as_str(), rule.name.as_str()), ("judge-api-review", "API review on my PRs"));
+        assert_eq!((rule.id.as_str(), rule.name.as_str()), ("judge_api_review", "API review on my PRs"));
         assert_eq!(rule.scope, PieceScope::Within { id: "work-api".into() });
         assert_eq!(rule.when, RuleWhen::Job { event: "pull_request_opened".into() });
         assert!(rule.conditions.is_empty());

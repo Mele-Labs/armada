@@ -19,7 +19,7 @@ const ASKED: &str = "You are the Judge";
 const NOTHING: &str = r#"{"notes": []}"#;
 
 const RULE: &str = "version: 1
-rule_id: judge-migrations
+rule_id: judge_migrations
 name: Judge the migrations
 when: { job: pull_request_opened }
 if:
@@ -42,7 +42,7 @@ fn rig_changing(files: Option<&[&str]>) -> Rig {
 async fn opened_under_the_rule(rig: &Rig) -> SessionId {
     let folder = std::path::Path::new(&rig.fleet.host().kit_home).join("rules");
     std::fs::create_dir_all(&folder).expect("a folder");
-    std::fs::write(folder.join("judge-migrations.yml"), RULE).expect("a rule file");
+    std::fs::write(folder.join("judge_migrations.yml"), RULE).expect("a rule file");
     let job = rig.start().await;
     let now = rig.fleet.now().as_str().to_string();
     let held = KeptAttachment {
@@ -76,7 +76,7 @@ fn act_for(job: &SessionId) -> KeptRuleAct {
     KeptRuleAct {
         id: 1,
         session_id: job.as_str().to_string(),
-        rule_id: "judge-migrations".into(),
+        rule_id: "judge_migrations".into(),
         occurrence: "look-1".into(),
         position: 0,
         on: Some(("pr".into(), "12".into())),
@@ -114,7 +114,7 @@ async fn judged(rig: &Rig, job: &SessionId) -> Vec<(String, String)> {
 /// The acts the judges' rule planned for the Job.
 async fn acts_of_the_rule(rig: &Rig, job: &SessionId) -> Vec<KeptRuleAct> {
     let kept = rig.fleet.store().lock().await.rule_acts_of(job.as_str()).expect("reads");
-    kept.into_iter().filter(|one| one.rule_id == "judge-migrations").collect()
+    kept.into_iter().filter(|one| one.rule_id == "judge_migrations").collect()
 }
 
 /// The id of `judge`'s reading among `held`.
