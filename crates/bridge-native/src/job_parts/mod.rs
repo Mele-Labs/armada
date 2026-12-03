@@ -14,10 +14,12 @@
 //! | The mods Fleet lists | `mods.rs` |
 //! | What the sheet offers, and its ask to Fleet | `start.rs` |
 //! | A Job's boat, from its id | `boat.rs` |
+//! | What a place with nothing in it draws | `empty_places.rs` |
 
 pub(crate) mod boat;
 pub(crate) mod confirm;
 pub(crate) mod drafts;
+pub(crate) mod empty_places;
 pub(crate) mod glyphs;
 pub(crate) mod mods;
 pub(crate) mod place;
