@@ -908,6 +908,14 @@ impl Projects for Fleet {
         self.first_mate_act_reversed(project, act, undo).await
     }
 
+    async fn list_notes(&self) -> Result<ipc::FirstMateNotes, Refusal> {
+        self.first_mate_notes_listed().await
+    }
+
+    async fn settle_note(&self, note: String, settle: ipc::SettleNote) -> Result<ipc::FirstMateNote, Refusal> {
+        self.first_mate_note_settled(note, settle).await
+    }
+
     async fn get_project_board(&self, project: String) -> Result<ipc::ProjectBoard, Refusal> {
         self.project_board_read(project).await
     }

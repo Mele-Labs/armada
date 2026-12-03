@@ -171,3 +171,73 @@ pub struct UndoFirstMateAct {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub choice: Option<UndoChoice>,
 }
+
+/// What Armada's first mate did with a note or bug report about Armada.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum NoteOutcome {
+    /// A Job takes it: a running one it was sent to, or one started for it.
+    Job { session_id: String },
+    /// Filed to the tracker, as the issue's reference.
+    Issue { reference: String },
+    /// Kept for later, off his list until he asks for it.
+    Held,
+    /// Dropped, and why. The reason is never blank.
+    Dropped { reason: String },
+    /// A repeat of another note, by that note's id.
+    MergedInto { note: String },
+}
+
+/// What was done with a note, when and by which first mate's session.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NoteSettled {
+    pub outcome: NoteOutcome,
+    /// When it was settled, RFC 3339.
+    pub at: String,
+    /// The session of the first mate that settled it.
+    pub by: String,
+}
+
+/// `settle_note`: what Armada's first mate did with a note. The note is read from the path.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SettleNote {
+    pub outcome: NoteOutcome,
+}
+
+/// What a held note is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NoteKind {
+    /// A bug report a Job made with `report_bug`.
+    Bug,
+}
+
+/// One note or bug report about Armada held for Armada's first mate.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FirstMateNote {
+    /// The note's own id: a bug report's `id`.
+    pub id: String,
+    pub kind: NoteKind,
+    /// Its one line.
+    pub title: String,
+    /// What it says.
+    pub words: String,
+    /// The Job that sent it.
+    pub session_id: String,
+    /// That Job's title when it sent it; empty where it had none.
+    pub job_title: String,
+    /// The project of that Job, where it is in one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project: Option<String>,
+    /// When it was held for the first mate, RFC 3339. It reaches him by itself fifteen minutes after, unsettled.
+    pub held_at: String,
+    /// What the first mate did with it. Absent until it settles it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settled: Option<NoteSettled>,
+}
+
+/// `list_notes`: the notes held for Armada's first mate that it has not settled, the oldest first.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FirstMateNotes {
+    pub notes: Vec<FirstMateNote>,
+}

@@ -1,0 +1,13 @@
+[operations.list_notes]
+ask_tool = "none"
+kind = "query"
+transport = "HTTP"
+agent_access = "Operator"
+description = "The notes and bug reports about Armada held for Armada's first mate that it has not settled yet, the oldest first, so it can merge repeats and settle each"
+notes = """
+`GET /first_mate/notes`. Answers `FirstMateNotes`: `notes`, each `FirstMateNote` `{ id, kind, title, words, session_id, job_title, project?, held_at, settled? }`. `kind` is `bug` for a bug report a Job made with `report_bug`; `words` is what went wrong, then its steps, errors and logs. `project` is the project of the Job that sent it. Only notes still held: unsettled and inside their fifteen minutes, so a first mate that restarted reads what it still owes. One whose hold lapsed is his, and it may still settle it by id.
+
+422 `fleet.not_the_operator` for a caller that is not a project's first mate. Another project's first mate reads an empty list.
+
+`agent_access` is `Operator`: only a first mate sorts notes. `settle_note` says what it did with one.
+"""
