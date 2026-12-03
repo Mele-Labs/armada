@@ -897,7 +897,7 @@ impl Projects for Fleet {
     }
 
     async fn hold_changed(self: Arc<Self>, project: String, rule: String, held: bool) {
-        self.hold_told(&project, &rule, held).await;
+        self.hold_news_told(&project, &rule, held).await;
     }
 
     async fn get_project_board(&self, project: String) -> Result<ipc::ProjectBoard, Refusal> {

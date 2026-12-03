@@ -44,7 +44,7 @@ impl Fleet {
         self.holds_of(&project).await
     }
 
-    /// `set_hold`: the rule kept, by the first mate where it asks and by him otherwise. [`Self::hold_told`] tells the Jobs.
+    /// `set_hold`: the rule kept, by the first mate where it asks and by him otherwise. [`Self::hold_news_told`] tells the Jobs.
     pub async fn hold_set(&self, project: String, set: SetHold) -> Result<ProjectHold, Refusal> {
         let project = self.operator_project_known(&project).await?;
         let rule = set.rule.trim().to_string();
@@ -87,7 +87,7 @@ impl Fleet {
     /// Tell each Job of `project` with a running process that `rule` is held now, or no longer, as Fleet's word. **Once**, and
     /// only a Job running: one that is not reads the holds as it starts. The project's own session is not a Job, and is
     /// not told.
-    pub async fn hold_told(self: &Arc<Self>, project: &str, rule: &str, held: bool) {
+    pub async fn hold_news_told(self: &Arc<Self>, project: &str, rule: &str, held: bool) {
         let said = match held {
             true => format!("He set a hold on this project: {}. Follow it until he lifts it.", rule.trim()),
             false => format!("He lifted a hold on this project: {}. It no longer holds.", rule.trim()),
