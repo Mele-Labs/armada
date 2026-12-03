@@ -1249,6 +1249,20 @@ pub static WALKS: &[Walk] = &[
         ],
     },
     Walk {
+        name: "native-pr-filters",
+        title: "The Pull Requests tab's filters, drawn as the Artifacts tab's",
+        screen: Screen::Jobs,
+        scenario: "job-pulls",
+        steps: &[
+            press_on("A Job with five pull requests", "row", "Fix the merge line freshness chip", "button", "Add tab: Job column"),
+            press_on("The top pane's +", "button", "Add tab: Job column", "menuitem", "Pull Requests"),
+            press_on("Open, Merged and Closed are the Artifacts tab's filter tabs, Open picked", "menuitem", "Pull Requests", "tablist", "Pull request state"),
+            press_on("Merged picked", "tab", "Merged", "tablist", "Pull request state"),
+            press_on("Closed picked", "tab", "Closed", "tablist", "Pull request state"),
+            press_on("Back to Open", "tab", "Open", "list", "Pull requests"),
+        ],
+    },
+    Walk {
         name: "native-job-panes",
         title: "Plan, Changes, Files and Checks in a Job's panes",
         screen: Screen::Jobs,
