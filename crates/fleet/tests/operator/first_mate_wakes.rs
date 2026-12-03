@@ -2,6 +2,7 @@
 //! asks it for a retro once a day, and past its daily token cap its Jobs' asks reach him directly and it is told once.
 //! `fleet::project_session::{reminders, wakes}`.
 
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Arc;
 
 use api::{Admitting, HostedSessions, Projects, Sessions};
@@ -9,8 +10,8 @@ use core_model::Timestamp;
 use ipc::{FirstMateContract, SessionId, SetReminder, SetWaitingFor, WaitingInput};
 
 use fleet::clock::{day_began, local_offset_secs, rfc3339_utc};
+use fleet::Clock;
 use fleet_support::peer::Placing;
-use fleet_support::planted::Held;
 use fleet_support::session_host::{eventually, rig_fitted, Rig};
 
 use crate::project_gate::{call, job_in, project_holding, session_of, two};
@@ -18,17 +19,37 @@ use crate::project_gate::{call, job_in, project_holding, session_of, two};
 const DAY: i64 = 86_400_000;
 const HOUR: i64 = 3_600_000;
 
+/// A clock that moves a millisecond a reading and a whole number of seconds when the test says so, across days, which
+/// `planted::Held` does not: it keeps one date.
+struct Moving(AtomicI64);
+
+impl Moving {
+    fn started() -> Moving {
+        Moving(AtomicI64::new(Timestamp::from_rfc3339("2026-12-02T12:00:00.000Z").epoch_millis().expect("reads")))
+    }
+
+    fn on(&self, seconds: u64) {
+        self.0.fetch_add(i64::try_from(seconds).expect("small") * 1_000, Ordering::SeqCst);
+    }
+}
+
+impl Clock for Moving {
+    fn now(&self) -> Timestamp {
+        Timestamp::from_rfc3339(rfc3339_utc(self.0.fetch_add(1, Ordering::SeqCst)))
+    }
+}
+
 /// One project with its first mate on and running, and a Job in it, on a clock the test moves.
 struct Wake {
     rig: Rig,
-    clock: Arc<Held>,
+    clock: Arc<Moving>,
     project: String,
     mate: String,
     job: String,
 }
 
 async fn wake(contract: FirstMateContract) -> Wake {
-    let (peers, clock) = (Placing::nothing(), Arc::new(Held::started()));
+    let (peers, clock) = (Placing::nothing(), Arc::new(Moving::started()));
     let (plant, ticking) = (Arc::clone(&peers), Arc::clone(&clock));
     let rig = rig_fitted(move |fittings| {
         fittings.peers = plant;
