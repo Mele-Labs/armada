@@ -21,16 +21,25 @@ use crate::started_jobs::STARTED_BY;
 const PLACES_UNPLACED: &str = "fleet.places_unplaced";
 const PLACES_NOT_YOURS: &str = "fleet.places_not_yours";
 const PLACES_RANGE: &str = "fleet.places_out_of_range";
+const PLACES_LEAD: &str = "fleet.places_of_a_lead";
 
 const FEWEST: u8 = FEWEST_JOBS_AT_ONCE;
+/// How many of a lead's Jobs run at once.
+pub const LEADS_PLACES: u8 = 2;
 const MOST: u8 = MOST_JOBS_AT_ONCE;
 
 impl Fleet {
-    /// How many Jobs run at once below `parent`: its own number, else the one its project or Kit sets, else the machine's.
+    /// How many Jobs run at once below `parent`: its own number, else two for a lead, else the one its project or Kit sets,
+    /// else the machine's.
     pub async fn places_of(&self, parent: &str) -> u8 {
         let own = self.store().lock().await.started_places(parent).ok().flatten();
         if let Some(own) = own {
             return own;
+        }
+        // A lead runs its Jobs two at a time, whatever its project sets (the owner, 2 Dec 2026). Only his own number
+        // above changes it: a lead may not set one.
+        if self.store().lock().await.sub_project_orchestrated_by(parent).ok().flatten().is_some() {
+            return LEADS_PLACES;
         }
         if let Ok((_, hosting)) = self.session_and_hosting(parent).await {
             if let Some(laid) = self.jobs_at_once_laid(hosting.project.as_deref(), &hosting.manifest_id).await {
@@ -147,6 +156,9 @@ impl Fleet {
                 })?;
                 if named.as_deref().is_some_and(|named| named != me) {
                     return Err(self.hosted_refusal(PLACES_NOT_YOURS, "the places below another Job are its own to set"));
+                }
+                if self.store().lock().await.sub_project_orchestrated_by(&me).ok().flatten().is_some() {
+                    return Err(self.hosted_refusal(PLACES_LEAD, "a lead runs its Jobs two at a time, and only the person changes that"));
                 }
                 me
             }

@@ -43,6 +43,7 @@ pub(super) fn kind_of(outcome: &StartOutcome) -> &'static str {
         StartOutcome::Folded { .. } => "folded",
         StartOutcome::Filed { .. } => "filed",
         StartOutcome::Queued => "queued",
+        StartOutcome::Allowed => "allowed",
         StartOutcome::Dropped { .. } => "dropped",
     }
 }

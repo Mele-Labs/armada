@@ -60,7 +60,7 @@ fn start_of(kept: KeptFirstMateStart) -> HeldStart {
 }
 
 /// What the first mate is sent of a start held for it.
-fn start_said(asker: &str, job: &str, id: &str, start: &StartAnotherSession, repository: &str, cap: Option<u32>, building: usize) -> String {
+fn start_said(asker: &str, job: &str, id: &str, start: &StartAnotherSession, repository: &str, cap: Option<u32>, building: usize, lead: bool) -> String {
     let hold = crate::started_jobs::HOLD.as_secs() / 60;
     let cap = match cap {
         Some(cap) => format!("His building cap for this project is {cap} Jobs at once, and {building} of its Jobs are building now."),
@@ -71,10 +71,16 @@ fn start_said(asker: &str, job: &str, id: &str, start: &StartAnotherSession, rep
          Its brief:\n{}\n\n{cap} Read get_vitals for the machine. \
          Start it with start_another_job naming the repository, fold it into a running Job with tell_session, file it with file_ask, \
          or start it later past the cap. Then settle it with settle_start naming start {id}, and a filed one with the ask_id file_ask answered. \
+         Or settle it `allowed`, and Fleet starts it as the Job asked, in that Job's name. \
          Start nothing from a filed ask unasked. \
-         If you do nothing it starts by itself after {hold} minutes.",
+         If you do nothing it starts by itself after {hold} minutes.{led}",
         start.title.trim(),
         start.message.trim(),
+        led = if lead {
+            " This Job is a lead: a Job it starts is one of its own, so to start this one settle it `allowed` rather than starting it yourself."
+        } else {
+            ""
+        },
     )
 }
 
@@ -85,6 +91,7 @@ fn outcome_said(title: &str, outcome: &StartOutcome) -> String {
         StartOutcome::Folded { session_id } => format!("This project's first mate folded your start \"{title}\" into Job {session_id}, which takes the work on."),
         StartOutcome::Filed { reference } => format!("This project's first mate filed your start \"{title}\" as ask {reference} and started no Job."),
         StartOutcome::Queued => format!("This project's first mate queued your start \"{title}\" and starts it later, when the project's Jobs building allow."),
+        StartOutcome::Allowed => format!("This project's first mate let your start \"{title}\" run as you asked."),
         StartOutcome::Dropped { reason } => format!("This project's first mate started nothing for your start \"{title}\": {reason}"),
     }
 }
@@ -113,16 +120,17 @@ impl Fleet {
             outcome: None,
             settled_at: None,
         };
-        let (asker, repository) = {
+        let (asker, repository, lead) = {
             let mut store = self.store().lock().await;
             store.keep_first_mate_start(&kept).map_err(|why| self.ledger_fault(why))?;
             let asker = store.session(me).ok().flatten().and_then(|one| one.title).unwrap_or_else(|| me.to_string());
             let own = store.hosting(me).ok().flatten().map(|one| one.manifest_id).unwrap_or_default();
-            (asker, start.manifest_id.as_ref().map_or(own, |named| named.as_str().to_string()))
+            let lead = store.sub_project_orchestrated_by(me).ok().flatten().is_some();
+            (asker, start.manifest_id.as_ref().map_or(own, |named| named.as_str().to_string()), lead)
         };
         let cap = self.first_mate_of(&project).await.ok().and_then(|contract| contract.building_cap);
         let building = self.jobs_building(&project, &mate).await;
-        let _ = self.told_the_first_mate(&mate, &start_said(&asker, me, &id, start, &repository, cap, building)).await;
+        let _ = self.told_the_first_mate(&mate, &start_said(&asker, me, &id, start, &repository, cap, building, lead)).await;
         Ok(Some(SessionHeld {
             session_id: SessionId::carried(""),
             title: kept.title,
@@ -189,6 +197,12 @@ impl Fleet {
             let said = format!("start {} is {} already, and nothing changed", kept.id, kept.state);
             return Err(Refusal::IllegalMove(WireError::raised(START_SETTLED, said, self.run_id())));
         }
+        // Let run: Fleet starts it now, as the Job's own call would have, and the Job is told what came of it.
+        if settle.outcome == StartOutcome::Allowed {
+            Arc::clone(self).allowed_start_begun(kept.clone()).await;
+            let read = self.store().lock().await.first_mate_start(&kept.id).map_err(|why| self.ledger_fault(why))?;
+            return Ok(start_of(read.unwrap_or(kept)));
+        }
         // A start queued again changes nothing the Job does not know.
         if !queued || kept.state != QUEUED {
             let _ = self.told_of_its_start(&kept.job, &outcome_said(&kept.title, &settle.outcome)).await;
@@ -217,6 +231,28 @@ impl Fleet {
             }
             self.lapsed_start_begun(kept).await;
         }
+    }
+
+    /// A start the first mate let run, started in the asking Job's name, and the Job told what came of it. Boxed, so
+    /// starting a Job does not grow `start_settled`'s frame past a test thread's stack.
+    fn allowed_start_begun(self: Arc<Self>, kept: KeptFirstMateStart) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
+        Box::pin(async move { self.allowed_start_run(&kept).await })
+    }
+
+    async fn allowed_start_run(self: &Arc<Self>, kept: &KeptFirstMateStart) {
+        let said = outcome_said(&kept.title, &StartOutcome::Allowed);
+        let said = match ipc::decode_body::<StartAnotherSession>("a held start", kept.start.as_bytes()) {
+            Ok(start) => match self.another_session_started_by(kept.job.clone(), start).await {
+                Ok(held) if held.held => format!("{said} It is Job {}, waiting on his Start.", held.session_id.as_str()),
+                Ok(held) => format!("{said} It started as Job {}.", held.session_id.as_str()),
+                Err(refusal) => format!("{said} Starting it was refused: {}", refusal.error().message),
+            },
+            Err(fault) => {
+                self.warned("a start held for a first mate did not read, so it was not started", format!("{}: {fault}", kept.id));
+                format!("{said} It could not be started. Start it again.")
+            }
+        };
+        let _ = self.told_of_its_start(&kept.job, &said).await;
     }
 
     /// A lapsed start, started in the asking Job's name as its own call would have, and the Job told what came of it.

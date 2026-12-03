@@ -409,8 +409,23 @@ Its own work moves first to a new child Job, titled the same.
 The child takes its slot, branch and pull requests, as a hand of its holds moves them, and is sent the handoff a context handoff carries with the Job's first message.
 The child is the sub project's first Job, and the turned Job is then sent its orchestrator brief.
 
+An orchestrator that reaches its context limit is handed on to a successor, which leads its sub project in its place and is sent its brief.
+
 A sub project kept before orchestrators gets one from the first `list_sub_projects` that lists it, with its name as its goal.
 Fleet tries that once, so a start that fails is not tried at every read.
+
+### Leads
+
+The orchestrator of an open sub project is called a lead.
+A lead plans its goal and starts its Jobs; it never lands work of its own.
+
+> **Rule.** A lead takes no slot.
+> Why: it never lands, so a slot it held would only keep a Job that builds from one (the owner, 3 Dec 2026).
+
+Fleet treats a lead as a Job that carries no code, whatever workflow it follows.
+Its commands, such as `bd`, run where it stands, and so does a write of its own page under `.armada/documents`, which git ignores.
+It is not leased a slot when it wakes, which it does on every notice from its Jobs.
+A write into the code still takes a slot, so a lead that edits a file holds one as any Job does.
 
 ### Goal met?
 
