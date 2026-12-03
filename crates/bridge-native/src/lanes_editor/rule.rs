@@ -492,6 +492,14 @@ pub fn review_picks(act: &RuleAct) -> Option<&[RuleReviewTool]> {
     }
 }
 
+/// The act's spend cap, where it runs review tools: an edit to its tools keeps it.
+pub fn review_cap(act: &RuleAct) -> Option<u32> {
+    match act {
+        RuleAct::RunReviewTools { cap_cents, .. } => *cap_cents,
+        _ => None,
+    }
+}
+
 /// What one narrowing entry is: a workflow, files or a feature.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Narrows {
@@ -514,22 +522,23 @@ pub fn narrowing_count(only: &RuleNarrowing) -> usize {
     only.workflows.len() + only.paths.len() + only.features.len()
 }
 
-/// The act with `tools`, or none where the last was taken out: a rule that runs review tools runs at least one.
-fn with_picks(tools: Vec<RuleReviewTool>) -> Option<RuleAct> {
-    (!tools.is_empty()).then_some(RuleAct::RunReviewTools { tools, cap_cents: None })
+/// The act with `tools` and `cap_cents`, or none where the last was taken out: a rule that runs review tools runs at
+/// least one.
+fn with_picks(tools: Vec<RuleReviewTool>, cap_cents: Option<u32>) -> Option<RuleAct> {
+    (!tools.is_empty()).then_some(RuleAct::RunReviewTools { tools, cap_cents })
 }
 
 /// The act with the tool at `at` taken out. None where it was the last.
-pub fn without_tool(picks: &[RuleReviewTool], at: usize) -> Option<RuleAct> {
+pub fn without_tool(picks: &[RuleReviewTool], cap_cents: Option<u32>, at: usize) -> Option<RuleAct> {
     let mut tools = picks.to_vec();
     if at < tools.len() {
         tools.remove(at);
     }
-    with_picks(tools)
+    with_picks(tools, cap_cents)
 }
 
 /// The act with the `n`th entry of the tool at `at`'s narrowing taken out, in the order `narrowing_chips` lists them.
-pub fn without_narrowing(picks: &[RuleReviewTool], at: usize, n: usize) -> Option<RuleAct> {
+pub fn without_narrowing(picks: &[RuleReviewTool], cap_cents: Option<u32>, at: usize, n: usize) -> Option<RuleAct> {
     let mut tools = picks.to_vec();
     let only = &mut tools.get_mut(at)?.only;
     let (workflows, files) = (only.workflows.len(), only.paths.len());
@@ -540,11 +549,11 @@ pub fn without_narrowing(picks: &[RuleReviewTool], at: usize, n: usize) -> Optio
     } else if n - workflows - files < only.features.len() {
         only.features.remove(n - workflows - files);
     }
-    with_picks(tools)
+    with_picks(tools, cap_cents)
 }
 
 /// What Add tool offers: each tool the repository has that the rule does not run yet, which adds it with no narrowing.
-pub fn add_tool_options(vocab: &Vocab, picks: &[RuleReviewTool]) -> Vec<Opt> {
+pub fn add_tool_options(vocab: &Vocab, picks: &[RuleReviewTool], cap_cents: Option<u32>) -> Vec<Opt> {
     vocab
         .review_tools
         .iter()
@@ -552,13 +561,13 @@ pub fn add_tool_options(vocab: &Vocab, picks: &[RuleReviewTool]) -> Vec<Opt> {
         .map(|(id, name)| {
             let mut tools = picks.to_vec();
             tools.push(RuleReviewTool { id: id.clone(), only: RuleNarrowing::default(), on: ReviewTrigger::when_unsaid(), blocking: false });
-            set(name.clone(), Set::Act(RuleAct::RunReviewTools { tools, cap_cents: None }))
+            set(name.clone(), Set::Act(RuleAct::RunReviewTools { tools, cap_cents }))
         })
         .collect()
 }
 
 /// What Add workflow, files or feature offers for the tool at `at`: a workflow to pick, and words for files and a feature.
-pub fn add_narrowing_options(vocab: &Vocab, picks: &[RuleReviewTool], at: usize) -> Vec<Opt> {
+pub fn add_narrowing_options(vocab: &Vocab, picks: &[RuleReviewTool], cap_cents: Option<u32>, at: usize) -> Vec<Opt> {
     let Some(held) = picks.get(at) else { return Vec::new() };
     let with = |change: Rc<dyn Fn(&mut RuleNarrowing, String)>| {
         let picks = picks.to_vec();
@@ -568,7 +577,7 @@ pub fn add_narrowing_options(vocab: &Vocab, picks: &[RuleReviewTool], at: usize)
             if !said.is_empty() {
                 change(&mut tools[at].only, said);
             }
-            Set::Act(RuleAct::RunReviewTools { tools, cap_cents: None })
+            Set::Act(RuleAct::RunReviewTools { tools, cap_cents })
         }
     };
     let mut out = Vec::new();

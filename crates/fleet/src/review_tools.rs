@@ -51,7 +51,7 @@ fn tool_of(def: &Def) -> ReviewTool {
         },
         name: def.name.clone(),
         prompt: def.prompt.clone(),
-        model: None,
+        model: def.model.clone(),
         source: source_of(def.source),
         replaces: def.replaces.map(source_of),
         hides: def.hides.map(source_of),
@@ -150,7 +150,7 @@ impl Fleet {
         };
         std::fs::create_dir_all(&folder).map_err(unwritable)?;
         let staged = path.with_extension("md.writing");
-        std::fs::write(&staged, tools::file_of(kind, &save.name, &save.prompt))
+        std::fs::write(&staged, tools::file_of(kind, &save.name, save.model.as_deref(), &save.prompt))
             .and_then(|()| std::fs::rename(&staged, &path))
             .map_err(unwritable)?;
         Ok(self.review_tools_listed(served.root()))

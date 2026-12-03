@@ -456,8 +456,29 @@ fn save(scope: ReviewToolScope, name: &str, prompt: &str, overwrite: bool) -> Sa
         kind: ReviewToolKind::Tool,
         name: name.into(),
         prompt: prompt.into(),
+        model: None,
         overwrite,
     }
+}
+
+#[tokio::test]
+async fn a_saved_model_is_written_to_the_file_and_listed() {
+    let home = TempDir::new();
+    let fleet = a_fleet_judged_by(&home, Arc::new(FakeJudge::saying(FINDINGS)));
+    let (id, _root) = manifest(&fleet);
+
+    let scoped = SaveReviewTool {
+        model: Some("claude-haiku".into()),
+        ..save(ReviewToolScope::Kit, "Scoped", "Look narrowly.", false)
+    };
+    let listed = fleet.save_review_tool(id.clone(), scoped).await.expect("saved");
+    let tool = listed.tools.iter().find(|tool| tool.id == "scoped").expect("listed after the save");
+    assert_eq!(tool.model.as_deref(), Some("claude-haiku"));
+    let text = std::fs::read_to_string(home.path().join("kit/review-tools/scoped.md")).unwrap();
+    assert!(text.contains("model: claude-haiku"), "{text}");
+
+    let cleared = fleet.save_review_tool(id.clone(), save(ReviewToolScope::Kit, "Scoped", "Look narrowly.", true)).await.expect("saved");
+    assert_eq!(cleared.tools.iter().find(|tool| tool.id == "scoped").unwrap().model, None);
 }
 
 #[tokio::test]

@@ -4,6 +4,7 @@ use std::path::Path;
 
 use core_model::rule::{
     Act, Among, Autonomy, Condition, ForgeWrite, Gate, JobCondition, JobEvent, Narrowing, OnFailure, Quantity, Retries, ReviewToolPick,
+    ReviewTrigger,
     Rule, Target, Then, TrackerWrite, When, Words,
 };
 use core_model::{LifecycleId, LifecycleScope, ScopeId, StateId, StepId};
@@ -248,7 +249,7 @@ do:
 #[test]
 fn a_rule_runs_review_tools_each_bare_or_narrowed() {
     let rule = parsed(REVIEW_RULE);
-    let pick = |id: &str, only: Narrowing| ReviewToolPick { id: words(id), only };
+    let pick = |id: &str, only: Narrowing| ReviewToolPick::new(words(id), only);
     assert_eq!(
         rule.does(),
         [Act::RunReviewTools {
@@ -259,10 +260,48 @@ fn a_rule_runs_review_tools_each_bare_or_narrowed() {
                     Narrowing { workflows: vec![words("feature")], paths: vec![words("src/billing/**")], features: vec![words("billing")] }
                 ),
                 pick("simplify", Narrowing { paths: vec![words("**/*.rs")], ..Narrowing::default() }),
-            ]
+            ],
+            cap_cents: None,
         }]
     );
     assert_eq!(rule.does()[0].kind().as_wire(), "run_review_tools");
+}
+
+#[test]
+fn a_review_tool_says_when_it_runs_whether_it_blocks_and_the_act_its_cap() {
+    let rule = parsed(
+        "version: 1
+rule_id: review
+name: Review
+when: { job: pull_request_opened }
+do:
+  - run_review_tools:
+      cap_cents: 400
+      tools:
+        - risks
+        - { id: adversarial, on: [opened, push, push], blocking: true, only: { files: ['src/billing/**'] } }
+        - { id: by-hand, on: [] }
+        - { id: at-ready, on: [ready], blocking: false }
+",
+    );
+    let Act::RunReviewTools { tools, cap_cents } = &rule.does()[0] else { panic!("not run_review_tools: {:?}", rule.does()) };
+    assert_eq!(*cap_cents, Some(400));
+    let read: Vec<(&str, Vec<ReviewTrigger>, bool)> = tools.iter().map(|one| (one.id.as_str(), one.on.clone(), one.blocking)).collect();
+    let wanted: Vec<(&str, Vec<ReviewTrigger>, bool)> = vec![
+        ("risks", vec![ReviewTrigger::Opened], false),
+        ("adversarial", vec![ReviewTrigger::Opened, ReviewTrigger::Push], true),
+        ("by-hand", Vec::new(), false),
+        ("at-ready", vec![ReviewTrigger::Ready], false),
+    ];
+    assert_eq!(read, wanted);
+    assert_eq!(tools[1].only.paths, vec![words("src/billing/**")]);
+}
+
+#[test]
+fn a_review_rule_saved_before_triggers_reads_at_opened_advisory_and_uncapped() {
+    let Act::RunReviewTools { tools, cap_cents } = &parsed(REVIEW_RULE).does()[0] else { panic!("not run_review_tools") };
+    assert_eq!(*cap_cents, None);
+    assert!(tools.iter().all(|one| one.on == [ReviewTrigger::Opened] && !one.blocking), "{tools:?}");
 }
 
 #[test]
@@ -276,6 +315,11 @@ fn review_tools_with_none_named_or_a_key_that_is_not_read_are_refused() {
         (" { tools: [{ id: risks, extra: 1 }] }", "`do[0].run_review_tools.tools[0].extra` is not a key Armada reads"),
         (" { tools: [{ id: risks, only: { paths: [a] } }] }", "`do[0].run_review_tools.tools[0].only.paths` is not a key Armada reads"),
         (" { tools: [{ id: risks, only: { files: [] } }] }", "`do[0].run_review_tools.tools[0].only.files` is empty"),
+        (" { tools: [{ id: risks, on: [merged] }] }", "`do[0].run_review_tools.tools[0].on[0]`"),
+        (" { tools: [{ id: risks, on: opened }] }", "`do[0].run_review_tools.tools[0].on`"),
+        (" { tools: [{ id: risks, blocking: yes please }] }", "`do[0].run_review_tools.tools[0].blocking`"),
+        (" { tools: [risks], cap_cents: 0 }", "`do[0].run_review_tools.cap_cents`"),
+        (" { tools: [risks], cap_cents: lots }", "`do[0].run_review_tools.cap_cents`"),
     ] {
         let said = said(&file(does));
         assert!(said.contains(expected), "{expected:?} is not in:\n{said}");

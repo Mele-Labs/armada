@@ -58,7 +58,7 @@ pub(super) fn rig_reading(judge: FakeJudge, files: &[&str], tools: &[&str]) -> R
 }
 
 fn pick(id: &str, only: Narrowing) -> ReviewToolPick {
-    ReviewToolPick { id: Words::new(id).expect("words"), only }
+    ReviewToolPick::new(Words::new(id).expect("words"), only)
 }
 
 fn words(items: &[&str]) -> Vec<Words> {

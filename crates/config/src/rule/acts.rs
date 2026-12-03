@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use core_model::rule::{Act, ActKind, ForgeWrite, Narrowing, ReviewToolPick, TrackerWrite, Words};
+use core_model::rule::{Act, ActKind, ForgeWrite, Narrowing, ReviewToolPick, ReviewTrigger, TrackerWrite, Words};
 use core_model::StateId;
 use serde_yaml_ng::Value;
 
@@ -40,8 +40,11 @@ const TELL: &[&str] = &["message", "wake"];
 const TELL_WANTED: &str = "one of `message` or `wake`";
 const COMMAND: &[&str] = &["command"];
 const AGENT: &[&str] = &["skill", "drone"];
-const REVIEW_TOOLS: &[&str] = &["tools"];
-const REVIEW_TOOL: &[&str] = &["id", "only"];
+const REVIEW_TOOLS: &[&str] = &["tools", "cap_cents"];
+const REVIEW_TOOL: &[&str] = &["id", "only", "on", "blocking"];
+const TRIGGERS: &[(&str, ReviewTrigger)] =
+    &[("opened", ReviewTrigger::Opened), ("push", ReviewTrigger::Push), ("ready", ReviewTrigger::Ready)];
+const TRIGGER_WORDS: &[&str] = &["opened", "push", "ready"];
 const NARROWING: &[&str] = &["workflow", "files", "feature"];
 const AGENT_WANTED: &str = "one of `skill` or `drone`";
 
@@ -110,17 +113,22 @@ pub(super) fn act_of(at: &str, value: &Value, out: &mut Vec<Refusal>) -> Option<
         }
         ActKind::RunReviewTools => {
             let tools = table.required("tools", out).and_then(|value| review_tools(&table.at("tools"), value, out));
+            let cap_cents = match table.optional("cap_cents") {
+                None => Some(None),
+                Some(value) => yaml::positive(&table.at("cap_cents"), value, out).map(Some),
+            };
             table.close(REVIEW_TOOLS, out);
-            Some(Act::RunReviewTools { tools: tools? })
+            Some(Act::RunReviewTools { tools: tools?, cap_cents: cap_cents? })
         }
     }
 }
 
-/// The tools a rule runs: each a bare id, or `{ id, only }` where it is narrowed. At least one.
+/// The tools a rule runs: each a bare id, or `{ id, on, blocking, only }` with the keys it needs.
+/// At least one. A tool with no `on` runs at `opened`; `on: []` runs it only by hand.
 fn review_tools(at: &str, value: &Value, out: &mut Vec<Refusal>) -> Option<Vec<ReviewToolPick>> {
     let items = yaml::list(at, value, out)?;
     super::each(items, |at, item| match item {
-        Value::String(_) => words(at, item, out).map(|id| ReviewToolPick { id, only: Narrowing::default() }),
+        Value::String(_) => words(at, item, out).map(|id| ReviewToolPick::new(id, Narrowing::default())),
         _ => {
             let mut table = Table::open(at, item, out)?;
             let id = required_words(&mut table, "id", out);
@@ -128,10 +136,37 @@ fn review_tools(at: &str, value: &Value, out: &mut Vec<Refusal>) -> Option<Vec<R
                 None => Some(Narrowing::default()),
                 Some(value) => narrowing(&table.at("only"), value, out),
             };
+            let on = match table.optional("on") {
+                None => Some(ReviewTrigger::when_unsaid()),
+                Some(value) => triggers(&table.at("on"), value, out),
+            };
+            let blocking = match table.optional("blocking") {
+                None => Some(false),
+                Some(value) => yaml::flag(&table.at("blocking"), value, out),
+            };
             table.close(REVIEW_TOOL, out);
-            Some(ReviewToolPick { id: id?, only: only? })
+            Some(ReviewToolPick { id: id?, only: only?, on: on?, blocking: blocking? })
         }
     })
+}
+
+/// The moments a tool runs at. **Unlike most lists here, empty is a sentence**: by hand only.
+/// A moment written twice is kept once.
+fn triggers(at: &str, value: &Value, out: &mut Vec<Refusal>) -> Option<Vec<ReviewTrigger>> {
+    let Value::Sequence(items) = value else {
+        out.push(Refusal::new(at, Fault::WrongType { wanted: "a list", found: yaml::kind(value) }));
+        return None;
+    };
+    let mut on: Vec<ReviewTrigger> = Vec::new();
+    let mut fit = true;
+    for (n, item) in items.iter().enumerate() {
+        match yaml::word(&format!("{at}[{n}]"), item, TRIGGERS, TRIGGER_WORDS, TRIGGER_WORDS, out) {
+            Some(one) if !on.contains(&one) => on.push(one),
+            Some(_) => {}
+            None => fit = false,
+        }
+    }
+    fit.then_some(on)
 }
 
 /// Where a tool applies: each list that is written has at least one entry, and one left out does
