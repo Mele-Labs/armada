@@ -184,7 +184,7 @@ impl Fleet {
             return Err(Refusal::IllegalMove(WireError::raised(START_SETTLED, said, self.run_id())));
         }
         // A start queued again changes nothing the Job does not know.
-        if !(queued && kept.state == QUEUED) {
+        if !queued || kept.state != QUEUED {
             let _ = self.told_of_its_start(&kept.job, &outcome_said(&kept.title, &settle.outcome)).await;
         }
         let read = self.store().lock().await.first_mate_start(&kept.id).map_err(|why| self.ledger_fault(why))?;

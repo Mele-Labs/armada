@@ -2346,7 +2346,8 @@ Nothing in Bridge draws the record yet.
 
 Since 3 Dec 2026.
 `crates/ipc/src/first_mate.rs`, `crates/ipc/src/session_starts.rs`, `crates/ipc/operations/list_held_starts.toml`, `crates/ipc/operations/settle_start.toml`, `crates/fleet/src/project_session/starts.rs`.
-**Two operations and their types**: `HeldStart`, `HeldStarts`, `HeldStartState`, `SettleStart`, `StartOutcome` and `StartToFirstMate`; three error codes, 404 `fleet.no_such_start`, 422 `fleet.start_refused` and 409 `fleet.start_settled`. Two fields on existing types.
+**Two operations and their types**: `HeldStart`, `HeldStarts`, `HeldStartState`, `SettleStart`, `StartOutcome` and `StartToFirstMate`; three error codes, 404 `fleet.no_such_start`, 422 `fleet.start_refused` and 409 `fleet.start_settled`.
+Two fields on existing types.
 The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
 
 | Where | Side | Carries |
@@ -2357,7 +2358,8 @@ The protocol ID moves with `crates/ipc/src` and the operation files, and there i
 | `settle_start` (`POST /projects/project/:project/first_mate/starts/:start/settle`) | The first mate writes, Fleet reads | `SettleStart` `{ outcome }`, a `StartOutcome` tagged by `kind`: `started` or `folded` with `session_id`, `filed` with `reference`, `queued`, `dropped` with `reason`. Answers the `HeldStart` |
 
 **Why.**
-Twenty Jobs started from notes compete for one Mac. A start a Job asks for goes to its project's first mate, which folds it, starts it, queues it past the building cap against Vitals, or files it; one it leaves for 15 minutes starts as before.
+Twenty Jobs started from notes compete for one Mac.
+A start a Job asks for goes to its project's first mate, which folds it, starts it, queues it past the building cap against Vitals, or files it; one it leaves for 15 minutes starts as before.
 `.armada/documents/first-mate.html`, *What goes first*.
 
 **Skew.**

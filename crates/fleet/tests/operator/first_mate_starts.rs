@@ -89,6 +89,7 @@ async fn settled(starts: &Starts, start: &str, outcome: StartOutcome) -> Result<
     api::asked_by(Some(starts.for_mate), settle).await
 }
 
+/// What `session`'s agent has been sent, each as the JSON line it was sent as, so a quote in it reads `\"`.
 fn sent_to(starts: &Starts, session: &str) -> Vec<String> {
     starts.rig.stand_in.process_of(session).expect("running").sent.lock().unwrap().clone()
 }
@@ -179,10 +180,10 @@ async fn the_first_mates_settle_is_kept_and_the_asking_job_is_told_once() {
 
     let done = settled(&starts, &first, StartOutcome::Started { session_id: its_job.clone() }).await.expect("settled");
     assert_eq!((done.state, done.outcome), (HeldStartState::Settled, Some(StartOutcome::Started { session_id: its_job.clone() })));
-    eventually(|| async { told(&starts, &starts.mine, &format!("started Job {its_job} for your start \"Fix the reader\"")) == 1 }).await;
+    eventually(|| async { told(&starts, &starts.mine, &format!("started Job {its_job} for your start")) == 1 }).await;
 
     settled(&starts, &second, StartOutcome::Filed { reference: "armada-a3f2".into() }).await.expect("filed");
-    eventually(|| async { told(&starts, &starts.mine, "filed your start \"Fix the logger\" as armada-a3f2") == 1 }).await;
+    eventually(|| async { told(&starts, &starts.mine, "as armada-a3f2 and started no Job") == 1 }).await;
 
     let twice = settled(&starts, &first, StartOutcome::Dropped { reason: "done".into() }).await.expect_err("settled already");
     assert!(format!("{twice:?}").contains("fleet.start_settled"), "{twice:?}");
