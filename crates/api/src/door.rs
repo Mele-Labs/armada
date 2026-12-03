@@ -288,8 +288,9 @@ const OPERATOR_ALSO_OFFERED: &[&str] = &[
     "get_pull_request",
     "get_pull_request_detail",
     "tell_session",
-    // A runaway Job's turn ended at once.
+    // A runaway Job's turn ended at once, and a pause that lands where a turn ends.
     "stop_session",
+    "pause_session",
 ];
 
 /// The acts a Job has and the Operator does not: its Needs you list, the end of its work, its plan,

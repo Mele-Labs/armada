@@ -9,7 +9,7 @@
 
 use api::Caller;
 use ipc::door::Call;
-use ipc::{ClearWait, CloseSession, GateAnswer, ManifestId, PrioritiseSession, SessionGate, StartAnotherSessions, StopSession, TellSession, WaitOnJob};
+use ipc::{ClearWait, CloseSession, GateAnswer, ManifestId, PauseSession, PrioritiseSession, ResumeSession, SessionGate, StartAnotherSessions, StopSession, TellSession, WaitOnJob};
 
 use crate::daemon::Fleet;
 
@@ -132,6 +132,16 @@ impl Fleet {
                 let stop: StopSession = ipc::decode_body("a stop", body).ok()?;
                 let to = self.operator_job_outside(from, stop.session_id.as_str()).await?;
                 Some((to, format!("stop Job {}", stop.session_id.as_str())))
+            }
+            "pause_session" => {
+                let pause: PauseSession = ipc::decode_body("a pause", body).ok()?;
+                let to = self.operator_job_outside(from, pause.session_id.as_str()).await?;
+                Some((to, format!("pause Job {}", pause.session_id.as_str())))
+            }
+            "resume_session" => {
+                let resume: ResumeSession = ipc::decode_body("a resume", body).ok()?;
+                let to = self.operator_job_outside(from, resume.session_id.as_str()).await?;
+                Some((to, format!("resume Job {}", resume.session_id.as_str())))
             }
             "prioritise_session" => {
                 let prioritise: PrioritiseSession = ipc::decode_body("a priority", body).ok()?;
