@@ -46,11 +46,12 @@ pub(crate) struct RichTip {
     pub title: SharedString,
     pub does: SharedString,
     pub then: Option<SharedString>,
+    pub hue: Option<crate::look::Token>,
 }
 
 impl RichTip {
     pub(crate) fn new(icon: &'static str, title: impl Into<SharedString>, does: impl Into<SharedString>) -> Self {
-        Self { icon, title: title.into(), does: does.into(), then: None }
+        Self { icon, title: title.into(), does: does.into(), then: None, hue: None }
     }
 
     pub(crate) fn then(mut self, then: impl Into<SharedString>) -> Self {
@@ -58,10 +59,16 @@ impl RichTip {
         self
     }
 
+    /// The glyph's own hue, where the thing it names has one.
+    pub(crate) fn hue(mut self, hue: crate::look::Token) -> Self {
+        self.hue = Some(hue);
+        self
+    }
+
     pub(crate) fn build(self) -> impl Fn(&mut Window, &mut gpui::App) -> gpui::AnyView + 'static {
         use crate::look::ActiveLook;
         move |window, cx| {
-            let (look, tip) = (cx.look().clone(), self.clone_words());
+            let (look, tip, hue) = (cx.look().clone(), self.clone_words(), self.hue);
             gpui_component::tooltip::Tooltip::element(move |_, _| {
                 let (icon, title, does, then) = tip.clone();
                 let muted = look.color(token::FG_MUTED);
@@ -75,7 +82,7 @@ impl RichTip {
                             .flex()
                             .items_center()
                             .gap(look.length(token::SPACE_2))
-                            .child(glyph(&look, icon, Size::Small, look.color(token::FG_DEFAULT)))
+                            .child(glyph(&look, icon, Size::Small, look.color(hue.unwrap_or(token::FG_DEFAULT))))
                             .child(div().font_weight(gpui::FontWeight::SEMIBOLD).child(title)),
                     )
                     .child(div().text_color(muted).child(does))

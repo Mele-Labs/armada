@@ -15,6 +15,7 @@ use super::first_card::glyph_button;
 use super::reader_sheet::artifact_in;
 use super::review::{Item, Kind};
 use super::rows::{glyph, tip, Size};
+use crate::job_parts::glyphs::RichTip;
 use super::sketch_card::Kind as Press;
 use super::JobView;
 use crate::labels::labelled;
@@ -147,20 +148,13 @@ impl JobView {
                 Some((_, title)) => format!("{}, from {title}", one.item.name),
                 None => one.item.name.clone(),
             };
-            let (icon, word, hue) = self.ask_of(&one.item).mark();
-            let shown = SharedString::from(said.clone());
-            let tooltip = move |window: &mut Window, cx: &mut gpui::App| {
-                let (shown, look) = (shown.clone(), cx.look().clone());
-                gpui_component::tooltip::Tooltip::element(move |_, _| {
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(look.length(token::SPACE_2))
-                        .child(glyph(&look, icon, Size::Small, look.color(hue)))
-                        .child(shown.clone())
-                })
-                .build(window, cx)
+            let ask = self.ask_of(&one.item);
+            let (icon, word, hue) = ask.mark();
+            let does = match &one.from {
+                Some((_, title)) => format!("{word}: {}, asked by {title}.", ask.wants()),
+                None => format!("{word}: {}.", ask.wants()),
             };
+            let tooltip = RichTip::new(icon, one.item.name.clone(), does).then("A press brings it to the front.").hue(hue).build();
             let item = one.item.id.clone();
             let dot = div()
                 .id(SharedString::from(format!("ask-dot:{at}")))
