@@ -4,6 +4,9 @@
 //! names**: a fork, a sibling and another Job's child are none of its. The effects are `session_host::commanding`'s;
 //! what is decided here needs no store, so the acceptance test calls it.
 
+use std::time::Duration;
+
+use core_model::Timestamp;
 use ipc::{
     Attachment, AttachmentState, DeliveryChoice, StartAfter, StartBase, StartCondition, StartedAct, StartedCommand, WaitingActKind,
     WaitingItem, WaitingSource,
@@ -150,6 +153,17 @@ pub fn ruled(children: &[Child], command: &StartedCommand) -> Result<Do, Refused
     }
 }
 
+/// Whether `item` was raised on the Job's own, and not passed up to the person or raised in reply to words he wrote to the
+/// Job, the last of `incoming` before it.
+fn raised_unprompted(item: &WaitingItem, passed_up: &[String], incoming: &[(String, bool)]) -> bool {
+    if passed_up.iter().any(|one| *one == item.id) {
+        return false;
+    }
+    let since = item.since.as_str();
+    let last = incoming.iter().filter(|(at, _)| at.as_str() <= since).next_back();
+    !last.is_some_and(|(_, his)| *his)
+}
+
 /// Whether `item`, raised by a Job another Job started, waits on that Job first rather than on the person: a question
 /// the agent asked or put on a card, a question that lapsed, or a plan to approve. **His own stay his**: an item passed up
 /// to him (`passed_up`), one raised in reply to words he wrote to the Job, the last of `incoming` before it, and
@@ -160,15 +174,46 @@ pub fn asks_parent_first(item: &WaitingItem, passed_up: &[String], incoming: &[(
         WaitingSource::Agent => item.act.as_ref().is_none_or(|act| act.kind == WaitingActKind::Answer),
         _ => false,
     };
-    if !asks || passed_up.iter().any(|one| *one == item.id) {
-        return false;
-    }
-    let since = item.since.as_str();
-    let last = incoming.iter().filter(|(at, _)| at.as_str() <= since).next_back();
-    !last.is_some_and(|(_, his)| *his)
+    asks && raised_unprompted(item, passed_up, incoming)
 }
 
 /// `items` split into the person's and those held for the Job above, each in the order given.
 pub fn parent_first(items: Vec<WaitingItem>, passed_up: &[String], incoming: &[(String, bool)]) -> (Vec<WaitingItem>, Vec<WaitingItem>) {
     items.into_iter().partition(|item| !asks_parent_first(item, passed_up, incoming))
+}
+
+/// How long an item waits on its project's first mate before it is the person's.
+pub const HOLD: Duration = Duration::from_secs(15 * 60);
+
+/// Whether `item`, raised by a Job of a project whose first mate runs, waits on the first mate first: what a parent holds
+/// for its Job, and a walk, a draft, a sketch, a document, a preview or a goal met. **His own stay his**: a permission, a
+/// sign in, a secret, a command to run, and an item the first mate passed up (`passed_up`), one raised in reply to words
+/// he wrote, one at least [`HOLD`] old at `now`, and one whose time does not read, so nothing stays hidden.
+pub fn asks_first_mate_first(item: &WaitingItem, passed_up: &[String], incoming: &[(String, bool)], now: &Timestamp) -> bool {
+    let first = match item.source {
+        WaitingSource::Walk
+        | WaitingSource::Draft
+        | WaitingSource::Sketch
+        | WaitingSource::Document
+        | WaitingSource::ReadyToTry
+        | WaitingSource::GoalMet => raised_unprompted(item, passed_up, incoming),
+        _ => asks_parent_first(item, passed_up, incoming),
+    };
+    first && lapses_at(item.since.as_str()).zip(now.epoch_millis()).is_some_and(|(lapses, now)| now < lapses)
+}
+
+/// When an item raised at `since` stops waiting on the first mate, in milliseconds since the epoch, where `since` reads.
+pub fn lapses_at(since: &str) -> Option<i64> {
+    let held = i64::try_from(HOLD.as_millis()).unwrap_or(i64::MAX);
+    Timestamp::from_rfc3339(since).epoch_millis().map(|since| since.saturating_add(held))
+}
+
+/// `items` split into the person's and those held for the project's first mate, each in the order given.
+pub fn first_mate_first(
+    items: Vec<WaitingItem>,
+    passed_up: &[String],
+    incoming: &[(String, bool)],
+    now: &Timestamp,
+) -> (Vec<WaitingItem>, Vec<WaitingItem>) {
+    items.into_iter().partition(|item| !asks_first_mate_first(item, passed_up, incoming, now))
 }

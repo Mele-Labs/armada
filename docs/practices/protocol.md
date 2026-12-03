@@ -702,6 +702,7 @@ Bridge calls neither yet.
 
 **A mute stops the send of every notice, and is kept on disk.** `told_by_fleet` reads it for any word, before a Fleet mod's rule.
 A notice it holds back is not marked told, so lifting the mute resumes it, and an hour mute ends at its time across a restart.
+**A notice switched off in Settings is off for every Job.** `features.noticesOff` lists the words, and the same check holds the notice back as a mute does, so switching it on resumes it (`crates/config/settings.toml`, *Notices switched off*).
 **Rows are stored, not rebuilt**, so a row kept before this change has no `notice` and is never read as one.
 
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
@@ -2283,6 +2284,26 @@ The protocol ID moves with `crates/ipc/src` and the operation files, and there i
 
 **Why.** Children stopped at their plan step overnight waiting on his Approve, and asked him about their own brief; `docs/concepts/session/a-job-that-started-jobs.md`, *A child asks its parent first*.
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves. Pocket and Bridge draw nothing of `with_parent`: an item there is not his.
+
+## A project's first mate holds its Jobs' asks first: `with_first_mate`
+
+Since 2 Dec 2026.
+`crates/ipc/src/sessions.rs`, `crates/ipc/src/started_jobs.rs`, `crates/fleet/src/started_jobs.rs`, `crates/fleet/src/project_session/channel.rs`.
+**Additive only**: a field on two existing types; no operation, route, event kind or error code.
+The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `SessionRecord` | Fleet writes, Bridge and Pocket read | Gains `with_first_mate`, empty and absent by default: what a Job of a project whose first mate runs holds for that first mate first, never in `waiting_for` |
+| `StartedJob` (`list_started_sessions`, `command_started_sessions`) | Fleet writes, a Job reads | Gains `with_first_mate`, the same items |
+
+**Why.**
+The first mate is the one channel a Job's asks, walks, previews and drafts go to, and what it drops reaches him by itself after 15 minutes.
+`.armada/documents/first-mate.html`.
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+Pocket and Bridge draw nothing of `with_first_mate`: an item there is not his yet.
 
 ## A child's asks in its starter's queue, and a start apart: `NeedsYou.started`, `NeedsYouRow.from`, `apart`
 

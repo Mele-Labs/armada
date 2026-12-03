@@ -164,6 +164,9 @@ struct Item<'a> {
     /// Kept, and waiting on the Job that started this one before the person.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     with_parent: bool,
+    /// Kept, and waiting on the first mate of this Job's project before the person.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    with_first_mate: bool,
 }
 
 /// One open ask in its place, as `order_waiting` answers it: mine or Fleet's, and why it stands there.
@@ -184,15 +187,17 @@ struct FleetItem<'a> {
 impl<'a> Receipt<'a> {
     /// The agent's own items as Fleet kept them: one of Fleet's that names the same target wins, and
     /// the agent's is then not among them. Fleet's items follow apart, so the count matches Bridge's.
-    /// **One held for the Job above is kept too**, and listed with `with_parent`: left off, a Job read
+    /// **One held for the Job above or the first mate is kept too**, and listed with `with_parent` or `with_first_mate`: left off, a Job read
     /// its kept question as dropped and asked the person again.
     pub(crate) fn waiting_for(record: &'a SessionRecord) -> Self {
-        let his = record.waiting_for.iter().map(|item| (item, false));
-        let above = record.with_parent.iter().map(|item| (item, true));
+        let his = record.waiting_for.iter().map(|item| (item, false, false));
+        let above = record.with_parent.iter().map(|item| (item, true, false));
+        let mate = record.with_first_mate.iter().map(|item| (item, false, true));
         let waiting_for = his
             .chain(above)
-            .filter(|(item, _)| item.source == WaitingSource::Agent)
-            .map(|(item, with_parent)| Item {
+            .chain(mate)
+            .filter(|(item, ..)| item.source == WaitingSource::Agent)
+            .map(|(item, with_parent, with_first_mate)| Item {
                 id: &item.id,
                 text: &item.text,
                 act: item.act.as_ref(),
@@ -201,6 +206,7 @@ impl<'a> Receipt<'a> {
                 steps: &item.steps,
                 artifact: item.artifact.as_deref(),
                 with_parent,
+                with_first_mate,
             })
             .collect();
         let fleet = record

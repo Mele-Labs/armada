@@ -338,6 +338,10 @@ pub enum Fault {
     /// **A `walks:` command that never names a value it needs.** `list` that never names `${binary}`
     /// runs nothing Fleet built, and an `open` that never names `${walk}` cannot say which to open.
     LeavesOutPlaceholder { placeholder: &'static str },
+    /// **`walks.shots` without `walks.against`, or the reverse.** Both are the app's headless play, the
+    /// one taking pictures and the other setting them against his, so an app plays headless or it does
+    /// not. Reported at the key that is missing, naming the one written.
+    ShotsAgainstMustPair { present: &'static str },
     /// A `walks.binary` or `walks.seed` that names nothing inside the tree a build leaves.
     NotAWalkPath {
         value: String,
@@ -603,6 +607,12 @@ impl fmt::Display for Fault {
             Fault::LeavesOutPlaceholder { placeholder } => write!(
                 f,
                 "never names `${{{placeholder}}}`, which this command needs to do what it is for"
+            ),
+            Fault::ShotsAgainstMustPair { present } => write!(
+                f,
+                "is not there, and `walks.{present}` is. `shots` plays a walk headless and `against` \
+                 plays it against the pictures he approved, so an app has both or neither. Write both, \
+                 or neither where the app has no headless play"
             ),
             Fault::NotAWalkPath { value, why } => write!(
                 f,

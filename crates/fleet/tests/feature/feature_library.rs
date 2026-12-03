@@ -327,6 +327,24 @@ async fn a_feature_page_is_handed_once_per_job_and_once_per_subagent_and_the_rec
 }
 
 #[tokio::test]
+async fn switched_off_no_page_is_handed_and_the_page_is_owed_once_it_is_on_again() {
+    let rig = rig(None);
+    let project = a_project(&rig).await;
+    rig.fleet.upsert_features(None, seeded(&project)).await.expect("seeded");
+    let id = an_agent_for(&rig, &project).await;
+    let voting = "crates/pages/voting/ranks.rs";
+    let switched = |on: bool| ipc::SaveSettings { changes: std::collections::BTreeMap::from([("features.featureCatalog".to_string(), Some(ipc::SettingValue::Bool(on)))]) };
+
+    api::Settings::save_settings(rig.fleet.as_ref(), switched(false)).await.expect("saved");
+    let off = rig.fleet.hand_over_features(hand(&id, None, &[voting], None)).await.expect("asked");
+    assert!(off.features.is_empty() && off.text.is_empty(), "nothing is handed while it is off: {}", off.text);
+    assert!(rig.fleet.store().lock().await.feature_handoffs(id.as_str(), "").expect("read").is_empty(), "nothing is kept as handed");
+
+    api::Settings::save_settings(rig.fleet.as_ref(), switched(true)).await.expect("saved");
+    assert_eq!(rig.fleet.hand_over_features(hand(&id, None, &[voting], None)).await.expect("asked").features, [VOTING]);
+}
+
+#[tokio::test]
 async fn a_brief_hands_over_the_features_it_names_and_a_later_read_of_their_files_hands_nothing() {
     let rig = rig(None);
     let project = a_project(&rig).await;

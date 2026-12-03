@@ -10,6 +10,7 @@
 //! writes.
 
 internal! {
+pub(crate) mod channel;
 mod contract;
 mod gate;
 mod hearing;

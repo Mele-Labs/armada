@@ -51,6 +51,9 @@ pub fn handed_read(reply: &str, asks: &[KeptAsk]) -> Vec<String> {
 impl Fleet {
     /// One pass of the notice loop: each ask a Job is building whose pull request merged since the Job took it is built.
     pub async fn asks_built_checked(self: &Arc<Self>) {
+        if !self.job_story_on() {
+            return;
+        }
         let working = self.store().lock().await.asks_in_work().unwrap_or_default();
         for ask in working {
             let Some(job) = ask.building.clone() else { continue };
@@ -84,6 +87,9 @@ impl Fleet {
     /// A message from Job `from` to Job `to`, or the brief of a Job `from` started: read for the asks it hands, on a task of its
     /// own. **Read again, a message hands nothing twice**: an ask handed is the other Job's to build, so `from` no longer holds it.
     pub fn handing_begun(self: &Arc<Self>, from: &str, to: &str, words: &str) {
+        if !self.job_story_on() {
+            return;
+        }
         let (fleet, from, to, words) = (Arc::clone(self), from.to_string(), to.to_string(), words.to_string());
         tokio::spawn(async move { fleet.asks_handed(&from, &to, &words).await });
     }
