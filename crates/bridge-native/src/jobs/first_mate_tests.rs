@@ -13,7 +13,7 @@ use crate::mock::FIRST_MATE;
 const CLASH: &str = "Two Jobs change the merge line. Which lands first?";
 
 /// The first mate's thread as Fleet serves it: his question and its reply.
-fn thread() -> JobThread {
+pub(super) fn thread() -> JobThread {
     let wire = format!(
         r#"{{"session_id":"{FIRST_MATE}","head":{{"trail":{{"started":"2026-12-03T13:49:31Z"}}}},"items":[
           {{"kind":"row","row":{{"kind":"message","id":"fm-1","at":"2026-12-03T13:51:20Z","from":{{"kind":"you"}},"text":"What Jobs are running?"}}}},
@@ -102,7 +102,7 @@ pub(super) fn stand_in_fleet(seen: std::sync::mpsc::Sender<String>, kept: std::s
 
 /// What the stand-in answers `path`. A read that does not decode is asked again on the next frame, so each read the view
 /// makes gets an empty answer of its own type; the rest get `{}`.
-fn answer(path: &str, thread: String) -> String {
+pub(super) fn answer(path: &str, thread: String) -> String {
     let route = path.split('?').next().unwrap_or_default();
     match route {
         "/sessions/thread" if path.ends_with(FIRST_MATE) => thread,

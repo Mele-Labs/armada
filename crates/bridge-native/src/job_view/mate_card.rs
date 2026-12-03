@@ -49,8 +49,6 @@ impl JobView {
         let mate = self.list.read(cx).mate_view()?;
         let on = mate.read(cx).runs(cx)?;
         let said = if on { "First mate: on" } else { "First mate: off" };
-        // Kept on his other Mac, it is switched there: this Mac's copy takes no save yet, so the switch only reads.
-        let held = self.record(job, cx).and_then(|record| record.mac.clone()).map(|id| crate::pairing::macs(cx).iter().find(|one| one.id == id).map_or(id, |one| one.name.clone()));
         let flip = mate.clone();
         let keyed = mate.clone();
         let face = div()
@@ -59,22 +57,18 @@ impl JobView {
             .flex()
             .items_center()
             .px(look.length(token::SPACE_2))
+            .cursor_pointer()
             .track_focus(&self.mate.runs)
             .tab_stop(true)
-            .child(crate::settings::view::switch_track(look, on, held.is_some()));
-        let face = match held {
-            Some(mac) => face.tooltip(tip(format!("{}. Kept on {mac}: switch it there", if on { "On" } else { "Off" }))),
-            None => face
-                .cursor_pointer()
-                .tooltip(tip(if on { "On. Press to switch the first mate off" } else { "Off. Press to switch the first mate on" }))
-                .on_click(move |_, _, cx| flip.update(cx, |mate, cx| mate.flip_runs(cx)))
-                .on_key_down(move |event: &gpui::KeyDownEvent, _, cx| {
-                    if matches!(event.keystroke.key.as_str(), "space" | "enter") && !event.keystroke.modifiers.modified() {
-                        keyed.update(cx, |mate, cx| mate.flip_runs(cx));
-                        cx.stop_propagation();
-                    }
-                }),
-        };
+            .tooltip(tip(if on { "On. Press to switch the first mate off" } else { "Off. Press to switch the first mate on" }))
+            .on_click(move |_, _, cx| flip.update(cx, |mate, cx| mate.flip_runs(cx)))
+            .on_key_down(move |event: &gpui::KeyDownEvent, _, cx| {
+                if matches!(event.keystroke.key.as_str(), "space" | "enter") && !event.keystroke.modifiers.modified() {
+                    keyed.update(cx, |mate, cx| mate.flip_runs(cx));
+                    cx.stop_propagation();
+                }
+            })
+            .child(crate::settings::view::switch_track(look, on, false));
         Some(labelled(face, Role::Switch, said).into_any_element())
     }
 }
