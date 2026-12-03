@@ -325,6 +325,8 @@ mod your_review;
 /// The agent runs about a pull request, kept per commit. `docs/concepts/pull-review.md`.
 mod review_runs;
 mod check_sets;
+/// When the review tools of a Job's rule run: on a push, and when the Job says it is ready.
+mod check_triggers;
 /// Change sets, the overview and a practice check, in the run engine. `docs/concepts/pull-review.md`.
 mod review_change_sets;
 /// A change-set run's answer held to what it was told, and the diff's hunks it is told.

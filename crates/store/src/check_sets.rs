@@ -164,6 +164,36 @@ impl Store {
         rows.collect::<Result<_, _>>().map_err(failed(doing))
     }
 
+    /// Every set of one pull request, whichever Job's, oldest first.
+    pub fn check_sets_of_pull(&self, manifest: &str, number: u64) -> Result<Vec<KeptCheckSet>, WriteError> {
+        self.sets_where("manifest_id = ?1 AND number = ?2", params![manifest, i64::try_from(number).unwrap_or(i64::MAX)])
+    }
+
+    /// The head Fleet last read of a pull request for its review tools' push trigger. `None` before the first.
+    pub fn check_pull_head(&self, manifest: &str, number: u64) -> Result<Option<String>, WriteError> {
+        self.conn
+            .query_row(
+                "SELECT head FROM check_pull_heads WHERE manifest_id = ?1 AND number = ?2",
+                params![manifest, i64::try_from(number).unwrap_or(i64::MAX)],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(failed("reading the head the review tools last read"))
+    }
+
+    /// Keep `head` as the one Fleet last read of a pull request. **True only where it differs from the one kept**,
+    /// so two readings of one push run its tools once.
+    pub fn keep_check_pull_head(&mut self, manifest: &str, number: u64, head: &str) -> Result<bool, WriteError> {
+        self.conn
+            .execute(
+                "INSERT INTO check_pull_heads (manifest_id, number, head) VALUES (?1, ?2, ?3) \
+                 ON CONFLICT (manifest_id, number) DO UPDATE SET head = excluded.head WHERE head != excluded.head",
+                params![manifest, i64::try_from(number).unwrap_or(i64::MAX), head],
+            )
+            .map(|changed| changed > 0)
+            .map_err(failed("keeping the head the review tools last read"))
+    }
+
     fn sets_where(&self, condition: &str, parameters: impl rusqlite::Params) -> Result<Vec<KeptCheckSet>, WriteError> {
         let doing = "reading sets of review tools";
         let mut statement = self.conn.prepare(&format!("SELECT {COLUMNS} FROM check_sets WHERE {condition} ORDER BY id")).map_err(failed(doing))?;

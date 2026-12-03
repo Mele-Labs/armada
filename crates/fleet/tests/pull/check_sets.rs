@@ -23,7 +23,7 @@ use fleet::check_sets::{check_set_said, finding_id};
 
 const DIFF: &str = "diff --git a/a.rs b/a.rs\n--- a/a.rs\n+++ b/a.rs\n@@ -1,2 +1,2 @@\n-let x = 1;\n+let x = 2;\n";
 
-const FINDINGS: &str = r#"{"findings":[{"title":"Overflow","body":"`x` can wrap.","severity":"high","at":{"path":"a.rs","side":"right","start":1,"end":2},"comment":"This can wrap past its limit. Check the bound first."}]}"#;
+pub(super) const FINDINGS: &str = r#"{"findings":[{"title":"Overflow","body":"`x` can wrap.","severity":"high","at":{"path":"a.rs","side":"right","start":1,"end":2},"comment":"This can wrap past its limit. Check the bound first."}]}"#;
 
 pub(super) const NONE: &str = r#"{"findings":[]}"#;
 
@@ -245,9 +245,14 @@ async fn a_rule_that_admits_no_tool_starts_nothing_and_keeps_no_set() {
 /// A rule saved before the Job began, heard when the Job's pull request opens, and done by the worker that does a
 /// rule's acts: the tools run on pull request 12, one of them fails, and the Job is told once.
 async fn through_the_rule(rig: &Rig) -> SessionId {
+    through_a_rule(rig, RULE).await
+}
+
+/// [`through_the_rule`], with `rule` as the rule's file.
+pub(super) async fn through_a_rule(rig: &Rig, rule: &str) -> SessionId {
     let folder = std::path::Path::new(&rig.fleet.host().kit_home).join("rules");
     std::fs::create_dir_all(&folder).expect("a folder");
-    std::fs::write(folder.join("checks.yml"), RULE).expect("a rule file");
+    std::fs::write(folder.join("checks.yml"), rule).expect("a rule file");
     let job = rig.start().await;
     let now = rig.fleet.now().as_str().to_string();
     let held = KeptAttachment {
