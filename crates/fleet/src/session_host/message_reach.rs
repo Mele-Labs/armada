@@ -326,6 +326,11 @@ impl Fleet {
         Ok(paused.then_some(Unreachable::Paused))
     }
 
+    /// Whether the Job `id` has ended, so no `settle_clash` can name it. A Job on another Mac, or one not known, is not.
+    pub(crate) async fn job_ended(&self, id: &str) -> bool {
+        matches!(self.unreachable(&address_of(id)).await, Ok(Some(Unreachable::Ended)))
+    }
+
     /// Why `to` cannot be written to, where it is a Job address: the Job it names has ended, or none
     /// has it. `None` for a live Job and for a name that is no Job's address.
     pub(super) async fn unreachable(&self, to: &str) -> Result<Option<Unreachable>, Refusal> {
