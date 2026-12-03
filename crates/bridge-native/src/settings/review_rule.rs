@@ -1,23 +1,25 @@
 //! Pull requests › Review checks: each review tool a repository of the project has, one row each. The row says the
 //! tool's name, where it came from and the model it runs on, and at its right the switch that says whether the rule runs
-//! it. A tool switched on has a second line of chips: the moments it runs at (PR opened, Push, Job ready), Blocking or
-//! Advisory, the files it reads, and Edit, which opens its prompt and model in place. A tool switched off folds to one
-//! line. At the foot, New check writes a tool of Kit's, and the cap per PR beside it is what the tools may spend on one
-//! pull request.
+//! it. Under it, on or off, a line of chips: the moments it runs at (PR opened, Push, Job ready, Others' PRs), Blocking
+//! or Advisory, the files it reads, and Edit, which opens its prompt and model in place. A tool switched off draws them
+//! quieter and is set up the same. At the foot, New check writes a tool of Kit's, and the cap per PR beside it is what
+//! the tools may spend on one pull request.
 //!
 //! **Every chip, the switch and the cap edit one rule of the project's, `Review my PRs`**: when a Job opens a pull
-//! request, run review tools, with the tools switched on. The first switch on makes the rule, a switch off takes its tool
-//! out, and the last one off takes the rule away. It is saved at once, through `save_lifecycle_piece`, as a piece within
-//! the project. A tool the rule narrows by workflow or feature says how under its name, and a press on that line opens
-//! the rule in the workflow editor. A tool's prompt and model are its own file, saved through `save_review_tool`.
+//! request, run review tools. A tool switched off stays in it with `off`, and the rule goes once no tool is on and none
+//! switched off has settings of its own. Others' PRs is the `others` moment, which took the place of the project's
+//! `review_on_new_pr`: a save moves the tools that value still names into the rule and clears it. The rule is saved at
+//! once, through `save_lifecycle_piece`, as a piece within the project. A tool the rule narrows by workflow or feature
+//! says how under its name, and a press on that line opens the rule in the workflow editor. A tool's prompt and model
+//! are its own file, saved through `save_review_tool`.
 //!
-//! The tools and the rule are read off the main thread when the project's page is shown, as `review_offer` reads its list.
+//! The tools and the rule are read off the main thread when the project's page is shown.
 
 use std::collections::BTreeMap;
 
 use gpui::{div, prelude::*, AnyElement, Context, Entity, FocusHandle, Focusable, FontWeight, Hsla, Role, SharedString, Subscription, Task, Toggled, Window};
 use gpui_component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
-use ipc::{LifecycleRule, PieceScope, ReviewToolKind, ReviewToolSource, ReviewTrigger, RuleAct, RuleNarrowing, RuleReviewTool, RuleWhen};
+use ipc::{LifecycleRule, PieceScope, ReviewToolKind, ReviewToolSource, ReviewTrigger, RuleAct, RuleNarrowing, RuleReviewTool, RuleWhen, ValuesSet};
 
 use super::overlay::SettingsOverlay;
 use super::project::{Column, Key};
@@ -37,13 +39,14 @@ pub enum Chip {
     Opened,
     Push,
     Ready,
+    Others,
     Blocking,
     Scope,
     Edit,
 }
 
 impl Chip {
-    const ALL: [Chip; 6] = [Chip::Opened, Chip::Push, Chip::Ready, Chip::Blocking, Chip::Scope, Chip::Edit];
+    const ALL: [Chip; 7] = [Chip::Opened, Chip::Push, Chip::Ready, Chip::Others, Chip::Blocking, Chip::Scope, Chip::Edit];
 
     /// The moment a trigger chip stands for.
     fn trigger(self) -> Option<ReviewTrigger> {
@@ -51,6 +54,7 @@ impl Chip {
             Chip::Opened => Some(ReviewTrigger::Opened),
             Chip::Push => Some(ReviewTrigger::Push),
             Chip::Ready => Some(ReviewTrigger::Ready),
+            Chip::Others => Some(ReviewTrigger::Others),
             _ => None,
         }
     }
@@ -257,6 +261,24 @@ fn with_picks(current: Option<&LifecycleRule>, mut picks: Vec<RuleReviewTool>, p
     (!rule.does.is_empty()).then_some(rule)
 }
 
+/// The rule with each tool of the project's `review_on_new_pr` set on `others`, the trigger that took that value's
+/// place: a tool the rule holds gains it, and one it does not is taken in running there alone. `current` where none is
+/// named.
+pub fn with_offered(current: Option<&LifecycleRule>, offered: &[String], project: &str) -> Option<LifecycleRule> {
+    if offered.is_empty() {
+        return current.cloned();
+    }
+    let mut picks = picks_of(current);
+    for id in offered {
+        match picks.iter_mut().find(|one| one.id == *id) {
+            Some(held) if !held.on.contains(&ReviewTrigger::Others) => held.on = toggled(&held.on, ReviewTrigger::Others),
+            Some(_) => {}
+            None => picks.push(RuleReviewTool { on: vec![ReviewTrigger::Others], ..fresh_pick(id) }),
+        }
+    }
+    with_picks(current, picks, project)
+}
+
 /// The rule with the pick of `tool` changed by `change`, or `None` where nothing is left and the rule goes. A tool the
 /// rule does not hold yet is taken in switched off, so setting it up never starts it.
 pub fn with_pick(current: Option<&LifecycleRule>, tool: &str, project: &str, change: impl FnOnce(&mut RuleReviewTool)) -> Option<LifecycleRule> {
@@ -285,7 +307,7 @@ pub fn with_cap(current: Option<&LifecycleRule>, cap: Option<u32>) -> Option<Lif
 
 /// The moments a tool runs at with `trigger` switched, in the order the chips stand.
 pub fn toggled(on: &[ReviewTrigger], trigger: ReviewTrigger) -> Vec<ReviewTrigger> {
-    [ReviewTrigger::Opened, ReviewTrigger::Push, ReviewTrigger::Ready].into_iter().filter(|one| if *one == trigger { !on.contains(one) } else { on.contains(one) }).collect()
+    [ReviewTrigger::Opened, ReviewTrigger::Push, ReviewTrigger::Ready, ReviewTrigger::Others].into_iter().filter(|one| if *one == trigger { !on.contains(one) } else { on.contains(one) }).collect()
 }
 
 /// The globs typed, split by commas: none is all files.
@@ -312,10 +334,9 @@ pub fn dollars_of(cents: u32) -> String {
 }
 
 impl ReviewRule {
-    /// The rows, in the order drawn: each tool a repository of the project has.
-    fn shown(&self, workflow_name: &dyn Fn(&str) -> String) -> Vec<Shown> {
+    /// The rows, in the order drawn: each tool a repository of the project has, as `picks` set it.
+    fn shown(&self, picks: &[RuleReviewTool], workflow_name: &dyn Fn(&str) -> String) -> Vec<Shown> {
         let Some(Ok(tools)) = &self.tools else { return Vec::new() };
-        let picks = picks_of(self.rule_held());
         tools
             .iter()
             .map(|tool| {
@@ -387,7 +408,27 @@ impl SettingsOverlay {
     }
 
     fn rule_rows(&self, cx: &gpui::App) -> Vec<Shown> {
-        self.review_rule.shown(&self.workflow_name_of(cx))
+        self.review_rule.shown(&picks_of(self.review_rule_now().as_ref()), &self.workflow_name_of(cx))
+    }
+
+    /// The block the project picked sets, as `GET /projects` last listed it.
+    fn own_block(&self) -> Option<&ValuesSet> {
+        let (id, _) = self.scope.project.as_ref()?;
+        self.scope.projects.as_ref()?.projects.iter().find(|one| one.id == *id)?.values.as_ref()
+    }
+
+    /// The tools the project's `review_on_new_pr` still names, which the next save moves into the rule.
+    fn offered_before(&self) -> &[String] {
+        self.own_block().map_or(&[], |own| own.review_on_new_pr.as_slice())
+    }
+
+    /// The project's rule as it reads and as the next save keeps it: with the tools `review_on_new_pr` names on `others`.
+    fn review_rule_now(&self) -> Option<LifecycleRule> {
+        let held = self.review_rule.rule_held();
+        match &self.scope.project {
+            Some((project, _)) => with_offered(held, self.offered_before(), project),
+            None => held.cloned(),
+        }
     }
 
     /// Read the project picked's tools and rule, unless they are read for it already.
@@ -542,9 +583,11 @@ impl SettingsOverlay {
     }
 
     /// Save the project's rule as `next`, or take it away where `next` is none. The rule shows as saved once Fleet keeps it.
+    /// A project that still names tools in `review_on_new_pr` has them in `next` on `others`, so the same save clears it.
     fn save_review_rule(&mut self, next: Option<LifecycleRule>, window: &mut Window, cx: &mut Context<Self>) {
         let Some((project, _)) = self.scope.project.clone() else { return };
         let Some(Ok(current)) = self.review_rule.rule.clone() else { return };
+        let cleared = self.own_block().filter(|own| !own.review_on_new_pr.is_empty()).map(|own| ValuesSet { review_on_new_pr: Vec::new(), ..own.clone() });
         self.review_rule.refused = None;
         self.review_rule.saving = true;
         let task = match &next {
@@ -560,11 +603,22 @@ impl SettingsOverlay {
         };
         self.review_rule.save = Some(cx.spawn_in(window, async move |this, cx| {
             let done = task.await;
+            let mut cleared_done = None;
+            if let (Ok(()), Some(values)) = (&done, cleared) {
+                if let Ok(sent) = this.update_in(cx, |this, _, cx| this.wire.set_values(&project, values, cx)) {
+                    cleared_done = Some(sent.await);
+                }
+            }
             let _ = this.update_in(cx, |this, window, cx| {
                 this.review_rule.saving = false;
                 match done {
                     Ok(()) => this.review_rule.rule = Some(Ok(next)),
                     Err(why) => this.review_rule.refused = Some(why.said),
+                }
+                match cleared_done {
+                    Some(Ok(_)) => this.read_scope(window, cx),
+                    Some(Err(why)) => this.review_rule.refused = Some(why.said),
+                    None => {}
                 }
                 this.fill_review_cap(window, cx);
                 cx.notify();
@@ -584,7 +638,7 @@ impl SettingsOverlay {
         if !self.review_rule_ready() {
             return;
         }
-        let current = self.review_rule.rule_held().cloned();
+        let current = self.review_rule_now();
         let on = !picks_of(current.as_ref()).iter().any(|one| one.id == tool && !one.off);
         let next = after_toggle(current.as_ref(), tool, on, &project);
         self.save_review_rule(next, window, cx);
@@ -596,9 +650,9 @@ impl SettingsOverlay {
         if !self.review_rule_ready() {
             return;
         }
-        let current = self.review_rule.rule_held().cloned();
+        let current = self.review_rule_now();
         let next = match chip {
-            Chip::Opened | Chip::Push | Chip::Ready => {
+            Chip::Opened | Chip::Push | Chip::Ready | Chip::Others => {
                 let Some(trigger) = chip.trigger() else { return };
                 with_pick(current.as_ref(), tool, &project, |pick| pick.on = toggled(&pick.on, trigger))
             }
@@ -616,7 +670,7 @@ impl SettingsOverlay {
         if self.review_rule.open == Some(Open::Scope(tool.to_string())) {
             return self.close_review_form(window, cx);
         }
-        let paths = picks_of(self.review_rule.rule_held()).into_iter().find(|one| one.id == tool).map(|one| one.only.paths.join(", ")).unwrap_or_default();
+        let paths = picks_of(self.review_rule_now().as_ref()).into_iter().find(|one| one.id == tool).map(|one| one.only.paths.join(", ")).unwrap_or_default();
         self.review_rule.open = Some(Open::Scope(tool.to_string()));
         self.review_rule.form_refused = None;
         self.review_rule.fields.globs.update(cx, |field, cx| {
@@ -634,7 +688,7 @@ impl SettingsOverlay {
             return;
         }
         let paths = globs_of(&self.review_rule.fields.globs.read(cx).value());
-        let current = self.review_rule.rule_held().cloned();
+        let current = self.review_rule_now();
         let next = with_pick(current.as_ref(), &tool, &project, |pick| pick.only.paths = paths);
         if next != current {
             self.save_review_rule(next, window, cx);
@@ -754,7 +808,7 @@ impl SettingsOverlay {
         if !self.review_rule_ready() {
             return;
         }
-        let current = self.review_rule.rule_held().cloned();
+        let current = self.review_rule_now();
         match cents_of(&self.review_rule.fields.cap.read(cx).value()) {
             Ok(cap) if cap == cap_of(current.as_ref()) => {}
             Ok(cap) => {
@@ -931,6 +985,7 @@ fn chips(this: &SettingsOverlay, one: &Shown, column: gpui::Pixels, look: &Look,
         .child(chip(this, one, Chip::Opened, "PR opened".into(), has(ReviewTrigger::Opened), None, Some(unit * 1.75), "Runs when the Job opens the PR", look, window, cx))
         .child(chip(this, one, Chip::Push, "Push".into(), has(ReviewTrigger::Push), None, Some(unit * 1.25), "Runs on a push that changes its files", look, window, cx))
         .child(chip(this, one, Chip::Ready, "Job ready".into(), has(ReviewTrigger::Ready), None, Some(unit * 1.75), "Runs when the Job says the PR is ready", look, window, cx))
+        .child(chip(this, one, Chip::Others, "Others' PRs".into(), has(ReviewTrigger::Others), None, Some(unit * 2.), "Offered to run on a PR no Job opened. It never runs by itself", look, window, cx))
         .child(chip(
             this,
             one,
@@ -1147,7 +1202,7 @@ fn foot(this: &SettingsOverlay, column: gpui::Pixels, look: &Look, window: &Wind
     let off = !this.live || this.review_rule.saving;
     let new = ghost_with(look, "review-new-check", Some("plus"), "New check", off).track_focus(&this.review_rule.new).tooltip(tip("Writes a check of your own, kept in Kit")).when(!off, |press| press.on_click(cx.listener(|this, _, window, cx| this.open_review_new(window, cx))));
     let new = labelled(ringed(look, new, &this.review_rule.new, window), Role::Button, "New check");
-    let runs_any = !picks_of(this.review_rule.rule_held()).is_empty();
+    let runs_any = !picks_of(this.review_rule_now().as_ref()).is_empty();
     let cap = div()
         .id("review-cap")
         .flex_none()
@@ -1254,6 +1309,12 @@ mod tests {
     }
 
     fn checks_opened(cx: &mut gpui::TestAppContext) -> (Entity<SettingsOverlay>, &mut gpui::VisualTestContext) {
+        checks_offering(cx, &[])
+    }
+
+    /// Settings on work-api's checks, with the project's `review_on_new_pr` naming `offered`.
+    fn checks_offering<'a>(cx: &'a mut gpui::TestAppContext, offered: &[&str]) -> (Entity<SettingsOverlay>, &'a mut gpui::VisualTestContext) {
+        let offered: Vec<String> = offered.iter().map(|one| one.to_string()).collect();
         cx.update(|cx| {
             gpui_component::init(cx);
             crate::look::init(cx);
@@ -1262,6 +1323,9 @@ mod tests {
         let (overlay, cx) = cx.add_window_view(|window, cx| {
             let mut mock = super::super::mock::MockFleet::new();
             mock.review_checks_project();
+            if let Some(project) = mock.projects.projects.iter_mut().find(|one| one.id == "work-api") {
+                project.values = Some(ValuesSet { review_on_new_pr: offered.clone(), ..ValuesSet::default() });
+            }
             SettingsOverlay::new(super::super::wire::Wire::Mock(Box::new(mock)), window, cx)
         });
         cx.update(|window, cx| overlay.update(cx, |this, cx| this.show(None, false, window, cx)));
@@ -1290,6 +1354,25 @@ mod tests {
         cx.run_until_parked();
         let risks = held_pick(&overlay, cx, "risks").expect("kept in the rule");
         assert_eq!((risks.off, risks.blocking), (false, true));
+    }
+
+    #[gpui::test]
+    fn a_save_moves_the_projects_review_on_new_pr_onto_others_and_clears_it(cx: &mut gpui::TestAppContext) {
+        let (overlay, cx) = checks_offering(cx, &["bugs", "risks"]);
+        let shown = overlay.read_with(cx, |this, cx| this.rule_rows(cx).into_iter().map(|one| (one.id, one.on, one.triggers)).collect::<Vec<_>>());
+        assert!(shown.iter().any(|(id, on, triggers)| id == "risks" && *on && triggers == &[ReviewTrigger::Others]), "read as the rule will keep it: {shown:?}");
+        cx.update(|window, cx| overlay.update(cx, |this, cx| this.press_review_chip("api-breaking-changes", Chip::Push, window, cx)));
+        cx.run_until_parked();
+
+        let bugs = held_pick(&overlay, cx, "bugs").expect("bugs");
+        assert_eq!(bugs.on, [ReviewTrigger::Opened, ReviewTrigger::Push, ReviewTrigger::Others], "a tool the rule runs gains others");
+        let risks = held_pick(&overlay, cx, "risks").expect("risks taken in");
+        assert_eq!((risks.on.as_slice(), risks.off), ([ReviewTrigger::Others].as_slice(), false));
+        let left = overlay.read_with(cx, |this, _| match &this.wire {
+            super::super::wire::Wire::Mock(mock) => mock.projects.projects.iter().find(|one| one.id == "work-api").and_then(|one| one.values.clone()).map(|values| values.review_on_new_pr),
+            _ => None,
+        });
+        assert_eq!(left, Some(Vec::new()), "the same save clears the value");
     }
 
     #[test]

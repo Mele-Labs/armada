@@ -945,9 +945,9 @@ pub static REVIEW_RULE_STEPS: &[Step] = &[
     step("The card links to the pull request's Review tab", Verb::Look, "link", "Open in the PR panel"),
 ];
 
-/// `native-review-checks`: Pull requests › Review checks. Every tool has its chips under its name: the moments it runs at,
-/// Blocking or Advisory, the files it reads and Edit. A tool switched off draws them quieter and is set up the same, and
-/// its switch only says whether it runs. New check and the cap per PR stand at the foot.
+/// `native-review-checks`: Pull requests › Review checks. Every tool has its chips under its name: the moments it runs at
+/// with Others' PRs, Blocking or Advisory, the files it reads and Edit. A tool switched off draws them quieter and is set
+/// up the same, and its switch only says whether it runs. New check and the cap per PR stand at the foot.
 pub const REVIEW_CHECKS: &str = "native-review-checks";
 
 pub static REVIEW_CHECKS_STEPS: &[Step] = &[
@@ -960,6 +960,8 @@ pub static REVIEW_CHECKS_STEPS: &[Step] = &[
     step("A check switched off keeps its chips, quieter", Verb::Look, "switch", "Risks: PR opened"),
     press_on("Push off: it runs when the PR opens alone, saved at once", "switch", "Possible bugs: Push", "switch", "Possible bugs: Push"),
     press_on("Advisory to Blocking: its open findings hold the merge", "switch", "API breaking changes: Advisory", "switch", "API breaking changes: Blocking"),
+    step("Others' PRs offers a check on a PR no Job opened", Verb::Hover, "switch", "API breaking changes: Others' PRs"),
+    press_on("Switched on, it is offered in Needs you and never runs by itself", "switch", "API breaking changes: Others' PRs", "switch", "API breaking changes: Others' PRs"),
     press_on("The files chip opens the globs it reads", "button", "SQL safety: src/db/**", "textbox", "Files SQL safety reads"),
     step("Another glob, after a comma", Verb::Type(", migrations/**"), "textbox", "Files SQL safety reads"),
     step("Enter keeps them", Verb::Key("enter"), "button", "SQL safety: src/db/**, migrations/**"),

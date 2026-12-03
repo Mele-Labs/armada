@@ -282,6 +282,7 @@ do:
         - { id: adversarial, on: [opened, push, push], blocking: true, only: { files: ['src/billing/**'] } }
         - { id: by-hand, on: [] }
         - { id: at-ready, on: [ready], blocking: false }
+        - { id: offered, on: [opened, others] }
 ",
     );
     let Act::RunReviewTools { tools, cap_cents } = &rule.does()[0] else { panic!("not run_review_tools: {:?}", rule.does()) };
@@ -292,6 +293,7 @@ do:
         ("adversarial", vec![ReviewTrigger::Opened, ReviewTrigger::Push], true),
         ("by-hand", Vec::new(), false),
         ("at-ready", vec![ReviewTrigger::Ready], false),
+        ("offered", vec![ReviewTrigger::Opened, ReviewTrigger::Others], false),
     ];
     assert_eq!(read, wanted);
     assert_eq!(tools[1].only.paths, vec![words("src/billing/**")]);

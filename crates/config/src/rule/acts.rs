@@ -43,8 +43,8 @@ const AGENT: &[&str] = &["skill", "drone"];
 const REVIEW_TOOLS: &[&str] = &["tools", "cap_cents"];
 const REVIEW_TOOL: &[&str] = &["id", "only", "on", "blocking", "off"];
 const TRIGGERS: &[(&str, ReviewTrigger)] =
-    &[("opened", ReviewTrigger::Opened), ("push", ReviewTrigger::Push), ("ready", ReviewTrigger::Ready)];
-const TRIGGER_WORDS: &[&str] = &["opened", "push", "ready"];
+    &[("opened", ReviewTrigger::Opened), ("push", ReviewTrigger::Push), ("ready", ReviewTrigger::Ready), ("others", ReviewTrigger::Others)];
+const TRIGGER_WORDS: &[&str] = &["opened", "push", "ready", "others"];
 const NARROWING: &[&str] = &["workflow", "files", "feature"];
 const AGENT_WANTED: &str = "one of `skill` or `drone`";
 

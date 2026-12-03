@@ -239,6 +239,9 @@ pub enum ReviewTrigger {
     Push,
     /// The Job said its pull request is ready, with `ready_for_checks`.
     Ready,
+    /// Fleet saw a pull request no Job opened. The tool is offered on the owner's Needs you, never run by itself,
+    /// and holds nothing.
+    Others,
 }
 
 impl ReviewTrigger {

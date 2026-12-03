@@ -254,7 +254,9 @@ Letting them go on lasts until the next push: the held runs start, and so does a
 **No check runs in a project until the owner switches one on.** Armada carries no rule that runs review tools, so a project with none runs none.
 
 **The checks are in Settings › Pull requests › Review tools**, one row for each tool the project's repositories have.
-A row names the tool, where it came from and its model, and carries a switch, chips for its triggers (PR opened, Push, Job ready), Blocking or Advisory, and its scope, and Edit.
+A row names the tool, where it came from and its model, and carries a switch, chips for its triggers (PR opened, Push, Job ready, Others' PRs), Blocking or Advisory, and its scope, and Edit.
+Others' PRs is `others`: the tool is offered on a pull request no Job opened, with Run review and Not now, and never runs by itself.
+`others` replaces the project's `review_on_new_pr`, which Fleet still reads so nothing is lost, and Bridge's next save of the rule moves it onto `others`.
 A press on a chip switches it, Edit opens the tool's prompt and model in place, and New check adds a tool.
 A row switched off keeps its chips, drawn quieter and pressed the same, so a check is set up before it runs.
 The foot holds the cap per pull request, in dollars, and says it is kept with the project.

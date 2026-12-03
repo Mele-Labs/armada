@@ -35,10 +35,12 @@ pub enum ReviewTrigger {
     Push,
     /// The Job said its pull request is ready.
     Ready,
+    /// A pull request no Job opened was seen: the tool is offered, never run by itself.
+    Others,
 }
 
 impl ReviewTrigger {
-    pub const ALL: [ReviewTrigger; 3] = [ReviewTrigger::Opened, ReviewTrigger::Push, ReviewTrigger::Ready];
+    pub const ALL: [ReviewTrigger; 4] = [ReviewTrigger::Opened, ReviewTrigger::Push, ReviewTrigger::Ready, ReviewTrigger::Others];
 
     /// What a tool with no `on` runs at, so a rule saved before triggers reads as it ran.
     pub fn when_unsaid() -> Vec<ReviewTrigger> {
@@ -50,6 +52,7 @@ impl ReviewTrigger {
             ReviewTrigger::Opened => "opened",
             ReviewTrigger::Push => "push",
             ReviewTrigger::Ready => "ready",
+            ReviewTrigger::Others => "others",
         }
     }
 

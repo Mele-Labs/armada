@@ -227,6 +227,7 @@ fn trigger(on: ReviewTrigger) -> ipc::ReviewTrigger {
         ReviewTrigger::Opened => ipc::ReviewTrigger::Opened,
         ReviewTrigger::Push => ipc::ReviewTrigger::Push,
         ReviewTrigger::Ready => ipc::ReviewTrigger::Ready,
+        ReviewTrigger::Others => ipc::ReviewTrigger::Others,
     }
 }
 

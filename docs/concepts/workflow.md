@@ -203,7 +203,7 @@ At least one tool is named.
 
 | Key | Holds | Default |
 |---|---|---|
-| `on` | A list of `opened`, `push`, `ready` | `opened` |
+| `on` | A list of `opened`, `push`, `ready`, `others`. `others` offers the tool on a pull request no Job opened and replaces the project's `review_on_new_pr`, which is still read so nothing is lost | `opened` |
 | `blocking` | `true` or `false` | `false` |
 | `off` | `true` keeps the tool and its settings in the rule and never runs it | `false` |
 | `only` | The narrowing below | Always |
