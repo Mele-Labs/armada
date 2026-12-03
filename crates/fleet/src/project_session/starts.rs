@@ -14,7 +14,6 @@ use api::Refusal;
 use ipc::{HeldStart, HeldStartState, HeldStarts, SessionHeld, SessionId, SettleStart, StartAnotherSession, StartOutcome, StartToFirstMate, WireError};
 use store::KeptFirstMateStart;
 
-use super::channel::running_in;
 use crate::daemon::Fleet;
 
 /// The refusal for a start the project does not keep.
