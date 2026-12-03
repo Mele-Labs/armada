@@ -321,12 +321,20 @@ impl Fleet {
         if waits.is_empty() && shared.is_empty() {
             return Vec::new();
         }
-        // Asked before the store is held, which `messageable` takes too.
+        // Asked before the store is held, which `messageable` takes too. **A peer that has ended is told of
+        // nothing**: `settle_clash` refuses its address, so a notice about it could never be settled.
         let mut messageable = BTreeSet::new();
+        let mut gone = BTreeSet::new();
         for (_, by) in &shared {
-            if self.messageable(session, &by.holder.id).await {
+            if self.job_ended(&by.holder.id).await {
+                gone.insert(by.holder.id.clone());
+            } else if self.messageable(session, &by.holder.id).await {
                 messageable.insert(by.holder.id.clone());
             }
+        }
+        let shared: Vec<_> = shared.into_iter().filter(|(_, by)| !gone.contains(&by.holder.id)).collect();
+        if waits.is_empty() && shared.is_empty() {
+            return Vec::new();
         }
         let now = self.now();
         let mut store = self.store().lock().await;
@@ -404,7 +412,12 @@ impl Fleet {
     /// A Job ended: give back every claim it holds, so another Job need not wait the 30 minutes
     /// of its lapse. A store that does not answer leaves them to lapse.
     pub async fn claims_given_back(&self, session: &str) {
-        let _ = self.store().lock().await.forget_claims_told(session, None);
+        {
+            let mut store = self.store().lock().await;
+            let _ = store.forget_claims_told(session, None);
+            // Its clashes go with it: the other Job is left no order to settle with a Job that is gone.
+            let _ = store.forget_job_clashes_of(session);
+        }
         let Some(held) = self.job_claims().with(|kept| kept.jobs.remove(session)) else { return };
         if held.sent.is_empty() {
             return;
