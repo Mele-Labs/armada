@@ -306,22 +306,38 @@ pub fn round_layout() -> JobArtifact {
 pub const CHAT_MARK_JOB: &str = "mock-02";
 pub const CHAT_MARK_ID: &str = "sketch:Chat row mark";
 
-/// A chat row as a wireframe: the avatar, the mark the take puts beside it, the Job's name and a line of the message.
-fn chat_row(avatar: &str, mark: &str, color: &str) -> String {
-    wireframe(&[
-        format!(r#"{{"id":"avatar","kind":"box","shape":"circle","x":0,"y":0,"w":56,"h":56,"title":"{avatar}","color":"grey"}}"#),
-        wire_box("mark", 76, 0, 120, 32, mark, color),
-        wire_box("name", 212, 0, 200, 32, "Fix the merge line", "grey"),
-        wire_box("text", 76, 48, 336, 32, "The chip reads the last merge.", "grey"),
-    ])
+/// Two chat rows as the HTML a `mock` node holds, each with the mark the take puts beside it and a short message.
+fn chat_rows(marks: [&str; 2], css: &str) -> String {
+    let rows = [("Fix the merge line", "The chip reads the last merge."), ("Quiet the notices", "Two clashes left to settle.")];
+    let html: String = marks.iter().zip(rows).map(|(mark, (who, text))| format!("<div class='row'>{mark}<div><div class='who'>{who}</div><div class='text'>{text}</div></div></div>")).collect();
+    let css = format!("body{{margin:0;font:14px -apple-system,sans-serif;background:#1d1b22;color:#ece9f2}}.row{{display:flex;gap:10px;align-items:center;padding:10px 14px}}.row+.row{{border-top:1px solid #2e2b36}}.who{{font-size:12px;color:#a39fb0}}.text{{font-size:14px}}{css}");
+    format!(r#"{{"nodes":[{{"id":"rows","kind":"mock","x":0,"y":0,"w":340,"html":"{html}","css":"{css}"}}],"edges":[]}}"#)
+}
+
+/// A small two by two signal flag, in each Job's own pair of colours.
+fn flag_rows() -> String {
+    let flag = |one: &str, two: &str| format!("<span class='flag'><i style='background:{one}'></i><i style='background:{two}'></i><i style='background:{two}'></i><i style='background:{one}'></i></span>");
+    chat_rows([&flag("#e0a526", "#2b4fa8"), &flag("#d23c3c", "#f2f2f2")], ".flag{display:grid;grid-template-columns:9px 9px;grid-template-rows:9px 9px;flex:none}")
+}
+
+/// A tinted square with the agent type's glyph.
+fn glyph_rows() -> String {
+    let glyph = |tint: &str, ink: &str, mark: &str| format!("<span class='glyph' style='background:{tint};color:{ink}'>{mark}</span>");
+    chat_rows([&glyph("#1f4a46", "#5fd4c4", "&#9998;"), &glyph("#3a2f52", "#b79cf2", "&#9733;")], ".glyph{flex:none;width:26px;height:26px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:15px}")
+}
+
+/// A round chip holding the Job's emoji.
+fn emoji_rows() -> String {
+    let chip = |mark: &str| format!("<span class='chip'>{mark}</span>");
+    chat_rows([&chip("&#128640;"), &chip("&#127807;")], ".chip{flex:none;width:28px;height:28px;border-radius:50%;background:#2e2b36;display:flex;align-items:center;justify-content:center;font-size:16px}")
 }
 
 /// The takes `needs-quiz-and-takes` asks: which mark a chat row carries beside its avatar.
 pub fn chat_mark() -> JobArtifact {
     let takes = vec![
-        take("flag", "Signal flag per Job (Job's pick)", chat_row("Job", "Flag", "amber")),
-        take("glyph", "Coloured glyph per agent type", chat_row("Agent", "Glyph", "teal")),
-        take("emoji", "Emoji per Job", chat_row("Job", "Emoji", "blue")),
+        take("flag", "Signal flag per Job (Job's pick)", flag_rows()),
+        take("glyph", "Coloured glyph per agent type", glyph_rows()),
+        take("emoji", "Emoji per Job", emoji_rows()),
     ];
     let parts = vec![part("mark", PartContent::Takes { question: Some("Which mark reads best on a chat row?".into()), form: VoteForm::Pick, takes, parts: Vec::new() }, true, 0)];
     let kept = |number| ArtifactRevision { number, at: Instant::carried("2026-11-30T09:14:00Z"), by: ArtifactBy::Agent, form: ArtifactForm::Draft };

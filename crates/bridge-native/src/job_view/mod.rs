@@ -526,6 +526,9 @@ pub struct JobView {
     pane: Option<gpui::Pixels>,
     /// The height of the shown thread's list when it was last drawn: a pinned sketch is cut to it.
     pane_height: Option<gpui::Pixels>,
+    /// The window's height when it was last drawn: what a picture in the Needs you card is sized from, which the card's own
+    /// height cannot move, unlike the thread's.
+    window_height: gpui::Pixels,
     /// Which Jobs' maps are open under the header, and a mock scenario's maps.
     job_maps_state: job_map::MapState,
     /// How wide each sketch drawn inside a plan was last drawn, by its key: its drawing is sized to it.
@@ -809,6 +812,7 @@ impl JobView {
             switched: None,
             pane: None,
             pane_height: None,
+            window_height: gpui::px(0.),
             job_maps_state: job_map::MapState { open: if mock_on { job_map::fixture::open() } else { Default::default() }, mock: if mock_on { job_map::fixture::maps() } else { Vec::new() }, places: Default::default() },
             plan_columns: HashMap::new(),
             picked: 0,
@@ -1492,6 +1496,7 @@ impl Render for JobView {
             self.pages.values().for_each(|page| page.list.remeasure());
             window.request_animation_frame();
         }
+        self.window_height = window.viewport_size().height;
         // A pinned sketch is cut to the thread's height, so a change of it measures the thread again.
         // The region's own height, not the list's: the call chip's room is padding inside the region, and a room that shrank
         // with the chip would cut the pin again, measure the list, and so show or hide the chip, every frame.

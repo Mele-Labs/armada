@@ -38,11 +38,13 @@ const ACROSS: usize = 3;
 /// The least a take is drawn wide side by side with another in the reading column, in points. Narrower, they stand one a row.
 const SIDE_BY_SIDE: f32 = 520.;
 /// The same in the Needs you card, where the takes are compared side by side, two or three across, and never shown one at a time.
-const SIDE_BY_SIDE_ASKED: f32 = 320.;
+const SIDE_BY_SIDE_ASKED: f32 = 300.;
 /// How long Copy reads Copied after a press.
 const COPIED_FOR: std::time::Duration = std::time::Duration::from_millis(1500);
 /// How tall a picture may stand in the reading column, against the pane it is read in. In the review panel it is `reader_sheet::TALL_SHARE`.
 const TALL_SHARE: f32 = 0.6;
+/// How tall a picture may stand in the Needs you card, against the window.
+const ASKED_TALL_SHARE: f32 = 0.4;
 /// How tall the take drawn large in the review sheet may stand, against the sheet.
 const LARGE_SHARE: f32 = 0.55;
 
@@ -1563,6 +1565,11 @@ impl JobView {
         if c.sheet {
             return self.sheet.get().height * super::reader_sheet::TALL_SHARE;
         }
+        // In the Needs you card the thread's height is no measure: the card shrinks the thread, so a picture sized from it
+        // would size the card, and so itself, again every frame. The window's height does not move with the card.
+        if c.asked.is_some() && self.window_height > px(0.) {
+            return self.window_height * ASKED_TALL_SHARE;
+        }
         let tab = c.tab;
         let pane = if tab { self.body_scroll.bounds().size.height } else { px(0.) };
         let pane = if pane > px(0.) { pane } else { self.pane_height.unwrap_or(px(600.)) };
@@ -1574,7 +1581,12 @@ impl JobView {
     fn take_flat(&self, c: &Ctx, key: &str, at: usize, take: &PartTake, chooses: bool, cx: &Context<Self>) -> Option<AnyElement> {
         let text = take.scene.as_deref()?;
         let held = format!("part:{}:{key}:{at}:{}:column", c.job, text.len());
-        let picture = self.scene_column(&held, text, self.tall_most(c), c.look, c.sheet)?;
+        let picture = if c.asked.is_some() {
+            // Compared side by side in the Needs you card, a take fills its tile's width, a mock too.
+            crate::to_review_form::scene_filling(&held, text, self.tall_most(c), c.look)?
+        } else {
+            self.scene_column(&held, text, self.tall_most(c), c.look, c.sheet)?
+        };
         Some(self.take_press(c, key, at, take, picture, chooses, cx))
     }
 

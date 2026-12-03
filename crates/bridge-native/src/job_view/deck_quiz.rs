@@ -242,10 +242,12 @@ impl JobView {
                 b.primary,
             )
         };
-        // Four buttons share one line of the panel, so the gaps are the small ones and the borderless Skip is padded less.
+        // Four buttons share one line of the panel, so the gaps are the small ones and the borderless Skip is padded less. In a
+        // narrow card the right group wraps under the left, never past the card's edge.
         div()
             .w_full()
             .flex()
+            .flex_wrap()
             .items_center()
             .gap(look.length(token::SPACE_1))
             .child(div().flex().items_center().gap(look.length(token::SPACE_1)).children(discuss).children(more))

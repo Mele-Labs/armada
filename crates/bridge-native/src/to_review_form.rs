@@ -26,13 +26,22 @@ pub(crate) fn take_of_digit(key: &str, takes: usize) -> Option<usize> {
 /// A scene's JSON drawn to fill its width: it stands as tall as its canvas's own shape asks, up to `tall`, and is centred
 /// where that leaves room at the sides. `flat` draws it with square corners.
 pub(crate) fn scene_column(key: &str, text: &str, tall: gpui::Pixels, look: &Look, flat: bool) -> Option<AnyElement> {
+    scene_fitted(key, text, tall, look, flat, Fit::Column)
+}
+
+/// As `scene_column`, with a mock drawn up to twice its own size so it fills its width: a take in the Needs you card.
+pub(crate) fn scene_filling(key: &str, text: &str, tall: gpui::Pixels, look: &Look) -> Option<AnyElement> {
+    scene_fitted(key, text, tall, look, false, Fit::Fill)
+}
+
+fn scene_fitted(key: &str, text: &str, tall: gpui::Pixels, look: &Look, flat: bool, fit: Fit) -> Option<AnyElement> {
     let raw: ipc::RawScene = ipc::decode("a part's scene", text.as_bytes()).ok()?;
     let scene = crate::scene::read(key, &raw)?;
     // The canvas's shape is known once it has been drawn; the frame before that draws at a plain 16 to 10 and draws again.
     let canvas = crate::scene::canvas_size(key);
     let ratio = canvas.map_or(1.6, |(w, h)| (w / h).clamp(0.2, 8.));
     // No wider than the drawing stands at its most (its own size, or twice it), so a chip-sized mock is not given the column.
-    let widest = canvas.map_or(f32::INFINITY, |(w, _)| w * Fit::Column.most_zoom(&scene));
+    let widest = canvas.map_or(f32::INFINITY, |(w, _)| w * fit.most_zoom(&scene));
     Some(
         div()
             .w_full()
@@ -46,7 +55,7 @@ pub(crate) fn scene_column(key: &str, text: &str, tall: gpui::Pixels, look: &Loo
                     .aspect_ratio(ratio)
                     .overflow_hidden()
                     .when(!flat, |picture| picture.rounded(look.length(token::RADIUS_MD)))
-                    .child(crate::scene::view(SharedString::from(key.to_string()), scene, Fit::Column, Clock::default(), Lens::default())),
+                    .child(crate::scene::view(SharedString::from(key.to_string()), scene, fit, Clock::default(), Lens::default())),
             )
             .into_any_element(),
     )
