@@ -223,7 +223,7 @@ async fn a_walk_shown_again_and_then_withdrawn_is_not_built_when_the_branch_move
 }
 
 #[tokio::test]
-async fn a_walk_his_running_build_holds_at_the_jobs_commit_is_ready_at_once_and_nothing_is_built() {
+async fn a_walk_his_running_build_holds_at_the_jobs_commit_is_played_from_it_and_nothing_is_built() {
     let (rig, id) = walking_slot().await;
     let slot = leased(&rig, &id).await;
     let head = git(&slot, &["rev-parse", "HEAD"]);
@@ -241,14 +241,16 @@ async fn a_walk_his_running_build_holds_at_the_jobs_commit_is_ready_at_once_and_
     std::fs::create_dir_all(app.parent().expect("a folder")).expect("his build");
     std::fs::write(&app, "#!/bin/sh\necho sidebar\n").expect("his app");
     std::fs::set_permissions(&app, std::fs::Permissions::from_mode(0o755)).expect("runs");
+    // A build would fail: Ready below is his build played, never one compiled.
     builds_with(&rig, "exit 101".into());
 
     rig.fleet.show_window(None, shown(&id, URL)).await.expect("shown");
 
-    assert_eq!(build_of(&rig, &id, URL).await.map(|build| (build.state, build.commit)), Some((WalkBuildState::Ready, head.clone())));
-    assert!(rig.fleet.walk_builds().next_for_test().is_none(), "nothing is asked to build");
-    assert!(waiting_ids(&rig, &id).await.contains(&format!("walk:{URL}")));
+    assert_eq!(build_of(&rig, &id, URL).await.map(|build| (build.state, build.commit)), Some((WalkBuildState::Building, head.clone())), "played before it is Ready");
     assert!(kept_at(&rig, &head).is_file(), "his build is kept as the build of the Job's commit");
+    built_all(&rig).await;
+    assert_eq!(build_of(&rig, &id, URL).await.map(|build| (build.state, build.commit)), Some((WalkBuildState::Ready, head.clone())));
+    assert!(waiting_ids(&rig, &id).await.contains(&format!("walk:{URL}")));
 }
 
 #[tokio::test]

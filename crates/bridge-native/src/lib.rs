@@ -433,7 +433,9 @@ pub fn run() -> ExitCode {
                 }
             }
             Err(why) => {
-                log::Note::warn("the walk did not play").field("walk", walk.name).field("why", why).emit();
+                log::Note::warn("the walk did not play").field("walk", walk.name).field("why", why.clone()).emit();
+                // The last line, bare: Fleet tells the Job the line a headless play ended on.
+                eprintln!("{why}");
                 if look.is_some() { ExitCode::from(2) } else { ExitCode::FAILURE }
             }
         };

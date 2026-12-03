@@ -375,6 +375,8 @@ mod review_walks;
 /// A native Bridge screen a Job shows, run from its own slot while the walk is open.
 mod native_walks;
 mod walk_builds;
+/// Each walk of a built native walk played headless before he is asked about it.
+mod walk_plays;
 /// The look he approved on a native walk, kept as pictures and checked before the change lands.
 mod approved_looks;
 mod approved_looks_checking;
