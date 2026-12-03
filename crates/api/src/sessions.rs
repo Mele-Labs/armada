@@ -935,7 +935,7 @@ pub(crate) async fn mark_check_finding(
         Ok(mark) => mark,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    match served.sessions().mark_check_finding(crate::acting::asking(), mark).await {
+    match served.sessions_shared().mark_check_finding(crate::acting::asking(), mark).await {
         Ok(marked) => answer(StatusCode::OK, &marked, served.run_id()),
         Err(refusal) => refused(refusal),
     }

@@ -798,7 +798,7 @@ pub trait Sessions: Send + Sync + 'static {
     /// the pull request's branch;
     /// [`Refusal::IllegalMove`] while a tool of the set is still going.
     fn mark_check_finding(
-        &self,
+        self: Arc<Self>,
         caller: Option<crate::Caller>,
         mark: ipc::MarkCheckFinding,
     ) -> impl Future<Output = Result<ipc::CheckFindingMarked, Refusal>> + Send;

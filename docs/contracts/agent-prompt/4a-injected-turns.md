@@ -364,7 +364,8 @@ The owner's Send back gives the Job one more round for that finding alone.
 
 **The Job calls `ready_for_checks` when its pull request is ready**, so a tool whose `on` includes `ready` runs on the head it pushed.
 
-**Fleet's own report.** The text is `check_set_said` in `crates/fleet/src/check_sets.rs`, built from the set and nothing else.
+**Fleet's own report.** The text is `check_set_said` in `crates/fleet/src/check_sets.rs`, built from the set and nothing else, and says this wording since 2 Dec 2026.
+The word when the owner sends a finding back is `sent_back_said` in `crates/fleet/src/check_rounds.rs`, sent as the same notice.
 
 **Drafted wording. Not sanctioned.**
 
@@ -381,6 +382,14 @@ Where you hold one to be wrong, call it with disputed and one sentence in why.
 Bring the rest to the owner: call it with for_owner true and one sentence in why.
 This is your one round: the tools your push touches run again, and what is left goes to the owner.
 When the pull request is ready for checks, call ready_for_checks.
+```
+
+When the owner sends a finding back:
+
+```
+The owner sent <id> on #<number> back to you: <title>.
+
+This is one more round, for this finding alone. Fix it, commit and push, then call mark_check_finding with the commit as fixed, or with disputed or for_owner and one sentence in why. Its tool runs again on your push, and what is left goes to the owner.
 ```
 
 ## The poke

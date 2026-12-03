@@ -115,6 +115,28 @@ pub trait PullRequestPanel: Send + Sync + 'static {
         start: StartReviewRun,
     ) -> impl Future<Output = Result<ReviewRun, Refusal>> + Send;
 
+    /// `waive_check_finding` — the owner clears one finding a Job's review tools left, with a line of
+    /// reason. [`Refusal::Unacceptable`] for a repository, pull request or finding that is not so, a
+    /// tool still going, or a blank or over-long reason.
+    fn waive_check_finding(
+        &self,
+        waive: ipc::WaiveCheckFinding,
+    ) -> impl Future<Output = Result<ipc::CheckFindingMarked, Refusal>> + Send;
+
+    /// `send_back_check_finding` — the owner gives the Job one more round for one finding, and the
+    /// Job is told. Refused as `waive_check_finding` is.
+    fn send_back_check_finding(
+        self: std::sync::Arc<Self>,
+        back: ipc::SendBackCheckFinding,
+    ) -> impl Future<Output = Result<ipc::CheckFindingMarked, Refusal>> + Send;
+
+    /// `rule_on_dispute` — agreeing waives the finding with the Job's reason, not agreeing sends it
+    /// back. Refused as `waive_check_finding` is, and for a finding the Job did not dispute.
+    fn rule_on_dispute(
+        self: std::sync::Arc<Self>,
+        ruling: ipc::RuleOnDispute,
+    ) -> impl Future<Output = Result<ipc::CheckFindingMarked, Refusal>> + Send;
+
     /// `get_review_runs` — every run kept or going for a pull request, newest first.
     fn get_review_runs(
         &self,

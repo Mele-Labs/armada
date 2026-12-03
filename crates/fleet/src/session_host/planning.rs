@@ -63,6 +63,7 @@ pub fn plan_item(session: &str, version: u32, since: &str) -> WaitingItem {
         goal_met: None,
         done: None,
         quiz: None,
+        check_leftovers: None,
     }
 }
 

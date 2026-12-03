@@ -45,7 +45,7 @@ impl Fleet {
         if admitted.is_empty() {
             return Ok(format!("No review tool applies to #{number}"));
         }
-        let started = self.check_tools_started(job, &manifest, number, &admitted).await;
+        let started = self.check_tools_started(job, &manifest, number, &admitted, false).await;
         if started.set.is_none() {
             return Err(started.refused.join(". "));
         }

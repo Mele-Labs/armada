@@ -77,3 +77,37 @@ export type PrCheckTool = {
   /** In the order the tool gave them. Empty while it runs and where it found nothing. */
   findings?: PrCheckFinding[];
 };
+
+/** The card in Needs you for one pull request whose fix round left something. */
+export type CheckLeftovers = {
+  /**
+   * `owner/name`, as the forge names the repository, or its manifest id where the forge gave no name. The
+   * owner's acts take either.
+   */
+  repository: string;
+  number: number;
+  /** The pull request's title. */
+  title: string;
+  /** What is left, blocking first. A tool that failed to run is one finding here. */
+  findings: CheckLeftover[];
+  /** How many findings the Job fixed in its round. */
+  fixed: number;
+  /** A blocking finding is still open, so the merge is held. */
+  merge_held?: boolean;
+};
+
+/** One finding left on the card. */
+export type CheckLeftover = {
+  /** The finding's id, `risks-1`. */
+  id: string;
+  /** The tool's name. */
+  tool: string;
+  blocking?: boolean;
+  place?: ReviewPlace;
+  title: string;
+  /** A sentence or two on what is wrong. For a tool that failed to run, Fleet's reason. */
+  detail: string;
+  mark: FindingMark;
+  /** The Job's sentence with its mark: for `disputed`, its reason. Absent where it gave none. */
+  why?: string;
+};

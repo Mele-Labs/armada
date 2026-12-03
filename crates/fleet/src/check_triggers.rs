@@ -134,7 +134,7 @@ impl Fleet {
             true => Vec::new(),
             false => self.tools_admitted(&id, &manifest, number, &picks).await.map_err(refused)?,
         };
-        let started = self.check_tools_started(&id, &manifest, number, &tools).await;
+        let started = self.check_tools_started(&id, &manifest, number, &tools, false).await;
         Ok(ipc::ChecksStarted { number, head: started.set.map(|set| set.head), tools: started.tools, refused: started.refused })
     }
 
@@ -163,8 +163,9 @@ impl Fleet {
     /// Start `tools` on the Job's pull request at the head the forge says, and keep them as one set. **A tool
     /// with a result kept for that head answers it** and spends nothing; any other runs again, since a result
     /// kept for an older head is not an answer for this one. A tool added to a set the Job was told the end of
-    /// opens it again, so the Job is told once more with the whole set.
-    pub async fn check_tools_started(self: &Arc<Self>, job: &str, manifest: &str, number: u64, tools: &[String]) -> Started {
+    /// opens it again, so the Job is told once more with the whole set. **A `rerun` set re-runs a fix round** and is
+    /// told to nobody (`crate::check_rounds`).
+    pub async fn check_tools_started(self: &Arc<Self>, job: &str, manifest: &str, number: u64, tools: &[String], rerun: bool) -> Started {
         let mut out = Started::default();
         if tools.is_empty() {
             return out;
@@ -195,9 +196,14 @@ impl Fleet {
                 .find(|one| one.manifest_id == manifest && one.number == number && one.head == head)
                 .map(|one| one.tools)
                 .unwrap_or_default();
-            let Ok(set) = store.keep_check_set(job, manifest, number, &head, &out.tools, &at) else { return out };
-            if set.told_at.is_some() && out.tools.iter().any(|tool| !before.contains(tool)) {
+            let Ok(mut set) = store.keep_check_set(job, manifest, number, &head, &out.tools, &at) else { return out };
+            if rerun {
+                let _ = store.mark_check_set_rerun(set.id);
+                set.rerun = true;
+            } else if set.told_at.is_some() && out.tools.iter().any(|tool| !before.contains(tool)) {
                 let _ = store.untell_check_set(set.id);
+                let _ = store.reopen_check_round(set.id);
+                set.told_at = None;
             }
             set
         };
@@ -230,6 +236,10 @@ impl Fleet {
         let Some(before) = before.filter(|before| before != head) else { return };
         let changed = self.paths_pushed(manifest, &before, head).await;
         for job in holders {
+            // A push during the Job's fix round is the round's: its end re-runs the tools set on `push` too.
+            if self.check_round_advanced(&job, manifest, number).await {
+                continue;
+            }
             self.check_push_heard(&job, manifest, number, changed.as_deref()).await;
         }
     }
@@ -259,7 +269,7 @@ impl Fleet {
             .filter(|pick| on_workflow(pick) && scope_touched(pick, changed) && admits_features(pick, &slugs))
             .map(|pick| pick.id.as_str().to_string())
             .collect();
-        self.check_tools_started(job, manifest, number, &tools).await;
+        self.check_tools_started(job, manifest, number, &tools, false).await;
     }
 }
 

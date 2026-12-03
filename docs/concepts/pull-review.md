@@ -215,7 +215,8 @@ The word is sent where nothing was found too, and then says there is nothing to 
 It marks a finding it holds to be wrong `disputed`, with one sentence of reason, and brings any other to the owner by marking it for him, with a sentence on why.
 The wire is [the review tools a rule runs on a pull request](../practices/protocol/the-checks-a-rule-runs-on-a-pull-request.md).
 
-**The round ends with a re-run of the tools its push changed.** Fleet runs again the tools whose scoped paths the Job's push touched, at the new head, and the Job gets no second automatic round.
+**The round ends with a re-run of the tools its push changed.** Once every finding is marked and the fix is pushed, Fleet runs again each tool that found something whose scoped paths the push touched, at the new head, and the Job gets no second automatic round.
+A tool that found nothing runs again only where its `on` holds `push`.
 A finding the Job fixed clears when its tool comes back clean.
 The thread shows the set as one `pr_checks` row, replaced as a tool moves and as a finding is marked.
 

@@ -522,6 +522,18 @@ impl PullRequestPanel for Fleet {
         self.review_run_started_by_hand(manifest_id, start).await
     }
 
+    async fn waive_check_finding(&self, waive: ipc::WaiveCheckFinding) -> Result<ipc::CheckFindingMarked, Refusal> {
+        self.check_finding_waived(waive).await
+    }
+
+    async fn send_back_check_finding(self: std::sync::Arc<Self>, back: ipc::SendBackCheckFinding) -> Result<ipc::CheckFindingMarked, Refusal> {
+        self.check_finding_sent_back(back).await
+    }
+
+    async fn rule_on_dispute(self: std::sync::Arc<Self>, ruling: ipc::RuleOnDispute) -> Result<ipc::CheckFindingMarked, Refusal> {
+        self.check_dispute_ruled(ruling).await
+    }
+
     async fn get_review_runs(&self, manifest_id: ManifestId, number: u64) -> Result<ipc::ReviewRuns, Refusal> {
         self.review_runs_read(manifest_id, number).await
     }

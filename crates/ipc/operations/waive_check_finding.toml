@@ -1,0 +1,16 @@
+[operations.waive_check_finding]
+kind = "command"
+transport = "HTTP"
+agent_access = "Bridge only"
+description = "Clear one finding a Job's review tools left on a pull request, with a line of reason kept with it"
+notes = """
+`POST /review_checks/waive`, body `WaiveCheckFinding`: `repository`, `number`, `finding` and `reason`. Answered with `CheckFindingMarked`, the finding now `waived` with the `reason`.
+
+**`repository` is `owner/name` as the forge names it, or the manifest id**, which is what the leftovers card names where the forge gave no name. `finding` is an id as the Job was told it, `risks-1`, or a tool's own id for a tool that failed to run, which waives its failure.
+
+**The finding is read where it stands now**: in the newest set of any Job on the pull request where its tool ended. The thread row is drawn again, and the leftovers card is replaced, or taken down where nothing is left. A waived blocking finding no longer holds the merge.
+
+A 422 `fleet.check_act_refused` for a repository Fleet does not serve, a finding no set of the pull request has, a tool of it still going, or a `reason` that is blank or past 280 characters. Nothing is kept.
+
+`agent_access` is Bridge only: the owner rules on what his Job's round left.
+"""

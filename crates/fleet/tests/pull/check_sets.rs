@@ -369,7 +369,7 @@ async fn finished_set() -> (Rig, SessionId) {
 async fn a_fix_is_marked_with_a_commit_on_the_pull_requests_branch_and_the_row_carries_it() {
     let (rig, job) = finished_set().await;
 
-    let marked = rig.fleet.mark_check_finding(None, mark(&job, "alpha-1", Some("b42a108"), false, Some("Bounded the loop."))).await.expect("marked");
+    let marked = Arc::clone(&rig.fleet).mark_check_finding(None, mark(&job, "alpha-1", Some("b42a108"), false, Some("Bounded the loop."))).await.expect("marked");
 
     assert_eq!((marked.number, marked.finding.as_str(), marked.mark.clone()), (12, "alpha-1", FindingMark::Fixed { commit: "b42a108".into() }));
     let (_, _, tools) = row_of_set(&rig, &job).await;
@@ -381,13 +381,13 @@ async fn a_fix_is_marked_with_a_commit_on_the_pull_requests_branch_and_the_row_c
 async fn a_commit_that_is_not_on_the_branch_is_refused_and_the_finding_stays_unmarked() {
     let (rig, job) = finished_set().await;
 
-    let refused = rig.fleet.mark_check_finding(None, mark(&job, "alpha-1", Some("deadbee"), false, None)).await.expect_err("refused");
+    let refused = Arc::clone(&rig.fleet).mark_check_finding(None, mark(&job, "alpha-1", Some("deadbee"), false, None)).await.expect_err("refused");
 
     assert_eq!(code_of(&refused), "fleet.check_finding_refused");
     assert!(refused.error().message.contains("deadbee is not a commit on the branch of #12"), "{}", refused.error().message);
     let (_, _, tools) = row_of_set(&rig, &job).await;
     assert_eq!(tools[0].findings[0].mark, FindingMark::Unmarked);
-    let not_a_commit = rig.fleet.mark_check_finding(None, mark(&job, "alpha-1", Some("main"), false, None)).await.expect_err("refused");
+    let not_a_commit = Arc::clone(&rig.fleet).mark_check_finding(None, mark(&job, "alpha-1", Some("main"), false, None)).await.expect_err("refused");
     assert_eq!(code_of(&not_a_commit), "fleet.check_finding_refused");
 }
 
@@ -396,23 +396,23 @@ async fn a_finding_the_set_does_not_have_is_refused() {
     let (rig, job) = finished_set().await;
 
     for finding in ["alpha-2", "beta-1", "nonesuch-1", ""] {
-        let refused = rig.fleet.mark_check_finding(None, mark(&job, finding, None, true, None)).await.expect_err("refused");
+        let refused = Arc::clone(&rig.fleet).mark_check_finding(None, mark(&job, finding, None, true, None)).await.expect_err("refused");
         assert_eq!(code_of(&refused), "fleet.check_finding_refused", "{finding}");
     }
     let other_pull = MarkCheckFinding { number: 13, ..mark(&job, "alpha-1", None, true, None) };
-    assert_eq!(code_of(&rig.fleet.mark_check_finding(None, other_pull).await.expect_err("refused")), "fleet.check_finding_refused");
+    assert_eq!(code_of(&Arc::clone(&rig.fleet).mark_check_finding(None, other_pull).await.expect_err("refused")), "fleet.check_finding_refused");
 }
 
 #[tokio::test]
 async fn a_finding_brought_to_the_owner_is_marked_for_him_and_a_second_mark_replaces_the_first() {
     let (rig, job) = finished_set().await;
 
-    let marked = rig.fleet.mark_check_finding(None, mark(&job, "alpha-1", None, true, Some("It is a design choice."))).await.expect("marked");
+    let marked = Arc::clone(&rig.fleet).mark_check_finding(None, mark(&job, "alpha-1", None, true, Some("It is a design choice."))).await.expect("marked");
     assert_eq!(marked.mark, FindingMark::ForOwner);
     let (_, _, tools) = row_of_set(&rig, &job).await;
     assert_eq!((tools[0].findings[0].mark.clone(), tools[0].findings[0].why.as_deref()), (FindingMark::ForOwner, Some("It is a design choice.")));
 
-    rig.fleet.mark_check_finding(None, mark(&job, "alpha-1", Some("b42a108"), false, None)).await.expect("marked again");
+    Arc::clone(&rig.fleet).mark_check_finding(None, mark(&job, "alpha-1", Some("b42a108"), false, None)).await.expect("marked again");
     let (_, _, tools) = row_of_set(&rig, &job).await;
     assert_eq!((tools[0].findings[0].mark.clone(), tools[0].findings[0].why.clone()), (FindingMark::Fixed { commit: "b42a108".into() }, None));
 }
@@ -427,7 +427,7 @@ async fn a_mark_that_says_neither_or_both_or_a_long_why_is_refused() {
         mark(&job, "alpha-1", None, true, Some("   ")),
         mark(&job, "alpha-1", None, true, Some(&"x".repeat(281))),
     ] {
-        let refused = rig.fleet.mark_check_finding(None, body).await.expect_err("refused");
+        let refused = Arc::clone(&rig.fleet).mark_check_finding(None, body).await.expect_err("refused");
         assert_eq!(code_of(&refused), "fleet.check_finding_refused");
     }
     let (_, _, tools) = row_of_set(&rig, &job).await;
@@ -444,13 +444,13 @@ async fn a_dispute_is_kept_with_its_reason_and_one_without_a_reason_or_beside_an
         MarkCheckFinding { for_owner: true, ..disputed(Some("The bound is checked by the caller.")) },
         MarkCheckFinding { fixed: Some("b42a108".into()), ..disputed(Some("The bound is checked by the caller.")) },
     ] {
-        let refused = rig.fleet.mark_check_finding(None, body).await.expect_err("refused");
+        let refused = Arc::clone(&rig.fleet).mark_check_finding(None, body).await.expect_err("refused");
         assert_eq!(code_of(&refused), "fleet.check_finding_refused");
     }
     let (_, _, tools) = row_of_set(&rig, &job).await;
     assert_eq!(tools[0].findings[0].mark, FindingMark::Unmarked, "nothing was kept");
 
-    let marked = rig.fleet.mark_check_finding(None, disputed(Some("The bound is checked by the caller."))).await.expect("marked");
+    let marked = Arc::clone(&rig.fleet).mark_check_finding(None, disputed(Some("The bound is checked by the caller."))).await.expect("marked");
 
     assert_eq!(marked.mark, FindingMark::Disputed);
     let (_, _, tools) = row_of_set(&rig, &job).await;
@@ -485,11 +485,11 @@ async fn nothing_is_marked_while_a_tool_of_the_set_is_still_going() {
         store.keep_check_set(job.as_str(), rig.manifest.as_str(), 12, HEAD, &["alpha".to_string()], &at).expect("kept");
     }
 
-    let refused = rig.fleet.mark_check_finding(None, mark(&job, "alpha-1", None, true, None)).await.expect_err("refused");
+    let refused = Arc::clone(&rig.fleet).mark_check_finding(None, mark(&job, "alpha-1", None, true, None)).await.expect_err("refused");
 
     assert!(matches!(refused, Refusal::IllegalMove(_)), "a 409");
     assert_eq!(code_of(&refused), "fleet.check_set_running");
-    let none = rig.fleet.mark_check_finding(None, MarkCheckFinding { number: 99, ..mark(&job, "alpha-1", None, true, None) }).await.expect_err("refused");
+    let none = Arc::clone(&rig.fleet).mark_check_finding(None, MarkCheckFinding { number: 99, ..mark(&job, "alpha-1", None, true, None) }).await.expect_err("refused");
     assert_eq!(code_of(&none), "fleet.check_finding_refused", "a pull request with no set is not a running one");
 }
 
@@ -525,7 +525,10 @@ fn the_word_to_the_job_lists_each_finding_by_id_and_says_what_to_do_with_them() 
          risks-1  src/a.rs old line 4  Wraps\n\
          risks-2  src/a.rs old line 4  Leaks\n\n\
          style failed: the agent did not answer\n\n\
-         Fix the findings you agree are clear, commit and push, then call mark_check_finding for each with the commit as fixed. \
-         Bring the rest to the owner: call mark_check_finding for each with for_owner true and one sentence in why."
+         Fix the findings you agree are clear, commit and push, then call mark_check_finding for each with the commit as fixed.\n\
+         Where you hold one to be wrong, call it with disputed and one sentence in why.\n\
+         Bring the rest to the owner: call it with for_owner true and one sentence in why.\n\
+         This is your one round: the tools your push touches run again, and what is left goes to the owner.\n\
+         When the pull request is ready for checks, call ready_for_checks."
     );
 }

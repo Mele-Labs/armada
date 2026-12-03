@@ -184,7 +184,8 @@ pub struct ReleaseCheckCap {
 /// The card in Needs you for one pull request whose fix round left something.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CheckLeftovers {
-    /// `owner/name`, as the forge names the repository.
+    /// `owner/name`, as the forge names the repository, or its manifest id where the forge gave no name. The
+    /// owner's acts take either.
     pub repository: String,
     pub number: u64,
     /// The pull request's title.

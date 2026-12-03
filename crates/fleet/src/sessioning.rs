@@ -1239,7 +1239,7 @@ impl Sessions for Fleet {
         self.checks_readied(caller, ready).await
     }
 
-    async fn mark_check_finding(&self, caller: Option<api::Caller>, mark: ipc::MarkCheckFinding) -> Result<ipc::CheckFindingMarked, Refusal> {
+    async fn mark_check_finding(self: Arc<Self>, caller: Option<api::Caller>, mark: ipc::MarkCheckFinding) -> Result<ipc::CheckFindingMarked, Refusal> {
         self.check_finding_marked(caller, mark).await
     }
 

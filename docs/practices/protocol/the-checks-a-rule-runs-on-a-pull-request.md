@@ -16,11 +16,11 @@ The act itself, `run_review_tools`, is the rule's and was added with the rule fi
 | `FindingMark` | Fleet writes, Bridge reads | Tagged by `kind`: `fixed` with `commit`, `for_owner`, `unmarked`, `disputed`, `waived` with `reason`, or `sent_back`. **`unmarked` is what nobody has said**, and Bridge draws it as for the owner. The Job writes `fixed`, `for_owner` and `disputed`; the owner's acts write `waived` and `sent_back` |
 | `ready_for_checks` (`POST /sessions/checks_ready`, `agent_access = "Yes"`) | An agent writes | `ReadyForChecks` `{ session_id? }`: the Job says its pull request is ready, which runs the tools whose `on` holds `ready` on the newest pull request it holds. Answers `ChecksStarted` |
 | `ChecksStarted` | Fleet writes | `{ number, head?, tools[], refused[] }`: the tools started, or answered from a result kept for the head, and each that would not start with Fleet's reason |
-| `waive_check_finding` | Bridge writes | `WaiveCheckFinding` `{ repository, number, finding, reason }`. The finding is `waived` with his `reason` |
-| `send_back_check_finding` | Bridge writes | `SendBackCheckFinding` `{ repository, number, finding }`. The finding is `sent_back`, and the Job has one more round for it |
-| `rule_on_dispute` | Bridge writes | `RuleOnDispute` `{ repository, number, finding, agree }`. `agree` makes it `waived`, with the Job's `why` as the `reason`; not agreeing makes it `sent_back` |
+| `waive_check_finding` (`POST /review_checks/waive`, Bridge only) | Bridge writes | `WaiveCheckFinding` `{ repository, number, finding, reason }`. The finding is `waived` with his `reason` |
+| `send_back_check_finding` (`POST /review_checks/send_back`, Bridge only) | Bridge writes | `SendBackCheckFinding` `{ repository, number, finding }`. The finding is `sent_back`, and the Job is told and has one more round for it |
+| `rule_on_dispute` (`POST /review_checks/dispute`, Bridge only) | Bridge writes | `RuleOnDispute` `{ repository, number, finding, agree }`. `agree` makes it `waived`, with the Job's `why` as the `reason`; not agreeing makes it `sent_back` |
 | `release_check_cap` | Bridge writes | `ReleaseCheckCap` `{ repository, number }`: the runs held past the pull request's cap go on |
-| `CheckLeftovers` | Fleet writes, Bridge reads | The card in Needs you for one pull request: `{ repository, number, title, findings[], fixed, merge_held? }`. `fixed` counts the findings the Job fixed in its round, and `merge_held` is `true` while a blocking finding is open |
+| `CheckLeftovers` | Fleet writes, Bridge reads | The card in Needs you for one pull request, a `WaitingItem` of source `check_leftovers` with id `check_leftovers:<repository>#<number>` that carries it as `check_leftovers`: `{ repository, number, title, findings[], fixed, merge_held? }`. `fixed` counts the findings the Job fixed in its round, and `merge_held` is `true` while a blocking finding is open |
 | `CheckLeftover` | Fleet writes, Bridge reads | One finding on the card: `{ id, tool, blocking?, place?, title, detail, mark, why? }`. `tool` is the tool's name, `detail` a sentence or two, or Fleet's reason for a tool that failed to run, and `why` the Job's sentence, which for `disputed` is its reason |
 | `RuleAct::RunReviewTools` | Bridge writes, Fleet reads | `{ tools[], cap_cents? }`. `cap_cents` is the most one pull request's runs may cost, and absent is no cap |
 | `RuleReviewTool` | Bridge writes, Fleet reads | `{ id, only?, on, blocking? }`. `on` is a list of `ReviewTrigger`, `opened`, `push` or `ready`, and absent reads as `["opened"]`, so a rule saved before triggers runs as it did; an empty list runs the tool only by hand. `blocking` absent is advisory. Scope stays `only.paths` |
@@ -31,9 +31,11 @@ A waive's reason is the owner's, so it rides in the mark, `waived` with `reason`
 A finding that was disputed and then waived keeps both.
 
 **The owner's acts name the repository.** A finding id is unique within one pull request only, and Bridge acts from no session, so each act names `repository` (`owner/name`, as the forge names it) and `number` beside `finding`.
+Where the forge gave the repository no name, the card names it by its manifest id, and the acts take either, so Bridge passes back what the card says.
+A tool that failed to run is left on the card under the tool's own id, and the acts take that id for its failure.
 
-**Not yet served.** `waive_check_finding`, `send_back_check_finding`, `rule_on_dispute` and `release_check_cap` have no operation file and no route yet, and `CheckLeftovers` no place in Needs you.
-They are added with the behaviour, so no operation stands in the inventory with nothing serving it.
+**Not yet served.** `release_check_cap` has no operation file and no route yet.
+It is added with the cap, so no operation stands in the inventory with nothing serving it.
 | `Notice::ReviewChecks` (`review_checks`) | Fleet sends | The one word to the Job when the last tool of a set ends. A notice about code delivery, so a Job on a workflow that carries no code is sent none |
 
 **Refusals.**
@@ -43,6 +45,7 @@ They are added with the behaviour, so no operation stands in the inventory with 
 | 422 `fleet.check_finding_refused` | A pull request the job has no set on; a finding id the set does not have; not exactly one of `fixed`, `for_owner` and `disputed`; a `disputed` with no `why`; a `fixed` that is not at least seven hexadecimal characters; a `why` that is blank or past 280 characters; a `fixed` that is not on the pull request's branch as the forge lists its commits. Nothing is kept |
 | 409 `fleet.check_set_running` | A tool of the set is still queued or reading. The Job is told when the last ends |
 | 422 `fleet.checks_not_started` | `ready_for_checks` from a Job that holds no pull request, or whose repository is not served. Nothing starts |
+| 422 `fleet.check_act_refused` | An owner's act naming a repository Fleet does not serve, a finding no set of the pull request has, or one whose tool is still going; a waive whose reason is blank or past 280 characters; `rule_on_dispute` on a finding the Job did not dispute. Nothing is kept |
 
 **A set is the tools one act started on one head.** Each tool runs at the moments its `on` names: the pull request opened, a push that touches its `only.paths`, or the Job's `ready_for_checks`.
 Each picked tool whose narrowing admits the Job starts as `start_review_run` starts it, at the head the forge says, and a run kept for that head is answered as it stands and not spent again.
@@ -60,12 +63,25 @@ A word nobody heard, as when the Job is muted or waiting for a slot, gives the c
 The word lists each tool's findings with their ids, places and a sentence of detail, names a tool that failed with Fleet's reason, and says what to do with them: fix the clear ones, commit and push, and mark each with the commit; bring the rest to the owner and mark each for him.
 It is sent even where no tool found anything, and then says there is no finding to mark.
 
+**The Job has one round.** The round ends once every finding of the told set is marked and, where one is marked `fixed`, the pull request's head has moved past the set's.
+Fleet then runs again, at the new head, each tool that found something whose scope the push touched, whatever its `on`, and each tool set on `push` whose scope it touched.
+That re-run is a set of its own, told to nobody, and there is no second round: a push while the round is open is the round's, and a later push runs only the tools set on `push`.
+A set with no finding ends its round as soon as the Job is told.
+
+**What stands is each tool's newest ended run**, across the Job's sets on the pull request: a re-run that comes back clean clears every finding its tool had, and one that does not stands with what it found, unmarked.
+Once the round and any re-run have ended, Fleet raises the card of what stands, if anything does: a finding not `waived`, or a tool that failed to run and was not waived.
+A round that leaves nothing raises no card, and the card is replaced each time a finding moves and taken down when nothing is left.
+The cards are kept in `check_cards` (migration `20261203T0110Z-check_sets.rounds.sql`, which also adds `rerun` and `round_ended_at` to `check_sets` and `reason` and `sent_back_at` to `check_set_marks`, every column defaulted).
+
+**The owner's acts.** A waive keeps his reason in the mark.
+A send back tells the Job, in a `review_checks` notice that names the finding, that it has one more round for it; once the Job marks it again, and has pushed where it marks it fixed, its tool runs again once at the new head.
+
 **Fleet reads what it is told.** A `fixed` commit must be one the forge lists on the pull request, or its head, which Fleet reads when the mark is made.
 A mark is never made against findings still coming, and a second mark replaces the first.
 The row is replaced by id each time a tool moves and each time a mark is kept, and the Job is published again.
 
 **An open blocking finding holds the merge.** Armada does not land a pull request while a finding with `blocking` is open, and the Job cannot call `all_done` past one.
-A finding is open while it is `unmarked`, `for_owner`, `disputed` or `sent_back`, and a clean re-run or `waived` clears it.
+A finding is open while it is `unmarked`, `for_owner`, `disputed`, `sent_back` or `fixed`, and a clean re-run or `waived` clears it: a fix is taken as done only when its tool says so.
 
 **A Fleet that stopped mid-set finishes it.** The store keeps each set (`check_sets`, `check_set_tools` and `check_set_marks`, migration `20261130T0300Z-check_sets.kept.sql`, new tables and nothing altered).
 At start Fleet ends the runs of each untold set that nothing holds, draws the set, and tells the Job if every tool has ended.
