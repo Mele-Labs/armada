@@ -1,5 +1,6 @@
-//! What Fleet keeps of a Job's done claim beside `session_done`'s instant and summary: where the retro the
-//! claim started stands, and that the person answered Yes while a pull request was still open.
+//! What Fleet keeps of a Job's done claim beside `session_done`'s instant and summary: the line the agent signed
+//! off with, where the retro the claim started stands, and that the person answered Yes while a pull request was
+//! still open.
 //! `docs/concepts/session/waiting-on-the-person.md`.
 //!
 //! **Each write names the claim by its instant**, so a retro that finishes after the claim was taken back,
@@ -53,6 +54,26 @@ impl Store {
             .execute("UPDATE session_done SET retro = ?3 WHERE session_id = ?1 AND since = ?2", params![session_id, since, retro])
             .map(|kept| kept > 0)
             .map_err(fault("keeping where a done claim's retro stands"))
+            .map_err(WriteError::Database)
+    }
+
+    /// The line the agent signed off with, while its claim stands.
+    pub fn done_sign_off(&self, session_id: &str) -> Result<Option<String>, WriteError> {
+        self.conn
+            .query_row("SELECT sign_off FROM session_done WHERE session_id = ?1", [session_id], |row| row.get::<_, Option<String>>(0))
+            .optional()
+            .map(Option::flatten)
+            .map_err(fault("reading the line a job signed off with"))
+            .map_err(WriteError::Database)
+    }
+
+    /// Keep the line the agent signed off with on the claim that stands, replacing the kept one. Whether a claim
+    /// stood to keep it on.
+    pub fn keep_done_sign_off(&mut self, session_id: &str, line: &str) -> Result<bool, WriteError> {
+        self.conn
+            .execute("UPDATE session_done SET sign_off = ?2 WHERE session_id = ?1", params![session_id, line])
+            .map(|kept| kept > 0)
+            .map_err(fault("keeping the line a job signed off with"))
             .map_err(WriteError::Database)
     }
 

@@ -853,6 +853,13 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
   font-size: var(--text-xs);
   line-height: var(--leading-xs);
 }
+/* The agent's own last line, quieter than what it said it did. */
+.pk-done__sign-off {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
 
 /* A Job's document: the sealed page drawn at the screen's width, its tables scrolling inside their own boxes. */
 .pk-doc__page {

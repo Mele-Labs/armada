@@ -403,6 +403,7 @@ impl Fleet {
         if session.state == store::SessionState::Live {
             record.done_since = reads.waiting.done.as_deref().map(wire_instant);
             record.done_summary = reads.waiting.done_summary.clone();
+            record.done_sign_off = reads.waiting.done_sign_off.clone();
             record.so_far = reads.waiting.so_far.clone();
             record.held_until = reads.limited.as_deref().map(wire_instant);
             record.in_flight = reads.flying.iter().map(crate::lifecycles::wire::in_flight).collect();

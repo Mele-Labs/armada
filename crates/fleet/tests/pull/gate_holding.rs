@@ -42,7 +42,7 @@ async fn subagent(rig: &Rig, id: &SessionId, working: bool) {
 }
 
 async fn done(rig: &Rig, id: &SessionId) -> SessionRecord {
-    rig.fleet.all_done(None, AllDone { session_id: Some(id.clone()), summary: Some("It shipped.".into()) }).await.expect("taken")
+    rig.fleet.all_done(None, AllDone { session_id: Some(id.clone()), summary: Some("It shipped.".into()), sign_off: None }).await.expect("taken")
 }
 
 /// A call held at a gate before the done card asked him, as a Fleet of then kept it.

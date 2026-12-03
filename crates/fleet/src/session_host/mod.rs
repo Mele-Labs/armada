@@ -175,6 +175,7 @@ internal! {
 mod terminal;
 pub(crate) mod uploads;
 pub(crate) mod waiting;
+pub(crate) mod sign_off;
 pub(crate) mod picture_keeping;
 mod picture_shown;
 mod ways_checking;

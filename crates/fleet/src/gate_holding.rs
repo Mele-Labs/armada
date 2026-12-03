@@ -189,7 +189,7 @@ impl Fleet {
 
     /// Run the `all_done` the agent said while a gate held it, with the summary it gave then.
     async fn held_done_taken(self: &Arc<Self>, id: &str, summary: Option<String>) {
-        let done = AllDone { session_id: Some(SessionId::carried(id)), summary };
+        let done = AllDone { session_id: Some(SessionId::carried(id)), summary, sign_off: None };
         if let Err(refusal) = self.say_done(None, done).await {
             let why = refusal.error().message.trim_start_matches("all_done refused. ").to_string();
             let _ = self.told_by_fleet(id, &format!("all_done could not finish: {why}"), Notice::GateHold).await;

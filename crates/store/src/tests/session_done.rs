@@ -64,3 +64,17 @@ fn a_claims_retro_and_ending_are_kept_on_that_claim_alone_and_go_with_it() {
     let again = store.done_claim("s1").unwrap().expect("standing");
     assert_eq!((again.retro, again.ending), (None, None));
 }
+
+#[test]
+fn a_sign_off_kept_on_the_claim_reads_back_and_goes_with_it() {
+    let dir = TempDir::new();
+    let mut store = open(&dir);
+    assert!(!store.keep_done_sign_off("s1", "Nothing to sign.").unwrap(), "no claim stands to keep it on");
+    store.keep_done("s1", FIRST, Some("Shipped it.")).unwrap();
+    assert_eq!(store.done_sign_off("s1").unwrap(), None);
+    assert!(store.keep_done_sign_off("s1", "Two flickers fixed, zero ships sunk.").unwrap());
+    store.keep_done("s1", SECOND, None).unwrap();
+    assert_eq!(store.done_sign_off("s1").unwrap().as_deref(), Some("Two flickers fixed, zero ships sunk."), "a bare second call keeps it");
+    assert!(store.clear_done("s1").unwrap());
+    assert_eq!(store.done_sign_off("s1").unwrap(), None);
+}

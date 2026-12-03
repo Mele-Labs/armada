@@ -96,7 +96,7 @@ async fn holding(rig: &Rig, id: &SessionId) -> Vec<String> {
 }
 
 async fn all_done(rig: &Rig, id: &SessionId) -> Result<ipc::SessionRecord, api::Refusal> {
-    rig.fleet.all_done(None, AllDone { session_id: Some(id.clone()), summary: None }).await
+    rig.fleet.all_done(None, AllDone { session_id: Some(id.clone()), summary: None, sign_off: None }).await
 }
 
 /// The Jobs below `id` its claim names, once it claims done.

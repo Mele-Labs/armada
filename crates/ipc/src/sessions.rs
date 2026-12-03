@@ -1237,6 +1237,10 @@ pub struct AllDone {
     /// mark as `SessionRecord.done_summary`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summary: Option<String>,
+    /// One short line the done card ends on, a fact from the work said with some character. Fleet refuses one that
+    /// breaks its rules, by name, and keeps it as `SessionRecord.done_sign_off`. Owner, 3 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sign_off: Option<String>,
 }
 
 /// `finish_up`: the agent is finished with its slots, branches and servers, and asks Fleet to give
@@ -1667,6 +1671,9 @@ pub struct SessionRecord {
     /// What the agent said the Job achieved, given with `all_done`. Stands and clears with `done_since`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub done_summary: Option<String>,
+    /// The line the agent signed off with, given with `all_done`. Stands and clears with `done_since`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub done_sign_off: Option<String>,
     /// A hosted Job's running summary of what it has done, one or two sentences a small model
     /// rewrites when a turn ends and when a call goes to the person. Absent until one is written,
     /// and for a Job run in a terminal.
