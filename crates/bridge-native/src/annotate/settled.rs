@@ -81,7 +81,9 @@ mod tests {
             project: Some("armada".into()),
             held_at: "2026-12-03T09:00:00Z".into(),
             lapsed_at: lapsed.then(|| "2026-12-03T09:15:00Z".into()),
-            settled: settled.map(|outcome| NoteSettled { outcome, at: "2026-12-03T09:05:00Z".into(), by: "s-f1a7e000".into() }),
+            settled: settled.map(|outcome| NoteSettled { outcome, at: "2026-12-03T09:05:00Z".into(), by: "s-f1a7e000".into(), mac: None }),
+            mac: None,
+            from_mac: None,
         }
     }
 

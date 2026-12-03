@@ -458,6 +458,9 @@ pub struct NoteSettled {
     pub at: String,
     /// The session of the first mate that settled it.
     pub by: String,
+    /// The Mac whose first mate settled it, where that was another of his Macs. Since 3 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mac: Option<String>,
 }
 
 /// `settle_note`: what Armada's first mate did with a note. The note is read from the path.
@@ -503,6 +506,13 @@ pub struct FirstMateNote {
     /// What the first mate did with it. Absent until it settles it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub settled: Option<NoteSettled>,
+    /// The other Mac whose first mate it went to: the Mac holding its shared project. Absent where it waits on this Mac's
+    /// own first mate, and where it never reached that Mac and took the direct way. Since 3 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mac: Option<String>,
+    /// On the Mac whose first mate holds it, the other Mac it was made on. Since 3 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_mac: Option<String>,
 }
 
 /// `list_notes`: for the first mate, the notes held for it that it has not settled; for the person, every note ever held,

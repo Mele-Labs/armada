@@ -355,6 +355,8 @@ fn sorting(report: &KeptBugReport, outcome: Option<&str>) -> store::KeptFirstMat
         title: None,
         words: None,
         payload: None,
+        from_mac: None,
+        to_mac: None,
     }
 }
 

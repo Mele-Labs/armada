@@ -144,6 +144,25 @@ async fn run(served: Served, mac: String, act: JobAct) -> Response {
             })
             .await
         }
+        // A note names no Job: the first mate it waits on, and the Mac it was made on, are this call's to find.
+        JobAct::HoldNote(note) => {
+            boxed(move || async move {
+                match served.other_macs_shared().note_from_mac(mac, note).await {
+                    Ok(taken) => answer(StatusCode::OK, &taken, &run_id),
+                    Err(refusal) => refused(refusal),
+                }
+            })
+            .await
+        }
+        JobAct::NoteBack(back) => {
+            boxed(move || async move {
+                match served.other_macs_shared().note_back_from_mac(mac, back).await {
+                    Ok(()) => StatusCode::NO_CONTENT.into_response(),
+                    Err(refusal) => refused(refusal),
+                }
+            })
+            .await
+        }
         JobAct::MoveSettled(settled) => {
             boxed(move || async move {
                 match served.other_macs_shared().move_settled_from_mac(mac, settled).await {

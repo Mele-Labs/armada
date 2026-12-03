@@ -2412,6 +2412,29 @@ Bridge reads what was done with an annotation from `list_notes`, matching each t
 An older reader ignores `settled`.
 Nothing in Bridge draws it yet.
 
+## A note made on his other Mac reaches the home Mac's first mate: `hold_note`, `note_back`, `FirstMateNote.mac`, `NoteSettled.mac`
+
+Since 3 Dec 2026.
+`crates/ipc/src/mac_acts.rs`, `crates/ipc/src/first_mate.rs`, `crates/fleet/src/project_session/notes_across.rs`.
+**Two `JobAct` kinds and their types**: `hold_note` with `NoteFromMac` answered by `NoteTaken`, and `note_back` with `NoteBack`; three optional fields, `FirstMateNote.mac`, `FirstMateNote.from_mac` and `NoteSettled.mac`.
+The protocol ID moves with `crates/ipc/src`, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `hold_note` on `/other_mac/act` | The Mac a note was made on writes, the Mac holding its shared project reads | `NoteFromMac` `{ id, kind, project, title, words, session_id, job_title, held_at }`, answered `NoteTaken` `{ taken }` |
+| `note_back` on `/other_mac/act` | The holding Mac writes, the Mac the note was made on reads | `NoteBack` `{ id, settled?, lapsed_at? }`, answered 204 |
+| `FirstMateNote.mac`, `FirstMateNote.from_mac` on `list_notes` | Fleet writes, Bridge and the first mate read | The Mac a note went to, on the Mac it was made on; the Mac it was made on, on the Mac whose first mate holds it |
+| `NoteSettled.mac` on `list_notes`, `list_bug_reports` and `bug_reports.changed` | Fleet writes, Bridge reads | The Mac whose first mate settled it, where that was another |
+
+**Why.**
+He reports a bug or leaves a note on one Mac, and the first mate of the shared project runs on the Mac that holds it (*Two Macs*, 3 Dec).
+`docs/practices/protocol/his-other-macs-fleets-half.md`, *Notes for the first mate*.
+
+**Skew.**
+The link is frozen between builds, so neither act crosses until both Macs update.
+A Mac that cannot read `hold_note` refuses it, and the sending Mac takes the direct way.
+An older reader ignores the three fields.
+
 ## A first mate's reading of a Job's ask: `read_item`, `WaitingItem.first_mate`
 
 Since 3 Dec 2026.
