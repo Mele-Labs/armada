@@ -469,6 +469,14 @@ impl JobView {
         key.split_once(':').and_then(|(_, raw)| decks.get(raw)).is_some_and(Deck::started)
     }
 
+    /// Whether he has typed in the round under `key`: a note or Other's words under any of its questions, or its end.
+    fn typed_on(&self, id: &str, key: &str, cx: &gpui::App) -> bool {
+        let (Some((_, raw)), Some(page)) = (key.split_once(':'), self.pages.get(id)) else { return false };
+        let ours = |box_key: &str| [format!("dnote:{raw}:"), format!("dock:{raw}:")].iter().any(|lead| box_key.starts_with(lead.as_str()));
+        page.cards.notes.iter().any(|(box_key, note)| ours(box_key) && !note.read(cx).sent(cx).trim().is_empty())
+            || page.cards.boxes.iter().any(|(box_key, area)| ours(box_key) && !area.read(cx).value().trim().is_empty())
+    }
+
     pub(super) fn thing_key(thing: &Thing) -> String {
         match thing {
             Thing::Ask(ask) => format!("question:{}", ask.call.call),
@@ -510,10 +518,11 @@ impl JobView {
             (Self::only_key(&things, &review), things.iter().map(Self::thing_key).collect::<HashSet<String>>())
         };
         let up = self.needs_up(id, cx);
+        let typed = self.dock_of(id).and_then(|dock| dock.showing.as_deref()).is_some_and(|was| self.typed_on(id, was, cx));
         if let Some(dock) = self.pages.get_mut(id).map(|page| &mut page.dock) {
             let was = dock.showing.take();
             if up && dock.detail.is_none() && whole.is_none() {
-                dock.detail = was.filter(|was| present.contains(was) && Self::started_on(&dock.decks, was));
+                dock.detail = was.filter(|was| present.contains(was) && (typed || Self::started_on(&dock.decks, was)));
             }
             // Kept folded too: the arrive that opens the panel reads it folded, and the next must still know what it showed.
             dock.showing = whole;
