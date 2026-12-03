@@ -68,6 +68,15 @@ pub trait Projects: Send + Sync + 'static {
     /// **The person's alone**: `crate::callers::THE_PERSONS_OWN` refuses it to anything inside a Job or the first mate.
     fn save_first_mate(&self, project: String, contract: ipc::FirstMateContract) -> impl Future<Output = Result<ipc::FirstMateContract, Refusal>> + Send;
 
+    /// `list_brings_examples` — the first mate's examples for the lines of its contract now, in the contract's order.
+    /// [`Refusal::NotFound`] for a project he has none of.
+    fn list_brings_examples(&self, project: String) -> impl Future<Output = Result<ipc::BringsExamples, Refusal>> + Send;
+
+    /// `write_brings_example` — the examples under one `brings` line of the contract kept, replacing the ones it had.
+    /// [`Refusal::NotFound`] for a project he has none of, [`Refusal::Unacceptable`] (`fleet.brings_example_refused`) for
+    /// a line the contract does not have or a blank field. **Not part of the contract**, which only he writes.
+    fn write_brings_example(&self, project: String, write: ipc::WriteBringsExample) -> impl Future<Output = Result<ipc::BringsExample, Refusal>> + Send;
+
     /// `list_holds` — the holds on the project, the oldest first. [`Refusal::NotFound`] for a project he has none of.
     fn list_holds(&self, project: String) -> impl Future<Output = Result<ipc::ProjectHolds, Refusal>> + Send;
 

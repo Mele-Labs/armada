@@ -174,6 +174,16 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/projects/project/:project/first_mate",
     },
     Route {
+        operation: "list_brings_examples",
+        method: "GET",
+        path: "/projects/project/:project/first_mate/brings_examples",
+    },
+    Route {
+        operation: "write_brings_example",
+        method: "POST",
+        path: "/projects/project/:project/first_mate/brings_examples",
+    },
+    Route {
         operation: "list_holds",
         method: "GET",
         path: "/projects/project/:project/holds",

@@ -146,6 +146,24 @@ pub(crate) async fn save_first_mate(State(served): State<Served>, Path(project):
     }
 }
 
+pub(crate) async fn list_brings_examples(State(served): State<Served>, Path(project): Path<String>) -> Response {
+    match served.projects().list_brings_examples(project).await {
+        Ok(examples) => answer(StatusCode::OK, &examples, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn write_brings_example(State(served): State<Served>, Path(project): Path<String>, body: Bytes) -> Response {
+    let write: ipc::WriteBringsExample = match decoded(&served, "a brings example", &body) {
+        Ok(write) => write,
+        Err(response) => return response,
+    };
+    match served.projects().write_brings_example(project, write).await {
+        Ok(example) => answer(StatusCode::OK, &example, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 pub(crate) async fn list_holds(State(served): State<Served>, Path(project): Path<String>) -> Response {
     match served.projects().list_holds(project).await {
         Ok(holds) => answer(StatusCode::OK, &holds, served.run_id()),

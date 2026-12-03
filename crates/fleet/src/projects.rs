@@ -884,6 +884,14 @@ impl Projects for Fleet {
         self.first_mate_saved(project, contract).await
     }
 
+    async fn list_brings_examples(&self, project: String) -> Result<ipc::BringsExamples, Refusal> {
+        self.brings_examples_listed(project).await
+    }
+
+    async fn write_brings_example(&self, project: String, write: ipc::WriteBringsExample) -> Result<ipc::BringsExample, Refusal> {
+        self.brings_example_written(project, write).await
+    }
+
     async fn list_holds(&self, project: String) -> Result<ipc::ProjectHolds, Refusal> {
         self.holds_listed(project).await
     }

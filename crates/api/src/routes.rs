@@ -1025,6 +1025,10 @@ fn surface(served: Served) -> Router {
             get(crate::projects::get_first_mate).post(crate::projects::save_first_mate),
         )
         .route(
+            "/projects/project/:project/first_mate/brings_examples",
+            get(crate::projects::list_brings_examples).post(crate::projects::write_brings_example),
+        )
+        .route(
             "/projects/project/:project/holds",
             get(crate::projects::list_holds).post(crate::projects::set_hold),
         )

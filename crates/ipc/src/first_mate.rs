@@ -43,9 +43,30 @@ pub struct FirstMateContract {
     /// no cap.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub daily_tokens: Option<u64>,
+    /// What happens to his Jobs overnight. Keep running where he said nothing.
+    #[serde(default, skip_serializing_if = "FirstMateNights::keeps_running")]
+    pub nights: FirstMateNights,
     /// When it was last saved, RFC 3339. Absent where it never was. Ignored on a save.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub saved_at: Option<String>,
+}
+
+/// What the first mate does with his Jobs overnight. Fleet pauses nothing itself: the first mate acts on it with its own
+/// pause verbs and reminders.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FirstMateNights {
+    /// His Jobs run through the night.
+    #[default]
+    KeepRunning,
+    /// His Jobs are paused at `at`, local time as `HH:MM`, and resumed in the morning when he is back.
+    PauseAt { at: String },
+}
+
+impl FirstMateNights {
+    fn keeps_running(&self) -> bool {
+        matches!(self, Self::KeepRunning)
+    }
 }
 
 /// One thing the first mate may do unasked, and how far.
@@ -106,6 +127,35 @@ pub struct SetHold {
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProjectHolds {
     pub holds: Vec<ProjectHold>,
+}
+
+/// One line of what the first mate brings him, with the two examples the first mate wrote for it. **Its reading of the
+/// line, not his contract**: Fleet keeps it apart from the contract, and his correction of a line goes through
+/// `save_first_mate` as ever.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BringsExample {
+    /// The `brings` line of the contract it reads, as written there.
+    pub line: String,
+    /// One thing it would bring him under the line.
+    pub would_bring: String,
+    /// One thing it would not.
+    pub would_not: String,
+    /// When it was written, RFC 3339.
+    pub written_at: String,
+}
+
+/// `write_brings_example`: the two examples for one `brings` line. The project is read from the path.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WriteBringsExample {
+    pub line: String,
+    pub would_bring: String,
+    pub would_not: String,
+}
+
+/// `list_brings_examples`: the examples for the lines the contract has now, in the contract's order.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BringsExamples {
+    pub examples: Vec<BringsExample>,
 }
 
 /// What became of an act of the first mate.

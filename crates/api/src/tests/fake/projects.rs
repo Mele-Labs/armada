@@ -170,6 +170,16 @@ impl Projects for FakeDaemon {
         Ok(ipc::FirstMateContract { project, ..contract })
     }
 
+    async fn list_brings_examples(&self, project: String) -> Result<ipc::BringsExamples, Refusal> {
+        held(&project)?;
+        Ok(ipc::BringsExamples::default())
+    }
+
+    async fn write_brings_example(&self, project: String, write: ipc::WriteBringsExample) -> Result<ipc::BringsExample, Refusal> {
+        held(&project)?;
+        Ok(ipc::BringsExample { line: write.line, would_bring: write.would_bring, would_not: write.would_not, written_at: "2026-12-03T09:00:00Z".into() })
+    }
+
     async fn list_holds(&self, project: String) -> Result<ipc::ProjectHolds, Refusal> {
         held(&project)?;
         Ok(ipc::ProjectHolds::default())

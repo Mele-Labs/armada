@@ -129,6 +129,8 @@ mod first_mate_contracts;
 /// The pauses a first mate asked for on its Jobs.
 mod first_mate_pauses;
 mod project_holds;
+/// The examples a first mate wrote under the lines of what it brings him.
+mod first_mate_brings_examples;
 /// Every act a project's first mate made through Fleet's door.
 mod first_mate_acts;
 /// What was said on top of a Job's For you: order, lines, withdrawals and added rows.
@@ -350,6 +352,7 @@ pub use first_mate_contracts::KeptFirstMate;
 pub use first_mate_pauses::KeptFirstMatePause;
 pub use first_mate_acts::KeptFirstMateAct;
 pub use project_holds::KeptProjectHold;
+pub use first_mate_brings_examples::KeptBringsExample;
 pub use margin_threads::{KeptMarginMessage, KeptMarginNote, KeptMarginPlanSpot, KeptMarginRound, KeptMarginSuggestion, KeptMarginThread};
 pub use for_you::{KeptForYouAdded, KeptForYouMark, NewForYouAdded};
 pub use waiting_order::KeptWaitingPlace;

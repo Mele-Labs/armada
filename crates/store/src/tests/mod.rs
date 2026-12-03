@@ -24,6 +24,7 @@ mod first_mate_contracts;
 mod first_mate_pauses;
 mod first_mate_acts;
 mod project_holds;
+mod first_mate_brings_examples;
 mod held_notices;
 mod job_values;
 mod home_kinds;
