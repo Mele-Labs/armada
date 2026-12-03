@@ -186,15 +186,44 @@ async fn the_first_mate_is_offered_priority_stop_and_holds_and_no_merge() {
 
     let first_mate = posted(&app, SESSION, LISTING).await;
 
-    for tool in ["prioritise_session", "stop_session", "wait_on_job", "clear_wait", "tell_session", "set_hold", "list_holds", "lift_hold"] {
+    for tool in ["prioritise_session", "stop_session", "wait_on_job", "clear_wait", "tell_session", "set_hold", "list_holds", "lift_hold", "set_reminder", "list_reminders", "drop_reminder", "settle_start", "list_held_starts", "get_vitals", "file_ask", "write_brings_example", "list_brings_examples", "set_errand", "end_errand", "list_errands", "join_talk", "read_item", "start_lead"] {
         assert!(first_mate.contains(&named(tool)), "`{tool}` is offered to the first mate: {first_mate}");
     }
     assert!(!another.contains(&named("prioritise_session")), "a priority is not a Job's to give: {another}");
-    for tool in ["set_hold", "list_holds", "lift_hold"] {
+    for tool in ["set_hold", "list_holds", "lift_hold", "set_reminder", "list_reminders", "drop_reminder", "settle_start", "list_held_starts", "write_brings_example", "list_brings_examples", "set_errand", "end_errand", "list_errands", "join_talk", "read_item", "start_lead"] {
         assert!(!another.contains(&named(tool)), "`{tool}` is the first mate's alone: {another}");
     }
     for tool in ["merge_pull_request_by_number", "enable_auto_merge"] {
         assert!(!first_mate.contains(&named(tool)), "`{tool}` merges, and is not offered: {first_mate}");
+    }
+}
+
+/// **A Job attaches no reading to an ask**: `read_item` is the first mate's, and a Job's call to it is refused at the door.
+#[tokio::test]
+async fn a_job_calling_read_item_is_refused_at_the_door() {
+    let (_daemon, app) = hosting_a_session();
+    let refused = posted(&app, SESSION, &calling("read_item", r#"{"session_id":"s-1","item":"merge","read":"green"}"#)).await;
+    assert!(refused.contains("\"isError\":true"), "{refused}");
+    assert!(refused.contains("not a tool this Fleet offers"), "{refused}");
+    let inside = crate::WordsReach::of_a_hosted_session();
+    assert!(!inside.may("read_item"), "and at a door inside a Manifest: {}", inside.refusing("read_item"));
+}
+
+/// **A Job never makes itself a lead** (the owner, 3 Dec 2026): `start_lead` is the first mate's, and his Promote and his
+/// grouping are his own, so a Job's call to any of them is refused at the door.
+#[tokio::test]
+async fn a_job_cannot_make_a_lead() {
+    let (_daemon, app) = hosting_a_session();
+    for (tool, body) in [
+        ("start_lead", r#"{"goal":"Checkout in one step"}"#),
+        ("turn_into_orchestrator", r#"{"project":"p","session_id":"s-1","goal":"Checkout in one step"}"#),
+        ("start_sub_project", r#"{"project":"p","name":"Checkout","goal":"Checkout in one step","jobs":["s-1"]}"#),
+    ] {
+        let refused = posted(&app, SESSION, &calling(tool, body)).await;
+        assert!(refused.contains("\"isError\":true"), "`{tool}`: {refused}");
+        assert!(refused.contains("not a tool this Fleet offers"), "`{tool}`: {refused}");
+        let inside = crate::WordsReach::of_a_hosted_session();
+        assert!(!inside.may(tool), "`{tool}` at a door inside a Manifest too: {}", inside.refusing(tool));
     }
 }
 
@@ -356,4 +385,44 @@ fn a_withheld_act_is_refused_by_name_and_the_rest_keep_the_generic_refusal() {
     assert!(reach.listed("start_another_session") && !reach.may("start_another_session"));
     assert_eq!(reach.refusing("start_another_session"), "`start_another_session` waits for him");
     assert!(reach.refusing("all_done").starts_with("`all_done` is not the Operator's to call"));
+}
+
+/// **Every call of the first mate that is not a read is kept by Fleet, done or refused, and a read is not.** The door
+/// tells Fleet, so what the first mate did is not what it says it did.
+#[tokio::test]
+async fn the_first_mates_writes_are_kept_done_or_refused_and_its_reads_are_not() {
+    let (daemon, app) = hosting_a_session();
+    *daemon.session_is_the_operator.lock().expect("not poisoned") = true;
+
+    let read = posted(&app, SESSION, &calling("list_holds", r#"{"project":"alpha"}"#)).await;
+    assert!(!read.contains("\"isError\":true"), "the read is answered: {read}");
+    assert!(daemon.first_mate_acts.lock().expect("not poisoned").is_empty(), "a read is not kept");
+
+    let done = posted(&app, SESSION, &calling("set_hold", r#"{"project":"alpha","body":{"rule":"no local builds"}}"#)).await;
+    assert!(!done.contains("\"isError\":true"), "the write is answered: {done}");
+    *daemon.operator_switched_off.lock().expect("not poisoned") = vec!["tell_session"];
+    let refused = posted(&app, SESSION, &calling("tell_session", r#"{"body":{"session_id":"s1","text":"hello"}}"#)).await;
+    assert!(refused.contains("\"isError\":true"), "{refused}");
+
+    assert_eq!(
+        *daemon.first_mate_acts.lock().expect("not poisoned"),
+        vec![("set_hold", true), ("tell_session", false)],
+        "the write and the refusal are kept, in order, and the read is not"
+    );
+}
+
+/// **A first mate reads its own record and cannot undo anything in it**: Undo is the person's, so it is offered to
+/// neither the first mate nor a Job.
+#[tokio::test]
+async fn the_first_mate_is_offered_its_record_and_no_undo() {
+    let (daemon, app) = hosting_a_session();
+    let another = posted(&app, SESSION, LISTING).await;
+    *daemon.session_is_the_operator.lock().expect("not poisoned") = true;
+    let first_mate = posted(&app, SESSION, LISTING).await;
+
+    assert!(first_mate.contains(&named("list_first_mate_acts")), "{first_mate}");
+    assert!(!first_mate.contains(&named("undo_first_mate_act")), "Undo is not the first mate's: {first_mate}");
+    for tool in ["list_first_mate_acts", "undo_first_mate_act"] {
+        assert!(!another.contains(&named(tool)), "`{tool}` is not a Job's: {another}");
+    }
 }

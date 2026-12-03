@@ -1161,6 +1161,7 @@ impl JobView {
             let body = ipc::SendSessionMessageBody {
                 message: ipc::SendSessionMessage { session_id: SessionId::carried(fixer.clone()), text, attachments: Vec::new(), mentions: Vec::new(), sketches: Vec::new() },
                 aim: None,
+                on_screen: None,
             };
             let opened: Done = Box::new(move |this, answer, _, cx| {
                 if answer.is_ok() {
@@ -1473,8 +1474,9 @@ impl JobView {
             self.lanes_forward(window, cx);
             return true;
         }
-        // The whole plan (`WHOLE_KEY`), on a Job in panes its Plan tab, from the same listener.
-        if alone && keys.key == "n" && self.record(&id, cx).is_some_and(|job| job.plan.is_some()) {
+        // The whole plan (`WHOLE_KEY`), on a Job in panes its Plan tab, from the same listener: a workflow's steps are its
+        // track where it has no plan.
+        if alone && keys.key == "n" && self.record(&id, cx).is_some_and(|job| job.plan.is_some() || self.work(job, cx).stepped()) {
             self.add_tab("plan", window, cx);
             return true;
         }

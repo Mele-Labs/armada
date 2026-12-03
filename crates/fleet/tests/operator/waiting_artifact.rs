@@ -24,6 +24,9 @@ fn about(id: &SessionId, item: &str, artifact: Option<&str>) -> SetWaitingFor {
         options: Vec::new(),
         steps: Vec::new(),
         artifact: artifact.map(str::to_string),
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
     };
     SetWaitingFor { session_id: Some(id.clone()), items: vec![item] }
 }

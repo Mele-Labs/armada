@@ -171,10 +171,8 @@ fn act_of(item: &WaitingItem, job: &str) -> NeedsYouAct {
 /// Whether an agent's item is a thing for him to do: no choices, no answer asked, and no walk, command, restart
 /// or pull request to press. A procedure with its command is a command; one with none is for him to follow.
 fn is_to_do(item: &WaitingItem, act: &NeedsYouAct) -> bool {
-    let answers = item.act.as_ref().is_some_and(|act| act.kind == WaitingActKind::Answer);
     item.source == WaitingSource::Agent
-        && item.options.is_empty()
-        && !answers
+        && !ipc::asks_him(item)
         && !matches!(
             act,
             NeedsYouAct::Walk { .. }

@@ -816,7 +816,7 @@ impl JobView {
                             .spawn(async move { encoded_files(files).into_iter().chain(drawn.iter().map(crate::sketch_png::upload)).collect::<Vec<_>>() })
                             .await;
                         let _ = this.update_in(cx, |this, window, cx| {
-                            let body = SendSessionMessageBody { message: SendSessionMessage { attachments: uploads, ..message }, aim: None };
+                            let body = SendSessionMessageBody { message: SendSessionMessage { attachments: uploads, ..message }, aim: None, on_screen: None };
                             let body = ipc::encode(&body);
                             if let (Ok(posted), Some(page)) = (&body, this.pages.get_mut(&job)) {
                                 if let Some(one) = page.pending.iter_mut().find(|one| one.key == key) {
@@ -831,7 +831,7 @@ impl JobView {
                 None => {
                     // A Job on a Mac asleep: the mock keeps the words, as Fleet does, and the Waits for card holds them.
                     let message = SendSessionMessage { session_id: Self::session_id(&id), text: text.clone(), attachments: Vec::new(), mentions: mentions.clone(), sketches: sketches.clone() };
-                    if ipc::encode(&SendSessionMessageBody { message, aim: None }).is_ok_and(|body| self.mock_keep(&id, MESSAGE, &body, cx)) {
+                    if ipc::encode(&SendSessionMessageBody { message, aim: None, on_screen: None }).is_ok_and(|body| self.mock_keep(&id, MESSAGE, &body, cx)) {
                         self.pin(&id);
                         cx.notify();
                         return;
@@ -859,7 +859,7 @@ impl JobView {
         let at = ipc::Instant::carried(chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
         if let Some(held) = self.mock.get_mut(id.as_str()) {
             held.items.push(ThreadItem::Row {
-                row: SessionRow::Message { id: format!("sent-{key}"), at, from: SessionVoice::You, text, files, tags, notice: None, queued: false, edited_at: None, aside, sketches },
+                row: SessionRow::Message { id: format!("sent-{key}"), at, from: SessionVoice::You, text, files, tags, notice: None, queued: false, edited_at: None, aside, sketches, talk: None },
             });
             held.version += 1;
             let at = held.items.len() - 1;
@@ -1453,6 +1453,8 @@ impl JobView {
             .child(self.render_talk(look, cx))
             .child(send);
         let popup = self.composer.popup.as_ref().map(|popup| popup.view.clone());
+        let plan_line = self.plan_line(id, cx);
+        let (plan_alone, plan_beside) = if self.todos(id, cx).is_empty() { (plan_line, None) } else { (None, plan_line) };
         let needs = self.render_needs(id, window.viewport_size().height, cx);
         let risen = needs.is_some() && self.needs_up(id, cx);
         div()
@@ -1488,8 +1490,10 @@ impl JobView {
                     }))
                     .children(self.render_handoff_band(id, cx))
                     .children(lands_line(id, look, cx))
+                    // The plan's line stands alone over the box, or at the end of the To do strip's head while a To do is open.
+                    .children(plan_alone.map(|line| div().flex().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).child(line)))
                     // Over the box, never over the thread: he can read and type while a To do is open.
-                    .children(self.render_todo_strip(id, cx))
+                    .children(self.render_todo_strip(id, plan_beside, cx))
                     .child(labelled(
                         div()
                             .id("message-box")

@@ -330,6 +330,8 @@ impl Fleet {
                     self.said_seen(id, &text);
                     self.links_seen(id, &text, LinkedBy::Agent).await;
                 }
+                // A first mate's reply joins the talk it named last with `join_talk`; the harness's words join none.
+                let talk = (by == Speaker::Drone).then(|| runtime.state().talk.clone()).flatten();
                 self.row_put(
                     id,
                     SessionRow::Message {
@@ -344,6 +346,7 @@ impl Fleet {
                         edited_at: None,
                         aside: None,
                         sketches: Vec::new(),
+                        talk,
                     },
                 )
                 .await;
@@ -653,8 +656,8 @@ impl Fleet {
         if target == from {
             return;
         }
-        // An ended Job is not started for it, for where the mod's hooks are skipped and nothing refused it before it was sent.
-        if let Ok(Some(why)) = self.unreachable(to).await {
+        // An ended or paused Job is not written to, for where the mod's hooks are skipped and nothing refused it before it was sent.
+        if let Ok(Some(why)) = self.unmessageable(to).await {
             self.fleet_note(from, refused_to(to, why)).await;
             return;
         }
@@ -717,10 +720,14 @@ impl Fleet {
             return Err(not_found());
         };
         let address = address_of(to);
-        match self.unreachable(&address).await? {
+        match self.unmessageable(&address).await? {
             Some(Unreachable::Ended) => {
                 let said = refused_to(&address, Unreachable::Ended);
                 return Err(api::Refusal::IllegalMove(ipc::WireError::raised(MESSAGE_JOB_ENDED, said, self.run_id())));
+            }
+            Some(Unreachable::Paused) => {
+                let said = refused_to(&address, Unreachable::Paused);
+                return Err(api::Refusal::IllegalMove(ipc::WireError::raised(MESSAGE_JOB_PAUSED, said, self.run_id())));
             }
             Some(Unreachable::Unknown) => return Err(not_found()),
             None => {}
@@ -767,6 +774,7 @@ impl Fleet {
                 edited_at: None,
                 aside: None,
                 sketches: Vec::new(),
+                talk: None,
             },
         )
         .await;
@@ -810,6 +818,8 @@ impl Fleet {
 
 /// A Job message from another Mac whose holder refused it: that Job has ended. A 409.
 const MESSAGE_JOB_ENDED: &str = "fleet.message_job_ended";
+/// A Job's message from his other Mac to a Job the person paused here.
+const MESSAGE_JOB_PAUSED: &str = "fleet.message_job_paused";
 
 /// What the agent reads of another Job's message.
 pub fn from_job(from: &str, title: &str, message: &str) -> String {

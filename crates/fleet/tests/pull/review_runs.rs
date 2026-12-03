@@ -468,14 +468,14 @@ async fn a_saved_model_is_written_to_the_file_and_listed() {
     let (id, _root) = manifest(&fleet);
 
     let scoped = SaveReviewTool {
-        model: Some("claude-haiku".into()),
+        model: Some("small-model".into()),
         ..save(ReviewToolScope::Kit, "Scoped", "Look narrowly.", false)
     };
     let listed = fleet.save_review_tool(id.clone(), scoped).await.expect("saved");
     let tool = listed.tools.iter().find(|tool| tool.id == "scoped").expect("listed after the save");
-    assert_eq!(tool.model.as_deref(), Some("claude-haiku"));
+    assert_eq!(tool.model.as_deref(), Some("small-model"));
     let text = std::fs::read_to_string(home.path().join("kit/review-tools/scoped.md")).unwrap();
-    assert!(text.contains("model: claude-haiku"), "{text}");
+    assert!(text.contains("model: small-model"), "{text}");
 
     let cleared = fleet.save_review_tool(id.clone(), save(ReviewToolScope::Kit, "Scoped", "Look narrowly.", true)).await.expect("saved");
     assert_eq!(cleared.tools.iter().find(|tool| tool.id == "scoped").unwrap().model, None);

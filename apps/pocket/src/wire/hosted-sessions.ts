@@ -235,6 +235,12 @@ export type HostedFacts = {
    * started before they were kept, and on one with no repository.
    */
   values?: ResolvedValues;
+  /**
+   * On a project's first mate: the talk its replies join now (`join_talk`), an item id of its own waiting list, or the
+   * empty string for the plain conversation, while which Bridge sets the item on screen aside. Absent before it joined
+   * any, and on every other Job.
+   */
+  talk?: string;
 };
 
 /** Why a Job's process would not start. */
@@ -499,6 +505,11 @@ export type SessionRow =
        * message, and on every row kept before it existed.
        */
       aside?: string;
+      /**
+       * On a project's first mate's reply: the talk it joined with `join_talk`, an item id of its own waiting list, or
+       * the empty string for the plain conversation. Absent on every other row, and on a reply before it joined any.
+       */
+      talk?: string;
     }
   /** A tool call, one line. */
   | {

@@ -106,8 +106,12 @@ pub struct LedgerReads {
     /// For a live Job of a project whose first mate runs, the items the first mate passed up to the person: present, what it
     /// asks goes to the first mate first (`started_jobs::first_mate_first`).
     first_mate_first: Option<Vec<String>>,
+    /// Each item the Job above passed up, with when, so the first mate holds it from then.
+    parent_passed: Vec<(String, String)>,
     /// The claim of a Job whose done stands, which its `done` item carries.
     done_claim: Option<ipc::DoneClaim>,
+    /// The first mate's readings of its asks (`read_item`), drawn on those still open.
+    first_mate_readings: Vec<store::KeptFirstMateReading>,
 }
 
 /// A report that names nothing it can be kept against. A 422.
@@ -281,7 +285,11 @@ impl Sessions for Fleet {
                 if attachment.kind == "subagent" {
                     detail = crate::plan_keeping::group_resolved(&store, &id, detail).map_err(fault)?;
                 }
-                if backed {
+                // A background task runs once, so one that ended stays ended: the mod tells each start again
+                // to a Fleet that came back, and never hears how a subagent's command ended.
+                let ended_before = attachment.kind == "background"
+                    && store.attachments_of(&holder).map_err(fault)?.iter().any(|one| one.kind == attachment.kind && one.target == attachment.target && one.state == AttachmentState::Spent);
+                if backed && !ended_before {
                     changed |= store
                         .attach(
                             &KeptAttachment {

@@ -67,6 +67,7 @@ N is read from the nearest of these:
 | Layer | Where it is set |
 |---|---|
 | The Job's own | `change_places`, which a Job's agent calls for itself and the person calls for any Job, and which bridge's minus and plus call too |
+| A lead's | 2, for the orchestrator of an open sub project, whose agent may not set its own |
 | The project's | the `jobs_at_once` key of its `values:` block |
 | Kit's | the same key in Kit's `values.yml` |
 | The machine's | `limits.startedJobsAtOnce` in settings.json, where it was saved |
@@ -130,6 +131,11 @@ So no Needs you row, Dock count or sound reaches the person, and the child's row
 The parent's agent is told of each once, and settles it with `answer` or `approve`, or hands it to him with `pass_up`.
 **Passed up, it is the same item on the child's own row**, and it joins the starter's queue as below. His answer goes straight to the child, so there is one channel per ask.
 The pass is kept, so the item stays his whoever writes to the child next.
+Where the project's first mate runs, an item the parent passed up goes to the first mate next, and then to him.
+The first mate holds it for its whole hold counted from the pass, not from when the child raised it, so a lead that took a while to read it still leaves the first mate time.
+This is the chain for a lead's Jobs: a Job asks its lead, the lead passes up what its plan does not settle, then the first mate, then him (the owner, 3 Dec 2026).
+What he writes to a lead himself is sent to the project's first mate too.
+Where it disagrees with what he told the first mate, neither stands: the first mate tells the lead to hold that part and brings him the clash as one item with both.
 
 **What the child asks in reply to him is his.** An item raised after his own message to the child, with no message from Fleet or another Job between, waits on him at once (his pick, 1 Dec 2026).
 A message from Fleet or the parent after his takes the next asks back to the parent.

@@ -1,0 +1,15 @@
+[operations.start_lead]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Operator"
+description = "Makes a goal a lead: a sub project of the first mate's own project with no Jobs yet, and its orchestrator Job, which plans the goal and starts its Jobs. Give the goal, and optionally a name and the repository"
+notes = """
+`POST /projects/project/:project/first_mate/leads`, body `StartLead`: `goal`, his words; `name`, the sub project's, absent for the goal; and `manifest_id`, the repository the lead works in, absent for the project's first. Answered with the `SubProject` kept: `jobs` empty, `features` empty, `orchestrator` the lead.
+
+**Only the first mate, or his Promote, makes a lead** (the owner, 3 Dec 2026). A Job never makes itself one: `agent_access` is `Operator`, so the door offers it to the project's first mate alone and holds it to its own project and that project's repositories (`fleet.operator_other_project`); his Promote is `turn_into_orchestrator`, and grouping the Jobs he picked is `start_sub_project`, both his own from Bridge.
+
+**The lead is started before the sub project is kept**, titled with the goal, in the repository named, and sent its brief as its first message, as `start_sub_project`'s orchestrator is. A start Fleet refuses is the answer, and nothing is kept. The lead takes no slot (`docs/concepts/feature-catalog.md`, *Leads*).
+
+Refused with nothing kept: 422 `fleet.sub_project_no_goal` for a goal empty once trimmed; 404 `fleet.no_such_project` for a project he has none of; 422 `fleet.sub_project_no_repository` where the project holds no repository Fleet serves, or `manifest_id` names one the project does not hold.
+"""

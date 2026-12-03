@@ -44,6 +44,7 @@ impl Fleet {
             }),
             project: hosting.project,
             values: crate::values::Frozen::of(values).map(|frozen| frozen.wire()),
+            talk: state.talk.clone(),
         }
     }
 

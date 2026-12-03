@@ -69,6 +69,9 @@ async fn job_waiting_under(members: &str, turn_at: Option<&str>, context: u64) -
         artifact: String::new(),
         act_on: String::new(),
         steps: Vec::new(),
+        read: String::new(),
+        about_jobs: Vec::new(),
+        area: String::new(),
     };
     store.replace_waiting_for(id.as_str(), &[item]).unwrap();
     let turn = KeptTurnUsage {

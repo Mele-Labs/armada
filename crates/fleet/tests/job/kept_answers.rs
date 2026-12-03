@@ -87,6 +87,9 @@ async fn his_pick_and_his_dismiss_of_a_jobs_items_are_kept_apart_from_what_the_j
         approves: false,
         steps: Vec::new(),
         artifact: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
     };
     let items = vec![item("layout", "Rows or cards for the list?"), item("colour", "Which accent colour?")];
     rig.fleet.set_waiting(None, SetWaitingFor { items, session_id: Some(id.clone()) }).await.unwrap();

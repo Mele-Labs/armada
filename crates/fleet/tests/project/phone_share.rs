@@ -133,7 +133,7 @@ async fn needs_you_holds_jobs_in_a_shared_project_or_in_none() {
     let phone = Phone::paired().await;
     let jobs = jobs(&phone).await;
     for job in [&jobs.private, &jobs.loose, &jobs.open] {
-        let item = WaitingInput { approves: false, id: "look".into(), text: "Review the Shop pane".into(), act: None, options: Vec::new(), steps: Vec::new(), artifact: None };
+        let item = WaitingInput { approves: false, id: "look".into(), text: "Review the Shop pane".into(), act: None, options: Vec::new(), steps: Vec::new(), artifact: None, read: None, about_jobs: Vec::new(), area: None };
         phone.rig.fleet.set_waiting(None, SetWaitingFor { items: vec![item], session_id: Some(job.clone()) }).await.expect("raised");
     }
 
@@ -149,7 +149,7 @@ async fn to_review_holds_jobs_in_a_shared_project_or_in_none() {
     let phone = Phone::paired().await;
     let jobs = jobs(&phone).await;
     for job in [&jobs.private, &jobs.loose, &jobs.open] {
-        let item = WaitingInput { approves: true, id: "look".into(), text: "Does the pane read right?".into(), act: None, options: Vec::new(), steps: Vec::new(), artifact: None };
+        let item = WaitingInput { approves: true, id: "look".into(), text: "Does the pane read right?".into(), act: None, options: Vec::new(), steps: Vec::new(), artifact: None, read: None, about_jobs: Vec::new(), area: None };
         phone.rig.fleet.set_waiting(None, SetWaitingFor { items: vec![item], session_id: Some(job.clone()) }).await.expect("raised");
     }
 
@@ -190,7 +190,7 @@ async fn a_verdict_on_an_unshared_jobs_item_answers_as_for_no_job_and_a_shared_o
     let phone = Phone::paired().await;
     let jobs = jobs(&phone).await;
     for job in [&jobs.private, &jobs.open] {
-        let item = WaitingInput { approves: true, id: "look".into(), text: "Does the pane read right?".into(), act: None, options: Vec::new(), steps: Vec::new(), artifact: None };
+        let item = WaitingInput { approves: true, id: "look".into(), text: "Does the pane read right?".into(), act: None, options: Vec::new(), steps: Vec::new(), artifact: None, read: None, about_jobs: Vec::new(), area: None };
         phone.rig.fleet.set_waiting(None, SetWaitingFor { items: vec![item], session_id: Some(job.clone()) }).await.expect("raised");
     }
     let verdict = |job: &str| format!(r#"{{"items":[{{"session_id":"{job}","item":"look","how":"approve"}}]}}"#);

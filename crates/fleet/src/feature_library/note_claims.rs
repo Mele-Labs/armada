@@ -81,11 +81,11 @@ impl Fleet {
             }
         }
         if jobs.len() < 2 {
-            let started = self.started_for_notes(sent.manifest_id.clone(), &project, &sent.words, sent.notes.clone()).await?;
-            let mut store = self.store().lock().await;
-            for kept in kept_rows(&sent, &project, &[started.session_id.as_str().to_string()], Some(started.session_id.as_str()), &at) {
-                store.keep_note_offered(&kept).map_err(|why| self.ledger_fault(why))?;
+            // Notes on Armada wait on Armada's first mate where one runs, and a Job is started for them if it does nothing.
+            if self.notes_held_for_first_mate(&sent, &project, &features).await {
+                return Ok(NotesRouted { features, offered: Vec::new(), started: None });
             }
+            let started = self.notes_started(&sent, &project).await?;
             return Ok(NotesRouted { features, offered: Vec::new(), started: Some(started) });
         }
         {
@@ -107,6 +107,17 @@ impl Fleet {
             }
         }
         Ok(NotesRouted { features, offered: jobs, started: None })
+    }
+
+    /// A Job started for `sent` in `project`, which holds the notes from the start and is kept as their holder.
+    pub(crate) async fn notes_started(self: &Arc<Self>, sent: &SendNotesToFeatures, project: &str) -> Result<FeatureJob, Refusal> {
+        let started = self.started_for_notes(sent.manifest_id.clone(), project, &sent.words, sent.notes.clone()).await?;
+        let at = self.now().as_str().to_string();
+        let mut store = self.store().lock().await;
+        for kept in kept_rows(sent, project, &[started.session_id.as_str().to_string()], Some(started.session_id.as_str()), &at) {
+            store.keep_note_offered(&kept).map_err(|why| self.ledger_fault(why))?;
+        }
+        Ok(started)
     }
 
     /// A Job started with his words that holds `notes` from the start, titled with them and not held for his press.

@@ -114,7 +114,11 @@ fn job_ask_item(ask: &KeptJobAsk) -> Option<WaitingItem> {
         goal_met: None,
         done: None,
         quiz: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
         check_leftovers: None,
+        first_mate: None,
     })
 }
 
@@ -219,7 +223,7 @@ impl Fleet {
         match self.unreachable(with).await? {
             Some(Unreachable::Ended) => return Err(refuse(&format!("{with} has ended, so its work cannot clash with yours"))),
             Some(Unreachable::Unknown) => return Err(refuse(&format!("no Job has the address {with}. ListAgents names the live ones"))),
-            None => {}
+            Some(Unreachable::Paused) | None => {}
         }
         let store = self.store().lock().await;
         let named = store.sessions_beginning(&with[2..]).map_err(|why| self.ledger_fault(why))?;

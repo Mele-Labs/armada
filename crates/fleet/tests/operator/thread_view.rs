@@ -50,6 +50,7 @@ pub(super) fn message(id: &str, minute: u32, from: SessionVoice, text: &str, not
         edited_at: None,
         aside: None,
         sketches: Vec::new(),
+        talk: None,
     }
 }
 

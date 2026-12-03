@@ -258,17 +258,24 @@ impl Fleet {
             }
             _ => None,
         };
-        // What a Job of a project whose first mate runs asks goes to that first mate first, until the hold lapses.
+        // What a Job of a project whose first mate runs asks goes to that first mate first, until the hold lapses, and not past
+        // its daily token cap, when it reaches him directly.
         let first_mate_first = match &hosting {
             Some(hosting) if session.state == store::SessionState::Live && !hosting.operator => match hosting.project.as_deref() {
-                Some(project) if crate::project_session::channel::running_in(store, project).map_err(fault)?.is_some() => {
+                Some(project) if crate::project_session::channel::running_in(store, project).map_err(fault)?.is_some() && !self.first_mate_past_cap(project) => {
                     Some(store.linked_told_keys(&session.id, crate::project_session::channel::PASSED_UP).map_err(fault)?)
                 }
                 _ => None,
             },
             _ => None,
         };
+        let parent_passed = match first_mate_first {
+            Some(_) => store.linked_told_times(&session.id, crate::linked_following::PASSED_UP).map_err(fault)?,
+            None => Vec::new(),
+        };
         Ok(LedgerReads {
+            parent_passed,
+            first_mate_readings: store.first_mate_readings(&session.id).map_err(fault)?,
             done_claim,
             parent_first,
             first_mate_first,
@@ -429,7 +436,7 @@ impl Fleet {
             }
             if let Some(passed_up) = reads.first_mate_first.as_deref() {
                 let (his, theirs) =
-                    crate::started_jobs::first_mate_first(std::mem::take(&mut record.waiting_for), passed_up, &incoming, &self.now());
+                    crate::started_jobs::first_mate_first_since(std::mem::take(&mut record.waiting_for), passed_up, &incoming, &self.now(), &reads.parent_passed);
                 record.waiting_for = his;
                 record.with_first_mate = theirs;
             }
@@ -590,6 +597,7 @@ impl Fleet {
                 record.waiting_for = crate::session_host::sketching::answerable(std::mem::take(&mut record.waiting_for), held.clone());
             }
         }
+        crate::project_session::item_reading::drawn([&mut record.waiting_for, &mut record.with_parent, &mut record.with_first_mate], reads.first_mate_readings);
         let thread = super::marking::Thread { lapsed, checks_running, spoken };
         let on_screen = self.hosts().on_screen.now(&session.id);
         record.mark = Some(super::marking::mark_of(&record, &thread, on_screen, self.now().epoch_millis()));

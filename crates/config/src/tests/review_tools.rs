@@ -130,11 +130,11 @@ fn a_name_with_a_colon_or_a_quote_survives_the_round_trip() {
 #[test]
 fn a_file_may_name_the_model_it_runs_on() {
     let resolved = resolve([
-        kit("scoped", "---\nkind: tool\nname: Scoped\nmodel: claude-haiku\n---\nLook narrowly.\n".to_string()),
+        kit("scoped", "---\nkind: tool\nname: Scoped\nmodel: small-model\n---\nLook narrowly.\n".to_string()),
         kit("plain", file("tool", "Plain", "Look.")),
     ]);
     assert!(resolved.left_out.is_empty(), "{:?}", resolved.left_out);
-    assert_eq!(found(&resolved.defs, "scoped").model.as_deref(), Some("claude-haiku"));
+    assert_eq!(found(&resolved.defs, "scoped").model.as_deref(), Some("small-model"));
     assert_eq!(found(&resolved.defs, "plain").model, None, "absent runs on the project's review model");
 }
 
@@ -154,9 +154,9 @@ fn a_model_that_is_not_text_is_left_out_and_named() {
 
 #[test]
 fn a_saved_model_survives_the_round_trip_and_a_blank_one_writes_none() {
-    let text = file_of(ToolKind::Tool, "Scoped", Some("claude-haiku: fast"), "Look.");
+    let text = file_of(ToolKind::Tool, "Scoped", Some("small-model: fast"), "Look.");
     let resolved = resolve([kit("s", text)]);
-    assert_eq!(resolved.defs[0].model.as_deref(), Some("claude-haiku: fast"));
+    assert_eq!(resolved.defs[0].model.as_deref(), Some("small-model: fast"));
     let blank = file_of(ToolKind::Tool, "Scoped", Some("  "), "Look.");
     assert!(!blank.contains("model"), "{blank}");
     assert_eq!(resolve([kit("s", blank)]).defs[0].model, None);
@@ -165,7 +165,7 @@ fn a_saved_model_survives_the_round_trip_and_a_blank_one_writes_none() {
 #[test]
 fn kits_copy_that_names_another_model_hides_the_repositorys() {
     let all = vec![
-        kit("risks", "---\nkind: tool\nname: Risks\nmodel: claude-haiku\n---\nThe same words.\n".to_string()),
+        kit("risks", "---\nkind: tool\nname: Risks\nmodel: small-model\n---\nThe same words.\n".to_string()),
         repository("risks", file("tool", "Risks", "The same words.")),
     ];
     let risks = resolve(all).defs.into_iter().find(|one| one.id == "risks").expect("risks");

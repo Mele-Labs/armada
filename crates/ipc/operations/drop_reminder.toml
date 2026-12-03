@@ -1,0 +1,13 @@
+[operations.drop_reminder]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Operator"
+description = "Drops a reminder of a project's first mate, so Fleet no longer wakes it with that"
+notes = """
+`POST /projects/project/:project/first_mate/reminders/:reminder/drop`, `reminder` the reminder's `id` from `list_reminders` or `set_reminder`. Answers `FirstMateReminders`: the reminders the project keeps now.
+
+Only on its own project: `agent_access` is `Operator`, and the door holds it to its own project (`fleet.operator_other_project`).
+
+Refused with nothing changed: 404 `fleet.no_such_project` for a project he has none of; 404 `fleet.no_such_reminder` for an id the project does not keep.
+"""

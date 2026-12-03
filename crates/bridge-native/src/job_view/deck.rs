@@ -43,6 +43,14 @@ pub(super) struct Deck {
     pub end_pick: Option<usize>,
 }
 
+impl Deck {
+    /// He has started on it: a pick, a step past the first question, a skip, a talk or the round's end. A pointer or the keys
+    /// merely over an option are not a start.
+    pub fn started(&self) -> bool {
+        self.front > 0 || self.picked.iter().any(|one| !one.is_empty()) || self.other.contains(&true) || self.skipped.contains(&true) || self.more.contains(&true) || self.talking.is_some() || self.ending || self.end_pick.is_some()
+    }
+}
+
 thread_local! {
     /// The window's size at the last draw of a deck, so a preview can choose its side.
     static ROOM: std::cell::Cell<gpui::Size<Pixels>> = std::cell::Cell::new(gpui::Size::default());
@@ -563,7 +571,7 @@ impl JobView {
                 let mut lines: Vec<String> = answers.iter().map(|(question, chosen)| format!("Answering your earlier question \"{question}\": {}", chosen.join(", "))).collect();
                 lines.extend(notes.iter().map(|(question, words)| format!("Note on \"{question}\": {words}")));
                 let text = lines.join("\n");
-                ("/sessions/message", encoded(&SendSessionMessageBody { message: SendSessionMessage { session_id, text, attachments: Vec::new(), mentions: Vec::new(), sketches: Vec::new() }, aim: None }))
+                ("/sessions/message", encoded(&SendSessionMessageBody { message: SendSessionMessage { session_id, text, attachments: Vec::new(), mentions: Vec::new(), sketches: Vec::new() }, aim: None, on_screen: None }))
             }
             Source::Waiting(item) => {
                 let choice = answers.first().and_then(|(_, chosen)| chosen.first()).and_then(|label| self.waiting_choice(id, item, label, cx));

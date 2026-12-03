@@ -256,9 +256,55 @@ pub fn features_place() -> JobArtifact {
     }
 }
 
+/// The `one-ask` takes: how a round of the quiz is laid out, two wireframes with the Job's pick first.
+pub const ROUNDS_ID: &str = "sketch:Round layout";
+
+fn rounds_one() -> String {
+    wireframe(&[
+        wire_box("head", 0, 0, 400, 36, "Round 2: Question 1", "grey"),
+        wire_box("question", 0, 56, 400, 60, "Which file did the Job change first?", "blue"),
+        wire_box("a1", 0, 136, 400, 36, "1  job_view/mod.rs", "amber"),
+        wire_box("a2", 0, 184, 400, 36, "2  dock.rs", "grey"),
+        wire_box("a3", 0, 232, 400, 36, "3  composer.rs", "grey"),
+    ])
+}
+
+fn rounds_all() -> String {
+    wireframe(&[
+        wire_box("head", 0, 0, 400, 36, "Round 2", "grey"),
+        wire_box("q1", 0, 56, 400, 36, "Question 1", "blue"),
+        wire_box("q2", 0, 104, 400, 36, "Question 2", "blue"),
+        wire_box("q3", 0, 152, 400, 36, "Question 3", "blue"),
+        wire_box("send", 280, 232, 120, 36, "Send round", "amber"),
+    ])
+}
+
+/// The takes the `one-ask` round layout asks: one question at a time, or every question of the round on one page.
+pub fn round_layout() -> JobArtifact {
+    let takes = vec![take("one", "One question at a time (Job's pick)", rounds_one()), take("all", "Every question on one page", rounds_all())];
+    let parts = vec![part("layout", PartContent::Takes { question: Some("Which round layout reads better?".into()), form: VoteForm::Pick, takes, parts: Vec::new() }, true, 0)];
+    let kept = |number| ArtifactRevision { number, at: Instant::carried("2026-11-30T09:10:00Z"), by: ArtifactBy::Agent, form: ArtifactForm::Draft };
+    JobArtifact {
+        id: ROUNDS_ID.into(),
+        title: "Round layout".into(),
+        form: ArtifactForm::Draft,
+        revisions: vec![kept(1)],
+        state: ArtifactState::Asking,
+        words: None,
+        item: Some("agent-rounds".into()),
+        in_plan: None,
+        archived: None,
+        for_line: Some(ArtifactFor { text: Some("A round of the quiz, as it stands over the message box.".into()), links: Vec::new() }),
+        presses: Vec::new(),
+        votes: Vec::new(),
+        seen: None,
+        parts,
+    }
+}
+
 /// The Job whose artifacts of parts the mock serves: the review sheet's Job on `review-asks`, else the tool rows' Job.
 pub fn holder() -> &'static str {
-    if crate::mock::scenario_is("review-asks") {
+    if crate::mock::scenario_is("review-asks") || crate::mock::scenario_is("one-ask") {
         FEATURES_JOB
     } else {
         JOB
@@ -453,6 +499,9 @@ pub fn prototype_trouble() -> JobArtifact {
 pub fn initial() -> Option<Vec<JobArtifact>> {
     if crate::mock::scenario_is("review-asks") {
         return Some(vec![features_place()]);
+    }
+    if crate::mock::scenario_is("one-ask") {
+        return Some(vec![round_layout()]);
     }
     if crate::mock::scenario_is("artifact-asides") {
         return Some(vec![asides()]);

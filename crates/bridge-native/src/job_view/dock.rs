@@ -73,6 +73,16 @@ pub(super) struct DockState {
     pub look_row: Rc<std::cell::Cell<f32>>,
     /// The question on the card in front, stepped to; absent, or answered, it is the first (`needs_card.rs`).
     pub front: Option<String>,
+    /// The ask brought to the front of the Needs you card; absent, or answered, it is the first (`one_ask.rs`).
+    pub ask_front: Option<String>,
+    /// What the panel would show whole, with nothing pressed, when Fleet last changed what waits: a second thing arriving keeps it open.
+    pub showing: Option<String>,
+    /// Whether Esc folded the Needs you card to its band.
+    pub ask_folded: bool,
+    /// The draft whose whole body the card shows, by its ask's id.
+    pub ask_body_open: Option<String>,
+    /// How tall the draft's whole body was last drawn, so the card knows whether it is cut.
+    pub ask_body_tall: Rc<std::cell::Cell<gpui::Pixels>>,
 }
 
 /// How many draws a run started from a row is kept in view for.
@@ -296,7 +306,6 @@ impl JobView {
         use NeedsYouSectionKind as Kind;
         let hidden = self.dock_of(id).map(|dock| &dock.hidden);
         let held = self.thread(id, cx);
-        let card_stands = self.ready_pinned_for(id, cx);
         let asked = held.and_then(|held| held.head.asked.as_ref());
         let carries = |row: &NeedsYouRow| asked.is_some_and(|ask| row.id == format!("ask:{}", ask.call.call) || row.id == format!("perm:{}", ask.call.call));
         let mut carried = false;
@@ -309,8 +318,6 @@ impl JobView {
                 .rows
                 .iter()
                 .filter(|row| !hidden.is_some_and(|hidden| hidden.contains(&row.id)))
-                // The card pinned at the thread's end says it; the row would repeat it.
-                .filter(|row| !(card_stands && row.source == ipc::WaitingSource::ReadyToTry))
                 // A To do stands in its own strip over the box (`todo_strip.rs`).
                 .filter(|row| !is_todo(row))
                 // The lapsed questions' deck, from the thread's head, says them: a row each would repeat it.
@@ -389,11 +396,9 @@ impl JobView {
     /// Whether the band offers the review sheet: where Fleet says so, and wherever a page waits on him at all. Fleet keeps a
     /// lone plan, sketch or draft on its thread card, which can sit far up a long thread; he looks for it here (16 Nov).
     pub(super) fn band_reviews(&self, id: &str, cx: &gpui::App) -> bool {
-        let card_stands = self.ready_pinned_for(id, cx);
         self.needs_of(id, cx).is_some_and(|view| {
-            // Fleet sets `review_in_band` for a card to try alone; with the card pinned that is no reason for the sheet.
             let pages = view.sections.iter().any(|section| section.kind == NeedsYouSectionKind::ToReview && section.rows.iter().any(|row| row.source != ipc::WaitingSource::ReadyToTry));
-            pages || (view.review_in_band && !card_stands)
+            pages || view.review_in_band
         })
     }
 
@@ -403,9 +408,14 @@ impl JobView {
         let in_band = self.band_reviews(id, cx);
         let mut things = Vec::new();
         let mut review = Vec::new();
+        // Every ask stands on the Needs you card (`one_ask.rs`), so the panel lists only what is not one.
+        let carded = !self.ask_queue(id, cx).is_empty();
         for group in self.groups(id, cx) {
+            if carded && group.kind == NeedsYouSectionKind::ToReview {
+                continue;
+            }
             if group.kind != NeedsYouSectionKind::ToReview {
-                things.extend(group.things);
+                things.extend(group.things.into_iter().filter(|thing| !(carded && matches!(thing, Thing::Sheet(_)))));
                 continue;
             }
             // A card to try is a row of the panel, not of the review sheet's pages: the sheet holds no body for it.
@@ -454,6 +464,25 @@ impl JobView {
         keys
     }
 
+    /// The thing the panel shows whole with nothing pressed: a lone question, or a lone round of a quiz.
+    fn only_key(things: &[Thing], review: &[&NeedsYouRow]) -> Option<String> {
+        let only = things.len() == 1 && review.is_empty() && matches!(things[0], Thing::Ask(_) | Thing::Lapsed(_) | Thing::Row(NeedsYouRow { source: WaitingSource::Quiz, .. }));
+        only.then(|| Self::thing_key(&things[0]))
+    }
+
+    /// Whether he has started on the thing under `key` (`item:` or `question:` then its deck's key).
+    fn started_on(decks: &HashMap<String, Deck>, key: &str) -> bool {
+        key.split_once(':').and_then(|(_, raw)| decks.get(raw)).is_some_and(Deck::started)
+    }
+
+    /// Whether he has typed in the round under `key`: a note or Other's words under any of its questions, or its end.
+    fn typed_on(&self, id: &str, key: &str, cx: &gpui::App) -> bool {
+        let (Some((_, raw)), Some(page)) = (key.split_once(':'), self.pages.get(id)) else { return false };
+        let ours = |box_key: &str| [format!("dnote:{raw}:"), format!("dock:{raw}:")].iter().any(|lead| box_key.starts_with(lead.as_str()));
+        page.cards.notes.iter().any(|(box_key, note)| ours(box_key) && !note.read(cx).sent(cx).trim().is_empty())
+            || page.cards.boxes.iter().any(|(box_key, area)| ours(box_key) && !area.read(cx).value().trim().is_empty())
+    }
+
     pub(super) fn thing_key(thing: &Thing) -> String {
         match thing {
             Thing::Ask(ask) => format!("question:{}", ask.call.call),
@@ -465,6 +494,10 @@ impl JobView {
 
     /// A question that has not opened the panel yet opens it, once.
     pub(super) fn arrive(&mut self, id: &SharedString, cx: &gpui::App) {
+        // While he types, a new ask is not seen yet and opens no panel over him: it does once he stops (`typing.rs`).
+        if self.typing_in(id) {
+            return;
+        }
         // Nothing missing forgets that the tools band was put away.
         if self.record(id, cx).is_some_and(|record| record.tools_missing.is_none()) {
             if let Some(page) = self.pages.get_mut(id) {
@@ -487,6 +520,23 @@ impl JobView {
                 })
                 .collect()
         };
+        // What he has started on stays in front until he answers it, skips it or moves away himself: a new ask joins the list
+        // and takes the panel's lone round or question from under him only where he has not touched it. The card's front holds
+        // the same way, pinned when he starts on it (`one_ask.rs`, `hold_front`), so Fleet's order alone still moves it.
+        let (whole, present) = {
+            let (things, review) = self.things(id, cx);
+            (Self::only_key(&things, &review), things.iter().map(Self::thing_key).collect::<HashSet<String>>())
+        };
+        let up = self.needs_up(id, cx);
+        let typed = self.dock_of(id).and_then(|dock| dock.showing.as_deref()).is_some_and(|was| self.typed_on(id, was, cx));
+        if let Some(dock) = self.pages.get_mut(id).map(|page| &mut page.dock) {
+            let was = dock.showing.take();
+            if up && dock.detail.is_none() && whole.is_none() {
+                dock.detail = was.filter(|was| present.contains(was) && (typed || Self::started_on(&dock.decks, was)));
+            }
+            // Kept folded too: the arrive that opens the panel reads it folded, and the next must still know what it showed.
+            dock.showing = whole;
+        }
         // The thread's first card already stands for the Job's first ask, so a new question opens no panel over it (his note
         // of 26 Nov: the list kept opening with the card behind it).
         let carded = self.first_ask(id, cx).is_some();
@@ -570,6 +620,8 @@ impl JobView {
         // The marks on the band's head are Fleet's, in its order; the question the thread's head holds that Fleet's
         // rows do not carry comes first.
         let view = self.needs_of(id, cx);
+        // The card holds every ask: the band names them by its dots, not by Fleet's marks.
+        let carded = !self.ask_queue(id, cx).is_empty();
         let on_a_row = |call: &str| view.is_some_and(|view| view.sections.iter().flat_map(|section| &section.rows).any(|row| row.id == format!("ask:{call}") || row.id == format!("perm:{call}")));
         let marks: Vec<(&'static str, String)> = things
             .iter()
@@ -580,24 +632,12 @@ impl JobView {
                 Thing::Row(_) | Thing::Sheet(_) => None,
             })
             .chain(view.into_iter().flat_map(|view| {
-                // Fleet's glyph for a Ready to try row is the row's own; the pinned card stands for it.
-                let mut card_glyphs: Vec<&ipc::NeedsYouGlyph> = match self.ready_pinned_for(id, cx) {
-                    true => view.sections.iter().flat_map(|section| &section.rows).filter(|row| row.source == ipc::WaitingSource::ReadyToTry).map(|row| &row.glyph).collect(),
-                    false => Vec::new(),
-                };
                 // Fleet names a row's mark by the row's words or by the mark's own; a walk with a card has none on the band.
                 let mut walk_marks: Vec<&str> = view.sections.iter().flat_map(|section| &section.rows).filter(|row| walk_card(row)).flat_map(|row| [row.text.as_str(), row.glyph.said.as_str()]).collect();
                 view.glyphs
                     .iter()
                     .filter(|glyph| glyph.kind != NeedsYouGlyphKind::Todo)
                     .filter(move |glyph| !(glyph.kind == NeedsYouGlyphKind::Walk && walk_marks.iter().position(|said| *said == glyph.said).is_some_and(|at| { walk_marks.swap_remove(at); true })))
-                    .filter(move |glyph| match card_glyphs.iter().position(|card| card == glyph) {
-                        Some(at) => {
-                            card_glyphs.swap_remove(at);
-                            false
-                        }
-                        None => true,
-                    })
                     .map(|glyph| (icon_of(glyph.kind), glyph.said.clone()))
             }))
             // Fleet leaves a lone page's mark off its glyphs; the band names it all the same.
@@ -611,7 +651,8 @@ impl JobView {
                     .map(|row| (icon_of(row.glyph.kind), row.glyph.said.clone())),
             )
             .collect();
-        if marks.is_empty() && restarts.is_empty() {
+        let marks: Vec<(&'static str, String)> = if carded { Vec::new() } else { marks };
+        if marks.is_empty() && restarts.is_empty() && !carded {
             if let Some(page) = self.pages.get(id) {
                 page.keys.mark("question:");
                 page.keys.sweep();
@@ -633,6 +674,7 @@ impl JobView {
                     .into_any_element()
             })
             .collect();
+        let folded_ask: Option<SharedString> = (carded && self.ask_folded(id)).then(|| self.front_ask_name(id, cx)).flatten();
         // An open item of Look is headed by the band itself: Back, where it stands, and the way to its neighbours.
         let item = if open && crate::ways::looks() { self.look_place(id, cx) } else { None };
         let mut item_keys = item.map(|place| {
@@ -657,6 +699,10 @@ impl JobView {
                 .child(div().text_size(look.length(token::TEXT_XS)).font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).child("Needs you"))
                 .children(item_keys.as_mut().and_then(|keys| keys.stands.take()))
                 .child(div().flex().items_center().gap(look.length(token::SPACE_1)).children(glyphs))
+                .children(carded.then(|| self.ask_dots(id, look, cx)).flatten())
+                // Folded, the band still names the ask in front.
+                // Sized to its words, so the spacer after it takes only what is left and the name is cut only when it must be.
+                .children(folded_ask.map(|said| div().min_w_0().truncate().text_size(look.length(token::TEXT_XS)).child(said)))
                 .child(div().flex_1())
                 .when(folds && item.is_none(), |trigger| {
                     trigger.child(glyph(look, if open { "chevron-down" } else { "chevron-up" }, Size::Small, look.color(token::FG_INVERSE)))
@@ -673,7 +719,7 @@ impl JobView {
         let corner = look.length(token::RADIUS_LG);
         let last = restarts.len().checked_sub(1);
         // One press puts every ask the sheet holds to him there; a line in the list brings the thread to its card.
-        let review_all = (self.review_applies(id, cx) || !self.artifact_items(id, None).is_empty()).then(|| {
+        let review_all = (self.review_applies(id, cx) || !self.artifact_items(id, None).is_empty() || carded).then(|| {
             labelled(
                 div()
                     .id("needs-review-all")
@@ -747,36 +793,42 @@ impl JobView {
         // The band heads the composer's frame. Open, it rises over the thread with the panel under it,
         // and the box below stays where it was.
         let slot = div().relative().flex_none().w_full().h(high);
-        Some(
-            match panel {
-                Some(panel) => slot.child(
-                    div()
-                        .absolute()
-                        .bottom_0()
-                        .left(-edge)
-                        .right(-edge)
-                        .flex()
-                        .flex_col()
-                        .child(band)
-                        .child(panel),
-                ),
-                None => slot.child(div().absolute().top(-edge).left(-edge).right(-edge).child(band)),
-            }
-            .into_any_element(),
-        )
+        // The ask in front stands whole under the band, inside the box's frame, so the thread above stays readable.
+        let card = self.render_one_ask(id, room, cx);
+        let slot = match panel {
+            Some(panel) => slot.child(
+                div()
+                    .absolute()
+                    .bottom_0()
+                    .left(-edge)
+                    .right(-edge)
+                    .flex()
+                    .flex_col()
+                    .child(band)
+                    .child(panel),
+            ),
+            None => slot.child(div().absolute().top(-edge).left(-edge).right(-edge).child(band)),
+        };
+        Some(div().flex_none().flex().flex_col().child(slot).children(card).into_any_element())
     }
 
-    /// Review all: the panel folds and the sheet opens on every ask of the Job.
+    /// Review all: the panel folds and the sheet opens on every ask of the Job, at the ask in front of the card.
     pub(super) fn review_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.set_needs(false, None, window, cx);
-        self.open_review(window, cx);
+        match self.front_ask(cx) {
+            Some((job, item)) => self.open_review_from(&job, &item, window, cx),
+            None => self.open_review(window, cx),
+        }
     }
 
     /// A press on the band: it folds or opens the panel, or with nothing else to answer opens the sheet.
     fn press_needs_band(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.shown.clone() else { return };
         let alone = !self.folds(&id, cx) && self.review_applies(&id, cx);
-        if alone {
+        if !self.folds(&id, cx) && !self.ask_queue(&id, cx).is_empty() {
+            let folded = self.ask_folded(&id);
+            self.fold_ask(!folded, window, cx);
+        } else if alone {
             self.review_press(window, cx);
         } else {
             let up = self.needs_up(&id, cx);
@@ -925,10 +977,10 @@ impl JobView {
     fn render_panel(&self, id: &SharedString, things: &[Thing], review: &[&NeedsYouRow], room: Pixels, look: &Look, cx: &Context<Self>) -> AnyElement {
         let hue = look.color(token::STEP_WAITING);
         let detail = self.dock_of(id).and_then(|dock| dock.detail.clone());
-        let only = things.len() == 1 && review.is_empty() && matches!(things[0], Thing::Ask(_) | Thing::Lapsed(_) | Thing::Row(NeedsYouRow { source: WaitingSource::Quiz, .. }));
-        let detail = detail.or_else(|| only.then(|| Self::thing_key(&things[0])));
+        let only = Self::only_key(things, review);
+        let detail = detail.or_else(|| only.clone());
         let content = match detail.as_ref().and_then(|key| things.iter().find(|thing| &Self::thing_key(thing) == key)) {
-            Some(thing) => self.render_detail(id, thing, only, look, cx),
+            Some(thing) => self.render_detail(id, thing, only.is_some(), look, cx),
             None => Pinned::body(self.render_list(id, look, cx)),
         };
         // Up to 95% of the thread, band included, so the Job's head always shows (`NeedsYouPanel.css`, `__body`). Before the
@@ -1638,7 +1690,7 @@ impl JobView {
     }
 
     /// The row goes now; a refusal takes that back and says Fleet's reason under it.
-    fn settle_row(&mut self, item: &str, route: &'static str, body: Result<String, String>, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn settle_row(&mut self, item: &str, route: &'static str, body: Result<String, String>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(job) = self.shown.clone() else { return };
         self.drop_row_box();
         if let Some(dock) = self.dock_mut() {

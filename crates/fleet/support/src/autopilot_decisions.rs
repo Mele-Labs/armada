@@ -41,6 +41,9 @@ pub fn item(id: &str, text: &str, options: &[&str]) -> KeptWaiting {
         artifact: String::new(),
         act_on: String::new(),
         steps: Vec::new(),
+        read: String::new(),
+        about_jobs: Vec::new(),
+        area: String::new(),
     }
 }
 

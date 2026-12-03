@@ -216,6 +216,10 @@ pub struct SendSessionMessageBody {
     /// The kind of mod he is aiming for, `source` for a change to Armada's code. Read with his first message only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aim: Option<ModAim>,
+    /// The item of the Job's waiting list on his screen as he sent, by its id. Fleet puts one line naming it ahead of
+    /// the words the agent reads, and the thread keeps his words alone. An id not on the list now adds nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_screen: Option<String>,
 }
 
 /// `edit_session_message`: new words for a message the person sent. **Only his own**, in a Job Fleet hosts.
@@ -363,6 +367,17 @@ pub struct SnoozeSession {
 pub struct PrioritiseSession {
     pub session_id: SessionId,
 }
+
+/// `join_talk`: the talk a project's first mate's next replies join, said before it answers a message from his box.
+/// `item` is an item id of its own waiting list; absent or blank is the plain conversation.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct JoinTalk {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub item: Option<String>,
+}
+
+/// `fleet.talk_item_unknown`: a talk named by an item that is not on the first mate's waiting list now.
+pub const TALK_ITEM_UNKNOWN: &str = "fleet.talk_item_unknown";
 
 /// `set_session_auto_land`: turn Auto land on or off for a Session. On, Fleet enables auto-merge on
 /// each open pull request the Session holds and on each that attaches later; off, it disables it
@@ -528,6 +543,11 @@ pub struct HostedFacts {
     /// started before they were kept, and on one with no repository.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub values: Option<crate::ResolvedValues>,
+    /// On a project's first mate: the talk its replies join now (`join_talk`), an item id of its own waiting list, or the
+    /// empty string for the plain conversation, while which Bridge sets the item on screen aside. Absent before it joined
+    /// any, and on every other Job.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub talk: Option<String>,
 }
 
 /// Why a Job's process would not start.
@@ -801,6 +821,10 @@ pub enum SessionRow {
         /// message, and on every row kept before it existed.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         aside: Option<String>,
+        /// On a project's first mate's reply: the talk it joined with `join_talk`, an item id of its own waiting list, or
+        /// the empty string for the plain conversation. Absent on every other row, and on a reply before it joined any.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        talk: Option<String>,
     },
     /// A tool call, one line.
     Tool {

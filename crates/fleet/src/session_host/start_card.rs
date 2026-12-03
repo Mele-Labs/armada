@@ -409,6 +409,7 @@ impl Fleet {
             edited_at: None,
             aside: aside.clone(),
             sketches: sketches.clone(),
+            talk: None,
         };
         let row_id = row.id().to_string();
         if his {

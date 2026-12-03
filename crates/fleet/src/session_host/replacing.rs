@@ -319,6 +319,10 @@ impl Fleet {
             let title = session.title.clone().unwrap_or_else(|| old.to_string());
             context.push_str(&format!("\n\nBrief from {title}:\n{brief}"));
         }
+        // An orchestrator's successor leads its sub project, so it is told so with what it carries on from.
+        if let Some(brief) = self.orchestration_handed_brief(old).await {
+            context.push_str(&format!("\n\n{brief}"));
+        }
         if let Some(why) = faulted("start") {
             return Err(reason_of("new job did not start", &why));
         }
@@ -385,6 +389,7 @@ impl Fleet {
             return Err(why);
         }
         self.parent_handed(old, &new).await;
+        self.orchestration_handed(old, &new).await;
         // The Jobs it started read as the successor's from here: each is published, so a client draws it under the successor.
         for child in self.started_ids(&new).await.unwrap_or_default() {
             let _ = self.published_hosted(&child).await;
@@ -558,6 +563,7 @@ impl Fleet {
             match (ended, &new) {
                 (true, Some(new)) => {
                     self.parent_handed(old, new).await;
+                    self.orchestration_handed(old, new).await;
                     self.handoff_ended(old, None, None).await;
                     let _ = self.told_by_fleet(new, CARRY_ON, ipc::Notice::ContextHandoff).await;
                 }

@@ -1,0 +1,15 @@
+[operations.set_errand]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Operator"
+description = "Keeps an errand the person handed a project's first mate, so a restart or a hand on loses nothing"
+notes = """
+`POST /projects/project/:project/first_mate/errands`, body `SetErrand`: `words`, the errand in his words, and optionally `until` and `every`, each his words or a time. Answers the `Errand` as kept, with its `id`, `state` `open` and `set_at`. `until` and `every` are kept as text and never read: Fleet does nothing with either, and `every` is unused for now.
+
+Kept in Fleet's store, per project, so the first mate reads its errands back with `list_errands` after a hand on at the context limit.
+
+Refused with nothing kept: 404 `fleet.no_such_project` for a project he has none of; 422 `fleet.errand_refused` for blank `words`.
+
+`agent_access` is `Operator`: a first mate keeps an errand when he hands it one, and the door holds it to its own project (`fleet.operator_other_project`) and keeps the call in its record.
+"""

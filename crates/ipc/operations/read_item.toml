@@ -1,0 +1,15 @@
+[operations.read_item]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Operator"
+description = "Attach your read to one open ask of a Job of your project, so he sees it beside the Job's ask. Body: {session_id, item, read?, about_jobs?, area?}"
+notes = """
+`POST /projects/project/:project/first_mate/items/read`, body `ReadItem`: `session_id`, the Job; `item`, the ask's `id` on its record, in `waiting_for`, `with_parent` or `with_first_mate`; and at least one of `read`, its one-line read, `about_jobs`, the Jobs the ask is about, and `area`, its feature catalog area. Answers 200 with the Job's `SessionRecord`, the ask carrying `WaitingItem.first_mate`, a `FirstMateReading` `{ read?, about_jobs?, area?, at }`, and publishes `session.changed`.
+
+**Beside the Job's own reading, never over it.** The Job's `read`, `about_jobs` and `area` stay the Job's, and its `waiting_for` keeps the first mate's reading on an item whose id stays. A second `read_item` on the same ask replaces the first. The reading goes when the ask closes: dismissed, answered, approved, or dropped from the Job's list. There is no clearing it by hand.
+
+Refused with nothing kept: 404 `fleet.no_such_project` for a project he has none of; 404 `fleet.item_reading_elsewhere` for a Job that is not one of the project's; 422 `fleet.item_reading_closed` for an ask that is not open on the Job, listing the ones that are; 422 `fleet.item_reading_refused` for a blank `item`, or a reading with no `read`, `about_jobs` or `area`; 422 `fleet.session_waiting_job` for a Job in `about_jobs` Fleet does not know.
+
+`agent_access` is `Operator`: the door holds the first mate to its own project and its own Jobs and keeps the call in its record, where it cannot be undone. No Job is offered it.
+"""

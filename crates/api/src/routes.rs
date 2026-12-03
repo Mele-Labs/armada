@@ -819,6 +819,8 @@ fn surface(served: Served) -> Router {
         .route("/sessions/for_you/withdraw", post(crate::hosted_sessions::withdraw_for_you))
         .route("/sessions/for_you/order", post(crate::hosted_sessions::order_for_you))
         .route("/sessions/waiting/order", post(crate::hosted_sessions::order_waiting))
+        .route("/sessions/waiting/later", post(crate::hosted_sessions::later_waiting))
+        .route("/sessions/talk", post(crate::hosted_sessions::join_talk))
         .route("/sessions/for_you/line", post(crate::hosted_sessions::line_for_you))
         .route("/sessions/for_you/add", post(crate::hosted_sessions::add_for_you))
         .route(
@@ -1030,10 +1032,32 @@ fn surface(served: Served) -> Router {
             get(crate::projects::get_first_mate).post(crate::projects::save_first_mate),
         )
         .route(
+            "/projects/project/:project/first_mate/brings_examples",
+            get(crate::projects::list_brings_examples).post(crate::projects::write_brings_example),
+        )
+        .route(
+            "/projects/project/:project/first_mate/errands",
+            get(crate::projects::list_errands).post(crate::projects::set_errand),
+        )
+        .route("/projects/project/:project/first_mate/errands/:errand/end", post(crate::projects::end_errand))
+        .route("/projects/project/:project/first_mate/items/read", post(crate::projects::read_item))
+        .route(
             "/projects/project/:project/holds",
             get(crate::projects::list_holds).post(crate::projects::set_hold),
         )
         .route("/projects/project/:project/holds/:hold/lift", post(crate::projects::lift_hold))
+        .route("/projects/project/:project/first_mate/acts", get(crate::projects::list_first_mate_acts))
+        .route("/projects/project/:project/first_mate/acts/:act/undo", post(crate::projects::undo_first_mate_act))
+        .route("/first_mate/notes", get(crate::projects::list_notes))
+        .route("/first_mate/notes/:note/settle", post(crate::projects::settle_note))
+        .route("/projects/project/:project/first_mate/leads", post(crate::projects::start_lead))
+        .route("/projects/project/:project/first_mate/starts", get(crate::projects::list_held_starts))
+        .route("/projects/project/:project/first_mate/starts/:start/settle", post(crate::projects::settle_start))
+        .route(
+            "/projects/project/:project/first_mate/reminders",
+            get(crate::projects::list_reminders).post(crate::projects::set_reminder),
+        )
+        .route("/projects/project/:project/first_mate/reminders/:reminder/drop", post(crate::projects::drop_reminder))
         .route(
             "/projects/project/:project/metrics",
             get(crate::projects::read_metrics).post(crate::projects::save_metric),

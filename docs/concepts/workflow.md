@@ -90,7 +90,7 @@ The order is the owner's, 29 Oct 2026.
 
 A Job that runs acceptance scenarios against a test environment and writes the results back to the sheet they came from. It writes no code.
 The workflow declares `carries_no_code: true`: the Job is never asked for a branch, a worktree slot, tests, a push, a pull request or a merge, and Fleet sends it none of the notices about them.
-Its commands and scripts run without a leased slot; only a write into the checkout, such as its own document, takes one.
+Its commands, scripts and its own pages under `.armada/documents`, which git ignores, run without a leased slot; any other write into the checkout takes one.
 
 | Step | The agent | Ends when |
 |---|---|---|

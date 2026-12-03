@@ -1,0 +1,15 @@
+[operations.list_first_mate_acts]
+ask_tool = "none"
+kind = "query"
+transport = "HTTP"
+agent_access = "Operator"
+description = "The acts a project's first mate made through Fleet's door, the oldest first: for a catch-up or a retro, and for what he undid"
+notes = """
+`GET /projects/project/:project/first_mate/acts`, optionally `?since=` an RFC 3339 time, which leaves out acts made at or before it. Answers `FirstMateActs`: `acts`, each `FirstMateAct` with its `id`, `project`, `at`, `operation`, `job`, `words`, `detail`, `outcome` (`done` or `refused`), `why` for a refused one and `undone_at` once he has undone it. Fleet keeps one for every call of the first mate that is not a read: a call the project's gate or Fleet refused is kept as refused.
+
+`detail` says what kind of act it was where the operation has kinds. For `settle_start`, the outcome's `kind`: `started`, `folded`, `filed`, `queued` or `dropped`, with `job` the Job that asked for the start and `words` its title, or `Queued past the cap of 2, <title>` where it was queued with as many of the project's Jobs building as the building cap allows. For `set_reminder`, its `at` or `daily_at` as given, with `words` its words. For `drop_reminder`, `dropped`, with `words` the dropped reminder's words, or its id where it was not kept. For `command_started_sessions`, the act: `answer`, `approve`, `pause` or `other`. Other operations keep what their Undo reads: the hold's id for `set_hold`, the rule for `lift_hold`, the item for `read_item`. `.armada/documents/first-mate.html`, *The record*.
+
+404 `fleet.no_such_project` for a project he has none of.
+
+`agent_access` is `Operator`: a first mate reads the record of its own project, which the door holds it to (`fleet.operator_other_project`).
+"""

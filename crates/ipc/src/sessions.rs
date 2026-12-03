@@ -1132,6 +1132,15 @@ pub struct WaitingItem {
     /// from `WaitingInput::artifact`, and a sketch's, a draft's or a page's own. Absent otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artifact: Option<String>,
+    /// An agent's item only: the first mate's one-line read of it, from `WaitingInput::read`. Absent otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read: Option<String>,
+    /// An agent's item only: the Jobs it is about, from `WaitingInput::about_jobs`. Absent where it names none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub about_jobs: Vec<SessionId>,
+    /// An agent's item only: the feature catalog area it is in, from `WaitingInput::area`. Absent otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area: Option<String>,
     /// On a `goal_met` item only: the sub project's goal and what landed. Absent otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub goal_met: Option<crate::GoalMet>,
@@ -1151,6 +1160,27 @@ pub struct WaitingItem {
     /// On a `check_leftovers` item only: what the review tools left on the pull request. Absent otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check_leftovers: Option<crate::CheckLeftovers>,
+    /// The project's first mate's reading of this ask, from `read_item`, beside the Job's own `read`, `about_jobs` and
+    /// `area`, which it never changes. Present only while the item is open. Absent where the first mate gave none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_mate: Option<FirstMateReading>,
+}
+
+/// A first mate's reading of one of its Jobs' open asks (`read_item`). The Job's `waiting_for` keeps it on an item whose
+/// id stays, and it goes when the item closes.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FirstMateReading {
+    /// Its one-line read of the ask. Absent where it gave none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read: Option<String>,
+    /// The Jobs the ask is about. Absent where it names none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub about_jobs: Vec<SessionId>,
+    /// The feature catalog area it judged the ask in. Absent where it named none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area: Option<String>,
+    /// When it attached the reading, RFC 3339.
+    pub at: String,
 }
 
 fn is_unplaced(order: &u32) -> bool {
@@ -1177,6 +1207,15 @@ pub struct WaitingInput {
     /// holds, refuses an unknown one, and keeps the id, so Bridge names the artifact and opens it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artifact: Option<String>,
+    /// For the first mate: its one-line read of the item. Fleet trims it, and a blank one is none. Any Job may pass it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read: Option<String>,
+    /// For the first mate: the Jobs the item is about. Fleet refuses one it does not know.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub about_jobs: Vec<SessionId>,
+    /// For the first mate: the feature catalog area the item is in, its own judgement. Fleet trims it and maps nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area: Option<String>,
 }
 
 /// `waiting_for`: the agent sets the whole list of what it needs from the person. An empty list clears it.

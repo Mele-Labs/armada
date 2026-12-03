@@ -242,8 +242,10 @@ async fn words_told_to_a_paused_job_leave_it_paused() {
     assert_eq!(kept_turns(&rig, &id).await, 1);
 }
 
+/// The owner's ruling, 3 Dec 2026: "you definitely shouldn't communicate with a paused job." Another Job's message,
+/// its parent's here, is refused: nothing is kept for its Resume, and the sender is told it is paused.
 #[tokio::test]
-async fn another_jobs_note_leaves_a_paused_job_paused() {
+async fn another_jobs_message_to_a_paused_job_is_refused_and_leaves_it_paused() {
     let rig = rig_placing(None);
     let sender = rig.start().await;
     rig.send(&sender, "hello").await;
@@ -265,10 +267,11 @@ async fn another_jobs_note_leaves_a_paused_job_paused() {
             detail: CallDetail::of(&format!("to {}: please review", fleet::session_host::address_of(id.as_str()))),
         }],
     );
-    eventually(|| async { kept_turns(&rig, &id).await == 1 }).await;
+    eventually(|| async { rig.rows(&sender).await.iter().any(|row| format!("{row:?}").contains("that Job is paused")) }).await;
 
     stays_paused(&rig, &id, starts).await;
-    assert!(rig.rows(&id).await.iter().any(|row| matches!(row, SessionRow::Message { text, .. } if text == "please review")), "on the thread");
+    assert_eq!(kept_turns(&rig, &id).await, 0, "nothing is kept for its Resume");
+    assert!(!rig.rows(&id).await.iter().any(|row| matches!(row, SessionRow::Message { text, .. } if text == "please review")), "not on its thread");
 }
 
 #[tokio::test]

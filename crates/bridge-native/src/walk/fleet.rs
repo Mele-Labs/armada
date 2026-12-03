@@ -72,6 +72,7 @@ impl WalkFleet {
                 sketches: Vec::new(),
             },
             aim: None,
+            on_screen: None,
         };
         self.send("/sessions/message", &body)
     }

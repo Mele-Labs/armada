@@ -5,7 +5,10 @@
 use std::sync::Arc;
 
 use api::{HostedSessions, Sessions};
-use ipc::{CloseSession, JobGroup, JobLamp, JobMark, JobState, PauseSession, SessionId, SessionStanding, SessionTurn, ShowWindow, ViewSession};
+use ipc::{
+    AttachmentReport, CloseSession, JobGroup, JobLamp, JobMark, JobState, PauseSession, SessionFact, SessionId, SessionReport, SessionStanding, SessionTurn, ShowWindow,
+    ViewSession,
+};
 
 use fleet_support::session_host::{eventually, rig_placing, Rig};
 use fleet_support::session_stops::{stopped_a_while_ago, tell_ripe};
@@ -145,9 +148,84 @@ async fn a_resting_job_owing_a_walk_and_a_question_reads_waiting_and_needs_him()
     let rig = rig_placing(None);
     let id = replied(&rig, "Built it.").await;
     rig.fleet.show_window(None, walk_window(&id)).await.expect("shown");
-    let ask = ipc::WaitingInput { id: "which".into(), text: "Which branch?".into(), act: None, options: Vec::new(), approves: false, steps: Vec::new(), artifact: None };
+    let ask = ipc::WaitingInput { id: "which".into(), text: "Which branch?".into(), act: None, options: Vec::new(), approves: false, steps: Vec::new(), artifact: None, read: None, about_jobs: Vec::new(), area: None };
     rig.fleet.waiting_for(None, ipc::SetWaitingFor { items: vec![ask], session_id: Some(id.clone()) }).await.expect("stated");
     assert_eq!(mark(&rig, &id).await, reads(JobState::Waiting, JobLamp::Needs, JobGroup::Needs));
+}
+
+/// A Job whose turn has ended with a background subagent of its own still at work, in a slot of its own so a
+/// quiz can write its page: it reads Subagent, its lamp running in Working.
+async fn subagent_at_work(rig: &Rig) -> SessionId {
+    let id = rig.start().await;
+    let mut hosting = rig.fleet.store().lock().await.hosting(id.as_str()).expect("read").expect("hosted");
+    hosting.lease_slot = Some(3);
+    hosting.lease_branch = Some("armada/a-mark".to_string());
+    rig.fleet.store().lock().await.keep_hosting(&hosting).expect("kept");
+    std::fs::create_dir_all(adapter_traits::slot_path(&rig.root, 3)).expect("a tree");
+    rig.send(&id, "sweep it").await;
+    rig.stand_in.init(0);
+    eventually(|| async { matches!(rig.turn(&id).await, SessionTurn::Working { .. }) }).await;
+    let detail = [("type", "explorer"), ("description", "sweep the docs")].into_iter().map(|(key, value)| (key.to_string(), value.to_string())).collect();
+    let attached = SessionFact::Attached { attachment: AttachmentReport { kind: "subagent".into(), target: "a7".into(), detail } };
+    rig.fleet.report_session(SessionReport { harness: adapters::HOSTED_HARNESS.into(), session_id: id.clone(), fact: attached }).await.expect("kept");
+    rig.stand_in.finishes(0, "A subagent sweeps the docs.");
+    eventually(|| async { rig.turn(&id).await == SessionTurn::Idle }).await;
+    assert_eq!(mark(&rig, &id).await, reads(JobState::Subagent, JobLamp::Running, JobGroup::Working), "the subagent works on");
+    id
+}
+
+fn which_clock(options: Vec<ipc::WaitingOption>, approves: bool) -> ipc::WaitingInput {
+    ipc::WaitingInput { id: "clock".into(), text: "Which clock do the tests run on?".into(), act: None, options, approves, steps: Vec::new(), artifact: None, read: None, about_jobs: Vec::new(), area: None }
+}
+
+fn option(label: &str) -> ipc::WaitingOption {
+    ipc::WaitingOption { label: label.into(), description: None, picture: None }
+}
+
+/// The owner's report of 3 Dec 2026: a Job asked him a question while its subagent ran, and its row never said
+/// Needs you. A question he must answer reads over whatever the Job is still doing.
+#[tokio::test]
+async fn a_question_with_choices_beside_a_working_subagent_reads_waiting_and_needs_him() {
+    let rig = rig_placing(None);
+    let id = subagent_at_work(&rig).await;
+    let ask = which_clock(vec![option("Fake"), option("Frozen")], false);
+    rig.fleet.waiting_for(None, ipc::SetWaitingFor { items: vec![ask], session_id: Some(id.clone()) }).await.expect("stated");
+    assert_eq!(mark(&rig, &id).await, reads(JobState::Waiting, JobLamp::Needs, JobGroup::Needs));
+}
+
+/// An item asking his approval asks as a question with choices does.
+#[tokio::test]
+async fn an_approval_beside_a_working_subagent_reads_waiting_and_needs_him() {
+    let rig = rig_placing(None);
+    let id = subagent_at_work(&rig).await;
+    rig.fleet.waiting_for(None, ipc::SetWaitingFor { items: vec![which_clock(Vec::new(), true)], session_id: Some(id.clone()) }).await.expect("stated");
+    assert_eq!(mark(&rig, &id).await, reads(JobState::Waiting, JobLamp::Needs, JobGroup::Needs));
+}
+
+/// An open quiz round is his to answer, whatever the Job does meanwhile.
+#[tokio::test]
+async fn a_quiz_round_beside_a_working_subagent_reads_waiting_and_needs_him() {
+    let rig = rig_placing(None);
+    let id = subagent_at_work(&rig).await;
+    let question = ipc::QuizQuestion {
+        id: Some("q1".into()),
+        question: "Which clock do the tests run on?".into(),
+        header: String::new(),
+        multi: false,
+        options: [("Fake", "One more fixture"), ("Frozen", "Slower suite")].into_iter().map(|(label, cost)| ipc::QuizOption { label: label.into(), cost: cost.into() }).collect(),
+    };
+    let round = ipc::SendQuizRound { session_id: Some(id.clone()), quiz: "Clocks".into(), questions: vec![question], left: Vec::new(), wrap_pick: false, summary: None };
+    Arc::clone(&rig.fleet).quiz_round_sent(None, round).await.expect("kept");
+    assert_eq!(mark(&rig, &id).await, reads(JobState::Waiting, JobLamp::Needs, JobGroup::Needs));
+}
+
+/// Built work to look at asks nothing: beside a working subagent the row is marked Ready and the Job reads as it was.
+#[tokio::test]
+async fn an_owed_walk_beside_a_working_subagent_leaves_it_reading_subagent() {
+    let rig = rig_placing(None);
+    let id = subagent_at_work(&rig).await;
+    rig.fleet.show_window(None, walk_window(&id)).await.expect("shown");
+    assert_eq!(mark(&rig, &id).await, reads(JobState::Subagent, JobLamp::Ready, JobGroup::Ready));
 }
 
 /// A Job whose turn ends with `said`, which may ask: a reply that asks stands Idle, not Replied.

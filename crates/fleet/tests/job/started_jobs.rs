@@ -959,6 +959,9 @@ async fn raised(rig: &Rig, id: &SessionId, items: &[(&str, bool, &[&str])]) {
             approves: *approves,
             steps: Vec::new(),
             artifact: None,
+            read: None,
+            about_jobs: Vec::new(),
+            area: None,
         })
         .collect();
     rig.fleet.waiting_for(None, SetWaitingFor { session_id: Some(id.clone()), items }).await.expect("raised");
@@ -1127,6 +1130,9 @@ async fn what_a_job_below_asks_waits_on_the_job_above_and_never_reaches_his_need
         approves: false,
         steps: Vec::new(),
         artifact: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
     };
     let which = WaitingInput { act: None, id: "which".into(), text: "Settle which?".into(), ..run.clone() };
     rig.fleet.waiting_for(None, SetWaitingFor { session_id: Some(grandchild.clone()), items: vec![which.clone()] }).await.expect("raised");
@@ -1149,7 +1155,7 @@ async fn what_a_job_below_asks_waits_on_the_job_above_and_never_reaches_his_need
     assert!(done.with_parent.is_empty(), "{:?}", done.with_parent);
     assert!(rig.items(&grandchild).await.contains(&"which".to_string()), "the same item waits on him, on its own row");
     // Raised again, it stays his: the pass is kept.
-    let again = WaitingInput { id: "which".into(), text: "Settle which?".into(), act: None, options: Vec::new(), approves: false, steps: Vec::new(), artifact: None };
+    let again = WaitingInput { id: "which".into(), text: "Settle which?".into(), act: None, options: Vec::new(), approves: false, steps: Vec::new(), artifact: None, read: None, about_jobs: Vec::new(), area: None };
     rig.fleet.waiting_for(None, SetWaitingFor { session_id: Some(grandchild.clone()), items: vec![again] }).await.expect("raised again");
     assert!(rig.items(&grandchild).await.contains(&"which".to_string()));
     assert!(rig.held_above(&grandchild).await.is_empty());
@@ -1240,7 +1246,11 @@ fn what_a_job_asks_waits_on_the_job_above_unless_he_wrote_the_words_it_answers_o
         goal_met: None,
         done: None,
         quiz: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
         check_leftovers: None,
+        first_mate: None,
     };
     let brief = ("2026-12-01T10:00:00.000Z".to_string(), false);
     let his = ("2026-12-01T11:00:00.000Z".to_string(), true);

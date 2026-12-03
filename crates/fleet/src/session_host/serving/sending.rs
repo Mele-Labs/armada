@@ -148,6 +148,7 @@ impl Fleet {
                 queued: false,
                 edited_at: None,
                 aside,
+                talk: None,
             },
             Written::Noticed(notice) => SessionRow::Message {
                 id: self.row_id(session),
@@ -165,6 +166,7 @@ impl Fleet {
                 queued: false,
                 edited_at: None,
                 aside: None,
+                talk: None,
             },
             Written::Row(row) => row.clone(),
             Written::Ran(ran) => SessionRow::Ran {

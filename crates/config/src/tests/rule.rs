@@ -299,7 +299,8 @@ do:
 
 #[test]
 fn a_review_rule_saved_before_triggers_reads_at_opened_advisory_and_uncapped() {
-    let Act::RunReviewTools { tools, cap_cents } = &parsed(REVIEW_RULE).does()[0] else { panic!("not run_review_tools") };
+    let rule = parsed(REVIEW_RULE);
+    let Act::RunReviewTools { tools, cap_cents } = &rule.does()[0] else { panic!("not run_review_tools") };
     assert_eq!(*cap_cents, None);
     assert!(tools.iter().all(|one| one.on == [ReviewTrigger::Opened] && !one.blocking), "{tools:?}");
 }

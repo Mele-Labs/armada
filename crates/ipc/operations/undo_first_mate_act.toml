@@ -1,0 +1,25 @@
+[operations.undo_first_mate_act]
+kind = "command"
+transport = "HTTP"
+agent_access = "No"
+description = "Undoes one act of a project's first mate: Fleet reverses it, or sends the Job his real answer"
+notes = """
+`POST /projects/project/:project/first_mate/acts/:act/undo`, `act` the act's `id` from `list_first_mate_acts`, body `UndoFirstMateAct`: `answer`, his real answer, and `choice`, one of `end`, `keep` and `let_go`. Answers the `FirstMateAct` with `undone_at` set.
+
+| Act | Undo |
+|---|---|
+| `pause_session` | Resumes the Job, where it is still paused by that pause |
+| `wait_on_job` | Clears that Job's wait |
+| `set_hold` | Lifts that hold, and the project's running Jobs are told |
+| `lift_hold` | Sets the rule again, and the project's running Jobs are told |
+| `tell_session` | Tells the Job he undid the message and it is to set it aside, with `answer` as his words where he gives it |
+| `command_started_sessions`, `answer` or `approve` | Needs `answer`: tells the Job the first mate answered for him, his real answer, and that it is to reverse what it did |
+| `start_another_session` | Needs `choice`: `end` ends the Job, `keep` stops its turn and pauses it, `let_go` changes nothing |
+| `settle_start`, `folded`, `dropped` or `queued` | Holds the start for the first mate again, its outcome cleared and its 15 minutes counted from now, and tells the first mate once. Where the start was settled again or lapsed since, it is refused |
+
+Anything else cannot be undone, such as a stop, a priority, or a `settle_start` that `started` or `filed` the start.
+
+**The person's alone** (`api::callers::THE_PERSONS_OWN`): refused 403 `api.the_persons_own` to a call from inside a Job, and not offered to the first mate.
+
+Refused with nothing changed: 404 `fleet.no_such_project` for a project he has none of; 404 `fleet.no_such_first_mate_act` for an id the project does not hold; 422 `fleet.first_mate_act_not_undone` for an act already undone, a refused one, one that cannot be undone, one whose Job or start has moved on, or one missing the `answer` or `choice` it needs, with the reason.
+"""

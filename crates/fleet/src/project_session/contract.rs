@@ -4,7 +4,7 @@
 //! `.armada/documents/first-mate.html`, *Its contract and how it learns*.
 
 use api::Refusal;
-use ipc::{FirstMateContract, WireError};
+use ipc::{FirstMateContract, FirstMateNights, WireError};
 use store::KeptFirstMate;
 
 use crate::daemon::Fleet;
@@ -14,6 +14,12 @@ pub const FIRST_MATE_REFUSED: &str = "fleet.first_mate_refused";
 
 /// What it is called where he named it nothing.
 pub const DEFAULT_NAME: &str = "First mate";
+
+/// Whether `at` is a time of day as `HH:MM`, 24 hours.
+fn clock_time(at: &str) -> bool {
+    let digits = |part: &str, below: u8| part.len() == 2 && part.bytes().all(|byte| byte.is_ascii_digit()) && part.parse::<u8>().is_ok_and(|number| number < below);
+    at.split_once(':').is_some_and(|(hours, minutes)| digits(hours, 24) && digits(minutes, 60))
+}
 
 /// Why `contract` would not keep, where it would not.
 fn unkeepable(contract: &FirstMateContract) -> Option<&'static str> {
@@ -25,6 +31,12 @@ fn unkeepable(contract: &FirstMateContract) -> Option<&'static str> {
     }
     if contract.daily_tokens == Some(0) {
         return Some("a daily cap of 0 tokens would stop it before it starts; leave the cap out for none");
+    }
+    if matches!(&contract.nights, FirstMateNights::PauseAt { at } if !clock_time(at)) {
+        return Some("the time to pause his Jobs at night is not HH:MM, such as 22:30");
+    }
+    if contract.building_cap == Some(0) {
+        return Some("a building cap of 0 would let none of its Jobs build; leave the cap out for none");
     }
     None
 }
@@ -46,6 +58,13 @@ pub(super) fn told(contract: &FirstMateContract) -> String {
     out.extend(lines("His rules:", &contract.rules));
     if let Some(cap) = contract.daily_tokens {
         out.push(format!("Daily cap: {cap} tokens. Past it, stop acting and tell him once."));
+    }
+    out.push(match &contract.nights {
+        FirstMateNights::KeepRunning => "Nights: keep his Jobs running.".to_string(),
+        FirstMateNights::PauseAt { at } => format!("Nights: pause his Jobs at {at}, and resume them in the morning when he is back."),
+    });
+    if let Some(cap) = contract.building_cap {
+        out.push(format!("Building cap: {cap} of this project's Jobs build at once. Start more later, when Vitals and the Jobs building allow."));
     }
     out.join("\n\n")
 }
@@ -83,10 +102,13 @@ impl Fleet {
         }
     }
 
-    /// `get_first_mate`.
+    /// `get_first_mate`, with since when it is past today's cap where it is.
     pub async fn first_mate_read(&self, project: String) -> Result<FirstMateContract, Refusal> {
         let project = self.operator_project_known(&project).await?;
-        self.first_mate_of(&project).await
+        let contract = self.first_mate_of(&project).await?;
+        // A cap he took off since the last tick is no cap now.
+        let past_cap_since = self.first_mate_past_cap_since(&project).filter(|_| contract.daily_tokens.is_some());
+        Ok(FirstMateContract { past_cap_since, ..contract })
     }
 
     /// `save_first_mate`: the contract kept whole. The tick starts or ends the session.
@@ -96,7 +118,7 @@ impl Fleet {
             return Err(Refusal::Unacceptable(WireError::raised(FIRST_MATE_REFUSED, format!("nothing was kept: {why}"), self.run_id())));
         }
         let saved_at = self.now().as_str().to_string();
-        let contract = FirstMateContract { project: project.clone(), saved_at: None, ..contract };
+        let contract = FirstMateContract { project: project.clone(), saved_at: None, past_cap_since: None, ..contract };
         let text = ipc::encode(&contract).map_err(|why| Refusal::Fault(WireError::raised(FIRST_MATE_REFUSED, why.to_string(), self.run_id())))?;
         let kept = KeptFirstMate { project: project.clone(), on: contract.on, contract: text, saved_at: saved_at.clone() };
         self.store().lock().await.keep_first_mate(&kept).map_err(|why| self.ledger_fault(why))?;

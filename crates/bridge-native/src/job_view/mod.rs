@@ -73,14 +73,17 @@ mod pinned;
 mod thread_rail;
 mod place;
 mod plan;
+mod plan_brief;
 mod plan_edit;
 mod plan_marks;
 mod plan_sketches;
+pub(crate) mod plan_small;
 mod plan_track;
 mod pop;
 mod quick;
 mod ready_card;
 mod todo_strip;
+mod one_ask;
 mod ready_compact;
 mod teach;
 mod pr_checks;
@@ -93,6 +96,7 @@ mod web_pages;
 mod page_tab;
 mod parts_card;
 mod parts_fold;
+mod typing;
 mod parts_reader;
 mod live_pill;
 mod page_graphs;
@@ -211,6 +215,23 @@ pub fn keep_arrangements(cx: &mut App) {
     }
 }
 
+/// A walk's Jobs kept with layouts of their own, as an earlier run left them: in the `plan-tab` walk two Jobs on their Plan
+/// tab, and one kept with Spine, Done and Open, which the Plan tab took in, beside Workflow and Deferred. Held in memory.
+pub fn keep_walk_arrangements(scenario: &str, cx: &mut App) {
+    if scenario != "plan-tab" {
+        return;
+    }
+    let kept = |column: &[&str]| {
+        let mut arrangement = pane_tree::build(&pane_tree::Shape::split(pane_tree::Dir::Row, 0.62, pane_tree::Shape::pane(&["thread"]), pane_tree::Shape::pane(column)), Some(column[0]), &[]);
+        // Placed already, so Story, Artifacts and the bands' moves leave it as kept.
+        arrangement.offered.extend(["story", "story_column", "artifacts", "made", "bands", "children"].map(String::from));
+        arrangement
+    };
+    pane_store::write(&pane_store::job_key("plan-tab-1"), &kept(&["plan", "artifacts", "pulls"]), cx);
+    pane_store::write(&pane_store::job_key("plan-tab-2"), &kept(&["plan", "artifacts", "pulls"]), cx);
+    pane_store::write(&pane_store::job_key("plan-tab-3"), &kept(&["spine", "done", "open", "workflow", "deferred"]), cx);
+}
+
 /// The thread's own keys, which the registry does not carry: Electron lets the browser scroll a
 /// focused scroller on these (`SessionThread.tsx`, A1.5).
 pub fn bind(cx: &mut App) {
@@ -273,17 +294,12 @@ pub(crate) enum Extra {
     SlotWait,
     /// A card of what Listen said, by its id, and whether it could not be spoken: the card is taller then.
     Spoken(u64, bool),
-    /// The Job's one compact card of builds to try, pinned at the thread's end while any build is open or put off (`ready_compact`).
-    Ready,
     /// The viewer card of a native walk waiting on him, by its address, and what it draws so a change measures it again (`walk_card`).
     Walk(String, String),
     /// The card of one revision of an artifact that holds parts, at the foot of the thread: the artifact's id and the revision (`parts_card`).
     Parts(String, u32),
     /// What he sent from the sheet on an ask no card of the thread stands for, by its key (`ask_line::answer_key`).
     Answer(String),
-    /// The Job's first open ask in Fleet's order, by its card's key (`first_key`): the one ask that stands as a card, under a bar of the steps
-    /// it leads (`first_card`).
-    First(String),
 }
 
 /// The person's words, drawn in the thread the moment they are sent and until Fleet's own row for
@@ -333,6 +349,8 @@ struct Page {
     version: Option<u64>,
     /// The folds the person opened, by item id.
     opened: HashSet<String>,
+    /// Whether the "In the background" section stands open; folded until he opens it.
+    background_open: bool,
     pending: Vec<Pending>,
     /// Fleet's reason for the last send it refused.
     refused: Option<SharedString>,
@@ -370,7 +388,7 @@ impl Page {
         let list = ListState::new(0, ListAlignment::Top, gpui::px(600.));
         // The thread opens at its newest row and stays there until the person scrolls up.
         list.set_follow_mode(FollowMode::Tail);
-        Page { list, items: 0, lead: 0, before: 0, earlier_version: None, count: 0, extras: Vec::new(), anchors: Vec::new(), answered: Vec::new(), asks: Vec::new(), version: None, opened: HashSet::new(), pending: Vec::new(), refused: None, cards: acts::CardState::default(), dock: dock::DockState::default(), bands: bands::BandState::default(), keys: Rc::default(), arrived: 0..0, review: review::ReviewState::default(), plan_edit: plan_edit::EditState::default(), side: side::SideState::default(), judge: None, ready: Vec::new(), editing: None, edits: HashMap::new(), made: None, made_pages: HashSet::new() }
+        Page { list, items: 0, lead: 0, before: 0, earlier_version: None, count: 0, extras: Vec::new(), anchors: Vec::new(), answered: Vec::new(), asks: Vec::new(), version: None, opened: HashSet::new(), background_open: false, pending: Vec::new(), refused: None, cards: acts::CardState::default(), dock: dock::DockState::default(), bands: bands::BandState::default(), keys: Rc::default(), arrived: 0..0, review: review::ReviewState::default(), plan_edit: plan_edit::EditState::default(), side: side::SideState::default(), judge: None, ready: Vec::new(), editing: None, edits: HashMap::new(), made: None, made_pages: HashSet::new() }
     }
 
     /// The list element of this Job's item `at`. An item of the earlier Job above is drawn with an
@@ -539,8 +557,6 @@ pub struct JobView {
     pop: Option<pop::Pop>,
     /// The find bar over the thread, while it is open.
     find: Option<find::Find>,
-    /// Hide Open group pressed here, with Fleet's setting then: it stands until Fleet's says otherwise.
-    open_group_set: Option<(bool, bool)>,
     /// The Needs you panel, so its keys work once focus is in it.
     dock_focus: FocusHandle,
     /// The options of a question asked in pictures, open over the thread (`choose.rs`).
@@ -592,6 +608,8 @@ pub struct JobView {
     review_from: Option<FocusHandle>,
     /// His notes on a sketch's parts, held until he sends them, by the sketch they are on (`sketch:<job>:<card>`).
     sketch_notes: HashMap<String, Vec<sketch_notes::Held>>,
+    /// The box he is typing in, which nothing Fleet sends moves him out of (`typing.rs`).
+    typing: Option<typing::Typing>,
     /// The last subagent threads read, newest last.
     subagents_read: Vec<(String, subagent_read::SubagentRead)>,
     /// The subagents a press on a thread's row opened as tabs, by `{job}/{subagent}`, for those the Job's ledger does not hold.
@@ -801,7 +819,6 @@ impl JobView {
             place: place::Place::begin(remember, cx),
             focus: cx.focus_handle(),
             pop: None,
-            open_group_set: None,
             dock_focus: cx.focus_handle(),
             choose_focus: cx.focus_handle(),
             scroll_keys: false,
@@ -829,12 +846,13 @@ impl JobView {
             detail_zoom: None,
             review_from: None,
             sketch_notes: HashMap::new(),
+            typing: None,
             subagents_read: Vec::new(),
             subagents_opened: HashMap::new(),
             forks_read: HashMap::new(),
             subagent_tab_polls: HashMap::new(),
             panes: panes::Panes::default(),
-            spine: spine::Spine::new(remember, cx),
+            spine: spine::Spine::new(cx),
             mock_reading: HashSet::new(),
             listen,
             heard: crate::listen::Seen::default(),
@@ -1139,17 +1157,10 @@ impl JobView {
             .unwrap_or_default();
         let (answered, loose_tail) = parts_fold::place(&held.items, &loose);
         cards.extend(loose_tail.into_iter().map(|(key, _)| Extra::Answer(key)));
-        // Of all he is asked, only the first in Fleet's order stands as a card; the next takes its place once it is answered.
-        let first = self.first_ask(id, cx);
-        if let Some(first) = &first {
-            cards.push(Extra::First(first_card::first_key(first)));
-        }
-        // The waiting plan and the pinned sketch stand over the thread only once they no longer ask: while the plan is first the
-        // first card is its one place, else its card is a line (`plan_card`), and the sketch's own card in the thread is.
-        let first_is_plan = first.as_ref().is_some_and(|first| first.kind == review::Kind::Plan);
+        // The thread pins no ask: the Needs you card over the box is the one place a Job asks (`one_ask.rs`). A waiting plan's
+        // card is a line while it asks (`plan_card`), and the pinned sketch stands only once it no longer asks.
         let pin = held.head.sketch.as_ref().map(|one| one.sketch.clone());
         extras.retain(|extra| match extra {
-            Extra::Plan(state) => !(first_is_plan && *state == PlanCardState::Waiting),
             Extra::Sketch(_) => pin.as_deref().is_none_or(|ledger| self.open_ask_of(id, ledger, cx).is_none()),
             _ => true,
         });
@@ -1161,15 +1172,10 @@ impl JobView {
             .filter(|item| self.dock_of(id).is_none_or(|dock| !dock.hidden.contains(item)))
             .chain(self.record(id, cx).into_iter().flat_map(|record| record.answers.iter().map(ask_line::answer_key)))
             .collect();
-        // The builds still to try are one compact card at the thread's end, so pressing one never takes him up into the history.
-        if ready_compact::asks(&held.items) && !first.as_ref().is_some_and(|first| first.kind == review::Kind::Build) {
-            cards.push(Extra::Ready);
-        }
-        // A native walk that waits on him is one viewer card after the builds, and its row in Needs you stands for it.
+        // Words the Judge is reading stand at the thread's end as the card their reading will be. The builds still to try draw no card of their own: the Needs you card holds them.
+        cards.extend(self.judging_words(id, cx));
+        // A native walk that waits on him is one viewer card after them, and its row in Needs you stands for it.
         cards.extend(walk_card::cards(&held.items));
-        // Words the Judge is reading stand at the thread's end as the card their reading will be, ahead of the builds.
-        let reading = cards.iter().position(|card| matches!(card, Extra::Ready)).unwrap_or(cards.len());
-        cards.splice(reading..reading, self.judging_words(id, cx));
         // What runs past a turn that is not working has no line to stand under, so it is a card of its own.
         if !working && !self.behind(id, cx).is_empty() {
             extras.push(Extra::Background);
@@ -1224,7 +1230,10 @@ impl JobView {
         // Items put in front, of this Job or the one above it, leave the person where they were reading. So
         // does a row drawn again under the top: gpui's splice puts the top at the range's start otherwise.
         let shift = (lead + before + added) as isize - (page.lead + page.before) as isize;
-        // A thread that follows its tail needs no top kept: putting one back would stop it following.
+        // A thread that follows its tail needs no top kept: putting one back would stop it following. While he types in one of
+        // its boxes it stops following, so the box stays where he is (`typing.rs`).
+        self.hold_thread(id);
+        let page = self.pages.get_mut(id).expect("the page was just read");
         let top = (page.version.is_some() && !page.list.is_following_tail()).then(|| page.list.logical_scroll_top());
         page.list.splice(from_list..page.count, total - from_list);
         if let Some(top) = top.filter(|top| shift != 0 || added_earlier > 0 || top.item_ix >= from_list) {
@@ -1451,6 +1460,7 @@ impl Render for JobView {
             cx.notify();
         }
         self.tend_kept(window, cx);
+        self.tend_typing(window, cx);
         self.sync_walk_tabs(&id, cx);
         self.sync_web_walks(&id, window, cx);
         self.sync_page_tabs(&id, window, cx);
