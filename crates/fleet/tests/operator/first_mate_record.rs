@@ -132,8 +132,10 @@ async fn undoing_a_message_tells_the_job_to_set_it_aside() {
     let act = acts_of(&two, &two.a).await.pop().expect("kept");
 
     undo(&two, &act.id, UndoFirstMateAct { answer: Some("keep the migration".into()), choice: None }).await.expect("undone");
-    let said = "He undid the first mate's message to you: drop the migration. Set it aside.\n\nHis words: keep the migration";
-    eventually(|| async { sent_to(&two, &job).await.contains(said) }).await;
+    // The process is sent one line of JSON, so the blank line between the two parts reads as an escape there.
+    let (aside, words) = ("He undid the first mate's message to you: drop the migration. Set it aside.", "His words: keep the migration");
+    eventually(|| async { sent_to(&two, &job).await.contains(words) }).await;
+    assert!(sent_to(&two, &job).await.contains(aside), "{}", sent_to(&two, &job).await);
 }
 
 /// **A stop cannot be undone**, and neither can anything else the record cannot reverse: refused with why, and the act
