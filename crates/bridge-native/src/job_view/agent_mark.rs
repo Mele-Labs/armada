@@ -1,6 +1,6 @@
 //! The mark a subagent carries wherever it shows: a small square tinted for its type, holding the type's registry
 //! glyph, with the type's name in its tooltip. A type keeps one glyph and one tint everywhere; a type with no mark of
-//! its own is the bot, untinted.
+//! its own is the bot in a speech bubble, untinted. Every glyph here carries a usage entry in `packages/icons`.
 
 use gpui::{div, prelude::*, AnyElement, Role, SharedString};
 
@@ -14,17 +14,18 @@ pub(super) fn mark_of(agent_type: &str) -> (&'static str, Option<Token>) {
     let name = name.strip_prefix("armada:").unwrap_or(name);
     match name.to_ascii_lowercase().as_str() {
         "explorer" => ("search", Some(token::TOOL_LOOK)),
-        "explore" | "plan" => ("map", Some(token::TOOL_LOOK)),
-        "implementer" => ("hammer", Some(token::TOOL_CHANGE)),
-        "mechanic" => ("wrench", Some(token::TOOL_CHANGE)),
-        "test-runner" => ("terminal", Some(token::TOOL_RUN)),
-        "test-writer" => ("flask-conical", Some(token::STATUS_HANDED_IN)),
-        "docs-writer" => ("file-text", Some(token::STATUS_READY)),
-        "ci-fixer" => ("shield-check", Some(token::STATUS_COMPLETED_SUCCESS)),
-        "gpui-engineer" | "rust-engineer" | "bridge-engineer" | "protocol-engineer" => ("cpu", Some(token::ACCENT)),
+        "explore" => ("telescope", Some(token::TOOL_LOOK)),
+        "plan" => ("clipboard-list", Some(token::TOOL_LOOK)),
+        "implementer" => ("code-xml", Some(token::TOOL_CHANGE)),
+        "mechanic" => ("bolt", Some(token::TOOL_CHANGE)),
+        "test-runner" => ("bug-play", Some(token::TOOL_RUN)),
+        "test-writer" => ("test-tube-diagonal", Some(token::STATUS_HANDED_IN)),
+        "docs-writer" => ("notebook-pen", Some(token::STATUS_READY)),
+        "ci-fixer" => ("stethoscope", Some(token::STATUS_COMPLETED_SUCCESS)),
+        "gpui-engineer" | "rust-engineer" | "bridge-engineer" | "protocol-engineer" => ("hard-hat", Some(token::ACCENT)),
         // The hue the thread's Agent row already takes.
-        "general-purpose" => ("bot", Some(token::STATUS_AWAITING_REVIEW)),
-        _ => ("bot", None),
+        "general-purpose" => ("bot-message-square", Some(token::STATUS_AWAITING_REVIEW)),
+        _ => ("bot-message-square", None),
     }
 }
 
@@ -74,21 +75,24 @@ mod tests {
         .collect();
         assert_eq!(
             glyphs,
-            ["search", "hammer", "wrench", "terminal", "flask-conical", "file-text", "shield-check", "cpu", "cpu", "cpu", "cpu", "bot", "map", "map"]
+            [
+                "search", "code-xml", "bolt", "bug-play", "test-tube-diagonal", "notebook-pen", "stethoscope", "hard-hat", "hard-hat", "hard-hat", "hard-hat",
+                "bot-message-square", "telescope", "clipboard-list"
+            ]
         );
     }
 
     #[test]
     fn the_armada_prefix_is_let_go_before_matching() {
         assert_eq!(mark_of("armada:explorer"), mark_of("explorer"));
-        assert_eq!(mark_of("armada:ci-fixer"), ("shield-check", Some(token::STATUS_COMPLETED_SUCCESS)));
+        assert_eq!(mark_of("armada:ci-fixer"), ("stethoscope", Some(token::STATUS_COMPLETED_SUCCESS)));
         assert_eq!(name_of("armada:mechanic"), "mechanic");
     }
 
     #[test]
     fn an_unknown_type_is_the_bot_untinted() {
-        assert_eq!(mark_of("fixture-author"), ("bot", None));
-        assert_eq!(mark_of(""), ("bot", None));
+        assert_eq!(mark_of("fixture-author"), ("bot-message-square", None));
+        assert_eq!(mark_of(""), ("bot-message-square", None));
     }
 
     #[test]
@@ -99,9 +103,19 @@ mod tests {
     }
 
     #[test]
+    fn every_glyph_is_registered_for_a_subagent_mark() {
+        let registry = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/icons/icons");
+        for kind in ["explorer", "Explore", "Plan", "implementer", "mechanic", "test-runner", "test-writer", "docs-writer", "ci-fixer", "gpui-engineer", "general-purpose"] {
+            let glyph = mark_of(kind).0;
+            let entry = std::fs::read_to_string(registry.join(format!("{glyph}.toml"))).unwrap_or_default();
+            assert!(entry.contains("The mark of a subagent of type"), "{glyph} has a subagent usage in the registry");
+        }
+    }
+
+    #[test]
     fn every_glyph_is_one_the_app_ships() {
         use gpui::AssetSource as _;
-        for kind in ["explorer", "Explore", "implementer", "mechanic", "test-runner", "test-writer", "docs-writer", "ci-fixer", "gpui-engineer", "general-purpose", "unknown"] {
+        for kind in ["explorer", "Explore", "Plan", "implementer", "mechanic", "test-runner", "test-writer", "docs-writer", "ci-fixer", "gpui-engineer", "general-purpose", "unknown"] {
             let path = crate::assets::icon_path(mark_of(kind).0);
             assert!(crate::assets::Assets.load(&path).ok().flatten().is_some(), "{path} ships");
         }
