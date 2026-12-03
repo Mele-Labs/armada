@@ -314,16 +314,23 @@ fn chat_rows(marks: [&str; 2], css: &str) -> String {
     format!(r#"{{"nodes":[{{"id":"rows","kind":"mock","x":0,"y":0,"w":340,"html":"{html}","css":"{css}"}}],"edges":[]}}"#)
 }
 
-/// A small two by two signal flag, in each Job's own pair of colours.
+/// A small two by two signal flag, in each Job's own pair of colours. The page takes no `style` attribute, so each colour is
+/// a class of the sheet.
 fn flag_rows() -> String {
-    let flag = |one: &str, two: &str| format!("<span class='flag'><i style='background:{one}'></i><i style='background:{two}'></i><i style='background:{two}'></i><i style='background:{one}'></i></span>");
-    chat_rows([&flag("#e0a526", "#2b4fa8"), &flag("#d23c3c", "#f2f2f2")], ".flag{display:grid;grid-template-columns:9px 9px;grid-template-rows:9px 9px;flex:none}")
+    let flag = |one: &str, two: &str| format!("<span class='flag'><i class='{one}'></i><i class='{two}'></i><i class='{two}'></i><i class='{one}'></i></span>");
+    chat_rows(
+        [&flag("amber", "navy"), &flag("red", "white")],
+        ".flag{display:grid;grid-template-columns:9px 9px;grid-template-rows:9px 9px;flex:none}.flag i{display:block}.amber{background:#e0a526}.navy{background:#2b4fa8}.red{background:#d23c3c}.white{background:#f2f2f2}",
+    )
 }
 
 /// A tinted square with the agent type's glyph.
 fn glyph_rows() -> String {
-    let glyph = |tint: &str, ink: &str, mark: &str| format!("<span class='glyph' style='background:{tint};color:{ink}'>{mark}</span>");
-    chat_rows([&glyph("#1f4a46", "#5fd4c4", "&#9998;"), &glyph("#3a2f52", "#b79cf2", "&#9733;")], ".glyph{flex:none;width:26px;height:26px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:15px}")
+    let glyph = |kind: &str, mark: &str| format!("<span class='glyph {kind}'>{mark}</span>");
+    chat_rows(
+        [&glyph("writer", "&#9998;"), &glyph("judge", "&#9733;")],
+        ".glyph{flex:none;width:26px;height:26px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:15px}.writer{background:#1f4a46;color:#5fd4c4}.judge{background:#3a2f52;color:#b79cf2}",
+    )
 }
 
 /// A round chip holding the Job's emoji.

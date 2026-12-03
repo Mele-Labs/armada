@@ -296,7 +296,7 @@ mod tests {
         assert_eq!(open.get(..3), Some(&["ask:call-1".to_string(), "ask:call-1#1".into(), "plan:2".into()][..]), "the Job's own order first, then Fleet's");
         press(cx, Role::Button, "Review all");
         assert!(drawn(cx, Role::Label, "The tooltip's words wait on where the count shows"), "a row's second line is its why");
-        assert!(drawn(cx, Role::Label, "The work waits on your answer"), "Fleet's why where the Job named none");
+        assert!(!drawn(cx, Role::Label, "The work waits on your answer"), "no line where the Job named no why and Fleet's is its stock one");
     }
 
     fn item(id: &str, since: &str) -> Item {

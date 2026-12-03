@@ -366,6 +366,13 @@ impl JobView {
     /// the parts on past it.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn drawing_in_place(&self, key: &str, held: &str, text: &str, room: Pixels, tall: Pixels, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        self.zoomed_in_place(&format!("drawing:{key}"), held, text, room, tall, Fit::Column, look, cx)
+    }
+
+    /// A scene zoomed where it stands by the one zoomer, in a box `id` as wide as `room` and as tall as its shape asks up to
+    /// `tall`: a drawing part, or a take drawn large in the sheet or the Needs you card. None where nothing holds the zoomer.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn zoomed_in_place(&self, id: &str, held: &str, text: &str, room: Pixels, tall: Pixels, fit: Fit, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let detail = self.detail_zoom.as_ref()?;
         let raw: ipc::RawScene = ipc::decode("a drawing part's scene", text.as_bytes()).ok()?;
         let scene = crate::scene::read(held, &raw)?;
@@ -382,9 +389,9 @@ impl JobView {
         let lens = Lens { zoom: zoom.scale, pan: (zoom.pan.x, zoom.pan.y) };
         Some(
             labelled(
-                zoomer::bind(div().id(SharedString::from(format!("drawing:{key}"))).relative().w_full().h(high).overflow_hidden(), cx, |_, _, _, _| {})
+                zoomer::bind(div().id(SharedString::from(id.to_string())).relative().w_full().h(high).overflow_hidden(), cx, |_, _, _, _| {})
                     .child(zoom.probe())
-                    .child(div().absolute().inset_0().child(crate::scene::view(SharedString::from(held.to_string()), scene, Fit::Column, Clock::default(), lens)))
+                    .child(div().absolute().inset_0().child(crate::scene::view(SharedString::from(held.to_string()), scene, fit, Clock::default(), lens)))
                     .children(readout.map(|readout| zoomer::corner(look, readout, |this: &mut JobView, _, cx| zoomer::refit(this, cx), cx))),
                 gpui::Role::Group,
                 "Drawing",
@@ -408,7 +415,12 @@ impl JobView {
         if artifact_in(&item).is_some_and(|artifact| self.parts_typing(artifact, window, cx)) {
             return false;
         }
-        if !self.review_zooms(&item, cx) {
+        // Over the takes, ← and → switch the take drawn large, so only ⌘0, ⌘= and ⌘- reach its zoom.
+        let takes = self.ask_of(&item) == super::review::Ask::Takes;
+        if takes && !event.keystroke.modifiers.platform {
+            return false;
+        }
+        if !takes && !self.review_zooms(&item, cx) {
             return false;
         }
         zoomer::keyed(self, &event.keystroke, window, cx)

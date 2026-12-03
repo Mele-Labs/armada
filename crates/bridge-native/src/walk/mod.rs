@@ -556,6 +556,7 @@ pub static WALKS: &[Walk] = &[
             step("› brings the takes to the front in place of the round", Verb::PressOn("button", "Next ask"), "article", "Takes: Which mark reads best on a chat row?"),
             step("The takes stand side by side, up to three across, each picture as wide as its column", Verb::Wheel("article", "Takes: Which mark reads best on a chat row?", 600), "radio", "Pick Emoji per Job"),
             step("A press on a take selects it: an accent outline and tint, and nothing is sent", Verb::PressWithin("article", "Takes: Which mark reads best on a chat row?", "Pick Emoji per Job"), "radio", "Chosen: Emoji per Job"),
+            step("The eye draws it large: it zooms in place, and the takes either side are a press at its edges", Verb::PressWithin("article", "Takes: Which mark reads best on a chat row?", "See Emoji per Job larger"), "button", "Next take"),
             step("Send pick sends it, and the round steps up again", Verb::PressWithin("article", "Takes: Which mark reads best on a chat row?", "Send pick"), "article", "Question: Quiz: Chat rows, round 1"),
         ],
     },

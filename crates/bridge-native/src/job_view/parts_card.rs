@@ -346,6 +346,38 @@ fn is_words_like(part: &ArtifactPart) -> bool {
 }
 
 /// A part a pick answers: a takes part of the `pick` form that asks.
+/// A round icon button for the edge of a picture: the take before or after. Its tooltip names where it goes.
+fn edge_button(look: &Look, id: String, icon: &'static str, said: String) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(SharedString::from(id))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .size(look.length(token::H_CONTROL))
+        .rounded_full()
+        .bg(look.color(token::BG_RAISED))
+        .border(look.length(token::BORDER_WIDTH))
+        .border_color(look.color(token::BORDER_SUBTLE))
+        .cursor_pointer()
+        .hover(|style| style.bg(look.color(token::BG_HOVER)).border_color(look.color(token::BORDER_STRONG)))
+        .tooltip(tip(SharedString::from(said)))
+        .child(glyph(look, icon, Size::Small, look.color(token::FG_DEFAULT)))
+}
+
+/// `button` stood at the left edge of a picture, or its right, with its middle on the picture's middle.
+fn edge(look: &Look, before: bool, button: AnyElement) -> gpui::Div {
+    div()
+        .absolute()
+        .top_0()
+        .bottom_0()
+        .when(before, |side| side.left(look.length(token::SPACE_2)))
+        .when(!before, |side| side.right(look.length(token::SPACE_2)))
+        .flex()
+        .items_center()
+        .child(button)
+}
+
 fn is_pick(part: &ArtifactPart) -> bool {
     part.is_open_ask() && matches!(part.content, PartContent::Takes { form: VoteForm::Pick, .. })
 }
@@ -703,6 +735,13 @@ impl JobView {
 
     /// A take drawn large, or the takes again where `to` is none.
     pub(super) fn large_take(&mut self, key: &str, to: Option<usize>, cx: &mut Context<Self>) {
+        // Each take drawn large starts at fit, in the sheet's zoomer or, in the Needs you card, one of its own.
+        if to.is_some() {
+            match self.detail_zoom.as_mut() {
+                Some(detail) => detail.zoom = super::zoomer::Zoomer::default(),
+                None => self.detail_zoom = Some(super::reader_sheet::DetailZoom::new()),
+            }
+        }
         if let Some(state) = self.parts_state_mut() {
             match to {
                 Some(take) => state.large.insert(key.to_string(), take),
@@ -781,7 +820,10 @@ impl JobView {
             _ => 0,
         });
         let plain = !modifiers.modified();
-        let handled = if pressed == "enter" && modifiers.platform {
+        let handled = if large.is_some() && modifiers.platform && matches!(pressed, "0" | "=" | "+" | "-") {
+            // ⌘0 fits the take drawn large, ⌘= and ⌘- zoom it.
+            super::zoomer::keyed(self, &event.keystroke, window, cx)
+        } else if pressed == "enter" && modifiers.platform {
             if several_picks(&parts) {
                 self.send_picks(artifact, window, cx);
             } else if let Some(key) = take_key.as_deref() {
@@ -1653,50 +1695,51 @@ impl JobView {
         crate::to_review_form::scene_column(key, text, tall, look, flat)
     }
 
-    /// One take drawn large: the take before, this one, the take after and Back, then the picture.
+    /// One take drawn large: its title and Back over it, then its picture with the take before and the take after at its sides.
+    /// The picture zooms in place: a pinch or ⌘ and the wheel, a drag, a double press, ⌘0, ⌘= and ⌘-.
     #[allow(clippy::too_many_arguments)]
     fn large_take_view(&self, c: &Ctx, key: &str, takes: &[PartTake], at: usize, chosen: Option<usize>, open: bool, cx: &Context<Self>) -> AnyElement {
         let look = c.look;
         let take = &takes[at];
         let (title, marked) = pick_mark(&take.title);
         let (prev, next) = ((at + takes.len() - 1) % takes.len(), (at + 1) % takes.len());
-        // A neighbour is named by its own name, in a fixed column that the title never enters.
-        let step = |to: usize, arrow: &'static str, cap: &'static str, before: bool| {
-            let (held, name) = (key.to_string(), pick_mark(&takes[to].title).0.to_string());
-            let said = if before { format!("{arrow} {name}") } else { format!("{name} {arrow}") };
-            labelled(
-                div()
-                    .id(SharedString::from(format!("large-step:{key}:{to}")))
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .items_center()
-                    .gap(look.length(token::SPACE_2))
-                    .when(!before, |one| one.justify_end())
-                    .h(look.length(token::H_CONTROL))
-                    .px(look.length(token::SPACE_2))
-                    .rounded(look.length(token::RADIUS_MD))
-                    .text_size(look.length(token::TEXT_XS))
-                    .text_color(look.color(token::FG_MUTED))
-                    .cursor_pointer()
-                    .hover(|style| style.bg(look.color(token::BG_HOVER)).text_color(look.color(token::FG_DEFAULT)))
-                    .tooltip(tip(SharedString::from(name.clone())))
-                    .child(div().min_w_0().truncate().child(SharedString::from(said)))
-                    .child(super::acts::kbd(look, cap))
-                    .on_click(cx.listener(move |this, _, window, cx| {
-                        this.large_take(&held, Some(to), cx);
-                        this.focus_card_of(&held, window, cx);
-                    })),
-                Role::Button,
-                name,
-            )
+        let step = |to: usize, icon: &'static str, cap: &'static str, name: &'static str, before: bool| {
+            let held = key.to_string();
+            let button = edge_button(look, format!("large-step:{key}:{to}"), icon, format!("{}, {cap}", pick_mark(&takes[to].title).0)).on_click(cx.listener(move |this, _, window, cx| {
+                cx.stop_propagation();
+                this.large_take(&held, Some(to), cx);
+                this.focus_card_of(&held, window, cx);
+            }));
+            edge(look, before, labelled(button, Role::Button, name).into_any_element())
         };
         let back_key = key.to_string();
+        let back = labelled(
+            div()
+                .id(SharedString::from(format!("large-back:{key}")))
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(look.length(token::H_CONTROL_SM))
+                .rounded(look.length(token::RADIUS_MD))
+                .cursor_pointer()
+                .hover(|style| style.bg(look.color(token::BG_HOVER)))
+                .tooltip(tip("Back to the takes, Esc"))
+                .child(glyph(look, "minimize-2", Size::Small, look.color(token::FG_MUTED)))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    cx.stop_propagation();
+                    this.large_take(&back_key, None, cx);
+                    this.focus_card_of(&back_key, window, cx);
+                })),
+            Role::Button,
+            "Back",
+        );
         let on = chosen == Some(at);
         let whole = SharedString::from(title.to_string());
         let heading = div()
             .id(SharedString::from(format!("large-title:{key}")))
-            .w_full()
+            .flex_1()
+            .min_w_0()
             .flex()
             .items_start()
             .gap(look.length(token::SPACE_2))
@@ -1708,31 +1751,22 @@ impl JobView {
             .when(on, |line| line.child(glyph(look, "check", Size::Small, look.color(token::ACCENT))))
             .child(div().min_w_0().line_clamp(2).child(whole))
             .when(marked, |line| line.child(div().flex_none().text_color(look.color(token::FG_MUTED)).child("(Job's pick)")));
-        let heading = labelled(heading, Role::Heading, title.to_string());
-        let bar = div()
-            .flex()
-            .flex_col()
-            .gap(look.length(token::SPACE_1))
-            .child(heading)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(look.length(token::SPACE_2))
-                    .children((takes.len() > 1).then(|| step(prev, "\u{2039}", "\u{2190}", true)))
-                    .children((takes.len() > 1).then(|| step(next, "\u{203a}", "\u{2192}", false)))
-                    .child(labelled(
-                        act(look, format!("large-back:{key}"), "Back", Kind::Ghost, "Esc", true).tooltip(tip("Back to the takes")).on_click(cx.listener(move |this, _, window, cx| {
-                            this.large_take(&back_key, None, cx);
-                            this.focus_card_of(&back_key, window, cx);
-                        })),
-                        Role::Button,
-                        "Back",
-                    )),
-            );
-        // A press on the picture chooses the take; Send pick under it sends it.
-        let picture = self.take_flat(c, key, at, take, open, cx);
-        div().flex().flex_col().gap(look.length(token::SPACE_3)).child(bar).children(picture).into_any_element()
+        let bar = div().flex().items_center().gap(look.length(token::SPACE_2)).child(labelled(heading, Role::Heading, title.to_string())).child(back);
+        // A press on the picture chooses the take; Send pick at the card's foot sends it.
+        let held = format!("part:{}:{key}:{at}:{}:large", c.job, take.scene.as_deref().map_or(0, str::len));
+        let fit = if c.asked.is_some() { crate::scene::Fit::Fill } else { crate::scene::Fit::Column };
+        let zoomed = take.scene.as_deref().and_then(|text| self.zoomed_in_place(&format!("large-take:{key}"), &held, text, self.part_room(c), self.tall_most(c), fit, look, cx));
+        let picture = match zoomed {
+            Some(zoomed) => Some(self.take_press(c, key, at, take, zoomed, open, cx)),
+            None => self.take_flat(c, key, at, take, open, cx),
+        };
+        let several = takes.len() > 1;
+        let stage = div()
+            .relative()
+            .w_full()
+            .children(picture)
+            .when(several, |stage| stage.child(step(prev, "chevron-left", "\u{2190}", "Previous take", true)).child(step(next, "chevron-right", "\u{2192}", "Next take", false)));
+        div().flex().flex_col().gap(look.length(token::SPACE_3)).child(bar).child(stage).into_any_element()
     }
 
     /// The note that goes with a pick, in a box of its own: under each vote where several ask.
@@ -1742,14 +1776,11 @@ impl JobView {
 
     fn note_field(&self, c: &Ctx, key: &str) -> Option<AnyElement> {
         let look = c.look;
-        // In the Needs you card the note is a short field at the left, and gives way only where the card is narrow.
-        let short = c.asked.is_some() && !c.several;
         c.state().notes.get(key).map(|input| {
             labelled(
                 div()
                     .id(SharedString::from(format!("note:{key}")))
-                    .when(short, |field| field.w(look.length(token::W_MENU)).flex_shrink_1())
-                    .when(!short, |field| field.flex_1())
+                    .flex_1()
                     .min_w_0()
                     .h(look.length(token::H_CONTROL))
                     .flex()
@@ -1769,37 +1800,46 @@ impl JobView {
         })
     }
 
-    /// The note beside the pick and Send pick, which sends it: the vote's one act. In the Needs you card Dismiss ends the row.
+    /// The note beside the pick and Send pick, which sends it: the vote's one act. In the Needs you card it is the quiz's foot
+    /// row: the note grows, and the Judge, Dismiss and Send pick stand at the right with their keys in their tooltips.
     fn pick_row(&self, c: &Ctx, key: &str, ready: bool, target: bool, cx: &Context<Self>) -> AnyElement {
         let look = c.look;
         let field = self.note_field(c, key);
         let send_key = key.to_string();
-        let send = labelled(
-            act(look, format!("send-pick:{key}"), "Send pick", Kind::Primary, if target { "\u{2318}\u{21b5}" } else { "" }, ready)
-                .flex_none()
-                .when(ready, |button| button.tooltip(tip("Send your pick to the Job")).on_click(cx.listener(move |this, _, window, cx| this.send_pick(&send_key, window, cx)))),
-            Role::Button,
-            "Send pick",
-        );
-        let away = c.asked.is_some().then(|| {
+        let row = div().id(SharedString::from(format!("pick:{key}"))).w_full().flex().items_center().gap(look.length(token::SPACE_2)).children(field);
+        let row = if c.asked.is_some() {
+            use super::acts::{button, Tone};
+            let send = labelled(
+                button(look, SharedString::from(format!("send-pick:{key}")), "Send pick", Tone::Primary, false, None, ready)
+                    .when(ready, |button| button.tooltip(tip("Send your pick to the Job, \u{2318}\u{21b5}")).on_click(cx.listener(move |this, _, window, cx| this.send_pick(&send_key, window, cx)))),
+                Role::Button,
+                "Send pick",
+            );
             let (ix, id) = (c.ix, c.id.to_string());
-            let run: Do = Rc::new(move |this, act, window, cx| {
-                if act == Act::Dismiss {
-                    this.dismiss_parts(ix, &id, window, cx);
-                }
-            });
-            let foot = Foot { ix, key: c.id.to_string(), asking: true, archivable: false, openable: false, editable: false, commit: false, route: "/sessions/waiting/dismiss", run };
-            div().flex_none().child(ghost(look, &foot, "dismiss", "Dismiss", "D", "Put it away with no answer", Act::Dismiss, cx))
-        });
-        // The Judge ends the row in the card, in a box of the row's height, so its mark sits on the row's line.
-        let judge = c.asked.and_then(|_| self.judge_on_parts(c.ix, c.id, c.page, look, cx)).map(|judge| {
-            div().flex_none().flex().items_center().justify_center().size(look.length(token::H_CONTROL)).child(judge.press)
-        });
-        super::acts::gated(
-            div().id(SharedString::from(format!("pick:{key}"))).flex().items_center().gap(look.length(token::SPACE_2)).children(field).child(send).children(away).children(judge),
-            self.off_shown_to(ANSWER_PART, cx),
-        )
-        .into_any_element()
+            let dismiss = labelled(
+                button(look, SharedString::from(format!("dismiss:{}", c.id)), "Dismiss", Tone::Ghost, false, None, true)
+                    .px(look.length(token::SPACE_2))
+                    .tooltip(tip("Put it away with no answer, D"))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        cx.stop_propagation();
+                        this.dismiss_parts(ix, &id, window, cx);
+                    })),
+                Role::Button,
+                "Dismiss",
+            );
+            // The Judge is an act of its own, an icon with its tooltip: it sends a judge to read the takes before he picks.
+            let judge = self.judge_on_parts(c.ix, c.id, c.page, look, cx).map(|judge| judge.press);
+            row.child(div().flex_none().ml_auto().flex().items_center().gap(look.length(token::SPACE_1)).children(judge).child(dismiss).child(send))
+        } else {
+            row.child(labelled(
+                act(look, format!("send-pick:{key}"), "Send pick", Kind::Primary, if target { "\u{2318}\u{21b5}" } else { "" }, ready)
+                    .flex_none()
+                    .when(ready, |button| button.tooltip(tip("Send your pick to the Job")).on_click(cx.listener(move |this, _, window, cx| this.send_pick(&send_key, window, cx)))),
+                Role::Button,
+                "Send pick",
+            ))
+        };
+        super::acts::gated(row, self.off_shown_to(ANSWER_PART, cx)).into_any_element()
     }
 
     // ---- drawing, buttons and page -----------------------------------------------------------------------------
@@ -2133,7 +2173,7 @@ impl JobView {
             item.name.clone(),
         );
         let place = order.iter().position(|at| *at == shown).unwrap_or(0);
-        let large = self.sheet_large(&c, &key, shown, &takes[shown], place, takes.len());
+        let large = self.sheet_large(&c, &key, takes, &order, shown, place, open, cx);
         let said = c.state().said.get(&key).map(|why| refusal(look, &key, why.clone()));
         // A settled vote is read, not answered: the take he picked stands over the takes, which carry no radios.
         let settled = (!open).then_some(picked).flatten().map(|at| {
@@ -2155,14 +2195,30 @@ impl JobView {
 
     /// The take he is on, drawn as large as the sheet's width and height let it, with which of how many it is, its title and,
     /// where there are others, the keys that switch.
-    fn sheet_large(&self, c: &Ctx, key: &str, at: usize, take: &PartTake, place: usize, count: usize) -> AnyElement {
+    #[allow(clippy::too_many_arguments)]
+    fn sheet_large(&self, c: &Ctx, key: &str, takes: &[PartTake], order: &[usize], at: usize, place: usize, open: bool, cx: &Context<Self>) -> AnyElement {
         let look = c.look;
+        let take = &takes[at];
+        let count = order.len();
         let (title, marked) = pick_mark(&take.title);
         let held = format!("part:{}:{key}:{at}:{}:large", c.job, take.scene.as_deref().map_or(0, str::len));
         let tall = self.sheet.get().height * LARGE_SHARE;
-        let picture = take.scene.as_deref().and_then(|text| self.scene_column(&held, text, tall, look, false));
+        // It zooms in place with the one zoomer: a pinch or ⌘ and the wheel, a drag, a double press, ⌘0, ⌘= and ⌘-.
+        let room = self.part_room(c) - look.length(token::SPACE_4) * 2.;
+        let picture = take.scene.as_deref().and_then(|text| {
+            self.zoomed_in_place(&format!("sheet-large-picture:{key}"), &held, text, room, tall, crate::scene::Fit::Column, look, cx).or_else(|| self.scene_column(&held, text, tall, look, false))
+        });
+        // The take before and after in the strip's order, at the picture's edges, as ← and → go.
+        let step = |by: usize, icon: &'static str, cap: &'static str, name: &'static str, before: bool| {
+            let to = order[(place + by) % count];
+            let (press_key, press_job) = (key.to_string(), c.job.to_string());
+            let button = edge_button(look, format!("sheet-step:{key}:{to}"), icon, format!("{}, {cap}", pick_mark(&takes[to].title).0))
+                .on_click(cx.listener(move |this, _, _, cx| this.as_job(&press_job, |this| this.sheet_view_take(&press_key, to, open, cx))));
+            edge(look, before, labelled(button, Role::Button, name).into_any_element())
+        };
         let well = div()
             .id(SharedString::from(format!("sheet-large:{key}")))
+            .relative()
             .w_full()
             .p(look.length(token::SPACE_4))
             .flex()
@@ -2172,7 +2228,8 @@ impl JobView {
             .bg(look.color(token::SURFACE_WELL))
             .border(look.length(token::BORDER_WIDTH))
             .border_color(look.color(token::BORDER_SUBTLE))
-            .children(picture);
+            .children(picture)
+            .when(count > 1, |well| well.child(step(count - 1, "chevron-left", "\u{2190}", "Previous take", true)).child(step(1, "chevron-right", "\u{2192}", "Next take", false)));
         let name = format!("{} of {count} \u{b7} {title}", place + 1);
         let chip = marked.then(|| self.sheet_pick_chip(look, &format!("sheet-large-pick:{key}")));
         let caption = div()
@@ -2196,17 +2253,7 @@ impl JobView {
                             .child(SharedString::from(name.clone())),
                     )
                     .children(chip),
-            )
-            .when(count > 1, |caption| {
-                caption.child(
-                    div()
-                        .flex_none()
-                        .text_size(look.length(token::TEXT_XS))
-                        .line_height(look.length(token::LEADING_SM))
-                        .text_color(look.color(token::FG_MUTED))
-                        .child("\u{2190} \u{2192} to switch"),
-                )
-            });
+            );
         labelled(div().id(SharedString::from(format!("sheet-large-take:{key}"))).w_full().flex().flex_col().gap(look.length(token::SPACE_2)).child(well).child(caption), Role::Group, name)
             .into_any_element()
     }

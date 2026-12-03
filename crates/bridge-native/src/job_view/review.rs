@@ -570,6 +570,15 @@ fn note_key(job: &str, item: &str) -> String {
     format!("review:{job}:{item}:note")
 }
 
+/// Fleet's stock why for an ask the work waits on, which the owner took off every card on 3 Dec: it says nothing the ask
+/// does not. Fleet still sends it where the Job named no why of its own.
+const STOCK_WHY: &str = "The work waits on your answer";
+
+/// A row's why, or none where it is Fleet's stock line.
+fn own_why(row: &WaitingItem) -> String {
+    if row.why.trim() == STOCK_WHY { String::new() } else { row.why.clone() }
+}
+
 impl JobView {
     pub(super) fn review(&self) -> Option<&ReviewState> {
         self.shown.as_ref().and_then(|id| self.pages.get(id)).map(|page| &page.review)
@@ -726,12 +735,12 @@ impl JobView {
 
     /// Each item's place on Fleet's list and why it stands there, in the order of `items`: 0 and no why where no row stands for it.
     fn fleet_places(&self, job: &str, items: &[Item], waiting: &[WaitingItem]) -> Vec<(u32, String)> {
-        items.iter().map(|item| self.standing_row(job, item, waiting).map_or((0, String::new()), |row| (row.order, row.why.clone()))).collect()
+        items.iter().map(|item| self.standing_row(job, item, waiting).map_or((0, String::new()), |row| (row.order, own_why(row)))).collect()
     }
 
     /// Where `item` stands among Job `job`'s open asks, and why, as Fleet put it.
     pub(super) fn fleet_place(&self, job: &str, item: &Item, cx: &gpui::App) -> (u32, String) {
-        self.record(job, cx).and_then(|record| self.standing_row(job, item, &record.waiting_for)).map_or((0, String::new()), |row| (row.order, row.why.clone()))
+        self.record(job, cx).and_then(|record| self.standing_row(job, item, &record.waiting_for)).map_or((0, String::new()), |row| (row.order, own_why(row)))
     }
 
     /// Each ask titled by its question, as the Job put it on his list: the waiting row's words, where one stands for the item.
