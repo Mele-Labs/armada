@@ -61,7 +61,25 @@ pub struct CockpitScreen {
     toasts: Entity<crate::toasts::Toasts>,
     /// The Fleet whose repositories a pasted pull request link is read against; the walks' own where none.
     fleet: Option<Entity<FleetConnection>>,
+    /// Where the title bar had the window when it last moved, so a move onto another one is told from the bar settling.
+    scope: Option<Scope>,
     _subs: Vec<gpui::Subscription>,
+}
+
+/// Where the title bar has the window: a project, a repository in none, or No project.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Scope {
+    project: Option<String>,
+    lone: Option<String>,
+    no_project: bool,
+}
+
+/// The bar's scope, none until it has settled on one.
+fn scope_of(cx: &App) -> Option<Scope> {
+    let bar = titlebar::live(cx)?;
+    let face = &bar.read(cx).face;
+    let scope = Scope { project: face.scoped_project().map(str::to_string), lone: face.lone_repository().map(str::to_string), no_project: face.no_project() };
+    (scope.project.is_some() || scope.lone.is_some() || scope.no_project).then_some(scope)
 }
 
 /// The screen and its window, for a press from outside them: a banner's.
@@ -241,6 +259,17 @@ impl CockpitScreen {
                         }
                     });
                 }
+                // In the Cockpit the window lands on the new one's home, out of the Job it had open.
+                if cockpit {
+                    let me = me.clone();
+                    cx.defer(move |cx| {
+                        let _ = handle.update(cx, |_, window, cx| {
+                            if let Some(me) = me.upgrade() {
+                                me.update(cx, |this, cx| this.scope_moved(window, cx));
+                            }
+                        });
+                    });
+                }
             }
             // The palette's Kit: a kind brings Kit to the front on that kind.
             if let Asked::KitAt(kind) = asked {
@@ -308,7 +337,8 @@ impl CockpitScreen {
                 cx.stop_propagation();
             }
         }));
-        let mut this = CockpitScreen { jobs, front, cockpit, within: cx.focus_handle(), reviews, kit, features, home: None, usage: None, vitals: None, toasts, fleet: fleet.cloned(), _subs: subs };
+        let scope = scope_of(cx);
+        let mut this = CockpitScreen { jobs, front, cockpit, within: cx.focus_handle(), reviews, kit, features, home: None, usage: None, vitals: None, toasts, fleet: fleet.cloned(), scope, _subs: subs };
         this.name_jobs(cx);
         this.show_places(cx);
         this
@@ -536,6 +566,20 @@ impl CockpitScreen {
             return self.bring(Front::Cockpit, window, cx);
         }
         self.jobs.update(cx, |jobs, cx| jobs.leave_job(window, cx));
+    }
+
+    /// The title bar moved the window onto another project, a repository or No project: the Job open from the one before is
+    /// left, and the Cockpit comes to the front on the new one's home. The bar settling on its first scope moves nothing.
+    fn scope_moved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let now = scope_of(cx);
+        let before = std::mem::replace(&mut self.scope, now.clone());
+        if before.is_none() || before == now {
+            return;
+        }
+        self.bring(Front::Cockpit, window, cx);
+        self.jobs.update(cx, |jobs, cx| {
+            jobs.leave_job(window, cx);
+        });
     }
 }
 
@@ -908,6 +952,45 @@ mod tests {
         redraw(cx);
         assert_eq!(screen.read_with(cx, |screen, _| screen.front), Front::Cockpit);
         assert!(!home(&screen, cx), "coming back to the Cockpit finds the Job as it was");
+    }
+
+    /// A title bar on the mock projects (Armada, then Storefront), settled on the first as a launch does.
+    fn bar_on_projects(cx: &mut VisualTestContext) -> Entity<titlebar::TitleBar> {
+        let bar = cx.update(|window, cx| cx.new(|cx| titlebar::TitleBar::new(window, cx)));
+        let served = crate::mock::repositories();
+        bar.update(cx, |bar, cx| {
+            bar.set_repositories(&served, cx);
+            bar.set_projects(&served, &crate::mock::projects(), cx);
+        });
+        redraw(cx);
+        bar
+    }
+
+    #[gpui::test]
+    fn switching_project_leaves_the_open_job_and_lands_on_the_cockpit_home(cx: &mut TestAppContext) {
+        let (screen, cx) = cockpit_screen(cx);
+        let bar = bar_on_projects(cx);
+        bar.update(cx, |bar, cx| bar.scope_to(Some(0), None, cx));
+        redraw(cx);
+        open_first(&screen, cx);
+        cx.update(|window, cx| screen.update(cx, |screen, cx| screen.bring(Front::Kit, window, cx)));
+        redraw(cx);
+        bar.update(cx, |bar, cx| bar.scope_to(Some(1), None, cx));
+        redraw(cx);
+        assert_eq!(screen.read_with(cx, |screen, _| screen.front), Front::Cockpit, "the Cockpit comes to the front");
+        assert!(home(&screen, cx), "the Job of the project before is left for the new one's home");
+    }
+
+    #[gpui::test]
+    fn the_bar_settling_or_picking_the_same_project_keeps_the_open_job(cx: &mut TestAppContext) {
+        let (screen, cx) = cockpit_screen(cx);
+        let bar = bar_on_projects(cx);
+        bar.update(cx, |bar, cx| bar.scope_to(Some(0), None, cx));
+        redraw(cx);
+        open_first(&screen, cx);
+        bar.update(cx, |bar, cx| bar.scope_to(Some(0), None, cx));
+        redraw(cx);
+        assert!(!home(&screen, cx), "the same project picked again leaves the Job open");
     }
 
     #[gpui::test]
