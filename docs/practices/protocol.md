@@ -2497,3 +2497,25 @@ Bridge's first mate page shows the daily cap reached and since when, tells his r
 **Skew.**
 The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 An older reader ignores the new fields.
+
+## The home Mac's first mate on his other Mac: `Project.first_mate`
+
+Since 3 Dec 2026.
+`crates/ipc/src/projects.rs`, `crates/fleet/src/share.rs`, `crates/fleet/src/project_session/contract.rs`.
+**One optional field**, `Project.first_mate`, and no operation.
+The protocol ID moves with `crates/ipc/src`, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `Project.first_mate` on a copy (`list_projects`, `projects.changed`, `share_projects`) | Fleet writes, Fleet and Bridge read | `FirstMateContract`, the contract the Mac holding the project keeps for it, where one is saved. Absent on this Mac's own projects |
+| `get_first_mate` on a copy | Bridge calls | Answers the contract the copy carries, or a default one where the holding Mac saved none |
+
+**Why.**
+The first mate of a shared project runs on the Mac that holds it, and its row already crosses with the project's Jobs, its items with it.
+The other Mac now reads its contract too, so the pinned row there names and switches it as on the home Mac.
+A save on the home Mac sends the projects again, so the copy keeps step.
+`.armada/documents/first-mate.html`, *Two Macs*.
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+An older Fleet holding the copy ignores `first_mate`, and its `get_first_mate` answers a default contract for the copy as before.
