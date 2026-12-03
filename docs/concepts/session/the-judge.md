@@ -58,6 +58,7 @@ Selected words have no artifact either, so their notes stand on a Judged card at
 A card's notes are drawn twice from one reading, in the card and on its Judged card, so Send to Job or Dismiss in either settles both.
 At its foot the Judge tab says what judging is and holds a small composer in the Judge's own hue, words only, which asks.
 Above that it says what was asked, draws the shape of the reading while it runs, then the notes, a line saying nothing was missed, or why the reading failed.
+Where more than one judge has read the Job, each reading stands under its judge's name; one judge alone takes no heading.
 
 A group of the plan that holds notes carries a chip on its row, a dot in each judge's own hue and how many wait, so the plan stays quiet until he opens one.
 A press on the chip opens the group's notes under its row, its own first and then each task's under the task's words, each note naming its judge in a column of its own.

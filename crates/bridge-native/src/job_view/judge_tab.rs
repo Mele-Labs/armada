@@ -263,8 +263,10 @@ impl JobView {
             .into_any_element()
         };
         // Each judge's reading under its judge's name: its shape while it reads, why it failed, or its notes.
-        let sections: Vec<AnyElement> = self
-            .sections(&id, cx)
+        // One judge alone takes no heading; the name only tells readings apart.
+        let parts = self.sections(&id, cx);
+        let alone = parts.len() == 1;
+        let sections: Vec<AnyElement> = parts
             .into_iter()
             .map(|section| {
                 let head = if section.going { format!("Judge reading as {}", section.name) } else { format!("Judged as {}", section.name) };
@@ -287,17 +289,19 @@ impl JobView {
                         .flex()
                         .flex_col()
                         .gap(look.length(token::SPACE_3))
-                        .child(labelled(
-                            div()
-                                .id(SharedString::from(format!("judge-pane-head-{}", section.judge)))
-                                .text_size(look.length(token::TEXT_SM))
-                                .line_height(look.length(token::LEADING_SM))
-                                .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
-                                .text_color(look.color(token::FG_DEFAULT))
-                                .child(SharedString::from(head.clone())),
-                            Role::Heading,
-                            head.clone(),
-                        ))
+                        .when(!alone, |part| {
+                            part.child(labelled(
+                                div()
+                                    .id(SharedString::from(format!("judge-pane-head-{}", section.judge)))
+                                    .text_size(look.length(token::TEXT_SM))
+                                    .line_height(look.length(token::LEADING_SM))
+                                    .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+                                    .text_color(look.color(token::FG_DEFAULT))
+                                    .child(SharedString::from(head.clone())),
+                                Role::Heading,
+                                head.clone(),
+                            ))
+                        })
                         .children(prompt.map(asked_line))
                         .children(stands),
                     Role::Group,
@@ -408,5 +412,14 @@ mod tests {
         assert!(at("Judged as Adversarial") < at("Judged as Code"), "in the order of the names");
         assert!(drawn(cx, Role::Group, "Finding: The plan names no test for the new state"), "Adversarial's note waits");
         assert_eq!(drawn_like(cx, Role::List, "Notes from the judge").len(), 1, "one list of notes: Code found nothing");
+    }
+
+    #[gpui::test]
+    fn the_judge_tab_of_a_job_one_judge_read_draws_no_heading(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "jobs-two-judges", "mock-02", gpui::size(gpui::px(1400.), gpui::px(900.)), |_| {});
+        view.update_in(cx, |view, window, cx| view.open_judge_pane(window, cx));
+        redraw(cx);
+        assert!(drawn_like(cx, Role::Heading, "Judge").iter().all(|one| !one.starts_with("Judged as ") && !one.starts_with("Judge reading as ")), "one judge takes no heading");
+        assert!(drawn(cx, Role::Status, "Judge reading"), "its reading still stands");
     }
 }
