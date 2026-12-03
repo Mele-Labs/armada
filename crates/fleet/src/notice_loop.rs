@@ -103,7 +103,7 @@ pub fn keep_noticing(
             Box::pin(fleet.walk_builds_driven()).await;
             // Sessions the plan's limit stopped, woken once it has reset.
             fleet.limits_lifted().await;
-            // Each project's session: none is wanted until the first mate, so one an earlier Fleet left running ends.
+            // Each project's first mate: its session started where its contract is on, and ended where it is off.
             fleet.project_sessions_kept().await;
             // Snoozed Jobs whose time has come, back in front of the person.
             fleet.snoozes_ended().await;

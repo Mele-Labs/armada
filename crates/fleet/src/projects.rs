@@ -876,6 +876,14 @@ impl Projects for Fleet {
         self.edit_project(project, EditProject { values: Some(values), ..EditProject::default() }).await
     }
 
+    async fn get_first_mate(&self, project: String) -> Result<ipc::FirstMateContract, Refusal> {
+        self.first_mate_read(project).await
+    }
+
+    async fn save_first_mate(&self, project: String, contract: ipc::FirstMateContract) -> Result<ipc::FirstMateContract, Refusal> {
+        self.first_mate_saved(project, contract).await
+    }
+
     async fn get_project_board(&self, project: String) -> Result<ipc::ProjectBoard, Refusal> {
         self.project_board_read(project).await
     }

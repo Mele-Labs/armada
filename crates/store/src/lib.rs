@@ -124,6 +124,8 @@ mod margin_threads;
 mod page_moves;
 /// The rounds of the quizzes a Job runs through Fleet.
 mod quizzes;
+/// Each project's first mate contract.
+mod first_mate_contracts;
 /// What was said on top of a Job's For you: order, lines, withdrawals and added rows.
 mod for_you;
 /// The order a Job set on its open asks, and why each stands there.
@@ -339,6 +341,7 @@ pub use page_presses::KeptPress;
 pub use page_votes::KeptVote;
 pub use artifact_seen::KeptArtifactSeen;
 pub use quizzes::KeptQuizRound;
+pub use first_mate_contracts::KeptFirstMate;
 pub use margin_threads::{KeptMarginMessage, KeptMarginNote, KeptMarginPlanSpot, KeptMarginRound, KeptMarginSuggestion, KeptMarginThread};
 pub use for_you::{KeptForYouAdded, KeptForYouMark, NewForYouAdded};
 pub use waiting_order::KeptWaitingPlace;

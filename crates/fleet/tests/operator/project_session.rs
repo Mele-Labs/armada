@@ -94,3 +94,51 @@ async fn an_act_only_a_projects_session_may_make_is_refused_to_any_other_caller(
     let refused = rig.fleet.operator_called(None).expect_err("no session placed");
     assert!(format!("{refused:?}").contains("fleet.not_the_operator"), "{refused:?}");
 }
+
+/// A project he has, with no repository. Its id.
+async fn project_added(rig: &fleet_support::session_host::Rig, name: &str) -> String {
+    let added = api::Projects::add_project(rig.fleet.as_ref(), ipc::NewProject { name: name.into(), members: None, place: None, values: None }).await.expect("added");
+    added.projects.into_iter().find(|one| one.name == name).expect("the project").id
+}
+
+/// **The first mate runs while its contract is on**: the tick starts its session under the name he gave it, on the
+/// strongest model,
+/// and ends it once he turns it off.
+#[tokio::test]
+async fn a_contract_switched_on_starts_the_first_mate_and_switched_off_ends_it() {
+    let rig = rig_placing(None);
+    let project = project_added(&rig, "Home").await;
+    let on = ipc::FirstMateContract { on: true, name: "Mate".into(), rules: vec!["No local builds".into()], ..ipc::FirstMateContract::default() };
+    let kept = api::Projects::save_first_mate(rig.fleet.as_ref(), project.clone(), on.clone()).await.expect("kept");
+    assert!(kept.saved_at.is_some() && kept.project == project, "{kept:?}");
+
+    rig.fleet.project_sessions_kept().await;
+    let id = live(&rig).await.expect("started at the tick");
+    let row = rig.fleet.store().lock().await.session(&id).expect("read").expect("a row");
+    assert_eq!(row.title.as_deref(), Some("Mate"), "under his name for it");
+    eventually(|| async { rig.stand_in.starts().iter().any(|one| one.session == id) }).await;
+    let start = rig.stand_in.starts().into_iter().find(|one| one.session == id).expect("its process");
+    assert_eq!(start.model, rig.fleet.models_on().into_iter().next(), "on the strongest model switched on, Opus where it is");
+
+    let read = api::Projects::get_first_mate(rig.fleet.as_ref(), project.clone()).await.expect("read");
+    assert_eq!(read.rules, on.rules, "kept whole");
+    api::Projects::save_first_mate(rig.fleet.as_ref(), project, ipc::FirstMateContract { on: false, ..read }).await.expect("off");
+    rig.fleet.project_sessions_kept().await;
+    assert!(live(&rig).await.is_none(), "ended once he turned it off");
+}
+
+#[tokio::test]
+async fn a_project_with_no_contract_reads_off_and_a_blank_rule_is_kept_nowhere() {
+    let rig = rig_placing(None);
+    let project = project_added(&rig, "Home").await;
+    let read = api::Projects::get_first_mate(rig.fleet.as_ref(), project.clone()).await.expect("read");
+    assert!(!read.on && read.saved_at.is_none(), "the default, off: {read:?}");
+
+    let blank = ipc::FirstMateContract { on: true, rules: vec!["  ".into()], ..ipc::FirstMateContract::default() };
+    let refused = api::Projects::save_first_mate(rig.fleet.as_ref(), project.clone(), blank).await.expect_err("a blank rule");
+    assert!(format!("{refused:?}").contains("fleet.first_mate_refused"), "{refused:?}");
+    assert!(!api::Projects::get_first_mate(rig.fleet.as_ref(), project).await.expect("read").on, "nothing kept");
+
+    let unknown = api::Projects::get_first_mate(rig.fleet.as_ref(), "nobody".into()).await.expect_err("no such project");
+    assert!(format!("{unknown:?}").contains("fleet.no_such_project"), "{unknown:?}");
+}
