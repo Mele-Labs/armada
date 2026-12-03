@@ -16,6 +16,7 @@
 mod drawn_by;
 pub mod live;
 mod panel;
+pub(crate) mod settled;
 pub mod store;
 pub mod tools;
 
@@ -167,6 +168,8 @@ mod beside;
 pub struct Layer {
     /// The features of the opened note: chips under its card and their page beside it.
     beside: Entity<beside::Beside>,
+    /// What Armada's first mate did with each note, by its key.
+    settled: settled::Settled,
     on: bool,
     /// The screen the layer sits over, where aim and a box may hold.
     area: Rc<Cell<Option<Bounds<Pixels>>>>,
@@ -222,6 +225,7 @@ impl Layer {
     pub fn new(area: Rc<Cell<Option<Bounds<Pixels>>>>, targets: Vec<Offered>, cx: &mut Context<Self>) -> Layer {
         Layer {
             beside: beside::Beside::new(cx),
+            settled: settled::Settled::default(),
             on: false,
             area,
             screen: None,
@@ -816,6 +820,7 @@ impl Layer {
         }
         self.opened = Some(id);
         self.deleting_card = false;
+        self.read_settled(cx);
         let card = self.card_focus.clone();
         window.defer(cx, move |window, cx| window.focus(&card, cx));
         let tools = self.note(id).map(|note| note.tools.clone());
@@ -1220,6 +1225,21 @@ impl Render for Layer {
                 .children(feature.as_ref().map(|feature| self.feature_send(id, feature, off, look, window, cx)))
                 .children(note.sent_line().map(|line| {
                     labelled(div().id("note-sent").text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(line.clone()), Role::Status, line)
+                }))
+                .children(self.settled_line(&note.key).map(|line| {
+                    labelled(
+                        div()
+                            .id("note-settled")
+                            .flex()
+                            .items_center()
+                            .gap(look.length(token::SPACE_2))
+                            .text_size(look.length(token::TEXT_XS))
+                            .text_color(look.color(token::FG_MUTED))
+                            .child(glyph("bot", look.length(token::SPACE_3) + look.length(token::SPACE_1) / 2., look.color(token::OPERATOR)))
+                            .child(line.clone()),
+                        Role::Status,
+                        line,
+                    )
                 }))
                 .child(
                     div()

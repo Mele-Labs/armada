@@ -239,6 +239,8 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         // The same Jobs under his projects as `jobs-projects` has them, with the Side Job not started yet: ⌘T starts it, in the
         // project the title bar names (`started_side_job`).
         "project-filter" => include_bytes!("../fixtures/side-jobs.json"),
+        // The same Jobs on Armada, with Armada's first mate holding two things for him (`first_mate_session`).
+        "first-mate" | "leads" => include_bytes!("../fixtures/side-jobs.json"),
         // One Job with only its plan waiting on him, as Fleet served it.
         "needs-plan" => include_bytes!("../fixtures/needs-plan.json"),
         // A plan with a sketch for the whole plan and one for a group, waiting on him beside a question; and the same plan once approved.
@@ -359,10 +361,16 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     if scenario == "job-waits" {
         waiting_jobs(&mut sessions)?;
     }
-    if scenario == "project-filter" {
+    if matches!(scenario, "project-filter" | "first-mate" | "leads") {
         sessions.retain(|one| one.id.as_str() != SIDE_JOB);
     }
-    if matches!(scenario, "jobs-projects" | "project-filter") {
+    if matches!(scenario, "first-mate" | "leads") {
+        sessions.push(first_mate_session()?);
+    }
+    if scenario == "leads" {
+        sessions.push(lead_session()?);
+    }
+    if matches!(scenario, "jobs-projects" | "project-filter" | "first-mate" | "leads") {
         let facts = |project: &str| {
             let raw = format!(r#"{{"turn":{{"state":"idle"}},"mode":"auto","running":false,"project":"{project}"}}"#);
             ipc::decode::<ipc::HostedFacts>("HostedFacts", raw.as_bytes()).map_err(|why| why.to_string())
@@ -795,6 +803,41 @@ const NOW_ANCHOR: &str = "2026-11-09T14:45:00Z";
 /// The Side Job the walks' mock shells start.
 pub const SIDE_JOB: &str = "s-7c41e2a9";
 
+/// Armada's first mate in the `first-mate` walk: its own session, never a Job in the list, holding a clash between two Jobs
+/// and a switch to move from Try to On for him. What the wire does not carry yet is `jobs::first_mate::begin_mock`'s.
+pub const FIRST_MATE: &str = "s-f1a7e000";
+
+fn first_mate_session() -> Result<SessionRecord, String> {
+    let raw = format!(
+        r#"{{"id":"{FIRST_MATE}","harness":"harness","origin":"bridge","cwd":"/sessions/armada","state":"live",
+        "started_at":"2026-11-12T08:00:00Z","last_seen_at":"2026-11-12T09:40:00Z","usage":{{}},"attachments":[],"standing":"idle",
+        "operator":true,"hosted":{{"turn":{{"state":"idle"}},"mode":"auto","running":false,"project":"armada"}},
+        "waiting_for":[
+          {{"id":"mate-clash","text":"Two Jobs change the merge line. Which lands first?","since":"2026-11-12T09:30:00Z","source":"agent",
+            "act":{{"kind":"answer","target":"mate-clash"}},"order":1,"area":"Bridge","about_jobs":["mock-01","mock-03"],
+            "read":"The chip is ready and the thread rows are not. The chip lands today; the thread rows lose half a day to rebase.",
+            "options":[{{"label":"Freshness chip first, thread rows rebase"}},{{"label":"Combine into one branch"}},{{"label":"Thread rows first"}}]}},
+          {{"id":"mate-switch","text":"Move Answer simple asks from Try to On?","since":"2026-11-12T09:35:00Z","source":"agent",
+            "act":{{"kind":"answer","target":"mate-switch"}},"order":2,
+            "options":[{{"label":"Move it to On"}},{{"label":"Keep it on Try"}}]}}
+        ]}}"#
+    );
+    ipc::decode::<SessionRecord>("first mate", raw.as_bytes()).map_err(|why| why.to_string())
+}
+
+/// The lead in the `leads` walk: a Job of Armada's like any, whose phases and talk are `jobs::lead::begin_mock`'s until Fleet
+/// serves leads.
+pub const LEAD: &str = "s-1ead0001";
+
+fn lead_session() -> Result<SessionRecord, String> {
+    let raw = format!(
+        r#"{{"id":"{LEAD}","harness":"harness","origin":"bridge","cwd":"/repos/armada","state":"live","title":"Pocket sync",
+        "manifest_id":"armada","started_at":"2026-11-12T07:00:00Z","last_seen_at":"2026-11-12T09:40:00Z","usage":{{}},"attachments":[],
+        "standing":"working","waiting_for":[]}}"#
+    );
+    ipc::decode::<SessionRecord>("lead", raw.as_bytes()).map_err(|why| why.to_string())
+}
+
 /// The Side Job as Fleet lists it once started in repository `repository`, for `project` where it was started for one.
 pub fn started_side_job(repository: &str, project: Option<&str>) -> Result<SessionRecord, String> {
     let mut one = ipc::decode::<SessionList>("SessionList", include_bytes!("../fixtures/side-jobs.json"))
@@ -894,6 +937,11 @@ pub fn threads(scenario: &str) -> Result<HashMap<String, JobThread>, String> {
     if scenario == "judge-cards" || scenario == "judge-types" {
         judged_cards(&mut all)?;
     }
+    // The first mate's Talk is its thread: the one his Fleet held on 3 Dec 2026, his question and its reply.
+    if scenario == "first-mate" {
+        let thread = ipc::decode::<JobThread>("first mate thread", include_bytes!("../fixtures/first-mate-thread.json")).map_err(|why| why.to_string())?;
+        all.insert(FIRST_MATE.to_string(), thread);
+    }
     // The Job with a To do is the Job under way again, its thread and all.
     if scenario == "plan-small" {
         if let Some(mut thread) = all.get("plan-tr-2").cloned() {
@@ -973,7 +1021,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
     }
     let bytes: &[u8] = match scenario {
         "jobs-screens" | "jobs-pairing" | "jobs-other-mac" => return screens_threads(),
-        "job-view" | "job-for-you" | "job-questions" | "review-palette" | "side-job" | "new-project" | "project-filter" | "asks-answered" => include_bytes!("../fixtures/job-threads.json"),
+        "job-view" | "job-for-you" | "job-questions" | "review-palette" | "side-job" | "new-project" | "project-filter" | "first-mate" | "leads" | "asks-answered" => include_bytes!("../fixtures/job-threads.json"),
         "review-grouped" => include_bytes!("../fixtures/review-grouped-threads.json"),
         "review-asks" => include_bytes!("../fixtures/review-asks-threads.json"),
         "one-ask" => include_bytes!("../fixtures/one-ask-threads.json"),

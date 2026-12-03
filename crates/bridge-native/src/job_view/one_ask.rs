@@ -40,7 +40,7 @@ pub(super) struct Queued {
 
 impl Queued {
     /// The Job the ask waits in: the started Job's, else the shown Job's.
-    fn job(&self) -> &str {
+    pub(super) fn job(&self) -> &str {
         self.from.as_ref().map_or(self.item.job.as_str(), |(job, _)| job.as_str())
     }
 }
@@ -59,11 +59,16 @@ impl JobView {
         }
         // An ask with no place stands last.
         queue.sort_by_key(|(place, one)| (if *place == 0 { u32::MAX } else { *place }, one.from.is_none()));
+        // A first mate's area chip brings that area's items first, in the same order otherwise.
+        if let Some(area) = self.list.read(cx).mate_area().filter(|_| self.is_mate(job, cx)) {
+            let elsewhere = |one: &Queued| self.record(job, cx).and_then(|record| record.waiting_for.iter().find(|item| item.id == one.item.id)).and_then(|item| item.area.as_deref()) != Some(area);
+            queue.sort_by_key(|(_, one)| elsewhere(one));
+        }
         queue.into_iter().map(|(_, one)| one).collect()
     }
 
     /// Where the ask in front stands in the queue: the one brought to the front while it still waits, else the first.
-    fn front_at(&self, job: &str, queue: &[Queued]) -> usize {
+    pub(super) fn front_at(&self, job: &str, queue: &[Queued]) -> usize {
         let chosen = self.dock_of(job).and_then(|dock| dock.ask_front.as_deref());
         queue.iter().position(|one| Some(one.item.id.as_str()) == chosen).unwrap_or(0)
     }
@@ -295,7 +300,9 @@ impl JobView {
                 why,
             )
         });
-        let body = self.ask_body(id, now, room, look, cx);
+        // A first mate's ask is its own card: the question, the Jobs, its read and the answer rows (`mate_card`).
+        let mate = now.from.is_none() && now.item.kind == Kind::Question && self.is_mate(id, cx);
+        let body = if mate { None } else { self.ask_body(id, now, room, look, cx) };
         let card = div()
             .id("one-ask")
             .when(!self.needs_up(id, cx), |card| card.track_focus(&self.dock_focus))
@@ -314,10 +321,11 @@ impl JobView {
             .border_b(look.length(token::BORDER_WIDTH))
             .border_color(look.color(token::BORDER_SUBTLE))
             // Each part keeps its height and the card scrolls, so nothing in it is squeezed under the next.
-            .child(head.flex_none())
-            .child(div().flex_none().flex().flex_col().gap(look.length(token::SPACE_1)).child(question).children(why))
+            .when(!mate, |card| card.child(head.flex_none()).child(div().flex_none().flex().flex_col().gap(look.length(token::SPACE_1)).child(question).children(why)))
+            .when(mate, |card| card.child(div().flex_none().child(self.mate_ask(now, cx))))
             .children(body.map(|body| div().flex_none().child(body)));
-        Some(labelled(card, Role::Article, format!("{word}: {}", now.item.name)).into_any_element())
+        let said = if mate { now.item.name.clone() } else { format!("{word}: {}", now.item.name) };
+        Some(labelled(card, Role::Article, said).into_any_element())
     }
 
     /// The ask's own answers, as its kind has them: a question's options, the takes, a plan's track and Approve, a draft's
@@ -642,6 +650,11 @@ impl JobView {
             "escape" if plain => {
                 cx.stop_propagation();
                 self.fold_ask(true, window, cx);
+            }
+            digit if plain && now.item.kind == Kind::Question && now.from.is_none() && digit.len() == 1 && digit.chars().all(|c| c.is_ascii_digit()) && self.is_mate(&id, cx) => {
+                if self.mate_key(&now, digit.parse::<usize>().unwrap_or(0), window, cx) {
+                    cx.stop_propagation();
+                }
             }
             digit if plain && now.item.kind == Kind::Question && digit.len() == 1 && digit.chars().all(|c| c.is_ascii_digit()) => {
                 let count = self.record(now.job(), cx).and_then(|record| record.waiting_for.iter().find(|one| one.id == now.item.id).map(|one| one.options.len())).unwrap_or(0);

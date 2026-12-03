@@ -76,6 +76,7 @@ is the back-fill by hand that this section existed to prevent.
 ⌥⌘L      Judge the Job of the focused row of the Jobs list, in the native Bridge only
 ⇧⌘J      Judge…: what the open Job holds, to pick one to judge, in the native Bridge only
 ⌘1–⌘9    go to a tab: Cockpit (in the native Bridge it holds the Jobs list and the home, and it has no Jobs tab), Jobs, Studios, Logbook, Reviews, Issues, Features (native only), Projects or System, as the bar draws them, from a Job's message box too
+⌘0       open the first mate: the project's own, where a Job opens, from anywhere, a text box included, in the native Bridge only
 ⌘,       open Settings
 ⌘O       open a file in the side panel
 ⌘D       split the focused pane of the open Job, the new pane to its right
