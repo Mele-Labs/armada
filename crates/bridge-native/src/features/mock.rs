@@ -110,7 +110,7 @@ pub fn library_of(id: &str) -> FeatureLibrary {
                 librarian: librarian(Reading::Current),
             }
         }
-        "store" => FeatureLibrary { project: id.into(), areas: vec![area("checkout", "Checkout", vec![feature("checkout", "cart", "Cart", "Items, quantities, totals")])], librarian: librarian(Reading::Never) },
+        "store" | "storefront" => FeatureLibrary { project: id.into(), areas: vec![area("checkout", "Checkout", vec![feature("checkout", "cart", "Cart", "Items, quantities, totals")])], librarian: librarian(Reading::Never) },
         _ => library(),
     }
 }

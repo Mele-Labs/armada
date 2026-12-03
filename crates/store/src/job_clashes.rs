@@ -87,6 +87,13 @@ impl Store {
             .map_err(failed("reading the order two Jobs settled"))
     }
 
+    /// Drop every clash `session` is one of two in, as its Job ended: no Job can settle one with it.
+    pub fn forget_job_clashes_of(&mut self, session: &str) -> Result<usize, WriteError> {
+        self.conn
+            .execute("DELETE FROM job_clashes WHERE pair_a = ?1 OR pair_b = ?1", [session])
+            .map_err(failed("dropping the clashes of a Job that ended"))
+    }
+
     /// Every clash `session` is one of two in, oldest first.
     pub fn job_clashes_of(&self, session: &str) -> Result<Vec<KeptClash>, WriteError> {
         let doing = "reading the order two Jobs settled";

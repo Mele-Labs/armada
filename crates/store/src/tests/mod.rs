@@ -5,6 +5,7 @@
 
 mod corrupt;
 mod claims_told;
+mod job_clashes;
 mod check_sets;
 mod uat_rounds;
 mod rows_from_newer;

@@ -171,6 +171,7 @@ impl Sessions for Fleet {
         let mut subagent_row: Option<SubagentRow> = None;
         // A turn ended: a subagent row still running whose transcript ended is settled once the store is let go.
         let mut turn_over = false;
+        let mut turn_began: Option<String> = None;
         // The words the mod sent a turn back with, kept as a notice once the store is let go.
         let mut sent_back: Option<String> = None;
         // What a Job wrote under a `scenes/` folder, which a prototype it showed is redrawn from once the store is let go.
@@ -388,7 +389,7 @@ impl Sessions for Fleet {
                 // A turn begun again is work the agent had said was over, and ends the reply the turn
                 // before left. A hosted session's own process says so, so only a terminal's is read here.
                 if terminal {
-                    self.hosts().terminals().turn_began(&id);
+                    self.hosts().terminals().turn_began(&id, &now);
                     self.hosts().of(&id).state().carded = false;
                     store.clear_done(&id).map_err(fault)?;
                     store.clear_session_gate_hold(&id).map_err(fault)?;
@@ -398,6 +399,7 @@ impl Sessions for Fleet {
             }
             SessionFact::TurnCompleted { said } => {
                 session.last_turn_at = Some(now.clone());
+                turn_began = if terminal { self.hosts().terminals().turn_began_at(&id) } else { None };
                 if terminal {
                     self.hosts().terminals().turn_over(&id);
                     self.timeline().close_bursts_of(&Doer::of_session(&session));
@@ -582,7 +584,7 @@ impl Sessions for Fleet {
         }
         // A walk built from a commit the Job has moved past is built again, with no one asking.
         if turn_over {
-            Box::pin(self.walk_builds_moved(&session.id, true)).await;
+            Box::pin(self.walk_builds_moved(&session.id, true, turn_began.as_deref())).await;
         }
         if let Some((tool, address)) = reminder {
             let row = ipc::SessionRow::BrowserReminder { id: self.row_id(&session.id), at: self.instant(), tool, address };

@@ -29,8 +29,10 @@ impl Fleet {
         self.feature_library().feature_sections_written(&job, write, commit, &self.projects_held(), |job| self.closed(job)).await
     }
 
-    /// `upsert_features`. **Nothing is kept unless every feature names an area**, one of the call's or one already kept.
+    /// `upsert_features`, and a seed through it. **Nothing is kept unless every feature names an area**, one of the call's
+    /// or one already kept, **and is code in a repository the project holds**.
     pub(super) async fn features_upserted(&self, upsert: UpsertFeatures) -> Result<FeaturesUpserted, Refusal> {
+        self.features_belong(&upsert).await?;
         self.feature_library().features_upserted(upsert, async || self.feature_writes_refiled().await).await
     }
 }

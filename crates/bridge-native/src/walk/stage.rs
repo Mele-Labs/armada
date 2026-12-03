@@ -40,6 +40,8 @@ impl Stage {
         crate::drafts::forget_all(cx);
         crate::pairing::begin_mock(walk.scenario, cx);
         crate::graph::mock::begin(walk.scenario, cx);
+        crate::jobs::first_mate::begin_mock(walk.scenario, cx);
+        crate::jobs::lead::begin_mock(walk.scenario, cx);
         cx.set_global(crate::jobs::WalkGroup(if BY_STATE.contains(&walk.name) { crate::jobs::Group::State } else { crate::jobs::Group::Project }));
         crate::job_view::keep_walk_arrangements(walk.scenario, cx);
         match walk.screen {
@@ -138,7 +140,7 @@ impl Stage {
                 let records = crate::mock::jobs(walk.scenario)?;
                 let list: Entity<JobsList> = cx.new(|cx| JobsList::mock(&records, cx));
                 // These walks open with the list on the bar's project, as a live window does.
-                if matches!(walk.name, "native-project-filter" | "native-move-job-to-project") {
+                if matches!(walk.name, "native-project-filter" | "native-move-job-to-project" | "first-mate" | "leads") {
                     let project = crate::titlebar::scenes::opening_project(cx);
                     list.update(cx, |list, cx| list.keep_to_project(project, cx));
                 }

@@ -18,6 +18,7 @@ mod tiles;
 mod tuning;
 mod sign_in_app;
 mod store;
+mod first_mate;
 pub mod layout;
 pub(crate) mod macs;
 pub(crate) mod mock;

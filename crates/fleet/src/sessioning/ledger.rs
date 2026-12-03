@@ -522,6 +522,8 @@ impl Fleet {
         }
         let between = live && at_rest(record.standing) && record.waiting_for.is_empty();
         let excused = !between
+            // A project's first mate rests between events by design: its idle turn is its work, never a stop.
+            || record.operator
             || parked
             // A question that lapsed waits on him though no item lists it: that is not silence.
             || lapsed

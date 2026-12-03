@@ -9,6 +9,8 @@
 
 internal! {
 pub(crate) mod asking;
+mod belonging;
+mod catalog_repair;
 pub(crate) mod catalog_rules;
 mod changing;
 mod consulting;

@@ -20,6 +20,7 @@ use chrono::{DateTime, Local};
 use gpui::{div, img, prelude::*, AnyElement, Context, FontWeight, KeyDownEvent, ObjectFit, Role, ScrollHandle, SharedString, Window};
 use ipc::{SessionRow, ThreadItem, WalkBuild, WalkBuildState, WalkShot};
 
+use super::acts::Mode;
 use super::dock::filled;
 use super::row_tabs::is_native;
 use super::rows::{glyph, tip, Size};
@@ -175,6 +176,8 @@ pub(super) struct State {
     step: HashMap<String, usize>,
     /// The walks whose card he folded to one line.
     folded: HashSet<String>,
+    /// The walks he opened again after the card folded itself, as it does once he has sent the Job words on the walk.
+    unfolded: HashSet<String>,
     /// What he sent from the card, so it asks once.
     sent: HashMap<String, &'static str>,
     /// Each strip's scroll, so a step stays in view.
@@ -282,7 +285,13 @@ impl JobView {
 
     fn walk_fold(&mut self, url: &str, fold: bool, cx: &mut Context<Self>) {
         let Some(page) = self.shown.clone().and_then(|job| self.pages.get_mut(&job)) else { return };
-        let changed = if fold { page.cards.walks.folded.insert(url.to_string()) } else { page.cards.walks.folded.remove(url) };
+        let changed = if fold {
+            page.cards.walks.unfolded.remove(url);
+            page.cards.walks.folded.insert(url.to_string())
+        } else {
+            page.cards.walks.unfolded.insert(url.to_string());
+            page.cards.walks.folded.remove(url)
+        };
         if changed {
             if let Some(at) = Self::walk_at(page, url) {
                 page.remeasure(at);
@@ -296,6 +305,7 @@ impl JobView {
         let Some(page) = self.shown.clone().and_then(|job| self.pages.get_mut(&job)) else { return };
         let Some(at) = Self::walk_at(page, url) else { return };
         page.cards.walks.folded.remove(url);
+        page.cards.walks.unfolded.insert(url.to_string());
         page.remeasure(at);
         page.list.scroll_to(gpui::ListOffset { item_ix: page.entry(at), offset_in_item: gpui::px(0.) });
         if let Some(spot) = page.keys.spot_of(&card_key(url)) {
@@ -318,7 +328,49 @@ impl JobView {
         let held = url.to_string();
         self.send_to_job(job.to_string(), text, key, window, cx, move |this, _, cx| {
             if let Some(page) = this.shown.clone().and_then(|job| this.pages.get_mut(&job)) {
-                page.cards.walks.sent.insert(held, said);
+                page.cards.walks.sent.insert(held.clone(), said);
+                if let Some(at) = Self::walk_at(page, &held) {
+                    page.remeasure(at);
+                }
+            }
+            cx.notify();
+        });
+    }
+
+    /// Ask for changes opens a note under the card: what should change, with Cancel and Send.
+    fn walk_ask(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(at) = self.shown.as_ref().and_then(|job| self.pages.get(job)).and_then(|page| Self::walk_at(page, url)) else { return };
+        self.open_note(at, &card_key(url), "What should change?", window, cx);
+    }
+
+    fn walk_ask_shut(&mut self, url: &str, cx: &mut Context<Self>) {
+        let Some(at) = self.shown.as_ref().and_then(|job| self.pages.get(job)).and_then(|page| Self::walk_at(page, url)) else { return };
+        self.close_box(at, &card_key(url), cx);
+    }
+
+    /// Send the Job what should change in the walk, as a message that names the walk, and fold the card.
+    fn walk_ask_send(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(job) = self.shown.clone() else { return };
+        let key = card_key(url);
+        let words = self.typed_in(&key, Mode::Note, cx).trim().to_string();
+        if words.is_empty() || self.pages.get(&job).is_some_and(|page| page.cards.walks.sent.contains_key(url)) {
+            return;
+        }
+        let text = format!("Changes asked on the walk {url}:\n\n{words}");
+        if let Some(page) = self.pages.get_mut(&job) {
+            page.cards.said.remove(&key);
+        }
+        let held = url.to_string();
+        self.send_to_job(job.to_string(), text, key.clone(), window, cx, move |this, _, cx| {
+            let at = this.shown.as_ref().and_then(|job| this.pages.get(job)).and_then(|page| Self::walk_at(page, &held));
+            if let Some(at) = at {
+                this.close_box(at, &key, cx);
+            }
+            if let Some(page) = this.shown.clone().and_then(|job| this.pages.get_mut(&job)) {
+                page.cards.walks.sent.insert(held.clone(), "Changes");
+                if let Some(at) = Self::walk_at(page, &held) {
+                    page.remeasure(at);
+                }
             }
             cx.notify();
         });
@@ -331,9 +383,11 @@ impl JobView {
         let build = walk.build.as_ref();
         let shots: &[WalkShot] = build.map_or(&[], |build| build.shots.as_slice());
         let state = &page.cards.walks;
-        let folded = state.folded.contains(url);
-        let spot = page.keys.spot(&card_key(url), cx);
         let sent = state.sent.get(url).copied();
+        // Once he has sent the Job words on the walk, or the Job is changing it for his notes, the card folds itself to its line.
+        let settled = sent.is_some() || matches!(read, Read::Changing | Read::BuildingChanges);
+        let folded = state.folded.contains(url) || (settled && !state.unfolded.contains(url));
+        let spot = page.keys.spot(&card_key(url), cx);
         let may_answer = read.answers() && !walk.takes && sent.is_none();
         let key = url.to_string();
 
@@ -401,7 +455,8 @@ impl JobView {
         if folded {
             let first = shots.first().map(|shot| div().flex_none().w(look.length(token::SPACE_12) - look.length(token::SPACE_2)).h(look.length(token::SPACE_6) + look.length(token::SPACE_2)).rounded(look.length(token::RADIUS_SM)).overflow_hidden().bg(look.color(token::BG_SUNKEN)).child(picture(shot, crate::walk::check::SMALL)));
             let steps = (!shots.is_empty()).then(|| div().flex_none().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(format!("{} steps", shots.len()))));
-            let ship = (!walk.takes && read.answers()).then(|| ship_it(url));
+            let ship = (!walk.takes && read.answers() && sent.is_none()).then(|| ship_it(url));
+            let sent_chip = sent.map(|said| div().flex_none().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(if said == "Changes" { "Sent back".to_string() } else { format!("{said} sent") })));
             let line = div()
                 .flex()
                 .items_center()
@@ -414,6 +469,7 @@ impl JobView {
                 .child(div().flex_1().min_w_0().truncate().text_size(look.length(token::TEXT_BASE)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child(SharedString::from(walk.title.clone())))
                 .children(steps)
                 .child(state_chip(read, url, look))
+                .children(sent_chip)
                 .children(ship)
                 .child(fold_button);
             return Some(labelled(frame.child(line), Role::Article, name).into_any_element());
@@ -435,7 +491,7 @@ impl JobView {
             .child(fold_button);
         let brief = walk.brief.clone().map(|brief| div().px(look.length(token::SPACE_4)).pt(look.length(token::SPACE_3)).text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(brief)));
         let (ink, _) = read.hue();
-        let said = read.line(build.and_then(|build| build.noted.as_ref()), now).or_else(|| sent.map(|said| format!("{said} sent to the Job")));
+        let said = read.line(build.and_then(|build| build.noted.as_ref()), now).or_else(|| sent.map(|said| if said == "Changes" { "Sent back to the Job".to_string() } else { format!("{said} sent to the Job") }));
         let said = said.map(|said| {
             labelled(
                 div().id(SharedString::from(format!("walk-line:{key}"))).px(look.length(token::SPACE_4)).pt(look.length(token::SPACE_2)).text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(ink)).child(SharedString::from(said.clone())),
@@ -598,7 +654,37 @@ impl JobView {
             let target = url.to_string();
             button("walk-approve", "Approve", Weight::Plain, "Previews it in the app before landing it", may_answer, Box::new(move |this, window, cx| this.walk_verdict(&target, false, window, cx)))
         });
+        let asking = page.cards.boxes.contains_key(&format!("{}:{:?}", card_key(url), Mode::Note));
+        let ask = (!walk.takes).then(|| {
+            let target = url.to_string();
+            button("walk-ask", "Ask for changes", Weight::Plain, "Sends it back to the Job with what should change", may_answer && !asking, Box::new(move |this, window, cx| this.walk_ask(&target, window, cx)))
+        });
         let ship = (!walk.takes).then(|| ship_it(url));
+        let note = asking.then(|| {
+            let blank = self.typed_in(&card_key(url), Mode::Note, cx).trim().is_empty();
+            let (cancel, send) = (url.to_string(), url.to_string());
+            page.keys.commit(&card_key(url), Some(std::rc::Rc::new({
+                let send = send.clone();
+                move |this: &mut JobView, window: &mut Window, cx: &mut Context<JobView>| this.walk_ask_send(&send, window, cx)
+            })));
+            div()
+                .flex()
+                .flex_col()
+                .gap(look.length(token::SPACE_2))
+                .px(look.length(token::SPACE_4))
+                .pt(look.length(token::SPACE_3))
+                .child(div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).text_color(look.color(token::FG_MUTED)).child("What should change?"))
+                .children(self.box_of(&card_key(url), Mode::Note, "What should change?", look, cx))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .justify_end()
+                        .gap(look.length(token::SPACE_2))
+                        .child(button("walk-ask-cancel", "Cancel", Weight::Plain, "Keep the walk as it is", true, Box::new(move |this, _, cx| this.walk_ask_shut(&cancel, cx))))
+                        .child(button("walk-ask-send", "Send", Weight::Pick, "Send it back with this note", !blank, Box::new(move |this, window, cx| this.walk_ask_send(&send, window, cx)))),
+                )
+        });
         let foot = div()
             .flex()
             .flex_wrap()
@@ -611,10 +697,11 @@ impl JobView {
             .border_color(look.color(token::BORDER_SUBTLE))
             .child(open)
             .child(div().flex_1())
+            .children(ask)
             .children(approve)
             .children(ship);
 
-        Some(labelled(frame.child(head).children(brief).children(said).children(refused).children(view).child(foot), Role::Article, name).into_any_element())
+        Some(labelled(frame.child(head).children(brief).children(said).children(refused).children(view).children(note).child(foot), Role::Article, name).into_any_element())
     }
 
     /// The walk's row in Needs you, which stands in for it where the thread holds its card: the Walk chip, where it stands in words,

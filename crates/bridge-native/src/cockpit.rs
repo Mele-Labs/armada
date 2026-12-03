@@ -61,7 +61,30 @@ pub struct CockpitScreen {
     toasts: Entity<crate::toasts::Toasts>,
     /// The Fleet whose repositories a pasted pull request link is read against; the walks' own where none.
     fleet: Option<Entity<FleetConnection>>,
+    /// Where the title bar had the window when it last moved, so a move onto another one is told from the bar settling.
+    scope: Option<Scope>,
     _subs: Vec<gpui::Subscription>,
+}
+
+/// Where the title bar has the window: a project, a repository in none, or No project.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Scope {
+    project: Option<String>,
+    lone: Option<String>,
+    no_project: bool,
+}
+
+/// The bar's scope, none until it has settled on one.
+fn scope_of(cx: &App) -> Option<Scope> {
+    // Before the bar is drawn, the face it will open on: a walk's, set before its screens are made.
+    let bar = titlebar::live(cx);
+    let opening = cx.try_global::<titlebar::scenes::Opening>().map(|opening| &opening.0);
+    let face = match &bar {
+        Some(bar) => &bar.read(cx).face,
+        None => opening?,
+    };
+    let scope = Scope { project: face.scoped_project().map(str::to_string), lone: face.lone_repository().map(str::to_string), no_project: face.no_project() };
+    (scope.project.is_some() || scope.lone.is_some() || scope.no_project).then_some(scope)
 }
 
 /// The screen and its window, for a press from outside them: a banner's.
@@ -241,6 +264,17 @@ impl CockpitScreen {
                         }
                     });
                 }
+                // In the Cockpit the window lands on the new one's home, out of the Job it had open.
+                if cockpit {
+                    let me = me.clone();
+                    cx.defer(move |cx| {
+                        let _ = handle.update(cx, |_, window, cx| {
+                            if let Some(me) = me.upgrade() {
+                                me.update(cx, |this, cx| this.scope_moved(window, cx));
+                            }
+                        });
+                    });
+                }
             }
             // The palette's Kit: a kind brings Kit to the front on that kind.
             if let Asked::KitAt(kind) = asked {
@@ -308,7 +342,8 @@ impl CockpitScreen {
                 cx.stop_propagation();
             }
         }));
-        let mut this = CockpitScreen { jobs, front, cockpit, within: cx.focus_handle(), reviews, kit, features, home: None, usage: None, vitals: None, toasts, fleet: fleet.cloned(), _subs: subs };
+        let scope = scope_of(cx);
+        let mut this = CockpitScreen { jobs, front, cockpit, within: cx.focus_handle(), reviews, kit, features, home: None, usage: None, vitals: None, toasts, fleet: fleet.cloned(), scope, _subs: subs };
         this.name_jobs(cx);
         this.show_places(cx);
         this
@@ -536,6 +571,25 @@ impl CockpitScreen {
             return self.bring(Front::Cockpit, window, cx);
         }
         self.jobs.update(cx, |jobs, cx| jobs.leave_job(window, cx));
+    }
+
+    /// The title bar moved the window onto another project, a repository or No project: the Job open from the one before is
+    /// left, and the Cockpit comes to the front on the new one's home. The bar settling on its first scope moves nothing.
+    fn scope_moved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let now = scope_of(cx);
+        let before = std::mem::replace(&mut self.scope, now.clone());
+        if before.is_none() || before == now {
+            return;
+        }
+        self.bring(Front::Cockpit, window, cx);
+        self.jobs.update(cx, |jobs, cx| {
+            jobs.leave_job(window, cx);
+        });
+        // The floor draws the new project's plan, though the bar was drawn after the floor first followed it.
+        if let Some(project) = &self.features {
+            let library = project.read(cx).library_screen();
+            library.update(cx, |library, cx| library.follow_bar(cx));
+        }
     }
 }
 
@@ -908,6 +962,85 @@ mod tests {
         redraw(cx);
         assert_eq!(screen.read_with(cx, |screen, _| screen.front), Front::Cockpit);
         assert!(!home(&screen, cx), "coming back to the Cockpit finds the Job as it was");
+    }
+
+    /// The Cockpit on the Jobs of the project switcher's walk, which belong to Armada and Storefront: on `jobs-many` no Job
+    /// is in a project, so a bar on one leaves the list empty.
+    fn cockpit_on_projects(cx: &mut TestAppContext) -> (Entity<CockpitScreen>, &mut VisualTestContext) {
+        ready(cx);
+        let (screen, cx) = cx.add_window_view(|window, cx| {
+            let records = crate::mock::jobs("project-filter").expect("the fixture decodes");
+            let list = cx.new(|cx| JobsList::mock(&records, cx));
+            let threads = crate::mock::threads("project-filter").expect("the threads decode");
+            let jobs = cx.new(|cx| JobsScreen::new(list, Some(threads), window, cx));
+            CockpitScreen::mock_cockpit(jobs, window, cx)
+        });
+        redraw(cx);
+        (screen, cx)
+    }
+
+    /// The window's own title bar, drawn by the Cockpit's chrome, on the mock projects (Armada, Storefront).
+    fn bar_on_projects(cx: &mut VisualTestContext) -> Entity<titlebar::TitleBar> {
+        let bar = cx.update(|_, cx| titlebar::live(cx)).expect("the Cockpit draws the window's bar");
+        let served = crate::mock::repositories();
+        bar.update(cx, |bar, cx| {
+            bar.set_repositories(&served, cx);
+            bar.set_projects(&served, &crate::mock::projects(), cx);
+        });
+        redraw(cx);
+        bar
+    }
+
+    #[gpui::test]
+    fn switching_project_leaves_the_open_job_and_lands_on_the_cockpit_home(cx: &mut TestAppContext) {
+        let (screen, cx) = cockpit_on_projects(cx);
+        let bar = bar_on_projects(cx);
+        bar.update(cx, |bar, cx| bar.scope_to(Some(0), None, cx));
+        redraw(cx);
+        open_first(&screen, cx);
+        cx.update(|window, cx| screen.update(cx, |screen, cx| screen.bring(Front::Kit, window, cx)));
+        redraw(cx);
+        // Kit draws the window's bar afresh: the switch is made on the bar he sees.
+        let bar = bar_on_projects(cx);
+        bar.update(cx, |bar, cx| bar.scope_to(Some(1), None, cx));
+        redraw(cx);
+        assert_eq!(screen.read_with(cx, |screen, _| screen.front), Front::Cockpit, "the Cockpit comes to the front");
+        assert!(home(&screen, cx), "the Job of the project before is left for the new one's home");
+    }
+
+    /// The project the Cockpit's floor draws for.
+    fn floor_project(screen: &Entity<CockpitScreen>, cx: &mut VisualTestContext) -> Option<String> {
+        screen.read_with(cx, |screen, cx| {
+            let project = screen.features.clone().expect("the Cockpit holds the Project place");
+            project.read(cx).library_screen().read(cx).project_shown(cx)
+        })
+    }
+
+    #[gpui::test]
+    fn the_floor_draws_the_project_the_title_bar_moves_to(cx: &mut TestAppContext) {
+        let (screen, cx) = cockpit_on_projects(cx);
+        let bar = bar_on_projects(cx);
+        bar.update(cx, |bar, cx| bar.scope_to(Some(0), None, cx));
+        redraw(cx);
+        assert_eq!(floor_project(&screen, cx).as_deref(), Some("armada"), "the floor starts on the bar's project");
+        bar.update(cx, |bar, cx| bar.scope_to(Some(1), None, cx));
+        redraw(cx);
+        assert_eq!(floor_project(&screen, cx).as_deref(), Some("storefront"), "the floor follows the bar to the second project");
+        bar.update(cx, |bar, cx| bar.scope_to(Some(0), None, cx));
+        redraw(cx);
+        assert_eq!(floor_project(&screen, cx).as_deref(), Some("armada"), "and back to the first");
+    }
+
+    #[gpui::test]
+    fn the_bar_settling_or_picking_the_same_project_keeps_the_open_job(cx: &mut TestAppContext) {
+        let (screen, cx) = cockpit_on_projects(cx);
+        let bar = bar_on_projects(cx);
+        bar.update(cx, |bar, cx| bar.scope_to(Some(0), None, cx));
+        redraw(cx);
+        open_first(&screen, cx);
+        bar.update(cx, |bar, cx| bar.scope_to(Some(0), None, cx));
+        redraw(cx);
+        assert!(!home(&screen, cx), "the same project picked again leaves the Job open");
     }
 
     #[gpui::test]
