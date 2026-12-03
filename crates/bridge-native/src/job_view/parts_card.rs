@@ -262,6 +262,7 @@ fn stands(state: PartState) -> (&'static str, crate::look::Token, &'static str, 
         PartState::SentBack => ("reply", token::STATUS_REJECTED, "Sent back", "You sent it back with changes"),
         PartState::Picked => ("check", token::STATUS_COMPLETED_SUCCESS, "Picked", "You picked a take"),
         PartState::Withdrawn => ("ban", token::STATUS_KILLED, "Taken back", "The Job took it back"),
+        PartState::Dismissed => ("x", token::STATUS_KILLED, "Dismissed", "You passed on it"),
         PartState::Open => ("circle-dot", token::STATUS_AWAITING_REVIEW, "Asking", "Waiting on your answer"),
     }
 }
@@ -2307,6 +2308,14 @@ mod tests {
     fn a_vote_he_dismissed_asks_no_more_though_its_takes_are_still_open() {
         let open = [takes(PartState::Open)];
         assert_eq!(stand_of(&open, ArtifactState::Dismissed), Stand::Dismissed, "Fleet keeps the parts open and reads the artifact Dismissed");
+    }
+
+    #[test]
+    fn a_part_he_dismissed_reads_dismissed_and_settles_nothing() {
+        let gone = [takes(PartState::Dismissed)];
+        assert_eq!(tag_of(&gone[0]), ("Dismissed".to_string(), Some(token::STATUS_KILLED)), "tagged as his dismissal, never the amber ask");
+        assert_eq!(stand_of(&gone, ArtifactState::Asking), Stand::Reading, "a dismissed part is no answer, so it settles nothing");
+        assert_eq!(stand_of(&gone, ArtifactState::Dismissed), Stand::Dismissed);
     }
 
     #[test]

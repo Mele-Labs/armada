@@ -317,7 +317,7 @@ pub fn state_of(parts: &[ArtifactPart]) -> ArtifactState {
     if parts.iter().any(ArtifactPart::is_open_ask) {
         return ArtifactState::Asking;
     }
-    let answered: Vec<&ArtifactPart> = parts.iter().filter(|part| part.asks && !matches!(part.state, PartState::Open | PartState::Withdrawn)).collect();
+    let answered: Vec<&ArtifactPart> = parts.iter().filter(|part| part.asks && !matches!(part.state, PartState::Open | PartState::Withdrawn | PartState::Dismissed)).collect();
     match (answered.is_empty(), answered.iter().any(|part| part.state == PartState::SentBack)) {
         (true, _) => ArtifactState::Reading,
         (false, true) => ArtifactState::SentBack,
