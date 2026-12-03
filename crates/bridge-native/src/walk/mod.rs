@@ -1280,10 +1280,9 @@ pub static WALKS: &[Walk] = &[
             step("@ lists the Jobs, the features, the design catalogue, the project's artifacts and files, five of each", Verb::Typed("@"), "list", "Tag a Job, a feature, a design entry, an artifact or a file"),
             step("Further down: Design, its components and patterns, then Artifacts, each with its Job at the right", Verb::Keys(&["down"; 19]), "listitem", "Merge line design page Fix the merge line freshness chip"),
             step("Letters narrow every group by name", Verb::Typed("card"), "list", "Tag a Job, a feature, a design entry, an artifact or a file"),
-            step("A press on a component makes it a chip", Verb::Press, "listitem", "JobCard component"),
+            press_on("A press on a component makes it a chip", "listitem", "JobCard component", "textbox", "Message"),
             step("@ again, and a Job's title narrows its artifacts", Verb::Typed("@fresh"), "listitem", "Freshness chip states sketch Fix the merge line freshness chip"),
-            step("A press on the sketch makes it a chip beside the component", Verb::Press, "listitem", "Freshness chip states sketch Fix the merge line freshness chip"),
-            step("Both chips stand in the box, and send as mentions", Verb::Look, "textbox", "Message"),
+            press_on("A press on the sketch makes it a chip beside the component. Both send as mentions", "listitem", "Freshness chip states sketch Fix the merge line freshness chip", "textbox", "Message"),
         ],
     },
     Walk {
