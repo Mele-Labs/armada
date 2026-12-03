@@ -176,6 +176,25 @@ async fn the_operator_is_offered_no_job_only_act_and_a_call_to_one_is_refused() 
     assert!(refused.contains("not a tool this Fleet offers"), "{refused}");
 }
 
+/// **The first mate gives a priority and stops a runaway turn, and never merges.** A session that is not a project's
+/// is offered no priority.
+#[tokio::test]
+async fn the_first_mate_is_offered_priority_and_stop_and_no_merge() {
+    let (daemon, app) = hosting_a_session();
+    let another = posted(&app, SESSION, LISTING).await;
+    *daemon.session_is_the_operator.lock().expect("not poisoned") = true;
+
+    let first_mate = posted(&app, SESSION, LISTING).await;
+
+    for tool in ["prioritise_session", "stop_session", "wait_on_job", "clear_wait", "tell_session"] {
+        assert!(first_mate.contains(&named(tool)), "`{tool}` is offered to the first mate: {first_mate}");
+    }
+    assert!(!another.contains(&named("prioritise_session")), "a priority is not a Job's to give: {another}");
+    for tool in ["merge_pull_request_by_number", "enable_auto_merge"] {
+        assert!(!first_mate.contains(&named(tool)), "`{tool}` merges, and is not offered: {first_mate}");
+    }
+}
+
 /// At a door inside a Manifest the reach decides, and it refuses the same acts by name.
 #[test]
 fn the_operators_reach_refuses_a_jobs_own_acts_by_name() {
