@@ -18,6 +18,7 @@ pub mod cockpit;
 pub mod dispatch;
 pub mod feature_gallery;
 pub mod first_mate;
+pub mod leads;
 pub mod fleet;
 pub mod job_waits;
 pub mod move_to_project;
@@ -425,6 +426,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::App,
         scenario: "first-mate",
         steps: &first_mate::STEPS,
+    },
+    Walk {
+        name: "leads",
+        title: "Leads: a goal split into phases, in the Jobs list, and its talk",
+        screen: Screen::App,
+        scenario: "leads",
+        steps: &leads::STEPS,
     },
     Walk {
         name: "feature-gallery",

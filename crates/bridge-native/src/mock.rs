@@ -227,7 +227,7 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         // project the title bar names (`started_side_job`).
         "project-filter" => include_bytes!("../fixtures/side-jobs.json"),
         // The same Jobs on Armada, with Armada's first mate holding two things for him (`first_mate_session`).
-        "first-mate" => include_bytes!("../fixtures/side-jobs.json"),
+        "first-mate" | "leads" => include_bytes!("../fixtures/side-jobs.json"),
         // One Job with only its plan waiting on him, as Fleet served it.
         "needs-plan" => include_bytes!("../fixtures/needs-plan.json"),
         // A plan with a sketch for the whole plan and one for a group, waiting on him beside a question; and the same plan once approved.
@@ -326,13 +326,16 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     if scenario == "job-waits" {
         waiting_jobs(&mut sessions)?;
     }
-    if matches!(scenario, "project-filter" | "first-mate") {
+    if matches!(scenario, "project-filter" | "first-mate" | "leads") {
         sessions.retain(|one| one.id.as_str() != SIDE_JOB);
     }
-    if scenario == "first-mate" {
+    if matches!(scenario, "first-mate" | "leads") {
         sessions.push(first_mate_session()?);
     }
-    if matches!(scenario, "jobs-projects" | "project-filter" | "first-mate") {
+    if scenario == "leads" {
+        sessions.push(lead_session()?);
+    }
+    if matches!(scenario, "jobs-projects" | "project-filter" | "first-mate" | "leads") {
         let facts = |project: &str| {
             let raw = format!(r#"{{"turn":{{"state":"idle"}},"mode":"auto","running":false,"project":"{project}"}}"#);
             ipc::decode::<ipc::HostedFacts>("HostedFacts", raw.as_bytes()).map_err(|why| why.to_string())
@@ -729,6 +732,19 @@ fn first_mate_session() -> Result<SessionRecord, String> {
     ipc::decode::<SessionRecord>("first mate", raw.as_bytes()).map_err(|why| why.to_string())
 }
 
+/// The lead in the `leads` walk: a Job of Armada's like any, whose phases and talk are `jobs::lead::begin_mock`'s until Fleet
+/// serves leads.
+pub const LEAD: &str = "s-1ead0001";
+
+fn lead_session() -> Result<SessionRecord, String> {
+    let raw = format!(
+        r#"{{"id":"{LEAD}","harness":"claude-code","origin":"bridge","cwd":"/repos/armada","state":"live","title":"Pocket sync",
+        "manifest_id":"armada","started_at":"2026-11-12T07:00:00Z","last_seen_at":"2026-11-12T09:40:00Z","usage":{{}},"attachments":[],
+        "standing":"working","waiting_for":[]}}"#
+    );
+    ipc::decode::<SessionRecord>("lead", raw.as_bytes()).map_err(|why| why.to_string())
+}
+
 /// The Side Job as Fleet lists it once started in repository `repository`, for `project` where it was started for one.
 pub fn started_side_job(repository: &str, project: Option<&str>) -> Result<SessionRecord, String> {
     let mut one = ipc::decode::<SessionList>("SessionList", include_bytes!("../fixtures/side-jobs.json"))
@@ -900,7 +916,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
     }
     let bytes: &[u8] = match scenario {
         "jobs-screens" | "jobs-pairing" | "jobs-other-mac" => return screens_threads(),
-        "job-view" | "job-for-you" | "job-questions" | "review-palette" | "side-job" | "new-project" | "project-filter" | "first-mate" | "asks-answered" => include_bytes!("../fixtures/job-threads.json"),
+        "job-view" | "job-for-you" | "job-questions" | "review-palette" | "side-job" | "new-project" | "project-filter" | "first-mate" | "leads" | "asks-answered" => include_bytes!("../fixtures/job-threads.json"),
         "review-grouped" => include_bytes!("../fixtures/review-grouped-threads.json"),
         "review-asks" => include_bytes!("../fixtures/review-asks-threads.json"),
         "option-pictures" => include_bytes!("../fixtures/job-threads.json"),

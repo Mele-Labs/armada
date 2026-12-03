@@ -165,6 +165,7 @@ mod asleep_mac;
 mod board;
 mod board_clashes;
 pub(crate) mod first_mate;
+pub(crate) mod lead;
 mod mate_sprite;
 mod leads;
 #[cfg(test)]
@@ -1697,6 +1698,8 @@ pub struct JobsList {
     mates: Vec<SessionRecord>,
     /// The first mate's view, with the picks as they stood when it opened: a Job opened since stands in its place.
     mate: Option<(Entity<first_mate::MateView>, u64)>,
+    /// The open lead's view, kept while it stays the open Job.
+    lead: Option<Entity<lead::LeadView>>,
 }
 
 /// How the Jobs list on mock Jobs is grouped while a walk plays. A walk about the view button opens by state, as a first start does;
@@ -1912,6 +1915,7 @@ impl JobsList {
             board: None,
             mates,
             mate: None,
+            lead: None,
         };
         if fleet_held {
             this._removed = this.fleet.clone().map(|fleet| cx.subscribe(&fleet, |this, _, crate::fleet::Removed(ids), cx| this.gone(ids, cx)));
@@ -3690,7 +3694,9 @@ impl JobsList {
         // Needs him, and not the Job open now: the row's tint breathes (`ListCard.css`).
         // A snoozed Job is quiet to the eye as well: its edge stays amber and nothing moves.
         let needs = row.mark.is_some_and(|mark| mark.lamp == JobLamp::Needs) && !opened && row.snoozed.is_none() && !row.asleep;
-        let state = row.mark.filter(|_| !row.paused && !row.asleep).map(|mark| (glyph_of(mark.state, row.pr.as_deref()), hue_of(mark.state)));
+        // A lead names the phase it is on, with its own glyph, in place of its state.
+        let lead_mark = lead::row_mark(&row.id, look, cx);
+        let state = row.mark.filter(|_| !row.paused && !row.asleep && lead_mark.is_none()).map(|mark| (glyph_of(mark.state, row.pr.as_deref()), hue_of(mark.state)));
         let rail = look.length(token::BORDER_WIDTH) * 2.;
         // Pocket's tree (`pocket.css`, `.pk-guide`): each level steps in by space-6.
         let step_in = look.length(token::SPACE_6);
@@ -3964,11 +3970,15 @@ impl JobsList {
         let lamp_ink = if on_its_way.is_some() { look.color(token::STATUS_AWAITING_REVIEW) } else { lamp_ink };
         // A row with a time keeps the slot's fixed width so marks line up down the list; one without lets the slot shrink to its glyphs.
         let timed = time.is_some();
+        let (lead_glyph, lead_phase) = lead_mark.map_or((None, None), |(mark, words)| (Some(mark), Some(words)));
+        // A lead's phase stands where its state would, so the state's fixed slot gives it the room.
+        let is_lead = lead_phase.is_some();
         let marks = div()
             .flex_none()
             .flex()
             .items_center()
             .gap(look.length(token::SPACE_1))
+            .children(lead_phase)
             .children(self.judge_mark(&row.id, &row.title, look, cx))
             .children(strip_of)
             .when(view.on("view:conflicts"), |marks| marks.child(crate::clash_mark::ClashMark::in_row(row.id.clone())))
@@ -3982,7 +3992,7 @@ impl JobsList {
                 let wide = look.length(token::SPACE_4) * 2. + look.length(token::SPACE_1);
                 // The dot and its gap are the slot's to hold once a second Mac is listed.
                 let wide = if dotted { wide + look.length(token::SPACE_2) + look.length(token::SPACE_1) } else { wide };
-                marks.child(div().flex_none().when(timed || !dotted, |slot| slot.w(wide)).flex().items_center().justify_end().gap(look.length(token::SPACE_1)).when(row.handing_off, |slot| {
+                marks.child(div().flex_none().when((timed || !dotted) && !is_lead, |slot| slot.w(wide)).flex().items_center().justify_end().gap(look.length(token::SPACE_1)).when(row.handing_off, |slot| {
                     slot.child(labelled(
                         div()
                             .id(SharedString::from(format!("handoff-{}", row.id)))
@@ -4058,6 +4068,7 @@ impl JobsList {
                     .gap(look.length(token::SPACE_2))
                     .h(line)
                     .child(chevron)
+                    .children(lead_glyph)
                     .children(linked.clone().map(|said| {
                         div()
                             .id(SharedString::from(format!("link-{}", row.id)))
@@ -5039,6 +5050,7 @@ impl Render for JobsScreen {
         let width = self.width(window, cx);
         let handle = self.render_handle(width, window, cx);
         let title = crate::chrome::title_row(window, cx);
+        let lead = self.list.update(cx, |list, cx| list.lead_view(window, cx));
         let look = cx.look();
         let pad = look.length(token::SPACE_3);
         let look = cx.look();
@@ -5098,6 +5110,8 @@ impl Render for JobsScreen {
                                     // A feature's or a sub project's board stands where a Job opens, and so does the first mate.
                                     (Some(board), _, _) => board.into_any_element(),
                                     (None, Some(mate), _) => mate.into_any_element(),
+                                    // A lead opens as the first mate does, its talk and its phases in place of a Job's panes.
+                                    (None, None, _) if lead.is_some() => lead.clone().map(|lead| lead.into_any_element()).unwrap_or_else(|| gpui::Empty.into_any_element()),
                                     (None, None, Some(home)) => self.home_area(home, cx),
                                     (None, None, None) => self.job_area(window, cx),
                                 }),

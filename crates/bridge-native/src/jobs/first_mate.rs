@@ -833,7 +833,7 @@ impl JobsList {
 
 /// The walk's first mate: what Fleet does not serve yet, for scenario `first-mate`, and nothing for any other.
 pub(crate) fn begin_mock(scenario: &str, cx: &mut App) {
-    if scenario != "first-mate" {
+    if !matches!(scenario, "first-mate" | "leads") {
         if cx.has_global::<MockMate>() {
             cx.remove_global::<MockMate>();
         }
