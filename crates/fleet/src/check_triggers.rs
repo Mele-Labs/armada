@@ -15,6 +15,9 @@ use store::{KeptCheckSet, Store};
 use crate::daemon::Fleet;
 use crate::lifecycles::copying::copy_of;
 
+/// `ready_for_checks` could not start anything: no pull request, or no repository.
+const NOT_STARTED: &str = "fleet.checks_not_started";
+
 /// The review tools a Job's rules run, from every `run_review_tools` act of the copy it froze, and the
 /// spend cap the first act that names one sets.
 #[derive(Clone, Debug, Default)]
@@ -79,6 +82,60 @@ impl Fleet {
             held.cap_cents = held.cap_cents.or(*cap_cents);
         }
         rule
+    }
+
+    /// The tools of `picks` whose narrowing admits the Job: its workflow, the files pull request `number` changes
+    /// and the features those files belong to. `Err` where the forge would not give the files.
+    pub async fn tools_admitted(&self, job: &str, manifest: &str, number: u64, picks: &[&ReviewToolPick]) -> Result<Vec<String>, String> {
+        let workflow = self.store().lock().await.hosting(job).map_err(|why| why.to_string())?.and_then(|one| one.workflow);
+        let served = self.repositories().serving(manifest).ok_or("the Job is in no repository this Fleet serves")?;
+        let diff = self
+            .forge_asked(served.root(), move |vcs: &dyn crate::VersionControl, root: &str| vcs.pull_request_diff(root, &number.to_string()))
+            .await
+            .ok_or_else(|| format!("the forge would not give the files of pull request {number}"))?;
+        // What a narrowing by feature reads is the library's, and only read where one asks.
+        let features = match picks.iter().any(|pick| !pick.only.features.is_empty()) {
+            true => self.feature_library().feature_slugs_of_paths(job, manifest, &diff.files, &self.projects_held()).await,
+            false => Vec::new(),
+        };
+        let paths: Vec<&str> = diff.files.iter().map(String::as_str).collect();
+        let slugs: Vec<&str> = features.iter().map(String::as_str).collect();
+        let mut admitted: Vec<String> = Vec::new();
+        for pick in picks {
+            if pick.only.admits(workflow.as_deref(), &paths, &slugs) && !admitted.iter().any(|one| one == pick.id.as_str()) {
+                admitted.push(pick.id.as_str().to_string());
+            }
+        }
+        Ok(admitted)
+    }
+
+    /// `ready_for_checks`: start the tools the Job's rules run on `ready`, on the newest pull request it holds.
+    pub async fn checks_readied(self: &Arc<Self>, caller: Option<api::Caller>, ready: ipc::ReadyForChecks) -> Result<ipc::ChecksStarted, api::Refusal> {
+        let id = self.waiting_session(caller, ready.session_id.as_ref())?;
+        let (session, _) = self.session_and_hosting(&id).await?;
+        if session.state == store::SessionState::Ended {
+            return Err(self.closed(&id));
+        }
+        let refused = |why: String| self.hosted_refusal(NOT_STARTED, &why);
+        let (number, rule) = {
+            let store = self.store().lock().await;
+            let held = store.attachments_of(&store::Holder::session(&id)).map_err(|why| self.ledger_fault(why))?;
+            let number = held
+                .into_iter()
+                .filter(|one| one.kind == crate::pull_requesting::PR && one.state != store::AttachmentState::GivenBack)
+                .filter_map(|one| one.target.parse::<u64>().ok())
+                .last();
+            (number, self.review_rule_of(&store, &id))
+        };
+        let number = number.ok_or_else(|| refused(String::from("this job holds no pull request to run review tools on")))?;
+        let manifest = session.manifest_id.clone().ok_or_else(|| refused(String::from("this job is in no repository")))?;
+        let picks: Vec<&ReviewToolPick> = rule.iter().flat_map(|rule| rule.at(ReviewTrigger::Ready)).collect();
+        let tools = match picks.is_empty() {
+            true => Vec::new(),
+            false => self.tools_admitted(&id, &manifest, number, &picks).await.map_err(refused)?,
+        };
+        let started = self.check_tools_started(&id, &manifest, number, &tools).await;
+        Ok(ipc::ChecksStarted { number, head: started.set.map(|set| set.head), tools: started.tools, refused: started.refused })
     }
 
     /// The head of a pull request as the forge says now.

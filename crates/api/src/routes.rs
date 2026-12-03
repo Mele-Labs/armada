@@ -468,6 +468,7 @@ fn surface(served: Served) -> Router {
             post(crate::sessions::resolve_pull_request_note),
         )
         .route("/sessions/check_findings", post(crate::sessions::mark_check_finding))
+        .route("/sessions/checks_ready", post(crate::sessions::ready_for_checks))
         .route(
             "/sessions/waiting/answer",
             post(crate::hosted_sessions::answer_waiting),

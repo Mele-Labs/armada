@@ -797,6 +797,11 @@ const ROUTES: &[Route] = &[
         path: "/sessions/check_findings",
     },
     Route {
+        operation: "ready_for_checks",
+        method: "POST",
+        path: "/sessions/checks_ready",
+    },
+    Route {
         operation: "answer_waiting",
         method: "POST",
         path: "/sessions/waiting/answer",

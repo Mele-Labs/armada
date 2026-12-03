@@ -803,6 +803,15 @@ pub trait Sessions: Send + Sync + 'static {
         mark: ipc::MarkCheckFinding,
     ) -> impl Future<Output = Result<ipc::CheckFindingMarked, Refusal>> + Send;
 
+    /// `ready_for_checks` — the agent says its pull request is ready, which starts the review tools its rules run
+    /// on `ready`. `caller` places a hosted session as `finish_up`'s does. [`Refusal::Unacceptable`] where the
+    /// job holds no pull request.
+    fn ready_for_checks(
+        self: Arc<Self>,
+        caller: Option<crate::Caller>,
+        ready: ipc::ReadyForChecks,
+    ) -> impl Future<Output = Result<ipc::ChecksStarted, Refusal>> + Send;
+
     /// `list_sessions` — the most recently seen first. `manifest_id` absent is
     /// every session on the machine, `text` finds one by title, branch, pull
     /// request, Job or slot, and `state` absent is both.

@@ -14,7 +14,8 @@ The act itself, `run_review_tools`, is the rule's and was added with the rule fi
 | `PrCheckTool` | Fleet writes, Bridge reads | `{ id, name, state, blocking?, failed?, findings[] }`. `state` is `running`, `done` or `failed`; `blocking` is `true` where the rule sets the tool blocking and is left out where it is advisory; `failed` is Fleet's reason, and `findings` is left out while the tool runs, where it found nothing and where it failed |
 | `PrCheckFinding` | Fleet writes, Bridge reads | `{ id, text, place?, mark, why?, blocking? }`. `id` is the tool's id, a hyphen and the finding's place in the tool's list from 1, so `risks-1`. `text` is the finding's title, `place` is a `ReviewPlace`, `why` is the sentence the Job gave with its mark, and `blocking` is its tool's |
 | `FindingMark` | Fleet writes, Bridge reads | Tagged by `kind`: `fixed` with `commit`, `for_owner`, `unmarked`, `disputed`, `waived` with `reason`, or `sent_back`. **`unmarked` is what nobody has said**, and Bridge draws it as for the owner. The Job writes `fixed`, `for_owner` and `disputed`; the owner's acts write `waived` and `sent_back` |
-| `ready_for_checks` | An agent writes | `ReadyForChecks` `{ session_id? }`: the Job says its pull request is ready, which runs the tools whose `on` holds `ready` |
+| `ready_for_checks` (`POST /sessions/checks_ready`, `agent_access = "Yes"`) | An agent writes | `ReadyForChecks` `{ session_id? }`: the Job says its pull request is ready, which runs the tools whose `on` holds `ready` on the newest pull request it holds. Answers `ChecksStarted` |
+| `ChecksStarted` | Fleet writes | `{ number, head?, tools[], refused[] }`: the tools started, or answered from a result kept for the head, and each that would not start with Fleet's reason |
 | `waive_check_finding` | Bridge writes | `WaiveCheckFinding` `{ repository, number, finding, reason }`. The finding is `waived` with his `reason` |
 | `send_back_check_finding` | Bridge writes | `SendBackCheckFinding` `{ repository, number, finding }`. The finding is `sent_back`, and the Job has one more round for it |
 | `rule_on_dispute` | Bridge writes | `RuleOnDispute` `{ repository, number, finding, agree }`. `agree` makes it `waived`, with the Job's `why` as the `reason`; not agreeing makes it `sent_back` |
@@ -31,7 +32,7 @@ A finding that was disputed and then waived keeps both.
 
 **The owner's acts name the repository.** A finding id is unique within one pull request only, and Bridge acts from no session, so each act names `repository` (`owner/name`, as the forge names it) and `number` beside `finding`.
 
-**Not yet served.** This change carries the types only: `ready_for_checks`, `waive_check_finding`, `send_back_check_finding`, `rule_on_dispute` and `release_check_cap` have no operation file and no route yet, and `CheckLeftovers` no place in Needs you.
+**Not yet served.** `waive_check_finding`, `send_back_check_finding`, `rule_on_dispute` and `release_check_cap` have no operation file and no route yet, and `CheckLeftovers` no place in Needs you.
 They are added with the behaviour, so no operation stands in the inventory with nothing serving it.
 | `Notice::ReviewChecks` (`review_checks`) | Fleet sends | The one word to the Job when the last tool of a set ends. A notice about code delivery, so a Job on a workflow that carries no code is sent none |
 
@@ -41,6 +42,7 @@ They are added with the behaviour, so no operation stands in the inventory with 
 | --- | --- |
 | 422 `fleet.check_finding_refused` | A pull request the job has no set on; a finding id the set does not have; not exactly one of `fixed`, `for_owner` and `disputed`; a `disputed` with no `why`; a `fixed` that is not at least seven hexadecimal characters; a `why` that is blank or past 280 characters; a `fixed` that is not on the pull request's branch as the forge lists its commits. Nothing is kept |
 | 409 `fleet.check_set_running` | A tool of the set is still queued or reading. The Job is told when the last ends |
+| 422 `fleet.checks_not_started` | `ready_for_checks` from a Job that holds no pull request, or whose repository is not served. Nothing starts |
 
 **A set is the tools one act started on one head.** Each tool runs at the moments its `on` names: the pull request opened, a push that touches its `only.paths`, or the Job's `ready_for_checks`.
 Each picked tool whose narrowing admits the Job starts as `start_review_run` starts it, at the head the forge says, and a run kept for that head is answered as it stands and not spent again.

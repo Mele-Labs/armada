@@ -3,8 +3,8 @@
 //! `docs/concepts/pull-review.md`, *Agent runs*.
 
 use adapter_traits::{ComparedPatches, PatchedFile, PullRequestPageFacts};
-use api::PullRequestPanel;
-use ipc::{ReviewRunState, SessionId};
+use api::{PullRequestPanel, Sessions};
+use ipc::{ReadyForChecks, ReviewRunState, SessionId};
 use testkit::FakeJudge;
 
 use crate::check_sets::{ended, rig_reading, through_a_rule, told_of, until_told, NONE};
@@ -84,4 +84,28 @@ async fn the_opened_act_runs_only_the_tools_set_on_opened() {
     let mut names: Vec<&str> = runs.iter().filter(|run| run.state == ReviewRunState::Done).map(|run| run.name.as_str()).collect();
     names.sort();
     assert_eq!(names, ["alpha", "gamma"], "beta runs on a push alone");
+}
+
+#[tokio::test]
+async fn ready_for_checks_runs_the_tools_set_on_ready_at_the_head_and_tells_the_job() {
+    let rig = rig_reading(FakeJudge::saying(NONE), &["src/a.rs"], &["alpha", "beta", "gamma"]);
+    let job = job_on_push(&rig).await;
+
+    let started = std::sync::Arc::clone(&rig.fleet).ready_for_checks(None, ReadyForChecks { session_id: Some(job.clone()) }).await.expect("started");
+    ended(&rig).await;
+
+    assert_eq!((started.number, started.head.as_deref(), started.tools.as_slice()), (12, Some(HEAD), ["gamma".to_string()].as_slice()));
+    assert_eq!(runs_named(&rig).await, [("gamma".to_string(), HEAD.to_string())], "only the tool set on ready");
+    let told = until_told(&rig, &job).await;
+    assert!(told[0].contains("gamma found nothing."), "{}", told[0]);
+}
+
+#[tokio::test]
+async fn ready_for_checks_from_a_job_with_no_pull_request_is_refused() {
+    let rig = rig_reading(FakeJudge::saying(NONE), &["src/a.rs"], &["gamma"]);
+    let job = rig.start().await;
+
+    let refused = std::sync::Arc::clone(&rig.fleet).ready_for_checks(None, ReadyForChecks { session_id: Some(job) }).await.expect_err("refused");
+
+    assert_eq!(refused.error().code.to_string(), "fleet.checks_not_started");
 }

@@ -124,6 +124,22 @@ pub struct ReadyForChecks {
     pub session_id: Option<SessionId>,
 }
 
+/// What `ready_for_checks` and `release_check_cap` answer: the tools started on the pull request, at the head they read.
+/// Empty where no tool applies, or none was held.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChecksStarted {
+    pub number: u64,
+    /// The head the tools read. Absent where none started.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head: Option<String>,
+    /// The ids of the tools started, or answered from a result kept for that head.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tools: Vec<String>,
+    /// Each tool that would not start, with Fleet's reason.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub refused: Vec<String>,
+}
+
 /// `waive_check_finding`'s body: the owner clears one finding, with a line of reason kept with the pull request.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WaiveCheckFinding {
