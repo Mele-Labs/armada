@@ -6,7 +6,7 @@
 use std::sync::Arc;
 
 use api::{Admitting, Caller, HostedSessions, Projects, Refusal, Sessions};
-use ipc::{AskKind, FileAsk, FirstMateContract, HeldStart, HeldStartState, SessionHeld, SessionId, SettleStart, StartAnotherSession, StartOutcome};
+use ipc::{AskKind, FileAsk, FirstMateAct, FirstMateContract, HeldStart, HeldStartState, SessionHeld, SessionId, SettleStart, StartAnotherSession, StartOutcome, UndoFirstMateAct};
 
 use fleet_support::peer::Placing;
 use fleet_support::planted::Held;
@@ -279,4 +279,139 @@ async fn a_building_cap_of_0_is_refused_and_one_kept_is_read_back() {
     let three = FirstMateContract { building_cap: Some(3), ..FirstMateContract::default() };
     Projects::save_first_mate(two.rig.fleet.as_ref(), two.a.clone(), three).await.expect("kept");
     assert_eq!(Projects::get_first_mate(two.rig.fleet.as_ref(), two.a.clone()).await.expect("read").building_cap, Some(3));
+}
+
+/// The settle made as the first mate makes it through the door: settled, then kept in its record. Its act.
+async fn settled_and_kept(starts: &Starts, start: &str, outcome: StartOutcome) -> FirstMateAct {
+    let settle = SettleStart { outcome };
+    let answer = settled(starts, start, settle.outcome.clone()).await.expect("settled");
+    let path = format!("/projects/project/{}/first_mate/starts/{start}/settle", starts.alpha);
+    let made = call("settle_start", "POST", path, Some(ipc::encode(&settle).expect("encodes")));
+    starts.rig.fleet.first_mate_acted(starts.for_mate, &made, None, Ok(ipc::encode(&answer).expect("encodes").as_bytes())).await;
+    acts_of(starts).await.pop().expect("kept")
+}
+
+async fn acts_of(starts: &Starts) -> Vec<FirstMateAct> {
+    Projects::list_first_mate_acts(starts.rig.fleet.as_ref(), starts.alpha.clone(), None).await.expect("listed").acts
+}
+
+async fn undone(starts: &Starts, act: &str) -> Result<FirstMateAct, Refusal> {
+    Projects::undo_first_mate_act(Arc::clone(&starts.rig.fleet), starts.alpha.clone(), act.to_string(), UndoFirstMateAct::default()).await
+}
+
+/// **A settle is kept in the record with the Job that asked, the start's title and its outcome's kind**, and a start
+/// queued with as many of the project's Jobs building as the cap allows says so.
+#[tokio::test]
+async fn a_settle_is_kept_with_the_asking_job_the_title_and_the_outcome() {
+    let starts = starts().await;
+    let first = started(&starts, starts.for_mine, asked("Fix the reader")).await.to_first_mate.expect("held").start;
+    let second = started(&starts, starts.for_mine, asked("Fix the logger")).await.to_first_mate.expect("held").start;
+    let third = started(&starts, starts.for_mine, asked("Fix the writer")).await.to_first_mate.expect("held").start;
+
+    let folded = settled_and_kept(&starts, &first, StartOutcome::Folded { session_id: starts.mine.clone() }).await;
+    assert_eq!((folded.job.as_deref(), folded.words.as_str(), folded.detail.as_deref()), (Some(starts.mine.as_str()), "Fix the reader", Some("folded")));
+    let under = settled_and_kept(&starts, &second, StartOutcome::Queued).await;
+    assert_eq!((under.words.as_str(), under.detail.as_deref()), ("Fix the logger", Some("queued")), "1 of 2 building is under the cap");
+
+    running(&starts.rig, &starts.rig.manifest, &starts.alpha, "Alpha's second Job").await;
+    let past = settled_and_kept(&starts, &third, StartOutcome::Queued).await;
+    assert_eq!((past.job.as_deref(), past.words.as_str()), (Some(starts.mine.as_str()), "Queued past the cap of 2, Fix the writer"));
+    let dropped = settled_and_kept(&starts, &second, StartOutcome::Dropped { reason: "done already".into() }).await;
+    assert_eq!((dropped.words.as_str(), dropped.detail.as_deref()), ("Fix the logger", Some("dropped")));
+}
+
+/// **He undoes a fold, a drop or a queue and the start is held for the first mate again**, its fifteen minutes from now,
+/// and the first mate is told once each. A start that moved on since, and a start or a filing, are refused.
+#[tokio::test]
+async fn undoing_a_fold_a_drop_or_a_queue_holds_the_start_again_and_tells_the_first_mate_once() {
+    let starts = starts().await;
+    let start = started(&starts, starts.for_mine, asked("Fix the reader")).await.to_first_mate.expect("held").start;
+    let again = format!("He undid how you settled start {start}");
+
+    let folded = settled_and_kept(&starts, &start, StartOutcome::Folded { session_id: starts.mine.clone() }).await;
+    starts.clock.on(20 * 60);
+    assert!(undone(&starts, &folded.id).await.expect("undone").undone_at.is_some());
+    let held = held_of(&starts, &starts.alpha).await.remove(0);
+    assert_eq!((held.state, held.outcome, held.settled_at), (HeldStartState::Held, None, None));
+    eventually(|| async { told(&starts, &starts.mate, &again) == 1 }).await;
+    let said = sent_to(&starts, &starts.mate).into_iter().find(|one| one.contains(&again)).expect("told");
+    assert!(said.contains("which you had folded") && said.contains("settle_start"), "{said}");
+    starts.rig.fleet.first_mate_starts_lapsed().await;
+    assert_eq!(held_of(&starts, &starts.alpha).await[0].state, HeldStartState::Held, "held from the undo, so not lapsed");
+    let twice = format!("{:?}", undone(&starts, &folded.id).await.expect_err("once"));
+    assert!(twice.contains("already undone"), "{twice}");
+
+    let dropped = settled_and_kept(&starts, &start, StartOutcome::Dropped { reason: "done already".into() }).await;
+    undone(&starts, &dropped.id).await.expect("undone");
+    let queued = settled_and_kept(&starts, &start, StartOutcome::Queued).await;
+    undone(&starts, &queued.id).await.expect("undone");
+    assert_eq!(held_of(&starts, &starts.alpha).await[0].state, HeldStartState::Held);
+    eventually(|| async { told(&starts, &starts.mate, &again) == 3 }).await;
+
+    let queued = settled_and_kept(&starts, &start, StartOutcome::Queued).await;
+    let its_job = job_in(&starts.rig, &starts.rig.manifest, Some(&starts.alpha), "The reader").await;
+    let begun = settled_and_kept(&starts, &start, StartOutcome::Started { session_id: its_job }).await;
+    let moved = format!("{:?}", undone(&starts, &queued.id).await.expect_err("moved on"));
+    assert!(moved.contains("fleet.first_mate_act_not_undone") && moved.contains("settled as started"), "{moved}");
+    let refused = format!("{:?}", undone(&starts, &begun.id).await.expect_err("a start stays"));
+    assert!(refused.contains("fleet.first_mate_act_not_undone") && refused.contains("`started` settle_start"), "{refused}");
+    assert_eq!(held_of(&starts, &starts.alpha).await[0].state, HeldStartState::Settled, "nothing changed");
+    assert_eq!(told(&starts, &starts.mate, &again), 3, "told once an undo");
+}
+
+/// `session` made the lead of an open sub project of `project`.
+async fn leading(starts: &Starts, session: &str) -> String {
+    let sub = store::KeptSubProject {
+        id: "sub-checkout".to_string(),
+        project: starts.alpha.clone(),
+        name: "Checkout".to_string(),
+        goal: "A buyer pays in one step".to_string(),
+        jobs: Vec::new(),
+        features: Vec::new(),
+        orchestrator: Some(session.to_string()),
+        started_at: "2026-12-03T10:00:00Z".to_string(),
+        not_yet_at: None,
+        ended_at: None,
+    };
+    starts.rig.fleet.store().lock().await.put_sub_project(&sub).expect("kept");
+    sub.id
+}
+
+/// **A lead's start goes through the first mate like any Job's**, which is told it is a lead's; its `allowed` starts it in
+/// the lead's name, so the Job is the lead's own and one of its sub project's.
+#[tokio::test]
+async fn a_leads_start_goes_to_the_first_mate_and_allowed_makes_it_the_leads_own_job() {
+    let starts = starts().await;
+    let sub = leading(&starts, &starts.mine).await;
+
+    let held = started(&starts, starts.for_mine, asked("Build the pay button")).await;
+    let to = held.to_first_mate.expect("it went to the first mate");
+    eventually(|| async { told(&starts, &starts.mate, &format!("start {}", to.start)) > 0 }).await;
+    let said = sent_to(&starts, &starts.mate).into_iter().find(|one| one.contains("asked to start a Job")).expect("told");
+    assert!(said.contains("This Job is a lead") && said.contains("allowed"), "{said}");
+
+    let done = settled(&starts, &to.start, StartOutcome::Allowed).await.expect("settled");
+    assert_eq!((done.state, done.outcome), (HeldStartState::Settled, Some(StartOutcome::Allowed)));
+    let made = started_by(&starts, &starts.mine).await;
+    assert_eq!(made.len(), 1, "started in the lead's name");
+    let kept = starts.rig.fleet.store().lock().await.sub_project(&sub).unwrap().expect("kept");
+    assert_eq!(kept.jobs, made, "one of its sub project's Jobs");
+    eventually(|| async { told(&starts, &starts.mine, "let your start") > 0 }).await;
+}
+
+/// **A lead runs its Jobs two at a time**, whatever its project sets, and only the person changes that.
+#[tokio::test]
+async fn a_lead_runs_two_jobs_at_once_and_only_the_person_changes_it() {
+    let starts = starts().await;
+    leading(&starts, &starts.mine).await;
+    assert_eq!(starts.rig.fleet.places_of(&starts.mine).await, 2);
+
+    let own = ipc::ChangePlaces { session_id: None, places: 4 };
+    let refused = Arc::clone(&starts.rig.fleet).places_changed(Some(starts.for_mine), own).await.expect_err("refused");
+    assert!(format!("{refused:?}").contains("fleet.places_of_a_lead"), "{refused:?}");
+    assert_eq!(starts.rig.fleet.places_of(&starts.mine).await, 2);
+
+    let his = ipc::ChangePlaces { session_id: Some(SessionId::carried(&starts.mine)), places: 3 };
+    Arc::clone(&starts.rig.fleet).places_changed(None, his).await.expect("his");
+    assert_eq!(starts.rig.fleet.places_of(&starts.mine).await, 3, "his number wins");
 }

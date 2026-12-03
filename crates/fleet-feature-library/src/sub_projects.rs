@@ -22,6 +22,8 @@ pub const NO_JOBS: &str = "fleet.sub_project_no_jobs";
 /// A picked Job is filed in no project, or in another one than the sub project's.
 pub const ACROSS_PROJECTS: &str = "fleet.sub_project_across_projects";
 pub const NO_SUCH_SUB_PROJECT: &str = "fleet.no_such_sub_project";
+/// A lead's project holds no repository Fleet serves, or not the one named.
+pub const NO_REPOSITORY: &str = "fleet.sub_project_no_repository";
 /// The Job to turn has ended, is not Fleet's to host, or orchestrates a sub project already.
 pub const NOT_TURNABLE: &str = "fleet.sub_project_not_turnable";
 
@@ -55,10 +57,18 @@ pub fn orchestrator_brief(kept: &KeptSubProject, jobs: &[(String, String)]) -> S
     for (title, id) in jobs {
         brief.push_str(&format!("- {title} ({id})\n"));
     }
+    if jobs.is_empty() {
+        brief.push_str("None yet: plan the goal, then start them.\n");
+    }
     brief.push_str(
         "\nCoordinate these Jobs toward the goal: read where each stands, tell a Job what it needs, and start another Job \
          with start_another_job where the goal needs one. The Jobs write the code. Call all_done once the goal is met, \
-         and the owner answers Goal met? on your card.",
+         and the owner answers Goal met? on your card.\n\nYou are this sub project's lead. You never land work of your own, so \
+         you hold no slot: your commands and your pages under .armada/documents run where you stand, and any change to \
+         code goes to one of your Jobs. Your starts go through the project's first mate like any Job's, and two of your \
+         Jobs run at a time. Your Jobs ask you first: settle what your plan covers and pass up the rest, which goes to \
+         the first mate and then to the owner. When the owner tells you one thing and the first mate another, do \
+         neither: tell the first mate, which brings him the clash.",
     );
     brief
 }

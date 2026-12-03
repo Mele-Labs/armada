@@ -3,15 +3,15 @@ ask_tool = "none"
 kind = "command"
 transport = "HTTP"
 agent_access = "Yes"
-description = "Send another live job a message, whether its agent is running, between turns, paused or not started, or the job is on his other Mac. Give to, the job's address (s- and eight characters) or its id, and message, the words. Fleet writes it into that job's thread in your job's voice and gives it to its agent: at once where it runs, as the turn that starts it where it is between turns, and when it resumes or starts otherwise. The answer says which. Refused for a job that has ended, an address no job has, and your own"
+description = "Send another live job a message, whether its agent is running, between turns or not started, or the job is on his other Mac. Give to, the job's address (s- and eight characters) or its id, and message, the words. Fleet writes it into that job's thread in your job's voice and gives it to its agent: at once where it runs, as the turn that starts it where it is between turns, and when it starts otherwise. The answer says which. Refused for a job that has ended, a job that is paused, even one you started, an address no job has, and your own"
 notes = """
 `POST /sessions/message_job`, body `MessageJob`: `to`, `message` and an optional `session_id`. Answered with `JobMessaged`: `message`, the sentence the sender reads, which names the job and says whether its agent was sent it or it was queued, and why.
 
 **The job is the one whose process holds the connection**, as `all_done`'s is. Any job the connection or `session_id` places is served, a terminal one included.
 
-**Fleet carries it whatever runs**, as it carries a `SendMessage` the mod's `message_reach` queued: started for it where it is between turns, kept while paused or on its start card, sent on to the Mac that holds it where his other Mac does. A job whose agent runs is sent it as a turn, since no CLI delivers it.
+**Fleet carries it whatever runs**, as it carries a `SendMessage` the mod's `message_reach` queued: started for it where it is between turns, kept while on its start card, sent on to the Mac that holds it where his other Mac does. A job whose agent runs is sent it as a turn, since no CLI delivers it.
 
-**Fleet refuses, with `fleet.message_refused` and a sentence that names the address,** an empty `message`, the sender's own address, a job that has ended, an address no job has, and a live job Fleet hosts nothing of, such as one in a terminal. That last one reads a `SendMessage` while its agent runs. A job on his other Mac that this job may not see is refused as an address no job has.
+**Fleet refuses, with `fleet.message_refused` and a sentence that names the address,** an empty `message`, the sender's own address, a job that has ended, a job that is paused, its parent's message included, an address no job has, and a live job Fleet hosts nothing of, such as one in a terminal. That last one reads a `SendMessage` while its agent runs. A job on his other Mac that this job may not see is refused as an address no job has.
 
 `agent_access` is `Yes`: the act beside `SendMessage`, for a Job whose call the mod cannot ask Fleet about. armada-fr6j.
 """

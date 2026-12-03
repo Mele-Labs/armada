@@ -4,7 +4,7 @@ transport = "HTTP"
 agent_access = "No"
 description = "Saves a project's first mate contract whole, and starts or ends its session when it turns on or off"
 notes = """
-`POST /projects/project/:project/first_mate`, body `FirstMateContract`: the contract whole, `project` and `saved_at` ignored. Answers the contract as kept, with `saved_at` set. Kept in Fleet's store, one a project. `.armada/documents/first-mate.html`, *Its contract and how it learns*.
+`POST /projects/project/:project/first_mate`, body `FirstMateContract`: the contract whole, `project`, `saved_at` and `past_cap_since` ignored. Answers the contract as kept, with `saved_at` set. Kept in Fleet's store, one a project. `.armada/documents/first-mate.html`, *Its contract and how it learns*.
 
 **The person's alone** (`api::callers::THE_PERSONS_OWN`): refused 403 `api.the_persons_own` to a call from inside a Job, the first mate's own session and anything its shell starts included, so the first mate cannot change its own switches, settings or permissions. It edits the contract only through a draft he accepts.
 

@@ -240,6 +240,11 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/first_mate/notes/:note/settle",
     },
     Route {
+        operation: "start_lead",
+        method: "POST",
+        path: "/projects/project/:project/first_mate/leads",
+    },
+    Route {
         operation: "list_held_starts",
         method: "GET",
         path: "/projects/project/:project/first_mate/starts",

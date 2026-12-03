@@ -2366,6 +2366,25 @@ A start a Job asks for goes to its project's first mate, which folds it, starts 
 The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 Pocket and Bridge draw nothing of held starts or the cap yet.
 
+## The first mate makes a lead: `start_lead`
+
+Since 3 Dec 2026.
+`crates/ipc/src/sub_projects.rs`, `crates/ipc/operations/start_lead.toml`, `crates/fleet/src/feature_library/sub_projects.rs`.
+**One operation and its type**, `StartLead`, and one error code, 422 `fleet.sub_project_no_repository`.
+The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `start_lead` (`POST /projects/project/:project/first_mate/leads`) | The first mate writes, Fleet reads | `StartLead` `{ goal, name?, manifest_id? }`. Answers the `SubProject` kept, `jobs` empty and `orchestrator` the lead |
+
+**Why.**
+A goal several Jobs land together becomes a lead, and only the first mate or his Promote makes one (the owner, 3 Dec 2026).
+`first-mate-leads-and-plans.html`, *What each piece becomes*.
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+Bridge sends nothing new: a lead is drawn as a sub project already is.
+
 ## Bug reports go to Armada's first mate first: `list_notes`, `settle_note`, and `BugReport.settled`
 
 Since 3 Dec 2026.
@@ -2413,3 +2432,45 @@ The first mate gets no Job acts, so it could not read a Job's ask through `waiti
 The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 An older reader ignores `first_mate`.
 Nothing in Bridge draws it yet.
+
+## A lead's start stays the lead's: `StartOutcome::Allowed`, and `fleet.places_of_a_lead`
+
+Since 3 Dec 2026.
+`crates/ipc/src/first_mate.rs`, `crates/ipc/operations/settle_start.toml`, `crates/ipc/operations/change_places.toml`, `crates/fleet/src/project_session/starts.rs`, `crates/fleet/src/session_host/started_places.rs`.
+**One variant and one error code**: `StartOutcome` gains `allowed`, and `change_places` refuses a lead's agent 422 `fleet.places_of_a_lead`.
+The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `settle_start` | The first mate writes, Fleet reads | `{"kind":"allowed"}`: Fleet starts the start at once in the asking Job's name, so the Job made is that Job's own |
+| `change_places` | A Job's agent writes, Fleet reads | Refused to a lead's own agent: a lead runs two of its Jobs at once, and only the person changes its number |
+
+**Why.**
+A lead's starts go through the first mate like any Job's, and a Job the first mate started itself would be the first mate's, not the lead's, so its asks would skip the lead.
+`first-mate-leads-and-plans.html`, *Order of building*, step 2.
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+Bridge draws no held start yet.
+
+## A first mate past its cap, his reminders, and held starts in its record: `past_cap_since`, `for_him`, `FirstMateAct.detail`
+
+Since 3 Dec 2026.
+`crates/ipc/src/first_mate.rs`, `crates/ipc/operations/get_first_mate.toml`, `crates/ipc/operations/set_reminder.toml`, `crates/ipc/operations/list_first_mate_acts.toml`, `crates/ipc/operations/undo_first_mate_act.toml`, `crates/fleet/src/project_session/wakes.rs`, `crates/fleet/src/project_session/record.rs`, `crates/fleet/src/project_session/undo.rs`.
+**No new operation**: four optional fields on existing types, and Undo of three more acts, refused with the existing 422 `fleet.first_mate_act_not_undone`.
+The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `FirstMateContract.past_cap_since` (`get_first_mate`) | Fleet writes, Bridge reads | RFC 3339, since when the first mate is past `daily_tokens` today. Absent under the cap or with none. Held in memory, so after a restart it reads from the first tick that finds it past. Ignored on a save |
+| `SetReminder.for_him`, `FirstMateReminder.for_him` (`set_reminder`, `list_reminders`) | The first mate writes, Bridge reads | True where he asked for the reminder, absent for a wake the first mate set for itself |
+| `FirstMateAct.detail` (`list_first_mate_acts`) | Fleet writes, Bridge and the first mate read | The kind of act: a `settle_start`'s outcome `kind` (`started`, `folded`, `filed`, `queued`, `allowed`, `dropped`), a `set_reminder`'s `at` or `daily_at`, `dropped` for `drop_reminder`, a `command_started_sessions` act. A `settle_start` keeps `job` as the asking Job and `words` as the start's title, `Queued past the cap of 2, <title>` where it was queued at the cap |
+| `undo_first_mate_act` on a `settle_start` | Bridge writes, Fleet reads | `folded`, `dropped` and `queued` hold the start for the first mate again and tell it once. `started` and `filed` stay refused |
+
+**Why.**
+Bridge's first mate page shows the daily cap reached and since when, tells his reminders from the first mate's own wakes, and draws a held start's settle in the record with the Job that asked.
+`.armada/documents/first-mate.html`, *The record*.
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+An older reader ignores the new fields.

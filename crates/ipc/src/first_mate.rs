@@ -53,6 +53,10 @@ pub struct FirstMateContract {
     /// When it was last saved, RFC 3339. Absent where it never was. Ignored on a save.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub saved_at: Option<String>,
+    /// Since when it is past `daily_tokens` today, RFC 3339: the tick that first read it past. Absent under the cap or with
+    /// none, and until a tick has read it after Fleet started. Only `get_first_mate` fills it; ignored on a save.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub past_cap_since: Option<String>,
 }
 
 /// What the first mate does with his Jobs overnight. Fleet pauses nothing itself: the first mate acts on it with its own
@@ -260,6 +264,9 @@ pub struct FirstMateReminder {
     pub daily_at: Option<String>,
     /// When it was set, RFC 3339.
     pub set_at: String,
+    /// Whether he asked for it, such as "remind me after lunch", and not the first mate for its own wake.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub for_him: bool,
 }
 
 /// `set_reminder`: when to wake the first mate, and the words to wake it with. The project is read from the path. **Exactly
@@ -273,6 +280,9 @@ pub struct SetReminder {
     /// Every day at this local time, `HH:MM`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub daily_at: Option<String>,
+    /// Whether he asked for it. False is a wake the first mate set for itself.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub for_him: bool,
 }
 
 /// `list_reminders` and `drop_reminder`: the reminders one project's first mate keeps now, the soonest first.
@@ -307,6 +317,12 @@ pub struct FirstMateAct {
     pub job: Option<String>,
     /// What it said or asked: the message to a Job, the rule of a hold, or the call's body, cut to 2000 characters.
     pub words: String,
+    /// What kind of act it was, where the operation has kinds: for `settle_start` the outcome's `kind` (`started`,
+    /// `folded`, `filed`, `queued` or `dropped`); for `set_reminder` its `at` or `daily_at` as given; for `drop_reminder`
+    /// `dropped`; for `command_started_sessions` the act (`answer`, `approve`, `pause` or `other`). Other operations keep
+    /// what their Undo reads: the hold's id for `set_hold`, the rule for `lift_hold`, the item for `read_item`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
     pub outcome: FirstMateActOutcome,
     /// Why it was refused, for a refused act.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -357,6 +373,9 @@ pub enum StartOutcome {
     Filed { reference: String },
     /// It starts it later, past the project's building cap. Settled again once it does.
     Queued,
+    /// It let the start run as the Job asked, in that Job's name, so the Job made is the asking Job's own: a lead's
+    /// start stays the lead's. Fleet starts it.
+    Allowed,
     /// It started nothing, for this reason.
     Dropped { reason: String },
 }
@@ -392,7 +411,7 @@ pub struct HeldStart {
     pub kind: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub workflow: Option<String>,
-    /// When it was held, RFC 3339.
+    /// When it was held, RFC 3339, or held again where he undid how the first mate settled it.
     pub held_at: String,
     pub state: HeldStartState,
     /// How the first mate settled it, the last time it did.

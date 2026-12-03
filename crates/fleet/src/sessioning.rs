@@ -106,6 +106,8 @@ pub struct LedgerReads {
     /// For a live Job of a project whose first mate runs, the items the first mate passed up to the person: present, what it
     /// asks goes to the first mate first (`started_jobs::first_mate_first`).
     first_mate_first: Option<Vec<String>>,
+    /// Each item the Job above passed up, with when, so the first mate holds it from then.
+    parent_passed: Vec<(String, String)>,
     /// The claim of a Job whose done stands, which its `done` item carries.
     done_claim: Option<ipc::DoneClaim>,
     /// The first mate's readings of its asks (`read_item`), drawn on those still open.

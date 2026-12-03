@@ -31,7 +31,7 @@ pub enum Peer {
         address: String,
         title: Option<String>,
         branch: Option<String>,
-        /// Paused by the person: a message waits for his Resume, so it cannot answer.
+        /// Paused by the person: it cannot be messaged, so no clash with it is told.
         paused: bool,
     },
 }
@@ -50,6 +50,26 @@ impl Fleet {
     pub async fn writing_in(&self, who: &Who) -> Option<Standing> {
         match who {
             Who::Session(id) => self.session_standing(id).await,
+        }
+    }
+
+    /// Where `who` writes for a clash check: [`Self::writing_in`], and **nothing while the person has
+    /// it paused**, so no clash is kept or told with a Job that cannot answer. Its Resume checks it
+    /// again as if new ([`Self::writes_credited`]).
+    pub async fn clashing_in(&self, who: &Who) -> Option<Standing> {
+        if self.paused_now(who).await {
+            return None;
+        }
+        self.writing_in(who).await
+    }
+
+    /// Whether the person has `who` paused, a Resume that waits for a slot included.
+    pub async fn paused_now(&self, who: &Who) -> bool {
+        match who {
+            Who::Session(id) => {
+                let store = self.store().lock().await;
+                store.hosting(id).ok().flatten().is_some_and(|one| one.paused_at.is_some())
+            }
         }
     }
 

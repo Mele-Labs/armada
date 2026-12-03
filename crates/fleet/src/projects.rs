@@ -932,6 +932,10 @@ impl Projects for Fleet {
         self.reminder_dropped(project, reminder).await
     }
 
+    async fn start_lead(self: Arc<Self>, project: String, start: ipc::StartLead) -> Result<ipc::SubProject, Refusal> {
+        self.lead_started(project, start).await
+    }
+
     async fn list_held_starts(&self, project: String) -> Result<ipc::HeldStarts, Refusal> {
         self.held_starts_listed(project).await
     }

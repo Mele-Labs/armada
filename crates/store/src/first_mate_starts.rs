@@ -106,4 +106,18 @@ impl Store {
             .map_err(fault("settling a start held for a first mate"))
             .map_err(WriteError::Database)
     }
+
+    /// Move the start `id` back to held, its outcome cleared and held again from `at`, where it is still in `state` with
+    /// `outcome`, as his Undo of a settle does. **Whether it moved**: one the first mate settled again since, or that
+    /// lapsed, is left as it is.
+    pub fn reopen_first_mate_start(&mut self, id: &str, state: &str, outcome: Option<&str>, at: &str) -> Result<bool, WriteError> {
+        self.conn
+            .execute(
+                "UPDATE first_mate_starts SET state = 'held', outcome = NULL, settled_at = NULL, held_at = ?4 WHERE id = ?1 AND state = ?2 AND outcome IS ?3",
+                params![id, state, outcome, at],
+            )
+            .map(|moved| moved > 0)
+            .map_err(fault("holding a start for a first mate again"))
+            .map_err(WriteError::Database)
+    }
 }

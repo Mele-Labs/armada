@@ -19,7 +19,16 @@ pub const NO_SUCH_REMINDER: &str = "fleet.no_such_reminder";
 const DAY_MILLIS: i64 = 86_400_000;
 
 fn reminder_of(kept: KeptFirstMateReminder) -> FirstMateReminder {
-    FirstMateReminder { id: kept.id, project: kept.project, words: kept.words, next_at: kept.next_at, daily: kept.daily, daily_at: kept.at_time, set_at: kept.set_at }
+    FirstMateReminder {
+        id: kept.id,
+        project: kept.project,
+        words: kept.words,
+        next_at: kept.next_at,
+        daily: kept.daily,
+        daily_at: kept.at_time,
+        set_at: kept.set_at,
+        for_him: kept.for_him,
+    }
 }
 
 /// `text`, an RFC 3339 instant with its zone (`Z` or `+hh:mm`), as milliseconds since the epoch, where it reads.
@@ -123,6 +132,7 @@ impl Fleet {
             daily: at_time.is_some(),
             at_time,
             set_at: self.now().as_str().to_string(),
+            for_him: set.for_him,
         };
         self.store().lock().await.keep_first_mate_reminder(&kept).map_err(|why| self.ledger_fault(why))?;
         Ok(reminder_of(kept))

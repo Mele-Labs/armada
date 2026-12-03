@@ -58,6 +58,39 @@ async fn a_push_runs_only_the_tools_set_on_push_whose_scope_it_touched_and_tells
     assert!(told[0].starts_with("The review tools finished on #12 at 9a8b7c6d."), "{}", told[0]);
 }
 
+/// The set at `head` once its round has ended: told with nothing to mark, it ends at once.
+async fn round_ended_at(rig: &Rig, job: &SessionId, head: &str) -> i64 {
+    for _ in 0..500 {
+        let sets = rig.fleet.store().lock().await.check_sets_of(job.as_str()).expect("reads");
+        if let Some(set) = sets.into_iter().find(|set| set.head == head && set.round_ended_at.is_some()) {
+            return set.id;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("the round did not end within five seconds");
+}
+
+#[tokio::test]
+async fn a_push_while_a_round_with_nothing_to_mark_is_ending_still_runs_the_tools_set_on_push() {
+    const THIRD: &str = "5e4d3c2b5e4d3c2b5e4d3c2b5e4d3c2b5e4d3c2b";
+    let rig = rig_reading(FakeJudge::saying(NONE), &["src/a.rs"], &["alpha", "beta", "gamma"]);
+    let job = job_on_push(&rig).await;
+    rig.fleet.check_head_seen(rig.manifest.as_str(), 12, HEAD).await;
+    pushed(&rig, HEAD, PUSHED, &["src/a.rs"]);
+    rig.fleet.check_head_seen(rig.manifest.as_str(), 12, PUSHED).await;
+    ended(&rig).await;
+    // The moment between the Job being told a set with nothing to mark and its round ending, held still.
+    let set = round_ended_at(&rig, &job, PUSHED).await;
+    rig.fleet.store().lock().await.reopen_check_round(set).expect("reopened");
+
+    pushed(&rig, PUSHED, THIRD, &["src/a.rs"]);
+    rig.fleet.check_head_seen(rig.manifest.as_str(), 12, THIRD).await;
+    ended(&rig).await;
+
+    let alpha = |head: &str| ("alpha".to_string(), head.to_string());
+    assert_eq!(runs_named(&rig).await, [alpha(THIRD), alpha(PUSHED)], "a round with nothing to mark takes no push in");
+}
+
 #[tokio::test]
 async fn a_push_that_touches_no_tools_scope_runs_nothing() {
     let rig = rig_reading(FakeJudge::saying(NONE), &["src/a.rs"], &["alpha", "beta", "gamma"]);

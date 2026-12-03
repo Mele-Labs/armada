@@ -50,6 +50,7 @@ pub struct Seat {
     session: tokio::sync::Mutex<()>,
     /// Each project's contract as its running session was last told it.
     told: std::sync::Mutex<std::collections::HashMap<String, String>>,
-    /// The projects whose first mate was past its daily token cap when the last tick read it (`wakes`).
-    capped: std::sync::Mutex<std::collections::HashSet<String>>,
+    /// The projects whose first mate was past its daily token cap when the last tick read it (`wakes`), each with the
+    /// instant a tick first read it past, RFC 3339. Lost on a restart, so the first tick after reads it past from then.
+    capped: std::sync::Mutex<std::collections::HashMap<String, String>>,
 }

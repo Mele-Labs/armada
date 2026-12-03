@@ -14,6 +14,7 @@ fn reminder(id: &str, project: &str, next_at: &str, daily: bool) -> KeptFirstMat
         daily,
         at_time: daily.then(|| "09:30".to_string()),
         set_at: "2026-12-02T08:00:00.000Z".into(),
+        for_him: false,
     }
 }
 
@@ -23,7 +24,7 @@ fn reminders_are_listed_for_the_project_found_due_across_projects_moved_and_drop
     let mut store = open(&dir);
     let soon = reminder("r-1", "alpha", "2026-12-03T09:00:00.000Z", false);
     let later = reminder("r-2", "alpha", "2026-12-04T09:30:00.000Z", true);
-    let other = reminder("r-3", "beta", "2026-12-03T10:00:00.000Z", false);
+    let other = KeptFirstMateReminder { for_him: true, ..reminder("r-3", "beta", "2026-12-03T10:00:00.000Z", false) };
     for one in [&later, &other, &soon] {
         store.keep_first_mate_reminder(one).expect("kept");
     }
@@ -33,6 +34,7 @@ fn reminders_are_listed_for_the_project_found_due_across_projects_moved_and_drop
     assert_eq!(store.first_mate_reminders_of("alpha").expect("read"), vec![soon.clone(), later.clone()], "the soonest first, none of Beta's");
     let due = store.first_mate_reminders_due("2026-12-03T10:00:00.000Z").expect("read");
     assert_eq!(due, vec![soon.clone(), other.clone()], "every project's, as late as now and no later");
+    assert_eq!(due.iter().map(|one| one.for_him).collect::<Vec<_>>(), [false, true], "his kept as his across a reopen");
     assert!(store.first_mate_reminders_due("2026-12-03T08:59:59.999Z").expect("read").is_empty());
 
     assert!(store.move_first_mate_reminder("r-1", "2026-12-04T09:00:00.000Z").expect("moved"));

@@ -74,13 +74,38 @@ impl Fleet {
                 _ => return,
             }
         };
+        // What the Job above passed up is held from when it did, as the ledger holds it.
+        let passed = self.store().lock().await.linked_told_times(&job, crate::linked_following::PASSED_UP).unwrap_or_default();
         for item in &record.with_first_mate {
-            let at = Timestamp::from_rfc3339(item.since.as_str());
+            let at = Timestamp::from_rfc3339(crate::started_jobs::held_for_first_mate_since(item, &passed));
             let first = self.store().lock().await.keep_linked_told(&job, ASKED, &item.id, &at).unwrap_or(false);
             if first {
                 let _ = self.told_of_a_linked_ask(&mate, &ask_said(&title, &job, item)).await;
             }
         }
+    }
+
+    /// He wrote `words` to Job `lead` himself: where it is a lead and its project's first mate runs, the first mate is told
+    /// them. **Neither wins where his words to the two disagree** (the owner, 3 Dec 2026): the first mate brings him the
+    /// clash as an item.
+    pub async fn lead_words_told(self: &Arc<Self>, lead: &str, words: &str) {
+        let words = words.trim();
+        if words.is_empty() {
+            return;
+        }
+        let led = self.store().lock().await.sub_project_orchestrated_by(lead).ok().flatten();
+        let Some(led) = led else { return };
+        let Some(project) = self.project_of_job(lead).await else { return };
+        let Some(mate) = self.first_mate_to_wake(&project).await else { return };
+        let title = self.store().lock().await.session(lead).ok().flatten().and_then(|one| one.title).unwrap_or_else(|| lead.to_string());
+        let said = format!(
+            "He wrote to the lead \"{title}\" ({lead}) of \"{}\" himself:\n\n{words}\n\n\
+             Where this disagrees with what he told you about that work, neither stands: act on neither part, tell the lead with \
+             tell_session to hold it, and bring him the clash as one item of your own with both, his words to you and to the lead. \
+             Otherwise nothing is yours to do.",
+            led.goal
+        );
+        let _ = self.told_the_first_mate(&mate, &said).await;
     }
 
     /// Once a tick: each Job whose item the first mate was told of and that has been held [`HOLD`](crate::started_jobs::HOLD)

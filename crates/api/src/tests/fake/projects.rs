@@ -250,6 +250,7 @@ impl Projects for FakeDaemon {
             daily: set.daily_at.is_some(),
             daily_at: set.daily_at,
             set_at: "2026-12-02T18:40:00Z".into(),
+            for_him: set.for_him,
         })
     }
 
@@ -261,6 +262,21 @@ impl Projects for FakeDaemon {
     async fn list_first_mate_acts(&self, project: String, _since: Option<String>) -> Result<ipc::FirstMateActs, Refusal> {
         held(&project)?;
         Ok(ipc::FirstMateActs::default())
+    }
+
+    async fn start_lead(self: Arc<Self>, project: String, start: ipc::StartLead) -> Result<ipc::SubProject, Refusal> {
+        held(&project)?;
+        Ok(ipc::SubProject {
+            id: "sub-1".into(),
+            name: start.name.unwrap_or_else(|| start.goal.clone()),
+            project,
+            goal: start.goal,
+            jobs: Vec::new(),
+            features: Vec::new(),
+            orchestrator: Some(ipc::SessionId::carried("lead-1")),
+            started_at: ipc::Instant::carried("2026-12-03T09:00:00Z"),
+            ended_at: None,
+        })
     }
 
     async fn list_held_starts(&self, project: String) -> Result<ipc::HeldStarts, Refusal> {
@@ -294,6 +310,7 @@ impl Projects for FakeDaemon {
             operation: "pause_session".into(),
             job: None,
             words: String::new(),
+            detail: None,
             outcome: ipc::FirstMateActOutcome::Done,
             why: None,
             undone_at: Some("2026-12-02T18:40:00Z".into()),

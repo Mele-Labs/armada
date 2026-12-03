@@ -292,6 +292,17 @@ pub(crate) async fn undo_first_mate_act(State(served): State<Served>, Path((proj
     }
 }
 
+pub(crate) async fn start_lead(State(served): State<Served>, Path(project): Path<String>, body: Bytes) -> Response {
+    let start: ipc::StartLead = match decoded(&served, "a goal to make a lead", &body) {
+        Ok(start) => start,
+        Err(response) => return response,
+    };
+    match served.projects_shared().start_lead(project, start).await {
+        Ok(started) => answer(StatusCode::OK, &started, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 pub(crate) async fn list_held_starts(State(served): State<Served>, Path(project): Path<String>) -> Response {
     match served.projects().list_held_starts(project).await {
         Ok(starts) => answer(StatusCode::OK, &starts, served.run_id()),

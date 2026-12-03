@@ -208,14 +208,13 @@ impl Fleet {
 
     /// Move the Job's round on a pull request on, after a mark or a push: end it and re-run what the fix touched
     /// once every finding is marked and a fix is pushed, and re-run the tool of each finding the owner sent back
-    /// once the Job has marked it again. **True where a round was open**, so a push it takes in starts no round
-    /// of its own.
+    /// once the Job has marked it again. **True where a round took the push in**, so it starts no round of its own.
     pub async fn check_round_advanced(self: &Arc<Self>, job: &str, manifest: &str, number: u64) -> bool {
         let sets = self.job_sets(job, manifest, number).await;
         let open = sets.iter().rev().find(|set| !set.rerun && set.told_at.is_some()).filter(|set| set.round_ended_at.is_none()).cloned();
-        let covered = open.is_some();
+        let mut covered = false;
         if let Some(round) = open {
-            self.check_round_ended(job, manifest, number, &round).await;
+            covered = self.check_round_ended(job, manifest, number, &round).await;
         }
         for set in &sets {
             self.check_sent_back_rerun(job, set).await;
@@ -225,11 +224,13 @@ impl Fleet {
     }
 
     /// The round on `round` ends where every finding is marked and, where one is fixed, the Job has pushed.
-    async fn check_round_ended(self: &Arc<Self>, job: &str, manifest: &str, number: u64, round: &KeptCheckSet) {
+    /// **True where the round took the push in**: it stays open, or it re-ran on the push. A round that ends with
+    /// no re-run, as one told with nothing to mark ends, leaves the push its own.
+    async fn check_round_ended(self: &Arc<Self>, job: &str, manifest: &str, number: u64, round: &KeptCheckSet) -> bool {
         let (view, _) = self.check_set_view(round).await;
         let findings: Vec<&ipc::PrCheckFinding> = view.tools.iter().flat_map(|tool| tool.findings.iter()).collect();
         if !view.finished || findings.iter().any(|finding| finding.mark == FindingMark::Unmarked) {
-            return;
+            return true;
         }
         let fixed = findings.iter().any(|finding| matches!(finding.mark, FindingMark::Fixed { .. }));
         let head = match fixed {
@@ -238,14 +239,14 @@ impl Fleet {
         };
         let pushed = head.as_deref().filter(|head| *head != round.head);
         if fixed && pushed.is_none() {
-            return;
+            return true;
         }
         let at = self.now().as_str().to_string();
         if !self.store().lock().await.end_check_round(round.id, &at).unwrap_or(false) {
-            return;
+            return false;
         }
         let Some(head) = pushed else {
-            return;
+            return false;
         };
         let changed = self.paths_pushed(manifest, &round.head, head).await;
         let rule = {
@@ -265,6 +266,7 @@ impl Fleet {
             }
         }
         self.check_tools_started(job, manifest, number, &tools, true).await;
+        true
     }
 
     /// A finding the owner sent back that the Job has marked again: its tool runs again, once, where a fix of it
