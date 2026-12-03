@@ -113,6 +113,8 @@ mod project_moving;
 pub(crate) mod queue_guard;
 mod pausing;
 pub(crate) mod live_waits;
+/// A project's first mate pausing and resuming its Jobs.
+pub(crate) mod first_mate_pausing;
 pub(crate) mod to_other_mac;
 mod editing;
 pub(crate) mod quick;

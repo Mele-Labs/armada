@@ -280,15 +280,16 @@ const WITHOUT_A_MANIFEST_OFFERS: &[&str] = &[
 
 /// What the Operator's session is offered beside [`WITHOUT_A_MANIFEST_OFFERS`] and its own rows: the reads
 /// and acts that reach every repository Fleet serves, where a call names its repository itself. The
-/// Operator stands in no Manifest, so nothing here is narrowed to one.
+/// Operator stands in no Manifest, so nothing here is narrowed to one. **No merge**: the first mate orders and
+/// holds, and never merges.
 const OPERATOR_ALSO_OFFERED: &[&str] = &[
     "list_sessions",
     "list_worktrees",
     "get_pull_request",
     "get_pull_request_detail",
-    "merge_pull_request_by_number",
-    "enable_auto_merge",
     "tell_session",
+    // A pause that lands where a turn ends. `stop_session`, which ends a runaway turn at once, is an `Operator` row.
+    "pause_session",
 ];
 
 /// The acts a Job has and the Operator does not: its Needs you list, the end of its work, its plan,

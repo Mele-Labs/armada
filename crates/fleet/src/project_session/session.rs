@@ -76,10 +76,27 @@ impl Fleet {
                 self.warned("a project's session did not start", format!("{project}: {why:?}"));
             }
         }
+        for (project, id) in live.iter().filter(|(has, _)| wanted.contains(has)) {
+            self.contract_told(project, id).await;
+        }
         for (_, id) in live.iter().filter(|(has, _)| !wanted.contains(has)) {
             if let Err(why) = self.closed_and_parked(CloseSession { session_id: ipc::SessionId::carried(id) }).await {
                 self.warned("a project's session did not end", format!("{id}: {why:?}"));
             }
+        }
+    }
+
+    /// Tell `project`'s running session its contract where it reads otherwise than it was last told. **A session's own
+    /// start reads the contract**, so the first time a session is seen here only marks the contract it started with.
+    async fn contract_told(self: &Arc<Self>, project: &str, id: &str) {
+        let contract = super::contract::told(&self.first_mate_of(project).await.unwrap_or_default());
+        let before = self.project_session_seat().told.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(project.to_string(), contract.clone());
+        if before.is_none_or(|before| before == contract) {
+            return;
+        }
+        let text = format!("He changed your contract. It now reads:\n\n{contract}");
+        if let Err(why) = self.told_news_by_fleet(id, &text, ipc::Notice::Taught).await {
+            self.warned("a first mate was not told its contract changed", format!("{project}: {why:?}"));
         }
     }
 
@@ -94,15 +111,20 @@ impl Fleet {
     pub async fn project_session_started(self: &Arc<Self>, project: &str) -> Result<String, Refusal> {
         let dir = self.operator_dir().join(project);
         std::fs::create_dir_all(&dir).map_err(|why| self.hosted_refusal("fleet.operator_session_folder", &format!("the session's folder could not be made: {why}")))?;
+        // The contract its start reads, marked as told.
+        let contract = super::contract::told(&self.first_mate_of(project).await.unwrap_or_default());
+        self.project_session_seat().told.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(project.to_string(), contract);
         let start = self.operator_start_of(project, Some(self.first_mate_name(project).await)).await;
         let id = self.started_hosted(start, Marked::Operator).await?.id.as_str().to_string();
         self.first_message_from(&id, SessionVoice::You, BEGIN).await?;
         Ok(id)
     }
 
-    /// What `project`'s session is started with beyond the model: the shipped prompt and style.
-    pub async fn operator_prompt_of(&self, _project: &str) -> adapters::OperatorPrompt {
-        adapters::OperatorPrompt::default()
+    /// What `project`'s session is started with beyond the model: the first mate's rules, then its contract as he
+    /// wrote it, read again at every start, so a session restarted or handed on holds the contract as saved.
+    pub async fn operator_prompt_of(&self, project: &str) -> adapters::OperatorPrompt {
+        let contract = self.first_mate_of(project).await.unwrap_or_default();
+        adapters::OperatorPrompt { extra: super::contract::told(&contract), ..adapters::OperatorPrompt::default() }
     }
 
     /// The start of `project`'s session, on the strongest model switched on, Opus where it is, whatever the Job default

@@ -148,3 +148,72 @@ async fn a_job_of_another_project_is_held_and_so_is_a_file_under_its_repository_
     let mine = format!(r#"{{"file_path":"{}/src/lib.rs"}}"#, two.rig.root);
     assert_eq!(fleet.operator_gated(&gate(&two.for_a, "Read", &mine), &two.a), None, "Alpha reads its own");
 }
+
+/// A Job started in `manifest` for `project`, or for none.
+async fn job_in(rig: &Rig, manifest: &ManifestId, project: Option<&str>, title: &str) -> String {
+    let start = ipc::StartSession {
+        project: project.map(str::to_string),
+        manifest_id: manifest.clone(),
+        title: Some(title.into()),
+        model: None,
+        effort: None,
+        mode: None,
+        root: None,
+        fork: None,
+        request: None,
+        after: None,
+        held: false,
+        project_rows: Vec::new(),
+        on_your_words: None,
+        workflow: None,
+    };
+    rig.fleet.start_session(start).await.expect("started").id.as_str().to_string()
+}
+
+/// **The first mate acts only on its own project's Jobs**: a wait, a priority, a stop or a cleared wait naming a Job of
+/// another project, or of none, is held at the door with nothing done.
+#[tokio::test]
+async fn the_first_mates_verbs_reach_its_own_projects_jobs_and_no_other() {
+    let two = two().await;
+    let mine = job_in(&two.rig, &two.rig.manifest, Some(&two.a), "Alpha's Job").await;
+    let also_mine = job_in(&two.rig, &two.rig.manifest, Some(&two.a), "Alpha's other Job").await;
+    let theirs = job_in(&two.rig, &two.second, Some(&two.b), "Beta's Job").await;
+    let nobodys = job_in(&two.rig, &two.rig.manifest, None, "A Job in no project").await;
+    // Alpha alone holds the repository, so the start filled in Alpha: the row is set back to no project.
+    let mut hosting = two.rig.fleet.store().lock().await.hosting(&nobodys).expect("read").expect("hosted");
+    hosting.project = None;
+    two.rig.fleet.store().lock().await.keep_hosting(&hosting).expect("kept");
+
+    let wait = |job: &str, on: &str| call("wait_on_job", "POST", "/sessions/wait_on".into(), Some(format!(r#"{{"session_id":"{job}","on":"{on}"}}"#)));
+    let one = |operation: &'static str, path: &str, job: &str| call(operation, "POST", path.into(), Some(format!(r#"{{"session_id":"{job}"}}"#)));
+    let held = |answer: Option<String>| answer.is_some_and(|why| why.starts_with("fleet.operator_other_project"));
+
+    assert_eq!(two.rig.fleet.call_held(two.caller_a, &wait(&mine, &also_mine)).await, None, "both its own");
+    assert!(held(two.rig.fleet.call_held(two.caller_a, &wait(&mine, &theirs)).await), "on Beta's Job");
+    assert!(held(two.rig.fleet.call_held(two.caller_a, &wait(&theirs, &mine)).await), "Beta's Job waiting");
+    for (operation, path) in [("prioritise_session", "/sessions/prioritise"), ("stop_session", "/sessions/stop"), ("clear_wait", "/sessions/clear_wait")] {
+        assert_eq!(two.rig.fleet.call_held(two.caller_a, &one(operation, path, &mine)).await, None, "`{operation}` on its own Job");
+        assert!(held(two.rig.fleet.call_held(two.caller_a, &one(operation, path, &theirs)).await), "`{operation}` on Beta's Job");
+        let none = two.rig.fleet.call_held(two.caller_a, &one(operation, path, &nobodys)).await;
+        assert!(none.as_deref().is_some_and(|why| why.contains("names something in no project")), "`{operation}` on a Job in no project: {none:?}");
+    }
+}
+
+/// **A wait the first mate sets is on the Job it names**, never on itself, and is kept as the first mate's.
+#[tokio::test]
+async fn a_wait_the_first_mate_sets_lands_on_the_job_it_names() {
+    let two = two().await;
+    let mine = job_in(&two.rig, &two.rig.manifest, Some(&two.a), "Alpha's Job").await;
+    let also_mine = job_in(&two.rig, &two.rig.manifest, Some(&two.a), "Alpha's other Job").await;
+
+    let asked = ipc::WaitOnJob { session_id: Some(ipc::SessionId::carried(&mine)), on: also_mine.clone(), condition: ipc::StartCondition::default() };
+    Arc::clone(&two.rig.fleet).wait_on_job(Some(two.caller_a), asked).await.expect("set");
+
+    let kept = two.rig.fleet.store().lock().await.live_wait(&mine).expect("read").expect("a wait on the Job it named");
+    assert_eq!((kept.on_session.as_str(), kept.by.as_str()), (also_mine.as_str(), "first_mate"));
+    assert!(two.rig.fleet.store().lock().await.live_wait(&two.for_a).expect("read").is_none(), "none on itself");
+
+    let unnamed = ipc::WaitOnJob { session_id: None, on: also_mine, condition: ipc::StartCondition::default() };
+    let refused = Arc::clone(&two.rig.fleet).wait_on_job(Some(two.caller_a), unnamed).await.expect_err("it names the Job");
+    assert!(format!("{refused:?}").contains("a job to set it for"), "{refused:?}");
+}
