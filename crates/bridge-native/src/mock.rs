@@ -139,6 +139,8 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         "agent-signed-out" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, with the Judge's readings on them (`judge_readings`), and on `jobs-two-judges` a second judge's (`second_judge`).
         "judge-cards" | "judge-types" | "jobs-two-judges" => include_bytes!("../fixtures/jobs-many.json"),
+        // The same Jobs, the first one's plan grown to four groups and read by two judges (`plan_two_judges`).
+        "plan-two-judges" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, with the Usage page on mock waste: a week with six kinds, the reading not answered yet, and a window with no burn.
         "usage-week" | "usage-loading" | "usage-empty" | "usage-failed" | "usage-apply-failed" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, with the Vitals page on tonight's stall, and on a reading that has not come.
@@ -537,6 +539,9 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     if scenario == "asks-answered" {
         asks_answered(&mut sessions)?;
     }
+    if scenario == "plan-two-judges" {
+        plan_two_judges(&mut sessions)?;
+    }
     Ok(sessions)
 }
 
@@ -789,6 +794,13 @@ pub fn threads(scenario: &str) -> Result<HashMap<String, JobThread>, String> {
     if all.is_empty() {
         return Ok(all);
     }
+    // On `plan-two-judges` the first Job asks only for its plan, so the plan is the card it opens on.
+    if scenario == "plan-two-judges" {
+        if let Some(thread) = all.get_mut("mock-01") {
+            thread.head.asked = None;
+            thread.head.sketch = None;
+        }
+    }
     // The first Job's card of questions was answered, so it no longer stands open over the thread.
     if scenario == "asks-answered" {
         if let Some(thread) = all.get_mut("mock-01") {
@@ -889,7 +901,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         // The panes' threads, with two walks ended, two commits and Fleet's acts on the first.
         "job-done" => include_bytes!("../fixtures/done-threads.json"),
         // The same threads, with the first Job's sketch asking again and its readings standing at the end (`judged_cards`).
-        "judge-cards" | "judge-types" | "jobs-two-judges" => include_bytes!("../fixtures/job-threads.json"),
+        "judge-cards" | "judge-types" | "jobs-two-judges" | "plan-two-judges" => include_bytes!("../fixtures/job-threads.json"),
         // The same threads, and the mod Job's two Checks, the newest running.
         "job-made" => include_bytes!("../fixtures/made-threads.json"),
         "job-now" => include_bytes!("../fixtures/now-threads.json"),
@@ -2219,6 +2231,21 @@ fn second_judge(sessions: &mut [SessionRecord]) -> Result<(), String> {
         let wire = format!(r#"{{"id":"{reading}","artifact":{{"kind":"job","id":"{id}","title":"the Job"}},"prompt":"","judge":"code","judge_name":"Code","state":"done","asked_at":"2026-11-09T13:56:00Z","read":false,"notes":[]}}"#);
         one.judge_readings.push(ipc::decode::<ipc::JudgeReading>("judge reading", wire.as_bytes()).map_err(|why| why.to_string())?);
     }
+    Ok(())
+}
+
+/// The first Job on `plan-two-judges`: its plan alone waits, grown to four groups, and Adversarial and Code have both read it,
+/// each with notes on the whole plan, on groups and on tasks, more than three on some groups and one already dismissed.
+fn plan_two_judges(sessions: &mut [SessionRecord]) -> Result<(), String> {
+    const REFRESH: &str = r#"{"id":"g4","agent":"rust-engineer","title":"Refresh the chip when main moves","gives":"The chip recounts when main gets a new head","paths":["crates/fleet/src/branches.rs"],
+        "tasks":[{"id":"t7","text":"Listen for main's new head","state":"open"},{"id":"t8","text":"Redraw only the rows that changed","state":"open"}]}"#;
+    let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == "mock-01") else { return Ok(()) };
+    one.waiting_for.retain(|item| item.source == WaitingSource::Plan);
+    if let Some(plan) = one.plan.as_mut() {
+        plan.changes = None;
+        plan.groups.push(ipc::decode::<ipc::SessionPlanGroup>("plan group", REFRESH.as_bytes()).map_err(|why| why.to_string())?);
+    }
+    one.judge_readings = ipc::decode::<Vec<ipc::JudgeReading>>("judge readings", include_bytes!("../fixtures/plan-two-judges.json")).map_err(|why| why.to_string())?;
     Ok(())
 }
 

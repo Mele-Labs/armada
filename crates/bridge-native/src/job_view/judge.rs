@@ -1584,4 +1584,77 @@ mod tests {
         let plan = Pinned::whole_job(0, "plan:v2", &one).expect("a finished reading");
         assert!(!plan.names_itself("#2418"));
     }
+
+    /// `plan-two-judges`' first Job, its plan waiting with Adversarial's and Code's notes, in a window tall enough for the card.
+    fn two_judges_plan(cx: &mut gpui::TestAppContext) -> &mut gpui::VisualTestContext {
+        let (_view, cx) = super::super::parts_fold::rooted_job(cx, "plan-two-judges", "mock-01", gpui::size(gpui::px(1440.), gpui::px(6000.)), |_| {});
+        cx
+    }
+
+    fn press(cx: &mut gpui::VisualTestContext, role: Role, name: &str) {
+        let at = cx
+            .update(|window, cx| cx.global::<crate::labels::LabelBook>().drawn(window.window_handle().window_id()).iter().rev().find(|one| one.role == role && one.name == name).map(|one| one.bounds))
+            .unwrap_or_else(|| panic!("{name} was not drawn"));
+        cx.simulate_click(at.center(), gpui::Modifiers::none());
+        super::super::parts_fold::redraw(cx);
+    }
+
+    const WIRE: &str = "The plan adds a field to the wire without a protocol bump or a default for an older Fleet";
+
+    #[gpui::test]
+    fn a_group_two_judges_wrote_on_draws_a_band_for_each_judge(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::{drawn, drawn_like};
+        let cx = two_judges_plan(cx);
+        let group = "Chip reads the stale state";
+        for judge in ["Adversarial", "Code"] {
+            assert!(drawn(cx, Role::Group, &format!("Notes from {judge} on {group}")), "{judge}'s band over its notes on the group");
+            assert!(drawn(cx, Role::List, &format!("Findings on {group} from {judge}")), "and its own list, by its own name");
+            assert!(drawn(cx, Role::Group, &format!("Notes from {judge} on the plan")), "{judge}'s band over its notes on the whole plan");
+        }
+        assert_eq!(drawn_like(cx, Role::Group, &format!("Notes from Adversarial on {group}")).len(), 1, "one band a judge on one group");
+        assert!(drawn(cx, Role::Group, "Notes from Adversarial on Say how far behind in the tooltip"), "a task's notes have their judge's band too");
+    }
+
+    #[gpui::test]
+    fn a_note_is_one_line_until_it_opens(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::drawn;
+        let cx = two_judges_plan(cx);
+        assert!(drawn(cx, Role::Group, &format!("Finding: {WIRE}")), "the note waits");
+        assert!(drawn(cx, Role::Button, &format!("Open {WIRE}")), "folded, with a press that opens it");
+        assert!(!drawn(cx, Role::Button, "Read all"), "nothing opened yet");
+        assert!(!drawn(cx, Role::ListItem, "crates/ipc/src/protocol.rs"), "its cites wait inside it");
+
+        press(cx, Role::Button, &format!("Open {WIRE}"));
+        assert!(drawn(cx, Role::Button, &format!("Close {WIRE}")), "open, the press folds it again");
+        assert!(drawn_starting(cx, Role::Group, "Expected: behind_by arrives"), "what was expected");
+        assert!(drawn_starting(cx, Role::Group, "Who it hurts: After an update"), "and who it hurts");
+        assert!(drawn(cx, Role::ListItem, "crates/ipc/src/protocol.rs"), "each cited file is a chip");
+        assert!(drawn(cx, Role::Button, "Send to Job"), "its answers stay");
+
+        press(cx, Role::Button, "Read all");
+        assert!(drawn(cx, Role::Button, "Show less"), "Read all shows every line");
+
+        press(cx, Role::Button, &format!("Close {WIRE}"));
+        assert!(drawn(cx, Role::Button, &format!("Open {WIRE}")), "folded again");
+        assert!(!drawn(cx, Role::Button, "Show less"));
+    }
+
+    fn drawn_starting(cx: &mut gpui::VisualTestContext, role: Role, prefix: &str) -> bool {
+        !super::super::parts_fold::drawn_like(cx, role, prefix).is_empty()
+    }
+
+    #[gpui::test]
+    fn past_three_waiting_notes_the_rest_fold_into_one_row(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::drawn;
+        let cx = two_judges_plan(cx);
+        let (seventh, eighth) = ("Finding: A fetch that fails leaves the old count with no mark that it is old", "Finding: behind_by is a u32 that git can overflow on a long-lived fork");
+        assert!(drawn(cx, Role::Button, "2 more notes"), "Code's five on the group show three");
+        assert!(!drawn(cx, Role::Group, seventh) && !drawn(cx, Role::Group, eighth), "and fold the other two");
+        assert!(drawn(cx, Role::Button, "1 more note"), "Adversarial's four on its group show three");
+        assert!(drawn(cx, Role::Group, "Finding dismissed: A row refreshed mid-press shows the old colour"), "a settled note is drawn and is not one of the three");
+
+        press(cx, Role::Button, "2 more notes");
+        assert!(drawn(cx, Role::Group, seventh) && drawn(cx, Role::Group, eighth), "the press shows them all");
+        assert!(!drawn(cx, Role::Button, "2 more notes"), "and the row goes");
+    }
 }

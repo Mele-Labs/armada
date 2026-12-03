@@ -136,7 +136,7 @@ The wire is `list_judge_types`, `save_judge_type` and `delete_judge_type`.
 
 ## A note
 
-A note is a claim headed **You should know**, with what it rests on.
+A note is a claim, with what it rests on.
 It sits inside the artifact, on the part it names.
 
 | Artifact | A note sits on |
@@ -153,6 +153,8 @@ Where the quoted words match no part, the note sits on the artifact as a whole.
 Words selected in the thread are the one reading with no artifact to sit in: its notes stand on a Judged card at the end of the thread ([The Judge](session/the-judge.md)).
 
 Each note carries **Send to Job** and **Dismiss**.
+A waiting note is one line, its claim cut short beside its answers, until a press opens it to what was expected, what was found, who it hurts and the files it cites.
+A list draws its first three waiting notes and folds the rest into one row that opens them.
 A sent or dismissed note folds to one muted line where it was, so the artifact does not shift under the reader.
 [The Judge](session/the-judge.md) owns how a Job draws the reading, and the keys are in `../contracts/design-system/keyboard-and-command-palette.md`.
 
