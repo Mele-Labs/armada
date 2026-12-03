@@ -1,5 +1,5 @@
-//! The review tools a rule ran on a Job's pull request when it opened, as one set: kept, drawn on the
-//! Job's thread, and told to the Job once when the last has ended. `docs/concepts/pull-review.md`,
+//! The review tools run on a Job's pull request, by a rule when it opened or by the owner from the Review tab,
+//! as one set: kept, drawn on the Job's thread, and told to the Job once when the last has ended. `docs/concepts/pull-review.md`,
 //! *Agent runs*; `docs/practices/protocol/the-checks-a-rule-runs-on-a-pull-request.md`.
 //!
 //! **A set holds which tools it started and the runs hold what they said.** The set's row is read
@@ -9,6 +9,10 @@
 //! **Told once, whoever ends last.** The store's `told_at` is claimed before the word is sent, so two
 //! runs ending together tell the Job once. A word nobody heard (the Job is muted, or waiting for a slot)
 //! gives the claim back, and the next start tells it.
+//!
+//! **A tool started by hand joins the set of each live Job holding the pull request** when it starts
+//! ([`Fleet::check_sets_kept_for_hand_run`]), so tools pressed together are told once. A pull request no live Job
+//! holds keeps no set.
 //!
 //! **Nothing here holds a merge.** Findings are for the Job and the owner to settle; no gate reads them.
 
@@ -161,6 +165,49 @@ impl Fleet {
         let sets = self.store().lock().await.check_sets_over(run.manifest_id.as_str(), run.number, &run.head, &run.name).unwrap_or_default();
         for set in sets {
             self.check_set_drawn(&set).await;
+        }
+    }
+
+    /// A review tool the owner started by hand: keep it in the set of each live Job that holds the pull request, and
+    /// settle the set so a result kept already, or a run that has ended since, is told too. A pull request no live
+    /// Job holds keeps nothing and tells nobody.
+    ///
+    /// **A set already told is opened again while the run is still going**, so the Job is told once more when it ends
+    /// and not at once. The check and the opening are one hold of the store, so a run ending between them is not told twice.
+    pub async fn check_sets_kept_for_hand_run(self: &Arc<Self>, run: &ipc::ReviewRun) {
+        // A range is a run of its own kind of head, which a set does not read.
+        if run.kind != ipc::ReviewRunKind::Tool || run.since.is_some() {
+            return;
+        }
+        let at = self.now().as_str().to_string();
+        let manifest = run.manifest_id.as_str();
+        let kept: Vec<KeptCheckSet> = {
+            let mut store = self.store().lock().await;
+            let holders: Vec<String> = store
+                .attachments_at(crate::pull_requesting::PR, &run.number.to_string(), Some(manifest))
+                .unwrap_or_default()
+                .into_iter()
+                .filter(|held| held.state != store::AttachmentState::GivenBack)
+                .map(|held| held.holder.id)
+                .filter(|id| store.session(id).ok().flatten().is_some_and(|row| row.state != store::SessionState::Ended))
+                .collect();
+            let going = store
+                .review_runs(manifest, run.number)
+                .unwrap_or_default()
+                .iter()
+                .any(|row| row.kind == "tool" && row.name == run.name && row.head == run.head && matches!(row.state.as_str(), "queued" | "running"));
+            let mut kept = Vec::new();
+            for job in holders {
+                let Ok(set) = store.keep_check_set(&job, manifest, run.number, &run.head, std::slice::from_ref(&run.name), &at) else { continue };
+                if going {
+                    let _ = store.untell_check_set(set.id);
+                }
+                kept.push(set);
+            }
+            kept
+        };
+        for set in kept {
+            self.check_set_settled(set.id).await;
         }
     }
 

@@ -29,6 +29,11 @@ Narrowing reads the Job's workflow, the files the pull request changes and the f
 A rule that names no tool the narrowing admits starts nothing and keeps no set.
 A rule is only run where the owner saved one, and there is no fallback.
 
+**A tool the owner starts by hand joins the set.** `start_review_run` of a tool, with no range, keeps the tool in the set of each live Job that holds the pull request, at the head the run reads and before the run can end.
+A set already told is opened again while the run is going, so the Job is told once more when it ends, with every tool of the set.
+A run kept for the head that answers at once tells a Job only if it was never told, and a pull request no live Job holds keeps no set.
+The rule's own starts keep their set as before.
+
 **The Job is told once.** `told_at` on the set is claimed in the store before the word is sent, so two runs ending together tell the Job once.
 A word nobody heard, as when the Job is muted or waiting for a slot, gives the claim back and the next Fleet start tells it.
 The word lists each tool's findings with their ids, places and a sentence of detail, names a tool that failed with Fleet's reason, and says what to do with them: fix the clear ones, commit and push, and mark each with the commit; bring the rest to the owner and mark each for him.
