@@ -794,7 +794,7 @@ impl JobsList {
 
     /// The first mate's row over the list: its glyph and name in its colour, a dot while it holds something for him, and ⌘0.
     pub(super) fn render_mate_row(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
-        let mate = self.mate_session()?;
+        let Some(mate) = self.mate_session() else { return self.render_mate_off(cx) };
         let look = cx.look().clone();
         let operator = look.color(token::OPERATOR);
         let open = self.mate_view().is_some();
@@ -828,6 +828,35 @@ impl JobsList {
             })
             .child(kbd(key, &look));
         Some(div().px(look.length(token::SPACE_3)).pt(look.length(token::SPACE_2)).child(labelled(row, Role::Button, name)).into_any_element())
+    }
+
+    /// The row of a first mate switched off: Fleet ended its session, so the row stays grey and a press opens its settings.
+    fn render_mate_off(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let project = self.project.as_deref()?;
+        self.mates.iter().find(|one| one.hosted.as_ref().and_then(|hosted| hosted.project.as_deref()) == Some(project))?;
+        let look = cx.look().clone();
+        let said = "First mate, off";
+        let row = div()
+            .id("first-mate-row")
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .px(look.length(token::SPACE_3))
+            .py(look.length(token::SPACE_2))
+            .rounded(look.length(token::RADIUS_LG))
+            .border(look.length(token::BORDER_WIDTH))
+            .border_color(look.color(token::BORDER_SUBTLE))
+            .cursor_pointer()
+            .hover(|style| style.bg(look.color(token::BG_HOVER)))
+            .tooltip(tip("Off. Press to switch it on in Settings"))
+            .on_click(cx.listener(|_, _, _, cx| match cx.try_global::<crate::titlebar::AskedSink>().cloned() {
+                Some(sink) => (sink.0)(&crate::titlebar::Asked::SettingsPage("project:first-mate"), cx),
+                None => Note::info("the first mate's settings were left to nobody").emit(),
+            }))
+            .child(glyph("bot", look.length(token::TEXT_SM), look.color(token::FG_SUBTLE)))
+            .child(div().flex_1().min_w_0().truncate().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_SUBTLE)).child("First mate"))
+            .child(glyph("power-off", look.length(token::SPACE_4), look.color(token::FG_SUBTLE)));
+        Some(div().px(look.length(token::SPACE_3)).pt(look.length(token::SPACE_2)).child(labelled(row, Role::Button, said)).into_any_element())
     }
 }
 
