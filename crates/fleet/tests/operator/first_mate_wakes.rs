@@ -224,7 +224,7 @@ async fn the_retro_wakes_the_first_mate_once_a_day_from_six_in_the_evening() {
     at_local(&wake, 18, 30).await;
     wake.rig.fleet.first_mate_reminders_due().await;
     wake.rig.fleet.first_mate_reminders_due().await;
-    eventually(|| async { told(&wake, retro) == 1 }).await;
+    assert_eq!(told(&wake, retro), 1, "{:?}", sent_to(&wake));
     wake.rig.fleet.first_mate_reminders_due().await;
     assert_eq!(told(&wake, retro), 1, "once, however many ticks");
     let said = sent_to(&wake).into_iter().find(|one| one.contains(retro)).expect("sent");
@@ -233,7 +233,7 @@ async fn the_retro_wakes_the_first_mate_once_a_day_from_six_in_the_evening() {
 
     at_local(&wake, 18, 30).await;
     wake.rig.fleet.first_mate_reminders_due().await;
-    eventually(|| async { told(&wake, retro) == 2 }).await;
+    assert_eq!(told(&wake, retro), 2, "{:?}", sent_to(&wake));
 }
 
 fn turn(message: &str, at: &str, tokens: u64) -> store::KeptTurnUsage {
