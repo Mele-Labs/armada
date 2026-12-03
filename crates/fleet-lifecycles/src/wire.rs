@@ -9,7 +9,8 @@ use std::path::Path;
 
 use config::{Rank, Reach};
 use core_model::rule::{
-    Act, ActKind, Among, AutonomyDefaults, Condition, ForgeWrite, JobCondition, Rule, Target, TrackerWrite, When,
+    Act, ActKind, Among, AutonomyDefaults, Condition, ForgeWrite, JobCondition, ReviewTrigger, Rule, Target, TrackerWrite,
+    When,
 };
 use core_model::{Lifecycle, LifecycleScope, PieceSource, Standing, StateRead};
 
@@ -201,7 +202,7 @@ fn act(act: &Act) -> ipc::RuleAct {
         Act::RunCommand { command } => ipc::RuleAct::RunCommand { command: command.as_str().to_string() },
         Act::RunSkill { skill } => ipc::RuleAct::RunSkill { skill: skill.as_str().to_string() },
         Act::RunDrone { prompt } => ipc::RuleAct::RunDrone { prompt: prompt.as_str().to_string() },
-        Act::RunReviewTools { tools } => ipc::RuleAct::RunReviewTools {
+        Act::RunReviewTools { tools, cap_cents } => ipc::RuleAct::RunReviewTools {
             tools: tools
                 .iter()
                 .map(|tool| ipc::RuleReviewTool {
@@ -211,9 +212,20 @@ fn act(act: &Act) -> ipc::RuleAct {
                         paths: tool.only.paths.iter().map(|one| one.as_str().to_string()).collect(),
                         features: tool.only.features.iter().map(|one| one.as_str().to_string()).collect(),
                     },
+                    on: tool.on.iter().map(|on| trigger(*on)).collect(),
+                    blocking: tool.blocking,
                 })
                 .collect(),
+            cap_cents: *cap_cents,
         },
+    }
+}
+
+fn trigger(on: ReviewTrigger) -> ipc::ReviewTrigger {
+    match on {
+        ReviewTrigger::Opened => ipc::ReviewTrigger::Opened,
+        ReviewTrigger::Push => ipc::ReviewTrigger::Push,
+        ReviewTrigger::Ready => ipc::ReviewTrigger::Ready,
     }
 }
 

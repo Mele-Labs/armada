@@ -281,6 +281,27 @@ async fn review_tools_are_written_bare_or_narrowed_and_come_back_the_same() {
     assert_eq!(config::parse_rule(Path::new(&saved.file), &written).expect("reads"), read, "{written}");
 }
 
+/// A save from Bridge that sets a cap, a tool's moments and blocking writes each, and reads back as it was set.
+#[tokio::test]
+async fn review_tool_moments_blocking_and_the_cap_survive_a_save() {
+    let rig = rig_placing(None);
+    let (_, piece) = rule_of(RUNS_REVIEW_TOOLS);
+    let LifecyclePiece::Rule { mut rule } = piece else { panic!("a rule") };
+    let ipc::RuleAct::RunReviewTools { tools, cap_cents } = &mut rule.does[0].what else { panic!("run_review_tools") };
+    *cap_cents = Some(400);
+    tools[1].on = vec![ipc::ReviewTrigger::Opened, ipc::ReviewTrigger::Push];
+    tools[1].blocking = true;
+    tools[2].on = Vec::new();
+    let sent = rule.clone();
+    let saved = rig.fleet.lifecycle_piece_saved(saving(LifecyclePiece::Rule { rule }, false)).expect("saved");
+    let written = std::fs::read_to_string(&saved.file).expect("a file");
+    assert!(written.contains("run_review_tools:\n    cap_cents: 400\n    tools:\n    - risks\n"), "an untouched tool stays bare: {written}");
+    assert!(written.contains("- id: adversarial\n      on:\n      - opened\n      - push\n      blocking: true\n      only:\n"), "{written}");
+    assert!(written.contains("- id: simplify\n      on: []\n"), "by hand only is written, not dropped: {written}");
+    let read = config::parse_rule(Path::new(&saved.file), &written).expect("reads");
+    assert_eq!(wire::rule(&read).does, sent.does, "{written}");
+}
+
 /// What a person opens reads as the keys the parsers take, in the order a hand-written file has them.
 #[tokio::test]
 async fn a_saved_file_is_plain_yaml_with_the_keys_a_person_would_write() {

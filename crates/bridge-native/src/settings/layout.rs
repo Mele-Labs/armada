@@ -1,4 +1,4 @@
-//! Settings › Layout (`LayoutSettings`): each Cockpit panel, Job panel and place a layout arranges, with a switch for
+//! Settings › Layout (`LayoutSettings`): each Cockpit panel and place a layout arranges, with a switch for
 //! whether it is drawn, then the layout mods. **His own choice outranks every layout mod**, and Reset to defaults
 //! takes it back and switches every layout mod off. No region is ordered, so Classic draws no moves, and nor does this.
 
@@ -33,8 +33,9 @@ const fn row(id: &'static str, label: &'static str, icon: &'static str, hideable
     Row { id, label, icon, hideable }
 }
 
-/// `LAYOUT` in `classic-final:packages/shell/src/layout.tsx`, in its order; the places are `PLACES`.
-pub const REGIONS: [Region; 4] = [
+/// `LAYOUT` in `classic-final:packages/shell/src/layout.tsx`, in its order; the places are `PLACES`. Classic's Job
+/// panels went: Done and Open into the Plan tab on 30 Nov 2026, leaving only Now, which cannot be hidden.
+pub const REGIONS: [Region; 3] = [
     Region {
         id: "dashboard.panels",
         label: "Cockpit panels",
@@ -49,9 +50,8 @@ pub const REGIONS: [Region; 4] = [
             row("autopilot", "Autopilot", "plane", true),
         ],
     },
-    Region { id: "job.panels", label: "Job panels", rows: &[row("done", "Done", "circle-check", true), row("now", "Now", "circle-dot", false), row("next", "Open", "circle-dashed", true)] },
-    // The kinds a Job's panes hold, as `job_view::tabs::KINDS` names them, `_` written `-`. The thread is never hidden, and
-    // Done, Now and Open are `job.panels`.
+    // The kinds a Job's panes hold, as `job_view::tabs::KINDS` names them, `_` written `-`. The thread and Now are never
+    // hidden.
     Region {
         id: "job.tabs",
         label: "Job tabs",
@@ -76,7 +76,6 @@ pub const REGIONS: [Region; 4] = [
             row("workflow", "Workflow", "workflow", true),
             row("system", "System", "cpu", true),
             row("bays", "Bays", "layout-grid", true),
-            row("spine", "Spine", "waypoints", true),
             row("judge", "Judge", "scale", true),
             row("artifacts", "Artifacts", "shapes", true),
             row("walks", "Walks", "footprints", true),
@@ -316,12 +315,10 @@ mod tests {
     #[test]
     fn a_held_choice_hides_only_what_its_region_may_hide() {
         hold(r#"{"version":1,"job.panels":{"hidden":["done","now"]},"dashboard.panels":{"hidden":["merge-line"]}}"#);
-        assert!(hidden("job.panels", "done"));
-        assert!(!hidden("job.panels", "now"), "Now cannot be hidden");
-        assert!(!hidden("job.panels", "next"));
+        assert!(!hidden("job.panels", "done"), "a Job's panels are no region now");
         assert!(hidden("dashboard.panels", "merge-line"));
         hold("not a layout");
-        assert!(!hidden("job.panels", "done"), "text with a problem chooses nothing");
+        assert!(!hidden("dashboard.panels", "merge-line"), "text with a problem chooses nothing");
     }
 
     #[test]

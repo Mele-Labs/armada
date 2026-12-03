@@ -246,6 +246,8 @@ struct Row {
     flow: Option<(SharedString, SharedString)>,
     /// The Job's steps as bars, the step it is on and how long it has been on it.
     track: Option<crate::job_parts::track::Track>,
+    /// The Job's plan as a mini track, which takes the bars' place on a Job with a plan.
+    plan: Option<crate::job_view::plan_small::Mini>,
     /// What the Job is doing now, or last said.
     now: Option<SharedString>,
     /// Not a Job: an idea saved to start later, drawn dashed with Start and Remove (`QueuedRow`).
@@ -1184,6 +1186,7 @@ fn lines_led(
         }),
         flow: flow_of(job),
         track: crate::job_parts::track::track_of(job, &names.flows, chrono::Utc::now()),
+        plan: job.plan.as_ref().and_then(crate::job_view::plan_small::Mini::of),
         // A Ready Job's offered build says where the running preview has it, in every grouping.
         now: builds.get(job.id.as_str()).filter(|_| matches!(stand_in(job, builds), Stand::InPreview | Stand::NotInPreview)).map(built::Built::said).or_else(|| now_of(job)).map(Into::into),
         queued: None,
@@ -1301,6 +1304,7 @@ fn lines_led(
                 issue: None,
                 flow: None,
                 track: None,
+                plan: None,
                 now: None,
                 queued: Some((*idea).clone()),
                 place: false,
@@ -1952,6 +1956,19 @@ impl JobsList {
             list.place_new();
             list.relist(cx);
         });
+    }
+
+    /// A walk's Fleet asking a Job something new: the item joins the head of the Job's waiting items, as the event stream
+    /// would bring it.
+    pub fn mock_asked(job: &str, item: ipc::WaitingItem, cx: &mut App) -> Result<(), String> {
+        let list = cx.try_global::<MockList>().and_then(|held| held.0.upgrade()).ok_or("no Jobs list is drawn yet")?;
+        list.update(cx, |list, cx| {
+            let one = list.jobs.iter_mut().find(|one| one.id.as_str() == job).ok_or_else(|| format!("no Job {job} in the list"))?;
+            one.waiting_for.insert(0, item);
+            list.relist(cx);
+            cx.notify();
+            Ok(())
+        })
     }
 
     /// A walk's `session.removed` for these Jobs, sent to the list it plays on.
@@ -3724,8 +3741,16 @@ impl JobsList {
                         Some(cause) => format!("{said}: {cause}").into(),
                         None => said.clone(),
                     };
+                    // A Job with a plan draws its plan's mini track where the workflow's bars and step words stand, the step's
+                    // cause on its ring's hover.
+                    if let Some(mini) = &row.plan {
+                        // The mini track stands alone at the line's start; the workflow's name rides on it as its tooltip and name.
+                        let track = crate::job_view::plan_small::mini_track(look, &format!("plan-mini-{}", row.id), mini, cause.as_deref());
+                        return line.child(labelled(div().id(SharedString::from(format!("flow-name-{}", row.id))).flex_none().tooltip(tip(said.clone())).child(track), Role::Group, said.clone()));
+                    }
+                    let steps = row.track.as_ref().filter(|track| !track.pips.is_empty()).map(|track| crate::job_parts::track::pips_bar(look, SharedString::from(format!("flow-pips-{}", row.id)), &track.pips, pips_said));
                     line.child(chip(format!("flow-chip-{}", row.id), name, said.clone()))
-                        .children(row.track.as_ref().filter(|track| !track.pips.is_empty()).map(|track| crate::job_parts::track::pips_bar(look, SharedString::from(format!("flow-pips-{}", row.id)), &track.pips, pips_said)))
+                        .children(steps)
                         .child(
                             div()
                                 .id(SharedString::from(format!("flow-step-{}", row.id)))
@@ -3748,7 +3773,8 @@ impl JobsList {
                         .text_color(look.color(token::FG_SUBTLE))
                         .child("No workflow")
                         .tooltip(tip("No workflow".into())),
-                ),
+                )
+                .children(row.plan.as_ref().map(|mini| crate::job_view::plan_small::mini_track(look, &format!("plan-mini-{}", row.id), mini, None))),
             }
         });
         let now = row.ending.clone().or_else(|| row.now.clone().filter(|_| view.on("view:now"))).map(|now| {
@@ -6550,6 +6576,47 @@ mod tests {
 
     fn at_home(screen: &Entity<JobsScreen>, cx: &mut gpui::VisualTestContext) -> bool {
         screen.read_with(cx, |screen, cx| screen.list.read(cx).at_home())
+    }
+
+    /// The Jobs screen on one of the mock scenarios, as `cockpit` has it on the many Jobs.
+    fn cockpit_of<'a>(cx: &'a mut gpui::TestAppContext, scenario: &str) -> &'a mut gpui::VisualTestContext {
+        cx.update(crate::init_app);
+        let all = crate::mock::jobs(scenario).expect("the fixture decodes");
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let list = cx.new(|cx| JobsList::mock(&all, cx));
+            list.update(cx, |list, cx| [Stand::Held, Stand::Idle].iter().for_each(|stand| list.set_group_fold(&stand.key(), false, cx)));
+            let features = cx.new(|cx| crate::features::FeaturesScreen::mock(window, cx));
+            let home = cx.new(|cx| crate::home::HomeScreen::mock(features, list.clone(), cx));
+            let mut screen = JobsScreen::new(list, None, window, cx);
+            screen.set_home(home, cx);
+            screen
+        });
+        redraw(cx);
+        cx
+    }
+
+    /// The names of what the window drew with this role inside the row of this title.
+    fn in_row(cx: &mut gpui::VisualTestContext, title: &str, role: Role) -> Vec<String> {
+        cx.update(|window, cx| {
+            let book = cx.global::<crate::labels::LabelBook>();
+            let id = window.window_handle().window_id();
+            let Some(row) = book.find(id, Role::Row, title).map(|one| one.bounds) else { return vec![format!("no row {title}")] };
+            book.drawn(id).iter().filter(|one| one.role == role && row.contains(&one.bounds.center())).map(|one| one.name.to_string()).collect()
+        })
+    }
+
+    #[gpui::test]
+    fn a_row_with_a_plan_draws_its_mini_track_of_steps_and_stops_and_a_row_without_one_draws_none(cx: &mut gpui::TestAppContext) {
+        let cx = cockpit_of(cx, "plan-small");
+        let long = in_row(cx, "Pause a Job, long plan", Role::Group);
+        assert!(long.iter().any(|name| name == "Plan"), "the row draws the plan's track: {long:?}");
+        let marks = in_row(cx, "Pause a Job, long plan", Role::Image);
+        assert!(marks.iter().any(|name| name == "Draw the Plan tab: working"), "the step under way is a ring that says so: {marks:?}");
+        assert!(marks.iter().any(|name| name.contains('\n')), "a long plan folds the marks it has no room for: {marks:?}");
+        let short = in_row(cx, "Pause a Job, with a To do", Role::Image);
+        assert!(short.iter().any(|name| name == "Fleet keeps a paused Job's slot: working") && short.iter().any(|name| name.starts_with("Preview for ")), "a short plan draws its steps and its stops: {short:?}");
+        let none = in_row(cx, "Ship the Paused list", Role::Group);
+        assert!(!none.iter().any(|name| name == "Plan") && !none.iter().any(|name| name.starts_with("no row")), "a Job with no plan keeps its workflow's bars: {none:?}");
     }
 
     #[gpui::test]

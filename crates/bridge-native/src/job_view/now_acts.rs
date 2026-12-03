@@ -236,7 +236,8 @@ mod tests {
         });
         let has = |role: gpui::Role, prefix: &str| column.iter().any(|(one, name)| *one == role && name.starts_with(prefix));
         assert!(has(gpui::Role::Image, "On this call for") && has(gpui::Role::Image, "Began"), "Now says the act this second and the acts before it");
-        for older in [(gpui::Role::Image, "Fleet"), (gpui::Role::Button, "Plan group"), (gpui::Role::Group, "Moving the Job"), (gpui::Role::Image, "Walk waiting on you"), (gpui::Role::Button, "Workflow ")] {
+        // Fleet at work is Now's since Spine went (30 Nov), so its rows stand here.
+        for older in [(gpui::Role::Button, "Plan group"), (gpui::Role::Image, "Walk waiting on you"), (gpui::Role::Button, "Workflow ")] {
             assert!(!has(older.0, older.1), "{} is in its own tab, not in Now", older.1);
         }
         assert!(has(gpui::Role::Button, "Ask for an update") && has(gpui::Role::Button, "Plan"), "Now's acts stand at the right of its first row");

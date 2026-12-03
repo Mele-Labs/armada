@@ -1,13 +1,12 @@
-//! What the Ready to try tab and the thread's compact card are made of: a build's standing, its parts and its answer, and the
-//! pieces the tab's detail draws it with. The Pictures first take the owner picked on 15 Nov 2026 stands in the detail: a green
-//! head band, the title, what he approved beside what was built, his words, where to look with the steps, and a foot of four
-//! answers. The thread draws no such card of its own: it holds one compact card per Job (`ready_compact`) that opens a build
-//! whole in place.
+//! What the Ready to try detail is made of: a build's standing, its parts and its answer, and the pieces the tab's detail draws it
+//! with. The Pictures first take the owner picked on 15 Nov 2026 stands in the detail: a green head band, the title, what he
+//! approved beside what was built, his words, where to look with the steps, and a foot of four answers. The thread draws no
+//! such card of its own: the Needs you card steps through the builds, and its review sheet holds them.
 //!
 //! **A build is the build note of its branch at its tip, seen from the Job's thread**, so Fleet carries its state
 //! (`ThreadReadyToTry`) and the thread moves when he answers. A press answers at once, as every card does (`acts`), and a
-//! refusal takes the answer back and says Fleet's sentence on the build's row. One he has answered, or the Job has
-//! withdrawn or replaced, is one line in the thread that opens the tab on a press.
+//! refusal takes the answer back and says Fleet's sentence where he answered. One put off is a row in the thread that says
+//! when it comes back; one he has answered, or the Job has withdrawn or replaced, is one line that opens the tab on a press.
 
 use std::rc::Rc;
 
@@ -305,27 +304,72 @@ fn small(look: &Look) -> gpui::Div {
 }
 
 impl JobView {
-    /// A build in the thread: the one line of a build that is settled, and nothing for one the compact card at the thread's end
-    /// lists.
-    pub(super) fn ready_card(&self, card: &ThreadReadyToTry, look: &Look, now: DateTime<Local>, page: &Page) -> Option<AnyElement> {
+    /// A build in the thread: the one line of a build that is settled, the row of one put off, and nothing for one still open, which
+    /// the Needs you card and its sheet hold. **A build put off stays reachable here** whether or not anything still waits on him
+    /// for the Job's builds.
+    pub(super) fn ready_card(&self, card: &ThreadReadyToTry, look: &Look, now: DateTime<Local>, page: &Page, cx: &Context<Self>) -> Option<AnyElement> {
         let standing = Standing::of(card, page.cards.answers.get(&card.id));
-        standing.folds().then(|| self.ready_folded(card, standing, look, now))
+        match standing {
+            Standing::Later => Some(self.ready_later(card, look, now, page, cx)),
+            _ => standing.folds().then(|| self.ready_folded(card, standing, look, now)),
+        }
     }
 
-    /// The Job's one compact card, drawn after the thread's items at `ix`. None where he has answered every build before Fleet has
-    /// said so.
-    pub(super) fn ready_pinned(&self, ix: usize, page: &Page, look: &Look, now: DateTime<Local>, cx: &Context<Self>) -> Option<AnyElement> {
-        let held = self.thread(self.shown.as_ref()?, cx)?;
-        let all = super::ready_compact::builds(&held.items, &page.cards.answers);
-        all.iter().any(|build| build.standing.asks()).then(|| self.ready_compact(&all, ix, page, look, now, true, cx))
-    }
-
-    /// The builds to try as the first card's body, at its list place `ix`: the Refresh keys and a row for each. None where he has
-    /// answered every build before Fleet has said so.
-    pub(super) fn ready_inside(&self, ix: usize, page: &Page, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
-        let held = self.thread(self.shown.as_ref()?, cx)?;
-        let all = super::ready_compact::builds(&held.items, &page.cards.answers);
-        all.iter().any(|build| build.standing.asks()).then(|| self.ready_compact(&all, ix, page, look, Local::now(), false, cx))
+    /// A build put off, as a row: a clock, what it is about, and when it comes back. A press opens the review sheet on it.
+    fn ready_later(&self, card: &ThreadReadyToTry, look: &Look, now: DateTime<Local>, page: &Page, cx: &Context<Self>) -> AnyElement {
+        let key = card.id.clone();
+        let word = super::ready_compact::until(card, &page.cards.answers).map_or_else(|| "Later".to_string(), |at| format!("Later until {}", clock(&at, now)));
+        let said = format!("{}, {word}", card.about);
+        let ink = look.color(Standing::Later.ink());
+        let dot = labelled(
+            div().id(SharedString::from(format!("ready-dot:{key}"))).flex_none().tooltip(tip(Standing::Later.tip())).child(glyph(look, "clock", Size::Mark, ink)),
+            Role::Image,
+            Standing::Later.tip(),
+        );
+        let spot = page.keys.spot(&format!("ready-row:{key}"), cx);
+        let row = div()
+            .id(SharedString::from(format!("ready-row:{key}")))
+            .track_focus(&spot.focus)
+            .tab_index(0)
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_3))
+            .px(look.length(token::SPACE_4))
+            .py(look.length(token::SPACE_2))
+            .rounded(look.length(token::RADIUS_LG))
+            .border(look.length(token::BORDER_WIDTH))
+            .border_color(gpui::transparent_black())
+            .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
+            .cursor_pointer()
+            .hover(|style| style.bg(look.color(token::SURFACE_ROW_HOVER)))
+            .child(dot)
+            .child(
+                div()
+                    .id(SharedString::from(format!("ready-about:{key}")))
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(look.length(token::TEXT_SM))
+                    .line_height(look.length(token::LEADING_SM))
+                    .text_color(look.color(token::FG_DEFAULT))
+                    .tooltip(tip(card.about.clone()))
+                    .child(SharedString::from(card.about.clone())),
+            )
+            .child(
+                div()
+                    .flex_none()
+                    .text_size(look.length(token::TEXT_XS))
+                    .line_height(look.length(token::LEADING_XS))
+                    .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
+                    .text_color(look.color(token::FG_MUTED))
+                    .child(SharedString::from(word)),
+            )
+            .child(glyph(look, "chevron-right", Size::Small, look.color(token::FG_MUTED)));
+        let job = self.shown.clone().unwrap_or_default();
+        let row = crate::card::press::pressed(row, cx, move |this, window, cx| {
+            this.open_ready_review(&job, &key, window, cx);
+        });
+        labelled(row, Role::Button, said).into_any_element()
     }
 
     /// What each press on a build's answers does. Looks good answers, Needs rework opens its box and Send sends it, Show me how
@@ -383,16 +427,9 @@ impl JobView {
                 page.remeasure(at);
             }
         }
-        // A refusal came back at once, so the build stays open with Fleet's sentence on it; else the next open one opens.
-        let mut advance = None;
-        if let Some(cards) = self.cards_mut() {
-            if !cards.said.contains_key(&card.id) {
-                advance = next.clone();
-                if cards.ready_pick.as_deref().is_none_or(|pick| pick == card.id) {
-                    cards.ready_pick = Some(next.unwrap_or_else(|| card.id.clone()));
-                }
-            }
-        }
+        // A refusal came back at once, so the build stays open with Fleet's sentence on it; else the next open one comes up.
+        let refused = self.cards_mut().is_some_and(|cards| cards.said.contains_key(&card.id));
+        let advance = next.filter(|_| !refused);
         // In the review panel the next open build comes up, as a build in the thread's card does.
         if let Some(next) = advance.filter(|_| ix == super::acts::SHEET && self.review_open()) {
             self.review_at(&next, window, cx);
@@ -520,7 +557,7 @@ impl JobView {
     /// Refresh preview, where a build is not in the running preview yet: the title bar's build switcher's Refresh keys, pressed here.
     /// Refresh both Macs and This Mac only where another Mac is paired, Refresh preview where none is. While a rebuild runs, from a
     /// press here or anywhere else, it reads Refreshing with its stage and takes no press.
-    fn refresh_preview_keys(&self, key: &str, keys: &RefreshKeys, look: &Look, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn refresh_preview_keys(&self, key: &str, keys: &RefreshKeys, look: &Look, cx: &Context<Self>) -> AnyElement {
         use crate::titlebar::parts::{Btn, Weight};
         if let Some(now) = self.preview_refreshing(cx) {
             let stage = now.tip(crate::pairing::macs(cx));
@@ -573,17 +610,8 @@ impl JobView {
 
     /// A build whole, at the width it is given, drawn at thread item `ix` (or `SHEET` in the overlay): head band, title, pictures, his words, where to look with the steps,
     /// and the foot of four answers while it still asks.
-    pub(super) fn ready_detail(&self, card: &ThreadReadyToTry, ix: usize, wide: f32, page: &Page, now: DateTime<Local>, look: &Look, cx: &Context<Self>) -> AnyElement {
-        self.ready_build(card, ix, wide, page, now, look, cx, true)
-    }
-
-    /// The open build under its row in the compact card: the same body without a frame or head of its own, so the card stays one.
-    pub(super) fn ready_detail_inside(&self, card: &ThreadReadyToTry, ix: usize, wide: f32, page: &Page, now: DateTime<Local>, look: &Look, cx: &Context<Self>) -> AnyElement {
-        self.ready_build(card, ix, wide, page, now, look, cx, false)
-    }
-
     #[allow(clippy::too_many_arguments)]
-    fn ready_build(&self, card: &ThreadReadyToTry, ix: usize, wide: f32, page: &Page, now: DateTime<Local>, look: &Look, cx: &Context<Self>, framed: bool) -> AnyElement {
+    pub(super) fn ready_detail(&self, card: &ThreadReadyToTry, ix: usize, wide: f32, page: &Page, now: DateTime<Local>, look: &Look, cx: &Context<Self>) -> AnyElement {
         let key = card.id.clone();
         let standing = Standing::of(card, page.cards.answers.get(&key));
         let parts = Parts::of(card);
@@ -601,8 +629,8 @@ impl JobView {
         };
         let refresh = (asking && preview != Preview::In).then(|| RefreshKeys { ready: preview.refreshes(), why: preview.tip() });
         let head = self.ready_head(&format!("detail:{key}"), standing, word, &card.at, Some(&card.offered_at), waits.then(|| preview.tip()), refresh, now, look, cx);
-        // The Judge reads the branch as its diff against main. Its press stands at the title's end, or at the corner of a card
-        // unfolded under its row, and what it found stands under the card's parts.
+        // The Judge reads the branch as its diff against main. Its press stands at the title's end, and what it found stands under
+        // the card's parts.
         let judge = self.judge_on_card(ix, &key, ipc::JudgeArtifact { kind: ipc::JudgeKind::Branch, id: card.branch.clone(), title: card.about.clone() }, page, look, cx);
         let (judge_press, judge_notes) = judge.map_or((None, None), |judge| (Some(judge.press), judge.notes));
         let notes = judge_notes.map(|notes| div().px(look.length(token::SPACE_4)).pt(look.length(token::SPACE_3)).child(notes));
@@ -629,25 +657,6 @@ impl JobView {
         let name = format!("Ready to try: {}", card.about);
         // With no answer row under it, the last part keeps a gap above the card's foot.
         let bottom = if foot_row.is_none() { look.length(token::SPACE_4) } else { px(0.) };
-        if !framed {
-            // Unfolded under its row, which already names it: no title of its own, and the card's own surface, so it reads as
-            // the row's inside and not a card within the card.
-            let body = div()
-                .id(SharedString::from(format!("ready:{key}")))
-                .relative()
-                .flex()
-                .flex_col()
-                .border_l(look.length(token::BORDER_WIDTH) * 2.)
-                .border_color(ink.opacity(0.45))
-                .children(pictures)
-                .children(words)
-                .children(changed)
-                .children(notes)
-                .children(foot_row)
-                .children(judge_press.map(|press| div().absolute().top(look.length(token::SPACE_1)).right(look.length(token::SPACE_1)).child(press)))
-                .pb(bottom);
-            return labelled(body, Role::Article, name).into_any_element();
-        }
         labelled(
             super::band_card::frame(look, false)
                 .id(SharedString::from(format!("ready:{key}")))
@@ -919,9 +928,10 @@ impl JobView {
     }
 
     /// Remind me's menu under its button: each choice of the Later ladder with the time it brings the build back.
-    fn open_remind(&mut self, ix: usize, card: &ThreadReadyToTry, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_remind(&mut self, ix: usize, card: &ThreadReadyToTry, window: &mut Window, cx: &mut Context<Self>) {
         use crate::dropdown::{Dropdown, Entry, Picked, Row};
-        let Some(page) = self.shown.as_ref().and_then(|id| self.pages.get(id)) else { return };
+        let Some(job) = self.shown.clone() else { return };
+        let Some(page) = self.pages.get(&job) else { return };
         let bounds = page.keys.spot(&format!("remind:{}", card.id), cx).bounds.get();
         let now = Local::now();
         let choices = crate::card::kind::later_choices(now);
@@ -936,7 +946,8 @@ impl JobView {
                 window.focus(back, cx);
             }
             if let Some((_, _, at)) = choices.iter().find(|(id, ..)| id == choice) {
-                this.answer_ready(ix, &held, ReadyAnswer::Remind { until: Instant::carried(at.to_rfc3339()) }, window, cx);
+                // The sheet holds other Jobs' builds too, so the answer goes to the Job whose build it is.
+                this.as_job(job.as_str(), |this| this.answer_ready(ix, &held, ReadyAnswer::Remind { until: Instant::carried(at.to_rfc3339()) }, window, cx));
             }
             cx.notify();
         });
@@ -1026,33 +1037,31 @@ impl JobView {
             if id.contains('@') { asking.find(|asking| asking == id) } else { asking.next() }
         });
         let Some(pick) = pick else { return self.go_to_ready(job, id, window, cx) };
-        self.open_review_with(super::review::Scope::Job(job.to_string()), None, Some(&pick), window, cx);
+        // A build put off that nothing waits on him for any more is in no list, so the sheet opens on it as on an artifact he opened.
+        let listed = self.job_asks(job, None, cx).iter().any(|item| item.id == pick);
+        let opened = (!listed).then_some(pick.as_str());
+        self.open_review_with(super::review::Scope::Job(job.to_string()), opened, Some(&pick), window, cx);
         self.review_open() || self.go_to_ready(job, id, window, cx)
     }
 
-    /// The build an item in Needs you, or a press on a build, names: opened in place under the compact card at the thread's end,
-    /// and the thread following its tail to it. A build already settled is one line, and the thread scrolls to that line. A Job
-    /// whose thread holds no such build opens nothing.
+    /// The build an item in Needs you, or a press on a build, names, where the thread draws it: the row of one put off, or the one
+    /// line of one settled, and the thread scrolls to it. An open build draws nothing in the thread, as the Needs you card and its
+    /// sheet hold it, so it opens nothing here, and nor does a Job whose thread holds no such build.
     pub(super) fn go_to_ready(&mut self, job: &str, id: &str, _window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some((id, at, asks)) = self.thread(job, cx).and_then(|held| {
-            let (at, id) = card_named(&held.items, id)?;
-            let asks = matches!(held.items.get(at), Some(ThreadItem::ReadyToTry(card)) if matches!(card.state, ReadyState::Open | ReadyState::Later));
-            Some((id, at, asks))
+        let answers = self.pages.get(job).map(|page| &page.cards.answers);
+        let Some((at, open)) = self.thread(job, cx).and_then(|held| {
+            let (at, _) = card_named(&held.items, id)?;
+            let open = matches!(held.items.get(at), Some(ThreadItem::ReadyToTry(card)) if Standing::of(card, answers.and_then(|answers| answers.get(&card.id))) == Standing::Open);
+            Some((at, open))
         }) else {
             return false;
         };
         let Some(page) = self.pages.get_mut(job) else { return false };
-        page.cards.ready_pick = Some(id);
-        match page.ready_at().filter(|_| asks) {
-            Some(card) => {
-                page.remeasure(card);
-                page.list.set_follow_mode(gpui::FollowMode::Tail);
-            }
-            None => {
-                page.remeasure(at);
-                page.list.scroll_to(gpui::ListOffset { item_ix: page.entry(at), offset_in_item: gpui::px(0.) });
-            }
+        if open {
+            return false;
         }
+        page.remeasure(at);
+        page.list.scroll_to(gpui::ListOffset { item_ix: page.entry(at), offset_in_item: gpui::px(0.) });
         cx.notify();
         true
     }
@@ -1378,12 +1387,6 @@ impl JobView {
         self.post_with(job.clone(), TRY_READY, body, move |this, why, cx| this.undo(&shown, at, &key, why, cx), window, cx);
     }
 
-    /// Try it's key on a row: it runs the build opened under the rows, where that one runs in the Job's slot.
-    pub(super) fn ready_try_key(&mut self, job: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(pick) = self.pages.get(job).and_then(|page| page.cards.ready_pick.clone()) else { return };
-        self.try_it(&pick, window, cx);
-    }
-
     /// The step that runs fails, as Fleet would say it: the mock's one scene past Try it.
     pub(super) fn mock_try_fails(&mut self, why: &str, cx: &mut Context<Self>) -> Result<(), String> {
         let job = self.shown.clone().ok_or("no Job is shown")?;
@@ -1408,11 +1411,6 @@ impl JobView {
             held.mark_dirty(at);
         }
         self.sync(job, cx);
-        if let Some(page) = self.pages.get(job.as_str()) {
-            if let Some(ready) = page.ready_at() {
-                page.remeasure(ready);
-            }
-        }
         cx.notify();
     }
 }
