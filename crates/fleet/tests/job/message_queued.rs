@@ -268,3 +268,28 @@ async fn message_job_sends_a_running_agent_the_message_as_a_turn() {
     eventually(|| async { carried() == 1 }).await;
     assert_eq!(rows_carrying(&rig, &to, "please review").await, 1);
 }
+
+/// The owner's ruling, 3 Dec 2026: "you definitely shouldn't communicate with a paused job." `message_job` and
+/// `SendMessage` refuse a paused Job, **its parent's message included**, and `ListAgents` does not list it. A
+/// parent that needs its child resumes it first.
+#[tokio::test]
+async fn a_paused_job_is_refused_every_message_its_parents_included() {
+    let rig = placed();
+    let (from, to) = reader_between_turns(&rig).await;
+    rig.fleet.started_linked(from.as_str(), to.as_str(), rig.manifest.as_str(), None, false).await.expect("linked");
+    let mut hosting = rig.fleet.store().lock().await.hosting(to.as_str()).expect("read").expect("hosted");
+    hosting.paused_at = Some(String::from("2026-12-03T09:00:00Z"));
+    rig.fleet.store().lock().await.keep_hosting(&hosting).expect("kept");
+    let address = address_of(to.as_str());
+
+    let refused = message_job(&rig, sender(), None, &address, "agree who lands first").await.expect_err("refused");
+    assert_eq!(refused.error().code, "fleet.message_refused");
+    assert_eq!(refused.error().message, format!("`message_job` to {address} is refused: that Job is paused, and nothing reaches it until it is resumed"));
+    let reach = asked(&rig, &to, "agree who lands first").await;
+    assert_eq!(reach, MessageReach::Refused { message: format!("`SendMessage` to {address} is refused: that Job is paused, and nothing reaches it until it is resumed") });
+    let quiet = Arc::clone(&rig.fleet).quiet_jobs(sender(), QuietJobsOf::default()).await.expect("answered");
+    assert!(quiet.jobs.is_empty(), "a paused Job is not listed as one to write to: {quiet:?}");
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(lines_carrying(&rig, "agree who lands first"), 0);
+    assert_eq!(rows_carrying(&rig, &to, "agree who lands first").await, 0, "nothing is kept for its Resume");
+}

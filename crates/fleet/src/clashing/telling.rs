@@ -33,14 +33,10 @@ enum About {
 /// A Session's message: the words are Fleet's, the reach is the other side's.
 fn session_says(about: &About, paths: &[String]) -> String {
     match about {
-        About::Peer(Peer::Session {
-            address, branch, paused, ..
-        }) => {
-            let with = match (branch, paused) {
-                (Some(branch), true) => format!("branch {branch} (Job {address}, paused)"),
-                (Some(branch), false) => format!("branch {branch} (Job {address})"),
-                (None, true) => format!("Job {address} (paused)"),
-                (None, false) => format!("Job {address}"),
+        About::Peer(Peer::Session { address, branch, .. }) => {
+            let with = match branch {
+                Some(branch) => format!("branch {branch} (Job {address})"),
+                None => format!("Job {address}"),
             };
             format!("Git says your changes and {with} write the same lines of {}.", listed(paths))
         }
@@ -102,6 +98,8 @@ impl Fleet {
             Side::Holder(other) => {
                 let from = if *to == opposed.0 { other } else { &opposed.0 };
                 match self.peer_of(from).await {
+                    // **Nothing is told about a paused Job**: it cannot answer. Its Resume checks it again.
+                    Some(Peer::Session { paused: true, .. }) => return,
                     Some(Peer::Session { id, address, title, branch, paused }) => {
                         let branch = reading.branches.get(from).cloned().or(branch);
                         About::Peer(Peer::Session { id, address, title, branch, paused })

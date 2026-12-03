@@ -175,6 +175,7 @@ impl Fleet {
 
     /// [`Self::pause_lifted`], told `note` where no kept turn goes.
     async fn pause_lifted_telling(self: &Arc<Self>, id: &str, note: &str) {
+        self.writes_credited(&crate::clashing::Who::Session(id.to_string())).await;
         let kept = self.store().lock().await.take_held_later_turns(id);
         let kept = match kept {
             Ok(kept) => kept,
