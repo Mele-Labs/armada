@@ -159,3 +159,21 @@ fn a_rule_running_a_review_tool_nobody_has_is_set_aside_naming_it() {
     assert_eq!(apply(Some(&["risks", "nonesuch"])).files().len(), 1, "every id is held");
     assert_eq!(apply(None).files().len(), 1, "no ids handed in checks none");
 }
+
+#[test]
+fn a_rule_running_a_judge_nobody_has_is_set_aside_naming_it() {
+    let file = "version: 1\nrule_id: judged\nname: Judged\nwhen: { job: pull_request_opened }\ndo:\n  - run_judges: { judges: [adversarial, nonesuch] }\n";
+    let carried = Lifecycle::built_in();
+    let lifecycles: Vec<&Lifecycle> = carried.iter().collect();
+    let apply = |known: Option<&[&str]>| {
+        Rules::applying_with_known(&repository("store-web"), &my_store(), &lifecycles, None, known, vec![in_kit("judged.yml", file.to_string())])
+    };
+
+    let checked = apply(Some(&["adversarial", "system-design"]));
+    assert!(checked.files().is_empty());
+    let [left] = checked.left_out() else { panic!("one set aside: {:?}", checked.left_out()) };
+    assert!(left.said().contains("`nonesuch`") && !left.said().contains("`adversarial`"), "{}", left.said());
+
+    assert_eq!(apply(Some(&["adversarial", "nonesuch"])).files().len(), 1, "every id is held");
+    assert_eq!(apply(None).files().len(), 1, "no ids handed in checks none");
+}

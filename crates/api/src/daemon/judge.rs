@@ -13,8 +13,8 @@ use crate::daemon::Refusal;
 #[api_twin::twin]
 pub trait JudgeReadings: Send + Sync + 'static {
     /// `ask_judge` — one read-only model call that reads one artifact of a Job. **Answers at once**, with the
-    /// reading `reading`; the call runs in a task. A reading already going for the same artifact is answered,
-    /// not started twice. [`Refusal::NotFound`] (`fleet.no_such_session`) for no such Job,
+    /// reading `reading`; the call runs in a task. A reading already going for the same artifact and judge type is
+    /// answered, not started twice. [`Refusal::NotFound`] (`fleet.no_such_session`) for no such Job,
     /// [`Refusal::IllegalMove`] (`fleet.session_closed`) for one that ended.
     fn ask_judge(
         self: std::sync::Arc<Self>,

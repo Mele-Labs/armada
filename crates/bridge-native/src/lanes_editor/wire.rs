@@ -111,6 +111,14 @@ pub trait EditorWire {
     fn review_tools(&self, _manifest: &str, _cx: &mut App) -> Task<Result<ipc::ReviewTools, Refused>> {
         Task::ready(Err(Refused::said("This host reads no review tools")))
     }
+    /// `GET /judge_types/:repository`: the judge types a project sees in a repository, by its Manifest id.
+    fn judge_types(&self, _manifest: &str, _cx: &mut App) -> Task<Result<Vec<ipc::JudgeType>, Refused>> {
+        Task::ready(Err(Refused::said("This host reads no judges")))
+    }
+    /// `GET /manifest/files`: the files and the folders of a repository whose paths fuzzy-match `query`, by its Manifest id.
+    fn files(&self, _manifest: &str, _query: &str, _cx: &mut App) -> Task<Result<ipc::FilesFound, Refused>> {
+        Task::ready(Err(Refused::said("This host reads no files")))
+    }
     /// The workflows Fleet runs, `(id, name)`: what a condition on the workflow a Job follows may name.
     fn workflow_names(&self, _cx: &mut App) -> Vec<(String, String)> {
         Vec::new()

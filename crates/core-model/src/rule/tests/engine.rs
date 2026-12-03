@@ -173,12 +173,31 @@ fn a_condition_on_the_job_reads_what_fleet_shows_of_it() {
         workflow: Some(words(workflow)),
         step: Some(step(on)),
         pull_request_opened: true,
+        changed_files: None,
     };
 
     assert_eq!(engine.plan(&seen, &held, &facts("feature", "build"), &mut RanOnce::new()).len(), 1);
     assert!(engine.plan(&seen, &held, &facts("bug", "build"), &mut RanOnce::new()).is_empty());
     assert!(engine.plan(&seen, &held, &facts("feature", "plan"), &mut RanOnce::new()).is_empty());
     assert!(engine.plan(&seen, &held, &JobFacts::default(), &mut RanOnce::new()).is_empty());
+}
+
+#[test]
+fn a_condition_on_changed_files_holds_only_when_the_files_were_read_and_one_is_picked() {
+    let held = HeldInstances::new();
+    let seen = Occurrence::job(JobEvent::PullRequestOpened, "t1");
+    let mut judged = parts("judged", When::Job(JobEvent::PullRequestOpened), vec![Act::Wake]);
+    judged.conditions = vec![Condition::Job(JobCondition::ChangesFiles(vec![words("db/migrations/"), words("!db/migrations/README.md")]))];
+    let rules = [rule(judged)];
+    let defaults = AutonomyDefaults::new();
+    let engine = Engine::new(&rules, &defaults);
+    let changed = |files: &[&str]| JobFacts { changed_files: Some(files.iter().map(|one| one.to_string()).collect()), ..JobFacts::default() };
+    let plans = |facts: &JobFacts| engine.plan(&seen, &held, facts, &mut RanOnce::new()).len();
+
+    assert_eq!(plans(&changed(&["src/a.rs", "db/migrations/0042.sql"])), 1);
+    assert_eq!(plans(&changed(&["db/migrations/README.md"])), 0, "a negation takes the file out");
+    assert_eq!(plans(&changed(&[])), 0);
+    assert_eq!(plans(&JobFacts::default()), 0, "files not read do not hold");
 }
 
 #[test]

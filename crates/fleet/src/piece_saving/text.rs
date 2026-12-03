@@ -167,6 +167,7 @@ enum JobFactText<'a> {
     Workflow { workflow: &'a str },
     Step { step: &'a str },
     PullRequestOpened { pull_request_opened: bool },
+    Changes { changes: &'a [String] },
 }
 
 #[derive(Serialize)]
@@ -181,6 +182,12 @@ enum ActText<'a> {
     Command { run_command: CommandText<'a> },
     Agent { run_agent: AgentText<'a> },
     ReviewTools { run_review_tools: ReviewToolsText<'a> },
+    Judges { run_judges: JudgesText<'a> },
+}
+
+#[derive(Serialize)]
+struct JudgesText<'a> {
+    judges: &'a [String],
 }
 
 #[derive(Serialize)]
@@ -339,6 +346,7 @@ fn act_of(act: &RuleAct) -> ActText<'_> {
                     .collect(),
             },
         },
+        RuleAct::RunJudges { judges } => ActText::Judges { run_judges: JudgesText { judges } },
     }
 }
 
@@ -367,6 +375,7 @@ pub(super) fn rule(rule: &LifecycleRule) -> Result<String, String> {
                 RuleCondition::PullRequestOpened => {
                     ConditionText::Job { job: JobFactText::PullRequestOpened { pull_request_opened: true } }
                 }
+                RuleCondition::ChangesFiles { files } => ConditionText::Job { job: JobFactText::Changes { changes: files } },
             })
             .collect(),
         does: rule.does.iter().map(|doing| act_of(&doing.what)).collect(),
