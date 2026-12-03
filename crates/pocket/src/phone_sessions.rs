@@ -528,7 +528,8 @@ impl PhoneSession {
                 .as_ref()
                 .and_then(|activity| activity.now.clone().or_else(|| activity.said.clone()))
                 .or_else(|| record.so_far.clone()),
-            project_id: record.hosted.as_ref().and_then(|hosted| hosted.project.clone()),
+            // Only a project Fleet listed for the phone, as `project`: an unlisted one is never named, by id or name.
+            project_id: record.hosted.as_ref().and_then(|hosted| hosted.project.clone()).filter(|id| projects.contains_key(id)),
             first_mate: record.operator,
             lead: None,
         }
