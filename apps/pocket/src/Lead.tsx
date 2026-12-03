@@ -2,23 +2,15 @@
 // first mate does: its goal, its phases (each landed, building with its tasks, or next), its talk, and a box to tell it
 // anything. What he says here wins, and the lead tells the first mate. Picked 3 Dec 2026.
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { Check, Clock, Layers, LoaderCircle } from "lucide-react";
-import { SessionComposer } from "./kit/components/compositions/SessionComposer/SessionComposer";
 import { Tooltip } from "./kit/components/primitives/Tooltip/Tooltip";
-import type { SendSessionMessageBody } from "./wire";
 
-import { call } from "./client";
-import { saidOf } from "./firstMate";
-import { loadLists, macOf, start, useFleet, type Mac } from "./fleet";
+import { macOf, start, useFleet, type Mac } from "./fleet";
 import type { PhonePhase } from "./gateway";
-import { attempt, useJob } from "./jobState";
-import { Bubbles } from "./Mate";
+import { Thread } from "./Job";
 import { backToList } from "./router";
 import { Back, Band, Trouble } from "./ui";
-
-const NONE: readonly never[] = [];
-const NOBODY = () => undefined;
 
 const STEP = {
   landed: {
@@ -80,13 +72,10 @@ export function LeadView({ origin, id }: { origin: string; id: string }) {
 }
 
 function Lead({ mac, id }: { mac: Mac; id: string }) {
-  const machine = mac.machine;
-  const [read, reread] = useJob(machine, id);
-  const [says, setSays] = useState("");
+  const fleet = useFleet();
   const listed = mac.live.find((one) => one.id === id);
-  const title = listed?.title ?? read.thread?.session.title ?? "Lead";
+  const title = listed?.title ?? "Lead";
   const lead = listed?.lead;
-  const talk = read.thread === undefined ? [] : saidOf(read.thread.rows);
   return (
     <section className="pk-screen pk-lead" aria-label={title}>
       <header className="deck-band pk-band pk-lead-band">
@@ -94,79 +83,46 @@ function Lead({ mac, id }: { mac: Mac; id: string }) {
         <h1 className="pk-band__title">{title}</h1>
         <Back label="Home" onClick={backToList} />
       </header>
-      <div className="pk-body pk-mate-body">
-        {lead === undefined ? null : (
-          <>
-            <p className="pk-lead__goal">{lead.goal}</p>
-            <section className="pk-phases" aria-label="Phases">
-              <h2 className="pk-mate-side__head">Phases</h2>
-              {lead.phases.length === 0 ? (
-                <p className="pk-record__quiet">Planning</p>
-              ) : (
-                <ol className="pk-phases__list">
-                  {lead.phases.map((phase) => (
-                    <li key={phase.title} className="pk-phase">
-                      <Step state={phase.state} name={phase.title} strong />
-                      {phase.state !== "building" || phase.tasks.length === 0 ? null : (
-                        <ul className="pk-phase__tasks">
-                          {phase.tasks.map((task) => (
-                            <li key={task.title}>
-                              <Step state={task.state} name={task.title} />
+      <Thread
+        machine={mac.machine}
+        id={id}
+        several={fleet.macs.length > 1}
+        inside={{
+          label: "Tell the lead",
+          ...(lead === undefined
+            ? {}
+            : {
+                above: (
+                  <div className="pk-lead__top">
+                    <p className="pk-lead__goal">{lead.goal}</p>
+                    <section className="pk-phases" aria-label="Phases">
+                      <h2 className="pk-mate-side__head">Phases</h2>
+                      {lead.phases.length === 0 ? (
+                        <p className="pk-record__quiet">Planning</p>
+                      ) : (
+                        <ol className="pk-phases__list">
+                          {lead.phases.map((phase) => (
+                            <li key={phase.title} className="pk-phase">
+                              <Step state={phase.state} name={phase.title} strong />
+                              {phase.state !== "building" || phase.tasks.length === 0 ? null : (
+                                <ul className="pk-phase__tasks">
+                                  {phase.tasks.map((task) => (
+                                    <li key={task.title}>
+                                      <Step state={task.state} name={task.title} />
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
                             </li>
                           ))}
-                        </ul>
+                        </ol>
                       )}
-                    </li>
-                  ))}
-                </ol>
-              )}
-            </section>
-          </>
-        )}
-        <Trouble says={read.error ?? says} />
-        <Bubbles talk={talk.slice(-12)} ruled />
-      </div>
-      <div className="pk-dock">
-        <SessionComposer
-          bare
-          compact
-          slim
-          sketchless
-          enterBreaks
-          label="Tell the lead"
-          working={read.thread?.session.hosted?.turn.state === "working"}
-          model={null}
-          effort={null}
-          models={NONE}
-          efforts={NONE}
-          onTune={NOBODY}
-          commands={NONE}
-          taggable={NONE}
-          tags={NONE}
-          onTags={NOBODY}
-          drawn={NONE}
-          onDraw={NOBODY}
-          onRemoveDrawn={NOBODY}
-          draftKey={`lead:talk:${id}`}
-          onSend={async (sent) => {
-            const body: SendSessionMessageBody = {
-              session_id: id,
-              text: sent.text.trim(),
-            };
-            setSays("");
-            const refused = await attempt(async () => {
-              await call(machine, "/api/sessions/message", {
-                method: "POST",
-                body,
-              });
-            }, machine);
-            if (refused !== null) setSays(refused);
-            reread();
-            void loadLists(machine.origin);
-            return refused === null;
-          }}
-        />
-      </div>
+                    </section>
+                  </div>
+                ),
+              }),
+        }}
+      />
     </section>
   );
 }

@@ -1,4 +1,4 @@
-// The fixture's first mates: Armada's on the studio Mac with three items in two areas, its talk, a Record of thirteen acts, held
+// The fixture's first mates: Armada's on the studio Mac with four items in two areas, its thread, a Record of thirteen acts, held
 // starts, notes, errands, a reminder and a whole contract; a lead with three phases and a Job under it; and two more projects'
 // first mates, one past its daily cap and one off. Added to the studio Mac by the fixture server alone (`markWaiting`), so the
 // lists the tests count are unchanged. Every first mate route answers here, saves and undo included.
@@ -238,6 +238,13 @@ const message = (
       }),
 });
 
+const tool = (now: number, minutes: number, text: string): SessionRow => ({
+  kind: "tool",
+  id: `fm-row-${made++}`,
+  at: ago(now, minutes),
+  text,
+});
+
 const item = (
   now: number,
   id: string,
@@ -314,9 +321,22 @@ export function mateThreads(now: number): Record<string, SessionThread> {
           area: "Fleet",
         },
       ),
+      item(
+        now,
+        "fm-skip",
+        "What should the nightly run leave out while the Drone pool moves?",
+        4,
+        [],
+        {
+          area: "Fleet",
+          about_jobs: [
+            "a1",
+          ],
+          read: "The pool's move takes the bays the nightly run uses until about 02:00.",
+        },
+      ),
     ],
   });
-  mate.hosted!.talk = "fm-clash";
   const lead = record(now, LEAD, "Pocket sync", PROJECT);
   lead.hosted!.turn = {
     state: "working",
@@ -326,10 +346,21 @@ export function mateThreads(now: number): Record<string, SessionThread> {
       session: mate,
       rows: [
         message(now, 300, "you", "Is the toast pile done?"),
+        tool(now, 299.5, "list_jobs project=armada state=landed"),
         message(now, 299, "agent", "It landed this morning.", "fm-old"),
         message(now, 60, "you", "Did the nightly build pass?"),
+        tool(now, 59.5, "get_health"),
         message(now, 59, "agent", "It did, in 41 minutes. Nothing failed.", ""),
+        tool(now, 34, "waiting_for Land Trim the Drone pool before Index the librarian's gists?"),
+        tool(now, 24, "waiting_for Move the phone's Job rows from 8 px to 12 px apart?"),
+        tool(now, 14, "waiting_for Answer simple asks ran on Try for ten days. Move it to On?"),
+        tool(
+          now,
+          12,
+          "waiting_for What should the nightly run leave out while the Drone pool moves?",
+        ),
         message(now, 9, "you", "How long is the rebase for the gists index?"),
+        tool(now, 8.6, "message_job Index the librarian's gists: how long is your rebase?"),
         message(
           now,
           8,
@@ -721,17 +752,6 @@ export function mateWorld(now: number): Mates {
   };
 }
 
-/** The first mate's answers to talk on mock data: words that start the plain conversation, and its reply. */
-const ASIDES: [
-  RegExp,
-  string,
-][] = [
-  [
-    /pocket|sign.?in|lunch|build/i,
-    "Not yet. The Pocket sign-in Job is on its second try; I nudged it ten minutes ago.",
-  ],
-];
-
 /** Seeds the first mates on a Mac whose list `markWaiting` gave them, once. */
 export function seedMates(mac: FixtureMac): void {
   if (mac.mates !== undefined || !mac.live.some((one) => one.first_mate === true)) return;
@@ -810,10 +830,8 @@ export function mateAnswered(
       });
       return json(thread.session);
     }
-    // The first mate sorts what he says: about the item, it stays in the item's talk; not about it, the plain conversation
-    // takes the item's place. The asides stand in for its sorting.
-    const aside = ASIDES.find(([words]) => words.test(message.text));
-    const talk = aside !== undefined || message.on_screen === undefined ? "" : message.on_screen;
+    // Its reply joins the talk of the item on his screen as he sent, which Fleet stamps on it (`join_talk`).
+    const talk = message.on_screen ?? "";
     thread.rows.push({
       kind: "message",
       id: `fm-row-${made++}`,
@@ -822,13 +840,11 @@ export function mateAnswered(
         kind: "agent",
       },
       text:
-        aside?.[1] ??
-        (talk === ""
+        talk === ""
           ? "Noted. Nothing waits on it now."
-          : "Noted. I will ask the Jobs and come back on this."),
+          : "Noted. I will ask the Jobs and come back on this.",
       talk,
     });
-    thread.session.hosted!.talk = talk;
     return json(thread.session);
   }
   const route = /^\/api\/projects\/project\/([^/]+)\/first_mate(\/.*)?$/.exec(path);

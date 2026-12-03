@@ -1,6 +1,5 @@
 // A project's first mate on the phone, as native's `jobs/first_mate.rs` and `first_mate/record.rs` read it: its routes on the
-// Mac, how the thread splits into the item's talk and the plain conversation, and what each act of its Record says and needs
-// to be undone. `.armada/documents/first-mate-bridge.html`, approved 2 and 3 Dec 2026.
+// Mac, the order it brings its items in, and what each act of its Record says and needs to be undone. `.armada/documents/first-mate-bridge.html`, approved 2 and 3 Dec 2026.
 
 import { useEffect, useState } from "react";
 
@@ -9,7 +8,6 @@ import type {
   FirstMateContract,
   FirstMateNote,
   HeldStart,
-  SessionRow,
   WaitingItem,
 } from "./wire";
 
@@ -21,7 +19,6 @@ import type { Machine } from "./machines";
 export const mateRoute = (project: string, rest = "") =>
   `/api/projects/project/${encodeURIComponent(project)}/first_mate${rest}`;
 export const NOTES_ROUTE = "/api/first_mate/notes";
-export const LATER_ROUTE = "/api/sessions/waiting/later";
 
 export type Read<T> = {
   value?: T;
@@ -137,77 +134,6 @@ export function broughtOf(items: readonly WaitingItem[], area: string | undefine
     ];
     return ka[0]! - kb[0]! || ka[1]! - kb[1]!;
   });
-}
-
-/** One message between him and the first mate, with the talk Fleet stamped on it: an item's id, or empty for the plain conversation. */
-export type Said = {
-  mine: boolean;
-  words: string;
-  talk?: string;
-};
-
-export function saidOf(rows: readonly SessionRow[]): Said[] {
-  return rows.flatMap((row): Said[] => {
-    if (row.kind !== "message") return [];
-    if (row.from.kind !== "you" && row.from.kind !== "agent") return [];
-    return [
-      {
-        mine: row.from.kind === "you",
-        words: row.text,
-        ...(row.talk === undefined
-          ? {}
-          : {
-              talk: row.talk,
-            }),
-      },
-    ];
-  });
-}
-
-/** The first mate's replies in the plain conversation. */
-export const plainReplies = (said: readonly Said[]) =>
-  said.filter((one) => !one.mine && one.talk === "").length;
-
-export type Talk = {
-  mine: boolean;
-  words: string;
-}[];
-
-/**
- * The thread split into the talk of `item` and the plain conversation, native's `sorted`. A reply goes where Fleet stamped it,
- * and one with no stamp stays under the item; his words go with the reply after them, and with the talk on screen (`aside` for
- * the plain one) where none answered yet. Talk of another item, one settled before, is left out.
- */
-export function sorted(
-  said: readonly Said[],
-  item: string | undefined,
-  aside: boolean,
-): {
-  about: Talk;
-  plain: Talk;
-} {
-  const joined: (string | undefined)[] = said.map(() => undefined);
-  let next: string | undefined;
-  for (let at = said.length - 1; at >= 0; at--) {
-    const one = said[at]!;
-    if (!one.mine) next = one.talk ?? item ?? "";
-    joined[at] = next ?? (aside ? "" : (item ?? ""));
-  }
-  const about: Talk = [];
-  const plain: Talk = [];
-  said.forEach((one, at) => {
-    const talk = joined[at];
-    const words = {
-      mine: one.mine,
-      words: one.words,
-    };
-    if (talk === "") plain.push(words);
-    else if (talk !== undefined && talk === item) about.push(words);
-  });
-  return {
-    about,
-    plain,
-  };
 }
 
 /** What an Undo of an act needs from him, by its operation, as `undo_first_mate_act` has them. */
@@ -355,5 +281,3 @@ export const heldNow = (start: HeldStart) => start.state === "held" || start.sta
 
 /** When he last looked at the Record, per project: the catch-up holds what came after. */
 export const seenKey = (project: string) => `first-mate:seen:${project}`;
-/** The talk box's draft, per first mate. */
-export const talkKey = (session: string) => `first-mate:talk:${session}`;

@@ -3525,72 +3525,72 @@ button.pk-map__row {
   font: inherit;
   font-size: var(--text-sm);
 }
-.pk-mate-next {
+/* A Job's thread inside a first mate's or a lead's screen, under that screen's own header: what sits over the thread, then
+   the thread over the box, as a Job draws them. */
+.pk-inside {
   display: flex;
-  gap: var(--space-2);
-  margin: 0;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+/* Over a first mate's reply, the question of the item its talk joined: the thread's act row, quieted to a muted label. Every
+   act row of the first mate's thread is drawn so. */
+.pk-mate .armada-session-act {
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--fg-subtle);
-  font-size: var(--text-xs);
 }
-.pk-mate-next__question {
-  min-width: 0;
-  overflow: hidden;
+.pk-mate .armada-session-act__text {
   color: var(--fg-muted);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-family: var(--font-sans);
 }
-/* The item waiting while the plain conversation stands in its place: one quiet line he presses to go back. */
-.pk-mate-waits {
+/* The card's ‹ › at its top right, stepping through the items in their order. */
+.pk-mate-item__steps {
+  display: flex;
+  align-self: flex-end;
+  gap: var(--space-1);
+  margin: calc(var(--space-2) * -1) calc(var(--space-2) * -1) 0 0;
+}
+/* Its errands, reminders and what it does on its own, folded to one quiet line over the thread. */
+.pk-mate-fold {
+  flex: none;
+  border-bottom: var(--border-width) solid var(--border-subtle);
+}
+.pk-mate-fold__line {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  width: 100%;
   min-height: var(--h-control-lg);
-  padding: 0 var(--space-3);
-  border: var(--border-width) solid var(--border-subtle);
-  border-radius: var(--radius-md);
+  padding: 0 var(--space-4);
+  border: 0;
   background: transparent;
   color: var(--fg-muted);
   font: inherit;
   font-size: var(--text-xs);
   text-align: left;
 }
-.pk-mate-waits svg,
-.pk-mate-waits__word {
+.pk-mate-fold__said {
+  flex: 1;
+  min-width: 0;
+}
+.pk-mate-fold__chevron {
   flex: none;
   color: var(--fg-subtle);
 }
-.pk-mate-waits__question {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+.pk-mate-fold[data-open] .pk-mate-fold__chevron {
+  transform: rotate(180deg);
 }
-.pk-mate-talk {
+.pk-mate-fold__body {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  gap: var(--space-4);
+  max-height: 40vh;
+  overflow-y: auto;
+  padding: 0 var(--space-4) var(--space-4);
 }
-.pk-mate-talk[data-ruled] {
-  padding-top: var(--space-4);
-  border-top: var(--border-width) solid var(--border-subtle);
-}
-.pk-mate-bubble {
-  align-self: flex-start;
-  max-width: 82%;
-  padding: var(--space-2) var(--space-3);
-  border-radius: var(--radius-lg);
-  background: var(--bg-overlay);
-  font-size: var(--text-sm);
-  line-height: var(--leading-sm);
-}
-.pk-mate-bubble[data-mine] {
-  align-self: flex-end;
-  background: var(--accent-muted);
-}
-/* Its errands, the reminders he asked for and what it does on its own: plain text after the talk. */
+/* Its errands, the reminders he asked for and what it does on its own: plain text in the fold. */
 .pk-mate-side {
   display: flex;
   flex-direction: column;
@@ -3768,6 +3768,17 @@ button.pk-map__row {
 /* A lead: its goal, its phases a line each with the building one's tasks under it, then its talk. */
 .pk-lead-band > svg {
   color: var(--accent);
+}
+/* A lead's goal and phases over its thread. */
+.pk-lead__top {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-3);
+  max-height: 40vh;
+  overflow-y: auto;
+  padding: var(--space-2) var(--space-4) var(--space-3);
+  border-bottom: var(--border-width) solid var(--border-subtle);
 }
 .pk-lead__goal {
   margin: 0;

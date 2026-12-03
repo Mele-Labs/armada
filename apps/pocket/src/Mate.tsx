@@ -1,11 +1,21 @@
 // A project's first mate on the phone, native's `MateView` sized for it: Talk and Record at the top with the area chips under
-// them; one item it brings at a time with its talk under it; its errands, the reminders he asked for and what it does on its
-// own after them as plain text; the message box at the foot. `.armada/documents/first-mate-bridge.html`, 2 and 3 Dec 2026.
+// them. Talk is the first mate's Job thread, the one any Job opens to, with its errands, reminders and what it does on its own
+// folded to one line over it; its asks with choices are one brought item at a time, the area chosen first.
+// `.armada/documents/first-mate-bridge.html`, 2 and 3 Dec 2026.
 
 import { useEffect, useRef, useState } from "react";
-import { Bot, CornerUpLeft, History, MessagesSquare, SlidersHorizontal } from "lucide-react";
-import { SessionComposer } from "./kit/components/compositions/SessionComposer/SessionComposer";
+import {
+  Bot,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  History,
+  ListTodo,
+  MessagesSquare,
+  SlidersHorizontal,
+} from "lucide-react";
 import { Button } from "./kit/components/primitives/Button/Button";
+import { Card } from "./kit/components/primitives/Card/Card";
 import { Tooltip } from "./kit/components/primitives/Tooltip/Tooltip";
 import { useKept } from "./kit/components/keep";
 import type {
@@ -15,38 +25,28 @@ import type {
   FirstMateReminders,
   FirstMateSwitchMode,
   FirstMateSwitchName,
-  SendSessionMessageBody,
   WaitingItem,
 } from "./wire";
 
-import { call } from "./client";
 import {
   aboutOf,
   accentOf,
   areasOf,
   broughtOf,
-  LATER_ROUTE,
   mateName,
   mateRoute,
-  plainReplies,
   readOf,
-  saidOf,
-  sorted,
-  talkKey,
   useRead,
-  type Talk,
 } from "./firstMate";
-import { itemOf, loadLists, macOf, start, useFleet, type Mac } from "./fleet";
-import { attempt, useJob } from "./jobState";
+import { itemOf, macOf, start, useFleet, type Mac } from "./fleet";
+import { Thread, type AskActs } from "./Job";
+import { useJob } from "./jobState";
 import { StateGlyph } from "./JobList";
 import type { Machine } from "./machines";
 import { MateRecord } from "./MateRecord";
 import { MateSprite } from "./MateSprite";
 import { backToList, go, jobPath, mateSettingsPath } from "./router";
 import { Back, Band, IconButton, Trouble } from "./ui";
-
-const NONE: readonly never[] = [];
-const NOBODY = () => undefined;
 
 /** What it may do unasked, as the view names each, and each mode's word. Native's `render_rail`. */
 export const SWITCH_NAMES: Record<FirstMateSwitchName, string> = {
@@ -134,72 +134,22 @@ type Chosen = {
 function Mate({ mac, id }: { mac: Mac; id: string }) {
   const machine = mac.machine;
   const fleet = useFleet();
-  const [read, reread] = useJob(machine, id);
+  const [read] = useJob(machine, id);
   const listed = mac.live.find((one) => one.id === id);
   const project = listed?.project_id ?? read.thread?.session.hosted?.project;
   const [contract] = useRead<FirstMateContract>(
     machine,
     project === undefined ? undefined : mateRoute(project),
   );
-  const [errands] = useRead<Errands>(
-    machine,
-    project === undefined ? undefined : mateRoute(project, "/errands"),
-  );
-  const [reminders] = useRead<FirstMateReminders>(
-    machine,
-    project === undefined ? undefined : mateRoute(project, "/reminders"),
-  );
   const [tab, setTab] = useState<"talk" | "record">("talk");
   /** The area chosen, by name: an area that empties gives way to the first. */
   const [area, setArea] = useState<string | undefined>(undefined);
-  const [backAt, setBackAt] = useState<number | undefined>(undefined);
-  const [says, setSays] = useState("");
+  /** The item on the card, by id: the chosen area's first until he steps. */
+  const [shown, setShown] = useState<string | undefined>(undefined);
   const name = mateName(contract.value, listed?.title ?? read.thread?.session.title);
   const accent = accentOf(contract.value);
-  const band = (
-    <MateBand
-      name={name}
-      accent={accent}
-      onSettings={() => go(mateSettingsPath(machine.origin, id))}
-      onBack={backToList}
-      back="Home"
-    />
-  );
-  if (read.thread === undefined)
-    return (
-      <section className="pk-screen" aria-label={name}>
-        {band}
-        <div className="pk-body">
-          <Trouble says={read.error ?? ""} />
-        </div>
-      </section>
-    );
-  const session = read.thread.session;
-  const waiting = session.waiting_for ?? [];
-  const areas = areasOf(waiting);
+  const areas = areasOf(read.thread?.session.waiting_for ?? []);
   const chosenArea = area !== undefined && areas.includes(area) ? area : areas[0];
-  const items = broughtOf(waiting, chosenArea);
-  const item = items[0];
-  const said = saidOf(read.thread.rows);
-  const aside =
-    session.hosted?.talk === "" && (backAt === undefined || plainReplies(said) > backAt);
-  const { about, plain } = sorted(said, item?.id, aside);
-  const alone = aside || item === undefined;
-  const talk = (alone ? plain : about).slice(-6);
-  const run = async (act: () => Promise<void>) => {
-    setSays("");
-    const refused = await attempt(act, machine);
-    if (refused !== null) setSays(refused);
-    reread();
-    void loadLists(machine.origin);
-    return refused === null;
-  };
-  const post = (path: string, body: unknown) => async () => {
-    await call(machine, path, {
-      method: "POST",
-      body,
-    });
-  };
   const titled = (job: string) => {
     // The first mate's own Mac first: two Macs may hold a Job by the same id.
     for (const one of [
@@ -211,12 +161,15 @@ function Mate({ mac, id }: { mac: Mac; id: string }) {
     }
     return undefined;
   };
-  const switches = contract.value?.switches ?? [];
-  const open = (errands.value?.errands ?? []).filter((one) => one.state === "open");
-  const asked = (reminders.value?.reminders ?? []).filter((one) => one.for_him === true);
   return (
     <section className="pk-screen pk-mate" aria-label={name} data-accent={accent || undefined}>
-      {band}
+      <MateBand
+        name={name}
+        accent={accent}
+        onSettings={() => go(mateSettingsPath(machine.origin, id))}
+        onBack={backToList}
+        back="Home"
+      />
       <div className="pk-mate-head">
         <nav className="pk-places pk-mate-tabs" aria-label="Talk or Record">
           {(
@@ -254,7 +207,10 @@ function Mate({ mac, id }: { mac: Mac; id: string }) {
                 type="button"
                 className="pk-mate-area"
                 aria-pressed={chosenArea === one}
-                onClick={() => setArea(one)}
+                onClick={() => {
+                  setArea(one);
+                  setShown(undefined);
+                }}
               >
                 {one}
               </button>
@@ -269,128 +225,142 @@ function Mate({ mac, id }: { mac: Mac; id: string }) {
           )}
         </div>
       ) : (
-        <>
-          <div className="pk-body pk-mate-body">
-            {item === undefined ? null : aside ? (
-              <button
-                type="button"
-                className="pk-mate-waits"
-                onClick={() => setBackAt(plainReplies(said))}
-              >
-                <CornerUpLeft size={14} aria-hidden="true" />
-                <span className="pk-mate-waits__word">Waits</span>
-                <span className="pk-mate-waits__question">{item.text}</span>
-              </button>
-            ) : (
-              <Brought
-                key={item.id}
-                machine={machine}
-                session={id}
-                item={item}
-                titled={titled}
-                onSend={(body) => run(post("/api/sessions/waiting/answer", body))}
-                onLater={() =>
-                  void run(
-                    post(LATER_ROUTE, {
-                      session_id: id,
-                      id: item.id,
-                    }),
-                  )
-                }
-              />
-            )}
-            {aside || items[1] === undefined ? null : (
-              <p className="pk-mate-next">
-                <span>Next</span>
-                <span className="pk-mate-next__question">{items[1].text}</span>
-              </p>
-            )}
-            <Trouble says={says} />
-            <Bubbles talk={talk} ruled={!alone} />
-            {open.length === 0 && asked.length === 0 ? null : (
-              <section className="pk-mate-side" aria-label="Errands">
-                <h2 className="pk-mate-side__head">Errands</h2>
-                {open.map((one) => (
-                  <p key={one.id} className="pk-mate-side__line">
-                    {one.words}
-                  </p>
-                ))}
-                {asked.map((one) => (
-                  <p key={one.id} className="pk-mate-side__line pk-mate-side__line--when">
-                    <span className="pk-mate-side__when">{remindedAt(one)}</span>
-                    <span>{one.words}</span>
-                  </p>
-                ))}
-              </section>
-            )}
-            {switches.length === 0 ? null : (
-              <section className="pk-mate-side" aria-label="Does on its own">
-                <h2 className="pk-mate-side__head">Does on its own</h2>
-                {switches.map((one) => (
-                  <p key={one.name} className="pk-mate-side__line pk-mate-side__line--switch">
-                    <span>{SWITCH_NAMES[one.name]}</span>
-                    <span className="pk-mate-side__mode" data-mode={one.mode}>
-                      {MODE_WORDS[one.mode]}
-                    </span>
-                  </p>
-                ))}
-              </section>
-            )}
-          </div>
-          <div className="pk-dock">
-            <SessionComposer
-              bare
-              compact
-              slim
-              sketchless
-              enterBreaks
-              label="Tell the first mate"
-              working={session.hosted?.turn.state === "working"}
-              model={null}
-              effort={null}
-              models={NONE}
-              efforts={NONE}
-              onTune={NOBODY}
-              commands={NONE}
-              taggable={NONE}
-              tags={NONE}
-              onTags={NOBODY}
-              drawn={NONE}
-              onDraw={NOBODY}
-              onRemoveDrawn={NOBODY}
-              draftKey={talkKey(id)}
-              onSend={(sent) => {
-                // Fleet tells the first mate which item was on screen, and it sorts the words itself (`join_talk`).
-                const body: SendSessionMessageBody = {
-                  session_id: id,
-                  text: sent.text.trim(),
-                  ...(aside || item === undefined
-                    ? {}
-                    : {
-                        on_screen: item.id,
-                      }),
+        <Thread
+          machine={machine}
+          id={id}
+          several={fleet.macs.length > 1}
+          inside={{
+            label: "Tell the first mate",
+            ...(project === undefined
+              ? {}
+              : {
+                  above: (
+                    <Side machine={machine} project={project} switches={contract.value?.switches} />
+                  ),
+                }),
+            card: (items, acts) => {
+              const order = broughtOf(items, chosenArea);
+              const at = Math.max(
+                0,
+                order.findIndex((one) => one.id === shown),
+              );
+              const item = order[at];
+              if (item === undefined)
+                return {
+                  card: null,
                 };
-                return run(post("/api/sessions/message", body));
-              }}
-            />
-          </div>
-        </>
+              const back = order[at - 1];
+              const on = order[at + 1];
+              return {
+                card: (
+                  <Brought
+                    key={item.id}
+                    machine={machine}
+                    session={id}
+                    item={item}
+                    titled={titled}
+                    acts={acts}
+                    {...(back === undefined
+                      ? {}
+                      : {
+                          onBack: () => setShown(back.id),
+                        })}
+                    {...(on === undefined
+                      ? {}
+                      : {
+                          onNext: () => setShown(on.id),
+                        })}
+                  />
+                ),
+                onScreen: item.id,
+              };
+            },
+          }}
+        />
       )}
     </section>
   );
 }
 
-/** Talk as bubbles, his on the right: under a rule where it follows the item, alone where it stands in its place. */
-export function Bubbles({ talk, ruled }: { talk: Talk; ruled: boolean }) {
-  if (talk.length === 0) return null;
+/**
+ * Its errands, the reminders he asked for, and what it does on its own, folded to one line over the thread. Open, each is
+ * plain text: native's `render_rail`.
+ */
+function Side({
+  machine,
+  project,
+  switches,
+}: {
+  machine: Machine;
+  project: string;
+  switches: FirstMateContract["switches"] | undefined;
+}) {
+  const [errands] = useRead<Errands>(machine, mateRoute(project, "/errands"));
+  const [reminders] = useRead<FirstMateReminders>(machine, mateRoute(project, "/reminders"));
+  const [open, setOpen] = useState(false);
+  const running = (errands.value?.errands ?? []).filter((one) => one.state === "open");
+  const asked = (reminders.value?.reminders ?? []).filter((one) => one.for_him === true);
+  const own = switches ?? [];
+  const errandsShown = running.length > 0 || asked.length > 0;
+  if (!errandsShown && own.length === 0) return null;
+  const said = [
+    ...(errandsShown
+      ? [
+          "Errands",
+        ]
+      : []),
+    ...(own.length === 0
+      ? []
+      : [
+          "Does on its own",
+        ]),
+  ].join(" · ");
   return (
-    <ol className="pk-mate-talk" data-ruled={ruled || undefined} aria-label="Talk">
-      {talk.map((one, at) => (
-        <li key={at} className="pk-mate-bubble" data-mine={one.mine || undefined}>
-          {one.words}
-        </li>
-      ))}
-    </ol>
+    <div className="pk-mate-fold" data-open={open || undefined}>
+      <button
+        type="button"
+        className="pk-mate-fold__line"
+        aria-expanded={open}
+        onClick={() => setOpen((was) => !was)}
+      >
+        <ListTodo size={14} aria-hidden="true" />
+        <span className="pk-mate-fold__said">{said}</span>
+        <ChevronDown size={14} aria-hidden="true" className="pk-mate-fold__chevron" />
+      </button>
+      {!open ? null : (
+        <div className="pk-mate-fold__body">
+          {!errandsShown ? null : (
+            <section className="pk-mate-side" aria-label="Errands">
+              <h2 className="pk-mate-side__head">Errands</h2>
+              {running.map((one) => (
+                <p key={one.id} className="pk-mate-side__line">
+                  {one.words}
+                </p>
+              ))}
+              {asked.map((one) => (
+                <p key={one.id} className="pk-mate-side__line pk-mate-side__line--when">
+                  <span className="pk-mate-side__when">{remindedAt(one)}</span>
+                  <span>{one.words}</span>
+                </p>
+              ))}
+            </section>
+          )}
+          {own.length === 0 ? null : (
+            <section className="pk-mate-side" aria-label="Does on its own">
+              <h2 className="pk-mate-side__head">Does on its own</h2>
+              {own.map((one) => (
+                <p key={one.name} className="pk-mate-side__line pk-mate-side__line--switch">
+                  <span>{SWITCH_NAMES[one.name]}</span>
+                  <span className="pk-mate-side__mode" data-mode={one.mode}>
+                    {MODE_WORDS[one.mode]}
+                  </span>
+                </p>
+              ))}
+            </section>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -405,15 +375,17 @@ function Brought({
   session,
   item,
   titled,
-  onSend,
-  onLater,
+  acts,
+  onBack,
+  onNext,
 }: {
   machine: Machine;
   session: string;
   item: WaitingItem;
   titled: (job: string) => ReturnType<typeof itemOf> | undefined;
-  onSend: (body: unknown) => Promise<boolean>;
-  onLater: () => void;
+  acts: AskActs;
+  onBack?: () => void;
+  onNext?: () => void;
 }) {
   const options = item.options ?? [];
   const [kept, setKept, clear] = useKept<Chosen | undefined>(
@@ -453,8 +425,7 @@ function Brought({
     const choice = options[chosen.at]?.label === words ? chosen.at : undefined;
     if (choice === undefined && words === "") return;
     setSending(true);
-    const went = await onSend({
-      session_id: session,
+    const went = await acts.answer({
       item_id: item.id,
       ...(choice === undefined
         ? {
@@ -470,7 +441,38 @@ function Brought({
   const about = aboutOf(item);
   const read = readOf(item);
   return (
-    <article className="pk-mate-item" aria-label={item.text}>
+    <Card className="pk-mate-item" role="article" aria-label={item.text}>
+      {onBack === undefined && onNext === undefined ? null : (
+        <div className="pk-mate-item__steps">
+          {(
+            [
+              [
+                "The ask before",
+                ChevronLeft,
+                onBack,
+              ],
+              [
+                "The ask after",
+                ChevronRight,
+                onNext,
+              ],
+            ] as const
+          ).map(([label, Glyph, step]) => (
+            <Tooltip key={label} label={label} asChild>
+              <Button
+                variant="ghost"
+                size="sm"
+                iconOnly
+                aria-label={label}
+                disabled={step === undefined}
+                onClick={() => step?.()}
+              >
+                <Glyph size={16} aria-hidden="true" />
+              </Button>
+            </Tooltip>
+          ))}
+        </div>
+      )}
       <h2 className="pk-mate-item__question">{item.text}</h2>
       {about.length === 0 ? null : (
         <ul className="pk-mate-item__jobs" aria-label="The Jobs it is about">
@@ -566,11 +568,11 @@ function Brought({
           </Tooltip>
         </span>
         <Tooltip label="Bring this after the rest">
-          <button type="button" className="pk-mate-later" onClick={onLater}>
+          <button type="button" className="pk-mate-later" onClick={() => void acts.later(item.id)}>
             Later
           </button>
         </Tooltip>
       </div>
-    </article>
+    </Card>
   );
 }
