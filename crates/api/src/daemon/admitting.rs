@@ -38,6 +38,14 @@ pub trait Admitting: Send + Sync + 'static {
         async { None }
     }
 
+    /// The call a project's first mate made, with its own project named by its id where it named it by its name, in a path
+    /// `/projects/project/:project/...`. **`None` leaves the call as it came**, and is every call of any other caller, a
+    /// call that names an id, and one that names another project, which the gate holds as before.
+    fn call_resolved(&self, caller: Caller, call: &ipc::door::Call) -> impl Future<Output = Option<ipc::door::Call>> + Send {
+        let _ = (caller, call);
+        async { None }
+    }
+
     /// What Fleet reads off a first mate's call before it runs, to keep with the act because the call changes it: the
     /// rule of a hold it lifts, or the words of a reminder it drops. **`None` by default** and for every caller but a
     /// project's first mate.

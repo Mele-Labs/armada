@@ -217,3 +217,30 @@ async fn a_wait_the_first_mate_sets_lands_on_the_job_it_names() {
     let refused = Arc::clone(&two.rig.fleet).wait_on_job(Some(two.caller_a), unnamed).await.expect_err("it names the Job");
     assert!(format!("{refused:?}").contains("a job to set it for"), "{refused:?}");
 }
+
+/// **A first mate is told its project's id, and a call that names its own project by name is answered as its own.** The id is
+/// what every `/projects/project/:project/...` path takes, and a name read as another project's was refused as one. Another
+/// project's name stays held.
+#[tokio::test]
+async fn a_first_mate_is_told_its_projects_id_and_its_own_name_in_a_path_is_read_as_that_id() {
+    let two = two().await;
+    let fleet = two.rig.fleet.as_ref();
+    let told = fleet.operator_prompt_of(&two.a).await.extra;
+    assert!(told.contains(&format!("Your project is Alpha and its id is {}.", two.a)), "{told}");
+    assert!(told.contains("Pass that id as `:project`, never the name"), "{told}");
+
+    let path = |project: &str, tail: &str| format!("/projects/project/{project}/first_mate/{tail}");
+    let reminders = |project: &str| call("list_reminders", "GET", path(project, "reminders?all=1"), None);
+
+    let by_name = reminders("Alpha");
+    let resolved = fleet.call_resolved(two.caller_a, &by_name).await.expect("its own name is resolved");
+    assert_eq!(resolved.path, path(&two.a, "reminders?all=1"), "the name becomes the id, the rest kept");
+    assert_eq!(resolved.operation, "list_reminders");
+    assert_eq!(fleet.call_held(two.caller_a, &resolved).await, None, "and it is not held");
+
+    assert!(fleet.call_resolved(two.caller_a, &reminders(&two.a)).await.is_none(), "an id is left as it is");
+    assert!(fleet.call_resolved(two.caller_a, &reminders("Beta")).await.is_none(), "another project's name is left");
+    assert!(fleet.call_held(two.caller_a, &reminders("Beta")).await.is_some(), "and stays held");
+    assert!(fleet.call_resolved(two.caller_b, &by_name).await.is_none(), "Alpha's name is another project's to Beta's session");
+    assert!(fleet.call_resolved(two.caller_a, &issues_of(&two.rig.manifest)).await.is_none(), "a path with no project is left");
+}

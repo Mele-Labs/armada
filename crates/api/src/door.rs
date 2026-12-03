@@ -541,6 +541,12 @@ async fn operator_served(
 ) -> Answered {
     let kept = placed.is_the_operator() && call.method != "GET";
     let admitting = doorway.served.admitting();
+    // Its own project named by name is read as its id, before the gate asks whose project the call names.
+    let resolved = match placed.is_the_operator() {
+        true => admitting.call_resolved(caller, call).await,
+        false => None,
+    };
+    let call = resolved.as_ref().unwrap_or(call);
     if let Some(why) = operator_held(doorway, placed, call, caller).await {
         if kept {
             admitting.first_mate_acted(caller, call, None, Err(&why)).await;

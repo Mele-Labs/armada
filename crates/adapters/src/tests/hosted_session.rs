@@ -250,6 +250,14 @@ fn the_first_mates_rules_name_its_acts_and_its_hard_lines() {
     }
 }
 
+/// The first mate's rules say to pass its project's id as `:project`, never the project's name: a name is refused as another project.
+#[test]
+fn the_first_mates_rules_say_to_pass_its_projects_id_and_not_its_name() {
+    let told = crate::hosted_session::operator_rules();
+    assert!(told.contains("`/projects/project/:project/first_mate/errands`"), "a path with `:project` is named: {told}");
+    assert!(told.contains("Pass your project's id from your start note as `:project`, never its name"), "{told}");
+}
+
 /// The Operator's style is the mod's file of that name, so a rename of either fails here.
 #[test]
 fn the_operator_style_is_the_mods() {
