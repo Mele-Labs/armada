@@ -1173,14 +1173,27 @@ mod tests {
         assert!(view.read_with(cx, |view, cx| view.record("plan-tr-2", cx).and_then(|record| record.plan.as_ref().map(|plan| plan.approved))).unwrap_or(false));
     }
 
+    /// Whether the window drew `name` with `role` inside the Plan tab.
+    fn in_plan_tab(cx: &mut gpui::VisualTestContext, role: Role, name: &str) -> bool {
+        cx.update(|window, cx| {
+            let book = cx.global::<crate::labels::LabelBook>();
+            let id = window.window_handle().window_id();
+            let Some(tab) = book.find(id, Role::Region, "Plan").map(|one| one.bounds) else { return false };
+            book.drawn(id).iter().any(|one| one.role == role && one.name.as_ref() == name && tab.contains(&one.bounds.center()))
+        })
+    }
+
+    /// The thread's plan card is gone: a waiting plan is a line in the thread and stands on the Needs you card, and the Plan
+    /// tab draws it whole with the card's answers.
     #[gpui::test]
-    fn a_waiting_plan_answers_only_approve_suggest_and_not_yet_on_its_card_and_in_the_sheet(cx: &mut gpui::TestAppContext) {
+    fn a_waiting_plan_answers_only_approve_suggest_and_not_yet_on_the_plan_tab_and_in_the_sheet(cx: &mut gpui::TestAppContext) {
         let (view, cx) = rooted_job(cx, "plan-track", "plan-tr-1", size(px(1440.), px(900.)), |_| {});
+        open_plan(&view, cx);
         for answer in ["Approve", "Suggest", "Not yet", "Judge plan"] {
-            assert!(drawn(cx, Role::Button, answer), "the card offers {answer}");
+            assert!(in_plan_tab(cx, Role::Button, answer), "the Plan tab offers {answer}");
         }
         for gone in ["Ask for changes", "Read it", "Details", "Show less"] {
-            assert!(!drawn(cx, Role::Button, gone), "the card has no {gone}");
+            assert!(!in_plan_tab(cx, Role::Button, gone), "the Plan tab has no {gone}");
         }
         open_sheet(&view, cx);
         for answer in ["Approve", "Suggest", "Not yet", "Judge plan"] {
@@ -1194,8 +1207,9 @@ mod tests {
 
     #[gpui::test]
     fn a_stop_names_the_sketches_the_walks_and_the_open_build_made_for_it(cx: &mut gpui::TestAppContext) {
-        // The waiting plan: the sketch ahead of its group and the walk shown for it.
-        let (_, cx) = rooted_job(cx, "plan-track", "plan-tr-1", size(px(1440.), px(900.)), |_| {});
+        // The waiting plan, drawn whole on its Plan tab: the sketch ahead of its group and the walk shown for it.
+        let (view, cx) = rooted_job(cx, "plan-track", "plan-tr-1", size(px(1440.), px(900.)), |_| {});
+        open_plan(&view, cx);
         assert!(drawn(cx, Role::Button, "Open sketch: Pause button on a row"), "a chip for the sketch the group names");
         assert!(drawn(cx, Role::Button, "Open walk: Paused row and the Paused list"), "a chip for the walk shown for the group");
         assert!(drawn_like(cx, Role::Button, "Open build:").is_empty(), "no build is open on a plan that waits");

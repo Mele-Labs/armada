@@ -457,15 +457,16 @@ mod tests {
         let (fleet, cx) = on_screen_over_fleet(cx, "tool-edit");
         fleet.update(cx, |fleet, cx| fleet.build_said(build_report(r#"{"on":"preview"}"#), cx));
         redraw(cx);
-        assert!(refresh_in(cx, "Ready to try"), "with no rebuild under way the card offers Refresh preview");
+        to_front(cx, SHOT);
+        assert!(refresh_in(cx, CARD), "with no rebuild under way the card offers Refresh preview");
         // Pressed in another Job's card, the title bar or Needs you: all Fleet's report says is that the preview rebuilds.
         fleet.update(cx, |fleet, cx| fleet.build_said(build_report(r#"{"on":"preview","restarting":"preview","stage":"building_fleet"}"#), cx));
         redraw(cx);
-        assert!(!refresh_in(cx, "Ready to try"), "no second press while it rebuilds");
+        assert!(!refresh_in(cx, CARD), "no second press while it rebuilds");
         assert!(drawn(cx, Role::Status, "Refreshing"), "the card's key reads Refreshing");
         fleet.update(cx, |fleet, cx| fleet.build_said(build_report(r#"{"on":"preview"}"#), cx));
         redraw(cx);
-        assert!(refresh_in(cx, "Ready to try") && !drawn(cx, Role::Status, "Refreshing"), "Fleet back on the new build, the key is Refresh preview again");
+        assert!(refresh_in(cx, CARD) && !drawn(cx, Role::Status, "Refreshing"), "Fleet back on the new build, the key is Refresh preview again");
     }
 
     const CLAIMED: &str = r#"{"on":"preview","refresh":{"mac":"air","name":"Air","stage":"building_fleet","at":"2026-11-19T09:00:00Z"}}"#;
@@ -476,16 +477,17 @@ mod tests {
         cx.update(|_, cx| crate::pairing::hold(crate::pairing::mock_macs(true), cx));
         fleet.update(cx, |fleet, cx| fleet.build_said(build_report(r#"{"on":"preview"}"#), cx));
         redraw(cx);
-        assert!(key_in(cx, "Refresh both Macs", "Ready to try"), "with no claim the card offers Refresh both Macs");
+        to_front(cx, SHOT);
+        assert!(key_in(cx, "Refresh both Macs", CARD), "with no claim the card offers Refresh both Macs");
         // The claim alone: this Mac has no restart under way, so only the claim says the other Mac pressed.
         fleet.update(cx, |fleet, cx| fleet.build_said(build_report(CLAIMED), cx));
         redraw(cx);
-        assert!(!key_in(cx, "Refresh both Macs", "Ready to try"), "no second press while another Mac's Refresh stands");
+        assert!(!key_in(cx, "Refresh both Macs", CARD), "no second press while another Mac's Refresh stands");
         assert!(drawn(cx, Role::Status, "Refreshing"), "the card's key reads Refreshing");
         assert!(drawn(cx, Role::Status, "Started on Air"), "and names the Mac that started it");
         fleet.update(cx, |fleet, cx| fleet.build_said(build_report(r#"{"on":"preview"}"#), cx));
         redraw(cx);
-        assert!(key_in(cx, "Refresh both Macs", "Ready to try") && !drawn(cx, Role::Status, "Refreshing"), "claim cleared, the key is Refresh both Macs again");
+        assert!(key_in(cx, "Refresh both Macs", CARD) && !drawn(cx, Role::Status, "Refreshing"), "claim cleared, the key is Refresh both Macs again");
     }
 
     #[gpui::test]
@@ -518,8 +520,35 @@ mod tests {
         })
     }
 
-    fn pick_of(view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext) -> Option<String> {
-        view.read_with(cx, |view, _| view.pages.get(view.shown.as_ref().expect("shown")).and_then(|page| page.cards.ready_pick.clone()))
+    /// The build titled `about`, as the thread holds it.
+    fn card_of(view: &gpui::Entity<JobView>, about: &str, cx: &mut gpui::VisualTestContext) -> ThreadReadyToTry {
+        view.read_with(cx, |view, cx| {
+            let job = view.shown.clone().expect("a Job is shown");
+            view.thread(&job, cx).expect("it holds a thread").items.iter().find_map(|item| match item {
+                ThreadItem::ReadyToTry(card) if card.about == about => Some(card.clone()),
+                _ => None,
+            })
+        })
+        .unwrap_or_else(|| panic!("the thread holds a build titled {about}"))
+    }
+
+    /// The word the Needs you card over the box names a build to try by.
+    const CARD: &str = "Build to try";
+
+    /// The build titled `about` brought to the front of the Needs you card, as a press on its dot does.
+    fn bring(view: &gpui::Entity<JobView>, about: &str, cx: &mut gpui::VisualTestContext) {
+        let id = id_of(view, about, cx);
+        view.update_in(cx, |view, window, cx| view.ask_to_front(&id, window, cx));
+        redraw(cx);
+        assert!(drawn(cx, Role::Article, &format!("{CARD}: {about}")), "{about} stands in the card");
+    }
+
+    /// The same by a press on its dot, for a window whose book holds only the last frame.
+    fn to_front(cx: &mut gpui::VisualTestContext, about: &str) {
+        if !drawn(cx, Role::Button, &format!("Now: {CARD}: {about}")) {
+            press(cx, Role::Button, &format!("{CARD}: {about}"));
+        }
+        assert!(drawn(cx, Role::Article, &format!("{CARD}: {about}")), "{about} stands in the card");
     }
 
     const FULL: &str = "Sketch boxes drawn as cards";
@@ -527,17 +556,18 @@ mod tests {
     const BARE: &str = "The reviewer's brief names its files";
 
     #[gpui::test]
-    fn several_open_builds_are_one_compact_card_and_the_older_items_draw_nothing(cx: &mut gpui::TestAppContext) {
+    fn the_open_builds_stand_one_at_a_time_in_the_needs_you_card_and_the_older_items_draw_nothing(cx: &mut gpui::TestAppContext) {
         let (_view, cx) = on_screen(cx, "tool-edit", 1400.);
-        let mut groups = drawn_like(cx, Role::Group, "Ready to try");
-        groups.dedup();
-        assert_eq!(groups, ["Ready to try"], "one card for the Job");
-        for (about, word) in [(FULL, "Ready"), (SHOT, "Not in your preview yet"), (BARE, "Ready")] {
-            assert!(drawn(cx, Role::Button, &format!("{about}, {word}")), "{about} is a row of the card");
+        assert!(drawn_like(cx, Role::Group, "Ready to try").is_empty(), "the thread draws no card for the builds");
+        let mut cards = drawn_like(cx, Role::Article, &format!("{CARD}: "));
+        cards.dedup();
+        assert_eq!(cards.len(), 1, "the card over the box holds one build at a time: {cards:?}");
+        for about in [FULL, SHOT, BARE] {
+            assert!(drawn(cx, Role::Button, &format!("{CARD}: {about}")) || drawn(cx, Role::Button, &format!("Now: {CARD}: {about}")), "{about} has its dot");
         }
-        assert!(drawn_like(cx, Role::Article, "Ready to try:").is_empty(), "no build has a card of its own until one is opened");
-        for gone in ["Looks good", "Needs rework", "Show me how", "Remind me"] {
-            assert!(!drawn(cx, Role::Button, gone), "the compact card has no {gone}");
+        assert!(drawn_like(cx, Role::Article, "Ready to try:").is_empty(), "no build has a card of its own in the thread");
+        for gone in ["Looks good", "Needs rework"] {
+            assert!(!drawn(cx, Role::Button, gone), "the card has no {gone}: the review panel holds it");
         }
         assert!(drawn(cx, Role::ListItem, "Ready to try: Chip takes the stale colour, Looks good"), "the answered build stays one line");
     }
@@ -567,56 +597,6 @@ mod tests {
             assert!(things.iter().any(is_ready_row), "the band lists the build beside the question: {}", things.len());
         });
         assert!(drawn(cx, Role::Button, "Needs you"), "the question keeps the band");
-    }
-
-    /// Whether the thread shows its end: the last element's foot is in view.
-    fn at_its_end(view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext) -> bool {
-        view.read_with(cx, |view, _| {
-            let page = view.pages.get("tool-edit").expect("a page");
-            let last = page.list.bounds_for_item(page.count - 1);
-            page.list.is_following_tail() || last.is_some_and(|bounds| bounds.bottom() <= page.list.viewport_bounds().bottom())
-        })
-    }
-
-    fn to_the_top(view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext) {
-        view.update(cx, |view, _| {
-            let page = view.pages.get("tool-edit").expect("a page");
-            page.list.set_follow_mode(gpui::FollowMode::Normal);
-            page.list.scroll_to(gpui::ListOffset { item_ix: 0, offset_in_item: gpui::px(0.) });
-        });
-        redraw(cx);
-        assert!(!at_its_end(view, cx), "the thread is read from its head");
-    }
-
-    #[gpui::test]
-    fn the_open_card_is_an_extra_after_every_item_and_the_builds_items_draw_nothing(cx: &mut gpui::TestAppContext) {
-        let (view, cx) = on_screen_high(cx, "tool-edit", 1400., 700.);
-        view.read_with(cx, |view, cx| {
-            let page = view.pages.get("tool-edit").expect("a page");
-            let held = view.thread("tool-edit", cx).expect("a thread");
-            let first_build = held.items.iter().position(|item| matches!(item, ThreadItem::ReadyToTry(_))).expect("builds");
-            assert!(page.items - first_build >= 10, "the Job went on talking after its builds: {} items after the first", page.items - first_build);
-            let ready = page.extras.iter().position(super::holds_builds).expect("the card is an extra");
-            assert!(
-                page.extras[ready + 1..].iter().all(|extra| matches!(extra, crate::job_view::Extra::Working | crate::job_view::Extra::Background | crate::job_view::Extra::Pending(_) | crate::job_view::Extra::Refreshing)),
-                "only what the Job does now stands after it: {:?}",
-                page.extras
-            );
-            assert_eq!(page.ready_at(), Some(page.items + ready));
-        });
-    }
-
-    #[gpui::test]
-    fn a_press_on_a_row_in_a_long_thread_leaves_the_list_at_its_end_and_never_goes_up(cx: &mut gpui::TestAppContext) {
-        let (view, cx) = on_screen_high(cx, "tool-edit", 1400., 700.);
-        to_the_top(&view, cx);
-        let shot = id_of(&view, SHOT, cx);
-        view.update(cx, |view, cx| view.ready_open("tool-edit", &shot, cx));
-        redraw(cx);
-        assert_eq!(pick_of(&view, cx), Some(shot));
-        assert!(at_its_end(&view, cx), "the thread follows its tail to the card");
-        assert!(drawn(cx, Role::Group, "Ready to try"), "the card is in sight");
-        assert!(drawn(cx, Role::Article, &format!("Ready to try: {SHOT}")), "and the build opened under its rows");
     }
 
     /// The review panel's chosen build, and how many builds it lists.
@@ -679,17 +659,17 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_build_that_is_the_first_ask_stands_in_the_first_card_and_nowhere_else(cx: &mut gpui::TestAppContext) {
+    fn a_build_that_is_the_first_ask_stands_in_the_needs_you_card_and_nowhere_else(cx: &mut gpui::TestAppContext) {
         let (view, cx) = on_screen(cx, "tool-edit", 1400.);
         let first = view.read_with(cx, |view, cx| view.first_ask("tool-edit", cx)).expect("a build is open");
         assert_eq!(first.kind, super::super::review::Kind::Build, "the Job's first ask is a build");
         let extras = view.read_with(cx, |view, _| view.pages.get("tool-edit").expect("a page").extras.clone());
-        assert!(extras.iter().filter(|extra| holds_builds(extra)).count() == 1, "the builds stand once, in the first card: {extras:?}");
-        assert!(view.read_with(cx, |view, _| view.pages.get("tool-edit").expect("a page").ready_at().is_some()), "the first card is where the builds are");
-        let mut groups = drawn_like(cx, Role::Group, "Ready to try");
-        groups.dedup();
-        assert_eq!(groups, ["Ready to try"], "the builds stand once, in the first card");
-        assert!(drawn(cx, Role::ListItem, "Now: Try the build"), "under the step bar");
+        assert!(!extras.iter().any(holds_builds), "the thread holds no card for the builds: {extras:?}");
+        assert!(drawn_like(cx, Role::Group, "Ready to try").is_empty(), "nor draws one");
+        assert!(drawn(cx, Role::Article, &format!("{CARD}: {}", first.name)), "the card over the box holds it");
+        for answer in ["Show me how", "Skip", "Remind me"] {
+            assert!(drawn(cx, Role::Button, answer), "with its answer {answer}");
+        }
     }
 
     #[gpui::test]
@@ -699,114 +679,47 @@ mod tests {
     }
 
     #[gpui::test]
-    fn once_no_build_is_open_the_card_leaves_the_end_and_every_build_reads_where_it_happened(cx: &mut gpui::TestAppContext) {
+    fn once_every_build_is_answered_each_reads_as_a_line_where_it_happened(cx: &mut gpui::TestAppContext) {
         let (view, cx) = on_screen_all_in_preview(cx, "tool-edit", 1400.);
-        let full = id_of(&view, FULL, cx);
-        view.update(cx, |view, cx| view.ready_open("tool-edit", &full, cx));
-        redraw(cx);
-        for _ in 0..3 {
-            view.update_in(cx, |view, window, cx| view.ready_digit("tool-edit", "1", window, cx));
+        for about in [FULL, SHOT, BARE] {
+            let card = card_of(&view, about, cx);
+            view.update_in(cx, |view, window, cx| view.answer_ready(super::super::acts::SHEET, &card, ReadyAnswer::LooksGood, window, cx));
             redraw(cx);
         }
-        view.read_with(cx, |view, _| assert_eq!(view.pages.get("tool-edit").expect("a page").ready_at(), None));
         for about in ["Chip takes the stale colour", FULL, SHOT, BARE] {
             assert!(!drawn_like(cx, Role::ListItem, &format!("Ready to try: {about}")).is_empty(), "{about} is a line where it happened");
         }
     }
 
     #[gpui::test]
-    fn a_press_on_a_row_opens_that_build_in_place_and_a_second_press_shuts_it(cx: &mut gpui::TestAppContext) {
+    fn a_press_on_a_builds_dot_brings_that_build_to_the_card(cx: &mut gpui::TestAppContext) {
         let (view, cx) = on_screen(cx, "tool-edit", 1400.);
-        let shot = id_of(&view, SHOT, cx);
-        view.update(cx, |view, cx| view.ready_open("tool-edit", &shot, cx));
-        redraw(cx);
-        assert_eq!(pick_of(&view, cx), Some(shot.clone()));
-        assert!(drawn(cx, Role::Article, &format!("Ready to try: {SHOT}")), "the build is drawn whole under the rows");
-        let full = id_of(&view, FULL, cx);
-        view.update(cx, |view, cx| view.ready_open("tool-edit", &full, cx));
-        redraw(cx);
-        assert!(drawn(cx, Role::Article, &format!("Ready to try: {FULL}")), "another row takes its place");
-        assert!(drawn(cx, Role::Button, "Looks good"));
-        assert_eq!(pick_of(&view, cx), Some(full.clone()));
-        view.update(cx, |view, cx| view.ready_open("tool-edit", &full, cx));
-        redraw(cx);
-        assert_eq!(pick_of(&view, cx), None, "a press on the open row shuts it");
-    }
-
-    #[gpui::test]
-    fn an_open_build_reads_inside_the_one_card_under_one_head(cx: &mut gpui::TestAppContext) {
-        let (view, cx) = on_screen(cx, "tool-edit", 1400.);
-        let shot = id_of(&view, SHOT, cx);
-        view.update(cx, |view, cx| view.ready_open("tool-edit", &shot, cx));
-        redraw(cx);
-        let (heads, inside) = cx.update(|window, cx| {
-            let all = cx.global::<crate::labels::LabelBook>().drawn(window.window_handle().window_id()).to_vec();
-            let within = |outer: &crate::labels::Drawn, inner: &crate::labels::Drawn| {
-                let (o, i) = (outer.bounds, inner.bounds);
-                i.origin.x >= o.origin.x && i.origin.y >= o.origin.y && i.origin.x + i.size.width <= o.origin.x + o.size.width && i.origin.y + i.size.height <= o.origin.y + o.size.height
-            };
-            let build = all.iter().find(|one| one.role == Role::Article && one.name.as_ref() == format!("Ready to try: {SHOT}")).expect("the open build is drawn");
-            let heads = all.iter().filter(|one| one.role == Role::Status && within(build, one)).count();
-            let inside = all.iter().any(|one| one.role == Role::Group && one.name.as_ref() == "Ready to try" && within(one, build));
-            (heads, inside)
-        });
-        assert_eq!(heads, 0, "the card's one head says its state; the open build draws no head of its own");
-        assert!(inside, "the open build is drawn inside the Ready to try card");
-    }
-
-    #[gpui::test]
-    fn the_detail_is_the_build_whole_with_the_four_answers(cx: &mut gpui::TestAppContext) {
-        let (view, cx) = on_screen(cx, "tool-edit", 2400.);
-        let full = id_of(&view, FULL, cx);
-        view.update(cx, |view, cx| view.ready_open("tool-edit", &full, cx));
-        redraw(cx);
-        assert!(drawn(cx, Role::Button, "You approved: Sketch, Merge line flow"));
-        assert!(drawn(cx, Role::Button, "sketch-cards.png"));
-        assert!(drawn(cx, Role::Heading, "What changed and where to look"));
-        assert!(drawn(cx, Role::List, "Steps"));
-        for name in ["Looks good", "Needs rework", "Show me how", "Remind me"] {
-            assert!(drawn(cx, Role::Button, name), "{name} is on the detail");
+        for about in [SHOT, FULL] {
+            let id = id_of(&view, about, cx);
+            // What a press on its dot runs.
+            view.update_in(cx, |view, window, cx| view.ask_to_front(&id, window, cx));
+            redraw(cx);
+            assert_eq!(view.read_with(cx, |view, _| view.dock_of("tool-edit").and_then(|dock| dock.ask_front.clone())), Some(id));
+            assert!(drawn(cx, Role::Article, &format!("{CARD}: {about}")), "{about} stands in the card");
+            assert!(drawn(cx, Role::Button, &format!("Now: {CARD}: {about}")), "and its dot is the one in front");
         }
     }
 
     #[gpui::test]
-    fn an_answer_moves_the_open_build_to_the_next_open_one(cx: &mut gpui::TestAppContext) {
-        let (view, cx) = on_screen(cx, "tool-edit", 1400.);
-        let full = id_of(&view, FULL, cx);
-        view.update(cx, |view, cx| view.ready_open("tool-edit", &full, cx));
-        redraw(cx);
-        let one = |view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext| {
-            view.update_in(cx, |view, window, cx| view.ready_digit("tool-edit", "1", window, cx));
-            redraw(cx);
-        };
-        one(&view, cx);
-        view.read_with(cx, |view, _| assert!(matches!(view.mock_ready.last().map(|sent| &sent.answer), Some(ReadyAnswer::LooksGood))));
-        assert_eq!(pick_of(&view, cx), Some(id_of(&view, SHOT, cx)), "the next open build is opened");
-        assert!(drawn(cx, Role::Article, &format!("Ready to try: {SHOT}")));
-        let sent = view.read_with(cx, |view, _| view.mock_ready.len());
-        one(&view, cx);
-        view.read_with(cx, |view, _| assert_eq!(view.mock_ready.len(), sent, "a build not in the preview takes no answer"));
-        assert_eq!(pick_of(&view, cx), Some(id_of(&view, SHOT, cx)));
-        let bare = id_of(&view, BARE, cx);
-        view.update(cx, |view, cx| view.ready_open("tool-edit", &bare, cx));
-        redraw(cx);
-        one(&view, cx);
-        view.read_with(cx, |view, cx| {
-            let held = view.thread("tool-edit", cx).expect("a thread");
-            assert!(held.items.iter().any(|item| matches!(item, ThreadItem::ReadyToTry(card) if matches!(card.state, ReadyState::Open | ReadyState::Later))), "the build not in the preview is still listed");
-            assert!(held.items.iter().any(|item| matches!(item, ThreadItem::ReadyToTry(card) if card.about == SHOT)));
-        });
+    fn the_card_holds_the_build_with_its_three_answers(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = on_screen(cx, "tool-edit", 2400.);
+        bring(&view, FULL, cx);
+        assert!(drawn(cx, Role::Toolbar, "Answers"));
+        for name in ["Show me how", "Skip", "Remind me"] {
+            assert!(drawn(cx, Role::Button, name), "{name} is on the card");
+        }
     }
 
     #[gpui::test]
-    fn skip_is_on_the_detail_and_key_4_sends_it_and_the_build_reads_skipped(cx: &mut gpui::TestAppContext) {
+    fn skip_on_the_card_sends_it_and_the_build_reads_skipped(cx: &mut gpui::TestAppContext) {
         let (view, cx) = on_screen(cx, "tool-edit", 1400.);
-        let full = id_of(&view, FULL, cx);
-        view.update(cx, |view, cx| view.ready_open("tool-edit", &full, cx));
-        redraw(cx);
-        assert!(drawn(cx, Role::Button, "Skip"), "Skip stands with the other answers");
-        view.update_in(cx, |view, window, cx| view.ready_digit("tool-edit", "4", window, cx));
-        redraw(cx);
+        bring(&view, FULL, cx);
+        press(cx, Role::Button, "Skip");
         view.read_with(cx, |view, _| assert!(matches!(view.mock_ready.last().map(|sent| &sent.answer), Some(ReadyAnswer::Skip))));
         assert!(drawn(cx, Role::ListItem, &format!("Ready to try: {FULL}, Skipped")), "the skipped build is one line that says so");
     }
@@ -875,56 +788,32 @@ mod tests {
     }
 
     #[gpui::test]
-    fn refresh_preview_stands_on_the_card_head_while_a_listed_build_is_not_in_the_preview(cx: &mut gpui::TestAppContext) {
-        let (_view, cx) = on_screen(cx, "tool-edit", 1400.);
-        assert!(drawn(cx, Role::Button, "Refresh preview"), "the card head offers it");
-        assert!(refresh_in(cx, "Ready to try"), "inside the card");
+    fn refresh_preview_stands_on_the_card_while_its_build_is_not_in_the_preview(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = on_screen(cx, "tool-edit", 1400.);
+        bring(&view, SHOT, cx);
+        assert!(drawn(cx, Role::Button, "Refresh preview"), "the card offers it");
+        assert!(refresh_in(cx, CARD), "inside the card");
     }
 
     #[gpui::test]
-    fn refresh_preview_stands_under_the_card_head_and_not_in_the_built_frame_of_an_opened_build(cx: &mut gpui::TestAppContext) {
+    fn a_build_not_in_the_preview_says_so_and_offers_refresh(cx: &mut gpui::TestAppContext) {
         let (view, cx) = on_screen(cx, "tool-edit", 1400.);
-        let outside = id_of(&view, SHOT, cx);
-        view.update(cx, |view, cx| view.ready_open("tool-edit", &outside, cx));
-        redraw(cx);
-        assert!(refresh_in(cx, "Ready to try"), "the card's head offers it");
-        assert!(!refresh_in(cx, &format!("Ready to try: {SHOT}")), "the built picture's frame only says where the build stands");
-        assert!(drawn(cx, Role::Status, "Restarts Fleet on latest main."), "what Refresh builds stands under it");
-    }
-
-    #[gpui::test]
-    fn a_build_not_in_the_preview_says_so_and_takes_no_answer(cx: &mut gpui::TestAppContext) {
-        let (view, cx) = on_screen(cx, "tool-edit", 1400.);
-        let outside = id_of(&view, SHOT, cx);
-        view.update(cx, |view, cx| view.ready_open("tool-edit", &outside, cx));
-        redraw(cx);
-        assert!(drawn(cx, Role::Button, &format!("{SHOT}, Not in your preview yet")), "its row, right above it, says it");
+        bring(&view, SHOT, cx);
+        assert!(drawn(cx, Role::Status, "Not in your preview yet"), "the card says it");
         assert_eq!(super::super::ready_card::built_label(&Preview::NotIn).0, "Not in your preview yet", "and so does the built picture's frame");
-        for name in ["Looks good", "Needs rework", "Show me how", "Remind me"] {
-            assert!(!drawn(cx, Role::Button, name), "{name} waits until the preview holds the build");
-        }
-        assert!(refresh_in(cx, "Ready to try"), "Refresh preview stays");
+        assert!(refresh_in(cx, CARD), "Refresh preview stands on the card");
     }
 
     #[gpui::test]
-    fn the_same_build_in_the_preview_says_built_and_takes_the_answers(cx: &mut gpui::TestAppContext) {
+    fn the_same_build_in_the_preview_has_no_refresh_and_takes_the_answers(cx: &mut gpui::TestAppContext) {
         let (view, cx) = on_screen(cx, "tool-edit", 1400.);
-        let inside = id_of(&view, FULL, cx);
-        view.update(cx, |view, cx| view.ready_open("tool-edit", &inside, cx));
-        redraw(cx);
-        assert!(drawn(cx, Role::Button, &format!("{FULL}, Ready")), "its row is the plain one");
+        bring(&view, FULL, cx);
+        assert!(!drawn(cx, Role::Status, "Not in your preview yet"), "nothing holds it off");
+        assert!(!refresh_in(cx, &format!("{CARD}: {FULL}")), "nothing to refresh");
         assert_eq!(super::super::ready_card::built_label(&Preview::In).0, "Built \u{b7} in the preview");
-        for name in ["Looks good", "Needs rework", "Show me how", "Remind me"] {
+        for name in ["Show me how", "Skip", "Remind me"] {
             assert!(drawn(cx, Role::Button, name), "{name} is on a build the preview holds");
         }
-    }
-
-    #[gpui::test]
-    fn the_compact_row_of_a_build_not_in_the_preview_says_so(cx: &mut gpui::TestAppContext) {
-        let (_view, cx) = on_screen(cx, "tool-edit", 1400.);
-        assert!(drawn(cx, Role::Button, &format!("{SHOT}, Not in your preview yet")), "its row says it");
-        assert!(drawn(cx, Role::Button, &format!("{FULL}, Ready")), "a build the preview holds is Ready");
-        assert!(drawn(cx, Role::Image, "The running preview does not hold this build yet"), "its dot says it");
     }
 
     /// Fleet's offers holding the build titled `about`, at its branch and tip, in `state`.
@@ -954,38 +843,33 @@ mod tests {
         redraw(cx);
     }
 
-    const CHECKING_TIP: &str = "Fleet is merging this build onto main and compiling it. Refresh preview can take it once that passes";
-
     #[gpui::test]
     fn a_build_fleet_is_still_checking_says_so_and_its_refresh_is_off(cx: &mut gpui::TestAppContext) {
         let (fleet, cx) = on_screen_over_fleet(cx, "tool-edit");
         offers_held(&fleet, offers_of(SHOT, "checking", None), cx);
-        assert!(drawn(cx, Role::Button, &format!("{SHOT}, Checking that the build will work")), "its row says Fleet is still checking it");
-        assert!(!drawn(cx, Role::Button, &format!("{SHOT}, Not in your preview yet")), "not a word that sends him to Refresh");
-        assert!(refresh_in(cx, "Ready to try"), "Refresh stands where he looks for it");
-        assert!(drawn(cx, Role::Status, CHECKING_TIP), "off, and under it why");
-        assert!(drawn_like(cx, Role::Status, "Restarts Fleet").is_empty(), "no promise of a rebuild that would leave the branch out");
+        to_front(cx, SHOT);
+        assert!(drawn(cx, Role::Status, "Checking that the build will work"), "the card says Fleet is still checking it");
+        assert!(!drawn(cx, Role::Status, "Not in your preview yet"), "not a word that sends him to Refresh");
+        assert!(refresh_in(cx, CARD), "Refresh stands where he looks for it");
     }
 
     #[gpui::test]
-    fn a_build_whose_check_failed_is_off_the_list_with_fleets_why_and_its_refresh_is_off(cx: &mut gpui::TestAppContext) {
+    fn a_build_whose_check_failed_is_off_the_list_and_its_refresh_is_off(cx: &mut gpui::TestAppContext) {
         let (fleet, cx) = on_screen_over_fleet(cx, "tool-edit");
-        let why = "Fleet's check failed it: conflicts with main in src/queue.rs";
         offers_held(&fleet, offers_of(SHOT, "failed", Some("conflicts with main in src/queue.rs")), cx);
-        assert!(drawn(cx, Role::Button, &format!("{SHOT}, Off the preview list")), "its row says the check failed it");
-        assert!(drawn(cx, Role::Image, why), "its dot says why");
-        assert!(drawn(cx, Role::Status, why), "and so does the line under the Refresh it cannot use");
-        assert!(drawn_like(cx, Role::Status, "Restarts Fleet").is_empty(), "Refresh cannot bring it in");
+        to_front(cx, SHOT);
+        assert!(drawn(cx, Role::Status, "Off the preview list"), "the card says the check failed it");
+        assert!(refresh_in(cx, CARD), "Refresh stands, off");
     }
 
     #[gpui::test]
-    fn a_build_fleet_checked_ready_offers_refresh_with_what_it_builds(cx: &mut gpui::TestAppContext) {
+    fn a_build_fleet_checked_ready_offers_refresh(cx: &mut gpui::TestAppContext) {
         let (fleet, cx) = on_screen_over_fleet(cx, "tool-edit");
         offers_held(&fleet, offers_of(SHOT, "ready", None), cx);
-        assert!(drawn(cx, Role::Button, &format!("{SHOT}, Not in your preview yet")), "ready and not built reads as before");
-        assert!(refresh_in(cx, "Ready to try"), "Refresh brings it in");
-        assert!(drawn(cx, Role::Status, "Restarts Fleet on latest main with the offered branches."), "the line under Refresh says what it builds");
-        assert!(!drawn(cx, Role::Status, CHECKING_TIP), "nothing holds it off");
+        to_front(cx, SHOT);
+        assert!(drawn(cx, Role::Status, "Not in your preview yet"), "ready and not built reads as before");
+        assert!(refresh_in(cx, CARD), "Refresh brings it in");
+        assert!(!drawn(cx, Role::Status, "Checking that the build will work"), "nothing holds it off");
     }
 
     #[test]
@@ -996,12 +880,4 @@ mod tests {
         }
     }
 
-    #[gpui::test]
-    fn a_build_in_the_preview_has_no_refresh_beside_its_built_chip(cx: &mut gpui::TestAppContext) {
-        let (view, cx) = on_screen(cx, "tool-edit", 1400.);
-        let inside = id_of(&view, FULL, cx);
-        view.update(cx, |view, cx| view.ready_open("tool-edit", &inside, cx));
-        redraw(cx);
-        assert!(!refresh_in(cx, &format!("Ready to try: {FULL}")), "nothing to refresh");
-    }
 }

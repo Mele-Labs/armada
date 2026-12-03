@@ -292,6 +292,6 @@ mod tests {
     #[gpui::test]
     fn a_plan_waiting_on_him_has_no_line_over_the_box(cx: &mut gpui::TestAppContext) {
         let (_, cx) = rooted_job(cx, "plan-track", "plan-tr-1", size(px(1440.), px(900.)), |_| {});
-        assert!(drawn_like(cx, gpui::Role::Button, "Plan: ").is_empty(), "a plan he has not approved is the thread's card, not a line");
+        assert!(drawn_like(cx, gpui::Role::Button, "Plan: ").is_empty(), "a plan he has not approved stands on the Needs you card, not as a track line");
     }
 }

@@ -453,13 +453,6 @@ mod tests {
         (view, cx)
     }
 
-    /// The first card brought to the top of the thread, as a press on its line in Needs you does: a walk's card stands after it
-    /// at the thread's end, so a thread at its end may have the card's bar above the window.
-    fn card_in_view(view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext) {
-        cx.update(|window, cx| view.update(cx, |view, cx| view.go_to_ask("ask:call-1", window, cx)));
-        redraw(cx);
-    }
-
     fn ask_ids(view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext) -> Vec<String> {
         view.read_with(cx, |view, cx| view.job_asks("mock-01", None, cx).into_iter().map(|one| one.id).collect())
     }
@@ -483,7 +476,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_first_ask_that_is_a_plan_stands_once_as_the_first_card(cx: &mut gpui::TestAppContext) {
+    fn a_first_ask_that_is_a_plan_stands_once_in_the_needs_you_card(cx: &mut gpui::TestAppContext) {
         let (view, cx) = crate::job_view::parts_fold::rooted_job_with(
             cx,
             "job-view",
@@ -504,22 +497,18 @@ mod tests {
         let first = view.read_with(cx, |view, cx| view.first_ask("mock-01", cx)).expect("an ask is open");
         assert_eq!(first.kind, Kind::Plan, "with the questions answered the plan is first");
         let extras = view.read_with(cx, |view, _| view.pages.get("mock-01").map(|page| page.extras.clone()).unwrap_or_default());
-        assert!(extras.iter().all(|extra| !matches!(extra, crate::job_view::Extra::Plan(_))), "the plan's own card does not stand: {extras:?}");
-        assert_eq!(extras.iter().filter(|extra| matches!(extra, crate::job_view::Extra::First(_))).count(), 1, "the first card does: {extras:?}");
-        assert!(!drawn(cx, Role::Article, "Plan to approve"), "nothing else draws the plan as a card");
-        assert_eq!(drawn_like(cx, Role::Article, "Plan: ").len(), 1, "the plan stands once, as the first card");
-        assert!(!drawn(cx, Role::ListItem, "Now: Approve the plan"), "no bar stands over the plan: its card is whole");
-        assert!(drawn(cx, Role::List, "Plan"), "the card shows the plan itself, as its own track");
-        assert!(drawn(cx, Role::Button, "Suggest") && drawn(cx, Role::Button, "Not yet"), "its answers are Approve, Suggest and Not yet");
-        assert!(!drawn(cx, Role::Button, "Read it") && !drawn(cx, Role::Button, "Ask for changes"), "and no Read it or Ask for changes: the card is already whole");
+        assert!(!extras.iter().any(|extra| matches!(extra, crate::job_view::Extra::First(_))), "the thread builds no first card: {extras:?}");
+        assert!(!drawn(cx, Role::Article, "Plan to approve"), "the plan's own card is a line while it asks");
+        assert_eq!(drawn_like(cx, Role::Article, "Plan: "), [format!("Plan: {}", first.name)], "the plan stands once, in the Needs you card");
+        assert!(drawn(cx, Role::Button, "Approve") && drawn(cx, Role::Button, "Read it"), "its answers are Approve and Read it");
         // His note of 27 Nov: Approve on the plan did nothing.
         press(cx, Role::Button, "Approve");
         let after = view.read_with(cx, |view, cx| view.first_ask("mock-01", cx));
-        assert!(after.as_ref().is_none_or(|one| one.kind != Kind::Plan), "approved, the plan leaves the first card: {after:?}");
+        assert!(after.as_ref().is_none_or(|one| one.kind != Kind::Plan), "approved, the plan leaves the card: {after:?}");
     }
 
     #[gpui::test]
-    fn a_plan_sent_back_that_fleet_still_puts_takes_the_first_card_again(cx: &mut gpui::TestAppContext) {
+    fn a_plan_sent_back_that_fleet_still_puts_takes_the_card_again(cx: &mut gpui::TestAppContext) {
         let unasked = |jobs: &mut Vec<ipc::SessionRecord>| {
             let job = jobs.iter_mut().find(|job| job.id.as_str() == "mock-01").expect("the fixture has mock-01");
             job.waiting_for.retain(|item| !item.id.starts_with("ask:call-1"));
@@ -566,30 +555,27 @@ mod tests {
         redraw(cx);
         let first = view.read_with(cx, |view, cx| view.first_ask("mock-01", cx)).expect("the plan asks again");
         assert_eq!(first.kind, Kind::Plan, "Fleet's list wins over the answer held here");
-        assert_eq!(drawn_like(cx, Role::Article, "Plan: ").len(), 1, "the first card stands for it");
-        assert!(!drawn(cx, Role::ListItem, "Done: Approve the plan"), "his changes finished nothing, so the plan is not also a step done");
+        assert_eq!(drawn_like(cx, Role::Article, "Plan: ").len(), 1, "the Needs you card stands for it");
         assert!(drawn(cx, Role::Button, "Approve"), "with its Approve");
     }
 
     #[gpui::test]
-    fn the_step_bar_names_the_ask_now_the_next_and_how_many_more(cx: &mut gpui::TestAppContext) {
+    fn the_dots_name_the_ask_in_front_and_each_after_it(cx: &mut gpui::TestAppContext) {
         let (view, cx) = thread_shown(cx);
         let open = ask_ids(&view, cx);
         assert!(open.len() > 3, "the fixture has more than three asks open: {open:?}");
-        assert!(drawn(cx, Role::List, "Steps"), "the bar heads the card");
-        assert!(drawn(cx, Role::ListItem, "Now: Pick one"), "a question with options is a pick");
-        assert!(drawn(cx, Role::ListItem, "Next: Pick one"), "the next question is named next");
-        assert!(drawn(cx, Role::Button, &format!("{} more", open.len() - 2)), "the rest are counted: {:?}", drawn_like(cx, Role::Button, ""));
-        card_in_view(&view, cx);
-        press(cx, Role::Button, &format!("{} more", open.len() - 2));
-        assert!(view.read_with(cx, |view, _| view.review_open()), "a press on the count opens the sheet");
+        assert!(drawn(cx, Role::List, "Asks"), "the dots stand in the band");
+        assert!(drawn(cx, Role::Button, &format!("Now: Question: {FIRST}")), "the ask in front is named now");
+        assert!(drawn(cx, Role::Button, &format!("Question: {SECOND}")), "the next is a dot of its own");
+        press(cx, Role::Button, "Next ask");
+        assert!(drawn(cx, Role::Button, &format!("Now: Question: {SECOND}")), "Next ask brings it to the front");
+        assert!(drawn(cx, Role::Article, &format!("Question: {SECOND}")), "and the card holds it");
     }
 
     #[gpui::test]
-    fn open_review_sheet_opens_the_sheet_on_the_first_ask(cx: &mut gpui::TestAppContext) {
+    fn review_all_opens_the_sheet_on_the_ask_in_front(cx: &mut gpui::TestAppContext) {
         let (view, cx) = thread_shown(cx);
-        card_in_view(&view, cx);
-        press(cx, Role::Button, "Open Review Sheet");
+        press(cx, Role::Button, "Review all");
         let chosen = view.read_with(cx, |view, _| view.review_open().then(|| view.review_chosen()).flatten().map(|item| item.id));
         assert_eq!(chosen.as_deref(), Some("ask:call-1"), "the sheet opens on the ask the card holds");
     }
@@ -599,8 +585,7 @@ mod tests {
         let (view, cx) = thread_shown(cx);
         let open = ask_ids(&view, cx);
         assert_eq!(open.get(..3), Some(&["ask:call-1".to_string(), "ask:call-1#1".into(), "plan:2".into()][..]), "the Job's own order first, then Fleet's");
-        card_in_view(&view, cx);
-        press(cx, Role::Button, "Open Review Sheet");
+        press(cx, Role::Button, "Review all");
         assert!(drawn(cx, Role::Label, "The tooltip's words wait on where the count shows"), "a row's second line is its why");
         assert!(drawn(cx, Role::Label, "The work waits on your answer"), "Fleet's why where the Job named none");
     }

@@ -2497,9 +2497,8 @@ mod tests {
         redraw(cx);
         assert!(drawn(cx, gpui::Role::Status, "Page title: Sent back"), "revision 1 stands as one line");
         assert!(view.read_with(cx, |view, cx| view.asking_item(JOB, "draft:Page title", cx).is_some()), "the Job's next drawing asks again");
-        // Only the Job's first ask stands whole; a later one is a line in the thread until its turn.
-        let first = view.read_with(cx, |view, cx| view.first_ask(JOB, cx).map(|item| super::super::first_card::first_key(&item)));
-        assert_eq!(drawn(cx, gpui::Role::Article, "Artifact: Page title, Revision 2"), first.as_deref() == Some("draft:Page title"), "revision 2 is a card of its own only where it is first: {first:?}");
+        // While it asks, revision 2 is a line in the thread: the Needs you card over the box is where it is answered.
+        assert!(!drawn(cx, gpui::Role::Article, "Artifact: Page title, Revision 2"), "revision 2 is no card in the thread while it asks");
         view.read_with(cx, |view, cx| {
             let verdict = view.verdict_kept(JOB, "draft:Page title", 1, cx).expect("his words were kept under revision 1");
             assert_eq!(verdict.note.as_deref(), Some("Name it for the question."));
@@ -2519,8 +2518,8 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_vote_is_picked_on_its_thread_card_and_leaves_the_sheet(cx: &mut gpui::TestAppContext) {
-        // The Job put the vote first, so the first card holds it.
+    fn a_vote_is_picked_on_the_needs_you_card_and_leaves_the_sheet(cx: &mut gpui::TestAppContext) {
+        // The Job put the vote first, so the Needs you card over the box holds it.
         let (view, cx) = folds_job(cx, |jobs| {
             let job = jobs.iter_mut().find(|job| job.id.as_str() == JOB).expect("the Job");
             let wire = br#"{"id":"agent-rollout","text":"Pick the rollout order","since":"2026-11-14T10:05:00Z","source":"agent","artifact":"sketch:Rollout order","order":1,"why":"The rollout waits on your pick"}"#;
@@ -2528,12 +2527,12 @@ mod tests {
         });
         let held = |view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, _| view.artifact_items(JOB, None).iter().any(|one| one.artifact.as_deref() == Some("sketch:Rollout order")));
         assert!(held(&view, cx), "the sheet holds the vote while it waits");
-        let card = labelled_bounds(cx, gpui::Role::Article, "Artifact: Rollout order");
+        let card = labelled_bounds(cx, gpui::Role::Article, "Takes: Rollout order");
         // The take's head, where its radio stands: the picture under it opens the take larger.
         let take = labelled_in(cx, gpui::Role::RadioButton, "Pick B", card);
         cx.simulate_click(take.origin + gpui::point(px(16.), px(16.)), gpui::Modifiers::none());
         redraw(cx);
-        let card = labelled_bounds(cx, gpui::Role::Article, "Artifact: Rollout order");
+        let card = labelled_bounds(cx, gpui::Role::Article, "Takes: Rollout order");
         let send = labelled_in(cx, gpui::Role::Button, "Send pick", card);
         cx.simulate_click(send.center(), gpui::Modifiers::none());
         redraw(cx);
