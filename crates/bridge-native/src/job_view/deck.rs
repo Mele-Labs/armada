@@ -43,6 +43,14 @@ pub(super) struct Deck {
     pub end_pick: Option<usize>,
 }
 
+impl Deck {
+    /// He has started on it: a pick, a step past the first question, a skip, a talk or the round's end. A pointer or the keys
+    /// merely over an option are not a start.
+    pub fn started(&self) -> bool {
+        self.front > 0 || self.picked.iter().any(|one| !one.is_empty()) || self.other.contains(&true) || self.skipped.contains(&true) || self.more.contains(&true) || self.talking.is_some() || self.ending || self.end_pick.is_some()
+    }
+}
+
 thread_local! {
     /// The window's size at the last draw of a deck, so a preview can choose its side.
     static ROOM: std::cell::Cell<gpui::Size<Pixels>> = std::cell::Cell::new(gpui::Size::default());

@@ -33,6 +33,9 @@ pub(crate) const JOB_TAB_KINDS: &[&str] = &[
 pub(crate) const PR_TAB_KINDS: [&str; 8] = ["pr-overview", "pr-files", "pr-checks", "pr-commits", "pr-review", "pr-tool", "pr-comments", "pr-ask"];
 /// Kinds a kept layout may still name, and the kind each opens now (Classic's `RENAMED_PR_KINDS`).
 pub(crate) const RENAMED_PR_KINDS: [(&str, &str); 1] = [("pr-focus", "pr-review")];
+/// Tabs a Job's kept layout may still name that the Plan tab took in on 30 Nov 2026, each opening Plan now: one Plan tab
+/// where a layout held several of them. Workflow stays, as the lanes' tab.
+pub(crate) const RETIRED_JOB_KINDS: [(&str, &str); 3] = [("spine", "plan"), ("done", "plan"), ("open", "plan")];
 
 /// Whether this is a kind Classic's `TAB_KINDS` names, a Job's or a pull request's.
 pub(crate) fn is_tab_kind(kind: &str) -> bool {
@@ -469,7 +472,7 @@ pub(crate) const PRODUCED: [&str; 4] = ["artifacts", "pulls", "issues", "childre
 
 /// A new Job's arrangement: the thread, and to its right the column, one pane that holds what the Job produced, Artifacts,
 /// Pull Requests and Issues, with Story after them. The progress strip and Needs you stand over the column as bands, not
-/// tabs (`column_bands.rs`); Now, For you, Open, Done and Deferred are tabs + opens.
+/// tabs (`column_bands.rs`); Now, For you and Deferred are tabs + opens, and Plan holds what Open and Done listed.
 pub(crate) fn default_arrangement() -> Arrangement {
     // Built as it was with Story beside Thread, then Story moved, so the panes and tabs keep the ids `slot_of` and the
     // Jobs' kept arrangements know them by.
@@ -1785,6 +1788,19 @@ mod tests {
             assert_eq!(serde_json::to_value(&arrangement).expect("an arrangement serializes"), stored);
             let text = serde_json::to_string(&stored).expect("json is text");
             assert_eq!(serde_json::from_str::<Arrangement>(&text).expect("text reads back"), arrangement);
+        }
+
+        #[test]
+        fn a_kept_layout_naming_spine_done_and_open_opens_one_plan_tab_and_keeps_workflow() {
+            let mut stored = classic_arrangement();
+            let tabs = stored["root"]["b"]["a"]["tabs"].as_array_mut().expect("the column's tabs");
+            tabs.push(json!({ "id": "t12", "kind": "spine" }));
+            tabs.push(json!({ "id": "t13", "kind": "workflow" }));
+            let kept = revive(&stored).expect("the layout revives");
+            assert_eq!(kinds_of(&kept), vec![vec!["thread"], vec!["open", "done", "custom", "terminal", "spine", "workflow"], vec![]]);
+            let opened = rename_kinds(&kept, &RETIRED_JOB_KINDS);
+            assert_eq!(kinds_of(&opened), vec![vec!["thread"], vec!["plan", "custom", "terminal", "workflow"], vec![]], "the three open as the one Plan tab, in the first one's place, and Workflow stays");
+            assert_eq!(pane_at(&opened, 1).active.as_deref(), Some("t6"), "the tab that was in front is Plan now");
         }
 
         #[test]

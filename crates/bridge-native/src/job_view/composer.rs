@@ -1453,6 +1453,8 @@ impl JobView {
             .child(self.render_talk(look, cx))
             .child(send);
         let popup = self.composer.popup.as_ref().map(|popup| popup.view.clone());
+        let plan_line = self.plan_line(id, cx);
+        let (plan_alone, plan_beside) = if self.todos(id, cx).is_empty() { (plan_line, None) } else { (None, plan_line) };
         let needs = self.render_needs(id, window.viewport_size().height, cx);
         let risen = needs.is_some() && self.needs_up(id, cx);
         div()
@@ -1488,8 +1490,10 @@ impl JobView {
                     }))
                     .children(self.render_handoff_band(id, cx))
                     .children(lands_line(id, look, cx))
+                    // The plan's line stands alone over the box, or at the end of the To do strip's head while a To do is open.
+                    .children(plan_alone.map(|line| div().flex().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).child(line)))
                     // Over the box, never over the thread: he can read and type while a To do is open.
-                    .children(self.render_todo_strip(id, cx))
+                    .children(self.render_todo_strip(id, plan_beside, cx))
                     .child(labelled(
                         div()
                             .id("message-box")

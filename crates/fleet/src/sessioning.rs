@@ -281,7 +281,11 @@ impl Sessions for Fleet {
                 if attachment.kind == "subagent" {
                     detail = crate::plan_keeping::group_resolved(&store, &id, detail).map_err(fault)?;
                 }
-                if backed {
+                // A background task runs once, so one that ended stays ended: the mod tells each start again
+                // to a Fleet that came back, and never hears how a subagent's command ended.
+                let ended_before = attachment.kind == "background"
+                    && store.attachments_of(&holder).map_err(fault)?.iter().any(|one| one.kind == attachment.kind && one.target == attachment.target && one.state == AttachmentState::Spent);
+                if backed && !ended_before {
                     changed |= store
                         .attach(
                             &KeptAttachment {

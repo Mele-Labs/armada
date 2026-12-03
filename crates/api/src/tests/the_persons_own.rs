@@ -196,3 +196,20 @@ fn every_act_the_person_keeps_is_a_route_fleet_serves() {
         assert_eq!(the_persons(route.method, route.path).map(|(name, _)| name), Some(*operation));
     }
 }
+
+/// **Undoing an act of the first mate is the person's**: a call from inside a Job is refused, so neither a Job nor the
+/// first mate's own shell undoes a record that is about it. The same call from outside any Job is answered.
+#[tokio::test]
+async fn a_jobs_undo_of_an_act_of_the_first_mate_is_refused_and_the_persons_is_answered() {
+    let app = wired();
+    let uri = "/projects/project/alpha/first_mate/acts/a1/undo";
+
+    let (status, body) = call(&app, "POST", uri, JOB, "{}").await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let refused: WireError = ipc::decode("a refusal", &body).expect("decodes");
+    assert_eq!(refused.code, A_JOBS_CALL);
+    assert!(refused.message.starts_with("`undo_first_mate_act` is refused to a Job"), "{}", refused.message);
+
+    let (status, _) = call(&app, "POST", uri, BRIDGE, "{}").await;
+    assert_eq!(status, StatusCode::OK);
+}

@@ -501,6 +501,11 @@ impl JobView {
 
     /// What should change: the note, with Cancel and Send under it.
     pub(super) fn band_note(&self, foot: &Foot, page: &Page, look: &Look, cx: &Context<Self>) -> AnyElement {
+        self.note_under(foot, false, page, look, cx)
+    }
+
+    /// The same note. `lead` puts Send first at the left, as every row of the Needs you card stands.
+    pub(super) fn note_under(&self, foot: &Foot, lead: bool, page: &Page, look: &Look, cx: &Context<Self>) -> AnyElement {
         let key = foot.key.as_str();
         let blank = self.typed_in(key, Mode::Note, cx).trim().is_empty();
         if foot.commit {
@@ -532,6 +537,19 @@ impl JobView {
             .size_full()
         });
         let (esc, cancel, send) = (foot.run.clone(), foot.run.clone(), foot.run.clone());
+        let cancel = labelled(
+            act(look, format!("cancel:{key}"), "Cancel", Kind::Ghost, "Esc", true).tooltip(tip("Keep it as it is")).on_click(cx.listener(move |this, _, window, cx| cancel(this, Act::Cancel, window, cx))),
+            Role::Button,
+            "Cancel",
+        );
+        let send = labelled(
+            act(look, format!("send-back:{key}"), "Send", Kind::Primary, "\u{2318}\u{21b5}", !blank)
+                .when(!blank, |button| button.tooltip(tip("Send it back with this note")).on_click(cx.listener(move |this, _, window, cx| send(this, Act::Send, window, cx)))),
+            Role::Button,
+            "Send",
+        );
+        let buttons = div().flex().items_center().gap(look.length(token::SPACE_2));
+        let buttons = if lead { buttons.child(send).child(cancel) } else { buttons.justify_end().child(cancel).child(send) };
         div()
             .relative()
             .flex()
@@ -554,27 +572,7 @@ impl JobView {
                     .child("What should change?"),
             )
             .children(self.box_of(key, Mode::Note, "What should change?", look, cx))
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_end()
-                    .gap(look.length(token::SPACE_2))
-                    .child(labelled(
-                        act(look, format!("cancel:{key}"), "Cancel", Kind::Ghost, "Esc", true)
-                            .tooltip(tip("Keep it as it is"))
-                            .on_click(cx.listener(move |this, _, window, cx| cancel(this, Act::Cancel, window, cx))),
-                        Role::Button,
-                        "Cancel",
-                    ))
-                    .child(labelled(
-                        act(look, format!("send-back:{key}"), "Send", Kind::Primary, "\u{2318}\u{21b5}", !blank).when(!blank, |button| {
-                            button.tooltip(tip("Send it back with this note")).on_click(cx.listener(move |this, _, window, cx| send(this, Act::Send, window, cx)))
-                        }),
-                        Role::Button,
-                        "Send",
-                    )),
-            )
+            .child(buttons)
             .into_any_element()
     }
 

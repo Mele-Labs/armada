@@ -487,12 +487,25 @@ impl JobView {
         self.mock_parts_kept(&job, kept, cx);
     }
 
+    /// The Job's artifacts as the page holds them now, None before Fleet's first answer.
+    pub(super) fn artifacts_read(&self, job: &str) -> Option<&Vec<JobArtifact>> {
+        self.artifacts.read.get(job).and_then(|read| read.rows.as_ref())
+    }
+
+    /// The Job's artifacts are `rows` now. Only `land_artifacts` (`typing.rs`) puts them, so a list held while he types stays held.
+    pub(super) fn put_artifact_rows(&mut self, job: &str, rows: Vec<JobArtifact>) {
+        if let Some(read) = self.artifacts.read.get_mut(job) {
+            read.rows = Some(rows);
+        }
+    }
+
     pub(super) fn mock_parts_kept(&mut self, job: &SharedString, kept: JobArtifact, cx: &mut Context<Self>) {
-        if let Some(rows) = self.artifacts.read.get_mut(job.as_ref()).and_then(|read| read.rows.as_mut()) {
+        if let Some(mut rows) = self.artifacts_listed(job) {
             match rows.iter_mut().find(|one| one.id == kept.id) {
                 Some(one) => *one = kept.clone(),
                 None => rows.insert(0, kept.clone()),
             }
+            self.land_artifacts(job, rows);
         }
         match self.artifacts.mock_parts.iter_mut().find(|one| one.id == kept.id) {
             Some(one) => *one = kept,
@@ -561,9 +574,7 @@ impl JobView {
                 }
                 one.seen = self.artifacts.seen_here.get(&key).copied().or(one.seen);
             }
-            if let Some(read) = self.artifacts.read.get_mut(id.as_ref()) {
-                read.rows = Some(rows);
-            }
+            self.land_artifacts(id, rows);
             self.parts_arrived(id, cx);
             self.offer_artifacts(id, cx);
             return;
@@ -576,9 +587,7 @@ impl JobView {
             Box::new(move |this, answer, _, cx| {
                 // A refusal leaves what the tab held; the next change reads again.
                 if let Some(rows) = answer.ok().and_then(|bytes| ipc::decode::<Vec<JobArtifact>>("Job artifacts", &bytes).ok()) {
-                    if let Some(read) = this.artifacts.read.get_mut(&job) {
-                        read.rows = Some(rows);
-                    }
+                    this.land_artifacts(&job, rows);
                     let job = SharedString::from(job.clone());
                     this.parts_arrived(&job, cx);
                     this.offer_artifacts(&job, cx);

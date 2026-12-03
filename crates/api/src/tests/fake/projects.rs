@@ -6,6 +6,8 @@ use ipc::{
     Project, ProjectMember, ProjectPlace, ProjectRow, ProjectTask, ProjectTaskState, RunPlace, TickProjectTask, WireError,
 };
 
+use std::sync::Arc;
+
 use super::FakeDaemon;
 use crate::{Projects, Refusal};
 
@@ -181,6 +183,26 @@ impl Projects for FakeDaemon {
     async fn lift_hold(&self, project: String, _hold: String) -> Result<ipc::ProjectHolds, Refusal> {
         held(&project)?;
         Ok(ipc::ProjectHolds::default())
+    }
+
+    async fn list_first_mate_acts(&self, project: String, _since: Option<String>) -> Result<ipc::FirstMateActs, Refusal> {
+        held(&project)?;
+        Ok(ipc::FirstMateActs::default())
+    }
+
+    async fn undo_first_mate_act(self: Arc<Self>, project: String, act: String, _undo: ipc::UndoFirstMateAct) -> Result<ipc::FirstMateAct, Refusal> {
+        held(&project)?;
+        Ok(ipc::FirstMateAct {
+            id: act,
+            project,
+            at: "2026-12-02T18:30:00Z".into(),
+            operation: "pause_session".into(),
+            job: None,
+            words: String::new(),
+            outcome: ipc::FirstMateActOutcome::Done,
+            why: None,
+            undone_at: Some("2026-12-02T18:40:00Z".into()),
+        })
     }
 
     async fn read_metrics(&self, project: String) -> Result<ipc::MetricReadings, Refusal> {

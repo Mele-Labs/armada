@@ -86,6 +86,14 @@ impl Admitting for Fleet {
         self.operator_call_held(caller, call).await
     }
 
+    async fn first_mate_foresees(&self, caller: Caller, call: &ipc::door::Call) -> Option<String> {
+        self.first_mate_foresaw(caller, call).await
+    }
+
+    async fn first_mate_acted(&self, caller: Caller, call: &ipc::door::Call, foreseen: Option<String>, outcome: Result<&[u8], &str>) {
+        self.first_mate_act_kept(caller, call, foreseen, outcome).await;
+    }
+
     fn always_loads(&self) -> Option<&'static str> {
         self.harness().always_loads_tool()
     }
