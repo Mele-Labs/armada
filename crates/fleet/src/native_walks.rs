@@ -256,8 +256,9 @@ impl Fleet {
                     return Err(self.hosted_refusal(NOT_BUILT, &format!("{url} is still building from commit {}", short(&build.commit))));
                 }
                 ipc::WalkBuildState::Failed => {
+                    // `why` says whether it did not build or built and did not play.
                     let why = build.why.as_deref().unwrap_or("it did not build");
-                    return Err(self.hosted_refusal(NOT_BUILT, &format!("{url} did not build from commit {}: {why}", short(&build.commit))));
+                    return Err(self.hosted_refusal(NOT_BUILT, &format!("{url} is not ready at commit {}: {why}", short(&build.commit))));
                 }
                 ipc::WalkBuildState::Ready => {
                     let key = crate::walk_builds::key_of(&hosting.manifest_id);
