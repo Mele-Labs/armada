@@ -203,6 +203,8 @@ pub struct WaitingReads {
     order: Vec<store::KeptWaitingPlace>,
     /// The open sub project it orchestrates, read for its Goal met? card.
     goal: Option<crate::feature_library::sub_projects::GoalAsk>,
+    /// The cards of what its review tools left on its pull requests.
+    check_cards: Vec<store::KeptCheckCard>,
 }
 
 impl WaitingReads {
@@ -290,6 +292,7 @@ pub fn waiting_reads(
         offered: store.preview_offered_branches_of(&session.id)?,
         order: store.waiting_order(&session.id)?,
         goal: crate::feature_library::sub_projects::goal_ask(store, &session.id)?,
+        check_cards: store.check_cards_of(&session.id)?,
     })
 }
 
@@ -338,6 +341,7 @@ pub fn step_reply_item(step: &str, ended: &str) -> WaitingItem {
         goal_met: None,
         done: None,
         quiz: None,
+        check_leftovers: None,
     }
 }
 
@@ -427,6 +431,7 @@ pub fn merged(
         goal_met: None,
         done: None,
         quiz: None,
+        check_leftovers: None,
     }));
     let same = |item: &WaitingItem, act: &Option<(String, String)>| {
         matches!((&item.act, act), (Some(a), Some((kind, target)))
@@ -463,6 +468,7 @@ pub fn merged(
             goal_met: None,
             done: None,
             quiz: None,
+            check_leftovers: None,
         })
         .collect();
     items.extend(
@@ -516,6 +522,7 @@ impl Fleet {
                     goal_met: None,
                     done: None,
                     quiz: None,
+                    check_leftovers: None,
                 };
                 Some(ipc::ClosedWaiting { item, at: Instant::carried(&one.closed_at), ended })
             })
@@ -529,7 +536,7 @@ impl Fleet {
         session: &KeptSession,
         attachments: &[ipc::Attachment],
     ) -> Waited {
-        let WaitingReads { kept, rows, dismissed, closed: _, done, done_summary: _, so_far: _, turn_end, carded, tell, plan, misreads, confirmed, word_asks, calls, start_held, paused, checks_running, asked_tasks, not_ours, ready_changes, held_children, rule_acts, secret_commands, uat_asks, sign_in_asks, quiz_rounds, quiz_threads, job_asks, clashes, ready, offered, order, goal } = reads;
+        let WaitingReads { kept, rows, dismissed, closed: _, done, done_summary: _, so_far: _, turn_end, carded, tell, plan, misreads, confirmed, word_asks, calls, start_held, paused, checks_running, asked_tasks, not_ours, ready_changes, held_children, rule_acts, secret_commands, uat_asks, sign_in_asks, quiz_rounds, quiz_threads, job_asks, clashes, ready, offered, order, goal, check_cards } = reads;
         let (asked, picked) = self.card_and_picks(&session.id);
         let rows: Vec<SessionRow> = rows
             .iter()
@@ -648,6 +655,7 @@ impl Fleet {
                     goal_met: None,
                     done: None,
                     quiz: None,
+                    check_leftovers: None,
                 });
             }
         }
@@ -749,6 +757,7 @@ impl Fleet {
                     goal_met: None,
                     done: None,
                     quiz: None,
+                    check_leftovers: None,
                 });
             }
             // A Job its agent started waits on the person's Start; answering or dismissing it is refused.
@@ -808,6 +817,8 @@ impl Fleet {
                 items.extend(super::clash_order::clash_items(&clashes, &session.id));
                 // Whether the goal of the sub project it orchestrates is met, once it said done or its Jobs are.
                 items.extend(goal.as_ref().and_then(|ask| crate::feature_library::sub_projects::goal_met_item(ask, done.as_deref())));
+                // What its review tools left on a pull request after its fix round, until nothing is left.
+                items.extend(crate::check_rounds::check_card_items(&check_cards, &session.id));
             }
             items.extend(rows.into_iter().filter_map(|row| match row {
                 SessionRow::Delivery { at, choice: None, .. } => Some(super::delivering::delivery_item(at)),
@@ -845,6 +856,7 @@ impl Fleet {
                         goal_met: None,
                         done: None,
                         quiz: None,
+                        check_leftovers: None,
                     })
                 }
                 // A draft that joined an artifact is asked for by the artifact.
@@ -880,6 +892,7 @@ impl Fleet {
                         goal_met: None,
                         done: None,
                         quiz: None,
+                        check_leftovers: None,
                     })
                 }
                 // Fleet's handoff card, while the Job is live to hand on.
@@ -909,6 +922,7 @@ impl Fleet {
                         goal_met: None,
                         done: None,
                         quiz: None,
+                        check_leftovers: None,
                     })
                 }
                 _ => None,
@@ -1114,7 +1128,8 @@ impl Fleet {
     }
 
     /// `all_done`: the agent says the Job met its goal. **Fleet takes the claim and asks the person** (owner, 1 Dec
-    /// 2026): what is still open is a row of the done card (`crate::done_claims`), and nothing refuses it. **It gives
+    /// 2026): what is still open is a row of the done card (`crate::done_claims`), and nothing refuses it but an open
+    /// blocking finding of its review tools (owner, 2 Dec 2026; `crate::check_rounds`). **It gives
     /// back what `finish_up` gives back first**, so one call finishes a Job. A second call keeps the first instant; a
     /// first one asks for the claim's retro.
     pub async fn say_done(
@@ -1123,6 +1138,7 @@ impl Fleet {
         done: AllDone,
     ) -> Result<SessionRecord, Refusal> {
         let id = self.waiting_session(caller, done.session_id.as_ref())?;
+        self.done_not_held(&id).await?;
         let now = self.clock().now().as_str().to_string();
         {
             let mut store = self.store().lock().await;
@@ -1463,7 +1479,7 @@ impl Fleet {
                 let mut body = reply(&item.text, both.as_deref(), line);
                 if let Answerer::Job(job) = by {
                     let title = framed(|| self.started_title(job)).await;
-                    body.push_str(&format!("\nJob \"{title}\" ({job}), which is above this job, answered this, not the person."));
+                    body.push_str(&format!("\nJob \"{title}\" ({job}), {}, answered this, not the person.", self.answerer_said(job)));
                 }
                 body.push('\n');
                 body.push_str(TAKEN_OFF);
@@ -1495,7 +1511,7 @@ impl Fleet {
                 let mut body = super::lapsed_asks::answer_line(&item.text, &answer);
                 if let Answerer::Job(job) = by {
                     let title = self.started_title(job).await;
-                    body.push_str(&format!("\nJob \"{title}\" ({job}), which is above this job, answered this, not the person."));
+                    body.push_str(&format!("\nJob \"{title}\" ({job}), {}, answered this, not the person.", self.answerer_said(job)));
                 }
                 self.send_known(terminal.then_some(session), message(body)).await
             }
@@ -1552,6 +1568,10 @@ impl Fleet {
             )),
             // No Job's list holds one: it is answered with `answer_fleet_ask`.
             WaitingSource::FleetAsk => Err(self.hosted_refusal(SESSION_WAITING_EMPTY, "an ask of Fleet's own is answered in To review")),
+            WaitingSource::CheckLeftovers => Err(self.hosted_refusal(
+                SESSION_WAITING_EMPTY,
+                "what the review tools left is waived, sent back or ruled on from its own card",
+            )),
             // The tab settles it as it was answered here; Fleet raised it for Bridge, so the agent is told nothing.
             WaitingSource::BrowserAsk => match said.choice {
                 Some(choice) => self.browser_ask_settled(&id, &item.id, Some(choice)).await,

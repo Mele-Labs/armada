@@ -10,16 +10,31 @@
 //! writes.
 
 internal! {
+pub(crate) mod channel;
 mod contract;
 mod gate;
 mod hearing;
+mod holds;
 mod journal;
+mod notes;
+mod reminders;
 mod session;
+mod starts;
+mod record;
+mod undo;
+mod wakes;
 }
 
 pub use gate::OTHER_PROJECT;
 pub use hearing::keep_the_ends_told;
 pub use contract::{DEFAULT_NAME, FIRST_MATE_REFUSED};
+pub use holds::{HOLD_REFUSED, NO_SUCH_HOLD};
+pub use notes::{NOTE_NOT_YOURS, NOTE_SETTLE_REFUSED, NO_SUCH_HELD_NOTE};
+pub(crate) use notes::NotesNow;
+pub use reminders::{NO_SUCH_REMINDER, REMINDER_REFUSED};
+pub use starts::{NO_SUCH_START, START_REFUSED, START_SETTLED};
+pub use wakes::EVERY as WAKES_EVERY;
+pub use undo::{NOT_UNDONE, NO_SUCH_ACT};
 pub use session::NOT_THE_OPERATOR;
 
 /// What a running Fleet holds for the sessions: one writer of the journal and one start or end at a time. In memory.
@@ -27,4 +42,8 @@ pub use session::NOT_THE_OPERATOR;
 pub struct Seat {
     journal: tokio::sync::Mutex<()>,
     session: tokio::sync::Mutex<()>,
+    /// Each project's contract as its running session was last told it.
+    told: std::sync::Mutex<std::collections::HashMap<String, String>>,
+    /// The projects whose first mate was past its daily token cap when the last tick read it (`wakes`).
+    capped: std::sync::Mutex<std::collections::HashSet<String>>,
 }

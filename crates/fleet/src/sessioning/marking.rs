@@ -5,7 +5,7 @@
 //! The order of the checks is the rule, so a change to one side is a change to the other until
 //! Electron reads this too.
 
-use ipc::{owed_kind, AttachmentState, JobGroup, JobLamp, JobMark, JobState, OwedKind, SessionRecord, SessionStanding, SessionTurn, WaitingSource};
+use ipc::{asks_him, owed_kind,AttachmentState, JobGroup, JobLamp, JobMark, JobState, OwedKind, SessionRecord, SessionStanding, SessionTurn, WaitingSource};
 
 /// What the thread says that the record does not.
 pub(super) struct Thread {
@@ -64,15 +64,19 @@ fn state_of(record: &SessionRecord, thread: &Thread, read: bool) -> JobState {
         return JobState::Limited;
     }
     let asked = hosted.and_then(|one| one.asked.as_ref()).or(record.terminal.as_ref().and_then(|one| one.asked.as_ref()));
-    // A card held for the Job above waits on that Job, not on him.
-    let held_above = record.with_parent.iter().any(|one| one.source == WaitingSource::AskCard);
+    // A card held for the Job above, or for its project's first mate, waits on them, not on him.
+    let held_above = record.with_parent.iter().chain(&record.with_first_mate).any(|one| one.source == WaitingSource::AskCard);
     if asked.is_some() && !held_above {
         return JobState::Waiting;
     }
     let owes: Vec<&ipc::WaitingItem> = record.waiting_for.iter().filter(|one| one.source != WaitingSource::Done).collect();
+    // What he must answer reads over a turn or a subagent still at work: an agent's question or approval, a quiz
+    // round, an open card. Built work to look at, and a thing for him to do, leave the Job reading as it works.
     let holds_him = |one: &&ipc::WaitingItem| match one.source {
         WaitingSource::SlotChoice => one.creating_since.is_none(),
         WaitingSource::Delivery | WaitingSource::Plan | WaitingSource::TaskDone | WaitingSource::Sketch | WaitingSource::Document => true,
+        WaitingSource::Agent | WaitingSource::Quiz => asks_him(one),
+        WaitingSource::AskCard => !held_above,
         _ => false,
     };
     if owes.iter().any(holds_him) {

@@ -63,6 +63,7 @@ pub fn plan_item(session: &str, version: u32, since: &str) -> WaitingItem {
         goal_met: None,
         done: None,
         quiz: None,
+        check_leftovers: None,
     }
 }
 
@@ -467,7 +468,7 @@ impl Fleet {
             let message = match by {
                 Some(job) => {
                     let title = self.started_title(job).await;
-                    plan_marks::approved_by(&plan, &format!("Job \"{title}\" ({job}), which is above this job and not the person,"))
+                    plan_marks::approved_by(&plan, &format!("Job \"{title}\" ({job}), {} and not the person,", self.answerer_said(job)))
                 }
                 None => plan_marks::approved_message(&plan),
             };

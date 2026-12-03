@@ -32,6 +32,9 @@ const WAIT_LOOP: &str = "fleet.wait_loop";
 const WAIT_WALKED: &str = "fleet.wait_walked";
 
 /// The words a live wait's condition reads as, after `until`: `Fix login redirect merges`.
+/// Who set a wait the project's first mate set, as the store keeps it.
+const FIRST_MATE: &str = "first_mate";
+
 pub fn until_said(condition: &StartCondition, on: &str, pull: Option<&WaitPull>, part: Option<&str>) -> String {
     match condition {
         StartCondition::Ends => format!("{on} ends"),
@@ -74,7 +77,8 @@ pub fn live_wait_wire(wait: &KeptLiveWait, on_title: Option<String>, part_title:
         condition,
         pull,
         part_title,
-        by: if wait.by == "agent" { WaitBy::Agent } else { WaitBy::You },
+        // The first mate is an agent, so its wait reads as one.
+        by: if matches!(wait.by.as_str(), "agent" | FIRST_MATE) { WaitBy::Agent } else { WaitBy::You },
         standing,
         said,
     }
@@ -131,7 +135,7 @@ impl Fleet {
     }
 
     /// The Job an address or an id names: the live one where several share a prefix.
-    async fn job_addressed(&self, named: &str) -> String {
+    pub(crate) async fn job_addressed(&self, named: &str) -> String {
         let named = named.trim();
         let Some(prefix) = named.strip_prefix("s-") else {
             return named.to_string();
@@ -170,11 +174,24 @@ impl Fleet {
         Some(judged(&as_start_wait(wait), &record))
     }
 
+    /// The Job a wait is set on or cleared for: as [`Self::waiting_session`] reads it, except that **a project's first
+    /// mate names the Job**, never itself, and the door holds that Job to its own project (`project_session`'s gate).
+    fn wait_target(&self, caller: Option<Caller>, named: Option<&ipc::SessionId>) -> Result<String, Refusal> {
+        match caller.as_ref().and_then(|caller| self.session_holding(caller)) {
+            Some(own) if self.session_is_the_operator(&own) => self.waiting_session(None, named),
+            _ => self.waiting_session(caller, named),
+        }
+    }
+
     /// `wait_on_job`. **Refused, nothing changes.** A Job between turns is paused at once; one mid-turn
     /// pauses where its turn ends.
     pub async fn job_wait_set(self: &Arc<Self>, caller: Option<Caller>, asked: WaitOnJob) -> Result<SessionRecord, Refusal> {
-        let by_agent = caller.as_ref().and_then(|caller| self.session_holding(caller)).is_some();
-        let id = self.waiting_session(caller, asked.session_id.as_ref())?;
+        let by = match caller.as_ref().and_then(|caller| self.session_holding(caller)) {
+            Some(own) if self.session_is_the_operator(&own) => FIRST_MATE,
+            Some(_) => "agent",
+            None => "you",
+        };
+        let id = self.wait_target(caller, asked.session_id.as_ref())?;
         if self.terminal_session(&id).await?.is_some() {
             return Err(self.wait_conflict(SESSION_NOT_PAUSABLE, format!("job {id} runs in a terminal, and only a hosted job waits on another")));
         }
@@ -206,7 +223,7 @@ impl Fleet {
             on_session: on,
             condition: kind.to_string(),
             part,
-            by: if by_agent { "agent" } else { "you" }.to_string(),
+            by: by.to_string(),
             pull_number: None,
             pull_branch: None,
             created_at: self.now().as_str().to_string(),
@@ -229,7 +246,7 @@ impl Fleet {
 
     /// `clear_wait`. A Job the wait paused is resumed; one the person paused stays paused.
     pub async fn job_wait_cleared(self: &Arc<Self>, caller: Option<Caller>, asked: ClearWait) -> Result<SessionRecord, Refusal> {
-        let id = self.waiting_session(caller, asked.session_id.as_ref())?;
+        let id = self.wait_target(caller, asked.session_id.as_ref())?;
         let (wait, paused_at) = {
             let mut store = self.store().lock().await;
             let wait = store.live_wait(&id).map_err(|why| self.ledger_fault(why))?;

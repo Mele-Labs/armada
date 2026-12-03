@@ -14,6 +14,7 @@ import type { JudgeReading } from "./judge";
 import type { InFlight } from "./lifecycles";
 import type { LiveWait } from "./live-waits";
 import type { LoadoutSummary } from "./loadout";
+import type { CheckLeftovers } from "./pr-checks";
 import type { PullRequestDraft } from "./pull-requests";
 import type { QuizView } from "./quiz";
 import type { RingBand } from "./ring-band";
@@ -463,7 +464,16 @@ export type WaitingSource =
    * request. Only ever the row of a `FleetAsk` in `list_to_review`'s `fleet`, answered with `answer_fleet_ask`.
    * Since 1 Dec 2026.
    */
-  | "fleet_ask";
+  | "fleet_ask"
+  /**
+   * Fleet: the Job's fix round on what its review tools found left something on one of its pull requests.
+   * Kept in the store and replaced as it changes, never the agent's: id `check_leftovers:<repository>#<number>`,
+   * text `#<number> <title>: <n> left after the Job's fix round`, a `message` act that opens the Job, and
+   * `check_leftovers` the card. Answered on the card with `waive_check_finding`, `send_back_check_finding` and
+   * `rule_on_dispute`, never with `answer_waiting`, and gone once nothing is left. Dismissing it is refused.
+   * Listed only while the Job is live. Since 2 Dec 2026.
+   */
+  | "check_leftovers";
 
 /**
  * What a Session is doing, read from what happened and never from what the agent said. One answer,
@@ -605,6 +615,8 @@ export type WaitingItem = {
   why?: string;
   /** On a `quiz` item only: the round to draw. Absent otherwise. */
   quiz?: QuizView;
+  /** On a `check_leftovers` item only: what the review tools left on the pull request. Absent otherwise. */
+  check_leftovers?: CheckLeftovers;
 };
 
 /**
@@ -872,6 +884,15 @@ export type SessionRecord = {
    * Job above answers it, approves it or passes it up with `command_started_sessions`. Since 1 Dec 2026.
    */
   with_parent?: WaitingItem[];
+  /**
+   * What a Job in a project whose first mate runs holds for that first mate first, and not for the person: what a
+   * started Job holds for its parent, and the walks, drafts, sketches, documents, previews and done claims it
+   * raises, while it is no older than the hold, not passed up to the person and not raised in reply to his words.
+   * **Never in `waiting_for`**, so no Needs you, count or sound reaches him; the first mate answers it, approves
+   * it or passes it up with `command_started_sessions`, and an item it drops for the hold comes to the person
+   * by itself. Since 2 Dec 2026.
+   */
+  with_first_mate?: WaitingItem[];
   /**
    * When the agent said, through `all_done`, that it has nothing left to work on. Cleared by the
    * person's next message, by a non-empty `waiting_for`, and by a hosted turn starting again.

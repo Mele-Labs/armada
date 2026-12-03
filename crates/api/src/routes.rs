@@ -263,6 +263,10 @@ fn surface(served: Served) -> Router {
             "/review_runs/:repository/:number",
             get(crate::pull_request_panel::get_review_runs),
         )
+        .route("/review_checks/waive", post(crate::pull_request_panel::waive_check_finding))
+        .route("/review_checks/send_back", post(crate::pull_request_panel::send_back_check_finding))
+        .route("/review_checks/dispute", post(crate::pull_request_panel::rule_on_dispute))
+        .route("/review_checks/release_cap", post(crate::pull_request_panel::release_check_cap))
         .merge(crate::review_walks::mounted())
         .merge(crate::pull_review_memory::mounted())
         .merge(crate::other_macs::mounted())
@@ -468,6 +472,7 @@ fn surface(served: Served) -> Router {
             post(crate::sessions::resolve_pull_request_note),
         )
         .route("/sessions/check_findings", post(crate::sessions::mark_check_finding))
+        .route("/sessions/checks_ready", post(crate::sessions::ready_for_checks))
         .route(
             "/sessions/waiting/answer",
             post(crate::hosted_sessions::answer_waiting),
@@ -1024,6 +1029,22 @@ fn surface(served: Served) -> Router {
             "/projects/project/:project/first_mate",
             get(crate::projects::get_first_mate).post(crate::projects::save_first_mate),
         )
+        .route(
+            "/projects/project/:project/holds",
+            get(crate::projects::list_holds).post(crate::projects::set_hold),
+        )
+        .route("/projects/project/:project/holds/:hold/lift", post(crate::projects::lift_hold))
+        .route("/projects/project/:project/first_mate/acts", get(crate::projects::list_first_mate_acts))
+        .route("/projects/project/:project/first_mate/acts/:act/undo", post(crate::projects::undo_first_mate_act))
+        .route("/first_mate/notes", get(crate::projects::list_notes))
+        .route("/first_mate/notes/:note/settle", post(crate::projects::settle_note))
+        .route("/projects/project/:project/first_mate/starts", get(crate::projects::list_held_starts))
+        .route("/projects/project/:project/first_mate/starts/:start/settle", post(crate::projects::settle_start))
+        .route(
+            "/projects/project/:project/first_mate/reminders",
+            get(crate::projects::list_reminders).post(crate::projects::set_reminder),
+        )
+        .route("/projects/project/:project/first_mate/reminders/:reminder/drop", post(crate::projects::drop_reminder))
         .route(
             "/projects/project/:project/metrics",
             get(crate::projects::read_metrics).post(crate::projects::save_metric),

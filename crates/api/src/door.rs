@@ -47,6 +47,7 @@ const MOST_A_CALL_MAY_BE: usize = 1024 * 1024;
 const QUERIES: &[(&str, &[&str])] = &[
     ("search_files", &["q"]),
     ("get_events_since", &["since"]),
+    ("list_first_mate_acts", &["since"]),
     ("list_lessons", &["lands_in", "state", "most"]),
     ("recall", &["query", "section"]),
     ("get_logbook", &["repository", "section", "state"]),
@@ -280,15 +281,18 @@ const WITHOUT_A_MANIFEST_OFFERS: &[&str] = &[
 
 /// What the Operator's session is offered beside [`WITHOUT_A_MANIFEST_OFFERS`] and its own rows: the reads
 /// and acts that reach every repository Fleet serves, where a call names its repository itself. The
-/// Operator stands in no Manifest, so nothing here is narrowed to one.
+/// Operator stands in no Manifest, so nothing here is narrowed to one. **No merge**: the first mate orders and
+/// holds, and never merges.
 const OPERATOR_ALSO_OFFERED: &[&str] = &[
     "list_sessions",
     "list_worktrees",
     "get_pull_request",
     "get_pull_request_detail",
-    "merge_pull_request_by_number",
-    "enable_auto_merge",
     "tell_session",
+    // A pause that lands where a turn ends. `stop_session`, which ends a runaway turn at once, is an `Operator` row.
+    "pause_session",
+    // The machine's load and memory, which a start held for it past the building cap is judged against.
+    "get_vitals",
 ];
 
 /// The acts a Job has and the Operator does not: its Needs you list, the end of its work, its plan,
@@ -453,13 +457,9 @@ async fn called(
                 why: placed.refusing(call.operation),
             },
             Ok(scope) => match within_scope(&call, &scope) {
-                Ok(call) => match operator_held(&doorway, &placed, &call, caller).await {
-                    Some(why) => Answered::Refused { id, why },
-                    None => Answered::Served {
-                        id,
-                        answer: doorway.through(&call, &placed, Some(&scope), caller).await,
-                    },
-                },
+                Ok(call) => {
+                    operator_served(&doorway, &placed, id, &call, caller, Some(&scope)).await
+                }
                 Err(why) => Answered::Refused { id, why },
             },
         },
@@ -523,14 +523,44 @@ async fn without_a_manifest(
         },
         // **The Operator's reach is read here too**, against every row it could be offered, so an act its project
         // switched off is refused by the switch's name and not as a tool that does not exist.
-        Asked::Call { id, call } => match operator_held(doorway, placed, &call, caller).await {
-            Some(why) => Answered::Refused { id, why },
-            None => Answered::Served {
-                id,
-                answer: doorway.through(&call, placed, None, caller).await,
-            },
-        },
+        Asked::Call { id, call } => operator_served(doorway, placed, id, &call, caller, None).await,
     })
+}
+
+/// A call through the door: refused where the Operator's gate holds it, and served otherwise.
+///
+/// **The first mate's every call that is not a read is kept by Fleet** (`Admitting::first_mate_acted`), done or
+/// refused, so what it did is in a record and not in what it says it did. A read is not kept.
+async fn operator_served(
+    doorway: &Doorway,
+    placed: &Placed,
+    id: door::CallId,
+    call: &door::Call,
+    caller: crate::mcp::Caller,
+    scope: Option<&Scope>,
+) -> Answered {
+    let kept = placed.is_the_operator() && call.method != "GET";
+    let admitting = doorway.served.admitting();
+    if let Some(why) = operator_held(doorway, placed, call, caller).await {
+        if kept {
+            admitting.first_mate_acted(caller, call, None, Err(&why)).await;
+        }
+        return Answered::Refused { id, why };
+    }
+    let foreseen = match kept {
+        true => admitting.first_mate_foresees(caller, call).await,
+        false => None,
+    };
+    let answer = doorway.through(call, placed, scope, caller).await;
+    if kept {
+        let failed = (answer.status >= 300).then(|| String::from_utf8_lossy(&answer.body).into_owned());
+        let outcome = match &failed {
+            None => Ok(answer.body.as_slice()),
+            Some(said) => Err(said.as_str()),
+        };
+        admitting.first_mate_acted(caller, call, foreseen, outcome).await;
+    }
+    Answered::Served { id, answer }
 }
 
 /// Why the Operator's call is refused before the surface sees it: its project switched the act off, it is open only

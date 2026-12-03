@@ -258,9 +258,21 @@ impl Fleet {
             }
             _ => None,
         };
+        // What a Job of a project whose first mate runs asks goes to that first mate first, until the hold lapses, and not past
+        // its daily token cap, when it reaches him directly.
+        let first_mate_first = match &hosting {
+            Some(hosting) if session.state == store::SessionState::Live && !hosting.operator => match hosting.project.as_deref() {
+                Some(project) if crate::project_session::channel::running_in(store, project).map_err(fault)?.is_some() && !self.first_mate_past_cap(project) => {
+                    Some(store.linked_told_keys(&session.id, crate::project_session::channel::PASSED_UP).map_err(fault)?)
+                }
+                _ => None,
+            },
+            _ => None,
+        };
         Ok(LedgerReads {
             done_claim,
             parent_first,
+            first_mate_first,
             values,
             wait,
             live_wait,
@@ -312,7 +324,7 @@ impl Fleet {
     ) -> Vec<ipc::WaitingItem> {
         let (record, held) = self.ledger_parts(session, reads);
         // What waits on the Job above is answered as any item is, by it or by the person on the Job's own thread.
-        let waiting = record.waiting_for.into_iter().chain(record.with_parent).collect();
+        let waiting = record.waiting_for.into_iter().chain(record.with_parent).chain(record.with_first_mate).collect();
         crate::session_host::sketching::answerable(waiting, held)
     }
 
@@ -405,15 +417,23 @@ impl Fleet {
         // Whether the Job that owns a failure has been told of it is read by the calls, which hear the row next.
         self.hosts().calls.told_noted(&session.id, waited.told.as_deref());
         record.waiting_for = waited.items;
-        if let Some(passed_up) = reads.parent_first.as_deref() {
+        if reads.parent_first.is_some() || reads.first_mate_first.is_some() {
             // Its first message is the brief the Job above wrote, kept in his voice when he pressed Start on its card.
             let mut incoming = waited.incoming.clone();
             if let Some(brief) = incoming.first_mut() {
                 brief.1 = false;
             }
-            let (his, theirs) = crate::started_jobs::parent_first(std::mem::take(&mut record.waiting_for), passed_up, &incoming);
-            record.waiting_for = his;
-            record.with_parent = theirs;
+            if let Some(passed_up) = reads.parent_first.as_deref() {
+                let (his, theirs) = crate::started_jobs::parent_first(std::mem::take(&mut record.waiting_for), passed_up, &incoming);
+                record.waiting_for = his;
+                record.with_parent = theirs;
+            }
+            if let Some(passed_up) = reads.first_mate_first.as_deref() {
+                let (his, theirs) =
+                    crate::started_jobs::first_mate_first(std::mem::take(&mut record.waiting_for), passed_up, &incoming, &self.now());
+                record.waiting_for = his;
+                record.with_first_mate = theirs;
+            }
         }
         crate::done_claims::drawn([&mut record.waiting_for, &mut record.with_parent], reads.done_claim);
         // Waiting for a slot is no question to him: the record says so, and the Job is moved in when one frees.
@@ -431,7 +451,7 @@ impl Fleet {
         let plan_held = waited.plan_held;
         // A question that lapsed waits on him only while one of them is his, not held for the Job above.
         let lapsed = waited.lapsed
-            && !(record.with_parent.iter().any(|one| one.source == ipc::WaitingSource::LapsedAsk)
+            && !(record.with_parent.iter().chain(&record.with_first_mate).any(|one| one.source == ipc::WaitingSource::LapsedAsk)
                 && !record.waiting_for.iter().any(|one| one.source == ipc::WaitingSource::LapsedAsk));
         let resting = waited.resting;
         record.standing = (session.state == store::SessionState::Live).then_some(waited.standing);

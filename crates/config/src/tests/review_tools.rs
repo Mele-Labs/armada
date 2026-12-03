@@ -121,8 +121,53 @@ fn a_save_is_checked_before_it_is_written() {
 
 #[test]
 fn a_name_with_a_colon_or_a_quote_survives_the_round_trip() {
-    let text = file_of(ToolKind::Explanation, "Why: \"now\"", "Because.");
+    let text = file_of(ToolKind::Explanation, "Why: \"now\"", None, "Because.");
     let resolved = resolve([kit("w", text)]);
     let one = &resolved.defs[0];
     assert_eq!((one.name.as_str(), one.kind, one.prompt.as_str()), ("Why: \"now\"", ToolKind::Explanation, "Because."));
+}
+
+#[test]
+fn a_file_may_name_the_model_it_runs_on() {
+    let resolved = resolve([
+        kit("scoped", "---\nkind: tool\nname: Scoped\nmodel: small-model\n---\nLook narrowly.\n".to_string()),
+        kit("plain", file("tool", "Plain", "Look.")),
+    ]);
+    assert!(resolved.left_out.is_empty(), "{:?}", resolved.left_out);
+    assert_eq!(found(&resolved.defs, "scoped").model.as_deref(), Some("small-model"));
+    assert_eq!(found(&resolved.defs, "plain").model, None, "absent runs on the project's review model");
+}
+
+#[test]
+fn a_model_that_is_not_text_is_left_out_and_named() {
+    let mut all = carried();
+    all.push(kit("risks", "---\nkind: tool\nname: Risks\nmodel: [a, b]\n---\nKit's risks.\n".to_string()));
+    all.push(repository("blank", "---\nkind: tool\nname: Blank\nmodel: \"\"\n---\nbody\n".to_string()));
+    let resolved = resolve(all);
+    assert_eq!(found(&resolved.defs, "risks").source, ToolSource::Armada, "the next place answers");
+    assert!(resolved.get("blank").is_none());
+    let said: Vec<String> = resolved.left_out.iter().map(|one| one.said.clone()).collect();
+    assert_eq!(said.len(), 2, "{said:?}");
+    assert!(said.iter().any(|one| one.contains("/kit/risks.md") && one.contains("model")), "{said:?}");
+    assert!(said.iter().any(|one| one.contains("/blank.md") && one.contains("model")), "{said:?}");
+}
+
+#[test]
+fn a_saved_model_survives_the_round_trip_and_a_blank_one_writes_none() {
+    let text = file_of(ToolKind::Tool, "Scoped", Some("small-model: fast"), "Look.");
+    let resolved = resolve([kit("s", text)]);
+    assert_eq!(resolved.defs[0].model.as_deref(), Some("small-model: fast"));
+    let blank = file_of(ToolKind::Tool, "Scoped", Some("  "), "Look.");
+    assert!(!blank.contains("model"), "{blank}");
+    assert_eq!(resolve([kit("s", blank)]).defs[0].model, None);
+}
+
+#[test]
+fn kits_copy_that_names_another_model_hides_the_repositorys() {
+    let all = vec![
+        kit("risks", "---\nkind: tool\nname: Risks\nmodel: small-model\n---\nThe same words.\n".to_string()),
+        repository("risks", file("tool", "Risks", "The same words.")),
+    ];
+    let risks = resolve(all).defs.into_iter().find(|one| one.id == "risks").expect("risks");
+    assert_eq!(risks.hides, Some(ToolSource::Repository));
 }

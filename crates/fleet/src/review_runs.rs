@@ -301,6 +301,8 @@ struct Plan {
     diff: Option<PullRequestDiff>,
     /// What a change-set run stands on, and nothing else's.
     sets: Option<crate::review_change_sets::SetsAsked>,
+    /// The model a tool's front matter names. Absent runs it on `models.review`.
+    model: Option<String>,
 }
 
 impl Fleet {
@@ -343,9 +345,29 @@ impl Fleet {
         manifest_id: ManifestId,
         start: StartReviewRun,
     ) -> Result<ReviewRun, Refusal> {
+        self.review_run_begun(manifest_id, start, false).await
+    }
+
+    /// [`Self::review_run_started`] for a press of the owner's: **the Job that holds the pull request is told the
+    /// tool's end** as it is of a rule's tools, the set being kept before the run can end. `crate::check_sets`.
+    pub async fn review_run_started_by_hand(
+        self: Arc<Self>,
+        manifest_id: ManifestId,
+        start: StartReviewRun,
+    ) -> Result<ReviewRun, Refusal> {
+        self.review_run_begun(manifest_id, start, true).await
+    }
+
+    async fn review_run_begun(
+        self: Arc<Self>,
+        manifest_id: ManifestId,
+        start: StartReviewRun,
+        by_hand: bool,
+    ) -> Result<ReviewRun, Refusal> {
         let served = self.served_for_review(&manifest_id)?;
         let unacceptable = |code: &'static str, said: String| Refusal::Unacceptable(self.pr_refusal(code, said));
         // What is asked, as a key and a label, before anything is read or spent.
+        let mut model = None;
         let (name, label, asking, shape) = match start.kind {
             ReviewRunKind::Ask => {
                 let question = start.name.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -404,6 +426,7 @@ impl Fleet {
                         format!("no {} is defined as `{}`", kind_word(kind), start.name),
                     ));
                 };
+                model = def.model.clone().filter(|named| !named.trim().is_empty());
                 (def.id.clone(), def.id.clone(), def.prompt.clone(), shape_of(kind, &def.id))
             }
         };
@@ -437,7 +460,11 @@ impl Fleet {
                         && range_of(&row.head).0 == start.since
                 })
             {
-                return Ok(run_of(kept));
+                let answered = run_of(kept);
+                if by_hand {
+                    self.check_sets_kept_for_hand_run(&answered).await;
+                }
+                return Ok(answered);
             }
         }
         // The head the forge says now, and what the model is told about the pull request. A fix
@@ -524,9 +551,17 @@ impl Fleet {
                 row.head == head_column(&run)
                     && (row.kind.as_str(), row.name.as_str()) == (kind_word(run.kind), run.name.as_str())
             });
-            return Ok(going.map_or(run, run_of));
+            let going = going.map_or(run, run_of);
+            if by_hand {
+                self.check_sets_kept_for_hand_run(&going).await;
+            }
+            return Ok(going);
         }
         self.review_run_moved(&run, &label, None).await;
+        // Kept before the run is spawned, so no end of it comes before the set that tells it.
+        if by_hand {
+            self.check_sets_kept_for_hand_run(&run).await;
+        }
         let plan = Plan {
             pool: crate::leasing::pool_of(&served),
             label,
@@ -538,6 +573,7 @@ impl Fleet {
             finding,
             diff,
             sets,
+            model,
         };
         let fleet = Arc::clone(&self);
         let started = run.clone();
@@ -644,7 +680,11 @@ impl Fleet {
                 None => None,
             };
             let prompt = brief(plan, run, &diff.patch, &diff.files, before.as_deref(), told.as_ref());
-            let ask = Ask::put(reviewing.model.clone(), &prompt, reviewing.environment.clone())
+            let model = match &plan.model {
+                Some(named) => adapter_traits::Model::named(named).map_err(|why| spent(format!("the tool's model `{named}` is not one: {why:?}")))?,
+                None => reviewing.model.clone(),
+            };
+            let ask = Ask::put(model, &prompt, reviewing.environment.clone())
                 .and_then(|ask| Ok(ask.reading(Reading::checkout(&path, READ_TURNS)?)))
                 .map_err(|why| spent(format!("the question could not be put: {why:?}")))?;
             let (answered, micros) = asked_and_costed(&reviewing, &ask).await;

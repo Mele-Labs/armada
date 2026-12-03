@@ -9,7 +9,7 @@
 //! **Every write answers his projects and the loose tasks whole** and publishes them as `projects.changed`.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use adapter_traits::{NotTracked, PullRequestStanding};
 use api::{Projects, Refusal};
@@ -882,6 +882,58 @@ impl Projects for Fleet {
 
     async fn save_first_mate(&self, project: String, contract: ipc::FirstMateContract) -> Result<ipc::FirstMateContract, Refusal> {
         self.first_mate_saved(project, contract).await
+    }
+
+    async fn list_holds(&self, project: String) -> Result<ipc::ProjectHolds, Refusal> {
+        self.holds_listed(project).await
+    }
+
+    async fn set_hold(&self, project: String, set: ipc::SetHold) -> Result<ipc::ProjectHold, Refusal> {
+        self.hold_set(project, set).await
+    }
+
+    async fn lift_hold(&self, project: String, hold: String) -> Result<ipc::ProjectHolds, Refusal> {
+        self.hold_lifted(project, hold).await
+    }
+
+    async fn list_reminders(&self, project: String) -> Result<ipc::FirstMateReminders, Refusal> {
+        self.reminders_listed(project).await
+    }
+
+    async fn set_reminder(&self, project: String, set: ipc::SetReminder) -> Result<ipc::FirstMateReminder, Refusal> {
+        self.reminder_set(project, set).await
+    }
+
+    async fn drop_reminder(&self, project: String, reminder: String) -> Result<ipc::FirstMateReminders, Refusal> {
+        self.reminder_dropped(project, reminder).await
+    }
+
+    async fn list_held_starts(&self, project: String) -> Result<ipc::HeldStarts, Refusal> {
+        self.held_starts_listed(project).await
+    }
+
+    async fn settle_start(self: Arc<Self>, project: String, start: String, settle: ipc::SettleStart) -> Result<ipc::HeldStart, Refusal> {
+        self.start_settled(project, start, settle).await
+    }
+
+    async fn hold_changed(self: Arc<Self>, project: String, rule: String, held: bool) {
+        self.hold_news_told(&project, &rule, held).await;
+    }
+
+    async fn list_first_mate_acts(&self, project: String, since: Option<String>) -> Result<ipc::FirstMateActs, Refusal> {
+        self.first_mate_acts_listed(project, since).await
+    }
+
+    async fn undo_first_mate_act(self: Arc<Self>, project: String, act: String, undo: ipc::UndoFirstMateAct) -> Result<ipc::FirstMateAct, Refusal> {
+        self.first_mate_act_reversed(project, act, undo).await
+    }
+
+    async fn list_notes(&self) -> Result<ipc::FirstMateNotes, Refusal> {
+        self.first_mate_notes_listed().await
+    }
+
+    async fn settle_note(&self, note: String, settle: ipc::SettleNote) -> Result<ipc::FirstMateNote, Refusal> {
+        self.first_mate_note_settled(note, settle).await
     }
 
     async fn get_project_board(&self, project: String) -> Result<ipc::ProjectBoard, Refusal> {

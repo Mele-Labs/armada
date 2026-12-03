@@ -4,17 +4,20 @@
 //! repository two projects hold is inside both.** A repository no project holds is nobody's, so it is not held.
 //!
 //! What a call names is read off the call as the door built it: its path for a repository or a pull request, its body for a
-//! Job or a start. **A plain read of the arguments**: a call that names its target some other way, such as a start with no
+//! Job or a start. **A Job it names must be in its own project**: one of another project, or of none, is held. **A plain read of the arguments**: a call that names its target some other way, such as a start with no
 //! `manifest_id`, which starts in the caller's own, is not held.
 
 use api::Caller;
 use ipc::door::Call;
-use ipc::{CloseSession, GateAnswer, ManifestId, SessionGate, StartAnotherSessions, TellSession};
+use ipc::{ClearWait, CloseSession, FileAsk, GateAnswer, ManifestId, PauseSession, PrioritiseSession, ResumeSession, SessionGate, StartAnotherSessions, StopSession, TellSession, WaitOnJob};
 
 use crate::daemon::Fleet;
 
 /// The refusal for a call that names another project.
 pub const OTHER_PROJECT: &str = "fleet.operator_other_project";
+
+/// What [`Fleet::operator_job_outside`] answers for a Job in no project, which no first mate acts on.
+const NO_PROJECT: &str = "";
 
 /// What a held call asked, as the refusal quotes it.
 const QUOTED: usize = 400;
@@ -29,7 +32,7 @@ fn quoted(text: &str) -> String {
 }
 
 /// The segments of a call's path, its query left off.
-fn segments(path: &str) -> Vec<&str> {
+pub(super) fn segments(path: &str) -> Vec<&str> {
     path.split('?').next().unwrap_or_default().split('/').filter(|part| !part.is_empty()).collect()
 }
 
@@ -125,6 +128,43 @@ impl Fleet {
                 let to = self.operator_job_outside(from, tell.session_id.as_str()).await?;
                 Some((to, quoted(&tell.text)))
             }
+            "stop_session" => {
+                let stop: StopSession = ipc::decode_body("a stop", body).ok()?;
+                let to = self.operator_job_outside(from, stop.session_id.as_str()).await?;
+                Some((to, format!("stop Job {}", stop.session_id.as_str())))
+            }
+            "pause_session" => {
+                let pause: PauseSession = ipc::decode_body("a pause", body).ok()?;
+                let to = self.operator_job_outside(from, pause.session_id.as_str()).await?;
+                Some((to, format!("pause Job {}", pause.session_id.as_str())))
+            }
+            "resume_session" => {
+                let resume: ResumeSession = ipc::decode_body("a resume", body).ok()?;
+                let to = self.operator_job_outside(from, resume.session_id.as_str()).await?;
+                Some((to, format!("resume Job {}", resume.session_id.as_str())))
+            }
+            "prioritise_session" => {
+                let prioritise: PrioritiseSession = ipc::decode_body("a priority", body).ok()?;
+                let to = self.operator_job_outside(from, prioritise.session_id.as_str()).await?;
+                Some((to, format!("prioritise Job {}", prioritise.session_id.as_str())))
+            }
+            "wait_on_job" => {
+                let wait: WaitOnJob = ipc::decode_body("a wait on a job", body).ok()?;
+                let on = self.job_addressed(&wait.on).await;
+                let named = wait.session_id.iter().map(|one| one.as_str().to_string()).chain(std::iter::once(on));
+                for job in named {
+                    if let Some(to) = self.operator_job_outside(from, &job).await {
+                        return Some((to, format!("set a wait naming Job {job}")));
+                    }
+                }
+                None
+            }
+            "clear_wait" => {
+                let clear: ClearWait = ipc::decode_body("a wait to clear", body).ok()?;
+                let job = clear.session_id?.as_str().to_string();
+                let to = self.operator_job_outside(from, &job).await?;
+                Some((to, format!("clear the wait of Job {job}")))
+            }
             // `/pull_requests/:repository/:number/merge`
             "merge_pull_request_by_number" | "enable_auto_merge" => {
                 let (repository, number) = (parts.get(1)?, parts.get(2)?);
@@ -136,6 +176,55 @@ impl Fleet {
                 let repository = parts.get(1)?;
                 let to = self.operator_repository_outside(from, repository)?;
                 Some((to, format!("read the issues of {repository}")))
+            }
+            // `/projects/project/:project/holds`, `/projects/project/:project/holds/:hold/lift`
+            // `/projects/project/:project/first_mate/acts`
+            "list_holds" | "set_hold" | "lift_hold" | "list_first_mate_acts" => {
+                let project = parts.get(2)?;
+                if *project == from {
+                    return None;
+                }
+                let words = match call.operation {
+                    "list_holds" => format!("read the holds on {}", self.project_name(project)),
+                    "list_first_mate_acts" => format!("read the acts of the first mate of {}", self.project_name(project)),
+                    "lift_hold" => format!("lift a hold on {}", self.project_name(project)),
+                    _ => format!("set a hold on {}", self.project_name(project)),
+                };
+                Some((project.to_string(), words))
+            }
+            // `/asks/file`: the project is in the body.
+            "file_ask" => {
+                let file: FileAsk = ipc::decode_body("an ask to file", body).ok()?;
+                let project = file.project.trim();
+                if project == from {
+                    return None;
+                }
+                Some((project.to_string(), format!("file an ask in {}: {}", self.project_name(project), quoted(&file.words))))
+            }
+            // `/projects/project/:project/first_mate/starts`, `.../starts/:start/settle`
+            "list_held_starts" | "settle_start" => {
+                let project = parts.get(2)?;
+                if *project == from {
+                    return None;
+                }
+                let words = match call.operation {
+                    "list_held_starts" => format!("read the starts held for the first mate of {}", self.project_name(project)),
+                    _ => format!("settle a start a Job of {} asked for", self.project_name(project)),
+                };
+                Some((project.to_string(), words))
+            }
+            // `/projects/project/:project/first_mate/reminders`, `.../reminders/:reminder/drop`
+            "list_reminders" | "set_reminder" | "drop_reminder" => {
+                let project = parts.get(2)?;
+                if *project == from {
+                    return None;
+                }
+                let words = match call.operation {
+                    "list_reminders" => format!("read the reminders of {}", self.project_name(project)),
+                    "drop_reminder" => format!("drop a reminder of {}", self.project_name(project)),
+                    _ => format!("set a reminder for {}", self.project_name(project)),
+                };
+                Some((project.to_string(), words))
             }
             _ => None,
         }
@@ -162,9 +251,14 @@ impl Fleet {
         }
     }
 
-    /// The project outside `from` that Job `job` is in, where it is in one.
+    /// The project outside `from` that Job `job` is in, or [`NO_PROJECT`] for a Job in none: **only `from`'s own Jobs
+    /// are its to act on.**
     pub async fn operator_job_outside(&self, from: &str, job: &str) -> Option<String> {
-        self.project_of_job(job).await.filter(|project| project != from)
+        match self.project_of_job(job).await {
+            Some(project) if project == from => None,
+            Some(project) => Some(project),
+            None => Some(NO_PROJECT.to_string()),
+        }
     }
 
     /// The refusal of a call of `from`'s session that names `to`, with [`OTHER_PROJECT`]. Nothing is done.
@@ -175,6 +269,9 @@ impl Fleet {
 
     /// A project as he names it: its name, else its id.
     fn project_name(&self, id: &str) -> String {
+        if id == NO_PROJECT {
+            return "no project".to_string();
+        }
         core_model::ScopeId::new(id).ok().and_then(|scope| self.projects_held().get(&scope).map(|one| one.name().as_str().to_string())).unwrap_or_else(|| id.to_string())
     }
 }

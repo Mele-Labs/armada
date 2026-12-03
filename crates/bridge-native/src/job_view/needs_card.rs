@@ -239,8 +239,6 @@ mod tests {
     const JOB: &str = "mock-01";
     const FIRST: &str = "The old /v1/sessions endpoint has no callers left. What happens to it?";
     const SECOND: &str = "Land on a branch or a pull request?";
-    /// The Job's pick, named as a reader hears it: its label, then what it does.
-    const REDIRECT: &str = "Redirect it, The old path answers with a redirect to the new one. No caller breaks, and it stays.";
 
     /// The Job on screen with its Needs you open.
     fn opened(cx: &mut gpui::TestAppContext) -> (gpui::Entity<JobView>, &mut gpui::VisualTestContext) {
@@ -249,7 +247,6 @@ mod tests {
 
     /// The question the owner met: the pick first, and no option saying what it costs, as Fleet keeps an agent's labels,
     /// with Fleet's walk waiting beside it.
-    const PICK: &str = "File it and fix it now";
     fn labels_only(jobs: &mut [ipc::SessionRecord]) {
         let job = jobs.iter_mut().find(|job| job.id.as_str() == JOB).expect("the Job");
         let question = job.waiting_for.iter_mut().find(|one| one.id == "agent-1").expect("the first question");
@@ -322,44 +319,37 @@ mod tests {
     }
 
     #[gpui::test]
-    /// One ask, one place (19 Nov): the review sheet answers a question, and Needs you lists it as one line that opens
-    /// the sheet on it. No card, option or stepper is drawn in the panel.
-    fn a_question_in_needs_you_is_one_line_each_and_no_card_answers_it_there(cx: &mut gpui::TestAppContext) {
+    /// One ask, one place (1 Dec): the Needs you card over the box holds the Job's questions, one in front, and the panel
+    /// lists no line, card, option or stepper for any of them.
+    fn a_question_the_needs_you_card_holds_has_no_line_or_card_in_the_panel(cx: &mut gpui::TestAppContext) {
         let (_view, cx) = opened(cx);
-        assert!(drawn(cx, Role::Button, FIRST), "the first question is its line");
-        assert!(drawn(cx, Role::Button, SECOND), "and the second its own, not behind it");
-        // The thread's first card answers the first question; the panel draws none of it.
-        assert!(!in_panel(cx, Role::Article, FIRST), "no card");
-        assert!(!in_panel(cx, Role::Group, "Options"), "no options");
-        assert!(!in_panel(cx, Role::Button, REDIRECT), "no option to press");
+        assert!(drawn(cx, Role::Article, &format!("Question: {FIRST}")), "the first question stands on the card");
+        assert!(drawn(cx, Role::Button, &format!("Question: {SECOND}")), "the second waits as a dot in the band");
+        assert!(!drawn(cx, Role::Button, FIRST) && !drawn(cx, Role::Button, SECOND), "the panel lists no line for either");
         assert!(!drawn(cx, Role::Status, "1 of 2"), "no stepper");
     }
 
-    /// Whether `name` is drawn inside the panel's list of questions.
-    fn in_panel(cx: &mut gpui::VisualTestContext, role: Role, name: &str) -> bool {
-        let panel = bounds_of(cx, Role::Region, "Questions");
-        cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().drawn(window.window_handle().window_id()).iter().any(|one| one.role == role && one.name.as_ref() == name && panel.contains(&one.bounds.center())))
-    }
-
-    /// The Job's pick, among labels with no word on what each costs, is its first ask: a press on the line folds the panel
-    /// and brings the thread to its card, and the panel draws no option of it.
+    /// The Job's pick, among labels with no word on what each costs, is its first ask: going to it folds the panel and
+    /// brings it to the front of the card, and answers nothing.
     #[gpui::test]
-    fn a_press_on_the_line_of_the_first_question_brings_the_thread_to_its_card(cx: &mut gpui::TestAppContext) {
+    fn going_to_the_first_question_folds_the_panel_and_keeps_it_on_the_card(cx: &mut gpui::TestAppContext) {
         let (view, cx) = opened_with(cx, labels_only);
-        assert!(!in_panel(cx, Role::Button, PICK), "the pick is not pressed in the panel");
-        press(cx, FIRST);
-        assert!(!view.read_with(cx, |view, _| view.review_open()), "the sheet stays shut while the thread holds the card");
-        assert!(drawn(cx, Role::Article, &format!("Question: {FIRST}")), "the thread stands at the question's card");
-        view.read_with(cx, |view, _| assert!(view.dock_of(JOB).is_some_and(|dock| dock.hidden.is_empty()), "nothing is answered by the press"));
+        view.update_in(cx, |view, window, cx| view.go_to_ask("agent-1", window, cx));
+        fresh(cx);
+        assert!(!view.read_with(cx, |view, _| view.review_open()), "the sheet stays shut while the card holds it");
+        assert!(!view.read_with(cx, |view, cx| view.needs_up(JOB, cx)), "Needs you folds");
+        assert!(drawn(cx, Role::Article, &format!("Question: {FIRST}")), "the card holds the question in front");
+        view.read_with(cx, |view, _| assert!(view.dock_of(JOB).is_some_and(|dock| dock.hidden.is_empty()), "nothing is answered by it"));
     }
 
-    /// A question after the first has no card yet, so a press on its line opens the sheet on it.
+    /// A question after the first waits behind it on the card: a press on its dot brings it to the front, and no sheet opens.
     #[gpui::test]
-    fn a_press_on_the_line_of_a_later_question_opens_the_sheet_on_it(cx: &mut gpui::TestAppContext) {
+    fn a_press_on_the_dot_of_a_later_question_brings_it_to_the_front_of_the_card(cx: &mut gpui::TestAppContext) {
         let (view, cx) = opened(cx);
-        press(cx, SECOND);
-        let chosen = view.read_with(cx, |view, _| view.review_open().then(|| view.review_chosen()).flatten().map(|item| item.id));
-        assert_eq!(chosen.as_deref(), Some("agent-2"), "the sheet opens on that question");
+        press(cx, &format!("Question: {SECOND}"));
+        assert!(!view.read_with(cx, |view, _| view.review_open()), "no sheet opens");
+        assert!(drawn(cx, Role::Article, &format!("Question: {SECOND}")), "the second question stands on the card");
+        assert!(drawn(cx, Role::Button, &format!("Now: Question: {SECOND}")), "and its dot is the one in front");
     }
 
     #[test]

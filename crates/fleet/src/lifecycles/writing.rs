@@ -106,7 +106,18 @@ impl Fleet {
 
     /// Make the write to the pull request the act is done to, through the forge Fleet holds.
     pub(super) async fn rule_forge_written(self: &Arc<Self>, row: &KeptRuleAct, write: &ForgeWrite) -> Result<String, String> {
-        let root = self.rule_repository(row).await?.0.root().to_string();
+        let served = self.rule_repository(row).await?.0;
+        // Landing waits on the review tools that hold it, as the merge acts do.
+        if matches!(write, ForgeWrite::Merge | ForgeWrite::AutoMerge) {
+            let number = row.on.as_ref().and_then(|(_, key)| key.trim_start_matches('#').parse::<u64>().ok());
+            if let Some(held) = match number {
+                Some(number) => self.checks_holding(served.manifest().id().as_str(), number).await,
+                None => None,
+            } {
+                return Err(format!("{held}, so Armada does not land it"));
+            }
+        }
+        let root = served.root().to_string();
         let (write, on) = (write.clone(), row.on.clone());
         self.forge_asked(&root, move |vcs: &dyn crate::VersionControl, root: &str| {
             let on = on.as_ref().map(|(lifecycle, key)| (lifecycle.as_str(), key.as_str()));

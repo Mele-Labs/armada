@@ -128,6 +128,17 @@ mod page_moves;
 mod quizzes;
 /// Each project's first mate contract.
 mod first_mate_contracts;
+/// The pauses a first mate asked for on its Jobs.
+mod first_mate_pauses;
+mod first_mate_reminders;
+/// The starts a Job asked for that wait on its project's first mate.
+mod first_mate_starts;
+mod first_mate_days;
+mod project_holds;
+/// Every act a project's first mate made through Fleet's door.
+mod first_mate_acts;
+/// The notes and bug reports about Armada held for Armada's first mate, and what it did with each.
+mod first_mate_notes;
 /// What was said on top of a Job's For you: order, lines, withdrawals and added rows.
 mod for_you;
 /// The order a Job set on its open asks, and why each stands there.
@@ -245,7 +256,7 @@ mod retro;
 /// What an agent said about one pull request, kept for the commit it read.
 mod review_runs;
 mod check_sets;
-pub use check_sets::{KeptCheckMark, KeptCheckSet};
+pub use check_sets::{KeptCheckCard, KeptCheckMark, KeptCheckSet};
 pub mod review_lists_kept;
 mod practice_catalogue;
 mod walk_places;
@@ -344,6 +355,12 @@ pub use page_votes::KeptVote;
 pub use artifact_seen::KeptArtifactSeen;
 pub use quizzes::KeptQuizRound;
 pub use first_mate_contracts::KeptFirstMate;
+pub use first_mate_pauses::KeptFirstMatePause;
+pub use first_mate_acts::KeptFirstMateAct;
+pub use first_mate_notes::KeptFirstMateNote;
+pub use first_mate_reminders::KeptFirstMateReminder;
+pub use first_mate_starts::KeptFirstMateStart;
+pub use project_holds::KeptProjectHold;
 pub use margin_threads::{KeptMarginMessage, KeptMarginNote, KeptMarginPlanSpot, KeptMarginRound, KeptMarginSuggestion, KeptMarginThread};
 pub use for_you::{KeptForYouAdded, KeptForYouMark, NewForYouAdded};
 pub use waiting_order::KeptWaitingPlace;

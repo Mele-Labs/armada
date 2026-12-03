@@ -26,7 +26,50 @@ fn unkeepable(contract: &FirstMateContract) -> Option<&'static str> {
     if contract.daily_tokens == Some(0) {
         return Some("a daily cap of 0 tokens would stop it before it starts; leave the cap out for none");
     }
+    if contract.building_cap == Some(0) {
+        return Some("a building cap of 0 would let none of its Jobs build; leave the cap out for none");
+    }
     None
+}
+
+/// The contract as the first mate is told it, under its rules: a heading, then each part he filled, as lines.
+pub(super) fn told(contract: &FirstMateContract) -> String {
+    let mut out = vec!["Your contract for this project, as he wrote it. Only he changes it.".to_string()];
+    let lines = |head: &str, rows: &[String]| match rows.is_empty() {
+        true => None,
+        false => Some(format!("{head}\n{}", rows.iter().map(|row| format!("- {}", row.trim())).collect::<Vec<_>>().join("\n"))),
+    };
+    if !contract.words.trim().is_empty() {
+        out.push(contract.words.trim().to_string());
+    }
+    out.extend(lines("Bring him:", &contract.brings));
+    out.extend(lines("Flag to him any Job that touches:", &contract.pinned_paths));
+    let switches: Vec<String> = contract.switches.iter().map(|one| format!("{}: {}", switch_said(one.name), mode_said(one.mode))).collect();
+    out.extend(lines("Switches:", &switches));
+    out.extend(lines("His rules:", &contract.rules));
+    if let Some(cap) = contract.daily_tokens {
+        out.push(format!("Daily cap: {cap} tokens. Past it, stop acting and tell him once."));
+    }
+    if let Some(cap) = contract.building_cap {
+        out.push(format!("Building cap: {cap} of this project's Jobs build at once. Start more later, when Vitals and the Jobs building allow."));
+    }
+    out.join("\n\n")
+}
+
+fn switch_said(name: ipc::FirstMateSwitchName) -> &'static str {
+    match name {
+        ipc::FirstMateSwitchName::AnswerSimpleAsks => "answer simple asks",
+        ipc::FirstMateSwitchName::NudgeStuckJobs => "nudge stuck Jobs",
+        ipc::FirstMateSwitchName::FoldDuplicateWork => "fold duplicate work",
+    }
+}
+
+fn mode_said(mode: ipc::FirstMateSwitchMode) -> &'static str {
+    match mode {
+        ipc::FirstMateSwitchMode::Off => "off",
+        ipc::FirstMateSwitchMode::Trial => "in trial, so say what you would do and do nothing",
+        ipc::FirstMateSwitchMode::Acting => "acting",
+    }
 }
 
 impl Fleet {

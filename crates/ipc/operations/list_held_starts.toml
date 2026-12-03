@@ -1,0 +1,13 @@
+[operations.list_held_starts]
+ask_tool = "none"
+kind = "query"
+transport = "HTTP"
+agent_access = "Operator"
+description = "The starts a project's Jobs asked for that went to its first mate, the oldest first, each with where it stands"
+notes = """
+`GET /projects/project/:project/first_mate/starts`. Answers `HeldStarts`: `starts`, each `HeldStart` with its `id`, `project`, `job` (the Job that asked), `title`, `message`, `kind` and `workflow` where the Job named them, `held_at`, `state` (`held`, `queued`, `settled` or `lapsed`), `outcome` (a `StartOutcome`, the last one the first mate gave) and `settled_at`. Kept in Fleet's store, per project.
+
+404 `fleet.no_such_project` for a project he has none of.
+
+`agent_access` is `Operator`: a first mate reads the starts of its own project, which the door holds it to.
+"""

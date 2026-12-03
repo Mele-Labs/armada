@@ -14,6 +14,8 @@ use std::rc::Rc;
 use super::plan::task_look;
 use super::plan_sketches::drawn_at;
 use super::rows::{glyph, mono, tip, Size};
+use super::spine::Offer;
+use super::workflow::Work;
 use super::JobView;
 use crate::labels::labelled;
 use crate::look::{token, Look, Token};
@@ -42,7 +44,7 @@ impl StopKind {
         })
     }
 
-    fn glyph(self) -> &'static str {
+    pub(super) fn glyph(self) -> &'static str {
         match self {
             StopKind::Sketch => "pencil",
             StopKind::Walk => "circle-play",
@@ -52,7 +54,7 @@ impl StopKind {
         }
     }
 
-    fn word(self) -> &'static str {
+    pub(super) fn word(self) -> &'static str {
         match self {
             StopKind::Sketch => "Sketch",
             StopKind::Walk => "Walk",
@@ -96,6 +98,17 @@ pub(super) enum Tests {
     Running,
     Passed,
     Failed,
+}
+
+impl Tests {
+    /// Its glyph, its ink and what it says.
+    pub(super) fn look(self) -> (&'static str, Token, &'static str) {
+        match self {
+            Tests::Running => ("shield-check", token::FG_SUBTLE, "tests running"),
+            Tests::Passed => ("shield-check", token::STEP_ADVANCED, "tests passed"),
+            Tests::Failed => ("shield-x", token::STEP_FAILED, "tests failed"),
+        }
+    }
 }
 
 /// A thing made for a stop, and what a press on it opens.
@@ -231,6 +244,8 @@ pub(super) struct Hooks<'a> {
     pub flip: Rc<dyn Fn(&mut JobView, &str, &mut Context<JobView>)>,
     /// What stands under a step whatever its state: the sketches drawn for it and the Judge's notes on it.
     pub under: &'a dyn Fn(&SessionPlanGroup) -> Option<AnyElement>,
+    /// Each step row has its menu, Teach, as the Spine's bands had: on the Plan tab.
+    pub menu: bool,
 }
 
 /// The first sentence of a text, for a plan recorded before it had a headline.
@@ -244,8 +259,12 @@ pub(super) fn first_sentence(text: &str) -> String {
 }
 
 /// A step's progress as a 16 px ring: an outline, an arc of what is done, or the disc of a finished step.
-fn progress(look: &Look, share: f32, done: bool, ground: Token) -> AnyElement {
-    let side = look.length(token::SPACE_4);
+pub(super) fn progress(look: &Look, share: f32, done: bool, ground: Token) -> AnyElement {
+    progress_sized(look, look.length(token::SPACE_4), share, done, ground)
+}
+
+/// The same ring at another size: the mini track on a Job's row draws it at a glyph's.
+pub(super) fn progress_sized(look: &Look, side: Pixels, share: f32, done: bool, ground: Token) -> AnyElement {
     if done {
         return div()
             .flex_none()
@@ -255,7 +274,7 @@ fn progress(look: &Look, share: f32, done: bool, ground: Token) -> AnyElement {
             .flex()
             .items_center()
             .justify_center()
-            .child(glyph(look, "check", Size::Small, look.color(ground)))
+            .child(glyph(look, "check", Size::Small, look.color(ground)).size(side * 0.75))
             .into_any_element();
     }
     let (outline, arc): (Hsla, Hsla) = (look.color(token::FG_SUBTLE), look.color(token::STEP_RUNNING));
@@ -331,7 +350,7 @@ impl JobView {
                     self.step_row(&track, &hooks, group, stand, done, total, marked.is_some().then_some(against).flatten(), look, cx)
                 }
                 Row::Stop { group, kind, stand, before } => self.stop_row(&track, &hooks, group, kind, stand, before, marked.is_some(), look, cx),
-                Row::Shield { group, tests } => self.shield_row(&track, group, tests, look),
+                Row::Shield { group, tests } => self.shield_row(&track, &hooks, group, tests, look, cx),
                 Row::Landed => self.landed_row(&track, look),
             });
         }
@@ -422,6 +441,17 @@ impl JobView {
             }))
             .child(div().flex_none().whitespace_nowrap().text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::FG_SUBTLE)).child(SharedString::from(count)))
             .when(stand == Stand::Now, |row| row.child(ring_overlay(look, SharedString::from(format!("{id}:busy")), look.length(token::RADIUS_MD), look.color(token::STEP_RUNNING))));
+        let row = if hooks.menu {
+            let teach = match stand {
+                Stand::Done => "done",
+                Stand::Now => "now",
+                Stand::Open => "next",
+            };
+            let title = SharedString::from(group.title.clone());
+            self.row_menu(row, &id, Role::Button, title.clone(), title, teach, Offer::None, cx)
+        } else {
+            row
+        };
         let flip = hooks.flip.clone();
         let key = id.clone();
         let row = pressed(row, look, cx, move |this, cx| flip(this, &key, cx));
@@ -531,8 +561,12 @@ impl JobView {
         let approved = stand == StopStand::Approved;
         let ink = if approved { token::STEP_ADVANCED } else { token::YOU };
         let open = (hooks.pressed)(&id);
+        // The stop the Job is held on says for how long, where it would say it is next.
+        let held = track.plan.held.as_ref().filter(|held| track.live && !before && held.group == group.id && group.gate_closed.is_none()).and_then(|held| super::now::since(look, &id, held.since.as_str(), "Held on you for"));
         let meta = if approved {
             Some(("Approved", token::STEP_ADVANCED))
+        } else if held.is_some() {
+            None
         } else if stand == StopStand::Next {
             Some(("next for you", token::YOU))
         } else {
@@ -579,7 +613,8 @@ impl JobView {
             })
             .child(slot)
             .child(div().flex_1().min_w_0().text_color(look.color(if approved { token::FG_MUTED } else { token::YOU })).child(kind.word()))
-            .children(right.map(|said| div().flex_none().whitespace_nowrap().text_size(look.length(token::TEXT_2XS)).text_color(look.color(meta_ink)).child(SharedString::from(said))));
+            .children(right.map(|said| div().flex_none().whitespace_nowrap().text_size(look.length(token::TEXT_2XS)).text_color(look.color(meta_ink)).child(SharedString::from(said))))
+            .children(held);
         let flip = hooks.flip.clone();
         let key = id.clone();
         let named = format!("{}: {}", kind.word(), group.title);
@@ -684,7 +719,7 @@ impl JobView {
                         this.close_review(window, cx);
                     }
                     if let Some(job) = this.shown.clone() {
-                        this.go_to_ready(&job, card, window, cx);
+                        this.open_ready_review(&job, card, window, cx);
                     }
                 }
             });
@@ -728,14 +763,11 @@ impl JobView {
         Some(div().flex().flex_wrap().gap(look.length(token::SPACE_1)).pl(text_start(look)).pr(look.length(token::SPACE_2)).pb(look.length(token::SPACE_1)).children(chips).into_any_element())
     }
 
-    /// The small shield row after a group whose gate is the tests going green.
-    fn shield_row(&self, track: &Track<'_>, group: &SessionPlanGroup, tests: Tests, look: &Look) -> AnyElement {
+    /// The small shield row after a group whose gate is the tests going green. Failed, it opens on a
+    /// press to the tests that hold the gate, as a step opens.
+    fn shield_row(&self, track: &Track<'_>, hooks: &Hooks<'_>, group: &SessionPlanGroup, tests: Tests, look: &Look, cx: &Context<Self>) -> AnyElement {
         let id = format!("{}:tests:{}", track.scope, group.id);
-        let (icon, ink, said) = match tests {
-            Tests::Running => ("shield-check", token::FG_SUBTLE, "tests running"),
-            Tests::Passed => ("shield-check", token::STEP_ADVANCED, "tests passed"),
-            Tests::Failed => ("shield-x", token::STEP_FAILED, "tests failed"),
-        };
+        let (icon, ink, said) = tests.look();
         let row = div()
             .id(SharedString::from(id.clone()))
             .relative()
@@ -763,7 +795,14 @@ impl JobView {
             )
             .child(div().flex_1().text_size(look.length(token::TEXT_2XS)).text_color(look.color(ink)).child(said))
             .when(tests == Tests::Running, |row| row.child(ring_overlay(look, SharedString::from(format!("{id}:busy")), look.length(token::RADIUS_MD), look.color(token::STEP_RUNNING))));
-        labelled(row, Role::ListItem, said).into_any_element()
+        let Some(list) = (tests == Tests::Failed).then(|| JobView::failed_tests(group, &id, look)).flatten() else {
+            return labelled(row, Role::ListItem, said).into_any_element();
+        };
+        let open = (hooks.pressed)(&id);
+        let flip = hooks.flip.clone();
+        let key = id.clone();
+        let row = labelled(pressed(row, look, cx, move |this, cx| flip(this, &key, cx)), Role::Button, said);
+        div().flex().flex_col().child(row).children(open.then(|| div().pl(text_start(look)).pr(look.length(token::SPACE_2)).child(list))).into_any_element()
     }
 
     /// The end of a track whose last pull request merged.
@@ -828,6 +867,179 @@ impl JobView {
     }
 }
 
+/// One of a workflow's steps, as the track draws it for a Job with no plan.
+pub(super) struct FlowRow {
+    pub step: usize,
+    pub name: String,
+    pub stand: Stand,
+    pub skipped: bool,
+    /// Skip, or Undo on a skipped step: every step but the last, on a Job Fleet hosts.
+    pub skip: bool,
+    /// Jump here: a step to come, on a Job Fleet hosts.
+    pub jump: bool,
+}
+
+impl JobView {
+    /// A workflow's steps as the track, for a Job with no plan: the step it is at tinted and circled by the busy ring, a
+    /// skipped step marked so. Each row's acts stand in fixed places at its end, Jump here then Skip or Undo, and take the
+    /// keys in turn.
+    pub(super) fn flow_track(&self, scope: &str, steps: &[FlowRow], ground: Token, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let rows = steps.iter().map(|one| {
+            let id = format!("{scope}:flow:{}", one.step);
+            let (said, ink) = match (one.skipped, one.stand) {
+                (true, _) => ("Skipped", token::FG_SUBTLE),
+                (false, Stand::Done) => ("Done", token::FG_MUTED),
+                (false, Stand::Now) => ("Working", token::FG_DEFAULT),
+                (false, Stand::Open) => ("Open", token::FG_DEFAULT),
+            };
+            let mark = if one.skipped { glyph(look, "skip-forward", Size::Small, look.color(token::FG_SUBTLE)).into_any_element() } else { progress(look, 0., one.stand == Stand::Done, ground) };
+            let slot = div().id(SharedString::from(format!("{id}:ring"))).flex_none().flex().items_center().justify_center().size(slot_side(look)).rounded_full().bg(look.color(ground)).tooltip(tip(said)).child(mark);
+            let jump = if one.jump { self.flow_act(&id, one.step, &one.name, Flow::Jump, look, cx) } else { act_place(look) };
+            let skip = match (one.skip, one.skipped) {
+                (true, true) => self.flow_act(&id, one.step, &one.name, Flow::Undo, look, cx),
+                (true, false) => self.flow_act(&id, one.step, &one.name, Flow::Skip, look, cx),
+                (false, _) => act_place(look),
+            };
+            let row = div()
+                .id(SharedString::from(id.clone()))
+                .relative()
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(gpui::transparent_black())
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_2))
+                .pl(look.length(token::SPACE_1))
+                .pr(look.length(token::SPACE_1))
+                .py(look.length(token::SPACE_1) / 2.)
+                .rounded(look.length(token::RADIUS_MD))
+                .when(one.stand == Stand::Now && !one.skipped, |row| row.bg(look.color(token::STEP_RUNNING).opacity(0.07)))
+                .child(slot)
+                .child(div().flex_1().min_w_0().truncate().text_color(look.color(ink)).child(SharedString::from(one.name.clone())))
+                // Undo is worded, so Skip's place is as wide as Undo and the acts stay in their columns.
+                .child(div().flex_none().flex().items_center().gap(look.length(token::SPACE_1)).child(jump).child(div().flex_none().w(look.length(token::SPACE_12) + look.length(token::SPACE_4)).flex().justify_end().child(skip)))
+                .when(one.stand == Stand::Now && !one.skipped, |row| row.child(ring_overlay(look, SharedString::from(format!("{id}:busy")), look.length(token::RADIUS_MD), look.color(token::STEP_RUNNING))));
+            let named = SharedString::from(format!("{}, {}", one.name, said.to_lowercase()));
+            let teach = match one.stand {
+                Stand::Done => "step-done",
+                Stand::Now => "step-now",
+                Stand::Open => "step-next",
+            };
+            let offer = if one.skip { Offer::Skip { step: one.step, skipped: one.skipped } } else { Offer::None };
+            let row = self.row_menu(row, &id, Role::ListItem, named.clone(), SharedString::from(one.name.clone()), teach, offer, cx).focus_visible(|style| style.border_color(look.color(token::ACCENT)));
+            labelled(row, Role::ListItem, named).into_any_element()
+        });
+        let line = div().absolute().top(look.length(token::SPACE_3)).bottom(look.length(token::SPACE_3)).left(slot_centre(look)).w(look.length(token::BORDER_WIDTH)).bg(look.color(token::BORDER_DEFAULT));
+        labelled(
+            div().id(SharedString::from(format!("track:{scope}"))).relative().flex().flex_col().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).gap(look.length(token::BORDER_WIDTH)).child(line).children(rows),
+            Role::List,
+            "Plan",
+        )
+        .into_any_element()
+    }
+
+    /// A plan's Job on a stepped workflow has no workflow rows to carry Skip, Undo and Jump here, so they stand on the
+    /// head's line, after the picker: the step under way, tinted as the track tints it, then the acts for the next step to
+    /// come by the track's own rules. A place held for each keeps the line from shifting, and the name is what gives way.
+    pub(super) fn flow_head(&self, scope: &str, work: &Work, can: bool, look: &Look, cx: &Context<Self>) -> Vec<AnyElement> {
+        let Some((at, name)) = work.at.and_then(|at| work.steps.get(at).map(|name| (at, name))) else { return Vec::new() };
+        let id = format!("{scope}:head");
+        let ring = look.color(token::STEP_RUNNING);
+        let under = labelled(
+            div()
+                .id(SharedString::from(format!("{id}:step")))
+                .flex()
+                .flex_shrink(1.)
+                .min_w_0()
+                .px(look.length(token::SPACE_2))
+                .rounded(look.length(token::RADIUS_MD))
+                .bg(ring.opacity(0.07))
+                .text_color(ring)
+                .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
+                .child(div().min_w_0().truncate().child(SharedString::from(name.clone()))),
+            Role::Status,
+            name.clone(),
+        )
+        .into_any_element();
+        let next = at + 1;
+        let last = work.steps.len().saturating_sub(1);
+        let acts = work.steps.get(next).map(|to| {
+            let skipped = work.skipped.contains(&next) && next != last;
+            let jump = if can && !skipped { self.flow_act(&id, next, to, Flow::Jump, look, cx) } else { act_place(look) };
+            let skip = match (can && next != last, skipped) {
+                (true, true) => self.flow_act(&id, next, to, Flow::Undo, look, cx),
+                (true, false) => self.flow_act(&id, next, to, Flow::Skip, look, cx),
+                (false, _) => act_place(look),
+            };
+            div().flex_none().flex().items_center().gap(look.length(token::SPACE_1)).child(jump).child(div().flex_none().w(look.length(token::SPACE_12) + look.length(token::SPACE_4)).flex().justify_end().child(skip)).into_any_element()
+        });
+        std::iter::once(under).chain(acts).collect()
+    }
+
+    /// One of a step's acts, a small button a press, Enter or Space works. Skip is its glyph alone with the word in its
+    /// tooltip; Undo is worded, so the way back reads without a hover.
+    fn flow_act(&self, row: &str, step: usize, name: &str, act: Flow, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let (icon, said, word) = match act {
+            Flow::Jump => ("corner-down-right", "Jump here", None),
+            Flow::Skip => ("skip-forward", "Skip step", None),
+            Flow::Undo => ("undo-2", "Undo skip", Some("Undo")),
+        };
+        let run = Rc::new(move |this: &mut JobView, window: &mut Window, cx: &mut Context<JobView>| match act {
+            Flow::Jump => this.jump_step(step, window, cx),
+            Flow::Skip => this.skip_step(step, true, window, cx),
+            Flow::Undo => this.skip_step(step, false, window, cx),
+        });
+        let by_key = run.clone();
+        let button = div()
+            .id(SharedString::from(format!("{row}:{}", said.to_lowercase().replace(' ', "-"))))
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .gap(look.length(token::SPACE_1))
+            .h(look.length(token::H_CONTROL_SM))
+            .min_w(look.length(token::H_CONTROL_SM))
+            .when(word.is_some(), |button| button.px(look.length(token::SPACE_2)))
+            .rounded(look.length(token::RADIUS_MD))
+            .border(look.length(token::BORDER_WIDTH))
+            .border_color(gpui::transparent_black())
+            .text_size(look.length(token::TEXT_XS))
+            .text_color(look.color(token::FG_SUBTLE))
+            .cursor_pointer()
+            .focusable()
+            .tab_stop(true)
+            .hover(|style| style.bg(look.color(token::BG_HOVER)).text_color(look.color(token::FG_DEFAULT)))
+            .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
+            .tooltip(tip(said))
+            .child(glyph(look, icon, Size::Small, look.color(token::FG_SUBTLE)))
+            .children(word)
+            .on_click(cx.listener(move |this, _, window, cx| {
+                cx.stop_propagation();
+                run(this, window, cx);
+            }))
+            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                let key = &event.keystroke;
+                if matches!(key.key.as_str(), "enter" | "space") && !key.modifiers.modified() {
+                    cx.stop_propagation();
+                    by_key(this, window, cx);
+                }
+            }));
+        labelled(button, Role::Button, format!("{said}: {name}")).into_any_element()
+    }
+}
+
+/// A step's act, on the Plan tab's workflow track.
+#[derive(Clone, Copy)]
+enum Flow {
+    Jump,
+    Skip,
+    Undo,
+}
+
+/// An act's place where the row offers none, so the acts line up down the track.
+fn act_place(look: &Look) -> AnyElement {
+    div().flex_none().w(look.length(token::H_CONTROL_SM)).into_any_element()
+}
+
 /// The side of the square a glyph sits in, a little over the 16 px ring so a row's text lines up.
 fn slot_side(look: &Look) -> Pixels {
     look.length(token::SPACE_4) + look.length(token::SPACE_1)
@@ -886,7 +1098,8 @@ mod tests {
             let book = cx.global::<crate::labels::LabelBook>();
             let id = window.window_handle().window_id();
             let Some(sheet) = book.find(id, Role::Dialog, "Review").map(|one| one.bounds) else { return false };
-            book.drawn(id).iter().any(|one| one.role == role && one.name.as_ref() == name && sheet.contains(&one.bounds.center()))
+            // Inside the sheet, not the Needs you card it covers.
+            book.drawn(id).iter().any(|one| one.role == role && one.name.as_ref() == name && sheet.contains(&one.bounds.center()) && one.path.iter().any(|outer| outer == "Review"))
         })
     }
 
@@ -940,11 +1153,12 @@ mod tests {
 
     #[gpui::test]
     fn a_group_the_new_version_took_out_stands_struck_in_the_track(cx: &mut gpui::TestAppContext) {
-        let (_, cx) = rooted_job(cx, "plan-track", "plan-tr-5", size(px(1440.), px(900.)), |jobs| {
+        let (view, cx) = rooted_job(cx, "plan-track", "plan-tr-5", size(px(1440.), px(900.)), |jobs| {
             let job = jobs.iter_mut().find(|one| one.id.as_str() == "plan-tr-5").expect("the fixture has it");
             let changes = job.plan.as_mut().and_then(|plan| plan.changes.as_mut()).expect("changes");
             changes.removed.push(ipc::PlanRemoved { group: "g9".into(), text: "Docs for the Paused list".into() });
         });
+        open_plan(&view, cx);
         assert!(drawn(cx, Role::ListItem, "Removed: Docs for the Paused list"), "the removed group stands in the track: {:?}", drawn_like(cx, Role::ListItem, ""));
         assert!(drawn(cx, Role::Button, "Pause and Resume on the row"), "beside the groups that stay");
     }
@@ -961,14 +1175,27 @@ mod tests {
         assert!(view.read_with(cx, |view, cx| view.record("plan-tr-2", cx).and_then(|record| record.plan.as_ref().map(|plan| plan.approved))).unwrap_or(false));
     }
 
+    /// Whether the window drew `name` with `role` inside the Plan tab.
+    fn in_plan_tab(cx: &mut gpui::VisualTestContext, role: Role, name: &str) -> bool {
+        cx.update(|window, cx| {
+            let book = cx.global::<crate::labels::LabelBook>();
+            let id = window.window_handle().window_id();
+            let Some(tab) = book.find(id, Role::Region, "Plan").map(|one| one.bounds) else { return false };
+            book.drawn(id).iter().any(|one| one.role == role && one.name.as_ref() == name && tab.contains(&one.bounds.center()))
+        })
+    }
+
+    /// The thread's plan card is gone: a waiting plan is a line in the thread and stands on the Needs you card, and the Plan
+    /// tab draws it whole with the card's answers.
     #[gpui::test]
-    fn a_waiting_plan_answers_only_approve_suggest_and_not_yet_on_its_card_and_in_the_sheet(cx: &mut gpui::TestAppContext) {
+    fn a_waiting_plan_answers_only_approve_suggest_and_not_yet_on_the_plan_tab_and_in_the_sheet(cx: &mut gpui::TestAppContext) {
         let (view, cx) = rooted_job(cx, "plan-track", "plan-tr-1", size(px(1440.), px(900.)), |_| {});
+        open_plan(&view, cx);
         for answer in ["Approve", "Suggest", "Not yet", "Judge plan"] {
-            assert!(drawn(cx, Role::Button, answer), "the card offers {answer}");
+            assert!(in_plan_tab(cx, Role::Button, answer), "the Plan tab offers {answer}");
         }
         for gone in ["Ask for changes", "Read it", "Details", "Show less"] {
-            assert!(!drawn(cx, Role::Button, gone), "the card has no {gone}");
+            assert!(!in_plan_tab(cx, Role::Button, gone), "the Plan tab has no {gone}");
         }
         open_sheet(&view, cx);
         for answer in ["Approve", "Suggest", "Not yet", "Judge plan"] {
@@ -982,8 +1209,9 @@ mod tests {
 
     #[gpui::test]
     fn a_stop_names_the_sketches_the_walks_and_the_open_build_made_for_it(cx: &mut gpui::TestAppContext) {
-        // The waiting plan: the sketch ahead of its group and the walk shown for it.
-        let (_, cx) = rooted_job(cx, "plan-track", "plan-tr-1", size(px(1440.), px(900.)), |_| {});
+        // The waiting plan, drawn whole on its Plan tab: the sketch ahead of its group and the walk shown for it.
+        let (view, cx) = rooted_job(cx, "plan-track", "plan-tr-1", size(px(1440.), px(900.)), |_| {});
+        open_plan(&view, cx);
         assert!(drawn(cx, Role::Button, "Open sketch: Pause button on a row"), "a chip for the sketch the group names");
         assert!(drawn(cx, Role::Button, "Open walk: Paused row and the Paused list"), "a chip for the walk shown for the group");
         assert!(drawn_like(cx, Role::Button, "Open build:").is_empty(), "no build is open on a plan that waits");
@@ -1013,5 +1241,148 @@ mod tests {
         press(cx, Role::Button, "Open plan");
         assert!(drawn(cx, Role::Button, "Preview: Tests for pause and resume"), "the stop itself stands");
         assert!(drawn_like(cx, Role::Button, "Open build:").is_empty(), "with no offer there is no chip");
+    }
+
+    /// The Job's Plan tab, opened as + opens it.
+    fn open_plan(view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext) {
+        cx.update(|window, cx| view.update(cx, |view, cx| view.add_tab("plan", window, cx)));
+        redraw(cx);
+        assert!(drawn(cx, Role::Region, "Plan"), "the Plan tab is drawn");
+    }
+
+    /// The plan-tab scenario's Job 1: an approved plan on the feature workflow, hosted by Fleet, a Checks gate that failed, and
+    /// a Preview stop next for him.
+    const TAB_JOB: &str = "plan-tab-1";
+
+    #[gpui::test]
+    fn the_failed_tests_row_opens_to_its_tests_on_the_plan_tab_and_folds_again(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "plan-tab", TAB_JOB, size(px(1440.), px(900.)), |_| {});
+        open_plan(&view, cx);
+        assert!(drawn(cx, Role::Button, "tests failed"), "the row says the tests failed and takes a press");
+        assert!(!drawn(cx, Role::List, "Tests"), "shut, it names no test");
+        press(cx, Role::Button, "tests failed");
+        assert!(drawn(cx, Role::List, "Tests"), "a press opens it to the tests that hold the gate");
+        press(cx, Role::Button, "tests failed");
+        assert!(!drawn(cx, Role::List, "Tests"), "and a second press folds it");
+    }
+
+    #[gpui::test]
+    fn a_stop_the_job_is_held_on_says_how_long_it_has_held_him(cx: &mut gpui::TestAppContext) {
+        let since = (chrono::Utc::now() - chrono::Duration::minutes(135)).to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
+        let (view, cx) = rooted_job(cx, "plan-tab", TAB_JOB, size(px(1440.), px(900.)), |jobs| {
+            let job = jobs.iter_mut().find(|one| one.id.as_str() == TAB_JOB).expect("the fixture has it");
+            job.plan.as_mut().expect("a plan").held = Some(ipc::GateHeld { group: "g3".into(), since: ipc::Instant::carried(since) });
+        });
+        open_plan(&view, cx);
+        assert_eq!(drawn_like(cx, Role::Image, "Held on you for: "), ["Held on you for: 2h 15m"], "the stop it waits on says for how long");
+        assert!(drawn(cx, Role::Button, "Preview: Tests for pause and resume"), "and it is the preview stop");
+    }
+
+    #[gpui::test]
+    fn a_stop_with_no_call_held_at_it_says_no_time(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "plan-tab", TAB_JOB, size(px(1440.), px(900.)), |_| {});
+        open_plan(&view, cx);
+        assert!(drawn(cx, Role::Button, "Preview: Tests for pause and resume"), "the stop stands");
+        assert!(drawn_like(cx, Role::Image, "Held on you for").is_empty(), "with nothing held at it there is no time to give");
+    }
+
+    #[gpui::test]
+    fn each_step_row_on_the_plan_tab_has_teach_in_its_menu(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "plan-tab", TAB_JOB, size(px(1440.), px(900.)), |_| {});
+        open_plan(&view, cx);
+        assert!(!drawn(cx, Role::MenuItem, "Teach"), "no menu is open");
+        let at = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), Role::Button, "Fleet keeps a paused Job's slot").map(|one| one.bounds.center())).expect("the step row is drawn");
+        cx.simulate_mouse_down(at, gpui::MouseButton::Right, gpui::Modifiers::none());
+        cx.simulate_mouse_up(at, gpui::MouseButton::Right, gpui::Modifiers::none());
+        redraw(cx);
+        assert!(drawn(cx, Role::MenuItem, "Teach"), "a right press on a step opens its menu with Teach: {:?}", drawn_like(cx, Role::MenuItem, ""));
+    }
+
+    #[gpui::test]
+    fn the_brief_stands_folded_at_the_head_of_the_plan_tab_and_a_press_opens_it(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "plan-tab", TAB_JOB, size(px(1440.), px(900.)), |_| {});
+        open_plan(&view, cx);
+        assert!(drawn(cx, Role::Button, "Brief"), "the brief is one line over the headline");
+        assert!(!drawn(cx, Role::Group, "How it started"), "folded, it says nothing of how the Job started");
+        press(cx, Role::Button, "Brief");
+        assert!(drawn(cx, Role::Group, "Brief") && drawn(cx, Role::List, "How it started"), "a press opens the whole brief and how the Job started");
+        press(cx, Role::Button, "Brief");
+        assert!(!drawn(cx, Role::List, "How it started"), "and a second press folds it");
+    }
+
+    #[gpui::test]
+    fn everything_made_folds_at_the_foot_of_the_plan_tab(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "plan-tab", TAB_JOB, size(px(1440.), px(900.)), |_| {});
+        open_plan(&view, cx);
+        assert!(drawn(cx, Role::Button, "Everything made"), "the list of what the Job made is one line at the foot");
+        assert!(!drawn(cx, Role::Group, "Everything made"), "shut");
+        press(cx, Role::Button, "Everything made");
+        assert!(drawn(cx, Role::Group, "Everything made"), "a press opens it");
+    }
+
+    #[gpui::test]
+    fn a_plan_waiting_on_him_draws_on_the_plan_tab_with_the_cards_answers(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "plan-track", "plan-tr-1", size(px(1440.), px(900.)), |_| {});
+        open_plan(&view, cx);
+        let on_tab = cx.update(|window, cx| {
+            let book = cx.global::<crate::labels::LabelBook>();
+            let id = window.window_handle().window_id();
+            let Some(tab) = book.find(id, Role::Region, "Plan").map(|one| one.bounds) else { return Vec::new() };
+            book.drawn(id).iter().filter(|one| one.role == Role::Button && tab.contains(&one.bounds.center())).map(|one| one.name.to_string()).collect::<Vec<_>>()
+        });
+        for answer in ["Approve", "Suggest", "Not yet"] {
+            assert!(on_tab.iter().any(|name| name == answer), "the Plan tab offers {answer}: {on_tab:?}");
+        }
+    }
+
+    /// Steps of the feature workflow, as the plan-tab Job's head names them.
+    fn head_status(cx: &mut gpui::VisualTestContext) -> Vec<String> {
+        drawn_like(cx, Role::Status, "")
+    }
+
+    #[gpui::test]
+    fn a_plan_on_a_stepped_workflow_has_the_step_under_way_on_its_head_with_jump_here_and_skip_for_the_next(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "plan-tab", TAB_JOB, size(px(1440.), px(900.)), |_| {});
+        open_plan(&view, cx);
+        assert_eq!(head_status(cx).len(), 1, "the step under way stands on the head as one pill: {:?}", head_status(cx));
+        let jumps = drawn_like(cx, Role::Button, "Jump here: ");
+        let skips = drawn_like(cx, Role::Button, "Skip step: ");
+        assert_eq!((jumps.len(), skips.len()), (1, 1), "Jump here and Skip are for the next step only: {jumps:?} {skips:?}");
+        assert!(drawn_like(cx, Role::Button, "Undo skip: ").is_empty(), "nothing is skipped to undo");
+    }
+
+    #[gpui::test]
+    fn skipping_the_next_step_from_the_head_turns_skip_into_undo(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "plan-tab", TAB_JOB, size(px(1440.), px(900.)), |_| {});
+        open_plan(&view, cx);
+        let skip = drawn_like(cx, Role::Button, "Skip step: ").pop().expect("Skip is offered");
+        press(cx, Role::Button, &skip);
+        assert!(drawn_like(cx, Role::Button, "Skip step: ").is_empty(), "the step is skipped: Skip is gone");
+        let undo = drawn_like(cx, Role::Button, "Undo skip: ");
+        assert_eq!(undo.len(), 1, "Undo is in its place: {undo:?}");
+        assert_eq!(undo[0].trim_start_matches("Undo skip: "), skip.trim_start_matches("Skip step: "), "and it is for the same step");
+        assert!(drawn_like(cx, Role::Button, "Jump here: ").is_empty(), "a skipped step cannot be jumped to");
+    }
+
+    #[gpui::test]
+    fn a_job_fleet_does_not_host_has_the_step_under_way_on_its_head_and_no_acts(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "plan-tab", TAB_JOB, size(px(1440.), px(900.)), |jobs| {
+            jobs.iter_mut().find(|one| one.id.as_str() == TAB_JOB).expect("the fixture has it").hosted = None;
+        });
+        open_plan(&view, cx);
+        assert_eq!(head_status(cx).len(), 1, "the step under way still stands on the head");
+        for act in ["Jump here: ", "Skip step: ", "Undo skip: "] {
+            assert!(drawn_like(cx, Role::Button, act).is_empty(), "an unhosted Job has no {act}");
+        }
+    }
+
+    #[gpui::test]
+    fn a_job_with_no_plan_keeps_its_acts_on_the_flow_track_rows_and_has_no_pill_on_the_head(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "plan-tab", "plan-tab-2", size(px(1440.), px(900.)), |_| {});
+        open_plan(&view, cx);
+        assert!(head_status(cx).is_empty(), "no plan: no step pill on the head: {:?}", head_status(cx));
+        assert!(drawn_like(cx, Role::Button, "Skip step: ").len() > 1, "each step that can be skipped has its own Skip on its row: {:?}", drawn_like(cx, Role::Button, "Skip step: "));
+        assert!(!drawn_like(cx, Role::Button, "Jump here: ").is_empty(), "and a step to come has its Jump here");
+        assert_eq!(drawn_like(cx, Role::Button, "Undo skip: ").len(), 1, "the step the Job skipped has its Undo");
     }
 }

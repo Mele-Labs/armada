@@ -6,6 +6,7 @@
 //! them as `projects.changed`. A row id is unique, so a row is named by it alone.
 
 use std::future::Future;
+use std::sync::Arc;
 
 use ipc::{
     EditProject, LinkProjectIssue, LinkTaskJob, LinkTaskPull, MoveProjectRow, MoveProjectTaskRepository, NewProject, NewProjectIssue,
@@ -66,6 +67,73 @@ pub trait Projects: Send + Sync + 'static {
     /// [`Refusal::NotFound`] for a project he has none of, [`Refusal::Unacceptable`] for a blank rule or line, or a cap of 0.
     /// **The person's alone**: `crate::callers::THE_PERSONS_OWN` refuses it to anything inside a Job or the first mate.
     fn save_first_mate(&self, project: String, contract: ipc::FirstMateContract) -> impl Future<Output = Result<ipc::FirstMateContract, Refusal>> + Send;
+
+    /// `list_holds` — the holds on the project, the oldest first. [`Refusal::NotFound`] for a project he has none of.
+    fn list_holds(&self, project: String) -> impl Future<Output = Result<ipc::ProjectHolds, Refusal>> + Send;
+
+    /// `set_hold` — a rule every Job of the project follows until it is lifted, kept and told to the Jobs running.
+    /// [`Refusal::NotFound`] for a project he has none of, [`Refusal::Unacceptable`] (`fleet.hold_refused`) for a blank rule.
+    /// The first mate sets one on his word only, and on its own project, which the door holds it to.
+    fn set_hold(&self, project: String, set: ipc::SetHold) -> impl Future<Output = Result<ipc::ProjectHold, Refusal>> + Send;
+
+    /// `lift_hold` — a hold dropped, and the holds the project keeps now answered. [`Refusal::NotFound`] for a project he
+    /// has none of, or a hold it does not keep.
+    fn lift_hold(&self, project: String, hold: String) -> impl Future<Output = Result<ipc::ProjectHolds, Refusal>> + Send;
+
+    /// `list_reminders` — the reminders the project's first mate asked Fleet to wake it with, the soonest first.
+    /// [`Refusal::NotFound`] for a project he has none of.
+    fn list_reminders(&self, project: String) -> impl Future<Output = Result<ipc::FirstMateReminders, Refusal>> + Send;
+
+    /// `set_reminder` — a time to wake the first mate at, once or daily, with its own words. [`Refusal::NotFound`] for a
+    /// project he has none of, [`Refusal::Unacceptable`] (`fleet.reminder_refused`) for blank words, neither or both times,
+    /// or a time that does not read or is not in the future. The first mate sets one on its own project, which the door holds it to.
+    fn set_reminder(&self, project: String, set: ipc::SetReminder) -> impl Future<Output = Result<ipc::FirstMateReminder, Refusal>> + Send;
+
+    /// `drop_reminder` — a reminder dropped, and the reminders the project keeps now answered. [`Refusal::NotFound`] for a
+    /// project he has none of, or a reminder it does not keep.
+    fn drop_reminder(&self, project: String, reminder: String) -> impl Future<Output = Result<ipc::FirstMateReminders, Refusal>> + Send;
+
+    /// A `set_hold` or `lift_hold` was answered: `rule` is now held on `project`, or no longer. **Takes the `Arc`**
+    /// because the project's running Jobs are told, which starts turns on tasks of their own. Nothing to do by default.
+    fn hold_changed(self: Arc<Self>, _project: String, _rule: String, _held: bool) -> impl Future<Output = ()> + Send {
+        async {}
+    }
+
+    /// `list_first_mate_acts` — the acts of the project's first mate, the oldest first, those after `since` where it is
+    /// given. [`Refusal::NotFound`] for a project he has none of.
+    fn list_first_mate_acts(&self, project: String, since: Option<String>) -> impl Future<Output = Result<ipc::FirstMateActs, Refusal>> + Send;
+
+    /// `undo_first_mate_act` — one act of the first mate reversed, or its Job sent his real answer, and the act answered
+    /// marked undone. **Takes the `Arc`** because the Job is told, which starts a turn on a task of its own.
+    /// [`Refusal::NotFound`] for a project he has none of or an act it does not keep, [`Refusal::Unacceptable`]
+    /// (`fleet.first_mate_act_not_undone`) where the act cannot be undone. **The person's alone**:
+    /// `crate::callers::THE_PERSONS_OWN` refuses it to anything inside a Job or the first mate.
+    fn undo_first_mate_act(
+        self: Arc<Self>,
+        project: String,
+        act: String,
+        undo: ipc::UndoFirstMateAct,
+    ) -> impl Future<Output = Result<ipc::FirstMateAct, Refusal>> + Send;
+
+    /// `list_held_starts` — the starts the project's Jobs asked for that went to its first mate, the oldest first.
+    /// [`Refusal::NotFound`] for a project he has none of.
+    fn list_held_starts(&self, project: String) -> impl Future<Output = Result<ipc::HeldStarts, Refusal>> + Send;
+
+    /// `settle_start` — what the first mate did with a start a Job asked for, kept, and the Job told. **Takes the `Arc`**
+    /// because the Job is told, which starts a turn on a task of its own. [`Refusal::NotFound`] for a project he has none of
+    /// or a start it does not keep, [`Refusal::Unacceptable`] (`fleet.start_refused`) for a blank field or a Job Fleet does
+    /// not know, [`Refusal::IllegalMove`] (`fleet.start_settled`) for a start settled or lapsed already.
+    fn settle_start(self: Arc<Self>, project: String, start: String, settle: ipc::SettleStart) -> impl Future<Output = Result<ipc::HeldStart, Refusal>> + Send;
+
+    /// `list_notes` — the notes and bug reports about Armada held for Armada's first mate that it has not settled, the oldest
+    /// first. The first mate is the one placed on the call. [`Refusal::Unacceptable`] (`fleet.not_the_operator`) for a
+    /// caller that is not a first mate.
+    fn list_notes(&self) -> impl Future<Output = Result<ipc::FirstMateNotes, Refusal>> + Send;
+
+    /// `settle_note` — what Armada's first mate did with a note held for it, kept on the note. [`Refusal::NotFound`] for a
+    /// note never held, [`Refusal::Unacceptable`] for a caller that is not that note's first mate or an outcome missing
+    /// what it names.
+    fn settle_note(&self, note: String, settle: ipc::SettleNote) -> impl Future<Output = Result<ipc::FirstMateNote, Refusal>> + Send;
 
     /// `read_metrics` — a reading for each live metric recipe the project keeps, each fetched only where its last attempt is
     /// older than its interval. [`Refusal::NotFound`] for a project he has none of.

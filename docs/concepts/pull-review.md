@@ -171,7 +171,7 @@ An answer to a question he asked is shown under the Overview description, and a 
 **What the agent is given:** the definition's prompt, the pull request's title, description, head commit and diff, and a checkout of the head to read.
 **It can read and nothing else**: Fleet leases a bay (a slot of the repository's pool) on a branch of its own at the head, makes one model call with the read tools only, and gives the bay back clean, so a run holds no shell, edits nothing and reaches no network.
 A full pool leaves the run `queued`.
-The model is `models.review`, which ships as the Job model and is its own setting after that.
+The model is the tool's own `model` where its file has one, and `models.review` otherwise, which ships as the Job model and is its own setting after that.
 
 **The answer is JSON in the shape the kind has, and is checked before it is kept.** A finding or a change names a file the pull request touches and a range from line 1. A How to Test step names where it came from (the description first, then a README or an agent file in the checkout, up the tree from a changed path), and a doc it names must exist at the head.
 A Why link is an http or https address.
@@ -195,28 +195,71 @@ Nothing streams, and the text of an answer is never sent in pieces.
 A reconnecting Bridge reads the runs again, since the event is not replayed.
 A run the last Fleet left going ends failed the first time anyone asks, and its bay is given back.
 
-**A rule can run tools when a Job opens its pull request** (`run_review_tools`), and only then: a later push starts nothing.
+**A rule can run tools on a Job's pull request** (`run_review_tools`), each at the moments its own `on` names.
+`on` is any of `opened` (the Job opens the pull request), `push` (a push to its head) and `ready` (the Job calls `ready_for_checks`), and a tool with no `on` runs on `opened` only.
+[Workflow](workflow.md), *A rule that runs review tools*, owns the act's file text, its triggers and its narrowing.
+
+**A push re-runs a tool only when it touches that tool's scoped paths**, and a tool with no scope reads every push.
 Each tool the rule picks starts if its narrowing admits the Job, by the Job's workflow, the files the pull request changes and the features those files belong to.
-[Workflow](workflow.md), *A rule that runs review tools*, owns the act's file text and its narrowing.
-The tools it started are one set, kept by Fleet, so a Fleet that stopped mid-set still finishes it.
+The tools one moment starts are one set, kept by Fleet, so a Fleet that stopped mid-set still finishes it.
+
+**A tool he starts by hand from the Review tab joins the same set** of each live Job that holds the pull request, so the Job is told its end in the same words.
+Tools he starts together are told once, and a tool he starts after a set was told tells the Job again once, with the whole set.
+A pull request no live Job holds tells nobody and keeps no set.
 
 **When the last tool of a set is done or failed, the Job is told once**: every finding with an id, its place and a sentence of detail, and each tool that failed with Fleet's reason.
 The word is sent where nothing was found too, and then says there is nothing to mark.
-The Job fixes the findings it agrees are clear, commits and pushes, and marks each with `mark_check_finding` and the commit, which Fleet reads on the pull request's branch.
-It brings the rest to the owner by marking them for him, with a sentence on why.
-**An unmarked finding shows as For you**, since the Job has not said what it did with it.
+[The brief to the Job](../contracts/agent-prompt/4a-injected-turns.md#the-review-tools-report) owns its wording.
+
+**The Job has one fix round.** It fixes the findings it agrees are clear, commits and pushes, and marks each with `mark_check_finding` and the commit, which Fleet reads on the pull request's branch.
+It marks a finding it holds to be wrong `disputed`, with one sentence of reason, and brings any other to the owner by marking it for him, with a sentence on why.
+The wire is [the review tools a rule runs on a pull request](../practices/protocol/the-checks-a-rule-runs-on-a-pull-request.md).
+
+**The round ends with a re-run of the tools its push changed.** Once every finding is marked and the fix is pushed, Fleet runs again each tool that found something whose scoped paths the push touched, at the new head, and the Job gets no second automatic round.
+A tool that found nothing runs again only where its `on` holds `push`.
+A finding the Job fixed clears when its tool comes back clean.
 The thread shows the set as one `pr_checks` row, replaced as a tool moves and as a finding is marked.
 
-**Checks never hold the merge.** No gate reads a finding or a mark, marked or not.
+**One card in Needs you for each pull request, raised only when something is left after the re-run.**
+Left is each finding not cleared or waived, disputes and findings the Job never marked among them, and each tool that failed.
+The card names the pull request and what is left, puts the Job's dispute beside its finding, marks which findings hold the merge, and says in one line what the Job fixed.
+A pull request with nothing left raises no card.
+The pull request's tools pane shows each finding's mark, whether its tool is blocking, and a dispute with its reason.
+
+**A finding left on the card clears one of three ways.**
+
+| The owner | Act | Then the finding |
+|---|---|---|
+| Waives it, with one line of reason kept with the pull request | `waive_check_finding` | Is `waived` |
+| Sends it back to the Job | `send_back_check_finding` | Is `sent_back`; the Job has one more round for it alone |
+| Rules on the Job's dispute | `rule_on_dispute` | Is waived if he agrees, and sent back if he does not |
+
+**A blocking finding holds the merge.** Armada does not land a pull request while a finding of a blocking tool is open, and the Job cannot call `all_done` past one.
+A finding is open until a clean re-run clears it or the owner waives it, and a finding of an advisory tool holds nothing.
+A blocking tool that failed to run holds the merge too, until it runs again or the owner waives it (owner, 2 Dec 2026).
+The hold is Armada's own landing: a merge made on the forge itself is not stopped.
+The owner's decision of 2 Dec 2026 reverses the earlier rule that checks never hold the merge.
+
+**A tool's `blocking` is set per project and defaults to false.** It is the tool's entry in the rule, so the same tool can block in one project and advise in another.
+
+**A spend cap holds the runs a rule starts.** The rule's `cap_cents` is the most one pull request's runs may cost, counted from the cost kept with each run.
+At the cap, the runs still to start wait and the set is `held_at_cap`, and the card asks him to let them go on.
+Every run kept for the pull request counts, the ones he started by hand included.
+Letting them go on lasts until the next push: the held runs start, and so does anything the rule starts before the head moves.
 
 ## Switching review tools on
 
 **No check runs in a project until the owner switches one on.** Armada carries no rule that runs review tools, so a project with none runs none.
 
-**The switches are in Settings › Pull requests › Review tools**, one for each tool the project's repositories have, labelled Run on every PR.
-They edit one rule, *Review my PRs* (`review-my-prs`): when a Job opens a pull request, run the tools switched on.
+**The checks are in Settings › Pull requests › Review tools**, one row for each tool the project's repositories have.
+A row names the tool, where it came from and its model, and carries a switch, chips for its triggers (PR opened, Push, Job ready), Blocking or Advisory, and its scope, and Edit.
+A press on a chip switches it, Edit opens the tool's prompt and model in place, New check adds a tool, and a row switched off folds to one line.
+The foot holds the cap per pull request, in dollars, and says it is kept with the project.
+
+They edit one rule, *Review my PRs* (`review-my-prs`): the tools switched on, each with its `on`, `blocking` and narrowing, and the rule's `cap_cents`.
 The first switch on makes the rule, a switch off takes its tool out, and the last switch off takes the rule away.
-A tool the rule narrows says how in place of where it came from, and a press on that line opens the rule in the Workflow editor.
+The scope chip says All files, or the paths the tool is narrowed to, and a press on it opens the rule in the Workflow editor.
+A tool's prompt and `model` stay in its own file ([Review tools](#review-tools)); the rule holds the rest.
 
 **The rule is kept with the project, wherever the project is kept** ([Project](project.md)), as a piece within the project and saved at once through `save_lifecycle_piece`.
 **The Workflow editor shows the same rule**, as a rule whose Do field is *Run review tools*, with each tool a chip and a row under the sentence for what narrows it.
@@ -305,8 +348,9 @@ The server is stopped first, the bay released next and the row deleted last, so 
 
 ## Review tools
 
-**A review tool or explanation is one file: its kind, its name and its prompt.** What shape its answer takes is not the file's to say.
+**A review tool or explanation is one file: its kind, its name, its prompt and, optionally, its `model`.** What shape its answer takes is not the file's to say.
 A tool answers findings, the four explanations Armada carries answer the shape their id has, and any other explanation answers text.
+**`model` is a front matter key naming the model the tool runs on**, so a narrow, scoped tool can run on a cheaper one; a file without it runs on `models.review`.
 
 | Place | Whose | Wins over |
 |---|---|---|
@@ -381,6 +425,7 @@ It reads the routes Fleet already serves for the lists, the page, the seen heads
 | Definition routes | `crates/ipc/operations/list_review_tools.toml`, `save_review_tool.toml` |
 | Run engine | `crates/fleet/src/review_runs.rs` |
 | A rule's tools, their narrowing, the set and the word to the Job | `crates/fleet/src/lifecycles/reviewing.rs`, `crates/fleet/src/check_sets.rs`, `crates/store/src/check_sets.rs`, `crates/core-model/src/rule/narrowing.rs` |
+| When the tools run, the fix round and its card, the merge hold and the cap | `crates/fleet/src/check_triggers.rs`, `crates/fleet/src/check_rounds.rs`, `crates/fleet/src/check_caps.rs` |
 | The act's file text and a rule set aside for an unknown tool | `crates/config/src/rule/acts.rs`, `crates/config/src/rule/applying.rs`, `crates/fleet/src/piece_places.rs` |
 | `mark_check_finding` | `crates/ipc/operations/mark_check_finding.toml` |
 | The PR checks card in the thread | `crates/bridge-native/src/job_view/pr_checks.rs` |

@@ -42,6 +42,21 @@ impl Store {
         read().map_err(fault("reading what a linked Job's parent was told")).map_err(WriteError::Database)
     }
 
+    /// Each `(child, key, told_at)` kept under `event` with none kept under `then` for the same child and key, oldest first.
+    pub fn linked_told_not_followed(&self, event: &str, then: &str) -> Result<Vec<(String, String, String)>, WriteError> {
+        let read = || -> rusqlite::Result<Vec<(String, String, String)>> {
+            let mut open = self.conn.prepare(
+                "SELECT a.child, a.key, a.told_at FROM session_linked_told a
+                 WHERE a.event = ?1 AND NOT EXISTS (
+                     SELECT 1 FROM session_linked_told b WHERE b.child = a.child AND b.key = a.key AND b.event = ?2)
+                 ORDER BY a.told_at, a.child, a.key",
+            )?;
+            let rows = open.query_map((event, then), |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?.collect();
+            rows
+        };
+        read().map_err(fault("reading what a linked Job's parent was told")).map_err(WriteError::Database)
+    }
+
     /// Forget each `merged` kept for a pull request its child's row says did not merge, so the real
     /// merge is told when it comes. A row the mod spent off a `gh pr merge --disable-auto` was read
     /// as merged and kept (#3042).
