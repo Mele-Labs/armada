@@ -61,7 +61,7 @@ async fn raised(rig: &Rig, job: &str, items: Vec<WaitingInput>) {
 }
 
 async fn record(rig: &Rig, job: &str) -> SessionRecord {
-    Sessions::get_session(Arc::clone(&rig.fleet), SessionId::carried(job)).await.expect("read").session
+    Arc::clone(&rig.fleet).get_session(SessionId::carried(job)).await.expect("read").session
 }
 
 fn ids(items: &[WaitingItem]) -> Vec<&str> {
