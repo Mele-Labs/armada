@@ -409,6 +409,8 @@ Its own work moves first to a new child Job, titled the same.
 The child takes its slot, branch and pull requests, as a hand of its holds moves them, and is sent the handoff a context handoff carries with the Job's first message.
 The child is the sub project's first Job, and the turned Job is then sent its orchestrator brief.
 
+An orchestrator that reaches its context limit is handed on to a successor, which leads its sub project in its place and is sent its brief.
+
 A sub project kept before orchestrators gets one from the first `list_sub_projects` that lists it, with its name as its goal.
 Fleet tries that once, so a start that fails is not tried at every read.
 
