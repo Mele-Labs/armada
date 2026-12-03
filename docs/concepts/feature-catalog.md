@@ -404,6 +404,11 @@ He talks to it as he talks to any Job.
 `start_sub_project` starts it before the sub project is kept, titled with his goal, in the repository of the first picked Job.
 Its first message is its brief: the sub project, the goal, and each picked Job's title and id.
 
+`start_lead` is the project's first mate's: it makes a goal a sub project with no Jobs yet and starts its orchestrator, in the repository it names or the project's first.
+
+> **Rule.** Only the first mate, or his Promote, makes a lead, and a Job never makes itself one.
+> Why: the owner decided it on 3 Dec 2026, so new work comes in through one place; his Promote is `turn_into_orchestrator`.
+
 `turn_into_orchestrator` makes a running Job the orchestrator of a new sub project named with its title.
 Its own work moves first to a new child Job, titled the same.
 The child takes its slot, branch and pull requests, as a hand of its holds moves them, and is sent the handoff a context handoff carries with the Job's first message.

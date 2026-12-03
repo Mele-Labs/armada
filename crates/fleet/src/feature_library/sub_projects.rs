@@ -13,7 +13,7 @@ use std::sync::Arc;
 use api::{HostedSessions, Refusal};
 use ipc::{
     CloseSession, LandedPull, ManifestId, ReleaseSessionHolds, SendSessionMessage, SessionId, SessionRecord, SessionRow,
-    SessionVoice, StartSession, StartSubProject, SubProject, SubProjects, TurnIntoOrchestrator, WireError,
+    SessionVoice, StartLead, StartSession, StartSubProject, SubProject, SubProjects, TurnIntoOrchestrator, WireError,
 };
 use store::{Holder, KeptSubProject, SessionState, Store, WriteError};
 use crate::daemon::Fleet;
@@ -94,6 +94,46 @@ impl Fleet {
         kept.orchestrator = Some(orchestrator.clone());
         self.store().lock().await.put_sub_project(&kept).map_err(|why| self.ledger_fault(why))?;
         self.word_sent(&orchestrator, orchestrator_brief(&kept, &named)).await;
+        Ok(wire_of(kept))
+    }
+
+    /// `start_lead`: a goal the project's first mate made a lead. **The lead is started before the sub project is kept**,
+    /// as `start_sub_project`'s orchestrator is, so a refused start keeps nothing. The door has held the first mate to its
+    /// own project and its repositories already.
+    pub(crate) async fn lead_started(self: &Arc<Self>, project: String, start: StartLead) -> Result<SubProject, Refusal> {
+        let goal = start.goal.trim();
+        if goal.is_empty() {
+            return Err(self.feature_library().sub_project_refused(NO_GOAL, "give the lead a goal"));
+        }
+        let held = self.project_repositories(&project).await?;
+        let manifest = match start.manifest_id.as_ref().map(|named| named.as_str().trim()) {
+            Some(named) => held.iter().map(|one| one.as_str()).find(|one| *one == named).map(str::to_string),
+            None => held.iter().map(|one| one.as_str()).find(|one| self.repositories().serving(one).is_some()).map(str::to_string),
+        };
+        let Some(manifest) = manifest else {
+            let why = match &start.manifest_id {
+                Some(named) => format!("project {project} holds no repository {}", named.as_str()),
+                None => format!("project {project} holds no repository Fleet serves"),
+            };
+            return Err(self.feature_library().sub_project_refused(NO_REPOSITORY, &why));
+        };
+        let name = start.name.as_deref().map(str::trim).filter(|name| !name.is_empty()).unwrap_or(goal);
+        let mut kept = KeptSubProject {
+            id: self.mint().ulid().as_str().to_lowercase(),
+            project,
+            name: name.to_string(),
+            goal: goal.to_string(),
+            jobs: Vec::new(),
+            features: Vec::new(),
+            orchestrator: None,
+            started_at: self.now().as_str().to_string(),
+            not_yet_at: None,
+            ended_at: None,
+        };
+        let lead = self.job_begun(&kept.project, &manifest, &kept.goal).await?.as_str().to_string();
+        kept.orchestrator = Some(lead.clone());
+        self.store().lock().await.put_sub_project(&kept).map_err(|why| self.ledger_fault(why))?;
+        self.word_sent(&lead, orchestrator_brief(&kept, &[])).await;
         Ok(wire_of(kept))
     }
 

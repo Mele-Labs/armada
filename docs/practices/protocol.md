@@ -2366,6 +2366,25 @@ A start a Job asks for goes to its project's first mate, which folds it, starts 
 The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 Pocket and Bridge draw nothing of held starts or the cap yet.
 
+## The first mate makes a lead: `start_lead`
+
+Since 3 Dec 2026.
+`crates/ipc/src/sub_projects.rs`, `crates/ipc/operations/start_lead.toml`, `crates/fleet/src/feature_library/sub_projects.rs`.
+**One operation and its type**, `StartLead`, and one error code, 422 `fleet.sub_project_no_repository`.
+The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `start_lead` (`POST /projects/project/:project/first_mate/leads`) | The first mate writes, Fleet reads | `StartLead` `{ goal, name?, manifest_id? }`. Answers the `SubProject` kept, `jobs` empty and `orchestrator` the lead |
+
+**Why.**
+A goal several Jobs land together becomes a lead, and only the first mate or his Promote makes one (the owner, 3 Dec 2026).
+`first-mate-leads-and-plans.html`, *What each piece becomes*.
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+Bridge sends nothing new: a lead is drawn as a sub project already is.
+
 ## Bug reports go to Armada's first mate first: `list_notes`, `settle_note`, and `BugReport.settled`
 
 Since 3 Dec 2026.

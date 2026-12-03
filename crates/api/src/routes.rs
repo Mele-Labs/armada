@@ -1050,6 +1050,7 @@ fn surface(served: Served) -> Router {
         .route("/projects/project/:project/first_mate/acts/:act/undo", post(crate::projects::undo_first_mate_act))
         .route("/first_mate/notes", get(crate::projects::list_notes))
         .route("/first_mate/notes/:note/settle", post(crate::projects::settle_note))
+        .route("/projects/project/:project/first_mate/leads", post(crate::projects::start_lead))
         .route("/projects/project/:project/first_mate/starts", get(crate::projects::list_held_starts))
         .route("/projects/project/:project/first_mate/starts/:start/settle", post(crate::projects::settle_start))
         .route(

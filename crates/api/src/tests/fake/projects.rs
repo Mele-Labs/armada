@@ -263,6 +263,21 @@ impl Projects for FakeDaemon {
         Ok(ipc::FirstMateActs::default())
     }
 
+    async fn start_lead(self: Arc<Self>, project: String, start: ipc::StartLead) -> Result<ipc::SubProject, Refusal> {
+        held(&project)?;
+        Ok(ipc::SubProject {
+            id: "sub-1".into(),
+            name: start.name.unwrap_or_else(|| start.goal.clone()),
+            project,
+            goal: start.goal,
+            jobs: Vec::new(),
+            features: Vec::new(),
+            orchestrator: Some(ipc::SessionId::carried("lead-1")),
+            started_at: ipc::Instant::carried("2026-12-03T09:00:00Z"),
+            ended_at: None,
+        })
+    }
+
     async fn list_held_starts(&self, project: String) -> Result<ipc::HeldStarts, Refusal> {
         held(&project)?;
         Ok(ipc::HeldStarts::default())
