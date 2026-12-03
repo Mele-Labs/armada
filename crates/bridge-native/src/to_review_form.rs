@@ -68,7 +68,7 @@ pub(crate) struct Tile<'a> {
     pub tail: Option<AnyElement>,
     /// The picture under the head.
     pub thumb: Option<AnyElement>,
-    /// Chosen: its frame in the accent, lifted.
+    /// Chosen: an accent hairline round it, and the accent's tint inside.
     pub on: bool,
     /// It can be picked: it takes a press and the keys.
     pub open: bool,
@@ -111,10 +111,9 @@ pub(crate) fn take_tile(tile: Tile, look: &Look) -> Stateful<Div> {
         .flex_col()
         .overflow_hidden()
         .rounded(look.length(token::RADIUS_LG))
-        .bg(look.color(token::BG_RAISED))
-        .border(look.length(token::BORDER_WIDTH) * 2.)
+        .bg(if on { accent.opacity(0.1) } else { look.color(token::BG_RAISED) })
+        .border(look.length(token::BORDER_WIDTH))
         .border_color(if on { accent } else { look.color(token::BORDER_SUBTLE) })
-        .when(on, |tile| tile.shadow(look.shadows(token::SHADOW_CARD)))
         .child(head)
         .children(thumb);
     if !open {

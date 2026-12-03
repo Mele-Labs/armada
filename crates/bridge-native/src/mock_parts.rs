@@ -302,9 +302,52 @@ pub fn round_layout() -> JobArtifact {
     }
 }
 
+/// The `needs-quiz-and-takes` takes, on the Job whose quiz round is open beside them: three marks for a chat row, the Job's pick first.
+pub const CHAT_MARK_JOB: &str = "mock-02";
+pub const CHAT_MARK_ID: &str = "sketch:Chat row mark";
+
+/// A chat row as a wireframe: the avatar, the mark the take puts beside it, the Job's name and a line of the message.
+fn chat_row(avatar: &str, mark: &str, color: &str) -> String {
+    wireframe(&[
+        format!(r#"{{"id":"avatar","kind":"box","shape":"circle","x":0,"y":0,"w":56,"h":56,"title":"{avatar}","color":"grey"}}"#),
+        wire_box("mark", 76, 0, 120, 32, mark, color),
+        wire_box("name", 212, 0, 200, 32, "Fix the merge line", "grey"),
+        wire_box("text", 76, 48, 336, 32, "The chip reads the last merge.", "grey"),
+    ])
+}
+
+/// The takes `needs-quiz-and-takes` asks: which mark a chat row carries beside its avatar.
+pub fn chat_mark() -> JobArtifact {
+    let takes = vec![
+        take("flag", "Signal flag per Job (Job's pick)", chat_row("Job", "Flag", "amber")),
+        take("glyph", "Coloured glyph per agent type", chat_row("Agent", "Glyph", "teal")),
+        take("emoji", "Emoji per Job", chat_row("Job", "Emoji", "blue")),
+    ];
+    let parts = vec![part("mark", PartContent::Takes { question: Some("Which mark reads best on a chat row?".into()), form: VoteForm::Pick, takes, parts: Vec::new() }, true, 0)];
+    let kept = |number| ArtifactRevision { number, at: Instant::carried("2026-11-30T09:14:00Z"), by: ArtifactBy::Agent, form: ArtifactForm::Draft };
+    JobArtifact {
+        id: CHAT_MARK_ID.into(),
+        title: "Chat row mark".into(),
+        form: ArtifactForm::Draft,
+        revisions: vec![kept(1)],
+        state: ArtifactState::Asking,
+        words: None,
+        item: Some("agent-chat-mark".into()),
+        in_plan: None,
+        archived: None,
+        for_line: Some(ArtifactFor { text: Some("Each row in the thread names who wrote it.".into()), links: Vec::new() }),
+        presses: Vec::new(),
+        votes: Vec::new(),
+        seen: None,
+        parts,
+    }
+}
+
 /// The Job whose artifacts of parts the mock serves: the review sheet's Job on `review-asks`, else the tool rows' Job.
 pub fn holder() -> &'static str {
-    if crate::mock::scenario_is("review-asks") || crate::mock::scenario_is("one-ask") {
+    if crate::mock::scenario_is("needs-quiz-and-takes") {
+        CHAT_MARK_JOB
+    } else if crate::mock::scenario_is("review-asks") || crate::mock::scenario_is("one-ask") {
         FEATURES_JOB
     } else {
         JOB
@@ -502,6 +545,9 @@ pub fn initial() -> Option<Vec<JobArtifact>> {
     }
     if crate::mock::scenario_is("one-ask") {
         return Some(vec![round_layout()]);
+    }
+    if crate::mock::scenario_is("needs-quiz-and-takes") {
+        return Some(vec![chat_mark()]);
     }
     if crate::mock::scenario_is("artifact-asides") {
         return Some(vec![asides()]);

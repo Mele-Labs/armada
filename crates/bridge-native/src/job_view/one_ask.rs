@@ -25,6 +25,9 @@ use crate::ways;
 
 /// How many lines of a draft the card shows before Show all.
 const FOLDED_LINES: f32 = 4.;
+/// The share of the window a quiz round or a vote among takes may take: the options read whole and the takes stand large,
+/// with the thread's last lines and the box still in view. Any other ask takes up to 0.55.
+const ROOMY_SHARE: f32 = 0.65;
 
 /// The card's note box for an ask: the sheet's own key for that ask's note (`review::note_key`), so the words are the one note.
 fn ask_note_key(item: &Item) -> String {
@@ -51,6 +54,7 @@ impl JobView {
     /// (`mock::asks_from_started`).
     pub(super) fn ask_queue(&self, job: &str, cx: &gpui::App) -> Vec<Queued> {
         let mut queue: Vec<(u32, Queued)> = self.job_asks(job, None, cx).into_iter().map(|item| (self.fleet_place(job, &item, cx).0, Queued { item, from: None })).collect();
+        queue.extend(self.quiz_asks(job, cx).into_iter().map(|one| (self.fleet_place(one.job(), &one.item, cx).0, one)));
         let hidden = self.dock_of(job).map(|dock| &dock.hidden);
         for (started, place) in crate::mock::asks_from_started(job) {
             let title = self.record(started, cx).and_then(|record| record.title.clone()).unwrap_or_else(|| "New Job".into());
@@ -303,13 +307,16 @@ impl JobView {
         // A first mate's ask is its own card: the question, the Jobs, its read and the answer rows (`mate_card`).
         let mate = now.from.is_none() && now.item.kind == Kind::Question && self.is_mate(id, cx);
         let body = if mate { None } else { self.ask_body(id, now, room, look, cx) };
+        // A round names itself and its question in its own band, so the card does not say them again.
+        let quiz = now.item.kind == Kind::Quiz;
+        let share = if quiz || ask == super::review::Ask::Takes { ROOMY_SHARE } else { 0.55 };
         let card = div()
             .id("one-ask")
             .when(!self.needs_up(id, cx), |card| card.track_focus(&self.dock_focus))
             .on_key_down(cx.listener(Self::on_ask_key))
             .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| this.hold_front(cx)))
             .flex_none()
-            .max_h(room * 0.55)
+            .max_h(room * share)
             .overflow_y_scroll()
             .flex()
             .flex_col()
@@ -321,7 +328,7 @@ impl JobView {
             .border_b(look.length(token::BORDER_WIDTH))
             .border_color(look.color(token::BORDER_SUBTLE))
             // Each part keeps its height and the card scrolls, so nothing in it is squeezed under the next.
-            .when(!mate, |card| card.child(head.flex_none()).child(div().flex_none().flex().flex_col().gap(look.length(token::SPACE_1)).child(question).children(why)))
+            .when(!mate, |card| card.child(head.flex_none()).when(!quiz, |card| card.child(div().flex_none().flex().flex_col().gap(look.length(token::SPACE_1)).child(question).children(why))))
             .when(mate, |card| card.child(div().flex_none().child(self.mate_ask(now, cx))))
             .children(body.map(|body| div().flex_none().child(body)));
         let said = if mate { now.item.name.clone() } else { format!("{word}: {}", now.item.name) };
@@ -330,12 +337,12 @@ impl JobView {
 
     /// The ask's own answers, as its kind has them: a question's options, the takes, a plan's track and Approve, a draft's
     /// words and Approve, the builds to try.
-    /// A kind still to join, such as the quiz's round, should draw its body here through `deck` with its own `Source`.
     fn ask_body(&self, id: &SharedString, now: &Queued, room: Pixels, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let item = &now.item;
         let page = self.pages.get(id)?;
         match item.kind {
             Kind::Question => Some(self.option_buttons(now, look, cx)),
+            Kind::Quiz => self.quiz_in_card(id, &item.id, look, cx),
             Kind::Artifact if now.from.is_none() => self.parts_inside(SHEET, artifact_in(item)?, Some(&item.name), page, look, cx),
             Kind::Build if now.from.is_none() => self.build_answers(item, look, cx),
             Kind::Plan if now.from.is_none() => {
@@ -641,6 +648,11 @@ impl JobView {
             if let Some(artifact) = artifact_in(&now.item).map(str::to_string) {
                 let large = self.pages.get(&id).is_some_and(|page| page.cards.parts.any_large());
                 if !(key == "escape" && !large) {
+                    // Enter sends the take he chose, as ⌘↩ does.
+                    if key == "enter" && plain && self.send_chosen_take(&artifact, window, cx) {
+                        cx.stop_propagation();
+                        return;
+                    }
                     self.parts_key(&artifact, event, window, cx);
                     return;
                 }
@@ -650,6 +662,12 @@ impl JobView {
             "escape" if plain => {
                 cx.stop_propagation();
                 self.fold_ask(true, window, cx);
+            }
+            // A number picks an option of the round's question in front, unless it is typed in the round's note or Other.
+            digit if plain && now.item.kind == Kind::Quiz && self.dock_focus.is_focused(window) && digit.len() == 1 && digit.chars().all(|c| c.is_ascii_digit()) && digit != "0" => {
+                if self.quiz_digit(&id, &now.item.id, digit.parse::<usize>().unwrap_or(0), window, cx) {
+                    cx.stop_propagation();
+                }
             }
             digit if plain && now.item.kind == Kind::Question && now.from.is_none() && digit.len() == 1 && digit.chars().all(|c| c.is_ascii_digit()) && self.is_mate(&id, cx) => {
                 if self.mate_key(&now, digit.parse::<usize>().unwrap_or(0), window, cx) {

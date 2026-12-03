@@ -37,6 +37,8 @@ const JOIN: char = '\u{1f}';
 const ACROSS: usize = 3;
 /// The least a take is drawn wide side by side with another in the reading column, in points. Narrower, they stand one a row.
 const SIDE_BY_SIDE: f32 = 520.;
+/// The same in the Needs you card, where the takes are compared side by side, two or three across, and never shown one at a time.
+const SIDE_BY_SIDE_ASKED: f32 = 320.;
 /// How long Copy reads Copied after a press.
 const COPIED_FOR: std::time::Duration = std::time::Duration::from_millis(1500);
 /// How tall a picture may stand in the reading column, against the pane it is read in. In the review panel it is `reader_sheet::TALL_SHARE`.
@@ -63,10 +65,10 @@ pub(super) fn sheet_step(order: &[usize], at: usize, by: isize) -> usize {
     order[((place as isize + by).rem_euclid(len)) as usize]
 }
 
-/// How many takes one row holds in a body `room` points wide with `gap` between: as many as would each be `SIDE_BY_SIDE` wide, and
+/// How many takes one row holds in a body `room` points wide with `gap` between: as many as would each be `least` wide, and
 /// never more than `ACROSS`. Four stand two and two.
-fn across_in(room: f32, gap: f32, takes: usize) -> usize {
-    let fit = (((room + gap) / (SIDE_BY_SIDE + gap)).floor() as usize).clamp(1, ACROSS);
+fn across_in(room: f32, gap: f32, least: f32, takes: usize) -> usize {
+    let fit = (((room + gap) / (least + gap)).floor() as usize).clamp(1, ACROSS);
     let across = fit.min(takes.max(1));
     if takes == 4 && across > 2 {
         2
@@ -646,6 +648,19 @@ impl JobView {
         self.answer_part(&artifact, &held, PartHow::Picked, Some(take), words, window, cx);
     }
 
+    /// Enter on the Needs you card: each take chosen on the artifact's votes goes, as Send pick sends it. False where nothing is
+    /// chosen, or the keys are in the note.
+    pub(super) fn send_chosen_take(&mut self, artifact: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.parts_typing(artifact, window, cx) {
+            return false;
+        }
+        if self.picks_made(artifact).is_empty() {
+            return false;
+        }
+        self.send_picks(artifact, window, cx);
+        true
+    }
+
     /// Send every pick he has made on an artifact's votes, one answer to each with its own note. A vote with no pick keeps asking.
     pub(super) fn send_picks(&mut self, artifact: &str, window: &mut Window, cx: &mut Context<Self>) {
         for key in self.picks_made(artifact) {
@@ -741,8 +756,8 @@ impl JobView {
         }
     }
 
-    /// The keys on a card holding the keys: A and C answer the first words that ask, 1 to 6 choose a take and Cmd-Enter sends
-    /// the pick, F draws a take large and Esc puts it back, D puts the artifact away and Enter reads it on its own.
+    /// The keys on a card holding the keys: A and C answer the first words that ask, 1 to 6 choose a take, ← and → move the
+    /// choice (or the take drawn large) and Cmd-Enter sends the pick, F draws a take large and Esc puts it back, D puts the artifact away and Enter reads it on its own.
     pub(super) fn parts_key(&mut self, artifact: &str, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let Some(job) = self.shown.clone() else { return };
         if self.parts_typing(artifact, window, cx) {
@@ -803,6 +818,21 @@ impl JobView {
                     crate::ui_sounds::moved();
                 }
                 self.large_take(key, Some(to), cx);
+            }
+            true
+        } else if plain && matches!(pressed, "left" | "right") && count > 0 && take_key.is_some() {
+            // Side by side, ← and → move the choice from take to take; nothing is sent until Send pick.
+            if let Some(key) = take_key.as_deref() {
+                let to = match (chosen, pressed == "left") {
+                    (Some(at), true) => (at + count - 1) % count,
+                    (Some(at), false) => (at + 1) % count,
+                    (None, true) => count - 1,
+                    (None, false) => 0,
+                };
+                if chosen != Some(to) {
+                    crate::ui_sounds::moved();
+                }
+                self.choose_take(key, to, cx);
             }
             true
         } else if plain && pressed == "d" {
@@ -1416,7 +1446,8 @@ impl JobView {
             Some(at) => self.large_take_view(c, key, takes, at, chosen, open, cx),
             None => {
                 // A narrow thread leaves a take too little room for its title: they stand one under another there.
-                let across = across_in(f32::from(self.part_room(c)), f32::from(look.length(token::SPACE_3)), takes.len());
+                let least = if c.asked.is_some() { SIDE_BY_SIDE_ASKED } else { SIDE_BY_SIDE };
+                let across = across_in(f32::from(self.part_room(c)), f32::from(look.length(token::SPACE_3)), least, takes.len());
                 let rows: Vec<AnyElement> = takes
                     .chunks(across)
                     .enumerate()
@@ -1492,17 +1523,19 @@ impl JobView {
             format!("See {title} larger"),
         );
         // In the sheet the picture fills its tile edge to edge; in a card it stands in the tile's own padding. In the Needs you
-        // card a take is its line alone, so every take and Send pick stand in view over the box; the eye shows the picture.
-        let thumb = c.asked.is_none().then(|| self.take_flat(c, key, at, take, cx)).flatten().map(|picture| (if c.sheet { div().child(picture) } else { div().px(look.length(token::SPACE_3)).pb(look.length(token::SPACE_3)).child(picture) }).into_any_element());
+        // card the takes stand side by side to be compared, and a press on a picture chooses its take.
+        let thumb = self.take_flat(c, key, at, take, c.asked.is_some(), cx).map(|picture| (if c.sheet { div().child(picture) } else { div().px(look.length(token::SPACE_3)).pb(look.length(token::SPACE_3)).child(picture) }).into_any_element());
         let mark = marked.then(|| ("(Job's pick)", look.color(token::FG_MUTED)));
         let tile = crate::to_review_form::take_tile(
             crate::to_review_form::Tile { key, at, title, whole: &take.title, mark, lead: radio.into_any_element(), tail: Some(expand.into_any_element()), thumb, on, open, focus: None },
             look,
         );
         let (press_key, key_key) = (key.to_string(), key.to_string());
+        // In the Needs you card Enter on the chosen take goes on to the card, which sends it.
+        let sends = on && c.asked.is_some();
         let tile = if open {
             tile.on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
-                if !event.keystroke.modifiers.modified() && matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                if !event.keystroke.modifiers.modified() && matches!(event.keystroke.key.as_str(), "enter" | "space") && !(sends && event.keystroke.key == "enter") {
                     cx.stop_propagation();
                     this.choose_take(&key_key, at, cx);
                 }
@@ -1537,19 +1570,20 @@ impl JobView {
     }
 
     /// A take's picture filling the reading column: the width of its place, the height its own shape gives, no taller than
-    /// `tall_most`, and no frame round it.
-    fn take_flat(&self, c: &Ctx, key: &str, at: usize, take: &PartTake, cx: &Context<Self>) -> Option<AnyElement> {
+    /// `tall_most`, and no frame round it. Where it `chooses`, a press on it chooses its take.
+    fn take_flat(&self, c: &Ctx, key: &str, at: usize, take: &PartTake, chooses: bool, cx: &Context<Self>) -> Option<AnyElement> {
         let text = take.scene.as_deref()?;
         let held = format!("part:{}:{key}:{at}:{}:column", c.job, text.len());
         let picture = self.scene_column(&held, text, self.tall_most(c), c.look, c.sheet)?;
-        Some(self.take_press(c, key, at, take, picture, cx))
+        Some(self.take_press(c, key, at, take, picture, chooses, cx))
     }
 
     /// A take's picture made a button: a press reads it large over the app, and a press beside it still chooses the take. In the
-    /// review panel the press chooses the take, as an ask never opens over the app.
-    fn take_press(&self, c: &Ctx, key: &str, at: usize, take: &PartTake, picture: AnyElement, cx: &Context<Self>) -> AnyElement {
+    /// review panel, in the Needs you card and on a take drawn large the press chooses the take, as an ask never opens over the app.
+    #[allow(clippy::too_many_arguments)]
+    fn take_press(&self, c: &Ctx, key: &str, at: usize, take: &PartTake, picture: AnyElement, chooses: bool, cx: &Context<Self>) -> AnyElement {
         let press = key.to_string();
-        let sheet = c.sheet.then(|| c.job.to_string());
+        let sheet = (c.sheet || chooses).then(|| c.job.to_string());
         labelled(
             div()
                 .id(SharedString::from(format!("take-picture:{key}:{at}")))
@@ -1613,7 +1647,7 @@ impl JobView {
                 name,
             )
         };
-        let (back_key, pick_key) = (key.to_string(), key.to_string());
+        let back_key = key.to_string();
         let on = chosen == Some(at);
         let whole = SharedString::from(title.to_string());
         let heading = div()
@@ -1652,17 +1686,9 @@ impl JobView {
                         "Back",
                     )),
             );
-        let picture = self.take_flat(c, key, at, take, cx);
-        let choose = open.then(|| {
-            labelled(
-                act(look, format!("large-pick:{key}"), if on { "Chosen" } else { "Choose this take" }, Kind::Secondary, "", true)
-                    .tooltip(tip("Choose this take, then Send pick"))
-                    .on_click(cx.listener(move |this, _, _, cx| this.choose_take(&pick_key, at, cx))),
-                Role::Button,
-                format!("Choose {title}"),
-            )
-        });
-        div().flex().flex_col().gap(look.length(token::SPACE_3)).child(bar).children(picture).children(choose).into_any_element()
+        // A press on the picture chooses the take; Send pick under it sends it.
+        let picture = self.take_flat(c, key, at, take, open, cx);
+        div().flex().flex_col().gap(look.length(token::SPACE_3)).child(bar).children(picture).into_any_element()
     }
 
     /// The note that goes with a pick, in a box of its own: under each vote where several ask.
@@ -2361,14 +2387,22 @@ mod tests {
     #[test]
     fn takes_stand_one_a_row_until_each_would_be_five_hundred_and_twenty_wide_side_by_side() {
         let gap = 12.;
-        assert_eq!(across_in(700., gap, 3), 1, "a column of seven hundred has no room for two");
-        assert_eq!(across_in(1051., gap, 3), 1, "one short of two takes of 520 and the gap between");
-        assert_eq!(across_in(1052., gap, 3), 2);
-        assert_eq!(across_in(1600., gap, 3), 3);
-        assert_eq!(across_in(2600., gap, 2), 2, "never more across than there are takes");
-        assert_eq!(across_in(1600., gap, 4), 2, "four stand two and two");
-        assert_eq!(across_in(1052., gap, 4), 2);
-        assert_eq!(across_in(700., gap, 4), 1);
+        assert_eq!(across_in(700., gap, SIDE_BY_SIDE, 3), 1, "a column of seven hundred has no room for two");
+        assert_eq!(across_in(1051., gap, SIDE_BY_SIDE, 3), 1, "one short of two takes of 520 and the gap between");
+        assert_eq!(across_in(1052., gap, SIDE_BY_SIDE, 3), 2);
+        assert_eq!(across_in(1600., gap, SIDE_BY_SIDE, 3), 3);
+        assert_eq!(across_in(2600., gap, SIDE_BY_SIDE, 2), 2, "never more across than there are takes");
+        assert_eq!(across_in(1600., gap, SIDE_BY_SIDE, 4), 2, "four stand two and two");
+        assert_eq!(across_in(1052., gap, SIDE_BY_SIDE, 4), 2);
+        assert_eq!(across_in(700., gap, SIDE_BY_SIDE, 4), 1);
+    }
+
+    #[test]
+    fn in_the_needs_you_card_takes_stand_two_or_three_across_and_one_fills_a_narrow_card() {
+        let gap = 12.;
+        assert_eq!(across_in(700., gap, SIDE_BY_SIDE_ASKED, 3), 2, "a card of seven hundred holds two side by side");
+        assert_eq!(across_in(1000., gap, SIDE_BY_SIDE_ASKED, 3), 3);
+        assert_eq!(across_in(600., gap, SIDE_BY_SIDE_ASKED, 3), 1, "too narrow for two: a take fills the width");
     }
 
     #[test]

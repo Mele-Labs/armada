@@ -9,6 +9,8 @@ use super::acts::{button, Mode, Tone, SHEET};
 use super::deck::{Deck, Source};
 use super::dock::Pinned;
 use super::keys::{Card, Run};
+use super::one_ask::Queued;
+use super::review::{Item, Kind};
 use super::rows::{glyph, tip, Size};
 use super::JobView;
 use crate::labels::labelled;
@@ -142,6 +144,39 @@ impl JobView {
             .and_then(|view| view.sections.iter().flat_map(|section| &section.rows).find(|row| row.id == item))
             .and_then(|row| row.from.as_ref())
             .map_or_else(|| id.to_string(), |from| from.session_id.as_str().to_string())
+    }
+
+    /// The quiz rounds waiting on Job `job` and the Jobs below it, each one ask of the Needs you card (`one_ask.rs`), so a round
+    /// stands alone at the card's height and never beside another ask.
+    pub(super) fn quiz_asks(&self, job: &str, cx: &gpui::App) -> Vec<Queued> {
+        let Some(view) = self.needs_of(job, cx).filter(|_| crate::switches::quizzes()) else { return Vec::new() };
+        let hidden = self.dock_of(job).map(|dock| &dock.hidden);
+        view.sections
+            .iter()
+            .flat_map(|section| &section.rows)
+            .filter(|row| row.source == ipc::WaitingSource::Quiz && !hidden.is_some_and(|hidden| hidden.contains(&row.id)))
+            .map(|row| {
+                let from = row.from.as_ref().map(|from| (from.session_id.as_str().to_string(), from.title.clone()));
+                let owner = from.as_ref().map_or_else(|| job.to_string(), |(owner, _)| owner.clone());
+                let item = Item { job: owner, id: row.id.clone(), kind: Kind::Quiz, name: row.text.clone(), since: row.since.as_str().to_string(), for_line: None, revision: None, send_back: false, read: false, artifact: None };
+                Queued { item, from }
+            })
+            .collect()
+    }
+
+    /// A round in the Needs you card: its name and dots, the question in front, its options and note, then its buttons.
+    pub(super) fn quiz_in_card(&self, id: &SharedString, item: &str, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        let (card, questions) = self.quiz_card(id, item, cx)?;
+        let deck = self.deck(id, item, &questions, true, false, Source::Quiz(Rc::new(card)), look, cx);
+        Some(div().flex().flex_col().gap(look.length(token::SPACE_3)).children(deck.stepper).children(deck.head).child(deck.body).children(deck.foot).into_any_element())
+    }
+
+    /// A number pressed on the card while a round is in front: that option of the question in front, Other one past the last,
+    /// or a choice of the round's end.
+    pub(super) fn quiz_digit(&mut self, id: &str, item: &str, n: usize, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some((_, questions)) = self.quiz_card(id, item, cx) else { return false };
+        self.deck_digit(item, &questions, false, n, window, cx);
+        true
     }
 
     /// Discuss and More like this at the left, Skip question and the primary press at the right.
@@ -784,6 +819,20 @@ mod tests {
         cx.simulate_click(go, gpui::Modifiers::none());
         redraw(cx);
         assert!(deck_of(&view, cx).sending, "a click on Go on sends the round");
+    }
+
+    /// A round is one ask of the Needs you card, in Fleet's place, and never a row of the panel, so the two never draw a quiz
+    /// side by side.
+    #[gpui::test]
+    fn a_round_is_an_ask_of_the_card_and_no_row_of_the_panel(cx: &mut TestAppContext) {
+        let (view, cx) = open_round(cx);
+        let (queued, rows) = view.read_with(cx, |view, cx| {
+            let queued: Vec<(super::super::review::Kind, String)> = view.ask_queue("mock-02", cx).into_iter().map(|one| (one.item.kind, one.item.id)).collect();
+            let (things, _) = view.things("mock-02", cx);
+            (queued, things.iter().map(super::super::JobView::thing_key).collect::<Vec<_>>())
+        });
+        assert_eq!(queued, vec![(super::super::review::Kind::Quiz, "quiz:first-mate-2".to_string())], "the round is the card's ask");
+        assert!(!rows.iter().any(|key| key.contains("quiz:")), "and no row of the panel: {rows:?}");
     }
 
     /// A quiz round can be put away whole: its card draws Dismiss beside Skip question.

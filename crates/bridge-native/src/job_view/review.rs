@@ -46,6 +46,8 @@ pub(super) enum Kind {
     Build,
     /// A question the Job put with options and nothing to read: answered by an option, or in words.
     Question,
+    /// A round of a quiz: only the Needs you card holds it, one ask among the others (`deck_quiz::quiz_asks`). The sheet never does.
+    Quiz,
 }
 
 impl Kind {
@@ -1141,7 +1143,7 @@ impl JobView {
             Kind::Document => Ask::Page,
             Kind::Draft => Ask::Draft,
             Kind::Build => Ask::Build,
-            Kind::Question => Ask::Question,
+            Kind::Question | Kind::Quiz => Ask::Question,
             Kind::Artifact => self.artifact_ask(item),
         }
     }
@@ -1218,6 +1220,8 @@ impl JobView {
                 self.review_approve(window, cx);
                 return;
             }
+            // A round of a quiz is never in the sheet: the Needs you card holds it.
+            Kind::Quiz => return,
         }
         self.review_after(&item.key(), window, cx);
     }
@@ -1286,6 +1290,7 @@ impl JobView {
                 self.send_back(item, &words, extras, window, cx);
                 return;
             }
+            Kind::Quiz => return,
         }
         self.keep_words(&note_key(&item.job, &item.id), "", cx);
         self.review_after(&key, window, cx);
@@ -1416,6 +1421,7 @@ impl JobView {
                 let body = dismiss_batch(&[&item]);
                 self.review_send(vec![item], Verdict::Dismissed, "/sessions/items/dismiss", ipc::encode(&body), window, cx);
             }
+            Kind::Quiz => {}
         }
     }
 
@@ -2597,6 +2603,7 @@ impl JobView {
                 None => self.review_skeleton(look),
             },
             Kind::Question => self.review_question(item, look, cx),
+            Kind::Quiz => self.review_skeleton(look),
             Kind::Plan => {
                 let card = held.head.plan.as_ref();
                 let record = self.record(job, cx);

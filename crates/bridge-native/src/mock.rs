@@ -171,7 +171,7 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         // The same Jobs, with one handing off and one that took an earlier Job's place, that one ended behind it.
         "jobs-handoff" => include_bytes!("../fixtures/jobs-handoff.json"),
         // The same Jobs, with a question of four long options waiting on the first.
-        "needs-long" | "needs-quiz" => include_bytes!("../fixtures/jobs-many.json"),
+        "needs-long" | "needs-quiz" | "needs-quiz-and-takes" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, with Try amber forked from the first at its message naming the tone rule.
         "history" => include_bytes!("../fixtures/jobs-history.json"),
         // The same Jobs, with Checkout page loads twice moved from sample-web to sample-api.
@@ -419,6 +419,16 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         // The second Job has nothing else waiting, so the round's card is what the panel opens on.
         if let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == "mock-02") {
             one.waiting_for.insert(0, round);
+        }
+    }
+    // A four-question round and a vote among three takes wait on the second Job together, the round first.
+    if scenario == "needs-quiz-and-takes" {
+        let round = ipc::decode::<WaitingItem>("quiz item", CHAT_ROWS_ROUND.as_bytes()).map_err(|why| why.to_string())?;
+        let takes = format!(r#"{{"id":"agent-chat-mark","text":"Which mark reads best on a chat row?","since":"2026-11-30T09:14:00Z","source":"agent","artifact":"{}"}}"#, crate::mock_parts::CHAT_MARK_ID);
+        let takes = ipc::decode::<WaitingItem>("takes item", takes.as_bytes()).map_err(|why| why.to_string())?;
+        if let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == crate::mock_parts::CHAT_MARK_JOB) {
+            one.waiting_for.insert(0, round);
+            one.waiting_for.insert(1, takes);
         }
     }
     if scenario == "option-pictures" {
@@ -1028,7 +1038,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "option-pictures" => include_bytes!("../fixtures/job-threads.json"),
         // The same threads, and the first Job's agent showing three commands to run.
         "run-commands" => include_bytes!("../fixtures/run-threads.json"),
-        "needs-long" | "needs-quiz" => include_bytes!("../fixtures/job-threads.json"),
+        "needs-long" | "needs-quiz" | "needs-quiz-and-takes" => include_bytes!("../fixtures/job-threads.json"),
         // The same threads, and Quiet the write-clash notices holding the page it asks him to read.
         "job-tabs" | "job-web-walk" | "page-actions" | "page-scripts" => include_bytes!("../fixtures/tabs-threads.json"),
         // The panes' threads, with two walks ended, two commits and Fleet's acts on the first.
@@ -2895,6 +2905,24 @@ const NEEDS_QUIZ_ROUND: &str = r#"{"id":"quiz:first-mate-2","text":"Quiz: First 
 {"id":"switch","question":"Who flips a switch?","header":"Switches","multi":false,"talk":[],"options":[
 {"label":"Only he does","cost":"Nothing changes behind his back."},
 {"label":"The first mate, with a card","cost":"One more card for him each time."}]}]}}"#;
+
+/// The needs-quiz-and-takes scenario's round: four questions about chat rows, the last a several-pick.
+const CHAT_ROWS_ROUND: &str = r#"{"id":"quiz:chat-rows-1","text":"Quiz: Chat rows, round 1","since":"2026-11-30T09:12:00Z","source":"quiz","quiz":{
+"round":"chat-rows-1","quiz":"Chat rows","number":1,"page":".armada/documents/quiz-chat-rows.html","left":[],"wrap_pick":false,
+"questions":[
+{"id":"avatar","question":"Whom does a chat row's avatar stand for?","header":"Avatar","multi":false,"talk":[],"options":[
+{"label":"The Job","cost":"Two Jobs of one agent type look different."},
+{"label":"The agent type","cost":"Every Job of one type looks the same."}]},
+{"id":"place","question":"Where does the mark stand?","header":"Place","multi":false,"talk":[],"options":[
+{"label":"Beside the avatar","cost":"Read first, before the name."},
+{"label":"After the time","cost":"Out of the way, and easy to miss."}]},
+{"id":"press","question":"What does a press on the avatar open?","header":"Press","multi":false,"talk":[],"options":[
+{"label":"The Job's thread","cost":"One press from any row to its Job."},
+{"label":"Nothing","cost":"No press lands by mistake."}]},
+{"id":"rows","question":"Which rows carry a mark?","header":"Rows","multi":true,"talk":[],"options":[
+{"label":"Agent messages","cost":"The rows he reads most."},
+{"label":"Tool calls","cost":"A mark on every call adds noise."},
+{"label":"Your own messages","cost":"Your rows already sit on the right."}]}]}}"#;
 
 /// A kept style set as `GET /sessions/kept_styles` answers it. A mock scene's mock nodes name no hash, so the one set
 /// answers every hash asked.

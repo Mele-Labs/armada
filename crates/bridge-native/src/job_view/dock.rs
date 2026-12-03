@@ -467,10 +467,9 @@ impl JobView {
                 }));
             }
         }
-        // Quizzes switched off: a round Fleet sent before the switch moved draws no card.
-        if !crate::switches::quizzes() {
-            things.retain(|thing| !matches!(thing, Thing::Row(row) if row.source == WaitingSource::Quiz));
-        }
+        // A round of a quiz is one ask of the card (`quiz_asks`), never a row here, so the panel draws no quiz beside the card. With
+        // quizzes switched off a round Fleet sent before the switch moved draws nowhere.
+        things.retain(|thing| !matches!(thing, Thing::Row(row) if row.source == WaitingSource::Quiz));
         (things, review)
     }
 
@@ -499,9 +498,9 @@ impl JobView {
         keys
     }
 
-    /// The thing the panel shows whole with nothing pressed: a lone question, or a lone round of a quiz.
+    /// The thing the panel shows whole with nothing pressed: a lone question.
     fn only_key(things: &[Thing], review: &[&NeedsYouRow]) -> Option<String> {
-        let only = things.len() == 1 && review.is_empty() && matches!(things[0], Thing::Ask(_) | Thing::Lapsed(_) | Thing::Row(NeedsYouRow { source: WaitingSource::Quiz, .. }));
+        let only = things.len() == 1 && review.is_empty() && matches!(things[0], Thing::Ask(_) | Thing::Lapsed(_));
         only.then(|| Self::thing_key(&things[0]))
     }
 
@@ -549,8 +548,6 @@ impl JobView {
                     Thing::Lapsed(lapsed) => Some(lapsed.id.clone()),
                     // An open card's question the sheet holds opens the panel once, as the card did.
                     Thing::Sheet(item) if item.kind == super::review::Kind::Question && item.id.starts_with("ask:") => Some(item.id.clone()),
-                    // A round of a quiz opens the panel once, as a question does.
-                    Thing::Row(row) if row.source == WaitingSource::Quiz => Some(row.id.clone()),
                     Thing::Row(_) | Thing::Sheet(_) => None,
                 })
                 .collect()
@@ -830,14 +827,15 @@ impl JobView {
             keys.mark("question:");
         }
         let panel = open.then(|| self.render_panel(id, &things, &review, room, look, cx));
+        // The ask in front stands whole under the band, inside the box's frame, so the thread above stays readable. A round of a
+        // quiz there sets its question's keys, so it is drawn before the sweep.
+        let card = self.render_one_ask(id, room, cx);
         if let Some(keys) = &keys {
             keys.sweep();
         }
         // The band heads the composer's frame. Open, it rises over the thread with the panel under it,
         // and the box below stays where it was.
         let slot = div().relative().flex_none().w_full().h(high);
-        // The ask in front stands whole under the band, inside the box's frame, so the thread above stays readable.
-        let card = self.render_one_ask(id, room, cx);
         let slot = match panel {
             Some(panel) => slot.child(
                 div()
@@ -1052,10 +1050,7 @@ impl JobView {
         // thread has a height it is half the window, a little under Classic's 55vh stand-in, which would cover the tab strip here.
         let thread = self.pages.get(id).map(|page| page.list.viewport_bounds().size.height).unwrap_or_default();
         let band = look.length(token::SPACE_6) + look.length(token::SPACE_1);
-        // A quiz card grows to fit its question, options, note and buttons: it may take the thread's whole height, with the composer below.
-        let quiz_open = matches!(detail.as_ref().and_then(|key| things.iter().find(|thing| &Self::thing_key(thing) == key)), Some(Thing::Row(row)) if row.source == WaitingSource::Quiz);
-        let share = if quiz_open { 1.0 } else { 0.95 };
-        let most = if thread > band { thread * share - band } else { room * 0.5 - band };
+        let most = if thread > band { thread * 0.95 - band } else { room * 0.5 - band };
         let scroll = self.dock_of(id).map(|dock| dock.scroll.clone()).unwrap_or_default();
         // A run just started from a row shows whole under it, from where it was last drawn.
         if let Some((command, left)) = self.dock_of(id).and_then(|dock| dock.reveal.clone()).filter(|(_, left)| left.get() > 0) {
@@ -2048,11 +2043,6 @@ impl JobView {
             Thing::Ask(ask) if ask.call.questions.is_empty() => self.permission(id, ask, look, cx),
             Thing::Ask(ask) => self.deck(id, &ask.call.call, &ask.call.questions, true, false, super::deck::Source::Call(ask.call.call.clone()), look, cx),
             Thing::Lapsed(lapsed) => self.deck(id, &lapsed.id, &lapsed.questions, true, false, super::deck::Source::Lapsed(lapsed.id.clone()), look, cx),
-            // A round of a quiz is a deck of its own: its questions, a note under each, and the round's end.
-            Thing::Row(row) if row.source == WaitingSource::Quiz => match self.quiz_card(id, &row.id, cx) {
-                Some((card, questions)) => self.deck(id, &row.id, &questions, true, false, super::deck::Source::Quiz(Rc::new(card)), look, cx),
-                None => Pinned::body(div().into_any_element()),
-            },
             // A Job's builds to try are never a question: its newest open build is drawn whole, with its own answers.
             Thing::Row(row) if row.source == WaitingSource::ReadyToTry => Pinned::body(self.ready_in_band(id, look, cx)),
             Thing::Row(row) if super::needs_card::on_card(row) => Pinned::body(self.needs_card(id, row, false, look, cx)),
