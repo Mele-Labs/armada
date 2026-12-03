@@ -99,6 +99,22 @@ pub trait Projects: Send + Sync + 'static {
         async {}
     }
 
+    /// `list_first_mate_acts` — the acts of the project's first mate, the oldest first, those after `since` where it is
+    /// given. [`Refusal::NotFound`] for a project he has none of.
+    fn list_first_mate_acts(&self, project: String, since: Option<String>) -> impl Future<Output = Result<ipc::FirstMateActs, Refusal>> + Send;
+
+    /// `undo_first_mate_act` — one act of the first mate reversed, or its Job sent his real answer, and the act answered
+    /// marked undone. **Takes the `Arc`** because the Job is told, which starts a turn on a task of its own.
+    /// [`Refusal::NotFound`] for a project he has none of or an act it does not keep, [`Refusal::Unacceptable`]
+    /// (`fleet.first_mate_act_not_undone`) where the act cannot be undone. **The person's alone**:
+    /// `crate::callers::THE_PERSONS_OWN` refuses it to anything inside a Job or the first mate.
+    fn undo_first_mate_act(
+        self: Arc<Self>,
+        project: String,
+        act: String,
+        undo: ipc::UndoFirstMateAct,
+    ) -> impl Future<Output = Result<ipc::FirstMateAct, Refusal>> + Send;
+
     /// `read_metrics` — a reading for each live metric recipe the project keeps, each fetched only where its last attempt is
     /// older than its interval. [`Refusal::NotFound`] for a project he has none of.
     fn read_metrics(&self, project: String) -> impl Future<Output = Result<ipc::MetricReadings, Refusal>> + Send;

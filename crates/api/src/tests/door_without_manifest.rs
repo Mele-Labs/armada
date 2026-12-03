@@ -357,3 +357,43 @@ fn a_withheld_act_is_refused_by_name_and_the_rest_keep_the_generic_refusal() {
     assert_eq!(reach.refusing("start_another_session"), "`start_another_session` waits for him");
     assert!(reach.refusing("all_done").starts_with("`all_done` is not the Operator's to call"));
 }
+
+/// **Every call of the first mate that is not a read is kept by Fleet, done or refused, and a read is not.** The door
+/// tells Fleet, so what the first mate did is not what it says it did.
+#[tokio::test]
+async fn the_first_mates_writes_are_kept_done_or_refused_and_its_reads_are_not() {
+    let (daemon, app) = hosting_a_session();
+    *daemon.session_is_the_operator.lock().expect("not poisoned") = true;
+
+    let read = posted(&app, SESSION, &calling("list_holds", r#"{"project":"alpha"}"#)).await;
+    assert!(!read.contains("\"isError\":true"), "the read is answered: {read}");
+    assert!(daemon.first_mate_acts.lock().expect("not poisoned").is_empty(), "a read is not kept");
+
+    let done = posted(&app, SESSION, &calling("set_hold", r#"{"project":"alpha","body":{"rule":"no local builds"}}"#)).await;
+    assert!(!done.contains("\"isError\":true"), "the write is answered: {done}");
+    *daemon.operator_switched_off.lock().expect("not poisoned") = vec!["tell_session"];
+    let refused = posted(&app, SESSION, &calling("tell_session", r#"{"body":{"session_id":"s1","text":"hello"}}"#)).await;
+    assert!(refused.contains("\"isError\":true"), "{refused}");
+
+    assert_eq!(
+        *daemon.first_mate_acts.lock().expect("not poisoned"),
+        vec![("set_hold", true), ("tell_session", false)],
+        "the write and the refusal are kept, in order, and the read is not"
+    );
+}
+
+/// **A first mate reads its own record and cannot undo anything in it**: Undo is the person's, so it is offered to
+/// neither the first mate nor a Job.
+#[tokio::test]
+async fn the_first_mate_is_offered_its_record_and_no_undo() {
+    let (daemon, app) = hosting_a_session();
+    let another = posted(&app, SESSION, LISTING).await;
+    *daemon.session_is_the_operator.lock().expect("not poisoned") = true;
+    let first_mate = posted(&app, SESSION, LISTING).await;
+
+    assert!(first_mate.contains(&named("list_first_mate_acts")), "{first_mate}");
+    assert!(!first_mate.contains(&named("undo_first_mate_act")), "Undo is not the first mate's: {first_mate}");
+    for tool in ["list_first_mate_acts", "undo_first_mate_act"] {
+        assert!(!another.contains(&named(tool)), "`{tool}` is not a Job's: {another}");
+    }
+}

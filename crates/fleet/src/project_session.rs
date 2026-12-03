@@ -18,6 +18,8 @@ mod holds;
 mod journal;
 mod reminders;
 mod session;
+mod record;
+mod undo;
 mod wakes;
 }
 
@@ -27,6 +29,7 @@ pub use contract::{DEFAULT_NAME, FIRST_MATE_REFUSED};
 pub use holds::{HOLD_REFUSED, NO_SUCH_HOLD};
 pub use reminders::{NO_SUCH_REMINDER, REMINDER_REFUSED};
 pub use wakes::EVERY as WAKES_EVERY;
+pub use undo::{NOT_UNDONE, NO_SUCH_ACT};
 pub use session::NOT_THE_OPERATOR;
 
 /// What a running Fleet holds for the sessions: one writer of the journal and one start or end at a time. In memory.

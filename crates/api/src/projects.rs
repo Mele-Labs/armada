@@ -205,6 +205,35 @@ pub(crate) async fn drop_reminder(State(served): State<Served>, Path((project, r
     }
 }
 
+/// `?since=` on `list_first_mate_acts`, optional.
+#[derive(serde::Deserialize)]
+pub(crate) struct ActsSince {
+    #[serde(default)]
+    since: Option<String>,
+}
+
+pub(crate) async fn list_first_mate_acts(State(served): State<Served>, Path(project): Path<String>, Query(asked): Query<ActsSince>) -> Response {
+    match served.projects().list_first_mate_acts(project, asked.since.filter(|since| !since.is_empty())).await {
+        Ok(acts) => answer(StatusCode::OK, &acts, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn undo_first_mate_act(State(served): State<Served>, Path((project, act)): Path<(String, String)>, body: Bytes) -> Response {
+    // A body with nothing in it is an undo with nothing to add.
+    let undo: ipc::UndoFirstMateAct = match body.iter().all(u8::is_ascii_whitespace) {
+        true => ipc::UndoFirstMateAct::default(),
+        false => match decoded(&served, "an undo", &body) {
+            Ok(undo) => undo,
+            Err(response) => return response,
+        },
+    };
+    match served.projects_shared().undo_first_mate_act(project, act, undo).await {
+        Ok(undone) => answer(StatusCode::OK, &undone, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 pub(crate) async fn read_metrics(State(served): State<Served>, Path(project): Path<String>) -> Response {
     match served.projects().read_metrics(project).await {
         Ok(readings) => answer(StatusCode::OK, &readings, served.run_id()),
