@@ -6,7 +6,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use api::{HostedSessions, PullRequestPanel};
+use api::{PullRequestPanel, Sessions};
 use ipc::{FindingMark, PrCheckToolState, PrChecksState, ReviewRunKind, SessionId, StartReviewRun};
 use store::{AttachmentState, Holder, KeptAttachment};
 use testkit::FakeJudge;
