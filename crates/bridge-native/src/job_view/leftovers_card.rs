@@ -1,11 +1,12 @@
 //! The ask on the Needs you card for one pull request whose fix round left something (`WaitingSource::CheckLeftovers`,
 //! `ipc::CheckLeftovers`, `docs/concepts/pull-review.md`): the card heads it with its kind and the PR, and this draws its
-//! answers, a line on what the Job fixed and whether the merge is held, and each finding left with what he can do with it. A disputed finding shows the Job's reason with Agree,
-//! waive and Disagree, send back; any other finding Waive…, which asks a line of reason, and Send back to Job. Runs held
-//! at the cap show Let runs go on. A press settles the finding on the card at once; a refusal takes that back and says
-//! Fleet's reason under it.
+//! answers, a line on what the Job fixed and whether the merge is held, and each finding left as one row that opens.
+//! Open, a finding shows its detail, its lines at the head, the Job's dispute, and his acts: Agree, waive and Disagree,
+//! send back on a dispute, Waive… and Send back to Job on any other, and Discuss on both, which quotes it into the box.
+//! Its file opens the PR's Files. Checks held at the cap show Run them. A press settles the finding on the card at once;
+//! a refusal takes that back and says Fleet's reason under it.
 
-use gpui::{div, prelude::*, AnyElement, Context, FontWeight, Role, SharedString, Window};
+use gpui::{div, prelude::*, AnyElement, Context, Role, SharedString, Window};
 use ipc::{CheckLeftover, CheckLeftovers, FindingMark, ReleaseCheckCap, RuleOnDispute, SendBackCheckFinding, WaiveCheckFinding, WaitingSource};
 
 use super::acts::{button, refusal, Tone};
@@ -54,6 +55,52 @@ fn place_said(one: &CheckLeftover) -> Option<String> {
     Some(if place.end > place.start { format!("{}:{}\u{2013}{}", place.path, place.start, place.end) } else { format!("{}:{}", place.path, place.start) })
 }
 
+/// A finding's lines at the head, numbered from where its place starts, in a sunken block.
+fn code_block(look: &Look, key: &str, lines: &str, start: u64) -> AnyElement {
+    let rows = lines.lines().enumerate().map(|(at, line)| {
+        div()
+            .flex()
+            .gap(look.length(token::SPACE_3))
+            .child(div().flex_none().w(look.length(token::SPACE_8)).flex().justify_end().text_color(look.color(token::FG_SUBTLE)).child(SharedString::from((start + at as u64).to_string())))
+            .child(div().flex_1().min_w_0().whitespace_nowrap().overflow_hidden().text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(line.to_string())))
+    });
+    labelled(
+        div()
+            .id(SharedString::from(format!("leftover-code:{key}")))
+            .flex()
+            .flex_col()
+            .px(look.length(token::SPACE_2))
+            .py(look.length(token::SPACE_2))
+            .rounded(look.length(token::RADIUS_MD))
+            .bg(look.color(token::BG_SUNKEN))
+            .border(look.length(token::BORDER_WIDTH))
+            .border_color(look.color(token::BORDER_SUBTLE))
+            .font_family(mono(look))
+            .text_size(look.length(token::TEXT_XS))
+            .line_height(look.length(token::LEADING_SM))
+            .children(rows),
+        Role::Group,
+        format!("Lines {start} on"),
+    )
+    .into_any_element()
+}
+
+/// The cap line: the checks wait at this PR's cap, in dollars where the rule names it.
+pub(super) fn cap_said(card: &CheckLeftovers) -> String {
+    match card.cap_cents {
+        Some(cents) => format!("Checks held at this PR's ${}.{:02} cap", cents / 100, cents % 100),
+        None => "Checks held at this PR's cost cap".to_string(),
+    }
+}
+
+/// What Discuss quotes into the box: the PR, the tool, the place and the finding.
+pub(super) fn discuss_said(card: &CheckLeftovers, one: &CheckLeftover) -> String {
+    match place_said(one) {
+        Some(place) => format!("About PR #{}, {}, {place}: {}", card.number, one.tool, one.title),
+        None => format!("About PR #{}, {}: {}", card.number, one.tool, one.title),
+    }
+}
+
 impl JobView {
     /// The card an item holds, off the Job's record.
     fn leftovers_of<'a>(&self, id: &str, item: &str, cx: &'a gpui::App) -> Option<&'a CheckLeftovers> {
@@ -93,16 +140,17 @@ impl JobView {
         let released = self.dock_of(id).is_some_and(|dock| dock.leftovers_released.contains(item));
         let said_key = format!("leftovers-cap:{item}");
         let refused = self.dock_of(id).and_then(|dock| dock.said.get(&said_key).cloned());
-        let words = if released { "Runs go on until the next push" } else { "Runs past this PR's cap wait for you" };
+        let held = cap_said(card);
+        let words = if released { "Runs go on until the next push" } else { held.as_str() };
         let press = (!released).then(|| {
             labelled(
-                button(look, SharedString::from(format!("leftovers-release:{item}")), "Let runs go on", Tone::Secondary, false, None, true)
+                button(look, SharedString::from(format!("leftovers-release:{item}")), "Run them", Tone::Secondary, false, None, true)
                     .tab_index(0)
                     .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
-                    .tooltip(tip("Starts the runs held past this PR's cap. They go on until the next push"))
+                    .tooltip(tip("Runs the held checks past the cap until the next push"))
                     .on_click(cx.listener(move |this, _, window, cx| this.release_leftovers_cap(&job, &item_at, &repository, number, window, cx))),
                 Role::Button,
-                "Let runs go on",
+                "Run them",
             )
         });
         let line = div()
@@ -116,9 +164,9 @@ impl JobView {
             .bg(look.color(token::BG_SUNKEN))
             .child(glyph(look, if released { "circle-play" } else { "circle-pause" }, Size::Small, look.color(if released { token::STATUS_RUNNING } else { token::STATUS_AWAITING_REVIEW })))
             // The press goes under the words where the column is too narrow for both on one line.
-            .child(div().flex_1().min_w(look.length(token::SPACE_12) * 4.).text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_DEFAULT)).child(words))
+            .child(div().flex_1().min_w(look.length(token::SPACE_12) * 4.).text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(words.to_string())))
             .children(press);
-        let line = if released { labelled(line.id(SharedString::from(format!("leftovers-released:{item}"))), Role::Status, words).into_any_element() } else { line.into_any_element() };
+        let line = labelled(line.id(SharedString::from(format!("leftovers-cap-line:{item}"))), Role::Status, words.to_string()).into_any_element();
         div()
             .flex()
             .flex_col()
@@ -128,32 +176,110 @@ impl JobView {
             .into_any_element()
     }
 
-    /// One finding: its dot, its tool and weight, its place, title and detail, the Job's dispute where it disputes it,
-    /// and his acts on it.
+    /// One finding as a row that opens: its dot, title, tool and weight, place, and a Disputed chip where the Job
+    /// disputes it. Open, its detail, its lines at the head, the Job's dispute and his acts on it.
     fn leftover(&self, id: &SharedString, item: &str, card: &CheckLeftovers, one: &CheckLeftover, look: &Look, cx: &Context<Self>) -> AnyElement {
         let key = key_of(item, &one.id);
+        let open = self.dock_of(id).is_some_and(|dock| dock.leftovers_open.contains(&key));
         let weight = if one.blocking { "Blocking" } else { "Advisory" };
-        let hue = look.color(if one.blocking { token::STATUS_COMPLETED_FAILED } else { token::STATUS_AWAITING_REVIEW });
+        let (hue, ground) = if one.blocking { (token::STATUS_COMPLETED_FAILED, token::STATUS_COMPLETED_FAILED_BG) } else { (token::STATUS_AWAITING_REVIEW, token::STATUS_AWAITING_REVIEW_BG) };
         let dot = div()
             .id(SharedString::from(format!("leftover-dot:{key}")))
             .flex_none()
             .flex()
             .items_center()
             .h(look.length(token::LEADING_SM))
-            .child(div().size(look.length(token::SPACE_2)).rounded_full().bg(hue))
+            .child(div().size(look.length(token::SPACE_2)).rounded_full().bg(look.color(hue)))
             .tooltip(tip(if one.blocking { "Blocking: holds the merge while it is open" } else { "Advisory: does not hold the merge" }));
-        let head = div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(look.length(token::SPACE_2))
-            .text_size(look.length(token::TEXT_XS))
-            .line_height(look.length(token::LEADING_SM))
-            .child(div().font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(format!("{} \u{b7} {weight}", one.tool))))
-            .children(place_said(one).map(|place| div().font_family(mono(look)).text_color(look.color(token::FG_SUBTLE)).child(SharedString::from(place))));
-        let title = div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(one.title.clone()));
-        let detail = (!one.detail.is_empty() && one.detail != one.title).then(|| div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(one.detail.clone())));
+        let weighed = crate::card::press::chip(format!("{} \u{b7} {weight}", one.tool), look.color(hue), look.color(ground), look);
         let disputed = one.mark == FindingMark::Disputed;
+        let disputed_chip = disputed.then(|| {
+            div()
+                .id(SharedString::from(format!("leftover-disputed:{key}")))
+                .flex_none()
+                .child(crate::card::press::chip("Disputed", look.color(token::ACCENT), look.color(token::ACCENT_MUTED), look))
+                .tooltip(tip("The Job disputes this one, and you rule on it"))
+        });
+        let place = place_said(one).map(|place| self.leftover_place(id, card, one, &key, place, look, cx));
+        let toggled = key.clone();
+        let row = div()
+            .id(SharedString::from(format!("leftover-row:{key}")))
+            .flex()
+            .flex_col()
+            .gap(look.length(token::SPACE_1))
+            .px(look.length(token::SPACE_2))
+            .py(look.length(token::SPACE_2))
+            .rounded(look.length(token::RADIUS_MD))
+            .cursor_pointer()
+            .hover(|style| style.bg(look.color(token::BG_HOVER)))
+            .tab_index(0)
+            .focus_visible(|style| style.bg(look.color(token::BG_HOVER)))
+            .on_click(cx.listener(move |this, _, _, cx| this.toggle_leftover(&toggled, cx)))
+            .child(
+                div()
+                    .flex()
+                    .items_start()
+                    .gap(look.length(token::SPACE_2))
+                    .child(dot)
+                    .child(div().flex_1().min_w_0().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(one.title.clone())))
+                    .child(div().flex_none().flex().items_center().h(look.length(token::LEADING_SM)).child(glyph(look, if open { "chevron-down" } else { "chevron-right" }, Size::Small, look.color(token::FG_MUTED)))),
+            )
+            // The chips and the file go under the title, so a narrow card keeps the title whole.
+            .child(div().flex().flex_wrap().items_center().gap(look.length(token::SPACE_2)).pl(look.length(token::SPACE_4)).child(weighed).children(disputed_chip).children(place));
+        let row = labelled(row, Role::Button, format!("{} {}", if open { "Hide" } else { "Show" }, one.title));
+        let body = open.then(|| self.leftover_open(id, item, card, one, &key, disputed, look, cx));
+        let name = format!("{}, {} {weight}, {}", one.title, one.tool, place_said(one).unwrap_or_default());
+        labelled(
+            div()
+                .id(SharedString::from(format!("leftover:{key}")))
+                .flex()
+                .flex_col()
+                .py(look.length(token::SPACE_1))
+                .border_t(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::BORDER_SUBTLE))
+                .child(row)
+                .children(body),
+            Role::ListItem,
+            name.trim_end_matches(", ").to_string(),
+        )
+        .into_any_element()
+    }
+
+    /// A finding's place, pressed to open the PR's Files at its file.
+    #[allow(clippy::too_many_arguments)]
+    fn leftover_place(&self, id: &SharedString, card: &CheckLeftovers, one: &CheckLeftover, key: &str, place: String, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let (job, number, path) = (id.clone(), card.number, one.place.as_ref().map(|at| at.path.clone()).unwrap_or_default());
+        labelled(
+            div()
+                .id(SharedString::from(format!("leftover-file:{key}")))
+                .flex_none()
+                .px(look.length(token::SPACE_1))
+                .rounded(look.length(token::RADIUS_SM))
+                .font_family(mono(look))
+                .text_size(look.length(token::TEXT_XS))
+                .line_height(look.length(token::LEADING_SM))
+                .text_color(look.color(token::ACCENT))
+                .cursor_pointer()
+                .hover(|style| style.bg(look.color(token::BG_HOVER)))
+                .tab_index(0)
+                .focus_visible(|style| style.bg(look.color(token::BG_HOVER)))
+                .tooltip(tip("Opens this file in the PR's Files"))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    cx.stop_propagation();
+                    this.open_leftover_file(&job, number, &path, window, cx);
+                }))
+                .child(SharedString::from(place.clone())),
+            Role::Link,
+            place,
+        )
+        .into_any_element()
+    }
+
+    /// An open finding: its detail, its lines, the Job's dispute, and his acts.
+    #[allow(clippy::too_many_arguments)]
+    fn leftover_open(&self, id: &SharedString, item: &str, card: &CheckLeftovers, one: &CheckLeftover, key: &str, disputed: bool, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let detail = (!one.detail.is_empty() && one.detail != one.title).then(|| div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(one.detail.clone())));
+        let code = one.lines.as_deref().zip(one.place.as_ref()).map(|(lines, place)| code_block(look, key, lines, place.start));
         let dispute = disputed.then(|| {
             let why = one.why.clone().unwrap_or_default();
             labelled(
@@ -171,7 +297,7 @@ impl JobView {
                 format!("Job disputes: {why}"),
             )
         });
-        let settled = self.dock_of(id).and_then(|dock| dock.leftovers.get(&key).copied());
+        let settled = self.dock_of(id).and_then(|dock| dock.leftovers.get(key).copied());
         let acts = match settled {
             Some(done) => {
                 let said = match done {
@@ -197,37 +323,21 @@ impl JobView {
         };
         let said_key = format!("leftover:{key}");
         let refused = self.dock_of(id).and_then(|dock| dock.said.get(&said_key).cloned());
-        let waiving = self.row_box_under(id, &key, look, cx).map(|area| self.waive_in_view(id, area, look));
-        let name = format!("{}, {} {weight}, {}", one.title, one.tool, place_said(one).unwrap_or_default());
-        labelled(
-            div()
-                .id(SharedString::from(format!("leftover:{key}")))
-                .flex()
-                .items_start()
-                .gap(look.length(token::SPACE_2))
-                .py(look.length(token::SPACE_3))
-                .border_t(look.length(token::BORDER_WIDTH))
-                .border_color(look.color(token::BORDER_SUBTLE))
-                .child(dot)
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .gap(look.length(token::SPACE_1))
-                        .child(head)
-                        .child(title)
-                        .children(detail)
-                        .children(dispute.map(|block| div().pt(look.length(token::SPACE_1)).child(block)))
-                        .child(div().pt(look.length(token::SPACE_2)).child(acts))
-                        .children(waiving)
-                        .children(refused.map(|why| refusal(look, &said_key, why))),
-                ),
-            Role::ListItem,
-            name.trim_end_matches(", ").to_string(),
-        )
-        .into_any_element()
+        let waiving = self.row_box_under(id, key, look, cx).map(|area| self.waive_in_view(id, area, look));
+        div()
+            .flex()
+            .flex_col()
+            .gap(look.length(token::SPACE_2))
+            .pl(look.length(token::SPACE_6))
+            .pr(look.length(token::SPACE_2))
+            .pb(look.length(token::SPACE_2))
+            .children(detail)
+            .children(code)
+            .children(dispute)
+            .child(div().pt(look.length(token::SPACE_1)).child(acts))
+            .children(waiving)
+            .children(refused.map(|why| refusal(look, &said_key, why)))
+            .into_any_element()
     }
 
     /// The Waive box, brought into view on the Needs you card for a few draws after it opens: it opens under its finding,
@@ -301,7 +411,30 @@ impl JobView {
                 act("leftover-send-back", "Send back to Job", "Sends it back to the Job for one more round", Tone::Secondary, Box::new(move |this, window, cx| this.send_back_leftover(&j2, &i2, &r2, number, &f2, window, cx))),
             )
         };
-        div().flex().flex_wrap().gap(look.length(token::SPACE_2)).child(first).child(second).into_any_element()
+        let quote = discuss_said(card, one);
+        let discuss = act("leftover-discuss", "Discuss", "Talk about this finding with the Job", Tone::Secondary, Box::new(move |this, window, cx| this.quote(&quote, window, cx)));
+        div().flex().flex_wrap().gap(look.length(token::SPACE_2)).child(first).child(second).child(discuss).into_any_element()
+    }
+
+    /// A finding's row pressed: it opens, or shuts where it was open.
+    fn toggle_leftover(&mut self, key: &str, cx: &mut Context<Self>) {
+        if let Some(dock) = self.dock_mut() {
+            if !dock.leftovers_open.remove(key) {
+                dock.leftovers_open.insert(key.to_string());
+            }
+        }
+        cx.notify();
+    }
+
+    /// A finding's place pressed: the PR's panel opens on Files with its file marked.
+    fn open_leftover_file(&mut self, job: &str, number: u64, path: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let pull = self.pull_numbered(job, number, cx);
+        self.open_pull(pull, window, cx);
+        self.pull_tab(super::pr_panel::PullTab::Files, window, cx);
+        if let Some(panel) = self.pull_panel_mut() {
+            panel.current = Some(path.to_string());
+        }
+        cx.notify();
     }
 
     /// Mark a finding settled on the card now, and post the act; a refusal takes the mark back and says why.
@@ -388,7 +521,7 @@ mod tests {
     use super::*;
 
     fn card(fixed: u32, merge_held: bool) -> CheckLeftovers {
-        CheckLeftovers { repository: "armada".into(), number: 212, title: "Add invoice export".into(), findings: Vec::new(), fixed, merge_held, held_at_cap: false }
+        CheckLeftovers { repository: "armada".into(), number: 212, title: "Add invoice export".into(), findings: Vec::new(), fixed, merge_held, held_at_cap: false, cap_cents: None }
     }
 
     #[test]
@@ -396,6 +529,82 @@ mod tests {
         assert_eq!(round_said(&card(3, true)), "The Job fixed 3 findings. The merge is held.");
         assert_eq!(round_said(&card(1, false)), "The Job fixed 1 finding. The merge is not held.");
         assert_eq!(round_said(&card(0, true)), "The Job fixed none. The merge is held.");
+    }
+
+    #[test]
+    fn the_cap_line_names_the_rules_cap_in_dollars() {
+        assert_eq!(cap_said(&CheckLeftovers { cap_cents: Some(400), ..card(0, false) }), "Checks held at this PR's $4.00 cap");
+        assert_eq!(cap_said(&CheckLeftovers { cap_cents: Some(1250), ..card(0, false) }), "Checks held at this PR's $12.50 cap");
+        assert_eq!(cap_said(&card(0, false)), "Checks held at this PR's cost cap");
+    }
+
+    const JOB: &str = "mock-02";
+    const ROW: &str = "Date filter built by string concatenation";
+
+    /// The leftovers Job on screen with its card the only ask, so the Needs you card shows it.
+    fn on_screen(cx: &mut gpui::TestAppContext) -> (gpui::Entity<JobView>, &mut gpui::VisualTestContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::look::init(cx);
+        });
+        let mut jobs = crate::mock::jobs("check-leftovers").expect("the fixture decodes");
+        jobs.iter_mut().find(|job| job.id.as_str() == JOB).expect("the scenario holds the Job").waiting_for.retain(|one| one.source == WaitingSource::CheckLeftovers);
+        let threads = crate::mock::threads("check-leftovers").expect("the threads decode");
+        let list = cx.new(|cx| crate::jobs::JobsList::mock(&jobs, cx));
+        let (view, cx) = cx.add_window_view({
+            let list = list.clone();
+            move |window, cx| JobView::new(list, Some(threads), window, cx)
+        });
+        cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(1200.)));
+        list.update(cx, |list, cx| list.open(JOB.into(), cx));
+        fresh(cx);
+        (view, cx)
+    }
+
+    /// Draw again with the label book emptied first, so only this frame's names stand in it.
+    fn fresh(cx: &mut gpui::VisualTestContext) {
+        super::super::parts_fold::redraw(cx);
+        cx.update(|_, cx| cx.set_global(crate::labels::LabelBook::default()));
+        cx.update(|window, cx| window.draw(cx).clear(cx));
+    }
+
+    fn drawn(cx: &mut gpui::VisualTestContext, role: Role, name: &str) -> bool {
+        super::super::parts_fold::drawn(cx, role, name)
+    }
+
+    /// A press in the middle of what the window drew under this role and name.
+    fn press(cx: &mut gpui::VisualTestContext, role: Role, name: &str) {
+        let at = cx
+            .update(|window, cx| cx.try_global::<crate::labels::LabelBook>().and_then(|book| book.find(window.window_handle().window_id(), role, name).map(|one| one.bounds)))
+            .unwrap_or_else(|| panic!("{name} is drawn"));
+        cx.simulate_click(at.center(), gpui::Modifiers::none());
+        fresh(cx);
+    }
+
+    #[gpui::test]
+    fn each_finding_starts_shut_and_a_press_opens_and_shuts_it(cx: &mut gpui::TestAppContext) {
+        let (_view, cx) = on_screen(cx);
+        assert!(drawn(cx, Role::Button, &format!("Show {ROW}")), "the row is drawn shut");
+        assert!(drawn(cx, Role::Link, "src/db/export.rs:48\u{2013}52"), "its file stands on the row");
+        assert!(!drawn(cx, Role::Group, "Lines 48 on"), "no lines while it is shut");
+        assert!(!drawn(cx, Role::Button, &format!("Discuss, {ROW}")));
+
+        press(cx, Role::Button, &format!("Show {ROW}"));
+        assert!(drawn(cx, Role::Group, "Lines 48 on"), "open, it shows its lines");
+        assert!(drawn(cx, Role::Button, &format!("Agree, waive, {ROW}")));
+        assert!(drawn(cx, Role::Button, "Show Empty invoice list writes a header alone"), "the other stays shut");
+
+        press(cx, Role::Button, &format!("Hide {ROW}"));
+        assert!(!drawn(cx, Role::Group, "Lines 48 on"), "a second press shuts it");
+    }
+
+    #[gpui::test]
+    fn discuss_quotes_the_finding_into_the_box(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = on_screen(cx);
+        press(cx, Role::Button, &format!("Show {ROW}"));
+        press(cx, Role::Button, &format!("Discuss, {ROW}"));
+        let words = view.read_with(cx, |view, cx| view.composer.input.read(cx).value().to_string());
+        assert!(words.starts_with("> About PR #212, SQL safety, src/db/export.rs:48\u{2013}52: Date filter built by string concatenation"), "{words:?}");
     }
 
     #[test]

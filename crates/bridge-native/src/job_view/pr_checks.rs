@@ -43,7 +43,7 @@ fn mark_said(mark: &FindingMark) -> (String, String) {
 
 impl JobView {
     /// The pull request `number` as the panel opens it: the one the Job holds, else one made from the number alone.
-    fn pull_numbered(&self, job: &str, number: u64, cx: &gpui::App) -> Pull {
+    pub(super) fn pull_numbered(&self, job: &str, number: u64, cx: &gpui::App) -> Pull {
         let held = self.record(job, cx).and_then(|record| record.attachments.iter().find_map(|one| pull_of(record, one, None).filter(|pull| pull.number == number)));
         held.unwrap_or_else(|| Pull {
             number,

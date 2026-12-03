@@ -53,6 +53,8 @@ pub(super) struct DockState {
     pub leftovers: HashMap<String, super::leftovers_card::Settled>,
     /// Leftovers cards whose held runs he let go on, by item.
     pub leftovers_released: HashSet<String>,
+    /// Findings of a leftovers card he opened, by `<item>|<finding>`. Each starts shut.
+    pub leftovers_open: HashSet<String>,
     /// Where the Needs you card is scrolled, so the Waive box opened under a finding is brought into view.
     pub ask_scroll: gpui::ScrollHandle,
     /// How many more draws bring the Waive box into view on the card.

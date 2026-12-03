@@ -703,6 +703,10 @@ fn leftovers_job(sessions: &mut [SessionRecord]) {
                 detail: "The export query builds its date filter by string concatenation.".into(),
                 mark: ipc::FindingMark::Disputed,
                 why: Some("the dates come from a typed NaiveDate, never from user text.".into()),
+                lines: Some(
+                    "let mut query = String::from(\"SELECT * FROM invoices WHERE 1 = 1\");\nif let Some(from) = filter.from {\n    query.push_str(&format!(\" AND issued_on >= '{from}'\"));\n}\nlet rows = conn.query(&query, &[])?;"
+                        .into(),
+                ),
             },
             ipc::CheckLeftover {
                 id: "bugs-2".into(),
@@ -713,11 +717,13 @@ fn leftovers_job(sessions: &mut [SessionRecord]) {
                 detail: "An empty invoice list writes a header with no rows, which the importer reads as an error.".into(),
                 mark: ipc::FindingMark::Unmarked,
                 why: None,
+                lines: Some("    writer.write_record(HEADER)?;".into()),
             },
         ],
         fixed: 3,
         merge_held: true,
         held_at_cap: true,
+        cap_cents: Some(400),
     };
     let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == "mock-02") else { return };
     // A question first, so the card steps to the leftovers with ‹ and ›.

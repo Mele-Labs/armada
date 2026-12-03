@@ -85,6 +85,7 @@ pub fn leftovers_of(standing: &[Standing]) -> Vec<CheckLeftover> {
                 detail: tool.failed.clone().unwrap_or_else(|| String::from("Fleet kept no reason")),
                 mark: FindingMark::Unmarked,
                 why: None,
+                lines: None,
             });
         }
         for finding in tool.findings.iter().filter(|finding| !matches!(finding.mark, FindingMark::Waived { .. })) {
@@ -97,11 +98,25 @@ pub fn leftovers_of(standing: &[Standing]) -> Vec<CheckLeftover> {
                 detail: one.details.get(&finding.id).cloned().unwrap_or_default(),
                 mark: finding.mark.clone(),
                 why: finding.why.clone(),
+                lines: None,
             });
         }
     }
     left.sort_by_key(|one| !one.blocking);
     left
+}
+
+/// How many of a finding's lines the card carries.
+const LINES_SHOWN: usize = 12;
+/// How much of a file is read for them.
+const LINES_READ_AT_MOST: usize = 1 << 20;
+
+/// Lines `start` on of a file, at most [`LINES_SHOWN`] and never past `end`. None where the file has no line there.
+fn lines_of(text: &str, place: &ipc::ReviewPlace) -> Option<String> {
+    let from = usize::try_from(place.start).ok()?.checked_sub(1)?;
+    let wanted = usize::try_from(place.end.max(place.start) - place.start + 1).ok()?.min(LINES_SHOWN);
+    let lines: Vec<&str> = text.lines().skip(from).take(wanted).collect();
+    (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
 /// The tool a finding id names: the tool itself, for a tool that failed, else the id with its place cut off.
@@ -307,7 +322,8 @@ impl Fleet {
             true => self.tools_standing(&sets).await,
             false => Vec::new(),
         };
-        let findings = leftovers_of(&standing);
+        let mut findings = leftovers_of(&standing);
+        self.leftover_lines(manifest, &standing, &mut findings).await;
         if findings.is_empty() && !held_at_cap {
             let _ = self.store().lock().await.drop_check_card(job, manifest, number);
             let _ = self.published_hosted(job).await;
@@ -326,11 +342,42 @@ impl Fleet {
             findings,
             fixed,
             held_at_cap,
+            cap_cents: { let store = self.store().lock().await; self.review_rule_of(&store, job).and_then(|rule| rule.cap_cents) },
         };
         let Ok(body) = ipc::encode(&card) else { return };
         let at = self.now().as_str().to_string();
         let _ = self.store().lock().await.keep_check_card(job, manifest, number, &body, &at);
         let _ = self.published_hosted(job).await;
+    }
+
+    /// Each placed finding's lines, read from the repository's objects at the head its tool ran on. One that will not
+    /// read is left without.
+    async fn leftover_lines(&self, manifest: &str, standing: &[Standing], findings: &mut [CheckLeftover]) {
+        let Ok(served) = self.served_named(Some(&ipc::ManifestId::carried(manifest))) else { return };
+        let root = served.root().to_string();
+        let asked: Vec<(usize, String, ipc::ReviewPlace)> = findings
+            .iter()
+            .enumerate()
+            .filter_map(|(at, one)| {
+                let place = one.place.clone()?;
+                let head = standing.iter().find(|held| held.tool.findings.iter().any(|finding| finding.id == one.id))?.set.head.clone();
+                Some((at, head, place))
+            })
+            .collect();
+        let read = tokio::task::spawn_blocking(move || {
+            asked
+                .into_iter()
+                .filter_map(|(at, head, place)| {
+                    let text = adapters::territory::text_at(std::path::Path::new(&root), &head, &place.path, LINES_READ_AT_MOST).ok().flatten()?;
+                    lines_of(&text.text, &place).map(|lines| (at, lines))
+                })
+                .collect::<Vec<_>>()
+        })
+        .await
+        .unwrap_or_default();
+        for (at, lines) in read {
+            findings[at].lines = Some(lines);
+        }
     }
 
     /// Whether a pull request's merge is held by its review tools, and by what, in a sentence that names the pull

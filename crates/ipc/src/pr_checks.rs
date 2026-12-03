@@ -200,6 +200,9 @@ pub struct CheckLeftovers {
     /// Runs a rule would start wait past the pull request's `cap_cents`, until the owner calls `release_check_cap`.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub held_at_cap: bool,
+    /// The rule's cost cap on the pull request's review runs, in cents. Absent where the rule names none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cap_cents: Option<u32>,
 }
 
 /// One finding left on the card.
@@ -220,4 +223,8 @@ pub struct CheckLeftover {
     /// The Job's sentence with its mark: for `disputed`, its reason. Absent where it gave none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub why: Option<String>,
+    /// Up to 12 of the lines `place` names, from its start, as the pull request's head holds them. Absent where the
+    /// finding names no place or Fleet could not read them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lines: Option<String>,
 }

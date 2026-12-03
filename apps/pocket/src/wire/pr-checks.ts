@@ -96,6 +96,8 @@ export type CheckLeftovers = {
   merge_held?: boolean;
   /** Runs a rule would start wait past the pull request's `cap_cents`, until the owner calls `release_check_cap`. */
   held_at_cap?: boolean;
+  /** The rule's cost cap on the pull request's review runs, in cents. Absent where the rule names none. */
+  cap_cents?: number;
 };
 
 /** One finding left on the card. */
@@ -112,4 +114,9 @@ export type CheckLeftover = {
   mark: FindingMark;
   /** The Job's sentence with its mark: for `disputed`, its reason. Absent where it gave none. */
   why?: string;
+  /**
+   * Up to 12 of the lines `place` names, from its start, as the pull request's head holds them. Absent where the
+   * finding names no place or Fleet could not read them.
+   */
+  lines?: string;
 };
