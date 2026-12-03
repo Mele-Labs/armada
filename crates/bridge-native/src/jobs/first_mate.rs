@@ -106,6 +106,9 @@ pub(crate) struct MateView {
     refused: Option<SharedString>,
     sending: bool,
     log: record::Record,
+    /// Its contract as Fleet last answered, read each time the view opens.
+    held_contract: Option<ipc::FirstMateContract>,
+    _contract: Option<gpui::Task<()>>,
     _subs: Vec<Subscription>,
 }
 
@@ -148,6 +151,8 @@ impl MateView {
             refused: None,
             sending: false,
             log: record::Record::new(window, cx),
+            held_contract: None,
+            _contract: None,
             _subs: vec![sends, says, watch],
         }
     }
@@ -214,7 +219,31 @@ impl MateView {
     }
 
     fn contract(&self, cx: &App) -> Option<ipc::FirstMateContract> {
-        Self::mock(cx).and_then(|mock| mock.contract)
+        Self::mock(cx).and_then(|mock| mock.contract).or_else(|| self.held_contract.clone())
+    }
+
+    /// Read its contract from Fleet, for what it does on its own: he may have changed it in Settings since.
+    pub(super) fn read_contract(&mut self, cx: &mut Context<Self>) {
+        let Some(project) = self.record(cx).and_then(|one| one.hosted.as_ref()?.project.clone()) else { return };
+        let Some(port) = self.list.upgrade().and_then(|list| list.read(cx).port(cx)) else { return };
+        let route = format!("/projects/project/{}/first_mate", crate::link::percent_encoded(&project));
+        let read = cx.background_executor().spawn(async move {
+            let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| why.to_string())?;
+            match runtime.block_on(crate::transport::get(port, &route))? {
+                (200, bytes) => ipc::decode::<ipc::FirstMateContract>("FirstMateContract", &bytes).map_err(|why| why.to_string()),
+                (status, bytes) => Err(crate::refusal::Refusal::read("GET", &route, status, &bytes).to_string()),
+            }
+        });
+        self._contract = Some(cx.spawn(async move |this, cx| {
+            let read = read.await;
+            let _ = this.update(cx, |this, cx| match read {
+                Ok(contract) => {
+                    this.held_contract = Some(contract);
+                    cx.notify();
+                }
+                Err(why) => Note::warn("the first mate's contract was not read").field("why", why.as_str()).emit(),
+            });
+        }));
     }
 
     /// Choose row `at` of the item: its words go in the field, with the caret at their end.
@@ -791,6 +820,7 @@ impl JobsList {
             Some((view, _)) => view,
             None => cx.new(|cx| MateView::new(&me, session, window, cx)),
         };
+        view.update(cx, |view, cx| view.read_contract(cx));
         let keys = view.read(cx).focus().clone();
         self.mate = Some((view, self.picks));
         window.focus(&keys, cx);
@@ -811,7 +841,7 @@ impl JobsList {
         let operator = look.color(token::OPERATOR);
         let open = self.mate_view().is_some();
         let waiting = !mate.waiting_for.is_empty();
-        let name: SharedString = cx.try_global::<MockMate>().and_then(|mock| mock.contract.clone()).map(|contract| contract.name).filter(|name| !name.is_empty()).unwrap_or_else(|| "First mate".to_string()).into();
+        let name: SharedString = cx.try_global::<MockMate>().and_then(|mock| mock.contract.clone()).map(|contract| contract.name).or_else(|| mate.title.clone()).filter(|name| !name.is_empty()).unwrap_or_else(|| "First mate".to_string()).into();
         let key = crate::keymap::shown("select_first_mate");
         let row = div()
             .id("first-mate-row")
