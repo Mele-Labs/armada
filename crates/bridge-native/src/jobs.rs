@@ -1958,6 +1958,19 @@ impl JobsList {
         });
     }
 
+    /// A walk's Fleet asking a Job something new: the item joins the head of the Job's waiting items, as the event stream
+    /// would bring it.
+    pub fn mock_asked(job: &str, item: ipc::WaitingItem, cx: &mut App) -> Result<(), String> {
+        let list = cx.try_global::<MockList>().and_then(|held| held.0.upgrade()).ok_or("no Jobs list is drawn yet")?;
+        list.update(cx, |list, cx| {
+            let one = list.jobs.iter_mut().find(|one| one.id.as_str() == job).ok_or_else(|| format!("no Job {job} in the list"))?;
+            one.waiting_for.insert(0, item);
+            list.relist(cx);
+            cx.notify();
+            Ok(())
+        })
+    }
+
     /// A walk's `session.removed` for these Jobs, sent to the list it plays on.
     pub fn mock_gone(ids: &[String], cx: &mut App) -> Result<(), String> {
         let list = cx.try_global::<MockList>().and_then(|held| held.0.upgrade()).ok_or("no Jobs list is drawn yet")?;

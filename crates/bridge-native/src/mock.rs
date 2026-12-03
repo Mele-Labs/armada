@@ -2811,6 +2811,21 @@ const NEEDS_LONG_ASK: &str = r#"{"id":"agent-retry","text":"How should a refused
 {"label":"Ask each time","description":"Every refusal comes here as its own question with the forge's words, the branch and how far behind main it is. Nothing is pushed until you answer, and an answer applies to that one push only."},
 {"label":"Hand it to the merge queue","description":"The pull request is queued as it stands and the queue's own retries take over. The Job ends its part once the queue has it, and a queue failure opens a new Job for the fix with the failing Check named."}]}"#;
 
+/// A question Fleet sends a walk's Job mid-walk, by the scene's name: the Job and the item (`Verb::Asked`).
+pub fn asked_mid_walk(name: &str) -> Result<(&'static str, WaitingItem), String> {
+    let (job, wire) = match name {
+        // The needs-quiz Job asks while its round is open.
+        "quiz-job-asks" => ("mock-02", NEEDS_QUIZ_ASK),
+        other => return Err(format!("no mock ask named {other}")),
+    };
+    Ok((job, ipc::decode::<WaitingItem>("asked item", wire.as_bytes()).map_err(|why| why.to_string())?))
+}
+
+/// The question the needs-quiz Job asks mid-round.
+const NEEDS_QUIZ_ASK: &str = r#"{"id":"agent-errand-log","text":"Where does an errand's log go?","since":"2026-11-30T09:20:00Z","source":"agent","options":[
+{"label":"Under its row in the thread","description":"The log opens under the errand's row and folds when it ends."},
+{"label":"In a tab of its own","description":"The log opens beside the thread and stays until it is shut."}]}"#;
+
 /// The needs-quiz scenario's round: the second of a quiz about the first mate, with two topics left.
 const NEEDS_QUIZ_ROUND: &str = r#"{"id":"quiz:first-mate-2","text":"Quiz: First mate, round 2","since":"2026-11-30T09:12:00Z","source":"quiz","quiz":{
 "round":"first-mate-2","quiz":"First mate","number":2,"page":".armada/documents/quiz-first-mate.html","left":["Where errands run","What a switch asks"],"wrap_pick":false,

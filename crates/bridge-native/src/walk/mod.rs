@@ -142,6 +142,9 @@ pub enum Verb {
     /// The Macs the Phone Gateway lists move to a named scene (`pairing.rs`): `one-mac`, or `removed`, which sends
     /// the list the `session.removed` Fleet would. A scene changes data and presses nothing.
     Pairing(&'static str),
+    /// Fleet asks a Job something new: the named question of the mock (`mock::asked_mid_walk`) joins the Job's waiting items. A
+    /// scene changes data and presses nothing, and the keys stay where they were.
+    Asked(&'static str),
     /// The Jobs list's scope picked as a person picks it: press the scope button, then Paused in its menu,
     /// found by name. One step for the two, since the list is on the same screen.
     PausedScope,
@@ -505,6 +508,21 @@ pub static WALKS: &[Walk] = &[
             step("A pick closes the talk and goes on to the last question", Verb::Open("radio", "Until it ends"), "group", "Who flips a switch?"),
             step("On the last question the primary button reads Send round", Verb::Open("radio", "Only he does"), "button", "Send round"),
             step("Send round shows the round's end: keep going, or wrap up, the agent's pick first", Verb::Open("button", "Send round"), "radio", "Keep going"),
+        ],
+    },
+    Walk {
+        name: "quiz-keeps-its-place",
+        title: "A question the Job asks mid-round leaves the quiz where he was",
+        screen: Screen::Jobs,
+        scenario: "needs-quiz",
+        steps: &[
+            step("A press on a Job opens it on its quiz round, the first question in front", Verb::Press, "row", "Native Bridge foundation"),
+            step("A press on an option ticks its box", Verb::Open("checkbox", "Start a Job"), "checkbox", "Start a Job"),
+            step("Next goes to the second question", Verb::Open("button", "Next"), "group", "How long does Fleet wait on an errand?"),
+            step("The Job asks a question while the round is open; the round stays on the second question", Verb::Asked("quiz-job-asks"), "group", "How long does Fleet wait on an errand?"),
+            step("The first question keeps its pick", Verb::Look, "button", "Verbs: Start a Job"),
+            step("The new question waits on the card over the box, and takes nothing from the round", Verb::Look, "article", "Question: Where does an errand's log go?"),
+            step("A pick goes on to the last question, as before", Verb::Open("radio", "Until it ends"), "group", "Who flips a switch?"),
         ],
     },
     Walk {

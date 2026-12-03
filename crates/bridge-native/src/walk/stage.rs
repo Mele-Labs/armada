@@ -687,6 +687,10 @@ pub fn perform(step: &Step, focus: &Focus, window: &mut Window, cx: &mut App) ->
                 other => crate::pairing::scene(other, cx).map_err(Missed),
             }
         }
+        Verb::Asked(name) => {
+            let (job, item) = crate::mock::asked_mid_walk(name).map_err(Missed)?;
+            JobsList::mock_asked(job, item, cx).map_err(Missed)
+        }
         Verb::PausedScope => {
             let role = role_named("button").expect("a button is a role");
             // The view button reads the list's group while every Job is shown: By state or By project, as the walk opened it.

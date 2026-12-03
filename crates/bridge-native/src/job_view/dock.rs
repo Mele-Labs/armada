@@ -71,6 +71,10 @@ pub(super) struct DockState {
     pub front: Option<String>,
     /// The ask brought to the front of the Needs you card; absent, or answered, it is the first (`one_ask.rs`).
     pub ask_front: Option<String>,
+    /// The card's front when Fleet last changed what waits: a new ask placed before it does not take its place.
+    pub card_front: Option<String>,
+    /// What the panel would show whole, with nothing pressed, when Fleet last changed what waits: a second thing arriving keeps it open.
+    pub showing: Option<String>,
     /// Whether Esc folded the Needs you card to its band.
     pub ask_folded: bool,
     /// The draft whose whole body the card shows, by its ask's id.
@@ -456,6 +460,12 @@ impl JobView {
         keys
     }
 
+    /// The thing the panel shows whole with nothing pressed: a lone question, or a lone round of a quiz.
+    fn only_key(things: &[Thing], review: &[&NeedsYouRow]) -> Option<String> {
+        let only = things.len() == 1 && review.is_empty() && matches!(things[0], Thing::Ask(_) | Thing::Lapsed(_) | Thing::Row(NeedsYouRow { source: WaitingSource::Quiz, .. }));
+        only.then(|| Self::thing_key(&things[0]))
+    }
+
     pub(super) fn thing_key(thing: &Thing) -> String {
         match thing {
             Thing::Ask(ask) => format!("question:{}", ask.call.call),
@@ -489,6 +499,26 @@ impl JobView {
                 })
                 .collect()
         };
+        // What he has in front of him stays there until he answers it, skips it or moves away himself: a new ask joins the
+        // list or the card's dots and takes neither the panel nor the card's front from under him.
+        let (whole, present) = {
+            let (things, review) = self.things(id, cx);
+            (Self::only_key(&things, &review), things.iter().map(Self::thing_key).collect::<HashSet<String>>())
+        };
+        let up = self.needs_up(id, cx);
+        let queue: Vec<String> = self.ask_queue(id, cx).into_iter().map(|one| one.item.id).collect();
+        if let Some(dock) = self.pages.get_mut(id).map(|page| &mut page.dock) {
+            if up && dock.detail.is_none() && whole.is_none() {
+                dock.detail = dock.showing.take().filter(|was| present.contains(was));
+            }
+            // Kept folded too: the arrive that opens the panel reads it folded, and the next must still know what it showed.
+            dock.showing = whole;
+            let held = dock.ask_front.clone().filter(|front| queue.contains(front));
+            if held.is_none() {
+                dock.ask_front = dock.card_front.take().filter(|was| queue.contains(was));
+            }
+            dock.card_front = dock.ask_front.clone().filter(|front| queue.contains(front)).or_else(|| queue.first().cloned());
+        }
         // The thread's first card already stands for the Job's first ask, so a new question opens no panel over it (his note
         // of 26 Nov: the list kept opening with the card behind it).
         let carded = self.first_ask(id, cx).is_some();
@@ -929,10 +959,10 @@ impl JobView {
     fn render_panel(&self, id: &SharedString, things: &[Thing], review: &[&NeedsYouRow], room: Pixels, look: &Look, cx: &Context<Self>) -> AnyElement {
         let hue = look.color(token::STEP_WAITING);
         let detail = self.dock_of(id).and_then(|dock| dock.detail.clone());
-        let only = things.len() == 1 && review.is_empty() && matches!(things[0], Thing::Ask(_) | Thing::Lapsed(_) | Thing::Row(NeedsYouRow { source: WaitingSource::Quiz, .. }));
-        let detail = detail.or_else(|| only.then(|| Self::thing_key(&things[0])));
+        let only = Self::only_key(things, review);
+        let detail = detail.or_else(|| only.clone());
         let content = match detail.as_ref().and_then(|key| things.iter().find(|thing| &Self::thing_key(thing) == key)) {
-            Some(thing) => self.render_detail(id, thing, only, look, cx),
+            Some(thing) => self.render_detail(id, thing, only.is_some(), look, cx),
             None => Pinned::body(self.render_list(id, look, cx)),
         };
         // Up to 95% of the thread, band included, so the Job's head always shows (`NeedsYouPanel.css`, `__body`). Before the
