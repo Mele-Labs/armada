@@ -26,6 +26,7 @@ use super::deck::Deck;
 use super::rich_note::{kept_of, RichNote};
 use super::perm::Perm;
 use super::rows::{glyph, tip, Size};
+use crate::job_parts::glyphs::RichTip;
 use super::JobView;
 use crate::dropdown::Entry;
 use crate::labels::labelled;
@@ -210,6 +211,39 @@ pub(super) fn icon_of(kind: NeedsYouGlyphKind) -> &'static str {
         NeedsYouGlyphKind::Draft | NeedsYouGlyphKind::Document => "file-text",
         NeedsYouGlyphKind::Restart => "rotate-cw",
         NeedsYouGlyphKind::Done => "circle-check",
+    }
+}
+
+/// What the mark of a row says on hover: the word for the mark, what a press on the row does, and for a To do what follows.
+/// A row with no Fleet row is an ask of the thread, which a press opens.
+fn mark_tip(icon: &'static str, said: SharedString, row: Option<&NeedsYouRow>, building: bool) -> RichTip {
+    if building {
+        return RichTip::new(icon, said, "Fleet is still building the page.").then("A press opens it once it is ready.");
+    }
+    let Some(row) = row else { return RichTip::new(icon, said, "Opens the question.") };
+    let does = match &row.act {
+        NeedsYouAct::OpenPlan => "Opens the plan.",
+        NeedsYouAct::OpenSketch { .. } => "Opens the sketch.",
+        NeedsYouAct::OpenDocument { .. } => "Opens the page.",
+        NeedsYouAct::OpenDraft { .. } => "Opens the draft.",
+        NeedsYouAct::Walk { .. } => "Opens the page in the walk window.",
+        NeedsYouAct::Answer { .. } => "Opens the question.",
+        NeedsYouAct::Reply => "Opens the box for your words.",
+        NeedsYouAct::Run { .. } => "Runs the command where the Job works.",
+        NeedsYouAct::Steps { command: Some(_), .. } => "Runs the command where the Job works.",
+        NeedsYouAct::Steps { command: None, .. } => "Opens the steps.",
+        NeedsYouAct::ApprovePr { .. } => "Opens the pull request.",
+        NeedsYouAct::OpenJob { .. } => "Opens that Job.",
+        NeedsYouAct::Message => "Goes to the message box.",
+        NeedsYouAct::QueueStuck { .. } => "The buttons on the row act on the queue.",
+        NeedsYouAct::Restart { .. } => "Switches the build.",
+        NeedsYouAct::Done { .. } => "Opens a note box.",
+        NeedsYouAct::None => "Nothing to press.",
+    };
+    let tip = RichTip::new(icon, said, does);
+    match &row.act {
+        NeedsYouAct::Done { .. } => tip.then("The Job is told it is done."),
+        _ => tip,
     }
 }
 
@@ -671,7 +705,7 @@ impl JobView {
                 div()
                     .id(SharedString::from(format!("needs-glyph:{at}")))
                     .child(glyph(look, icon, Size::Small, look.color(token::FG_INVERSE)))
-                    .tooltip(tip(said))
+                    .tooltip(RichTip::new(icon, said, "Opens the list of what waits on you.").build())
                     .into_any_element()
             })
             .collect();
@@ -735,6 +769,7 @@ impl JobView {
                     .cursor_pointer()
                     .hover(|style| style.bg(look.color(token::FG_INVERSE).opacity(0.2)))
                     .child("Review all")
+                    .tooltip(RichTip::new("panel-right-open", "Review all", "Opens the review sheet on every ask of this Job.").then("Nothing is sent until you answer.").build())
                     .on_click(cx.listener(|this, _, window, cx| {
                         cx.stop_propagation();
                         this.review_all(window, cx);
@@ -772,7 +807,14 @@ impl JobView {
                         .rounded(look.length(token::RADIUS_MD))
                         .cursor_pointer()
                         .hover(|style| style.bg(look.color(token::FG_INVERSE).opacity(0.2)))
-                        .tooltip(tip("Fold"))
+                        .tooltip(
+                            if open {
+                                RichTip::new("chevron-down", "Fold", "Hides the list and keeps the band.")
+                            } else {
+                                RichTip::new("chevron-up", "Open", "Shows the list of what waits on you.")
+                            }
+                            .build(),
+                        )
                         .child(glyph(look, if open { "chevron-down" } else { "chevron-up" }, Size::Small, look.color(token::FG_INVERSE)))
                         .on_click(cx.listener(|this, _, window, cx| this.press_needs_band(window, cx))),
                     Role::Button,
@@ -1221,7 +1263,7 @@ impl JobView {
         let marks = rows.iter().map(|row| glyph(look, icon_of(row.glyph.kind), Size::Mark, look.color(token::FG_MUTED)));
         labelled(
             filled(look, div().id("needs-row:review"))
-                .child(div().id("needs-mark:review").flex_none().flex().items_center().gap(look.length(token::SPACE_1)).children(marks).tooltip(tip("Opens the review")))
+                .child(div().id("needs-mark:review").flex_none().flex().items_center().gap(look.length(token::SPACE_1)).children(marks).tooltip(RichTip::new("panel-right-open", "Review", "Opens the review sheet on the pages listed here.").then("Nothing is sent until you answer.").build()))
                 .child(div().flex_1().min_w_0().truncate().child(SharedString::from(said)))
                 .tab_index(0)
                 .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
@@ -1406,7 +1448,7 @@ impl JobView {
         } else {
             (glyph(look, icon, Size::Mark, look.color(token::FG_MUTED)).into_any_element(), said)
         };
-        let mark = div().id(SharedString::from(format!("needs-mark:{key}"))).flex_none().child(mark_glyph).tooltip(tip(said.clone()));
+        let mark = div().id(SharedString::from(format!("needs-mark:{key}"))).flex_none().child(mark_glyph).tooltip(mark_tip(if building { "loader-circle" } else { icon }, said.clone(), row, building).build());
         // A To do's words only select, so its mark is where a press opens the note box: named as its tooltip reads.
         let mark = if done.is_some() { labelled(mark, Role::Image, said).into_any_element() } else { mark.into_any_element() };
         let line = filled(look, div().id(SharedString::from(format!("needs-row:{key}"))))
