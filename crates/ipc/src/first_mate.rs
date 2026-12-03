@@ -71,3 +71,39 @@ pub enum FirstMateSwitchMode {
     Trial,
     Acting,
 }
+
+/// Who set a hold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HoldSetBy {
+    /// The project's first mate, on his word.
+    FirstMate,
+    /// He did, himself.
+    You,
+}
+
+/// One hold on a project: a rule every Job of the project follows until he lifts it, such as "no local builds, CI only".
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectHold {
+    /// Names the hold when it is lifted.
+    pub id: String,
+    /// The project, by id.
+    pub project: String,
+    /// The rule, in his words.
+    pub rule: String,
+    /// When it was set, RFC 3339.
+    pub set_at: String,
+    pub set_by: HoldSetBy,
+}
+
+/// `set_hold`: the rule to hold the project's Jobs to. The project is read from the path.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SetHold {
+    pub rule: String,
+}
+
+/// `list_holds` and `lift_hold`: the holds on one project now, the oldest first.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectHolds {
+    pub holds: Vec<ProjectHold>,
+}

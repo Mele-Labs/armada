@@ -168,6 +168,21 @@ impl Projects for FakeDaemon {
         Ok(ipc::FirstMateContract { project, ..contract })
     }
 
+    async fn list_holds(&self, project: String) -> Result<ipc::ProjectHolds, Refusal> {
+        held(&project)?;
+        Ok(ipc::ProjectHolds::default())
+    }
+
+    async fn set_hold(&self, project: String, set: ipc::SetHold) -> Result<ipc::ProjectHold, Refusal> {
+        held(&project)?;
+        Ok(ipc::ProjectHold { id: "hold-1".into(), project, rule: set.rule, set_at: "2026-12-02T18:20:00Z".into(), set_by: ipc::HoldSetBy::FirstMate })
+    }
+
+    async fn lift_hold(&self, project: String, _hold: String) -> Result<ipc::ProjectHolds, Refusal> {
+        held(&project)?;
+        Ok(ipc::ProjectHolds::default())
+    }
+
     async fn read_metrics(&self, project: String) -> Result<ipc::MetricReadings, Refusal> {
         held(&project)?;
         Ok(ipc::MetricReadings { project, readings: Vec::new() })
