@@ -131,6 +131,7 @@ mod tests {
             queued: false,
             edited_at: None,
             aside: None,
+            talk: None,
         }
     }
 

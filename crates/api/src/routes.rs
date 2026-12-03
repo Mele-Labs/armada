@@ -819,6 +819,8 @@ fn surface(served: Served) -> Router {
         .route("/sessions/for_you/withdraw", post(crate::hosted_sessions::withdraw_for_you))
         .route("/sessions/for_you/order", post(crate::hosted_sessions::order_for_you))
         .route("/sessions/waiting/order", post(crate::hosted_sessions::order_waiting))
+        .route("/sessions/waiting/later", post(crate::hosted_sessions::later_waiting))
+        .route("/sessions/talk", post(crate::hosted_sessions::join_talk))
         .route("/sessions/for_you/line", post(crate::hosted_sessions::line_for_you))
         .route("/sessions/for_you/add", post(crate::hosted_sessions::add_for_you))
         .route(
@@ -1029,6 +1031,16 @@ fn surface(served: Served) -> Router {
             "/projects/project/:project/first_mate",
             get(crate::projects::get_first_mate).post(crate::projects::save_first_mate),
         )
+        .route(
+            "/projects/project/:project/first_mate/brings_examples",
+            get(crate::projects::list_brings_examples).post(crate::projects::write_brings_example),
+        )
+        .route(
+            "/projects/project/:project/first_mate/errands",
+            get(crate::projects::list_errands).post(crate::projects::set_errand),
+        )
+        .route("/projects/project/:project/first_mate/errands/:errand/end", post(crate::projects::end_errand))
+        .route("/projects/project/:project/first_mate/items/read", post(crate::projects::read_item))
         .route(
             "/projects/project/:project/holds",
             get(crate::projects::list_holds).post(crate::projects::set_hold),

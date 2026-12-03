@@ -44,6 +44,8 @@ mod events;
 mod session_wire;
 /// A run item names the Mac its command is for.
 mod waiting_mac;
+/// An item carries the first mate's reading of it.
+mod first_mate_reading;
 mod message_edits;
 mod issue_reading;
 /// A refused body names its whole shape.

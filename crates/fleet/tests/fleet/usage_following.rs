@@ -146,7 +146,7 @@ async fn the_size_nudge_waits_for_a_quiet_moment_and_is_sent_once() {
     let id = SessionId::carried(&session);
     let wait = |items: Vec<WaitingInput>| SetWaitingFor { session_id: Some(id.clone()), items };
     fleet
-        .waiting_for(None, wait(vec![WaitingInput { approves: false, id: "pick".into(), text: "Pick the name".into(), act: None, options: Vec::new(), steps: Vec::new(), artifact: None }]))
+        .waiting_for(None, wait(vec![WaitingInput { approves: false, id: "pick".into(), text: "Pick the name".into(), act: None, options: Vec::new(), steps: Vec::new(), artifact: None, read: None, about_jobs: Vec::new(), area: None }]))
         .await
         .expect("kept");
 

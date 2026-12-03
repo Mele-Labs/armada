@@ -121,6 +121,17 @@ pub trait HostedSessions: Send + Sync + 'static {
         self.send_session_message(sent)
     }
 
+    /// [`Self::send_session_message_aiming`] with the item of the Job's waiting list on his screen as he sent
+    /// (`SendSessionMessageBody::on_screen`). A host that reads no screen takes the message and leaves it.
+    fn send_session_message_on_screen(
+        self: Arc<Self>,
+        sent: SendSessionMessage,
+        aim: Option<ipc::ModAim>,
+        _on_screen: Option<String>,
+    ) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send {
+        self.send_session_message_aiming(sent, aim)
+    }
+
     /// `edit_session_message`: new words for a message the person sent. A turn still held changes in
     /// place; one already written is corrected, the row marked and the agent told. **Answers at once**,
     /// the reply the thread's.
@@ -625,6 +636,12 @@ pub trait HostedSessions: Send + Sync + 'static {
     /// `order_waiting`: the Job's open asks it placed first, each with why, replacing the order before.
     /// [`Refusal::Unacceptable`] naming each id that is not an open ask now, or for a blank id or why.
     fn order_waiting(self: Arc<Self>, order: ipc::OrderWaiting) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send;
+    /// `later_waiting`: the person puts one open ask off for later, to the end of the Job's order. The person's alone.
+    /// [`Refusal::Unacceptable`] for an id that is not an open ask now, or a call from inside a Job.
+    fn later_waiting(self: Arc<Self>, later: ipc::LaterWaiting) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send;
+    /// `join_talk`: the talk a project's first mate's next replies join. [`Refusal::Unacceptable`] for a caller that is
+    /// not a project's session, or an item not on its waiting list now.
+    fn join_talk(self: Arc<Self>, join: ipc::JoinTalk) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send;
     /// `order_for_you`: the rows placed first, replacing the order before. [`Refusal::Unacceptable`] naming each
     /// id that is not a row now.
     fn order_for_you(self: Arc<Self>, order: ipc::OrderForYou) -> impl Future<Output = Result<ipc::ForYou, Refusal>> + Send;

@@ -98,6 +98,8 @@ pub(crate) const THE_PERSONS_OWN: &[(&str, &str)] = &[
     ("save_first_mate", "changes a first mate's contract"),
     // His Undo of what the first mate did is his own: a Job or the first mate undoing an act would undo its own record.
     ("undo_first_mate_act", "undoes an act of a first mate"),
+    // Putting an ask off for later is his say on what he sees first, so neither a Job nor the first mate makes it.
+    ("later_waiting", "puts an ask off for later"),
     ("upsert_features", "keeps the feature catalog"),
     ("change_feature", "keeps the feature catalog"),
     ("change_area", "keeps the feature catalog"),

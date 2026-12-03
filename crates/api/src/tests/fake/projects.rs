@@ -170,6 +170,56 @@ impl Projects for FakeDaemon {
         Ok(ipc::FirstMateContract { project, ..contract })
     }
 
+    async fn list_brings_examples(&self, project: String) -> Result<ipc::BringsExamples, Refusal> {
+        held(&project)?;
+        Ok(ipc::BringsExamples::default())
+    }
+
+    async fn write_brings_example(&self, project: String, write: ipc::WriteBringsExample) -> Result<ipc::BringsExample, Refusal> {
+        held(&project)?;
+        Ok(ipc::BringsExample { line: write.line, would_bring: write.would_bring, would_not: write.would_not, written_at: "2026-12-03T09:00:00Z".into() })
+    }
+
+    async fn list_errands(&self, project: String) -> Result<ipc::Errands, Refusal> {
+        held(&project)?;
+        Ok(ipc::Errands::default())
+    }
+
+    async fn set_errand(&self, project: String, set: ipc::SetErrand) -> Result<ipc::Errand, Refusal> {
+        held(&project)?;
+        Ok(ipc::Errand {
+            id: "errand-1".into(),
+            project,
+            words: set.words,
+            until: set.until,
+            every: set.every,
+            state: ipc::ErrandState::Open,
+            set_at: "2026-12-03T09:10:00Z".into(),
+            ended_at: None,
+            ended_why: None,
+        })
+    }
+
+    async fn end_errand(&self, project: String, errand: String, end: ipc::EndErrand) -> Result<ipc::Errand, Refusal> {
+        held(&project)?;
+        Ok(ipc::Errand {
+            id: errand,
+            project,
+            words: "pause all Jobs".into(),
+            until: None,
+            every: None,
+            state: ipc::ErrandState::Ended,
+            set_at: "2026-12-03T09:10:00Z".into(),
+            ended_at: Some("2026-12-03T10:00:00Z".into()),
+            ended_why: Some(end.why),
+        })
+    }
+
+    async fn read_item(&self, project: String, read: ipc::ReadItem) -> Result<ipc::SessionRecord, Refusal> {
+        held(&project)?;
+        Err(Refusal::NotFound(raised("fleet.item_reading_elsewhere", &format!("project {project} has no Job {}", read.session_id.as_str()))))
+    }
+
     async fn list_holds(&self, project: String) -> Result<ipc::ProjectHolds, Refusal> {
         held(&project)?;
         Ok(ipc::ProjectHolds::default())

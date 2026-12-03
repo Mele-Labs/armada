@@ -27,6 +27,8 @@ mod first_mate_notes;
 mod first_mate_reminders;
 mod first_mate_starts;
 mod project_holds;
+mod first_mate_errands;
+mod first_mate_brings_examples;
 mod held_notices;
 mod job_values;
 mod home_kinds;

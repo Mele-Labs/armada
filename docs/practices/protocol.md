@@ -2392,3 +2392,24 @@ His notes on a screen of Armada wait the same way, as `NoteKind` `annotation`, i
 Bridge reads what was done with an annotation from `list_notes`, matching each to its `.armada/annotations/<id>.json` by `id`.
 An older reader ignores `settled`.
 Nothing in Bridge draws it yet.
+
+## A first mate's reading of a Job's ask: `read_item`, `WaitingItem.first_mate`
+
+Since 3 Dec 2026.
+`crates/ipc/src/sessions.rs`, `crates/ipc/src/first_mate.rs`, `crates/ipc/operations/read_item.toml`, `crates/fleet/src/project_session/item_reading.rs`.
+**One operation and its types**: `ReadItem` and `FirstMateReading`, and one optional field, `WaitingItem.first_mate`; three error codes, 404 `fleet.item_reading_elsewhere`, 422 `fleet.item_reading_closed` and 422 `fleet.item_reading_refused`, and it reuses 422 `fleet.session_waiting_job`.
+The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `read_item` (`POST /projects/project/:project/first_mate/items/read`) | The first mate writes, Fleet reads | `ReadItem` `{ session_id, item, read?, about_jobs?, area? }`, at least one of the three. Answers the Job's `SessionRecord` and publishes `session.changed`. A second one on the same ask replaces the first |
+| `WaitingItem.first_mate` on `SessionRecord.waiting_for`, `with_parent` and `with_first_mate` | Fleet writes, Bridge and Pocket read | `FirstMateReading` `{ read?, about_jobs?, area?, at }`, absent where the first mate gave none. Present only on an open ask, never on `closed` |
+
+**Why.**
+The first mate gets no Job acts, so it could not read a Job's ask through `waiting_for`; its read now sits beside the Job's own.
+`.armada/documents/first-mate.html`, *What goes first*.
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+An older reader ignores `first_mate`.
+Nothing in Bridge draws it yet.

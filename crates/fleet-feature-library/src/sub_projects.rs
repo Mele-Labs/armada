@@ -101,7 +101,11 @@ pub fn goal_met_item(ask: &GoalAsk, done: Option<&str>) -> Option<WaitingItem> {
         goal_met: Some(GoalMet { sub_project: ask.kept.id.clone(), goal: ask.kept.goal.clone(), landed: ask.landed.clone() }),
         done: None,
         quiz: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
         check_leftovers: None,
+        first_mate: None,
     })
 }
 

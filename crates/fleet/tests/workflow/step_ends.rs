@@ -100,6 +100,7 @@ fn said(n: u32, id: &str, text: &str) -> SessionRow {
         edited_at: None,
         aside: None,
         sketches: Vec::new(),
+        talk: None,
     }
 }
 

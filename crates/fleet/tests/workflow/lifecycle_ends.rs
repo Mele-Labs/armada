@@ -121,6 +121,7 @@ fn row(n: u32, from: SessionVoice, text: &str) -> SessionRow {
         edited_at: None,
         aside: None,
         sketches: Vec::new(),
+        talk: None,
     }
 }
 

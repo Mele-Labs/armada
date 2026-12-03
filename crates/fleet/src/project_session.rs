@@ -10,11 +10,14 @@
 //! writes.
 
 internal! {
+mod brings;
 pub(crate) mod channel;
 mod contract;
+mod errands;
 mod gate;
 mod hearing;
 mod holds;
+pub(crate) mod item_reading;
 mod journal;
 mod notes;
 mod reminders;
@@ -27,8 +30,11 @@ mod wakes;
 
 pub use gate::OTHER_PROJECT;
 pub use hearing::keep_the_ends_told;
+pub use brings::BRINGS_EXAMPLE_REFUSED;
 pub use contract::{DEFAULT_NAME, FIRST_MATE_REFUSED};
+pub use errands::{ERRAND_ENDED, ERRAND_REFUSED, NO_SUCH_ERRAND};
 pub use holds::{HOLD_REFUSED, NO_SUCH_HOLD};
+pub use item_reading::{ITEM_READING_CLOSED, ITEM_READING_ELSEWHERE, ITEM_READING_REFUSED};
 pub use notes::{NOTE_NOT_YOURS, NOTE_SETTLE_REFUSED, NO_SUCH_HELD_NOTE};
 pub(crate) use notes::NotesNow;
 pub use reminders::{NO_SUCH_REMINDER, REMINDER_REFUSED};

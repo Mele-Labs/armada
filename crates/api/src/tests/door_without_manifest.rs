@@ -186,16 +186,27 @@ async fn the_first_mate_is_offered_priority_stop_and_holds_and_no_merge() {
 
     let first_mate = posted(&app, SESSION, LISTING).await;
 
-    for tool in ["prioritise_session", "stop_session", "wait_on_job", "clear_wait", "tell_session", "set_hold", "list_holds", "lift_hold", "set_reminder", "list_reminders", "drop_reminder", "settle_start", "list_held_starts", "get_vitals", "file_ask"] {
+    for tool in ["prioritise_session", "stop_session", "wait_on_job", "clear_wait", "tell_session", "set_hold", "list_holds", "lift_hold", "set_reminder", "list_reminders", "drop_reminder", "settle_start", "list_held_starts", "get_vitals", "file_ask", "write_brings_example", "list_brings_examples", "set_errand", "end_errand", "list_errands", "join_talk", "read_item"] {
         assert!(first_mate.contains(&named(tool)), "`{tool}` is offered to the first mate: {first_mate}");
     }
     assert!(!another.contains(&named("prioritise_session")), "a priority is not a Job's to give: {another}");
-    for tool in ["set_hold", "list_holds", "lift_hold", "set_reminder", "list_reminders", "drop_reminder", "settle_start", "list_held_starts"] {
+    for tool in ["set_hold", "list_holds", "lift_hold", "set_reminder", "list_reminders", "drop_reminder", "settle_start", "list_held_starts", "write_brings_example", "list_brings_examples", "set_errand", "end_errand", "list_errands", "join_talk", "read_item"] {
         assert!(!another.contains(&named(tool)), "`{tool}` is the first mate's alone: {another}");
     }
     for tool in ["merge_pull_request_by_number", "enable_auto_merge"] {
         assert!(!first_mate.contains(&named(tool)), "`{tool}` merges, and is not offered: {first_mate}");
     }
+}
+
+/// **A Job attaches no reading to an ask**: `read_item` is the first mate's, and a Job's call to it is refused at the door.
+#[tokio::test]
+async fn a_job_calling_read_item_is_refused_at_the_door() {
+    let (_daemon, app) = hosting_a_session();
+    let refused = posted(&app, SESSION, &calling("read_item", r#"{"session_id":"s-1","item":"merge","read":"green"}"#)).await;
+    assert!(refused.contains("\"isError\":true"), "{refused}");
+    assert!(refused.contains("not a tool this Fleet offers"), "{refused}");
+    let inside = crate::WordsReach::of_a_hosted_session();
+    assert!(!inside.may("read_item"), "and at a door inside a Manifest: {}", inside.refusing("read_item"));
 }
 
 /// At a door inside a Manifest the reach decides, and it refuses the same acts by name.

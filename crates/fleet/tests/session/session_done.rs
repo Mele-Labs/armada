@@ -30,6 +30,9 @@ fn owed(id: &SessionId, items: usize) -> SetWaitingFor {
                 options: Vec::new(),
                 steps: Vec::new(),
                 artifact: None,
+                read: None,
+                about_jobs: Vec::new(),
+                area: None,
             })
             .collect(),
     }

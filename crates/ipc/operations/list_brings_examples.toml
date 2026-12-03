@@ -1,0 +1,13 @@
+[operations.list_brings_examples]
+ask_tool = "none"
+kind = "query"
+transport = "HTTP"
+agent_access = "Operator"
+description = "The examples a project's first mate wrote under each line of what it brings the person"
+notes = """
+`GET /projects/project/:project/first_mate/brings_examples`. Answers `BringsExamples`: `examples`, each `BringsExample` with its `line`, `would_bring`, `would_not` and `written_at`, for the lines the contract has now in the contract's order. A line the contract no longer has is left out, and so is a line with none written yet. Bridge reads the same route to draw them under each line.
+
+404 `fleet.no_such_project` for a project he has none of.
+
+`agent_access` is `Operator`: a first mate reads the examples of its own project, which the door holds it to.
+"""

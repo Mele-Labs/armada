@@ -133,6 +133,10 @@ mod first_mate_reminders;
 mod first_mate_starts;
 mod first_mate_days;
 mod project_holds;
+/// The errands he handed a project's first mate.
+mod first_mate_errands;
+/// The examples a first mate wrote under the lines of what it brings him.
+mod first_mate_brings_examples;
 /// Every act a project's first mate made through Fleet's door.
 mod first_mate_acts;
 /// The notes and bug reports about Armada held for Armada's first mate, and what it did with each.
@@ -359,6 +363,8 @@ pub use first_mate_notes::KeptFirstMateNote;
 pub use first_mate_reminders::KeptFirstMateReminder;
 pub use first_mate_starts::KeptFirstMateStart;
 pub use project_holds::KeptProjectHold;
+pub use first_mate_errands::KeptErrand;
+pub use first_mate_brings_examples::KeptBringsExample;
 pub use margin_threads::{KeptMarginMessage, KeptMarginNote, KeptMarginPlanSpot, KeptMarginRound, KeptMarginSuggestion, KeptMarginThread};
 pub use for_you::{KeptForYouAdded, KeptForYouMark, NewForYouAdded};
 pub use waiting_order::KeptWaitingPlace;
@@ -388,7 +394,7 @@ pub use projects::{
     Edited, KeptAsked, KeptHolder, KeptProject, KeptProjectRow, KeptProjects, KeptRowItem, KeptTaskIssue, KeptTaskPull, KeptTaskState, LOOSE as LOOSE_PROJECT,
 };
 pub use session_init::KeptInit;
-pub use session_waiting::{KeptApproval, KeptClosed, KeptWaiting};
+pub use session_waiting::{KeptApproval, KeptClosed, KeptFirstMateReading, KeptWaiting};
 pub use session_done_claims::KeptDoneClaim;
 pub use session_checks::KeptSessionCheck;
 pub use kept_looks::KeptLook;
