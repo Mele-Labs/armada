@@ -3,7 +3,7 @@
 
 use adapter_traits::{CallDetail, DroneEvent, TaskStatus};
 use api::Sessions;
-use ipc::{Attachment, AttachmentState, SessionId};
+use ipc::{Attachment, AttachmentReport, AttachmentState, SessionFact, SessionId, SessionReport};
 
 use fleet_support::session_host::{eventually, rig_placing, Rig};
 
@@ -205,4 +205,28 @@ async fn a_process_that_is_replaced_gives_its_standing_tasks_back() {
     Hosted::let_go(&mut rig.fleet.hosts().of(id.as_str()).state());
     rig.send(&id, "again").await;
     eventually(|| async { background(&rig, &id).await[0].state == AttachmentState::GivenBack }).await;
+}
+
+/// The mod tells every task it saw start again to a Fleet that came back, and it is never told how a subagent's
+/// command ended: on 1 Dec twelve commands that had ended read as running after a Fleet restart.
+#[tokio::test]
+async fn a_task_that_ended_does_not_stand_again_when_the_mod_tells_its_start_again() {
+    let rig = rig_placing(None);
+    let id = running(&rig).await;
+    rig.stand_in.hears(0, Heard::Subagent { events: vec![called("Bash", "toolu_7", "make")], call: Some("toolu_1".into()) });
+    rig.stand_in.says(0, vec![started("t7", "toolu_7", "build", true)]);
+    eventually(|| async { background(&rig, &id).await.len() == 1 }).await;
+    rig.stand_in.says(0, vec![ended("t7", TaskStatus::Completed, Some("/tmp/t7.output"), Some(0))]);
+    eventually(|| async { background(&rig, &id).await[0].state == AttachmentState::Spent }).await;
+
+    let detail = [("form", "command"), ("task", "build"), ("command", "make")].into_iter().map(|(key, value)| (key.to_string(), value.to_string())).collect();
+    let attachment = AttachmentReport { kind: "background".into(), target: "t7".into(), detail };
+    let fact = SessionFact::Attached { attachment };
+    rig.fleet.report_session(SessionReport { harness: adapters::HOSTED_HARNESS.into(), session_id: id.clone(), fact }).await.unwrap();
+
+    let row = background(&rig, &id).await.remove(0);
+    assert_eq!(row.state, AttachmentState::Spent, "a task that ended runs no more");
+    assert_eq!((said(&row, "status").as_deref(), said(&row, "exit").as_deref()), (Some("completed"), Some("0")), "and how it ended stays");
+    let record = rig.fleet.list_sessions(None, None, None).await.unwrap().sessions.into_iter().find(|one| one.id == id).unwrap();
+    assert!(record.running.is_empty(), "nothing is listed as running: {:?}", record.running);
 }

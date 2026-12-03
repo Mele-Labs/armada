@@ -1,5 +1,5 @@
-//! What the right column's tabs are: Open, Done and Deferred, and the kinds + opens after them (Plan,
-//! Changes, Ledger, Files, Subagents, Checks in `panes.rs`, Spine in `spine.rs`, Judge in `judge_tab.rs`, For you in `for_you_tab.rs`, Q&A in `questions.rs`),
+//! What the right column's tabs are: Deferred, and the kinds + opens after it (Plan, Changes, Ledger, Files, Subagents,
+//! Checks in `panes.rs`, Judge in `judge_tab.rs`, For you in `for_you_tab.rs`, Q&A in `questions.rs`),
 //! with the column's state on a Job's page and the look of a strip's tab. Any pane may hold any of them
 //! (`place_draw.rs`); Now is `now.rs`.
 
@@ -19,10 +19,8 @@ pub(super) const ASK_FOR_UPDATE: &str = "Bring your task list up to date with Ta
 /// stays shut on a Job until + opens it.
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 pub(super) enum Zone {
-    #[default]
-    Open,
-    Done,
     Deferred,
+    #[default]
     Plan,
     Story,
     Changes,
@@ -36,7 +34,6 @@ pub(super) enum Zone {
     Workflow,
     System,
     Bays,
-    Spine,
     Judge,
     Artifacts,
     ForYou,
@@ -46,9 +43,7 @@ pub(super) enum Zone {
 }
 
 impl Zone {
-    pub(super) const ALL: [Zone; 23] = [
-        Zone::Open,
-        Zone::Done,
+    pub(super) const ALL: [Zone; 20] = [
         Zone::Deferred,
         Zone::Plan,
         Zone::Story,
@@ -63,7 +58,6 @@ impl Zone {
         Zone::Workflow,
         Zone::System,
         Zone::Bays,
-        Zone::Spine,
         Zone::Judge,
         Zone::Artifacts,
         Zone::ForYou,
@@ -74,8 +68,6 @@ impl Zone {
 
     pub(super) fn id(self) -> &'static str {
         match self {
-            Zone::Open => "open",
-            Zone::Done => "done",
             Zone::Deferred => "deferred",
             Zone::Plan => "plan",
             Zone::Story => "story",
@@ -90,7 +82,6 @@ impl Zone {
             Zone::Workflow => "workflow",
             Zone::System => "system",
             Zone::Bays => "bays",
-            Zone::Spine => "spine",
             Zone::Judge => "judge",
             Zone::Artifacts => "artifacts",
             Zone::ForYou => "for_you",
@@ -102,8 +93,6 @@ impl Zone {
 
     pub(super) fn look(self) -> (&'static str, &'static str) {
         match self {
-            Zone::Open => ("circle", "Open"),
-            Zone::Done => ("circle-check", "Done"),
             Zone::Deferred => ("circle-dashed", "Deferred"),
             Zone::Plan => ("list-checks", "Plan"),
             Zone::Story => ("book-open", "Story"),
@@ -118,7 +107,6 @@ impl Zone {
             Zone::Workflow => ("workflow", "Workflow"),
             Zone::System => ("cpu", "System"),
             Zone::Bays => ("layout-grid", "Bays"),
-            Zone::Spine => ("waypoints", "Spine"),
             Zone::Judge => ("scale", "Judge"),
             Zone::Artifacts => ("shapes", "Artifacts"),
             Zone::ForYou => ("user-check", "For you"),
@@ -139,9 +127,7 @@ pub(super) struct SideState {
     pub(super) watches_ended: bool,
     /// Watches stopped or deleted from here, drawn so until Fleet's record says so or refuses.
     pub(super) watch_acted: std::collections::HashMap<String, super::watching::Acted>,
-    /// The Spine's Deferred frame is open to its list.
-    pub(super) later_open: bool,
-    /// The Spine's Brief is open to the whole brief and how the Job started.
+    /// The Plan tab's Brief is open to the whole brief and how the Job started.
     pub(super) brief_open: bool,
     /// The workflow he picked from the head, with the one the record named then: it stands until
     /// the record names another, or Fleet refuses it.
@@ -152,10 +138,6 @@ pub(super) struct SideState {
     pub(super) skips: std::collections::HashMap<u32, (bool, bool)>,
     /// A step he jumped to, with the step the record was at then.
     pub(super) jumped: Option<(Option<u32>, u32)>,
-    /// The stretches of a gated plan whose tasks are open, by stretch and state.
-    pub(super) chunks: HashSet<String>,
-    /// The Open group after the last step is folded.
-    pub(super) open_group_shut: bool,
     /// The chip of Needs you he pressed on this Job; none until he does.
     pub(super) needs_chip: Option<super::column_bands::Pressed>,
     /// The step the Job was at when last seen here, which a move from opens the next step's tabs. None until seen.

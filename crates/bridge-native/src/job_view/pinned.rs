@@ -3,10 +3,10 @@
 //! what he sent that waits for the Job's Mac, the card of a wait for a worktree slot, and the card of a move to his
 //! other Mac.
 
-use gpui::{div, prelude::*, AnimationExt, AnyElement, Context, Role, SharedString};
+use gpui::{div, prelude::*, AnimationExt, AnyElement, Context, KeyDownEvent, Role, SharedString};
 use ipc::{RunningKind, ThreadItem, ToolSubagent, ToolSubagentState};
 
-use super::rows::{elapsed_words, mono, tip};
+use super::rows::{chevron, elapsed_words, mono, tip};
 use super::head::STOP_RUNNING;
 use super::JobView;
 use crate::labels::labelled;
@@ -130,16 +130,64 @@ impl JobView {
         seen
     }
 
-    /// "In the background": a hairline over a small label and a row for each subagent or command running past the line, each with
-    /// its kind, its name, how long it has run and a Stop that ends that one and never the turn. The live card holds it, the
-    /// working pill holds it, or a card of its own does (`Extra::Background`). `None` where nothing runs.
+    /// "In the background": one line under a hairline, folded until pressed (the owner, 1 Dec 2026). Open, a row for each
+    /// subagent or command running past the line, each with its kind, its name, how long it has run and a Stop that ends that one
+    /// and never the turn. The live card holds it, the working pill holds it, or a card of its own does (`Extra::Background`).
+    /// `None` where nothing runs.
     pub(super) fn background_section(&self, id: &str, hairline: bool, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let behind = self.behind(id, cx);
         if behind.is_empty() {
             return None;
         }
+        let open = self.pages.get(id).is_some_and(|page| page.background_open);
+        let spot = self.pages.get(id).map(|page| page.keys.spot("background-head", cx));
+        let count = behind.len();
+        let commands = behind.iter().filter(|one| one.kind == RunningKind::BackgroundTask).count();
+        let counted = [(commands, "command"), (count - commands, "subagent")]
+            .into_iter()
+            .filter(|(count, _)| *count > 0)
+            .map(|(count, what)| format!("{count} {what}{}", if count == 1 { "" } else { "s" }))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let head = div()
+            .id("background-head")
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_1))
+            .min_w_0()
+            .min_h(look.length(token::H_CONTROL_SM))
+            .rounded(look.length(token::RADIUS_SM))
+            .text_size(look.length(token::TEXT_XS))
+            .line_height(look.length(token::LEADING_XS))
+            .text_color(look.color(token::FG_MUTED))
+            .cursor_pointer()
+            .hover(|style| style.bg(look.color(token::BG_HOVER)))
+            .focus_visible(|style| style.bg(look.color(token::BG_HOVER)))
+            .aria_expanded(open)
+            .child(chevron(look, open))
+            .child("In the background")
+            // Open, the rows are there to see, so the figure stands only on the folded line.
+            .when(!open, |head| {
+                head.child(div().id("background-count").flex_none().px(look.length(token::SPACE_1)).font_family(mono(look)).text_color(look.color(token::FG_SUBTLE)).child(SharedString::from(count.to_string())).tooltip(tip(counted)))
+            })
+            .on_click(cx.listener({
+                let id = id.to_string();
+                move |this, _, _, cx| {
+                    cx.stop_propagation();
+                    this.fold_background(&id, cx);
+                }
+            }));
+        let head = match spot.as_ref() {
+            Some(spot) => head.track_focus(&spot.focus).tab_index(0),
+            None => head,
+        };
+        let head = labelled(head, Role::Button, "In the background");
         let off = self.off_to(id, STOP_RUNNING, cx);
         let ink = look.color(if off.is_some() { token::FG_SUBTLE } else { token::STATUS_COMPLETED_FAILED });
+        // Open, five rows stand in sight and the rest scroll inside the section, so a long run of work never pushes the thread away.
+        const ROWS_IN_SIGHT: usize = 5;
+        let overflows = count > ROWS_IN_SIGHT;
+        let rows_high = look.length(token::H_CONTROL) * ROWS_IN_SIGHT as f32 + look.length(token::SPACE_2) * (ROWS_IN_SIGHT - 1) as f32;
         let rows = behind.into_iter().map(|one| {
             let key = one.id.clone();
             let stop = labelled(
@@ -187,6 +235,7 @@ impl JobView {
             );
             div()
                 .id(SharedString::from(format!("background-row:{}", one.id)))
+                .flex_none()
                 .flex()
                 .items_center()
                 .gap(look.length(token::SPACE_2))
@@ -220,13 +269,44 @@ impl JobView {
                     .min_w_0()
                     .font_family(look.font_stack(token::FONT_SANS).into_iter().next().unwrap_or_default())
                     .when(hairline, |section| section.pt(look.length(token::SPACE_2)).border_t(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)))
-                    .child(div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_MUTED)).child("In the background"))
-                    .child(div().flex().flex_col().gap(look.length(token::SPACE_2)).min_w_0().children(rows)),
+                    // Esc folds open rows while focus is among them.
+                    .on_key_down(cx.listener({
+                        let id = id.to_string();
+                        move |this, event: &KeyDownEvent, _, cx| {
+                            if open && event.keystroke.key == "escape" && !event.keystroke.modifiers.modified() && !this.note_offering(cx) {
+                                this.fold_background(&id, cx);
+                                cx.stop_propagation();
+                            }
+                        }
+                    }))
+                    .child(head)
+                    .when(open, |section| {
+                        let rows = div()
+                            .id("background-rows")
+                            .flex()
+                            .flex_col()
+                            .gap(look.length(token::SPACE_2))
+                            .min_w_0()
+                            .max_h(rows_high)
+                            .overflow_y_scroll()
+                            // While the rows scroll, the wheel over them moves them alone and leaves the thread where it is.
+                            .when(overflows, |rows| rows.on_scroll_wheel(|_, _, cx| cx.stop_propagation()))
+                            .children(rows);
+                        section.child(labelled(rows, Role::List, "Work in the background"))
+                    }),
                 Role::Region,
                 "In the background",
             )
             .into_any_element(),
         )
+    }
+
+    /// The background section opened or folded on this Job: the thread measures what holds it again.
+    fn fold_background(&mut self, id: &str, cx: &mut Context<Self>) {
+        let Some(page) = self.pages.get_mut(id) else { return };
+        page.background_open = !page.background_open;
+        page.list.remeasure();
+        cx.notify();
     }
 
     /// A card of its own for what runs past a turn that has ended: the section alone.

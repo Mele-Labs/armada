@@ -331,16 +331,17 @@ mod tests {
     /// the thread draws is one small row in the column's Needs you, named for the walk and where it stands (his pick, 30 Nov).
     #[gpui::test]
     fn the_needs_you_item_and_the_row_of_a_building_walk_read_building(cx: &mut gpui::TestAppContext) {
-        use super::super::parts_fold::{drawn_like, redraw};
+        use super::super::parts_fold::drawn_like;
         let (view, cx) = on_screen(cx);
         let item = drawn_like(cx, gpui::Role::Button, "Go to walk Walk bar buttons");
         assert!(!item.is_empty() && item.iter().all(|name| name == "Go to walk Walk bar buttons, Building"), "the item reads Building: {item:?}");
         let built = drawn_like(cx, gpui::Role::Button, "Go to walk Strip marks");
         assert!(!built.is_empty() && built.iter().all(|name| name == "Go to walk Strip marks, Ready"), "a built walk's item reads Ready: {built:?}");
-        view.update_in(cx, |view, _, cx| view.open_kind("spine", cx));
-        redraw(cx);
-        let row = drawn_like(cx, gpui::Role::Button, "Walk: Walk bar buttons");
-        assert_eq!(row, ["Walk: Walk bar buttons, Building"], "the Job's row reads Building");
+        // The Spine's row went with it (30 Nov): the Walks tab's row is the one the Job keeps for the walk.
+        view.update_in(cx, |view, _, cx| view.open_kind("walks", cx));
+        super::super::column_strip::tests::drawn::fresh(cx);
+        let row = drawn_like(cx, gpui::Role::Button, "Walk bar buttons, ");
+        assert_eq!(row, ["Walk bar buttons, Building"], "the Walks tab's row reads Building");
     }
 
     /// A press on the Walks tab's row of a walk still building, by click or by Enter, brings that walk's tab forward and asks

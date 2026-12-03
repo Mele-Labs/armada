@@ -110,7 +110,25 @@ fn walk_fact(rows: &[SessionRow], dismissed: &[String], shown: &[&str], group: O
     if waiting {
         return None;
     }
-    let (url, at) = shown.iter().filter_map(|url| walk_approval(rows, url).map(|at| (*url, at))).max_by_key(|(_, at)| *at)?;
+    let Some((url, at)) = shown.iter().filter_map(|url| walk_approval(rows, url).map(|at| (*url, at))).max_by_key(|(_, at)| *at) else {
+        // Every walk shown was taken back or replaced and none approved: nothing is left to approve, so the
+        // gate closes at the newest of them rather than holding `all_done` for an Approve no one can give.
+        let (url, at) = shown
+            .iter()
+            .filter_map(|url| match rows.iter().rev().find(|row| matches!(row, SessionRow::Window { url: one, .. } if one == url)) {
+                Some(SessionRow::Window { at, .. }) => Some((*url, at)),
+                _ => None,
+            })
+            .max_by_key(|(_, at)| *at)?;
+        return Some(Seen {
+            gate: PlanGate::WalkApproved,
+            source: format!("walk:{}", at.as_str()),
+            group: group.map(str::to_string),
+            at: at.as_str().to_string(),
+            fact: format!("The walk of {url} was taken back, so nothing is left to approve"),
+            commit: None,
+        });
+    };
     Some(Seen {
         gate: PlanGate::WalkApproved,
         source: format!("walk:{}", at.as_str()),

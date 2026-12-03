@@ -61,6 +61,9 @@ pub struct ReviewTool {
     /// Fleet's: a tool answers findings, and the four explanations Armada carries answer the
     /// shape their id has, and any other explanation answers text.
     pub prompt: String,
+    /// The model the file's front matter names for its runs. Absent runs it on the project's review model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
     pub source: ReviewToolSource,
     /// The place a definition of the same id was replaced from, where this one replaced one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -98,6 +101,9 @@ pub struct SaveReviewTool {
     pub kind: ReviewToolKind,
     pub name: String,
     pub prompt: String,
+    /// The model the file's front matter names. Absent or blank writes none, so it runs on the project's review model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
     /// Replace the file already holding this id in `scope`. Without it that is a 422.
     #[serde(default)]
     pub overwrite: bool,

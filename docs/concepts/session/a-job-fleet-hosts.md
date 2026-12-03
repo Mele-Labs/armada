@@ -469,4 +469,6 @@ Without it, such a row stood for the life of the process and read the Job as wor
 **The exit code is the one fact read out of prose:** no key carries it, so only the end of the notice's `summary` is read, in the two forms the harness writes (`completed (exit code 0)`, `failed with exit code 3`).
 A summary in neither form has no `exit`.
 `detail.output` is only known once the task ends.
+**A task that ended stays ended.** The mod tells every task it saw start again to a Fleet that came back, and it is never told how a subagent's command ended, so a start told for a `spent` row is not taken.
+Without it, twelve commands that had ended read as running after a restart on 1 Dec 2026.
 A terminal Job's `background` rows are not kept: its mod does not report them.

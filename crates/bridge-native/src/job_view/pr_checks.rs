@@ -24,6 +24,9 @@ fn mark_said(mark: &FindingMark) -> (String, String) {
         FindingMark::Fixed { commit } => (format!("Fixed \u{b7} {}", short(commit)), format!("Fixed in {commit}")),
         FindingMark::ForOwner => ("For you".into(), "The Job left this one for you".into()),
         FindingMark::Unmarked => ("For you".into(), "The Job has not said what it did with this one".into()),
+        FindingMark::Disputed => ("For you".into(), "The Job disputes this one".into()),
+        FindingMark::Waived { reason } => ("Waived".into(), format!("Waived: {reason}")),
+        FindingMark::SentBack => ("Sent back".into(), "Sent back to the Job".into()),
     }
 }
 

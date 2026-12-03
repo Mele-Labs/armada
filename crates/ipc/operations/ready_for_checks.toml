@@ -1,0 +1,17 @@
+[operations.ready_for_checks]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Say your pull request is ready for its review tools. The tools your project's rule runs on ready start on the head you pushed, and you are told what they found when the last ends. Answers which tools started"
+notes = """
+`POST /sessions/checks_ready`, body `ReadyForChecks`: an optional `session_id`. Answered with `ChecksStarted`: `number`, the `head` the tools read, the `tools` started and any `refused` with Fleet's reason.
+
+**The job is the one whose process holds the connection**, as `mark_check_finding`'s is. Only a job Fleet hosts is served, and an ended job is refused.
+
+**The tools are those of the job's rules whose `on` holds `ready`** and whose narrowing admits the job, read against the files the pull request changes, as the rule's own act reads them. A tool with a result kept for the head answers it and spends nothing. None applying is no refusal: the answer lists no tools.
+
+A 422 `fleet.checks_not_started` where the job holds no pull request, or its repository is not served. The pull request is the newest one the job holds.
+
+`agent_access` is `Yes`: the agent is the one that knows its pull request is ready.
+"""

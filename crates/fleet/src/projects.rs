@@ -900,6 +900,14 @@ impl Projects for Fleet {
         self.hold_news_told(&project, &rule, held).await;
     }
 
+    async fn list_first_mate_acts(&self, project: String, since: Option<String>) -> Result<ipc::FirstMateActs, Refusal> {
+        self.first_mate_acts_listed(project, since).await
+    }
+
+    async fn undo_first_mate_act(self: Arc<Self>, project: String, act: String, undo: ipc::UndoFirstMateAct) -> Result<ipc::FirstMateAct, Refusal> {
+        self.first_mate_act_reversed(project, act, undo).await
+    }
+
     async fn get_project_board(&self, project: String) -> Result<ipc::ProjectBoard, Refusal> {
         self.project_board_read(project).await
     }
