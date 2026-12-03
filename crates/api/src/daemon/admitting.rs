@@ -39,7 +39,8 @@ pub trait Admitting: Send + Sync + 'static {
     }
 
     /// What Fleet reads off a first mate's call before it runs, to keep with the act because the call changes it: the
-    /// rule of a hold it lifts. **`None` by default** and for every caller but a project's first mate.
+    /// rule of a hold it lifts, or the words of a reminder it drops. **`None` by default** and for every caller but a
+    /// project's first mate.
     fn first_mate_foresees(&self, caller: Caller, call: &ipc::door::Call) -> impl Future<Output = Option<String>> + Send {
         let _ = (caller, call);
         async { None }

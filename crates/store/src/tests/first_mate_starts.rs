@@ -45,3 +45,21 @@ fn starts_are_listed_for_the_project_found_open_across_projects_and_settled_once
     assert_eq!(store.first_mate_start("s-2").expect("read").expect("kept").outcome, None, "a lapse writes no outcome");
     assert_eq!(store.first_mate_starts_open().expect("read"), vec![other]);
 }
+
+#[test]
+fn a_settled_start_is_held_again_only_while_it_is_as_the_undo_read_it() {
+    let dir = TempDir::new();
+    let mut store = open(&dir);
+    let folded = r#"{"kind":"folded","session_id":"job-2"}"#;
+    store.keep_first_mate_start(&start("s-1", "alpha", "2026-12-03T09:00:00.000Z")).expect("kept");
+    assert!(store.move_first_mate_start("s-1", "settled", Some(folded), "2026-12-03T09:05:00.000Z").expect("moved"));
+
+    let at = "2026-12-03T10:00:00.000Z";
+    assert!(!store.reopen_first_mate_start("s-1", "settled", Some(r#"{"kind":"queued"}"#), at).expect("read"), "another outcome is left");
+    assert!(!store.reopen_first_mate_start("s-1", "queued", Some(folded), at).expect("read"), "another state is left");
+    assert!(store.reopen_first_mate_start("s-1", "settled", Some(folded), at).expect("held again"));
+    let held = store.first_mate_start("s-1").expect("read").expect("kept");
+    assert_eq!((held.state.as_str(), held.outcome, held.settled_at, held.held_at.as_str()), ("held", None, None, at), "held from the undo");
+    assert_eq!(store.first_mate_starts_open().expect("read").len(), 1, "open to settle again");
+    assert!(!store.reopen_first_mate_start("s-1", "settled", Some(folded), at).expect("read"), "once");
+}

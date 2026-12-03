@@ -11,7 +11,7 @@ use ipc::{
     WaitingSource,
 };
 
-use fleet::started_jobs::first_mate_first;
+use fleet::started_jobs::{first_mate_first, first_mate_first_since};
 use fleet_support::peer::Placing;
 use fleet_support::planted::Held;
 use fleet_support::projects::a_second_repository;
@@ -304,4 +304,49 @@ fn what_a_job_asks_waits_on_the_first_mate_unless_it_is_his_by_kind_by_time_by_w
     assert!(!at("2026-12-02T10:15:00.000Z"), "15 minutes old is his");
     assert!(at("2026-12-02T10:15:00.001Z"), "a moment under is the first mate's");
     assert!(!at("not a time"), "a time nothing reads leaves nothing hidden");
+
+    // What a lead could not settle and passed up is the first mate's for its whole hold from then.
+    let old = item("x", WaitingSource::AskCard, "2026-12-02T10:00:00.000Z");
+    assert!(first_mate_first(vec![old.clone()], &[], &[], &late).1.is_empty(), "raised half an hour ago, it is his");
+    let passed = [("x".to_string(), "2026-12-02T10:20:00.000Z".to_string())];
+    assert_eq!(first_mate_first_since(vec![old.clone()], &[], &[], &late, &passed).1.len(), 1, "passed up ten minutes ago, the first mate's");
+    let long = [("x".to_string(), "2026-12-02T10:10:00.000Z".to_string())];
+    assert!(first_mate_first_since(vec![old.clone()], &[], &[], &late, &long).1.is_empty(), "passed up twenty minutes ago, his");
+    let other = [("y".to_string(), "2026-12-02T10:20:00.000Z".to_string())];
+    assert!(first_mate_first_since(vec![old], &[], &[], &late, &other).1.is_empty(), "another item passed up changes nothing");
+}
+
+/// **His words to a lead reach its first mate**, so where they disagree with his words to the first mate it brings him the
+/// clash and neither stands (the owner, 3 Dec 2026). Words to a Job that leads nothing are not sent on.
+#[tokio::test]
+async fn his_words_to_a_lead_are_told_to_its_first_mate() {
+    let channel = channel().await;
+    let said = |text: &str| ipc::SendSessionMessage {
+        session_id: SessionId::carried(&channel.mine),
+        text: text.to_string(),
+        attachments: Vec::new(),
+        mentions: Vec::new(),
+        sketches: Vec::new(),
+    };
+    Arc::clone(&channel.rig.fleet).send_session_message_on_screen(said("Keep the old button"), None, None).await.expect("sent");
+
+    let sub = store::KeptSubProject {
+        id: "sub-checkout".to_string(),
+        project: "alpha".to_string(),
+        name: "Checkout".to_string(),
+        goal: "A buyer pays in one step".to_string(),
+        jobs: Vec::new(),
+        features: Vec::new(),
+        orchestrator: Some(channel.mine.clone()),
+        started_at: "2026-12-03T10:00:00Z".to_string(),
+        not_yet_at: None,
+        ended_at: None,
+    };
+    channel.rig.fleet.store().lock().await.put_sub_project(&sub).expect("kept");
+    Arc::clone(&channel.rig.fleet).send_session_message_on_screen(said("Make the pay button blue"), None, None).await.expect("sent");
+
+    eventually(|| async { sent_to(&channel).iter().any(|one| one.contains("Make the pay button blue")) }).await;
+    let told = sent_to(&channel).into_iter().find(|one| one.contains("Make the pay button blue")).expect("told");
+    assert!(told.contains("He wrote to the lead") && told.contains("A buyer pays in one step") && told.contains("clash"), "{told}");
+    assert!(!sent_to(&channel).iter().any(|one| one.contains("Keep the old button")), "words to a Job that leads nothing stay its own");
 }

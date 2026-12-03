@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{ids::Instant, SessionId};
+use crate::{ids::Instant, ManifestId, SessionId};
 
 /// A group of Jobs the owner named. Fleet keeps only what he picked; the Jobs list adds the live Jobs that write to one of
 /// `features` itself, from `list_features`.
@@ -57,6 +57,20 @@ pub struct TurnIntoOrchestrator {
     pub session_id: SessionId,
     /// His words.
     pub goal: String,
+}
+
+/// `start_lead`: the project's first mate makes a goal a lead, a sub project with no Jobs yet and the orchestrator Job that
+/// plans it and starts them. The project is the path's.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StartLead {
+    /// His words. The lead is titled with them.
+    pub goal: String,
+    /// The sub project's name. Absent is the goal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// The repository the lead works in. Absent is the project's first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub manifest_id: Option<ManifestId>,
 }
 
 /// `ungroup_sub_project`: drop a sub project. Its Jobs are untouched.

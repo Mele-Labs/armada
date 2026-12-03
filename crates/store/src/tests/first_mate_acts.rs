@@ -15,6 +15,7 @@ fn act(id: &str, project: &str, at: &str) -> KeptFirstMateAct {
         why: None,
         detail: None,
         undone_at: None,
+        start: None,
     }
 }
 
@@ -39,4 +40,16 @@ fn acts_are_kept_listed_oldest_first_by_project_and_marked_undone() {
     assert_eq!(marked.undone_at.as_deref(), Some("2026-12-02T19:00:00Z"));
     assert!(store.first_mate_act("b").expect("read").expect("kept").undone_at.is_none());
     assert!(store.first_mate_act("zzz").expect("read").is_none());
+}
+
+#[test]
+fn a_settle_keeps_the_start_it_settled_across_a_reopen() {
+    let dir = TempDir::new();
+    let mut store = open(&dir);
+    let settle = KeptFirstMateAct { operation: "settle_start".into(), detail: Some("folded".into()), start: Some("s-1".into()), ..act("a", "p", "2026-12-03T09:00:00Z") };
+    store.keep_first_mate_act(&settle).expect("kept");
+    drop(store);
+
+    let store = open(&dir);
+    assert_eq!(store.first_mate_act("a").expect("read"), Some(settle));
 }

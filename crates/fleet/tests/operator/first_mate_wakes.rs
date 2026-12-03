@@ -92,7 +92,7 @@ async fn reminders(wake: &Wake) -> Vec<ipc::FirstMateReminder> {
 }
 
 async fn set(wake: &Wake, words: &str, at: Option<String>, daily_at: Option<&str>) -> Result<ipc::FirstMateReminder, api::Refusal> {
-    Projects::set_reminder(wake.rig.fleet.as_ref(), wake.project.clone(), SetReminder { words: words.into(), at, daily_at: daily_at.map(str::to_string) }).await
+    Projects::set_reminder(wake.rig.fleet.as_ref(), wake.project.clone(), SetReminder { words: words.into(), at, daily_at: daily_at.map(str::to_string), for_him: false }).await
 }
 
 fn asking(id: &str) -> WaitingInput {
@@ -168,6 +168,20 @@ async fn a_reminder_that_comes_due_while_the_first_mate_is_not_running_waits_unt
     assert!(reminders(&wake).await.is_empty());
 }
 
+/// **A reminder he asked for is kept as his**, and one the first mate set for itself is not.
+#[tokio::test]
+async fn a_reminder_he_asked_for_is_kept_as_his_and_the_first_mates_own_is_not() {
+    let wake = wake(FirstMateContract::default()).await;
+    let his = SetReminder { words: "remind him after lunch".into(), at: Some(rfc3339_utc(now_of(&wake) + HOUR)), daily_at: None, for_him: true };
+    let kept = Projects::set_reminder(wake.rig.fleet.as_ref(), wake.project.clone(), his).await.expect("kept");
+    assert!(kept.for_him, "{kept:?}");
+    set(&wake, "look at the deploy", None, Some("09:00")).await.expect("kept");
+
+    let listed: Vec<_> = reminders(&wake).await.into_iter().map(|one| (one.words, one.for_him)).collect();
+    assert!(listed.contains(&("remind him after lunch".to_string(), true)), "{listed:?}");
+    assert!(listed.contains(&("look at the deploy".to_string(), false)), "{listed:?}");
+}
+
 #[tokio::test]
 async fn a_reminder_with_blank_words_no_future_time_or_not_exactly_one_time_is_refused_with_nothing_kept() {
     let wake = wake(FirstMateContract::default()).await;
@@ -185,7 +199,7 @@ async fn a_reminder_with_blank_words_no_future_time_or_not_exactly_one_time_is_r
         assert!(refused.contains("fleet.reminder_refused"), "{why}: {refused}");
     }
     assert!(reminders(&wake).await.is_empty(), "nothing was kept");
-    let unknown = Projects::set_reminder(wake.rig.fleet.as_ref(), "nobody".into(), SetReminder { words: "x".into(), at: None, daily_at: Some("09:00".into()) }).await;
+    let unknown = Projects::set_reminder(wake.rig.fleet.as_ref(), "nobody".into(), SetReminder { words: "x".into(), at: None, daily_at: Some("09:00".into()), for_him: false }).await;
     assert!(format!("{:?}", unknown.expect_err("no such project")).contains("fleet.no_such_project"));
     let gone = Projects::drop_reminder(wake.rig.fleet.as_ref(), wake.project.clone(), "nope".into()).await;
     assert!(format!("{:?}", gone.expect_err("none to drop")).contains("fleet.no_such_reminder"));
@@ -293,4 +307,35 @@ async fn a_first_mate_with_no_cap_is_never_past_one() {
     wake.rig.fleet.first_mate_reminders_due().await;
     assert!(!wake.rig.fleet.first_mate_past_cap(&wake.project));
     assert_eq!(waiting_of_job(&wake).await.1, vec!["which".to_string()]);
+}
+
+/// **His contract says since when the first mate is past today's cap**: the tick that first read it past, kept as later
+/// ticks read it, never kept from a save, and gone the next day.
+#[tokio::test]
+async fn past_its_daily_cap_the_contract_says_since_when_until_the_day_turns() {
+    let wake = wake(FirstMateContract { daily_tokens: Some(1_000), ..FirstMateContract::default() }).await;
+    let read = || async { Projects::get_first_mate(wake.rig.fleet.as_ref(), wake.project.clone()).await.expect("read") };
+    wake.rig.fleet.first_mate_reminders_due().await;
+    assert_eq!(read().await.past_cap_since, None, "under the cap");
+
+    let at = wake.rig.fleet.now().as_str().to_string();
+    wake.rig.fleet.store().lock().await.keep_turn_usage(&wake.mate, &turn("m1", &at, 1_100)).expect("kept");
+    let before = now_of(&wake);
+    wake.rig.fleet.first_mate_reminders_due().await;
+    let after = now_of(&wake);
+    let since = read().await.past_cap_since.expect("past the cap");
+    let instant = Timestamp::from_rfc3339(&since).epoch_millis().expect("RFC 3339");
+    assert!(before < instant && instant < after, "the tick that read it past: {since}");
+
+    wake.clock.on(60);
+    wake.rig.fleet.first_mate_reminders_due().await;
+    assert_eq!(read().await.past_cap_since.as_deref(), Some(since.as_str()), "the first instant, however many ticks");
+    let saved = FirstMateContract { on: true, daily_tokens: Some(1_000), past_cap_since: Some("2020-01-01T00:00:00Z".into()), ..FirstMateContract::default() };
+    let answered = Projects::save_first_mate(wake.rig.fleet.as_ref(), wake.project.clone(), saved).await.expect("kept");
+    assert_eq!(answered.past_cap_since, None, "a save answers none");
+    assert_eq!(read().await.past_cap_since.as_deref(), Some(since.as_str()), "and keeps none it was sent");
+
+    wake.clock.on(26 * 3_600);
+    wake.rig.fleet.first_mate_reminders_due().await;
+    assert_eq!(read().await.past_cap_since, None, "a new day");
 }

@@ -144,6 +144,12 @@ pub trait Projects: Send + Sync + 'static {
         undo: ipc::UndoFirstMateAct,
     ) -> impl Future<Output = Result<ipc::FirstMateAct, Refusal>> + Send;
 
+    /// `start_lead` — the project's first mate makes a goal a lead: a sub project with no Jobs yet and its orchestrator
+    /// Job, started before the sub project is kept. **Takes the `Arc`** because the lead is sent its brief.
+    /// [`Refusal::Unacceptable`] for a blank goal (`fleet.sub_project_no_goal`) or no repository of the project
+    /// (`fleet.sub_project_no_repository`), [`Refusal::NotFound`] for a project he has none of.
+    fn start_lead(self: Arc<Self>, project: String, start: ipc::StartLead) -> impl Future<Output = Result<ipc::SubProject, Refusal>> + Send;
+
     /// `list_held_starts` — the starts the project's Jobs asked for that went to its first mate, the oldest first.
     /// [`Refusal::NotFound`] for a project he has none of.
     fn list_held_starts(&self, project: String) -> impl Future<Output = Result<ipc::HeldStarts, Refusal>> + Send;

@@ -5,7 +5,7 @@ transport = "HTTP"
 agent_access = "Operator"
 description = "Asks Fleet to wake the project's first mate at a time, once or daily, with its own words"
 notes = """
-`POST /projects/project/:project/first_mate/reminders`, body `SetReminder`: `words`, what the first mate is woken with, and exactly one of `at`, an RFC 3339 instant in the future, for a wake once, and `daily_at`, a local `HH:MM`, for a wake every day. Answers the `FirstMateReminder` as kept, with its `id` and `next_at`.
+`POST /projects/project/:project/first_mate/reminders`, body `SetReminder`: `words`, what the first mate is woken with, and exactly one of `at`, an RFC 3339 instant in the future, for a wake once, and `daily_at`, a local `HH:MM`, for a wake every day. `for_him` is true where he asked for the reminder, such as "remind me after lunch", and absent for a wake the first mate sets for itself. Fleet's daily retro is no reminder and never his. Answers the `FirstMateReminder` as kept, with its `id` and `next_at`.
 
 **Fleet keeps the time and the first mate never waits for it.** When it comes, Fleet wakes the first mate with "Reminder you set: " and its words. A once reminder is dropped after it wakes the first mate, and a daily one moves to the next day's time. A once reminder that comes while the first mate is not running waits until it is.
 

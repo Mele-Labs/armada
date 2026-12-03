@@ -9,7 +9,7 @@
 
 use api::Caller;
 use ipc::door::Call;
-use ipc::{ClearWait, CloseSession, FileAsk, GateAnswer, ManifestId, PauseSession, PrioritiseSession, ReadItem, ResumeSession, SessionGate, StartAnotherSessions, StopSession, TellSession, WaitOnJob};
+use ipc::{ClearWait, CloseSession, FileAsk, GateAnswer, ManifestId, PauseSession, PrioritiseSession, ReadItem, ResumeSession, SessionGate, StartAnotherSessions, StartLead, StopSession, TellSession, WaitOnJob};
 
 use crate::daemon::Fleet;
 
@@ -222,6 +222,18 @@ impl Fleet {
                     return None;
                 }
                 Some((project.to_string(), format!("file an ask in {}: {}", self.project_name(project), quoted(&file.words))))
+            }
+            // `/projects/project/:project/first_mate/leads`: its own project, and a repository named in it.
+            "start_lead" => {
+                let project = parts.get(2)?;
+                let start: Option<StartLead> = ipc::decode_body("a lead", body).ok();
+                let goal = start.as_ref().map(|one| quoted(&one.goal)).unwrap_or_default();
+                if *project != from {
+                    return Some((project.to_string(), format!("make a lead in {}: {goal}", self.project_name(project))));
+                }
+                let manifest = start.and_then(|one| one.manifest_id)?;
+                let to = self.operator_repository_outside(from, manifest.as_str())?;
+                Some((to, format!("make a lead in {}: {goal}", manifest.as_str())))
             }
             // `/projects/project/:project/first_mate/starts`, `.../starts/:start/settle`
             "list_held_starts" | "settle_start" => {
