@@ -1361,6 +1361,10 @@ let handoffQuietUntil = 0
  */
 const spawnedAs = new Map<string, string>()
 
+/** What a project's first mate is told when it reaches for AskUserQuestion. */
+const FIRST_MATE_ASKS =
+  'Do not ask him with AskUserQuestion: it parks your turn, so his box cannot reach you. Ask him with a waiting_for item with options, your pick first, then end your turn, so his box reaches you.'
+
 /**
  * The pages of the features a read or a brief reaches, which Fleet hands over once per feature and per subagent: the
  * condensed text, or an empty string. **Quiet**: a Fleet that is out, slow, older or refuses hands over nothing, and a
@@ -1570,6 +1574,9 @@ export const register: Register = on => {
   // the prompt, so an answer from Bridge is the tool's own result and the terminal never keeps it.
   on('tool.call', { tool: 'AskUserQuestion' }, async ($, e, next) => {
     if (await $.env.get('ARMADA_DRONE')) return next(e)
+    // A first mate parked on a question cannot hear his box, which is how he talks to it about an item. It asks with a
+    // waiting_for item and ends its turn instead.
+    if (await $.env.get('ARMADA_OPERATOR')) return { deny: FIRST_MATE_ASKS }
     const id = await $.session.id()
     const put = await firstPut($, id, { input: { questions: e.questions } })
     if (put?.outcome === 'refused') return { deny: put.message }
