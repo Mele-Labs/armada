@@ -7,6 +7,9 @@
 //! tools set on `push` (a push during a round is the round's, so it does not start a round of its own). That
 //! re-run is a set of its own, `rerun`, told to nobody, and it ends the round: there is no second automatic one.
 //!
+//! **Only a blocking tool holds the merge**, and [`held_by`] is the one place that says whether one does; the merge
+//! and auto-merge acts, a rule's forge write and `all_done` all ask it through [`Fleet::checks_holding`].
+//!
 //! **What stands is each tool's newest ended run.** A tool that came back clean clears every finding it had; one
 //! that did not stands with what it found. The card and the hold read the same standing, so they cannot disagree.
 
@@ -25,6 +28,10 @@ use crate::daemon::Fleet;
 
 /// What the owner's acts on a finding are refused with: a repository, pull request or finding that is not so.
 const ACT_REFUSED: &str = "fleet.check_act_refused";
+/// Armada's landing of a pull request its review tools hold. 409.
+pub const MERGE_HELD: &str = "fleet.merge_held_by_checks";
+/// `all_done` from a Job whose pull request its review tools hold. 409.
+pub const DONE_HELD: &str = "fleet.done_held_by_checks";
 /// The id of a card's item, `check_leftovers:<repository>#<number>`.
 pub const CARD_PREFIX: &str = "check_leftovers:";
 /// The longest a waive's reason may be: one line.
@@ -54,12 +61,12 @@ pub fn held_by(standing: &Standing) -> Option<String> {
         return None;
     }
     if tool.state == PrCheckToolState::Failed && A_FAILED_RUN_HOLDS && standing.waived.is_none() {
-        return Some(format!("{}, which failed to run", tool.name));
+        return Some(format!("{}, a blocking tool that failed to run and has not run again or been waived", tool.name));
     }
     tool.findings
         .iter()
         .find(|finding| !matches!(finding.mark, FindingMark::Waived { .. }))
-        .map(|finding| format!("{} \"{}\", a finding of {}", finding.id, finding.text, tool.name))
+        .map(|finding| format!("{} \"{}\", a blocking finding of {} that is still open", finding.id, finding.text, tool.name))
 }
 
 /// What is left on a pull request: each finding not waived, and each tool that failed to run and was not waived,
@@ -315,7 +322,31 @@ impl Fleet {
             return None;
         }
         let standing = self.tools_standing(&sets).await;
-        standing.iter().find_map(held_by).map(|what| format!("#{number} is held by {what}, which is still open"))
+        standing.iter().find_map(held_by).map(|what| format!("#{number} is held by {what}"))
+    }
+
+    /// Armada's own landing of a pull request, refused while its review tools hold it: the merge and auto-merge
+    /// acts and a rule's forge write.
+    pub async fn merge_not_held(&self, manifest: &str, number: u64) -> Result<(), Refusal> {
+        match self.checks_holding(manifest, number).await {
+            Some(held) => Err(Refusal::IllegalMove(ipc::WireError::raised(MERGE_HELD, format!("{held}, so Armada does not land it"), self.run_id()))),
+            None => Ok(()),
+        }
+    }
+
+    /// `all_done`, refused while a pull request the Job's review tools ran on is held by them.
+    pub async fn done_not_held(&self, job: &str) -> Result<(), Refusal> {
+        let sets = self.store().lock().await.check_sets_of(job).unwrap_or_default();
+        let mut pulls: Vec<(String, u64)> = sets.into_iter().map(|set| (set.manifest_id, set.number)).collect();
+        pulls.sort();
+        pulls.dedup();
+        for (manifest, number) in pulls {
+            if let Some(held) = self.checks_holding(&manifest, number).await {
+                let said = format!("{held}. Fix it and push, or bring it to the owner, who can waive it, before calling all_done");
+                return Err(Refusal::IllegalMove(ipc::WireError::raised(DONE_HELD, said, self.run_id())));
+            }
+        }
+        Ok(())
     }
 
     /// The pull request's title, as the forge says it.

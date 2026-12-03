@@ -45,6 +45,8 @@ It is added with the cap, so no operation stands in the inventory with nothing s
 | 422 `fleet.check_finding_refused` | A pull request the job has no set on; a finding id the set does not have; not exactly one of `fixed`, `for_owner` and `disputed`; a `disputed` with no `why`; a `fixed` that is not at least seven hexadecimal characters; a `why` that is blank or past 280 characters; a `fixed` that is not on the pull request's branch as the forge lists its commits. Nothing is kept |
 | 409 `fleet.check_set_running` | A tool of the set is still queued or reading. The Job is told when the last ends |
 | 422 `fleet.checks_not_started` | `ready_for_checks` from a Job that holds no pull request, or whose repository is not served. Nothing starts |
+| 409 `fleet.merge_held_by_checks` | Armada's merge, auto-merge, or a rule's merge write on a pull request its review tools hold. The message names the pull request and the finding, or the tool that failed to run |
+| 409 `fleet.done_held_by_checks` | `all_done` from a Job whose review tools hold one of its pull requests, named with the finding. Nothing is given back or kept |
 | 422 `fleet.check_act_refused` | An owner's act naming a repository Fleet does not serve, a finding no set of the pull request has, or one whose tool is still going; a waive whose reason is blank or past 280 characters; `rule_on_dispute` on a finding the Job did not dispute. Nothing is kept |
 
 **A set is the tools one act started on one head.** Each tool runs at the moments its `on` names: the pull request opened, a push that touches its `only.paths`, or the Job's `ready_for_checks`.
@@ -82,6 +84,9 @@ The row is replaced by id each time a tool moves and each time a mark is kept, a
 
 **An open blocking finding holds the merge.** Armada does not land a pull request while a finding with `blocking` is open, and the Job cannot call `all_done` past one.
 A finding is open while it is `unmarked`, `for_owner`, `disputed`, `sent_back` or `fixed`, and a clean re-run or `waived` clears it: a fix is taken as done only when its tool says so.
+A blocking tool that failed to run holds too, until it runs again or the owner waives it.
+The hold is read from every Job's sets on the pull request, each tool where its newest run ended, and refuses `merge_pull_request_by_number`, `enable_auto_merge` and a rule's `merge` or `auto_merge` act.
+Auto-merge the forge was already asked for is not taken back.
 
 **A Fleet that stopped mid-set finishes it.** The store keeps each set (`check_sets`, `check_set_tools` and `check_set_marks`, migration `20261130T0300Z-check_sets.kept.sql`, new tables and nothing altered).
 At start Fleet ends the runs of each untold set that nothing holds, draws the set, and tells the Job if every tool has ended.

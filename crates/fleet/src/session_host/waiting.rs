@@ -1128,7 +1128,8 @@ impl Fleet {
     }
 
     /// `all_done`: the agent says the Job met its goal. **Fleet takes the claim and asks the person** (owner, 1 Dec
-    /// 2026): what is still open is a row of the done card (`crate::done_claims`), and nothing refuses it. **It gives
+    /// 2026): what is still open is a row of the done card (`crate::done_claims`), and nothing refuses it but an open
+    /// blocking finding of its review tools (owner, 2 Dec 2026; `crate::check_rounds`). **It gives
     /// back what `finish_up` gives back first**, so one call finishes a Job. A second call keeps the first instant; a
     /// first one asks for the claim's retro.
     pub async fn say_done(
@@ -1137,6 +1138,7 @@ impl Fleet {
         done: AllDone,
     ) -> Result<SessionRecord, Refusal> {
         let id = self.waiting_session(caller, done.session_id.as_ref())?;
+        self.done_not_held(&id).await?;
         let now = self.clock().now().as_str().to_string();
         {
             let mut store = self.store().lock().await;

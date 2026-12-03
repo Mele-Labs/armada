@@ -236,6 +236,7 @@ The pull request's tools pane shows each finding's mark, whether its tool is blo
 
 **A blocking finding holds the merge.** Armada does not land a pull request while a finding of a blocking tool is open, and the Job cannot call `all_done` past one.
 A finding is open until a clean re-run clears it or the owner waives it, and a finding of an advisory tool holds nothing.
+A blocking tool that failed to run holds the merge too, until it runs again or the owner waives it (owner, 2 Dec 2026).
 The hold is Armada's own landing: a merge made on the forge itself is not stopped.
 The owner's decision of 2 Dec 2026 reverses the earlier rule that checks never hold the merge.
 

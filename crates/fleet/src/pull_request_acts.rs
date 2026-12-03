@@ -58,6 +58,7 @@ impl Fleet {
             PullRequestStanding::Open => {}
             _ => return Err(self.not_open_refusal(&before).expect("not open")),
         }
+        self.merge_not_held(manifest_id.as_str(), number).await?;
         if before.checks != ForgeChecks::Passed {
             return Err(self.checks_not_passed(&before));
         }
@@ -83,6 +84,7 @@ impl Fleet {
             return Ok(Acted { manifest_id: manifest_id.clone(), reply: before, written: false });
         }
         // Passed already is not a refusal: the forge queues it, as `gh pr merge --auto` does.
+        self.merge_not_held(manifest_id.as_str(), number).await?;
         if let ForgeChecks::Failed { .. } = &before.checks {
             return Err(self.checks_not_passed(&before));
         }
