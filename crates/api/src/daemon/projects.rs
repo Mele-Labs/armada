@@ -125,6 +125,16 @@ pub trait Projects: Send + Sync + 'static {
     /// not know, [`Refusal::IllegalMove`] (`fleet.start_settled`) for a start settled or lapsed already.
     fn settle_start(self: Arc<Self>, project: String, start: String, settle: ipc::SettleStart) -> impl Future<Output = Result<ipc::HeldStart, Refusal>> + Send;
 
+    /// `list_notes` — the notes and bug reports about Armada held for Armada's first mate that it has not settled, the oldest
+    /// first. The first mate is the one placed on the call. [`Refusal::Unacceptable`] (`fleet.not_the_operator`) for a
+    /// caller that is not a first mate.
+    fn list_notes(&self) -> impl Future<Output = Result<ipc::FirstMateNotes, Refusal>> + Send;
+
+    /// `settle_note` — what Armada's first mate did with a note held for it, kept on the note. [`Refusal::NotFound`] for a
+    /// note never held, [`Refusal::Unacceptable`] for a caller that is not that note's first mate or an outcome missing
+    /// what it names.
+    fn settle_note(&self, note: String, settle: ipc::SettleNote) -> impl Future<Output = Result<ipc::FirstMateNote, Refusal>> + Send;
+
     /// `read_metrics` — a reading for each live metric recipe the project keeps, each fetched only where its last attempt is
     /// older than its interval. [`Refusal::NotFound`] for a project he has none of.
     fn read_metrics(&self, project: String) -> impl Future<Output = Result<ipc::MetricReadings, Refusal>> + Send;

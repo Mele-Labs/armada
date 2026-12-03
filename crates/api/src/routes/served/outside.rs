@@ -198,6 +198,17 @@ pub(super) const ROUTES: &[Route] = &[
         method: "POST",
         path: "/projects/project/:project/first_mate/acts/:act/undo",
     },
+    // The notes and bug reports about Armada held for Armada's first mate, and what it did with each.
+    Route {
+        operation: "list_notes",
+        method: "GET",
+        path: "/first_mate/notes",
+    },
+    Route {
+        operation: "settle_note",
+        method: "POST",
+        path: "/first_mate/notes/:note/settle",
+    },
     Route {
         operation: "list_held_starts",
         method: "GET",

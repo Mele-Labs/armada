@@ -1,6 +1,6 @@
 //! A kept bug report carries `kept` only once the owner has kept it, so Bridge reads a key as present.
 
-use crate::{decode, encode, BugFixed, BugReport, Instant};
+use crate::{decode, encode, BugFixed, BugReport, Instant, NoteOutcome, NoteSettled};
 
 fn report(kept: Option<Instant>) -> BugReport {
     BugReport {
@@ -16,6 +16,7 @@ fn report(kept: Option<Instant>) -> BugReport {
         at: Instant::carried("2026-10-29T09:00:00.000Z"),
         kept,
         fixed: None,
+        settled: None,
     }
 }
 
@@ -55,4 +56,22 @@ fn a_fixed_bug_report_sends_the_pull_request_that_fixed_it_and_reads_back_whole(
     let written = encode(&fixed).expect("a report encodes");
     assert!(written.contains(r#""fixed":{"at":"2026-10-31T09:00:00.000Z","pull_request":41,"#), "{written}");
     assert_eq!(decode::<BugReport>("a report", written.as_bytes()).expect("it reads"), fixed);
+}
+
+#[test]
+fn a_bug_report_the_first_mate_settled_sends_what_it_did_and_one_it_did_not_sends_no_key() {
+    assert!(!encode(&report(None)).expect("a report encodes").contains("settled"));
+    let dropped = BugReport {
+        settled: Some(NoteSettled {
+            outcome: NoteOutcome::Dropped { reason: "a repeat of b0".into() },
+            at: "2026-12-03T01:00:00Z".into(),
+            by: "mate".into(),
+        }),
+        ..report(None)
+    };
+    let written = encode(&dropped).expect("a report encodes");
+    assert!(written.contains(r#""settled":{"outcome":{"kind":"dropped","reason":"a repeat of b0"},"at":"2026-12-03T01:00:00Z","by":"mate"}"#), "{written}");
+    assert_eq!(decode::<BugReport>("a report", written.as_bytes()).expect("it reads"), dropped);
+    let merged = r#"{"outcome":{"kind":"merged_into","note":"b0"},"at":"2026-12-03T01:00:00Z","by":"mate"}"#;
+    assert_eq!(decode::<NoteSettled>("a settle", merged.as_bytes()).expect("it reads").outcome, NoteOutcome::MergedInto { note: "b0".into() });
 }
