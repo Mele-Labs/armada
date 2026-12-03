@@ -563,6 +563,7 @@ impl JobView {
                     }
                 }
                 None if route == super::parts_card::PRESS => self.mock_part_pressed(&job, body, cx),
+                None if route == super::check_ask_card::RUN_ASKED || route == super::check_ask_card::SKIP_ASKED => self.mock_check_asked(&job, route, body, cx),
                 None if route == super::ready_card::ANSWER_READY => {
                     if let Err(why) = self.mock_ready_answered(&job, body, cx) {
                         failed(self, why.into(), cx);

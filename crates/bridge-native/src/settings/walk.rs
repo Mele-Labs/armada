@@ -984,7 +984,7 @@ pub static REVIEW_RULE_STEPS: &[Step] = &[
 ];
 
 /// `native-review-checks`: Pull requests › Review checks. Every tool has its chips under its name: the moments it runs at
-/// with Others' PRs, Blocking or Advisory, the files it reads and Edit. A tool switched off draws them quieter and is set
+/// with Others' PRs, Blocking or Advisory, Auto or Ask me, the files it reads and Edit. A tool switched off draws them quieter and is set
 /// up the same, and its switch only says whether it runs. New check and the cap per PR stand at the foot. Edit and New
 /// check take the composer's harness, model and effort panel, and the files the check reads on every trigger.
 pub const REVIEW_CHECKS: &str = "native-review-checks";
@@ -1001,6 +1001,8 @@ pub static REVIEW_CHECKS_STEPS: &[Step] = &[
     press_on("Advisory to Blocking: its open findings hold the merge", "switch", "API breaking changes: Advisory", "switch", "API breaking changes: Blocking"),
     step("Others' PRs offers a check on a PR no Job opened", Verb::Hover, "switch", "API breaking changes: Others' PRs"),
     press_on("Switched on, it is offered in Needs you and never runs by itself", "switch", "API breaking changes: Others' PRs", "switch", "API breaking changes: Others' PRs"),
+    step("Auto or Ask me: an Ask me check waits for your OK on the PR, one question per PR", Verb::Hover, "switch", "API breaking changes: Ask me"),
+    press_on("Auto to Ask me: Possible bugs now waits for your OK, saved at once", "switch", "Possible bugs: Auto", "switch", "Possible bugs: Ask me"),
     step("The files chip: it runs only when the PR changes one of them, on every trigger", Verb::Hover, "button", "SQL safety: src/db/**"),
     press_on("The files chip opens the globs it reads", "button", "SQL safety: src/db/**", "textbox", "Files SQL safety reads"),
     step("Another glob, after a comma", Verb::Type(", migrations/**"), "textbox", "Files SQL safety reads"),

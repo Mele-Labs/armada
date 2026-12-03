@@ -166,6 +166,8 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         "pr-checks" => include_bytes!("../fixtures/jobs-delivery-line.json"),
         // The same Jobs, the second holding the card of what its pull request's review tools left (`leftovers_job`).
         "check-leftovers" => include_bytes!("../fixtures/jobs-delivery-line.json"),
+        // The same Jobs, the second waiting on the Ask me checks of its pull request (`check_ask_job`).
+        "check-ask" => include_bytes!("../fixtures/jobs-delivery-line.json"),
         // The same Jobs, with a Side Job just started: Fleet's title for it, nothing in its thread.
         "side-job" => include_bytes!("../fixtures/side-jobs.json"),
         // The same Jobs, with a question whose options carry stills waiting on the first.
@@ -365,6 +367,9 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     }
     if scenario == "check-leftovers" {
         leftovers_job(&mut sessions);
+    }
+    if scenario == "check-ask" {
+        check_ask_job(&mut sessions);
     }
     if matches!(scenario, "project-filter" | "first-mate" | "leads") {
         sessions.retain(|one| one.id.as_str() != SIDE_JOB);
@@ -692,6 +697,56 @@ fn card_items(scenario: &str, sessions: &mut [SessionRecord]) {
             });
         }
     }
+}
+
+/// Native Bridge foundation's pull request with three Ask me checks waiting for his OK, one blocking, so the merge waits.
+fn check_ask_job(sessions: &mut [SessionRecord]) {
+    let check = |id: &str, name: &str, model: &str, paths: &[&str], blocking: bool| ipc::AskedCheck {
+        id: id.into(),
+        name: name.into(),
+        model: model.into(),
+        scope: ipc::RuleNarrowing { paths: paths.iter().map(|one| one.to_string()).collect(), ..ipc::RuleNarrowing::default() },
+        blocking,
+    };
+    let card = ipc::CheckAsk {
+        repository: "armada".into(),
+        number: 212,
+        title: "Add invoice export".into(),
+        checks: vec![
+            check("sql-safety", "SQL safety", "sonnet", &["src/db/**"], true),
+            check("api-breaking-changes", "API breaking changes", "opus", &["api/**"], false),
+            check("risks", "Risks", "opus", &[], false),
+        ],
+        merge_held: true,
+    };
+    let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == "mock-02") else { return };
+    one.waiting_for.push(WaitingItem {
+        order: 0,
+        why: String::new(),
+        approves: false,
+        id: "check_ask:armada#212".into(),
+        text: "Run SQL safety, API breaking changes and Risks on #212 Add invoice export?".into(),
+        since: ipc::Instant::carried("2026-11-09T14:30:00Z"),
+        source: WaitingSource::CheckAsk,
+        act: None,
+        options: Vec::new(),
+        steps: Vec::new(),
+        place: None,
+        confirmed: false,
+        holders: Vec::new(),
+        creating_since: None,
+        create_refused: None,
+        artifact: None,
+        goal_met: None,
+        done: None,
+        quiz: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
+        check_leftovers: None,
+        check_ask: Some(card),
+        first_mate: None,
+    });
 }
 
 /// Native Bridge foundation's pull request after its fix round, as the design drew it: the Job fixed three, one blocking
@@ -1201,7 +1256,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         // Native Bridge foundation's thread, long, with one word in his message, a folded tool run, an agent message, folded reasoning and the last message.
         "thread-find" => include_bytes!("../fixtures/find-threads.json"),
         "delivery-line" => include_bytes!("../fixtures/delivery-line-threads.json"),
-        "pr-checks" | "check-leftovers" => include_bytes!("../fixtures/pr-checks-threads.json"),
+        "pr-checks" | "check-leftovers" | "check-ask" => include_bytes!("../fixtures/pr-checks-threads.json"),
         "jobs-switching" => return switching_threads(),
         // The Audit Job's thread ending on a proposed workflow's draft.
         "workflow-card" => include_bytes!("../fixtures/workflow-card-threads.json"),

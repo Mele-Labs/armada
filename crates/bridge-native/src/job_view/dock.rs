@@ -55,6 +55,8 @@ pub(super) struct DockState {
     pub leftovers_released: HashSet<String>,
     /// Findings of a leftovers card he opened, by `<item>|<finding>`. Each starts shut.
     pub leftovers_open: HashSet<String>,
+    /// Checks of an Ask me card he unticked, by `<item>|<check>`. Each starts ticked.
+    pub check_unticked: HashSet<String>,
     /// Where the Needs you card is scrolled, so the Waive box opened under a finding is brought into view.
     pub ask_scroll: gpui::ScrollHandle,
     /// How many more draws bring the Waive box into view on the card.

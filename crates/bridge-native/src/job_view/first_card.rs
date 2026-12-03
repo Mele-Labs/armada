@@ -329,7 +329,7 @@ fn approve_tip(ask: Ask) -> RichTip {
         Ask::Plan => ("Accepts this plan as it stands.", "The Job starts building it."),
         Ask::Drawing | Ask::Prototype => ("Accepts what it shows.", "The Job goes on from this picture."),
         Ask::Page | Ask::Draft => ("Accepts the text as written.", "The Job uses it as it reads."),
-        Ask::Takes | Ask::Question | Ask::Build => ("Accepts it.", "The Job goes on."),
+        Ask::Takes | Ask::Question | Ask::Build | Ask::Leftovers | Ask::CheckAsk => ("Accepts it.", "The Job goes on."),
     };
     RichTip::new("check", "Approve", does).then(then)
 }
@@ -341,7 +341,7 @@ fn changes_tip(ask: Ask, in_card: bool) -> RichTip {
         Ask::Plan => "the plan",
         Ask::Drawing | Ask::Prototype => "the picture",
         Ask::Page | Ask::Draft => "the text",
-        Ask::Takes | Ask::Question | Ask::Build => "it",
+        Ask::Takes | Ask::Question | Ask::Build | Ask::Leftovers | Ask::CheckAsk => "it",
     };
     RichTip::new("pencil", "Ask for changes", does).then(format!("Send it and the Job reworks {what}, then asks again."))
 }

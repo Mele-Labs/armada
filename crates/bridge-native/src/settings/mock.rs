@@ -706,7 +706,7 @@ impl MockFleet {
 
     /// For the walk of the review checks: work-api's rule as the design drew it. Possible bugs on PR opened and push,
     /// blocking, on all files; SQL safety on push, blocking, on src/db/**; API breaking changes on Job ready, advisory, on
-    /// api/**; Risks off. A cap of $4.00 per pull request.
+    /// api/**, Ask me; Risks off. A cap of $4.00 per pull request.
     pub fn review_checks_project(&mut self) {
         let member = ipc::ProjectMember { manifest_id: ipc::ManifestId::carried("sample-api"), folder: None };
         self.projects.projects.push(ipc::Project { id: "work-api".into(), name: "work-api".into(), members: vec![member], ..ipc::Project::default() });
@@ -727,7 +727,7 @@ impl MockFleet {
         };
         use ipc::ReviewTrigger::{Opened, Push, Ready};
         let act = ipc::RuleAct::RunReviewTools {
-            tools: vec![pick("bugs", &[Opened, Push], true, &[]), pick("sql-safety", &[Push], true, &["src/db/**"]), pick("api-breaking-changes", &[Ready], false, &["api/**"])],
+            tools: vec![pick("bugs", &[Opened, Push], true, &[]), pick("sql-safety", &[Push], true, &["src/db/**"]), ipc::RuleReviewTool { ask: true, ..pick("api-breaking-changes", &[Ready], false, &["api/**"]) }],
             cap_cents: Some(400),
         };
         let rule = ipc::LifecycleRule {

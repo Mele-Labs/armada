@@ -3219,6 +3219,21 @@ pub static WALKS: &[Walk] = &[
         ],
     },
     Walk {
+        name: "native-check-ask",
+        title: "Ask me checks waiting on a pull request, as one ask on the Needs you card",
+        screen: Screen::Jobs,
+        scenario: "check-ask",
+        steps: &[
+            step("A Job whose pull request has Ask me checks: the Needs you card asks to run them", Verb::Press, "row", "Native Bridge foundation"),
+            step("The PR is the question, and a blocking check means the merge waits too", Verb::Look, "status", "These checks wait for your OK. The merge waits for your answer."),
+            step("Each check with its model and files, and Blocking where it blocks, every one ticked", Verb::Look, "list", "Checks to run"),
+            step("Run says how many it runs", Verb::Hover, "button", "Run 3"),
+            step("A press unticks Risks", Verb::Press, "checkbox", "Risks, Opus, All files"),
+            step("Run now says 2", Verb::Look, "button", "Run 2"),
+            step("Run 2 runs those two and skips Risks, and the ask goes", Verb::Gone, "button", "Run 2"),
+        ],
+    },
+    Walk {
         name: "native-handoff-card",
         title: "A Job past its context limit asks whether it carries on in a new Job",
         screen: Screen::Jobs,

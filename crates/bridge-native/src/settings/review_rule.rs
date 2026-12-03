@@ -1,7 +1,7 @@
 //! Pull requests › Review checks: each review tool a repository of the project has, one row each. The row says the
 //! tool's name, where it came from and the model it runs on, and at its right the switch that says whether the rule runs
 //! it. Under it, on or off, a line of chips: the moments it runs at (PR opened, Push, Job ready, Others' PRs), Blocking
-//! or Advisory, the files it reads, and Edit, which opens its prompt, model and files in place. The model is the
+//! or Advisory, Auto or Ask me, the files it reads, and Edit, which opens its prompt, model and files in place. The model is the
 //! composer's harness, model and effort panel, its first row the project's review model. A tool switched off draws them
 //! quieter and is set up the same. At the foot, New check writes a tool of Kit's, and the cap per PR beside it is what
 //! the tools may spend on one pull request.
@@ -44,12 +44,14 @@ pub enum Chip {
     Ready,
     Others,
     Blocking,
+    /// Auto, or Ask me: the check waits for his OK on the PR.
+    Ask,
     Scope,
     Edit,
 }
 
 impl Chip {
-    const ALL: [Chip; 7] = [Chip::Opened, Chip::Push, Chip::Ready, Chip::Others, Chip::Blocking, Chip::Scope, Chip::Edit];
+    const ALL: [Chip; 8] = [Chip::Opened, Chip::Push, Chip::Ready, Chip::Others, Chip::Blocking, Chip::Ask, Chip::Scope, Chip::Edit];
 
     /// The moment a trigger chip stands for.
     fn trigger(self) -> Option<ReviewTrigger> {
@@ -195,6 +197,8 @@ struct Shown {
     narrowed: Option<String>,
     triggers: Vec<ReviewTrigger>,
     blocking: bool,
+    /// Ask me: it waits for his OK on the PR. Off, it runs by itself.
+    ask: bool,
     paths: Vec<String>,
 }
 
@@ -264,7 +268,7 @@ fn fresh_pick(tool: &str) -> RuleReviewTool {
 
 /// Whether a tool switched off is set up as a fresh one is, so the rule need not keep it.
 fn says_nothing(pick: &RuleReviewTool) -> bool {
-    pick.off && pick.on == ReviewTrigger::when_unsaid() && !pick.blocking && pick.only.is_empty()
+    pick.off && pick.on == ReviewTrigger::when_unsaid() && !pick.blocking && !pick.ask && pick.only.is_empty()
 }
 
 /// The rule after `tool` is switched `on` or off, or `None` where nothing is left for it to run and it goes. A tool
@@ -395,6 +399,7 @@ impl ReviewRule {
                     narrowed: elsewhere.as_ref().and_then(|only| narrowing_said(only, workflow_name)),
                     triggers: pick.map_or_else(ReviewTrigger::when_unsaid, |pick| pick.on.clone()),
                     blocking: pick.is_some_and(|pick| pick.blocking),
+                    ask: pick.is_some_and(|pick| pick.ask),
                     paths: pick.map(|pick| pick.only.paths.clone()).unwrap_or_default(),
                 }
             })
@@ -695,7 +700,7 @@ impl SettingsOverlay {
         self.save_review_rule(next, window, cx);
     }
 
-    /// A chip pressed: a moment or Blocking switched and saved at once, the files or the prompt opened in place.
+    /// A chip pressed: a moment, Blocking or Ask me switched and saved at once, the files or the prompt opened in place.
     pub fn press_review_chip(&mut self, tool: &str, chip: Chip, window: &mut Window, cx: &mut Context<Self>) {
         let Some((project, _)) = self.scope.project.clone() else { return };
         // The files and the prompt open whatever is being saved: opening a box saves nothing.
@@ -714,6 +719,7 @@ impl SettingsOverlay {
                 with_pick(current.as_ref(), tool, &project, |pick| pick.on = toggled(&pick.on, trigger))
             }
             Chip::Blocking => with_pick(current.as_ref(), tool, &project, |pick| pick.blocking = !pick.blocking),
+            Chip::Ask => with_pick(current.as_ref(), tool, &project, |pick| pick.ask = !pick.ask),
             Chip::Scope | Chip::Edit => return,
         };
         if next != current {
@@ -1067,7 +1073,7 @@ fn chip(this: &SettingsOverlay, tool: &Shown, kind: Chip, said: String, on: bool
     };
     let (id, chip_id) = (tool.id.clone(), format!("review-chip-{}-{kind:?}", tool.id));
     let handle = this.review_rule.chips.get(&(tool.id.clone(), kind)).cloned();
-    let toggles = kind.trigger().is_some() || kind == Chip::Blocking;
+    let toggles = kind.trigger().is_some() || matches!(kind, Chip::Blocking | Chip::Ask);
     let element = div()
         .id(SharedString::from(chip_id))
         .flex_none()
@@ -1133,6 +1139,19 @@ fn chips(this: &SettingsOverlay, one: &Shown, column: gpui::Pixels, look: &Look,
             Some(failed),
             Some(unit * 1.75),
             if one.blocking { "An open finding holds the merge. Press for advisory" } else { "Its findings never hold the merge. Press for blocking" },
+            look,
+            window,
+            cx,
+        ))
+        .child(chip(
+            this,
+            one,
+            Chip::Ask,
+            if one.ask { "Ask me".into() } else { "Auto".into() },
+            one.ask,
+            None,
+            Some(unit * 1.5),
+            "Auto runs it on its triggers. Ask me waits for your OK on the PR, one question per PR",
             look,
             window,
             cx,
@@ -1549,6 +1568,24 @@ mod tests {
         cx.run_until_parked();
         let risks = held_pick(&overlay, cx, "risks").expect("kept in the rule");
         assert_eq!((risks.off, risks.blocking), (false, true));
+    }
+
+    #[gpui::test]
+    fn the_ask_me_chip_saves_ask_on_the_pick_and_a_second_press_sets_it_back_to_auto(cx: &mut gpui::TestAppContext) {
+        let (overlay, cx) = checks_opened(cx);
+        assert!(held_pick(&overlay, cx, "bugs").is_some_and(|bugs| !bugs.ask), "Possible bugs starts on Auto");
+        cx.update(|window, cx| overlay.update(cx, |this, cx| this.press_review_chip("bugs", Chip::Ask, window, cx)));
+        cx.run_until_parked();
+        let bugs = held_pick(&overlay, cx, "bugs").expect("kept in the rule");
+        assert!(bugs.ask && !bugs.off && bugs.blocking, "Ask me is saved and nothing else moves: {bugs:?}");
+        // A check switched off takes the press the same, and stays off.
+        cx.update(|window, cx| overlay.update(cx, |this, cx| this.press_review_chip("risks", Chip::Ask, window, cx)));
+        cx.run_until_parked();
+        let risks = held_pick(&overlay, cx, "risks").expect("kept in the rule");
+        assert!(risks.ask && risks.off, "{risks:?}");
+        cx.update(|window, cx| overlay.update(cx, |this, cx| this.press_review_chip("bugs", Chip::Ask, window, cx)));
+        cx.run_until_parked();
+        assert!(held_pick(&overlay, cx, "bugs").is_some_and(|bugs| !bugs.ask), "a second press sets it back to Auto");
     }
 
     #[gpui::test]

@@ -338,6 +338,7 @@ impl JobView {
         match item.kind {
             Kind::Question => Some(self.option_buttons(now, look, cx)),
             Kind::Leftovers => self.leftovers_answers(now.job(), &item.id, look, cx),
+            Kind::CheckAsk => self.check_ask_answers(now.job(), &item.id, look, cx),
             Kind::Artifact if now.from.is_none() => self.parts_inside(SHEET, artifact_in(item)?, Some(&item.name), page, look, cx),
             Kind::Build if now.from.is_none() => self.build_answers(item, look, cx),
             Kind::Plan if now.from.is_none() => {
