@@ -164,6 +164,31 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/projects/project/:project/board",
     },
     Route {
+        operation: "get_first_mate",
+        method: "GET",
+        path: "/projects/project/:project/first_mate",
+    },
+    Route {
+        operation: "save_first_mate",
+        method: "POST",
+        path: "/projects/project/:project/first_mate",
+    },
+    Route {
+        operation: "list_holds",
+        method: "GET",
+        path: "/projects/project/:project/holds",
+    },
+    Route {
+        operation: "set_hold",
+        method: "POST",
+        path: "/projects/project/:project/holds",
+    },
+    Route {
+        operation: "lift_hold",
+        method: "POST",
+        path: "/projects/project/:project/holds/:hold/lift",
+    },
+    Route {
         operation: "read_metrics",
         method: "GET",
         path: "/projects/project/:project/metrics",

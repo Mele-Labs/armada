@@ -343,6 +343,25 @@ impl Fleet {
         manifest_id: ManifestId,
         start: StartReviewRun,
     ) -> Result<ReviewRun, Refusal> {
+        self.review_run_begun(manifest_id, start, false).await
+    }
+
+    /// [`Self::review_run_started`] for a press of the owner's: **the Job that holds the pull request is told the
+    /// tool's end** as it is of a rule's tools, the set being kept before the run can end. `crate::check_sets`.
+    pub async fn review_run_started_by_hand(
+        self: Arc<Self>,
+        manifest_id: ManifestId,
+        start: StartReviewRun,
+    ) -> Result<ReviewRun, Refusal> {
+        self.review_run_begun(manifest_id, start, true).await
+    }
+
+    async fn review_run_begun(
+        self: Arc<Self>,
+        manifest_id: ManifestId,
+        start: StartReviewRun,
+        by_hand: bool,
+    ) -> Result<ReviewRun, Refusal> {
         let served = self.served_for_review(&manifest_id)?;
         let unacceptable = |code: &'static str, said: String| Refusal::Unacceptable(self.pr_refusal(code, said));
         // What is asked, as a key and a label, before anything is read or spent.
@@ -437,7 +456,11 @@ impl Fleet {
                         && range_of(&row.head).0 == start.since
                 })
             {
-                return Ok(run_of(kept));
+                let answered = run_of(kept);
+                if by_hand {
+                    self.check_sets_kept_for_hand_run(&answered).await;
+                }
+                return Ok(answered);
             }
         }
         // The head the forge says now, and what the model is told about the pull request. A fix
@@ -524,9 +547,17 @@ impl Fleet {
                 row.head == head_column(&run)
                     && (row.kind.as_str(), row.name.as_str()) == (kind_word(run.kind), run.name.as_str())
             });
-            return Ok(going.map_or(run, run_of));
+            let going = going.map_or(run, run_of);
+            if by_hand {
+                self.check_sets_kept_for_hand_run(&going).await;
+            }
+            return Ok(going);
         }
         self.review_run_moved(&run, &label, None).await;
+        // Kept before the run is spawned, so no end of it comes before the set that tells it.
+        if by_hand {
+            self.check_sets_kept_for_hand_run(&run).await;
+        }
         let plan = Plan {
             pool: crate::leasing::pool_of(&served),
             label,

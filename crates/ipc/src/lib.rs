@@ -311,6 +311,8 @@ mod notices;
 mod session_import;
 mod draft_document;
 mod quiz;
+/// A project's first mate and the contract he writes for it.
+mod first_mate;
 mod pre_pr;
 mod sessions;
 /// A Job's shell, shared by the person and its agent.
@@ -928,6 +930,7 @@ pub use needs_you::{
 };
 pub use to_review::{AnswerFleetAsk, FleetAsk, FleetAskAnswered, FleetAskKind, ItemForm, ToReview, ToReviewAnswer, ToReviewCard, ToReviewGroup, ToReviewHead, ToReviewItem, ToReviewJob, ToReviewKind, ToReviewSubProject};
 pub use draft_document::{ConvertDraftToDocument, DraftDocument};
+pub use first_mate::{FirstMateContract, FirstMateSwitch, FirstMateSwitchMode, FirstMateSwitchName, HoldSetBy, ProjectHold, ProjectHolds, SetHold};
 pub use quiz::{
     AnswerQuizRound, DiscussQuizQuestion, QuizAnswer, QuizEnd, QuizOption, QuizQuestion, QuizQuestionView, QuizRoundSent, QuizSaid, QuizSpeaker, QuizView, SendQuizRound,
 };

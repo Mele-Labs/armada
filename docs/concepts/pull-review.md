@@ -199,6 +199,9 @@ A run the last Fleet left going ends failed the first time anyone asks, and its 
 Each tool the rule picks starts if its narrowing admits the Job, by the Job's workflow, the files the pull request changes and the features those files belong to.
 [Workflow](workflow.md), *A rule that runs review tools*, owns the act's file text and its narrowing.
 The tools it started are one set, kept by Fleet, so a Fleet that stopped mid-set still finishes it.
+**A tool he starts by hand from the Review tab joins the same set** of each live Job that holds the pull request, so the Job is told its end in the same words.
+Tools he starts together are told once, and a tool he starts after a set was told tells the Job again once, with the whole set.
+A pull request no live Job holds tells nobody and keeps no set.
 
 **When the last tool of a set is done or failed, the Job is told once**: every finding with an id, its place and a sentence of detail, and each tool that failed with Fleet's reason.
 The word is sent where nothing was found too, and then says there is nothing to mark.

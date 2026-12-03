@@ -52,14 +52,21 @@ impl Fleet {
         let store = self.store().lock().await;
         let mut below = Vec::with_capacity(tree.len());
         for (id, by) in tree {
-            let Some(session) = store.session(&id).map_err(|why| self.ledger_fault(why))? else { continue };
-            let live = session.state == SessionState::Live;
-            let held = store.hosting(&id).map_err(|why| self.ledger_fault(why))?.is_some_and(|one| one.start_held);
-            let waits = store.wait_of(&id).map_err(|why| self.ledger_fault(why))?.is_some_and(|one| one.started_at.is_none());
-            let queued = store.started_queued(&id).map_err(|why| self.ledger_fault(why))?.is_some();
-            below.push((Child { id, live, begun: live && !held && !waits && !queued }, by));
+            if let Some(child) = self.child_read(&store, id)? {
+                below.push((child, by));
+            }
         }
         Ok(below)
+    }
+
+    /// The facts a ruling reads of the Job `id`, where Fleet knows it.
+    pub(crate) fn child_read(&self, store: &store::Store, id: String) -> Result<Option<Child>, Refusal> {
+        let Some(session) = store.session(&id).map_err(|why| self.ledger_fault(why))? else { return Ok(None) };
+        let live = session.state == SessionState::Live;
+        let held = store.hosting(&id).map_err(|why| self.ledger_fault(why))?.is_some_and(|one| one.start_held);
+        let waits = store.wait_of(&id).map_err(|why| self.ledger_fault(why))?.is_some_and(|one| one.started_at.is_none());
+        let queued = store.started_queued(&id).map_err(|why| self.ledger_fault(why))?.is_some();
+        Ok(Some(Child { id, live, begun: live && !held && !waits && !queued }))
     }
 
     /// Every Job below `parent` as `(id, started_by)`: each child followed by its own descendants,
@@ -111,8 +118,17 @@ impl Fleet {
     /// `list_started_sessions`: the whole tree below the caller.
     pub async fn started_listed(&self, caller: Option<Caller>) -> Result<StartedSessions, Refusal> {
         let parent = self.started_placed(caller.as_ref())?;
+        let mut tree = self.started_tree(&parent).await?;
+        // A project's first mate reads every live Job of its project too.
+        if let Some(project) = self.operator_project_of(&parent).await {
+            for (child, by) in self.project_jobs(&project, &parent).await? {
+                if !tree.iter().any(|(id, _)| *id == child.id) {
+                    tree.push((child.id, by));
+                }
+            }
+        }
         let mut jobs = Vec::new();
-        for (id, by) in self.started_tree(&parent).await? {
+        for (id, by) in tree {
             jobs.push(self.started_job(&id, &by).await?);
         }
         Ok(StartedSessions { jobs })
@@ -141,7 +157,18 @@ impl Fleet {
 
     async fn started_commanded_once(self: &Arc<Self>, parent: &str, command: StartedCommand) -> Result<StartedJob, Refusal> {
         // Read again for each command: the one before it may have ended or moved a child.
-        let below = self.started_below(parent).await?;
+        let mut below = self.started_below(parent).await?;
+        // A project's first mate reaches every live Job of its project too, to settle what they ask and to pause them, and no
+        // more: ending, setting or starting one is for the Job that started it.
+        let first_mate = self.operator_project_of(parent).await;
+        if let Some(project) = first_mate.as_deref().filter(|_| settles_or_pauses(command.act)) {
+            for (child, by) in self.project_jobs(project, parent).await? {
+                if !below.iter().any(|(one, _)| one.id == child.id) {
+                    below.push((child, by));
+                }
+            }
+        }
+        let first_mate = first_mate.is_some();
         let children: Vec<Child> = below.iter().map(|(child, _)| child.clone()).collect();
         let ruling = started_jobs::ruled(&children, &command).map_err(|refused| self.started_refused(refused))?;
         let id = command.session_id.as_str().to_string();
@@ -155,8 +182,16 @@ impl Fleet {
                 let direct = below.iter().any(|(one, by)| one.id == id && by == parent);
                 Box::pin(self.started_ended(parent, &id, &why, begun, direct)).await?;
             }
+            // The first mate's pause waits for the Job's turn to end, and its Resume lifts only a pause it made. The call's own
+            // task does not carry the caller, so it is named here.
+            Do::Pause if first_mate => {
+                Box::pin(self.first_mate_paused(PauseSession { session_id: session_id() })).await?;
+            }
             Do::Pause => {
                 Box::pin(self.session_paused(PauseSession { session_id: session_id() })).await?;
+            }
+            Do::Resume if first_mate => {
+                Box::pin(self.first_mate_resumed(ResumeSession { session_id: session_id() })).await?;
             }
             Do::Resume => {
                 Box::pin(self.session_resumed(ResumeSession { session_id: session_id() })).await?;
@@ -183,9 +218,9 @@ impl Fleet {
                 Box::pin(self.stop_session(StopSession { session_id: session_id() })).await?;
             }
             Do::Set { model, effort, workflow } => Box::pin(self.started_set(parent, &id, model, effort, workflow)).await?,
-            Do::Answer { item_id, choice, text } => Box::pin(self.started_answered(parent, &id, item_id, choice, text, false)).await?,
-            Do::Approve { item_id } => Box::pin(self.started_answered(parent, &id, item_id, None, None, true)).await?,
-            Do::PassUp { item_id } => Box::pin(self.started_passed_up(parent, &id, item_id)).await?,
+            Do::Answer { item_id, choice, text } => Box::pin(self.started_answered(parent, &id, item_id, choice, text, false, first_mate)).await?,
+            Do::Approve { item_id } => Box::pin(self.started_answered(parent, &id, item_id, None, None, true, first_mate)).await?,
+            Do::PassUp { item_id } => Box::pin(self.started_passed_up(parent, &id, item_id, first_mate)).await?,
         }
         self.started_job(&id, parent).await
     }
@@ -248,9 +283,17 @@ impl Fleet {
         choice: Option<u32>,
         text: Option<String>,
         approving: bool,
+        first_mate: bool,
     ) -> Result<(), Refusal> {
         let job = self.started_job(id, parent).await?;
-        let waiting: Vec<ipc::WaitingItem> = job.with_parent.into_iter().chain(job.waiting_for).collect();
+        // What is held for the project's first mate is its to settle, and no other caller's.
+        if !first_mate && job.with_first_mate.iter().any(|one| one.id == item_id) {
+            return Err(self.hosted_refusal(
+                started_jobs::NOT_ANSWERABLE,
+                &format!("item {item_id} of job {id} is held for its project's first mate, so it is not yours to settle"),
+            ));
+        }
+        let waiting: Vec<ipc::WaitingItem> = job.with_parent.into_iter().chain(job.with_first_mate).chain(job.waiting_for).collect();
         if let Some(item) = waiting.iter().find(|one| one.id == item_id) {
             // A plan waiting on approval is approved as his Approve on its card approves it, marked as this Job's.
             if item.source == WaitingSource::Plan {
@@ -282,16 +325,21 @@ impl Fleet {
 
     /// `pass_up`: an item held for the Jobs above is the person's from now on, the same item on the Job's own row, so
     /// his answer goes to the Job. **Kept**, so it stays his whoever writes to the Job next.
-    async fn started_passed_up(self: &Arc<Self>, parent: &str, id: &str, item_id: String) -> Result<(), Refusal> {
-        let held = self.started_job(id, parent).await?.with_parent;
-        if !held.iter().any(|one| one.id == item_id) {
-            return Err(self.hosted_refusal(
-                started_jobs::NOT_HELD,
-                &format!("item {item_id} of job {id} is not held for you: the person sees it already, or it is settled"),
-            ));
-        }
+    async fn started_passed_up(self: &Arc<Self>, parent: &str, id: &str, item_id: String, first_mate: bool) -> Result<(), Refusal> {
+        let job = self.started_job(id, parent).await?;
+        // The first mate's pass is kept apart from a parent's, so what a parent passed up still reaches it.
+        let event = match (first_mate, job.with_first_mate.iter().any(|one| one.id == item_id), job.with_parent.iter().any(|one| one.id == item_id)) {
+            (true, true, _) => crate::project_session::channel::PASSED_UP,
+            (_, _, true) => crate::linked_following::PASSED_UP,
+            _ => {
+                return Err(self.hosted_refusal(
+                    started_jobs::NOT_HELD,
+                    &format!("item {item_id} of job {id} is not held for you: the person sees it already, or it is settled"),
+                ));
+            }
+        };
         let now = self.now();
-        self.store().lock().await.keep_linked_told(id, crate::linked_following::PASSED_UP, &item_id, &now).map_err(|why| self.ledger_fault(why))?;
+        self.store().lock().await.keep_linked_told(id, event, &item_id, &now).map_err(|why| self.ledger_fault(why))?;
         self.published_hosted(id).await?;
         Ok(())
     }
@@ -367,4 +415,9 @@ fn children_held(held: &[store::KeptAttachment]) -> Vec<String> {
         }
     }
     ids
+}
+
+/// Whether `act` is one a project's first mate does to the Jobs of its project that it did not start.
+fn settles_or_pauses(act: ipc::StartedAct) -> bool {
+    matches!(act, ipc::StartedAct::Answer | ipc::StartedAct::Approve | ipc::StartedAct::PassUp | ipc::StartedAct::Pause | ipc::StartedAct::Resume)
 }

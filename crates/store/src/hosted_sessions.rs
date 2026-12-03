@@ -222,6 +222,22 @@ impl Store {
         rows.collect::<Result<_, _>>().map_err(fault(doing)).map_err(WriteError::Database)
     }
 
+    /// Every live Job started for `project`, the first mate's own session left out, oldest first.
+    pub fn live_hostings_of_project(&self, project: &str) -> Result<Vec<KeptHosting>, WriteError> {
+        let doing = "reading a project's Jobs";
+        let columns = COLUMNS.split(", ").map(|column| format!("h.{column}")).collect::<Vec<_>>().join(", ");
+        let mut statement = self
+            .conn
+            .prepare(&format!(
+                "SELECT {columns} FROM hosted_sessions h JOIN sessions s ON s.id = h.session_id
+                 WHERE h.project = ?1 AND h.operator = 0 AND s.state <> 'ended' ORDER BY s.started_at, s.id"
+            ))
+            .map_err(fault(doing))
+            .map_err(WriteError::Database)?;
+        let rows = statement.query_map([project], kept).map_err(fault(doing)).map_err(WriteError::Database)?;
+        rows.collect::<Result<_, _>>().map_err(fault(doing)).map_err(WriteError::Database)
+    }
+
     /// `project`'s live Operator session, if one runs: the newest of its hostings.
     pub fn live_operator_hosting_of(&self, project: &str) -> Result<Option<KeptHosting>, WriteError> {
         Ok(self.live_operator_hostings()?.into_iter().rev().find(|hosting| hosting.project.as_deref() == Some(project)))

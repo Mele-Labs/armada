@@ -36,8 +36,16 @@ pub struct Played {
 
 /// Play a walk as `words` say, in the folder the binary is kept in.
 pub async fn played(binary: &Path, words: &[String]) -> Result<Played, String> {
-    let run = tokio::process::Command::new(&words[0])
+    played_with(binary, words, &[], checks_runner::Priority::Normal).await
+}
+
+/// [`played`] with `env` added and at `priority`. **The play after a build carries the build's env at utility
+/// priority** (`walk_builds`), so a loaded machine holds it in the turns it holds the build in.
+pub async fn played_with(binary: &Path, words: &[String], env: &[(String, String)], priority: checks_runner::Priority) -> Result<Played, String> {
+    let run = priority
+        .spawning_async(&words[0])
         .args(&words[1..])
+        .envs(env.iter().map(|(name, value)| (name.as_str(), value.as_str())))
         .current_dir(binary.parent().unwrap_or(Path::new("/")))
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
@@ -108,7 +116,8 @@ impl Fleet {
         }
         .to_string();
         let Ok((_, hosting)) = self.session_and_hosting(session).await else { return };
-        let Some(walks) = self.walks_declared(&hosting.manifest_id) else { return };
+        // An app with no headless play has no look to keep, and so none to check.
+        let Some(walks) = self.walks_declared(&hosting.manifest_id).filter(|walks| walks.shots().is_some()) else { return };
         let home = self.host().home.clone();
         let binary = crate::walk_builds::binary_of(&home, &crate::walk_builds::key_of(&hosting.manifest_id), &build.commit, &walks);
         let taking = Taking { session: session.to_string(), walk, url: address.to_string(), commit: build.commit, binary, walks };
@@ -158,8 +167,9 @@ impl Fleet {
         }
         let _ = std::fs::remove_dir_all(into);
         std::fs::create_dir_all(into).map_err(|why| format!("{} could not be made: {why}", into.display()))?;
+        let shots = taking.walks.shots().ok_or("this repository's app has no headless play, so no picture of it can be taken")?;
         let words = crate::walk_builds::words_of(
-            taking.walks.shots(),
+            shots,
             &[("binary", &taking.binary.display().to_string()), ("walk", &taking.walk), ("shots", &into.display().to_string())],
         )?;
         let played = played(&taking.binary, &words).await?;

@@ -1,7 +1,7 @@
 [operations.prioritise_session]
 kind = "command"
 transport = "HTTP"
-agent_access = "No"
+agent_access = "Operator"
 description = "Makes a Job the person's one priority, whose builds a loaded machine runs while other Jobs' wait, or clears it from the Job that holds it"
 notes = """
 `POST /sessions/prioritise`, body `PrioritiseSession`: `session_id`. Answers the `SessionRecord`, with `prioritised` set when the act gave this Job the mark and absent when it took it away.
@@ -12,5 +12,5 @@ notes = """
 
 Refused with nothing changed: 409 `fleet.session_not_prioritisable` for an ended Job ("This Job has ended, so it cannot be prioritised."); 422 `fleet.no_such_session`.
 
-Publishes `session.changed` for the Job gaining the mark and for the Job losing it. `agent_access` is `No`: a priority is the person's.
+Publishes `session.changed` for the Job gaining the mark and for the Job losing it. `agent_access` is `Operator`: a priority is the person's, and his project's first mate gives it for him, on a Job of its own project alone (`fleet::project_session`'s gate). A Job calling the port around the door is refused (`api::callers::THE_PERSONS_OWN`).
 """

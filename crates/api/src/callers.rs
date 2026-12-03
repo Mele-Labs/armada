@@ -91,8 +91,11 @@ pub(crate) const THE_PERSONS_OWN: &[(&str, &str)] = &[
     ("save_repository_flight_controls", "changes settings"),
     ("approve_repository_tile", "changes settings"),
     ("change_slot_pool", "changes the slot pool"),
-    // A Job that prioritised itself around the door would hold every other Job's builds.
+    // A Job that prioritised itself around the door would hold every other Job's builds. The first mate is offered it
+    // through the door, which holds it to its own project's Jobs.
     ("prioritise_session", "prioritises a Job"),
+    // The first mate's contract holds its own switches, so neither it nor anything its shell starts may write one.
+    ("save_first_mate", "changes a first mate's contract"),
     ("upsert_features", "keeps the feature catalog"),
     ("change_feature", "keeps the feature catalog"),
     ("change_area", "keeps the feature catalog"),

@@ -6,6 +6,7 @@
 //! them as `projects.changed`. A row id is unique, so a row is named by it alone.
 
 use std::future::Future;
+use std::sync::Arc;
 
 use ipc::{
     EditProject, LinkProjectIssue, LinkTaskJob, LinkTaskPull, MoveProjectRow, MoveProjectTaskRepository, NewProject, NewProjectIssue,
@@ -57,6 +58,33 @@ pub trait Projects: Send + Sync + 'static {
     /// changed. [`Refusal::NotFound`] for a project he has none of, [`Refusal::Unacceptable`] for a block with no kind or
     /// no view, or a project whose file did not read.
     fn save_project_board(&self, project: String, save: ipc::SaveProjectBoard) -> impl Future<Output = Result<ipc::ProjectBoard, Refusal>> + Send;
+
+    /// `get_first_mate` — the project's first mate contract, or the default, off, where none was saved.
+    /// [`Refusal::NotFound`] for a project he has none of.
+    fn get_first_mate(&self, project: String) -> impl Future<Output = Result<ipc::FirstMateContract, Refusal>> + Send;
+
+    /// `save_first_mate` — the contract kept whole, and the project's session started or ended on the next tick.
+    /// [`Refusal::NotFound`] for a project he has none of, [`Refusal::Unacceptable`] for a blank rule or line, or a cap of 0.
+    /// **The person's alone**: `crate::callers::THE_PERSONS_OWN` refuses it to anything inside a Job or the first mate.
+    fn save_first_mate(&self, project: String, contract: ipc::FirstMateContract) -> impl Future<Output = Result<ipc::FirstMateContract, Refusal>> + Send;
+
+    /// `list_holds` — the holds on the project, the oldest first. [`Refusal::NotFound`] for a project he has none of.
+    fn list_holds(&self, project: String) -> impl Future<Output = Result<ipc::ProjectHolds, Refusal>> + Send;
+
+    /// `set_hold` — a rule every Job of the project follows until it is lifted, kept and told to the Jobs running.
+    /// [`Refusal::NotFound`] for a project he has none of, [`Refusal::Unacceptable`] (`fleet.hold_refused`) for a blank rule.
+    /// The first mate sets one on his word only, and on its own project, which the door holds it to.
+    fn set_hold(&self, project: String, set: ipc::SetHold) -> impl Future<Output = Result<ipc::ProjectHold, Refusal>> + Send;
+
+    /// `lift_hold` — a hold dropped, and the holds the project keeps now answered. [`Refusal::NotFound`] for a project he
+    /// has none of, or a hold it does not keep.
+    fn lift_hold(&self, project: String, hold: String) -> impl Future<Output = Result<ipc::ProjectHolds, Refusal>> + Send;
+
+    /// A `set_hold` or `lift_hold` was answered: `rule` is now held on `project`, or no longer. **Takes the `Arc`**
+    /// because the project's running Jobs are told, which starts turns on tasks of their own. Nothing to do by default.
+    fn hold_changed(self: Arc<Self>, _project: String, _rule: String, _held: bool) -> impl Future<Output = ()> + Send {
+        async {}
+    }
 
     /// `read_metrics` — a reading for each live metric recipe the project keeps, each fetched only where its last attempt is
     /// older than its interval. [`Refusal::NotFound`] for a project he has none of.

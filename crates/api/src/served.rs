@@ -144,6 +144,7 @@ surfaces! {
         DynMargins margins_shared,
         DynMods mods_shared,
         DynOtherMacs other_macs_shared,
+        DynProjects projects_shared,
         DynPullRequestPanel pull_request_panel_shared,
         DynPullRequests pull_requests_shared,
         DynRehearsing rehearsing_shared,

@@ -1,10 +1,12 @@
 [operations.stop_session]
 kind = "command"
 transport = "HTTP"
-agent_access = "No"
+agent_access = "Operator"
 description = "Stop the turn a hosted job is running. The job stays live and its next message resumes it"
 notes = """
 `POST /sessions/stop`, body `StopSession`. Since 23.84. Answers the `SessionRecord`, with `hosted.turn` `idle`.
 
 **The process is ended, as after a quiet spell, and the next message resumes the conversation.** What the agent had written to the thread stays, a question it was held on is withdrawn, and the slot it holds is kept as it is: nothing is parked and nothing is committed, unlike `close_session`. A job already ended answers its row. A terminal job is refused as `fleet.session_command_refused`, since Fleet does not host its process.
+
+`agent_access` is `Operator`: no Job stops another's turn, and a project's first mate ends a runaway turn of a Job of its own project at once, before it pauses it. The door holds it to its own project's Jobs.
 """

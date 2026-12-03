@@ -251,8 +251,10 @@ fn this_repositorys_own_manifest_declares_how_the_native_bridges_walks_are_made(
         assert!(walks.open().contains(flag), "open lacks {flag}: {}", walks.open());
     }
     assert_eq!(walks.take(), Some("--take ${name}=${walk}"));
-    assert!(walks.shots().contains("--check --shots ${shots} --hold 0"), "{}", walks.shots());
-    assert!(walks.against().contains("--against ${against} --out ${out} --hold 0"), "{}", walks.against());
+    let shots = walks.shots().expect("the native Bridge plays its walks headless");
+    assert!(shots.contains("--check --shots ${shots} --hold 0"), "{shots}");
+    let against = walks.against().expect("and sets them against his approved look");
+    assert!(against.contains("--against ${against} --out ${out} --hold 0"), "{against}");
     assert_eq!(walks.seed(), Some("crates/bridge-native/target"));
 }
 
