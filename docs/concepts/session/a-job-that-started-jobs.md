@@ -67,6 +67,7 @@ N is read from the nearest of these:
 | Layer | Where it is set |
 |---|---|
 | The Job's own | `change_places`, which a Job's agent calls for itself and the person calls for any Job, and which bridge's minus and plus call too |
+| A lead's | 2, for the orchestrator of an open sub project, whose agent may not set its own |
 | The project's | the `jobs_at_once` key of its `values:` block |
 | Kit's | the same key in Kit's `values.yml` |
 | The machine's | `limits.startedJobsAtOnce` in settings.json, where it was saved |

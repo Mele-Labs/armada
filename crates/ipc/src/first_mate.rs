@@ -357,6 +357,9 @@ pub enum StartOutcome {
     Filed { reference: String },
     /// It starts it later, past the project's building cap. Settled again once it does.
     Queued,
+    /// It let the start run as the Job asked, in that Job's name, so the Job made is the asking Job's own: a lead's
+    /// start stays the lead's. Fleet starts it.
+    Allowed,
     /// It started nothing, for this reason.
     Dropped { reason: String },
 }
