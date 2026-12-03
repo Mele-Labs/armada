@@ -317,9 +317,11 @@ impl JobView {
         if fleet.read(cx).held().needs_current(id, &key) {
             // A row put away that Fleet's view no longer holds is Fleet's now: it may come back, as a walk shown again does.
             let lapsed = self.thread(id, cx).and_then(|held| held.head.lapsed.as_ref().map(|lapsed| lapsed.id.clone()));
+            // A call he answered stays put away while the head still asks it.
+            let asked = self.thread(id, cx).and_then(|held| held.head.asked.as_ref().map(|ask| super::one_ask::call_key(&ask.call.call)));
             let held: Vec<String> = fleet.read(cx).held().needs.get(id.as_str()).into_iter().flat_map(|held| held.view.sections.iter().flat_map(|section| section.rows.iter().map(|row| row.id.clone()))).collect();
             if let Some(dock) = self.pages.get_mut(id).map(|page| &mut page.dock) {
-                dock.hidden.retain(|away| held.contains(away) || lapsed.as_ref() == Some(away));
+                dock.hidden.retain(|away| held.contains(away) || lapsed.as_ref() == Some(away) || asked.as_ref() == Some(away));
             }
             return;
         }
@@ -343,6 +345,12 @@ impl JobView {
         let held = self.thread(id, cx);
         let asked = held.and_then(|held| held.head.asked.as_ref());
         let carries = |row: &NeedsYouRow| asked.is_some_and(|ask| row.id == format!("ask:{}", ask.call.call) || row.id == format!("perm:{}", ask.call.call));
+        // While the list and the head disagree, half of an update come, a question of a call the head does not ask yet waits
+        // for the head, and a call the list no longer holds is not drawn again from the head.
+        let agree = self.asks_agree(id, cx);
+        let waits_for_head = |row: &NeedsYouRow| !agree && row.from.is_none() && row.id.starts_with("ask:") && super::one_ask::call_of(&row.id) != asked.map(|ask| ask.call.call.as_str());
+        let listed = |call: &str| self.record(id, cx).is_some_and(|record| record.waiting_for.iter().any(|one| super::one_ask::call_of(&one.id) == Some(call)));
+        let answered = |call: &str| hidden.is_some_and(|hidden| hidden.contains(&super::one_ask::call_key(call)));
         let mut carried = false;
         let mut groups: Vec<Group<'a>> = Vec::new();
         for section in self.needs_of(id, cx).map(|view| view.sections.as_slice()).unwrap_or_default() {
@@ -357,6 +365,7 @@ impl JobView {
                 .filter(|row| !is_todo(row))
                 // The lapsed questions' deck, from the thread's head, says them: a row each would repeat it.
                 .filter(|row| row.source != ipc::WaitingSource::LapsedAsk)
+                .filter(|row| !waits_for_head(row))
                 .filter_map(|row| match asked {
                     Some(ask) if carries(row) => (!std::mem::replace(&mut carried, true)).then_some(Thing::Ask(ask)),
                     _ => Some(Thing::Row(row)),
@@ -369,7 +378,11 @@ impl JobView {
         let mut head: Vec<Thing<'a>> = Vec::new();
         if let Some(held) = held {
             match (&held.head.asked, &held.head.lapsed) {
-                (Some(ask), _) if !carried => head.push(Thing::Ask(ask)),
+                (Some(ask), _) if !carried => {
+                    if !answered(&ask.call.call) && (agree || listed(&ask.call.call)) {
+                        head.push(Thing::Ask(ask));
+                    }
+                }
                 (None, Some(lapsed)) if self.dock_of(id).is_none_or(|dock| !dock.hidden.contains(&lapsed.id)) => head.push(Thing::Lapsed(lapsed)),
                 _ => {}
             }
@@ -417,7 +430,7 @@ impl JobView {
                 let items = self.card_sheet_items(id, &ask.call.call, cx);
                 // Once he has answered each question Fleet named, the card is gone, though its call has not ended yet.
                 let named: Vec<&str> = self.record(id, cx).map(|record| record.waiting_for.iter().filter(|one| super::ask_line::of_card(&one.id, &ask.call.call)).map(|one| one.id.as_str()).collect()).unwrap_or_default();
-                let answered = !named.is_empty() && self.dock_of(id).is_some_and(|dock| named.iter().all(|one| dock.hidden.contains(*one)));
+                let answered = self.dock_of(id).is_some_and(|dock| dock.hidden.contains(&super::one_ask::call_key(&ask.call.call)) || (!named.is_empty() && named.iter().all(|one| dock.hidden.contains(*one))));
                 if items.is_empty() && !answered {
                     vec![thing]
                 } else {
@@ -1730,8 +1743,16 @@ impl JobView {
     pub(super) fn settle_row(&mut self, item: &str, route: &'static str, body: Result<String, String>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(job) = self.shown.clone() else { return };
         self.drop_row_box();
+        // The last question of a card answered, the call stays put away until the thread head drops it: the head comes after
+        // the list, and in between it would draw the card again.
+        let call = super::one_ask::call_of(item).filter(|call| {
+            let others = self.record(&job, cx).map(|record| record.waiting_for.iter().filter(|one| super::one_ask::call_of(&one.id) == Some(*call) && one.id != item).map(|one| one.id.clone()).collect::<Vec<_>>()).unwrap_or_default();
+            others.iter().all(|one| self.dock_of(&job).is_some_and(|dock| dock.hidden.contains(one)))
+        });
+        let call = call.map(super::one_ask::call_key);
         if let Some(dock) = self.dock_mut() {
             dock.hidden.insert(item.to_string());
+            dock.hidden.extend(call.clone());
             if dock.detail.as_deref() == Some(&format!("item:{item}")) {
                 dock.detail = None;
             }
@@ -1747,6 +1768,9 @@ impl JobView {
             move |this, why, cx| {
                 if let Some(page) = this.pages.get_mut(&back) {
                     page.dock.hidden.remove(&item);
+                    if let Some(call) = &call {
+                        page.dock.hidden.remove(call);
+                    }
                     page.dock.said.insert(format!("item:{item}"), why);
                 }
                 cx.notify();

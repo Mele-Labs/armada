@@ -48,11 +48,72 @@ impl Queued {
     }
 }
 
+/// A Job's asks as the card drew them while its list and its thread head agreed, and the rows of that list. After an answer
+/// Fleet's record, the thread head and the Needs you view come one at a time: between them the card keeps this, less what
+/// he answered, so the next ask is drawn once, in its place.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Agreed {
+    queue: Vec<Queued>,
+    rows: std::collections::HashSet<String>,
+}
+
+/// The call of a card's row, `ask:<call>`, `ask:<call>#<n>` or `perm:<call>`. None for any other row.
+pub(super) fn call_of(item: &str) -> Option<&str> {
+    match item.strip_prefix("ask:") {
+        Some(rest) => Some(rest.split_once('#').map_or(rest, |(call, _)| call)),
+        None => item.strip_prefix("perm:"),
+    }
+}
+
+/// What `dock.hidden` holds for a call he answered every question of: it stays put away until the thread head drops the call.
+pub(super) fn call_key(call: &str) -> String {
+    format!("call:{call}")
+}
+
 impl JobView {
-    /// The asks the card steps through, in Fleet's order: the Job's own, and each started Job's at the place Fleet gives it, ahead
-    /// of the Job's own ask at that place. Until Fleet sends a needs row's `from`, the started Jobs are the mock's
-    /// (`mock::asks_from_started`).
+    /// The asks the card steps through, in Fleet's order. While the Job's list and its thread head disagree, half of an update
+    /// come, the ones it drew last stand, less what he answered since (`Agreed`).
     pub(super) fn ask_queue(&self, job: &str, cx: &gpui::App) -> Vec<Queued> {
+        if !self.asks_agree(job, cx) {
+            if let Some(held) = self.agreed.borrow().get(job) {
+                let hidden = self.dock_of(job).map(|dock| &dock.hidden);
+                return held.queue.iter().filter(|one| !hidden.is_some_and(|hidden| hidden.contains(&one.item.id))).cloned().collect();
+            }
+        }
+        let queue = self.ask_queue_now(job, cx);
+        let rows = self.record(job, cx).map(|record| record.waiting_for.iter().map(|one| one.id.clone()).collect()).unwrap_or_default();
+        self.agreed.borrow_mut().insert(job.to_string(), Agreed { queue: queue.clone(), rows });
+        queue
+    }
+
+    /// Whether Job `job`'s list, thread head and Needs you view tell one story: none of them is a step behind the others.
+    pub(super) fn asks_agree(&self, job: &str, cx: &gpui::App) -> bool {
+        let Some(record) = self.record(job, cx) else { return true };
+        let hidden = self.dock_of(job).map(|dock| &dock.hidden);
+        let asked = self.thread(job, cx).and_then(|held| held.head.asked.as_ref()).map(|ask| ask.call.call.as_str());
+        let known = self.agreed.borrow();
+        let rows = known.get(job).map(|one| &one.rows);
+        let listed = |call: &str| record.waiting_for.iter().any(|one| call_of(&one.id) == Some(call));
+        // The list dropped the call the head still asks, which he did not answer here: the head is behind the list.
+        let head_behind = asked.is_some_and(|call| {
+            let answered_here = hidden.is_some_and(|hidden| hidden.contains(&call_key(call)));
+            let was_listed = rows.is_some_and(|rows| rows.iter().any(|one| call_of(one) == Some(call)));
+            !answered_here && was_listed && !listed(call)
+        });
+        // The list holds a new question of a call the head does not ask yet: the head is behind the list.
+        let list_ahead = record.waiting_for.iter().any(|one| one.id.starts_with("ask:") && call_of(&one.id) != asked && rows.is_some_and(|rows| !rows.contains(&one.id)));
+        // Fleet's Needs you, which holds the quiz rounds, was read for another list.
+        let needs_behind = self.fleet.as_ref().is_some_and(|fleet| {
+            let held = fleet.read(cx).held();
+            held.needs.contains_key(job) && !held.needs_current(job, &self.needs_read_key(job, record, cx))
+        });
+        !(head_behind || list_ahead || needs_behind)
+    }
+
+    /// The asks as the list, thread head and Needs you view hold them now, in Fleet's order: the Job's own, and each started
+    /// Job's at the place Fleet gives it, ahead of the Job's own ask at that place. Until Fleet sends a needs row's `from`, the
+    /// started Jobs are the mock's (`mock::asks_from_started`).
+    fn ask_queue_now(&self, job: &str, cx: &gpui::App) -> Vec<Queued> {
         let mut queue: Vec<(u32, Queued)> = self.job_asks(job, None, cx).into_iter().map(|item| (self.fleet_place(job, &item, cx).0, Queued { item, from: None })).collect();
         queue.extend(self.quiz_asks(job, cx).into_iter().map(|one| (self.fleet_place(one.job(), &one.item, cx).0, one)));
         let hidden = self.dock_of(job).map(|dock| &dock.hidden);

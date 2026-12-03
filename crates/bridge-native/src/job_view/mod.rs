@@ -607,6 +607,9 @@ pub struct JobView {
     sketch_reading: Option<sketch_read::Reading>,
     /// The zoom of the drawing the review panel's detail holds in place, and the scene key it draws under.
     detail_zoom: Option<reader_sheet::DetailZoom>,
+    /// Each Job's asks as the card last drew them while its list and thread head agreed, which it keeps drawing while one has
+    /// come and the other not (`one_ask::Agreed`).
+    agreed: RefCell<HashMap<String, one_ask::Agreed>>,
     /// Where the keys were when a press asked to read an artifact, before anything it does moved them: the panel gives them back.
     review_from: Option<FocusHandle>,
     /// His notes on a sketch's parts, held until he sends them, by the sketch they are on (`sketch:<job>:<card>`).
@@ -853,6 +856,7 @@ impl JobView {
             pictures: pictures::Pictures::default(),
             sketch_reading: None,
             detail_zoom: None,
+            agreed: RefCell::new(HashMap::new()),
             review_from: None,
             sketch_notes: HashMap::new(),
             typing: None,
