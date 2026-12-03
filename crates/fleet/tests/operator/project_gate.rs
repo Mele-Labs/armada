@@ -179,6 +179,10 @@ async fn the_first_mates_verbs_reach_its_own_projects_jobs_and_no_other() {
     let also_mine = job_in(&two.rig, &two.rig.manifest, Some(&two.a), "Alpha's other Job").await;
     let theirs = job_in(&two.rig, &two.second, Some(&two.b), "Beta's Job").await;
     let nobodys = job_in(&two.rig, &two.rig.manifest, None, "A Job in no project").await;
+    // Alpha alone holds the repository, so the start filled in Alpha: the row is set back to no project.
+    let mut hosting = two.rig.fleet.store().lock().await.hosting(&nobodys).expect("read").expect("hosted");
+    hosting.project = None;
+    two.rig.fleet.store().lock().await.keep_hosting(&hosting).expect("kept");
 
     let wait = |job: &str, on: &str| call("wait_on_job", "POST", "/sessions/wait_on".into(), Some(format!(r#"{{"session_id":"{job}","on":"{on}"}}"#)));
     let one = |operation: &'static str, path: &str, job: &str| call(operation, "POST", path.into(), Some(format!(r#"{{"session_id":"{job}"}}"#)));
