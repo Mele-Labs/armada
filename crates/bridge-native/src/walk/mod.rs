@@ -1492,7 +1492,8 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::Jobs,
         scenario: "plan-two-judges",
         steps: &[
-            press_on("Each group with notes waiting carries a chip with a dot for each judge and how many", "row", "Fix the merge line freshness chip", "button", "3 notes on Refresh the chip when main moves"),
+            press_on("The plan waits on the Needs you card, and Read it opens its track", "row", "Fix the merge line freshness chip", "button", "Read it"),
+            step("Each group with notes waiting carries a chip with a dot for each judge and how many", Verb::Open("button", "Read it"), "button", "3 notes on Refresh the chip when main moves"),
             step(
                 "A press on the chip opens the group's notes under its row, its own first and then each task's",
                 Verb::Open("button", "7 notes on Chip reads the stale state"),

@@ -221,7 +221,13 @@ impl Cards {
                 spot.seen.set(true);
             }
         }
-        self.findings.borrow_mut().extend(marks.found.iter().cloned());
+        // The list can ask for a row more than once in a frame, to measure it: each note stands once in the order.
+        let mut findings = self.findings.borrow_mut();
+        for one in &marks.found {
+            if !findings.contains(one) {
+                findings.push(one.clone());
+            }
+        }
     }
 
     pub fn found_all(&self) -> Vec<Found> {

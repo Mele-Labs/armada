@@ -1088,10 +1088,34 @@ impl JobView {
         // The claim's first line sits level with the buttons, however many lines it wraps to.
         let line_pad = (look.length(token::H_CONTROL) - look.length(token::LEADING_SM)) * 0.5;
         let judge_wide = look.length(token::SPACE_12) * 2.;
-        // Send to Job and Dismiss, side by side.
-        let acts_wide = look.length(token::SPACE_12) * 4.;
-        // What opens under the claim starts where the claim does: past the chevron, and the judge's column where there is one.
-        let indent = look.length(token::H_CONTROL_SM) + look.length(token::SPACE_2) + if judged { judge_wide + look.length(token::SPACE_2) } else { gpui::px(0.) };
+        // Folded, Send to Job and Dismiss are two icons side by side: all the claim gives up for them.
+        let acts_wide = look.length(token::H_CONTROL_SM) * 2. + look.length(token::SPACE_1);
+        // What opens under the claim starts past the chevron, where the judge's column does, so it has the row's width.
+        let indent = look.length(token::H_CONTROL_SM) + look.length(token::SPACE_2);
+        let icon_act = |id: &'static str, said: &'static str, icon: &'static str, how: JudgeNoteHow, shortcut: &'static str| {
+            let (found, plan_key) = (found.clone(), plan_key.clone());
+            let lit = SharedString::from(format!("{id}-lit:{}", found.key));
+            labelled(
+                div()
+                    .id(SharedString::from(format!("{id}:{}", found.key)))
+                    .group(lit.clone())
+                    .flex_none()
+                    .flex()
+                    .items_center()
+                    .justify_center()
+                    .size(look.length(token::H_CONTROL_SM))
+                    .rounded(look.length(token::RADIUS_SM))
+                    .cursor_pointer()
+                    .tooltip(tip(format!("{said} ({shortcut})")))
+                    .child(glyph(look, icon, Size::Small, look.color(token::FG_MUTED)).group_hover(lit, |style| style.text_color(look.color(token::FG_DEFAULT))))
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        cx.stop_propagation();
+                        this.judge_settle(ix, &plan_key, &found, how, window, cx);
+                    })),
+                Role::Button,
+                said,
+            )
+        };
         let act = |id: &'static str, said: &'static str, tone: Tone, hint: &'static str, how: JudgeNoteHow, shortcut: &'static str| {
             let (found, plan_key) = (found.clone(), plan_key.clone());
             labelled(
@@ -1189,9 +1213,8 @@ impl JobView {
                 .flex_none()
                 .flex()
                 .items_center()
-                .gap(look.length(token::SPACE_2))
-                // Folded, the answers wait unseen in a column at the row's end until the pointer or the keys come to the
-                // note, when the claim gives up that column's width; the rest of the time the claim has the row's width. They
+                // Folded, the answers are two icons waiting unseen at the row's end until the pointer or the keys come to
+                // the note, when the claim gives up their width; the rest of the time the claim has the row's width. They
                 // stay in the tree, so VoiceOver and the keys still reach them.
                 .when(!open, |acts| {
                     acts.absolute()
@@ -1200,13 +1223,18 @@ impl JobView {
                         .w(acts_wide)
                         .h(look.length(token::H_CONTROL))
                         .justify_end()
-                        .bg(look.color(token::BG_HOVER))
+                        .gap(look.length(token::SPACE_1))
+                        .child(icon_act("finding-send", "Send to Job", "send", JudgeNoteHow::Sent, shortcut_of("judge_note_send")))
+                        .child(icon_act("finding-dismiss", "Dismiss", "ban", JudgeNoteHow::Dismissed, shortcut_of("judge_note_dismiss")))
                 })
                 .when(!open && !focused, |acts| acts.opacity(0.).group_hover(hover.clone(), |style| style.opacity(1.)))
-                // Opened, they sit under what the note says, so the claim has the card's width to wrap in.
-                .when(open, |row| row.pl(indent))
-                .child(act("finding-send", "Send to Job", Tone::Secondary, "Goes to the Job as your message", JudgeNoteHow::Sent, shortcut_of("judge_note_send")))
-                .child(act("finding-dismiss", "Dismiss", Tone::Ghost, "Leaves it unsent", JudgeNoteHow::Dismissed, shortcut_of("judge_note_dismiss"))),
+                // Opened, they are words under what the note says, so the claim has the card's width to wrap in.
+                .when(open, |row| {
+                    row.gap(look.length(token::SPACE_2))
+                        .pl(indent)
+                        .child(act("finding-send", "Send to Job", Tone::Secondary, "Goes to the Job as your message", JudgeNoteHow::Sent, shortcut_of("judge_note_send")))
+                        .child(act("finding-dismiss", "Dismiss", Tone::Ghost, "Leaves it unsent", JudgeNoteHow::Dismissed, shortcut_of("judge_note_dismiss")))
+                }),
             Role::Group,
             "Answers",
         );
@@ -1696,13 +1724,17 @@ mod tests {
         assert!(!plan.names_itself("#2418"));
     }
 
-    /// `plan-two-judges`' first Job, its plan waiting with Adversarial's and Code's notes, in a window tall enough for the card.
+    /// `plan-two-judges`' first Job, its plan waiting with Adversarial's and Code's notes, read whole in the review sheet, in a
+    /// window tall enough for the track.
     fn two_judges_plan(cx: &mut gpui::TestAppContext) -> &mut gpui::VisualTestContext {
         two_judges_view(cx, |_| {}).1
     }
 
+    /// The plan asks first, so it is a line on the Needs you card: Read it opens its track in the sheet.
     fn two_judges_view(cx: &mut gpui::TestAppContext, tune: impl FnOnce(&mut Vec<SessionRecord>)) -> (Entity<JobView>, &mut gpui::VisualTestContext) {
-        super::super::parts_fold::rooted_job(cx, "plan-two-judges", "mock-01", gpui::size(gpui::px(1440.), gpui::px(6000.)), tune)
+        let (view, cx) = super::super::parts_fold::rooted_job(cx, "plan-two-judges", "mock-01", gpui::size(gpui::px(1440.), gpui::px(6000.)), tune);
+        press(cx, Role::Button, "Read it");
+        (view, cx)
     }
 
     fn press(cx: &mut gpui::VisualTestContext, role: Role, name: &str) {
