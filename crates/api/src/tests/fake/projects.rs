@@ -250,6 +250,7 @@ impl Projects for FakeDaemon {
             daily: set.daily_at.is_some(),
             daily_at: set.daily_at,
             set_at: "2026-12-02T18:40:00Z".into(),
+            for_him: set.for_him,
         })
     }
 
@@ -294,6 +295,7 @@ impl Projects for FakeDaemon {
             operation: "pause_session".into(),
             job: None,
             words: String::new(),
+            detail: None,
             outcome: ipc::FirstMateActOutcome::Done,
             why: None,
             undone_at: Some("2026-12-02T18:40:00Z".into()),

@@ -141,7 +141,7 @@ impl Fleet {
 
     /// How many of `project`'s Jobs build now: live, not paused and not held on a start card, its first mate's own session
     /// left out.
-    async fn jobs_building(&self, project: &str, mate: &str) -> usize {
+    pub(super) async fn jobs_building(&self, project: &str, mate: &str) -> usize {
         let live = self.store().lock().await.live_hostings_of_project(project).unwrap_or_default();
         live.iter().filter(|one| one.session_id != mate && one.paused_at.is_none() && !one.start_held).count()
     }

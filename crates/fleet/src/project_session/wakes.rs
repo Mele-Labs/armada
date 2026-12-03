@@ -4,7 +4,8 @@
 //!
 //! **Each wake is kept once it was heard**: a first mate that is not running, or is paused, is woken when it is. Past its
 //! cap a first mate is not woken at all, and its reminders wait for the next day. The cap is read once a tick and held in
-//! memory (`Seat::capped`), so the ledger, which runs on every row, asks no store of the sum.
+//! memory (`Seat::capped`) with the instant it was first read past, so the ledger, which runs on every row, asks no store
+//! of the sum.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -52,7 +53,12 @@ impl Fleet {
 
     /// Whether `project`'s first mate is past today's cap as the last tick read it. **Never reads the store.**
     pub fn first_mate_past_cap(&self, project: &str) -> bool {
-        self.project_session_seat().capped.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains(project)
+        self.project_session_seat().capped.lock().unwrap_or_else(std::sync::PoisonError::into_inner).contains_key(project)
+    }
+
+    /// Since when `project`'s first mate is past today's cap, RFC 3339, as the ticks read it. **Never reads the store.**
+    pub(super) fn first_mate_past_cap_since(&self, project: &str) -> Option<String> {
+        self.project_session_seat().capped.lock().unwrap_or_else(std::sync::PoisonError::into_inner).get(project).cloned()
     }
 
     /// The session of `project`'s first mate to wake now: running, and not past its cap.
@@ -120,8 +126,14 @@ impl Fleet {
             let was = {
                 let mut capped = self.project_session_seat().capped.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
                 match past {
-                    true => !capped.insert(project.clone()),
-                    false => capped.remove(project),
+                    true => match capped.entry(project.clone()) {
+                        std::collections::hash_map::Entry::Occupied(_) => true,
+                        std::collections::hash_map::Entry::Vacant(first) => {
+                            first.insert(rfc3339_utc(now));
+                            false
+                        }
+                    },
+                    false => capped.remove(project).is_some(),
                 }
             };
             if past != was {
@@ -141,7 +153,7 @@ impl Fleet {
                 self.fleet_note(&mate, format!("Past the daily cap of {cap} tokens. Jobs' asks come to you directly until midnight.")).await;
             }
         }
-        self.project_session_seat().capped.lock().unwrap_or_else(std::sync::PoisonError::into_inner).retain(|project| on.contains(project));
+        self.project_session_seat().capped.lock().unwrap_or_else(std::sync::PoisonError::into_inner).retain(|project, _| on.contains(project));
         for project in crossed {
             let jobs = self.store().lock().await.live_hostings_of_project(&project).unwrap_or_default();
             for job in jobs {
