@@ -205,6 +205,25 @@ impl Projects for FakeDaemon {
         })
     }
 
+    async fn list_notes(&self) -> Result<ipc::FirstMateNotes, Refusal> {
+        Ok(ipc::FirstMateNotes::default())
+    }
+
+    async fn settle_note(&self, note: String, settle: ipc::SettleNote) -> Result<ipc::FirstMateNote, Refusal> {
+        Ok(ipc::FirstMateNote {
+            id: note,
+            kind: ipc::NoteKind::Bug,
+            title: "Title".into(),
+            words: "What".into(),
+            session_id: "session".into(),
+            job_title: String::new(),
+            project: None,
+            held_at: "2026-12-03T01:00:00Z".into(),
+            lapsed_at: None,
+            settled: Some(ipc::NoteSettled { outcome: settle.outcome, at: "2026-12-03T01:05:00Z".into(), by: "mate".into() }),
+        })
+    }
+
     async fn read_metrics(&self, project: String) -> Result<ipc::MetricReadings, Refusal> {
         held(&project)?;
         Ok(ipc::MetricReadings { project, readings: Vec::new() })

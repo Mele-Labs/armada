@@ -209,6 +209,24 @@ pub(crate) async fn undo_first_mate_act(State(served): State<Served>, Path((proj
     }
 }
 
+pub(crate) async fn list_notes(State(served): State<Served>) -> Response {
+    match served.projects().list_notes().await {
+        Ok(notes) => answer(StatusCode::OK, &notes, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn settle_note(State(served): State<Served>, Path(note): Path<String>, body: Bytes) -> Response {
+    let settle: ipc::SettleNote = match decoded(&served, "a note's outcome", &body) {
+        Ok(settle) => settle,
+        Err(response) => return response,
+    };
+    match served.projects().settle_note(note, settle).await {
+        Ok(settled) => answer(StatusCode::OK, &settled, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 pub(crate) async fn read_metrics(State(served): State<Served>, Path(project): Path<String>) -> Response {
     match served.projects().read_metrics(project).await {
         Ok(readings) => answer(StatusCode::OK, &readings, served.run_id()),

@@ -107,6 +107,8 @@ pub fn keep_noticing(
             fleet.project_sessions_kept().await;
             // What a first mate holds for a Job and dropped, past its hold: the Job's row drawn again with it his.
             fleet.first_mate_holds_lapsed().await;
+            // Bug reports held for Armada's first mate: told to it once, and his once their hold passes unsettled.
+            fleet.first_mate_notes_moved().await;
             // Snoozed Jobs whose time has come, back in front of the person.
             fleet.snoozes_ended().await;
             // Jobs a terminal Job's answer signed back in, woken with `Continue`.

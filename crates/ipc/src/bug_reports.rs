@@ -3,7 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Instant, SessionId};
+use crate::{Instant, NoteSettled, SessionId};
 
 /// `report_bug`: what went wrong in Armada, and how to see it again.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -55,6 +55,9 @@ pub struct BugReport {
     /// The pull request that fixed it. Absent while the report stands open.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub fixed: Option<BugFixed>,
+    /// What Armada's first mate did with it. Absent where it has not settled it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settled: Option<NoteSettled>,
 }
 
 /// The merge that fixed a report: a pull request one of its Jobs held. Set once, by the first.
