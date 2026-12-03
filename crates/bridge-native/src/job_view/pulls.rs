@@ -578,35 +578,18 @@ impl JobView {
             return None;
         }
         let filter = self.pull_filter;
-        let (accent, strong) = (look.color(token::ACCENT), look.color(token::FG_DEFAULT));
-        let bar = labelled(
-            div().id("pulls-filter").flex().items_center().gap(look.length(token::SPACE_2)).pb(look.length(token::SPACE_2)).children(PullFilter::ALL.into_iter().map(|one| {
-                let front = one == filter;
-                let count = all.iter().filter(|pull| one.holds(pull.state)).count();
-                labelled(
-                    div()
-                        .id(SharedString::from(format!("pulls-filter:{}", one.word())))
-                        .px(look.length(token::SPACE_3))
-                        .py(look.length(token::SPACE_2))
-                        .rounded(look.length(token::RADIUS_MD))
-                        .border(look.length(token::BORDER_WIDTH))
-                        .border_color(if front { accent } else { look.color(token::BORDER_SUBTLE) })
-                        .text_size(look.length(token::TEXT_SM))
-                        .text_color(if front { strong } else { look.color(token::FG_MUTED) })
-                        .cursor_pointer()
-                        .hover(move |style| style.text_color(strong))
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.pull_filter = one;
-                            cx.notify();
-                        }))
-                        .child(format!("{} {count}", one.word())),
-                    Role::Tab,
-                    one.word(),
-                )
-            })),
-            Role::TabList,
-            "Pull request state",
-        );
+        // The Artifacts tab's filter tabs, so the two read the same.
+        let tabs = PullFilter::ALL
+            .into_iter()
+            .map(|one| {
+                let tab = super::story::view::filter_tab(look, SharedString::from(format!("pulls-filter:{}", one.word())), one.word(), one == filter, false).on_click(cx.listener(move |this, _, _, cx| {
+                    this.pull_filter = one;
+                    cx.notify();
+                }));
+                labelled(tab, Role::Tab, one.word()).into_any_element()
+            })
+            .collect();
+        let bar = super::story::view::filter_row(look, "pulls-filter", "Pull request state", gpui::px(0.), tabs);
         let lines: Vec<Line> = all.into_iter().filter(|pull| filter.holds(pull.state)).map(pull_line).collect();
         let rows: AnyElement = if lines.is_empty() {
             div().id("pulls-none").text_size(look.length(token::TEXT_SM)).text_color(look.color(token::FG_MUTED)).child(format!("No {} pull requests.", filter.word().to_lowercase())).into_any_element()
