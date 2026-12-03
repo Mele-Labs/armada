@@ -101,6 +101,9 @@ pub struct JobHeld {
     pub sent: BTreeSet<Wanted>,
     /// What another holder has, as the store answered. Asked for again at each renewal.
     pub elsewhere: BTreeMap<Wanted, Claimant>,
+    /// Files it shares with another Job, held back unsaid while either of the two is paused, and
+    /// said once neither is.
+    pub withheld: BTreeMap<Wanted, Claimant>,
     /// The items it waits on, by reference.
     pub waits: BTreeMap<String, Wait>,
     /// The last pass had something to send and the store did not take it.

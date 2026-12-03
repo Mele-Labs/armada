@@ -45,6 +45,31 @@ fn shared_told_to(job: &JobRead, by: &Claimant) -> Vec<String> {
     }
 }
 
+/// The shared files to say this pass: those found now and those held back before, less any where
+/// either Job is `paused`, which are held back in their place. **Nothing is said to a paused Job, nor
+/// about one**: it cannot answer, and its Resume says what was held back. A file held back is dropped
+/// once neither Job holds it as it did: the other gave it up, or this Job no longer holds what it contested.
+fn shared_unpaused(job: &JobRead, held: &mut JobHeld, found: Vec<(Vec<Wanted>, Claimant)>, paused: &BTreeSet<String>) -> Vec<(Vec<Wanted>, Claimant)> {
+    let mut all: Vec<(Wanted, Claimant)> = std::mem::take(&mut held.withheld)
+        .into_iter()
+        .filter(|(one, by)| held.sent.contains(one) || held.elsewhere.get(one).is_some_and(|now| same_job(&now.holder, &by.holder)))
+        .collect();
+    all.extend(found.into_iter().flat_map(|(files, by)| files.into_iter().map(move |one| (one, by.clone()))));
+    let mut said: Vec<(Vec<Wanted>, Claimant)> = Vec::new();
+    for (one, by) in all {
+        if paused.contains(&job.id) || paused.contains(&by.holder.id) {
+            held.withheld.insert(one, by);
+            continue;
+        }
+        match said.iter_mut().find(|(_, who)| same_job(&who.holder, &by.holder)) {
+            Some((files, _)) if !files.contains(&one) => files.push(one),
+            Some(_) => {}
+            None => said.push((vec![one], by)),
+        }
+    }
+    said
+}
+
 /// What a Job's wait word does to what the store keeps it was told, so a restart says it once.
 #[derive(Debug, PartialEq, Eq)]
 enum Keeps {
@@ -202,6 +227,11 @@ impl Fleet {
         let mut said = Said::default();
         let mut ended: Vec<WaitEnded> = Vec::new();
         let yielding: BTreeSet<String> = jobs.iter().filter(|job| job.yields).map(|job| job.id.clone()).collect();
+        let paused: BTreeSet<String> = {
+            let store = self.store().lock().await;
+            let hostings = store.hostings().unwrap_or_default();
+            hostings.into_iter().filter(|one| one.paused_at.is_some()).map(|one| one.session_id).collect()
+        };
         for job in jobs {
             let person_held = job.person_held(&assignees);
             let (asked, wanted, before) = self.job_claims().with(|kept| {
@@ -224,6 +254,7 @@ impl Fleet {
                 let held = kept.jobs.entry(job.id.clone()).or_default();
                 over = held.called(calls, now);
                 answered_in(held, answered, &wanted, now, &mut shared);
+                shared = shared_unpaused(&job, held, std::mem::take(&mut shared), &paused);
                 went_unsent = held.unsent && !before.1;
                 let words = waits_kept(&job, held, &person_held, &since);
                 ended.extend(test_waits_kept(&job, held, &since));
@@ -290,6 +321,13 @@ impl Fleet {
         if waits.is_empty() && shared.is_empty() {
             return Vec::new();
         }
+        // Asked before the store is held, which `messageable` takes too.
+        let mut messageable = BTreeSet::new();
+        for (_, by) in &shared {
+            if self.messageable(session, &by.holder.id).await {
+                messageable.insert(by.holder.id.clone());
+            }
+        }
         let now = self.now();
         let mut store = self.store().lock().await;
         let mut words = Vec::new();
@@ -337,7 +375,7 @@ impl Fleet {
             for file in &new {
                 let _ = store.keep_claims_told(session, &about_file(file), &holder, &now);
             }
-            words.push(files_shared(&new, &by));
+            words.push(files_shared(&new, &by, messageable.contains(&by.holder.id)));
         }
         drop(store);
         for clash in &kept {
@@ -430,6 +468,50 @@ mod tests {
         let mut again = Vec::new();
         answered_in(&mut held, Some(retaken), &wanted, 0, &mut again);
         assert!(again.is_empty(), "the same Job retaking a file is not news");
+    }
+
+    /// The owner's ruling, 3 Dec 2026: Fleet tells no Job about a paused Job, and tells a paused Job nothing.
+    #[test]
+    fn a_file_shared_with_a_paused_job_is_held_back_until_neither_is_paused() {
+        let job = JobRead { id: "j1".into(), ..JobRead::default() };
+        let mut held = JobHeld::default();
+        let mut found = Vec::new();
+        let answer = Answered { held: vec![(Wanted::file("src/a.rs"), other())], ..Answered::default() };
+        answered_in(&mut held, Some(answer), &BTreeSet::from([Wanted::file("src/a.rs")]), 0, &mut found);
+        let paused = BTreeSet::from(["j2".to_string()]);
+
+        assert!(shared_unpaused(&job, &mut held, found, &paused).is_empty(), "nothing about a paused Job");
+        assert!(shared_unpaused(&job, &mut held, Vec::new(), &paused).is_empty(), "still paused");
+        let said = shared_unpaused(&job, &mut held, Vec::new(), &BTreeSet::new());
+        assert_eq!(said, vec![(vec![Wanted::file("src/a.rs")], other())], "its Resume says it");
+        assert!(shared_unpaused(&job, &mut held, Vec::new(), &BTreeSet::new()).is_empty(), "said once");
+    }
+
+    #[test]
+    fn a_file_this_job_holds_and_a_paused_job_contested_is_said_after_the_resume() {
+        let job = JobRead { id: "j1".into(), ..JobRead::default() };
+        let mut held = JobHeld { sent: BTreeSet::from([Wanted::file("src/a.rs")]), ..JobHeld::default() };
+        let mut found = Vec::new();
+        let answer = Answered { contested: vec![(Wanted::file("src/a.rs"), other())], ..Answered::default() };
+        answered_in(&mut held, Some(answer), &BTreeSet::from([Wanted::file("src/a.rs")]), 0, &mut found);
+
+        assert!(shared_unpaused(&job, &mut held, found, &BTreeSet::from(["j2".to_string()])).is_empty());
+        let said = shared_unpaused(&job, &mut held, Vec::new(), &BTreeSet::new());
+        assert_eq!(said, vec![(vec![Wanted::file("src/a.rs")], other())]);
+    }
+
+    #[test]
+    fn a_paused_job_is_told_of_no_shared_file_and_one_given_up_meanwhile_is_dropped() {
+        let job = JobRead { id: "j1".into(), ..JobRead::default() };
+        let mut held = JobHeld::default();
+        let mut found = Vec::new();
+        let answer = Answered { held: vec![(Wanted::file("src/a.rs"), other())], ..Answered::default() };
+        answered_in(&mut held, Some(answer), &BTreeSet::from([Wanted::file("src/a.rs")]), 0, &mut found);
+
+        assert!(shared_unpaused(&job, &mut held, found, &BTreeSet::from(["j1".to_string()])).is_empty());
+        held.elsewhere.clear();
+        assert!(shared_unpaused(&job, &mut held, Vec::new(), &BTreeSet::new()).is_empty(), "j2 holds it no more");
+        assert!(held.withheld.is_empty());
     }
 
     #[test]
