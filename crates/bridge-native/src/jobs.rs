@@ -1692,6 +1692,8 @@ pub struct JobsList {
     builds: built::Builds,
     leads_at: Option<std::time::Instant>,
     leads_read: Option<Task<()>>,
+    /// Since when the first mate of the project on screen is past its daily token cap, read with the sub projects.
+    mate_capped: Option<String>,
     /// The sheet that names a sub project, while it is open.
     naming: Option<(Entity<name_sheet::NameSheet>, Subscription)>,
     /// The sheet End all and an End that leaves work in flight ask on, while it is open.
@@ -1929,6 +1931,7 @@ impl JobsList {
             builds: built::Builds::default(),
             leads_at: None,
             leads_read: None,
+            mate_capped: None,
             naming: None,
             confirm: None,
             board: None,

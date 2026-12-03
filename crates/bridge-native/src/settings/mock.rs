@@ -855,7 +855,9 @@ impl MockFleet {
         if contract.rules.iter().chain(&contract.brings).any(|line| line.trim().is_empty()) {
             return Err(Refused::said("A rule or a line of what it brings you is blank."));
         }
-        let kept = ipc::FirstMateContract { project: project.to_string(), saved_at: Some("2026-12-03T09:00:00Z".to_string()), ..contract };
+        // A new cap is read against today's spend afresh; the mock's spend sits under any cap raised.
+        let past = self.first_mates.get(project).filter(|was| was.daily_tokens == contract.daily_tokens).and_then(|was| was.past_cap_since.clone());
+        let kept = ipc::FirstMateContract { project: project.to_string(), saved_at: Some("2026-12-03T09:00:00Z".to_string()), past_cap_since: past, ..contract };
         self.first_mates.insert(project.to_string(), kept.clone());
         Ok(kept)
     }
@@ -1041,6 +1043,8 @@ fn first_mate() -> ipc::FirstMateContract {
         rules: vec!["Never approve a look".into(), "Ask before ending a Job I started".into()],
         words: "Bring me UI changes, and anything that changes how a Job lands.\nSimple is a question the docs already answer.\nSpeak up when two Jobs change the same file.\nNever approve a look.\nAsk before ending a Job I started.".into(),
         saved_at: Some("2026-12-02T18:00:00Z".into()),
+        daily_tokens: Some(2_000_000),
+        past_cap_since: Some("2026-12-03T15:42:00Z".into()),
         ..Default::default()
     }
 }

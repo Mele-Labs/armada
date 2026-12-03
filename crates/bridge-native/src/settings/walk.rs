@@ -830,7 +830,7 @@ pub static STEPS: &[Step] = &[
 ];
 
 /// `first-mate-contract`: Settings › First mate under Armada. A kind of change it brings turns on, a file it flags is added,
-/// its example under UI changes is corrected in place, a thing it does on its own moves from Try to On, a daily token cap is set, Jobs pause at night,
+/// its example under UI changes is corrected in place, a thing it does on its own moves from Try to On, a daily token cap it passed is raised, Jobs pause at night,
 /// and the whole contract opens as text.
 pub const FIRST_MATE: &str = "first-mate-contract";
 
@@ -854,9 +854,11 @@ pub static FIRST_MATE_STEPS: &[Step] = &[
     step("Limits: how many Jobs build at once, no cap until you set one", Verb::Lead("region", "First mate"), "slider", "Jobs building at once: No cap"),
     press_on("A press on the slider sets it there", "slider", "Jobs building at once: No cap", "slider", "Jobs building at once: 5"),
     step("\u{2192} steps it one", Verb::Key("right"), "slider", "Jobs building at once: 6"),
-    press_on("Daily tokens: no cap until you type one", "textbox", "Daily tokens", "textbox", "Daily tokens"),
-    step("A figure typed", Verb::Typed("2000000"), "textbox", "Daily tokens"),
-    step("Enter keeps it, its thousands set apart", Verb::Key("enter"), "textbox", "Daily tokens"),
+    step("Daily tokens: today's spend passed it, and Reached says since when", Verb::Lead("region", "First mate"), "status", "Daily tokens reached"),
+    press_on("A higher cap", "textbox", "Daily tokens", "textbox", "Daily tokens"),
+    step("Its figure chosen", Verb::Keys(&["cmd-a"]), "textbox", "Daily tokens"),
+    step("A figure typed", Verb::Typed("3000000"), "textbox", "Daily tokens"),
+    step("Enter keeps it, its thousands set apart, and it acts again", Verb::Key("enter"), "textbox", "Daily tokens"),
     step("At night: Jobs keep running, or pause at a time", Verb::Lead("region", "First mate"), "radio", "At night: Keep running"),
     press_on("Pause at pauses them at seven", "radio", "At night: Pause at", "textbox", "Pause at"),
     step("The rules you taught it, each with a press that removes it", Verb::Lead("region", "First mate"), "row", "Rules you taught it"),

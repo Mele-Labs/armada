@@ -26,18 +26,29 @@ pub(super) enum Needs {
     Never,
 }
 
-pub(super) fn needs(operation: &str) -> Needs {
-    match operation {
-        "pause_session" | "wait_on_job" | "set_hold" | "lift_hold" | "tell_session" => Needs::Nothing,
-        "command_started_sessions" | "answer" | "approve" => Needs::Answer,
-        "start_another_session" => Needs::Choice,
+pub(super) fn needs(act: &FirstMateAct) -> Needs {
+    match (act.operation.as_str(), act.detail.as_deref()) {
+        ("pause_session" | "wait_on_job" | "set_hold" | "lift_hold" | "tell_session", _) => Needs::Nothing,
+        // A start it folded, dropped or queued goes back to held; one it started or filed is past undoing.
+        ("settle_start", Some("folded" | "dropped" | "queued")) => Needs::Nothing,
+        ("command_started_sessions" | "answer" | "approve", _) => Needs::Answer,
+        ("start_another_session", _) => Needs::Choice,
         _ => Needs::Never,
+    }
+}
+
+/// When a wake comes, from the `at` or `daily_at` it was set with: a daily one every day at its time, a once one at its
+/// local time.
+fn wake_at(detail: &str) -> String {
+    match DateTime::parse_from_rfc3339(detail) {
+        Ok(at) => format!("at {}", at.with_timezone(&Local).format("%H:%M")),
+        Err(_) => format!("every day at {detail}"),
     }
 }
 
 /// Whether he can still undo the act: Fleet did it, he has not undone it, and its operation has an Undo.
 pub(super) fn undoable(act: &FirstMateAct) -> bool {
-    act.outcome == FirstMateActOutcome::Done && act.undone_at.is_none() && needs(&act.operation) != Needs::Never
+    act.outcome == FirstMateActOutcome::Done && act.undone_at.is_none() && needs(act) != Needs::Never
 }
 
 /// The act as one line, by its operation: `words` is the message, the rule or the started Job's title where Fleet keeps
@@ -58,6 +69,22 @@ pub(super) fn line(act: &FirstMateAct, job: Option<&str>) -> String {
         "resume_session" => format!("Resumed {job}"),
         "wait_on_job" => format!("Made {job} wait"),
         "stop_session" => format!("Stopped {job}'s turn"),
+        // A start a Job asked for: `job` is the Job that asked, `words` the start's title.
+        "settle_start" => match act.detail.as_deref() {
+            Some("queued") if words.starts_with("Queued") => words.to_string(),
+            Some("queued") => format!("Queued past the cap, {words}"),
+            Some("started") => format!("Started {words}, for {job}"),
+            Some("allowed") => format!("Let {job} start {words}"),
+            Some("folded") => format!("Folded {words} into a running Job, for {job}"),
+            Some("filed") => format!("Filed {words}, for {job}"),
+            Some("dropped") => format!("Dropped {words}, for {job}"),
+            _ => format!("Settled {words}, for {job}"),
+        },
+        "set_reminder" => match act.detail.as_deref() {
+            Some(at) => format!("Set itself a wake {}: {words}", wake_at(at)),
+            None => format!("Set itself a wake: {words}"),
+        },
+        "drop_reminder" => format!("Dropped a wake: {words}"),
         other => {
             let mut said = other.replace('_', " ");
             if let Some(first) = said.get(..1) {
@@ -227,14 +254,14 @@ impl MateView {
 
     /// Undo on an act: one that needs his answer or his choice opens them under it first.
     fn undo(&mut self, act: &FirstMateAct, window: &mut Window, cx: &mut Context<Self>) {
-        match needs(&act.operation) {
+        match needs(act) {
             Needs::Never => {}
             Needs::Nothing => self.send_undo(act.id.clone(), UndoFirstMateAct::default(), cx),
             Needs::Answer | Needs::Choice => {
                 self.log.asking = Some(act.id.clone());
                 self.log.refused = None;
                 self.log.answer.update(cx, |input, cx| input.set_value(String::new(), window, cx));
-                if needs(&act.operation) == Needs::Answer {
+                if needs(act) == Needs::Answer {
                     let focus = self.log.answer.read(cx).focus_handle(cx);
                     window.focus(&focus, cx);
                 }
@@ -351,7 +378,7 @@ impl MateView {
     /// Under an act whose Undo needs more: his real answer, or what becomes of the Job it started.
     fn render_asking(&self, act: &FirstMateAct, look: &Look, cx: &mut Context<Self>) -> AnyElement {
         let id = act.id.clone();
-        if needs(&act.operation) == Needs::Choice {
+        if needs(act) == Needs::Choice {
             let choice = |name: &'static str, label: &'static str, said: &'static str, choice: UndoChoice, cx: &mut Context<Self>| {
                 let id = id.clone();
                 labelled(
@@ -489,7 +516,12 @@ mod tests {
             outcome,
             why: None,
             undone_at: undone.then(|| "2026-12-03T10:00:00Z".into()),
+            detail: None,
         }
+    }
+
+    fn settled(kind: &str, words: &str) -> FirstMateAct {
+        FirstMateAct { operation: "settle_start".into(), words: words.into(), detail: Some(kind.into()), ..act("", FirstMateActOutcome::Done, false) }
     }
 
     #[test]
@@ -498,8 +530,13 @@ mod tests {
         assert!(!undoable(&act("tell_session", FirstMateActOutcome::Done, true)));
         assert!(!undoable(&act("tell_session", FirstMateActOutcome::Refused, false)));
         assert!(!undoable(&act("set_priority", FirstMateActOutcome::Done, false)));
-        assert_eq!(needs("start_another_session"), Needs::Choice);
-        assert_eq!(needs("approve"), Needs::Answer);
+        assert_eq!(needs(&act("start_another_session", FirstMateActOutcome::Done, false)), Needs::Choice);
+        assert_eq!(needs(&act("approve", FirstMateActOutcome::Done, false)), Needs::Answer);
+        assert!(undoable(&settled("queued", "Push relay")));
+        assert!(undoable(&settled("dropped", "Push relay")));
+        assert!(!undoable(&settled("started", "Push relay")));
+        assert!(!undoable(&settled("filed", "Push relay")));
+        assert!(!undoable(&settled("allowed", "Push relay")));
     }
 
     #[test]
@@ -507,5 +544,14 @@ mod tests {
         assert_eq!(line(&act("tell_session", FirstMateActOutcome::Done, false), Some("Pebble ticks")), "Told Pebble ticks: Keep the 40 ms tick");
         assert_eq!(line(&act("pause_session", FirstMateActOutcome::Done, false), Some("Docs audit")), "Paused Docs audit");
         assert_eq!(line(&act("set_priority", FirstMateActOutcome::Done, false), Some("Docs audit")), "Set priority, Docs audit");
+    }
+
+    #[test]
+    fn a_settled_start_and_a_wake_read_as_what_was_done() {
+        assert_eq!(line(&settled("queued", "Queued past the cap of 4, Push relay"), Some("Pocket sync")), "Queued past the cap of 4, Push relay");
+        assert_eq!(line(&settled("queued", "Push relay"), Some("Pocket sync")), "Queued past the cap, Push relay");
+        assert_eq!(line(&settled("dropped", "Push relay"), Some("Pocket sync")), "Dropped Push relay, for Pocket sync");
+        let wake = FirstMateAct { operation: "set_reminder".into(), words: "Check the nightly build".into(), detail: Some("07:30".into()), ..act("", FirstMateActOutcome::Done, false) };
+        assert_eq!(line(&wake, None), "Set itself a wake every day at 07:30: Check the nightly build");
     }
 }

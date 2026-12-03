@@ -115,9 +115,11 @@ pub(crate) struct MateView {
     aside: bool,
     /// On a live Fleet: how many plain rows there were when he went back to the item. A new one sets it aside again.
     back_at: Option<usize>,
-    /// Its open errands as Fleet last answered, read each time the view opens.
+    /// Its open errands as Fleet last answered, read each time the view opens, and the reminders he asked it for.
     errands: Vec<ipc::Errand>,
     _errands: Option<gpui::Task<()>>,
+    reminders: Vec<ipc::FirstMateReminder>,
+    _reminders: Option<gpui::Task<()>>,
     /// The item's scroll, and a choice waiting to be scrolled into view: a short window keeps the field below the fold.
     scroll: gpui::ScrollHandle,
     reveal: std::rc::Rc<std::cell::Cell<bool>>,
@@ -167,6 +169,8 @@ impl MateView {
             back_at: None,
             errands: Vec::new(),
             _errands: None,
+            reminders: Vec::new(),
+            _reminders: None,
             scroll: gpui::ScrollHandle::new(),
             reveal: std::rc::Rc::new(std::cell::Cell::new(false)),
             refused: None,
@@ -319,6 +323,28 @@ impl MateView {
                     cx.notify();
                 }
                 Err(why) => Note::warn("the first mate's errands were not read").field("why", why.as_str()).emit(),
+            });
+        }));
+    }
+
+    /// Read the reminders he asked it for; the wakes it sets itself stay in the Record.
+    pub(super) fn read_reminders(&mut self, project: String, port: u16, cx: &mut Context<Self>) {
+        let route = format!("/projects/project/{}/first_mate/reminders", crate::link::percent_encoded(&project));
+        let read = cx.background_executor().spawn(async move {
+            let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| why.to_string())?;
+            match runtime.block_on(crate::transport::get(port, &route))? {
+                (200, bytes) => ipc::decode::<ipc::FirstMateReminders>("FirstMateReminders", &bytes).map_err(|why| why.to_string()),
+                (status, bytes) => Err(crate::refusal::Refusal::read("GET", &route, status, &bytes).to_string()),
+            }
+        });
+        self._reminders = Some(cx.spawn(async move |this, cx| {
+            let read = read.await;
+            let _ = this.update(cx, |this, cx| match read {
+                Ok(reminders) => {
+                    this.reminders = reminders.reminders.into_iter().filter(|one| one.for_him).collect();
+                    cx.notify();
+                }
+                Err(why) => Note::warn("the first mate's reminders were not read").field("why", why.as_str()).emit(),
             });
         }));
     }
@@ -807,7 +833,7 @@ impl MateView {
         let heading = |name: &'static str| div().mt(look.length(token::SPACE_3)).mb(look.length(token::SPACE_1)).text_size(look.length(token::TEXT_2XS)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_MUTED)).child(name);
         let (errands, reminders) = match Self::mock(cx) {
             Some(mock) => (mock.errands, mock.reminders),
-            None => (self.errands.iter().map(|errand| errand.words.clone()).collect(), Vec::new()),
+            None => (self.errands.iter().map(|errand| errand.words.clone()).collect(), self.reminders.iter().map(|one| (reminded_at(one), one.words.clone())).collect()),
         };
         let switches = self.contract(cx).map(|contract| contract.switches).unwrap_or_default();
         let named = |name: ipc::FirstMateSwitchName| match name {
@@ -857,6 +883,21 @@ impl MateView {
             Role::Region,
             "Errands and what it does on its own",
         )
+    }
+}
+
+/// When a reminder comes, as the rail says it: a daily one's time, else its next wake in local time, with the day where it
+/// is not today.
+fn reminded_at(one: &ipc::FirstMateReminder) -> String {
+    if let Some(at) = one.daily_at.as_ref().filter(|_| one.daily) {
+        return format!("Daily {at}");
+    }
+    match chrono::DateTime::parse_from_rfc3339(&one.next_at) {
+        Ok(at) => {
+            let at = at.with_timezone(&chrono::Local);
+            if at.date_naive() == chrono::Local::now().date_naive() { at.format("%H:%M").to_string() } else { at.format("%a %H:%M").to_string() }
+        }
+        Err(_) => one.next_at.clone(),
     }
 }
 
@@ -970,7 +1011,8 @@ impl JobsList {
         if let (Some(project), Some(port)) = (self.project.clone(), self.port(cx)) {
             view.update(cx, |view, cx| {
                 view.read_contract(project.clone(), port, cx);
-                view.read_errands(project, port, cx);
+                view.read_errands(project.clone(), port, cx);
+                view.read_reminders(project, port, cx);
             });
         }
         let keys = view.read(cx).focus().clone();
@@ -990,6 +1032,8 @@ impl JobsList {
     pub(super) fn render_mate_row(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         let Some(mate) = self.mate_session() else { return self.render_mate_off(cx) };
         let look = cx.look().clone();
+        // Past its daily cap it runs and acts on nothing: the row is grey, and still opens it.
+        let capped = self.mate_capped.is_some();
         let operator = look.color(token::OPERATOR);
         let open = self.mate_view().is_some();
         let waiting = !mate.waiting_for.is_empty();
@@ -1004,13 +1048,26 @@ impl JobsList {
             .py(look.length(token::SPACE_2))
             .rounded(look.length(token::RADIUS_LG))
             .border(look.length(token::BORDER_WIDTH))
-            .border_color(look.color(token::OPERATOR_EDGE))
-            .bg(if open { look.color(token::OPERATOR_MUTED) } else { look.color(token::OPERATOR_FAINT) })
+            .border_color(if capped { look.color(token::BORDER_SUBTLE) } else { look.color(token::OPERATOR_EDGE) })
+            .when(!capped, |row| row.bg(if open { look.color(token::OPERATOR_MUTED) } else { look.color(token::OPERATOR_FAINT) }))
+            .when(capped && open, |row| row.bg(look.color(token::BG_HOVER)))
             .cursor_pointer()
-            .hover(|style| style.bg(look.color(token::OPERATOR_MUTED)))
+            .hover({
+                let over = look.color(if capped { token::BG_HOVER } else { token::OPERATOR_MUTED });
+                move |style| style.bg(over)
+            })
             .on_click(cx.listener(|this, _, window, cx| this.open_mate(window, cx)))
-            .child(glyph("bot", look.length(token::TEXT_SM), operator))
-            .child(div().flex_1().min_w_0().truncate().text_size(look.length(token::TEXT_XS)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(operator).child(name.clone()))
+            .child(glyph("bot", look.length(token::TEXT_SM), if capped { look.color(token::FG_SUBTLE) } else { operator }))
+            .child(div().flex_1().min_w_0().truncate().text_size(look.length(token::TEXT_XS)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(if capped { look.color(token::FG_SUBTLE) } else { operator }).child(name.clone()))
+            .when(capped, |row| {
+                row.child(
+                    labelled(
+                        div().id("first-mate-capped").flex_none().child(glyph("gauge", look.length(token::SPACE_4), look.color(token::FG_SUBTLE))).tooltip(tip("Past today's token cap. Jobs ask you directly until midnight")),
+                        Role::Image,
+                        "Past today's token cap",
+                    ),
+                )
+            })
             .when(waiting, |row| {
                 row.child(
                     labelled(
@@ -1102,6 +1159,8 @@ pub(crate) fn begin_mock(scenario: &str, cx: &mut App) {
             act("m2", "2026-11-12T10:42:00Z", "tell_session", Some("mock-06"), "Leave the notices on the merge line; the clash is settled.", Done, None, false),
             act("m3", "2026-11-12T11:03:00Z", "pause_session", Some("mock-04"), "", Done, None, false),
             act("m4", "2026-11-12T11:40:00Z", "lift_hold", None, "Hold #4258 until #4256 lands", Done, None, false),
+            ipc::FirstMateAct { detail: Some("07:30".into()), ..act("m9", "2026-11-12T11:50:00Z", "set_reminder", None, "Read the nightly build", Done, None, false) },
+            ipc::FirstMateAct { detail: Some("queued".into()), ..act("m8", "2026-11-12T12:05:00Z", "settle_start", Some("mock-03"), "Queued past the cap of 4, Push relay", Done, None, false) },
         ],
         seen: Some("2026-11-12T09:00:00Z".into()),
         catch_up: Some("Two landed and nothing failed. One thing waits on you: the merge line clash.".into()),
@@ -1127,6 +1186,7 @@ fn act(id: &str, at: &str, operation: &str, job: Option<&str>, words: &str, outc
         outcome,
         why: why.map(str::to_string),
         undone_at: undone.then(|| "2026-11-11T19:00:00Z".to_string()),
+        detail: None,
     }
 }
 

@@ -743,7 +743,7 @@ impl SettingsOverlay {
                 "mate-limits",
                 vec![
                     row("cap", "Jobs building at once", Some("Past this, it holds a Job's start and starts it once one lands."), self.cap_slider(contract, look, window, cx), true),
-                    row("tokens", "Daily tokens", Some("Past this, it stops acting until midnight and Jobs ask you directly."), self.tokens_field(look, window, cx), false),
+                    row("tokens", "Daily tokens", Some("Past this, it stops acting until midnight and Jobs ask you directly."), self.tokens_field(contract, look, window, cx), false),
                     row("night", "At night", Some("Paused Jobs resume in the morning when you are back."), self.night_choice(contract, look, window, cx), false),
                 ],
             )
@@ -847,8 +847,9 @@ impl SettingsOverlay {
             .into_any_element()
     }
 
-    /// Its daily token cap as Settings' number field: the figure, its unit inside at the right.
-    fn tokens_field(&self, look: &Look, window: &Window, cx: &Context<Self>) -> AnyElement {
+    /// Its daily token cap as Settings' number field: the figure, its unit inside at the right, and Reached beside it once
+    /// today's spend passed it, with when in its tooltip and no count.
+    fn tokens_field(&self, contract: &FirstMateContract, look: &Look, window: &Window, cx: &Context<Self>) -> AnyElement {
         let state = &self.mate.tokens;
         let focus = state.read(cx).focus_handle(cx);
         let unit = div().text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).text_color(look.color(token::FG_SUBTLE)).child("tokens");
@@ -867,7 +868,28 @@ impl SettingsOverlay {
             .text_size(look.length(token::TEXT_BASE))
             .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
             .child(Input::new(state).appearance(false).bordered(false).suffix(unit));
-        labelled(ringed(look, frame, &focus, window), Role::TextInput, "Daily tokens").into_any_element()
+        let reached = contract.past_cap_since.as_deref().map(|since| {
+            let at = chrono::DateTime::parse_from_rfc3339(since).map(|at| at.with_timezone(&chrono::Local).format("%H:%M").to_string()).unwrap_or_else(|_| since.to_string());
+            let said = format!("Reached at {at}. It stops acting until midnight, and Jobs ask you directly.");
+            labelled(
+                div()
+                    .id("mate-tokens-reached")
+                    .flex()
+                    .items_center()
+                    .gap(look.length(token::SPACE_1))
+                    .px(look.length(token::SPACE_2))
+                    .rounded_full()
+                    .bg(look.color(token::STATUS_AWAITING_REVIEW).opacity(0.16))
+                    .text_size(look.length(token::TEXT_XS))
+                    .text_color(look.color(token::STATUS_AWAITING_REVIEW))
+                    .child(svg().path(icon_path("gauge")).size(look.length(token::SPACE_3)).text_color(look.color(token::STATUS_AWAITING_REVIEW)))
+                    .child("Reached")
+                    .tooltip(tip(said.clone())),
+                Role::Status,
+                "Daily tokens reached",
+            )
+        });
+        div().flex().items_center().gap(look.length(token::SPACE_2)).child(labelled(ringed(look, frame, &focus, window), Role::TextInput, "Daily tokens")).children(reached).into_any_element()
     }
 
     /// Keep running or Pause at a time, and the time while it pauses.
