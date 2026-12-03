@@ -9,7 +9,7 @@
 //! **Every write answers his projects and the loose tasks whole** and publishes them as `projects.changed`.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use adapter_traits::{NotTracked, PullRequestStanding};
 use api::{Projects, Refusal};
@@ -882,6 +882,22 @@ impl Projects for Fleet {
 
     async fn save_first_mate(&self, project: String, contract: ipc::FirstMateContract) -> Result<ipc::FirstMateContract, Refusal> {
         self.first_mate_saved(project, contract).await
+    }
+
+    async fn list_holds(&self, project: String) -> Result<ipc::ProjectHolds, Refusal> {
+        self.holds_listed(project).await
+    }
+
+    async fn set_hold(&self, project: String, set: ipc::SetHold) -> Result<ipc::ProjectHold, Refusal> {
+        self.hold_set(project, set).await
+    }
+
+    async fn lift_hold(&self, project: String, hold: String) -> Result<ipc::ProjectHolds, Refusal> {
+        self.hold_lifted(project, hold).await
+    }
+
+    async fn hold_changed(self: Arc<Self>, project: String, rule: String, held: bool) {
+        self.hold_told(&project, &rule, held).await;
     }
 
     async fn get_project_board(&self, project: String) -> Result<ipc::ProjectBoard, Refusal> {

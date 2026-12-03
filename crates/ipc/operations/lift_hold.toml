@@ -1,0 +1,13 @@
+[operations.lift_hold]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Operator"
+description = "Lifts a hold on a project, so its Jobs no longer follow that rule"
+notes = """
+`POST /projects/project/:project/holds/:hold/lift`, `hold` the hold's `id` from `list_holds` or `set_hold`. Answers `ProjectHolds`: the holds the project keeps now. Each of the project's running Jobs is told once that the rule no longer holds, and a Job started after it is not told of it.
+
+**Only on his word, and only on its own project.** `agent_access` is `Operator`: a first mate lifts a hold when he says to, and the door holds it to its own project (`fleet.operator_other_project`).
+
+Refused with nothing changed: 404 `fleet.no_such_project` for a project he has none of; 404 `fleet.no_such_hold` for an id the project does not hold.
+"""

@@ -14,15 +14,15 @@ use fleet_support::session_host::{eventually, rig_placing, Rig};
 use fleet::test_support::tmp::TempDir;
 
 /// Two projects, each holding one repository and its session running, and a caller placed on each session's process.
-struct Two {
-    rig: Rig,
-    second: ManifestId,
-    a: String,
-    b: String,
-    for_a: String,
-    for_b: String,
-    caller_a: Caller,
-    caller_b: Caller,
+pub(crate) struct Two {
+    pub(crate) rig: Rig,
+    pub(crate) second: ManifestId,
+    pub(crate) a: String,
+    pub(crate) b: String,
+    pub(crate) for_a: String,
+    pub(crate) for_b: String,
+    pub(crate) caller_a: Caller,
+    pub(crate) caller_b: Caller,
     _home: TempDir,
 }
 
@@ -58,7 +58,7 @@ fn caller_on(rig: &Rig, peers: &Placing, session: &str, from: u16) -> Caller {
     Caller::at(format!("127.0.0.1:{from}").parse().expect("an address"))
 }
 
-async fn two() -> Two {
+pub(crate) async fn two() -> Two {
     let (rig, second, home, peers) = two_repositories();
     let (a, b) = (project_holding(&rig, "Alpha", &[&rig.manifest]).await, project_holding(&rig, "Beta", &[&second]).await);
     let (for_a, for_b) = (session_of(&rig, &a).await, session_of(&rig, &b).await);
@@ -75,7 +75,7 @@ fn said(answer: &GateAnswer) -> String {
     format!("{answer:?}")
 }
 
-fn call(operation: &'static str, method: &'static str, path: String, body: Option<String>) -> Call {
+pub(crate) fn call(operation: &'static str, method: &'static str, path: String, body: Option<String>) -> Call {
     Call { operation, method, path, body, manifest_id: None, drone_id: None }
 }
 
@@ -150,7 +150,7 @@ async fn a_job_of_another_project_is_held_and_so_is_a_file_under_its_repository_
 }
 
 /// A Job started in `manifest` for `project`, or for none.
-async fn job_in(rig: &Rig, manifest: &ManifestId, project: Option<&str>, title: &str) -> String {
+pub(crate) async fn job_in(rig: &Rig, manifest: &ManifestId, project: Option<&str>, title: &str) -> String {
     let start = ipc::StartSession {
         project: project.map(str::to_string),
         manifest_id: manifest.clone(),

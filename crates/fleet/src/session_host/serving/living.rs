@@ -313,7 +313,12 @@ impl Fleet {
                         false => {
                             let first = self.successor_note_of(id).await;
                             let logbook = self.logbook_note_of(served.as_ref().map(|one| one.root())).await;
-                            let told: Vec<String> = first.into_iter().chain(logbook).chain(Some(self.ways_note())).collect();
+                            // The holds on its project, which he has not lifted, then the owner's ways.
+                            let holds = match hosting.project.as_deref() {
+                                Some(project) => self.holds_note(project).await,
+                                None => None,
+                            };
+                            let told: Vec<String> = first.into_iter().chain(logbook).chain(holds).chain(Some(self.ways_note())).collect();
                             Some(told.join("\n\n"))
                         }
                     },
