@@ -10,11 +10,11 @@ use axum::response::{IntoResponse, Response};
 use ipc::{
     AnswerSessionAsk, ForkFrom, CallAnswer, DispatchJob, DispatchKind, DispatchMessage, DispatchOn, DispatchThen, JobDispatched,
     ManifestId, ManifestSummary, QuestionAnswer, Queued, SendSessionMessage, SessionList, SessionOrigin, SessionRecord,
-    SessionMode, SessionRow, SessionState, SessionThread, SessionUpload, SessionVoice, StartSession, WireError,
+    SessionMode, SessionRow, SessionState, SessionThread, SessionUpload, SessionVoice, StartSession, SubProjects, WireError,
 };
 use serde::{Deserialize, Serialize};
 
-use crate::phone_sessions::{held_ask, PhoneSession};
+use crate::phone_sessions::{held_ask, PhoneLead, PhoneSession};
 use crate::reads::{json, port, projects, read, refusal, repositories, required, NOT_ANSWERING, NOT_READABLE};
 use crate::{fleet_client, Gateway};
 
@@ -50,6 +50,8 @@ pub async fn sessions(State(gateway): State<Gateway>) -> Response {
     };
     let labels = repositories(&gateway).await;
     let named = projects(&gateway).await;
+    // Each open sub project's orchestrator is a lead. A Fleet that will not list them costs the marks, not the list.
+    let subs = read::<SubProjects>(&gateway, "/sub_projects", "a sub project list").await.ok().flatten().map(|all| all.sub_projects).unwrap_or_default();
     let rows: Vec<PhoneSession> = list
         .iter()
         .filter(|record| record.state == SessionState::Live)
@@ -59,7 +61,12 @@ pub async fn sessions(State(gateway): State<Gateway>) -> Response {
                 .as_ref()
                 .and_then(|id| labels.get(id.as_str()))
                 .map(String::as_str);
-            PhoneSession::of(record, repository, &named, gateway.pairing.now())
+            let mut row = PhoneSession::of(record, repository, &named, gateway.pairing.now());
+            row.lead = subs
+                .iter()
+                .find(|sub| sub.ended_at.is_none() && sub.orchestrator.as_ref() == Some(&record.id))
+                .map(|sub| PhoneLead::of(&sub.goal, record));
+            row
         })
         .collect();
     json(&Sessions { sessions: rows })

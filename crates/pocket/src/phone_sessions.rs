@@ -9,7 +9,7 @@
 
 use ipc::{
     owed_kind, AskedChoice, AskedQuestion, AttachmentState, FleetAway, HeldOpenBy, JobMark, CallAnswer, CallInFlight, OwedKind,
-    PullRequestWait, SessionOrigin, SessionRecord, SessionStanding, SessionState, SessionStopped, SessionTurn, SessionWait, StartCondition,
+    PlanLandsInState, PlanTaskState, PullRequestWait, SessionOrigin, SessionRecord, SessionStanding, SessionState, SessionStopped, SessionTurn, SessionWait, StartCondition,
     StopReason, StopRepair, StopRestart, WaitingActKind, WaitingItem, WaitingSource,
 };
 use serde::Serialize;
@@ -179,6 +179,79 @@ pub struct PhoneSession {
     /// Ready for you items. An item whose kind is not one of these adds none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub owes: Vec<PhoneOwes>,
+    /// The project's id, which the first mate's routes take in their path. Absent where it is in none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub project_id: Option<String>,
+    /// Its project's first mate, pinned over the list and never a row of it.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub first_mate: bool,
+    /// A lead: the Job an open sub project names as its orchestrator. Only the Jobs list sets it, from `/sub_projects`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lead: Option<PhoneLead>,
+}
+
+/// A lead's goal and its phases, its plan's groups in order. No phases until it records a plan.
+#[derive(Debug, Serialize)]
+pub struct PhoneLead {
+    pub goal: String,
+    pub phases: Vec<PhonePhase>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PhonePhase {
+    pub title: String,
+    pub state: PhaseState,
+    pub tasks: Vec<PhoneTask>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct PhoneTask {
+    pub title: String,
+    pub state: PhaseState,
+}
+
+/// Where a phase or one of its tasks stands, as native's lead draws it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PhaseState {
+    Landed,
+    Building,
+    Next,
+}
+
+impl PhoneLead {
+    /// A phase is landed once its pull request merged, its gate closed or every task is done; building while a task is
+    /// worked or handed in; next otherwise.
+    pub fn of(goal: &str, record: &SessionRecord) -> PhoneLead {
+        let groups = record.plan.as_ref().map(|plan| plan.groups.as_slice()).unwrap_or_default();
+        let phases = groups
+            .iter()
+            .map(|group| {
+                let tasks: Vec<PhoneTask> = group
+                    .tasks
+                    .iter()
+                    .map(|task| PhoneTask {
+                        title: task.text.clone(),
+                        state: match task.state {
+                            PlanTaskState::Done => PhaseState::Landed,
+                            PlanTaskState::Working | PlanTaskState::HandedIn => PhaseState::Building,
+                            PlanTaskState::Open | PlanTaskState::Failed => PhaseState::Next,
+                        },
+                    })
+                    .collect();
+                let merged = group.lands_in.pull_request.as_ref().is_some_and(|pr| pr.state == PlanLandsInState::Merged);
+                let state = if merged || group.gate_closed.is_some() || (!tasks.is_empty() && tasks.iter().all(|task| task.state == PhaseState::Landed)) {
+                    PhaseState::Landed
+                } else if tasks.iter().any(|task| task.state == PhaseState::Building) {
+                    PhaseState::Building
+                } else {
+                    PhaseState::Next
+                };
+                PhonePhase { title: group.title.clone(), state, tasks }
+            })
+            .collect();
+        PhoneLead { goal: goal.to_string(), phases }
+    }
 }
 
 /// What he does for one owed item.
@@ -455,6 +528,9 @@ impl PhoneSession {
                 .as_ref()
                 .and_then(|activity| activity.now.clone().or_else(|| activity.said.clone()))
                 .or_else(|| record.so_far.clone()),
+            project_id: record.hosted.as_ref().and_then(|hosted| hosted.project.clone()),
+            first_mate: record.operator,
+            lead: None,
         }
     }
 }

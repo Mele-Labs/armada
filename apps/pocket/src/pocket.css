@@ -3225,3 +3225,759 @@ button.pk-map__row {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* A project's first mate (`Mate.tsx`, native's `jobs/first_mate.rs`): its own colour, the Operator tokens, or the accent its
+   contract names, with the edge, muted and faint steps the tokens derive from it. */
+:is(.pk-mate-row, .pk-mate, .pk-mate-band)[data-accent="kind-setup"] {
+  --operator: var(--kind-setup);
+}
+:is(.pk-mate-row, .pk-mate, .pk-mate-band)[data-accent="kind-gate"] {
+  --operator: var(--kind-gate);
+}
+:is(.pk-mate-row, .pk-mate, .pk-mate-band)[data-accent="kind-delivery"] {
+  --operator: var(--kind-delivery);
+}
+:is(.pk-mate-row, .pk-mate, .pk-mate-band)[data-accent] {
+  --operator-muted: color-mix(in srgb, var(--operator) 14%, transparent);
+  --operator-edge: color-mix(in srgb, var(--operator) 38%, transparent);
+  --operator-faint: color-mix(in srgb, var(--operator) 6%, transparent);
+}
+.pk-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Its row, pinned over the project's list: glyph and name in its colour, a full hairline in its edge, its faint fill. */
+.pk-mate-pin {
+  padding: var(--space-2) var(--space-3) 0;
+}
+.pk-mate-row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--h-control-lg);
+  padding: var(--space-2) var(--space-3);
+  border: var(--border-width) solid var(--operator-edge);
+  border-radius: var(--radius-lg);
+  background: var(--operator-faint);
+  color: var(--operator);
+  font: inherit;
+  text-align: left;
+}
+.pk-mate-row:active {
+  background: var(--operator-muted);
+}
+.pk-mate-row:is([data-look="capped"], [data-look="off"]) {
+  border-color: var(--border-subtle);
+  background: transparent;
+  color: var(--fg-subtle);
+}
+.pk-mate-row:is([data-look="capped"], [data-look="off"]):active {
+  background: var(--bg-hover);
+}
+.pk-mate-row__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-size: var(--text-xs);
+  font-weight: var(--weight-heading);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pk-mate-row .pk-glyph {
+  color: var(--fg-subtle);
+}
+.pk-mate-row__dot {
+  display: block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--status-awaiting-review);
+}
+
+/* A lead's row: the layers glyph in the accent where a Job's state would be, its phase small and muted beside it. */
+.pk-lead-mark {
+  color: var(--accent);
+}
+.pk-lead-mark__phase {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  color: var(--fg-muted);
+  font-size: var(--text-2xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Its view: the header in its colour, Talk and Record over the area chips, the item and its talk, the box at the foot. */
+.pk-mate-band,
+.pk-mate-band .pk-band__title {
+  color: var(--operator);
+}
+.pk-mate-head {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding-bottom: var(--space-2);
+  border-bottom: var(--border-width) solid var(--border-subtle);
+}
+.pk-mate-tabs {
+  margin-bottom: 0;
+}
+.pk-mate-tabs .pk-places__place {
+  min-height: var(--h-control);
+}
+.pk-mate-tabs .pk-places__place[data-here] {
+  background: var(--operator-muted);
+}
+.pk-mate-areas,
+.pk-mate-filter {
+  display: flex;
+  gap: var(--space-1);
+  padding: 0 var(--space-3);
+  overflow-x: auto;
+}
+.pk-mate-filter {
+  padding: 0;
+}
+.pk-mate-area {
+  flex: none;
+  min-height: var(--h-control-sm);
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--fg-subtle);
+  font: inherit;
+  font-size: var(--text-2xs);
+}
+.pk-mate-area[aria-pressed="true"] {
+  background: var(--operator-muted);
+  color: var(--operator);
+  font-weight: var(--weight-heading);
+}
+.pk-mate-filter .pk-mate-area[aria-pressed="true"] {
+  background: var(--bg-overlay);
+  color: var(--fg-default);
+}
+.pk-mate-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+/* One item it brings: the question large, the Jobs a line each, its read muted, the answers as raised rows with the pixel
+   first mate in the margin beside its pick. */
+.pk-mate-item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.pk-mate-item__question {
+  margin: 0;
+  font-size: var(--text-lg);
+  line-height: var(--leading-lg);
+  font-weight: var(--weight-heading);
+}
+.pk-mate-item__jobs {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pk-mate-item__job {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: var(--h-control-sm);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg-default);
+  font: inherit;
+  font-size: var(--text-xs);
+  text-align: left;
+}
+.pk-mate-item__title {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
+  font-weight: var(--weight-heading);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pk-mate-item__said {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pk-mate-item__read {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+}
+.pk-mate-answers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+  padding-left: calc(24px + var(--space-2));
+}
+.pk-mate-answer {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: var(--h-control-lg);
+  padding: 0 var(--space-3);
+  border: var(--border-width) solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-card);
+  font-size: var(--text-touch-field);
+}
+.pk-mate-answer[data-on] {
+  padding-top: var(--space-2);
+  padding-bottom: var(--space-2);
+  border-color: var(--operator-edge);
+  background: var(--operator-faint);
+}
+.pk-mate-answer__sprite {
+  display: flex;
+}
+.pk-mate-answer__pick {
+  position: absolute;
+  top: 50%;
+  left: calc(-24px - var(--space-2));
+  display: flex;
+  color: var(--operator);
+  transform: translateY(-50%);
+}
+.pk-mate-answer__press {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  min-height: var(--h-control-lg);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg-default);
+  font: inherit;
+  text-align: left;
+}
+.pk-mate-answer[data-own] .pk-mate-answer__words {
+  color: var(--fg-subtle);
+}
+.pk-mate-answer__radio {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid var(--fg-muted);
+  border-radius: 999px;
+}
+.pk-mate-answer__radio[data-on] {
+  border: 4px solid var(--operator);
+}
+.pk-mate-answer__field {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--fg-default);
+  font: inherit;
+  resize: none;
+}
+.pk-mate-item__acts {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: var(--space-2);
+  padding-left: calc(24px + var(--space-2));
+}
+/* Send is filled in its colour once a row is chosen, as native's; grey until then. */
+.pk-mate-send[data-ready] .armada-button:not(:disabled) {
+  border-color: var(--operator);
+  background: var(--operator);
+  color: var(--fg-inverse);
+}
+.pk-mate-later {
+  min-height: var(--h-control);
+  padding: 0 var(--space-2);
+  border: 0;
+  background: transparent;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+}
+.pk-mate-next {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--fg-subtle);
+  font-size: var(--text-xs);
+}
+.pk-mate-next__question {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* The item waiting while the plain conversation stands in its place: one quiet line he presses to go back. */
+.pk-mate-waits {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--h-control-lg);
+  padding: 0 var(--space-3);
+  border: var(--border-width) solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: var(--text-xs);
+  text-align: left;
+}
+.pk-mate-waits svg,
+.pk-mate-waits__word {
+  flex: none;
+  color: var(--fg-subtle);
+}
+.pk-mate-waits__question {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pk-mate-talk {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pk-mate-talk[data-ruled] {
+  padding-top: var(--space-4);
+  border-top: var(--border-width) solid var(--border-subtle);
+}
+.pk-mate-bubble {
+  align-self: flex-start;
+  max-width: 82%;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-lg);
+  background: var(--bg-overlay);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+}
+.pk-mate-bubble[data-mine] {
+  align-self: flex-end;
+  background: var(--accent-muted);
+}
+/* Its errands, the reminders he asked for and what it does on its own: plain text after the talk. */
+.pk-mate-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  font-size: var(--text-xs);
+}
+.pk-mate-side__head {
+  margin: 0 0 var(--space-1);
+  color: var(--fg-muted);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-heading);
+}
+.pk-mate-side__line {
+  display: flex;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--fg-muted);
+}
+.pk-mate-side__when {
+  flex: none;
+  color: var(--fg-subtle);
+}
+.pk-mate-side__line--switch {
+  justify-content: space-between;
+  color: var(--fg-default);
+}
+.pk-mate-side__mode {
+  flex: none;
+  width: var(--space-8);
+  color: var(--fg-subtle);
+  text-align: right;
+}
+.pk-mate-side__mode[data-mode="trial"] {
+  color: var(--status-awaiting-review);
+}
+
+/* Its Record: the catch-up card with its band, then rows with the time and Undo in fixed columns. */
+.pk-record {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.pk-catch-up {
+  overflow: hidden;
+  border: var(--border-width) solid var(--operator-edge);
+  border-radius: var(--radius-lg);
+  background: var(--operator-faint);
+}
+.pk-catch-up__band {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  background: var(--operator-muted);
+  color: var(--operator);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-heading);
+}
+.pk-catch-up .pk-record__rows,
+.pk-catch-up .pk-record__quiet {
+  padding: 0 var(--space-3);
+}
+.pk-catch-up .pk-record__row:first-child {
+  border-top: 0;
+}
+.pk-record__quiet {
+  margin: 0;
+  padding: var(--space-2) 0;
+  color: var(--fg-subtle);
+  font-size: var(--text-xs);
+}
+.pk-record__head {
+  margin: var(--space-2) 0 0;
+  color: var(--fg-muted);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-heading);
+}
+.pk-record__rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pk-record__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 4.25rem 4.5rem;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  padding: var(--space-2) 0;
+  border-top: var(--border-width) solid var(--border-subtle);
+  font-size: var(--text-xs);
+}
+.pk-record__row--note {
+  grid-template-columns: minmax(0, 1fr) 4.25rem;
+}
+.pk-record__row[data-done] .pk-record__words {
+  color: var(--fg-muted);
+}
+.pk-record__words {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.pk-record__words--glyph {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.pk-record__words--glyph > span:last-child {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.pk-record__state {
+  color: var(--fg-subtle);
+  font-size: var(--text-2xs);
+}
+.pk-record__when {
+  color: var(--fg-subtle);
+  text-align: right;
+  white-space: nowrap;
+}
+.pk-record__undo {
+  display: flex;
+  justify-content: flex-end;
+}
+.pk-record__asking {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: var(--space-2);
+}
+.pk-record__asking--answer {
+  flex-wrap: nowrap;
+  align-items: center;
+}
+.pk-record__asking--answer > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.pk-record__refused {
+  grid-column: 1 / -1;
+  color: var(--status-completed-failed);
+}
+.pk-record__fold {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: var(--h-control);
+  margin-top: var(--space-2);
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-heading);
+}
+.pk-note-outcome[data-outcome="issue"] {
+  color: var(--accent);
+}
+.pk-note-outcome[data-outcome="held"] {
+  color: var(--status-handed-in);
+}
+.pk-note-outcome:is(
+  [data-outcome="dropped"],
+  [data-outcome="merged_into"],
+  [data-outcome="lapsed"]
+) {
+  color: var(--fg-subtle);
+}
+
+/* A lead: its goal, its phases a line each with the building one's tasks under it, then its talk. */
+.pk-lead-band > svg {
+  color: var(--accent);
+}
+.pk-lead__goal {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+}
+.pk-phases__list,
+.pk-phase__tasks {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pk-phase {
+  padding: var(--space-2) 0;
+  border-top: var(--border-width) solid var(--border-subtle);
+}
+.pk-phase__tasks {
+  padding: var(--space-1) 0 0 var(--space-6);
+}
+.pk-phase__line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--h-control-sm);
+  color: var(--fg-muted);
+  font-size: var(--text-xs);
+}
+.pk-phase__line[data-strong] {
+  color: var(--fg-default);
+  font-size: var(--text-sm);
+  font-weight: var(--weight-heading);
+}
+.pk-phase__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pk-phase__word {
+  flex: none;
+  color: var(--fg-subtle);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-body);
+}
+
+/* Its settings: plain rows in cards, each row's control in the fixed column at its right. */
+.pk-set {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.pk-set__purpose {
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+}
+.pk-set-card {
+  border: var(--border-width) solid var(--border-subtle);
+  border-radius: var(--radius-lg);
+  background: var(--bg-raised);
+}
+.pk-set-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+}
+.pk-set-row + .pk-set-row {
+  border-top: var(--border-width) solid var(--border-subtle);
+}
+.pk-set-row__head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+.pk-set-row__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.pk-set-row__title {
+  font-size: var(--text-sm);
+  font-weight: var(--weight-medium);
+}
+.pk-set-row__says {
+  color: var(--fg-muted);
+  font-size: var(--text-xs);
+}
+.pk-set-row__control {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  min-width: 4.5rem;
+}
+.pk-set-row__control .armada-switch {
+  gap: 0;
+}
+.pk-set-row__under {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.pk-set-lined {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+.pk-set-line {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding-left: var(--space-3);
+  border: var(--border-width) solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--bg-sunken);
+  font-size: var(--text-sm);
+}
+.pk-set-line__words {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pk-set-add {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.pk-set-add > :first-child {
+  flex: 1;
+  min-width: 0;
+}
+.pk-places.pk-seg {
+  margin: 0;
+}
+.pk-seg .pk-places__place {
+  flex: none;
+  min-height: var(--h-control-sm);
+  padding: 0 var(--space-2);
+  font-size: var(--text-xs);
+}
+.pk-set-colours {
+  display: flex;
+  gap: var(--space-2);
+}
+.pk-set-colour {
+  width: var(--space-6);
+  height: var(--space-6);
+  border: 2px solid transparent;
+  border-radius: 999px;
+  background: var(--operator) content-box;
+  padding: 2px;
+}
+.pk-set-colour[data-colour="kind-setup"] {
+  background-color: var(--kind-setup);
+}
+.pk-set-colour[data-colour="kind-gate"] {
+  background-color: var(--kind-gate);
+}
+.pk-set-colour[data-colour="kind-delivery"] {
+  background-color: var(--kind-delivery);
+}
+.pk-set-colour[aria-checked="true"] {
+  border-color: var(--fg-default);
+}
+.pk-set-examples {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding-left: var(--space-3);
+}
+.pk-set-example {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--fg-muted);
+  font-size: var(--text-xs);
+}
+.pk-set-tokens,
+.pk-set-night {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.pk-set-reached {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0 var(--space-2);
+  border-radius: 999px;
+  background: var(--status-awaiting-review-bg);
+  color: var(--status-awaiting-review);
+  font-size: var(--text-xs);
+}
+.pk-set-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3);
+}
+.pk-set-text__acts {
+  display: flex;
+  gap: var(--space-2);
+}
+.pk-set-night > :not(.pk-seg) {
+  flex: 0 0 6rem;
+}

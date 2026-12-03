@@ -123,6 +123,30 @@ export type PhoneSession = {
    * `ask` for Answer or Approve.
    */
   owes?: ("answer" | "run" | "approve" | "try" | "walk" | "read")[];
+  /** The project's id, as the first mate's routes take it in their path. Absent where it is in none. */
+  project_id?: string;
+  /** Its project's first mate: never a row of the list, pinned over it. Absent on every other Job. */
+  first_mate?: boolean;
+  /** A lead: the Job an open sub project names as its orchestrator, with its plan's groups as phases. */
+  lead?: PhoneLead;
+};
+
+/** A lead's phases, its plan's groups in order. Empty until it records a plan, which the row reads as Planning. */
+export type PhoneLead = {
+  /** The sub project's goal, in his words. */
+  goal: string;
+  phases: PhonePhase[];
+};
+
+export type PhonePhase = {
+  title: string;
+  /** Landed: its pull request merged, its gate closed or every task done. Building: a task is worked. Next otherwise. */
+  state: "landed" | "building" | "next";
+  /** Its tasks in order, each landed (done), building (worked or handed in) or next (open or failed). */
+  tasks: {
+    title: string;
+    state: "landed" | "building" | "next";
+  }[];
 };
 
 export type PhoneHold =
