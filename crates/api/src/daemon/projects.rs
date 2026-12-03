@@ -80,6 +80,19 @@ pub trait Projects: Send + Sync + 'static {
     /// has none of, or a hold it does not keep.
     fn lift_hold(&self, project: String, hold: String) -> impl Future<Output = Result<ipc::ProjectHolds, Refusal>> + Send;
 
+    /// `list_reminders` — the reminders the project's first mate asked Fleet to wake it with, the soonest first.
+    /// [`Refusal::NotFound`] for a project he has none of.
+    fn list_reminders(&self, project: String) -> impl Future<Output = Result<ipc::FirstMateReminders, Refusal>> + Send;
+
+    /// `set_reminder` — a time to wake the first mate at, once or daily, with its own words. [`Refusal::NotFound`] for a
+    /// project he has none of, [`Refusal::Unacceptable`] (`fleet.reminder_refused`) for blank words, neither or both times,
+    /// or a time that does not read or is not in the future. The first mate sets one on its own project, which the door holds it to.
+    fn set_reminder(&self, project: String, set: ipc::SetReminder) -> impl Future<Output = Result<ipc::FirstMateReminder, Refusal>> + Send;
+
+    /// `drop_reminder` — a reminder dropped, and the reminders the project keeps now answered. [`Refusal::NotFound`] for a
+    /// project he has none of, or a reminder it does not keep.
+    fn drop_reminder(&self, project: String, reminder: String) -> impl Future<Output = Result<ipc::FirstMateReminders, Refusal>> + Send;
+
     /// A `set_hold` or `lift_hold` was answered: `rule` is now held on `project`, or no longer. **Takes the `Arc`**
     /// because the project's running Jobs are told, which starts turns on tasks of their own. Nothing to do by default.
     fn hold_changed(self: Arc<Self>, _project: String, _rule: String, _held: bool) -> impl Future<Output = ()> + Send {
@@ -101,6 +114,16 @@ pub trait Projects: Send + Sync + 'static {
         act: String,
         undo: ipc::UndoFirstMateAct,
     ) -> impl Future<Output = Result<ipc::FirstMateAct, Refusal>> + Send;
+
+    /// `list_held_starts` — the starts the project's Jobs asked for that went to its first mate, the oldest first.
+    /// [`Refusal::NotFound`] for a project he has none of.
+    fn list_held_starts(&self, project: String) -> impl Future<Output = Result<ipc::HeldStarts, Refusal>> + Send;
+
+    /// `settle_start` — what the first mate did with a start a Job asked for, kept, and the Job told. **Takes the `Arc`**
+    /// because the Job is told, which starts a turn on a task of its own. [`Refusal::NotFound`] for a project he has none of
+    /// or a start it does not keep, [`Refusal::Unacceptable`] (`fleet.start_refused`) for a blank field or a Job Fleet does
+    /// not know, [`Refusal::IllegalMove`] (`fleet.start_settled`) for a start settled or lapsed already.
+    fn settle_start(self: Arc<Self>, project: String, start: String, settle: ipc::SettleStart) -> impl Future<Output = Result<ipc::HeldStart, Refusal>> + Send;
 
     /// `list_notes` — the notes and bug reports about Armada held for Armada's first mate that it has not settled, the oldest
     /// first. The first mate is the one placed on the call. [`Refusal::Unacceptable`] (`fleet.not_the_operator`) for a
