@@ -49,6 +49,10 @@ pub(super) struct DockState {
     /// Sentences read from a reply that the person said are questions, before Fleet's row says so.
     pub confirmed: HashSet<String>,
     pub said: HashMap<String, SharedString>,
+    /// Findings of a leftovers card settled here, by `<item>|<finding>`, until Fleet raises the card without them.
+    pub leftovers: HashMap<String, super::leftovers_card::Settled>,
+    /// Leftovers cards whose held runs he let go on, by item.
+    pub leftovers_released: HashSet<String>,
     /// Where each command pressed here stands, by the command: a restart's key and a run item's row.
     pub runs: HashMap<String, RunMark>,
     /// The one-line box open under a row: a reason for putting it away, or a note for its Done.
@@ -83,6 +87,8 @@ pub(super) enum RowBoxFor {
     Note,
     /// His own words for a question, in place of a button: Answer in words.
     Words,
+    /// His line of reason for waiving a finding on the leftovers card. The row is `<item>|<finding>`.
+    Waive,
 }
 
 /// The box under a row: Enter sends it, Esc puts it away.
@@ -1176,6 +1182,10 @@ impl JobView {
                 if let Some(card) = (row.source == WaitingSource::Handoff).then(|| self.handoff_in_needs(id, row, look, cx)).flatten() {
                     return card;
                 }
+                // So is the card of what a pull request's review tools left.
+                if let Some(card) = (row.source == WaitingSource::CheckLeftovers).then(|| self.leftovers_in_needs(id, row, look, cx)).flatten() {
+                    return card;
+                }
                 let command = match &row.act {
                     NeedsYouAct::Run { command } | NeedsYouAct::Restart { command, .. } | NeedsYouAct::Steps { command: Some(command), .. } => Some(command),
                     _ => None,
@@ -1519,8 +1529,19 @@ impl JobView {
         }
         self.drop_row_box();
         let area = cx.new(|cx| gpui_component::input::TextareaState::new(window, cx).auto_grow(1, 3).submit_on_enter(true));
-        // His words for a question are kept as he types them, under Classic's `waiting:<job>:<item>`.
-        let kept = (what == RowBoxFor::Words).then(|| format!("waiting:{id}:{row}"));
+        // His words for a question are kept as he types them, under Classic's `waiting:<job>:<item>`, and his reason for
+        // waiving a finding under `waive:<job>:<item>|<finding>`.
+        let kept = match what {
+            RowBoxFor::Words => Some(format!("waiting:{id}:{row}")),
+            RowBoxFor::Waive => Some(format!("waive:{id}:{row}")),
+            _ => None,
+        };
+        if let Some(kept) = kept.as_ref().filter(|_| what == RowBoxFor::Waive) {
+            let draft = self.draft_of(kept);
+            if !draft.text.is_empty() {
+                area.update(cx, |area, cx| area.set_value(draft.content(), window, cx));
+            }
+        }
         // Answer in words carries pictures, tags and formatting; the other two boxes are one plain line.
         let note = (what == RowBoxFor::Words).then(|| {
             let draft = self.draft_of(&format!("waiting:{id}:{row}"));
@@ -1590,6 +1611,14 @@ impl JobView {
             RowBoxFor::Reason => self.dismiss_row(&row, Some(words), false, window, cx),
             RowBoxFor::Note => self.done_row(&row, Some(words), window, cx),
             RowBoxFor::Words => self.answer_row_words(&row, words, extras, window, cx),
+            RowBoxFor::Waive => {
+                if words.trim().is_empty() {
+                    return;
+                }
+                self.keep_words(&format!("waive:{id}:{row}"), "", cx);
+                self.drop_row_box();
+                self.waive_leftover(&row, words, window, cx);
+            }
         }
         self.row_home(window, cx);
     }
@@ -1647,6 +1676,7 @@ impl JobView {
             RowBoxFor::Reason => "Reason",
             RowBoxFor::Note => "Note with Done",
             RowBoxFor::Words => "Answer in words",
+            RowBoxFor::Waive => "Reason for waiving",
         };
         let area = self.box_of(&format!("dock:row:{row}"), Mode::Note, name, look, cx)?;
         // Enter sends it, as the cap beside the page's other boxes says.
@@ -1900,6 +1930,9 @@ impl JobView {
         }
         if let Thing::Row(row) = thing {
             if let Some(card) = (row.source == WaitingSource::Handoff).then(|| self.handoff_in_needs(id, row, look, cx)).flatten() {
+                return Pinned::body(card);
+            }
+            if let Some(card) = (row.source == WaitingSource::CheckLeftovers).then(|| self.leftovers_in_needs(id, row, look, cx)).flatten() {
                 return Pinned::body(card);
             }
         }

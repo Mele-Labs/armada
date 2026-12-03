@@ -38,6 +38,7 @@ mod draft_doc;
 mod dock;
 mod stuck_row;
 mod needs_card;
+mod leftovers_card;
 mod done;
 mod goal_card;
 mod retro_pane;
