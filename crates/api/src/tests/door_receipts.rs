@@ -48,6 +48,9 @@ fn waiting(id: &str, text: &str, source: WaitingSource, place: Option<WindowPlac
         goal_met: None,
         done: None,
         quiz: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
     }
 }
 

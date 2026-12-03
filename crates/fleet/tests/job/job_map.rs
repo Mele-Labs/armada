@@ -63,6 +63,7 @@ pub fn job(id: &str, title: &str, attachments: Vec<Attachment>) -> SessionRecord
             start_failed: None,
             project: None,
             values: None,
+            talk: None,
         }),
         terminal: None,
         mod_out_of_date: false,
@@ -153,6 +154,9 @@ fn item(id: &str, text: &str, source: WaitingSource) -> WaitingItem {
         goal_met: None,
         done: None,
         quiz: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
     }
 }
 

@@ -191,6 +191,9 @@ impl Rig {
                         options: Vec::new(),
                         steps: Vec::new(),
                         artifact: None,
+                        read: None,
+                        about_jobs: Vec::new(),
+                        area: None,
                     }],
                 },
             )

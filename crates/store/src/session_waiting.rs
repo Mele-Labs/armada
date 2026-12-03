@@ -27,6 +27,12 @@ pub struct KeptWaiting {
     pub artifact: String,
     /// The Mac a `run` act's command is meant for, empty where it names none.
     pub act_on: String,
+    /// The first mate's one-line read of it, empty where it gave none.
+    pub read: String,
+    /// The ids of the Jobs it is about.
+    pub about_jobs: Vec<String>,
+    /// The feature catalog area it is in, empty where it named none.
+    pub area: String,
 }
 
 /// An item the person closed, kept whole at the moment he did. `source` is the wire name of the item's
@@ -48,6 +54,12 @@ pub struct KeptClosed {
     pub artifact: String,
     /// As [`KeptWaiting::act_on`].
     pub act_on: String,
+    /// As [`KeptWaiting::read`].
+    pub read: String,
+    /// As [`KeptWaiting::about_jobs`].
+    pub about_jobs: Vec<String>,
+    /// As [`KeptWaiting::area`].
+    pub area: String,
 }
 
 /// An Approve he pressed on an agent's item that asks for his approval. `at` is RFC3339.
@@ -56,6 +68,11 @@ pub struct KeptApproval {
     pub item_id: String,
     pub text: String,
     pub at: String,
+}
+
+/// The Job ids an item is about, as kept one a line.
+fn jobs_of(kept: &str) -> Vec<String> {
+    kept.lines().filter(|line| !line.is_empty()).map(str::to_string).collect()
 }
 
 /// The most closed items kept for a session. An older one is still dismissed, and no longer listed.
@@ -87,7 +104,7 @@ impl Store {
         let mut statement = self
             .conn
             .prepare(
-                "SELECT item_id, text, since, act_kind, act_target, options, steps, approves, pictures, artifact, act_on
+                "SELECT item_id, text, since, act_kind, act_target, options, steps, approves, pictures, artifact, act_on, reading, about_jobs, area
                  FROM session_waiting WHERE session_id = ?1 ORDER BY position",
             )
             .map_err(fault(doing))
@@ -109,6 +126,9 @@ impl Store {
                     approves: row.get(7)?,
                     artifact: row.get(9)?,
                     act_on: row.get(10)?,
+                    read: row.get(11)?,
+                    about_jobs: jobs_of(&row.get::<_, String>(12)?),
+                    area: row.get(13)?,
                 })
             })
             .map_err(fault(doing))
@@ -131,8 +151,8 @@ impl Store {
             for (position, item) in items.iter().enumerate() {
                 transaction.execute(
                     "INSERT INTO session_waiting
-                     (session_id, position, item_id, text, since, act_kind, act_target, options, steps, approves, pictures, artifact, act_on)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                     (session_id, position, item_id, text, since, act_kind, act_target, options, steps, approves, pictures, artifact, act_on, reading, about_jobs, area)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
                     params![
                         session_id,
                         position as i64,
@@ -147,6 +167,9 @@ impl Store {
                         item.pictures,
                         item.artifact,
                         item.act_on,
+                        item.read,
+                        item.about_jobs.join("\n"),
+                        item.area,
                     ],
                 )?;
             }
@@ -303,7 +326,7 @@ impl Store {
         let mut statement = self
             .conn
             .prepare(
-                "SELECT item_id, text, source, act_kind, act_target, options, steps, since, closed_at, approves, pictures, artifact, act_on
+                "SELECT item_id, text, source, act_kind, act_target, options, steps, since, closed_at, approves, pictures, artifact, act_on, reading, about_jobs, area
                  FROM session_waiting_dismissed WHERE session_id = ?1 AND closed_at IS NOT NULL
                  ORDER BY closed_at DESC, rowid DESC",
             )
@@ -328,6 +351,9 @@ impl Store {
                     pictures: row.get(10)?,
                     artifact: row.get(11)?,
                     act_on: row.get(12)?,
+                    read: row.get(13)?,
+                    about_jobs: jobs_of(&row.get::<_, String>(14)?),
+                    area: row.get(15)?,
                 })
             })
             .map_err(fault(doing))
@@ -345,11 +371,11 @@ impl Store {
             let transaction = self.conn.transaction()?;
             transaction.execute(
                 "INSERT INTO session_waiting_dismissed
-                 (session_id, item_id, text, source, act_kind, act_target, options, steps, since, closed_at, approves, pictures, artifact, act_on)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+                 (session_id, item_id, text, source, act_kind, act_target, options, steps, since, closed_at, approves, pictures, artifact, act_on, reading, about_jobs, area)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
                  ON CONFLICT (session_id, item_id) DO UPDATE SET
                  text = ?3, source = ?4, act_kind = ?5, act_target = ?6, options = ?7, steps = ?8, since = ?9, closed_at = ?10,
-                 approves = ?11, pictures = ?12, artifact = ?13, act_on = ?14",
+                 approves = ?11, pictures = ?12, artifact = ?13, act_on = ?14, reading = ?15, about_jobs = ?16, area = ?17",
                 params![
                     session_id,
                     closed.item_id,
@@ -365,6 +391,9 @@ impl Store {
                     closed.pictures,
                     closed.artifact,
                     closed.act_on,
+                    closed.read,
+                    closed.about_jobs.join("\n"),
+                    closed.area,
                 ],
             )?;
             transaction.execute(
@@ -403,9 +432,9 @@ impl Store {
                 if held == 0 {
                     transaction.execute(
                         "INSERT INTO session_waiting
-                         (session_id, position, item_id, text, since, act_kind, act_target, options, steps, approves, pictures, artifact, act_on)
+                         (session_id, position, item_id, text, since, act_kind, act_target, options, steps, approves, pictures, artifact, act_on, reading, about_jobs, area)
                          VALUES (?1, (SELECT COALESCE(MAX(position) + 1, 0) FROM session_waiting WHERE session_id = ?1),
-                                 ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+                                 ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
                         params![
                             session_id,
                             item.item_id,
@@ -419,6 +448,9 @@ impl Store {
                             item.pictures,
                             item.artifact,
                             item.act_on,
+                            item.read,
+                            item.about_jobs.join("\n"),
+                            item.area,
                         ],
                     )?;
                 }

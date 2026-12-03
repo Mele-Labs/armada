@@ -16,6 +16,9 @@ fn item(id: &str, approves: bool) -> KeptWaiting {
         approves,
         artifact: String::new(),
         act_on: String::new(),
+        read: String::new(),
+        about_jobs: Vec::new(),
+        area: String::new(),
     }
 }
 
@@ -42,6 +45,9 @@ fn an_item_asking_for_his_approval_keeps_the_mark_open_closed_and_reopened() {
         approves: true,
         artifact: String::new(),
         act_on: String::new(),
+        read: String::new(),
+        about_jobs: Vec::new(),
+        area: String::new(),
     };
     store.keep_closed_waiting("s1", &closed).unwrap();
     drop(store);

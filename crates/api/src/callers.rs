@@ -96,6 +96,8 @@ pub(crate) const THE_PERSONS_OWN: &[(&str, &str)] = &[
     ("prioritise_session", "prioritises a Job"),
     // The first mate's contract holds its own switches, so neither it nor anything its shell starts may write one.
     ("save_first_mate", "changes a first mate's contract"),
+    // Putting an ask off for later is his say on what he sees first, so neither a Job nor the first mate makes it.
+    ("later_waiting", "puts an ask off for later"),
     ("upsert_features", "keeps the feature catalog"),
     ("change_feature", "keeps the feature catalog"),
     ("change_area", "keeps the feature catalog"),

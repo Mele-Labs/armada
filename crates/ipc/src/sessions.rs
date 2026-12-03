@@ -1125,6 +1125,15 @@ pub struct WaitingItem {
     /// from `WaitingInput::artifact`, and a sketch's, a draft's or a page's own. Absent otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artifact: Option<String>,
+    /// An agent's item only: the first mate's one-line read of it, from `WaitingInput::read`. Absent otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read: Option<String>,
+    /// An agent's item only: the Jobs it is about, from `WaitingInput::about_jobs`. Absent where it names none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub about_jobs: Vec<SessionId>,
+    /// An agent's item only: the feature catalog area it is in, from `WaitingInput::area`. Absent otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area: Option<String>,
     /// On a `goal_met` item only: the sub project's goal and what landed. Absent otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub goal_met: Option<crate::GoalMet>,
@@ -1167,6 +1176,15 @@ pub struct WaitingInput {
     /// holds, refuses an unknown one, and keeps the id, so Bridge names the artifact and opens it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub artifact: Option<String>,
+    /// For the first mate: its one-line read of the item. Fleet trims it, and a blank one is none. Any Job may pass it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read: Option<String>,
+    /// For the first mate: the Jobs the item is about. Fleet refuses one it does not know.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub about_jobs: Vec<SessionId>,
+    /// For the first mate: the feature catalog area the item is in, its own judgement. Fleet trims it and maps nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub area: Option<String>,
 }
 
 /// `waiting_for`: the agent sets the whole list of what it needs from the person. An empty list clears it.

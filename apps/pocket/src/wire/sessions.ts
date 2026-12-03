@@ -592,6 +592,12 @@ export type WaitingItem = {
    * from `WaitingInput::artifact`, and a sketch's, a draft's or a page's own. Absent otherwise.
    */
   artifact?: string;
+  /** An agent's item only: the first mate's one-line read of it, from `WaitingInput::read`. Absent otherwise. */
+  read?: string;
+  /** An agent's item only: the Jobs it is about, from `WaitingInput::about_jobs`. Absent where it names none. */
+  about_jobs?: SessionId[];
+  /** An agent's item only: the feature catalog area it is in, from `WaitingInput::area`. Absent otherwise. */
+  area?: string;
   /** On a `goal_met` item only: the sub project's goal and what landed. Absent otherwise. */
   goal_met?: GoalMet;
   /** On a `done` item only: the goal, what is still open and where the claim's retro stands. Absent otherwise. */

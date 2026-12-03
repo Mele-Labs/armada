@@ -17,7 +17,8 @@ fn a_nested_list_an_optional_object_and_an_enum_read_whole() {
         shape::of::<SetWaitingFor>(),
         "{items: [{id: string, text: string, act?: {kind: walk|answer|approve_pr|run|message|queue_stuck, target: string, on?: string}, \
          options?: [{label: string, description?: string, picture?: {image: string, width: number, height: number, \
-         parts?: [object]}}], approves?: boolean, steps?: [string], artifact?: string}], session_id?: string}"
+         parts?: [object]}}], approves?: boolean, steps?: [string], artifact?: string, read?: string, about_jobs?: [string], \
+         area?: string}], session_id?: string}"
     );
 }
 
@@ -57,6 +58,7 @@ fn every_agent_body_reads_as_an_object_of_named_fields() {
         ("move_session", shape::of::<crate::MoveSession>()),
         ("order_for_you", shape::of::<crate::OrderForYou>()),
         ("order_waiting", shape::of::<crate::OrderWaiting>()),
+        ("join_talk", shape::of::<crate::JoinTalk>()),
         ("record_plan", shape::of::<crate::RecordPlan>()),
         ("report_bug", shape::of::<crate::ReportBug>()),
         ("raise_conflict", shape::of::<crate::RaiseConflict>()),

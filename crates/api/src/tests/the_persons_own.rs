@@ -77,6 +77,23 @@ async fn a_job_still_reads_the_settings() {
     assert_eq!(status, StatusCode::OK);
 }
 
+/// Putting an ask off for later is his say on what he sees first: a Job's call is refused before the handler, and
+/// Bridge's reaches it.
+#[tokio::test]
+async fn a_job_cannot_put_an_ask_off_for_later_and_bridge_can() {
+    let app = wired();
+    let body = ipc::encode(&ipc::LaterWaiting { session_id: ipc::SessionId::carried("s-1"), id: "merge".into() }).expect("encodes");
+    let (status, refused) = call(&app, "POST", "/sessions/waiting/later", JOB, &body).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let refused: WireError = ipc::decode("a refusal", &refused).expect("decodes");
+    assert_eq!(refused.code, A_JOBS_CALL);
+    assert_eq!(refused.message, "`later_waiting` is refused to a Job: only the person puts an ask off for later, from Bridge");
+
+    let (status, answered) = call(&app, "POST", "/sessions/waiting/later", BRIDGE, &body).await;
+    let answered: WireError = ipc::decode("the fake's refusal", &answered).expect("decodes");
+    assert_eq!(answered.code, "fake.no_hosted_sessions", "{status}: Bridge's call reaches the handler");
+}
+
 #[tokio::test]
 async fn a_job_cannot_change_the_slot_pool() {
     let app = wired();

@@ -252,6 +252,9 @@ impl Fleet {
                         wrap_pick: round.wrap_pick,
                     }),
                     id,
+                    read: None,
+                    about_jobs: Vec::new(),
+                    area: None,
                 }
             })
             .collect()

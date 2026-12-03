@@ -290,6 +290,9 @@ async fn an_agent_walk_item_kept_before_the_rule_is_never_drawn_and_approve_clea
         artifact: String::new(),
         act_on: String::new(),
         steps: Vec::new(),
+        read: String::new(),
+        about_jobs: Vec::new(),
+        area: String::new(),
     };
     rig.fleet.store().lock().await.replace_waiting_for(id.as_str(), &[kept]).unwrap();
     let record = Arc::clone(&rig.fleet).get_session(id.clone()).await.unwrap().session;
@@ -557,6 +560,9 @@ async fn an_item_kept_before_the_refusal_is_left_off_while_the_question_lapsed()
         artifact: String::new(),
         act_on: String::new(),
         steps: Vec::new(),
+        read: String::new(),
+        about_jobs: Vec::new(),
+        area: String::new(),
     };
     rig.fleet.store().lock().await.replace_waiting_for(id.as_str(), &[item("clock", &["Fake", "Frozen"]), item("tz", &["UTC", "Local"])]).unwrap();
     let record = Arc::clone(&rig.fleet).get_session(id.clone()).await.unwrap().session;

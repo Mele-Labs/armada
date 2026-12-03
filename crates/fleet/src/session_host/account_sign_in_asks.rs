@@ -69,6 +69,9 @@ fn account_sign_in_item(ask: &KeptSignIn) -> WaitingItem {
         goal_met: None,
         done: None,
         quiz: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
     }
 }
 

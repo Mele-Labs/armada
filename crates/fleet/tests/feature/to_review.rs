@@ -36,6 +36,9 @@ fn item(id: &str, source: Source, act: Option<(Act, &str)>, choices: &[&str], or
         goal_met: None,
         done: None,
         quiz: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
     }
 }
 
@@ -203,7 +206,7 @@ fn groups_stand_sub_project_then_feature_then_neither_and_items_by_the_jobs_orde
 }
 
 async fn ask(rig: &Rig, job: &SessionId, id: &str) {
-    let item = WaitingInput { approves: false, id: id.into(), text: format!("Which {id}?"), act: None, options: Vec::new(), steps: Vec::new(), artifact: None };
+    let item = WaitingInput { approves: false, id: id.into(), text: format!("Which {id}?"), act: None, options: Vec::new(), steps: Vec::new(), artifact: None, read: None, about_jobs: Vec::new(), area: None };
     rig.fleet.set_waiting(None, SetWaitingFor { items: vec![item], session_id: Some(job.clone()) }).await.expect("asked");
 }
 
@@ -270,7 +273,7 @@ async fn an_item_about_an_artifact_carries_its_open_takes_or_its_drawing_as_its_
     let id = rig.start().await;
     rig.fleet.show_sketch(None, drawn(&id, "Request flow")).await.expect("drawn");
     rig.fleet.part_added(None, takes(&id, "Pick a layout")).await.expect("takes");
-    let input = |item: &str, artifact: Option<&str>| WaitingInput { approves: false, id: item.into(), text: format!("Which {item}?"), act: None, options: Vec::new(), steps: Vec::new(), artifact: artifact.map(str::to_string) };
+    let input = |item: &str, artifact: Option<&str>| WaitingInput { approves: false, id: item.into(), text: format!("Which {item}?"), act: None, options: Vec::new(), steps: Vec::new(), artifact: artifact.map(str::to_string), read: None, about_jobs: Vec::new(), area: None };
     let items = vec![input("pick", Some("Pick a layout")), input("plain", None)];
     rig.fleet.set_waiting(None, SetWaitingFor { items, session_id: Some(id.clone()) }).await.expect("asked");
 

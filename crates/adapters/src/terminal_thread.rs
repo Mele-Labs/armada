@@ -614,6 +614,7 @@ fn drawn(line: &str, inside_agent: bool) -> Vec<SessionRow> {
                     edited_at: None,
                     aside: None,
                     sketches: Vec::new(),
+                    talk: None,
                 });
             }
             DroneEvent::Called { tool, detail, .. } if !person => {
@@ -689,6 +690,7 @@ fn received(line: &str, uuid: &str, at: &Instant) -> Vec<SessionRow> {
                 queued: false,
                 edited_at: None,
                 aside: None,
+                talk: None,
             });
         }
         rest = &rest[close + "</cross-session-message>".len()..];

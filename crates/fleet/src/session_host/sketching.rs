@@ -629,5 +629,8 @@ pub fn sketch_items<'a>(
         goal_met: None,
         done: None,
         quiz: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
     })
 }

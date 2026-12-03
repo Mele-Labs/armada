@@ -37,6 +37,9 @@ fn item(id: &str, source: Source) -> WaitingItem {
         goal_met: None,
         done: None,
         quiz: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
     }
 }
 
@@ -133,7 +136,7 @@ fn the_jobs_own_order_and_whys_win_and_the_asks_it_left_out_follow_in_fleets_ord
 }
 
 fn ask(id: &str, text: &str) -> WaitingInput {
-    WaitingInput { id: id.into(), text: text.into(), act: None, options: Vec::new(), approves: false, steps: Vec::new(), artifact: None }
+    WaitingInput { id: id.into(), text: text.into(), act: None, options: Vec::new(), approves: false, steps: Vec::new(), artifact: None, read: None, about_jobs: Vec::new(), area: None }
 }
 
 /// A Job asking two things, in the order it stated them.

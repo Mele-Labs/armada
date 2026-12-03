@@ -11,6 +11,11 @@ Fleet resolves it against what the Job holds, refuses one it holds none of (`fle
 Bridge shows the item with the artifact's name and opens that artifact on a press.
 The owner ruled on 14 Nov 2026 that a Job presents one clean thing, so a need about an artifact points at it and does not describe it again.
 Native's press is the Jobs screens' work (`docs/concepts/artifact.md`).
+
+**A project's first mate gives its reading of an item** with `read`, its one-line read, `about_jobs`, the Jobs the item is about, and `area`, the feature catalog area it judged the item in (the owner, 3 Dec 2026).
+Any Job may pass them, and Bridge draws them on the first mate's items.
+Fleet trims `read` and `area` and maps no area itself; a Job it does not know refuses the call (`fleet.session_waiting_job`).
+It keeps all three as it keeps `artifact`, on the open item and the closed one, and serves them as `WaitingItem.read`, `about_jobs` and `area`.
 **`waiting_for` refuses an item with a `walk` act**, and tells the agent to call `show_window`: the window is the one record of a walk, and its item leaves at his Approve.
 On 19 Oct 2026 Jobs listed walks in their own words, one with no window behind it and one that stayed after he approved.
 Only the act says it (`walk_asks.rs`); Fleet does not read the item's words, and an item kept before the rule is left off every read.
@@ -430,6 +435,15 @@ The words are in one place, `crates/fleet/src/session_host/needs_first.rs`.
 **The asks of the Jobs a Job started follow its own** (the owner, 1 Dec 2026).
 `get_needs_you` carries them as `started`, each with the Job that asks it in `from`, placed after the Job's own and with the why *A Job this one started waits on you*.
 They are not in the Job's own `waiting_for`; [A Job that started Jobs](a-job-that-started-jobs.md), *A child's asks in its starter's queue*.
+
+**He puts an ask off with Later** (`later_waiting`, the owner, 3 Dec 2026): it moves to the end of the Job's order with the why *He put it off for later.*, and the rest keep their places ahead of it.
+It is his alone, never a Job's or the first mate's.
+A project's first mate is told once, *He put this off for later:* and the item's words.
+The Job's next `order_waiting` replaces the whole order (`crates/ipc/operations/later_waiting.toml`).
+
+**His one box to the first mate is sorted into talks** by the first mate, never by Fleet.
+A message he sends names the item on his screen (`on_screen`), and Fleet puts one line naming it ahead of his words.
+Before each reply the first mate calls `join_talk`, naming the item or none for the plain conversation, and Fleet stamps that talk on each reply after it as `SessionRow::Message.talk` (`crates/ipc/operations/join_talk.toml`).
 
 ## To review, across Jobs
 

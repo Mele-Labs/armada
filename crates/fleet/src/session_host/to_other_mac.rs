@@ -293,7 +293,7 @@ impl Fleet {
         }
         for turn in kept.iter().filter_map(|body| first_turn_of(body)) {
             let message = SendSessionMessage { session_id: settled.session_id.clone(), text: turn.text, attachments: Vec::new(), mentions: turn.tags, sketches: Vec::new() };
-            let act = JobAct::Message(SendSessionMessageBody { message, aim: None });
+            let act = JobAct::Message(SendSessionMessageBody { message, aim: None, on_screen: None });
             if let Err(why) = self.acted_on_other_mac(mac.clone(), act).await {
                 self.session_warned(&id, "a message kept while the Job moved was not sent on", why.error().message.clone());
             }

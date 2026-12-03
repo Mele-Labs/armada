@@ -1,0 +1,16 @@
+[operations.join_talk]
+kind = "command"
+transport = "HTTP"
+agent_access = "Operator"
+description = "Say which talk your next replies join, before you answer a message from his box: item names one of your own waiting items, and no item is the plain conversation. Body: {item?}"
+notes = """
+`POST /sessions/talk`, body `JoinTalk` `{ item? }`. Answers 200 with the first mate's `SessionRecord`, and publishes `session.changed`.
+
+**The talk stays in force until the next call**, and Fleet stamps it on every reply the first mate writes after it: `SessionRow::Message.talk`, the item's id, or the empty string for the plain conversation. Bridge draws each reply under its talk. While a talk is in force the first mate's record carries it as `HostedFacts.talk`, and while it is the plain conversation Bridge sets the item on screen aside. Kept in memory: a Fleet restart starts with none, and a reply before any call carries none.
+
+**Which talk a message belongs to is the first mate's judgement, never Fleet's.** A message he sends from his box names the item on his screen (`SendSessionMessageBody.on_screen`), and Fleet puts one line naming that item's id and text ahead of his words, so the first mate can sort the message.
+
+Refused with nothing changed: 422 `fleet.not_the_operator` for a caller that is not a project's session; 422 `fleet.talk_item_unknown` for an item that is not on its waiting list now, listing the ones that are. A blank `item` is the plain conversation.
+
+`agent_access` is `Operator`: a talk is a project's first mate's own, and no Job is offered it.
+"""

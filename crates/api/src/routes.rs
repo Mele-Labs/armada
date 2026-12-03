@@ -814,6 +814,8 @@ fn surface(served: Served) -> Router {
         .route("/sessions/for_you/withdraw", post(crate::hosted_sessions::withdraw_for_you))
         .route("/sessions/for_you/order", post(crate::hosted_sessions::order_for_you))
         .route("/sessions/waiting/order", post(crate::hosted_sessions::order_waiting))
+        .route("/sessions/waiting/later", post(crate::hosted_sessions::later_waiting))
+        .route("/sessions/talk", post(crate::hosted_sessions::join_talk))
         .route("/sessions/for_you/line", post(crate::hosted_sessions::line_for_you))
         .route("/sessions/for_you/add", post(crate::hosted_sessions::add_for_you))
         .route(

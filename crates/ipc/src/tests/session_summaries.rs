@@ -159,6 +159,7 @@ fn a_hosted_sessions_turn_is_working_or_idle() {
         moving_to_mac: None,
         start: None,
         start_failed: None,
+        talk: None,
     };
     let mut record = session(Vec::new());
     record.origin = SessionOrigin::Bridge;

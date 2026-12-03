@@ -330,6 +330,8 @@ impl Fleet {
                     self.said_seen(id, &text);
                     self.links_seen(id, &text, LinkedBy::Agent).await;
                 }
+                // A first mate's reply joins the talk it named last with `join_talk`; the harness's words join none.
+                let talk = (by == Speaker::Drone).then(|| runtime.state().talk.clone()).flatten();
                 self.row_put(
                     id,
                     SessionRow::Message {
@@ -344,6 +346,7 @@ impl Fleet {
                         edited_at: None,
                         aside: None,
                         sketches: Vec::new(),
+                        talk,
                     },
                 )
                 .await;
@@ -767,6 +770,7 @@ impl Fleet {
                 edited_at: None,
                 aside: None,
                 sketches: Vec::new(),
+                talk: None,
             },
         )
         .await;
