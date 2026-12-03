@@ -1,0 +1,479 @@
+{
+ "sessions": [
+  {
+   "id": "plan-tab-1",
+   "harness": "claude_code",
+   "origin": "bridge",
+   "manifest_id": "armada",
+   "cwd": "/repos/armada",
+   "title": "Pause a Job, on its Plan tab",
+   "state": "live",
+   "started_at": "2026-11-13T15:00:00.000Z",
+   "last_seen_at": "2026-11-13T15:20:00.000Z",
+   "last_turn_at": "2026-11-13T15:20:00.000Z",
+   "usage": {
+    "context_tokens": 128415,
+    "context_window": 1000000,
+    "cost_micros": 102737,
+    "context_percent": 13,
+    "context_band": "normal"
+   },
+   "mod_version": "0.3.60",
+   "waiting_for": [],
+   "standing": "replied",
+   "auto_land": true,
+   "workflow": "feature",
+   "plan": {
+    "version": 1,
+    "headline": "Pause a Job from its row, and pick it up later",
+    "you_see": "A Pause button on running rows, and a Paused list",
+    "summary": "",
+    "recorded_at": "2026-11-30T10:00:00.000Z",
+    "approved": true,
+    "scope": [
+     "crates/bridge-native",
+     "crates/fleet"
+    ],
+    "groups": [
+     {
+      "id": "g1",
+      "agent": "gpui-engineer",
+      "title": "Pause and Resume on the row",
+      "gives": "Pause on a running row, Resume on a paused one",
+      "paths": [
+       "crates/bridge-native/src/jobs"
+      ],
+      "tasks": [
+       {
+        "id": "t1",
+        "text": "Add a Pause button to running rows",
+        "state": "done",
+        "changed_at": "2026-11-30T10:20:00.000Z"
+       },
+       {
+        "id": "t2",
+        "text": "Add Resume to paused rows",
+        "state": "done",
+        "changed_at": "2026-11-30T10:20:00.000Z"
+       },
+       {
+        "id": "t3",
+        "text": "Show a Paused list under Jobs",
+        "state": "done",
+        "changed_at": "2026-11-30T10:20:00.000Z"
+       },
+       {
+        "id": "t4",
+        "text": "Keep a paused row in its place",
+        "state": "done",
+        "changed_at": "2026-11-30T10:20:00.000Z"
+       }
+      ],
+      "lands_in": {
+       "label": "PR 1"
+      },
+      "gate": "walk_approved",
+      "look": "A running row paused, and the Paused list it joins",
+      "sketches": [
+       {
+        "id": "sketch:Pause button on a row",
+        "title": "Pause button on a row"
+       }
+      ],
+      "gate_closed": {
+       "at": "2026-11-30T10:20:00.000Z",
+       "fact": "Walk approved"
+      },
+      "issue": "3501"
+     },
+     {
+      "id": "g2",
+      "agent": "rust-engineer",
+      "title": "Fleet keeps a paused Job's slot",
+      "gives": "A paused Job comes back in the slot it left",
+      "paths": [
+       "crates/fleet/src"
+      ],
+      "tasks": [
+       {
+        "id": "t5",
+        "text": "Hold the slot while a Job is paused",
+        "state": "done",
+        "changed_at": "2026-11-30T10:20:00.000Z"
+       },
+       {
+        "id": "t6",
+        "text": "Release the slot after a day paused",
+        "state": "done",
+        "changed_at": "2026-11-30T10:20:00.000Z"
+       },
+       {
+        "id": "t7",
+        "text": "Resume into the same slot",
+        "state": "working",
+        "changed_at": "2026-11-30T10:20:00.000Z"
+       }
+      ],
+      "lands_in": {
+       "label": "PR 1"
+      },
+      "gate": "checks_green",
+      "gate_checks": {
+       "commit": "8c41d07",
+       "state": "red",
+       "failed": [
+        "fleet::paused_job_keeps_its_slot"
+       ],
+       "already_red": [
+        "fleet::slot_pool_is_not_flaky"
+       ]
+      }
+     },
+     {
+      "id": "g3",
+      "agent": "rust-engineer",
+      "title": "Tests for pause and resume",
+      "gives": "Pause and resume stay covered",
+      "paths": [
+       "crates/fleet/tests"
+      ],
+      "tasks": [
+       {
+        "id": "t8",
+        "text": "Test pause and resume on the wire",
+        "state": "open"
+       },
+       {
+        "id": "t9",
+        "text": "Test that the slot is held",
+        "state": "open"
+       }
+      ],
+      "lands_in": {
+       "label": "PR 2"
+      },
+      "gate": "you_approved",
+      "look": "Pause a Job in your preview, then resume it",
+      "preview": true
+     }
+    ],
+    "approved_at": "2026-11-30T10:20:00.000Z"
+   },
+   "workflow_step": 0,
+   "started": {
+    "workflow": "feature",
+    "delivery": "auto_land",
+    "model": "opus",
+    "effort": "high",
+    "mode": "auto",
+    "by": {
+     "id": "mock-00",
+     "title": "Native Rebuild Orchestrator"
+    }
+   },
+   "mark": {
+    "state": "waiting",
+    "lamp": "needs",
+    "group": "needs"
+   },
+   "viewed_at": "2026-11-10T19:53:56.873Z",
+   "attachments": [
+    {
+     "kind": "issue",
+     "target": "3501",
+     "state": "standing",
+     "since": "2026-11-30T09:55:00Z",
+     "changed_at": "2026-11-30T10:19:00Z",
+     "detail": {
+      "title": "A Job cannot be paused from its row",
+      "state": "closed",
+      "pull_requests": "3510"
+     }
+    },
+    {
+     "kind": "pr",
+     "target": "3510",
+     "state": "spent",
+     "since": "2026-11-30T10:16:00Z",
+     "changed_at": "2026-11-30T10:19:00Z",
+     "detail": {
+      "title": "Pause and Resume on a Job's row",
+      "state": "merged",
+      "branch": "native/pause-row",
+      "checks": "passed",
+      "closes": "3501"
+     }
+    },
+    {
+     "kind": "artifact",
+     "target": "/repos/armada/docs/concepts/pausing.md",
+     "state": "standing",
+     "since": "2026-11-30T10:08:00Z",
+     "changed_at": "2026-11-30T10:08:00Z",
+     "detail": {
+      "form": "doc",
+      "title": "Pausing a Job"
+     }
+    },
+    {
+     "kind": "artifact",
+     "target": "/repos/armada/docs/spikes/slot-hold.md",
+     "state": "standing",
+     "since": "2026-11-30T10:32:00Z",
+     "changed_at": "2026-11-30T10:32:00Z",
+     "detail": {
+      "form": "doc",
+      "title": "Holding a paused Job's slot"
+     }
+    }
+   ],
+   "hosted": {
+    "turn": {
+     "state": "idle"
+    },
+    "model": "opus",
+    "resolved_model": "claude-opus-5-5",
+    "effort": "high",
+    "mode": "auto",
+    "running": true,
+    "commands": []
+   }
+  },
+  {
+   "id": "plan-tab-2",
+   "harness": "claude_code",
+   "origin": "bridge",
+   "manifest_id": "armada",
+   "cwd": "/repos/armada",
+   "title": "Ship the Paused list",
+   "state": "live",
+   "started_at": "2026-11-13T15:00:00.000Z",
+   "last_seen_at": "2026-11-13T15:20:00.000Z",
+   "last_turn_at": "2026-11-13T15:20:00.000Z",
+   "usage": {
+    "context_tokens": 128415,
+    "context_window": 1000000,
+    "cost_micros": 102737,
+    "context_percent": 13,
+    "context_band": "normal"
+   },
+   "mod_version": "0.3.60",
+   "waiting_for": [],
+   "standing": "replied",
+   "auto_land": true,
+   "workflow": "ship",
+   "workflow_step": 1,
+   "started": {
+    "workflow": "ship",
+    "delivery": "auto_land",
+    "model": "opus",
+    "effort": "high",
+    "mode": "auto",
+    "by": {
+     "id": "mock-00",
+     "title": "Native Rebuild Orchestrator"
+    }
+   },
+   "mark": {
+    "state": "waiting",
+    "lamp": "needs",
+    "group": "needs"
+   },
+   "viewed_at": "2026-11-10T19:53:56.873Z",
+   "attachments": [],
+   "hosted": {
+    "turn": {
+     "state": "idle"
+    },
+    "model": "opus",
+    "resolved_model": "claude-opus-5-5",
+    "effort": "high",
+    "mode": "auto",
+    "running": true,
+    "commands": []
+   },
+   "skipped_steps": [
+    3
+   ]
+  },
+  {
+   "id": "plan-tab-3",
+   "harness": "claude_code",
+   "origin": "bridge",
+   "manifest_id": "armada",
+   "cwd": "/repos/armada",
+   "title": "Pause a Job, kept layout",
+   "state": "live",
+   "started_at": "2026-11-13T15:00:00.000Z",
+   "last_seen_at": "2026-11-13T15:20:00.000Z",
+   "last_turn_at": "2026-11-13T15:20:00.000Z",
+   "usage": {
+    "context_tokens": 128415,
+    "context_window": 1000000,
+    "cost_micros": 102737,
+    "context_percent": 13,
+    "context_band": "normal"
+   },
+   "mod_version": "0.3.60",
+   "waiting_for": [],
+   "standing": "replied",
+   "auto_land": true,
+   "workflow": "feature",
+   "plan": {
+    "version": 1,
+    "headline": "Pause a Job from its row, and pick it up later",
+    "you_see": "A Pause button on running rows, and a Paused list",
+    "summary": "",
+    "recorded_at": "2026-11-30T10:00:00.000Z",
+    "approved": true,
+    "scope": [
+     "crates/bridge-native",
+     "crates/fleet"
+    ],
+    "groups": [
+     {
+      "id": "g1",
+      "agent": "gpui-engineer",
+      "title": "Pause and Resume on the row",
+      "gives": "Pause on a running row, Resume on a paused one",
+      "paths": [
+       "crates/bridge-native/src/jobs"
+      ],
+      "tasks": [
+       {
+        "id": "t1",
+        "text": "Add a Pause button to running rows",
+        "state": "done",
+        "changed_at": "2026-11-30T10:20:00.000Z"
+       },
+       {
+        "id": "t2",
+        "text": "Add Resume to paused rows",
+        "state": "done",
+        "changed_at": "2026-11-30T10:20:00.000Z"
+       },
+       {
+        "id": "t3",
+        "text": "Show a Paused list under Jobs",
+        "state": "done",
+        "changed_at": "2026-11-30T10:20:00.000Z"
+       },
+       {
+        "id": "t4",
+        "text": "Keep a paused row in its place",
+        "state": "done",
+        "changed_at": "2026-11-30T10:20:00.000Z"
+       }
+      ],
+      "lands_in": {
+       "label": "PR 1"
+      },
+      "gate": "walk_approved",
+      "look": "A running row paused, and the Paused list it joins",
+      "sketches": [
+       {
+        "id": "sketch:Pause button on a row",
+        "title": "Pause button on a row"
+       }
+      ],
+      "gate_closed": {
+       "at": "2026-11-30T10:20:00.000Z",
+       "fact": "Walk approved"
+      }
+     },
+     {
+      "id": "g2",
+      "agent": "rust-engineer",
+      "title": "Fleet keeps a paused Job's slot",
+      "gives": "A paused Job comes back in the slot it left",
+      "paths": [
+       "crates/fleet/src"
+      ],
+      "tasks": [
+       {
+        "id": "t5",
+        "text": "Hold the slot while a Job is paused",
+        "state": "done",
+        "changed_at": "2026-11-30T10:20:00.000Z"
+       },
+       {
+        "id": "t6",
+        "text": "Release the slot after a day paused",
+        "state": "done",
+        "changed_at": "2026-11-30T10:20:00.000Z"
+       },
+       {
+        "id": "t7",
+        "text": "Resume into the same slot",
+        "state": "working",
+        "changed_at": "2026-11-30T10:20:00.000Z"
+       }
+      ],
+      "lands_in": {
+       "label": "PR 1"
+      },
+      "gate": "none"
+     },
+     {
+      "id": "g3",
+      "agent": "rust-engineer",
+      "title": "Tests for pause and resume",
+      "gives": "Pause and resume stay covered",
+      "paths": [
+       "crates/fleet/tests"
+      ],
+      "tasks": [
+       {
+        "id": "t8",
+        "text": "Test pause and resume on the wire",
+        "state": "open"
+       },
+       {
+        "id": "t9",
+        "text": "Test that the slot is held",
+        "state": "open"
+       }
+      ],
+      "lands_in": {
+       "label": "PR 2"
+      },
+      "gate": "you_approved",
+      "look": "Pause a Job in your preview, then resume it",
+      "preview": true
+     }
+    ],
+    "approved_at": "2026-11-30T10:20:00.000Z"
+   },
+   "workflow_step": 0,
+   "started": {
+    "workflow": "feature",
+    "delivery": "auto_land",
+    "model": "opus",
+    "effort": "high",
+    "mode": "auto",
+    "by": {
+     "id": "mock-00",
+     "title": "Native Rebuild Orchestrator"
+    }
+   },
+   "mark": {
+    "state": "waiting",
+    "lamp": "needs",
+    "group": "needs"
+   },
+   "viewed_at": "2026-11-10T19:53:56.873Z",
+   "attachments": [],
+   "hosted": {
+    "turn": {
+     "state": "idle"
+    },
+    "model": "opus",
+    "resolved_model": "claude-opus-5-5",
+    "effort": "high",
+    "mode": "auto",
+    "running": true,
+    "commands": []
+   }
+  }
+ ]
+}

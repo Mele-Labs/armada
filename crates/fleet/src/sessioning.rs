@@ -281,7 +281,11 @@ impl Sessions for Fleet {
                 if attachment.kind == "subagent" {
                     detail = crate::plan_keeping::group_resolved(&store, &id, detail).map_err(fault)?;
                 }
-                if backed {
+                // A background task runs once, so one that ended stays ended: the mod tells each start again
+                // to a Fleet that came back, and never hears how a subagent's command ended.
+                let ended_before = attachment.kind == "background"
+                    && store.attachments_of(&holder).map_err(fault)?.iter().any(|one| one.kind == attachment.kind && one.target == attachment.target && one.state == AttachmentState::Spent);
+                if backed && !ended_before {
                     changed |= store
                         .attach(
                             &KeptAttachment {
@@ -1238,7 +1242,11 @@ impl Sessions for Fleet {
         self.note_claimed(caller, claim).await
     }
 
-    async fn mark_check_finding(&self, caller: Option<api::Caller>, mark: ipc::MarkCheckFinding) -> Result<ipc::CheckFindingMarked, Refusal> {
+    async fn ready_for_checks(self: Arc<Self>, caller: Option<api::Caller>, ready: ipc::ReadyForChecks) -> Result<ipc::ChecksStarted, Refusal> {
+        self.checks_readied(caller, ready).await
+    }
+
+    async fn mark_check_finding(self: Arc<Self>, caller: Option<api::Caller>, mark: ipc::MarkCheckFinding) -> Result<ipc::CheckFindingMarked, Refusal> {
         self.check_finding_marked(caller, mark).await
     }
 

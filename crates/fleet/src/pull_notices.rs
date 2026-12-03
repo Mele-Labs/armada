@@ -326,6 +326,12 @@ impl Fleet {
         self.merges_told(served, &base, &mine).await;
         self.pulls_attached(served, &followed).await;
         drop(reading);
+        // A push to a Job's pull request runs the review tools its rule sets `on` `push`: `crate::check_triggers`.
+        for pull in &followed {
+            if let Some(head) = pull.head.as_deref() {
+                self.check_head_seen(manifest_id.as_str(), pull.number, head).await;
+            }
+        }
         self.pull_ledger_kept_current(&manifest_id, &root).await;
         self.sweeping().lock().await.pulls_read.insert(manifest_id.as_str().to_string(), began);
         // **The merge line agrees with the rows just written**: its own visit comes round one

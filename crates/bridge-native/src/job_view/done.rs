@@ -1,9 +1,9 @@
-//! Done, as Armada Classic's `StoryColumn` draws it alone in a pane (`bare`): a head with the landed
-//! lamp and the By step / By kind switch (⌥L), then what the Job made (`madeOf`, `ledger.ts`). By step
+//! What a Job made, as Armada Classic's Done listed it, now Everything made at the foot of the Plan tab and what a
+//! done step opens to there: the By step / By kind switch (⌥L), then what the Job made (`madeOf`, `ledger.ts`). By step
 //! lists each finished plan group with its closed issue and merged pull requests under it, then what
 //! no group claims, oldest first; By kind lists Jobs, Documents, Pull requests, Issues, Artifacts and
 //! Fleet, newest first. A list of more than five keeps the latest five behind Show earlier or Show
-//! more. With nothing made only the head is drawn.
+//! more.
 //!
 //! The view is kept on the machine beside the list's scope, as Classic keeps it in its `localStorage`.
 //!
@@ -110,26 +110,6 @@ pub(super) struct Made {
     group: Option<String>,
     shape: Shape,
     time: Option<String>,
-}
-
-/// Something finished that a workflow step or a gate's stretch holds: a plan group, or a thing made
-/// (`Done`).
-pub(super) enum Finished<'a> {
-    Group(&'a SessionPlanGroup, Option<String>),
-    Made(Made),
-}
-
-impl Finished<'_> {
-    pub(super) fn time(&self) -> Option<&str> {
-        match self {
-            Finished::Group(_, time) => time.as_deref(),
-            Finished::Made(made) => made.time.as_deref(),
-        }
-    }
-
-    pub(super) fn made(&self) -> bool {
-        matches!(self, Finished::Made(_))
-    }
 }
 
 /// When a group last moved: its latest task change (`groupTime`).
@@ -299,36 +279,37 @@ impl JobView {
         out
     }
 
-    /// What is finished, for a workflow's steps or a gated plan's stretches to hold: the finished groups,
-    /// then what was made that no finished group claims (`finishedThings`).
-    pub(super) fn finished_things<'a>(&self, id: &str, finished: &[&'a SessionPlanGroup], cx: &gpui::App) -> Vec<Finished<'a>> {
-        let ids: HashSet<&str> = finished.iter().map(|group| group.id.as_str()).collect();
-        let made = self.made_of(id, cx).into_iter().filter(|one| !one.group.as_deref().is_some_and(|group| ids.contains(group))).map(Finished::Made);
-        finished.iter().map(|group| Finished::Group(group, group_time(group))).chain(made).collect()
-    }
-
-    /// Finished groups and runs of made things, in the order given (`underDone`).
-    pub(super) fn under_done(&self, record: &SessionRecord, list: Vec<Finished>, key: &str, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let mut rows: Vec<AnyElement> = Vec::new();
-        let mut run: Vec<Made> = Vec::new();
-        let mut runs = 0;
-        let flush = |run: &mut Vec<Made>, rows: &mut Vec<AnyElement>, runs: &mut usize| {
-            if !run.is_empty() {
-                rows.push(self.made_list(std::mem::take(run), Some(true), format!("{key}:made:{runs}"), look, cx));
-                *runs += 1;
-            }
-        };
-        for one in list {
-            match one {
-                Finished::Made(made) => run.push(made),
-                Finished::Group(group, _) => {
-                    flush(&mut run, &mut rows, &mut runs);
-                    rows.push(self.done_group(record, group, Vec::new(), look, cx));
+    /// What a finished group made, under its row on the Plan tab: the issue it closed and the pull requests that merged for
+    /// it, then the commits, pull requests and pages made by the time it finished and after the finished group before it.
+    /// `done` is the finished groups in plan order. None where it made nothing.
+    pub(super) fn made_by(&self, id: &str, group: &SessionPlanGroup, done: &[&SessionPlanGroup], look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        let record = self.record(id, cx)?;
+        let ids: HashSet<&str> = done.iter().map(|one| one.id.as_str()).collect();
+        let ends: Vec<(&str, Option<chrono::DateTime<chrono::FixedOffset>>)> = done.iter().map(|one| (one.id.as_str(), group_time(one).as_deref().and_then(super::workflow::parse))).collect();
+        let since = |key: &str| key.strip_prefix("artifact:").and_then(|target| record.attachments.iter().find(|one| one.kind == "artifact" && one.target == target)).map(|one| one.since.as_str().to_string());
+        let mine: Vec<Made> = self
+            .made_of(id, cx)
+            .into_iter()
+            .filter(|one| {
+                if let Some(owner) = one.group.as_deref().filter(|owner| ids.contains(owner)) {
+                    return owner == group.id;
                 }
-            }
-        }
-        flush(&mut run, &mut rows, &mut runs);
-        labelled(div().id(SharedString::from(format!("{key}:done"))).flex().flex_col().gap(look.length(token::SPACE_1)).children(rows), Role::List, "Done").into_any_element()
+                if !matches!(one.bucket, Bucket::Artifact | Bucket::PullRequest | Bucket::Document) {
+                    return false;
+                }
+                let time = one.time.clone().or_else(|| match &one.shape {
+                    Shape::Row(line) if line.kind == "commit" => line.sub.clone(),
+                    Shape::Row(line) | Shape::Report(line) => since(&line.key),
+                    _ => None,
+                });
+                let Some(at) = time.as_deref().and_then(super::workflow::parse) else { return false };
+                ends.iter().find(|(_, end)| end.is_some_and(|end| at <= end)).is_some_and(|(owner, _)| *owner == group.id)
+            })
+            .collect();
+        (!mine.is_empty()).then(|| {
+            labelled(div().id(SharedString::from(format!("plan-made:{}", group.id))).child(self.made_list(mine, Some(true), format!("plan-made:{}", group.id), look, cx)), Role::List, format!("Made by {}", group.title))
+                .into_any_element()
+        })
     }
 
     /// Done holds only merged pull requests, so it is landed once it holds one and none is still open.
@@ -357,22 +338,8 @@ impl JobView {
 }
 
 impl JobView {
-    /// The Done tab: its head, then By step or By kind.
-    pub(super) fn side_done(&self, id: &SharedString, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let (landed, toggle, body) = self.done_parts(id, look, cx);
-        let lamp = landed.then(|| {
-            labelled(
-                div().id("done-lamp").flex_none().size(look.length(token::SPACE_2)).rounded_full().bg(look.color(token::STEP_ADVANCED)).tooltip(tip("Done")),
-                Role::Image,
-                "Done",
-            )
-        });
-        let head = div().flex().items_center().gap(look.length(token::SPACE_2)).min_h(look.length(token::H_ROW)).children(lamp).child(div().flex_1()).child(toggle);
-        div().flex().flex_col().gap(look.length(token::SPACE_2)).child(head).children(body).into_any_element()
-    }
-
-    /// Done's pieces, for its own pane and for the Spine: whether all it made has landed, the By step /
-    /// By kind switch, and the list, absent with nothing in it.
+    /// What the Job made, for Everything made on the Plan tab: whether all of it has landed, the By step / By kind
+    /// switch, and the list, absent with nothing in it.
     pub(super) fn done_parts(&self, id: &SharedString, look: &Look, cx: &Context<Self>) -> (bool, AnyElement, Option<AnyElement>) {
         let made = self.made_of(id, cx);
         let landed = self.landed(id, &made, cx);

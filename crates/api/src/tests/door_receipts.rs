@@ -48,6 +48,7 @@ fn waiting(id: &str, text: &str, source: WaitingSource, place: Option<WindowPlac
         goal_met: None,
         done: None,
         quiz: None,
+        check_leftovers: None,
     }
 }
 

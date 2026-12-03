@@ -54,6 +54,7 @@ fn rule_act_item(act: &KeptRuleAct) -> Option<WaitingItem> {
         goal_met: None,
         done: None,
         quiz: None,
+        check_leftovers: None,
     })
 }
 

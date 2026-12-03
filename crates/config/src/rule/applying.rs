@@ -118,7 +118,7 @@ impl Rules {
             let rule = parse(path, text).map_err(|why| why.to_string())?;
             let mut unknown: Vec<String> = rule.unknown_in(lifecycles).iter().map(ToString::to_string).collect();
             for act in rule.does() {
-                let Act::RunReviewTools { tools: picked } = act else { continue };
+                let Act::RunReviewTools { tools: picked, .. } = act else { continue };
                 for pick in picked.iter().filter(|pick| tools.is_some_and(|known| !known.contains(&pick.id.as_str()))) {
                     unknown.push(format!("runs the review tool `{}`, and no review tool has that id", pick.id.as_str()));
                 }

@@ -83,6 +83,7 @@ fn ask_item(ask: &KeptUatAsk) -> WaitingItem {
         goal_met: None,
         done: None,
         quiz: None,
+        check_leftovers: None,
     }
 }
 
