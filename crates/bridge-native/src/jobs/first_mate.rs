@@ -223,9 +223,8 @@ impl MateView {
     }
 
     /// Read its contract from Fleet, for what it does on its own: he may have changed it in Settings since.
-    pub(super) fn read_contract(&mut self, cx: &mut Context<Self>) {
-        let Some(project) = self.record(cx).and_then(|one| one.hosted.as_ref()?.project.clone()) else { return };
-        let Some(port) = self.list.upgrade().and_then(|list| list.read(cx).port(cx)) else { return };
+    /// The list hands in its project and port: it is being updated while it opens the view.
+    pub(super) fn read_contract(&mut self, project: String, port: u16, cx: &mut Context<Self>) {
         let route = format!("/projects/project/{}/first_mate", crate::link::percent_encoded(&project));
         let read = cx.background_executor().spawn(async move {
             let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| why.to_string())?;
@@ -820,7 +819,9 @@ impl JobsList {
             Some((view, _)) => view,
             None => cx.new(|cx| MateView::new(&me, session, window, cx)),
         };
-        view.update(cx, |view, cx| view.read_contract(cx));
+        if let (Some(project), Some(port)) = (self.project.clone(), self.port(cx)) {
+            view.update(cx, |view, cx| view.read_contract(project, port, cx));
+        }
         let keys = view.read(cx).focus().clone();
         self.mate = Some((view, self.picks));
         window.focus(&keys, cx);
