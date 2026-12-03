@@ -127,11 +127,11 @@ fn appending_and_redirecting_a_descriptor_are_not_overwriting() {
     }
 }
 
-/// **Scratch space needs no slot**: a session holding none writes `/tmp` unasked, and a path
-/// outside it still asks.
+/// **Scratch space needs no slot for a redirect**: a session holding none writes `/tmp` unasked,
+/// and a path outside it still asks. A removal there still asks.
 #[test]
-fn a_redirect_or_removal_in_tmp_runs_without_a_slot() {
-    for line in ["gh run list > /tmp/runs.log", "rm /tmp/runs.log", "echo hi > /private/tmp/a.txt"] {
+fn a_redirect_in_tmp_runs_without_a_slot() {
+    for line in ["gh run list > /tmp/runs.log", "echo hi > /private/tmp/a.txt"] {
         assert_eq!(because(&shell(line)), None, "should have run: {line}");
     }
     assert_eq!(because(&shell("echo hi > /etc/hosts")), Some(Because::Destructive));

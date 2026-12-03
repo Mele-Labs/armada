@@ -227,8 +227,9 @@ impl Slot<'_> {
     }
 }
 
-/// Whether `word` is in a slot the session holds, or in scratch space. **Scratch needs no slot**:
-/// a session holding none (a subagent, or one before its first lease) may still write `/tmp`.
+/// Whether a redirect into `word` is in a slot the session holds, or in scratch space. **Scratch
+/// needs no slot**: a session holding none (a subagent, or one before its first lease) may still
+/// redirect into `/tmp`. A removal keeps the stricter rule.
 fn holds_or_scratch(slot: Option<Slot>, word: &str) -> bool {
     slot.map_or_else(|| in_the_slot(word, &[], false, ""), |slot| slot.holds(word))
 }
@@ -284,7 +285,9 @@ pub(super) fn segment(said: &str, slot: Option<Slot>, own: Own, covered: &[&str]
             .iter()
             .filter(|word| !word.starts_with('-'))
             .collect();
-        let held = !operands.is_empty() && operands.iter().all(|word| holds_or_scratch(slot, word));
+        let held = slot.is_some_and(|slot| {
+            !operands.is_empty() && operands.iter().all(|word| slot.holds(word))
+        });
         if !held {
             return Some(Because::Destructive);
         }
