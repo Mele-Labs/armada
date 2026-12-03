@@ -491,6 +491,7 @@ impl JobView {
                     }
                     cx.notify();
                 }),
+                beside: &|_| None,
                 under: &|_| None,
             },
             look,

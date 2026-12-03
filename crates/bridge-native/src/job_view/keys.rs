@@ -79,10 +79,22 @@ pub(super) struct Cards {
     spots: RefCell<std::collections::HashMap<String, Spot>>,
     /// The Judge's notes not yet acted on, in the order the plan drew them this frame.
     findings: RefCell<Vec<Found>>,
+    /// The row that held focus when this frame began: a draw has no window to ask.
+    focused: RefCell<Option<String>>,
+    /// What the thread row being drawn wrote here, so a frame that takes the row from its cache writes it again.
+    taking: RefCell<Option<RowMarks>>,
     /// What `⌘Enter` does in a card's open box, by card key (`DraftRow.tsx:309`).
     commits: RefCell<std::collections::HashMap<String, Run>>,
     /// The width a row was drawn at when a part of it was left out for want of room, by part key.
     pub cramped: RefCell<std::collections::HashMap<String, gpui::Pixels>>,
+}
+
+/// The reachable rows and the notes waiting that one thread row drew: a frame that takes the row from its cache
+/// draws nothing, and without them its focused row would read as scrolled away and its notes drop out of the keys.
+#[derive(Clone, Debug, Default)]
+pub(super) struct RowMarks {
+    spots: Vec<String>,
+    found: Vec<Found>,
 }
 
 /// A Judge's note drawn and waiting: its row, and which note of which reading it is.
@@ -159,6 +171,9 @@ impl Cards {
             .or_insert_with(|| Spot { focus: cx.focus_handle().tab_stop(true), bounds: Rc::default(), seen: Rc::default() })
             .clone();
         spot.seen.set(true);
+        if let Some(marks) = self.taking.borrow_mut().as_mut() {
+            marks.spots.push(key.to_string());
+        }
         spot
     }
 
@@ -168,6 +183,7 @@ impl Cards {
     pub fn begin_frame(&self, window: &Window) -> bool {
         let spots = self.spots.borrow();
         let lost = spots.values().any(|spot| spot.focus.is_focused(window) && !spot.seen.get());
+        *self.focused.borrow_mut() = spots.iter().find(|(_, spot)| spot.focus.is_focused(window)).map(|(key, _)| key.clone());
         for spot in spots.values() {
             spot.seen.set(false);
         }
@@ -177,11 +193,44 @@ impl Cards {
 
     /// A note waiting was drawn: the keys that run down the notes find it in this order.
     pub fn found(&self, one: Found) {
-        self.findings.borrow_mut().push(one);
+        if let Some(marks) = self.taking.borrow_mut().as_mut() {
+            marks.found.push(one.clone());
+        }
+        // A row taken from its cache wrote its notes already, and a pulse of its own can draw it again in that frame.
+        let mut findings = self.findings.borrow_mut();
+        if !findings.contains(&one) {
+            findings.push(one);
+        }
+    }
+
+    /// A thread row starts to draw whole: what it writes here is noted until `taken`.
+    pub fn take_row(&self) {
+        *self.taking.borrow_mut() = Some(RowMarks::default());
+    }
+
+    /// What the row drawn since `take_row` wrote.
+    pub fn taken(&self) -> RowMarks {
+        self.taking.borrow_mut().take().unwrap_or_default()
+    }
+
+    /// A thread row came from its cache: its rows were drawn, and its notes stand in the keys' order where it stands.
+    pub fn redrawn(&self, marks: &RowMarks) {
+        let spots = self.spots.borrow();
+        for key in &marks.spots {
+            if let Some(spot) = spots.get(key) {
+                spot.seen.set(true);
+            }
+        }
+        self.findings.borrow_mut().extend(marks.found.iter().cloned());
     }
 
     pub fn found_all(&self) -> Vec<Found> {
         self.findings.borrow().clone()
+    }
+
+    /// Whether the row `key` held focus when this frame began.
+    pub fn held_focus(&self, key: &str) -> bool {
+        self.focused.borrow().as_deref() == Some(key)
     }
 
     /// Which of the drawn notes holds focus, by its place in the order.

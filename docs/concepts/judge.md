@@ -153,8 +153,9 @@ Where the quoted words match no part, the note sits on the artifact as a whole.
 Words selected in the thread are the one reading with no artifact to sit in: its notes stand on a Judged card at the end of the thread ([The Judge](session/the-judge.md)).
 
 Each note carries **Send to Job** and **Dismiss**.
-A waiting note is its claim, held to two lines beside its answers, until a press opens it to what was expected, what was found, who it hurts and the files it cites, with the answers moved under them.
-A list draws its first three waiting notes and folds the rest into one row that opens them.
+A waiting note is one line of its claim, its answers shown while the pointer or the keys are on it, until a press opens it to what was expected, what was found, who it hurts and the files it cites, with the answers under them.
+On a plan card the notes on a group and its tasks stand behind a chip on the group's row: a dot for each judge with a note waiting, then how many wait, or how many were answered once none waits.
+A press on the chip opens every one of them under the row, each naming its judge in a column of its own, and a line over the track opens the notes on the whole plan the same way.
 A sent or dismissed note folds to one muted line where it was, so the artifact does not shift under the reader.
 [The Judge](session/the-judge.md) owns how a Job draws the reading, and the keys are in `../contracts/design-system/keyboard-and-command-palette.md`.
 

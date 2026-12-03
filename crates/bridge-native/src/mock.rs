@@ -2235,7 +2235,7 @@ fn second_judge(sessions: &mut [SessionRecord]) -> Result<(), String> {
 }
 
 /// The first Job on `plan-two-judges`: its plan alone waits, grown to four groups, and Adversarial and Code have both read it,
-/// each with notes on the whole plan, on groups and on tasks, more than three on some groups and one already dismissed.
+/// each with notes on the whole plan, on groups and on tasks, seven on some groups and one already dismissed.
 fn plan_two_judges(sessions: &mut [SessionRecord]) -> Result<(), String> {
     const REFRESH: &str = r#"{"id":"g4","agent":"rust-engineer","title":"Refresh the chip when main moves","gives":"The chip recounts when main gets a new head","paths":["crates/fleet/src/branches.rs"],
         "tasks":[{"id":"t7","text":"Listen for main's new head","state":"open"},{"id":"t8","text":"Redraw only the rows that changed","state":"open"}]}"#;

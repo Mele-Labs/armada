@@ -290,10 +290,11 @@ impl JobView {
             (sketches.is_some() || findings.is_some())
                 .then(|| div().flex().flex_col().gap(look.length(token::SPACE_2)).children(sketches).children(findings).into_any_element())
         };
+        let beside = |group: &ipc::SessionPlanGroup| self.notes_chip(pinned, group, page, look, cx);
         let pressed = |at: &str| page.cards.opened.contains(at);
         let track = self.plan_track(
             Track { scope: sketched.clone(), plan, live: false, changes, ground: token::BG_RAISED },
-            Hooks { pressed: &pressed, flip: Rc::new(move |this, at, cx| this.flip_in_card(ix, at, cx)), under: &under },
+            Hooks { pressed: &pressed, flip: Rc::new(move |this, at, cx| this.flip_in_card(ix, at, cx)), beside: &beside, under: &under },
             look,
             cx,
         );
@@ -303,7 +304,7 @@ impl JobView {
             .gap(look.length(token::SPACE_2))
             .child(head)
             .children(self.plan_sketches(&sketched, plan, None, page, look, cx))
-            .children(self.plan_notes(pinned, page, look, cx))
+            .children(self.whole_plan_notes(pinned, page, look, cx))
             .child(track)
             .into_any_element()
     }

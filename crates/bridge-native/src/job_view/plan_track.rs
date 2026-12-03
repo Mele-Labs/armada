@@ -229,6 +229,8 @@ pub(super) struct Hooks<'a> {
     pub pressed: &'a dyn Fn(&str) -> bool,
     /// A press on a row: its key.
     pub flip: Rc<dyn Fn(&mut JobView, &str, &mut Context<JobView>)>,
+    /// What stands on a step's row before its count: the chip of the Judge's notes on it.
+    pub beside: &'a dyn Fn(&SessionPlanGroup) -> Option<AnyElement>,
     /// What stands under a step whatever its state: the sketches drawn for it and the Judge's notes on it.
     pub under: &'a dyn Fn(&SessionPlanGroup) -> Option<AnyElement>,
 }
@@ -420,6 +422,7 @@ impl JobView {
             .children(mark.map(|(icon, ink, said)| {
                 div().id(SharedString::from(format!("{id}:mark:{said}"))).flex_none().tooltip(tip(said)).child(glyph(look, icon, Size::Small, look.color(ink)))
             }))
+            .children((hooks.beside)(group))
             .child(div().flex_none().whitespace_nowrap().text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::FG_SUBTLE)).child(SharedString::from(count)))
             .when(stand == Stand::Now, |row| row.child(ring_overlay(look, SharedString::from(format!("{id}:busy")), look.length(token::RADIUS_MD), look.color(token::STEP_RUNNING))));
         let flip = hooks.flip.clone();
@@ -834,7 +837,7 @@ fn slot_side(look: &Look) -> Pixels {
 }
 
 /// Where a row's words start: past its border, padding, glyph slot and gap, so what opens under a row lines up with it.
-fn text_start(look: &Look) -> Pixels {
+pub(super) fn text_start(look: &Look) -> Pixels {
     look.length(token::SPACE_1) + look.length(token::BORDER_WIDTH) + slot_side(look) + look.length(token::SPACE_2)
 }
 
