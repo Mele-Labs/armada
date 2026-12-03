@@ -463,7 +463,8 @@ While the librarian holds a ranking for the project, `list_ranked_issues` answer
 ## Seeding
 
 Armada's own catalog is kept once from a data file Fleet carries, `crates/fleet-feature-library/src/seed/armada.toml`: the seventeen areas and the features the owner approved on 16 Nov 2026, each with its path prefixes and entry points.
-Fleet keeps the seed itself, on its own tick, when a project holds Armada's repository and no feature, and logs what it left out.
+Fleet keeps the seed itself, on its own tick, when every repository of a project is Armada's and it holds no feature, and logs what it left out.
+A project that holds Armada's repository beside another is seeded only on its session's word.
 A project the seed does not fit is checked once in a Fleet run.
 A project's session's `seed_features` is the same act on his word, and is refused once the project holds a feature.
 
@@ -472,6 +473,21 @@ A project's session's `seed_features` is the same act on his word, and is refuse
 
 Fleet leaves out a prefix or entry point none of the project's repositories holds, and the call names each.
 A feature's `added_at` is the moment it was kept and is never rewritten, so the earliest across a project is when its library was seeded.
+
+## Whose features they are
+
+A project's features are code in the repositories it holds.
+Fleet refuses to keep a feature that names a repository the project does not hold, or whose paths are held only by another repository on this Mac, with 422 `fleet.feature_not_a_member`.
+A feature carries no repository unless the call names one, so Fleet reads it from the paths: the checkout that holds one of them.
+A path no checkout holds yet decides nothing, and nor does a project with a repository this Mac does not have.
+
+> **Rule.** A merge carries the gone project's catalog to the kept one, where the kept one holds no feature.
+> Why: the catalog is keyed by project id, so a catalog left behind sits under an id no project has, and the kept project reads empty.
+
+Fleet put the catalog right once per store, at its first tick after the change, before any seed.
+A catalog under a project that is gone moved to the one project that holds its repository and no feature.
+A feature that is code only in a repository its project does not hold was taken out, with its area where that was left empty, and so was a seeded glossary in a project none of whose repositories is Armada's.
+It ran in Fleet rather than as a store migration, because the project files, the copies of his other Macs' projects and the checkouts decide it, and the store holds none of them.
 
 ## An area that grows
 

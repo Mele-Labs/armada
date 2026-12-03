@@ -60,6 +60,7 @@ pub fn keep_noticing(
         let mut pages_read = tokio::time::Instant::now();
         let mut stops_swept: Option<tokio::time::Instant> = None;
         let mut steps_read: Option<tokio::time::Instant> = None;
+        let mut catalog_repaired = false;
         let mut reminders_read: Option<tokio::time::Instant> = None;
         let mut alive = tokio::time::Instant::now();
         let mut turns_looked = tokio::time::Instant::now();
@@ -147,7 +148,11 @@ pub fn keep_noticing(
             fleet.claims_kept().await;
             // Who wrote the same file as whom, once the wait after a write is over.
             fleet.clashes_checked().await;
-            // Armada's own catalog, kept once for a project that holds its repository and no feature.
+            // A catalog under a gone project or another project's repository, put right once per store before any seed.
+            if !catalog_repaired {
+                catalog_repaired = fleet.catalog_repaired().await;
+            }
+            // Armada's own catalog, kept once for a project whose repositories are Armada's alone and that holds no feature.
             fleet.projects_seeded().await;
             // Armada's glossary beside it, kept once for the same projects.
             fleet.glossaries_seeded().await;

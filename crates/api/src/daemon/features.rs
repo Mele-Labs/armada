@@ -184,8 +184,9 @@ pub trait Features: Send + Sync + 'static {
 
     /// `upsert_features` — areas and features kept by slug, for the Operator's seeding and for the owner's confirming and
     /// splitting from Bridge. [`Refusal::Unacceptable`] for a call through the door from any session but the Operator's
-    /// (`fleet.not_the_operator`), a feature in an area neither the call nor the project has (`fleet.feature_area_unknown`) or a
-    /// blank part (`fleet.feature_blank`), with nothing kept.
+    /// (`fleet.not_the_operator`), a feature in an area neither the call nor the project has (`fleet.feature_area_unknown`), a
+    /// blank part (`fleet.feature_blank`) or a feature that is code only in a repository the project does not hold
+    /// (`fleet.feature_not_a_member`), with nothing kept.
     fn upsert_features(&self, caller: Option<crate::Caller>, upsert: ipc::UpsertFeatures) -> impl Future<Output = Result<ipc::FeaturesUpserted, Refusal>> + Send;
 
     /// `answer_retire` — the owner's Retire or Keep for a feature the librarian proposed to retire. Refused as `upsert_features` is
@@ -240,8 +241,8 @@ pub trait Features: Send + Sync + 'static {
 
     /// `seed_features` — the project's first areas and features from the seed Fleet carries, on the Operator's word.
     /// [`Refusal::Unacceptable`] for a caller that is not the Operator's session (`fleet.not_the_operator`) or a project none
-    /// of whose repositories holds the seed's marker (`fleet.seed_not_for_project`), [`Refusal::IllegalMove`] for a project that
-    /// holds features (`fleet.feature_seeded`).
+    /// of whose repositories holds the seed's marker (`fleet.seed_not_for_project`) or a feature another repository's code
+    /// (`fleet.feature_not_a_member`), [`Refusal::IllegalMove`] for a project that holds features (`fleet.feature_seeded`).
     fn seed_features(&self, caller: Option<crate::Caller>, seed: ipc::SeedFeatures) -> impl Future<Output = Result<ipc::FeaturesSeeded, Refusal>> + Send;
 
     /// `run_librarian` — the project's librarian runs its enabled parts now, on a press of Catch up, and keeps a record of the run.

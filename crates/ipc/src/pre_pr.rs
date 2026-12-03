@@ -35,4 +35,9 @@ pub struct PrePrChecked {
     /// The Checks that ran, in the order they ran.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub checks: Vec<PrePrCheckRan>,
+    /// **What never ran because the whole answer's time ran out**, in the order it would have run: a
+    /// Check's key, or `looks`. Not a failure, so `passed` can still hold; `says` names them, and the
+    /// hook tells the agent once and lets the pull request open on its second try.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unrun: Vec<String>,
 }
