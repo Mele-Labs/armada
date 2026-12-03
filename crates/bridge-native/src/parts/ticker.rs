@@ -37,21 +37,37 @@ struct Wanted {
     since: Option<Instant>,
 }
 
+/// How often a loop is drawn again: a moving glyph at [`FPS`], a readout of seconds once a second.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Pace {
+    Frame,
+    Second,
+}
+
 thread_local! {
-    static WANTED: RefCell<Wanted> = RefCell::default();
+    /// One timer for each pace, by [`Pace`]'s order.
+    static WANTED: [RefCell<Wanted>; 2] = Default::default();
 }
 
 /// Whether a tick is waiting to fire. A timer whose task was dropped (the app quitting, a test ending) is
-/// let go after a second, so the next loop starts another.
+/// let go after two seconds, so the next loop starts another.
 fn waiting(wanted: &Wanted) -> bool {
-    wanted.since.is_some_and(|since| since.elapsed() < Duration::from_secs(1))
+    wanted.since.is_some_and(|since| since.elapsed() < Duration::from_secs(2))
 }
 
-/// Asks for the view being drawn to be drawn again on the next tick, starting the timer if none waits.
-fn want(window: &Window, cx: &mut App) {
+/// How long until the next tick of `pace`. Every readout waits on the one timer, so they turn over together.
+fn wait_for(pace: Pace) -> Duration {
+    match pace {
+        Pace::Frame => Duration::from_secs_f32(1. / FPS),
+        Pace::Second => Duration::from_secs(1),
+    }
+}
+
+/// Asks for the view being drawn to be drawn again on the next tick of `pace`, starting its timer if none waits.
+fn want(pace: Pace, window: &Window, cx: &mut App) {
     let view = window.current_view();
-    let start = WANTED.with(|wanted| {
-        let mut wanted = wanted.borrow_mut();
+    let start = WANTED.with(|all| {
+        let mut wanted = all[pace as usize].borrow_mut();
         if !wanted.views.contains(&view) {
             wanted.views.push(view);
         }
@@ -65,9 +81,9 @@ fn want(window: &Window, cx: &mut App) {
         return;
     }
     cx.spawn(async move |cx| {
-        cx.background_executor().timer(Duration::from_secs_f32(1. / FPS)).await;
-        let views = WANTED.with(|wanted| {
-            let mut wanted = wanted.borrow_mut();
+        cx.background_executor().timer(wait_for(pace)).await;
+        let views = WANTED.with(|all| {
+            let mut wanted = all[pace as usize].borrow_mut();
             wanted.since = None;
             std::mem::take(&mut wanted.views)
         });
@@ -79,24 +95,31 @@ fn want(window: &Window, cx: &mut App) {
 /// Whether a tick waits now, for a test of the gate.
 #[cfg(test)]
 pub fn ticking() -> bool {
-    WANTED.with(|wanted| waiting(&wanted.borrow()))
+    WANTED.with(|all| waiting(&all[Pace::Frame as usize].borrow()))
 }
 
 /// Forgets a waiting tick, so a test starts from none.
 #[cfg(test)]
 pub fn reset() {
-    WANTED.with(|wanted| *wanted.borrow_mut() = Wanted::default());
+    WANTED.with(|all| all.iter().for_each(|wanted| *wanted.borrow_mut() = Wanted::default()));
 }
 
 /// A loop's element: `build` is given the clock while it moves and `None` for its still frame.
 pub struct Moving {
     on: bool,
+    pace: Pace,
     build: Option<Box<dyn FnOnce(Option<f32>) -> AnyElement>>,
 }
 
 /// A loop that moves while `on` (and the gate holds), drawn by `build` at the clock or still.
 pub fn moving<E: IntoElement>(on: bool, build: impl FnOnce(Option<f32>) -> E + 'static) -> Moving {
-    Moving { on, build: Some(Box::new(move |at| build(at).into_any_element())) }
+    Moving { on, pace: Pace::Frame, build: Some(Box::new(move |at| build(at).into_any_element())) }
+}
+
+/// A readout of seconds, such as a running clock: drawn again once a second wherever it is
+/// drawn. It is a reading, not motion, so neither the window's focus nor reduced motion holds it.
+pub fn each_second<E: IntoElement>(build: impl FnOnce() -> E + 'static) -> Moving {
+    Moving { on: true, pace: Pace::Second, build: Some(Box::new(move |_| build().into_any_element())) }
 }
 
 impl IntoElement for Moving {
@@ -120,9 +143,12 @@ impl Element for Moving {
     }
 
     fn request_layout(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, window: &mut Window, cx: &mut App) -> (LayoutId, AnyElement) {
-        let on = moves(self.on, window.is_window_active(), cx.reduce_motion());
+        let on = match self.pace {
+            Pace::Frame => moves(self.on, window.is_window_active(), cx.reduce_motion()),
+            Pace::Second => true,
+        };
         if on {
-            want(window, cx);
+            want(self.pace, window, cx);
         }
         let mut element = self.build.take().map_or_else(|| gpui::Empty.into_any_element(), |build| build(on.then(clock)));
         (element.request_layout(window, cx), element)
@@ -211,6 +237,35 @@ mod tests {
         }
         let drawn = renders.get() - from;
         assert!((20..=31).contains(&drawn), "{drawn} redraws in a second");
+    }
+
+    struct Clock {
+        renders: std::rc::Rc<std::cell::Cell<usize>>,
+    }
+
+    impl Render for Clock {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            self.renders.set(self.renders.get() + 1);
+            div().size_full().child(each_second(|| div().size_4()))
+        }
+    }
+
+    #[gpui::test]
+    fn a_readout_of_seconds_redraws_once_a_second_even_behind_another_window(cx: &mut TestAppContext) {
+        reset();
+        let renders = std::rc::Rc::new(std::cell::Cell::new(0));
+        let held = renders.clone();
+        let (_, cx) = cx.add_window_view(move |_, _| Clock { renders: held });
+        cx.deactivate_window();
+        cx.update(|window, _| window.refresh());
+        cx.run_until_parked();
+        let from = renders.get();
+        for _ in 0..300 {
+            cx.executor().advance_clock(Duration::from_millis(10));
+            cx.run_until_parked();
+        }
+        let drawn = renders.get() - from;
+        assert!((2..=4).contains(&drawn), "{drawn} redraws in three seconds");
     }
 
     #[gpui::test]
