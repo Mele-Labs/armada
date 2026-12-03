@@ -91,6 +91,7 @@ fn long_lived() -> SessionRecord {
         tools_missing: None,
         running: Vec::new(),
         with_parent: Vec::new(),
+        with_first_mate: Vec::new(),
         waiting_for: vec![
             WaitingItem {
                 act: Some(ipc::WaitingAct { kind: ipc::WaitingActKind::Run, target: "scripts/restart".into(), on: None }),

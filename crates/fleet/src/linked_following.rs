@@ -3,7 +3,8 @@
 //! first** (`SessionRecord::with_parent`), to the parent's agent only and once for each item, worded to answer it with
 //! `command_started_sessions` or pass it up to the person. **The item stays the child's own**: no `linked` row is
 //! written for it, and passed up it waits on him on the child's row, never through the parent.
-//! `docs/concepts/session.md`, *Linked Sessions*.
+//! `docs/concepts/session.md`, *Linked Sessions*. **What a project's first mate holds first is told here too**, to the first
+//! mate, whoever started the Job (`project_session::channel`).
 //!
 //! **The parent is told in two places at once.** Its agent is sent a message that wakes it, and its
 //! thread keeps a `linked` row where it happened, which Bridge draws as the press that opens the
@@ -59,7 +60,7 @@ pub fn keep_the_linked(fleet: Arc<Fleet>) -> JoinHandle<()> {
     let (tell, mut heard) = mpsc::unbounded_channel::<SessionRecord>();
     fleet.events().tap(move |event| {
         if let Event::SessionChanged(record) = event {
-            if followed_by(record).is_some() {
+            if followed_by(record).is_some() || !record.with_first_mate.is_empty() {
                 let _ = tell.send(record.clone());
             }
         }
@@ -74,6 +75,8 @@ pub fn keep_the_linked(fleet: Arc<Fleet>) -> JoinHandle<()> {
 
 impl Fleet {
     async fn linked_moved(self: &Arc<Self>, record: SessionRecord) {
+        // What a project's first mate holds is told to it whether or not another Job started this one.
+        self.first_mate_told(&record).await;
         let Some((parent, group)) = followed_by(&record) else { return };
         let child = record.id.as_str().to_string();
         let title = record.title.clone().unwrap_or_else(|| child.clone());

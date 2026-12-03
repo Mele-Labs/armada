@@ -10,9 +10,11 @@
 //! writes.
 
 internal! {
+pub(crate) mod channel;
 mod contract;
 mod gate;
 mod hearing;
+mod holds;
 mod journal;
 mod session;
 }
@@ -20,6 +22,7 @@ mod session;
 pub use gate::OTHER_PROJECT;
 pub use hearing::keep_the_ends_told;
 pub use contract::{DEFAULT_NAME, FIRST_MATE_REFUSED};
+pub use holds::{HOLD_REFUSED, NO_SUCH_HOLD};
 pub use session::NOT_THE_OPERATOR;
 
 /// What a running Fleet holds for the sessions: one writer of the journal and one start or end at a time. In memory.

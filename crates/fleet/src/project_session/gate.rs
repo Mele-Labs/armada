@@ -177,6 +177,19 @@ impl Fleet {
                 let to = self.operator_repository_outside(from, repository)?;
                 Some((to, format!("read the issues of {repository}")))
             }
+            // `/projects/project/:project/holds`, `/projects/project/:project/holds/:hold/lift`
+            "list_holds" | "set_hold" | "lift_hold" => {
+                let project = parts.get(2)?;
+                if *project == from {
+                    return None;
+                }
+                let words = match call.operation {
+                    "list_holds" => format!("read the holds on {}", self.project_name(project)),
+                    "lift_hold" => format!("lift a hold on {}", self.project_name(project)),
+                    _ => format!("set a hold on {}", self.project_name(project)),
+                };
+                Some((project.to_string(), words))
+            }
             _ => None,
         }
     }
