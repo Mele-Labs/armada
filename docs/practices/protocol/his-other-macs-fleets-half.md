@@ -86,7 +86,7 @@ An act on a Job held from another Mac goes to that Mac: `send_session_message`, 
 **`merge` goes only where no Job of this Mac owns the pull request and a Job held from another Mac does**, and that Job's id rides in the act.
 `/sessions/start` and `/sessions/dispatch` read `mac` beside their own body (`StartOn`, `DispatchOn`): absent runs here as before, a Mac this Fleet holds anything from sends the start there, and any other is 404 `fleet.other_mac_not_linked`.
 The row that comes back is kept as that Mac's, and answered with its `mac`.
-`act` is `{ kind, body }`, `kind` one of `message`, `notes`, `ask_answer`, `waiting_answer`, `waiting_answer_parts`, `plan_approve`, `plan_changes`, `sketch_answer`, `document_answer`, `answer_read`, `artifact_press`, `artifact_vote`, `artifact_seen`, `artifact_archive`, `artifact_restore`, `artifact_part_answer`, `ready_answer`, `margin_comment`, `margin_send_held`, `margin_act`, `stop`, `merge`, `start` and `dispatch`, `body` the body of the route of that name, or `job_message`, which no route of the person's takes (*Messages and alerts*).
+`act` is `{ kind, body }`, `kind` one of `message`, `notes`, `ask_answer`, `waiting_answer`, `waiting_answer_parts`, `plan_approve`, `plan_changes`, `sketch_answer`, `document_answer`, `answer_read`, `artifact_press`, `artifact_vote`, `artifact_seen`, `artifact_archive`, `artifact_restore`, `artifact_part_answer`, `ready_answer`, `margin_comment`, `margin_send_held`, `margin_act`, `stop`, `merge`, `start` and `dispatch`, `body` the body of the route of that name, or `job_message`, `hold_note` or `note_back`, which no route of the person's takes (*Messages and alerts*, *Notes for the first mate*).
 **An artifact act is the person's, never a Job's.** The six `artifact_*` acts are sent only for a call that did not come through a Job's connection, so a Job cannot press, vote on or archive an artifact of another Mac's Job as him; the sketch, page and draft routes of a Job's own door stay as they were.
 **`ready_answer` goes only where the build he runs on this Mac holds the card's branch at its tip**, read as a card's `in_build` is, so he answers what he tried here; otherwise it is 409 `fleet.ready_not_in_build`, "Your build does not hold this branch yet.
 Refresh preview first.", and nothing is sent or kept.
@@ -159,6 +159,26 @@ A Mac's first rows, with none held from it before, are heard quietly: what stood
 A row that comes back unchanged after a sleep is not heard again, and a row a replace or a forget drops leaves the calls.
 `StandingCall.mac` names the Mac; `CallArrival` carries none, and Bridge reads it off the call or the row.
 `get_needs_you` reads a Job held from another Mac off its held row.
+
+## Notes for the first mate
+
+**A bug report or a note of his made on one Mac goes to Armada's first mate on the Mac that holds its shared project**, where no first mate runs on the Mac it was made on.
+That first mate is the one of a shared project whose copy on the sending Mac lists Armada's own repository.
+A bug report crosses only where the Job that filed it is in a shared project, and a note only where the project it would start a Job in is shared, or it was left unsent on Armada's repository.
+It crosses as the act `hold_note`, body `NoteFromMac { id, kind, project, title, words, session_id, job_title, held_at }`, answered `NoteTaken { taken }`.
+The holding Mac's share filter answers for `project`, as for a start, and it takes the note only where that project holds Armada's repository, its first mate is on and running, and fifteen minutes have not passed since `held_at`.
+A note it takes is held for its first mate as one made there is, with `from_mac`, and told to it once, naming his other Mac.
+
+**The sending Mac takes the direct way at once on any answer but taken**: a report is his on its list, and a note starts its Job or is filed as an ask, as it is without a first mate.
+**One it cannot send waits in the queue above**, with `kind` `note`, kept off his list, and goes when that Mac next speaks.
+This Mac cannot tell a dropped link from the other Mac asleep or off, so a note waits no longer than the first mate's own fifteen-minute hold, then takes the direct way, and its act is taken out of the queue, so it never reaches that first mate after.
+`act_id` is `hold_note-<id>`, so a retry is answered once.
+
+**Its end crosses back as `note_back`**, body `NoteBack { id, settled?, lapsed_at? }`, through the same queue, while the project is still shared.
+`settle_note` keeps what the first mate did and sends it, and a Job held from the sending Mac is an outcome it takes, since the first mate messages a Job there through that Mac's Fleet (*Messages and alerts*).
+A note whose first mate stops, or whose hold passes, unsettled, sends `lapsed_at`, and the sending Mac takes the direct way unless it took it already.
+The sending Mac keeps `settled` on the note's row, with `NoteSettled.mac` naming the Mac whose first mate settled it, and `FirstMateNote.mac` names the Mac a note went to.
+A `note_back` for a note never sent to that Mac is 404 `fleet.no_such_held_note`.
 
 ## Pages across Macs
 

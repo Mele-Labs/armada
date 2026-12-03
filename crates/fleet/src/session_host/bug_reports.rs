@@ -76,7 +76,7 @@ impl Fleet {
             ));
         }
         let report_id = self.mint().ulid().as_str().to_lowercase();
-        let reports = {
+        let kept = {
             let mut store = self.store().lock().await;
             let job_title = store
                 .session(&session)
@@ -98,9 +98,15 @@ impl Fleet {
             };
             store.keep_bug_report(&kept).map_err(|why| self.ledger_fault(why))?;
             // Told to Armada's first mate on the next tick, where one runs.
-            self.note_held_for_first_mate(&mut store, &kept);
-            store.bug_reports().map_err(|why| self.ledger_fault(why))?
+            let held = self.note_held_for_first_mate(&mut store, &kept);
+            (kept, held)
         };
+        let (kept, held) = kept;
+        // With none running here, sent to the one on his other Mac where its shared project lists Armada.
+        if !held {
+            self.bug_sent_across(&kept).await;
+        }
+        let reports = self.store().lock().await.bug_reports().map_err(|why| self.ledger_fault(why))?;
         self.bug_reports_published(reports).await;
         Ok(BugReported { report_id })
     }

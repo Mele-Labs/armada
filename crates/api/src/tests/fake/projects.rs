@@ -332,7 +332,9 @@ impl Projects for FakeDaemon {
             project: None,
             held_at: "2026-12-03T01:00:00Z".into(),
             lapsed_at: None,
-            settled: Some(ipc::NoteSettled { outcome: settle.outcome, at: "2026-12-03T01:05:00Z".into(), by: "mate".into() }),
+            settled: Some(ipc::NoteSettled { outcome: settle.outcome, at: "2026-12-03T01:05:00Z".into(), by: "mate".into(), mac: None }),
+            mac: None,
+            from_mac: None,
         })
     }
 
