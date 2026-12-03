@@ -41,7 +41,7 @@ const TELL_WANTED: &str = "one of `message` or `wake`";
 const COMMAND: &[&str] = &["command"];
 const AGENT: &[&str] = &["skill", "drone"];
 const REVIEW_TOOLS: &[&str] = &["tools", "cap_cents"];
-const REVIEW_TOOL: &[&str] = &["id", "only", "on", "blocking", "off"];
+const REVIEW_TOOL: &[&str] = &["id", "only", "on", "blocking", "off", "ask"];
 const TRIGGERS: &[(&str, ReviewTrigger)] =
     &[("opened", ReviewTrigger::Opened), ("push", ReviewTrigger::Push), ("ready", ReviewTrigger::Ready), ("others", ReviewTrigger::Others)];
 const TRIGGER_WORDS: &[&str] = &["opened", "push", "ready", "others"];
@@ -123,9 +123,9 @@ pub(super) fn act_of(at: &str, value: &Value, out: &mut Vec<Refusal>) -> Option<
     }
 }
 
-/// The tools a rule runs: each a bare id, or `{ id, on, blocking, off, only }` with the keys it needs.
+/// The tools a rule runs: each a bare id, or `{ id, on, blocking, off, ask, only }` with the keys it needs.
 /// At least one. A tool with no `on` runs at `opened`; `on: []` runs it only by hand; `off: true` keeps
-/// its settings and never runs it.
+/// its settings and never runs it; `ask: true` waits for the owner's OK where a moment matches.
 fn review_tools(at: &str, value: &Value, out: &mut Vec<Refusal>) -> Option<Vec<ReviewToolPick>> {
     let items = yaml::list(at, value, out)?;
     super::each(items, |at, item| match item {
@@ -149,8 +149,12 @@ fn review_tools(at: &str, value: &Value, out: &mut Vec<Refusal>) -> Option<Vec<R
                 None => Some(false),
                 Some(value) => yaml::flag(&table.at("off"), value, out),
             };
+            let ask = match table.optional("ask") {
+                None => Some(false),
+                Some(value) => yaml::flag(&table.at("ask"), value, out),
+            };
             table.close(REVIEW_TOOL, out);
-            Some(ReviewToolPick { id: id?, only: only?, on: on?, blocking: blocking?, off: off? })
+            Some(ReviewToolPick { id: id?, only: only?, on: on?, blocking: blocking?, off: off?, ask: ask? })
         }
     })
 }

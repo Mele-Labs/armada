@@ -228,3 +228,78 @@ pub struct CheckLeftover {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub lines: Option<String>,
 }
+
+/// The ask in Needs you for one pull request whose Ask me checks matched a moment and wait for the owner's OK before
+/// any runs. One a pull request: another moment that matches adds its checks to it, each once. Answered with
+/// `run_asked_checks` and `skip_asked_checks`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CheckAsk {
+    /// `owner/name`, as the forge names the repository, or its manifest id where the forge gave no name. The
+    /// owner's acts take either.
+    pub repository: String,
+    pub number: u64,
+    /// The pull request's title.
+    pub title: String,
+    /// Each check waiting, in the order it was first asked.
+    pub checks: Vec<AskedCheck>,
+    /// A blocking check waits, so the merge and the Job's `all_done` are held until it is run or skipped.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub merge_held: bool,
+}
+
+/// One Ask me check waiting on a pull request.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AskedCheck {
+    /// The tool's id, `sql-safety`.
+    pub id: String,
+    /// The tool's name, `SQL safety`.
+    pub name: String,
+    /// The model it runs on: its file's own, else the project's review model.
+    pub model: String,
+    /// Where it applies, as the rule narrows it. Absent is everywhere.
+    #[serde(default, skip_serializing_if = "crate::RuleNarrowing::is_empty")]
+    pub scope: crate::RuleNarrowing,
+    /// Once run, an open finding of it holds the merge; while it waits, it holds the merge itself.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub blocking: bool,
+}
+
+/// `run_asked_checks`'s body: the owner runs the ticked checks of a pull request's ask now. **Every check of the ask
+/// not named is skipped in the same act**, so the ask is gone after it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RunAskedChecks {
+    /// `owner/name`, as the forge names the repository.
+    pub repository: String,
+    pub number: u64,
+    /// The ids of the checks to run.
+    pub tools: Vec<String>,
+}
+
+/// `skip_asked_checks`'s body: the owner skips checks of a pull request's ask. The ask shrinks, or goes once none is left.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SkipAskedChecks {
+    /// `owner/name`, as the forge names the repository.
+    pub repository: String,
+    pub number: u64,
+    /// The ids of the checks to skip. Absent skips every one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tools: Option<Vec<String>>,
+}
+
+/// What `run_asked_checks` and `skip_asked_checks` answer.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CheckAskAnswered {
+    pub number: u64,
+    /// The head the started checks read. Absent where none started.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub head: Option<String>,
+    /// The ids of the checks started, or answered from a result kept for that head.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub started: Vec<String>,
+    /// The ids of the checks skipped.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skipped: Vec<String>,
+    /// Each check that would not start, or was not asked, with Fleet's reason.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub refused: Vec<String>,
+}

@@ -717,6 +717,7 @@ impl MockFleet {
             on: on.to_vec(),
             blocking,
             off: false,
+            ask: false,
         };
         use ipc::ReviewTrigger::{Opened, Push, Ready};
         let act = ipc::RuleAct::RunReviewTools {
@@ -790,7 +791,7 @@ impl MockFleet {
     pub fn review_rule_project(&mut self) {
         let member = ipc::ProjectMember { manifest_id: ipc::ManifestId::carried("sample-api"), folder: None };
         self.projects.projects.push(ipc::Project { id: "work-api".into(), name: "work-api".into(), members: vec![member], ..ipc::Project::default() });
-        let pick = |id: &str, features: &[&str]| ipc::RuleReviewTool { id: id.into(), only: ipc::RuleNarrowing { features: features.iter().map(|one| one.to_string()).collect(), ..ipc::RuleNarrowing::default() }, on: ipc::ReviewTrigger::when_unsaid(), blocking: false, off: false };
+        let pick = |id: &str, features: &[&str]| ipc::RuleReviewTool { id: id.into(), only: ipc::RuleNarrowing { features: features.iter().map(|one| one.to_string()).collect(), ..ipc::RuleNarrowing::default() }, on: ipc::ReviewTrigger::when_unsaid(), blocking: false, off: false, ask: false };
         let act = ipc::RuleAct::RunReviewTools { tools: vec![pick("risks", &[]), pick("adversarial-review", &["billing"]), pick("simplify", &[])], cap_cents: None };
         let rule = ipc::LifecycleRule {
             id: "review_my_prs".into(),

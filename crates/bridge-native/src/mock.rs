@@ -679,6 +679,7 @@ fn card_items(scenario: &str, sessions: &mut [SessionRecord]) {
                 about_jobs: Vec::new(),
                 area: None,
                 check_leftovers: None,
+                check_ask: None,
                 first_mate: None,
             });
         }
@@ -752,6 +753,7 @@ fn leftovers_job(sessions: &mut [SessionRecord]) {
         about_jobs: Vec::new(),
         area: None,
         check_leftovers: None,
+        check_ask: None,
         first_mate: None,
     });
     one.waiting_for.push(WaitingItem {
@@ -778,6 +780,7 @@ fn leftovers_job(sessions: &mut [SessionRecord]) {
         about_jobs: Vec::new(),
         area: None,
         check_leftovers: Some(card),
+        check_ask: None,
         first_mate: None,
     });
 }

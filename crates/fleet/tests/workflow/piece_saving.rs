@@ -321,6 +321,24 @@ async fn a_tool_switched_off_keeps_its_settings_through_a_save() {
     assert_eq!(wire::rule(&read).does, sent.does, "{written}");
 }
 
+/// A tool set to Ask me writes `ask: true` and reads back the same; a tool on Auto writes no `ask`.
+#[tokio::test]
+async fn a_tool_set_to_ask_me_survives_a_save() {
+    let rig = rig_placing(None);
+    let (_, piece) = rule_of(RUNS_REVIEW_TOOLS);
+    let LifecyclePiece::Rule { mut rule } = piece else { panic!("a rule") };
+    let ipc::RuleAct::RunReviewTools { tools, .. } = &mut rule.does[0].what else { panic!("run_review_tools") };
+    tools[1].blocking = true;
+    tools[1].ask = true;
+    let sent = rule.clone();
+    let saved = rig.fleet.lifecycle_piece_saved(saving(LifecyclePiece::Rule { rule }, false)).expect("saved");
+    let written = std::fs::read_to_string(&saved.file).expect("a file");
+    assert!(written.contains("- id: adversarial\n      blocking: true\n      ask: true\n"), "{written}");
+    assert_eq!(written.matches("ask:").count(), 1, "a tool on Auto writes no `ask`: {written}");
+    let read = config::parse_rule(Path::new(&saved.file), &written).expect("reads");
+    assert_eq!(wire::rule(&read).does, sent.does, "{written}");
+}
+
 /// A tool offered on others' pull requests writes `others` and reads back the same.
 #[tokio::test]
 async fn a_tool_offered_on_others_pull_requests_survives_a_save() {

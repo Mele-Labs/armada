@@ -17,12 +17,14 @@ pub struct ReviewToolPick {
     pub blocking: bool,
     /// Kept with its settings but never run.
     pub off: bool,
+    /// Ask me: where a moment of it matches, it waits for the owner's OK instead of running.
+    pub ask: bool,
 }
 
 impl ReviewToolPick {
     /// A tool as a file that says only its id and narrowing reads: at `opened`, advisory, on.
     pub fn new(id: Words, only: Narrowing) -> ReviewToolPick {
-        ReviewToolPick { id, only, on: ReviewTrigger::when_unsaid(), blocking: false, off: false }
+        ReviewToolPick { id, only, on: ReviewTrigger::when_unsaid(), blocking: false, off: false, ask: false }
     }
 }
 

@@ -329,6 +329,27 @@ do:
 }
 
 #[test]
+fn a_review_tool_set_to_ask_me_reads_ask_and_one_that_says_nothing_runs_on_its_own() {
+    let rule = parsed(
+        "version: 1
+rule_id: review
+name: Review
+when: { job: pull_request_opened }
+do:
+  - run_review_tools:
+      tools:
+        - risks
+        - { id: sql, on: [opened, push], blocking: true, ask: true }
+        - { id: api, ask: false }
+",
+    );
+    let Act::RunReviewTools { tools, .. } = &rule.does()[0] else { panic!("not run_review_tools") };
+    let read: Vec<(&str, bool)> = tools.iter().map(|one| (one.id.as_str(), one.ask)).collect();
+    assert_eq!(read, vec![("risks", false), ("sql", true), ("api", false)]);
+    assert!(tools[1].blocking);
+}
+
+#[test]
 fn review_tools_with_none_named_or_a_key_that_is_not_read_are_refused() {
     let file = |does: &str| format!("version: 1\nrule_id: r\nname: R\nwhen: {{ job: ended }}\ndo:\n  - run_review_tools:{does}\n");
     for (does, expected) in [
@@ -343,6 +364,7 @@ fn review_tools_with_none_named_or_a_key_that_is_not_read_are_refused() {
         (" { tools: [{ id: risks, on: opened }] }", "`do[0].run_review_tools.tools[0].on`"),
         (" { tools: [{ id: risks, blocking: yes please }] }", "`do[0].run_review_tools.tools[0].blocking`"),
         (" { tools: [{ id: risks, off: maybe }] }", "`do[0].run_review_tools.tools[0].off`"),
+        (" { tools: [{ id: risks, ask: sometimes }] }", "`do[0].run_review_tools.tools[0].ask`"),
         (" { tools: [risks], cap_cents: 0 }", "`do[0].run_review_tools.cap_cents`"),
         (" { tools: [risks], cap_cents: lots }", "`do[0].run_review_tools.cap_cents`"),
     ] {

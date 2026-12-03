@@ -80,6 +80,16 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/review_checks/release_cap",
     },
     Route {
+        operation: "run_asked_checks",
+        method: "POST",
+        path: "/review_checks/run_asked",
+    },
+    Route {
+        operation: "skip_asked_checks",
+        method: "POST",
+        path: "/review_checks/skip_asked",
+    },
+    Route {
         operation: "start_review_search",
         method: "POST",
         path: "/review_searches",

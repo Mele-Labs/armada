@@ -45,6 +45,11 @@ impl Fleet {
         if admitted.is_empty() {
             return Ok(format!("No review tool applies to #{number}"));
         }
+        let matched = admitted.clone();
+        let admitted = self.check_asks_split(job, &manifest, number, admitted).await;
+        if admitted.is_empty() {
+            return Ok(format!("{} wait for the owner's OK on #{number}", matched.join(", ")));
+        }
         let started = self.check_tools_started(job, &manifest, number, &admitted, false).await;
         if started.set.is_none() {
             return Err(started.refused.join(". "));

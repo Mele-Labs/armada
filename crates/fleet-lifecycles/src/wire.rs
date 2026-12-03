@@ -215,6 +215,7 @@ fn act(act: &Act) -> ipc::RuleAct {
                     on: tool.on.iter().map(|on| trigger(*on)).collect(),
                     blocking: tool.blocking,
                     off: tool.off,
+                    ask: tool.ask,
                 })
                 .collect(),
             cap_cents: *cap_cents,

@@ -249,6 +249,15 @@ At the cap, the runs still to start wait and the set is `held_at_cap`, and the c
 Every run kept for the pull request counts, the ones he started by hand included.
 Letting them go on lasts until the next push: the held runs start, and so does anything the rule starts before the head moves.
 
+### Ask me
+
+**A check is set to start Auto or Ask me** (`ask: true` in the rule, owner, 3 Dec 2026).
+Where a moment of an Ask me check matches on a pull request, it does not run: Fleet raises one ask in Needs you for that pull request, listing each such check with its name, model, scope and whether it blocks.
+Another moment that matches, such as a push, adds its checks to the open ask, each once, and never raises a second.
+He ticks the checks to run: `run_asked_checks` starts those, counted toward the cap as any run, and skips the rest, and `skip_asked_checks` skips some or all.
+A blocking check waiting holds the merge and the Job's `all_done` (`SQL safety waits for your OK`) until it is run, when the usual blocking rules take over, or skipped.
+The ask comes before any run and is its own item, apart from the card of what a fix round left.
+
 ## Switching review tools on
 
 **No check runs in a project until the owner switches one on.** Armada carries no rule that runs review tools, so a project with none runs none.
@@ -263,7 +272,7 @@ The Files field writes the rule's `only.paths` for the tool, and empty is all fi
 A row switched off keeps its chips, drawn quieter and pressed the same, so a check is set up before it runs.
 The foot holds the cap per pull request, in dollars, and says it is kept with the project.
 
-They edit one rule, *Review my PRs* (`review_my_prs`): its tools, each with its `on`, `blocking` and narrowing, and the rule's `cap_cents`.
+They edit one rule, *Review my PRs* (`review_my_prs`): its tools, each with its `on`, `blocking`, `ask` and narrowing, and the rule's `cap_cents`.
 A switch off keeps the tool in the rule with `off: true` and its settings, and Fleet never runs a tool that says `off`.
 The first switch on or chip pressed makes the rule, and it goes once no tool is on and no tool switched off has settings of its own.
 The scope chip says All files, or the paths the tool is narrowed to, and a press on it opens a box of globs split by commas, which Enter keeps and Esc puts away.

@@ -266,6 +266,10 @@ pub struct RuleReviewTool {
     /// Kept with its settings but never run. Absent runs it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub off: bool,
+    /// Ask me: where a moment of it matches, it waits on the pull request's `check_ask` for the owner's OK instead of
+    /// running. Absent starts it by itself (Auto).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ask: bool,
 }
 
 /// Where a review tool applies: empty means always, any entry of one list matches, and every list

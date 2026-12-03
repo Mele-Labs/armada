@@ -259,7 +259,7 @@ pub fn narrowing_said(only: &RuleNarrowing, workflow_name: &dyn Fn(&str) -> Stri
 
 /// A tool as the rule first takes it: at PR opened, advisory, on every file, and running.
 fn fresh_pick(tool: &str) -> RuleReviewTool {
-    RuleReviewTool { id: tool.to_string(), only: RuleNarrowing::default(), on: ReviewTrigger::when_unsaid(), blocking: false, off: false }
+    RuleReviewTool { id: tool.to_string(), only: RuleNarrowing::default(), on: ReviewTrigger::when_unsaid(), blocking: false, off: false, ask: false }
 }
 
 /// Whether a tool switched off is set up as a fresh one is, so the rule need not keep it.
@@ -1442,7 +1442,7 @@ mod tests {
     }
 
     fn pick(id: &str) -> RuleReviewTool {
-        RuleReviewTool { id: id.into(), only: RuleNarrowing::default(), on: ReviewTrigger::when_unsaid(), blocking: false, off: false }
+        RuleReviewTool { id: id.into(), only: RuleNarrowing::default(), on: ReviewTrigger::when_unsaid(), blocking: false, off: false, ask: false }
     }
 
     #[test]

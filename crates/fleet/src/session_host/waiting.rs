@@ -206,6 +206,8 @@ pub struct WaitingReads {
     goal: Option<crate::feature_library::sub_projects::GoalAsk>,
     /// The cards of what its review tools left on its pull requests.
     check_cards: Vec<store::KeptCheckCard>,
+    /// The asks of its review checks set to Ask me, waiting for his OK.
+    check_asks: Vec<store::KeptCheckAsk>,
 }
 
 impl WaitingReads {
@@ -294,6 +296,7 @@ pub fn waiting_reads(
         order: store.waiting_order(&session.id)?,
         goal: crate::feature_library::sub_projects::goal_ask(store, &session.id)?,
         check_cards: store.check_cards_of(&session.id)?,
+        check_asks: store.check_asks_of(&session.id)?,
     })
 }
 
@@ -346,6 +349,7 @@ pub fn step_reply_item(step: &str, ended: &str) -> WaitingItem {
         about_jobs: Vec::new(),
         area: None,
         check_leftovers: None,
+        check_ask: None,
         first_mate: None,
     }
 }
@@ -440,6 +444,7 @@ pub fn merged(
         about_jobs: Vec::new(),
         area: None,
         check_leftovers: None,
+        check_ask: None,
         first_mate: None,
     }));
     let same = |item: &WaitingItem, act: &Option<(String, String)>| {
@@ -481,6 +486,7 @@ pub fn merged(
             about_jobs: one.about_jobs.iter().map(ipc::SessionId::carried).collect(),
             area: Some(one.area).filter(|area| !area.is_empty()),
             check_leftovers: None,
+            check_ask: None,
             first_mate: None,
         })
         .collect();
@@ -539,6 +545,7 @@ impl Fleet {
                     about_jobs: one.about_jobs.iter().map(ipc::SessionId::carried).collect(),
                     area: Some(one.area).filter(|area| !area.is_empty()),
                     check_leftovers: None,
+                    check_ask: None,
                     first_mate: None,
                 };
                 Some(ipc::ClosedWaiting { item, at: Instant::carried(&one.closed_at), ended })
@@ -553,7 +560,7 @@ impl Fleet {
         session: &KeptSession,
         attachments: &[ipc::Attachment],
     ) -> Waited {
-        let WaitingReads { kept, rows, dismissed, closed: _, done, done_summary: _, so_far: _, turn_end, carded, tell, plan, misreads, confirmed, word_asks, calls, start_held, paused, checks_running, asked_tasks, not_ours, ready_changes, held_children, rule_acts, secret_commands, uat_asks, sign_in_asks, quiz_rounds, quiz_threads, job_asks, clashes, ready, offered, order, goal, check_cards } = reads;
+        let WaitingReads { kept, rows, dismissed, closed: _, done, done_summary: _, so_far: _, turn_end, carded, tell, plan, misreads, confirmed, word_asks, calls, start_held, paused, checks_running, asked_tasks, not_ours, ready_changes, held_children, rule_acts, secret_commands, uat_asks, sign_in_asks, quiz_rounds, quiz_threads, job_asks, clashes, ready, offered, order, goal, check_cards, check_asks } = reads;
         let (asked, picked) = self.card_and_picks(&session.id);
         let rows: Vec<SessionRow> = rows
             .iter()
@@ -676,6 +683,7 @@ impl Fleet {
                     about_jobs: Vec::new(),
                     area: None,
                     check_leftovers: None,
+                    check_ask: None,
                     first_mate: None,
                 });
             }
@@ -782,6 +790,7 @@ impl Fleet {
                     about_jobs: Vec::new(),
                     area: None,
                     check_leftovers: None,
+                    check_ask: None,
                     first_mate: None,
                 });
             }
@@ -844,6 +853,8 @@ impl Fleet {
                 items.extend(goal.as_ref().and_then(|ask| crate::feature_library::sub_projects::goal_met_item(ask, done.as_deref())));
                 // What its review tools left on a pull request after its fix round, until nothing is left.
                 items.extend(crate::check_rounds::check_card_items(&check_cards, &session.id));
+                // What its review checks set to Ask me wait on, until he runs or skips them.
+                items.extend(crate::check_asks::check_ask_items(&check_asks, &session.id));
             }
             items.extend(rows.into_iter().filter_map(|row| match row {
                 SessionRow::Delivery { at, choice: None, .. } => Some(super::delivering::delivery_item(at)),
@@ -885,6 +896,7 @@ impl Fleet {
                         about_jobs: Vec::new(),
                         area: None,
                         check_leftovers: None,
+                        check_ask: None,
                         first_mate: None,
                     })
                 }
@@ -925,6 +937,7 @@ impl Fleet {
                         about_jobs: Vec::new(),
                         area: None,
                         check_leftovers: None,
+                        check_ask: None,
                         first_mate: None,
                     })
                 }
@@ -959,6 +972,7 @@ impl Fleet {
                         about_jobs: Vec::new(),
                         area: None,
                         check_leftovers: None,
+                        check_ask: None,
                         first_mate: None,
                     })
                 }
@@ -1619,6 +1633,10 @@ impl Fleet {
             WaitingSource::CheckLeftovers => Err(self.hosted_refusal(
                 SESSION_WAITING_EMPTY,
                 "what the review tools left is waived, sent back or ruled on from its own card",
+            )),
+            WaitingSource::CheckAsk => Err(self.hosted_refusal(
+                SESSION_WAITING_EMPTY,
+                "review checks waiting for the owner's OK are run or skipped from their own ask",
             )),
             // The tab settles it as it was answered here; Fleet raised it for Bridge, so the agent is told nothing.
             WaitingSource::BrowserAsk => match said.choice {

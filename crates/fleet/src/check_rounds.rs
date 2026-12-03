@@ -160,6 +160,7 @@ pub fn check_card_items(cards: &[KeptCheckCard], job: &str) -> Vec<WaitingItem> 
                 done: None,
                 quiz: None,
                 check_leftovers: Some(card),
+                check_ask: None,
                 read: None,
                 about_jobs: Vec::new(),
                 area: None,
@@ -276,11 +277,14 @@ impl Fleet {
                 tools.push(tool.id.clone());
             }
         }
+        let mut on_push: Vec<String> = Vec::new();
         for pick in rule.at(core_model::rule::ReviewTrigger::Push) {
             if scope_touched(pick, changed.as_deref()) && !tools.iter().any(|one| one == pick.id.as_str()) {
-                tools.push(pick.id.as_str().to_string());
+                on_push.push(pick.id.as_str().to_string());
             }
         }
+        // A re-run of what found something was let go already; a check on `push` set to Ask me waits for his OK again.
+        tools.extend(self.check_asks_split(job, manifest, number, on_push).await);
         self.check_tools_started(job, manifest, number, &tools, true).await;
         true
     }
@@ -383,6 +387,9 @@ impl Fleet {
     /// Whether a pull request's merge is held by its review tools, and by what, in a sentence that names the pull
     /// request and the finding. Read from every Job's sets on it, through [`held_by`].
     pub async fn checks_holding(&self, manifest: &str, number: u64) -> Option<String> {
+        if let Some(asked) = self.asks_holding(manifest, number).await {
+            return Some(asked);
+        }
         let sets = self.store().lock().await.check_sets_of_pull(manifest, number).unwrap_or_default();
         if sets.is_empty() {
             return None;
@@ -402,6 +409,10 @@ impl Fleet {
 
     /// `all_done`, refused while a pull request the Job's review tools ran on is held by them.
     pub async fn done_not_held(&self, job: &str) -> Result<(), Refusal> {
+        if let Some(asked) = self.job_asks_holding(job).await {
+            let said = format!("{asked}. Bring it to the owner, who runs or skips it, before calling all_done");
+            return Err(Refusal::IllegalMove(ipc::WireError::raised(DONE_HELD, said, self.run_id())));
+        }
         let sets = self.store().lock().await.check_sets_of(job).unwrap_or_default();
         let mut pulls: Vec<(String, u64)> = sets.into_iter().map(|set| (set.manifest_id, set.number)).collect();
         pulls.sort();
@@ -416,7 +427,7 @@ impl Fleet {
     }
 
     /// The pull request's title, as the forge says it.
-    async fn pull_title(&self, manifest: &str, number: u64) -> Option<String> {
+    pub(crate) async fn pull_title(&self, manifest: &str, number: u64) -> Option<String> {
         let served = self.repositories().serving(manifest)?;
         let facts = self
             .forge_asked(served.root(), move |vcs: &dyn crate::VersionControl, root: &str| vcs.pull_request_facts(root, &number.to_string()))
@@ -425,7 +436,7 @@ impl Fleet {
     }
 
     /// The repository as a card names it: `owner/name` where the forge knows it, else its manifest id.
-    async fn check_repository_named(&self, manifest: &str) -> String {
+    pub(crate) async fn check_repository_named(&self, manifest: &str) -> String {
         let named = self.named_repositories().await;
         named.into_iter().find(|one| one.manifest_id.as_str() == manifest).map_or_else(|| manifest.to_string(), |one| one.slug)
     }
