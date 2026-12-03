@@ -1837,6 +1837,11 @@ fn panes_named() -> bool {
     SCENARIO.lock().is_ok_and(|named| matches!(named.as_str(), "job-panes" | "job-panes-more" | "job-pulls" | "job-issues" | "job-system" | "job-open" | "job-spine" | "job-workflow" | "job-lanes" | "job-lanes-marks"))
 }
 
+/// The leftovers card's scenario, whose PR #212 has a page and files of its own for its file press.
+fn leftovers_named() -> bool {
+    SCENARIO.lock().is_ok_and(|named| named.as_str() == "check-leftovers")
+}
+
 /// A pull request's files as `GET /pull_request_patches/:repository/:number` answers them, by
 /// `manifest#number`.
 pub fn patches(key: &str) -> Option<ipc::PullRequestFilePatches> {
@@ -1850,7 +1855,7 @@ pub fn patches(key: &str) -> Option<ipc::PullRequestFilePatches> {
     struct Pulls {
         pulls: Vec<One>,
     }
-    if !panes_named() {
+    if !panes_named() && !leftovers_named() {
         return None;
     }
     let pulls = ipc::decode::<Pulls>("pull request patches", include_bytes!("../fixtures/panes-patches.json"))
@@ -1911,7 +1916,7 @@ pub fn pull_page(key: &str) -> Option<ipc::PullRequestPage> {
     struct Pages {
         pulls: Vec<One>,
     }
-    if !panes_named() {
+    if !panes_named() && !leftovers_named() {
         return None;
     }
     let pages = ipc::decode::<Pages>("pull request pages", include_bytes!("../fixtures/pulls-pages.json")).unwrap_or_else(|why| panic!("the pull request pages fixture does not decode: {why}"));

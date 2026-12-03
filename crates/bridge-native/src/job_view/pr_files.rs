@@ -174,7 +174,34 @@ fn cut_at(name: &str) -> usize {
     slash.max(colons)
 }
 
+/// Where a press elsewhere opened Files: a file and its lines on the head's side, marked while the panel shows
+/// them, and scrolled to the first time they are drawn, whenever the page and its patches come in.
+pub(super) struct Landing {
+    pub path: String,
+    pub start: u64,
+    pub end: u64,
+    pub due: std::rc::Rc<std::cell::Cell<bool>>,
+}
+
+/// The diff's rows that show lines `start` to `end` of the head.
+fn rows_landed(lines: &[diff::DiffLine], start: u64, end: u64) -> Vec<usize> {
+    diff::places(lines).into_iter().enumerate().filter_map(|(at, place)| place.filter(|(line, old)| !old && (start..=end).contains(line)).map(|_| at)).collect()
+}
+
 impl JobView {
+    /// Open the pull request on Files at one file's lines: the file is marked current, its lines are marked,
+    /// and the body scrolls to them once they are drawn.
+    pub(super) fn open_pull_at(&mut self, pull: super::pulls::Pull, path: &str, start: u64, end: u64, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_pull(pull, window, cx);
+        self.pull_tab(super::pr_panel::PullTab::Files, window, cx);
+        if let Some(panel) = self.pull_panel_mut() {
+            panel.current = Some(path.to_string());
+            panel.land = Some(Landing { path: path.to_string(), start, end: end.max(start), due: std::rc::Rc::new(std::cell::Cell::new(true)) });
+        }
+        self.want_pull_patches(window, cx);
+        cx.notify();
+    }
+
     /// The file list takes its keys here, wherever it is drawn.
     fn files_keyed(&self, tree: gpui::Stateful<gpui::Div>, cx: &Context<Self>) -> gpui::Stateful<gpui::Div> {
         tree.on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
@@ -401,6 +428,7 @@ impl JobView {
     /// A file pressed in the list: it is marked, and the body scrolls to its section.
     fn pull_file_pressed(&mut self, at: usize, path: String, cx: &mut Context<Self>) {
         if let Some(panel) = self.pull_panel_mut() {
+            panel.land = None;
             panel.current = Some(path);
             if let Some(item) = panel.sections.bounds_for_item(at) {
                 let body = panel.scroll.bounds();
@@ -472,6 +500,29 @@ impl JobView {
                         match drawn.files.first() {
                             Some(lines) => {
                                 let mut slots = self.note_slots(panel, &file.path, &lines.lines, look, cx);
+                                slots.marked = panel.land.as_ref().filter(|land| land.path == file.path).map(|land| {
+                                    let (scroll, sections, due, above) = (panel.scroll.clone(), panel.sections.clone(), land.due.clone(), look.length(token::SPACE_3));
+                                    let name = if land.end > land.start { format!("Lines {} to {} of {}", land.start, land.end, land.path) } else { format!("Line {} of {}", land.start, land.path) };
+                                    let rows = rows_landed(&lines.lines, land.start, land.end);
+                                    let count = rows.len().max(1) as f32;
+                                    diff::Marked {
+                                        lines: rows,
+                                        name: name.into(),
+                                        drawn: std::rc::Rc::new(move |line, window| {
+                                            let body = scroll.bounds();
+                                            if !due.get() || body.size.height <= px(0.) {
+                                                return;
+                                            }
+                                            due.set(false);
+                                            // The file's head leads where its lines still show under it; a range further down stands a third of the way down.
+                                            let lead = sections.bounds_for_item(at).map(|file| file.origin.y).filter(|top| line.origin.y + line.size.height * count - *top + above * 2. <= body.size.height).unwrap_or(line.origin.y - ((body.size.height - line.size.height * count) / 3.).max(px(0.)));
+                                            let at = scroll.offset();
+                                            let y = at.y - (lead - body.origin.y) + above;
+                                            scroll.set_offset(point(at.x, y.min(px(0.))));
+                                            window.refresh();
+                                        }),
+                                    }
+                                });
                                 for (index, place) in diff::places(&lines.lines).into_iter().enumerate() {
                                     let Some((line, false)) = place else { continue };
                                     drawn_lines.push(line);

@@ -3179,7 +3179,7 @@ pub static WALKS: &[Walk] = &[
             step("Each finding is one shut row: its dot, title, tool and weight, file, and Disputed where the Job disputes it", Verb::Look, "list", "Findings left"),
             step("A press opens the blocking one: its detail, its lines at the head, and the Job's reason", Verb::Open("button", "Show Date filter built by string concatenation"), "group", "Lines 48 on"),
             step("The Job's dispute stands under the lines, then the acts on it", Verb::Look, "listitem", "Date filter built by string concatenation, SQL safety Blocking, src/db/export.rs:48\u{2013}52"),
-            step("Its file opens the PR beside the Job, on Files with the file marked once the forge answers", Verb::Open("link", "src/db/export.rs:48\u{2013}52"), "tab", "Job column: Pull request #212"),
+            step("Its file opens the PR beside the Job on Files, landed on the finding's lines", Verb::Open("link", "src/db/export.rs:48\u{2013}52"), "group", "Lines 48 to 52 of src/db/export.rs"),
             step("Esc puts the PR away", Verb::Key("escape"), "article", CARD),
             step("Discuss's tooltip says what it does", Verb::Hover, "button", "Discuss, Date filter built by string concatenation"),
             step("Discuss quotes the finding into the box, the caret under it", Verb::Open("button", "Discuss, Date filter built by string concatenation"), "textbox", "Message"),

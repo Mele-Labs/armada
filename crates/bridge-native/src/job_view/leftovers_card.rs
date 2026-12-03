@@ -248,7 +248,7 @@ impl JobView {
     /// A finding's place, pressed to open the PR's Files at its file.
     #[allow(clippy::too_many_arguments)]
     fn leftover_place(&self, id: &SharedString, card: &CheckLeftovers, one: &CheckLeftover, key: &str, place: String, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let (job, number, path) = (id.clone(), card.number, one.place.as_ref().map(|at| at.path.clone()).unwrap_or_default());
+        let (job, number, at) = (id.clone(), card.number, one.place.clone());
         labelled(
             div()
                 .id(SharedString::from(format!("leftover-file:{key}")))
@@ -266,7 +266,9 @@ impl JobView {
                 .tooltip(tip("Opens this file in the PR's Files"))
                 .on_click(cx.listener(move |this, _, window, cx| {
                     cx.stop_propagation();
-                    this.open_leftover_file(&job, number, &path, window, cx);
+                    if let Some(at) = &at {
+                        this.open_leftover_file(&job, number, at, window, cx);
+                    }
                 }))
                 .child(SharedString::from(place.clone())),
             Role::Link,
@@ -426,15 +428,10 @@ impl JobView {
         cx.notify();
     }
 
-    /// A finding's place pressed: the PR's panel opens on Files with its file marked.
-    fn open_leftover_file(&mut self, job: &str, number: u64, path: &str, window: &mut Window, cx: &mut Context<Self>) {
+    /// A finding's place pressed: the PR's panel opens on Files at its file, with its lines marked.
+    fn open_leftover_file(&mut self, job: &str, number: u64, place: &ipc::ReviewPlace, window: &mut Window, cx: &mut Context<Self>) {
         let pull = self.pull_numbered(job, number, cx);
-        self.open_pull(pull, window, cx);
-        self.pull_tab(super::pr_panel::PullTab::Files, window, cx);
-        if let Some(panel) = self.pull_panel_mut() {
-            panel.current = Some(path.to_string());
-        }
-        cx.notify();
+        self.open_pull_at(pull, &place.path, place.start, place.end, window, cx);
     }
 
     /// Mark a finding settled on the card now, and post the act; a refusal takes the mark back and says why.
@@ -596,6 +593,20 @@ mod tests {
 
         press(cx, Role::Button, &format!("Hide {ROW}"));
         assert!(!drawn(cx, Role::Group, "Lines 48 on"), "a second press shuts it");
+    }
+
+    #[gpui::test]
+    fn the_file_opens_the_pr_on_files_landed_on_the_findings_lines(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = on_screen(cx);
+        press(cx, Role::Link, "src/db/export.rs:48\u{2013}52");
+        fresh(cx);
+        assert!(drawn(cx, Role::Group, "Lines 48 to 52 of src/db/export.rs"), "the finding's lines are marked in the file");
+        view.read_with(cx, |view, _| {
+            let panel = view.pull_panel().expect("the PR is open");
+            assert_eq!(panel.tab, super::super::pr_panel::PullTab::Files);
+            assert_eq!(panel.current.as_deref(), Some("src/db/export.rs"));
+            assert!(panel.land.as_ref().is_some_and(|land| !land.due.get()), "it scrolled to the lines once they were drawn");
+        });
     }
 
     #[gpui::test]
