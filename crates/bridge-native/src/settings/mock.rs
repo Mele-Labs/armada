@@ -664,6 +664,73 @@ impl MockFleet {
         Ok(ipc::ReviewTools { tools: self.resolved_tools.clone(), left_out: Vec::new() })
     }
 
+    /// `POST /review_tools/:repository`: the tool written where `scope` says, refused as Fleet refuses a blank one or an id
+    /// already there without `overwrite`. A tool of Armada's written in Kit is Kit's from then on, and replaces Armada's.
+    pub fn save_review_tool(&mut self, save: ipc::SaveReviewTool) -> Result<ipc::ReviewTools, Refused> {
+        if !self.connected {
+            return Err(Refused::said("Fleet is not connected"));
+        }
+        if save.name.trim().is_empty() || save.prompt.trim().is_empty() {
+            return Err(Refused { code: Some("fleet.review_tool_blank".into()), ..Refused::said("A check needs a name and a prompt") });
+        }
+        let id = save.name.trim().to_lowercase().split_whitespace().collect::<Vec<_>>().join("-");
+        let source = match save.scope {
+            ipc::ReviewToolScope::Kit => ipc::ReviewToolSource::Kit,
+            ipc::ReviewToolScope::Repository => ipc::ReviewToolSource::Repository,
+        };
+        let model = save.model.filter(|model| !model.trim().is_empty());
+        match self.resolved_tools.iter_mut().find(|one| one.id == id) {
+            Some(held) if held.source == source && !save.overwrite => return Err(Refused { code: Some("fleet.review_tool_exists".into()), ..Refused::said(format!("There is a check named {} already", save.name.trim())) }),
+            Some(held) => {
+                if held.source != source {
+                    held.replaces = Some(held.source);
+                    held.source = source;
+                }
+                held.prompt = save.prompt;
+                held.model = model;
+            }
+            None => self.resolved_tools.push(ipc::ReviewTool { id, kind: save.kind, name: save.name.trim().to_string(), prompt: save.prompt, model, source, replaces: None, hides: None }),
+        }
+        Ok(ipc::ReviewTools { tools: self.resolved_tools.clone(), left_out: Vec::new() })
+    }
+
+    /// For the walk of the review checks: work-api's rule as the design drew it. Possible bugs on PR opened and push,
+    /// blocking, on all files; SQL safety on push, blocking, on src/db/**; API breaking changes on Job ready, advisory, on
+    /// api/**; Risks off. A cap of $4.00 per pull request.
+    pub fn review_checks_project(&mut self) {
+        let member = ipc::ProjectMember { manifest_id: ipc::ManifestId::carried("sample-api"), folder: None };
+        self.projects.projects.push(ipc::Project { id: "work-api".into(), name: "work-api".into(), members: vec![member], ..ipc::Project::default() });
+        let tool = |id: &str, name: &str, model: &str, source: ipc::ReviewToolSource| ipc::ReviewTool { id: id.into(), kind: ipc::ReviewToolKind::Tool, name: name.into(), prompt: format!("Read the change for {}.", name.to_lowercase()), model: Some(model.into()), source, replaces: None, hides: None };
+        self.resolved_tools = vec![
+            tool("bugs", "Possible bugs", "opus", ipc::ReviewToolSource::Armada),
+            tool("sql-safety", "SQL safety", "sonnet", ipc::ReviewToolSource::Repository),
+            tool("api-breaking-changes", "API breaking changes", "opus", ipc::ReviewToolSource::Armada),
+            tool("risks", "Risks", "opus", ipc::ReviewToolSource::Armada),
+        ];
+        let pick = |id: &str, on: &[ipc::ReviewTrigger], blocking: bool, paths: &[&str]| ipc::RuleReviewTool {
+            id: id.into(),
+            only: ipc::RuleNarrowing { paths: paths.iter().map(|one| one.to_string()).collect(), ..ipc::RuleNarrowing::default() },
+            on: on.to_vec(),
+            blocking,
+        };
+        use ipc::ReviewTrigger::{Opened, Push, Ready};
+        let act = ipc::RuleAct::RunReviewTools {
+            tools: vec![pick("bugs", &[Opened, Push], true, &[]), pick("sql-safety", &[Push], true, &["src/db/**"]), pick("api-breaking-changes", &[Ready], false, &["api/**"])],
+            cap_cents: Some(400),
+        };
+        let rule = ipc::LifecycleRule {
+            id: "review-my-prs".into(),
+            name: "Review my PRs".into(),
+            scope: ipc::PieceScope::Within { id: "work-api".into() },
+            when: ipc::RuleWhen::Job { event: "pull_request_opened".into() },
+            conditions: Vec::new(),
+            does: vec![ipc::RuleDoing { what: act, kind: "run_review_tools".into(), autonomy: "acts".into() }],
+            autonomy: None,
+            on_failure: ipc::RuleOnFailure { retries: 1, then: "tell_agent".into() },
+        };
+        self.drafts.keep_rule(rule);
+    }
+
     /// `POST /lifecycles/pieces/save`: a rule is kept as a published rule, so the next read of the rules has it.
     pub fn save_lifecycle_piece(&mut self, save: ipc::SaveLifecyclePiece) -> Result<ipc::LifecyclePieceSaved, Refused> {
         if !self.connected {

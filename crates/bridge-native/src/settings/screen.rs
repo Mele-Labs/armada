@@ -73,6 +73,15 @@ impl SettingsScreen {
         });
     }
 
+    /// For the walk of the review checks: work-api, its four checks and its rule.
+    pub fn with_review_checks(&mut self, cx: &mut Context<Self>) {
+        self.overlay.update(cx, |overlay, _| {
+            if let Wire::Mock(mock) = &mut overlay.wire {
+                mock.review_checks_project();
+            }
+        });
+    }
+
     /// For the walk of merging two projects of one name: this Mac's Pricing, and mac-air's copy of it.
     pub fn with_mergeable_projects(&mut self, cx: &mut Context<Self>) {
         self.overlay.update(cx, |overlay, _| {

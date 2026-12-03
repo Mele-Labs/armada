@@ -926,11 +926,11 @@ pub static REVIEW_RULE_STEPS: &[Step] = &[
     step("\u{2318}, opens Settings, editing every project", Verb::Key("cmd-,"), "dialog", "Settings"),
     step("\u{2318}P opens the Editing picker", Verb::Key("cmd-p"), "menu", "Editing"),
     press_on("work-api picked", "menuitem", "work-api", "button", "Pull requests"),
-    press_on("Pull requests: the review tools of the project, each with a switch for running on every pull request", "button", "Pull requests", "group", "Review tools"),
+    press_on("Pull requests: the review tools of the project, each with its switch", "button", "Pull requests", "group", "Review tools"),
     step("Where a tool came from stands under its name, and a tool the rule narrows says how", Verb::Wheel("region", "Pull requests", 1400), "link", "Only when the PR touches the billing feature"),
-    step("Possible bugs is off", Verb::Look, "switch", "Possible bugs, run on every PR"),
-    press_on("A switch on adds the tool to the project's rule", "switch", "Possible bugs, run on every PR", "switch", "Possible bugs, run on every PR"),
-    press_on("A switch off takes it out again", "switch", "Possible bugs, run on every PR", "switch", "Possible bugs, run on every PR"),
+    step("Possible bugs is off", Verb::Look, "switch", "Possible bugs, on"),
+    press_on("A switch on adds the tool to the project's rule", "switch", "Possible bugs, on", "switch", "Possible bugs, on"),
+    press_on("A switch off takes it out again", "switch", "Possible bugs, on", "switch", "Possible bugs, on"),
     press_on("The line that narrows a tool opens the rule in the workflow editor", "link", "Only when the PR touches the billing feature", "group", "Review my PRs"),
     step("Each tool of the act is a chip, with Add tool after them", Verb::Look, "combobox", "Add review tool"),
     step("A row under the sentence says what narrows each tool", Verb::Look, "combobox", "Add workflow, files or feature to Adversarial review"),
@@ -943,4 +943,33 @@ pub static REVIEW_RULE_STEPS: &[Step] = &[
     step("Fixed says the commit", Verb::Hover, "listitem", "Empty cart reaches the total with no guard, Fixed \u{b7} e81b0d4"),
     step("A finding the Job left is For you", Verb::Look, "listitem", "Retry loop has no cap in sync_orders, For you"),
     step("The card links to the pull request's Review tab", Verb::Look, "link", "Open in the PR panel"),
+];
+
+/// `native-review-checks`: Pull requests › Review checks. A tool switched on has its chips under its name: the moments it
+/// runs at, Blocking or Advisory, the files it reads and Edit; a tool switched off is one line. New check and the cap per
+/// PR stand at the foot.
+pub const REVIEW_CHECKS: &str = "native-review-checks";
+
+pub static REVIEW_CHECKS_STEPS: &[Step] = &[
+    step("\u{2318}, opens Settings, editing every project", Verb::Key("cmd-,"), "dialog", "Settings"),
+    step("\u{2318}P opens the Editing picker", Verb::Key("cmd-p"), "menu", "Editing"),
+    press_on("work-api picked", "menuitem", "work-api", "button", "Pull requests"),
+    press_on("Pull requests: the review checks of the project", "button", "Pull requests", "group", "Review tools"),
+    step("Each check says where it came from and its model, with its switch at the right", Verb::Wheel("region", "Pull requests", 1400), "switch", "Possible bugs, on"),
+    step("A check switched on has its chips: the moments it runs at, Blocking, its files and Edit", Verb::Look, "switch", "Possible bugs: Blocking"),
+    step("A check switched off is one line", Verb::Look, "switch", "Risks, on"),
+    press_on("Push off: it runs when the PR opens alone, saved at once", "switch", "Possible bugs: Push", "switch", "Possible bugs: Push"),
+    press_on("Advisory to Blocking: its open findings hold the merge", "switch", "API breaking changes: Advisory", "switch", "API breaking changes: Blocking"),
+    press_on("The files chip opens the globs it reads", "button", "SQL safety: src/db/**", "textbox", "Files SQL safety reads"),
+    step("Another glob, after a comma", Verb::Type(", migrations/**"), "textbox", "Files SQL safety reads"),
+    step("Enter keeps them", Verb::Key("enter"), "button", "SQL safety: src/db/**, migrations/**"),
+    press_on("Edit opens the check's prompt and model in place", "button", "Possible bugs: Edit", "textbox", "Prompt of Possible bugs"),
+    step("Armada's own check is saved as your copy", Verb::Look, "button", "Save"),
+    step("Esc puts it away", Verb::Key("escape"), "button", "Possible bugs: Edit"),
+    press_on("Risks switched on unfolds its chips", "switch", "Risks, on", "button", "Risks: Edit"),
+    press_on("New check opens its form at the foot", "button", "New check", "textbox", "New check's name"),
+    step("Its name", Verb::Type("Migrations"), "textbox", "New check's name"),
+    step("Its prompt", Verb::Type("Read the migrations for a lock held across a long write."), "textbox", "New check's prompt"),
+    press_on("Save writes it in Kit, and it joins the list switched off", "button", "Save", "switch", "Migrations, on"),
+    step("The cap per PR, in dollars", Verb::Look, "textbox", "Cap per PR"),
 ];

@@ -313,7 +313,7 @@ impl SettingsOverlay {
             workflows: super::workflows::WorkflowsPage::new(window, cx),
             judges: super::judges::JudgesPage::new(window, cx),
             review_offer: Default::default(),
-            review_rule: Default::default(),
+            review_rule: super::review_rule::ReviewRule::new(window, cx),
             tracks: Rc::default(),
             meter: None,
             keys: None,
@@ -1277,6 +1277,9 @@ impl SettingsOverlay {
     /// A grid cell's keys: Enter and Space open its choices, or flip the share switch; Backspace and Delete clear a
     /// value the project sets; the arrows move between cells. ← from the first column is the sidebar's.
     fn grid_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if key == "escape" && self.review_rule_escape(window, cx) {
+            return true;
+        }
         if matches!(key, "enter" | "space" | "up" | "down") && (self.review_tool_key(key, window, cx) || self.review_rule_key(key, window, cx)) {
             return true;
         }

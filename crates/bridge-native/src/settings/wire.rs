@@ -698,6 +698,17 @@ impl Wire {
         self.port(cx).map_or_else(unreachable, |port| request(port, Ask::Get(path), "ReviewTools", cx))
     }
 
+    /// `POST /review_tools/:repository`: one review tool written in Kit's folder or the repository's own, answered with the
+    /// tools read again.
+    pub fn save_review_tool(&mut self, manifest: &str, save: ipc::SaveReviewTool, cx: &App) -> Task<Result<ipc::ReviewTools, Refused>> {
+        if let Wire::Mock(mock) = self {
+            return Task::ready(mock.save_review_tool(save));
+        }
+        let path = format!("/review_tools/{}", crate::link::percent_encoded(manifest));
+        let said = body(&save);
+        self.port(cx).map_or_else(unreachable, |port| request(port, Ask::Post(path, said), "ReviewTools", cx))
+    }
+
     /// `POST /lifecycles/pieces/save`: one piece written in Kit's folder.
     pub fn save_lifecycle_piece(&mut self, save: ipc::SaveLifecyclePiece, cx: &App) -> Task<Result<ipc::LifecyclePieceSaved, Refused>> {
         if let Wire::Mock(mock) = self {

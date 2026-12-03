@@ -122,7 +122,7 @@ pub(crate) mod sketch_pad;
 mod sketch_card;
 mod sketch_notes;
 mod sketch_read;
-mod subagent_read;
+pub(crate) mod subagent_read;
 mod zoom;
 mod zoomer;
 mod panes;
