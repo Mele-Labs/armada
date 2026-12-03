@@ -199,7 +199,7 @@ impl Fleet {
         }
         // Let run: Fleet starts it now, as the Job's own call would have, and the Job is told what came of it.
         if settle.outcome == StartOutcome::Allowed {
-            self.allowed_start_begun(&kept).await;
+            Arc::clone(self).allowed_start_begun(kept.clone()).await;
             let read = self.store().lock().await.first_mate_start(&kept.id).map_err(|why| self.ledger_fault(why))?;
             return Ok(start_of(read.unwrap_or(kept)));
         }
@@ -233,8 +233,13 @@ impl Fleet {
         }
     }
 
-    /// A start the first mate let run, started in the asking Job's name, and the Job told what came of it.
-    async fn allowed_start_begun(self: &Arc<Self>, kept: &KeptFirstMateStart) {
+    /// A start the first mate let run, started in the asking Job's name, and the Job told what came of it. Boxed, so
+    /// starting a Job does not grow `start_settled`'s frame past a test thread's stack.
+    fn allowed_start_begun(self: Arc<Self>, kept: KeptFirstMateStart) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>> {
+        Box::pin(async move { self.allowed_start_run(&kept).await })
+    }
+
+    async fn allowed_start_run(self: &Arc<Self>, kept: &KeptFirstMateStart) {
         let said = outcome_said(&kept.title, &StartOutcome::Allowed);
         let said = match ipc::decode_body::<StartAnotherSession>("a held start", kept.start.as_bytes()) {
             Ok(start) => match self.another_session_started_by(kept.job.clone(), start).await {
