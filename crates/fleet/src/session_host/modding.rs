@@ -182,6 +182,7 @@ impl Fleet {
         terminal: Option<store::KeptSession>,
         sent: SendSessionMessage,
         aim: Option<ModAim>,
+        ahead: Option<String>,
     ) -> Result<SessionRecord, Refusal> {
         let words = sent.text.trim().to_string();
         let id = sent.session_id.as_str().to_string();
@@ -189,7 +190,7 @@ impl Fleet {
             true => self.brief_owed(&id, aim).await?,
             false => None,
         };
-        let Some((brief, untitled)) = owed else { return self.send_known(terminal, sent).await };
+        let Some((brief, untitled)) = owed else { return Box::pin(self.send_known_ahead(terminal, sent, ahead)).await };
         if untitled {
             let title = format!("{UNTITLED} {}", cut_at_a_word(&words));
             let mut store = self.store().lock().await;
@@ -199,7 +200,7 @@ impl Fleet {
             }
         }
         let instead = format!("{brief}\n\n{words}");
-        self.send_known_added(None, sent, None, Some(instead)).await
+        self.send_known_added(None, sent, ahead, Some(instead)).await
     }
 
     /// The brief a Mod Job is owed ahead of his first message, with the line naming his `aim` after

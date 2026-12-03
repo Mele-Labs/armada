@@ -32,6 +32,7 @@ fn message(id: &str, at: &str, from: SessionVoice, text: &str, notice: Option<&s
         edited_at: None,
         aside: None,
         sketches: Vec::new(),
+        talk: None,
     }
 }
 

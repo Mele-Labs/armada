@@ -559,7 +559,7 @@ pub use hosted_sessions::{
     ReleaseSessionHolds, RunSessionCommand, SendSessionMessage, SendSessionMessageBody, SentFile, SentSketch, SessionAskState,
     SessionGate, SessionHoldsReleased, SessionMode, SessionRow, SessionRowChanged, SessionSubagentChanged, SessionTag,
     SetSessionWorkflow, SkipSessionStep, JumpSessionStep, SessionSubagent, SessionThread, SessionWindow, SessionTurn, SessionUpload, ToolMessage, MessagePeer, ToolSubagent, ToolSubagentState,
-    SessionVoice, SessionVoiceNamed, StartSession, StopSession, RetryHandoff, PauseSession, PrioritiseSession, ResumeSession, SnoozeSession, SessionPaused, StartAgain, MendSessionTools, StartFailed, SetSessionAutoLand, SetSessionProject, TagKind, TakeHeld, TerminalAsk,
+    SessionVoice, SessionVoiceNamed, StartSession, StopSession, RetryHandoff, PauseSession, PrioritiseSession, JoinTalk, TALK_ITEM_UNKNOWN, ResumeSession, SnoozeSession, SessionPaused, StartAgain, MendSessionTools, StartFailed, SetSessionAutoLand, SetSessionProject, TagKind, TakeHeld, TerminalAsk,
     TerminalAsked, TuneSession, JobMessaged, MessageJob, MessageReach, MessageTo, QuietJob, QuietJobs, QuietJobsOf, QuietWhy, WalkBuild, WalkBuildState, WalkNoted, WalkShot,
 };
 pub use session_mcp::{
@@ -894,7 +894,7 @@ pub use design_catalogue::{
 };
 pub use style_sources::{KeptFont, KeptSheet, KeptStyles, StyleKind, StyleSource, StyleSources, StyleToken};
 pub use session_starts::{
-    ForkThisSession, HandToSession, SessionHeld, SessionLink, HeldOrRefused, SessionsHeld, StartAnotherSession,
+    ForkThisSession, HandToSession, SessionHeld, SessionLink, StartToFirstMate, HeldOrRefused, SessionsHeld, StartAnotherSession,
     StartAnotherSessions, AGENT_START_UNPLACED,
 };
 pub use job_map::{
@@ -922,7 +922,7 @@ pub use sessions::{
     StopSessionRun, WriteSessionRun, ResizeSessionRun, SessionUsage, SetWaitingFor, AllDone,
     FinishUp, FinishedUp, ShowWindow, SignIn, TakeWindowSignIn, origins_as_detail, WindowSignIn,
     WindowTake, AskInWindow, ProposeDraft, WindowPlace, TerminalCommand, TerminalFacts, WaitingAct,
-    WaitingActKind, WaitingInput, WaitingItem, WaitingMode, WaitingOption, WaitingSource, OptionPicture, PartPicked, PicturePart, AnswerWaitingParts,
+    WaitingActKind, WaitingInput, WaitingItem, FirstMateReading, WaitingMode, WaitingOption, WaitingSource, OptionPicture, PartPicked, PicturePart, AnswerWaitingParts,
     WalkTold, OpenNativeWalk, NativeWalkOpened, WindowClosed, WindowFailed, WithdrawDocument, WithdrawDraft, HandoffBrief, WithdrawSketch, WithdrawWindow,
 };
 pub use needs_you::{
@@ -931,7 +931,7 @@ pub use needs_you::{
 };
 pub use to_review::{AnswerFleetAsk, FleetAsk, FleetAskAnswered, FleetAskKind, ItemForm, ToReview, ToReviewAnswer, ToReviewCard, ToReviewGroup, ToReviewHead, ToReviewItem, ToReviewJob, ToReviewKind, ToReviewSubProject};
 pub use draft_document::{ConvertDraftToDocument, DraftDocument};
-pub use first_mate::{FirstMateAct, FirstMateActOutcome, FirstMateActs, FirstMateContract, FirstMateSwitch, FirstMateSwitchMode, FirstMateSwitchName, HoldSetBy, ProjectHold, ProjectHolds, SetHold, UndoChoice, UndoFirstMateAct};
+pub use first_mate::{FirstMateNote, FirstMateNotes, NoteKind, NoteOutcome, NoteSettled, SettleNote, HeldStart, HeldStartState, HeldStarts, SettleStart, StartOutcome, FirstMateAct, FirstMateActOutcome, FirstMateActs, UndoChoice, UndoFirstMateAct, FirstMateReminder, FirstMateReminders, SetReminder, FirstMateContract, FirstMateSwitch, FirstMateSwitchMode, FirstMateSwitchName, HoldSetBy, ProjectHold, ProjectHolds, SetHold, EndErrand, Errand, ErrandState, Errands, ReadItem, SetErrand, BringsExample, BringsExamples, FirstMateNights, WriteBringsExample};
 pub use quiz::{
     AnswerQuizRound, DiscussQuizQuestion, QuizAnswer, QuizEnd, QuizOption, QuizQuestion, QuizQuestionView, QuizRoundSent, QuizSaid, QuizSpeaker, QuizView, SendQuizRound,
 };
@@ -1004,7 +1004,7 @@ pub use for_you::{
     AddForYou, ForYou, ForYouAdded, ForYouBuild, ForYouBy, ForYouChanged, ForYouItem, ForYouKind, ForYouLanding, ForYouOpens, LineForYou,
     OrderForYou, WithdrawForYou, FOR_YOU_BLANK, FOR_YOU_UNKNOWN,
 };
-pub use needs_first::{OrderWaiting, WaitingPlace, WAITING_ORDER_BLANK, WAITING_ORDER_UNKNOWN};
+pub use needs_first::{LaterWaiting, OrderWaiting, WaitingPlace, WAITING_LATER_HIS, WAITING_ORDER_BLANK, WAITING_ORDER_UNKNOWN};
 pub use accounts::{
     AccountFlow, Accounts, BoundHow, BoundRepository, Profile, ProfileHome, SetRepositoryProfile, SetUpState,
     SetUpSteps, SignInAppRegistration, SignInEnded, SignInOutcome, SignOut, SignedOut, UnmatchedRepository,

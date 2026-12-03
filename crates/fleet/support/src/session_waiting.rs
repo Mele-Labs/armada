@@ -25,6 +25,9 @@ pub fn kept(id: &str, kind: &str, target: &str) -> KeptWaiting {
         artifact: String::new(),
         act_on: String::new(),
         steps: Vec::new(),
+        read: String::new(),
+        about_jobs: Vec::new(),
+        area: String::new(),
     }
 }
 
@@ -77,6 +80,9 @@ pub fn set(id: &ipc::SessionId, items: &[(&str, &str)]) -> SetWaitingFor {
                 options: vec![WaitingOption { label: "Yes".into(), description: None, picture: None }],
                 steps: Vec::new(),
                 artifact: None,
+                read: None,
+                about_jobs: Vec::new(),
+                area: None,
             })
             .collect(),
     }
@@ -123,7 +129,7 @@ pub fn said(id: &ipc::SessionId, item: &str, text: &str) -> SetWaitingFor {
     let act = WaitingAct { kind: WaitingActKind::Walk, target: "http://localhost:5187/?walk=filesAsATree".into(), on: None };
     SetWaitingFor {
         session_id: Some(id.clone()),
-        items: vec![WaitingInput { approves: false, id: item.into(), text: text.into(), act: Some(act), options: Vec::new(), steps: Vec::new(), artifact: None }],
+        items: vec![WaitingInput { approves: false, id: item.into(), text: text.into(), act: Some(act), options: Vec::new(), steps: Vec::new(), artifact: None, read: None, about_jobs: Vec::new(), area: None }],
     }
 }
 
@@ -201,6 +207,9 @@ pub fn answer_item(id: &ipc::SessionId, item: &str, text: &str, labels: &[&str])
             options: options_of(labels),
             steps: Vec::new(),
             artifact: None,
+            read: None,
+            about_jobs: Vec::new(),
+            area: None,
         }],
     }
 }

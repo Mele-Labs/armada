@@ -17,7 +17,7 @@ fn sketch(id: &SessionId, asks: bool) -> ShowSketch {
 }
 
 fn approve(id: &str, artifact: Option<&str>) -> WaitingInput {
-    WaitingInput { id: id.into(), text: "Approve the bay flow?".into(), act: None, options: Vec::new(), approves: true, steps: Vec::new(), artifact: artifact.map(String::from) }
+    WaitingInput { id: id.into(), text: "Approve the bay flow?".into(), act: None, options: Vec::new(), approves: true, steps: Vec::new(), artifact: artifact.map(String::from), read: None, about_jobs: Vec::new(), area: None }
 }
 
 async fn states(rig: &Rig, id: &SessionId, items: Vec<WaitingInput>) -> Result<(), Refusal> {

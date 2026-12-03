@@ -10,21 +10,36 @@
 //! writes.
 
 internal! {
+mod brings;
 pub(crate) mod channel;
 mod contract;
+mod errands;
 mod gate;
 mod hearing;
 mod holds;
+pub(crate) mod item_reading;
 mod journal;
-mod record;
+mod notes;
+mod reminders;
 mod session;
+mod starts;
+mod record;
 mod undo;
+mod wakes;
 }
 
 pub use gate::OTHER_PROJECT;
 pub use hearing::keep_the_ends_told;
+pub use brings::BRINGS_EXAMPLE_REFUSED;
 pub use contract::{DEFAULT_NAME, FIRST_MATE_REFUSED};
+pub use errands::{ERRAND_ENDED, ERRAND_REFUSED, NO_SUCH_ERRAND};
 pub use holds::{HOLD_REFUSED, NO_SUCH_HOLD};
+pub use item_reading::{ITEM_READING_CLOSED, ITEM_READING_ELSEWHERE, ITEM_READING_REFUSED};
+pub use notes::{NOTE_NOT_YOURS, NOTE_SETTLE_REFUSED, NO_SUCH_HELD_NOTE};
+pub(crate) use notes::NotesNow;
+pub use reminders::{NO_SUCH_REMINDER, REMINDER_REFUSED};
+pub use starts::{NO_SUCH_START, START_REFUSED, START_SETTLED};
+pub use wakes::EVERY as WAKES_EVERY;
 pub use undo::{NOT_UNDONE, NO_SUCH_ACT};
 pub use session::NOT_THE_OPERATOR;
 
@@ -35,4 +50,6 @@ pub struct Seat {
     session: tokio::sync::Mutex<()>,
     /// Each project's contract as its running session was last told it.
     told: std::sync::Mutex<std::collections::HashMap<String, String>>,
+    /// The projects whose first mate was past its daily token cap when the last tick read it (`wakes`).
+    capped: std::sync::Mutex<std::collections::HashSet<String>>,
 }

@@ -146,6 +146,64 @@ pub(crate) async fn save_first_mate(State(served): State<Served>, Path(project):
     }
 }
 
+pub(crate) async fn list_brings_examples(State(served): State<Served>, Path(project): Path<String>) -> Response {
+    match served.projects().list_brings_examples(project).await {
+        Ok(examples) => answer(StatusCode::OK, &examples, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn write_brings_example(State(served): State<Served>, Path(project): Path<String>, body: Bytes) -> Response {
+    let write: ipc::WriteBringsExample = match decoded(&served, "a brings example", &body) {
+        Ok(write) => write,
+        Err(response) => return response,
+    };
+    match served.projects().write_brings_example(project, write).await {
+        Ok(example) => answer(StatusCode::OK, &example, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn list_errands(State(served): State<Served>, Path(project): Path<String>) -> Response {
+    match served.projects().list_errands(project).await {
+        Ok(errands) => answer(StatusCode::OK, &errands, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn set_errand(State(served): State<Served>, Path(project): Path<String>, body: Bytes) -> Response {
+    let set: ipc::SetErrand = match decoded(&served, "an errand", &body) {
+        Ok(set) => set,
+        Err(response) => return response,
+    };
+    match served.projects().set_errand(project, set).await {
+        Ok(errand) => answer(StatusCode::OK, &errand, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn end_errand(State(served): State<Served>, Path((project, errand)): Path<(String, String)>, body: Bytes) -> Response {
+    let end: ipc::EndErrand = match decoded(&served, "an errand's end", &body) {
+        Ok(end) => end,
+        Err(response) => return response,
+    };
+    match served.projects().end_errand(project, errand, end).await {
+        Ok(errand) => answer(StatusCode::OK, &errand, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn read_item(State(served): State<Served>, Path(project): Path<String>, body: Bytes) -> Response {
+    let read: ipc::ReadItem = match decoded(&served, "a reading of an ask", &body) {
+        Ok(read) => read,
+        Err(response) => return response,
+    };
+    match served.projects().read_item(project, read).await {
+        Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 pub(crate) async fn list_holds(State(served): State<Served>, Path(project): Path<String>) -> Response {
     match served.projects().list_holds(project).await {
         Ok(holds) => answer(StatusCode::OK, &holds, served.run_id()),
@@ -180,6 +238,31 @@ pub(crate) async fn lift_hold(State(served): State<Served>, Path((project, hold)
     }
 }
 
+pub(crate) async fn list_reminders(State(served): State<Served>, Path(project): Path<String>) -> Response {
+    match served.projects().list_reminders(project).await {
+        Ok(reminders) => answer(StatusCode::OK, &reminders, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn set_reminder(State(served): State<Served>, Path(project): Path<String>, body: Bytes) -> Response {
+    let set: ipc::SetReminder = match decoded(&served, "a reminder", &body) {
+        Ok(set) => set,
+        Err(response) => return response,
+    };
+    match served.projects().set_reminder(project, set).await {
+        Ok(reminder) => answer(StatusCode::OK, &reminder, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn drop_reminder(State(served): State<Served>, Path((project, reminder)): Path<(String, String)>) -> Response {
+    match served.projects().drop_reminder(project, reminder).await {
+        Ok(reminders) => answer(StatusCode::OK, &reminders, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 /// `?since=` on `list_first_mate_acts`, optional.
 #[derive(serde::Deserialize)]
 pub(crate) struct ActsSince {
@@ -205,6 +288,42 @@ pub(crate) async fn undo_first_mate_act(State(served): State<Served>, Path((proj
     };
     match served.projects_shared().undo_first_mate_act(project, act, undo).await {
         Ok(undone) => answer(StatusCode::OK, &undone, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn list_held_starts(State(served): State<Served>, Path(project): Path<String>) -> Response {
+    match served.projects().list_held_starts(project).await {
+        Ok(starts) => answer(StatusCode::OK, &starts, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn settle_start(State(served): State<Served>, Path((project, start)): Path<(String, String)>, body: Bytes) -> Response {
+    let settle: ipc::SettleStart = match decoded(&served, "a start settled", &body) {
+        Ok(settle) => settle,
+        Err(response) => return response,
+    };
+    match served.projects_shared().settle_start(project, start, settle).await {
+        Ok(settled) => answer(StatusCode::OK, &settled, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn list_notes(State(served): State<Served>) -> Response {
+    match served.projects().list_notes().await {
+        Ok(notes) => answer(StatusCode::OK, &notes, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn settle_note(State(served): State<Served>, Path(note): Path<String>, body: Bytes) -> Response {
+    let settle: ipc::SettleNote = match decoded(&served, "a note's outcome", &body) {
+        Ok(settle) => settle,
+        Err(response) => return response,
+    };
+    match served.projects().settle_note(note, settle).await {
+        Ok(settled) => answer(StatusCode::OK, &settled, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }

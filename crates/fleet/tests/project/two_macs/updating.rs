@@ -104,7 +104,7 @@ async fn builds_that_speak_another_wire_freeze_the_link_until_an_update_brings_t
     // 2. Frozen: Work's rows keep their last state, and a message to its Job waits on Home, unsent.
     assert!(home.sessions().await.1.sessions.iter().any(|one| one.id == job && one.mac.as_deref() == Some(work.id.as_str())));
     let message = SendSessionMessage { session_id: job.clone(), text: "Use the blue tape".into(), attachments: Vec::new(), mentions: Vec::new(), sketches: Vec::new() };
-    let body = ipc::encode(&SendSessionMessageBody { message, aim: None }).expect("encodes");
+    let body = ipc::encode(&SendSessionMessageBody { message, aim: None, on_screen: None }).expect("encodes");
     let (status, answered) = post(&home, "/sessions/message", body).await;
     assert_eq!(status, StatusCode::ACCEPTED, "{answered}");
     tokio::time::sleep(std::time::Duration::from_millis(600)).await;

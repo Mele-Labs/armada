@@ -63,6 +63,9 @@ pub fn asking(id: &SessionId, picture: OptionPicture) -> SetWaitingFor {
             ],
             steps: Vec::new(),
             artifact: None,
+            read: None,
+            about_jobs: Vec::new(),
+            area: None,
         }],
     }
 }

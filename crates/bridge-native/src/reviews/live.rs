@@ -756,6 +756,7 @@ impl ReviewsScreen {
         let body = ipc::encode(&ipc::SendSessionMessageBody {
             message: ipc::SendSessionMessage { session_id: ipc::SessionId::carried(holder.id.clone()), text, attachments: Vec::new(), mentions: Vec::new(), sketches: Vec::new() },
             aim: None,
+            on_screen: None,
         })
         .ok();
         self.call(format!("notes:{number}"), Verb::Post, "/sessions/message".into(), body, "IgnoredAny", window, cx, move |this, answer: Result<IgnoredAny, String>, window, cx| {

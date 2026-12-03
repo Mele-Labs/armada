@@ -82,6 +82,10 @@ fn row_of(ask: &NewFleetAsk) -> ipc::NeedsYouRow {
         check_leftovers: None,
         order: 0,
         why: ask.why.clone(),
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
+        first_mate: None,
     };
     let drawn = needs_you_of("", std::slice::from_ref(&item));
     drawn.sections.into_iter().flat_map(|section| section.rows).next().expect("every item is one row")

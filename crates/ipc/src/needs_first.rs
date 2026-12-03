@@ -22,7 +22,18 @@ pub struct WaitingPlace {
     pub why: String,
 }
 
+/// `later_waiting`: the person puts one open ask of a Job off for later. It moves to the end of the Job's order, with
+/// why he put it there.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LaterWaiting {
+    pub session_id: SessionId,
+    /// The ask's id on the Job's waiting list.
+    pub id: String,
+}
+
 /// `fleet.waiting_order_unknown`: an id that names no open ask of the Job.
 pub const WAITING_ORDER_UNKNOWN: &str = "fleet.waiting_order_unknown";
 /// `fleet.waiting_order_blank`: an item with no id or no why, or two with one id.
 pub const WAITING_ORDER_BLANK: &str = "fleet.waiting_order_blank";
+/// `fleet.waiting_later_his`: a call to put an ask off for later from inside a Job. Only the person does.
+pub const WAITING_LATER_HIS: &str = "fleet.waiting_later_his";

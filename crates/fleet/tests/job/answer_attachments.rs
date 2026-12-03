@@ -60,6 +60,9 @@ fn waiting_on(id: &SessionId) -> ipc::SetWaitingFor {
             options: vec![ipc::WaitingOption { label: "Yes".into(), description: None, picture: None }],
             steps: Vec::new(),
             artifact: None,
+            read: None,
+            about_jobs: Vec::new(),
+            area: None,
         }],
     }
 }

@@ -131,6 +131,9 @@ async fn a_sketch_beside_the_jobs_own_open_question_still_waits() {
         approves: false,
         steps: Vec::new(),
         artifact: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
     };
     rig.fleet.set_waiting(None, SetWaitingFor { items: vec![question], session_id: Some(id.clone()) }).await.expect("asked");
 

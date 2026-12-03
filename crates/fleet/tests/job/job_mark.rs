@@ -148,7 +148,7 @@ async fn a_resting_job_owing_a_walk_and_a_question_reads_waiting_and_needs_him()
     let rig = rig_placing(None);
     let id = replied(&rig, "Built it.").await;
     rig.fleet.show_window(None, walk_window(&id)).await.expect("shown");
-    let ask = ipc::WaitingInput { id: "which".into(), text: "Which branch?".into(), act: None, options: Vec::new(), approves: false, steps: Vec::new(), artifact: None };
+    let ask = ipc::WaitingInput { id: "which".into(), text: "Which branch?".into(), act: None, options: Vec::new(), approves: false, steps: Vec::new(), artifact: None, read: None, about_jobs: Vec::new(), area: None };
     rig.fleet.waiting_for(None, ipc::SetWaitingFor { items: vec![ask], session_id: Some(id.clone()) }).await.expect("stated");
     assert_eq!(mark(&rig, &id).await, reads(JobState::Waiting, JobLamp::Needs, JobGroup::Needs));
 }
@@ -175,7 +175,7 @@ async fn subagent_at_work(rig: &Rig) -> SessionId {
 }
 
 fn which_clock(options: Vec<ipc::WaitingOption>, approves: bool) -> ipc::WaitingInput {
-    ipc::WaitingInput { id: "clock".into(), text: "Which clock do the tests run on?".into(), act: None, options, approves, steps: Vec::new(), artifact: None }
+    ipc::WaitingInput { id: "clock".into(), text: "Which clock do the tests run on?".into(), act: None, options, approves, steps: Vec::new(), artifact: None, read: None, about_jobs: Vec::new(), area: None }
 }
 
 fn option(label: &str) -> ipc::WaitingOption {

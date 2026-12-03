@@ -78,7 +78,11 @@ pub fn held_child_item(child: &HeldChild) -> WaitingItem {
         goal_met: None,
         done: None,
         quiz: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
         check_leftovers: None,
+        first_mate: None,
     }
 }
 
@@ -123,13 +127,20 @@ impl Fleet {
         Ok(Words { title: title.to_string(), message: message.to_string() })
     }
 
-    /// `start_another_session`.
+    /// `start_another_session`. **Where the caller's project has a first mate running, the start goes to it** and no Job
+    /// is made (`project_session::starts`).
     pub async fn another_session_started(
         self: &Arc<Self>,
         caller: Option<Caller>,
         start: StartAnotherSession,
     ) -> Result<SessionHeld, Refusal> {
         let me = self.agent_placed(caller.as_ref())?;
+        // Checked before it goes to the first mate, so a start it could never make is refused to the Job at once.
+        self.agent_words(&start.title, &start.message)?;
+        self.story_kind_workflow(start.kind.as_deref())?;
+        if let Some(held) = self.start_held_for_first_mate(&me, &start).await? {
+            return Ok(held);
+        }
         self.another_session_started_by(me, start).await
     }
 
@@ -382,7 +393,7 @@ impl Fleet {
         self.session_spawned(caller, named.map(|one| (one.title, one.manifest_id)).unwrap_or_default(), &words.title, fork);
         let _ = self.published_hosted(caller).await;
         self.published_hosted(&new).await?;
-        Ok(SessionHeld { session_id: made.id, title: words.title, fork, held: true })
+        Ok(SessionHeld { session_id: made.id, title: words.title, fork, held: true, to_first_mate: None })
     }
 
     /// `started_by` on `new` and `started_to` on `caller`, which Bridge nests `new` under. **Written

@@ -233,7 +233,11 @@ impl Job {
             goal_met: None,
             done: None,
             quiz: None,
+            read: None,
+            about_jobs: Vec::new(),
+            area: None,
             check_leftovers: None,
+            first_mate: None,
         });
         failed.into_iter().chain(self.items.iter().cloned()).collect()
     }

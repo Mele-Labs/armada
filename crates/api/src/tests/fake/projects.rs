@@ -170,6 +170,56 @@ impl Projects for FakeDaemon {
         Ok(ipc::FirstMateContract { project, ..contract })
     }
 
+    async fn list_brings_examples(&self, project: String) -> Result<ipc::BringsExamples, Refusal> {
+        held(&project)?;
+        Ok(ipc::BringsExamples::default())
+    }
+
+    async fn write_brings_example(&self, project: String, write: ipc::WriteBringsExample) -> Result<ipc::BringsExample, Refusal> {
+        held(&project)?;
+        Ok(ipc::BringsExample { line: write.line, would_bring: write.would_bring, would_not: write.would_not, written_at: "2026-12-03T09:00:00Z".into() })
+    }
+
+    async fn list_errands(&self, project: String) -> Result<ipc::Errands, Refusal> {
+        held(&project)?;
+        Ok(ipc::Errands::default())
+    }
+
+    async fn set_errand(&self, project: String, set: ipc::SetErrand) -> Result<ipc::Errand, Refusal> {
+        held(&project)?;
+        Ok(ipc::Errand {
+            id: "errand-1".into(),
+            project,
+            words: set.words,
+            until: set.until,
+            every: set.every,
+            state: ipc::ErrandState::Open,
+            set_at: "2026-12-03T09:10:00Z".into(),
+            ended_at: None,
+            ended_why: None,
+        })
+    }
+
+    async fn end_errand(&self, project: String, errand: String, end: ipc::EndErrand) -> Result<ipc::Errand, Refusal> {
+        held(&project)?;
+        Ok(ipc::Errand {
+            id: errand,
+            project,
+            words: "pause all Jobs".into(),
+            until: None,
+            every: None,
+            state: ipc::ErrandState::Ended,
+            set_at: "2026-12-03T09:10:00Z".into(),
+            ended_at: Some("2026-12-03T10:00:00Z".into()),
+            ended_why: Some(end.why),
+        })
+    }
+
+    async fn read_item(&self, project: String, read: ipc::ReadItem) -> Result<ipc::SessionRecord, Refusal> {
+        held(&project)?;
+        Err(Refusal::NotFound(raised("fleet.item_reading_elsewhere", &format!("project {project} has no Job {}", read.session_id.as_str()))))
+    }
+
     async fn list_holds(&self, project: String) -> Result<ipc::ProjectHolds, Refusal> {
         held(&project)?;
         Ok(ipc::ProjectHolds::default())
@@ -185,9 +235,54 @@ impl Projects for FakeDaemon {
         Ok(ipc::ProjectHolds::default())
     }
 
+    async fn list_reminders(&self, project: String) -> Result<ipc::FirstMateReminders, Refusal> {
+        held(&project)?;
+        Ok(ipc::FirstMateReminders::default())
+    }
+
+    async fn set_reminder(&self, project: String, set: ipc::SetReminder) -> Result<ipc::FirstMateReminder, Refusal> {
+        held(&project)?;
+        Ok(ipc::FirstMateReminder {
+            id: "reminder-1".into(),
+            project,
+            words: set.words,
+            next_at: set.at.unwrap_or_default(),
+            daily: set.daily_at.is_some(),
+            daily_at: set.daily_at,
+            set_at: "2026-12-02T18:40:00Z".into(),
+        })
+    }
+
+    async fn drop_reminder(&self, project: String, _reminder: String) -> Result<ipc::FirstMateReminders, Refusal> {
+        held(&project)?;
+        Ok(ipc::FirstMateReminders::default())
+    }
+
     async fn list_first_mate_acts(&self, project: String, _since: Option<String>) -> Result<ipc::FirstMateActs, Refusal> {
         held(&project)?;
         Ok(ipc::FirstMateActs::default())
+    }
+
+    async fn list_held_starts(&self, project: String) -> Result<ipc::HeldStarts, Refusal> {
+        held(&project)?;
+        Ok(ipc::HeldStarts::default())
+    }
+
+    async fn settle_start(self: Arc<Self>, project: String, start: String, settle: ipc::SettleStart) -> Result<ipc::HeldStart, Refusal> {
+        held(&project)?;
+        Ok(ipc::HeldStart {
+            id: start,
+            project,
+            job: "job-1".into(),
+            title: "A start".into(),
+            message: "Do it.".into(),
+            kind: None,
+            workflow: None,
+            held_at: "2026-12-03T09:00:00Z".into(),
+            state: ipc::HeldStartState::Settled,
+            outcome: Some(settle.outcome),
+            settled_at: Some("2026-12-03T09:01:00Z".into()),
+        })
     }
 
     async fn undo_first_mate_act(self: Arc<Self>, project: String, act: String, _undo: ipc::UndoFirstMateAct) -> Result<ipc::FirstMateAct, Refusal> {
@@ -202,6 +297,25 @@ impl Projects for FakeDaemon {
             outcome: ipc::FirstMateActOutcome::Done,
             why: None,
             undone_at: Some("2026-12-02T18:40:00Z".into()),
+        })
+    }
+
+    async fn list_notes(&self) -> Result<ipc::FirstMateNotes, Refusal> {
+        Ok(ipc::FirstMateNotes::default())
+    }
+
+    async fn settle_note(&self, note: String, settle: ipc::SettleNote) -> Result<ipc::FirstMateNote, Refusal> {
+        Ok(ipc::FirstMateNote {
+            id: note,
+            kind: ipc::NoteKind::Bug,
+            title: "Title".into(),
+            words: "What".into(),
+            session_id: "session".into(),
+            job_title: String::new(),
+            project: None,
+            held_at: "2026-12-03T01:00:00Z".into(),
+            lapsed_at: None,
+            settled: Some(ipc::NoteSettled { outcome: settle.outcome, at: "2026-12-03T01:05:00Z".into(), by: "mate".into() }),
         })
     }
 
