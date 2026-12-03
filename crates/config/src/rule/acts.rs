@@ -41,7 +41,7 @@ const TELL_WANTED: &str = "one of `message` or `wake`";
 const COMMAND: &[&str] = &["command"];
 const AGENT: &[&str] = &["skill", "drone"];
 const REVIEW_TOOLS: &[&str] = &["tools", "cap_cents"];
-const REVIEW_TOOL: &[&str] = &["id", "only", "on", "blocking"];
+const REVIEW_TOOL: &[&str] = &["id", "only", "on", "blocking", "off"];
 const TRIGGERS: &[(&str, ReviewTrigger)] =
     &[("opened", ReviewTrigger::Opened), ("push", ReviewTrigger::Push), ("ready", ReviewTrigger::Ready)];
 const TRIGGER_WORDS: &[&str] = &["opened", "push", "ready"];
@@ -123,8 +123,9 @@ pub(super) fn act_of(at: &str, value: &Value, out: &mut Vec<Refusal>) -> Option<
     }
 }
 
-/// The tools a rule runs: each a bare id, or `{ id, on, blocking, only }` with the keys it needs.
-/// At least one. A tool with no `on` runs at `opened`; `on: []` runs it only by hand.
+/// The tools a rule runs: each a bare id, or `{ id, on, blocking, off, only }` with the keys it needs.
+/// At least one. A tool with no `on` runs at `opened`; `on: []` runs it only by hand; `off: true` keeps
+/// its settings and never runs it.
 fn review_tools(at: &str, value: &Value, out: &mut Vec<Refusal>) -> Option<Vec<ReviewToolPick>> {
     let items = yaml::list(at, value, out)?;
     super::each(items, |at, item| match item {
@@ -144,8 +145,12 @@ fn review_tools(at: &str, value: &Value, out: &mut Vec<Refusal>) -> Option<Vec<R
                 None => Some(false),
                 Some(value) => yaml::flag(&table.at("blocking"), value, out),
             };
+            let off = match table.optional("off") {
+                None => Some(false),
+                Some(value) => yaml::flag(&table.at("off"), value, out),
+            };
             table.close(REVIEW_TOOL, out);
-            Some(ReviewToolPick { id: id?, only: only?, on: on?, blocking: blocking? })
+            Some(ReviewToolPick { id: id?, only: only?, on: on?, blocking: blocking?, off: off? })
         }
     })
 }

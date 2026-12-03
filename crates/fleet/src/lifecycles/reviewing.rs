@@ -40,7 +40,7 @@ impl Fleet {
             (manifest, held)
         };
         let number = number_of(row, &held).ok_or("the Job has no pull request to run review tools on")?;
-        let opened: Vec<&ReviewToolPick> = picks.iter().filter(|pick| pick.on.contains(&ReviewTrigger::Opened)).collect();
+        let opened: Vec<&ReviewToolPick> = picks.iter().filter(|pick| !pick.off && pick.on.contains(&ReviewTrigger::Opened)).collect();
         let admitted = self.tools_admitted(job, &manifest, number, &opened).await?;
         if admitted.is_empty() {
             return Ok(format!("No review tool applies to #{number}"));

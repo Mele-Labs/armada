@@ -27,9 +27,9 @@ pub struct ReviewRule {
 }
 
 impl ReviewRule {
-    /// The tools that run at `moment`.
+    /// The tools that run at `moment`. A tool switched off runs at none.
     pub fn at(&self, moment: ReviewTrigger) -> impl Iterator<Item = &ReviewToolPick> {
-        self.picks.iter().filter(move |pick| pick.on.contains(&moment))
+        self.picks.iter().filter(move |pick| !pick.off && pick.on.contains(&moment))
     }
 
     pub fn pick(&self, tool: &str) -> Option<&ReviewToolPick> {

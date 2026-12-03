@@ -15,12 +15,14 @@ pub struct ReviewToolPick {
     pub on: Vec<ReviewTrigger>,
     /// An open finding of it holds the merge.
     pub blocking: bool,
+    /// Kept with its settings but never run.
+    pub off: bool,
 }
 
 impl ReviewToolPick {
-    /// A tool as a file that says only its id and narrowing reads: at `opened`, advisory.
+    /// A tool as a file that says only its id and narrowing reads: at `opened`, advisory, on.
     pub fn new(id: Words, only: Narrowing) -> ReviewToolPick {
-        ReviewToolPick { id, only, on: ReviewTrigger::when_unsaid(), blocking: false }
+        ReviewToolPick { id, only, on: ReviewTrigger::when_unsaid(), blocking: false, off: false }
     }
 }
 

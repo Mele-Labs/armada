@@ -945,9 +945,9 @@ pub static REVIEW_RULE_STEPS: &[Step] = &[
     step("The card links to the pull request's Review tab", Verb::Look, "link", "Open in the PR panel"),
 ];
 
-/// `native-review-checks`: Pull requests › Review checks. A tool switched on has its chips under its name: the moments it
-/// runs at, Blocking or Advisory, the files it reads and Edit; a tool switched off is one line. New check and the cap per
-/// PR stand at the foot.
+/// `native-review-checks`: Pull requests › Review checks. Every tool has its chips under its name: the moments it runs at,
+/// Blocking or Advisory, the files it reads and Edit. A tool switched off draws them quieter and is set up the same, and
+/// its switch only says whether it runs. New check and the cap per PR stand at the foot.
 pub const REVIEW_CHECKS: &str = "native-review-checks";
 
 pub static REVIEW_CHECKS_STEPS: &[Step] = &[
@@ -957,7 +957,7 @@ pub static REVIEW_CHECKS_STEPS: &[Step] = &[
     press_on("Pull requests: the review checks of the project", "button", "Pull requests", "group", "Review tools"),
     step("Each check says where it came from and its model, with its switch at the right", Verb::Wheel("region", "Pull requests", 1400), "switch", "Possible bugs, on"),
     step("A check switched on has its chips: the moments it runs at, Blocking, its files and Edit", Verb::Look, "switch", "Possible bugs: Blocking"),
-    step("A check switched off is one line", Verb::Look, "switch", "Risks, on"),
+    step("A check switched off keeps its chips, quieter", Verb::Look, "switch", "Risks: PR opened"),
     press_on("Push off: it runs when the PR opens alone, saved at once", "switch", "Possible bugs: Push", "switch", "Possible bugs: Push"),
     press_on("Advisory to Blocking: its open findings hold the merge", "switch", "API breaking changes: Advisory", "switch", "API breaking changes: Blocking"),
     press_on("The files chip opens the globs it reads", "button", "SQL safety: src/db/**", "textbox", "Files SQL safety reads"),
@@ -966,7 +966,9 @@ pub static REVIEW_CHECKS_STEPS: &[Step] = &[
     press_on("Edit opens the check's prompt and model in place", "button", "Possible bugs: Edit", "textbox", "Prompt of Possible bugs"),
     step("Armada's own check is saved as your copy", Verb::Look, "button", "Save"),
     step("Esc puts it away", Verb::Key("escape"), "button", "Possible bugs: Edit"),
-    press_on("Risks switched on unfolds its chips", "switch", "Risks, on", "button", "Risks: Edit"),
+    press_on("Risks set up while off: Push on, saved, and it stays off", "switch", "Risks: Push", "switch", "Risks, on"),
+    press_on("Advisory to Blocking while off", "switch", "Risks: Advisory", "switch", "Risks: Blocking"),
+    press_on("Risks switched on runs as it was set up", "switch", "Risks, on", "switch", "Risks: Blocking"),
     press_on("New check opens its form at the foot", "button", "New check", "textbox", "New check's name"),
     step("Its name", Verb::Type("Migrations"), "textbox", "New check's name"),
     step("Its prompt", Verb::Type("Read the migrations for a lock held across a long write."), "textbox", "New check's prompt"),

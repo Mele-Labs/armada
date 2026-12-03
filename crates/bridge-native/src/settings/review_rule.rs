@@ -163,6 +163,7 @@ struct Shown {
     kind: ReviewToolKind,
     source: ReviewToolSource,
     model: Option<String>,
+    /// The rule runs it. Off, its chips still say how it is set up.
     on: bool,
     /// How the rule narrows the tool by workflow or feature, said as the line that opens the rule.
     narrowed: Option<String>,
@@ -212,18 +213,33 @@ pub fn narrowing_said(only: &RuleNarrowing, workflow_name: &dyn Fn(&str) -> Stri
     (!parts.is_empty()).then(|| format!("Only {}", parts.join(" and ")))
 }
 
-/// The rule after `tool` is switched `on` or off, or `None` where nothing is left for it to run and it goes. A tool the
-/// rule already runs keeps what narrows it. `current` is the project's rule where it has one.
+/// A tool as the rule first takes it: at PR opened, advisory, on every file, and running.
+fn fresh_pick(tool: &str) -> RuleReviewTool {
+    RuleReviewTool { id: tool.to_string(), only: RuleNarrowing::default(), on: ReviewTrigger::when_unsaid(), blocking: false, off: false }
+}
+
+/// Whether a tool switched off is set up as a fresh one is, so the rule need not keep it.
+fn says_nothing(pick: &RuleReviewTool) -> bool {
+    pick.off && pick.on == ReviewTrigger::when_unsaid() && !pick.blocking && pick.only.is_empty()
+}
+
+/// The rule after `tool` is switched `on` or off, or `None` where nothing is left for it to run and it goes. A tool
+/// switched off stays in the rule with its settings, unless it has none of its own. `current` is the project's rule
+/// where it has one.
 pub fn after_toggle(current: Option<&LifecycleRule>, tool: &str, on: bool, project: &str) -> Option<LifecycleRule> {
     let mut picks = picks_of(current);
-    let held = picks.iter().position(|one| one.id == tool);
-    match (on, held) {
-        (true, None) => picks.push(RuleReviewTool { id: tool.to_string(), only: RuleNarrowing::default(), on: ReviewTrigger::when_unsaid(), blocking: false }),
-        (false, Some(at)) => {
-            picks.remove(at);
-        }
-        _ => {}
+    match (on, picks.iter_mut().find(|one| one.id == tool)) {
+        (true, None) => picks.push(fresh_pick(tool)),
+        (on, Some(held)) => held.off = !on,
+        (false, None) => {}
     }
+    with_picks(current, picks, project)
+}
+
+/// The rule running `picks`, each tool switched off that says nothing left out, or `None` where none is left and the
+/// rule goes.
+fn with_picks(current: Option<&LifecycleRule>, mut picks: Vec<RuleReviewTool>, project: &str) -> Option<LifecycleRule> {
+    picks.retain(|one| !says_nothing(one));
     let mut rule = current.cloned().unwrap_or_else(|| rules::blank(RULE_ID, RULE_NAME, PieceScope::Within { id: project.to_string() }, RuleWhen::Job { event: "pull_request_opened".into() }, Vec::new()));
     let at = rule.does.iter().position(|one| rules::review_picks(&one.what).is_some());
     match (picks.is_empty(), at) {
@@ -241,15 +257,19 @@ pub fn after_toggle(current: Option<&LifecycleRule>, tool: &str, on: bool, proje
     (!rule.does.is_empty()).then_some(rule)
 }
 
-/// The rule with the pick of `tool` changed by `change`, or `None` where the rule does not run it.
-pub fn with_pick(current: Option<&LifecycleRule>, tool: &str, change: impl FnOnce(&mut RuleReviewTool)) -> Option<LifecycleRule> {
-    let mut rule = current?.clone();
-    let act = rule.does.iter_mut().find_map(|one| match &mut one.what {
-        RuleAct::RunReviewTools { tools, .. } => Some(tools),
-        _ => None,
-    })?;
-    change(act.iter_mut().find(|one| one.id == tool)?);
-    Some(rule)
+/// The rule with the pick of `tool` changed by `change`, or `None` where nothing is left and the rule goes. A tool the
+/// rule does not hold yet is taken in switched off, so setting it up never starts it.
+pub fn with_pick(current: Option<&LifecycleRule>, tool: &str, project: &str, change: impl FnOnce(&mut RuleReviewTool)) -> Option<LifecycleRule> {
+    let mut picks = picks_of(current);
+    let at = match picks.iter().position(|one| one.id == tool) {
+        Some(at) => at,
+        None => {
+            picks.push(RuleReviewTool { off: true, ..fresh_pick(tool) });
+            picks.len() - 1
+        }
+    };
+    change(&mut picks[at]);
+    with_picks(current, picks, project)
 }
 
 /// The rule with its cap per PR set, or `None` where it runs no tool to cap.
@@ -308,9 +328,9 @@ impl ReviewRule {
                     kind: tool.kind,
                     source: tool.source,
                     model: tool.model.clone(),
-                    on: pick.is_some(),
+                    on: pick.is_some_and(|pick| !pick.off),
                     narrowed: elsewhere.as_ref().and_then(|only| narrowing_said(only, workflow_name)),
-                    triggers: pick.map(|pick| pick.on.clone()).unwrap_or_default(),
+                    triggers: pick.map_or_else(ReviewTrigger::when_unsaid, |pick| pick.on.clone()),
                     blocking: pick.is_some_and(|pick| pick.blocking),
                     paths: pick.map(|pick| pick.only.paths.clone()).unwrap_or_default(),
                 }
@@ -483,13 +503,11 @@ impl SettingsOverlay {
             if one.narrowed.is_some() {
                 out.extend(self.review_rule.links.get(&one.id).map(|handle| (handle.clone(), Stop::Link)));
             }
-            if one.on {
-                for chip in Chip::ALL {
-                    out.extend(self.review_rule.chips.get(&(one.id.clone(), chip)).map(|handle| (handle.clone(), Stop::Chip(one.id.clone(), chip))));
-                }
-                if matches!(&self.review_rule.open, Some(Open::Edit(id)) if *id == one.id) {
-                    form(&mut out);
-                }
+            for chip in Chip::ALL {
+                out.extend(self.review_rule.chips.get(&(one.id.clone(), chip)).map(|handle| (handle.clone(), Stop::Chip(one.id.clone(), chip))));
+            }
+            if matches!(&self.review_rule.open, Some(Open::Edit(id)) if *id == one.id) {
+                form(&mut out);
             }
         }
         if self.review_rule.tools.as_ref().is_some_and(Result::is_ok) {
@@ -567,16 +585,14 @@ impl SettingsOverlay {
             return;
         }
         let current = self.review_rule.rule_held().cloned();
-        let on = !picks_of(current.as_ref()).iter().any(|one| one.id == tool);
-        if !on && matches!(&self.review_rule.open, Some(Open::Scope(id) | Open::Edit(id)) if id == tool) {
-            self.review_rule.open = None;
-        }
+        let on = !picks_of(current.as_ref()).iter().any(|one| one.id == tool && !one.off);
         let next = after_toggle(current.as_ref(), tool, on, &project);
         self.save_review_rule(next, window, cx);
     }
 
     /// A chip pressed: a moment or Blocking switched and saved at once, the files or the prompt opened in place.
-    fn press_review_chip(&mut self, tool: &str, chip: Chip, window: &mut Window, cx: &mut Context<Self>) {
+    pub fn press_review_chip(&mut self, tool: &str, chip: Chip, window: &mut Window, cx: &mut Context<Self>) {
+        let Some((project, _)) = self.scope.project.clone() else { return };
         if !self.review_rule_ready() {
             return;
         }
@@ -584,14 +600,14 @@ impl SettingsOverlay {
         let next = match chip {
             Chip::Opened | Chip::Push | Chip::Ready => {
                 let Some(trigger) = chip.trigger() else { return };
-                with_pick(current.as_ref(), tool, |pick| pick.on = toggled(&pick.on, trigger))
+                with_pick(current.as_ref(), tool, &project, |pick| pick.on = toggled(&pick.on, trigger))
             }
-            Chip::Blocking => with_pick(current.as_ref(), tool, |pick| pick.blocking = !pick.blocking),
+            Chip::Blocking => with_pick(current.as_ref(), tool, &project, |pick| pick.blocking = !pick.blocking),
             Chip::Scope => return self.open_review_scope(tool, window, cx),
             Chip::Edit => return self.open_review_edit(tool, window, cx),
         };
-        if let Some(next) = next {
-            self.save_review_rule(Some(next), window, cx);
+        if next != current {
+            self.save_review_rule(next, window, cx);
         }
     }
 
@@ -613,13 +629,15 @@ impl SettingsOverlay {
     /// Enter in the files: the tool reads the globs typed, all files where none is.
     fn save_review_scope(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(Open::Scope(tool)) = self.review_rule.open.clone() else { return };
+        let Some((project, _)) = self.scope.project.clone() else { return };
         if !self.review_rule_ready() {
             return;
         }
         let paths = globs_of(&self.review_rule.fields.globs.read(cx).value());
         let current = self.review_rule.rule_held().cloned();
-        if let Some(next) = with_pick(current.as_ref(), &tool, |pick| pick.only.paths = paths) {
-            self.save_review_rule(Some(next), window, cx);
+        let next = with_pick(current.as_ref(), &tool, &project, |pick| pick.only.paths = paths);
+        if next != current {
+            self.save_review_rule(next, window, cx);
         }
         self.review_rule.open = None;
         if let Some(handle) = self.review_rule.chips.get(&(tool, Chip::Scope)).cloned() {
@@ -842,14 +860,18 @@ pub fn block(this: &SettingsOverlay, look: &Look, window: &Window, cx: &Context<
     .into_any_element()
 }
 
-/// A chip on a tool's second line: filled where it is on, outlined where not, in `hue` where it is the Blocking chip.
+/// A chip on a tool's second line: filled where it is on, outlined where not, in `hue` where it is the Blocking chip. On a
+/// tool switched off, every chip is quieter and unfilled, and still pressed the same.
 #[allow(clippy::too_many_arguments)]
 fn chip(this: &SettingsOverlay, tool: &Shown, kind: Chip, said: String, on: bool, hue: Option<(Hsla, Hsla)>, wide: Option<gpui::Pixels>, hover: &'static str, look: &Look, window: &Window, cx: &Context<SettingsOverlay>) -> AnyElement {
     let off = !this.live || this.review_rule.saving;
-    let (ink, ground, edge) = match (on, hue) {
-        (true, Some((ink, ground))) => (ink, ground, ink),
-        (true, None) => (look.color(token::FG_DEFAULT), look.color(token::ACCENT_MUTED), look.color(token::ACCENT)),
-        (false, _) => (look.color(token::FG_MUTED), gpui::transparent_black(), look.color(token::BORDER_DEFAULT)),
+    let (ink, ground, edge) = match (tool.on, on, hue) {
+        (true, true, Some((ink, ground))) => (ink, ground, ink),
+        (true, true, None) => (look.color(token::FG_DEFAULT), look.color(token::ACCENT_MUTED), look.color(token::ACCENT)),
+        (true, false, _) => (look.color(token::FG_MUTED), gpui::transparent_black(), look.color(token::BORDER_DEFAULT)),
+        (false, true, Some((ink, _))) => (look.color(token::FG_MUTED), gpui::transparent_black(), ink),
+        (false, true, None) => (look.color(token::FG_MUTED), gpui::transparent_black(), look.color(token::ACCENT)),
+        (false, false, _) => (look.color(token::FG_SUBTLE), gpui::transparent_black(), look.color(token::BORDER_SUBTLE)),
     };
     let (id, chip_id) = (tool.id.clone(), format!("review-chip-{}-{kind:?}", tool.id));
     let handle = this.review_rule.chips.get(&(tool.id.clone(), kind)).cloned();
@@ -1019,7 +1041,7 @@ fn prompt_field(this: &SettingsOverlay, look: &Look, name: String) -> AnyElement
 }
 
 /// One tool: its kind, its name over where it came from and its model, any line that narrows it, and its switch in the
-/// fixed column. Switched on, its chips under it, and the form a chip opened.
+/// fixed column. Its chips under it, on or off, and the form a chip opened.
 fn row(this: &SettingsOverlay, n: usize, one: Shown, column: gpui::Pixels, look: &Look, window: &Window, cx: &Context<SettingsOverlay>) -> AnyElement {
     let (glyph, kind_said) = kind_glyph(one.kind);
     let off = !this.live || this.review_rule.saving;
@@ -1069,7 +1091,7 @@ fn row(this: &SettingsOverlay, n: usize, one: Shown, column: gpui::Pixels, look:
     // The second line and any form stand under the name, past the glyph.
     let indent = look.length(token::SPACE_4) + look.length(token::SPACE_3);
     let form: Option<AnyElement> = match &this.review_rule.open {
-        Some(Open::Scope(tool)) if *tool == one.id && one.on => Some(well(
+        Some(Open::Scope(tool)) if *tool == one.id => Some(well(
             look,
             &format!("review-scope-{}", one.id),
             vec![
@@ -1077,7 +1099,7 @@ fn row(this: &SettingsOverlay, n: usize, one: Shown, column: gpui::Pixels, look:
                 small(look, "Empty reads all files", look.color(token::FG_SUBTLE)).into_any_element(),
             ],
         )),
-        Some(Open::Edit(tool)) if *tool == one.id && one.on => Some(well(
+        Some(Open::Edit(tool)) if *tool == one.id => Some(well(
             look,
             &format!("review-edit-{}", one.id),
             vec![
@@ -1105,7 +1127,7 @@ fn row(this: &SettingsOverlay, n: usize, one: Shown, column: gpui::Pixels, look:
                 .children(narrowed.map(|line| div().flex().child(line))),
         )
         .child(div().flex_none().w(column).flex().justify_end().child(switch));
-    let second = one.on.then(|| div().pl(indent).child(chips(this, &one, column, look, window, cx)));
+    let second = div().pl(indent).child(chips(this, &one, column, look, window, cx));
     div()
         .id(SharedString::from(format!("review-rule-row-{}", one.id)))
         .flex()
@@ -1115,7 +1137,7 @@ fn row(this: &SettingsOverlay, n: usize, one: Shown, column: gpui::Pixels, look:
         .py(look.length(token::SPACE_3))
         .when(n > 0, |row| row.border_t(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)))
         .child(top)
-        .children(second)
+        .child(second)
         .children(form.map(|form| div().pl(indent).child(form)))
         .into_any_element()
 }
@@ -1170,7 +1192,7 @@ mod tests {
     }
 
     fn pick(id: &str) -> RuleReviewTool {
-        RuleReviewTool { id: id.into(), only: RuleNarrowing::default(), on: ReviewTrigger::when_unsaid(), blocking: false }
+        RuleReviewTool { id: id.into(), only: RuleNarrowing::default(), on: ReviewTrigger::when_unsaid(), blocking: false, off: false }
     }
 
     #[test]
@@ -1183,12 +1205,33 @@ mod tests {
     #[test]
     fn a_chip_changes_only_its_own_tool_and_the_cap_stays() {
         let before = rule(vec![pick("bugs"), pick("risks")], Some(400));
-        let after = with_pick(Some(&before), "risks", |one| one.blocking = true).expect("the rule runs risks");
+        let after = with_pick(Some(&before), "risks", "work-api", |one| one.blocking = true).expect("the rule runs risks");
         let picks = picks_of(Some(&after));
         assert!(picks.iter().find(|one| one.id == "risks").is_some_and(|one| one.blocking));
         assert!(picks.iter().find(|one| one.id == "bugs").is_some_and(|one| !one.blocking));
         assert_eq!(cap_of(Some(&after)), Some(400));
-        assert!(with_pick(Some(&before), "simplify", |one| one.blocking = true).is_none(), "a tool the rule does not run");
+    }
+
+    #[test]
+    fn a_chip_on_a_tool_the_rule_does_not_hold_takes_it_in_switched_off() {
+        let before = rule(vec![pick("bugs")], None);
+        let after = with_pick(Some(&before), "simplify", "work-api", |one| one.blocking = true);
+        let simplify = picks_of(after.as_ref()).into_iter().find(|one| one.id == "simplify").expect("taken in");
+        assert!(simplify.off && simplify.blocking, "{simplify:?}");
+        let fresh = with_pick(None, "simplify", "work-api", |one| one.on = toggled(&one.on, ReviewTrigger::Push));
+        assert!(picks_of(fresh.as_ref()).iter().all(|one| one.off), "a rule made by a chip runs nothing");
+    }
+
+    #[test]
+    fn a_switch_off_keeps_the_settings_and_the_rule_goes_only_when_nothing_is_set_up() {
+        let set_up = RuleReviewTool { blocking: true, on: vec![ReviewTrigger::Push], ..pick("sql") };
+        let before = rule(vec![set_up.clone(), pick("bugs")], Some(400));
+        let after = after_toggle(Some(&before), "sql", false, "work-api");
+        assert_eq!(picks_of(after.as_ref()), [RuleReviewTool { off: true, ..set_up.clone() }, pick("bugs")]);
+        let both = after_toggle(after.as_ref(), "bugs", false, "work-api");
+        assert_eq!(picks_of(both.as_ref()), [RuleReviewTool { off: true, ..set_up.clone() }], "bugs says nothing of its own and goes");
+        assert_eq!(picks_of(after_toggle(both.as_ref(), "sql", true, "work-api").as_ref()), [set_up], "switched on again as it was set");
+        assert!(after_toggle(Some(&rule(vec![pick("bugs")], None)), "bugs", false, "work-api").is_none(), "nothing set up, the rule goes");
     }
 
     #[test]
@@ -1208,6 +1251,45 @@ mod tests {
     fn the_files_are_globs_split_by_commas_and_none_is_all_files() {
         assert_eq!(globs_of("src/db/**, migrations/**"), ["src/db/**", "migrations/**"]);
         assert!(globs_of(" , ").is_empty());
+    }
+
+    fn checks_opened(cx: &mut gpui::TestAppContext) -> (Entity<SettingsOverlay>, &mut gpui::VisualTestContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::look::init(cx);
+            crate::keymap::install(&crate::keymap::Rebinding::default(), cx);
+        });
+        let (overlay, cx) = cx.add_window_view(|window, cx| {
+            let mut mock = super::super::mock::MockFleet::new();
+            mock.review_checks_project();
+            SettingsOverlay::new(super::super::wire::Wire::Mock(Box::new(mock)), window, cx)
+        });
+        cx.update(|window, cx| overlay.update(cx, |this, cx| this.show(None, false, window, cx)));
+        cx.run_until_parked();
+        cx.update(|window, cx| overlay.update(cx, |this, cx| this.edit(Some(("work-api".into(), "work-api".into())), window, cx)));
+        cx.run_until_parked();
+        (overlay, cx)
+    }
+
+    fn held_pick(overlay: &Entity<SettingsOverlay>, cx: &mut gpui::VisualTestContext, tool: &str) -> Option<RuleReviewTool> {
+        overlay.read_with(cx, |this, _| picks_of(this.review_rule.rule_held()).into_iter().find(|one| one.id == tool))
+    }
+
+    #[gpui::test]
+    fn a_chip_pressed_on_a_check_switched_off_saves_the_setting_and_leaves_it_off(cx: &mut gpui::TestAppContext) {
+        let (overlay, cx) = checks_opened(cx);
+        assert!(held_pick(&overlay, cx, "risks").is_none(), "Risks is off and set up as a fresh check");
+        cx.update(|window, cx| overlay.update(cx, |this, cx| this.press_review_chip("risks", Chip::Push, window, cx)));
+        cx.run_until_parked();
+        cx.update(|window, cx| overlay.update(cx, |this, cx| this.press_review_chip("risks", Chip::Blocking, window, cx)));
+        cx.run_until_parked();
+        let risks = held_pick(&overlay, cx, "risks").expect("kept in the rule");
+        assert_eq!((risks.off, risks.on.as_slice(), risks.blocking), (true, [ReviewTrigger::Opened, ReviewTrigger::Push].as_slice(), true));
+        // Switched on, it runs as it was set up.
+        cx.update(|window, cx| overlay.update(cx, |this, cx| this.toggle_review_rule_tool("risks", window, cx)));
+        cx.run_until_parked();
+        let risks = held_pick(&overlay, cx, "risks").expect("kept in the rule");
+        assert_eq!((risks.off, risks.blocking), (false, true));
     }
 
     #[test]

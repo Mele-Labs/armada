@@ -476,7 +476,7 @@ pub fn act_options(vocab: &Vocab, when: Option<&RuleWhen>) -> Vec<Opt> {
     out.push(opt("Run a skill", Next::Words { name: "Skill", make: Rc::new(|skill| Set::Act(RuleAct::RunSkill { skill })) }));
     out.push(opt("Run a Drone", Next::Words { name: "Prompt", make: Rc::new(|prompt| Set::Act(RuleAct::RunDrone { prompt })) }));
     if !vocab.review_tools.is_empty() {
-        let tools = vocab.review_tools.iter().map(|(id, name)| set(name.clone(), Set::Act(RuleAct::RunReviewTools { tools: vec![RuleReviewTool { id: id.clone(), only: RuleNarrowing::default(), on: ReviewTrigger::when_unsaid(), blocking: false }], cap_cents: None }))).collect();
+        let tools = vocab.review_tools.iter().map(|(id, name)| set(name.clone(), Set::Act(RuleAct::RunReviewTools { tools: vec![RuleReviewTool { id: id.clone(), only: RuleNarrowing::default(), on: ReviewTrigger::when_unsaid(), blocking: false, off: false }], cap_cents: None }))).collect();
         out.push(opt("Run review tools", Next::More(tools)));
     }
     out
@@ -560,7 +560,7 @@ pub fn add_tool_options(vocab: &Vocab, picks: &[RuleReviewTool], cap_cents: Opti
         .filter(|(id, _)| !picks.iter().any(|one| one.id == *id))
         .map(|(id, name)| {
             let mut tools = picks.to_vec();
-            tools.push(RuleReviewTool { id: id.clone(), only: RuleNarrowing::default(), on: ReviewTrigger::when_unsaid(), blocking: false });
+            tools.push(RuleReviewTool { id: id.clone(), only: RuleNarrowing::default(), on: ReviewTrigger::when_unsaid(), blocking: false, off: false });
             set(name.clone(), Set::Act(RuleAct::RunReviewTools { tools, cap_cents }))
         })
         .collect()

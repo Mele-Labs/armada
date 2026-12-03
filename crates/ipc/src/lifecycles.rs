@@ -260,6 +260,9 @@ pub struct RuleReviewTool {
     /// An open finding of it holds the merge. Absent is advisory.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub blocking: bool,
+    /// Kept with its settings but never run. Absent runs it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub off: bool,
 }
 
 /// Where a review tool applies: empty means always, any entry of one list matches, and every list

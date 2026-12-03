@@ -198,13 +198,14 @@ The timeline enters each change as `session.copy`, naming what changed and who.
 It is one act in a rule's `do`, and `crates/core-model/src/rule/act.rs` lists the acts a rule has.
 [Pull review](pull-review.md), *Agent runs*, owns what Fleet does with the tools it started.
 
-A tool is a bare id, or `{ id, on, blocking, only }` with the keys it needs.
+A tool is a bare id, or `{ id, on, blocking, off, only }` with the keys it needs.
 At least one tool is named.
 
 | Key | Holds | Default |
 |---|---|---|
 | `on` | A list of `opened`, `push`, `ready` | `opened` |
 | `blocking` | `true` or `false` | `false` |
+| `off` | `true` keeps the tool and its settings in the rule and never runs it | `false` |
 | `only` | The narrowing below | Always |
 
 **`cap_cents` is a key of the act, beside `tools`**: the most one pull request's runs may cost, in cents.

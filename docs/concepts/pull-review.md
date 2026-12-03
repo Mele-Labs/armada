@@ -223,6 +223,8 @@ The thread shows the set as one `pr_checks` row, replaced as a tool moves and as
 **One card in Needs you for each pull request, raised only when something is left after the re-run.**
 Left is each finding not cleared or waived, disputes and findings the Job never marked among them, and each tool that failed.
 The card names the pull request and what is left, puts the Job's dispute beside its finding, marks which findings hold the merge, and says in one line what the Job fixed.
+Each finding is one row that opens to its detail, up to 12 of its lines as the head holds them, the dispute and its acts.
+Its file opens the pull request's Files, and Discuss quotes it into the Job's message box.
 A pull request with nothing left raises no card.
 The pull request's tools pane shows each finding's mark, whether its tool is blocking, and a dispute with its reason.
 
@@ -243,7 +245,7 @@ The owner's decision of 2 Dec 2026 reverses the earlier rule that checks never h
 **A tool's `blocking` is set per project and defaults to false.** It is the tool's entry in the rule, so the same tool can block in one project and advise in another.
 
 **A spend cap holds the runs a rule starts.** The rule's `cap_cents` is the most one pull request's runs may cost, counted from the cost kept with each run.
-At the cap, the runs still to start wait and the set is `held_at_cap`, and the card asks him to let them go on.
+At the cap, the runs still to start wait and the set is `held_at_cap`, and the card says so with the cap and asks him to run them.
 Every run kept for the pull request counts, the ones he started by hand included.
 Letting them go on lasts until the next push: the held runs start, and so does anything the rule starts before the head moves.
 
@@ -253,11 +255,13 @@ Letting them go on lasts until the next push: the held runs start, and so does a
 
 **The checks are in Settings › Pull requests › Review tools**, one row for each tool the project's repositories have.
 A row names the tool, where it came from and its model, and carries a switch, chips for its triggers (PR opened, Push, Job ready), Blocking or Advisory, and its scope, and Edit.
-A press on a chip switches it, Edit opens the tool's prompt and model in place, New check adds a tool, and a row switched off folds to one line.
+A press on a chip switches it, Edit opens the tool's prompt and model in place, and New check adds a tool.
+A row switched off keeps its chips, drawn quieter and pressed the same, so a check is set up before it runs.
 The foot holds the cap per pull request, in dollars, and says it is kept with the project.
 
-They edit one rule, *Review my PRs* (`review-my-prs`): the tools switched on, each with its `on`, `blocking` and narrowing, and the rule's `cap_cents`.
-The first switch on makes the rule, a switch off takes its tool out, and the last switch off takes the rule away.
+They edit one rule, *Review my PRs* (`review-my-prs`): its tools, each with its `on`, `blocking` and narrowing, and the rule's `cap_cents`.
+A switch off keeps the tool in the rule with `off: true` and its settings, and Fleet never runs a tool that says `off`.
+The first switch on or chip pressed makes the rule, and it goes once no tool is on and no tool switched off has settings of its own.
 The scope chip says All files, or the paths the tool is narrowed to, and a press on it opens the rule in the Workflow editor.
 A tool's prompt and `model` stay in its own file ([Review tools](#review-tools)); the rule holds the rest.
 

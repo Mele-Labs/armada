@@ -256,7 +256,8 @@ impl Fleet {
         let mut tools: Vec<String> = Vec::new();
         for tool in view.tools.iter().filter(|tool| !tool.findings.is_empty()) {
             // A tool the rule does not name, as one he pressed by hand, has no scope: every push touches it.
-            if rule.pick(&tool.id).is_none_or(|pick| scope_touched(pick, changed.as_deref())) {
+            // One the rule names but has switched off does not run again.
+            if rule.pick(&tool.id).is_none_or(|pick| !pick.off && scope_touched(pick, changed.as_deref())) {
                 tools.push(tool.id.clone());
             }
         }

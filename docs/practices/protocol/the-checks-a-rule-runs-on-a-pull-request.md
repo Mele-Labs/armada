@@ -2,7 +2,7 @@
 
 **Part of:** [Protocol: the Fleet/Bridge seam](../protocol.md).
 
-Since 30 Nov 2026, and the triggers, blocking, disputes, the owner's acts, the cap and the leftovers card since 2 Dec 2026. `docs/concepts/pull-review.md`, *Agent runs*.
+Since 30 Nov 2026, the triggers, blocking, disputes, the owner's acts, the cap and the leftovers card since 2 Dec 2026, and `off` since 3 Dec 2026. `docs/concepts/pull-review.md`, *Agent runs*.
 **Additive only**: one operation, one route, one thread row kind, one notice and the types they carry, then new fields and variants that all read as absent from what was kept.
 The protocol ID moves with `crates/ipc/src`, the operation file and the route table, and there is no number to take.
 The act itself, `run_review_tools`, is the rule's and was added with the rule files; this page is what Fleet does when it is done.
@@ -20,10 +20,10 @@ The act itself, `run_review_tools`, is the rule's and was added with the rule fi
 | `send_back_check_finding` (`POST /review_checks/send_back`, Bridge only) | Bridge writes | `SendBackCheckFinding` `{ repository, number, finding }`. The finding is `sent_back`, and the Job is told and has one more round for it |
 | `rule_on_dispute` (`POST /review_checks/dispute`, Bridge only) | Bridge writes | `RuleOnDispute` `{ repository, number, finding, agree }`. `agree` makes it `waived`, with the Job's `why` as the `reason`; not agreeing makes it `sent_back` |
 | `release_check_cap` (`POST /review_checks/release_cap`, Bridge only) | Bridge writes | `ReleaseCheckCap` `{ repository, number }`: the runs held past the pull request's cap go on, and so does any the rule starts until the next push. Answers `ChecksStarted` |
-| `CheckLeftovers` | Fleet writes, Bridge reads | The card in Needs you for one pull request, a `WaitingItem` of source `check_leftovers` with id `check_leftovers:<repository>#<number>` that carries it as `check_leftovers`: `{ repository, number, title, findings[], fixed, merge_held?, held_at_cap? }`. `fixed` counts the findings the Job fixed in its round, `merge_held` is `true` while a blocking finding is open, and `held_at_cap` while runs wait past the cap, when the card is raised with no finding too |
-| `CheckLeftover` | Fleet writes, Bridge reads | One finding on the card: `{ id, tool, blocking?, place?, title, detail, mark, why? }`. `tool` is the tool's name, `detail` a sentence or two, or Fleet's reason for a tool that failed to run, and `why` the Job's sentence, which for `disputed` is its reason |
+| `CheckLeftovers` | Fleet writes, Bridge reads | The card in Needs you for one pull request, a `WaitingItem` of source `check_leftovers` with id `check_leftovers:<repository>#<number>` that carries it as `check_leftovers`: `{ repository, number, title, findings[], fixed, merge_held?, held_at_cap?, cap_cents? }`. `fixed` counts the findings the Job fixed in its round, `merge_held` is `true` while a blocking finding is open, and `held_at_cap` while runs wait past the cap, when the card is raised with no finding too. `cap_cents` is the rule's cap, absent where it names none |
+| `CheckLeftover` | Fleet writes, Bridge reads | One finding on the card: `{ id, tool, blocking?, place?, title, detail, mark, why?, lines? }`. `tool` is the tool's name, `detail` a sentence or two, or Fleet's reason for a tool that failed to run, `why` the Job's sentence, which for `disputed` is its reason, and `lines` up to 12 of the lines `place` names from its start, read from the repository at the head its tool ran on, absent where they would not read |
 | `RuleAct::RunReviewTools` | Bridge writes, Fleet reads | `{ tools[], cap_cents? }`. `cap_cents` is the most one pull request's runs may cost, and absent is no cap |
-| `RuleReviewTool` | Bridge writes, Fleet reads | `{ id, only?, on, blocking? }`. `on` is a list of `ReviewTrigger`, `opened`, `push` or `ready`, and absent reads as `["opened"]`, so a rule saved before triggers runs as it did; an empty list runs the tool only by hand. `blocking` absent is advisory. Scope stays `only.paths` |
+| `RuleReviewTool` | Bridge writes, Fleet reads | `{ id, only?, on, blocking?, off? }`. `on` is a list of `ReviewTrigger`, `opened`, `push` or `ready`, and absent reads as `["opened"]`, so a rule saved before triggers runs as it did; an empty list runs the tool only by hand. `blocking` absent is advisory. `off` is `true` for a tool kept with its settings that Fleet never runs, at any moment or in a fix round's re-run, and is left out where it runs. Scope stays `only.paths` |
 | `ReviewTool` | Fleet writes, Bridge reads | `model?`: the model the tool file's front matter names, which its runs use. Absent runs it on the project's review model |
 
 **Where the reason travels.** A dispute's reason is the finding's `why`, the Job's own sentence, as every mark of the Job's already carried one.
@@ -94,7 +94,7 @@ Auto-merge the forge was already asked for is not taken back.
 **A Fleet that stopped mid-set finishes it.** The store keeps each set (`check_sets`, `check_set_tools` and `check_set_marks`, migration `20261130T0300Z-check_sets.kept.sql`, new tables and nothing altered).
 At start Fleet ends the runs of each untold set that nothing holds, draws the set, and tells the Job if every tool has ended.
 
-**Every new field reads from what was kept.** `on` absent is `["opened"]`, `blocking` and `disputed` absent are `false`, and `cap_cents`, `model` and `merge_held` absent are none, so rule files, rows and marks written before this read as they did.
+**Every new field reads from what was kept.** `on` absent is `["opened"]`, `blocking`, `off` and `disputed` absent are `false`, and `cap_cents`, `model` and `merge_held` absent are none, so rule files, rows and marks written before this read as they did.
 
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 A Bridge that does not know `pr_checks` meets a row kind it cannot read, which is the skew refusing before it can.
