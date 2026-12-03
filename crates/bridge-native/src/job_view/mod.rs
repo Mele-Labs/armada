@@ -114,6 +114,7 @@ pub(crate) mod rows;
 mod row_views;
 mod judge_tab;
 mod lanes;
+mod mate_card;
 mod lanes_copy;
 mod ledger;
 mod mods_made;
@@ -636,6 +637,8 @@ pub struct JobView {
     drawn: Rc<std::cell::Cell<u64>>,
     /// The thread's rows as views of their own, so a pulse draws its row and not the thread (`row_views`).
     rows: row_views::Rows,
+    /// The row he chose on a first mate's ask, and its field (`mate_card`).
+    mate: mate_card::MateCard,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -773,10 +776,13 @@ impl JobView {
             .into_iter()
             .map(|(id, thread)| (id, HeldThread::from_read(thread, 1)))
             .collect();
+        let (mate, mate_sends) = mate_card::MateCard::new(window, cx);
+        subscriptions.push(mate_sends);
         JobView {
             list,
             fleet,
             mock,
+            mate,
             mock_needs: HashMap::new(),
             pull_filter: Default::default(),
             mock_queued: if mock_on { crate::mock::queued() } else { Default::default() },

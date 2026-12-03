@@ -164,6 +164,9 @@ fn view_label(scope: Scope, group: Group) -> String {
 mod asleep_mac;
 mod board;
 mod board_clashes;
+pub(crate) mod first_mate;
+pub(crate) mod lead;
+pub(crate) mod mate_sprite;
 mod leads;
 #[cfg(test)]
 mod leads_tests;
@@ -178,6 +181,8 @@ mod built_tests;
 mod prioritise_tests;
 #[cfg(test)]
 mod ending_tests;
+#[cfg(test)]
+mod first_mate_tests;
 
 /// An End he pressed that Fleet has not yet served: what the record held before it, when he pressed it, and the
 /// Mac it ends on, by name, where that is not this one.
@@ -1689,12 +1694,24 @@ pub struct JobsList {
     builds: built::Builds,
     leads_at: Option<std::time::Instant>,
     leads_read: Option<Task<()>>,
+    /// Since when the first mate of the project on screen is past its daily token cap, read with the sub projects.
+    mate_capped: Option<String>,
     /// The sheet that names a sub project, while it is open.
     naming: Option<(Entity<name_sheet::NameSheet>, Subscription)>,
     /// The sheet End all and an End that leaves work in flight ask on, while it is open.
     confirm: Option<(Entity<crate::job_parts::confirm::Confirm>, Vec<Subscription>)>,
     /// A feature's or a sub project's board, with the picks as they stood when it opened: a Job opened since stands in its place.
     board: Option<(Entity<board::LeadBoard>, u64)>,
+    /// Each project's first mate, by its session, which is never a Job in the list: its row is pinned over the list.
+    mates: Vec<SessionRecord>,
+    /// The first mate's view, with the picks as they stood when it opened: a Job opened since stands in its place.
+    mate: Option<(Entity<first_mate::MateView>, u64)>,
+    /// The Job area's view, which the first mate's Talk draws: its thread is a Job's thread.
+    job_view: Option<gpui::AnyView>,
+    /// The first mate's area chip he chose, whose items its card brings first.
+    mate_area: Option<String>,
+    /// The open lead's view, kept while it stays the open Job.
+    lead: Option<Entity<lead::LeadView>>,
 }
 
 /// How the Jobs list on mock Jobs is grouped while a walk plays. A walk about the view button opens by state, as a first start does;
@@ -1800,6 +1817,20 @@ impl JobsList {
                 this.hold_asked_titles(&mut jobs);
                 this.hold_ending(&mut jobs);
             }
+            let mates: Vec<SessionRecord> = held.jobs.iter().filter(|job| job.operator).cloned().collect();
+            let mates_moved = mates != this.mates;
+            let mut offs: Vec<String> = Vec::new();
+            if mates_moved {
+                // A project whose first mate ran and runs no more says so once (decided 3 Dec): its row turns grey.
+                let live = |all: &[SessionRecord]| -> Vec<String> { all.iter().filter(|one| one.state == SessionState::Live).filter_map(|one| one.hosted.as_ref()?.project.clone()).collect() };
+                let now = live(&mates);
+                let gone: Vec<String> = live(&this.mates).into_iter().filter(|project| !now.contains(project)).collect();
+                this.mates = mates;
+                for project in gone {
+                    let name = names.projects.get(&project).cloned().unwrap_or(project);
+                    offs.push(format!("The first mate of {name} is off"));
+                }
+            }
             let builds = built::Builds::of(held.offers.as_ref()).with_build(held.build.as_ref(), crate::pairing::macs(cx));
             if !unmoved && (jobs != this.jobs || names != this.names) {
                 this.jobs = jobs;
@@ -1810,17 +1841,23 @@ impl JobsList {
             } else if builds != this.builds {
                 this.builds = builds;
                 this.relist(cx);
+            } else if mates_moved {
+                // A first mate's items mark its project in the switcher.
+                this.relist(cx);
             }
-            if this.resume_open() {
+            if this.resume_open() || mates_moved {
                 cx.notify();
             }
             this.refresh_leads(false, cx);
+            for said in offs {
+                crate::toasts::tell(said, cx);
+            }
         });
         let (scope, group, order) = read_deck();
         crate::queued::begin(true, cx);
         let held = fleet.read(cx).held();
         let names = Names::of(held.repositories.as_deref().unwrap_or_default(), held.projects.as_ref()).with_flows(held.workflows.as_deref());
-        let jobs = held.jobs.iter().filter(|job| !job.operator).cloned().collect();
+        let jobs = held.jobs.iter().cloned().collect();
         Self::with(jobs, names, scope, group, order, read_view(), true, Some(fleet.clone()), Some(watch), cx)
     }
 
@@ -1852,6 +1889,7 @@ impl JobsList {
         cx: &mut Context<Self>,
     ) -> Self {
         let fleet_held = fleet.is_some();
+        let (mates, jobs): (Vec<SessionRecord>, Vec<SessionRecord>) = jobs.into_iter().partition(|job| job.operator);
         let mut this = JobsList {
             jobs,
             lines: Vec::new(),
@@ -1899,9 +1937,15 @@ impl JobsList {
             builds: built::Builds::default(),
             leads_at: None,
             leads_read: None,
+            mate_capped: None,
             naming: None,
             confirm: None,
             board: None,
+            mates,
+            mate: None,
+            job_view: None,
+            mate_area: None,
+            lead: None,
         };
         if fleet_held {
             this._removed = this.fleet.clone().map(|fleet| cx.subscribe(&fleet, |this, _, crate::fleet::Removed(ids), cx| this.gone(ids, cx)));
@@ -2170,8 +2214,9 @@ impl JobsList {
         });
     }
 
+    /// A Job by its id, or a first mate: its Talk is the Job view on its session.
     pub fn record(&self, id: &str) -> Option<&SessionRecord> {
-        self.jobs.iter().find(|job| job.id.as_str() == id)
+        self.jobs.iter().chain(self.mates.iter()).find(|job| job.id.as_str() == id)
     }
 
     /// The Cockpit has a home: the Job area draws it where no Job is open.
@@ -2196,6 +2241,7 @@ impl JobsList {
         }
         self.opened = None;
         self.card = None;
+        self.mate = None;
         cx.emit(Left);
         cx.notify();
         true
@@ -2394,10 +2440,16 @@ impl JobsList {
     /// Draw the list again from the Jobs, the scope, the search and the order.
     fn relist(&mut self, cx: &mut Context<Self>) {
         // The switcher marks each project with a Job that needs him, as Home's Needs you reads them.
-        let needing = match &self.fleet {
+        let mut needing = match &self.fleet {
             Some(fleet) => crate::home::projects_needing(&self.jobs, fleet.read(cx).held().projects.as_ref()),
             None => crate::home::projects_needing(&self.jobs, Some(&crate::mock::projects())),
         };
+        // So does a project whose first mate brings him something, which is never a Job in the list.
+        for project in self.mates.iter().filter(|mate| mate.state == SessionState::Live && !mate.waiting_for.is_empty()).filter_map(|mate| mate.hosted.as_ref()?.project.clone()) {
+            if !needing.contains(&project) {
+                needing.push(project);
+            }
+        }
         crate::titlebar::hold_needing(needing, cx);
         crate::titlebar::hold_in_no_project(self.jobs.iter().any(|job| self.names.project_of(job).is_none()), cx);
         let lines = self.folded(self.lines_now());
@@ -3693,7 +3745,9 @@ impl JobsList {
         // Needs him, and not the Job open now: the row's tint breathes (`ListCard.css`).
         // A snoozed Job is quiet to the eye as well: its edge stays amber and nothing moves.
         let needs = row.mark.is_some_and(|mark| mark.lamp == JobLamp::Needs) && !opened && row.snoozed.is_none() && !row.asleep;
-        let state = row.mark.filter(|_| !row.paused && !row.asleep).map(|mark| (glyph_of(mark.state, row.pr.as_deref()), hue_of(mark.state)));
+        // A lead names the phase it is on, with its own glyph, in place of its state.
+        let lead_mark = lead::row_mark(self, &row.id, look, cx);
+        let state = row.mark.filter(|_| !row.paused && !row.asleep && lead_mark.is_none()).map(|mark| (glyph_of(mark.state, row.pr.as_deref()), hue_of(mark.state)));
         let rail = look.length(token::BORDER_WIDTH) * 2.;
         // Pocket's tree (`pocket.css`, `.pk-guide`): each level steps in by space-6.
         let step_in = look.length(token::SPACE_6);
@@ -3976,11 +4030,15 @@ impl JobsList {
         let lamp_ink = if on_its_way.is_some() { look.color(token::STATUS_AWAITING_REVIEW) } else { lamp_ink };
         // A row with a time keeps the slot's fixed width so marks line up down the list; one without lets the slot shrink to its glyphs.
         let timed = time.is_some();
+        let (lead_glyph, lead_phase) = lead_mark.map_or((None, None), |(mark, words)| (Some(mark), Some(words)));
+        // A lead's phase stands where its state would, so the state's fixed slot gives it the room.
+        let is_lead = lead_phase.is_some();
         let marks = div()
             .flex_none()
             .flex()
             .items_center()
             .gap(look.length(token::SPACE_1))
+            .children(lead_phase)
             .children(self.judge_mark(&row.id, &row.title, look, cx))
             .children(strip_of)
             .when(view.on("view:conflicts"), |marks| marks.child(crate::clash_mark::ClashMark::in_row(row.id.clone())))
@@ -3994,7 +4052,7 @@ impl JobsList {
                 let wide = look.length(token::SPACE_4) * 2. + look.length(token::SPACE_1);
                 // The dot and its gap are the slot's to hold once a second Mac is listed.
                 let wide = if dotted { wide + look.length(token::SPACE_2) + look.length(token::SPACE_1) } else { wide };
-                marks.child(div().flex_none().when(timed || !dotted, |slot| slot.w(wide)).flex().items_center().justify_end().gap(look.length(token::SPACE_1)).when(row.handing_off, |slot| {
+                marks.child(div().flex_none().when((timed || !dotted) && !is_lead, |slot| slot.w(wide)).flex().items_center().justify_end().gap(look.length(token::SPACE_1)).when(row.handing_off, |slot| {
                     slot.child(labelled(
                         div()
                             .id(SharedString::from(format!("handoff-{}", row.id)))
@@ -4070,6 +4128,7 @@ impl JobsList {
                     .gap(look.length(token::SPACE_2))
                     .h(line)
                     .child(chevron)
+                    .children(lead_glyph)
                     .children(linked.clone().map(|said| {
                         div()
                             .id(SharedString::from(format!("link-{}", row.id)))
@@ -4451,6 +4510,7 @@ impl Render for JobsList {
         self.make_search(window, cx);
         let lines: Vec<_> = (0..self.lines.len()).map(|at| self.render_line(at, cx)).collect();
         let bar = self.render_bar(cx);
+        let mate = self.render_mate_row(cx);
         let card = self.render_card(cx);
         let look = cx.look();
         div()
@@ -4460,6 +4520,7 @@ impl Render for JobsList {
             .flex()
             .flex_col()
             .child(bar)
+            .children(mate)
             .child(
                 div()
                     .relative()
@@ -4560,6 +4621,8 @@ impl JobsScreen {
     ) -> Self {
         let remember = list.read(cx).remember;
         let area = crate::screens::job_area(list.clone(), threads, window, cx);
+        let view = area.as_ref().map(|area| area.view());
+        list.update(cx, |list, _| list.job_view = view);
         let left = remember
             .then(|| columns_file().and_then(|path| std::fs::read_to_string(path).ok()).and_then(|text| text.trim().parse::<f32>().ok()))
             .flatten();
@@ -4827,6 +4890,8 @@ impl JobsScreen {
             crate::screens::open_dispatch(cx);
         } else if act.is("deck_search") {
             self.list.update(cx, |list, cx| list.to_search(window, cx));
+        } else if act.is("select_first_mate") {
+            self.list.update(cx, |list, cx| list.open_mate(window, cx));
         } else if act.is("command_palette") {
             self.palette.update(cx, |palette, cx| palette.open(window, cx));
         } else if act.is("message_job") {
@@ -5047,6 +5112,7 @@ impl Render for JobsScreen {
         let width = self.width(window, cx);
         let handle = self.render_handle(width, window, cx);
         let title = crate::chrome::title_row(window, cx);
+        let lead = self.list.update(cx, |list, cx| list.lead_view(window, cx));
         let look = cx.look();
         let pad = look.length(token::SPACE_3);
         let look = cx.look();
@@ -5102,11 +5168,14 @@ impl Render for JobsScreen {
                                 .h_full()
                                 .flex_1()
                                 .min_w_0()
-                                .child(match (self.list.read(cx).board(), self.home.clone().filter(|_| self.list.read(cx).at_home())) {
-                                    // A feature's or a sub project's board stands where a Job opens.
-                                    (Some(board), _) => board.into_any_element(),
-                                    (None, Some(home)) => self.home_area(home, cx),
-                                    (None, None) => self.job_area(window, cx),
+                                .child(match (self.list.read(cx).board(), self.list.read(cx).mate_view(), self.home.clone().filter(|_| self.list.read(cx).at_home())) {
+                                    // A feature's or a sub project's board stands where a Job opens, and so does the first mate.
+                                    (Some(board), _, _) => board.into_any_element(),
+                                    (None, Some(mate), _) => mate.into_any_element(),
+                                    // A lead opens as the first mate does, its talk and its phases in place of a Job's panes.
+                                    (None, None, _) if lead.is_some() => lead.clone().map(|lead| lead.into_any_element()).unwrap_or_else(|| gpui::Empty.into_any_element()),
+                                    (None, None, Some(home)) => self.home_area(home, cx),
+                                    (None, None, None) => self.job_area(window, cx),
                                 }),
                         ),
                 )

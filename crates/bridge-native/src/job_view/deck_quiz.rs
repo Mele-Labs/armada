@@ -130,8 +130,18 @@ pub(super) enum Skip {
 impl JobView {
     /// The round Fleet carries on the item `item` of Job `id`, ready to draw.
     pub(super) fn quiz_card(&self, id: &str, item: &str, cx: &gpui::App) -> Option<(QuizCard, Vec<ipc::AskedQuestion>)> {
-        let view = self.record(id, cx)?.waiting_for.iter().find(|one| one.id == item)?.quiz.as_ref()?;
+        let owner = self.quiz_owner(id, item, cx);
+        let view = self.record(&owner, cx)?.waiting_for.iter().find(|one| one.id == item)?.quiz.as_ref()?;
         Some(QuizCard::of(view))
+    }
+
+    /// The Job a round waits in: the Job below `id` whose row it is in `id`'s queue, else `id` itself. Its round is in that
+    /// Job's `waiting_for`, and it is that Job's session that answers it.
+    pub(super) fn quiz_owner(&self, id: &str, item: &str, cx: &gpui::App) -> String {
+        self.needs_of(id, cx)
+            .and_then(|view| view.sections.iter().flat_map(|section| &section.rows).find(|row| row.id == item))
+            .and_then(|row| row.from.as_ref())
+            .map_or_else(|| id.to_string(), |from| from.session_id.as_str().to_string())
     }
 
     /// Discuss and More like this at the left, Skip question and the primary press at the right.
@@ -494,7 +504,8 @@ impl JobView {
         if text.is_empty() {
             return;
         }
-        let body = ipc::encode(&ipc::DiscussQuizQuestion { session_id: ipc::SessionId::carried(id.to_string()), round: round.to_string(), question: question.to_string(), text }).map_err(|why| format!("{why:?}"));
+        let owner = self.quiz_owner(id, key, cx);
+        let body = ipc::encode(&ipc::DiscussQuizQuestion { session_id: ipc::SessionId::carried(owner), round: round.to_string(), question: question.to_string(), text }).map_err(|why| format!("{why:?}"));
         let said_key = format!("question:{key}");
         self.post_with(
             id.clone(),
@@ -544,6 +555,25 @@ mod tests {
         list.update(cx, |list, cx| list.open("mock-02".to_string().into(), cx));
         redraw(cx);
         (view, cx)
+    }
+
+    /// A round a Job below asks stands in its starter's queue as a row marked `from`: the starter's card draws it from the
+    /// asking Job's record, and answers it in that Job, not blank and not in the starter.
+    #[gpui::test]
+    fn a_round_a_started_job_asks_is_read_from_that_job(cx: &mut TestAppContext) {
+        let (view, cx) = open_round(cx);
+        let key = "quiz:first-mate-2";
+        let (own, from_below, answered_in) = view.update(cx, |view, cx| {
+            let mut joined = view.needs_of("mock-02", cx).expect("the round's Job has its Needs you").clone();
+            for row in joined.sections.iter_mut().flat_map(|section| section.rows.iter_mut()) {
+                row.from = Some(ipc::StartedFrom { session_id: ipc::SessionId::carried("mock-02"), title: "First mate".into() });
+            }
+            view.mock_needs.insert("mock-01".to_string(), joined);
+            (view.quiz_card("mock-02", key, cx).is_some(), view.quiz_card("mock-01", key, cx).map(|(_, questions)| questions.len()), view.quiz_owner("mock-01", key, cx))
+        });
+        assert!(own, "the Job's own round still draws");
+        assert_eq!(from_below, Some(3), "the starter draws the round of the Job below it");
+        assert_eq!(answered_in, "mock-02", "and answers it in the Job that asked");
     }
 
     /// A round of a quiz is in front: the second Job's, on the mock scenario that waits it there.

@@ -725,7 +725,7 @@ impl JobView {
         let corner = look.length(token::RADIUS_LG);
         let last = restarts.len().checked_sub(1);
         // One press puts every ask the sheet holds to him there; a line in the list brings the thread to its card.
-        let review_all = (self.review_applies(id, cx) || !self.artifact_items(id, None).is_empty() || carded).then(|| {
+        let review_all = (self.review_applies(id, cx) || !self.artifact_items(id, None).is_empty() || carded || self.started_review(id, cx).is_some()).then(|| {
             labelled(
                 div()
                     .id("needs-review-all")
@@ -821,15 +821,37 @@ impl JobView {
     /// Review all: the panel folds and the sheet opens on every ask of the Job, at the ask in front of the card.
     pub(super) fn review_all(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.set_needs(false, None, window, cx);
-        match self.front_ask(cx) {
+        let below = self.shown.clone().and_then(|id| self.started_review(&id, cx));
+        match self.front_ask(cx).or(below) {
             Some((job, item)) => self.open_review_from(&job, &item, window, cx),
             None => self.open_review(window, cx),
         }
     }
 
+    /// The first page to review that a Job below `id` asks and `id`'s own sheet does not hold, as the Job and its item. Such a
+    /// page is a mark on the band and a row of no list, so the band opens the sheet on every Job's asks for it.
+    pub(super) fn started_review(&self, id: &str, cx: &gpui::App) -> Option<(String, String)> {
+        let view = self.needs_of(id, cx)?;
+        let hidden = self.dock_of(id).map(|dock| &dock.hidden);
+        view.sections
+            .iter()
+            .filter(|section| section.kind == NeedsYouSectionKind::ToReview)
+            .flat_map(|section| &section.rows)
+            .filter(|row| row.source != WaitingSource::ReadyToTry && !hidden.is_some_and(|hidden| hidden.contains(&row.id)))
+            .find_map(|row| row.from.as_ref().map(|from| (from.session_id.as_str().to_string(), row.id.clone())))
+    }
+
     /// A press on the band: it folds or opens the panel, or with nothing else to answer opens the sheet.
     fn press_needs_band(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.shown.clone() else { return };
+        // A page only a Job below asks is no list to open: the press goes to the sheet that holds it.
+        if !self.folds(&id, cx) && self.ask_queue(&id, cx).is_empty() && !self.review_applies(&id, cx) {
+            if let Some((job, item)) = self.started_review(&id, cx) {
+                self.set_needs(false, None, window, cx);
+                self.open_review_from(&job, &item, window, cx);
+                return;
+            }
+        }
         let alone = !self.folds(&id, cx) && self.review_applies(&id, cx);
         if !self.folds(&id, cx) && !self.ask_queue(&id, cx).is_empty() {
             let folded = self.ask_folded(&id);

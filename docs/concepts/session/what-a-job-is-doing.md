@@ -50,7 +50,7 @@ With the model not loaded nothing is raised, since no rule stands in for it.
 
 **Every stop answers for itself** (the owner, 3 Nov 2026: "Armada is about me not babysitting jobs").
 A stop is named by when its turn ended (`last_turn_at`), so a turn that ended on tools alone counts, and whether it stands is read where the row is built (`session_host/stopping.rs`).
-A stop is excused by facts, never by the agent saying so: a turn, subagent, background command or Check running, a live watch, its own open pull request (except one Fleet told it failed or conflicts, with nothing pushed since), a lifecycle holding it other than a ticket, a Job it started that is still running, any item in `waiting_for`, a question that lapsed (it is no item but still waits on him), a shown walk, a plan, draft, sketch or page awaiting him, a `done`, a pause, its start card, a limit, a wait on another Job, or a terminal that is not listening.
+A stop is excused by facts, never by the agent saying so: a turn, subagent, background command or Check running, a live watch, its own open pull request (except one Fleet told it failed or conflicts, with nothing pushed since), a lifecycle holding it other than a ticket, a Job it started that is still running, any item in `waiting_for`, a question that lapsed (it is no item but still waits on him), a shown walk, a plan, draft, sketch or page awaiting him, a `done`, a pause, its start card, a limit, a wait on another Job, a terminal that is not listening, or being a project's first mate, which rests between events by design.
 **Never while anything waits on him** (the owner, 5 Nov 2026: "if there is a needs me item, thats not silence. Thats waiting on me to act").
 A minute after a stop nothing excuses (`STOP_AFTER`, unmeasured), Fleet sends one word, `stop_nudge`: to carry on, to name what it waits on with `waiting_for`, or to finish.
 The minute counts from the turn's end or his last word, or from the latest end of a background task, subagent or pull request if that is later: the Job is woken by that end a moment after its row says so.
@@ -61,6 +61,11 @@ A nudge that reached nobody (muted, withheld or refused) reads `stopped` at once
 His own Stop press passes over the stop it leaves, as the migration did for every live Job's stop when this landed.
 Some stops are fine and get nudged too, which is what reading a week of them after landing is for.
 Kept in `stop_nudges` (one row a Job).
+
+**A project's first mate is told none of the words a Job is** (the owner, 3 Dec 2026: "first mate should not be notified of any guard or gates or anything that a normal job does").
+The one check every notice passes settles each unsent, so no caller asks again (`session_host/serving/telling.rs`).
+It still hears what he taught it, the wake after a limit or a sign-in, and the answers to its own asks (`Notice::heard_by_a_first_mate`).
+The mod hands it no feature pages and no Job browser reminder, as it hands it no Logbook and no reply check.
 
 **A stopped Job asks him to press nothing** (the owner, 3 Nov 2026: "If the app detects a stopped job, it should restart it. If it fails to restart it should dispatch a repair job unless fleet is down and the app is in a unhealthy state").
 It raises no item.

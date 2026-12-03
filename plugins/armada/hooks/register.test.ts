@@ -13,7 +13,7 @@ type Posted = { url: string; body: any }
 
 function world(
   on: On,
-  options: { running?: () => boolean; slowReports?: boolean; heldGate?: Promise<void>; held?: string[]; heldCommands?: { command: string; args: string }[]; heldEnd?: boolean; model?: () => string; onCommand?: () => void; transcript?: string; tasksOnDisk?: Record<string, string>; env?: Record<string, string>; cwd?: () => string; polls?: (string | Promise<string> | Error)[]; asks?: string; reach?: string; quiet?: string; permission?: Record<string, unknown>; limits?: { kind: string; percentUsed: number; resetsAt?: string }[]; breakdown?: unknown; stopBlock?: string; thread?: unknown; logbook?: 'down' | 'slow' | 'refused' | string; handoff?: 'down' | 'slow' | 'refused' | string; commit?: 'down' | 'slow' | 'refused' | string; staged?: string; prePr?: 'passed' | 'failed' | 'down' | 'slow' | 'refused' } = {},
+  options: { running?: () => boolean; slowReports?: boolean; heldGate?: Promise<void>; held?: string[]; heldCommands?: { command: string; args: string }[]; heldEnd?: boolean; model?: () => string; onCommand?: () => void; transcript?: string; tasksOnDisk?: Record<string, string>; env?: Record<string, string>; cwd?: () => string; polls?: (string | Promise<string> | Error)[]; asks?: string; reach?: string; quiet?: string; permission?: Record<string, unknown>; limits?: { kind: string; percentUsed: number; resetsAt?: string }[]; breakdown?: unknown; stopBlock?: string; thread?: unknown; logbook?: 'down' | 'slow' | 'refused' | string; handoff?: 'down' | 'slow' | 'refused' | string; commit?: 'down' | 'slow' | 'refused' | string; staged?: string; prePr?: 'passed' | 'failed' | 'down' | 'slow' | 'refused' | 'unrun' | 'garbled' } = {},
 ) {
   const running = options.running ?? (() => true)
   const posts: Posted[] = []
@@ -115,12 +115,22 @@ function world(
       const allowed = options.commit === undefined || options.commit === 'allowed'
       return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ allowed, says: allowed ? '' : options.commit }) } }
     }
-    // The Checks a pull request waits on: passed, failed with a log tail, or a Fleet that is down, slow or without the route.
+    // The Checks a pull request waits on: passed, failed with a log tail, some its time ran out on, or a Fleet that is
+    // down, slow, refuses or answers what will not read.
     if (e.url.endsWith('/sessions/pre_pr')) {
       prePrAsks.push({ url: e.url, body: JSON.parse(e.init?.body ?? '{}') })
       if (options.prePr === 'down') throw new Error('connection refused')
       if (options.prePr === 'slow') return new Promise(() => undefined)
-      if (options.prePr === 'refused') return { value: { status: 404, ok: false, headers: {}, text: '{}' } }
+      if (options.prePr === 'refused') {
+        const refusal = { code: 'fleet.hosted_unknown', message: 'Fleet hosts no job S1', run_id: 'r', fields: {} }
+        return { value: { status: 422, ok: false, headers: {}, text: JSON.stringify(refusal) } }
+      }
+      if (options.prePr === 'garbled') return { value: { status: 200, ok: true, headers: {}, text: '<html>' } }
+      if (options.prePr === 'unrun') {
+        const says = 'The pre-PR checks did not all run. Not run: crates/bridge-native:test.'
+        const answer = { passed: true, says, checks: [], unrun: ['crates/bridge-native:test'] }
+        return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify(answer) } }
+      }
       const failed = options.prePr === 'failed'
       const says = failed ? 'format_check failed:\nsrc/a.ts needs formatting' : ''
       return { value: { status: 200, ok: true, headers: {}, text: JSON.stringify({ passed: !failed, says, checks: [] }) } }
@@ -2021,6 +2031,21 @@ test('a second browser call in the same session is not told again and carries no
   expect(outside(posts)).toHaveLength(1)
 })
 
+// The Job browser reminder is a word to a Job, and a project's first mate is sent none.
+test('a project\'s first mate that opens a browser is not reminded of the Job browser', async ($, on) => {
+  const { posts, clock } = world(on, { env: { ARMADA_SESSION: 'S1', ARMADA_OPERATOR: '1' } })
+  on('tool.call', { tool: 'Bash' }, () => ({ result: { stdout: 'ok', stderr: '', interrupted: false }, text: 'ok' }))
+  await $.session.start({ cwd: '/repos/armada', surface: null, isInteractive: false })
+  await clock.settle()
+
+  const ran = await $.tool.call({ tool: 'Bash', command: 'cmux browser open https://example.com/a' })
+  await clock.settle()
+
+  expect(ran.text).toBe('ok')
+  expect(ran.context).toBeUndefined()
+  expect(outside(posts)).toEqual([])
+})
+
 test('a Playwright test run in a shell is not a browser outside Bridge', async ($, on) => {
   const { posts, clock } = world(on)
   on('tool.call', { tool: 'Bash' }, () => ({ result: { stdout: 'ok', stderr: '', interrupted: false }, text: 'ok' }))
@@ -2302,9 +2327,17 @@ test('gh pr create runs once the pre-PR Checks have passed', async ($, on) => {
   expect(out.deny).toBeUndefined()
 })
 
-// **Said once**: a pre-flight that never ran must not look like one that passed.
-for (const prePr of ['down', 'slow', 'refused'] as const) {
-  test(`gh pr create is turned away, saying the pre-PR checks could not run, when Fleet is ${prePr}`, async ($, on) => {
+// **Said once, with why**: a pre-flight that never ran must not look like one that passed, and the agent is told what
+// stood in the way rather than one sentence for every cause.
+const PRE_PR_WHY = {
+  down: 'nothing answered on port',
+  slow: 'still running them after 5 minutes',
+  refused: 'refused the call with 422: Fleet hosts no job S1',
+  garbled: "answer would not read: <html>",
+  unrun: 'Not run: crates/bridge-native:test',
+} as const
+for (const prePr of ['down', 'slow', 'refused', 'garbled', 'unrun'] as const) {
+  test(`gh pr create is turned away, saying why the pre-PR checks did not run, when Fleet is ${prePr}`, async ($, on) => {
     const seen = world(on, { prePr })
     let ranIt = 0
     on('tool.call', { tool: 'Bash' }, () => {
@@ -2317,13 +2350,20 @@ for (const prePr of ['down', 'slow', 'refused'] as const) {
     const refused = await call
 
     expect(ranIt).toBe(0)
-    expect(JSON.stringify(refused)).toContain('pre-PR checks could not run')
-    expect(JSON.stringify(refused)).toContain('gh pr create again')
+    expect(JSON.stringify(refused)).toContain(prePr === 'unrun' ? 'did not all run' : 'pre-PR checks could not run')
+    expect(JSON.stringify(refused)).toContain(PRE_PR_WHY[prePr])
+    expect(JSON.stringify(refused)).not.toContain('did not answer')
   })
 }
 
+test('the pre-PR refusal says to run gh pr create again where the hook could not ask', async ($, on) => {
+  const { out } = await opening($, on, { prePr: 'down' })
+
+  expect(JSON.stringify(out)).toContain('gh pr create again')
+})
+
 // A hung request holds up the next in this harness, so the second attempt is shown where Fleet answers at once.
-for (const prePr of ['down', 'refused'] as const) {
+for (const prePr of ['down', 'refused', 'garbled', 'unrun'] as const) {
   test(`the second gh pr create in a session opens the pull request when Fleet was ${prePr}`, async ($, on) => {
     const seen = world(on, { prePr })
     let ranIt = 0
@@ -2512,6 +2552,18 @@ test('a Drone is not handed feature pages', async ($, on) => {
   on('tool.call', { tool: 'Read' }, () => ({ result: 'file text' }))
   await $.tool.call({ tool: 'Read', file_path: '/repos/armada/crates/a/one.rs' })
   expect(handoffAsks).toEqual([])
+})
+
+// 3 Dec 2026: a project's first mate is sent none of the words a Job is, and feature pages are a Job's.
+test('a project\'s first mate is handed no feature pages, by a read or by a prompt', async ($, on) => {
+  const { handoffAsks, contexts } = world(on, { env: { ARMADA_SESSION: 'S1', ARMADA_OPERATOR: '1' }, handoff: PAGE })
+  on('tool.call', { tool: 'Read' }, () => ({ result: 'file text' }))
+  const read = await $.tool.call({ tool: 'Read', file_path: '/repos/armada/crates/pages/voting/a.rs' })
+  await $.prompt.submit({ text: 'Add rank votes.\n\nFeature: voting-on-takes', wait: false, origin: {} } as never)
+
+  expect(handoffAsks).toEqual([])
+  expect(read.context ?? []).toEqual([])
+  expect(contexts).toEqual([undefined])
 })
 
 test('a prompt that names a feature by a Feature line or a backticked slug carries its page, and any other prompt asks nothing', async ($, on) => {

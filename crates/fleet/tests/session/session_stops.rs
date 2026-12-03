@@ -208,6 +208,27 @@ async fn a_side_job_that_answered_has_no_stop_until_it_records_a_plan() {
     assert!(record(&rig, &id).await.stop_told_by.is_some(), "one building to a plan is owed a word like any Job");
 }
 
+/// 3 Dec 2026: the first mate answered him, rested between events as it should, and Fleet told it to carry on or call
+/// all_done, twice. A project's first mate waits on events by design, so its resting turn is never a stop.
+#[tokio::test]
+async fn a_project_first_mate_at_rest_is_never_nudged() {
+    let rig = rig_placing(None);
+    fleet_support::project_session::project_started(&rig, "Armada").await;
+    let id = ipc::SessionId::carried(fleet_support::project_session::live(&rig).await.expect("its first mate"));
+    eventually(|| async { rig.stand_in.process_of(id.as_str()).is_some() }).await;
+    let index = rig.stand_in.starts().iter().position(|one| one.session == id.as_str()).expect("its process");
+    rig.stand_in.init(index);
+    rig.stand_in.finishes(index, "Six Jobs are running.");
+    eventually(|| async { rig.turn(&id).await == ipc::SessionTurn::Idle }).await;
+    aged(&rig, &id).await;
+    let row = record(&rig, &id).await;
+    assert!(row.operator, "the project's session is its first mate");
+    assert!(row.stop_told_by.is_none(), "resting is its work");
+    tell_ripe(&rig, &id).await;
+    assert_eq!(nudges(&rig.rows(&id).await), 0, "never nudged");
+    assert!(record(&rig, &id).await.stopped.is_none(), "never Stopped");
+}
+
 #[tokio::test]
 async fn a_job_that_has_not_ended_a_turn_has_no_stop() {
     let rig = rig_placing(None);

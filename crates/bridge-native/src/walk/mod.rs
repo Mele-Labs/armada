@@ -17,12 +17,15 @@ pub mod check;
 pub mod cockpit;
 pub mod dispatch;
 pub mod feature_gallery;
+pub mod first_mate;
+pub mod leads;
 pub mod fleet;
 pub mod job_waits;
 pub mod move_to_project;
 pub mod new_project;
 pub mod notes;
 pub mod project_filter;
+pub mod project_switch;
 pub mod stage;
 pub mod stand_in;
 pub mod strip_marks;
@@ -427,6 +430,20 @@ static EDGE: [Step; total(EDGE_PARTS)] = joined(EDGE_PARTS);
 
 /// Every walk this build can play, by name.
 pub static WALKS: &[Walk] = &[
+    Walk {
+        name: "first-mate",
+        title: "First mate: its row, and the item it brings you",
+        screen: Screen::App,
+        scenario: "first-mate",
+        steps: &first_mate::STEPS,
+    },
+    Walk {
+        name: "leads",
+        title: "Leads: a goal split into phases, in the Jobs list, and its talk",
+        screen: Screen::App,
+        scenario: "leads",
+        steps: &leads::STEPS,
+    },
     Walk {
         name: "feature-gallery",
         title: "Features as a gallery: each feature by its picture, and what is not it",
@@ -2556,6 +2573,13 @@ pub static WALKS: &[Walk] = &[
         steps: cockpit::HOME_STEPS,
     },
     Walk {
+        name: "cockpit-project-switch",
+        title: "A project switch closes the open Job, and the Cockpit's floor draws the new project's plan",
+        screen: Screen::Cockpit,
+        scenario: "project-filter",
+        steps: project_switch::STEPS,
+    },
+    Walk {
         name: "toasts",
         title: "Failure toasts and the Fleet is slow notice",
         screen: Screen::App,
@@ -4036,6 +4060,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::Settings,
         scenario: "jobs-many",
         steps: crate::settings::walk::MERGE_PROJECT_STEPS,
+    },
+    Walk {
+        name: crate::settings::walk::FIRST_MATE,
+        title: "Settings › First mate: what it brings you and what it does on its own",
+        screen: Screen::Settings,
+        scenario: "jobs-many",
+        steps: crate::settings::walk::FIRST_MATE_STEPS,
     },
     Walk {
         name: crate::settings::walk::CLAIMS_STORE,

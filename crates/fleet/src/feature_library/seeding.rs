@@ -3,15 +3,19 @@
 //! `features_upserted`, so each feature's `added_at` is the moment it was kept and is never rewritten; the earliest across a
 //! project is when its library was seeded. `docs/concepts/feature-catalog.md`, *How the catalog grows*.
 //!
-//! **Once per project, and only for Armada's repository.** Fleet keeps it on its own tick; a project's session's `seed_features` is the same act on his word. A project that holds any feature is refused, and so is one none of
-//! whose repositories holds the seed's marker paths. A path the repositories do not hold is left out and named.
+//! **Once per project, and only for Armada's repository.** Fleet keeps it on its own tick, for a project every repository
+//! of which is Armada's; a project's session's `seed_features` is the same act on his word, for a project any repository of
+//! which is. A project that holds any feature is refused, and so is one none of whose repositories holds the seed's marker
+//! paths. A path the repositories do not hold is left out and named.
 //!
 //! **Fleet's half.** `fleet_feature_library::seeding` has what needs only the store; what stays here reaches a hosted Session, a model, the forge,
 //! a repository or a project's session.
 
+use std::collections::BTreeSet;
 use std::path::PathBuf;
 use api::Refusal;
 use ipc::{FeatureSeed, FeaturesSeeded, SeedFeatures, UpsertFeatures, WireError};
+use super::belonging::{all_here, Holder};
 use crate::daemon::Fleet;
 
 pub use fleet_feature_library::seeding::*;
@@ -31,6 +35,23 @@ impl Fleet {
         tokio::task::spawn_blocking(move || roots.iter().any(|root| marker.iter().all(|path| root.join(path).exists()))).await.unwrap_or(false)
     }
 
+    /// Whether the project is Armada's alone: it holds at least one repository, every one has a checkout on this Mac, and
+    /// each holds the seed's marker paths. **Fleet seeds only such a project by itself**, because a project that holds
+    /// Armada's repository beside its own, as one a Job's repository was joined to does, is not Armada's.
+    pub async fn seed_is_whole(&self, project: &str, seed: &Seed) -> bool {
+        let members: BTreeSet<String> = {
+            let held = self.projects_held();
+            let Some(one) = held.running().find(|one| one.id().as_str() == project) else { return false };
+            one.repositories().into_iter().map(|id| id.as_str().to_string()).collect()
+        };
+        let holders: Vec<Holder> = self.catalog_holders().into_iter().filter(|one| members.contains(&one.manifest)).collect();
+        if members.is_empty() || !all_here(&members, &holders) {
+            return false;
+        }
+        let marker = seed.marker.clone();
+        tokio::task::spawn_blocking(move || holders.iter().all(|one| marker.iter().all(|path| one.root.join(path).exists()))).await.unwrap_or(false)
+    }
+
     /// `seed_features`. **Nothing is kept on a refusal.**
     pub(super) async fn features_seeded(&self, caller: Option<api::Caller>, seed: SeedFeatures) -> Result<FeaturesSeeded, Refusal> {
         self.operator_called(caller)?;
@@ -42,7 +63,7 @@ impl Fleet {
         self.unseedable_projects().lock().unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    /// Each running project that holds no feature and that the seed fits, seeded by Fleet itself. **A project the seed does not fit is remembered, so a tick does not look at its repositories again**; one that is
+    /// Each running project that holds no feature and is Armada's alone, seeded by Fleet itself. **A project that is not is remembered, so a tick does not look at its repositories again**; one that is
     /// seeded holds features and is passed over. What was left out is logged.
     pub async fn projects_seeded(&self) {
         if !self.feature_catalog_on() {
@@ -57,7 +78,7 @@ impl Fleet {
             if self.store().lock().await.project_has_features(&id).unwrap_or(true) {
                 continue;
             }
-            if !self.seed_fits(&id, &carried).await {
+            if !self.seed_is_whole(&id, &carried).await {
                 self.unseedable().insert(id);
                 continue;
             }
@@ -74,7 +95,7 @@ impl Fleet {
         }
     }
 
-    /// Each running project whose glossary was never seeded and that the seed fits, given Armada's glossary, whether or not
+    /// Each running project whose glossary was never seeded and that is Armada's alone, given Armada's glossary, whether or not
     /// it holds features. **Once**: the project's seed is marked in the same write as its terms, and a term a Job already
     /// wrote is left as it is.
     pub async fn glossaries_seeded(&self) {
@@ -90,7 +111,7 @@ impl Fleet {
             if self.store().lock().await.glossary_seeded(&id).unwrap_or(true) || self.unseedable().contains(&id) {
                 continue;
             }
-            if !self.seed_fits(&id, &carried).await {
+            if !self.seed_is_whole(&id, &carried).await {
                 self.unseedable().insert(id);
                 continue;
             }

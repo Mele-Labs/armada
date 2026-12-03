@@ -189,7 +189,7 @@ impl Fleet {
 
     /// `Absorb`, run on the Mac that holds `kept`: it takes `gone`'s members, the values it sets and every task it did
     /// not have, under their own ids. **Running it again adds nothing**: a row is kept once, a member joined once, and a
-    /// value that is the same changes nothing. This Mac's own Jobs in `gone` move into `kept`.
+    /// value that is the same changes nothing. This Mac's own Jobs in `gone` move into `kept`, and its catalog where `kept` holds none.
     pub async fn absorb_run(&self, kept: &str, gone: Project, from_gone: &[String]) -> Result<ipc::Projects, Refusal> {
         let held = self.project_read(kept)?;
         let mut members = held.members().to_vec();
@@ -229,11 +229,13 @@ impl Fleet {
             )
             .await?;
         self.jobs_repointed(&gone.id, kept).await?;
+        // Its catalog goes with its Jobs, or it is left under an id no project has.
+        self.catalog_carried(&gone.id, kept).await;
         Ok(answered)
     }
 
     /// `GiveUp`, run on the Mac that holds `gone`: every row of it not in `absorbed` is sent to the Mac that holds `into`,
-    /// this Mac's Jobs in it move into `into`, and the project is deleted with its file wherever Fleet keeps it, and its
+    /// this Mac's Jobs in it move into `into` with its catalog where `into` holds none, and the project is deleted with its file wherever Fleet keeps it, and its
     /// tasks. `via` is that Mac where the caller knows it, and otherwise the Mac whose copy of `into` this Mac holds.
     /// Refused, 422 `fleet.merge_kept_not_held`, with nothing changed **while this Mac holds no copy of `into`**: its
     /// project would go and nothing would stand in its place here.
@@ -257,6 +259,7 @@ impl Fleet {
             }
         }
         self.jobs_repointed(gone, into).await?;
+        self.catalog_carried(gone, into).await;
         // This runs on the Mac that holds `gone`, often long after the press, so a file a bucket would not let go is
         // logged, and the merge goes on.
         if let Some(left) = self.project_file_removed_everywhere(gone).await? {

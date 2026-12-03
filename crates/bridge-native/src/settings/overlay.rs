@@ -169,6 +169,8 @@ pub struct SettingsOverlay {
     pub account: super::account::AccountPage,
     /// Settings › Claims store.
     pub store: super::store::StorePage,
+    /// Settings › First mate.
+    pub mate: super::first_mate::MatePage,
     pub sign_in_app: super::sign_in_app::SignInApp,
     /// Settings › Layout and Settings › Time: the preferences they write.
     pub prefs: super::prefs::Prefs,
@@ -303,6 +305,7 @@ impl SettingsOverlay {
             macs: super::macs::MacsPage::new(window, cx),
             account: super::account::AccountPage::new(),
             store: super::store::StorePage::new(window, cx),
+            mate: super::first_mate::MatePage::new(window, cx),
             sign_in_app: super::sign_in_app::SignInApp::new(cx),
             prefs: super::prefs::Prefs::new(),
             ways: super::ways::WaysPage::new(cx),
@@ -346,6 +349,7 @@ impl SettingsOverlay {
         self.models.reopen();
         self.macs.reopen();
         self.store.reopen();
+        self.mate.reopen();
         self.prefs.reopen();
         self.ways.reopen();
         self.lanes.reopen(cx);
@@ -969,6 +973,9 @@ impl SettingsOverlay {
         if let Body::Store = shown.body {
             return self.store_stops(cx);
         }
+        if let Body::FirstMate = shown.body {
+            return self.mate_stops(cx);
+        }
         if let Body::Shared = shown.body {
             return self.grid_stops(cx);
         }
@@ -1182,6 +1189,9 @@ impl SettingsOverlay {
             return true;
         }
         if self.shown(cx).is_some_and(|shown| shown.body == Body::Store) && self.store_key(key, window, cx) {
+            return true;
+        }
+        if self.shown(cx).is_some_and(|shown| shown.body == Body::FirstMate) && self.mate_key(key, window, cx) {
             return true;
         }
         if self.shown(cx).is_some_and(|shown| shown.body == Body::Ways) && self.ways_key(key, window, cx) {

@@ -248,14 +248,20 @@ impl FeaturesScreen {
 
     // ---- reading -----------------------------------------------------------------------------
 
-    /// The project asked for: the one given, else the one the title bar is scoped to. None is All.
+    /// The project asked for: the one given, else the one the title bar is scoped to. None is All. Inside the Project place
+    /// and on the Cockpit's floor, which draw no chips, the title bar's project comes first, so a project chosen before can
+    /// never hold the library while the bar is on another.
     fn wanted(&self, cx: &App) -> Option<String> {
         // A project he chose that Fleet no longer lists is passed over.
         let listed = |id: &String| match &self.source {
             Source::Live(fleet) => fleet.read(cx).held().projects.as_ref().is_none_or(|read| read.projects.iter().any(|one| one.id == *id)),
             Source::Mock => true,
         };
-        self.explicit.clone().filter(listed).or_else(|| titlebar::live(cx).and_then(|bar| bar.read(cx).face.scoped_project().map(str::to_string)))
+        let explicit = self.explicit.clone().filter(listed);
+        match self.section {
+            Some(_) => bar_project(cx).or(explicit),
+            None => explicit.or_else(|| bar_project(cx)),
+        }
     }
 
     /// What a read would be made for now, or none where Fleet cannot be asked.
@@ -266,8 +272,15 @@ impl FeaturesScreen {
         Some((held.port()?, self.wanted(cx), projects))
     }
 
-    /// The project is given another, or the connection came back: read again if the screen is in front.
+    /// The project is given another, or the connection came back: read again if the screen is in front. On the mock, which
+    /// reads nothing, the library of the bar's project is taken where it is not the one held.
     fn moved(&mut self, cx: &mut Context<Self>) {
+        if let Source::Mock = self.source {
+            if let Some(project) = self.wanted(cx).filter(|project| self.section.is_some() && self.library_project.as_deref() != Some(project.as_str())) {
+                self.choose(project, cx);
+            }
+            return;
+        }
         if self.entered && self.key(cx) != self.read_for {
             self.read(cx);
         }
@@ -771,11 +784,7 @@ impl FeaturesScreen {
         if let Some(page) = &self.project_page {
             page.update(cx, |page, cx| page.enter(cx));
         }
-        if self.bar.is_none() {
-            if let Some(bar) = titlebar::live(cx) {
-                self.bar = Some(cx.observe(&bar, |this, _, cx| this.moved(cx)));
-            }
-        }
+        self.hook_bar(cx);
         self.read(cx);
     }
 
@@ -786,12 +795,23 @@ impl FeaturesScreen {
             return;
         }
         self.entered = true;
+        self.hook_bar(cx);
+        self.read(cx);
+    }
+
+    /// The title bar moved to another project: follow it, as the Cockpit tells the floor where the bar was drawn after it.
+    pub(crate) fn follow_bar(&mut self, cx: &mut Context<Self>) {
+        self.hook_bar(cx);
+        self.moved(cx);
+    }
+
+    /// Follow the title bar from now on, where it is drawn and not followed yet.
+    fn hook_bar(&mut self, cx: &mut Context<Self>) {
         if self.bar.is_none() {
             if let Some(bar) = titlebar::live(cx) {
                 self.bar = Some(cx.observe(&bar, |this, _, cx| this.moved(cx)));
             }
         }
-        self.read(cx);
     }
 
     /// Another place in front: the screen stops following Fleet until it is entered again.
@@ -863,6 +883,11 @@ impl FeaturesScreen {
             cx.propagate();
         }
     }
+}
+
+/// The project the title bar is scoped to, where it is on one.
+fn bar_project(cx: &App) -> Option<String> {
+    titlebar::live(cx).and_then(|bar| bar.read(cx).face.scoped_project().map(str::to_string))
 }
 
 #[cfg(test)]

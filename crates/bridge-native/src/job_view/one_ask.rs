@@ -15,6 +15,7 @@ use super::first_card::glyph_button;
 use super::reader_sheet::artifact_in;
 use super::review::{Item, Kind};
 use super::rows::{glyph, tip, Size};
+use crate::job_parts::glyphs::RichTip;
 use super::sketch_card::Kind as Press;
 use super::JobView;
 use crate::labels::labelled;
@@ -39,7 +40,7 @@ pub(super) struct Queued {
 
 impl Queued {
     /// The Job the ask waits in: the started Job's, else the shown Job's.
-    fn job(&self) -> &str {
+    pub(super) fn job(&self) -> &str {
         self.from.as_ref().map_or(self.item.job.as_str(), |(job, _)| job.as_str())
     }
 }
@@ -58,11 +59,16 @@ impl JobView {
         }
         // An ask with no place stands last.
         queue.sort_by_key(|(place, one)| (if *place == 0 { u32::MAX } else { *place }, one.from.is_none()));
+        // A first mate's area chip brings that area's items first, in the same order otherwise.
+        if let Some(area) = self.list.read(cx).mate_area().filter(|_| self.is_mate(job, cx)) {
+            let elsewhere = |one: &Queued| self.record(job, cx).and_then(|record| record.waiting_for.iter().find(|item| item.id == one.item.id)).and_then(|item| item.area.as_deref()) != Some(area);
+            queue.sort_by_key(|(_, one)| elsewhere(one));
+        }
         queue.into_iter().map(|(_, one)| one).collect()
     }
 
     /// Where the ask in front stands in the queue: the one brought to the front while it still waits, else the first.
-    fn front_at(&self, job: &str, queue: &[Queued]) -> usize {
+    pub(super) fn front_at(&self, job: &str, queue: &[Queued]) -> usize {
         let chosen = self.dock_of(job).and_then(|dock| dock.ask_front.as_deref());
         queue.iter().position(|one| Some(one.item.id.as_str()) == chosen).unwrap_or(0)
     }
@@ -147,20 +153,13 @@ impl JobView {
                 Some((_, title)) => format!("{}, from {title}", one.item.name),
                 None => one.item.name.clone(),
             };
-            let (icon, word, hue) = self.ask_of(&one.item).mark();
-            let shown = SharedString::from(said.clone());
-            let tooltip = move |window: &mut Window, cx: &mut gpui::App| {
-                let (shown, look) = (shown.clone(), cx.look().clone());
-                gpui_component::tooltip::Tooltip::element(move |_, _| {
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(look.length(token::SPACE_2))
-                        .child(glyph(&look, icon, Size::Small, look.color(hue)))
-                        .child(shown.clone())
-                })
-                .build(window, cx)
+            let ask = self.ask_of(&one.item);
+            let (icon, word, hue) = ask.mark();
+            let does = match &one.from {
+                Some((_, title)) => format!("{word}: {}, asked by {title}.", ask.wants()),
+                None => format!("{word}: {}.", ask.wants()),
             };
+            let tooltip = RichTip::new(icon, one.item.name.clone(), does).then("A press brings it to the front.").hue(hue).build();
             let item = one.item.id.clone();
             let dot = div()
                 .id(SharedString::from(format!("ask-dot:{at}")))
@@ -210,6 +209,27 @@ impl JobView {
         Some(labelled(div().id("ask-dots").flex_none().flex().items_center().child(back).children(dots).child(on), Role::List, "Asks").into_any_element())
     }
 
+    /// A Job's plan as the card names it: its headline (else the summary's first sentence), and a line under it, what he will
+    /// see change or else what the summary says past the headline.
+    fn plan_words(&self, job: &str, cx: &gpui::App) -> Option<(String, Option<String>)> {
+        let plan = self.record(job, cx)?.plan.as_ref()?;
+        let headline = plan.headline.clone().map(|line| line.trim().to_string()).filter(|line| !line.is_empty()).unwrap_or_else(|| super::plan_track::first_sentence(&plan.summary));
+        if headline.is_empty() {
+            return None;
+        }
+        let snippet = plan
+            .you_see
+            .clone()
+            .map(|line| line.trim().to_string())
+            .filter(|line| !line.is_empty())
+            .or_else(|| {
+                // What the summary says past the headline, where the headline is its own first sentence.
+                let rest = plan.summary.trim().strip_prefix(headline.as_str()).unwrap_or(plan.summary.as_str());
+                rest.lines().map(str::trim).find(|line| !line.is_empty() && *line != headline).map(str::to_string)
+            });
+        Some((headline, snippet))
+    }
+
     /// The card under the band: the ask in front whole. None where nothing asks, or folded.
     pub(super) fn render_one_ask(&self, id: &SharedString, room: Pixels, cx: &Context<Self>) -> Option<AnyElement> {
         let queue = self.ask_queue(id, cx);
@@ -254,6 +274,13 @@ impl JobView {
         // The band's Review all is the one way to the sheet, at this ask.
         let head = div().flex().items_center().gap(look.length(token::SPACE_2)).child(kind).children(from).child(div().flex_1()).children(age);
         let (_, why) = self.fleet_place(now.job(), &now.item, cx);
+        // A plan is named by what it gives him, with a line of it under: "Approve this plan?" and "The work waits on your answer"
+        // tell him nothing about which plan it is, least of all while he is still iterating on it.
+        let plan_words = (now.item.kind == Kind::Plan).then(|| self.plan_words(now.job(), cx)).flatten();
+        let (name, why) = match plan_words {
+            Some((headline, snippet)) => (headline, snippet.unwrap_or(why)),
+            None => (now.item.name.clone(), why),
+        };
         let why = why.trim().to_string();
         let question = labelled(
             div()
@@ -262,9 +289,9 @@ impl JobView {
                 .line_height(look.length(token::LEADING_LG))
                 .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
                 .text_color(look.color(token::FG_DEFAULT))
-                .child(SharedString::from(now.item.name.clone())),
+                .child(SharedString::from(name.clone())),
             Role::Heading,
-            now.item.name.clone(),
+            name.clone(),
         );
         let why = (!why.is_empty()).then(|| {
             labelled(
@@ -273,7 +300,9 @@ impl JobView {
                 why,
             )
         });
-        let body = self.ask_body(id, now, room, look, cx);
+        // A first mate's ask is its own card: the question, the Jobs, its read and the answer rows (`mate_card`).
+        let mate = now.from.is_none() && now.item.kind == Kind::Question && self.is_mate(id, cx);
+        let body = if mate { None } else { self.ask_body(id, now, room, look, cx) };
         let card = div()
             .id("one-ask")
             .when(!self.needs_up(id, cx), |card| card.track_focus(&self.dock_focus))
@@ -293,10 +322,11 @@ impl JobView {
             .border_b(look.length(token::BORDER_WIDTH))
             .border_color(look.color(token::BORDER_SUBTLE))
             // Each part keeps its height and the card scrolls, so nothing in it is squeezed under the next.
-            .child(head.flex_none())
-            .child(div().flex_none().flex().flex_col().gap(look.length(token::SPACE_1)).child(question).children(why))
+            .when(!mate, |card| card.child(head.flex_none()).child(div().flex_none().flex().flex_col().gap(look.length(token::SPACE_1)).child(question).children(why)))
+            .when(mate, |card| card.child(div().flex_none().child(self.mate_ask(now, cx))))
             .children(body.map(|body| div().flex_none().child(body)));
-        Some(labelled(card, Role::Article, format!("{word}: {}", now.item.name)).into_any_element())
+        let said = if mate { now.item.name.clone() } else { format!("{word}: {}", now.item.name) };
+        Some(labelled(card, Role::Article, said).into_any_element())
     }
 
     /// The ask's own answers, as its kind has them: a question's options, the takes, a plan's track and Approve, a draft's
@@ -315,14 +345,13 @@ impl JobView {
                 let card = self.thread(id, cx).and_then(|held| held.head.plan.clone());
                 let plan = record.plan.as_ref();
                 let track = plan.and_then(super::plan_small::Mini::of).map(|mini| super::plan_small::mini_track(look, "ask-plan", &mini, None));
-                let summary = plan.and_then(|plan| plan.summary.lines().next().map(str::to_string)).filter(|line| !line.trim().is_empty());
+                // Its name and a line of it stand over the question (`plan_words`), so only its track and answers are drawn here.
                 let own = card.filter(|card| plan.is_some_and(|plan| plan.version == card.version)).map(|card| (SHEET, card.id.clone(), card.version));
                 Some(
                     div()
                         .flex()
                         .flex_col()
                         .gap(look.length(token::SPACE_3))
-                        .children(summary.map(|line| div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(line))))
                         .children(track)
                         .child(self.card_answers(item, own, look, cx))
                         .into_any_element(),
@@ -623,6 +652,11 @@ impl JobView {
             "escape" if plain => {
                 cx.stop_propagation();
                 self.fold_ask(true, window, cx);
+            }
+            digit if plain && now.item.kind == Kind::Question && now.from.is_none() && digit.len() == 1 && digit.chars().all(|c| c.is_ascii_digit()) && self.is_mate(&id, cx) => {
+                if self.mate_key(&now, digit.parse::<usize>().unwrap_or(0), window, cx) {
+                    cx.stop_propagation();
+                }
             }
             digit if plain && now.item.kind == Kind::Question && digit.len() == 1 && digit.chars().all(|c| c.is_ascii_digit()) => {
                 let count = self.record(now.job(), cx).and_then(|record| record.waiting_for.iter().find(|one| one.id == now.item.id).map(|one| one.options.len())).unwrap_or(0);

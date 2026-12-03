@@ -8,11 +8,7 @@ use serde::Deserialize;
 
 use crate::RawScene;
 
-/// The registry glyphs a node may carry (`SCENE_ICONS`). Anything else fails the scene.
-pub const SCENE_ICONS: [&str; 25] = [
-    "activity", "bot", "box", "clock", "cpu", "eye", "file", "git-branch", "git-merge", "globe", "hammer", "hard-drive", "layers", "lock",
-    "package", "rocket", "scale", "scroll-text", "server", "settings", "shield-check", "terminal", "webhook", "wrench", "zap",
-];
+pub use crate::sketch::SCENE_ICONS;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]

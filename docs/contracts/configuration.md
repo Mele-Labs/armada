@@ -444,9 +444,15 @@ Rules that follow:
 - **A failing `pre_pr` Check refuses the command with its log tail**, and the
   agent fixes the change and runs the command again.
   Every `pre_pr` Check that applies runs, so one answer holds every failure.
-- **It is quiet where Fleet cannot tell.**
-  A Fleet that is out of reach or slow, a Job with no slot, a diff that will
-  not read and a Drone each let the pull request open, and CI is the gate.
+- **Fleet answers within 270 s, under the 300 s the hook waits.**
+  Each Check is given its budget or what is left, whichever is less, and the
+  kept looks the rest. What the time does not reach is named as not run, not
+  failed, so the hook always has an answer to read.
+- **Checks that did not run are said once, with why.**
+  Checks the time ran out on, a Fleet that is out of reach, refuses, is still
+  running or answers what will not read each turn the first `gh pr create` away
+  with that reason, and the second opens the pull request with CI as the gate.
+  A Job with no slot, a diff that will not read and a Drone let it open at once.
 - **It is frozen with the workflow**, beside the Check's command.
 
 ## Which runner drives a Check

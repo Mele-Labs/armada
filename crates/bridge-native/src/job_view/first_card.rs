@@ -5,7 +5,9 @@ use gpui::{div, prelude::*, AnyElement, Context, FontWeight, Hsla, Role, SharedS
 use ipc::ItemHow;
 
 use super::review::{answer_batch, page_of_item, Item, Kind, Verdict};
-use super::rows::{glyph, tip, Size};
+use super::review::Ask;
+use super::rows::{glyph, Size};
+use crate::job_parts::glyphs::RichTip;
 use super::JobView;
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look};
@@ -67,11 +69,12 @@ impl JobView {
     pub(super) fn first_answers(&self, item: &Item, plan: Option<(usize, String, u32)>, in_card: bool, cx: &Context<Self>) -> AnyElement {
         let look = cx.look();
         let asks = !item.read && self.item_asks(item, cx) && item.kind != Kind::Build;
+        let ask = self.ask_of(item);
         let id = item.id.clone();
         let approve = asks.then(|| {
             let held = item.clone();
             labelled(
-                pressed(glyph_button(look, format!("first-approve:{id}"), "Approve", "check", super::sketch_card::Kind::Primary, true), cx, move |this, window, cx| match plan.clone() {
+                pressed(glyph_button(look, format!("first-approve:{id}"), "Approve", "check", super::sketch_card::Kind::Primary, true).tooltip(approve_tip(ask).build()), cx, move |this, window, cx| match plan.clone() {
                     Some((ix, key, version)) => this.first_approve_plan(ix, key, version, window, cx),
                     None => this.first_approve(held.clone(), window, cx),
                 }),
@@ -81,9 +84,8 @@ impl JobView {
         });
         let changes = (asks && item.send_back).then(|| {
             let (on, held) = (id.clone(), item.clone());
-            let hint = if in_card { "Send it back with a note" } else { "Write what to change in the review sheet" };
             labelled(
-                pressed(glyph_button(look, format!("first-changes:{id}"), "Ask for changes", "pencil", super::sketch_card::Kind::Secondary, true).tooltip(tip(hint)), cx, move |this, window, cx| {
+                pressed(glyph_button(look, format!("first-changes:{id}"), "Ask for changes", "pencil", super::sketch_card::Kind::Secondary, true).tooltip(changes_tip(ask, in_card).build()), cx, move |this, window, cx| {
                     if in_card {
                         this.open_ask_note(&held, window, cx);
                     } else {
@@ -97,16 +99,16 @@ impl JobView {
         });
         // A page is read where it opens; anything else is read whole in the sheet, where a build's own answers are.
         let page = page_of_item(&item.id).map(str::to_string);
-        let (said, icon, hint): (&'static str, &'static str, &'static str) = match (&page, item.kind) {
-            (Some(_), _) => ("Read it", "book-open", "Open the page"),
-            (None, Kind::Build) => ("Try it", "panel-right-open", "Try it and answer in the review sheet"),
-            _ => ("Read it", "book-open", "Read it whole in the review sheet"),
+        let (said, icon, hint): (&'static str, &'static str, RichTip) = match (&page, item.kind) {
+            (Some(_), _) => ("Read it", "book-open", RichTip::new("book-open", "Read it", "Opens the page in its own tab, whole.").then("Nothing is sent until you answer.")),
+            (None, Kind::Build) => ("Try it", "panel-right-open", RichTip::new("panel-right-open", "Try it", "Opens the review sheet on this build.").then("Answer there once you have tried it.")),
+            _ => ("Read it", "book-open", RichTip::new("book-open", "Read it", "Opens the review sheet on it, whole.").then("Nothing is sent until you answer.")),
         };
         let read = {
             let on = id.clone();
             let kind = if approve.is_none() { super::sketch_card::Kind::Primary } else { super::sketch_card::Kind::Ghost };
             labelled(
-                pressed(glyph_button(look, format!("first-read:{id}"), said, icon, kind, true).tooltip(tip(hint)), cx, move |this, window, cx| match &page {
+                pressed(glyph_button(look, format!("first-read:{id}"), said, icon, kind, true).tooltip(hint.build()), cx, move |this, window, cx| match &page {
                     Some(page) => this.open_document(page, window, cx),
                     None => this.open_review_on(&on, window, cx),
                 }),
@@ -202,6 +204,12 @@ mod tests {
         assert!(!drawn(cx, Role::Article, "Plan to approve"), "the plan's own card is a line while it asks");
         assert_eq!(drawn_like(cx, Role::Article, "Plan: "), [format!("Plan: {}", first.name)], "the plan stands once, in the Needs you card");
         assert!(drawn(cx, Role::Button, "Approve") && drawn(cx, Role::Button, "Read it"), "its answers are Approve and Read it");
+        // His note of 3 Dec: "Approve this plan?" told him nothing about which plan it was while he iterated on it.
+        let headline = super::super::plan_track::first_sentence("The merge line chip turns amber once the branch is behind main.");
+        assert!(drawn(cx, Role::Heading, &headline), "the card names the plan by what it gives him");
+        assert!(!drawn(cx, Role::Heading, "Approve this plan?"), "not by the question every plan asks");
+        assert!(drawn(cx, Role::Label, "A press on it opens the pull request."), "with a line of the plan under it");
+        assert!(!drawn(cx, Role::Label, "The work waits on your answer"), "where Fleet's stock why would stand");
         // His note of 27 Nov: Approve on the plan did nothing.
         press(cx, Role::Button, "Approve");
         let after = view.read_with(cx, |view, cx| view.first_ask("mock-01", cx));
@@ -313,4 +321,27 @@ mod tests {
         let ids: Vec<&str> = items.iter().map(|one| one.id.as_str()).collect();
         assert_eq!(ids, ["first", "second", "loose", "young"]);
     }
+}
+
+/// What a press of Approve does, by what is being approved, and what the Job does next.
+fn approve_tip(ask: Ask) -> RichTip {
+    let (does, then) = match ask {
+        Ask::Plan => ("Accepts this plan as it stands.", "The Job starts building it."),
+        Ask::Drawing | Ask::Prototype => ("Accepts what it shows.", "The Job goes on from this picture."),
+        Ask::Page | Ask::Draft => ("Accepts the text as written.", "The Job uses it as it reads."),
+        Ask::Takes | Ask::Question | Ask::Build => ("Accepts it.", "The Job goes on."),
+    };
+    RichTip::new("check", "Approve", does).then(then)
+}
+
+/// What a press of Ask for changes does: it sends the ask back, with his words, and the Job answers with a new one.
+fn changes_tip(ask: Ask, in_card: bool) -> RichTip {
+    let does = if in_card { "Opens a note box under the buttons." } else { "Opens the note box in the review sheet." };
+    let what = match ask {
+        Ask::Plan => "the plan",
+        Ask::Drawing | Ask::Prototype => "the picture",
+        Ask::Page | Ask::Draft => "the text",
+        Ask::Takes | Ask::Question | Ask::Build => "it",
+    };
+    RichTip::new("pencil", "Ask for changes", does).then(format!("Send it and the Job reworks {what}, then asks again."))
 }

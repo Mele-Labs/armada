@@ -8,8 +8,8 @@ pub enum Told {
     /// The Session was told, and a `call` rule raised it on the Job's Needs you list as well.
     Sent,
     /// A Fleet rule said not to send it now: `quiet`, or `batch`, which sends it later. Or the Job is
-    /// out of usage, and it is held until the Job is back. Nothing was written to the thread, and the
-    /// caller has nothing to ask again.
+    /// out of usage, and it is held until the Job is back. Or the session is a project's first mate, which hears no
+    /// word for a Job. Nothing was written to the thread, and the caller has nothing to ask again.
     Withheld,
     /// Nobody to tell, or the person muted the notice. A caller asks again at its next reading.
     Unheard,
@@ -169,12 +169,16 @@ impl Fleet {
         self.noticed(session, text, true, notice).await
     }
 
-    /// **The one check for every word**, so no notice is sent past it: a Job waiting for a slot, a word switched off for every Job, the person's mute, then
+    /// **The one check for every word**, so no notice is sent past it: a project's first mate, a Job waiting for a slot, a word switched off for every Job, the person's mute, then
     /// the Fleet mods' rule (the Job's own, else the repository's, else everywhere's, of those whose
     /// pattern finds words in this notice) with the first of its conditions that holds, then the
     /// notice as it has always been sent, or held while the Job is out of usage.
     pub(super) async fn noticed(self: &Arc<Self>, session: &str, text: &str, news: bool, notice: ipc::Notice) -> Result<Told, Refusal> {
         let sent = |told: bool| if told { Told::Sent } else { Told::Unheard };
+        // A project's first mate waits on its own events, so a word for a Job is settled unsent and never asked again.
+        if !notice.heard_by_a_first_mate() && self.is_a_first_mate(session).await {
+            return Ok(Told::Withheld);
+        }
         // A Job on a workflow that carries no code has no branch, slot or pull request, so a word
         // about one is not its to hear, and it is settled rather than asked again later.
         if notice.about_code_delivery() && self.job_carries_no_code(session).await {
@@ -213,6 +217,11 @@ impl Fleet {
                 self.fleet_word(session, text, news, Some(Written::Noticed(notice))).await.map(sent)
             }
         }
+    }
+
+    /// Whether `session` is a project's first mate, as its hosting row says. A store that cannot say reads as a Job.
+    async fn is_a_first_mate(&self, session: &str) -> bool {
+        self.store().lock().await.hosting(session).ok().flatten().is_some_and(|hosting| hosting.operator)
     }
 
     /// What the person has said to do with `notice` for `session`. **A mute is not a rule**: it
