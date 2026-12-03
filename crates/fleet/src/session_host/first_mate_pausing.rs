@@ -63,7 +63,8 @@ impl Fleet {
             return;
         }
         let between = {
-            let state = self.hosts().of(id).state();
+            let runtime = self.hosts().of(id);
+            let state = runtime.state();
             matches!(state.turn, ipc::SessionTurn::Idle) && state.queued == 0 && state.unstarted.is_empty() && state.asked.is_none() && state.moving.is_none() && state.to_mac.is_none()
         };
         if !between || self.work_beyond_the_turn(id).await || self.walk_open(id).await.is_some() {
