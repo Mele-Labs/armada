@@ -113,6 +113,8 @@ pub struct Terminals {
     /// The terminal Sessions with a turn running, and when anything was last heard from each. Memory
     /// only: a Fleet that restarts does not know a turn is running until the mod says something.
     running: Mutex<HashMap<String, Instant>>,
+    /// The clock time each running turn began, which a walk's notes are read against. Memory only.
+    began: Mutex<HashMap<String, String>>,
     /// The permission prompt each terminal Session's harness has open, as its mod told it. Memory only:
     /// a mod tells it again when a restarted Fleet answers.
     prompts: Mutex<HashMap<String, PromptOpen>>,
@@ -130,9 +132,15 @@ pub struct PromptOpen {
 
 impl Terminals {
     /// A turn began in this terminal Session. Any prompt the last one left open is gone with it.
-    pub fn turn_began(&self, session: &str) {
+    pub fn turn_began(&self, session: &str, at: &str) {
+        self.began.lock().expect("held across no panic").insert(session.to_string(), at.to_string());
         self.running.lock().expect("held across no panic").insert(session.to_string(), Instant::now());
         self.prompt_closed(session);
+    }
+
+    /// When the running turn began, on the clock: none where Fleet did not hear it begin.
+    pub fn turn_began_at(&self, session: &str) -> Option<String> {
+        self.began.lock().expect("held across no panic").get(session).cloned()
     }
 
     /// The harness opened a permission prompt. True where it was not already the one open.
@@ -167,6 +175,7 @@ impl Terminals {
     /// The turn is over, or the Session is, and any prompt it held open with it.
     pub fn turn_over(&self, session: &str) {
         self.running.lock().expect("held across no panic").remove(session);
+        self.began.lock().expect("held across no panic").remove(session);
         self.prompt_closed(session);
     }
 
