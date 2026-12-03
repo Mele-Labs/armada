@@ -71,6 +71,8 @@ mod feature_changes;
 mod catalog_rules;
 mod feature_decisions;
 mod features;
+/// A project's catalog moved to another project, or the part that is another repository's taken out.
+mod catalog_moves;
 /// When a project's librarian ran, what it read through and which parts ran.
 mod librarian_asks;
 mod librarian_runs;

@@ -38,7 +38,7 @@ pub const SCENE_HEADS: [&str; 4] = ["end", "start", "both", "none"];
 /// How an edge's `path` may run between its nodes.
 pub const SCENE_PATHS: [&str; 3] = ["elbow", "straight", "curve"];
 
-/// The registry glyphs a node's `icon` may name.
+/// The registry glyphs a node's `icon` may name. The one list: the scene reader and the validator both use it, and a test holds the tool description to it.
 pub const SCENE_ICONS: [&str; 25] = [
     "activity", "bot", "box", "clock", "cpu", "eye", "file", "git-branch", "git-merge", "globe",
     "hammer", "hard-drive", "layers", "lock", "package", "rocket", "scale", "scroll-text",
@@ -415,7 +415,13 @@ fn node_problems(nodes: &[Value], problems: &mut Vec<String>) -> Vec<String> {
         for name in ["title", "body", "lang"] {
             text(fields.get(name), name, &here, problems);
         }
-        one_of(fields.get("icon"), "icon", &SCENE_ICONS, &here, problems);
+        match fields.get("icon") {
+            Some(Value::String(said)) if !SCENE_ICONS.contains(&said.as_str()) && MOCK_GLYPHS.contains(&said.as_str()) => problems.push(format!(
+                "{here}: `icon` `{said}` is a glyph for a mock's `<i data-icon>`, not for a node's `icon`. A node's icon is one of: {}",
+                SCENE_ICONS.join(", ")
+            )),
+            other => one_of(other, "icon", &SCENE_ICONS, &here, problems),
+        }
         one_of(fields.get("wire"), "wire", &WIRE_PARTS, &here, problems);
         one_of(fields.get("shape"), "shape", &SCENE_SHAPES, &here, problems);
         one_of(fields.get("color"), "color", &SCENE_COLORS, &here, problems);

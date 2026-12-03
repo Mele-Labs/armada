@@ -1340,7 +1340,8 @@ const spawnedAs = new Map<string, string>()
  */
 async function handedOver($: Dollar, body: { paths?: string[]; brief?: string; agent_id?: string }): Promise<string> {
   try {
-    if (await $.env.get('ARMADA_DRONE')) return ''
+    // Feature pages are a Job's, and a project's first mate is sent none of a Job's words.
+    if ((await $.env.get('ARMADA_DRONE')) || (await $.env.get('ARMADA_OPERATOR'))) return ''
     const now = await $.clock.now()
     if (now < handoffQuietUntil) return ''
     const port = await portOf($)
@@ -1394,7 +1395,8 @@ const BROWSER_REMINDER =
  * reminder beside the call's own result. The call is never refused.
  */
 async function remindOutside($: Dollar, ran: ToolCallResult, outside: OutsideBrowser | undefined): Promise<ToolCallResult> {
-  if (outside === undefined || ran.deny !== undefined || (await $.env.get('ARMADA_DRONE'))) return ran
+  // The reminder is a Job's: a project's first mate is sent none of a Job's words.
+  if (outside === undefined || ran.deny !== undefined || (await $.env.get('ARMADA_DRONE')) || (await $.env.get('ARMADA_OPERATOR'))) return ran
   const found = await current($).catch(() => undefined)
   if (found === undefined || found[1].reminded) return ran
   found[1].reminded = true

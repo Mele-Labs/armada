@@ -247,7 +247,7 @@ fn the_plan_block_is_the_map_alone_with_no_header(cx: &mut TestAppContext) {
     assert!(find(cx, Role::Region, "Feature map").is_some(), "the map is drawn");
     assert!(find(cx, Role::Heading, "Floor").is_none(), "with no Floor header");
     assert!(find(cx, Role::Region, "Floor").is_none(), "the grid names the block, not the plan");
-    assert!(find(cx, Role::Button, "Armada").is_some() && find(cx, Role::Button, "Pocket").is_some(), "the project chips stay, as they choose which plan");
+    assert!(find(cx, Role::Button, "Armada").is_none() && find(cx, Role::Button, "Pocket").is_none(), "no project chips: the title bar chooses which plan");
     assert!(find(cx, Role::Button, "Native Bridge foundation, Working").is_some(), "a Job on a feature is its chip");
 }
 

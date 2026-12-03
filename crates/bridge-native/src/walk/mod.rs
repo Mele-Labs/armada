@@ -23,6 +23,7 @@ pub mod move_to_project;
 pub mod new_project;
 pub mod notes;
 pub mod project_filter;
+pub mod project_switch;
 pub mod stage;
 pub mod stand_in;
 pub mod strip_marks;
@@ -2551,6 +2552,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::Cockpit,
         scenario: "jobs-many",
         steps: cockpit::HOME_STEPS,
+    },
+    Walk {
+        name: "cockpit-project-switch",
+        title: "A project switch closes the open Job, and the Cockpit's floor draws the new project's plan",
+        screen: Screen::Cockpit,
+        scenario: "project-filter",
+        steps: project_switch::STEPS,
     },
     Walk {
         name: "toasts",

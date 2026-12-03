@@ -397,8 +397,10 @@ impl Fleet {
     /// address**: a walk shown again leaves its first row open, and withdrawing it ends only the newest.
     ///
     /// **Where `turn_ended`, his notes on each walk stop reading as being changed**: the Job has done
-    /// what it will with them, and a walk it did not change asks him again as it was.
-    pub async fn walk_builds_moved(&self, session: &str, turn_ended: bool) {
+    /// what it will with them, and a walk it did not change asks him again as it was. **Only a turn that began
+    /// after his notes reached the Job ends them** (`began`, where the turn's start is known): the turn that was
+    /// already running when they were sent ends first, and the Job has not yet taken them up.
+    pub async fn walk_builds_moved(&self, session: &str, turn_ended: bool, began: Option<&str>) {
         let Ok(rows) = self.rows_of(session).await else { return };
         let mut seen = std::collections::HashSet::new();
         let mut open: Vec<String> = Vec::new();
@@ -419,7 +421,7 @@ impl Fleet {
         let Ok((place, head)) = self.walk_place(session).await else { return };
         for url in open {
             let Some((SessionRow::Window { build: Some(held), .. }, _)) = self.walk_row_of(session, &url).await else { continue };
-            let settled = held.noted.clone().filter(|noted| turn_ended && noted.changing).map(|noted| ipc::WalkNoted { changing: false, ..noted });
+            let settled = held.noted.clone().filter(|noted| turn_ended && noted.changing && began.is_none_or(|began| began >= noted.at.as_str())).map(|noted| ipc::WalkNoted { changing: false, ..noted });
             if held.commit == head {
                 if settled.is_some() {
                     let same = WalkBuild { noted: settled, ..held.clone() };
@@ -470,7 +472,7 @@ impl Fleet {
         tokio::spawn(async move {
             fleet.walk_driven(&ask).await;
             // Before the turn is given up, so what moved while it built is asked for as this one ends.
-            fleet.walk_builds_moved(&ask.session, false).await;
+            fleet.walk_builds_moved(&ask.session, false, None).await;
             fleet.walk_builds().done();
         });
     }
@@ -487,7 +489,7 @@ impl Fleet {
                 .collect()
         };
         for session in live {
-            self.walk_builds_moved(&session, false).await;
+            self.walk_builds_moved(&session, false, None).await;
         }
     }
 
