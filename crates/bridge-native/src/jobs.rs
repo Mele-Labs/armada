@@ -164,6 +164,8 @@ fn view_label(scope: Scope, group: Group) -> String {
 mod asleep_mac;
 mod board;
 mod board_clashes;
+pub(crate) mod first_mate;
+mod mate_sprite;
 mod leads;
 #[cfg(test)]
 mod leads_tests;
@@ -1691,6 +1693,10 @@ pub struct JobsList {
     confirm: Option<(Entity<crate::job_parts::confirm::Confirm>, Vec<Subscription>)>,
     /// A feature's or a sub project's board, with the picks as they stood when it opened: a Job opened since stands in its place.
     board: Option<(Entity<board::LeadBoard>, u64)>,
+    /// Each project's first mate, by its session, which is never a Job in the list: its row is pinned over the list.
+    mates: Vec<SessionRecord>,
+    /// The first mate's view, with the picks as they stood when it opened: a Job opened since stands in its place.
+    mate: Option<(Entity<first_mate::MateView>, u64)>,
 }
 
 /// How the Jobs list on mock Jobs is grouped while a walk plays. A walk about the view button opens by state, as a first start does;
@@ -1796,6 +1802,11 @@ impl JobsList {
                 this.hold_asked_titles(&mut jobs);
                 this.hold_ending(&mut jobs);
             }
+            let mates: Vec<SessionRecord> = held.jobs.iter().filter(|job| job.operator).cloned().collect();
+            let mates_moved = mates != this.mates;
+            if mates_moved {
+                this.mates = mates;
+            }
             let builds = built::Builds::of(held.offers.as_ref()).with_build(held.build.as_ref(), crate::pairing::macs(cx));
             if !unmoved && (jobs != this.jobs || names != this.names) {
                 this.jobs = jobs;
@@ -1807,7 +1818,7 @@ impl JobsList {
                 this.builds = builds;
                 this.relist(cx);
             }
-            if this.resume_open() {
+            if this.resume_open() || mates_moved {
                 cx.notify();
             }
             this.refresh_leads(false, cx);
@@ -1816,7 +1827,7 @@ impl JobsList {
         crate::queued::begin(true, cx);
         let held = fleet.read(cx).held();
         let names = Names::of(held.repositories.as_deref().unwrap_or_default(), held.projects.as_ref()).with_flows(held.workflows.as_deref());
-        let jobs = held.jobs.iter().filter(|job| !job.operator).cloned().collect();
+        let jobs = held.jobs.iter().cloned().collect();
         Self::with(jobs, names, scope, group, order, read_view(), true, Some(fleet.clone()), Some(watch), cx)
     }
 
@@ -1848,6 +1859,7 @@ impl JobsList {
         cx: &mut Context<Self>,
     ) -> Self {
         let fleet_held = fleet.is_some();
+        let (mates, jobs): (Vec<SessionRecord>, Vec<SessionRecord>) = jobs.into_iter().partition(|job| job.operator);
         let mut this = JobsList {
             jobs,
             lines: Vec::new(),
@@ -1898,6 +1910,8 @@ impl JobsList {
             naming: None,
             confirm: None,
             board: None,
+            mates,
+            mate: None,
         };
         if fleet_held {
             this._removed = this.fleet.clone().map(|fleet| cx.subscribe(&fleet, |this, _, crate::fleet::Removed(ids), cx| this.gone(ids, cx)));
@@ -4425,6 +4439,7 @@ impl Render for JobsList {
         self.make_search(window, cx);
         let lines: Vec<_> = (0..self.lines.len()).map(|at| self.render_line(at, cx)).collect();
         let bar = self.render_bar(cx);
+        let mate = self.render_mate_row(cx);
         let card = self.render_card(cx);
         let look = cx.look();
         div()
@@ -4434,6 +4449,7 @@ impl Render for JobsList {
             .flex()
             .flex_col()
             .child(bar)
+            .children(mate)
             .child(
                 div()
                     .relative()
@@ -4801,6 +4817,8 @@ impl JobsScreen {
             crate::screens::open_dispatch(cx);
         } else if act.is("deck_search") {
             self.list.update(cx, |list, cx| list.to_search(window, cx));
+        } else if act.is("select_first_mate") {
+            self.list.update(cx, |list, cx| list.open_mate(window, cx));
         } else if act.is("command_palette") {
             self.palette.update(cx, |palette, cx| palette.open(window, cx));
         } else if act.is("message_job") {
@@ -5076,11 +5094,12 @@ impl Render for JobsScreen {
                                 .h_full()
                                 .flex_1()
                                 .min_w_0()
-                                .child(match (self.list.read(cx).board(), self.home.clone().filter(|_| self.list.read(cx).at_home())) {
-                                    // A feature's or a sub project's board stands where a Job opens.
-                                    (Some(board), _) => board.into_any_element(),
-                                    (None, Some(home)) => self.home_area(home, cx),
-                                    (None, None) => self.job_area(window, cx),
+                                .child(match (self.list.read(cx).board(), self.list.read(cx).mate_view(), self.home.clone().filter(|_| self.list.read(cx).at_home())) {
+                                    // A feature's or a sub project's board stands where a Job opens, and so does the first mate.
+                                    (Some(board), _, _) => board.into_any_element(),
+                                    (None, Some(mate), _) => mate.into_any_element(),
+                                    (None, None, Some(home)) => self.home_area(home, cx),
+                                    (None, None, None) => self.job_area(window, cx),
                                 }),
                         ),
                 )

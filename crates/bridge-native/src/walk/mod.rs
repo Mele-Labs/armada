@@ -17,6 +17,7 @@ pub mod check;
 pub mod cockpit;
 pub mod dispatch;
 pub mod feature_gallery;
+pub mod first_mate;
 pub mod fleet;
 pub mod job_waits;
 pub mod move_to_project;
@@ -418,6 +419,13 @@ static EDGE: [Step; total(EDGE_PARTS)] = joined(EDGE_PARTS);
 
 /// Every walk this build can play, by name.
 pub static WALKS: &[Walk] = &[
+    Walk {
+        name: "first-mate",
+        title: "First mate: its row, and the item it brings you",
+        screen: Screen::App,
+        scenario: "first-mate",
+        steps: &first_mate::STEPS,
+    },
     Walk {
         name: "feature-gallery",
         title: "Features as a gallery: each feature by its picture, and what is not it",

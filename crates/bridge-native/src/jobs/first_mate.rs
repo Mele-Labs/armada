@@ -1,0 +1,795 @@
+//! A project's first mate: its row pinned at the top of the Jobs list, and its view where a Job opens. The view holds Talk and
+//! Record, the area chips, one item it brings at a time with its talk under it, and on the right its errands and what it does
+//! on its own. `.armada/documents/first-mate-bridge.html`, approved 2 and 3 Dec 2026.
+//!
+//! An item is the first mate's own ask, from its session's `waiting_for`. Its answers are rows chosen first and sent with Send:
+//! the pick is the first option, with the pixel first mate pointing at it; a chosen row is a field, so its words change in
+//! place; the last row is his own answer. An option sent as it reads is its `choice`, and changed words or his own are `text`.
+//!
+//! The wire does not carry yet an item's read, the Jobs it is about, its area, Later, or the errands (Job e678b794 builds them);
+//! the view draws them from [`Extra`] and [`MockMate`] where present, and draws nothing in their place where not.
+
+use gpui::{px, AnyElement};
+use gpui_component::input::{Textarea, TextareaState};
+use ipc::{SessionId, WaitingItem};
+
+use super::mate_sprite;
+use super::*;
+use crate::titlebar::parts::{glyph, kbd, tip, Btn, Weight};
+
+const ANSWER: &str = "/sessions/waiting/answer";
+const MESSAGE: &str = "/sessions/message";
+
+/// The talk box's draft, per first mate.
+fn talk_key(session: &str) -> String {
+    format!("first-mate:talk:{session}")
+}
+
+/// What an item says beyond Fleet's item, until the wire carries it.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Extra {
+    /// One line over the question naming what it is about.
+    pub from: Option<String>,
+    /// The first mate's read, one line.
+    pub read: Option<String>,
+    /// The Jobs it is about, by id.
+    pub about: Vec<String>,
+}
+
+/// What a walk's first mate holds that Fleet does not serve yet: each item's extras, its errands, the project's areas, its
+/// contract and its talk.
+#[derive(Clone, Default)]
+pub(crate) struct MockMate {
+    pub extras: HashMap<String, Extra>,
+    pub errands: Vec<String>,
+    pub areas: Vec<String>,
+    pub contract: Option<ipc::FirstMateContract>,
+    /// Its talk, oldest first: whether he said it, and the words.
+    pub talk: Vec<(bool, String)>,
+}
+
+impl gpui::Global for MockMate {}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Tab {
+    Talk,
+    Record,
+}
+
+/// One answer row, as the item draws it.
+struct Answer {
+    label: SharedString,
+    /// The first mate's pick.
+    pick: bool,
+}
+
+/// The item on show, read from the first mate's session.
+struct Item {
+    id: String,
+    question: SharedString,
+    extra: Extra,
+    answers: Vec<Answer>,
+}
+
+pub(crate) struct MateView {
+    list: gpui::WeakEntity<JobsList>,
+    session: SharedString,
+    focus: FocusHandle,
+    tab: Tab,
+    area: usize,
+    /// The row chosen, by place: past the options is his own answer.
+    chosen: Option<usize>,
+    /// The item the choice is for: a new item clears it.
+    chosen_for: Option<String>,
+    /// The chosen row's words, which he may change.
+    field: Entity<TextareaState>,
+    talk: Entity<TextareaState>,
+    /// On mock data: what he answered, put Later and said, which a live Fleet holds itself.
+    settled: Vec<String>,
+    later: Vec<String>,
+    said: Vec<(bool, String)>,
+    refused: Option<SharedString>,
+    sending: bool,
+    _subs: Vec<Subscription>,
+}
+
+impl MateView {
+    pub(super) fn new(list: &Entity<JobsList>, session: SharedString, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let field = cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 4).submit_on_enter(true));
+        let talk = cx.new(|cx| TextareaState::new(window, cx).auto_grow(1, 6).placeholder("Ask about this, or tell the first mate anything"));
+        if let Some(kept) = crate::drafts::kept(&talk_key(&session), cx) {
+            talk.update(cx, |input, cx| input.set_value(kept, window, cx));
+        }
+        let sends = cx.subscribe_in(&field, window, |this, _, event: &InputEvent, window, cx| match event {
+            InputEvent::PressEnter { .. } => this.send(window, cx),
+            InputEvent::Change => cx.notify(),
+            _ => {}
+        });
+        let key = talk_key(&session);
+        let says = cx.subscribe_in(&talk, window, move |this, state, event: &InputEvent, window, cx| match event {
+            InputEvent::Change => crate::drafts::keep(&key, state.read(cx).value().as_ref(), cx),
+            InputEvent::PressEnter { secondary: true, .. } => this.say(window, cx),
+            _ => {}
+        });
+        let watch = cx.observe(list, |_, _, cx| cx.notify());
+        MateView {
+            list: list.downgrade(),
+            session,
+            focus: cx.focus_handle(),
+            tab: Tab::Talk,
+            area: 0,
+            chosen: None,
+            chosen_for: None,
+            field,
+            talk,
+            settled: Vec::new(),
+            later: Vec::new(),
+            said: Vec::new(),
+            refused: None,
+            sending: false,
+            _subs: vec![sends, says, watch],
+        }
+    }
+
+    pub(super) fn focus(&self) -> &FocusHandle {
+        &self.focus
+    }
+
+    fn mock(cx: &App) -> Option<MockMate> {
+        cx.try_global::<MockMate>().cloned()
+    }
+
+    fn record<'a>(&self, cx: &'a App) -> Option<&'a SessionRecord> {
+        let list = self.list.upgrade()?;
+        list.read(cx).mates.iter().find(|one| one.id.as_str() == self.session.as_ref())
+    }
+
+    /// The items it brings, his order first, less what he settled or put Later on mock data, Later's last.
+    fn items(&self, cx: &App) -> Vec<Item> {
+        let Some(record) = self.record(cx) else { return Vec::new() };
+        let mock = Self::mock(cx);
+        let mut waiting: Vec<&WaitingItem> = record.waiting_for.iter().filter(|item| !self.settled.contains(&item.id)).collect();
+        waiting.sort_by_key(|item| (self.later.contains(&item.id), item.order));
+        waiting
+            .into_iter()
+            .map(|item| Item {
+                id: item.id.clone(),
+                question: item.text.clone().into(),
+                extra: mock.as_ref().and_then(|mock| mock.extras.get(&item.id).cloned()).unwrap_or_default(),
+                answers: item.options.iter().enumerate().map(|(at, option)| Answer { label: option.label.clone().into(), pick: at == 0 }).collect(),
+            })
+            .collect()
+    }
+
+    /// What its talk says, oldest first: the thread's words between him and it, then what he said here on mock data.
+    fn talk(&self, cx: &App) -> Vec<(bool, String)> {
+        let mut said = match Self::mock(cx) {
+            Some(mock) => mock.talk,
+            None => self
+                .list
+                .upgrade()
+                .and_then(|list| list.read(cx).fleet())
+                .and_then(|fleet| {
+                    fleet.read(cx).held().threads.get(self.session.as_ref()).map(|thread| {
+                        thread
+                            .items
+                            .iter()
+                            .filter_map(|item| match item {
+                                ipc::ThreadItem::Row { row: ipc::SessionRow::Message { from, text, .. } } => match from {
+                                    ipc::SessionVoice::You => Some((true, text.clone())),
+                                    ipc::SessionVoice::Agent => Some((false, text.clone())),
+                                    _ => None,
+                                },
+                                _ => None,
+                            })
+                            .collect()
+                    })
+                })
+                .unwrap_or_default(),
+        };
+        said.extend(self.said.iter().cloned());
+        let from = said.len().saturating_sub(6);
+        said.split_off(from)
+    }
+
+    fn contract(&self, cx: &App) -> Option<ipc::FirstMateContract> {
+        Self::mock(cx).and_then(|mock| mock.contract)
+    }
+
+    /// Choose row `at` of the item: its words go in the field, with the caret at their end.
+    fn choose(&mut self, item: &Item, at: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let words = item.answers.get(at).map(|answer| answer.label.to_string()).unwrap_or_default();
+        self.chosen = Some(at);
+        self.chosen_for = Some(item.id.clone());
+        self.refused = None;
+        self.field.update(cx, |input, cx| {
+            let end = words.encode_utf16().count() as u32;
+            input.set_value(words, window, cx);
+            // `set_value` leaves the caret at the start; his words go after the option's.
+            input.set_cursor_position(gpui_component::input::Position::new(0, end), window, cx);
+            input.focus(window, cx);
+        });
+        cx.notify();
+    }
+
+    /// Send the chosen row: an option as it reads is its choice, changed words or his own are text.
+    fn send(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.sending {
+            return;
+        }
+        let items = self.items(cx);
+        let Some(item) = items.first() else { return };
+        let Some(at) = self.chosen.filter(|_| self.chosen_for.as_deref() == Some(item.id.as_str())) else { return };
+        let words = self.field.read(cx).value().trim().to_string();
+        let choice = item.answers.get(at).filter(|answer| answer.label.as_ref() == words).map(|_| at);
+        if choice.is_none() && words.is_empty() {
+            return;
+        }
+        let id = item.id.clone();
+        let Some(port) = self.list.upgrade().and_then(|list| list.read(cx).port(cx)) else {
+            // A walk: the item is settled here.
+            self.settled.push(id);
+            self.chosen = None;
+            self.focus.focus(window, cx);
+            cx.notify();
+            return;
+        };
+        let body = ipc::encode(&ipc::AnswerWaiting {
+            session_id: SessionId::carried(self.session.to_string()),
+            item_id: id.clone(),
+            choice: choice.and_then(|at| u32::try_from(at).ok()),
+            text: choice.is_none().then_some(words),
+            mode: None,
+            fixed: None,
+            extras: Default::default(),
+        });
+        let Ok(body) = body else { return };
+        self.sending = true;
+        cx.notify();
+        let sent = cx.background_executor().spawn(post(port, ANSWER, body));
+        cx.spawn_in(window, async move |this, cx| {
+            let answer = sent.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.sending = false;
+                match answer {
+                    Ok(()) => {
+                        this.settled.push(id);
+                        this.chosen = None;
+                        this.focus.focus(window, cx);
+                    }
+                    Err(why) => this.refused = Some(why.into()),
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// Later: the item goes last. On mock data only, until Fleet keeps Later itself.
+    fn later(&mut self, id: String, cx: &mut Context<Self>) {
+        self.later.retain(|one| *one != id);
+        self.later.push(id);
+        self.chosen = None;
+        cx.notify();
+    }
+
+    /// ⌘↵ in the talk box: his words go to the first mate.
+    fn say(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let words = self.talk.read(cx).value().trim().to_string();
+        if words.is_empty() {
+            return;
+        }
+        self.talk.update(cx, |input, cx| input.set_value(String::new(), window, cx));
+        crate::drafts::keep(&talk_key(&self.session), "", cx);
+        let Some(port) = self.list.upgrade().and_then(|list| list.read(cx).port(cx)) else {
+            self.said.push((true, words));
+            cx.notify();
+            return;
+        };
+        let message = ipc::SendSessionMessage { session_id: SessionId::carried(self.session.to_string()), text: words, attachments: Vec::new(), mentions: Vec::new(), sketches: Vec::new() };
+        let Ok(body) = ipc::encode(&ipc::SendSessionMessageBody { message, aim: None }) else { return };
+        let sent = cx.background_executor().spawn(post(port, MESSAGE, body));
+        cx.spawn(async move |this, cx| {
+            if let Err(why) = sent.await {
+                let _ = this.update(cx, |this, cx| {
+                    this.refused = Some(why.into());
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    /// A digit chooses that row while no box has the keys; Esc leaves for the list.
+    fn key(&mut self, event: &gpui::KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let typing = self.field.read(cx).focus_handle(cx).is_focused(window) || self.talk.read(cx).focus_handle(cx).is_focused(window);
+        let stroke = &event.keystroke;
+        if stroke.key == "escape" {
+            if typing {
+                self.focus.focus(window, cx);
+            } else if let Some(list) = self.list.upgrade() {
+                list.update(cx, |list, cx| list.close_mate(window, cx));
+            }
+            cx.stop_propagation();
+            return;
+        }
+        if typing || stroke.modifiers.modified() {
+            return;
+        }
+        let Some(digit) = stroke.key.parse::<usize>().ok().filter(|digit| (1..=9).contains(digit)) else { return };
+        let items = self.items(cx);
+        let Some(item) = items.first() else { return };
+        if digit <= item.answers.len() + 1 {
+            self.choose(item, digit - 1, window, cx);
+            cx.stop_propagation();
+        }
+    }
+
+    fn render_head(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let look = cx.look().clone();
+        let tab = |id: &'static str, name: &'static str, which: Tab, cx: &mut Context<Self>| {
+            let on = self.tab == which;
+            labelled(
+                div()
+                    .id(id)
+                    .px(look.length(token::SPACE_3))
+                    .py(look.length(token::SPACE_1))
+                    .rounded(look.length(token::RADIUS_MD))
+                    .text_size(look.length(token::TEXT_XS))
+                    .cursor_pointer()
+                    .when(on, |tab| tab.bg(look.color(token::BG_OVERLAY)).text_color(look.color(token::FG_DEFAULT)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))))
+                    .when(!on, |tab| tab.text_color(look.color(token::FG_MUTED)).hover(|style| style.text_color(look.color(token::FG_DEFAULT))))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.tab = which;
+                        cx.notify();
+                    }))
+                    .child(name),
+                Role::Tab,
+                name,
+            )
+        };
+        let areas = Self::mock(cx).map(|mock| mock.areas).unwrap_or_default();
+        let chips = areas.into_iter().enumerate().map(|(at, name)| {
+            let on = self.area == at;
+            let operator = look.color(token::OPERATOR);
+            labelled(
+                div()
+                    .id(("mate-area", at))
+                    .px(look.length(token::SPACE_3))
+                    .rounded_full()
+                    .text_size(look.length(token::TEXT_2XS))
+                    .line_height(look.length(token::LEADING_XS))
+                    .cursor_pointer()
+                    .when(on, |chip| chip.bg(look.color(token::OPERATOR_MUTED)).text_color(operator).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))))
+                    .when(!on, |chip| chip.text_color(look.color(token::FG_SUBTLE)).hover(|style| style.text_color(look.color(token::FG_DEFAULT))))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        this.area = at;
+                        cx.notify();
+                    }))
+                    .child(name.clone()),
+                Role::Button,
+                name,
+            )
+        }).collect::<Vec<_>>();
+        div()
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_1))
+            .child(tab("mate-talk", "Talk", Tab::Talk, cx))
+            .child(tab("mate-record", "Record", Tab::Record, cx))
+            .child(div().flex_1())
+            .child(labelled(div().id("mate-areas").flex().gap(look.length(token::SPACE_1)).children(chips), Role::Group, "Areas"))
+    }
+
+    fn render_item(&self, item: &Item, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
+        let look = cx.look().clone();
+        let operator = look.color(token::OPERATOR);
+        let chosen = self.chosen.filter(|_| self.chosen_for.as_deref() == Some(item.id.as_str()));
+        let each = px(1.5);
+        let rows = item.answers.len() + 1;
+        let answer_row = |at: usize, cx: &mut Context<Self>| -> AnyElement {
+            let on = chosen == Some(at);
+            let own = at == item.answers.len();
+            let answer = item.answers.get(at);
+            let pick = answer.is_some_and(|answer| answer.pick);
+            let name: SharedString = answer.map_or("Your own answer".into(), |answer| answer.label.clone());
+            let radio = div()
+                .flex_none()
+                .size(look.length(token::SPACE_3) + px(2.))
+                .rounded_full()
+                .border(if on { px(4.) } else { px(1.5) })
+                .border_color(if on { operator } else { look.color(token::FG_MUTED) });
+            let words: AnyElement = if on {
+                labelled(
+                    div().id("mate-field").flex_1().min_w_0().key_context(crate::keymap::TEXT_BOX).child(Textarea::new(&self.field).appearance(false).aria_label(name.clone())),
+                    Role::TextInput,
+                    "Your answer",
+                )
+                .into_any_element()
+            } else if own {
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .px(look.length(token::SPACE_2))
+                    .py(px(2.))
+                    .rounded(look.length(token::RADIUS_MD))
+                    .border(look.length(token::BORDER_WIDTH))
+                    .border_color(look.color(token::BORDER_DEFAULT))
+                    .bg(look.color(token::BG_SUNKEN))
+                    .text_color(look.color(token::FG_SUBTLE))
+                    .child(name.clone())
+                    .into_any_element()
+            } else {
+                div().flex_1().min_w_0().text_color(look.color(token::FG_DEFAULT)).child(name.clone()).into_any_element()
+            };
+            let item_for = Item { id: item.id.clone(), question: item.question.clone(), extra: Extra::default(), answers: item.answers.iter().map(|one| Answer { label: one.label.clone(), pick: one.pick }).collect() };
+            let row = div()
+                .id(("mate-answer", at))
+                .relative()
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_3))
+                .px(look.length(token::SPACE_3))
+                .py(px(7.))
+                .rounded(look.length(token::RADIUS_MD))
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(if on { look.color(token::OPERATOR_EDGE) } else { look.color(token::BORDER_DEFAULT) })
+                .bg(if on { look.color(token::OPERATOR_FAINT) } else { look.color(token::BG_RAISED) })
+                .shadow_sm()
+                .text_size(look.length(token::TEXT_SM))
+                .when(!on, |row| row.cursor_pointer().hover(|style| style.bg(look.color(token::BG_HOVER))))
+                .when(!on, |row| row.on_click(cx.listener(move |this, _, window, cx| this.choose(&item_for, at, window, cx))))
+                .when(pick, |row| {
+                    row.child(
+                        div()
+                            .id(("mate-pick", at))
+                            .absolute()
+                            .left(-(mate_sprite::width(each) + look.length(token::SPACE_2)))
+                            .top(look.length(token::SPACE_2))
+                            .tooltip(tip("My pick"))
+                            .child(mate_sprite::figure(each, operator)),
+                    )
+                })
+                .child(radio)
+                .child(words)
+                .child(div().flex_none().w(look.length(token::SPACE_6)).flex().justify_end().when(at < 9, |key| key.child(kbd((at + 1).to_string(), &look))));
+            labelled(row, Role::RadioButton, if pick { SharedString::from(format!("{name}, my pick")) } else { name }).into_any_element()
+        };
+        let answers: Vec<AnyElement> = (0..rows).map(|at| answer_row(at, cx)).collect();
+        let ready = chosen.is_some() && !(chosen == Some(item.answers.len()) && self.field.read(cx).value().trim().is_empty());
+        let send = {
+            let button = Btn::new("mate-send", "Send", Weight::Secondary).disabled(!ready).pending(self.sending);
+            let button = if ready { button.filled(operator) } else { button };
+            labelled(
+                button.draw(&look, cx).when(ready, |button| button.on_click(cx.listener(|this, _, window, cx| this.send(window, cx)))).tooltip(tip("Send the chosen answer")),
+                Role::Button,
+                "Send",
+            )
+        };
+        let id = item.id.clone();
+        let later = labelled(
+            Btn::new("mate-later", "Later", Weight::Ghost).draw(&look, cx).on_click(cx.listener(move |this, _, _, cx| this.later(id.clone(), cx))).tooltip(tip("Bring this after the rest")),
+            Role::Button,
+            "Later",
+        );
+        let about = self.list.upgrade().map(|list| {
+            let list = list.read(cx);
+            item.extra
+                .about
+                .iter()
+                .filter_map(|id| list.jobs.iter().find(|job| job.id.as_str() == id))
+                .map(|job| {
+                    let (name, said) = mark_of(job).map(|mark| glyph_of(mark.state, None)).unwrap_or(("circle", SharedString::default()));
+                    let hue = mark_of(job).map_or(token::FG_MUTED, |mark| hue_of(mark.state));
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(look.length(token::SPACE_2))
+                        .text_size(look.length(token::TEXT_XS))
+                        .child(glyph(name, look.length(token::TEXT_SM), look.color(hue)))
+                        .child(div().flex_none().font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child(job.title.clone().unwrap_or_default()))
+                        .child(div().min_w_0().truncate().text_color(look.color(token::FG_MUTED)).child(SharedString::from(said.to_string())))
+                        .into_any_element()
+                })
+                .collect::<Vec<_>>()
+        });
+        let _ = window;
+        labelled(
+            div()
+                .id(SharedString::from(format!("mate-item-{}", item.id)))
+                .flex()
+                .flex_col()
+                .gap(look.length(token::SPACE_2))
+                .children(item.extra.from.clone().map(|from| div().text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::FG_SUBTLE)).child(from)))
+                .child(div().text_size(look.length(token::TEXT_LG)).line_height(look.length(token::LEADING_LG)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child(item.question.clone()))
+                .children(about.filter(|about| !about.is_empty()).map(|about| div().flex().flex_col().gap(px(2.)).py(look.length(token::SPACE_1)).children(about)))
+                .children(item.extra.read.clone().map(|read| div().text_color(look.color(token::FG_MUTED)).child(read)))
+                .child(labelled(div().id("mate-answers").mt(look.length(token::SPACE_2)).flex().flex_col().gap(look.length(token::SPACE_1)).children(answers), Role::RadioGroup, "Answers"))
+                .child(div().mt(look.length(token::SPACE_2)).flex().items_center().gap(look.length(token::SPACE_2)).child(send).child(div().flex_1()).child(later))
+                .children(self.refused.clone().map(|why| div().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::STATUS_COMPLETED_FAILED)).child(why))),
+            Role::Article,
+            item.question.clone(),
+        )
+        .into_any_element()
+    }
+
+    fn render_talk(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let look = cx.look().clone();
+        let said = self.talk(cx);
+        let bubble = |mine: bool, words: String| {
+            div()
+                .max_w(gpui::relative(0.78))
+                .px(look.length(token::SPACE_3))
+                .py(px(6.))
+                .rounded(look.length(token::RADIUS_LG))
+                .text_size(look.length(token::TEXT_XS))
+                .line_height(look.length(token::LEADING_XS))
+                .when(mine, |one| one.self_end().bg(look.color(token::ACCENT_MUTED)))
+                .when(!mine, |one| one.self_start().bg(look.color(token::BG_OVERLAY)))
+                .child(words)
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap(look.length(token::SPACE_2))
+            .when(!said.is_empty(), |talk| talk.pt(look.length(token::SPACE_4)).border_t(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)))
+            .children(said.into_iter().map(|(mine, words)| bubble(mine, words)))
+    }
+
+    fn render_box(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let look = cx.look().clone();
+        labelled(
+            div()
+                .id("mate-talk-box")
+                .key_context(crate::keymap::TEXT_BOX)
+                .flex()
+                .items_end()
+                .gap(look.length(token::SPACE_2))
+                .px(look.length(token::SPACE_3))
+                .py(look.length(token::SPACE_2))
+                .rounded(look.length(token::RADIUS_MD))
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::BORDER_DEFAULT))
+                .bg(look.color(token::BG_SUNKEN))
+                .text_size(look.length(token::TEXT_SM))
+                .child(div().flex_1().min_w_0().child(Textarea::new(&self.talk).appearance(false).aria_label("Tell the first mate")))
+                .child(kbd("⌘↵", &look)),
+            Role::TextInput,
+            "Tell the first mate",
+        )
+    }
+
+    fn render_rail(&self, cx: &mut Context<Self>) -> impl IntoElement {
+        let look = cx.look().clone();
+        let heading = |name: &'static str| div().mt(look.length(token::SPACE_3)).mb(look.length(token::SPACE_1)).text_size(look.length(token::TEXT_2XS)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_MUTED)).child(name);
+        let errands = Self::mock(cx).map(|mock| mock.errands).unwrap_or_default();
+        let switches = self.contract(cx).map(|contract| contract.switches).unwrap_or_default();
+        let named = |name: ipc::FirstMateSwitchName| match name {
+            ipc::FirstMateSwitchName::AnswerSimpleAsks => "Answer simple asks",
+            ipc::FirstMateSwitchName::NudgeStuckJobs => "Nudge stuck Jobs",
+            ipc::FirstMateSwitchName::FoldDuplicateWork => "Fold duplicate work",
+        };
+        let mode = |mode: ipc::FirstMateSwitchMode| match mode {
+            ipc::FirstMateSwitchMode::Off => "Off",
+            ipc::FirstMateSwitchMode::Trial => "Try",
+            ipc::FirstMateSwitchMode::Acting => "On",
+        };
+        labelled(
+            div()
+                .id("mate-rail")
+                .flex_none()
+                .w(look.length(token::SPACE_12) * 5.)
+                .h_full()
+                .px(look.length(token::SPACE_4))
+                .py(look.length(token::SPACE_2))
+                .border_l(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::BORDER_SUBTLE))
+                .bg(look.color(token::BG_SUNKEN))
+                .text_size(look.length(token::TEXT_XS))
+                .when(!errands.is_empty(), |rail| {
+                    rail.child(heading("Errands")).children(errands.into_iter().map(|words| div().py(px(3.)).text_color(look.color(token::FG_MUTED)).child(words)))
+                })
+                .when(!switches.is_empty(), |rail| {
+                    rail.child(heading("Does on its own")).children(switches.into_iter().map(|switch| {
+                        div()
+                            .flex()
+                            .py(px(3.))
+                            .child(div().flex_1().min_w_0().child(named(switch.name)))
+                            .child(div().flex_none().w(look.length(token::SPACE_8)).text_color(look.color(token::FG_SUBTLE)).text_right().child(mode(switch.mode)))
+                    }))
+                }),
+            Role::Region,
+            "Errands and what it does on its own",
+        )
+    }
+}
+
+/// An answer posted to Fleet, or its refusal in Fleet's words.
+async fn post(port: u16, route: &'static str, body: String) -> Result<(), String> {
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| why.to_string())?;
+    match runtime.block_on(crate::transport::post(port, route, body))? {
+        (status, _) if (200..300).contains(&status) => Ok(()),
+        (status, bytes) => Err(crate::refusal::Refusal::read("POST", route, status, &bytes).to_string()),
+    }
+}
+
+impl Render for MateView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let look = cx.look().clone();
+        let items = self.items(cx);
+        let head = self.render_head(cx);
+        let body: AnyElement = match (self.tab, items.first()) {
+            (Tab::Talk, Some(item)) => self.render_item(item, window, cx),
+            _ => div().into_any_element(),
+        };
+        let next = items.get(1).map(|next| {
+            div()
+                .flex()
+                .gap(look.length(token::SPACE_2))
+                .text_size(look.length(token::TEXT_XS))
+                .text_color(look.color(token::FG_SUBTLE))
+                .child("Next")
+                .child(div().min_w_0().truncate().text_color(look.color(token::FG_MUTED)).child(next.question.clone()))
+        });
+        let talk = self.render_talk(cx);
+        let talk_box = self.render_box(cx);
+        let rail = self.render_rail(cx);
+        labelled(
+            div()
+                .id("first-mate")
+                .key_context("first-mate")
+                .track_focus(&self.focus)
+                .on_key_down(cx.listener(Self::key))
+                .size_full()
+                .flex()
+                .overflow_hidden()
+                .rounded(look.length(token::RADIUS_LG))
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::BORDER_DEFAULT))
+                .bg(look.color(token::BG_BASE))
+                .child(
+                    div()
+                        .id("mate-main")
+                        .flex_1()
+                        .min_w_0()
+                        .h_full()
+                        .flex()
+                        .flex_col()
+                        .gap(look.length(token::SPACE_4))
+                        .pl(look.length(token::SPACE_8))
+                        .pr(look.length(token::SPACE_6))
+                        .py(look.length(token::SPACE_4))
+                        .child(head)
+                        // The item and its talk scroll; the talk box stays at the foot, as a Job's message box does.
+                        .child(
+                            div()
+                                .id("mate-scroll")
+                                // The pixel first mate stands in the margin left of the pick; the scroll would clip it there.
+                                .ml(-look.length(token::SPACE_8))
+                                .pl(look.length(token::SPACE_8))
+                                .flex_1()
+                                .min_h_0()
+                                .flex()
+                                .flex_col()
+                                .gap(look.length(token::SPACE_4))
+                                .overflow_y_scroll()
+                                .child(body)
+                                .when(self.tab == Tab::Talk, |main| main.children(next).child(talk)),
+                        )
+                        .when(self.tab == Tab::Talk, |main| main.child(div().flex_none().child(talk_box))),
+                )
+                .child(rail),
+            Role::Region,
+            "First mate",
+        )
+    }
+}
+
+impl JobsList {
+    /// The first mate of the project the list is on: its session where Fleet hosts one.
+    pub(crate) fn mate_session(&self) -> Option<&SessionRecord> {
+        let project = self.project.as_deref()?;
+        self.mates.iter().find(|one| one.state == SessionState::Live && one.hosted.as_ref().and_then(|hosted| hosted.project.as_deref()) == Some(project))
+    }
+
+    /// The first mate's view standing in the right column, where no Job was opened since it opened.
+    pub(crate) fn mate_view(&self) -> Option<Entity<MateView>> {
+        self.mate.as_ref().filter(|(_, at)| *at == self.picks).map(|(view, _)| view.clone())
+    }
+
+    /// ⌘0 or a press on its row: the first mate opens where a Job opens, with the keys on it.
+    pub(crate) fn open_mate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(session) = self.mate_session().map(|one| SharedString::from(one.id.as_str().to_string())) else { return };
+        self.board = None;
+        let me = cx.entity();
+        let view = match self.mate.take().filter(|(view, _)| view.read(cx).session == session) {
+            Some((view, _)) => view,
+            None => cx.new(|cx| MateView::new(&me, session, window, cx)),
+        };
+        let keys = view.read(cx).focus().clone();
+        self.mate = Some((view, self.picks));
+        window.focus(&keys, cx);
+        cx.notify();
+    }
+
+    /// Esc on the first mate: the keys go back to the list.
+    pub(super) fn close_mate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.mate = None;
+        window.focus(&self.focus, cx);
+        cx.notify();
+    }
+
+    /// The first mate's row over the list: its glyph and name in its colour, a dot while it holds something for him, and ⌘0.
+    pub(super) fn render_mate_row(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        let mate = self.mate_session()?;
+        let look = cx.look().clone();
+        let operator = look.color(token::OPERATOR);
+        let open = self.mate_view().is_some();
+        let waiting = !mate.waiting_for.is_empty();
+        let name: SharedString = cx.try_global::<MockMate>().and_then(|mock| mock.contract.clone()).map(|contract| contract.name).filter(|name| !name.is_empty()).unwrap_or_else(|| "First mate".to_string()).into();
+        let key = crate::keymap::shown("select_first_mate");
+        let row = div()
+            .id("first-mate-row")
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .px(look.length(token::SPACE_3))
+            .py(look.length(token::SPACE_2))
+            .rounded(look.length(token::RADIUS_LG))
+            .border(look.length(token::BORDER_WIDTH))
+            .border_color(look.color(token::OPERATOR_EDGE))
+            .bg(if open { look.color(token::OPERATOR_MUTED) } else { look.color(token::OPERATOR_FAINT) })
+            .cursor_pointer()
+            .hover(|style| style.bg(look.color(token::OPERATOR_MUTED)))
+            .on_click(cx.listener(|this, _, window, cx| this.open_mate(window, cx)))
+            .child(glyph("bot", look.length(token::TEXT_SM), operator))
+            .child(div().flex_1().min_w_0().truncate().text_size(look.length(token::TEXT_XS)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(operator).child(name.clone()))
+            .when(waiting, |row| {
+                row.child(
+                    labelled(
+                        div().id("first-mate-waiting").flex_none().size(px(7.)).rounded_full().bg(look.color(token::STATUS_AWAITING_REVIEW)).tooltip(tip("Something waits on you")),
+                        Role::Image,
+                        "Something waits on you",
+                    ),
+                )
+            })
+            .child(kbd(key, &look));
+        Some(div().px(look.length(token::SPACE_3)).pt(look.length(token::SPACE_2)).child(labelled(row, Role::Button, name)).into_any_element())
+    }
+}
+
+/// The walk's first mate: what Fleet does not serve yet, for scenario `first-mate`, and nothing for any other.
+pub(crate) fn begin_mock(scenario: &str, cx: &mut App) {
+    if scenario != "first-mate" {
+        if cx.has_global::<MockMate>() {
+            cx.remove_global::<MockMate>();
+        }
+        return;
+    }
+    use ipc::{FirstMateSwitch as Switch, FirstMateSwitchMode as Mode, FirstMateSwitchName as Name};
+    let clash = Extra {
+        from: Some("Both write merge_strip.rs".into()),
+        read: Some("The chip is ready and the thread rows are not. The chip lands today; the thread rows lose half a day to rebase.".into()),
+        about: vec!["mock-01".into(), "mock-03".into()],
+    };
+    let switch = Extra { from: Some("Ten days on Try, none undone".into()), read: None, about: Vec::new() };
+    cx.set_global(MockMate {
+        extras: HashMap::from([("mate-clash".to_string(), clash), ("mate-switch".to_string(), switch)]),
+        errands: vec!["Hold #4258 until #4256 lands".into(), "Close stale branches, Fridays".into()],
+        areas: vec!["Bridge".into(), "Fleet".into(), "Pocket".into(), "Docs".into()],
+        contract: Some(ipc::FirstMateContract {
+            project: "armada".into(),
+            on: true,
+            switches: vec![
+                Switch { name: Name::AnswerSimpleAsks, mode: Mode::Trial },
+                Switch { name: Name::NudgeStuckJobs, mode: Mode::Acting },
+                Switch { name: Name::FoldDuplicateWork, mode: Mode::Off },
+            ],
+            ..Default::default()
+        }),
+        talk: vec![
+            (true, "Does the thread rows Job have to redo much?".into()),
+            (false, "I asked it. Its row code changes in three places, about half a day.".into()),
+        ],
+    });
+}
