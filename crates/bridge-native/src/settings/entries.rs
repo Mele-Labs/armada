@@ -372,7 +372,7 @@ mod tests {
     #[test]
     fn the_projects_pages_are_those_a_project_layer_sets_and_this_mac_holds_the_rest_in_order() {
         let ids = |side_of: Side| ENTRIES.iter().filter(|one| side(one) == side_of).map(|one| one.id).collect::<Vec<_>>();
-        assert_eq!(ids(Side::Project), ["values:pull-requests", "values:starting-jobs", "values:look", "project:claims-store", "project:shared", "kit:lifecycles", "kit:workflows"]);
+        assert_eq!(ids(Side::Project), ["values:pull-requests", "values:starting-jobs", "values:look", "project:first-mate", "project:claims-store", "project:shared", "kit:lifecycles", "kit:workflows"]);
         let mac = ids(Side::Mac);
         assert_eq!(
             mac,
