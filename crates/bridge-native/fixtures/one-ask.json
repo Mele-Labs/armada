@@ -1,0 +1,407 @@
+{
+  "sessions": [
+    {
+      "id": "mock-01",
+      "mark": {
+        "state": "waiting",
+        "lamp": "needs",
+        "group": "needs"
+      },
+      "harness": "claude-code",
+      "origin": "bridge",
+      "manifest_id": "armada",
+      "cwd": "/repos/armada",
+      "title": "Quiz tool for Jobs",
+      "last_turn_at": "2026-11-09T15:52:00Z",
+      "so_far": "Planned the quiz tool, drew two round layouts and wrote the pull request description",
+      "workflow": "feature",
+      "workflow_step": 2,
+      "workflow_copy": {
+        "id": "feature",
+        "name": "Feature",
+        "version": 1,
+        "manifest_id": "armada",
+        "lands": "pull_request",
+        "steps": [
+          {
+            "step_id": "plan",
+            "label": "Plan",
+            "checks": [],
+            "judge_checks": [],
+            "advance_gate": "auto",
+            "phase": "work"
+          },
+          {
+            "step_id": "build",
+            "label": "Build",
+            "checks": [],
+            "judge_checks": [],
+            "advance_gate": "auto",
+            "phase": "work"
+          },
+          {
+            "step_id": "walk",
+            "label": "Walk",
+            "checks": [],
+            "judge_checks": [],
+            "advance_gate": "auto",
+            "phase": "work"
+          },
+          {
+            "step_id": "land",
+            "label": "Land",
+            "checks": [],
+            "judge_checks": [],
+            "advance_gate": "auto",
+            "phase": "work"
+          }
+        ]
+      },
+      "state": "live",
+      "started_at": "2026-11-08T08:00:00Z",
+      "last_seen_at": "2026-11-08T21:40:00Z",
+      "usage": {},
+      "attachments": [],
+      "standing": "working",
+      "plan": {
+        "version": 1,
+        "summary": "A Job can put a short quiz to you: a few rounds of questions on what it did, answered here or on the phone.\nEach round shows one question with its answers.",
+        "recorded_at": "2026-11-19T09:00:00Z",
+        "approved": false,
+        "scope": [
+          "crates/fleet/src/quiz.rs",
+          "crates/bridge-native/src/quiz"
+        ],
+        "groups": [
+          {
+            "id": "g1",
+            "agent": "rust-engineer",
+            "title": "Fleet keeps the quiz",
+            "gives": "Fleet holds each round, its questions and your answers",
+            "paths": [
+              "crates/fleet/src/quiz.rs"
+            ],
+            "tasks": [
+              {
+                "id": "t1",
+                "text": "Keep rounds and answers in the store",
+                "state": "open"
+              },
+              {
+                "id": "t2",
+                "text": "Add the quiz to the wire",
+                "state": "open"
+              }
+            ]
+          },
+          {
+            "id": "g2",
+            "agent": "gpui-engineer",
+            "title": "Draw the rounds",
+            "gives": "One round at a time over the message box",
+            "paths": [
+              "crates/bridge-native/src/quiz"
+            ],
+            "tasks": [
+              {
+                "id": "t3",
+                "text": "Draw a round with its answers",
+                "state": "open"
+              },
+              {
+                "id": "t4",
+                "text": "Answer a round from the keys",
+                "state": "open"
+              }
+            ]
+          },
+          {
+            "id": "g3",
+            "agent": "docs-writer",
+            "title": "Write it down",
+            "paths": [
+              "docs/concepts/quiz.md"
+            ],
+            "tasks": [
+              {
+                "id": "t5",
+                "text": "Describe the quiz and its rounds",
+                "state": "open"
+              }
+            ]
+          }
+        ]
+      },
+      "waiting_for": [
+        {
+          "id": "plan:1",
+          "text": "Approve the plan for the quiz tool?",
+          "since": "2026-11-30T09:00:00Z",
+          "source": "plan",
+          "order": 1,
+          "why": "Nothing is built until the plan is approved"
+        },
+        {
+          "id": "agent-rounds",
+          "text": "Which round layout reads better?",
+          "since": "2026-11-30T09:10:00Z",
+          "source": "agent",
+          "artifact": "sketch:Round layout",
+          "order": 2,
+          "why": "The first group draws the layout you pick"
+        },
+        {
+          "id": "draft:dra-101",
+          "text": "Approve the pull request description?",
+          "since": "2026-11-30T09:20:00Z",
+          "source": "draft",
+          "order": 3,
+          "why": "The pull request opens with these words"
+        },
+        {
+          "id": "try:mock-01",
+          "text": "Ready to try: quiz rounds",
+          "since": "2026-11-30T09:40:00Z",
+          "source": "ready_to_try",
+          "artifact": "try:mock-01",
+          "act": {
+            "kind": "message",
+            "target": "mock-01"
+          },
+          "order": 4,
+          "why": "The quiz rounds are built"
+        }
+      ]
+    },
+    {
+      "id": "mock-02",
+      "mark": {
+        "state": "waiting",
+        "lamp": "needs",
+        "group": "needs"
+      },
+      "harness": "claude-code",
+      "origin": "bridge",
+      "manifest_id": "armada",
+      "cwd": "/repos/armada",
+      "title": "Quiz page in Pocket",
+      "state": "live",
+      "started_at": "2026-11-08T12:28:00Z",
+      "last_seen_at": "2026-11-08T21:40:00Z",
+      "usage": {},
+      "attachments": [],
+      "standing": "stuck",
+      "so_far": "Drew the round page for the phone",
+      "waiting_for": [
+        {
+          "id": "agent-width",
+          "text": "Which phone width do the rounds fit?",
+          "since": "2026-11-30T09:30:00Z",
+          "source": "agent",
+          "act": {
+            "kind": "message",
+            "target": "mock-02"
+          },
+          "order": 1,
+          "why": "The round page is laid out for this width",
+          "options": [
+            {
+              "label": "375 points",
+              "description": "The smallest phone Pocket runs on. Long answers wrap to two lines."
+            },
+            {
+              "label": "390 points (Recommended)",
+              "description": "Most phones in use. Every answer fits on one line."
+            },
+            {
+              "label": "430 points",
+              "description": "The largest phones. Smaller phones scroll each round."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "mock-03",
+      "mark": {
+        "state": "subagent",
+        "lamp": "running",
+        "group": "working"
+      },
+      "harness": "claude-code",
+      "origin": "bridge",
+      "manifest_id": "armada",
+      "cwd": "/repos/armada",
+      "title": "Move Bridge's thread rows into Fleet",
+      "last_turn_at": "2026-11-09T15:20:00Z",
+      "activity": {
+        "now": "Running armada check test"
+      },
+      "state": "live",
+      "started_at": "2026-11-08T10:14:00Z",
+      "last_seen_at": "2026-11-08T21:40:00Z",
+      "usage": {},
+      "attachments": [
+        {
+          "kind": "started_by",
+          "manifest_id": "armada",
+          "target": "mock-02",
+          "state": "spent",
+          "since": "2026-11-08T09:00:00Z",
+          "changed_at": "2026-11-08T09:00:00Z"
+        },
+        {
+          "kind": "pr",
+          "target": "3380",
+          "state": "standing",
+          "since": "2026-11-08T09:00:00Z",
+          "changed_at": "2026-11-08T09:00:00Z"
+        }
+      ],
+      "standing": "replied"
+    },
+    {
+      "id": "mock-06",
+      "mark": {
+        "state": "working",
+        "lamp": "running",
+        "group": "working"
+      },
+      "harness": "claude-code",
+      "origin": "bridge",
+      "manifest_id": "armada",
+      "cwd": "/repos/armada",
+      "title": "Quiet the write-clash notices",
+      "state": "live",
+      "started_at": "2026-11-08T13:35:00Z",
+      "last_seen_at": "2026-11-08T21:40:00Z",
+      "usage": {},
+      "attachments": [],
+      "standing": "idle"
+    },
+    {
+      "id": "mock-07",
+      "mark": {
+        "state": "failing",
+        "lamp": "failed",
+        "group": "needs"
+      },
+      "harness": "claude-code",
+      "origin": "bridge",
+      "manifest_id": "sample-web",
+      "cwd": "/repos/sample-web",
+      "title": "Checkout page loads twice",
+      "last_turn_at": "2026-11-09T14:40:00Z",
+      "so_far": "The second load comes from the auth redirect",
+      "workflow": "feature",
+      "workflow_step": 1,
+      "workflow_copy": {
+        "id": "feature",
+        "name": "Feature",
+        "version": 1,
+        "manifest_id": "sample-web",
+        "lands": "pull_request",
+        "steps": [
+          {
+            "step_id": "plan",
+            "label": "Plan",
+            "checks": [],
+            "judge_checks": [],
+            "advance_gate": "auto",
+            "phase": "work"
+          },
+          {
+            "step_id": "build",
+            "label": "Build",
+            "checks": [],
+            "judge_checks": [],
+            "advance_gate": "auto",
+            "phase": "work"
+          },
+          {
+            "step_id": "walk",
+            "label": "Walk",
+            "checks": [],
+            "judge_checks": [],
+            "advance_gate": "auto",
+            "phase": "work"
+          },
+          {
+            "step_id": "land",
+            "label": "Land",
+            "checks": [],
+            "judge_checks": [],
+            "advance_gate": "auto",
+            "phase": "work"
+          }
+        ]
+      },
+      "state": "live",
+      "started_at": "2026-11-08T14:42:00Z",
+      "last_seen_at": "2026-11-08T21:40:00Z",
+      "usage": {},
+      "attachments": [
+        {
+          "kind": "issue",
+          "target": "412",
+          "state": "standing",
+          "detail": {
+            "title": "Checkout page loads twice"
+          },
+          "since": "2026-11-08T09:00:00Z",
+          "changed_at": "2026-11-08T09:00:00Z"
+        },
+        {
+          "kind": "pr",
+          "target": "418",
+          "state": "standing",
+          "since": "2026-11-08T09:00:00Z",
+          "changed_at": "2026-11-08T09:00:00Z"
+        }
+      ],
+      "standing": "working"
+    },
+    {
+      "id": "mock-08",
+      "mark": {
+        "state": "replied",
+        "lamp": "idle",
+        "group": "done"
+      },
+      "harness": "claude-code",
+      "origin": "bridge",
+      "manifest_id": "sample-web",
+      "cwd": "/repos/sample-web",
+      "title": "Dark mode for the settings page",
+      "state": "live",
+      "started_at": "2026-11-08T15:49:00Z",
+      "last_seen_at": "2026-11-08T21:40:00Z",
+      "usage": {},
+      "attachments": [],
+      "standing": "replied"
+    },
+    {
+      "id": "mock-09",
+      "mark": {
+        "state": "running",
+        "lamp": "running",
+        "group": "working"
+      },
+      "harness": "claude-code",
+      "origin": "bridge",
+      "manifest_id": "sample-web",
+      "cwd": "/repos/sample-web",
+      "title": "Upgrade the router",
+      "last_turn_at": "2026-11-09T15:58:00Z",
+      "activity": {
+        "now": "Reading routes.ts"
+      },
+      "state": "live",
+      "started_at": "2026-11-08T16:56:00Z",
+      "last_seen_at": "2026-11-08T21:40:00Z",
+      "usage": {},
+      "attachments": [],
+      "standing": "stopped"
+    }
+  ]
+}

@@ -19,6 +19,13 @@ fn a_card_in_the_thread_keeps_the_box_column() {
     plays("jobs-screens");
 }
 
+/// A question the Job asks while a quiz round is open leaves the round on the question he was at, with his picks, and waits
+/// on the card over the box.
+#[test]
+fn a_question_mid_quiz_leaves_the_round_where_he_was() {
+    plays("quiz-keeps-its-place");
+}
+
 /// A Job whose only wait is its plan: the band has no fold and opens no empty panel, and a press on it
 /// opens the plan to review.
 #[test]

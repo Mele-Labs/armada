@@ -57,19 +57,16 @@ pub(super) struct OnCard {
     pub notes: Option<AnyElement>,
 }
 
-/// The thread's list place of what a reading read, where the thread draws it: the item, or for a build the pinned card.
-fn card_place(items: &[ThreadItem], extras: &[Extra], artifact: &JudgeArtifact) -> Option<usize> {
-    let item = items.iter().position(|item| match (artifact.kind, item) {
+/// The thread's list place of what a reading read: the item the thread draws it at.
+fn card_place(items: &[ThreadItem], artifact: &JudgeArtifact) -> Option<usize> {
+    items.iter().position(|item| match (artifact.kind, item) {
         (JudgeKind::Sketch, ThreadItem::Sketch(card)) => card.sketch.strip_prefix("sketch:") == Some(artifact.id.as_str()),
         (JudgeKind::Doc, ThreadItem::Document(card)) => card.page == artifact.id,
         (JudgeKind::Draft, ThreadItem::Row { row: SessionRow::Draft { id, .. } }) => *id == artifact.id,
         (JudgeKind::Reply, ThreadItem::Row { row: SessionRow::Message { id, .. } }) => *id == artifact.id,
         (JudgeKind::Branch, ThreadItem::ReadyToTry(card)) => card.branch == artifact.id,
         _ => false,
-    });
-    // An open build is drawn in the pinned card at the thread's end, not where it was offered.
-    let pinned = (artifact.kind == JudgeKind::Branch).then(|| extras.iter().position(super::ready_compact::holds_builds).map(|at| items.len() + at)).flatten();
-    pinned.or(item)
+    })
 }
 
 impl JobView {
@@ -291,7 +288,7 @@ impl JobView {
     pub(super) fn show_card_notes(&mut self, artifact: &JudgeArtifact, window: &mut Window, cx: &mut Context<Self>) {
         let Some(job) = self.shown.clone() else { return };
         if let (Some(page), Some(held)) = (self.pages.get(&job), self.thread(&job, cx)) {
-            if let Some(at) = card_place(&held.items, &page.extras, artifact) {
+            if let Some(at) = card_place(&held.items, artifact) {
                 page.list.scroll_to_reveal_item(page.entry(at));
             }
         }

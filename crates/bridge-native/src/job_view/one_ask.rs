@@ -1,0 +1,636 @@
+//! The one place a Job asks: the Needs you card over the message box (his ruling of 1 Dec 2026, reversing the thread's quick
+//! cards of 25 Nov). Of every ask the Job has open, then those of the Jobs it started, each marked with that Job's title, the
+//! ask in front stands whole: its kind, the question, why it is first and its answers. The dots in the band stand for each ask,
+//! with ‹ and › to step through them (his ruling of 2 Dec 2026, in place of Next and Then). Answered, the next steps up. The
+//! thread draws an ask as a quiet line where it was raised, and a press on the line brings it to the front here.
+
+use gpui::{div, prelude::*, AnyElement, Context, FontWeight, KeyDownEvent, MouseButton, Pixels, Role, SharedString, Window};
+use ipc::{AnswerWaiting, SessionId, SessionRow, ThreadItem};
+
+use std::rc::Rc;
+
+use super::acts::{Mode, SHEET};
+use super::band_card::{Act, Do, Foot};
+use super::first_card::glyph_button;
+use super::reader_sheet::artifact_in;
+use super::review::{Item, Kind};
+use super::rows::{glyph, tip, Size};
+use super::sketch_card::Kind as Press;
+use super::JobView;
+use crate::labels::labelled;
+use crate::look::{token, ActiveLook, Look};
+use crate::card::press::{chip, pressed};
+use crate::ways;
+
+/// How many lines of a draft the card shows before Show all.
+const FOLDED_LINES: f32 = 4.;
+
+/// The card's note box for an ask: the sheet's own key for that ask's note (`review::note_key`), so the words are the one note.
+fn ask_note_key(item: &Item) -> String {
+    format!("review:{}", item.id)
+}
+
+/// One ask in the card's queue, and the started Job it came from, by id and title. None for the Job's own.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Queued {
+    pub item: Item,
+    pub from: Option<(String, String)>,
+}
+
+impl Queued {
+    /// The Job the ask waits in: the started Job's, else the shown Job's.
+    fn job(&self) -> &str {
+        self.from.as_ref().map_or(self.item.job.as_str(), |(job, _)| job.as_str())
+    }
+}
+
+impl JobView {
+    /// The asks the card steps through, in Fleet's order: the Job's own, and each started Job's at the place Fleet gives it, ahead
+    /// of the Job's own ask at that place. Until Fleet sends a needs row's `from`, the started Jobs are the mock's
+    /// (`mock::asks_from_started`).
+    pub(super) fn ask_queue(&self, job: &str, cx: &gpui::App) -> Vec<Queued> {
+        let mut queue: Vec<(u32, Queued)> = self.job_asks(job, None, cx).into_iter().map(|item| (self.fleet_place(job, &item, cx).0, Queued { item, from: None })).collect();
+        let hidden = self.dock_of(job).map(|dock| &dock.hidden);
+        for (started, place) in crate::mock::asks_from_started(job) {
+            let title = self.record(started, cx).and_then(|record| record.title.clone()).unwrap_or_else(|| "New Job".into());
+            let asks = self.job_asks(started, None, cx).into_iter().filter(|item| !hidden.is_some_and(|hidden| hidden.contains(&item.id)));
+            queue.extend(asks.map(|item| (*place, Queued { item, from: Some((started.to_string(), title.clone())) })));
+        }
+        // An ask with no place stands last.
+        queue.sort_by_key(|(place, one)| (if *place == 0 { u32::MAX } else { *place }, one.from.is_none()));
+        queue.into_iter().map(|(_, one)| one).collect()
+    }
+
+    /// Where the ask in front stands in the queue: the one brought to the front while it still waits, else the first.
+    fn front_at(&self, job: &str, queue: &[Queued]) -> usize {
+        let chosen = self.dock_of(job).and_then(|dock| dock.ask_front.as_deref());
+        queue.iter().position(|one| Some(one.item.id.as_str()) == chosen).unwrap_or(0)
+    }
+
+    /// The ask `item` comes to the front of the card, unfolded, with the keys on it. Where the card does not hold it, the sheet
+    /// opens on it.
+    pub(super) fn ask_to_front(&mut self, item: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(job) = self.shown.clone() else { return };
+        let held = self.ask_queue(&job, cx).into_iter().find(|one| super::ask_line::same_item(&one.item.id, item) || (item.starts_with("plan:") && one.item.kind == Kind::Plan && one.from.is_none()));
+        let Some(held) = held else {
+            self.open_ask(item, window, cx);
+            return;
+        };
+        if let Some(dock) = self.dock_mut() {
+            dock.ask_front = Some(held.item.id);
+            dock.ask_folded = false;
+        }
+        window.focus(&self.dock_focus, cx);
+        cx.notify();
+    }
+
+    /// He starts on the ask in front, by a press or a key on the card: it stays in front while he answers it, whatever Fleet then
+    /// asks or reorders. Until then Fleet's order moves it.
+    pub(super) fn hold_front(&mut self, cx: &gpui::App) {
+        let Some(job) = self.shown.clone() else { return };
+        let queue = self.ask_queue(&job, cx);
+        let held = self.dock_of(&job).and_then(|dock| dock.ask_front.as_ref()).is_some_and(|front| queue.iter().any(|one| &one.item.id == front));
+        if held {
+            return;
+        }
+        let Some(now) = queue.first().map(|one| one.item.id.clone()) else { return };
+        if let Some(dock) = self.dock_mut() {
+            dock.ask_front = Some(now);
+        }
+    }
+
+    /// Esc on the card folds it to its band; a press on the band opens it again.
+    pub(super) fn fold_ask(&mut self, folded: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(dock) = self.dock_mut() {
+            dock.ask_folded = folded;
+        }
+        if folded {
+            self.composer.input.update(cx, |input, cx| input.focus(window, cx));
+        } else {
+            window.focus(&self.dock_focus, cx);
+        }
+        cx.notify();
+    }
+
+    /// The ask in front of the shown Job's card, as the Job it waits in and its id: where Review all opens the sheet.
+    pub(super) fn front_ask(&self, cx: &gpui::App) -> Option<(String, String)> {
+        let job = self.shown.as_ref()?;
+        let queue = self.ask_queue(job, cx);
+        let now = queue.get(self.front_at(job, &queue))?;
+        Some((now.job().to_string(), now.item.id.clone()))
+    }
+
+    /// The name of the ask in front, which the folded band shows.
+    pub(super) fn front_ask_name(&self, job: &str, cx: &gpui::App) -> Option<SharedString> {
+        let mut queue = self.ask_queue(job, cx);
+        let at = self.front_at(job, &queue);
+        (at < queue.len()).then(|| SharedString::from(queue.swap_remove(at).item.name))
+    }
+
+    /// Whether the card stands folded to its band.
+    pub(super) fn ask_folded(&self, job: &str) -> bool {
+        self.dock_of(job).is_some_and(|dock| dock.ask_folded)
+    }
+
+    /// The dots in the band, one for each ask in the queue between ‹ and ›, which step through them. The one in front is filled; a
+    /// press on a dot brings its ask to the front, and its tooltip names the ask's kind and question.
+    pub(super) fn ask_dots(&self, job: &str, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        let queue = self.ask_queue(job, cx);
+        if queue.len() < 2 {
+            return None;
+        }
+        let front = self.front_at(job, &queue);
+        let ink = look.color(token::FG_INVERSE);
+        let dots = queue.iter().enumerate().map(|(at, one)| {
+            let on = at == front;
+            let said = match &one.from {
+                Some((_, title)) => format!("{}, from {title}", one.item.name),
+                None => one.item.name.clone(),
+            };
+            let (icon, word, hue) = self.ask_of(&one.item).mark();
+            let shown = SharedString::from(said.clone());
+            let tooltip = move |window: &mut Window, cx: &mut gpui::App| {
+                let (shown, look) = (shown.clone(), cx.look().clone());
+                gpui_component::tooltip::Tooltip::element(move |_, _| {
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(look.length(token::SPACE_2))
+                        .child(glyph(&look, icon, Size::Small, look.color(hue)))
+                        .child(shown.clone())
+                })
+                .build(window, cx)
+            };
+            let item = one.item.id.clone();
+            let dot = div()
+                .id(SharedString::from(format!("ask-dot:{at}")))
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(look.length(token::H_BADGE))
+                .rounded_full()
+                .cursor_pointer()
+                .tab_index(0)
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(gpui::transparent_black())
+                .hover(|style| style.border_color(ink.opacity(0.7)).bg(ink.opacity(0.2)))
+                .focus_visible(|style| style.border_color(ink))
+                .tooltip(tooltip)
+                .child(div().size(look.length(token::SPACE_2)).rounded_full().when(on, |dot| dot.bg(ink)).when(!on, |dot| dot.border(look.length(token::BORDER_WIDTH)).border_color(ink.opacity(0.7))));
+            // The band under the dots folds the card on a press; a dot's press is the dot's alone.
+            let dot = pressed(dot.on_click(|_, _, cx| cx.stop_propagation()), cx, move |this, window, cx| this.ask_to_front(&item, window, cx));
+            labelled(dot, Role::Button, if on { format!("Now: {word}: {said}") } else { format!("{word}: {said}") }).into_any_element()
+        });
+        let step = |name: &'static str, icon: &'static str, to: Option<usize>| {
+            let button = div()
+                .id(name)
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(look.length(token::H_BADGE))
+                .rounded(look.length(token::RADIUS_SM))
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(gpui::transparent_black())
+                .on_click(|_, _, cx| cx.stop_propagation())
+                .child(glyph(look, icon, Size::Small, ink));
+            let button = match to.and_then(|to| queue.get(to)).map(|one| one.item.id.clone()) {
+                Some(item) => {
+                    let button = button.cursor_pointer().tab_index(0).hover(|style| style.bg(ink.opacity(0.2))).focus_visible(|style| style.border_color(ink)).tooltip(tip(name));
+                    pressed(button, cx, move |this, window, cx| this.ask_to_front(&item, window, cx))
+                }
+                // At either end the arrow stays where it is, greyed, so the dots do not move.
+                None => button.opacity(0.4),
+            };
+            labelled(button, Role::Button, name).into_any_element()
+        };
+        let back = step("Previous ask", "chevron-left", front.checked_sub(1));
+        let on = step("Next ask", "chevron-right", Some(front + 1));
+        Some(labelled(div().id("ask-dots").flex_none().flex().items_center().child(back).children(dots).child(on), Role::List, "Asks").into_any_element())
+    }
+
+    /// The card under the band: the ask in front whole. None where nothing asks, or folded.
+    pub(super) fn render_one_ask(&self, id: &SharedString, room: Pixels, cx: &Context<Self>) -> Option<AnyElement> {
+        let queue = self.ask_queue(id, cx);
+        if queue.is_empty() || self.ask_folded(id) {
+            return None;
+        }
+        let look = cx.look();
+        let at = self.front_at(id, &queue);
+        let now = &queue[at];
+        let ask = self.ask_of(&now.item);
+        let (icon, word, hue) = ask.mark();
+        let hue = look.color(hue);
+        let kind = labelled(
+            div().id("ask-kind").flex_none().tooltip(tip(ask.wants())).child(chip(word, hue, hue.opacity(0.16), look).child(glyph(look, icon, Size::Small, hue))),
+            Role::Label,
+            word,
+        );
+        let from = now.from.as_ref().map(|(_, title)| {
+            labelled(
+                // A long title gives way before the age does.
+                div()
+                    .id("ask-from")
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .gap(look.length(token::SPACE_1))
+                    .h(look.length(token::H_BADGE))
+                    .px(look.length(token::SPACE_2))
+                    .rounded_full()
+                    .bg(look.color(token::BG_HOVER))
+                    .text_color(look.color(token::FG_DEFAULT))
+                    .text_size(look.length(token::TEXT_2XS))
+                    .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+                    .tooltip(tip(format!("Asked by {title}, a Job this Job started")))
+                    .child(div().min_w_0().truncate().child(SharedString::from(title.clone())))
+                    .child(div().flex_none().child(glyph(look, "corner-down-right", Size::Small, look.color(token::FG_MUTED)))),
+                Role::Label,
+                format!("From {title}"),
+            )
+        });
+        let age = super::rows::age(&now.item.since, chrono::Local::now()).map(|age| div().flex_none().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(age));
+        // The band's Review all is the one way to the sheet, at this ask.
+        let head = div().flex().items_center().gap(look.length(token::SPACE_2)).child(kind).children(from).child(div().flex_1()).children(age);
+        let (_, why) = self.fleet_place(now.job(), &now.item, cx);
+        let why = why.trim().to_string();
+        let question = labelled(
+            div()
+                .id("ask-question")
+                .text_size(look.length(token::TEXT_LG))
+                .line_height(look.length(token::LEADING_LG))
+                .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+                .text_color(look.color(token::FG_DEFAULT))
+                .child(SharedString::from(now.item.name.clone())),
+            Role::Heading,
+            now.item.name.clone(),
+        );
+        let why = (!why.is_empty()).then(|| {
+            labelled(
+                div().id("ask-why").text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(why.clone())),
+                Role::Label,
+                why,
+            )
+        });
+        let body = self.ask_body(id, now, room, look, cx);
+        let card = div()
+            .id("one-ask")
+            .when(!self.needs_up(id, cx), |card| card.track_focus(&self.dock_focus))
+            .on_key_down(cx.listener(Self::on_ask_key))
+            .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| this.hold_front(cx)))
+            .flex_none()
+            .max_h(room * 0.55)
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .gap(look.length(token::SPACE_3))
+            .px(look.length(token::SPACE_4))
+            .pt(look.length(token::SPACE_3))
+            .pb(look.length(token::SPACE_4))
+            .bg(look.color(token::BG_RAISED))
+            .border_b(look.length(token::BORDER_WIDTH))
+            .border_color(look.color(token::BORDER_SUBTLE))
+            // Each part keeps its height and the card scrolls, so nothing in it is squeezed under the next.
+            .child(head.flex_none())
+            .child(div().flex_none().flex().flex_col().gap(look.length(token::SPACE_1)).child(question).children(why))
+            .children(body.map(|body| div().flex_none().child(body)));
+        Some(labelled(card, Role::Article, format!("{word}: {}", now.item.name)).into_any_element())
+    }
+
+    /// The ask's own answers, as its kind has them: a question's options, the takes, a plan's track and Approve, a draft's
+    /// words and Approve, the builds to try.
+    /// A kind still to join, such as the quiz's round, should draw its body here through `deck` with its own `Source`.
+    fn ask_body(&self, id: &SharedString, now: &Queued, room: Pixels, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        let item = &now.item;
+        let page = self.pages.get(id)?;
+        match item.kind {
+            Kind::Question => Some(self.option_buttons(now, look, cx)),
+            Kind::Artifact if now.from.is_none() => self.parts_inside(SHEET, artifact_in(item)?, Some(&item.name), page, look, cx),
+            Kind::Build if now.from.is_none() => self.build_answers(item, look, cx),
+            Kind::Plan if now.from.is_none() => {
+                let record = self.record(id, cx)?;
+                let card = self.thread(id, cx).and_then(|held| held.head.plan.clone());
+                let plan = record.plan.as_ref();
+                let track = plan.and_then(super::plan_small::Mini::of).map(|mini| super::plan_small::mini_track(look, "ask-plan", &mini, None));
+                let summary = plan.and_then(|plan| plan.summary.lines().next().map(str::to_string)).filter(|line| !line.trim().is_empty());
+                let own = card.filter(|card| plan.is_some_and(|plan| plan.version == card.version)).map(|card| (SHEET, card.id.clone(), card.version));
+                Some(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(look.length(token::SPACE_3))
+                        .children(summary.map(|line| div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(line))))
+                        .children(track)
+                        .child(self.card_answers(item, own, look, cx))
+                        .into_any_element(),
+                )
+            }
+            Kind::Draft if now.from.is_none() => {
+                let words = self.thread(id, cx).and_then(|held| {
+                    held.items.iter().find_map(|one| match one {
+                        ThreadItem::Row { row: SessionRow::Draft { id: draft, text, .. } } if format!("draft:{draft}") == item.id => Some(text.replace("**", "")),
+                        _ => None,
+                    })
+                });
+                let words = words.map(|words| self.draft_body(id, &item.id, words, room, look, cx));
+                Some(div().flex().flex_col().gap(look.length(token::SPACE_3)).children(words).child(self.card_answers(item, None, look, cx)).into_any_element())
+            }
+            _ if now.from.is_none() => Some(self.card_answers(item, None, look, cx)),
+            _ => None,
+        }
+    }
+
+    /// A build to try: what it is, where it stands against the preview, then the Refresh keys while the preview does not hold it,
+    /// Show me how, which waits until it does, and Skip and Remind me, which answer it either way.
+    fn build_answers(&self, item: &Item, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        use super::ready_card::{Parts, RefreshKeys};
+        let card = self.build_card(item, cx)?;
+        let preview = self.preview_of(&card, cx);
+        let tried = card.in_build;
+        let about = div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(card.about.clone()));
+        let state = preview.word().map(|word| {
+            labelled(
+                div()
+                    .id("ask-build-state")
+                    .flex()
+                    .items_center()
+                    .gap(look.length(token::SPACE_1))
+                    .text_size(look.length(token::TEXT_XS))
+                    .text_color(look.color(token::STATUS_AWAITING_REVIEW))
+                    .tooltip(tip(preview.tip()))
+                    .child(glyph(look, "circle-dashed", Size::Small, look.color(token::STATUS_AWAITING_REVIEW)))
+                    .child(word),
+                Role::Status,
+                word,
+            )
+        });
+        let refresh = (!tried).then(|| self.refresh_preview_keys(&format!("ask:{}", card.id), &RefreshKeys { ready: preview.refreshes(), why: preview.tip() }, look, cx));
+        let wait = "Waits until your preview holds this build";
+        let shows = Parts::of(&card).first_go().is_some();
+        let run = |act: super::band_card::Act| {
+            let held = card.clone();
+            move |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
+                let run = this.ready_run(SHEET, &held, Parts::of(&held));
+                run(this, act, window, cx);
+            }
+        };
+        let answer = |id: &'static str, said: &'static str, icon: &'static str, hint: &'static str, on: bool| {
+            let button = glyph_button(look, id.into(), said, icon, Press::Secondary, true).tooltip(tip(if on { hint } else { wait }));
+            if on { button } else { button.opacity(0.5).cursor_default() }
+        };
+        let how = answer("ask-build-how", "Show me how", "play", "Go through the steps", tried && shows);
+        let how = if tried && shows { pressed(how, cx, run(super::band_card::Act::Open)) } else { how };
+        // Skip and Remind me answer the build whether or not the preview holds it yet.
+        let skip = pressed(answer("ask-build-skip", "Skip", "skip-forward", "Land it without trying it in your preview", true), cx, run(super::band_card::Act::Skip));
+        let held = card.clone();
+        let remind = pressed(answer("ask-build-remind", "Remind me", "clock", "Bring this build back later", true), cx, move |this, window, cx| this.open_remind(SHEET, &held, window, cx));
+        // Its menu opens under the button, so the button's edges are kept as the card's are.
+        let drawn = self.shown.as_ref().and_then(|job| self.pages.get(job)).map(|page| page.keys.spot(&format!("remind:{}", card.id), cx).bounds);
+        let remind = div().relative().flex_none().child(labelled(remind, Role::Button, "Remind me")).children(drawn.map(|drawn| gpui::canvas(move |bounds, _, _| drawn.set(bounds), |_, _, _, _| {}).absolute().top_0().left_0().size_full()));
+        let answers = div()
+            .id("ask-build-answers")
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .children(refresh)
+            .child(labelled(how, Role::Button, "Show me how"))
+            .child(labelled(skip, Role::Button, "Skip"))
+            .child(remind);
+        // Fleet's reason, where it refused a Skip or a Remind me pressed here, stands under the buttons.
+        let refused = self.shown.as_ref().and_then(|job| self.pages.get(job)).and_then(|page| page.cards.said.get(&card.id).cloned()).map(|why| super::acts::refusal(look, &card.id, why));
+        Some(div().flex().flex_col().gap(look.length(token::SPACE_2)).child(about).children(state).child(labelled(answers, Role::Toolbar, "Answers")).children(refused).into_any_element())
+    }
+
+    /// A question's options as buttons, each with its number, the Job's pick marked; then Answer in words.
+    fn option_buttons(&self, now: &Queued, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let options = self.record(now.job(), cx).and_then(|record| record.waiting_for.iter().find(|one| one.id == now.item.id).map(|one| one.options.clone())).unwrap_or_default();
+        let pick = ways::pick_of(&options);
+        let buttons = options.iter().enumerate().map(|(at, option)| {
+            let name = ways::name_of(&option.label).to_string();
+            let picked = pick == Some(at);
+            let held = now.clone();
+            let number = div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_center()
+                .size(look.length(token::LEADING_SM))
+                .rounded(look.length(token::RADIUS_SM))
+                .bg(look.color(token::BG_SUNKEN))
+                .text_size(look.length(token::TEXT_2XS))
+                .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
+                .text_color(look.color(token::FG_MUTED))
+                .child(SharedString::from((at + 1).to_string()));
+            let button = div()
+                .id(SharedString::from(format!("ask-option:{at}")))
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_2))
+                .h(look.length(token::H_CONTROL))
+                .pl(look.length(token::SPACE_1))
+                .pr(look.length(token::SPACE_3))
+                .rounded(look.length(token::RADIUS_MD))
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(if picked { token::ACCENT } else { token::BORDER_STRONG }))
+                .bg(look.color(token::BG_OVERLAY))
+                .hover(|style| style.bg(look.color(token::BG_HOVER)))
+                .cursor_pointer()
+                .tab_index(0)
+                .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
+                .text_size(look.length(token::TEXT_SM))
+                .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
+                .text_color(look.color(token::FG_DEFAULT))
+                .child(number)
+                .child(SharedString::from(name.clone()))
+                .when(picked, |button| button.child(div().text_size(look.length(token::TEXT_XS)).font_weight(FontWeight(look.number(token::WEIGHT_BODY))).text_color(look.color(token::FG_MUTED)).child("Job's pick")))
+                .when_some(ways::button_tip(&options, at), |button, said| button.tooltip(tip(said)));
+            labelled(pressed(button, cx, move |this, window, cx| this.answer_queued(&held, at, window, cx)), Role::Button, name).into_any_element()
+        });
+        let item = now.item.id.clone();
+        let words = (now.from.is_none()).then(|| {
+            labelled(
+                pressed(glyph_button(look, "ask-words".into(), "Answer in words", "message-square", Press::Ghost, true).tooltip(tip("Answer in your own words in the message box")), cx, move |this, window, cx| {
+                    this.discuss_question(&item, window, cx)
+                }),
+                Role::Button,
+                "Answer in words",
+            )
+        });
+        labelled(div().id("ask-options").flex().flex_wrap().items_center().gap(look.length(token::SPACE_2)).children(buttons).children(words), Role::Toolbar, "Answers").into_any_element()
+    }
+
+    /// A draft's words in their box, cut clean after the first lines. A press on the box, or Show all under it, opens the whole of
+    /// them in the card, scrolling in the box where they are taller than the dock allows; a second press folds them again.
+    fn draft_body(&self, job: &str, item: &str, words: String, room: Pixels, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let dock = self.dock_of(job);
+        let open = dock.is_some_and(|dock| dock.ask_body_open.as_deref() == Some(item));
+        let tall = dock.map(|dock| dock.ask_body_tall.clone()).unwrap_or_default();
+        // The cut falls between two lines, never through one.
+        let folded = look.length(token::LEADING_SM) * FOLDED_LINES;
+        let cut = tall.get() > folded;
+        let me = cx.entity().downgrade();
+        let measure = gpui::canvas(
+            move |bounds, _, cx| {
+                if tall.replace(bounds.size.height) != bounds.size.height {
+                    let me = me.clone();
+                    cx.defer(move |cx| {
+                        let _ = me.update(cx, |_, cx| cx.notify());
+                    });
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full();
+        let text = div().relative().flex_none().child(SharedString::from(words)).child(measure);
+        let held = item.to_string();
+        let toggle = Rc::new(move |this: &mut Self, _: &mut Window, cx: &mut Context<Self>| this.toggle_draft_body(&held, cx));
+        let shown = div().flex().flex_col().when(!open, |shown| shown.max_h(folded).overflow_hidden()).child(text);
+        let words = div()
+            .id("ask-draft-words")
+            .px(look.length(token::SPACE_3))
+            .py(look.length(token::SPACE_2))
+            .rounded(look.length(token::RADIUS_MD))
+            .bg(look.color(token::BG_SUNKEN))
+            .text_size(look.length(token::TEXT_SM))
+            .line_height(look.length(token::LEADING_SM))
+            .text_color(look.color(token::FG_DEFAULT))
+            .when(open, |words| words.max_h(room * 0.4).overflow_y_scroll())
+            .child(shown);
+        let words = if cut || open {
+            let toggle = toggle.clone();
+            pressed(words.cursor_pointer(), cx, move |this, window, cx| toggle(this, window, cx))
+        } else {
+            words
+        };
+        let words = labelled(words, Role::Group, "Draft");
+        let more = (cut || open).then(|| {
+            let (said, icon) = if open { ("Show less", "chevron-up") } else { ("Show all", "chevron-down") };
+            labelled(
+                pressed(
+                    div()
+                        .id("ask-draft-more")
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap(look.length(token::SPACE_1))
+                        .h(look.length(token::H_CONTROL_SM))
+                        .px(look.length(token::SPACE_1))
+                        .rounded(look.length(token::RADIUS_SM))
+                        .cursor_pointer()
+                        .tab_index(0)
+                        .border(look.length(token::BORDER_WIDTH))
+                        .border_color(gpui::transparent_black())
+                        .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
+                        .text_size(look.length(token::TEXT_XS))
+                        .text_color(look.color(token::FG_MUTED))
+                        .hover(|style| style.text_color(look.color(token::FG_DEFAULT)))
+                        .child(glyph(look, icon, Size::Small, look.color(token::FG_MUTED)))
+                        .child(said),
+                    cx,
+                    move |this, window, cx| toggle(this, window, cx),
+                ),
+                Role::Button,
+                said,
+            )
+        });
+        div().flex().flex_col().items_start().gap(look.length(token::SPACE_1)).child(div().w_full().child(words)).children(more).into_any_element()
+    }
+
+    fn toggle_draft_body(&mut self, item: &str, cx: &mut Context<Self>) {
+        if let Some(dock) = self.dock_mut() {
+            dock.ask_body_open = if dock.ask_body_open.as_deref() == Some(item) { None } else { Some(item.to_string()) };
+        }
+        cx.notify();
+    }
+
+    /// A plan's, a drawing's, a page's or a draft's answers in the card, and under them the note box Ask for changes opens.
+    fn card_answers(&self, item: &Item, plan: Option<(usize, String, u32)>, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let answers = self.first_answers(item, plan, true, cx);
+        let key = ask_note_key(item);
+        let page = self.shown.as_ref().and_then(|job| self.pages.get(job));
+        let note = page.filter(|page| page.cards.modes.get(&key) == Some(&Mode::Note)).map(|page| {
+            let held = item.clone();
+            let run: Do = Rc::new(move |this, act, window, cx| match act {
+                Act::Send => this.send_ask_note(&held, window, cx),
+                Act::Cancel => this.close_ask_note(&held, window, cx),
+                _ => {}
+            });
+            let foot = Foot { ix: SHEET, key: key.clone(), asking: true, archivable: false, openable: false, editable: false, commit: true, route: "/sessions/items/answer", run };
+            self.note_under(&foot, true, page, look, cx)
+        });
+        div().flex().flex_col().gap(look.length(token::SPACE_3)).child(answers).children(note).into_any_element()
+    }
+
+    /// Ask for changes in the card: its note box opens under the answers, holding what he last typed in it or in the sheet's.
+    pub(super) fn open_ask_note(&mut self, item: &Item, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_note(SHEET, &ask_note_key(item), "What should change?", window, cx);
+    }
+
+    /// Send: the ask goes back with his words, as the sheet's Ask for changes sends it. With none typed nothing goes.
+    fn send_ask_note(&mut self, item: &Item, window: &mut Window, cx: &mut Context<Self>) {
+        let key = ask_note_key(item);
+        let words = self.typed_in(&key, Mode::Note, cx).trim().to_string();
+        if words.is_empty() {
+            return;
+        }
+        let extras = self.extras_of(&key, Mode::Note, cx);
+        self.send_back(item.clone(), &words, extras, window, cx);
+        self.close_box(SHEET, &key, cx);
+        window.focus(&self.dock_focus, cx);
+    }
+
+    /// Cancel, and Esc in the box: it shuts, and his words stay for the next time, here or in the sheet.
+    fn close_ask_note(&mut self, item: &Item, window: &mut Window, cx: &mut Context<Self>) {
+        self.close_box_kept(SHEET, &ask_note_key(item), cx);
+        window.focus(&self.dock_focus, cx);
+    }
+
+    /// An option pressed, or its number: the pick goes to the Job that asked, and the next ask steps up.
+    fn answer_queued(&mut self, one: &Queued, at: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let body = ipc::encode(&AnswerWaiting { session_id: SessionId::carried(one.job().to_string()), item_id: one.item.id.clone(), choice: u32::try_from(at).ok(), text: None, mode: None, fixed: None, extras: Default::default() });
+        self.settle_row(&one.item.id, "/sessions/waiting/answer", body.map_err(|why| format!("{why:?}")), window, cx);
+        window.focus(&self.dock_focus, cx);
+    }
+
+    /// The card's keys: a number answers the option or picks the take, Esc folds the card. The takes keep their own keys.
+    fn on_ask_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(id) = self.shown.clone() else { return };
+        if !self.dock_focus.contains_focused(window, cx) {
+            return;
+        }
+        self.hold_front(cx);
+        let queue = self.ask_queue(&id, cx);
+        let Some(now) = queue.get(self.front_at(&id, &queue)).cloned() else { return };
+        let key = event.keystroke.key.as_str();
+        let plain = !event.keystroke.modifiers.modified();
+        if now.item.kind == Kind::Artifact {
+            if let Some(artifact) = artifact_in(&now.item).map(str::to_string) {
+                let large = self.pages.get(&id).is_some_and(|page| page.cards.parts.any_large());
+                if !(key == "escape" && !large) {
+                    self.parts_key(&artifact, event, window, cx);
+                    return;
+                }
+            }
+        }
+        match key {
+            "escape" if plain => {
+                cx.stop_propagation();
+                self.fold_ask(true, window, cx);
+            }
+            digit if plain && now.item.kind == Kind::Question && digit.len() == 1 && digit.chars().all(|c| c.is_ascii_digit()) => {
+                let count = self.record(now.job(), cx).and_then(|record| record.waiting_for.iter().find(|one| one.id == now.item.id).map(|one| one.options.len())).unwrap_or(0);
+                let n = digit.parse::<usize>().unwrap_or(0);
+                if (1..=count).contains(&n) {
+                    cx.stop_propagation();
+                    self.answer_queued(&now, n - 1, window, cx);
+                }
+            }
+            _ => {}
+        }
+    }
+}

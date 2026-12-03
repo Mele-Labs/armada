@@ -80,12 +80,13 @@ pub fn follow(cx: &mut App) {
     .detach();
 }
 
-/// A walk's Macs: the pairing scenario's two, and none for any other, so one walk never leaves chips for the next.
+/// A walk's Macs: the pairing scenario's two, and the one-ask walk's for Refresh both Macs, the work repository's for its builds to try,
+/// and none for any other, so one walk never leaves chips for the next.
 pub fn begin_mock(scenario: &str, cx: &mut App) {
     crate::move_to_mac::refuse_next(false);
     hold(
         match scenario {
-            "jobs-pairing" | "jobs-other-mac" => mock_macs(true),
+            "jobs-pairing" | "jobs-other-mac" | "one-ask" => mock_macs(true),
             "ready-to-try-work-repo" => work_macs(),
             _ => Vec::new(),
         },

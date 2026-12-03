@@ -77,6 +77,12 @@ pub enum OwedKind {
     Neither,
 }
 
+/// Whether an item puts to him a question he must answer: choices, an answer asked, or his approval. Such an item
+/// holds the Job Waiting over a turn or subagent still at work; an agent item that does none of these is for him to do.
+pub fn asks_him(item: &WaitingItem) -> bool {
+    !item.options.is_empty() || item.approves || item.act.as_ref().is_some_and(|act| act.kind == WaitingActKind::Answer)
+}
+
 /// The kind of one item. **Exhaustive on the source, with no fallback**, so a new `WaitingSource` is not built
 /// until it is placed. An `agent` item is read by its act, a `document` by whether it is only to read, and a
 /// `replied` item by whether it names a pull request to open.
