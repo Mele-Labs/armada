@@ -1,7 +1,7 @@
 //! The thread's small parts that every screen draws alike: the mono face, a registry glyph at the thread's sizes, and a
 //! tooltip's words.
 
-use gpui::{prelude::*, svg, Hsla, SharedString, Window};
+use gpui::{div, prelude::*, svg, Hsla, SharedString, Window};
 
 use crate::assets::icon_path;
 use crate::look::{token, Look};
@@ -38,4 +38,54 @@ pub(crate) fn glyph(look: &Look, name: &'static str, size: Size, ink: Hsla) -> g
 pub(crate) fn tip(said: impl Into<SharedString>) -> impl Fn(&mut Window, &mut gpui::App) -> gpui::AnyView {
     let said: SharedString = said.into();
     move |window, cx| gpui_component::tooltip::Tooltip::new(said.clone()).build(window, cx)
+}
+
+/// A tooltip that says more than a name: a glyph and a title, what a press does under them, and what follows it.
+pub(crate) struct RichTip {
+    pub icon: &'static str,
+    pub title: SharedString,
+    pub does: SharedString,
+    pub then: Option<SharedString>,
+}
+
+impl RichTip {
+    pub(crate) fn new(icon: &'static str, title: impl Into<SharedString>, does: impl Into<SharedString>) -> Self {
+        Self { icon, title: title.into(), does: does.into(), then: None }
+    }
+
+    pub(crate) fn then(mut self, then: impl Into<SharedString>) -> Self {
+        self.then = Some(then.into());
+        self
+    }
+
+    pub(crate) fn build(self) -> impl Fn(&mut Window, &mut gpui::App) -> gpui::AnyView + 'static {
+        use crate::look::ActiveLook;
+        move |window, cx| {
+            let (look, tip) = (cx.look().clone(), self.clone_words());
+            gpui_component::tooltip::Tooltip::element(move |_, _| {
+                let (icon, title, does, then) = tip.clone();
+                let muted = look.color(token::FG_MUTED);
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(look.length(token::SPACE_1))
+                    .max_w(look.length(token::SPACE_4) * 16.)
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(look.length(token::SPACE_2))
+                            .child(glyph(&look, icon, Size::Small, look.color(token::FG_DEFAULT)))
+                            .child(div().font_weight(gpui::FontWeight::SEMIBOLD).child(title)),
+                    )
+                    .child(div().text_color(muted).child(does))
+                    .children(then.map(|then| div().flex().items_start().gap(look.length(token::SPACE_2)).text_color(muted).child(glyph(&look, "corner-down-right", Size::Small, muted)).child(div().child(then))))
+            })
+            .build(window, cx)
+        }
+    }
+
+    fn clone_words(&self) -> (&'static str, SharedString, SharedString, Option<SharedString>) {
+        (self.icon, self.title.clone(), self.does.clone(), self.then.clone())
+    }
 }
