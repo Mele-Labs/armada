@@ -246,6 +246,28 @@ impl Fleet {
         }
     }
 
+    /// What a Job that takes `old`'s place is told on top of the hand's context, where `old` orchestrates an open sub
+    /// project: that it leads it now, then the orchestrator brief.
+    pub(crate) async fn orchestration_handed_brief(&self, old: &str) -> Option<String> {
+        let kept = self.store().lock().await.sub_project_orchestrated_by(old).ok().flatten()?;
+        let (named, _) = self.feature_library().jobs_named(&kept).await.ok()?;
+        Some(format!(
+            "You now lead this sub project in place of the Job you carry on from.\n\n{}",
+            orchestrator_brief(&kept, &named)
+        ))
+    }
+
+    /// `new` took the place of `old` in a hand: it orchestrates the open sub project `old` did. **Called once the old Job
+    /// has ended**, so a hand undone before then moves nothing.
+    pub(crate) async fn orchestration_handed(&self, old: &str, new: &str) {
+        let mut store = self.store().lock().await;
+        let Ok(Some(kept)) = store.sub_project_orchestrated_by(old) else { return };
+        if let Err(why) = store.set_sub_project_orchestrator(&kept.id, new) {
+            drop(store);
+            self.session_warned(new, "the job that took an orchestrator's place does not orchestrate its sub project", format!("{why:?}"));
+        }
+    }
+
     /// Pull request `number` merged: [`Self::orchestrators_published`] for every Job that held it.
     pub async fn orchestrators_told_of_merge(&self, served: &crate::repositories::Served, number: u64) {
         let manifest = served.manifest().id().as_str().to_string();
