@@ -2366,26 +2366,6 @@ A start a Job asks for goes to its project's first mate, which folds it, starts 
 The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 Pocket and Bridge draw nothing of held starts or the cap yet.
 
-## A lead's start stays the lead's: `StartOutcome::Allowed`, and `fleet.places_of_a_lead`
-
-Since 3 Dec 2026.
-`crates/ipc/src/first_mate.rs`, `crates/ipc/operations/settle_start.toml`, `crates/ipc/operations/change_places.toml`, `crates/fleet/src/project_session/starts.rs`, `crates/fleet/src/session_host/started_places.rs`.
-**One variant and one error code**: `StartOutcome` gains `allowed`, and `change_places` refuses a lead's agent 422 `fleet.places_of_a_lead`.
-The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
-
-| Where | Side | Carries |
-| --- | --- | --- |
-| `settle_start` | The first mate writes, Fleet reads | `{"kind":"allowed"}`: Fleet starts the start at once in the asking Job's name, so the Job made is that Job's own |
-| `change_places` | A Job's agent writes, Fleet reads | Refused to a lead's own agent: a lead runs two of its Jobs at once, and only the person changes its number |
-
-**Why.**
-A lead's starts go through the first mate like any Job's, and a Job the first mate started itself would be the first mate's, not the lead's, so its asks would skip the lead.
-`first-mate-leads-and-plans.html`, *Order of building*, step 2.
-
-**Skew.**
-The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
-Bridge draws no held start yet.
-
 ## Bug reports go to Armada's first mate first: `list_notes`, `settle_note`, and `BugReport.settled`
 
 Since 3 Dec 2026.
@@ -2433,3 +2413,23 @@ The first mate gets no Job acts, so it could not read a Job's ask through `waiti
 The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 An older reader ignores `first_mate`.
 Nothing in Bridge draws it yet.
+
+## A lead's start stays the lead's: `StartOutcome::Allowed`, and `fleet.places_of_a_lead`
+
+Since 3 Dec 2026.
+`crates/ipc/src/first_mate.rs`, `crates/ipc/operations/settle_start.toml`, `crates/ipc/operations/change_places.toml`, `crates/fleet/src/project_session/starts.rs`, `crates/fleet/src/session_host/started_places.rs`.
+**One variant and one error code**: `StartOutcome` gains `allowed`, and `change_places` refuses a lead's agent 422 `fleet.places_of_a_lead`.
+The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `settle_start` | The first mate writes, Fleet reads | `{"kind":"allowed"}`: Fleet starts the start at once in the asking Job's name, so the Job made is that Job's own |
+| `change_places` | A Job's agent writes, Fleet reads | Refused to a lead's own agent: a lead runs two of its Jobs at once, and only the person changes its number |
+
+**Why.**
+A lead's starts go through the first mate like any Job's, and a Job the first mate started itself would be the first mate's, not the lead's, so its asks would skip the lead.
+`first-mate-leads-and-plans.html`, *Order of building*, step 2.
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+Bridge draws no held start yet.
