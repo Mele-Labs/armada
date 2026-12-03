@@ -797,6 +797,16 @@ mod tests {
         }
     }
 
+    /// The window's outermost element, which clears the book of what was drawn each frame, as the app's own root does: without
+    /// it a label drawn once stays found after the page stops drawing it.
+    struct Rooted(Entity<ReviewsScreen>);
+
+    impl Render for Rooted {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            crate::labels::label_root(div().size_full().child(self.0.clone()))
+        }
+    }
+
     /// A live page of pull requests 2231, held by a Job whose record carries `readings`, and 2232, held by none.
     fn page_of_a_holder(readings: Vec<JudgeReading>, cx: &mut TestAppContext) -> (Entity<ReviewsScreen>, &mut VisualTestContext) {
         cx.update(|cx| {
@@ -808,7 +818,13 @@ mod tests {
         let job = record.id.as_str().to_string();
         let list = cx.new(|cx| JobsList::mock(&[record], cx));
         let fleet = cx.update(|cx| cx.new(crate::fleet::FleetConnection::idle));
-        let (reviews, cx) = cx.add_window_view(|window, cx| ReviewsScreen::live(&fleet, window, cx));
+        let mut held = None;
+        let (_, cx) = cx.add_window_view(|window, cx| {
+            let reviews = cx.new(|cx| ReviewsScreen::live(&fleet, window, cx));
+            held = Some(reviews.clone());
+            Rooted(reviews)
+        });
+        let reviews = held.expect("the page was made");
         reviews.update(cx, |reviews, cx| {
             reviews.watch_jobs(list, cx);
             reviews.pages.insert(2231, crate::reviews::mock::page(2231).expect("a mock page"));
