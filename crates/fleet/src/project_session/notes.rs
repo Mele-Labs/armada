@@ -361,7 +361,7 @@ impl Fleet {
                         lapsed.push(kept);
                     }
                     continue;
-                }
+                };
                 if kept.told_at.is_some() {
                     continue;
                 }
