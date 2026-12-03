@@ -815,6 +815,7 @@ impl JobView {
                 .border_r(look.length(token::BORDER_WIDTH))
                 .border_color(look.color(token::BORDER_GLASS))
                 .children(state)
+                .child(crate::job_parts::boat::boat(&look, id, &title, working, glyph))
                 .child(label)
                 .children(stop)
                 .child(more)

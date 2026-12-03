@@ -13,7 +13,9 @@
 //! | A canvas's rail of presses | `rails.rs` |
 //! | The mods Fleet lists | `mods.rs` |
 //! | What the sheet offers, and its ask to Fleet | `start.rs` |
+//! | A Job's boat, from its id | `boat.rs` |
 
+pub(crate) mod boat;
 pub(crate) mod confirm;
 pub(crate) mod drafts;
 pub(crate) mod glyphs;

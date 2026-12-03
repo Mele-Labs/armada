@@ -4136,6 +4136,8 @@ impl JobsList {
                             .child(svg().path(icon_path("link")).size(mark_glyph).text_color(look.color(token::FG_SUBTLE)))
                             .tooltip(tip(said))
                     }))
+                    // Who the Job is; it bobs while the Job in front is at work.
+                    .child(crate::job_parts::boat::boat(look, &row.id, &row.title, opened && row.mark.is_some_and(|mark| mark.state == JobState::Working), look.length(token::SPACE_4)))
                     .child(
                         div()
                             .flex_1()
