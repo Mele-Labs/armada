@@ -210,8 +210,9 @@ async fn writing_brings_examples_does_not_open_the_contract_to_a_job() {
     let refused: WireError = ipc::decode("a refusal", &body).expect("decodes");
     assert!(refused.message.starts_with("`save_first_mate` is refused to a Job"), "{}", refused.message);
 
-    assert_eq!(the_persons("POST", contract).map(|(name, _)| name), Some("save_first_mate"));
-    assert_eq!(the_persons("POST", examples), None, "the examples are not the person's own");
+    // The table is read by a route's template, as the layer reads the matched path.
+    assert_eq!(the_persons("POST", "/projects/project/:project/first_mate").map(|(name, _)| name), Some("save_first_mate"));
+    assert_eq!(the_persons("POST", "/projects/project/:project/first_mate/brings_examples"), None, "the examples are not the person's own");
     let (status, _) = call(&app, "POST", examples, JOB, r#"{"line":"ui","would_bring":"a new screen","would_not":"a rename"}"#).await;
     assert_eq!(status, StatusCode::OK);
     let (status, _) = call(&app, "POST", contract, JOB, r#"{"nights":"keep_running"}"#).await;
