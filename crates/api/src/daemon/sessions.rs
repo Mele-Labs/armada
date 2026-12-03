@@ -794,7 +794,8 @@ pub trait Sessions: Send + Sync + 'static {
     /// `mark_check_finding` — the agent says what it did with a finding of the review tools a rule ran on
     /// its pull request. `caller` places a hosted session as `finish_up`'s does.
     /// [`Refusal::Unacceptable`] for a pull request with no set, an unknown finding, a body that names
-    /// neither or both of `fixed` and `for_owner`, or a commit not on the pull request's branch;
+    /// not exactly one of `fixed`, `for_owner` and `disputed`, a dispute with no `why`, or a commit not on
+    /// the pull request's branch;
     /// [`Refusal::IllegalMove`] while a tool of the set is still going.
     fn mark_check_finding(
         &self,

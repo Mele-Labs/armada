@@ -430,6 +430,32 @@ async fn a_mark_that_says_neither_or_both_or_a_long_why_is_refused() {
 }
 
 #[tokio::test]
+async fn a_dispute_is_kept_with_its_reason_and_one_without_a_reason_or_beside_another_mark_is_refused() {
+    let (rig, job) = finished_set().await;
+    let disputed = |why: Option<&str>| MarkCheckFinding { disputed: true, ..mark(&job, "alpha-1", None, false, why) };
+
+    for body in [
+        disputed(None),
+        MarkCheckFinding { for_owner: true, ..disputed(Some("The bound is checked by the caller.")) },
+        MarkCheckFinding { fixed: Some("b42a108".into()), ..disputed(Some("The bound is checked by the caller.")) },
+    ] {
+        let refused = rig.fleet.mark_check_finding(None, body).await.expect_err("refused");
+        assert_eq!(code_of(&refused), "fleet.check_finding_refused");
+    }
+    let (_, _, tools) = row_of_set(&rig, &job).await;
+    assert_eq!(tools[0].findings[0].mark, FindingMark::Unmarked, "nothing was kept");
+
+    let marked = rig.fleet.mark_check_finding(None, disputed(Some("The bound is checked by the caller."))).await.expect("marked");
+
+    assert_eq!(marked.mark, FindingMark::Disputed);
+    let (_, _, tools) = row_of_set(&rig, &job).await;
+    assert_eq!(
+        (tools[0].findings[0].mark.clone(), tools[0].findings[0].why.as_deref()),
+        (FindingMark::Disputed, Some("The bound is checked by the caller."))
+    );
+}
+
+#[tokio::test]
 async fn nothing_is_marked_while_a_tool_of_the_set_is_still_going() {
     let rig = rig_reading(FakeJudge::saying(NONE), &["a.rs"], &["alpha"]);
     let job = rig.start().await;

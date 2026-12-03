@@ -29,15 +29,20 @@ impl Fleet {
             return Err(self.closed(&id));
         }
         let refused = |why: String| self.hosted_refusal(REFUSED, &why);
-        let kept = match (mark.fixed.as_deref().map(str::trim), mark.for_owner) {
-            (Some(commit), false) if commit.len() >= 7 && commit.bytes().all(|byte| byte.is_ascii_hexdigit()) => FindingMark::Fixed { commit: commit.to_lowercase() },
-            (Some(commit), false) => return Err(refused(format!("`{commit}` is not a commit: give at least seven hexadecimal characters"))),
-            (None, true) => FindingMark::ForOwner,
-            _ => return Err(refused(String::from("say either fixed with a commit or for_owner true, and not both"))),
+        let kept = match (mark.fixed.as_deref().map(str::trim), mark.for_owner, mark.disputed) {
+            (Some(commit), false, false) if commit.len() >= 7 && commit.bytes().all(|byte| byte.is_ascii_hexdigit()) => FindingMark::Fixed { commit: commit.to_lowercase() },
+            (Some(commit), false, false) => return Err(refused(format!("`{commit}` is not a commit: give at least seven hexadecimal characters"))),
+            (None, true, false) => FindingMark::ForOwner,
+            (None, false, true) => FindingMark::Disputed,
+            _ => return Err(refused(String::from("say one of fixed with a commit, for_owner true or disputed true"))),
         };
         let why = mark.why.as_deref().map(str::trim).filter(|why| !why.is_empty()).map(str::to_string);
         if mark.why.is_some() && why.is_none() {
             return Err(refused(String::from("a why with nothing in it is not one")));
+        }
+        // The owner rules on a dispute from its reason, so one without a reason cannot be spelled.
+        if kept == FindingMark::Disputed && why.is_none() {
+            return Err(refused(String::from("a dispute says why the finding is wrong, in one sentence in why")));
         }
         if why.as_deref().is_some_and(|why| why.chars().count() > WHY_AT_MOST) {
             return Err(refused(format!("why is one sentence of at most {WHY_AT_MOST} characters")));
@@ -67,6 +72,7 @@ impl Fleet {
         }
         let (word, commit) = match &kept {
             FindingMark::Fixed { commit } => ("fixed", Some(commit.as_str())),
+            FindingMark::Disputed => ("disputed", None),
             _ => ("for_owner", None),
         };
         let at = self.now().as_str().to_string();

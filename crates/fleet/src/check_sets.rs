@@ -45,6 +45,7 @@ pub struct SetView {
 fn mark_of(marks: &BTreeMap<String, KeptCheckMark>, id: &str) -> (FindingMark, Option<String>) {
     match marks.get(id) {
         Some(kept) if kept.mark == "fixed" => (FindingMark::Fixed { commit: kept.commit.clone().unwrap_or_default() }, kept.why.clone()),
+        Some(kept) if kept.mark == "disputed" => (FindingMark::Disputed, kept.why.clone()),
         Some(kept) => (FindingMark::ForOwner, kept.why.clone()),
         None => (FindingMark::Unmarked, None),
     }
