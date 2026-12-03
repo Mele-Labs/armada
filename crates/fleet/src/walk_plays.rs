@@ -22,15 +22,28 @@ pub enum Stopped {
     Play,
 }
 
+/// A log line whose fields carry `why`, as the Armada app logs a walk that did not play.
+#[derive(serde::Deserialize)]
+struct Logged {
+    fields: LoggedWhy,
+}
+
+#[derive(serde::Deserialize)]
+struct LoggedWhy {
+    why: String,
+}
+
 /// The line a headless play ended on, or `Ok` where it played: **the last line it printed on
 /// stderr**, which a player writes as what stopped it, such as `step 2: nothing named "Done" to press`.
+/// Where that line is a log line carrying a `why`, as the Armada app writes, the `why` is the line.
 pub fn play_ended(played: Result<Played, String>) -> Result<(), String> {
     let played = played?;
     if played.code == Some(0) {
         return Ok(());
     }
     let last = played.stderr.lines().rev().map(str::trim).find(|line| !line.is_empty());
-    Err(last.map_or_else(|| format!("it exited {:?} and printed nothing on stderr", played.code), str::to_string))
+    let said = |line: &str| ipc::decode::<Logged>("a log line", line.as_bytes()).map_or_else(|_| line.to_string(), |logged| logged.fields.why);
+    Err(last.map_or_else(|| format!("it exited {:?} and printed nothing on stderr", played.code), said))
 }
 
 /// The row once its walks are played, in order: the first walk's pictures, which his card shows, or

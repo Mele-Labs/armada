@@ -156,6 +156,13 @@ fn a_play_that_could_not_start_or_said_nothing_still_says_why() {
 }
 
 #[test]
+fn a_play_that_logs_why_it_stopped_ends_on_that_why() {
+    let logged = format!(r#"{{"ts":"2026-12-02T10:00:00Z","level":"warn","component":"bridge","msg":"the walk did not play","fields":{{"walk":"footer","why":"{STEP}"}}}}"#);
+    let stopped = Played { code: Some(1), stderr: format!("playing footer\n{logged}\n") };
+    assert_eq!(play_ended(Ok(stopped)), Err(STEP.to_string()));
+}
+
+#[test]
 fn the_row_carries_the_first_walks_pictures_and_fails_at_the_first_walk_that_did_not_play() {
     let shot = |say: &str| ipc::WalkShot { say: say.into(), picture: format!("/{say}.png") };
     let both = after_plays([("sidebar".to_string(), Ok(vec![shot("one")])), ("footer".to_string(), Ok(vec![shot("two")]))]);
