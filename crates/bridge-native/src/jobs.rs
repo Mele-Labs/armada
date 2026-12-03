@@ -1816,6 +1816,8 @@ impl JobsList {
             } else {
                 this.hold_asked_titles(&mut jobs);
                 this.hold_ending(&mut jobs);
+                // A Job that finished rings the bell, a pull request that merged chimes, behind the sounds switch.
+                crate::ui_sounds::follow(&jobs);
             }
             let mates: Vec<SessionRecord> = held.jobs.iter().filter(|job| job.operator).cloned().collect();
             let mates_moved = mates != this.mates;
