@@ -517,3 +517,48 @@ async fn every_path_the_gateway_forwards_is_ruled_on_for_the_phone() {
         );
     }
 }
+
+/// What the phone's Jobs list says of each row, as far as the first mate goes.
+#[derive(serde::Deserialize)]
+struct Rows {
+    sessions: Vec<Row>,
+}
+
+#[derive(serde::Deserialize)]
+struct Row {
+    id: String,
+    #[serde(default)]
+    first_mate: bool,
+    #[serde(default)]
+    project_id: Option<String>,
+}
+
+#[tokio::test]
+async fn the_phone_turns_a_shared_projects_first_mate_on_and_its_message_reaches_the_first_mates_thread() {
+    let phone = Phone::paired().await;
+    let garden = project(&phone.rig, "Garden").await;
+    let shop = project(&phone.rig, "Shop").await;
+    shared(&phone.rig, &garden, true).await;
+
+    let mate = |project: &str| format!("/api/projects/project/{project}/first_mate");
+    let (status, saved) = phone.call("POST", &mate(&garden), r#"{"on":true,"name":"Bosun"}"#, "\u{0}").await;
+    assert_eq!(status, StatusCode::OK, "his contract is his to write from the phone: {saved}");
+    let (status, hidden) = phone.call("POST", &mate(&shop), r#"{"on":true}"#, "\u{0}").await;
+    assert_eq!(status, StatusCode::NOT_FOUND, "an unshared project is one Fleet does not hold: {hidden}");
+    assert!(hidden.contains("fleet.no_such_project"), "{hidden}");
+
+    phone.rig.fleet.project_sessions_kept().await;
+    let rows: Rows = ipc::decode("the phone's Jobs", phone.get("/api/sessions").await.as_bytes()).expect("a list");
+    let first = rows.sessions.iter().find(|row| row.first_mate).expect("the first mate's row");
+    assert_eq!(first.project_id.as_deref(), Some(garden.as_str()));
+
+    let body = format!(r#"{{"session_id":"{}","text":"Hold the gists index until the pool lands"}}"#, first.id);
+    let (status, sent) = phone.call("POST", "/api/sessions/message", &body, "\u{0}").await;
+    // Its first turn is still working, so the message is taken and queued for the turn after it.
+    assert!(status == StatusCode::OK || status == StatusCode::ACCEPTED, "{status}: {sent}");
+    let thread = phone.get(&format!("/api/sessions/thread?session_id={}", first.id)).await;
+    assert!(thread.contains("Hold the gists index until the pool lands"), "{thread}");
+    for read in ["errands", "reminders", "acts", "starts", "brings_examples"] {
+        phone.get(&format!("{}/{read}", mate(&garden))).await;
+    }
+}
