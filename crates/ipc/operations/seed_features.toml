@@ -11,6 +11,8 @@ notes = """
 
 **Fleet checks each path prefix and entry point against the project's repositories** and leaves out one none of them holds. `dropped` names each, as `<slug>: <path>`.
 
+**Fleet seeds by itself only a project every repository of which is Armada's**, once, while it holds no feature. A project that holds Armada's repository beside another is seeded only on this call. The seed is kept through `upsert_features`, so a feature that is another repository's code is refused there with 422 `fleet.feature_not_a_member`.
+
 **Fleet tells the Operator** once, as an arrival, when a project holds Armada's repository and no feature. **Only the Operator's own session may call it**, placed by its connection: any other caller is refused 422 `fleet.not_the_operator`.
 
 The library lives on this Mac. Sharing it with teammates is not built.
