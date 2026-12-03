@@ -1,10 +1,11 @@
-//! A project's first mate: its row pinned at the top of the Jobs list, and its view where a Job opens. The view holds Talk and
-//! Record, the area chips, and on the right its errands and what it does on its own. `.armada/documents/first-mate-bridge.html`,
-//! approved 2 and 3 Dec 2026.
+//! A project's first mate: its row pinned at the top of the Jobs list, and where a Job opens, the Job view on its session.
+//! `.armada/documents/first-mate-bridge.html`, approved 2 and 3 Dec 2026.
 //!
-//! Talk is a Job's thread: the Job view on the first mate's session, with its message box, its rows as they stream, and the
-//! Needs you card over the box, where each item it brings is drawn as the first mate's card (`job_view/mate_card.rs`). His
-//! ruling of 3 Dec 2026: a hand-built talk beside the Job thread never showed the first mate's replies.
+//! It is laid out as a Job is, panes, strips, + and drag, with its own tabs (`pane_tree::mate_arrangement`): its thread on the
+//! left, with each item it brings drawn as its card over the box (`job_view/mate_card.rs`), and on the right Record, with the
+//! area chips at its head, and Does on its own, with its errands and his reminders over its switches. Only the first mate has
+//! those two tabs. His rulings of 3 Dec 2026: a hand-built talk never showed its replies, and Talk and Record over the panes
+//! read as a second strip of tabs.
 //! A walk draws what the wire does not carry from [`MockMate`].
 
 use gpui::{px, AnyElement};
@@ -31,17 +32,10 @@ pub(crate) struct MockMate {
 
 impl gpui::Global for MockMate {}
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Tab {
-    Talk,
-    Record,
-}
-
 pub(crate) struct MateView {
     list: gpui::WeakEntity<JobsList>,
     session: SharedString,
     focus: FocusHandle,
-    tab: Tab,
     /// Its open errands as Fleet last answered, read each time the view opens, and the reminders he asked it for.
     errands: Vec<ipc::Errand>,
     _errands: Option<gpui::Task<()>>,
@@ -61,7 +55,6 @@ impl MateView {
             list: list.downgrade(),
             session,
             focus: cx.focus_handle(),
-            tab: Tab::Talk,
             errands: Vec::new(),
             _errands: None,
             reminders: Vec::new(),
@@ -181,32 +174,9 @@ impl MateView {
         }
     }
 
-    fn render_head(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    /// The area chips, at the head of Record: a chip brings its area's items to the front of the card over the box.
+    fn render_areas(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let look = cx.look().clone();
-        let tab = |id: &'static str, name: &'static str, which: Tab, cx: &mut Context<Self>| {
-            let on = self.tab == which;
-            labelled(
-                div()
-                    .id(id)
-                    .px(look.length(token::SPACE_3))
-                    .py(look.length(token::SPACE_1))
-                    .rounded(look.length(token::RADIUS_MD))
-                    .text_size(look.length(token::TEXT_XS))
-                    .cursor_pointer()
-                    .when(on, |tab| tab.bg(look.color(token::BG_OVERLAY)).text_color(look.color(token::FG_DEFAULT)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))))
-                    .when(!on, |tab| tab.text_color(look.color(token::FG_MUTED)).hover(|style| style.text_color(look.color(token::FG_DEFAULT))))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        if which == Tab::Record && this.tab != Tab::Record {
-                            this.open_record(cx);
-                        }
-                        this.tab = which;
-                        cx.notify();
-                    }))
-                    .child(name),
-                Role::Tab,
-                name,
-            )
-        };
         let areas = self.areas(cx);
         let chosen = self.list.upgrade().and_then(|list| list.read(cx).mate_area().map(str::to_string));
         let chips = areas.into_iter().enumerate().map(|(at, name)| {
@@ -238,19 +208,19 @@ impl MateView {
                 name,
             )
         }).collect::<Vec<_>>();
-        div()
-            .flex()
-            .items_center()
-            .gap(look.length(token::SPACE_1))
-            .child(tab("mate-talk", "Talk", Tab::Talk, cx))
-            .child(tab("mate-record", "Record", Tab::Record, cx))
-            .child(div().flex_1())
-            .child(labelled(div().id("mate-areas").flex().gap(look.length(token::SPACE_1)).children(chips), Role::Group, "Areas"))
+        labelled(div().id("mate-areas").flex().flex_wrap().gap(look.length(token::SPACE_1)).children(chips), Role::Group, "Areas")
+    }
+
+    /// The Record tab: the area chips over its record.
+    pub(crate) fn record_tab(&mut self, cx: &mut Context<Self>) -> AnyElement {
+        let look = cx.look().clone();
+        div().flex().flex_col().gap(look.length(token::SPACE_3)).child(self.render_areas(cx)).child(self.render_record(cx)).into_any_element()
     }
 }
 
 impl MateView {
-    fn render_rail(&self, cx: &mut Context<Self>) -> impl IntoElement {
+    /// The Does on its own tab: its errands and his reminders, which the rail held, over its switches.
+    pub(crate) fn own_tab(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let look = cx.look().clone();
         let heading = |name: &'static str| div().mt(look.length(token::SPACE_3)).mb(look.length(token::SPACE_1)).text_size(look.length(token::TEXT_2XS)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_MUTED)).child(name);
         let (errands, reminders) = match Self::mock(cx) {
@@ -270,15 +240,7 @@ impl MateView {
         };
         labelled(
             div()
-                .id("mate-rail")
-                .flex_none()
-                .w(look.length(token::SPACE_12) * 5.)
-                .h_full()
-                .px(look.length(token::SPACE_4))
-                .py(look.length(token::SPACE_2))
-                .border_l(look.length(token::BORDER_WIDTH))
-                .border_color(look.color(token::BORDER_SUBTLE))
-                .bg(look.color(token::BG_SUNKEN))
+                .id("mate-on-its-own")
                 .text_size(look.length(token::TEXT_XS))
                 .when(!errands.is_empty() || !reminders.is_empty(), |rail| {
                     rail.child(heading("Errands"))
@@ -305,6 +267,7 @@ impl MateView {
             Role::Region,
             "Errands and what it does on its own",
         )
+        .into_any_element()
     }
 }
 
@@ -334,53 +297,15 @@ pub(super) async fn post(port: u16, route: &'static str, body: String) -> Result
 
 impl Render for MateView {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let look = cx.look().clone();
-        let head = self.render_head(cx);
-        // Talk is the Job view on its session, which the list holds: the first mate is the open Job.
-        let body: AnyElement = match self.tab {
-            Tab::Talk => self.list.upgrade().and_then(|list| list.read(cx).job_view.clone()).map_or_else(|| div().into_any_element(), |view| view.into_any_element()),
-            Tab::Record => div()
-                .id("mate-scroll")
-                .size_full()
-                .overflow_y_scroll()
-                .pl(look.length(token::SPACE_8))
-                .pr(look.length(token::SPACE_6))
-                .py(look.length(token::SPACE_4))
-                .child(self.render_record(cx))
-                .into_any_element(),
-        };
-        let rail = self.render_rail(cx);
+        // The Job view on its session, which the list holds: the first mate is the open Job, laid out as one.
+        let view = self.list.upgrade().and_then(|list| list.read(cx).job_view.clone());
         labelled(
-            div()
-                .id("first-mate")
-                .key_context("first-mate")
-                .track_focus(&self.focus)
-                .on_key_down(cx.listener(Self::key))
-                .size_full()
-                .flex()
-                .overflow_hidden()
-                .rounded(look.length(token::RADIUS_LG))
-                .border(look.length(token::BORDER_WIDTH))
-                .border_color(look.color(token::BORDER_DEFAULT))
-                .bg(look.color(token::BG_BASE))
-                .child(
-                    div()
-                        .id("mate-main")
-                        .flex_1()
-                        .min_w_0()
-                        .h_full()
-                        .flex()
-                        .flex_col()
-                        .child(div().flex_none().px(look.length(token::SPACE_6)).py(look.length(token::SPACE_2)).border_b(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)).child(head))
-                        .child(div().flex_1().min_h_0().child(body)),
-                )
-                .child(rail),
+            div().id("first-mate").key_context("first-mate").track_focus(&self.focus).on_key_down(cx.listener(Self::key)).size_full().children(view),
             Role::Region,
             "First mate",
         )
     }
 }
-
 
 impl JobsList {
     /// The first mate of the project the list is on: its session where Fleet hosts one.
@@ -415,6 +340,10 @@ impl JobsList {
                 view.read_reminders(project, port, cx);
             });
         }
+        // Record is in front of its right pane, so its acts are read and his last look moves now: once the list is no longer
+        // being updated, as Record reads its project from it.
+        let record = view.clone();
+        cx.defer(move |cx| record.update(cx, |view, cx| view.open_record(cx)));
         // Its Talk is the Job view on its session: the first mate is the open Job, and its thread the one that view draws.
         self.opened = Some(session.clone());
         self.card = None;

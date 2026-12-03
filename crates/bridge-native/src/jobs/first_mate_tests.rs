@@ -139,4 +139,10 @@ fn opening_the_first_mate_reads_its_thread_draws_a_streamed_reply_and_its_item_o
     assert_eq!(drawn(cx, Role::Article, CLASH), 1, "the first mate's card");
     assert_eq!(drawn(cx, Role::RadioButton, "Freshness chip first, thread rows rebase, my pick"), 1, "its pick, the first mate pointing at it");
     assert_eq!(drawn(cx, Role::RadioButton, "Your own answer"), 1, "his own answer last");
+
+    // It is laid out as a Job with its own tabs to the right, Record in front, and none of a Job's.
+    assert_eq!(drawn(cx, Role::Tab, "First mate: Record"), 1, "Record");
+    assert_eq!(drawn(cx, Role::Tab, "First mate: Does on its own"), 1, "Does on its own");
+    assert_eq!(drawn(cx, Role::Group, "Areas"), 1, "the area chips at Record's head");
+    assert_eq!(drawn(cx, Role::Tab, "Job column: Artifacts"), 0, "no tab of a Job's");
 }

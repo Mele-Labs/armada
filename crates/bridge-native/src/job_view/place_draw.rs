@@ -370,6 +370,8 @@ impl JobView {
             "browser" => "Browser".into(),
             "loadout" => "Loadout".into(),
             "tokens" => "Tokens".into(),
+            "record" => "Record".into(),
+            "on_its_own" => "Does on its own".into(),
             super::graph_card::KIND => "Graphs".into(),
             super::feature_tab::KIND => tab.label.clone().unwrap_or_default().into(),
             crate::job_view::api_client::KIND => crate::job_view::api_client::NAME.into(),
@@ -416,6 +418,12 @@ impl JobView {
             }
             "loadout" | super::loadout_tab::ITEM_KIND => self.loadout_body(&id, tab, cx),
             "tokens" => self.tokens_body(&id, tab, cx),
+            // The first mate's own tabs, drawn by its view, which holds what it read for them.
+            kind @ ("record" | "on_its_own") => {
+                let mate = self.list.read(cx).mate_view()?;
+                let body = mate.update(cx, |mate, cx| if kind == "record" { mate.record_tab(cx) } else { mate.own_tab(cx) });
+                Some(scrolled(format!("pane-body:{}", tab.id), Some(body)))
+            }
             super::graph_card::KIND => self.graphs_body(&id, tab, cx),
             super::feature_tab::KIND => self.feature_body(&id, tab, window, cx),
             crate::job_view::api_client::KIND => self.api_client_body(&id, tab, window, cx),
@@ -565,6 +573,8 @@ impl JobView {
             "browser" => ("globe", format!("Job column: {word}")),
             "loadout" => ("layers", format!("Job column: {word}")),
             "tokens" => ("chart-column", format!("Job column: {word}")),
+            "record" => ("scroll-text", format!("First mate: {word}")),
+            "on_its_own" => ("bot", format!("First mate: {word}")),
             super::graph_card::KIND => ("chart-line", format!("Job column: {word}")),
             super::feature_tab::KIND => ("puzzle", format!("Job tab: {word}")),
             crate::job_view::api_client::KIND => ("arrow-right-left", format!("Job column: {word}")),

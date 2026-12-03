@@ -489,6 +489,24 @@ pub(crate) fn default_arrangement() -> Arrangement {
     arrangement
 }
 
+/// The tabs only a first mate has, Record and Does on its own (`jobs/first_mate.rs`): never offered to a Job, never in its
+/// defaults. His ruling of 3 Dec 2026.
+pub(crate) const MATE_KINDS: [&str; 2] = ["record", "on_its_own"];
+
+/// What a first mate's arrangement carries in `offered`, so one kept before it had its own reads as a Job's and is replaced.
+pub(crate) const MATE_LAID: &str = "first_mate";
+
+/// A first mate's arrangement: its thread, and to its right Record in front of Does on its own. Its panes take the ids a Job's
+/// do, so the thread's pane reads as the thread's.
+pub(crate) fn mate_arrangement() -> Arrangement {
+    let built = build(&Shape::split(Dir::Row, 0.62, Shape::pane(&["thread"]), Shape::pane(&MATE_KINDS)), None, &[]);
+    let thread = panes_of(&built.root).first().and_then(|pane| pane.tabs.first()).map(|tab| tab.id.clone()).unwrap_or_default();
+    let mut arrangement = activate(&built, &thread).into_owned();
+    // Story, Artifacts and the column of what a Job produced are a Job's, so none is put in.
+    arrangement.offered.extend(["story", "story_column", "artifacts", "made", "children", MATE_LAID].map(String::from));
+    arrangement
+}
+
 /// The arrangement a Job started before the column's bands had: the column was For you, Open, Done and Deferred as tabs
 /// of one pane over Now. Kept to know the panes of an arrangement stored then (`panes_place::slot_of`).
 pub(crate) fn legacy_arrangement() -> Arrangement {
