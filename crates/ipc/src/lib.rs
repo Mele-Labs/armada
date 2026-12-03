@@ -568,7 +568,7 @@ pub use session_mcp::{
 };
 pub use session_quick::SessionQuick;
 pub use merge_line_view::{MainRedJob, MainView, MergeLineView, MergeLineViews, PullTone, PullView};
-pub use job_mark::{owed_kind, JobGroup, JobLamp, JobMark, JobState, OwedKind};
+pub use job_mark::{asks_him, owed_kind, JobGroup, JobLamp, JobMark, JobState, OwedKind};
 pub use job_compact::{CompactHow, CompactOff, CompactOffer};
 pub use job_lanes::{
     JobLanesHeld, JobLanesView, LaneAutonomy, LaneCarriedTicket, LaneChange, LaneCopy, LaneEdge, LaneFired, LaneFiredAct,
