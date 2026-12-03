@@ -74,7 +74,7 @@ async fn at_local(wake: &Wake, hour: i64, minute: i64) -> i64 {
     if at <= now {
         at += DAY;
     }
-    wake.clock.on(u64::try_from((at - now) / 1_000).expect("forward"));
+    wake.clock.on(u64::try_from((at - now + 999) / 1_000).expect("forward"));
     at
 }
 
