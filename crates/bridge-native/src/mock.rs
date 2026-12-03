@@ -63,6 +63,17 @@ pub fn questions() -> Option<ipc::JobQuestions> {
     scenario_is("job-questions").then(|| ipc::decode::<ipc::JobQuestions>("JobQuestions", include_bytes!("../fixtures/job-questions.json")).unwrap_or_else(|why| panic!("the questions fixture does not decode: {why}")))
 }
 
+/// The Jobs Job `job` started whose asks join its own, each with the place Fleet gives them in its order, as Fleet will send
+/// them on each needs row's `from` (`{session_id, title}`) and `order`. Fixture only: on `one-ask` Quiz tool for Jobs started
+/// Quiz page in Pocket, whose question stands fifth, after the Job's own asks and the build to try among them.
+pub fn asks_from_started(job: &str) -> &'static [(&'static str, u32)] {
+    if scenario_is("one-ask") && job == "mock-01" {
+        &[("mock-02", 5)]
+    } else {
+        &[]
+    }
+}
+
 /// Whether the scenario last named is this one.
 pub fn scenario_is(name: &str) -> bool {
     SCENARIO.lock().is_ok_and(|named| named.as_str() == name)
@@ -177,6 +188,8 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         "review-grouped" => include_bytes!("../fixtures/review-grouped.json"),
         // Build the Features screen asking four things of four kinds, and Write the feature pages a draft and a question.
         "review-asks" => include_bytes!("../fixtures/review-asks.json"),
+        // Quiz tool for Jobs asking a plan, takes and a draft, and Quiz page in Pocket, a Job it started, a question.
+        "one-ask" => include_bytes!("../fixtures/one-ask.json"),
         // The same Jobs: the first owing a draft and two native walks, Audit the docs index a draft whose
         // row has gone, and Quiet the write-clash notices a page alone.
         // The web walk's scenario: these Jobs, the first owing one walk, of a local page.
@@ -232,6 +245,9 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         "plan-sketches" => include_bytes!("../fixtures/plan-sketches.json"),
         // The plan track: one plan waiting, the same plan live, tests running, landed, and a second version marked against the first.
         "plan-track" => include_bytes!("../fixtures/plan-track.json"),
+        "plan-tab" => include_bytes!("../fixtures/plan-tab.json"),
+        // The plan track's Jobs on their workflows, with a To do on one under way, a long plan, and the Plan tab's Job with no plan.
+        "plan-small" => include_bytes!("../fixtures/plan-track.json"),
         // One Job asking two questions, answered in buttons: the first has three options, one the Job's pick.
         "ways-buttons" => include_bytes!("../fixtures/ways-buttons.json"),
         // One Job with four things waiting on him, taken in as pictures: a question asked in three pictures, a sketch, a walk of
@@ -240,7 +256,7 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         // Two Jobs for Listen: one that ends, one that asks.
         "ways-listen" => include_bytes!("../fixtures/listen-jobs.json"),
         // Five Jobs each running one kind of call after a finished one, and one whose run is over.
-        "tool-rows" | "artifact-parts" | "artifact-parts-answered" | "artifact-asides" | "artifact-folds" | "prototype" | "prototype-trouble" | "call-rows" | "sketch-card" | "sketch-approve" | "sketches-several" | "sketch-band" | "thread-jump" | "sketch-reader" | "sketch-share" | "sketch-changes" | "sketch-lines" | "subagent" | "ready-to-try" | "ready-to-try-work-repo" | "walk-builds" | "sketch-shapes" => include_bytes!("../fixtures/jobs-tools.json"),
+        "tool-rows" | "artifact-parts" | "artifact-parts-answered" | "artifact-asides" | "artifact-folds" | "prototype" | "prototype-trouble" | "call-rows" | "sketch-card" | "sketch-approve" | "sketches-several" | "sketch-band" | "thread-jump" | "sketch-reader" | "sketch-share" | "sketch-changes" | "sketch-lines" | "subagent" | "ready-to-try" | "ready-second" | "ready-to-try-work-repo" | "walk-builds" | "sketch-shapes" => include_bytes!("../fixtures/jobs-tools.json"),
         // The tool-rows Jobs; two of them have a thread with the agent disputing a Fleet notice.
         "disputed-row" => include_bytes!("../fixtures/jobs-tools.json"),
         // One Job watching checkout-api after a deploy, its thread holding the live graphs.
@@ -300,6 +316,25 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
             }
         }
     }
+    // Brief a reviewer left ten things running past its turn, subagents and commands mixed, so the open section scrolls its rows.
+    if scenario == "subagent" {
+        let raw = br#"[
+            {"kind":"subagent","id":"agent-contrast","what":"Check the stale chip's contrast","since":"2026-11-10T22:04:00Z"},
+            {"kind":"background_task","id":"task-dev","what":"npm run dev","since":"2026-11-10T21:41:10Z"},
+            {"kind":"subagent","id":"agent-uses","what":"Find every use of the stale token","since":"2026-11-10T21:52:30Z"},
+            {"kind":"background_task","id":"task-storybook","what":"pnpm storybook","since":"2026-11-10T21:44:00Z"},
+            {"kind":"subagent","id":"agent-classic","what":"Compare the chip with Classic","since":"2026-11-10T21:58:20Z"},
+            {"kind":"background_task","id":"task-build","what":"cargo build","since":"2026-11-10T21:46:40Z"},
+            {"kind":"subagent","id":"agent-tooltips","what":"List the tooltips that name a state","since":"2026-11-10T22:00:10Z"},
+            {"kind":"background_task","id":"task-watch","what":"make watch","since":"2026-11-10T21:49:05Z"},
+            {"kind":"subagent","id":"agent-rules","what":"Read the contrast rules in the design system","since":"2026-11-10T22:01:45Z"},
+            {"kind":"background_task","id":"task-api","what":"go run ./cmd/api","since":"2026-11-10T21:55:00Z"}
+        ]"#;
+        let running = ipc::decode::<Vec<ipc::RunningWork>>("RunningWork", raw).map_err(|why| why.to_string())?;
+        if let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == "tool-agent") {
+            one.running = running;
+        }
+    }
     // Now's figures count from now, so the scenario's clock is moved to the run's.
     if matches!(scenario, "job-now" | "job-open" | "job-watching" | "job-spine" | "job-workflow" | "job-lanes" | "job-lanes-marks") {
         for one in &mut sessions {
@@ -314,7 +349,7 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     }
     // Every other walk was drawn before a workflow's steps were zones: their Jobs follow none, but for
     // the made walk's Job on a workflow that lands in a report.
-    if !matches!(scenario, "job-workflow" | "job-lanes" | "job-lanes-marks") {
+    if !matches!(scenario, "job-workflow" | "job-lanes" | "job-lanes-marks" | "plan-tab" | "plan-small") {
         for one in sessions.iter_mut().filter(|one| !(scenario == "job-made" && one.id.as_str() == "mock-04")) {
             one.workflow = None;
             one.workflow_step = None;
@@ -425,12 +460,19 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         }
     }
     // A Job holding builds to try waits on him with one item, as Fleet raises it: `Ready to try`, named by the Job's id.
-    if matches!(scenario, "ready-to-try" | "walk-builds") {
+    if matches!(scenario, "ready-to-try" | "ready-second" | "walk-builds") {
         if let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == "tool-edit") {
             let card = "try:tool-edit";
             let item = format!(r#"{{"id":"{card}","text":"Ready to try","since":"2026-11-15T14:02:00Z","source":"ready_to_try","artifact":"{card}","act":{{"kind":"message","target":"tool-edit"}}}}"#);
             one.waiting_for.push(ipc::decode::<ipc::WaitingItem>("ready item", item.as_bytes()).map_err(|why| why.to_string())?);
             one.mark = Some(ipc::JobMark { state: ipc::JobState::Working, lamp: ipc::JobLamp::Needs, group: ipc::JobGroup::Needs });
+        }
+    }
+    // The question that stands before the builds on its list: its card is the first the thread draws.
+    if scenario == "ready-second" {
+        if let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == "tool-edit") {
+            let wire = r#"{"id":"pick","text":"Which colour does the stale chip take?","since":"2026-11-15T13:00:00Z","source":"agent","act":{"kind":"answer","target":"pick"},"options":[{"label":"Amber"},{"label":"Grey"}]}"#;
+            one.waiting_for.push(ipc::decode::<ipc::WaitingItem>("question item", wire.as_bytes()).map_err(|why| why.to_string())?);
         }
     }
     // Two Jobs of a work repository and one of Armada, each holding a build to try.
@@ -510,7 +552,10 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         }
     }
     if scenario == "review-asks" {
-        review_asks_ages(&mut sessions);
+        review_asks_ages(&mut sessions, &REVIEW_ASK_AGES);
+    }
+    if scenario == "one-ask" {
+        review_asks_ages(&mut sessions, &ONE_ASK_AGES);
     }
     if scenario == "claim-waits" {
         claim_waits(&mut sessions)?;
@@ -529,12 +574,51 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
             }
         }
     }
+    if scenario == "plan-small" {
+        plan_small(&mut sessions)?;
+    }
     card_items(scenario, &mut sessions);
     fleet_places(&mut sessions);
     if scenario == "asks-answered" {
         asks_answered(&mut sessions)?;
     }
     Ok(sessions)
+}
+
+/// The Job under way again with a To do waiting, and again with its plan grown to seven steps; and the Plan tab's Job on
+/// a workflow with no plan, which keeps its bars.
+fn plan_small(sessions: &mut Vec<SessionRecord>) -> Result<(), String> {
+    let under_way = sessions.iter().find(|one| one.id.as_str() == "plan-tr-2").cloned().ok_or("the plan track holds its Job under way")?;
+    let mut todo = under_way.clone();
+    todo.id = ipc::SessionId::carried("plan-sm-todo");
+    todo.title = Some("Pause a Job, with a To do".into());
+    let item = r#"{"id":"restart","text":"Restart Fleet","since":"2026-11-30T10:00:00Z","source":"agent","steps":["Quit Bridge","Run `scripts/restart`"]}"#;
+    todo.waiting_for = vec![ipc::decode::<ipc::WaitingItem>("item", item.as_bytes()).map_err(|why| why.to_string())?];
+    let mut long = under_way;
+    long.id = ipc::SessionId::carried("plan-sm-long");
+    long.title = Some("Pause a Job, long plan".into());
+    if let Some(plan) = long.plan.as_mut() {
+        let (done, now, open) = (plan.groups[0].clone(), plan.groups[1].clone(), plan.groups[2].clone());
+        let named = |mut group: ipc::SessionPlanGroup, id: &str, title: &str| {
+            group.id = id.to_string();
+            group.title = title.to_string();
+            group.sketches.clear();
+            group
+        };
+        plan.groups = vec![
+            named(done.clone(), "long-1", "Record the headline"),
+            named(done.clone(), "long-2", "Draw the card"),
+            named(done, "long-3", "Fold the card"),
+            named(now, "long-4", "Draw the Plan tab"),
+            named(open.clone(), "long-5", "Line over the box"),
+            named(open.clone(), "long-6", "Mini track on the row"),
+            named(open, "long-7", "Land the forms"),
+        ];
+    }
+    let plan_tab = ipc::decode::<SessionList>("SessionList", include_bytes!("../fixtures/plan-tab.json")).map_err(|why| why.to_string())?;
+    let no_plan = plan_tab.sessions.into_iter().find(|one| one.id.as_str() == "plan-tab-2").ok_or("the Plan tab holds its Job with no plan")?;
+    sessions.extend([todo, long, no_plan]);
+    Ok(())
 }
 
 /// The first Job's open card answered from the sheet: its two items gone, and his answers kept as Fleet keeps them.
@@ -633,10 +717,13 @@ fn fleet_places(sessions: &mut [SessionRecord]) {
 const REVIEW_ASK_AGES: [(&str, i64); 7] =
     [("agent-place", 4), ("plan:1", 12), ("agent-stale", 30), ("try:mock-01", 60), ("draft:dra-401", 18), ("agent-tests", 41), ("document:feature-guide", 9)];
 
-fn review_asks_ages(sessions: &mut [SessionRecord]) {
+/// How long ago each `one-ask` ask was put, in minutes.
+const ONE_ASK_AGES: [(&str, i64); 5] = [("plan:1", 42), ("agent-rounds", 30), ("draft:dra-101", 22), ("agent-width", 12), ("try:mock-01", 3)];
+
+fn review_asks_ages(sessions: &mut [SessionRecord], ages: &[(&str, i64)]) {
     for one in sessions.iter_mut() {
         for item in &mut one.waiting_for {
-            if let Some((_, minutes)) = REVIEW_ASK_AGES.iter().find(|(id, _)| *id == item.id) {
+            if let Some((_, minutes)) = ages.iter().find(|(id, _)| *id == item.id) {
                 item.since = crate::snooze::instant_of(chrono::Utc::now() - chrono::Duration::minutes(*minutes));
             }
         }
@@ -802,6 +889,13 @@ pub fn threads(scenario: &str) -> Result<HashMap<String, JobThread>, String> {
     if scenario == "judge-cards" || scenario == "judge-types" {
         judged_cards(&mut all)?;
     }
+    // The Job with a To do is the Job under way again, its thread and all.
+    if scenario == "plan-small" {
+        if let Some(mut thread) = all.get("plan-tr-2").cloned() {
+            thread.session_id = ipc::SessionId::carried("plan-sm-todo");
+            all.insert("plan-sm-todo".to_string(), thread);
+        }
+    }
     for job in jobs(scenario)? {
         let id = job.id.as_str();
         if all.contains_key(id) || refused(scenario, id).is_some() {
@@ -877,6 +971,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "job-view" | "job-for-you" | "job-questions" | "review-palette" | "side-job" | "new-project" | "project-filter" | "asks-answered" => include_bytes!("../fixtures/job-threads.json"),
         "review-grouped" => include_bytes!("../fixtures/review-grouped-threads.json"),
         "review-asks" => include_bytes!("../fixtures/review-asks-threads.json"),
+        "one-ask" => include_bytes!("../fixtures/one-ask-threads.json"),
         "option-pictures" => include_bytes!("../fixtures/job-threads.json"),
         // The same threads, and the first Job's agent showing three commands to run.
         "run-commands" => include_bytes!("../fixtures/run-threads.json"),
@@ -909,7 +1004,8 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "done-card" => include_bytes!("../fixtures/done-card-threads.json"),
         "needs-plan" => include_bytes!("../fixtures/needs-plan-threads.json"),
         "plan-sketches" => include_bytes!("../fixtures/plan-sketches-threads.json"),
-        "plan-track" => include_bytes!("../fixtures/plan-track-threads.json"),
+        "plan-track" | "plan-small" => include_bytes!("../fixtures/plan-track-threads.json"),
+        "plan-tab" => include_bytes!("../fixtures/plan-tab-threads.json"),
         "ways-buttons" => include_bytes!("../fixtures/ways-buttons-threads.json"),
         "ways-look" => include_bytes!("../fixtures/ways-look-threads.json"),
         "ways-listen" => include_bytes!("../fixtures/listen-threads.json"),
@@ -919,7 +1015,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "live-graphs" => include_bytes!("../fixtures/live-graphs-threads.json"),
         // The tool-rows threads, with Edit the merge line putting a sketch to him: every kind of node, arrows with words, his ink and steps.
         // Edit the merge line putting two sketches to him: Freshness chip pinned, Merge line flow with its card in the thread.
-        "sketch-card" | "sketch-approve" | "sketches-several" | "sketch-band" | "thread-jump" | "ready-to-try" | "walk-builds" => include_bytes!("../fixtures/sketch-card-threads.json"),
+        "sketch-card" | "sketch-approve" | "sketches-several" | "sketch-band" | "thread-jump" | "ready-to-try" | "ready-second" | "walk-builds" => include_bytes!("../fixtures/sketch-card-threads.json"),
         // The same two sketches, Freshness chip's mock drawn as a small form: a note may name the box, or an element inside the mock.
         "sketch-reader" => include_bytes!("../fixtures/sketch-reader-threads.json"),
         "sketch-share" => include_bytes!("../fixtures/sketch-share-threads.json"),
@@ -1011,8 +1107,19 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
     }
     // One Job holding four builds to try, one answered and three open: with what he approved beside what was built, with the shot
     // alone and with no picture. Another holds the ones settled, one line each, beside one put off.
-    if matches!(scenario, "ready-to-try" | "walk-builds") {
+    if matches!(scenario, "ready-to-try" | "ready-second" | "walk-builds") {
         ready_cards(&mut all)?;
+    }
+    // The same Job, with a question it put to him before it asked him to try its builds, and the newest of them outside the running
+    // preview: the question is its first card, so the thread draws nothing for the builds and Needs you holds them.
+    if scenario == "ready-second" {
+        if let Some(thread) = all.get_mut("tool-edit") {
+            for item in &mut thread.items {
+                if let ipc::ThreadItem::ReadyToTry(card) = item {
+                    card.in_build &= card.branch != "native/reviewer-brief";
+                }
+            }
+        }
     }
     if scenario == "ready-to-try-work-repo" {
         work_repo_cards(&mut all)?;
@@ -1165,7 +1272,7 @@ fn after_the_builds() -> Result<Vec<ipc::ThreadItem>, String> {
         "One more thing I noticed while reading: the strip says START on a box that has no step number. I left it.",
         "The chip colour you answered earlier is in the preview already, and the rest of the branch builds clean.",
         "If a build needs rework, say what should change in the box on its card and I will pick it up from there.",
-        "I am idle until you answer. The card at the foot of this thread lists each build still to try.",
+        "I am idle until you answer. Needs you lists each build still to try.",
     ];
     said.iter()
         .enumerate()
@@ -2703,6 +2810,21 @@ const NEEDS_LONG_ASK: &str = r#"{"id":"agent-retry","text":"How should a refused
 {"label":"Wait for main to move","description":"Nothing retries until main has a new commit. The branch is merged with it first, the Checks run again on the merge, and only a green run pushes. A refusal that names the branch protection stops at once."},
 {"label":"Ask each time","description":"Every refusal comes here as its own question with the forge's words, the branch and how far behind main it is. Nothing is pushed until you answer, and an answer applies to that one push only."},
 {"label":"Hand it to the merge queue","description":"The pull request is queued as it stands and the queue's own retries take over. The Job ends its part once the queue has it, and a queue failure opens a new Job for the fix with the failing Check named."}]}"#;
+
+/// A question Fleet sends a walk's Job mid-walk, by the scene's name: the Job and the item (`Verb::Asked`).
+pub fn asked_mid_walk(name: &str) -> Result<(&'static str, WaitingItem), String> {
+    let (job, wire) = match name {
+        // The needs-quiz Job asks while its round is open.
+        "quiz-job-asks" => ("mock-02", NEEDS_QUIZ_ASK),
+        other => return Err(format!("no mock ask named {other}")),
+    };
+    Ok((job, ipc::decode::<WaitingItem>("asked item", wire.as_bytes()).map_err(|why| why.to_string())?))
+}
+
+/// The question the needs-quiz Job asks mid-round.
+const NEEDS_QUIZ_ASK: &str = r#"{"id":"agent-errand-log","text":"Where does an errand's log go?","since":"2026-11-30T09:20:00Z","source":"agent","options":[
+{"label":"Under its row in the thread","description":"The log opens under the errand's row and folds when it ends."},
+{"label":"In a tab of its own","description":"The log opens beside the thread and stays until it is shut."}]}"#;
 
 /// The needs-quiz scenario's round: the second of a quiz about the first mate, with two topics left.
 const NEEDS_QUIZ_ROUND: &str = r#"{"id":"quiz:first-mate-2","text":"Quiz: First mate, round 2","since":"2026-11-30T09:12:00Z","source":"quiz","quiz":{

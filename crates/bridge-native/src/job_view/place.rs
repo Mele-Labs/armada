@@ -175,7 +175,7 @@ mod tests {
     fn kept() -> Kept {
         let mut kept = Kept { open: Some("job-b".into()), ..Default::default() };
         kept.jobs.insert("job-a".into(), Spot { top: Some("plan".into()), row: Some(("draft".into(), "dra-1".into())), scroll: Some(("row-40".into(), 120)) });
-        kept.jobs.insert("job-b".into(), Spot { top: Some("done".into()), row: None, scroll: None });
+        kept.jobs.insert("job-b".into(), Spot { top: Some("workflow".into()), row: None, scroll: None });
         kept
     }
 
@@ -190,7 +190,7 @@ mod tests {
     fn the_tab_comes_back_for_each_job() {
         let back = Kept::from_text(&kept().text());
         assert_eq!(back.jobs["job-a"].top.as_deref().and_then(zone_of).map(Zone::id), Some("plan"));
-        assert_eq!(back.jobs["job-b"].top.as_deref().and_then(zone_of).map(Zone::id), Some("done"));
+        assert_eq!(back.jobs["job-b"].top.as_deref().and_then(zone_of).map(Zone::id), Some("workflow"));
         assert_eq!(back.jobs["job-a"].row, Some(("draft".into(), "dra-1".into())));
     }
 

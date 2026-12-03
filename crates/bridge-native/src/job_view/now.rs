@@ -1,54 +1,27 @@
 //! Now, alone in its pane: only what runs at this moment (his ruling of 12 Nov, a departure from
 //! Armada Classic's `StoryColumn`, whose bare Now also lists what is owed him, walks, a plan he has
 //! not approved and Ahead). Its band holds Ask for an update and Plan, with no lamp: the tab already
-//! names the zone, and a dot alone said nothing. Under it stand the agent's row, Fleet at work, the
-//! route step under way and the running Checks, then the agent's tasks in progress, the plan's
-//! group being worked with its drones, the Jobs it started that still run, and a live watch. A Job
-//! with nothing running draws nothing.
-//!
-//! The Spine's Now keeps Classic's beats: what is owed him (Fleet's `waiting_for` alone, one row per
-//! item, where Classic mixes in the asked question and so draws it twice), the walks shown, the lamp,
-//! a plan he has not approved and the failed step or Check. A finished task of the agent's own list
-//! is not listed (his word, 10 Nov).
+//! names the zone, and a dot alone said nothing. Under it stand the agent's row, the acts before it
+//! and the subagents at work, then the live page, Fleet at work, the route step under way and the
+//! running Checks, the Jobs it started that still run, and Watching while a watch is live. A Job with
+//! nothing running draws nothing.
 //!
 //! The live page the Job serves is a row of its own with Open, which draws it in a tab of its panes.
 
 use chrono::{DateTime, Local};
 use gpui::{div, prelude::*, Animation, AnimationExt, AnyElement, Context, FontWeight, Role, SharedString};
-use ipc::{AttachmentState, FleetActState, JobState, PlanTaskState, SessionCheckState, SessionPlanGroup, SessionRecord, SessionRow, SessionTodoState, StopReason, WaitingSource};
+use ipc::{AttachmentState, FleetActState, JobState, PlanTaskState, SessionCheckState, SessionRecord, SessionRow};
 
 use super::acts::{button, Tone};
 use super::head::{act_button, icon_button};
-use super::issues::{job_card, job_placeholder};
+use super::issues::job_card;
 use super::plan::task_look;
 use super::pulls::{pull_of, PullChecks, PullState};
 use super::rows::{glyph, mono, tip, Size};
 use super::side::{Stands, ASK_FOR_UPDATE};
-use super::workflow::{walk_step, StretchState, Work};
 use super::JobView;
 use crate::labels::labelled;
 use crate::look::{token, Look, Token};
-
-/// The lamp at the band's left (`nowState`): the first that holds.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Lamp {
-    Asks,
-    Failed,
-    Draft,
-    Live,
-}
-
-impl Lamp {
-    /// Its hue, its word, and whether it pulses (`MARK`).
-    pub(super) fn look(self) -> (Token, &'static str, bool) {
-        match self {
-            Lamp::Asks => (token::STATUS_AWAITING_REVIEW, "Waiting on you", true),
-            Lamp::Failed => (token::STATUS_COMPLETED_FAILED, "Failed", false),
-            Lamp::Draft => (token::STATUS_AWAITING_REVIEW, "Drafting", true),
-            Lamp::Live => (token::STATUS_RUNNING, "Live", false),
-        }
-    }
-}
 
 /// A step of the delivery route (`routeOf`), as its task mark reads it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -149,22 +122,6 @@ pub(super) fn span_since(since: &str, now: DateTime<Local>) -> Option<String> {
     })
 }
 
-/// What a stopped Job's row says (`stoppedSaid`).
-pub(super) fn stopped_said(stopped: &ipc::SessionStopped) -> String {
-    match stopped.reason {
-        StopReason::TurnEnded => "Stopped: ended its turn with nothing running".into(),
-        StopReason::TasksOpen => "Stopped: ended its turn with tasks open".into(),
-        StopReason::ProcessGone => "Stopped: process ended".into(),
-        StopReason::FleetDown => {
-            let clock = |at: &ipc::Instant| crate::settings::time::stamp_at(at.as_str());
-            match stopped.down.as_ref().and_then(|down| clock(&down.from).zip(clock(&down.to))) {
-                Some((from, to)) => format!("Stopped: Fleet was down, {from} to {to}"),
-                None => "Stopped: Fleet was down".into(),
-            }
-        }
-    }
-}
-
 /// The line a run of tool calls that ends the thread reads as, while the turn runs (`detectedOf`).
 pub(super) fn detected_of(rows: &[SessionRow], working: bool) -> Option<String> {
     if !working {
@@ -257,19 +214,6 @@ pub(super) fn beat(look: &Look, lead: AnyElement, words: impl IntoElement, last:
 }
 
 /// A step's task mark: its glyph, hue and word, pulsing while it works (`Mark`).
-/// A step of the workflow (`StepBeat`): its mark, which pulses on the step the Job is on, its name,
-/// and what it made under it.
-pub(super) fn step_beat(look: &Look, key: &str, name: &str, state: StretchState, under: Option<AnyElement>) -> AnyElement {
-    let (icon, ink, said, about) = match state {
-        StretchState::Done => ("circle-check", token::STEP_ADVANCED, "Done", "A workflow step, done"),
-        StretchState::Now => ("circle-dot", token::STEP_RUNNING, "Now", "The workflow step the Job is on"),
-        StretchState::Next => ("circle-dashed", token::FG_SUBTLE, "Next", "A workflow step still to come"),
-    };
-    let name = words(look, name.to_string(), if state == StretchState::Next { token::FG_MUTED } else { token::FG_DEFAULT }, false, false, false).id(SharedString::from(format!("{key}-said"))).tooltip(tip(about));
-    let row = labelled(named(key, beat(look, lead(look, key, icon, ink, said, state == StretchState::Now), name, None, None)), Role::Group, about);
-    div().flex().flex_col().child(row).children(under.map(|under| div().pl(look.length(token::SPACE_6)).child(under))).into_any_element()
-}
-
 fn step_lead(look: &Look, key: &str, state: PlanTaskState) -> AnyElement {
     let (icon, ink, said) = task_look(state);
     lead(look, key, icon, ink, said, state == PlanTaskState::Working)
@@ -286,43 +230,11 @@ fn route_beat(look: &Look, step: Step) -> AnyElement {
     labelled(named(&format!("route:{}", step.label), beat(look, step_lead(look, &format!("route:{}", step.label), step.state), words(look, step.label, ink, strong, system(step.label), false), None, None)), Role::Group, step.label).into_any_element()
 }
 
-/// The walks shown to him that Fleet still holds an item for, the newest of each page (`walks`):
-/// address, name, and the takes where it shows several.
-pub(super) fn shown_walks(record: &SessionRecord, rows: &[SessionRow]) -> Vec<(String, String, Option<usize>)> {
-    let held: Vec<&str> = record
-        .waiting_for
-        .iter()
-        .filter(|one| one.source == WaitingSource::Walk)
-        .filter_map(|one| one.act.as_ref().filter(|act| act.kind == ipc::WaitingActKind::Walk).map(|act| act.target.as_str()))
-        .collect();
-    let mut out = Vec::new();
-    for (at, row) in rows.iter().enumerate() {
-        let SessionRow::Window { url, title, variations, ended_at: None, .. } = row else { continue };
-        let again = rows[at + 1..].iter().any(|later| matches!(later, SessionRow::Window { url: other, ended_at: None, .. } if other == url));
-        if held.contains(&url.as_str()) && !again {
-            out.push((url.clone(), title.clone(), (!variations.is_empty()).then_some(variations.len())));
-        }
-    }
-    out
-}
-
 /// A Job it started outside its plan that has not finished (`finishedChild`): Fleet has not ended it
 /// (`session.dead`), and its row does not read done, ended or out of reach. An ended Job may carry no
 /// row mark at all, so its own state is read first.
 fn running_child(child: &SessionRecord) -> bool {
     child.state != ipc::SessionState::Ended && !matches!(child.mark.map(|mark| mark.state), Some(JobState::Done | JobState::Ended | JobState::Quiet))
-}
-
-/// A band's lamp (`StateMark`): a dot in the state's hue that names the state on hover, pulsing on
-/// opacity alone where it calls him.
-pub(super) fn lamp_mark(look: &Look, key: &str, hue: Token, said: &'static str, pulse: bool) -> AnyElement {
-    let dot = div().id(SharedString::from(format!("{key}-lamp"))).flex_none().size(look.length(token::SPACE_2)).rounded_full().bg(look.color(hue)).tooltip(tip(said));
-    let dot = if pulse {
-        dot.with_animation(SharedString::from(format!("{key}-lamp-pulse")), Animation::new(look.duration(token::DURATION_PULSE)).repeat().with_easing(gpui::pulsating_between(0.35, 1.)), |dot, at| dot.opacity(at)).into_any_element()
-    } else {
-        dot.into_any_element()
-    };
-    labelled(div().id(SharedString::from(format!("{key}-lamp-mark"))).flex_none().child(dot), Role::Image, said).into_any_element()
 }
 
 impl JobView {
@@ -356,89 +268,56 @@ impl JobView {
     /// Now alone in its pane: the act this second, the five before it and the subagents at work, with Now's acts at the
     /// right of the first row, never on a row of their own. Nothing where there is nothing to say.
     pub(super) fn side_now(&self, id: &SharedString, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let Some((_, Some(body))) = self.now_parts(id, false, look, cx) else { return div().into_any_element() };
+        let Some(body) = self.now_parts(id, look, cx) else { return div().into_any_element() };
         div().flex().items_start().gap(look.length(token::SPACE_2)).child(div().flex_1().min_w_0().child(body)).child(self.now_acts(id, look, cx)).into_any_element()
     }
 
-    /// Now's lamp and its rows, absent with none. On the Spine the route still to come stands in Open,
-    /// as Classic's `aheadList` does outside a pane of its own.
-    pub(super) fn now_parts(&self, id: &SharedString, spine: bool, look: &Look, cx: &Context<Self>) -> Option<(Option<Lamp>, Option<AnyElement>)> {
+    /// Now's rows, absent with none. Only what runs at this moment (his ruling, 12 Nov): the call or
+    /// the quiet since the last act, the five acts before it, the subagents and tasks at work, then the
+    /// live page, Fleet at work, a slot wait, the route step under way, the running Checks, the Jobs it
+    /// started that still run and Watching while a watch is live. What waits on him, what is finished
+    /// and what has not started leave it.
+    pub(super) fn now_parts(&self, id: &SharedString, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let job = self.record(id, cx).cloned()?;
-        // Now alone in its pane holds only what runs at this moment (his ruling, 12 Nov): the call,
-        // tasks in progress, the group at work with its running subagents, Fleet at work, the Jobs it
-        // started that run, running Checks and a live watch. What waits on him, what is finished and
-        // what has not started leave it. The Spine's Now keeps Classic's beats.
-        let only_now = !spine;
         let head = self.thread(id, cx).map(|held| held.head.clone());
         let rows = self.thread_rows(id, cx);
         let working = self.working(id, cx);
-        // Now alone leads with the act this second, then the five before it, then the subagents at work.
-        let acts = if only_now { super::now_acts::last_acts(&rows, head.as_ref().is_some_and(|head| head.open_call.is_some())) } else { Vec::new() };
+        let acts = super::now_acts::last_acts(&rows, head.as_ref().is_some_and(|head| head.open_call.is_some()));
         let stuck = job.mark.is_some_and(|mark| mark.state == JobState::Stuck);
-        let marks = self.plan_marks(id);
-        let drafting = job.plan.as_ref().is_some_and(|plan| !plan.approved);
-        let approved = job.plan.as_ref().is_some_and(|plan| plan.approved);
-        let editing = job.plan.is_some() && (drafting || !marks.is_empty());
+        let editing = job.plan.is_some() && (job.plan.as_ref().is_some_and(|plan| !plan.approved) || !self.plan_marks(id).is_empty());
         let work = self.work(&job, cx);
         let gates = self.by_gates(id, &job);
-        let after_plan = work.stepped() || gates;
         let place = super::side::placed(&job);
-        let at_work: Vec<&SessionPlanGroup> = if editing { Vec::new() } else { job.plan.iter().filter(|plan| plan.approved).flat_map(|plan| plan.groups.iter()).filter(|group| place(group) == Stands::Working).collect() };
+        let at_work = !editing && job.plan.iter().filter(|plan| plan.approved).flat_map(|plan| plan.groups.iter()).any(|group| place(group) == Stands::Working);
 
-        let walks = shown_walks(&job, &rows);
-        // What Fleet says he owes, as the band lists it (#80): a Done or a put-away takes the row out
-        // of both; the plan being drafted is the lamp, and a walk shown is its own row.
-        let hidden = self.dock_of(id).map(|dock| &dock.hidden);
-        let owed: Vec<AnyElement> = self
-            .needs_of(id, cx)
-            .into_iter()
-            .filter(|_| !only_now)
-            .flat_map(|view| view.sections.iter())
-            .filter(|section| section.kind != ipc::NeedsYouSectionKind::Done)
-            .flat_map(|section| section.rows.iter())
-            .filter(|row| !hidden.is_some_and(|hidden| hidden.contains(&row.id)))
-            .filter(|row| !(drafting && row.source == WaitingSource::Plan))
-            .filter(|row| !(row.source == WaitingSource::Walk && walks.iter().any(|(url, _, _)| row.id.strip_prefix("walk:") == Some(url.as_str()))))
-            .map(|row| self.owed_row(row, look, cx))
-            .collect();
-        let walk_rows = walks.iter().filter(|_| !only_now).map(|(url, title, takes)| self.walk_beat(url, title, *takes, look, cx));
-
-        // The agent's row says what Fleet saw: stopped and why, stuck on the call it has not come back
-        // from, the call it is in and for how long, or what it detected. A Job doing nothing draws no row.
+        // The agent's row says what Fleet saw: stuck on the call it has not come back from, the call it
+        // is in and for how long, or what it detected. A Job doing nothing draws no row.
         let call = head.as_ref().and_then(|head| head.open_call.clone());
         let detected = detected_of(&rows, working && !self.closed(id, cx));
         let account = job.activity.as_ref().and_then(|activity| activity.account.as_ref()).and_then(|account| account.now.clone()).filter(|_| working && detected.is_none());
-        let line_now = account.filter(|_| at_work.is_empty()).map(|line| (SharedString::from(line), token::STEP_RUNNING));
-        let state = job.mark.map(|mark| mark.state);
-        let waiting_on = state.filter(|_| detected.is_none()).filter(|state| matches!(state, JobState::Waiting | JobState::Held | JobState::Limited | JobState::Stuck | JobState::Failing | JobState::After)).map(|state| crate::jobs::glyph_of(state, None).1.to_string());
-        let waiting_on = waiting_on.filter(|_| !only_now);
-        let agent = if let Some(stopped) = job.stopped.as_ref().filter(|_| !only_now) {
-            let asks = stopped.gave_up;
-            let (icon, _) = crate::jobs::glyph_of(if asks { JobState::StoppedAsks } else { JobState::Stopped }, None);
-            let ink = if asks { token::STATUS_AWAITING_REVIEW } else { token::FG_SUBTLE };
-            let line = stopped.said.clone().map(|said| (SharedString::from(said), if asks { token::FG_MUTED } else { token::STEP_RUNNING }));
-            Some((stopped_said(stopped), beat(look, lead(look, "agent", icon, ink, "Stopped", false), words(look, stopped_said(stopped), if asks { token::FG_DEFAULT } else { token::FG_MUTED }, asks, false, false), None, line)))
-        } else if stuck {
+        let line_now = account.filter(|_| !at_work).map(|line| (SharedString::from(line), token::STEP_RUNNING));
+        let agent = if stuck {
             let quiet = job.last_heard_at.as_ref().and_then(|at| span_since(at.as_str(), Local::now())).map(|span| (SharedString::from(format!("No word for {span}")), token::FG_MUTED));
             let name = call.as_ref().map_or_else(|| "Stuck".to_string(), |call| call.text.clone());
             Some((name.clone(), beat(look, lead(look, "agent", "clock", token::STATUS_AWAITING_REVIEW, "Stuck", false), words(look, name, token::FG_DEFAULT, true, call.is_some(), false), None, quiet)))
         } else if let Some(call) = call.as_ref().filter(|_| working) {
             let (icon, ink, said) = task_look(PlanTaskState::Working);
             Some((call.text.clone(), beat(look, lead(look, "agent", icon, ink, said, false), words(look, call.text.clone(), token::FG_DEFAULT, true, true, false), since(look, "agent", call.since.as_str(), "On this call for"), line_now.clone())))
-        } else if detected.is_some() || waiting_on.is_some() || line_now.is_some() || working {
+        } else if detected.is_some() || line_now.is_some() || working {
             let (icon, ink, said) = task_look(if working { PlanTaskState::Working } else { PlanTaskState::Open });
             let strong = detected.is_some();
-            let name = detected.clone().or_else(|| waiting_on.clone()).unwrap_or_else(|| "Agent".to_string());
+            let name = detected.clone().unwrap_or_else(|| "Agent".to_string());
             Some((name.clone(), beat(look, lead(look, "agent", icon, ink, said, false), words(look, name, if strong { token::FG_DEFAULT } else { token::FG_MUTED }, strong, false, false), None, line_now.clone())))
         } else {
             None
         };
-        let agent = agent.map(|(name, row)| labelled(named("agent", row), Role::Group, name));
-        // The page the Job is building, its dev server or the page it showed last: running now, so in Now alone too.
-        let live = job.activity.as_ref().and_then(|activity| activity.live.clone()).filter(|_| !only_now).map(|live| self.live_beat(id, &live, job.mac.as_deref(), look, cx));
+        // With no act this second, Now says since when the Job has been quiet, or nothing where there is no time to give.
+        let act_now = agent.map(|(name, row)| labelled(named("agent", row), Role::Group, name).into_any_element()).or_else(|| self.now_idle(id, &job, &acts, look, cx));
+        // The page the Job is building, its dev server or the page it showed last.
+        let live = job.activity.as_ref().and_then(|activity| activity.live.clone()).map(|live| self.live_beat(id, &live, job.mac.as_deref(), look, cx));
 
         // Fleet at work on the Job, one more worker beside the agent.
-        let fleet = head.iter().flat_map(|head| head.fleet_acts.iter()).filter(|_| !only_now).filter(|act| act.state == FleetActState::UnderWay).map(|act| {
+        let fleet = head.iter().flat_map(|head| head.fleet_acts.iter()).filter(|act| act.state == FleetActState::UnderWay).map(|act| {
             let key = format!("fleet:{}", act.id);
             let said = words(look, act.said.clone(), token::FG_MUTED, false, false, false).id(SharedString::from(format!("now-fleet-said:{}", act.id)));
             let said = match act.why.clone() {
@@ -447,144 +326,40 @@ impl JobView {
             };
             labelled(named(&key, beat(look, lead(look, &key, "server", token::FG_SUBTLE, "Fleet", false), said, since(look, &key, act.at.as_str(), "Under way for"), None)), Role::Group, act.said.clone()).into_any_element()
         });
-        // A step held on a state an instance has yet to reach: a fact, so the clock does not pulse.
-        let waits = job.workflow_waiting_on.iter().filter(|_| !only_now).map(|said| labelled(named(&format!("wait:{said}"), beat(look, lead(look, &format!("wait:{said}"), "clock", token::FG_SUBTLE, "Waiting", false), words(look, said.clone(), token::FG_MUTED, false, false, true), None, None)), Role::Group, said.clone()).into_any_element());
         // Waiting for a worktree slot: a fact he asked to see in Now too, though nothing runs, and it asks nothing.
         let slot_wait = job.slot_wait.as_ref().map(|wait| {
             let said = crate::slot_wait::said(wait);
             labelled(named("slot-wait", beat(look, lead(look, "slot-wait", "hard-drive", token::FG_SUBTLE, "Waiting", false), words(look, said.clone(), token::FG_MUTED, false, false, true), None, None)), Role::Group, said).into_any_element()
         });
-        let route = self.route(&job, cx);
         // A step of the route the workflow already names is that step, not a second row; a plan that
-        // ends on gates says where it is in its stretches instead.
-        let under_way = route
-            .iter()
-            .filter(|_| !only_now)
-            .filter(|step| !gates && (step.state == PlanTaskState::Working || (!only_now && step.state == PlanTaskState::Failed)) && !work.names(step.label))
-            .map(|step| route_beat(look, *step));
-        let checks: Vec<(&String, SessionCheckState, String)> = rows.iter().filter_map(|row| if let SessionRow::Check { id, name, state, .. } = row { Some((name, *state, id.clone())) } else { None }).collect();
-        let failed_check = checks.last().filter(|(_, state, _)| matches!(state, SessionCheckState::Failed | SessionCheckState::TimedOut)).cloned();
-        let check_rows = checks
-            .iter()
-            .filter(|_| !only_now)
-            .filter(|(_, state, _)| *state == SessionCheckState::Running)
-            .map(|(name, _, row)| (name, PlanTaskState::Working, row))
-            .chain(failed_check.as_ref().filter(|_| !only_now).map(|(name, _, row)| (name, PlanTaskState::Failed, row)))
-            .map(|(name, state, row)| labelled(named(&format!("check:{row}"), beat(look, step_lead(look, &format!("check:{row}"), state), words(look, (*name).clone(), token::FG_MUTED, false, true, false), None, None)), Role::Group, (*name).clone()).into_any_element())
-            .collect::<Vec<_>>();
-
-        let asked = head.as_ref().is_some_and(|head| head.asked.is_some());
-        let broke = approved && job.plan.iter().flat_map(|plan| plan.groups.iter()).any(|group| group.tasks.iter().any(|task| task.state == PlanTaskState::Failed));
-        let lamp = if only_now {
-            None
-        } else if !owed.is_empty() || !walks.is_empty() || asked {
-            Some(Lamp::Asks)
-        } else if broke || failed_check.is_some() {
-            Some(Lamp::Failed)
-        } else if drafting {
-            Some(Lamp::Draft)
-        } else if (working && !stuck) || !at_work.is_empty() {
-            Some(Lamp::Live)
-        } else {
-            None
-        };
-
-        let (act_now, agent) = if only_now { (agent.map(|agent| agent.into_any_element()), None) } else { (None, agent) };
-        // With no act this second, Now says since when the Job has been quiet, or nothing where there is no time to give.
-        let act_now = act_now.or_else(|| self.now_idle(id, &job, &acts, look, cx).filter(|_| only_now));
-        let beats: Vec<AnyElement> = owed.into_iter().chain(walk_rows).chain(agent.map(|agent| agent.into_any_element())).chain(live).chain(fleet).chain(waits).chain(slot_wait).chain(under_way).chain(check_rows).collect();
-        let beats = (!beats.is_empty()).then(|| labelled(div().id("now-beats").flex().flex_col().when(only_now, |beats| beats.gap(look.length(token::SPACE_1))).children(beats), Role::List, "Now").into_any_element());
-        // With a workflow and a plan group being worked, the agent's list follows the plan's tasks; a
-        // plan that ends on gates draws it under the live stretch's tasks instead.
-        let list_after = after_plan && !at_work.is_empty();
-        let list = if gates || only_now { None } else { self.now_tasks(&job, look, only_now) };
-        let (list_before, list_after) = if list_after { (None, list) } else { (list, None) };
-        let flight = if gates || only_now { None } else { self.flight_rows(&job, &at_work, false, only_now, look, cx) };
-        let helpers = if gates && !only_now { self.helpers(&job, look, cx) } else { None };
-        let leading: Vec<AnyElement> = act_now.into_iter().chain(self.now_last_acts(&acts, look)).chain(self.now_running(id, look, cx).or_else(|| self.now_subagents(&job, look)).filter(|_| only_now)).collect();
-        let rows: Vec<AnyElement> = leading
-            .into_iter()
-            .chain(beats)
-            .chain(list_before)
-            .chain(self.now_subagents(&job, look).filter(|_| !only_now))
-            .chain(flight)
-            .chain(helpers)
-            .chain((!only_now).then(|| self.now_children(&job, look, cx)).flatten())
-            .chain(list_after)
-            .chain(self.now_plan(id, &job, look, cx).filter(|_| !only_now))
-            .chain(self.watching(&job, look, cx).filter(|_| !only_now).map(|watching| watching.into_any_element()))
-            .collect();
-        let body = (!rows.is_empty()).then(|| div().flex().flex_col().when(only_now, |body| body.gap(look.length(token::SPACE_2))).children(rows).into_any_element());
-        Some((lamp, body))
-    }
-
-    /// What is still to come (`aheadList`): the workflow's steps where the Job is at none of them,
-    /// a walk to come under a step that asks for one, then the route.
-    pub(super) fn ahead_list(&self, job: &SessionRecord, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
-        let work = self.work(job, cx);
-        let walked = !shown_walks(job, &self.thread_rows(job.id.as_str(), cx)).is_empty();
-        let steps = work.steps.iter().enumerate().filter(|(at, _)| work.at.is_none_or(|now| *at > now)).map(|(at, name)| {
-            let under = (walk_step(name) && !walked).then(|| JobView::walk_to_come(look));
-            step_beat(look, &format!("ahead:{at}"), name, StretchState::Next, under)
+        // ends on gates says where it is on its track instead.
+        let route = self.route(&job, cx);
+        let under_way = route.iter().filter(|step| !gates && step.state == PlanTaskState::Working && !work.names(step.label)).map(|step| route_beat(look, *step));
+        let check_rows = rows.iter().filter_map(|row| match row {
+            SessionRow::Check { id, name, state: SessionCheckState::Running, .. } => {
+                Some(labelled(named(&format!("check:{id}"), beat(look, step_lead(look, &format!("check:{id}"), PlanTaskState::Working), words(look, name.clone(), token::FG_MUTED, false, true, false), None, None)), Role::Group, name.clone()).into_any_element())
+            }
+            _ => None,
         });
-        let ahead: Vec<AnyElement> = steps.chain(self.route_ahead(job, &work, look, cx)).collect();
-        (!ahead.is_empty()).then(|| labelled(div().id("now-ahead").flex().flex_col().children(ahead), Role::List, "Ahead").into_any_element())
+
+        let beats: Vec<AnyElement> = live.into_iter().chain(fleet).chain(slot_wait).chain(under_way).chain(check_rows).collect();
+        let beats = (!beats.is_empty()).then(|| labelled(div().id("now-beats").flex().flex_col().gap(look.length(token::SPACE_1)).children(beats), Role::List, "Now").into_any_element());
+        // Watching stands at the foot only while a watch is live.
+        let watching = self.watches_of(id, cx).iter().any(|watch| watch.live).then(|| self.watching(&job, look, cx)).flatten();
+        let rows: Vec<AnyElement> = act_now
+            .into_iter()
+            .chain(self.now_last_acts(&acts, look))
+            .chain(self.now_running(id, look, cx).or_else(|| self.now_subagents(&job, look)))
+            .chain(beats)
+            .chain(self.now_children(&job, look, cx))
+            .chain(watching)
+            .collect();
+        (!rows.is_empty()).then(|| div().flex().flex_col().gap(look.length(token::SPACE_2)).children(rows).into_any_element())
     }
 
-    /// The route's steps still to come that the workflow does not name already.
-    fn route_ahead(&self, job: &SessionRecord, work: &Work, look: &Look, cx: &gpui::App) -> Vec<AnyElement> {
-        let route = self.route(job, cx);
-        route.iter().filter(|step| step.state == PlanTaskState::Open && !work.names(step.label)).map(|step| route_beat(look, *step)).collect()
-    }
-
-    /// What was to land, under the workflow's last step: the route's outputs still to be made (`landing`).
-    pub(super) fn landing(&self, job: &SessionRecord, work: &Work, look: &Look, cx: &gpui::App) -> Option<AnyElement> {
-        let ahead = self.route_ahead(job, work, look, cx);
-        (!ahead.is_empty()).then(|| labelled(div().id("landing").flex().flex_col().children(ahead), Role::List, "Ahead").into_any_element())
-    }
 }
 
 impl JobView {
-    /// A walk shown to him (`WalkBeat`): the lamp pulses, its name opens it, and a tick stands for
-    /// each take, never counted in words.
-    fn walk_beat(&self, url: &str, title: &str, takes: Option<usize>, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let key = url.to_string();
-        let building = self.shown.as_ref().is_some_and(|id| self.walk_building(id, url, cx));
-        let name = labelled(
-            words(look, title.to_string(), token::FG_DEFAULT, true, false, false)
-                .id(SharedString::from(format!("now-walk:{url}")))
-                .cursor_pointer()
-                .hover(|style| style.text_color(look.color(token::FG_DEFAULT)))
-                .tab_index(0)
-                .focus_visible(|style| style.border_1().border_color(look.color(token::ACCENT)))
-                .on_click(cx.listener(move |this, _, window, cx| this.press_walk(&key, window, cx))),
-            Role::Button,
-            if building { format!("Walk: {title}, Building") } else { format!("Walk: {title}") },
-        );
-        let ticks = takes.map(|takes| {
-            labelled(
-                div()
-                    .id(SharedString::from(format!("now-takes:{url}")))
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(look.length(token::SPACE_1))
-                    .tooltip(tip("Takes"))
-                    .children((0..takes).map(|_| glyph(look, "circle", Size::Small, look.color(token::FG_SUBTLE)))),
-                Role::Image,
-                "Takes",
-            )
-            .into_any_element()
-        });
-        if building {
-            let mark = super::walks_tab::spinning(glyph(look, "loader-circle", Size::Small, look.color(token::STEP_RUNNING)), url, look);
-            let lead = labelled(div().id(SharedString::from(format!("now-lead:walk:{url}"))).flex_none().w(look.length(token::SPACE_4)).flex().justify_center().tooltip(tip("Building")).child(mark), Role::Image, "Building").into_any_element();
-            let said = div().flex_none().text_color(look.color(token::STEP_RUNNING)).child("Building").into_any_element();
-            return beat(look, lead, name, Some(said), None).into_any_element();
-        }
-        beat(look, lead(look, &format!("walk:{url}"), "footprints", token::STATUS_AWAITING_REVIEW, "Walk waiting on you", true), name, ticks, None).into_any_element()
-    }
-
     /// The Job's live page (`SessionLive`): its name, and under it its address or what Open came to; at its end the
     /// chip of the Mac that serves it where that is another, and Open, which draws it in a tab.
     fn live_beat(&self, id: &SharedString, live: &ipc::SessionLive, mac: Option<&str>, look: &Look, cx: &Context<Self>) -> AnyElement {
@@ -601,86 +376,6 @@ impl JobView {
         let end = div().flex().flex_none().items_center().gap(look.length(token::SPACE_2)).children(chip).child(open).into_any_element();
         let row = beat(look, lead(look, &key, "app-window", token::ACCENT, "Live page", false), words(look, live.title.clone(), token::FG_DEFAULT, true, false, false), Some(end), Some(line));
         labelled(named(&key, row), Role::Group, live.title.clone()).into_any_element()
-    }
-
-    /// One thing waiting on him: a press opens it where it is answered.
-    fn owed_row(&self, item: &ipc::NeedsYouRow, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let key = item.id.clone();
-        let source = item.source;
-        labelled(
-            div()
-                .id(SharedString::from(format!("owed:{}", item.id)))
-                .flex()
-                .items_start()
-                .gap(look.length(token::SPACE_2))
-                .min_h(look.length(token::H_ROW))
-                .py(look.length(token::SPACE_1))
-                .rounded(look.length(token::RADIUS_MD))
-                .cursor_pointer()
-                .hover(|style| style.bg(look.color(token::BG_HOVER)))
-                .text_size(look.length(token::TEXT_XS))
-                .line_height(look.length(token::LEADING_XS))
-                .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
-                .text_color(look.color(token::FG_DEFAULT))
-                .child(div().id(SharedString::from(format!("owed-mark:{}", item.id))).flex_none().w(look.length(token::SPACE_4)).flex().justify_center().pt(look.length(token::SPACE_1) / 2.).tooltip(tip(item.glyph.said.clone())).child(glyph(look, super::dock::icon_of(item.glyph.kind), Size::Small, look.color(token::STATUS_AWAITING_REVIEW))))
-                .child(div().flex_1().min_w_0().line_clamp(2).child(SharedString::from(item.text.clone())))
-                .tab_index(0)
-                .focus_visible(|style| style.border_1().border_color(look.color(token::ACCENT)))
-                .on_click(cx.listener(move |this, _, window, cx| this.open_owed(&key, source, window, cx))),
-            Role::Button,
-            format!("Waiting on you: {}", item.text),
-        )
-        .into_any_element()
-    }
-
-    fn open_owed(&mut self, item: &str, source: WaitingSource, window: &mut gpui::Window, cx: &mut Context<Self>) {
-        match source {
-            // A draft opens its card as a tab, and a page owed alone is read in its own (`openOwedDocument`).
-            WaitingSource::Draft => self.open_draft_tab(item.strip_prefix("draft:").unwrap_or(item), window, cx),
-            WaitingSource::Document if self.shown.as_ref().and_then(|id| self.sole_document(id, cx)).is_some_and(|page| super::review::page_of_item(item) == Some(page.as_str())) => {
-                self.open_document(super::review::page_of_item(item).unwrap_or(item), window, cx);
-            }
-            WaitingSource::Plan | WaitingSource::Sketch | WaitingSource::Document => {
-                self.open_review_on(item, window, cx);
-            }
-            // A Job's builds to try are listed in the review panel, the newest chosen.
-            WaitingSource::ReadyToTry => {
-                if let Some(job) = self.shown.clone() {
-                    self.open_ready_review(&job, item, window, cx);
-                }
-            }
-            WaitingSource::FirstMessage | WaitingSource::Done => {}
-            _ => {
-                // A question's item is `ask:<call>`, which the panel holds as `question:<call>`.
-                let key = item.strip_prefix("ask:").map_or_else(|| format!("item:{item}"), |call| format!("question:{call}"));
-                self.set_needs(true, Some(key), window, cx);
-            }
-        }
-    }
-
-    /// The agent's own list, open and working items only; a Job that stopped lists the tasks it
-    /// stopped on, open.
-    pub(super) fn now_tasks(&self, job: &SessionRecord, look: &Look, only_now: bool) -> Option<AnyElement> {
-        let left = job.stopped.as_ref().filter(|_| !only_now).map(|stopped| stopped.tasks.clone()).unwrap_or_default();
-        let todos: Vec<(String, PlanTaskState)> = if left.is_empty() {
-            job.activity
-                .iter()
-                .flat_map(|activity| activity.todos.iter())
-                .filter(|todo| todo.task.is_none() && todo.state != SessionTodoState::Done)
-                .filter(|todo| !only_now || todo.state == SessionTodoState::Doing)
-                .map(|todo| (todo.text.clone(), if todo.state == SessionTodoState::Doing { PlanTaskState::Working } else { PlanTaskState::Open }))
-                .collect()
-        } else {
-            left.into_iter().map(|text| (text, PlanTaskState::Open)).collect()
-        };
-        if todos.is_empty() {
-            return None;
-        }
-        let rows = todos.into_iter().enumerate().map(|(at, (text, state))| {
-            let ink = if state == PlanTaskState::Working { token::FG_DEFAULT } else { token::FG_MUTED };
-            beat(look, step_lead(look, &format!("todo:{at}"), state), words(look, text, ink, false, false, true), None, None)
-        });
-        Some(labelled(div().id("now-tasks").flex().flex_col().when(only_now, |tasks| tasks.gap(look.length(token::SPACE_1))).children(rows), Role::List, "Agent tasks").into_any_element())
     }
 
     /// The subagents at work on a Job with no plan (`SubagentsAtWork`): each its task and its type.
@@ -701,106 +396,6 @@ impl JobView {
         (!rows.is_empty()).then(|| labelled(div().id("now-subagents").flex().flex_col().children(rows), Role::List, "Subagents").into_any_element())
     }
 
-    /// A plan's groups (`FlightRows`), each its drones beside it and, open, its issue, its tasks and its
-    /// pull requests. Those being worked stand open until pressed shut; `calm`, the groups still to come,
-    /// stand shut until pressed, read as titles. A group handed to a Job is that Job's card, and one
-    /// going to a Job not started yet is its placeholder card.
-    /// `only_now`, in Now alone: a group's finished drones, its tasks not under way, its issue and pull
-    /// requests, and a Job it is handed to that is not running, leave it.
-    pub(super) fn flight_rows(&self, job: &SessionRecord, groups: &[&SessionPlanGroup], calm: bool, only_now: bool, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
-        if groups.is_empty() {
-            return None;
-        }
-        let rows: Vec<AnyElement> = groups.iter().filter_map(|group| {
-            if let Some(child) = job.attachments.iter().find(|one| one.kind == "started_to" && one.detail.get("group") == Some(&group.id)).and_then(|one| self.record(&one.target, cx)) {
-                return (!only_now || running_child(child)).then(|| job_card(child, look, cx));
-            }
-            let issue = group.issue.as_ref().and_then(|number| job.attachments.iter().find(|one| one.kind == "issue" && one.target == *number)).filter(|_| !only_now);
-            if group.own_job {
-                return (!only_now).then(|| job_placeholder(&group.id, &group.title, issue.map(|one| super::issues::issue_of(job, one)), look, cx));
-            }
-            let shut_key = if calm { format!("open-open:{}", group.id) } else { format!("now-shut:{}", group.id) };
-            let open = self.side_unfolded(&shut_key) == calm;
-            let drones = job.attachments.iter().filter(|one| one.kind == "subagent" && one.detail.get("group") == Some(&group.id)).filter(|one| !only_now || one.state == AttachmentState::Standing).map(|one| {
-                let subagent = super::ledger::subagent_of(one);
-                let running = one.state == AttachmentState::Standing;
-                let said = if running { format!("Subagent at work on {}", subagent.task) } else { format!("Subagent, finished: {}", subagent.task) };
-                let target = one.target.clone();
-                labelled(
-                    div()
-                        .id(SharedString::from(format!("now-drone:{}", one.target)))
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .size(look.length(token::H_CONTROL_SM))
-                        .rounded(look.length(token::RADIUS_MD))
-                        .cursor_pointer()
-                        .hover(|style| style.bg(look.color(token::BG_HOVER)))
-                        .tooltip(tip(said.clone()))
-                        .child(glyph(look, "drone", Size::Mark, look.color(if running { token::STEP_RUNNING } else { token::FG_SUBTLE })))
-                        .tab_index(0)
-                        .focus_visible(|style| style.border_1().border_color(look.color(token::ACCENT)))
-                        .on_click(cx.listener(move |this, _, window, cx| this.open_subagent_tab(&target, window, cx))),
-                    Role::Button,
-                    said,
-                )
-            });
-            let track = (!only_now && !open && !group.tasks.is_empty()).then(|| super::done::task_track(&group.id, &group.tasks, look));
-            let (icon, ink, said) = task_look(if calm { PlanTaskState::Open } else { PlanTaskState::Working });
-            let row = labelled(
-                div()
-                    .id(SharedString::from(format!("now-group:{}", group.id)))
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .items_center()
-                    .gap(look.length(token::SPACE_2))
-                    .min_h(look.length(token::H_ROW))
-                    .rounded(look.length(token::RADIUS_MD))
-                    .cursor_pointer()
-                    .hover(|style| style.bg(look.color(token::BG_HOVER)))
-                    .text_size(look.length(token::TEXT_XS))
-                    .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
-                    .text_color(look.color(token::FG_DEFAULT))
-                    .child(lead(look, &format!("group:{}", group.id), icon, ink, said, !calm))
-                    .child(div().min_w_0().truncate().child(SharedString::from(group.title.clone())))
-                    .child(div().flex_1())
-                    .children(track)
-                    .tab_index(0)
-                    .focus_visible(|style| style.border_1().border_color(look.color(token::ACCENT)))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.side_fold(&shut_key);
-                        cx.notify();
-                    })),
-                Role::Button,
-                format!("Plan group: {}", group.title),
-            );
-            let body = open.then(|| {
-                let tasks = group.tasks.iter().enumerate().filter(|(_, task)| !only_now || task.state == PlanTaskState::Working).map(|(at, task)| {
-                    let ink = if task.state == PlanTaskState::Working { token::FG_DEFAULT } else { token::FG_MUTED };
-                    beat(look, step_lead(look, &format!("task:{}:{at}", group.id), task.state), words(look, task.text.clone(), ink, false, false, true), None, None)
-                });
-                let pulls: Vec<_> = issue
-                    .map(|issue| job.attachments.iter().filter(|one| super::done::works(one, issue)).filter_map(|one| pull_of(job, one, None)).collect())
-                    .unwrap_or_default();
-                let pulls = (!pulls.is_empty()).then(|| {
-                    let rows = pulls.into_iter().map(|pull| self.pull_row(super::pulls::pull_line(pull.clone()), pull, "pull_request", look, cx));
-                    labelled(div().id(SharedString::from(format!("now-pulls:{}", group.id))).flex().flex_col().children(rows), Role::List, "Pull requests")
-                });
-                div()
-                    .flex()
-                    .flex_col()
-                    .pl(look.length(token::SPACE_6))
-                    .children(issue.map(|one| self.issue_row(super::issues::issue_of(job, one), look, cx)))
-                    .child(labelled(div().id(SharedString::from(format!("now-tasks:{}", group.id))).flex().flex_col().children(tasks), Role::List, "Tasks"))
-                    .children(pulls)
-            });
-            Some(div().flex().flex_col().child(div().flex().items_center().gap(look.length(token::SPACE_1)).child(row).children(drones)).children(body).into_any_element())
-        }).collect();
-        (!rows.is_empty()).then(|| labelled(div().id("now-groups").flex().flex_col().when(!only_now, |groups| groups.pt(look.length(token::SPACE_2))).when(only_now, |groups| groups.gap(look.length(token::SPACE_1))).children(rows), Role::List, "Groups").into_any_element())
-    }
-
     /// The Jobs it started outside its plan that still run, each its card.
     fn now_children(&self, job: &SessionRecord, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let cards: Vec<_> = job
@@ -814,8 +409,9 @@ impl JobView {
         (!cards.is_empty()).then(|| labelled(div().id("now-jobs").flex().flex_col().gap(look.length(token::SPACE_2)).pt(look.length(token::SPACE_2)).children(cards), Role::List, "Jobs").into_any_element())
     }
 
-    /// A plan he has not approved, or one he marked, edited in place with its answers.
-    fn now_plan(&self, id: &SharedString, job: &SessionRecord, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+    /// A plan he has not approved, or one he marked, edited in place with its answers: on the Plan tab, as the
+    /// Spine's Now drew it.
+    pub(super) fn now_plan(&self, id: &SharedString, job: &SessionRecord, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let marks = self.plan_marks(id);
         let plan = job.plan.clone().filter(|plan| !plan.approved || !marks.is_empty()).filter(|_| !self.review_open())?;
         let send = labelled(
@@ -843,7 +439,7 @@ impl JobView {
         )
     }
 
-    /// Approve or Send changes from Now, with what he marked.
+    /// Approve or Send changes from the plan's editor, with what he marked.
     fn side_plan(&mut self, approve: bool, window: &mut gpui::Window, cx: &mut Context<Self>) {
         let Some((job, plan)) = self.plan_of_shown(cx) else { return };
         let marks = self.take_marks(&job);
@@ -871,5 +467,36 @@ mod tests {
             assert!(!running_child(of(ended)), "{ended} has ended");
         }
         assert!(!running_child(of("mock-12")), "out of reach");
+    }
+
+    const IDLE_JOB: &str = "plan-tab-2";
+
+    /// Whether Now has any row to draw for the Job.
+    fn now_has_rows(view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext) -> bool {
+        view.update_in(cx, |view, _, cx| {
+            let look = cx.global::<Look>();
+            view.now_parts(&IDLE_JOB.into(), look, cx).is_some()
+        })
+    }
+
+    /// The Spine's Now listed what waited on him too. That is not Now's: with nothing running it draws nothing, an owed item or no.
+    #[gpui::test]
+    fn now_draws_nothing_for_a_job_with_nothing_running_whatever_waits_on_him(cx: &mut gpui::TestAppContext) {
+        let item = r#"{"id":"restart","text":"Restart Fleet","since":"2026-11-30T10:00:00Z","source":"agent","steps":["Quit Bridge","Run `scripts/restart`"]}"#;
+        let (view, cx) = crate::job_view::parts_fold::rooted_job(cx, "plan-tab", IDLE_JOB, gpui::size(gpui::px(1440.), gpui::px(900.)), |jobs| {
+            let job = jobs.iter_mut().find(|one| one.id.as_str() == IDLE_JOB).expect("the fixture has it");
+            job.waiting_for = vec![ipc::decode::<ipc::WaitingItem>("item", item.as_bytes()).expect("an item decodes")];
+        });
+        assert!(!now_has_rows(&view, cx), "an owed item, a skipped step and a step to come draw nothing in Now");
+    }
+
+    /// The control for the test above: the same Job with something that runs for it draws a row, so the nothing is Now's own.
+    #[gpui::test]
+    fn now_draws_a_row_for_the_same_job_once_it_waits_for_a_slot(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = crate::job_view::parts_fold::rooted_job(cx, "plan-tab", IDLE_JOB, gpui::size(gpui::px(1440.), gpui::px(900.)), |jobs| {
+            let job = jobs.iter_mut().find(|one| one.id.as_str() == IDLE_JOB).expect("the fixture has it");
+            job.slot_wait = Some(ipc::SlotWait { since: ipc::Instant::carried("2026-11-30T10:00:00.000Z"), ahead: 1, holders: Vec::new(), creating_since: None, create_refused: None });
+        });
+        assert!(now_has_rows(&view, cx), "a Job waiting for a slot has its row");
     }
 }

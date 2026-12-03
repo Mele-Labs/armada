@@ -232,8 +232,6 @@ impl JobView {
     pub(super) fn render_entry(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let nothing = || div().h(gpui::px(0.)).into_any_element();
         let Some(id) = self.shown.clone() else { return nothing() };
-        // The compact card of builds to try stands after the items: its element is where the shots are read.
-        let ready_here = self.pages.get(&id).and_then(|page| page.ready_at().map(|at| page.entry(at))) == Some(ix);
         // A picture his message carried is read the first time its row is drawn.
         let wanted = match (self.pages.get(&id), self.thread(&id, cx)) {
             (Some(page), Some(held)) => match ix.checked_sub(page.lead + page.before).and_then(|at| held.items.get(at)) {
@@ -252,11 +250,6 @@ impl JobView {
                         })
                         .collect();
                     (!read.is_empty()).then_some((read, Some(true)))
-                }
-                // And the shots of the builds on the compact card at the thread's end, read from the Job's own tree as a `Read` call's are.
-                None if ready_here => {
-                    let shots = super::ready_compact::shots(&held.items);
-                    (!shots.is_empty()).then_some((shots, Some(true)))
                 }
                 // And a picture the Job showed, as Fleet keeps it.
                 Some(ThreadItem::File { path, .. }) => super::pictures::read_picture(path).map(|picture| (vec![picture], None)),
@@ -740,7 +733,7 @@ impl JobView {
             ThreadItem::Judged { id, at, artifact, .. } => self.judged_row(id, artifact, at, page, look, now, cx),
             ThreadItem::Change { id, at, what, from, to } => self.change(id, at, *what, from, to, look, now, cx),
             ThreadItem::NotStarted { id, at, cause, log } => self.not_started(ix, id, at, cause, log, page, look, now, cx),
-            ThreadItem::ReadyToTry(card) => return self.ready_card(card, look, now, page),
+            ThreadItem::ReadyToTry(card) => return self.ready_card(card, look, now, page, cx),
             ThreadItem::Margin(card) => self.margin_round(card, look, cx),
             ThreadItem::Graph(item) => return self.graph_item(item, look, cx),
         })
@@ -761,7 +754,6 @@ impl JobView {
                 let answer = self.record(job, cx)?.answers.iter().find(|one| super::ask_line::answer_key(one) == *key)?;
                 return Some(self.answer_card(answer, look, cx));
             }
-            Extra::First(_) => return self.first_card(page.items + at, page, look, cx),
             Extra::Parts(artifact, revision) => return self.parts_card(page.items + at, artifact, *revision, false, false, page, look, cx),
             Extra::Judging(reading) => return Some(self.judging_card(reading, look, cx)),
             Extra::Pending(i) => {
@@ -823,7 +815,6 @@ impl JobView {
             Extra::Background => return self.background_card(look, cx),
             Extra::Waiting => return self.waiting_card(&self.shown.clone()?, look, cx),
             Extra::End => return self.end_card(&self.shown.clone()?, look, cx),
-            Extra::Ready => return self.ready_pinned(page.items + at, page, look, now, cx),
             Extra::Walk(url, _) => return self.walk_card(url, page, look, now, cx),
             Extra::WaitsFor => return self.waits_for_card(&self.shown.clone()?, look, cx),
             Extra::ClaimWaits => return self.claim_waits_card(&self.shown.clone()?, look, cx),
@@ -1772,6 +1763,10 @@ mod tests {
                 thread.items.push(ipc::ThreadItem::Subagent { id: "a1".into(), at: since.clone(), subagent });
             },
         );
+        crate::job_view::parts_fold::redraw(cx);
+        // Its rows stand under the fold, which opens on a press.
+        let fold = drawn_all(cx, Role::Button).into_iter().find(|(name, _)| name == "In the background").expect("the section is one line").1;
+        cx.simulate_click(fold.center(), gpui::Modifiers::none());
         crate::job_view::parts_fold::redraw(cx);
         (view, cx)
     }

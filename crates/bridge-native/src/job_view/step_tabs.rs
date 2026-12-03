@@ -22,7 +22,10 @@ use super::JobView;
 pub(super) fn kind_of(id: &str) -> Option<&'static str> {
     match id {
         "jobs" => Some("children"),
-        "now" => Some("now"),
+        // The Spine went on 30 Nov and Now draws what it held, so a step that still lists it opens Now.
+        "now" | "spine" => Some("now"),
+        // Open and Done are drawn on the Plan tab, which took them in: a step that still lists either opens Plan.
+        "open" | "done" => Some("plan"),
         id => Zone::ALL.into_iter().map(Zone::id).find(|zone| *zone == id),
     }
 }
@@ -139,6 +142,9 @@ mod tests {
         assert_eq!(kind_of("jobs"), Some("children"));
         assert_eq!(kind_of("now"), Some("now"));
         assert_eq!(kind_of("plan"), Some("plan"));
+        assert_eq!(kind_of("open"), Some("plan"), "the Plan tab took Open in");
+        assert_eq!(kind_of("done"), Some("plan"), "and Done");
+        assert_eq!(kind_of("spine"), Some("now"), "Now draws what the Spine held");
         for id in core_model::STEP_TABS {
             assert!(kind_of(id).is_some(), "`{id}` is a tab a step lists and the column draws");
         }
