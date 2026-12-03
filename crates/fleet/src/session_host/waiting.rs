@@ -1463,7 +1463,7 @@ impl Fleet {
                 let mut body = reply(&item.text, both.as_deref(), line);
                 if let Answerer::Job(job) = by {
                     let title = framed(|| self.started_title(job)).await;
-                    body.push_str(&format!("\nJob \"{title}\" ({job}), which is above this job, answered this, not the person."));
+                    body.push_str(&format!("\nJob \"{title}\" ({job}), {}, answered this, not the person.", self.answerer_said(job)));
                 }
                 body.push('\n');
                 body.push_str(TAKEN_OFF);
@@ -1495,7 +1495,7 @@ impl Fleet {
                 let mut body = super::lapsed_asks::answer_line(&item.text, &answer);
                 if let Answerer::Job(job) = by {
                     let title = self.started_title(job).await;
-                    body.push_str(&format!("\nJob \"{title}\" ({job}), which is above this job, answered this, not the person."));
+                    body.push_str(&format!("\nJob \"{title}\" ({job}), {}, answered this, not the person.", self.answerer_said(job)));
                 }
                 self.send_known(terminal.then_some(session), message(body)).await
             }

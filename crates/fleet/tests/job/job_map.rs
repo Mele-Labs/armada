@@ -71,6 +71,7 @@ pub fn job(id: &str, title: &str, attachments: Vec<Attachment>) -> SessionRecord
         running: Vec::new(),
         waiting_for: Vec::new(),
         with_parent: Vec::new(),
+        with_first_mate: Vec::new(),
         done_since: None,
         done_summary: None,
         so_far: None,

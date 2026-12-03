@@ -33,6 +33,7 @@ pub(super) fn a_record() -> SessionRecord {
         running: Vec::new(),
         waiting_for: Vec::new(),
         with_parent: Vec::new(),
+        with_first_mate: Vec::new(),
         done_since: None,
         done_summary: None,
         so_far: None,
