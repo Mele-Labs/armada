@@ -2,28 +2,47 @@
 
 **Part of:** [Protocol: the Fleet/Bridge seam](../protocol.md).
 
-Since 30 Nov 2026. `docs/concepts/pull-review.md`, *Agent runs*.
-**Additive only**: one operation, one route, one thread row kind, one notice and the types they carry.
+Since 30 Nov 2026, and the triggers, blocking, disputes, the owner's acts, the cap and the leftovers card since 2 Dec 2026. `docs/concepts/pull-review.md`, *Agent runs*.
+**Additive only**: one operation, one route, one thread row kind, one notice and the types they carry, then new fields and variants that all read as absent from what was kept.
 The protocol ID moves with `crates/ipc/src`, the operation file and the route table, and there is no number to take.
 The act itself, `run_review_tools`, is the rule's and was added with the rule files; this page is what Fleet does when it is done.
 
 | Where | Side | Change |
 | --- | --- | --- |
-| `mark_check_finding` (`POST /sessions/check_findings`, `agent_access = "Yes"`) | An agent writes | `MarkCheckFinding` `{ session_id?, number, finding, fixed?, for_owner, why? }`, with exactly one of `fixed` (a commit) and `for_owner` (`true`). `session_id` is read only where the connection places no hosted session. Answers `CheckFindingMarked` `{ number, finding, mark }` |
-| `SessionRow::PrChecks` (`kind` `pr_checks`) | Fleet writes, Bridge reads | `{ id, at, number, head, state, tools[] }`, one row for each set, `state` `running` or `finished`. `finished` is every tool `done` or `failed`, and does not wait on the Job |
-| `PrCheckTool` | Fleet writes, Bridge reads | `{ id, name, state, failed?, findings[] }`. `state` is `running`, `done` or `failed`; `failed` is Fleet's reason, and `findings` is left out while the tool runs, where it found nothing and where it failed |
-| `PrCheckFinding` | Fleet writes, Bridge reads | `{ id, text, place?, mark, why? }`. `id` is the tool's id, a hyphen and the finding's place in the tool's list from 1, so `risks-1`. `text` is the finding's title, `place` is a `ReviewPlace`, and `why` is the sentence the Job gave with its mark |
-| `FindingMark` | Fleet writes, Bridge reads | Tagged by `kind`: `fixed` with `commit`, `for_owner`, or `unmarked`. **`unmarked` is what the Job has not said**, and Bridge draws it as for the owner |
+| `mark_check_finding` (`POST /sessions/check_findings`, `agent_access = "Yes"`) | An agent writes | `MarkCheckFinding` `{ session_id?, number, finding, fixed?, for_owner, disputed, why? }`, with exactly one of `fixed` (a commit), `for_owner` (`true`) and `disputed` (`true`). A dispute's reason is `why`, which it requires. `session_id` is read only where the connection places no hosted session. Answers `CheckFindingMarked` `{ number, finding, mark }` |
+| `SessionRow::PrChecks` (`kind` `pr_checks`) | Fleet writes, Bridge reads | `{ id, at, number, head, state, tools[] }`, one row for each set, `state` `running`, `finished` or `held_at_cap`. `finished` is every tool `done` or `failed`, and does not wait on the Job. `held_at_cap` is a run that would pass the rule's `cap_cents`, waiting for the owner |
+| `PrCheckTool` | Fleet writes, Bridge reads | `{ id, name, state, blocking?, failed?, findings[] }`. `state` is `running`, `done` or `failed`; `blocking` is `true` where the rule sets the tool blocking and is left out where it is advisory; `failed` is Fleet's reason, and `findings` is left out while the tool runs, where it found nothing and where it failed |
+| `PrCheckFinding` | Fleet writes, Bridge reads | `{ id, text, place?, mark, why?, blocking? }`. `id` is the tool's id, a hyphen and the finding's place in the tool's list from 1, so `risks-1`. `text` is the finding's title, `place` is a `ReviewPlace`, `why` is the sentence the Job gave with its mark, and `blocking` is its tool's |
+| `FindingMark` | Fleet writes, Bridge reads | Tagged by `kind`: `fixed` with `commit`, `for_owner`, `unmarked`, `disputed`, `waived` with `reason`, or `sent_back`. **`unmarked` is what nobody has said**, and Bridge draws it as for the owner. The Job writes `fixed`, `for_owner` and `disputed`; the owner's acts write `waived` and `sent_back` |
+| `ready_for_checks` | An agent writes | `ReadyForChecks` `{ session_id? }`: the Job says its pull request is ready, which runs the tools whose `on` holds `ready` |
+| `waive_check_finding` | Bridge writes | `WaiveCheckFinding` `{ repository, number, finding, reason }`. The finding is `waived` with his `reason` |
+| `send_back_check_finding` | Bridge writes | `SendBackCheckFinding` `{ repository, number, finding }`. The finding is `sent_back`, and the Job has one more round for it |
+| `rule_on_dispute` | Bridge writes | `RuleOnDispute` `{ repository, number, finding, agree }`. `agree` makes it `waived`, with the Job's `why` as the `reason`; not agreeing makes it `sent_back` |
+| `release_check_cap` | Bridge writes | `ReleaseCheckCap` `{ repository, number }`: the runs held past the pull request's cap go on |
+| `CheckLeftovers` | Fleet writes, Bridge reads | The card in Needs you for one pull request: `{ repository, number, title, findings[], fixed, merge_held? }`. `fixed` counts the findings the Job fixed in its round, and `merge_held` is `true` while a blocking finding is open |
+| `CheckLeftover` | Fleet writes, Bridge reads | One finding on the card: `{ id, tool, blocking?, place?, title, detail, mark, why? }`. `tool` is the tool's name, `detail` a sentence or two, or Fleet's reason for a tool that failed to run, and `why` the Job's sentence, which for `disputed` is its reason |
+| `RuleAct::RunReviewTools` | Bridge writes, Fleet reads | `{ tools[], cap_cents? }`. `cap_cents` is the most one pull request's runs may cost, and absent is no cap |
+| `RuleReviewTool` | Bridge writes, Fleet reads | `{ id, only?, on, blocking? }`. `on` is a list of `ReviewTrigger`, `opened`, `push` or `ready`, and absent reads as `["opened"]`, so a rule saved before triggers runs as it did; an empty list runs the tool only by hand. `blocking` absent is advisory. Scope stays `only.paths` |
+| `ReviewTool` | Fleet writes, Bridge reads | `model?`: the model the tool file's front matter names. Absent runs it on the project's review model |
+
+**Where the reason travels.** A dispute's reason is the finding's `why`, the Job's own sentence, as every mark of the Job's already carried one.
+A waive's reason is the owner's, so it rides in the mark, `waived` with `reason`, as `fixed` carries its commit, and a waive with no reason cannot be spelled.
+A finding that was disputed and then waived keeps both.
+
+**The owner's acts name the repository.** A finding id is unique within one pull request only, and Bridge acts from no session, so each act names `repository` (`owner/name`, as the forge names it) and `number` beside `finding`.
+
+**Not yet served.** This change carries the types only: `ready_for_checks`, `waive_check_finding`, `send_back_check_finding`, `rule_on_dispute` and `release_check_cap` have no operation file and no route yet, and `CheckLeftovers` no place in Needs you.
+They are added with the behaviour, so no operation stands in the inventory with nothing serving it.
 | `Notice::ReviewChecks` (`review_checks`) | Fleet sends | The one word to the Job when the last tool of a set ends. A notice about code delivery, so a Job on a workflow that carries no code is sent none |
 
 **Refusals.**
 
 | Code | When |
 | --- | --- |
-| 422 `fleet.check_finding_refused` | A pull request the job has no set on; a finding id the set does not have; neither or both of `fixed` and `for_owner`; a `fixed` that is not at least seven hexadecimal characters; a `why` that is blank or past 280 characters; a `fixed` that is not on the pull request's branch as the forge lists its commits. Nothing is kept |
+| 422 `fleet.check_finding_refused` | A pull request the job has no set on; a finding id the set does not have; not exactly one of `fixed`, `for_owner` and `disputed`; a `disputed` with no `why`; a `fixed` that is not at least seven hexadecimal characters; a `why` that is blank or past 280 characters; a `fixed` that is not on the pull request's branch as the forge lists its commits. Nothing is kept |
 | 409 `fleet.check_set_running` | A tool of the set is still queued or reading. The Job is told when the last ends |
 
-**A set is the tools one act started on one head.** The act runs on `pull_request_opened` and no other moment, so a later push starts nothing.
+**A set is the tools one act started on one head.** Each tool runs at the moments its `on` names: the pull request opened, a push that touches its `only.paths`, or the Job's `ready_for_checks`.
 Each picked tool whose narrowing admits the Job starts as `start_review_run` starts it, at the head the forge says, and a run kept for that head is answered as it stands and not spent again.
 Narrowing reads the Job's workflow, the files the pull request changes and the features those files belong to in the library of the Job's project.
 A rule that names no tool the narrowing admits starts nothing and keeps no set.
@@ -43,12 +62,16 @@ It is sent even where no tool found anything, and then says there is no finding 
 A mark is never made against findings still coming, and a second mark replaces the first.
 The row is replaced by id each time a tool moves and each time a mark is kept, and the Job is published again.
 
-**Nothing here holds a merge.** No gate reads a finding or a mark, and `approve_review` and `merge_pull_request` are as they were.
+**An open blocking finding holds the merge.** Armada does not land a pull request while a finding with `blocking` is open, and the Job cannot call `all_done` past one.
+A finding is open while it is `unmarked`, `for_owner`, `disputed` or `sent_back`, and a clean re-run or `waived` clears it.
 
 **A Fleet that stopped mid-set finishes it.** The store keeps each set (`check_sets`, `check_set_tools` and `check_set_marks`, migration `20261130T0300Z-check_sets.kept.sql`, new tables and nothing altered).
 At start Fleet ends the runs of each untold set that nothing holds, draws the set, and tells the Job if every tool has ended.
+
+**Every new field reads from what was kept.** `on` absent is `["opened"]`, `blocking` and `disputed` absent are `false`, and `cap_cents`, `model` and `merge_held` absent are none, so rule files, rows and marks written before this read as they did.
 
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 A Bridge that does not know `pr_checks` meets a row kind it cannot read, which is the skew refusing before it can.
 
 **The event stream.** Untouched: the row is a `SessionRow` event and the notice is a thread message, both as every row and notice is.
+The push trigger adds runs and so rows, a few small events for each push to a Job's pull request, which leaves the unbounded sink no better and slightly busier.

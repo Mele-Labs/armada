@@ -211,8 +211,11 @@ fn act(act: &Act) -> ipc::RuleAct {
                         paths: tool.only.paths.iter().map(|one| one.as_str().to_string()).collect(),
                         features: tool.only.features.iter().map(|one| one.as_str().to_string()).collect(),
                     },
+                    on: ipc::ReviewTrigger::when_unsaid(),
+                    blocking: false,
                 })
                 .collect(),
+            cap_cents: None,
         },
     }
 }

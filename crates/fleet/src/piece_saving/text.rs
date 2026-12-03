@@ -308,7 +308,7 @@ fn act_of(act: &RuleAct) -> ActText<'_> {
         RuleAct::RunCommand { command } => ActText::Command { run_command: CommandText { command } },
         RuleAct::RunSkill { skill } => ActText::Agent { run_agent: AgentText { skill: Some(skill), drone: None } },
         RuleAct::RunDrone { prompt } => ActText::Agent { run_agent: AgentText { skill: None, drone: Some(prompt) } },
-        RuleAct::RunReviewTools { tools } => ActText::ReviewTools {
+        RuleAct::RunReviewTools { tools, .. } => ActText::ReviewTools {
             run_review_tools: ReviewToolsText {
                 tools: tools
                     .iter()

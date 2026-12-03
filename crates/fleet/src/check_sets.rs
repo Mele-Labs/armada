@@ -114,7 +114,7 @@ impl Fleet {
             let run = runs.iter().find(|row| row.kind == "tool" && row.name == *tool && row.head == set.head).map(run_of);
             let Some(run) = run else {
                 let failed = Some(String::from("no run of it was kept"));
-                tools.push(PrCheckTool { id: tool.clone(), name, state: PrCheckToolState::Failed, failed, findings: Vec::new() });
+                tools.push(PrCheckTool { id: tool.clone(), name, state: PrCheckToolState::Failed, blocking: false, failed, findings: Vec::new() });
                 continue;
             };
             let state = match run.state {
@@ -132,10 +132,10 @@ impl Fleet {
                         false => finding.comment.clone(),
                     };
                     details.insert(id.clone(), detail);
-                    findings.push(PrCheckFinding { id, text: finding.title.clone(), place: Some(finding.at.clone()), mark, why });
+                    findings.push(PrCheckFinding { id, text: finding.title.clone(), place: Some(finding.at.clone()), mark, why, blocking: false });
                 }
             }
-            tools.push(PrCheckTool { id: tool.clone(), name, state, failed: run.failed.clone(), findings });
+            tools.push(PrCheckTool { id: tool.clone(), name, state, blocking: false, failed: run.failed.clone(), findings });
         }
         let finished = tools.iter().all(|tool| tool.state != PrCheckToolState::Running);
         let row = SessionRow::PrChecks {

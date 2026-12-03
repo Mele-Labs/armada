@@ -152,6 +152,7 @@ pub(super) fn mark(job: &SessionId, finding: &str, fixed: Option<&str>, for_owne
         finding: finding.into(),
         fixed: fixed.map(str::to_string),
         for_owner,
+        disputed: false,
         why: why.map(str::to_string),
     }
 }
@@ -467,6 +468,7 @@ fn the_word_to_the_job_lists_each_finding_by_id_and_says_what_to_do_with_them() 
         id: id.into(),
         name: id.into(),
         state,
+        blocking: false,
         failed: failed.map(str::to_string),
         findings: titles
             .iter()
@@ -477,6 +479,7 @@ fn the_word_to_the_job_lists_each_finding_by_id_and_says_what_to_do_with_them() 
                 place: Some(ipc::ReviewPlace { path: "src/a.rs".into(), side: ipc::DiffSide::Left, start: 4, end: 4 }),
                 mark: FindingMark::Unmarked,
                 why: None,
+                blocking: false,
             })
             .collect(),
     };

@@ -51,6 +51,7 @@ fn tool_of(def: &Def) -> ReviewTool {
         },
         name: def.name.clone(),
         prompt: def.prompt.clone(),
+        model: None,
         source: source_of(def.source),
         replaces: def.replaces.map(source_of),
         hides: def.hides.map(source_of),
