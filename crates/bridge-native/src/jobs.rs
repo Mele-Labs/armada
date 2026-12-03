@@ -183,6 +183,8 @@ mod prioritise_tests;
 mod ending_tests;
 #[cfg(test)]
 mod first_mate_tests;
+#[cfg(test)]
+mod first_mate_other_mac_tests;
 
 /// An End he pressed that Fleet has not yet served: what the record held before it, when he pressed it, and the
 /// Mac it ends on, by name, where that is not this one.

@@ -56,7 +56,7 @@ fn acts() -> String {
 /// A stand-in Fleet that answers a read of the first mate's thread with [`thread`], its record with [`acts`], and its contract
 /// with what `kept` holds, which a POST of the contract replaces, as Fleet keeps it; anything else with `{}`. Each request's
 /// method and path, and a POST's body, go down `seen`.
-fn stand_in_fleet(seen: std::sync::mpsc::Sender<String>, kept: std::sync::Arc<std::sync::Mutex<String>>) -> u16 {
+pub(super) fn stand_in_fleet(seen: std::sync::mpsc::Sender<String>, kept: std::sync::Arc<std::sync::Mutex<String>>) -> u16 {
     use std::io::{BufRead, BufReader, Read, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
     let port = listener.local_addr().expect("its address").port();
@@ -116,7 +116,7 @@ fn answer(path: &str, thread: String) -> String {
 }
 
 /// A window that draws the Job view as the app does: its root clears the labels before each frame, so a count is one frame's.
-struct Hosted(gpui::Entity<crate::job_view::JobView>);
+pub(super) struct Hosted(pub(super) gpui::Entity<crate::job_view::JobView>);
 
 impl gpui::Render for Hosted {
     fn render(&mut self, _: &mut gpui::Window, _: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
@@ -125,7 +125,7 @@ impl gpui::Render for Hosted {
     }
 }
 
-fn redraw(cx: &mut VisualTestContext) {
+pub(super) fn redraw(cx: &mut VisualTestContext) {
     for _ in 0..3 {
         cx.run_until_parked();
         cx.update(|window, cx| window.draw(cx).clear(cx));
@@ -133,7 +133,7 @@ fn redraw(cx: &mut VisualTestContext) {
 }
 
 /// How many of `role` named `name` the window drew.
-fn drawn(cx: &mut VisualTestContext, role: Role, name: &str) -> usize {
+pub(super) fn drawn(cx: &mut VisualTestContext, role: Role, name: &str) -> usize {
     cx.update(|window, cx| cx.try_global::<LabelBook>().map_or(0, |book| book.drawn(window.window_handle().window_id()).iter().filter(|one| one.role == role && one.name.as_ref() == name).count()))
 }
 
@@ -175,7 +175,7 @@ fn opened(cx: &mut TestAppContext) -> Opened<'_> {
 }
 
 /// Where the window drew the first element of `role` named `name`.
-fn bounds(cx: &mut VisualTestContext, role: Role, name: &str) -> Option<gpui::Bounds<gpui::Pixels>> {
+pub(super) fn bounds(cx: &mut VisualTestContext, role: Role, name: &str) -> Option<gpui::Bounds<gpui::Pixels>> {
     cx.update(|window, cx| cx.try_global::<LabelBook>()?.find(window.window_handle().window_id(), role, name).map(|one| one.bounds))
 }
 

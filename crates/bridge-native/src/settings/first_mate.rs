@@ -18,6 +18,7 @@ use gpui_component::input::{Input, InputEvent, InputState, Textarea, TextareaSta
 use ipc::{BringsExample, FirstMateContract, FirstMateNights, FirstMateSwitch, FirstMateSwitchMode as Mode, FirstMateSwitchName as Name};
 
 use super::entries::Entry;
+use super::wire::Wire;
 use super::overlay::SettingsOverlay;
 use super::rows::{rows_card, says, segment, segment_track, split_row, Pick, Row};
 use super::view::{ghost_with, refusal, ringed, switch_track, tip};
@@ -466,6 +467,10 @@ impl SettingsOverlay {
     /// Enter in a field: the name is saved as typed, and an Add field adds its line and empties.
     fn mate_typed(&mut self, field: &'static str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(contract) = self.mate.contract().cloned() else { return };
+        // His words stay in the field where the change cannot be sent.
+        if self.held_elsewhere(cx) {
+            return;
+        }
         let input = match field {
             "name" => &self.mate.name,
             "brings" => &self.mate.add_brings,
@@ -517,9 +522,31 @@ impl SettingsOverlay {
         self.save_mate(next, window, cx);
     }
 
+    /// The Mac that keeps the project on show, by name, where this Mac holds only its copy: its first mate is changed there,
+    /// since a copy takes no save of it yet.
+    fn kept_on(&self, cx: &gpui::App) -> Option<String> {
+        let (project, _) = self.scope.project.as_ref()?;
+        let mac = match &self.wire {
+            Wire::Live(fleet) => fleet.read(cx).held().projects.as_ref()?.projects.iter().find(|one| &one.id == project)?.mac.clone(),
+            Wire::Mock(mock) => mock.projects.projects.iter().find(|one| &one.id == project)?.mac.clone(),
+        }?;
+        Some(crate::pairing::macs(cx).iter().find(|one| one.id == mac).map_or(mac, |one| one.name.clone()))
+    }
+
+    /// Where the project is another Mac's, a change is not sent, and the page says where to make it. True where it was held.
+    fn held_elsewhere(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(mac) = self.kept_on(cx) else { return false };
+        self.mate.refused = Some(format!("Kept on {mac}. Change its first mate there."));
+        cx.notify();
+        true
+    }
+
     /// The contract saved whole; the page draws what Fleet kept, or says why it kept nothing.
     fn save_mate(&mut self, contract: FirstMateContract, window: &mut Window, cx: &mut Context<Self>) {
         let Some(project) = self.mate.project.clone() else { return };
+        if self.held_elsewhere(cx) {
+            return;
+        }
         self.mate.saving = true;
         self.mate.refused = None;
         // Drawn at once as he left it, so a press answers under his finger; Fleet's answer replaces it.
@@ -598,7 +625,7 @@ impl SettingsOverlay {
         let Some(kept) = self.mate.examples.iter().find(|one| one.line == line).cloned() else { return };
         let typed = |bring: bool| self.mate.example_fields.get(&(line.to_string(), bring)).map(|input| input.read(cx).value().trim().to_string()).unwrap_or_default();
         let (would_bring, would_not) = (typed(true), typed(false));
-        if would_bring == kept.would_bring && would_not == kept.would_not {
+        if would_bring == kept.would_bring && would_not == kept.would_not || self.held_elsewhere(cx) {
             return;
         }
         let write = ipc::WriteBringsExample { line: line.to_string(), would_bring, would_not };
@@ -629,7 +656,10 @@ impl SettingsOverlay {
         let Some((_, project)) = &self.scope.project else {
             return self.rows_page(entry, "Each project has its own first mate.".into(), false, Vec::new(), Vec::new(), look, window, cx);
         };
-        let purpose = SharedString::from(format!("What {project}'s first mate brings you, and what it does on its own."));
+        let purpose = SharedString::from(match self.kept_on(cx) {
+            Some(mac) => format!("{project} is kept on {mac}, so its first mate is changed there."),
+            None => format!("What {project}'s first mate brings you, and what it does on its own."),
+        });
         let cards = match &self.mate.state {
             Some(Ok(contract)) => self.mate_cards(contract, look, window, cx),
             Some(Err(said)) => vec![labelled(refusal(look, said.clone()).id("mate-read-refused"), Role::Alert, said.clone()).into_any_element()],
@@ -1050,6 +1080,18 @@ impl SettingsOverlay {
     pub(crate) fn mate_page_runs(&self) -> Option<bool> {
         self.mate.contract().map(|contract| contract.on)
     }
+
+    /// Save the contract with one more taught rule, as Enter in its Add field does.
+    pub(crate) fn mate_page_add_rule(&mut self, rule: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(mut next) = self.mate.contract().cloned() else { return };
+        next.rules.push(rule.to_string());
+        self.save_mate(next, window, cx);
+    }
+
+    /// What the page says it could not do.
+    pub(crate) fn mate_page_refused(&self) -> Option<&str> {
+        self.mate.refused.as_deref()
+    }
 }
 
 #[cfg(test)]
@@ -1116,5 +1158,36 @@ mod tests {
         assert_eq!(night_at("7:30").as_deref(), Some("07:30"));
         assert_eq!(night_at("24:00"), None);
         assert_eq!(night_at("evening"), None);
+    }
+}
+
+/// His other Mac keeps the project, so this Mac holds a copy whose first mate takes no save yet: the page says where to change
+/// it and sends nothing.
+#[cfg(test)]
+mod other_mac {
+    use super::*;
+    use crate::settings::mock::MockFleet;
+
+    #[gpui::test]
+    fn a_copys_first_mate_is_changed_on_the_mac_that_keeps_it_and_nothing_is_sent(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::look::init(cx);
+            crate::pairing::hold(crate::pairing::mock_macs(true), cx);
+        });
+        let mut fleet = MockFleet::new();
+        if let Some(armada) = fleet.projects.projects.iter_mut().find(|one| one.id == "armada") {
+            armada.mac = Some("air".into());
+        }
+        let (overlay, cx) = cx.add_window_view(|window, cx| SettingsOverlay::new(Wire::Mock(Box::new(fleet)), window, cx));
+        overlay.update_in(cx, |overlay, window, cx| overlay.open_mate_page_on("armada", window, cx));
+        cx.run_until_parked();
+        overlay.update_in(cx, |overlay, window, cx| overlay.mate_page_add_rule("Ask before ending a Job", window, cx));
+        cx.run_until_parked();
+        overlay.read_with(cx, |overlay, _| {
+            assert_eq!(overlay.mate_page_refused(), Some("Kept on Air. Change its first mate there."), "the page says where");
+            let Wire::Mock(mock) = &overlay.wire else { panic!("the mock wire") };
+            assert!(!mock.first_mates.get("armada").is_some_and(|kept| kept.rules.iter().any(|rule| rule == "Ask before ending a Job")), "and nothing was saved");
+        });
     }
 }
