@@ -2356,10 +2356,12 @@ The protocol ID moves with `crates/ipc/src` and the operation files, and there i
 | `BugReport.settled` on `list_bug_reports` and `bug_reports.changed` | Fleet writes, Bridge reads | `NoteSettled` `{ outcome, at, by }`, absent until the first mate settled the report. A report still held for a first mate that runs is left out of the list |
 
 **Why.**
-Notes about Armada left from any project went straight to him. Armada's first mate, the first mate of a project that holds Armada's own repository, now sorts a bug report first, and what it did stays on the report so Bridge can show it.
+Notes about Armada left from any project went straight to him.
+Armada's first mate, the first mate of a project that holds Armada's own repository, now sorts a bug report first, and what it did stays on the report so Bridge can show it.
 **Nothing waits on it alone**: with it off, or past fifteen minutes unsettled, a report is his as before.
 `.armada/documents/first-mate-leads-and-plans.html`, *Notes, bugs and the Job cap*.
 
 **Skew.**
 The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
-An older reader ignores `settled`. Nothing in Bridge draws it yet.
+An older reader ignores `settled`.
+Nothing in Bridge draws it yet.
