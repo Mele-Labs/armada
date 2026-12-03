@@ -12,7 +12,7 @@ use ipc::{ApprovePlan, DismissWaiting, PlanCardState, PlanMark, PlanTaskState, S
 
 use std::rc::Rc;
 
-use super::acts::{button, refusal, Answer, Mode, Tone};
+use super::acts::{button, refusal, Answer, Mode, Tone, SHEET};
 use super::judge::{plan_readings, Pinned};
 use super::keys::{Card, Run};
 use super::plan_track::{first_sentence, rows_of, Hooks, Row, Stand, Track};
@@ -34,6 +34,21 @@ pub(super) fn task_look(state: PlanTaskState) -> (&'static str, crate::look::Tok
         PlanTaskState::HandedIn => ("check", token::FG_MUTED, "Handed in"),
         PlanTaskState::Done => ("check", token::STEP_ADVANCED, "Done"),
         PlanTaskState::Failed => ("x", token::STEP_FAILED, "Failed"),
+    }
+}
+
+/// Where a waiting plan's Suggest goes: the card's note box, or, on the Plan tab, the plan's editor under `key`, `open`
+/// already or held open by his marks.
+pub(super) enum Suggests {
+    Note,
+    Editor { key: String, open: bool, marked: bool },
+}
+
+/// Approve on a plan's answers, for the card `key` drawn at `ix`.
+fn approve_of(ix: usize, key: String, version: u32) -> impl Fn(&mut JobView, &mut gpui::Window, &mut Context<JobView>) + Clone + 'static {
+    move |this: &mut JobView, window: &mut gpui::Window, cx: &mut Context<JobView>| {
+        let session_id = SessionId::carried(this.shown.clone().unwrap_or_default().to_string());
+        this.settle(ix, key.clone(), Answer::Approved, "/sessions/plan/approve", encoded(&ApprovePlan { session_id, version }), window, cx);
     }
 }
 
@@ -70,13 +85,7 @@ impl JobView {
         // A waiting plan stays whole; one he approved is a line that opens the Plan tab; one put away folds by a press.
         let folded = aside && self.folded(&key, true);
         let target = self.is_target(&key);
-        let approve = {
-            let (approve_key, version) = (key.clone(), card.version);
-            move |this: &mut JobView, window: &mut gpui::Window, cx: &mut Context<JobView>| {
-                let session_id = SessionId::carried(this.shown.clone().unwrap_or_default().to_string());
-                this.settle(ix, approve_key.clone(), Answer::Approved, "/sessions/plan/approve", encoded(&ApprovePlan { session_id, version }), window, cx);
-            }
-        };
+        let approve = approve_of(ix, key.clone(), card.version);
         {
             let (suggest_key, aside_key) = (key.clone(), key.clone());
             let version = card.version;
@@ -159,7 +168,7 @@ impl JobView {
                 }
                 // Sent back or dismissed, here or in the sheet, it waits for the Job's next plan with nothing to press.
                 if !matches!(answer, Some(Answer::SentBack(_) | Answer::Dismissed | Answer::Withdrawn)) {
-                    column = column.child(self.plan_answers(ix, &key, card.version, record, &readings, &earlier, aside, page, look, approve, cx));
+                    column = column.child(self.plan_answers(ix, &key, card.version, record, &readings, &earlier, aside, page, look, approve, Suggests::Note, cx));
                 }
             }
         }
@@ -174,7 +183,8 @@ impl JobView {
                 .track_focus(&spot.focus)
                 .key_context("plan")
                 .on_action(cx.listener(move |this, act: &Act, window, cx| this.plan_act(act, ix, &act_key, version, live, window, cx)))
-                .mx(-(look.length(token::SPACE_4) + look.length(token::SPACE_1)))
+                // An approved plan's line stands as wide as the thread's other cards, reaching past the words only where they do.
+                .when(!approved || self.band_narrow(look), |card| card.mx(-(look.length(token::SPACE_4) + look.length(token::SPACE_1))))
                 // An approved plan is one bordered line, and that line is its own frame: nothing is drawn round it.
                 .when(!approved, |card| {
                     card.p(look.length(token::SPACE_3))
@@ -200,6 +210,45 @@ impl JobView {
             name,
         )
         .into_any_element()
+    }
+
+    /// A plan waiting on him, on the Plan tab: the thread's card as it reads there, its kick, headline, You'll see, track
+    /// and answers, with Suggest opening the plan's editor under them. A plan he has marked opens with the editor open.
+    pub(super) fn plan_on_tab(&self, id: &SharedString, plan: &SessionPlan, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let card = self.thread(id, cx).and_then(|held| held.head.plan.clone()).filter(|card| card.version == plan.version);
+        let key = card.as_ref().map_or_else(|| format!("plan-tab:{id}"), |card| card.id.clone());
+        let record = self.record(id, cx);
+        let page = self.pages.get(id.as_str());
+        let answer = page.and_then(|page| page.cards.answers.get(&key));
+        let aside = card.as_ref().is_some_and(|card| card.state == PlanCardState::SetAside) || matches!(answer, Some(Answer::SetAside));
+        let edit = format!("pane:{id}:edit");
+        let marked = !self.plan_marks(id).is_empty();
+        let open = marked || self.panes.plan_open.contains(&edit);
+        let kick = div()
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .child(div().text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).text_color(look.color(token::STEP_WAITING)).child(if aside { "Plan set aside" } else { "Plan to approve" }))
+            .children((plan.version >= 2).then(|| div().flex_none().font_family(mono(look)).text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::FG_SUBTLE)).child(format!("v{}", plan.version))));
+        let mut column = div().flex().flex_col().gap(look.length(token::SPACE_2)).child(kick);
+        let Some(page) = page else { return column.into_any_element() };
+        let pinned = record.map(|record| Pinned::of_plan(SHEET, &key, record, plan)).unwrap_or_default();
+        column = column.child(self.plan_body(SHEET, &key, plan, &pinned, page, look, cx));
+        if let Some(why) = page.cards.said.get(&key) {
+            column = column.child(refusal(look, &key, why.clone()));
+        }
+        let answered = matches!(answer, Some(Answer::Approved | Answer::Going | Answer::SentBack(_) | Answer::Dismissed | Answer::Withdrawn));
+        if let (Some(card), Some(record), false) = (card.as_ref(), record, answered) {
+            let (readings, earlier) = plan_readings(record, card.version);
+            let suggests = Suggests::Editor { key: edit, open, marked };
+            column = column.child(self.plan_answers(SHEET, &key, card.version, Some(plan), &readings, &earlier, aside, page, look, approve_of(SHEET, key.clone(), card.version), suggests, cx));
+        }
+        if open {
+            if let Some(job) = record {
+                column = column.children(self.now_plan(id, job, look, cx));
+            }
+        }
+        column.into_any_element()
     }
 
     /// The plan he approved, as the thread keeps it: its standing and the step it is at, and a press opens the Job's Plan tab.
@@ -294,7 +343,7 @@ impl JobView {
         let pressed = |at: &str| page.cards.opened.contains(at);
         let track = self.plan_track(
             Track { scope: sketched.clone(), plan, live: false, changes, ground: token::BG_RAISED },
-            Hooks { pressed: &pressed, flip: Rc::new(move |this, at, cx| this.flip_in_card(ix, at, cx)), beside: &beside, under: &under },
+            Hooks { pressed: &pressed, flip: Rc::new(move |this, at, cx| this.flip_in_card(ix, at, cx)), beside: &beside, under: &under, menu: false },
             look,
             cx,
         );
@@ -323,9 +372,12 @@ impl JobView {
         page: &Page,
         look: &Look,
         approve: impl Fn(&mut JobView, &mut gpui::Window, &mut Context<JobView>) + Clone + 'static,
+        suggests: Suggests,
         cx: &Context<Self>,
     ) -> AnyElement {
-        let noting = page.cards.modes.get(key) == Some(&Mode::Note);
+        let noting = matches!(suggests, Suggests::Note) && page.cards.modes.get(key) == Some(&Mode::Note);
+        // With the editor open its own Send changes and Approve answer, so the row keeps Suggest, to shut it, and the Judge.
+        let editing = matches!(suggests, Suggests::Editor { open: true, .. });
         let note_blank = self.typed_in(key, Mode::Note, cx).trim().is_empty();
         let first_group = record.and_then(|plan| plan.groups.first()).map(|group| group.id.clone());
         // In a narrow thread the presses wrap to a second row rather than be cut at the card's edge.
@@ -359,22 +411,38 @@ impl JobView {
             ))
         } else {
             let (suggest_key, aside_key) = (key.to_string(), key.to_string());
-            row.child(labelled(
-                button(look, SharedString::from(format!("plan-approve:{key}")), "Approve", Tone::Primary, false, None, true)
-                    .tooltip(tip("Approve (\u{2325}\u{21b5})"))
-                    .on_click(cx.listener(move |this, _, window, cx| approve(this, window, cx))),
-                Role::Button,
-                "Approve",
-            ))
-            .when(!aside, |row| {
-                row.child(labelled(
+            let suggest = match suggests {
+                Suggests::Editor { marked: true, .. } => None,
+                Suggests::Editor { key: edit, .. } => Some(
+                    button(look, SharedString::from(format!("plan-suggest:{key}")), "Suggest", Tone::Secondary, false, None, true)
+                        .tooltip(tip(if editing { "Shut the editor" } else { "Edit the plan" }))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if !this.panes.plan_open.remove(&edit) {
+                                this.panes.plan_open.insert(edit.clone());
+                            }
+                            cx.notify();
+                        })),
+                ),
+                Suggests::Note => Some(
                     button(look, SharedString::from(format!("plan-suggest:{key}")), "Suggest", Tone::Secondary, false, None, true)
                         .tooltip(tip("Suggest (\u{2325}E)"))
                         .on_click(cx.listener(move |this, _, window, cx| this.open_box(ix, &suggest_key, Mode::Note, "", window, cx))),
+                ),
+            };
+            row.when(!editing, |row| {
+                row.child(labelled(
+                    button(look, SharedString::from(format!("plan-approve:{key}")), "Approve", Tone::Primary, false, None, true)
+                        .tooltip(tip("Approve (\u{2325}\u{21b5})"))
+                        .on_click(cx.listener(move |this, _, window, cx| approve(this, window, cx))),
                     Role::Button,
-                    "Suggest",
+                    "Approve",
                 ))
-                .child(labelled(
+            })
+            .when(!aside, |row| {
+                row.children(suggest.map(|suggest| labelled(suggest, Role::Button, "Suggest")))
+            })
+            .when(!aside && !editing, |row| {
+                row.child(labelled(
                     super::acts::gated(button(look, SharedString::from(format!("plan-not-yet:{key}")), "Not yet", Tone::Secondary, false, None, true).tooltip(tip("Not yet (\u{2325}R)")), self.off_shown(cx)).on_click(cx.listener(
                         move |this, _, window, cx| {
                             let session_id = SessionId::carried(this.shown.clone().unwrap_or_default().to_string());

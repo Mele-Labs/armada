@@ -71,3 +71,103 @@ pub enum FirstMateSwitchMode {
     Trial,
     Acting,
 }
+
+/// Who set a hold.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HoldSetBy {
+    /// The project's first mate, on his word.
+    FirstMate,
+    /// He did, himself.
+    You,
+}
+
+/// One hold on a project: a rule every Job of the project follows until he lifts it, such as "no local builds, CI only".
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectHold {
+    /// Names the hold when it is lifted.
+    pub id: String,
+    /// The project, by id.
+    pub project: String,
+    /// The rule, in his words.
+    pub rule: String,
+    /// When it was set, RFC 3339.
+    pub set_at: String,
+    pub set_by: HoldSetBy,
+}
+
+/// `set_hold`: the rule to hold the project's Jobs to. The project is read from the path.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SetHold {
+    pub rule: String,
+}
+
+/// `list_holds` and `lift_hold`: the holds on one project now, the oldest first.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ProjectHolds {
+    pub holds: Vec<ProjectHold>,
+}
+
+/// What became of an act of the first mate.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FirstMateActOutcome {
+    /// Fleet did it.
+    Done,
+    /// The project's gate or Fleet refused it, and nothing changed. `why` says what.
+    Refused,
+}
+
+/// One act of a project's first mate, kept by Fleet as it was made.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FirstMateAct {
+    /// Names the act when he undoes it.
+    pub id: String,
+    /// The project, by id.
+    pub project: String,
+    /// When it was made, RFC 3339.
+    pub at: String,
+    /// The operation it called, such as `pause_session` or `tell_session`.
+    pub operation: String,
+    /// The Job it named, where it named one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub job: Option<String>,
+    /// What it said or asked: the message to a Job, the rule of a hold, or the call's body, cut to 2000 characters.
+    pub words: String,
+    pub outcome: FirstMateActOutcome,
+    /// Why it was refused, for a refused act.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// When he undid it, RFC 3339. Absent until he does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undone_at: Option<String>,
+}
+
+/// `list_first_mate_acts`: the acts of one project's first mate, the oldest first.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FirstMateActs {
+    pub acts: Vec<FirstMateAct>,
+}
+
+/// What he wants done with a Job the first mate started, when he undoes the start.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UndoChoice {
+    /// End the Job.
+    End,
+    /// Keep its work, stop its turn and pause it.
+    Keep,
+    /// Let it carry on. The act is marked undone and nothing else changes.
+    LetGo,
+}
+
+/// `undo_first_mate_act`: what an Undo needs beyond the act. The project and the act are read from the path.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UndoFirstMateAct {
+    /// His real answer, for the undo of an answer or an approval the first mate gave for him. The Job is sent it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer: Option<String>,
+    /// For the undo of a Job the first mate started: what to do with it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub choice: Option<UndoChoice>,
+}

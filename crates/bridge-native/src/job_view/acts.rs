@@ -115,8 +115,6 @@ pub(super) struct CardState {
     pub measured: std::cell::RefCell<HashMap<String, std::rc::Rc<std::cell::Cell<gpui::Pixels>>>>,
     /// What the cards of artifacts that hold parts remember (`parts_card`).
     pub parts: super::parts_card::PartsState,
-    /// The build opened under the Ready to try card, by card id: the one drawn whole in place.
-    pub ready_pick: Option<String>,
     /// What the viewer cards of native walks remember (`walk_card`).
     pub walks: super::walk_card::State,
     /// The cards that carry a Judge, by the card's own key: the list place, the press's key and what it reads. A draw writes
@@ -622,10 +620,6 @@ impl JobView {
         if let Some(page) = self.pages.get_mut(job) {
             page.cards.answers.remove(key);
             page.cards.said.insert(key.to_string(), why);
-            // A build to try whose answer was refused is opened again, so its sentence stands where he looks.
-            if super::ready_card::is_card(key) {
-                page.cards.ready_pick = Some(key.to_string());
-            }
             if ix == SHEET {
                 page.list.remeasure();
             } else {

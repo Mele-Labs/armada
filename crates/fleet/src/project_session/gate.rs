@@ -32,7 +32,7 @@ fn quoted(text: &str) -> String {
 }
 
 /// The segments of a call's path, its query left off.
-fn segments(path: &str) -> Vec<&str> {
+pub(super) fn segments(path: &str) -> Vec<&str> {
     path.split('?').next().unwrap_or_default().split('/').filter(|part| !part.is_empty()).collect()
 }
 
@@ -176,6 +176,21 @@ impl Fleet {
                 let repository = parts.get(1)?;
                 let to = self.operator_repository_outside(from, repository)?;
                 Some((to, format!("read the issues of {repository}")))
+            }
+            // `/projects/project/:project/holds`, `/projects/project/:project/holds/:hold/lift`
+            // `/projects/project/:project/first_mate/acts`
+            "list_holds" | "set_hold" | "lift_hold" | "list_first_mate_acts" => {
+                let project = parts.get(2)?;
+                if *project == from {
+                    return None;
+                }
+                let words = match call.operation {
+                    "list_holds" => format!("read the holds on {}", self.project_name(project)),
+                    "list_first_mate_acts" => format!("read the acts of the first mate of {}", self.project_name(project)),
+                    "lift_hold" => format!("lift a hold on {}", self.project_name(project)),
+                    _ => format!("set a hold on {}", self.project_name(project)),
+                };
+                Some((project.to_string(), words))
             }
             _ => None,
         }

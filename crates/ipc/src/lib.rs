@@ -568,7 +568,7 @@ pub use session_mcp::{
 };
 pub use session_quick::SessionQuick;
 pub use merge_line_view::{MainRedJob, MainView, MergeLineView, MergeLineViews, PullTone, PullView};
-pub use job_mark::{owed_kind, JobGroup, JobLamp, JobMark, JobState, OwedKind};
+pub use job_mark::{asks_him, owed_kind, JobGroup, JobLamp, JobMark, JobState, OwedKind};
 pub use job_compact::{CompactHow, CompactOff, CompactOffer};
 pub use job_lanes::{
     JobLanesHeld, JobLanesView, LaneAutonomy, LaneCarriedTicket, LaneChange, LaneCopy, LaneEdge, LaneFired, LaneFiredAct,
@@ -930,7 +930,7 @@ pub use needs_you::{
 };
 pub use to_review::{AnswerFleetAsk, FleetAsk, FleetAskAnswered, FleetAskKind, ItemForm, ToReview, ToReviewAnswer, ToReviewCard, ToReviewGroup, ToReviewHead, ToReviewItem, ToReviewJob, ToReviewKind, ToReviewSubProject};
 pub use draft_document::{ConvertDraftToDocument, DraftDocument};
-pub use first_mate::{FirstMateContract, FirstMateSwitch, FirstMateSwitchMode, FirstMateSwitchName};
+pub use first_mate::{FirstMateAct, FirstMateActOutcome, FirstMateActs, FirstMateContract, FirstMateSwitch, FirstMateSwitchMode, FirstMateSwitchName, HoldSetBy, ProjectHold, ProjectHolds, SetHold, UndoChoice, UndoFirstMateAct};
 pub use quiz::{
     AnswerQuizRound, DiscussQuizQuestion, QuizAnswer, QuizEnd, QuizOption, QuizQuestion, QuizQuestionView, QuizRoundSent, QuizSaid, QuizSpeaker, QuizView, SendQuizRound,
 };

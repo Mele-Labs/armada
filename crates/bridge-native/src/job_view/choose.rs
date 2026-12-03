@@ -318,10 +318,12 @@ impl JobView {
 
     fn choosing_row<'a>(&'a self, id: &str, item: &str, cx: &'a gpui::App) -> Option<&'a NeedsYouRow> {
         let (things, _) = self.things(id, cx);
-        things.into_iter().find_map(|thing| match thing {
+        let listed = things.into_iter().find_map(|thing| match thing {
             Thing::Row(row) if row.id == item => Some(row),
             _ => None,
-        })
+        });
+        // An ask on the Needs you card is not listed in the panel, and its row still answers it from the box.
+        listed.or_else(|| self.needs_of(id, cx)?.sections.iter().flat_map(|section| &section.rows).find(|row| row.id == item))
     }
 
     /// The options over the thread, from its top to the band: the question and the Job, each option side by side as

@@ -486,8 +486,9 @@ impl JobView {
                 let Some(placed) = this.arranged.jobs.get_mut(&job) else { return };
                 placed.answered = true;
                 if let Some(kept) = kept.filter(|_| !placed.changed) {
-                    // The thread is what a Job opens on, whichever tab of its pane was in front when it was left.
-                    placed.arrangement = tree::thread_in_front(&kept);
+                    // The thread is what a Job opens on, whichever tab of its pane was in front when it was left. A tab the Plan
+                    // tab took in opens as Plan.
+                    placed.arrangement = tree::thread_in_front(&tree::rename_kinds(&kept, &tree::RETIRED_JOB_KINDS));
                     cx.notify();
                 }
                 // With Needs you hidden the tabs are all he has of those lists, so they stay.

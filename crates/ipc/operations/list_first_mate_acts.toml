@@ -1,0 +1,13 @@
+[operations.list_first_mate_acts]
+ask_tool = "none"
+kind = "query"
+transport = "HTTP"
+agent_access = "Operator"
+description = "The acts a project's first mate made through Fleet's door, the oldest first: for a catch-up or a retro, and for what he undid"
+notes = """
+`GET /projects/project/:project/first_mate/acts`, optionally `?since=` an RFC 3339 time, which leaves out acts made at or before it. Answers `FirstMateActs`: `acts`, each `FirstMateAct` with its `id`, `project`, `at`, `operation`, `job`, `words`, `outcome` (`done` or `refused`), `why` for a refused one and `undone_at` once he has undone it. Fleet keeps one for every call of the first mate that is not a read: a call the project's gate or Fleet refused is kept as refused. `.armada/documents/first-mate.html`, *The record*.
+
+404 `fleet.no_such_project` for a project he has none of.
+
+`agent_access` is `Operator`: a first mate reads the record of its own project, which the door holds it to (`fleet.operator_other_project`).
+"""

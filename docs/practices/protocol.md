@@ -2321,3 +2321,23 @@ The protocol ID moves with `crates/ipc/src` and the operation files, and there i
 **The record does not carry them.** `SessionRecord.waiting_for` stays the Job's own, so the Dock count, the marks, To review and Pocket's push count each ask once, and no record build reads the Jobs below.
 A Bridge that draws the starter's card reads `get_needs_you` again when a Job below's `waiting_for` changes, since the starter's own record does not change with it.
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves. An older reader ignores `started` and `from`.
+
+## A first mate's record, and his Undo of an act in it: `list_first_mate_acts`, `undo_first_mate_act`
+
+Since 2 Dec 2026.
+`crates/ipc/src/first_mate.rs`, `crates/ipc/operations/list_first_mate_acts.toml`, `crates/ipc/operations/undo_first_mate_act.toml`, `crates/fleet/src/project_session/record.rs`, `crates/fleet/src/project_session/undo.rs`.
+**Two operations and their types**: `FirstMateAct`, `FirstMateActs`, `UndoFirstMateAct` and `UndoChoice`; two error codes, 404 `fleet.no_such_first_mate_act` and 422 `fleet.first_mate_act_not_undone`.
+The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `list_first_mate_acts` (`GET /projects/project/:project/first_mate/acts?since=`) | Bridge and the first mate read | `FirstMateActs` `{ acts }`, the oldest first, each `{ id, project, at, operation, job?, words, outcome, why?, undone_at? }`. The first mate reads its own project's only |
+| `undo_first_mate_act` (`POST /projects/project/:project/first_mate/acts/:act/undo`) | Bridge writes, Fleet reads | `UndoFirstMateAct` `{ answer?, choice? }` and answers the `FirstMateAct` with `undone_at`. Listed in `THE_PERSONS_OWN`, and not offered to the first mate |
+
+**Why.**
+Fleet keeps every call the first mate makes that is not a read, so it can read what it did for a catch-up or a retro and he can undo one: Fleet reverses it or sends the Job his real answer.
+`.armada/documents/first-mate.html`, *The record*.
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+Nothing in Bridge draws the record yet.

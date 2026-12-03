@@ -1,0 +1,13 @@
+[operations.list_holds]
+ask_tool = "none"
+kind = "query"
+transport = "HTTP"
+agent_access = "Operator"
+description = "The holds on a project: each rule its Jobs follow until the person lifts it, the oldest first"
+notes = """
+`GET /projects/project/:project/holds`. Answers `ProjectHolds`: `holds`, each `ProjectHold` with its `id`, `project`, `rule`, `set_at` and `set_by` (`first_mate` or `you`). Kept in Fleet's store, per project. Fleet puts every hold into each Job's start note in the project and into every helper's brief, and tells the project's running Jobs once when one is set or lifted.
+
+404 `fleet.no_such_project` for a project he has none of.
+
+`agent_access` is `Operator`: a first mate reads the holds of its own project, which the door holds it to.
+"""
