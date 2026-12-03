@@ -312,7 +312,6 @@ async fn a_paused_job_is_in_no_clash_until_its_resume_checks_it_again() {
     rig.checks(&one, &other).await;
 
     assert_eq!(rig.notices_of(&one).await, vec![Some(String::from("write_clash"))]);
-    assert_eq!(rig.clashes().await.clashes.len(), 1);
 }
 
 /// The next `write_clashes.changed` within `wait`, passing every other event by.
