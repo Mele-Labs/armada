@@ -981,6 +981,45 @@ mod tests {
         assert!(home(&screen, cx), "the Job of the project before is left for the new one's home");
     }
 
+    /// The project the Cockpit's floor draws for.
+    fn floor_project(screen: &Entity<CockpitScreen>, cx: &mut VisualTestContext) -> Option<String> {
+        screen.read_with(cx, |screen, cx| {
+            let project = screen.features.clone().expect("the Cockpit holds the Project place");
+            project.read(cx).library_screen().read(cx).project_shown(cx)
+        })
+    }
+
+    #[gpui::test]
+    fn the_floor_draws_the_project_the_title_bar_moves_to(cx: &mut TestAppContext) {
+        ready(cx);
+        let mut held = None;
+        let (screen, cx) = cx.add_window_view(|window, cx| {
+            // The bar is up on the first project before the Cockpit is made, as the app's window makes them.
+            let bar = cx.new(|cx| titlebar::TitleBar::new(window, cx));
+            let served = crate::mock::repositories();
+            bar.update(cx, |bar, cx| {
+                bar.set_repositories(&served, cx);
+                bar.set_projects(&served, &crate::mock::projects(), cx);
+                bar.scope_to(Some(0), None, cx);
+            });
+            held = Some(bar);
+            let records = crate::mock::jobs("jobs-many").expect("the fixture decodes");
+            let list = cx.new(|cx| JobsList::mock(&records, cx));
+            let threads = crate::mock::threads("job-view").expect("the threads decode");
+            let jobs = cx.new(|cx| JobsScreen::new(list, Some(threads), window, cx));
+            CockpitScreen::mock_cockpit(jobs, window, cx)
+        });
+        redraw(cx);
+        let bar = held.expect("the bar was made");
+        assert_eq!(floor_project(&screen, cx).as_deref(), Some("armada"), "the floor starts on the bar's project");
+        bar.update(cx, |bar, cx| bar.scope_to(Some(1), None, cx));
+        redraw(cx);
+        assert_eq!(floor_project(&screen, cx).as_deref(), Some("storefront"), "the floor follows the bar to the second project");
+        bar.update(cx, |bar, cx| bar.scope_to(Some(2), None, cx));
+        redraw(cx);
+        assert_eq!(floor_project(&screen, cx).as_deref(), Some("ledger"), "and to a project with no features yet");
+    }
+
     #[gpui::test]
     fn the_bar_settling_or_picking_the_same_project_keeps_the_open_job(cx: &mut TestAppContext) {
         let (screen, cx) = cockpit_screen(cx);
