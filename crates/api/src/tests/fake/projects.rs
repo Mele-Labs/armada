@@ -213,6 +213,28 @@ impl Projects for FakeDaemon {
         Ok(ipc::FirstMateActs::default())
     }
 
+    async fn list_held_starts(&self, project: String) -> Result<ipc::HeldStarts, Refusal> {
+        held(&project)?;
+        Ok(ipc::HeldStarts::default())
+    }
+
+    async fn settle_start(self: Arc<Self>, project: String, start: String, settle: ipc::SettleStart) -> Result<ipc::HeldStart, Refusal> {
+        held(&project)?;
+        Ok(ipc::HeldStart {
+            id: start,
+            project,
+            job: "job-1".into(),
+            title: "A start".into(),
+            message: "Do it.".into(),
+            kind: None,
+            workflow: None,
+            held_at: "2026-12-03T09:00:00Z".into(),
+            state: ipc::HeldStartState::Settled,
+            outcome: Some(settle.outcome),
+            settled_at: Some("2026-12-03T09:01:00Z".into()),
+        })
+    }
+
     async fn undo_first_mate_act(self: Arc<Self>, project: String, act: String, _undo: ipc::UndoFirstMateAct) -> Result<ipc::FirstMateAct, Refusal> {
         held(&project)?;
         Ok(ipc::FirstMateAct {

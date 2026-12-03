@@ -186,11 +186,11 @@ async fn the_first_mate_is_offered_priority_stop_and_holds_and_no_merge() {
 
     let first_mate = posted(&app, SESSION, LISTING).await;
 
-    for tool in ["prioritise_session", "stop_session", "wait_on_job", "clear_wait", "tell_session", "set_hold", "list_holds", "lift_hold", "set_reminder", "list_reminders", "drop_reminder"] {
+    for tool in ["prioritise_session", "stop_session", "wait_on_job", "clear_wait", "tell_session", "set_hold", "list_holds", "lift_hold", "set_reminder", "list_reminders", "drop_reminder", "settle_start", "list_held_starts", "get_vitals"] {
         assert!(first_mate.contains(&named(tool)), "`{tool}` is offered to the first mate: {first_mate}");
     }
     assert!(!another.contains(&named("prioritise_session")), "a priority is not a Job's to give: {another}");
-    for tool in ["set_hold", "list_holds", "lift_hold", "set_reminder", "list_reminders", "drop_reminder"] {
+    for tool in ["set_hold", "list_holds", "lift_hold", "set_reminder", "list_reminders", "drop_reminder", "settle_start", "list_held_starts"] {
         assert!(!another.contains(&named(tool)), "`{tool}` is the first mate's alone: {another}");
     }
     for tool in ["merge_pull_request_by_number", "enable_auto_merge"] {

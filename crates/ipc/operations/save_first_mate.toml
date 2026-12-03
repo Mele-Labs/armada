@@ -10,5 +10,5 @@ notes = """
 
 **Turning it on starts the project's session on Fleet's next tick**, and turning it off ends it there.
 
-Refused with nothing kept: 404 `fleet.no_such_project` for a project he has none of; 422 `fleet.first_mate_refused` for a blank rule, a blank `brings` line or a `daily_tokens` of 0.
+Refused with nothing kept: 404 `fleet.no_such_project` for a project he has none of; 422 `fleet.first_mate_refused` for a blank rule, a blank `brings` line, a `daily_tokens` of 0 or a `building_cap` of 0.
 """

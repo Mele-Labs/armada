@@ -192,6 +192,18 @@ impl Fleet {
                 };
                 Some((project.to_string(), words))
             }
+            // `/projects/project/:project/first_mate/starts`, `.../starts/:start/settle`
+            "list_held_starts" | "settle_start" => {
+                let project = parts.get(2)?;
+                if *project == from {
+                    return None;
+                }
+                let words = match call.operation {
+                    "list_held_starts" => format!("read the starts held for the first mate of {}", self.project_name(project)),
+                    _ => format!("settle a start a Job of {} asked for", self.project_name(project)),
+                };
+                Some((project.to_string(), words))
+            }
             // `/projects/project/:project/first_mate/reminders`, `.../reminders/:reminder/drop`
             "list_reminders" | "set_reminder" | "drop_reminder" => {
                 let project = parts.get(2)?;

@@ -129,6 +129,8 @@ mod first_mate_contracts;
 /// The pauses a first mate asked for on its Jobs.
 mod first_mate_pauses;
 mod first_mate_reminders;
+/// The starts a Job asked for that wait on its project's first mate.
+mod first_mate_starts;
 mod first_mate_days;
 mod project_holds;
 /// Every act a project's first mate made through Fleet's door.
@@ -352,6 +354,7 @@ pub use first_mate_contracts::KeptFirstMate;
 pub use first_mate_pauses::KeptFirstMatePause;
 pub use first_mate_acts::KeptFirstMateAct;
 pub use first_mate_reminders::KeptFirstMateReminder;
+pub use first_mate_starts::KeptFirstMateStart;
 pub use project_holds::KeptProjectHold;
 pub use margin_threads::{KeptMarginMessage, KeptMarginNote, KeptMarginPlanSpot, KeptMarginRound, KeptMarginSuggestion, KeptMarginThread};
 pub use for_you::{KeptForYouAdded, KeptForYouMark, NewForYouAdded};

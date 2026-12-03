@@ -56,7 +56,7 @@ impl Fleet {
     }
 
     /// The session of `project`'s first mate to wake now: running, and not past its cap.
-    async fn first_mate_to_wake(&self, project: &str) -> Option<String> {
+    pub(super) async fn first_mate_to_wake(&self, project: &str) -> Option<String> {
         if self.first_mate_past_cap(project) {
             return None;
         }

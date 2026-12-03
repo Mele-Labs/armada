@@ -234,6 +234,24 @@ pub(crate) async fn undo_first_mate_act(State(served): State<Served>, Path((proj
     }
 }
 
+pub(crate) async fn list_held_starts(State(served): State<Served>, Path(project): Path<String>) -> Response {
+    match served.projects().list_held_starts(project).await {
+        Ok(starts) => answer(StatusCode::OK, &starts, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn settle_start(State(served): State<Served>, Path((project, start)): Path<(String, String)>, body: Bytes) -> Response {
+    let settle: ipc::SettleStart = match decoded(&served, "a start settled", &body) {
+        Ok(settle) => settle,
+        Err(response) => return response,
+    };
+    match served.projects_shared().settle_start(project, start, settle).await {
+        Ok(settled) => answer(StatusCode::OK, &settled, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 pub(crate) async fn read_metrics(State(served): State<Served>, Path(project): Path<String>) -> Response {
     match served.projects().read_metrics(project).await {
         Ok(readings) => answer(StatusCode::OK, &readings, served.run_id()),

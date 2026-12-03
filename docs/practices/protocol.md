@@ -2341,3 +2341,25 @@ Fleet keeps every call the first mate makes that is not a read, so it can read w
 **Skew.**
 The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 Nothing in Bridge draws the record yet.
+
+## A Job's start held for its first mate, and the building cap: `list_held_starts`, `settle_start`, `SessionHeld.to_first_mate`, `building_cap`
+
+Since 3 Dec 2026.
+`crates/ipc/src/first_mate.rs`, `crates/ipc/src/session_starts.rs`, `crates/ipc/operations/list_held_starts.toml`, `crates/ipc/operations/settle_start.toml`, `crates/fleet/src/project_session/starts.rs`.
+**Two operations and their types**: `HeldStart`, `HeldStarts`, `HeldStartState`, `SettleStart`, `StartOutcome` and `StartToFirstMate`; three error codes, 404 `fleet.no_such_start`, 422 `fleet.start_refused` and 409 `fleet.start_settled`. Two fields on existing types.
+The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `SessionHeld` (`start_another_session`) | Fleet writes, a Job reads | Gains `to_first_mate`, absent where a Job was made: `StartToFirstMate` `{ start, said }`, the held start's id and what the Job is told. `session_id` is then blank |
+| `FirstMateContract` (`get_first_mate`, `save_first_mate`) | Bridge writes, Fleet reads | Gains `building_cap`, absent for none: how many of the project's Jobs may build at once. 0 is refused 422 `fleet.first_mate_refused` |
+| `list_held_starts` (`GET /projects/project/:project/first_mate/starts`) | Bridge and the first mate read | `HeldStarts` `{ starts }`, the oldest first, each `{ id, project, job, title, message, kind?, workflow?, held_at, state, outcome?, settled_at? }` |
+| `settle_start` (`POST /projects/project/:project/first_mate/starts/:start/settle`) | The first mate writes, Fleet reads | `SettleStart` `{ outcome }`, a `StartOutcome` tagged by `kind`: `started` or `folded` with `session_id`, `filed` with `reference`, `queued`, `dropped` with `reason`. Answers the `HeldStart` |
+
+**Why.**
+Twenty Jobs started from notes compete for one Mac. A start a Job asks for goes to its project's first mate, which folds it, starts it, queues it past the building cap against Vitals, or files it; one it leaves for 15 minutes starts as before.
+`.armada/documents/first-mate.html`, *What goes first*.
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+Pocket and Bridge draw nothing of held starts or the cap yet.

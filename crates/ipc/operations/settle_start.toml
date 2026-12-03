@@ -1,0 +1,15 @@
+[operations.settle_start]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Operator"
+description = "Says what the first mate did with a start a Job of its project asked for: started, folded into a running Job, filed, queued past the building cap, or dropped"
+notes = """
+`POST /projects/project/:project/first_mate/starts/:start/settle`, `start` the `HeldStart` id the first mate was told or read with `list_held_starts`. Body `SettleStart`: `outcome`, a `StartOutcome` named by `kind`: `{"kind":"started","session_id":...}` for a Job it started, `{"kind":"folded","session_id":...}` for a running Job it told to take the work on, `{"kind":"filed","reference":...}` for an issue it filed, `{"kind":"queued"}` for a start it makes later, past the project's `building_cap`, and `{"kind":"dropped","reason":...}` for one it starts nothing for. Answers the `HeldStart` as kept.
+
+**The first mate does the act itself first** with `start_another_job`, `tell_session` or the issue acts; `settle_start` keeps what it did and tells the Job that asked, once. A queued start is settled again once it is started, folded, filed or dropped. **A queued start is not the first mate's alone**: where its first mate stops running, is paused or passes its daily token cap, the start begins as a Job's start does with no first mate, in the asking Job's name.
+
+Only on its own project: `agent_access` is `Operator`, and the door holds it to its own project (`fleet.operator_other_project`).
+
+Refused with nothing changed: 404 `fleet.no_such_project` for a project he has none of; 404 `fleet.no_such_start` for an id the project does not keep; 422 `fleet.start_refused` for a blank `session_id`, `reference` or `reason`, or a `session_id` Fleet does not know; 409 `fleet.start_settled` for a start settled or lapsed already.
+"""

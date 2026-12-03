@@ -113,6 +113,8 @@ pub fn keep_noticing(
             }
             // What a first mate holds for a Job and dropped, past its hold: the Job's row drawn again with it his.
             fleet.first_mate_holds_lapsed().await;
+            // A start a Job asked for that its first mate left past the hold, or queued and stopped: started as before.
+            fleet.first_mate_starts_lapsed().await;
             // Snoozed Jobs whose time has come, back in front of the person.
             fleet.snoozes_ended().await;
             // Jobs a terminal Job's answer signed back in, woken with `Continue`.

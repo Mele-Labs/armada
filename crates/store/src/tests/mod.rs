@@ -24,6 +24,7 @@ mod first_mate_contracts;
 mod first_mate_pauses;
 mod first_mate_acts;
 mod first_mate_reminders;
+mod first_mate_starts;
 mod project_holds;
 mod held_notices;
 mod job_values;

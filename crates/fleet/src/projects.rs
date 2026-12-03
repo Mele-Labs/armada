@@ -908,6 +908,14 @@ impl Projects for Fleet {
         self.reminder_dropped(project, reminder).await
     }
 
+    async fn list_held_starts(&self, project: String) -> Result<ipc::HeldStarts, Refusal> {
+        self.held_starts_listed(project).await
+    }
+
+    async fn settle_start(self: Arc<Self>, project: String, start: String, settle: ipc::SettleStart) -> Result<ipc::HeldStart, Refusal> {
+        self.start_settled(project, start, settle).await
+    }
+
     async fn hold_changed(self: Arc<Self>, project: String, rule: String, held: bool) {
         self.hold_news_told(&project, &rule, held).await;
     }

@@ -273,11 +273,18 @@ impl Fleet {
         self.fleet_word(session, text, false, None).await
     }
 
-    /// Fleet's word to a project's first mate by the clock: a reminder it set, its retro, or that it is past its daily cap.
+    /// Fleet's word to a project's first mate by the clock: a reminder it set, its retro, or that it is past its daily cap;
+    /// and a start a Job of its project asked for.
     /// Kept from no mute or rule, since the first mate asked for the time or it is Fleet's own, and it can act on it only by
     /// being told. `Ok(false)` for a first mate that is paused or ended.
     pub async fn told_the_first_mate(self: &Arc<Self>, session: &str, text: &str) -> Result<bool, Refusal> {
         self.fleet_word(session, text, false, None).await
+    }
+
+    /// Fleet's word to a Job whose start went to its project's first mate: what the first mate did with it, or that it
+    /// started by itself. News that asks nothing, kept from no mute or rule, since it is the only way the Job learns it.
+    pub async fn told_of_its_start(self: &Arc<Self>, session: &str, text: &str) -> Result<bool, Refusal> {
+        self.fleet_word(session, text, true, None).await
     }
 
     /// Fleet's word to a Job whose subagent or command the person asked stopped from its row. Kept

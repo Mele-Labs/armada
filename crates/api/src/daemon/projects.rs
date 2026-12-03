@@ -115,6 +115,16 @@ pub trait Projects: Send + Sync + 'static {
         undo: ipc::UndoFirstMateAct,
     ) -> impl Future<Output = Result<ipc::FirstMateAct, Refusal>> + Send;
 
+    /// `list_held_starts` — the starts the project's Jobs asked for that went to its first mate, the oldest first.
+    /// [`Refusal::NotFound`] for a project he has none of.
+    fn list_held_starts(&self, project: String) -> impl Future<Output = Result<ipc::HeldStarts, Refusal>> + Send;
+
+    /// `settle_start` — what the first mate did with a start a Job asked for, kept, and the Job told. **Takes the `Arc`**
+    /// because the Job is told, which starts a turn on a task of its own. [`Refusal::NotFound`] for a project he has none of
+    /// or a start it does not keep, [`Refusal::Unacceptable`] (`fleet.start_refused`) for a blank field or a Job Fleet does
+    /// not know, [`Refusal::IllegalMove`] (`fleet.start_settled`) for a start settled or lapsed already.
+    fn settle_start(self: Arc<Self>, project: String, start: String, settle: ipc::SettleStart) -> impl Future<Output = Result<ipc::HeldStart, Refusal>> + Send;
+
     /// `read_metrics` — a reading for each live metric recipe the project keeps, each fetched only where its last attempt is
     /// older than its interval. [`Refusal::NotFound`] for a project he has none of.
     fn read_metrics(&self, project: String) -> impl Future<Output = Result<ipc::MetricReadings, Refusal>> + Send;

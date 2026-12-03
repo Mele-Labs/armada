@@ -26,6 +26,9 @@ fn unkeepable(contract: &FirstMateContract) -> Option<&'static str> {
     if contract.daily_tokens == Some(0) {
         return Some("a daily cap of 0 tokens would stop it before it starts; leave the cap out for none");
     }
+    if contract.building_cap == Some(0) {
+        return Some("a building cap of 0 would let none of its Jobs build; leave the cap out for none");
+    }
     None
 }
 
@@ -46,6 +49,9 @@ pub(super) fn told(contract: &FirstMateContract) -> String {
     out.extend(lines("His rules:", &contract.rules));
     if let Some(cap) = contract.daily_tokens {
         out.push(format!("Daily cap: {cap} tokens. Past it, stop acting and tell him once."));
+    }
+    if let Some(cap) = contract.building_cap {
+        out.push(format!("Building cap: {cap} of this project's Jobs build at once. Start more later, when Vitals and the Jobs building allow."));
     }
     out.join("\n\n")
 }
