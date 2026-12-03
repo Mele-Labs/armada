@@ -112,12 +112,13 @@ impl Fleet {
 }
 
 /// The line Fleet adds ahead of a message that names something, and one line for each of Armada's
-/// tools and each request it asks for. **Written for the agent**, and never shown on the thread, which keeps the
-/// person's words.
+/// tools, each request, feature, design entry and artifact it tags. **Written for the agent**, and never shown on
+/// the thread, which keeps the person's words. Beside each tag is what Fleet looked up for it: a Job's address, or
+/// an artifact's Job's title.
 pub fn mention_line(tags: &[(SessionTag, Option<String>)]) -> Option<String> {
     let named: Vec<String> = tags
         .iter()
-        .filter(|(tag, _)| !matches!(tag.kind, TagKind::Tool | TagKind::Request | TagKind::Feature))
+        .filter(|(tag, _)| !said_on_its_own_line(tag.kind))
         .map(|(tag, address)| match tag.kind {
             TagKind::Session => match address {
                 Some(address) => format!(
@@ -148,7 +149,9 @@ pub fn mention_line(tags: &[(SessionTag, Option<String>)]) -> Option<String> {
                 "terminal {} \"{}\" (pass {} as `terminal` to type_in_terminal or read_terminal)",
                 tag.id, tag.title, tag.id
             ),
-            TagKind::Tool | TagKind::Request | TagKind::Feature => unreachable!("tools, requests and features are said on lines of their own"),
+            TagKind::Tool | TagKind::Request | TagKind::Feature | TagKind::Design | TagKind::Artifact => {
+                unreachable!("tools, requests, features, design entries and artifacts are said on lines of their own")
+            }
         })
         .collect();
     let mut lines: Vec<String> = Vec::new();
@@ -164,7 +167,60 @@ pub fn mention_line(tags: &[(SessionTag, Option<String>)]) -> Option<String> {
     );
     lines.extend(tags.iter().filter(|(tag, _)| tag.kind == TagKind::Request).filter_map(|(tag, _)| request_line(tag)));
     lines.extend(tags.iter().filter(|(tag, _)| tag.kind == TagKind::Feature).filter_map(|(tag, _)| feature_line(tag)));
+    lines.extend(tags.iter().filter(|(tag, _)| tag.kind == TagKind::Design).filter_map(|(tag, _)| design_line(tag)));
+    lines.extend(tags.iter().filter(|(tag, _)| tag.kind == TagKind::Artifact).filter_map(|(tag, job)| artifact_line(tag, job.as_deref())));
     (!lines.is_empty()).then(|| lines.join("\n"))
+}
+
+/// The kinds told on a line of their own, which the `The person named:` list leaves out.
+fn said_on_its_own_line(kind: TagKind) -> bool {
+    matches!(kind, TagKind::Tool | TagKind::Request | TagKind::Feature | TagKind::Design | TagKind::Artifact)
+}
+
+/// What the agent is told of a design catalogue tag: the entry, a component's file, and how to read it with
+/// `get_design_catalogue`. An `id` that is not `component/<name>` or `pattern/<name>` says nothing.
+fn design_line(tag: &SessionTag) -> Option<String> {
+    let (kind, name) = tag.id.split_once('/')?;
+    if name.is_empty() {
+        return None;
+    }
+    match kind {
+        "component" => {
+            let file = tag.url.as_deref().filter(|file| !file.is_empty()).map(|file| format!(" (file `{file}`)")).unwrap_or_default();
+            Some(format!(
+                "The person tagged the design component \"{}\"{file}: read it with `get_design_catalogue` (area `components`, match `{name}`).",
+                tag.title
+            ))
+        }
+        "pattern" => Some(format!(
+            "The person tagged the design pattern \"{}\", which has no file of its own: read it with `get_design_catalogue` (area `patterns`, match `{name}`).",
+            tag.title
+        )),
+        _ => None,
+    }
+}
+
+/// What the agent is told of an artifact tag: its kind, read off its id, its title, its Job, and how to read it with
+/// `get_artifact`. `job_title` is the Job's title where Fleet knows it. An `id` that is not `<job>/<artifact>` says
+/// nothing.
+fn artifact_line(tag: &SessionTag, job_title: Option<&str>) -> Option<String> {
+    let (job, artifact) = tag.id.split_once('/')?;
+    if job.is_empty() || artifact.is_empty() {
+        return None;
+    }
+    let kind = match artifact {
+        sketch if sketch.starts_with("sketch:") => "sketch",
+        draft if draft.starts_with("draft:") => "draft",
+        _ => "page",
+    };
+    let of = match job_title {
+        Some(title) => format!("the Job \"{title}\""),
+        None => format!("the Job {job}"),
+    };
+    Some(format!(
+        "The person tagged the {kind} \"{}\" of {of}: read it with `get_artifact` (job `{job}`, artifact `{artifact}`).",
+        tag.title
+    ))
 }
 
 /// What the agent is told of a request tag: a saved one by its collection and request, as `send_request`'s
