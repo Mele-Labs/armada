@@ -132,6 +132,7 @@ Everything bound for another Mac passes one filter in Fleet, and only the filter
 | A Job started from the other Mac | Only into a shared project, in one of its repositories, and never as a fork, in a folder or waiting on a Job of this Mac |
 | A message from a Job to a Job on the other Mac | Both Jobs' projects are shared |
 | A bug report | The Job that filed it is in a shared project, since a report's text can quote private work |
+| A bug report or a note of his for Armada's first mate on the Mac that holds a shared project | Its Job's project, or the project it would start a Job in, is shared, and a copy here lists Armada's repository |
 | A project and its tasks | It is shared. Loose tasks never cross |
 
 A stream event that is not about one Job or a shared project, such as servers, settings or mods, stays on its Mac.

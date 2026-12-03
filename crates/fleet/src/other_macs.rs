@@ -571,6 +571,14 @@ impl OtherMacs for Fleet {
         self.move_settled_from(mac, settled).await
     }
 
+    async fn note_from_mac(self: Arc<Self>, mac: String, note: ipc::NoteFromMac) -> Result<ipc::NoteTaken, Refusal> {
+        self.note_from_mac_held(mac, note).await
+    }
+
+    async fn note_back_from_mac(self: Arc<Self>, mac: String, back: ipc::NoteBack) -> Result<(), Refusal> {
+        self.note_back_held(mac, back).await
+    }
+
     async fn share_job_conversation(&self, mac: String, job: SessionId, from: u64) -> Result<Vec<u8>, Refusal> {
         self.conversation_shared(mac, job, from).await
     }

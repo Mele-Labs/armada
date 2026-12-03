@@ -232,6 +232,14 @@ impl OtherMacs for FakeDaemon {
         Err(no_job(&settled.session_id))
     }
 
+    async fn note_from_mac(self: Arc<Self>, _mac: String, _note: ipc::NoteFromMac) -> Result<ipc::NoteTaken, Refusal> {
+        Ok(ipc::NoteTaken { taken: false })
+    }
+
+    async fn note_back_from_mac(self: Arc<Self>, _mac: String, back: ipc::NoteBack) -> Result<(), Refusal> {
+        Err(no_job(&SessionId::carried(back.id)))
+    }
+
     async fn share_job_conversation(&self, _mac: String, job: SessionId, _from: u64) -> Result<Vec<u8>, Refusal> {
         Err(no_job(&job))
     }
