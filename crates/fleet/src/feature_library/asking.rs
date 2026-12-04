@@ -224,7 +224,7 @@ impl Fleet {
     /// the lists are empty, or the model failed or named no row. **Empty lists ask nothing and spend nothing.**
     async fn librarian_rank_called(&self, project: &str, night: &str, limit: u32) -> Result<Option<Instant>, Refusal> {
         self.feature_library().ask_calls_left(project, night, limit).await?;
-        let lists = self.ranked_by_features(project.to_string()).await?;
+        let lists = self.ranked_by_features(project.to_string(), super::ranking::TRACKER_WITHIN).await?;
         if lists.might_pick_up.is_empty() && lists.might_be_interested.is_empty() {
             return Ok(None);
         }

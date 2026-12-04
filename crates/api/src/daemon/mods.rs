@@ -42,6 +42,15 @@ pub trait Mods: Send + Sync + 'static {
     /// answer with `passed` false; [`Refusal::Unacceptable`] for a mod that is not a tracker.
     fn try_tracker_mod(&self, asked: TryTrackerMod) -> impl Future<Output = Result<TrackerTry, Refusal>> + Send;
 
+    /// `save_tracker_token` — a token into this Mac's keychain, in the item the tracker mod's `[credential]` reads, and
+    /// the mod tried again with it. [`Refusal::Unacceptable`] (`fleet.tracker_token_refused`) for a blank token, a mod
+    /// whose credential Fleet cannot write, or a token the keychain will not take.
+    fn save_tracker_token(&self, save: ipc::SaveTrackerToken) -> impl Future<Output = Result<ipc::TrackerTokenSaved, Refusal>> + Send;
+
+    /// `list_tracker_tokens` — each tracker mod whose token Fleet can keep, and whether the keychain holds it, asked
+    /// without reading the token.
+    fn list_tracker_tokens(&self) -> impl Future<Output = Result<ipc::TrackerTokens, Refusal>> + Send;
+
     /// `promote_mod` — a valid mod put into the repository by a Job of its own,
     /// which pushes its branch, opens its pull request and is told to see it merged.
     /// [`Refusal::IllegalMove`] where it cannot be: invalid, built in, no

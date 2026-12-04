@@ -1,0 +1,8 @@
+[operations.list_tracker_tokens]
+kind = "query"
+transport = "HTTP"
+agent_access = "No"
+description = "Each tracker whose token Fleet can keep, and whether this Mac's keychain holds it"
+notes = """
+`GET /mods/tracker_tokens`. Answers `TrackerTokens { trackers }`, each `TrackerTokenRow { tracker, how?, url?, kept }`: every valid tracker mod on this Mac, its own or built in, whose `[credential]` reads the keychain by service, by name. `kept` says whether the keychain holds an item under that service, **asked without reading the token**. `how` and `url` are the mod's: what to make and where. `docs/practices/protocol/projects.md`, *A tracker's token*.
+"""

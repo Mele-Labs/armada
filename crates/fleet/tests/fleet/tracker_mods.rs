@@ -66,7 +66,7 @@ fn scanning_a_tracker_mod_runs_none_of_its_commands() {
     let row = &list.mods[0];
     assert_eq!((row.kind, row.valid, row.tried.is_some()), (Some(ModKind::Tracker), true, false), "{row:?}");
     let refused = TrackerMods::in_dir(mods.clone(), Default::default()).taught("linear").expect("a mod").expect_err("not tried");
-    assert!(refused.contains("has not passed a try"), "{refused}");
+    assert!(refused.said.contains("has not passed a try"), "{}", refused.said);
     assert!(!home.path().join("ran").exists(), "a scan or a lookup ran the tracker's command");
 }
 
@@ -93,7 +93,7 @@ async fn a_tracker_mod_is_used_only_while_the_file_it_tried_is_the_file_there() 
     std::fs::write(mods.join("linear/tracker.toml"), edited).expect("an edit");
     assert_eq!(fleet.list_mods().await.expect("listed").mods[0].tried, None, "an edit undoes the try");
     let refused = TrackerMods::in_dir(mods.clone(), Default::default()).taught("linear").expect("a mod").expect_err("untried");
-    assert!(refused.contains("has not passed a try"), "{refused}");
+    assert!(refused.said.contains("has not passed a try"), "{}", refused.said);
 
     std::fs::write(mods.join("linear/tracker.toml"), tracker_toml("/nowhere/tracker-cli")).expect("a broken one");
     let failed = fleet
@@ -103,7 +103,7 @@ async fn a_tracker_mod_is_used_only_while_the_file_it_tried_is_the_file_there() 
     assert!(!failed.passed);
     assert!(failed.reason.as_deref().unwrap_or_default().contains("`/nowhere/tracker-cli` is not installed"), "{failed:?}");
     let refused = TrackerMods::in_dir(mods.clone(), Default::default()).taught("linear").expect("a mod").expect_err("failed");
-    assert!(refused.contains("failed its last try"), "{refused}");
+    assert!(refused.said.contains("failed its last try"), "{}", refused.said);
     assert_eq!(TrackerMods::in_dir(mods, Default::default()).taught("nothing-here"), None);
 }
 
@@ -205,7 +205,7 @@ async fn a_tracker_mod_switched_off_in_mods_is_not_used_by_a_manifest() {
 
     fleet.set_mod_enabled(ipc::SetModEnabled { name: "linear".into(), enabled: false }).await.expect("off");
     let refused = lookup.taught("linear").expect("a mod").expect_err("switched off");
-    assert_eq!(refused, "the tracker mod `linear` is switched off in Mods");
+    assert_eq!(refused.said, "the tracker mod `linear` is switched off in Mods");
 
     fleet.set_mod_enabled(ipc::SetModEnabled { name: "linear".into(), enabled: true }).await.expect("on");
     assert!(lookup.taught("linear").expect("a mod").is_ok(), "on again, it is used");
@@ -226,7 +226,7 @@ async fn a_built_in_tracker_is_used_once_a_try_here_passed_and_a_folder_of_its_n
 
     assert_eq!(TrackerMods::in_dir(mods.clone(), Default::default()).taught("linear"), None, "no built-in mods, no tracker");
     let refused = lookup().taught("linear").expect("the built-in one").expect_err("not tried");
-    assert!(refused.contains("has not passed a try"), "{refused}");
+    assert!(refused.said.contains("has not passed a try"), "{}", refused.said);
     assert!(!home.path().join("ran").exists(), "a lookup ran the tracker's command");
 
     // By the bare name a Manifest's provider gives, and by its id.
@@ -242,13 +242,13 @@ async fn a_built_in_tracker_is_used_once_a_try_here_passed_and_a_folder_of_its_n
     assert_eq!(listed.mods[0].tried.as_ref().map(|it| it.passed), Some(true));
 
     fleet.set_mod_enabled(ipc::SetModEnabled { name: "built-in:linear".into(), enabled: false }).await.expect("off");
-    assert_eq!(lookup().taught("linear").expect("a mod").expect_err("off"), "the tracker mod `linear` is switched off in Mods");
+    assert_eq!(lookup().taught("linear").expect("a mod").expect_err("off").said, "the tracker mod `linear` is switched off in Mods");
     fleet.set_mod_enabled(ipc::SetModEnabled { name: "built-in:linear".into(), enabled: true }).await.expect("on");
 
     // A folder of the same name is this machine's own, and untried it is refused though the built-in one passed.
     a_tracker_mod(&mods, &program);
     let refused = lookup().taught("linear").expect("the folder's").expect_err("the folder's own is untried");
-    assert!(refused.contains("has not passed a try"), "{refused}");
+    assert!(refused.said.contains("has not passed a try"), "{}", refused.said);
 }
 
 /// Shortcut ships: compiled in from `packages/mods/shortcut/`, and a valid tracker.

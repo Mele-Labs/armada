@@ -165,6 +165,8 @@ mod issue_queries;
 mod project_store;
 mod metrics;
 mod project_board;
+/// A tracker's token kept from Bridge, and which trackers this Mac holds one for.
+mod tracker_tokens;
 /// A project's system map: its parts, how they reach each other, and what Fleet knows of each.
 mod system_map;
 mod projects;
@@ -640,6 +642,7 @@ pub use home_layout::{HomeLayout, HomeLayoutChanged, OtherMacHomeLayout, SaveHom
 pub use project_board::{
     BoardBlock, BoardLayout, MatchedBy, MatchedFeature, ProjectBoard, RankedIssue, RankedIssues, RankedPull, SaveProjectBoard,
 };
+pub use tracker_tokens::{SaveTrackerToken, TrackerToken, TrackerTokenRow, TrackerTokenSaved, TrackerTokens, UnansweredTracker};
 pub use values::{KitValuesSaved, LookSet, ResolvedAutonomy, ResolvedReviews, ResolvedTracker, ResolvedValue, ResolvedValues, ResolvedWorkflow, ReviewsSet, SaveKitValues, SetProjectWorkflow, ValueLayer, ValuesSet};
 pub use project_store::{ClaimsHolder, ClaimsWait, DeployProjectStore, HeldClaim, HeldClaimKind, JoinStore, ProjectClaims, ProjectStoreState, SetProjectStore, StoreDeploy, StoreDeployed, StoreJoin};
 pub use projects::{

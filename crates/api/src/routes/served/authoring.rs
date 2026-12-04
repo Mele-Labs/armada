@@ -164,6 +164,16 @@ pub(super) const ROUTES: &[Route] = &[
         method: "POST",
         path: "/mods/try",
     },
+    Route {
+        operation: "save_tracker_token",
+        method: "POST",
+        path: "/mods/tracker_tokens",
+    },
+    Route {
+        operation: "list_tracker_tokens",
+        method: "GET",
+        path: "/mods/tracker_tokens",
+    },
     // A Job on Armada's own repository, which the start finds by its name and no body names.
     Route {
         operation: "start_mod_session",

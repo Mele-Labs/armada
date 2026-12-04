@@ -33,6 +33,7 @@ pub(crate) mod words;
 pub(crate) mod commands;
 pub(crate) mod tab;
 pub(crate) mod tracker;
+pub(crate) mod tracker_tokens;
 }
 
 pub use built_in::{BuiltIn, BuiltIns};

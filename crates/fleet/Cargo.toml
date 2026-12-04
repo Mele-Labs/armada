@@ -96,6 +96,8 @@ toml = "1"
 # pattern or does not match the words it was taught from. It has no lookaround or backreference,
 # which is the subset Bridge's JavaScript engine shares. Matching only: no case tables.
 regex = { version = "1", default-features = false, features = ["std", "unicode-perl"] }
+# Each repository's tracker read at once, `crate::feature_library::ranking`. Already built under axum.
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
 
 [dev-dependencies]
 # Itself, with what its test programs reach.

@@ -291,6 +291,7 @@ fn surface(served: Served) -> Router {
         .route("/mods/validate", get(crate::mods::validate_mod))
         .route("/mods/promote", post(crate::mods::promote_mod))
         .route("/mods/try", post(crate::mods::try_tracker_mod))
+        .route("/mods/tracker_tokens", get(crate::mods::list_tracker_tokens).post(crate::mods::save_tracker_token))
         .route("/mods/session", post(crate::mods::start_mod_session))
         .route("/sessions", get(crate::sessions::list_sessions))
         .route("/sessions/owner", get(crate::sessions::who_owns))

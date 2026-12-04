@@ -217,6 +217,8 @@ pub struct Fleet {
     requests: crate::requesting::Requesting,
     /// The metric tokens this Mac's keychain holds, one per tool. Never written to a file, which a commit could carry.
     metric_tokens: Arc<dyn adapter_traits::RequestSecrets + Send + Sync>,
+    /// The tracker tokens this Mac's keychain holds, each where its mod reads it.
+    tracker_tokens: Arc<dyn adapter_traits::RequestSecrets + Send + Sync>,
     /// What the librarian takes a feature's picture with — `crate::picture_capture`.
     capture: Arc<dyn crate::picture_capture::Capture>,
     /// The prototype parts being drawn for the phone now, in memory only — `crate::session_host::prototype_pictures`.

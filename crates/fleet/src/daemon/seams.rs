@@ -206,6 +206,10 @@ impl Fleet {
     pub fn metric_tokens(&self) -> &Arc<dyn adapter_traits::RequestSecrets + Send + Sync> {
         &self.metric_tokens
     }
+    /// The keychain a tracker mod's token is kept in. See `crate::mods::tracker_tokens`.
+    pub fn tracker_tokens(&self) -> &Arc<dyn adapter_traits::RequestSecrets + Send + Sync> {
+        &self.tracker_tokens
+    }
     /// What the librarian takes a feature's picture with. See [`crate::picture_capture`].
     pub fn capture(&self) -> Arc<dyn crate::picture_capture::Capture> {
         Arc::clone(&self.capture)

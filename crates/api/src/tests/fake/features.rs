@@ -312,11 +312,11 @@ impl Features for FakeDaemon {
     }
 
     async fn rank_with_librarian(&self, _caller: Option<crate::Caller>, rank: ipc::RankWithLibrarian) -> Result<ipc::RankedIssues, Refusal> {
-        Ok(ipc::RankedIssues { project: rank.project, days: 30, fetched_at: None, might_pick_up: Vec::new(), might_be_interested: Vec::new(), by_librarian: Some(ipc::Instant::carried("2026-11-24T09:00:00.000Z")) })
+        Ok(ipc::RankedIssues { project: rank.project, days: 30, fetched_at: None, might_pick_up: Vec::new(), might_be_interested: Vec::new(), by_librarian: Some(ipc::Instant::carried("2026-11-24T09:00:00.000Z")), needs_token: Vec::new(), unanswered: Vec::new() })
     }
 
     async fn forget_librarian_ranking(&self, _caller: Option<crate::Caller>, forget: ipc::RankWithLibrarian) -> Result<ipc::RankedIssues, Refusal> {
-        Ok(ipc::RankedIssues { project: forget.project, days: 30, fetched_at: None, might_pick_up: Vec::new(), might_be_interested: Vec::new(), by_librarian: None })
+        Ok(ipc::RankedIssues { project: forget.project, days: 30, fetched_at: None, might_pick_up: Vec::new(), might_be_interested: Vec::new(), by_librarian: None, needs_token: Vec::new(), unanswered: Vec::new() })
     }
 
     async fn seed_features(&self, _caller: Option<crate::Caller>, _seed: SeedFeatures) -> Result<FeaturesSeeded, Refusal> {

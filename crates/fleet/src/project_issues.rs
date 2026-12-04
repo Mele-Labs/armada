@@ -18,7 +18,15 @@ pub const NO_TRACKER: &str = "fleet.project_no_tracker";
 impl Fleet {
     /// `list_project_issues`.
     pub async fn project_issues_listed(&self, id: String, refresh: bool) -> Result<ProjectIssueList, Refusal> {
-        let (held, stale, members) = self.project_open_issues(&id, refresh).await?;
+        self.project_issues_or_not(id, refresh).await?.map_err(|not| Refusal::Fault(not_tracked(self.run_id(), UNREADABLE, &not)))
+    }
+
+    /// [`Fleet::project_issues_listed`], or what the tracker said where nothing is held.
+    pub(crate) async fn project_issues_or_not(&self, id: String, refresh: bool) -> Result<Result<ProjectIssueList, NotTracked>, Refusal> {
+        let (held, stale, members) = match self.project_open_or_not(&id, refresh).await? {
+            Ok(read) => read,
+            Err(not) => return Ok(Err(not)),
+        };
         let mut holders = Holders::new();
         for served in &members {
             let manifest = ManifestId::carried(served.manifest().id().as_str());
@@ -31,13 +39,24 @@ impl Fleet {
             jobs.dedup();
         });
         let issues = held.issues.iter().map(|one| tracked(one, &holders)).collect();
-        Ok(ProjectIssueList { project: id, fetched_at: Instant::carried(held.fetched_at.as_str()), issues, stale })
+        Ok(Ok(ProjectIssueList { project: id, fetched_at: Instant::carried(held.fetched_at.as_str()), issues, stale }))
     }
 
     /// The open issues of the tracker project `id` names, as held or read, why an older list was answered where one was,
     /// and the member repositories Fleet serves. **The one read the project's issues and its rows' states both use**, so
     /// each is held five minutes once.
     pub async fn project_open_issues(&self, id: &str, refresh: bool) -> Result<(Held, Option<String>, Vec<crate::repositories::Served>), Refusal> {
+        self.project_open_or_not(id, refresh).await?.map_err(|not| Refusal::Fault(not_tracked(self.run_id(), UNREADABLE, &not)))
+    }
+
+    /// [`Fleet::project_open_issues`], with what the tracker said kept typed. **A fresh read keeps its list itself**, so
+    /// one a caller stopped waiting for is still held for the next ask.
+    #[allow(clippy::type_complexity, reason = "the read and the tracker's refusal, apart from Fleet's own")]
+    async fn project_open_or_not(
+        &self,
+        id: &str,
+        refresh: bool,
+    ) -> Result<Result<(Held, Option<String>, Vec<crate::repositories::Served>), NotTracked>, Refusal> {
         let project = self.project_held(id).await?;
         let Some(named) = project.values().tracker.as_ref() else {
             let said = format!("Project {id} names no tracker of its own, so it has no issues of its own: its repositories' are listed one at a time");
@@ -57,20 +76,23 @@ impl Fleet {
             Some(fresh) => (fresh, None),
             None => {
                 let tracker = self.trackers().tracker(&choice);
-                let read = tokio::task::spawn_blocking(move || tracker.open_issues(&root))
-                    .await
+                let (lists, kept_as, at) = (self.tracking().lists(), key.clone(), now.clone());
+                let read = tokio::task::spawn_blocking(move || {
+                    let read = tracker.open_issues(&root);
+                    if let Ok(issues) = &read {
+                        lists.keep(&kept_as, Held { fetched_at: at, issues: issues.clone() });
+                    }
+                    read
+                })
+                .await
                     .unwrap_or_else(|panicked| Err(NotTracked::of("listing the open issues", panicked.to_string())));
                 match (read, held) {
-                    (Ok(issues), _) => {
-                        let fresh = Held { fetched_at: now, issues };
-                        self.tracking().keep(&key, fresh.clone());
-                        (fresh, None)
-                    }
+                    (Ok(issues), _) => (Held { fetched_at: now, issues }, None),
                     (Err(not), Some(held)) => (held, Some(format!("{} did not happen: {}", not.doing, not.said))),
-                    (Err(not), None) => return Err(Refusal::Fault(not_tracked(self.run_id(), UNREADABLE, &not))),
+                    (Err(not), None) => return Ok(Err(not)),
                 }
             }
         };
-        Ok((held, stale, members))
+        Ok(Ok((held, stale, members)))
     }
 }

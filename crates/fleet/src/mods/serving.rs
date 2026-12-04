@@ -232,6 +232,14 @@ impl Mods for Fleet {
         Ok(tried)
     }
 
+    async fn save_tracker_token(&self, save: ipc::SaveTrackerToken) -> Result<ipc::TrackerTokenSaved, Refusal> {
+        self.tracker_token_saved(save).await
+    }
+
+    async fn list_tracker_tokens(&self) -> Result<ipc::TrackerTokens, Refusal> {
+        self.tracker_tokens_listed().await
+    }
+
     async fn start_mod_session(self: Arc<Self>, start: ipc::StartModSession) -> Result<ipc::ModSessionStarted, Refusal> {
         self.mod_job_started(start).await
     }

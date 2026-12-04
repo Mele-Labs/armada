@@ -278,6 +278,9 @@ pub struct Fittings {
     /// The keychain a project's metric tokens are kept in, one item per tool. **A seam so a test plants one in memory**
     /// and never touches the login keychain — [`crate::project_metrics`].
     pub metric_tokens: Arc<dyn adapter_traits::RequestSecrets + Send + Sync>,
+    /// The keychain a tracker mod's token is kept in, in the item its `[credential]` reads. **A seam so a test plants one
+    /// in memory** and never touches the login keychain — `crate::mods::tracker_tokens`.
+    pub tracker_tokens: Arc<dyn adapter_traits::RequestSecrets + Send + Sync>,
     /// What the librarian takes a feature's picture with, no window on his screen. **A seam so a test plants one** and
     /// starts no browser — [`crate::picture_capture`].
     pub capture: Arc<dyn crate::picture_capture::Capture>,
@@ -428,6 +431,7 @@ impl Fleet {
             peers: fittings.peers,
             requests: fittings.requests,
             metric_tokens: fittings.metric_tokens,
+            tracker_tokens: fittings.tracker_tokens,
             capture: fittings.capture,
             prototype_drawing: Default::default(),
             metric_readings: Default::default(),

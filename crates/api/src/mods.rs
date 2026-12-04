@@ -76,6 +76,25 @@ pub(crate) async fn try_tracker_mod(
     }
 }
 
+/// 200 once the token is kept and the tracker tried with it; 422 for a blank token or one that cannot be kept.
+pub(crate) async fn save_tracker_token(State(served): State<Served>, body: Bytes) -> Response {
+    let save: ipc::SaveTrackerToken = match ipc::decode_body("a tracker's token", &body) {
+        Ok(save) => save,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.mods().save_tracker_token(save).await {
+        Ok(saved) => answer(StatusCode::OK, &saved, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn list_tracker_tokens(State(served): State<Served>) -> Response {
+    match served.mods().list_tracker_tokens().await {
+        Ok(tokens) => answer(StatusCode::OK, &tokens, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 /// 200 with the Job started; 422 where this Fleet does not serve Armada's own repository.
 pub(crate) async fn start_mod_session(
     State(served): State<Served>,

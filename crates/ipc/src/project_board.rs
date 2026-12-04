@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Instant, ManifestId, TrackedIssue};
+use crate::{Instant, ManifestId, TrackedIssue, TrackerToken, UnansweredTracker};
 
 /// One block of the board, in the grid's columns and rows.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -119,4 +119,10 @@ pub struct RankedIssues {
     /// ranked by features, as they are until a press of Rank with the librarian and after Reset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by_librarian: Option<Instant>,
+    /// Each tracker that listed nothing because this Mac's keychain holds no token for it: `save_tracker_token` keeps one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub needs_token: Vec<TrackerToken>,
+    /// Each other tracker that did not answer, or not in time. The lists are what the rest answered.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unanswered: Vec<UnansweredTracker>,
 }

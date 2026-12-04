@@ -1,0 +1,10 @@
+[operations.save_tracker_token]
+kind = "command"
+transport = "HTTP"
+agent_access = "No"
+description = "Keep a tracker's API token in this Mac's keychain, where its tracker mod reads it"
+notes = """
+`POST /mods/tracker_tokens`, body `SaveTrackerToken { tracker, token }`. `tracker` is the tracker mod's name, as a Manifest or a project names it. The token is kept in this Mac's keychain **in the item the mod's `[credential]` reads**, its `security find-generic-password -s <service> -w`, so the mod reads it without changing how it reads; an item already under that service is written over by its own account. It never leaves this Mac: it is in no file, answer or log. The tracker is then tried again against a repository whose Manifest names it, so a try that failed for want of the token passes and the mod is used again. Answers `TrackerTokenSaved { tracker, tried? }`, `tried` absent where the try did not run, as where Fleet serves no repository. `docs/practices/protocol/projects.md`, *A tracker's token*.
+
+422 `fleet.tracker_token_refused` for a blank token, a tracker no mod is called, a mod whose `[credential]` is not a keychain read Fleet can write, or a token the keychain would not keep.
+"""

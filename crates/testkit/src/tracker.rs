@@ -4,7 +4,7 @@
 
 use std::sync::Mutex;
 
-use adapter_traits::{FromOutside, IssueWrite, NotTracked, OpenIssue, QueryGuide, ReadIssue, Tracker, TrackerWrites};
+use adapter_traits::{FromOutside, IssueWrite, NotTracked, OpenIssue, QueryGuide, ReadIssue, TokenNeeded, Tracker, TrackerWrites};
 
 /// One write the fake was asked to make to an issue, in the order it was asked.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -29,6 +29,10 @@ pub struct FakeTracker {
     /// The writes this tracker has no call for, by verb, and why.
     unable: Mutex<Vec<(&'static str, String)>>,
     write_refused: Mutex<Option<String>>,
+    /// What to make and where, while this Mac's keychain holds no token for it.
+    tokenless: Mutex<Option<TokenNeeded>>,
+    /// How long a listing takes.
+    slow: Mutex<Option<std::time::Duration>>,
 }
 
 impl FakeTracker {
@@ -87,6 +91,16 @@ impl FakeTracker {
     /// What the next listing answers, from now on.
     pub fn now_lists(&self, issues: Vec<OpenIssue>) {
         *self.issues.lock().expect("issues") = issues;
+    }
+
+    /// Every listing is refused as this Mac's keychain lacking a token: what to make and where.
+    pub fn wants_token(&self, how: &str, url: &str) {
+        *self.tokenless.lock().expect("tokenless") = Some(TokenNeeded { how: Some(how.to_string()), url: Some(url.to_string()) });
+    }
+
+    /// Each listing takes `long`, on the thread that asked.
+    pub fn takes(&self, long: std::time::Duration) {
+        *self.slow.lock().expect("slow") = Some(long);
     }
 
     /// Every listing is refused with `said` until [`answers_again`](Self::answers_again).
@@ -165,6 +179,12 @@ impl FakeTracker {
 impl Tracker for FakeTracker {
     fn open_issues(&self, _in_repo: &str) -> Result<Vec<OpenIssue>, NotTracked> {
         *self.listings.lock().expect("listings") += 1;
+        if let Some(long) = *self.slow.lock().expect("slow") {
+            std::thread::sleep(long);
+        }
+        if let Some(needed) = self.tokenless.lock().expect("tokenless").clone() {
+            return Err(NotTracked::tokenless("listing the open issues", "the credential was not read: no such item", needed));
+        }
         if let Some(tool) = self.lacking.lock().expect("lacking").clone() {
             return Err(NotTracked::lacking("listing the open issues", &tool));
         }

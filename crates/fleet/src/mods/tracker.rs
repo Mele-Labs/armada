@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
 use adapter_traits::Tracker;
-use adapters::taught_tracker::{self, NotTaught, TaughtTracker, TaughtTrackers, TrackerFile};
+use adapters::taught_tracker::{self, Credential, NotTaught, TaughtTracker, TaughtTrackers, TrackerFile};
 use ipc::{Instant, ManifestId, ModKind, TrackerTry};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -233,23 +233,50 @@ impl TrackerMods {
         self.built_in = built_in;
         self
     }
-}
 
-impl TaughtTrackers for TrackerMods {
-    /// **A folder of the name wins over the built-in mod of it**, so a copy made on this machine
-    /// replaces what the build ships.
-    fn taught(&self, name: &str) -> Option<Result<TrackerFile, NotTaught>> {
+    /// The mod a Manifest's `name` reaches, the switch that turns it off, and where its try is kept. **A folder of the
+    /// name wins over the built-in mod of it**, so a copy made on this machine replaces what the build ships.
+    fn found(&self, name: &str) -> Option<(Examined, String, PathBuf)> {
         if slug_problem(name).is_some() {
             return None;
         }
-        let (found, switch, kept_in) = if std::fs::symlink_metadata(self.mods_dir.join(name)).is_ok_and(|it| it.is_dir()) {
-            (examine(&self.mods_dir, name), name.to_string(), self.mods_dir.join(name))
-        } else {
-            let one = self.built_in.named(&format!("{}{name}", built_in::PREFIX))?;
-            let mut found = examine_built_in(one);
-            with_built_in_try(&self.mods_dir, one, &mut found);
-            (found, one.id(), built_in_tries(&self.mods_dir, one.name()))
-        };
+        if std::fs::symlink_metadata(self.mods_dir.join(name)).is_ok_and(|it| it.is_dir()) {
+            return Some((examine(&self.mods_dir, name), name.to_string(), self.mods_dir.join(name)));
+        }
+        let one = self.built_in.named(&format!("{}{name}", built_in::PREFIX))?;
+        let mut found = examine_built_in(one);
+        with_built_in_try(&self.mods_dir, one, &mut found);
+        Some((found, one.id(), built_in_tries(&self.mods_dir, one.name())))
+    }
+
+    /// The credential of the tracker mod `name` reaches, where the mod is a valid tracker and names one.
+    pub fn credential_of(&self, name: &str) -> Option<Credential> {
+        let (found, ..) = self.found(name)?;
+        let Some(Payload::Tracker(text)) = found.files.map(|files| files.payload) else { return None };
+        taught_tracker::read(&text).ok()?.credential().cloned()
+    }
+
+    /// Each tracker a Manifest can name whose credential reads the keychain by service, by name: **the ones Fleet can
+    /// keep a token for**.
+    pub fn keychain_credentials(&self) -> Vec<(String, Credential)> {
+        let local = std::fs::read_dir(&self.mods_dir)
+            .into_iter()
+            .flatten()
+            .filter_map(Result::ok)
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .filter(|name| !name.starts_with('.'));
+        let shipped = self.built_in.iter().map(|one| one.name().to_string());
+        let names: std::collections::BTreeSet<String> = local.chain(shipped).collect();
+        names
+            .into_iter()
+            .filter_map(|name| self.credential_of(&name).filter(|it| it.keychain_service().is_some()).map(|it| (name, it)))
+            .collect()
+    }
+}
+
+impl TaughtTrackers for TrackerMods {
+    fn taught(&self, name: &str) -> Option<Result<TrackerFile, NotTaught>> {
+        let (found, switch, kept_in) = self.found(name)?;
         if found.manifest.kind != Some(ModKind::Tracker) {
             return Some(Err(NotTaught::said(format!("the mod `{name}` is not a tracker mod"))));
         }

@@ -35,15 +35,20 @@ pub const UNREADABLE: &str = "fleet.issues_unreadable";
 
 /// What the tracker said it could not do, as an error. **A missing program is also a field**,
 /// `missing_tool`, so Bridge offers the install without reading a sentence. **A program with no
-/// project to work on is `needs_setup`**, and offers the setup the same way.
+/// project to work on is `needs_setup`**, and offers the setup the same way. **A token the keychain lacks is
+/// `needs_token`**, where an answer cannot carry it as `list_ranked_issues`' does.
 pub fn not_tracked(run_id: ipc::RunId, code: &'static str, not: &adapter_traits::NotTracked) -> WireError {
     let error = WireError::raised(code, format!("{} did not happen: {}", not.doing, not.said), run_id);
     let error = match &not.missing {
         Some(tool) => error.with_field("missing_tool", ipc::WireValue::Str(tool.clone())),
         None => error,
     };
-    match &not.needs_setup {
+    let error = match &not.needs_setup {
         Some(tool) => error.with_field("needs_setup", ipc::WireValue::Str(tool.clone())),
+        None => error,
+    };
+    match &not.needs_token {
+        Some(_) => error.with_field("needs_token", ipc::WireValue::Bool(true)),
         None => error,
     }
 }
@@ -54,7 +59,7 @@ pub const NO_SUCH_ISSUE: &str = "fleet.no_such_issue";
 /// What was last read from each repository's tracker. **In memory**: a list is the tracker's, and is read again after
 /// a restart; what was *said* on an issue is the store's.
 pub struct Tracking {
-    lists: std::sync::Mutex<BTreeMap<String, Held>>,
+    lists: Lists,
     /// What Autopilot's pass remembers about these lists between intervals. #2092.
     pub autopilot: crate::autopilot::Remembered,
     /// Each backlog Fleet syncs, by root — `crate::backlog_syncing`.
@@ -71,10 +76,21 @@ pub struct Held {
     pub issues: Vec<OpenIssue>,
 }
 
+/// The lists held, by key. **Shared with the read that fills one**, so a read the ranked lists stopped waiting for still
+/// keeps what it read for the next ask.
+#[derive(Clone, Default)]
+pub struct Lists(Arc<std::sync::Mutex<BTreeMap<String, Held>>>);
+
+impl Lists {
+    pub fn keep(&self, key: &str, held: Held) {
+        self.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(key.to_string(), held);
+    }
+}
+
 impl Tracking {
     pub fn new() -> Tracking {
         Tracking {
-            lists: std::sync::Mutex::new(BTreeMap::new()),
+            lists: Lists::default(),
             autopilot: crate::autopilot::Remembered::default(),
             keepings: crate::backlog_syncing::Keepings::new(),
             reads: crate::projects::IssueReads::default(),
@@ -84,11 +100,12 @@ impl Tracking {
 
     /// Drop the list held for `manifest`, so the next one is read again: a sync moved its copy.
     pub fn forget(&self, manifest: &str) {
-        self.lists.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(manifest);
+        self.lists.0.lock().unwrap_or_else(std::sync::PoisonError::into_inner).remove(manifest);
     }
 
     pub fn held(&self, manifest: &str) -> Option<Held> {
         self.lists
+            .0
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .get(manifest)
@@ -96,10 +113,11 @@ impl Tracking {
     }
 
     pub fn keep(&self, manifest: &str, held: Held) {
-        self.lists
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(manifest.to_string(), held);
+        self.lists.keep(manifest, held);
+    }
+
+    pub fn lists(&self) -> Lists {
+        self.lists.clone()
     }
 }
 
@@ -338,38 +356,59 @@ impl Fleet {
         manifest_id: &ManifestId,
         refresh: bool,
     ) -> Result<(Held, Option<String>), Refusal> {
+        self.held_or_unread(manifest_id, refresh)
+            .await?
+            .map_err(|not| Refusal::Fault(not_tracked(self.run_id(), UNREADABLE, &not)))
+    }
+
+    /// A repository's open issues as `list_issues` answers them, or what its tracker said where nothing is held: **the
+    /// ranked lists tell a token to keep apart from any other failure** by it.
+    pub(crate) async fn issues_or_not(&self, manifest_id: ManifestId) -> Result<Result<IssueList, adapter_traits::NotTracked>, Refusal> {
+        match self.held_or_unread(&manifest_id, false).await? {
+            Ok((held, stale)) => self.issue_list(manifest_id, held, stale).await.map(Ok),
+            Err(not) => Ok(Err(not)),
+        }
+    }
+
+    /// [`Fleet::held_or_read`], with what the tracker said kept typed. **A fresh read keeps its list itself**, so one a
+    /// caller stopped waiting for is still held for the next ask.
+    async fn held_or_unread(
+        &self,
+        manifest_id: &ManifestId,
+        refresh: bool,
+    ) -> Result<Result<(Held, Option<String>), adapter_traits::NotTracked>, Refusal> {
         let served = self.served_named(Some(manifest_id))?;
         let now = self.now();
         let held = self.tracking().held(manifest_id.as_str());
         if let Some(held) = held.as_ref().filter(|_| !refresh) {
             if elapsed(&held.fetched_at, &now) < HELD_FOR {
-                return Ok((held.clone(), None));
+                return Ok(Ok((held.clone(), None)));
             }
         }
         let tracker = self.tracker_of(&served);
         let root = served.root().to_string();
-        let read = tokio::task::spawn_blocking(move || tracker.open_issues(&root))
-            .await
+        let (lists, key, at) = (self.tracking().lists(), manifest_id.as_str().to_string(), now.clone());
+        let read = tokio::task::spawn_blocking(move || {
+            let read = tracker.open_issues(&root);
+            if let Ok(issues) = &read {
+                lists.keep(&key, Held { fetched_at: at, issues: issues.clone() });
+            }
+            read
+        })
+        .await
             .unwrap_or_else(|panicked| {
                 Err(adapter_traits::NotTracked::of(
                     "listing the open issues",
                     panicked.to_string(),
                 ))
             });
-        match (read, held) {
-            (Ok(issues), _) => {
-                let fresh = Held {
-                    fetched_at: now,
-                    issues,
-                };
-                self.tracking().keep(manifest_id.as_str(), fresh.clone());
-                Ok((fresh, None))
-            }
+        Ok(match (read, held) {
+            (Ok(issues), _) => Ok((Held { fetched_at: now, issues }, None)),
             (Err(not), Some(held)) => {
                 let said = format!("{} did not happen: {}", not.doing, not.said);
                 Ok((held, Some(said)))
             }
-            (Err(not), None) => Err(Refusal::Fault(not_tracked(self.run_id(), UNREADABLE, &not))),
-        }
+            (Err(not), None) => Err(not),
+        })
     }
 }

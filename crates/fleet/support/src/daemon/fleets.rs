@@ -234,6 +234,7 @@ pub fn fitted_over(
             shell: Arc::new(crate::uat_set_up::Shell::default()),
         },
         metric_tokens: Arc::new(crate::requesting::Held::default()),
+        tracker_tokens: Arc::new(crate::requesting::Held::default()),
         capture: Arc::new(crate::feature_pictures::Unseen),
     }
 }
