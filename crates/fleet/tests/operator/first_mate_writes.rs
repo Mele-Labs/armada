@@ -36,8 +36,9 @@ async fn a_first_mate_writes_under_its_own_folder_and_is_refused_everywhere_else
         assert_eq!(fleet.gated(gate(&id, &folder, "Bash", &shell(line))).await, GateAnswer::pass(), "{line}");
     }
     let refused = |answer: GateAnswer| matches!(answer, GateAnswer::Hold { .. });
-    let skills = format!("{folder}/.claude/skills/asking-a-person/SKILL.md");
-    for path in [format!("{root}/src/lib.rs"), format!("{root}/.armada/documents/plan.html"), format!("{folder}/../other/x.md"), "/tmp/x.md".to_string(), skills, format!("{folder}/.claude/settings.json")] {
+    let (harness, skills) = (adapters::project_skills::HARNESS_DIR, adapters::project_skills::SKILLS);
+    let linked = format!("{folder}/{skills}/asking-a-person/SKILL.md");
+    for path in [format!("{root}/src/lib.rs"), format!("{root}/.armada/documents/plan.html"), format!("{folder}/../other/x.md"), "/tmp/x.md".to_string(), linked, format!("{folder}/{harness}/settings.json")] {
         let answer = fleet.gated(gate(&id, &folder, "Write", &write(&path))).await;
         assert!(refused(answer.clone()), "{path}: {answer:?}");
     }
@@ -49,7 +50,7 @@ async fn a_first_mate_writes_under_its_own_folder_and_is_refused_everywhere_else
         "python3 -c 'open(1)'".to_string(),
         format!("cd {root} && touch x"),
         format!("cp {root}/README.md {folder}/readme.md"),
-        "echo x > .claude/skills/work-issue/SKILL.md".to_string(),
+        format!("echo x > {skills}/work-issue/SKILL.md"),
         "rm -rf .cl*".to_string(),
     ];
     for line in outside {

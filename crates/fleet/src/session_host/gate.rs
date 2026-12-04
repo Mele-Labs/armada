@@ -597,18 +597,19 @@ fn own_page(at: &str, root: &str) -> bool {
 
 /// A project's first mate's call: **a write lands only under its own `folder`**, its pages under
 /// `.armada/documents/` there and its scratch files. A shell line passes where [`kept_inside`] reads it.
-/// **Its `.claude` is refused**: the skills there are links into its project's checkouts, and its
-/// settings are not its own to change.
+/// **Its harness folder is refused** (`adapters::project_skills::HARNESS_DIR`): the skills there are
+/// links into its project's checkouts, and its settings are not its own to change.
 fn first_mate_wrote(gate: &SessionGate, folder: &str) -> GateAnswer {
     let folder = normalised(folder);
     let held = folder.len() > 1;
-    let own = |path: &str| inside(path, &folder) && !inside(path, &format!("{folder}/.claude"));
+    let harness = adapters::project_skills::HARNESS_DIR;
+    let own = |path: &str| inside(path, &folder) && !inside(path, &format!("{folder}/{harness}"));
     match touch(gate) {
         Touch::Nothing => GateAnswer::pass(),
         Touch::File(path) if held && own(&absolute(gate, &path)) => GateAnswer::pass(),
-        Touch::Shell(command) if held && !command.contains(".claude") && kept_inside(&command, &gate.cwd, &folder) => GateAnswer::pass(),
+        Touch::Shell(command) if held && !command.contains(harness) && kept_inside(&command, &gate.cwd, &folder) => GateAnswer::pass(),
         Touch::File(_) | Touch::Shell(_) => GateAnswer::deny(format!(
-            "A first mate writes only under its own folder, {folder}, and never in its .claude there. Write a \
+            "A first mate writes only under its own folder, {folder}, and never in its {harness} there. Write a \
              page under {folder}/.armada/documents/ and a scratch file anywhere else under {folder}, with the \
              Write or Edit tool. A shell line that names a path outside it, a variable, a `~`, a `..` or a \
              pattern, or runs an interpreter, is refused."
