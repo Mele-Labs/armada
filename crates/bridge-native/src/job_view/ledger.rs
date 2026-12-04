@@ -334,8 +334,8 @@ impl JobView {
             let record = self.record(id, cx);
             let noted = |line: &Line| {
                 judged_of(&line.key, &line.title, group.id)
-                    .and_then(|artifact| record.and_then(|record| super::judge::reading_of(record, artifact.kind, &artifact.id)))
-                    .is_some_and(|reading| reading.state == JudgeState::Done && !reading.notes.is_empty())
+                    .zip(record)
+                    .is_some_and(|(artifact, record)| super::judge::readings_of(record, artifact.kind, &artifact.id).iter().any(|reading| reading.state == JudgeState::Done && !reading.notes.is_empty()))
             };
             let mut at = 0;
             lines.retain(|line| {
@@ -703,23 +703,25 @@ impl JobView {
         lines.into_iter().enumerate().map(|(at, line)| self.ledger_row(line, group, at == 0, look, cx)).collect()
     }
 
-    /// A row's Judge, and what the last reading of it found, drawn under the row (`JudgeRowNotes`), with
+    /// A row's Judge, and what each judge's reading of it found, drawn under the row (`JudgeRowNotes`), with
     /// what Fleet said where it refused.
     pub(super) fn row_judge(&self, line: &Line, group: &str, look: &Look, cx: &Context<Self>) -> Option<(AnyElement, Option<AnyElement>)> {
         let artifact = judged_of(&line.key, &line.title, group)?;
         let job = self.shown.clone()?;
         let page = self.pages.get(&job)?;
-        let reading = self.record(&job, cx).and_then(|record| super::judge::reading_of(record, artifact.kind, &artifact.id));
+        let readings = self.record(&job, cx).map(|record| super::judge::readings_of(record, artifact.kind, &artifact.id)).unwrap_or_default();
         let key = format!("ledger:{}", line.key);
         // A pull request's notes stand in its panel's Files tab, by the lines they name.
         let under_row = artifact.kind != JudgeKind::PullRequest;
-        let press = self.judge_press(super::acts::SHEET, &key, artifact, reading, &[], page, look, cx);
-        let notes = reading
+        let press = self.judge_press(super::acts::SHEET, &key, artifact, &readings, &[], page, look, cx);
+        let notes: Vec<AnyElement> = readings
+            .iter()
             .filter(|_| under_row)
-            .and_then(|reading| super::judge::Pinned::whole_job(super::acts::SHEET, &key, reading))
-            .and_then(|at| self.notes_list(&at, at.whole(), "Notes from the judge".to_string(), page, look, cx));
+            .filter_map(|reading| super::judge::Pinned::whole_job(super::acts::SHEET, &key, *reading))
+            .filter_map(|at| self.notes_list(&at, at.whole(), "Notes from the judge".to_string(), page, look, cx))
+            .collect();
         let refused = page.cards.said.get(&key).map(|why| super::acts::refusal(look, &key, why.clone()));
-        let under = (notes.is_some() || refused.is_some())
+        let under = (!notes.is_empty() || refused.is_some())
             .then(|| div().flex().flex_col().gap(look.length(token::SPACE_2)).pl(look.length(token::SPACE_2) * 2. + look.length(token::SPACE_3)).pr(look.length(token::SPACE_2)).pb(look.length(token::SPACE_2)).children(notes).children(refused).into_any_element());
         Some((press, under))
     }

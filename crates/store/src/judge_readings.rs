@@ -1,11 +1,12 @@
-//! A Job's Judge readings, one a `(kind, artifact)`, with their notes.
+//! A Job's Judge readings, one a `(kind, artifact, judge type)`, with their notes. A reading kept before
+//! judge types has no judge and is keyed as `adversarial`, the type it read as.
 //! `docs/concepts/judge.md`; `docs/practices/protocol/a-job-is-judged-on-demand.md`.
 //!
 //! **Strings and numbers, not the wire's types**: this crate does not know `ipc`. A reading's state
 //! is `reading`, `done` or `failed`, a note's cites are one per line, and a note settled is `sent` or
 //! `dismissed` beside when.
 
-use rusqlite::{params, Row};
+use rusqlite::{params, params_from_iter, Row};
 
 use crate::error::{fault, WriteError};
 use crate::open::Store;
@@ -13,7 +14,7 @@ use crate::open::Store;
 /// One reading of one artifact of a Job.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeptJudgeReading {
-    /// Fleet's. Asking again for the same artifact is a new one.
+    /// Fleet's. Asking the same judge again for the same artifact is a new one.
     pub id: String,
     /// `job`, `plan`, `pull_request`, and the rest of the wire's kinds.
     pub kind: String,
@@ -68,6 +69,12 @@ const READING: &str =
     "id, kind, artifact_id, title, prompt, state, asked_at, finished_at, failed, read, cost_micros, judge, judge_name";
 const NOTE: &str = "id, about, claim, place, expected, found, impact, cites, how, settled_at";
 
+/// The judge type a reading kept before judge types read as, which keys it.
+const UNNAMED_JUDGE: &str = "adversarial";
+
+/// The rows of one `(kind, artifact, judge type)`, with the session, kind, artifact and judge as `?1` to `?4`.
+const ONE_ARTIFACT_JUDGE: &str = "session_id = ?1 AND kind = ?2 AND artifact_id = ?3 AND IFNULL(judge, 'adversarial') = ?4";
+
 fn reading(row: &Row<'_>) -> rusqlite::Result<KeptJudgeReading> {
     Ok(KeptJudgeReading {
         id: row.get(0)?,
@@ -105,23 +112,29 @@ fn note(row: &Row<'_>) -> rusqlite::Result<KeptJudgeNote> {
 }
 
 impl Store {
-    /// Keep a reading whole, replacing the one kept for its `(kind, artifact)`, notes and all, in one
-    /// transaction. A reading kept under the same `id` again (a state moving) is replaced the same way.
+    /// Keep a reading whole, replacing the one kept for its `(kind, artifact, judge type)`, notes and all,
+    /// in one transaction, and leaving another judge's reading of the artifact. A reading kept under the
+    /// same `id` again (a state moving) is replaced the same way.
     pub fn keep_judge_reading(&mut self, session_id: &str, kept: &KeptJudgeReading) -> Result<(), WriteError> {
+        let judge = kept.judge.as_deref().unwrap_or(UNNAMED_JUDGE);
         let held = self.conn.transaction().map_err(keeping_fault)?;
         held.execute(
-            "DELETE FROM judge_notes WHERE session_id = ?1 AND reading IN
-                 (SELECT id FROM judge_readings WHERE session_id = ?1 AND kind = ?2 AND artifact_id = ?3)",
-            params![session_id, kept.kind, kept.artifact_id],
+            &format!(
+                "DELETE FROM judge_notes WHERE session_id = ?1 AND reading IN
+                     (SELECT id FROM judge_readings_by_judge WHERE {ONE_ARTIFACT_JUDGE})"
+            ),
+            params![session_id, kept.kind, kept.artifact_id, judge],
         )
         .map_err(keeping_fault)?;
         held.execute(
-            "DELETE FROM judge_readings WHERE session_id = ?1 AND kind = ?2 AND artifact_id = ?3",
-            params![session_id, kept.kind, kept.artifact_id],
+            &format!("DELETE FROM judge_readings_by_judge WHERE {ONE_ARTIFACT_JUDGE}"),
+            params![session_id, kept.kind, kept.artifact_id, judge],
         )
         .map_err(keeping_fault)?;
         held.execute(
-            &format!("INSERT INTO judge_readings (session_id, {READING}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)"),
+            &format!(
+                "INSERT INTO judge_readings_by_judge (session_id, {READING}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)"
+            ),
             params![
                 session_id,
                 kept.id,
@@ -169,36 +182,29 @@ impl Store {
 
     /// Every reading the Job holds, the oldest asked first.
     pub fn judge_readings(&self, session_id: &str) -> Result<Vec<KeptJudgeReading>, WriteError> {
-        self.readings_where(session_id, "", None, None)
+        self.readings_where(session_id, "", &[])
     }
 
     /// The reading `id` of the Job, if it still holds it. A reading asked again is gone.
     pub fn judge_reading(&self, session_id: &str, id: &str) -> Result<Option<KeptJudgeReading>, WriteError> {
-        Ok(self.readings_where(session_id, "AND id = ?2", Some(id), None)?.pop())
+        Ok(self.readings_where(session_id, "AND id = ?2", &[id])?.pop())
     }
 
-    /// The reading the Job holds of one artifact.
-    pub fn judge_reading_of(&self, session_id: &str, kind: &str, artifact_id: &str) -> Result<Option<KeptJudgeReading>, WriteError> {
-        Ok(self.readings_where(session_id, "AND kind = ?2 AND artifact_id = ?3", Some(kind), Some(artifact_id))?.pop())
+    /// The reading judge type `judge` holds of one artifact of the Job. `adversarial` finds one kept
+    /// before judge types.
+    pub fn judge_reading_of(&self, session_id: &str, kind: &str, artifact_id: &str, judge: &str) -> Result<Option<KeptJudgeReading>, WriteError> {
+        Ok(self.readings_where(session_id, &format!("AND {ONE_ARTIFACT_JUDGE}"), &[kind, artifact_id, judge])?.pop())
     }
 
-    fn readings_where(
-        &self,
-        session_id: &str,
-        and: &str,
-        first: Option<&str>,
-        second: Option<&str>,
-    ) -> Result<Vec<KeptJudgeReading>, WriteError> {
-        let sql = format!("SELECT {READING} FROM judge_readings WHERE session_id = ?1 {and} ORDER BY asked_at, rowid");
+    /// The readings that match `and`, whose parameters are `?2` on in the order of `more`.
+    fn readings_where(&self, session_id: &str, and: &str, more: &[&str]) -> Result<Vec<KeptJudgeReading>, WriteError> {
+        let sql = format!("SELECT {READING} FROM judge_readings_by_judge WHERE session_id = ?1 {and} ORDER BY asked_at, rowid");
         let mut read = self.conn.prepare(&sql).map_err(reading_fault)?;
-        let mut kept: Vec<KeptJudgeReading> = match (first, second) {
-            (None, _) => read.query_map(params![session_id], reading),
-            (Some(first), None) => read.query_map(params![session_id, first], reading),
-            (Some(first), Some(second)) => read.query_map(params![session_id, first, second], reading),
-        }
-        .map_err(reading_fault)?
-        .collect::<Result<_, _>>()
-        .map_err(reading_fault)?;
+        let mut kept: Vec<KeptJudgeReading> = read
+            .query_map(params_from_iter(std::iter::once(session_id).chain(more.iter().copied())), reading)
+            .map_err(reading_fault)?
+            .collect::<Result<_, _>>()
+            .map_err(reading_fault)?;
         let mut notes = self
             .conn
             .prepare(&format!("SELECT {NOTE} FROM judge_notes WHERE session_id = ?1 AND reading = ?2 ORDER BY position"))
@@ -229,7 +235,7 @@ impl Store {
     /// The person opened reading `reading`'s notes. Whether the Job holds that reading.
     pub fn mark_judge_read(&mut self, session_id: &str, reading: &str) -> Result<bool, WriteError> {
         self.conn
-            .execute("UPDATE judge_readings SET read = 1 WHERE session_id = ?1 AND id = ?2", params![session_id, reading])
+            .execute("UPDATE judge_readings_by_judge SET read = 1 WHERE session_id = ?1 AND id = ?2", params![session_id, reading])
             .map(|changed| changed == 1)
             .map_err(keeping_fault)
     }

@@ -35,6 +35,18 @@ const TERMINAL_ASK_UNREADABLE: &str = "fleet.terminal_ask_unreadable";
 /// What ends the id of the message that says the person's answer, after the id of its ask row.
 const SAID: &str = ":said";
 
+/// The state an answered ask's row settles in.
+fn answered_as(answer: CallAnswer) -> SessionAskState {
+    match answer {
+        CallAnswer::AllowOnce => SessionAskState::AllowedOnce,
+        CallAnswer::Refuse => SessionAskState::Refused,
+        CallAnswer::AlwaysBlock => SessionAskState::AlwaysBlocked,
+        CallAnswer::AlwaysAllow => SessionAskState::AlwaysAllowed,
+        CallAnswer::AllowForSession | CallAnswer::AllowLikeThisForSession => SessionAskState::AllowedForSession,
+        CallAnswer::AllowAndRemember => SessionAskState::AllowedAndRemembered,
+    }
+}
+
 /// Whether a message row is the person's answer to one of the Job's questions, put by `person_said`.
 pub fn answers_a_question(row_id: &str) -> bool {
     row_id.starts_with("ask-") && row_id.ends_with(SAID)
@@ -256,19 +268,13 @@ impl Fleet {
         let (decided, state) = match tokio::time::timeout(held, answer).await {
             Ok(Ok(said)) => {
                 said_aloud = answers_text(&said);
-                let state = match said.answer {
-                    CallAnswer::AllowOnce => SessionAskState::AllowedOnce,
-                    CallAnswer::Refuse => SessionAskState::Refused,
+                match said.answer {
+                    CallAnswer::AllowOnce | CallAnswer::Refuse => {}
                     // A list that will not be written is not a refusal: the person
                     // answered this call, and the next one asks again.
                     CallAnswer::AlwaysAllow | CallAnswer::AlwaysBlock => {
-                        let blocked = said.answer == CallAnswer::AlwaysBlock;
                         if let Some(folder) = &said.folder {
-                            let _ = self.reach_folder_kept(folder, blocked).await;
-                        }
-                        match blocked {
-                            true => SessionAskState::AlwaysBlocked,
-                            false => SessionAskState::AlwaysAllowed,
+                            let _ = self.reach_folder_kept(folder, said.answer == CallAnswer::AlwaysBlock).await;
                         }
                     }
                     // In memory only: it goes when the session is closed, or when Fleet stops.
@@ -276,24 +282,21 @@ impl Fleet {
                         if let Some(folder) = &said.folder {
                             self.hosts().of(id).state().allowed_folders.push(folder.clone());
                         }
-                        SessionAskState::AllowedForSession
                     }
                     CallAnswer::AllowLikeThisForSession => {
                         if let Some(kind) = &said.kind {
                             let allowed = KindAllowed { kind: kind.clone(), folder: said.folder.clone() };
                             self.hosts().of(id).state().allowed_kinds.push(allowed);
                         }
-                        SessionAskState::AllowedForSession
                     }
                     CallAnswer::AllowAndRemember => {
                         let at = adapters::personal_settings(&root);
                         // A settings file that will not be written is not a
                         // refusal: the person said yes.
                         let _ = adapters::remember_the_rule(&at, &waiting.rule);
-                        SessionAskState::AllowedAndRemembered
                     }
-                };
-                (answering(&asking, &said), state)
+                }
+                (answering(&asking, &said), answered_as(said.answer))
             }
             // Fleet is stopping: answered rather than held, so the call is not cut. `#2663`.
             Ok(Err(_)) if asks.stopping() => (restarted(), SessionAskState::Unanswered),
@@ -313,18 +316,43 @@ impl Fleet {
                 (told, state)
             }
         };
-        let via = {
-            let host = self.hosts().of(id);
-            let mut held = host.state();
-            held.asked = None;
-            held.answered_via.take()
-        };
-        self.row_put(id, put(state, via)).await;
+        // An answer through `answer_session_ask` settled the row already, with the record it published.
+        if let Some(via) = self.ask_taken(id, &waiting.call) {
+            self.row_put(id, put(state, via)).await;
+        }
         if let Some(text) = said_aloud {
             self.person_said(id, &row_id, text).await;
         }
         let _ = self.published_hosted(id).await;
         Ok(decided)
+    }
+
+    /// Settle the ask `answer` answered: off the record and its row put, **before the record that goes
+    /// with the answer is published**, so no record after his answer still draws the card. Bridge drew the
+    /// answered question again, in another card, until the call's own wait had settled it.
+    pub(super) async fn ask_settled(&self, id: &str, ask: &CallInFlight, answer: CallAnswer) {
+        if let Some(via) = self.ask_taken(id, &ask.call) {
+            let row = SessionRow::Ask {
+                id: format!("ask-{}-{id}", ask.call),
+                at: self.instant(),
+                ask: ask.clone(),
+                state: answered_as(answer),
+                via,
+            };
+            self.row_put(id, row).await;
+        }
+    }
+
+    /// The ask `call` taken off the Job, and who answered it. `None` where it was taken already, so
+    /// whichever of the answer and the call's wait comes first puts its row, and the other puts none.
+    fn ask_taken(&self, id: &str, call: &str) -> Option<Option<ipc::Via>> {
+        let host = self.hosts().of(id);
+        let mut held = host.state();
+        if !held.asked.as_ref().is_some_and(|asked| asked.call == call) {
+            return None;
+        }
+        held.asked = None;
+        Some(held.answered_via.take())
     }
 
     /// What the person chose, as a message of theirs in the thread: the ask row settles into a

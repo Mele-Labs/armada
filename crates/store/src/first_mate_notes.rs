@@ -34,11 +34,16 @@ pub struct KeptFirstMateNote {
     /// An annotation's line and words, as the first mate is told them.
     pub title: Option<String>,
     pub words: Option<String>,
-    /// What an annotation's lapse needs: the send, encoded, on its batch's first row, or the note's file.
+    /// What an annotation's lapse needs: the send, encoded, on its batch's first row, or the note's file. On a note from
+    /// another Mac, the note as it crossed.
     pub payload: Option<String>,
+    /// The Mac it was made on, where that was another: this Mac's first mate holds it for that Mac.
+    pub from_mac: Option<String>,
+    /// The Mac it was sent to, whose first mate holds it: set on the Mac it was made on.
+    pub to_mac: Option<String>,
 }
 
-const COLUMNS: &str = "note, kind, project, held_at, told_at, lapsed_at, outcome, detail, settled_at, settled_by, manifest, batch, title, words, payload";
+const COLUMNS: &str = "note, kind, project, held_at, told_at, lapsed_at, outcome, detail, settled_at, settled_by, manifest, batch, title, words, payload, from_mac, to_mac";
 
 fn kept(row: &rusqlite::Row<'_>) -> rusqlite::Result<KeptFirstMateNote> {
     Ok(KeptFirstMateNote {
@@ -57,6 +62,8 @@ fn kept(row: &rusqlite::Row<'_>) -> rusqlite::Result<KeptFirstMateNote> {
         title: row.get(12)?,
         words: row.get(13)?,
         payload: row.get(14)?,
+        from_mac: row.get(15)?,
+        to_mac: row.get(16)?,
     })
 }
 
@@ -65,7 +72,7 @@ impl Store {
     pub fn hold_first_mate_note(&mut self, note: &KeptFirstMateNote) -> Result<bool, WriteError> {
         self.conn
             .execute(
-                &format!("INSERT INTO first_mate_notes ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15) ON CONFLICT DO NOTHING"),
+                &format!("INSERT INTO first_mate_notes ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17) ON CONFLICT DO NOTHING"),
                 params![
                     note.note,
                     note.kind,
@@ -81,7 +88,9 @@ impl Store {
                     note.batch,
                     note.title,
                     note.words,
-                    note.payload
+                    note.payload,
+                    note.from_mac,
+                    note.to_mac
                 ],
             )
             .map(|held| held == 1)
@@ -141,6 +150,25 @@ impl Store {
             )
             .map(|settled| settled > 0)
             .map_err(fault("settling a note held for a first mate"))
+            .map_err(WriteError::Database)
+    }
+
+    /// Queue `act`, a note's crossing to Mac `mac` or its end crossing back, under the note's id `id`. Sent with the acts
+    /// queued for that Mac, in one order, and never listed as his.
+    pub fn queue_note_act(&mut self, mac: &str, id: &str, at: i64, act: &str) -> Result<i64, WriteError> {
+        self.conn
+            .execute("INSERT INTO other_mac_project_acts (mac, kind, id, at, act) VALUES (?1, 'note', ?2, ?3, ?4)", params![mac, id, at, act])
+            .map_err(fault("queueing a note for another Mac"))
+            .map_err(WriteError::Database)?;
+        Ok(self.conn.last_insert_rowid())
+    }
+
+    /// Take back what waits to cross for note `id`. Whether anything waited.
+    pub fn drop_queued_note(&mut self, id: &str) -> Result<bool, WriteError> {
+        self.conn
+            .execute("DELETE FROM other_mac_project_acts WHERE kind = 'note' AND id = ?1", params![id])
+            .map(|dropped| dropped > 0)
+            .map_err(fault("taking back a note queued for another Mac"))
             .map_err(WriteError::Database)
     }
 }

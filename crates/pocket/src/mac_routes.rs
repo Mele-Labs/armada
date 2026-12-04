@@ -33,7 +33,8 @@ pub(crate) fn refused_frozen(gateway: &Gateway, mac: &str) -> Option<Response> {
 }
 
 /// `GET /api/mac/sessions`, `/api/mac/bug_reports`, `/api/mac/preview_offers`, `/api/mac/projects`, `/api/mac/session`,
-/// `/api/mac/thread`, `/api/mac/artifacts`, `/api/mac/artifact_page` and `/api/mac/margin`: Fleet's answer as it came.
+/// `/api/mac/thread`, `/api/mac/artifacts`, `/api/mac/artifact_page`, `/api/mac/margin` and `/api/mac/first_mate_acts`:
+/// Fleet's answer as it came.
 pub async fn read(State(gateway): State<Gateway>, Extension(MacId(mac)): Extension<MacId>, uri: Uri) -> Response {
     read_as(gateway, mac, uri, false).await
 }
@@ -70,6 +71,17 @@ async fn read_as(gateway: Gateway, mac: String, uri: Uri, named: bool) -> Respon
 /// handed to Fleet's `/other_mac/project_act` as it came. Fleet answers it, and refuses it where the project is
 /// not shared; its status and body are passed back as they were said.
 pub async fn project_act(State(gateway): State<Gateway>, Extension(MacId(mac)): Extension<MacId>, body: Bytes) -> Response {
+    posted(gateway, mac, "/other_mac/project_act", body).await
+}
+
+/// `POST /api/mac/first_mate_undo`: an Undo the other Mac's person pressed on its Record of one of this Mac's shared
+/// projects' first mates, handed to Fleet's `/other_mac/first_mate_undo` as it came, its answer passed back as said.
+pub async fn first_mate_undo(State(gateway): State<Gateway>, Extension(MacId(mac)): Extension<MacId>, body: Bytes) -> Response {
+    posted(gateway, mac, "/other_mac/first_mate_undo", body).await
+}
+
+/// `body` handed to Fleet's `target` as it came, and Fleet's status and body passed back as they were said.
+async fn posted(gateway: Gateway, mac: String, target: &str, body: Bytes) -> Response {
     if let Some(refused) = refused_frozen(&gateway, &mac) {
         return refused;
     }
@@ -77,7 +89,7 @@ pub async fn project_act(State(gateway): State<Gateway>, Extension(MacId(mac)): 
         Ok(port) => port,
         Err(refused) => return refused,
     };
-    let answer = match fleet_client::send(port, "POST", "/other_mac/project_act", Some(&body)).await {
+    let answer = match fleet_client::send(port, "POST", target, Some(&body)).await {
         Ok(answer) => answer,
         Err(_) => return refusal(StatusCode::SERVICE_UNAVAILABLE, NOT_ANSWERING),
     };

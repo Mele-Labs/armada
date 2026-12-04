@@ -69,6 +69,9 @@ pub fn said_of(act: &JobAct, waiting: &[WaitingItem]) -> Said {
         JobAct::Move { .. } => said("Bring here", None),
         JobAct::Arrive(_) | JobAct::MoveSettled(_) => said("Move", None),
         JobAct::AnswerRead(_) => said("Answer read", None),
+        // Kept in a queue of their own, which `list_queued` never names; here only so the match is whole.
+        JobAct::HoldNote(note) => said("Note", Some(first_line(&note.title))),
+        JobAct::NoteBack(_) => said("Note", None),
         JobAct::Notes(body) => said("Notes", body.notes.first().map(|note| first_line(&note.said))),
         JobAct::ArtifactPress(body) => said("Press", Some(body.action.clone())),
         JobAct::ArtifactVote(body) => said("Vote", Some(body.vote.clone())),

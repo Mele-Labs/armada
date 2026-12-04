@@ -184,6 +184,7 @@ pub struct SettingsOverlay {
     pub review_offer: super::review_offer::ReviewOffer,
     /// Pull requests › the review tools a rule runs on every pull request.
     pub review_rule: super::review_rule::ReviewRule,
+    pub judge_rule: super::judge_rule::JudgeRule,
     /// Settings › Judges.
     pub judges: super::judges::JudgesPage,
     /// Where each slider's track was drawn last frame, by key, so a press reads as a figure.
@@ -317,6 +318,7 @@ impl SettingsOverlay {
             judges: super::judges::JudgesPage::new(window, cx),
             review_offer: Default::default(),
             review_rule: Default::default(),
+            judge_rule: Default::default(),
             tracks: Rc::default(),
             meter: None,
             keys: None,
@@ -796,6 +798,7 @@ impl SettingsOverlay {
                     this.read_review_tools(window, cx);
                     this.make_review_stops(cx);
                     this.read_review_rule(window, cx);
+                    this.read_judge_rule(window, cx);
                 }
                 let scope = &mut this.scope;
                 match every {
@@ -1287,7 +1290,7 @@ impl SettingsOverlay {
     /// A grid cell's keys: Enter and Space open its choices, or flip the share switch; Backspace and Delete clear a
     /// value the project sets; the arrows move between cells. ← from the first column is the sidebar's.
     fn grid_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if matches!(key, "enter" | "space" | "up" | "down") && (self.review_tool_key(key, window, cx) || self.review_rule_key(key, window, cx)) {
+        if matches!(key, "enter" | "space" | "up" | "down") && (self.review_tool_key(key, window, cx) || self.review_rule_key(key, window, cx) || self.judge_rule_key(key, window, cx)) {
             return true;
         }
         let Some(cell) = self.cell_focused(window) else { return false };

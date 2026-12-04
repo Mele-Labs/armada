@@ -20,6 +20,8 @@ fn note(id: &str, held_at: &str) -> KeptFirstMateNote {
         title: None,
         words: None,
         payload: None,
+        from_mac: None,
+        to_mac: None,
     }
 }
 

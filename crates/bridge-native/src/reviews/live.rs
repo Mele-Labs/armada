@@ -154,6 +154,8 @@ impl ReviewsScreen {
         this.sent_findings = HashMap::new();
         this.review_tools = Vec::new();
         this.judging.mock.clear();
+        // Kept on this Mac by the live screen alone: a walk draws at the default and leaves his width be.
+        this.rail_width = super::rail_width::load();
         let moved = cx.subscribe_in(fleet, window, |this, _, moved: &ReviewRunsMoved, window, cx| this.runs_moved(moved, window, cx));
         let lists_moved = cx.subscribe_in(fleet, window, |this, _, moved: &ReviewListsMoved, window, cx| this.lists_moved(moved, window, cx));
         this.live = Some(Live {
@@ -177,6 +179,13 @@ impl ReviewsScreen {
 
     pub(super) fn is_live(&self) -> bool {
         self.live.is_some()
+    }
+
+    /// The Files rail's width kept for the next launch, by the live screen only.
+    pub(super) fn keep_rail_width(&self) {
+        if self.is_live() {
+            super::rail_width::keep(self.rail_width);
+        }
     }
 
     fn port(&self, cx: &gpui::App) -> Option<u16> {

@@ -10,7 +10,7 @@ use chrono::{DateTime, Local};
 use gpui::{div, prelude::*, AnyElement, Animation, AnimationExt, Context, FontWeight, KeyDownEvent, MouseButton, Role, SharedString, Window};
 use ipc::{Instant, JudgeArtifact, JudgeKind, JudgeReading, JudgeState, SessionRow, ThreadItem};
 
-use super::judge::{how_of, reading_of, Pinned};
+use super::judge::{how_of, readings_of, Pinned};
 use super::rows::{glyph, mono, tip, Size};
 use super::{Extra, JobView, Page};
 use crate::dropdown::Entry;
@@ -124,25 +124,25 @@ impl JobView {
 
     // ---- On a card -------------------------------------------------------------------------
 
-    /// A card's Judge: its press, and the notes of the reading of it. `card` is the card's own key, which the Judge's key
-    /// finds it by.
+    /// A card's Judge: its press, and the notes of each judge's reading of it. `card` is the card's own key, which the
+    /// Judge's key finds it by.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn judge_on_card(&self, ix: usize, card: &str, artifact: JudgeArtifact, page: &Page, look: &Look, cx: &Context<Self>) -> Option<OnCard> {
         let job = self.shown.clone()?;
-        let reading = self.record(&job, cx).and_then(|record| reading_of(record, artifact.kind, &artifact.id));
+        let readings = self.record(&job, cx).map(|record| readings_of(record, artifact.kind, &artifact.id)).unwrap_or_default();
         let key = card_key(&artifact);
         page.cards.judgeable.borrow_mut().insert(card.to_string(), (ix, key.clone(), artifact.clone()));
-        let press = self.judge_press(ix, &key, artifact, reading, &[], page, look, cx);
-        let notes = self.card_notes(&key, reading, page, look, cx);
+        let press = self.judge_press(ix, &key, artifact, &readings, &[], page, look, cx);
+        let notes = self.card_notes(&key, &readings, page, look, cx);
         Some(OnCard { press, notes })
     }
 
-    /// What a reading of a card left, for inside the card: its notes, and what Fleet said where it refused. Its rows are
-    /// settled from the whole list, since the Judged card draws the same notes.
-    pub(super) fn card_notes(&self, key: &str, reading: Option<&JudgeReading>, page: &Page, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
-        let notes = reading.and_then(|reading| Pinned::whole_job(super::acts::SHEET, key, reading)).and_then(|at| self.notes_list(&at, at.whole(), "Notes from the judge".to_string(), page, look, cx));
+    /// What the judges' readings of a card left, for inside the card: each one's notes, and what Fleet said where it refused.
+    /// Its rows are settled from the whole list, since the Judged card draws the same notes.
+    pub(super) fn card_notes(&self, key: &str, readings: &[&JudgeReading], page: &Page, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        let notes: Vec<AnyElement> = readings.iter().filter_map(|reading| Pinned::whole_job(super::acts::SHEET, key, *reading)).filter_map(|at| self.notes_list(&at, at.whole(), "Notes from the judge".to_string(), page, look, cx)).collect();
         let refused = page.cards.said.get(key).map(|why| super::acts::refusal(look, key, why.clone()));
-        (notes.is_some() || refused.is_some()).then(|| div().flex().flex_col().min_w_0().gap(look.length(token::SPACE_2)).children(notes).children(refused).into_any_element())
+        (!notes.is_empty() || refused.is_some()).then(|| div().flex().flex_col().min_w_0().gap(look.length(token::SPACE_2)).children(notes).children(refused).into_any_element())
     }
 
     /// Whether the box or the keys are on the Judge of a reply, which keeps the bar under the reply shown.
@@ -166,7 +166,11 @@ impl JobView {
     pub(super) fn judged_card(&self, id: &str, artifact: &JudgeArtifact, at: &Instant, page: &Page, look: &Look, now: DateTime<Local>, cx: &Context<Self>) -> AnyElement {
         let job = self.shown.clone().unwrap_or_default();
         let record = self.record(&job, cx);
-        let reading = record.and_then(|record| record.judge_readings.iter().find(|one| id.strip_prefix("judged:") == Some(one.id.as_str())).or_else(|| reading_of(record, artifact.kind, &artifact.id)));
+        // A card whose reading has since been replaced shows the newest reading of what it read.
+        let reading = record.and_then(|record| {
+            let newest = || readings_of(record, artifact.kind, &artifact.id).into_iter().max_by(|a, b| a.asked_at.as_str().cmp(b.asked_at.as_str()));
+            record.judge_readings.iter().find(|one| id.strip_prefix("judged:") == Some(one.id.as_str())).or_else(newest)
+        });
         let hue = look.color(token::STATUS_AWAITING_REVIEW);
         let words = artifact.kind == JudgeKind::Excerpt;
         let title = if words { "the selected words" } else { artifact.title.as_str() };
@@ -298,9 +302,10 @@ impl JobView {
             view.update(cx, |this, cx| {
                 let Some(job) = this.shown.clone() else { return };
                 let Some(page) = this.pages.get(&job) else { return };
-                let Some(reading) = this.record(&job, cx).and_then(|record| reading_of(record, artifact.kind, &artifact.id)) else { return };
-                let first = reading.notes.iter().find(|note| how_of(page, reading, note).is_none()).or_else(|| reading.notes.first());
-                if let Some(spot) = first.and_then(|note| page.keys.spot_of(&format!("finding:{}:{}", reading.id, note.id))) {
+                let Some(record) = this.record(&job, cx) else { return };
+                let notes: Vec<(&JudgeReading, &ipc::JudgeNote)> = readings_of(record, artifact.kind, &artifact.id).into_iter().flat_map(|one| one.notes.iter().map(move |note| (one, note))).collect();
+                let first = notes.iter().find(|(one, note)| how_of(page, one, note).is_none()).or_else(|| notes.first());
+                if let Some(spot) = first.and_then(|(one, note)| page.keys.spot_of(&format!("finding:{}:{}", one.id, note.id))) {
                     window.focus(&spot.focus, cx);
                     cx.notify();
                 }
