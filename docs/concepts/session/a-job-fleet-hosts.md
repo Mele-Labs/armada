@@ -192,6 +192,12 @@ files, which still land in the checkout**: an ignored file written on a slot bra
 would never reach it. The hosting row's `setup` marks the job as Setup's, so the
 window outlasts the `manifest_id` it is bound to.
 
+**A project's first mate writes in its own folder and nowhere else.**
+It holds no repository and no slot, so the gate keeps it to the folder Fleet started it in: a file tool's path under it passes, its pages under `.armada/documents/` there and its scratch files, and every other path is refused, a checkout's own `.armada/documents/` included.
+A shell line that writes passes only where it stands in the folder, every absolute path it names is under it (bar `/dev/null`), and it holds no variable, `~`, substitution, `..` or interpreter, since what such a line writes cannot be read from it.
+Its reads go anywhere a project's gate lets them.
+`fleet::session_host::gate`, `first_mate_wrote`.
+
 The same slots decide for **every write path alike**:
 
 | Write | Placed by |
