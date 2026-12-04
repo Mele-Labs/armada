@@ -11,6 +11,7 @@
 //! check and the window play the same list. Each step aims at a `{role, name}` from
 //! [`crate::labels`], which is what VoiceOver reads too.
 
+pub mod retro_one_job;
 pub mod all;
 pub mod bar;
 pub mod check;
@@ -26,7 +27,6 @@ pub mod new_project;
 pub mod notes;
 pub mod project_filter;
 pub mod project_switch;
-pub mod retro_one_job;
 pub mod stage;
 pub mod stand_in;
 pub mod strip_marks;
