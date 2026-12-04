@@ -561,7 +561,7 @@ impl JobView {
             let key = key.clone();
             move |this, event: &KeyDownEvent, window, cx| {
                 // Keys typed in the Ask for changes box are its words: a space there must not open the step full size.
-                if event.keystroke.modifiers.modified() || this.walk_note_typing(&key, window, cx) {
+                if event.keystroke.modifiers.modified() || this.walk_note_typing(&key, window, cx) || this.explain_typing(window, cx) {
                     return;
                 }
                 match event.keystroke.key.as_str() {
@@ -823,6 +823,15 @@ impl JobView {
                         .child(button("walk-ask-send", "Send", Weight::Pick, "Send it back with this note", !blank, Box::new(move |this, window, cx| this.walk_ask_send(&send, window, cx)))),
                 )
         });
+        // Explain stands beside Open walk; its talk opens under the walk, over the foot.
+        let explain_key = super::explain::walk_key(url);
+        let explain = {
+            let owner = self.shown.as_ref().map_or_else(String::new, |job| job.to_string());
+            let ask = self.explain_ask(explain_key.clone(), walk.title.clone(), owner, Some(format!("walk:{url}")), cx);
+            let base = press(SharedString::from(format!("walk-explain:{key}")), "Explain".into(), Some(super::explain::GLYPH), None, Weight::Plain, look).tooltip(tip(super::explain::TIP));
+            labelled(pressed(base, cx, move |this, window, cx| this.explain(ask.clone(), window, cx)), Role::Button, format!("Explain {}", walk.title)).into_any_element()
+        };
+        let talk = self.explain_talk(&explain_key, look, cx).map(|talk| div().px(look.length(token::SPACE_4)).pt(look.length(token::SPACE_3)).child(talk));
         let foot = div()
             .flex()
             .flex_wrap()
@@ -834,12 +843,13 @@ impl JobView {
             .border_t(look.length(token::BORDER_WIDTH))
             .border_color(look.color(token::BORDER_SUBTLE))
             .child(open)
+            .child(explain)
             .child(div().flex_1())
             .children(ask)
             .children(approve)
             .children(ship);
 
-        Some(labelled(frame.child(head).children(brief).children(said).children(refused).children(view).children(note).child(foot), Role::Article, name).into_any_element())
+        Some(labelled(frame.child(head).children(brief).children(said).children(refused).children(view).children(note).children(talk).child(foot), Role::Article, name).into_any_element())
     }
 
     /// His Ask for changes as one line: the pencil, the Changes asked chip, his note cut to the line, the time, and where the walk's

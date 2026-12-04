@@ -118,6 +118,13 @@ fn a_pages_own_script_runs_and_cannot_press_for_him() {
     plays("native-page-scripts");
 }
 
+/// Explain on a quiz question, the Needs you card, takes, a walk's card and a started Job's question: each press opens a talk
+/// with his ask and Explaining, and the mock Job's answer comes into it.
+#[test]
+fn explain_opens_a_talk_and_the_answer_comes_into_it() {
+    plays("explain-button");
+}
+
 /// `--check` draws a walk the same each time it is played, so a replay against the pictures he approved
 /// drifts only when the screen did: the merge strip pulses and tells the time, and its second play,
 /// set against its first, reports no step drifted.

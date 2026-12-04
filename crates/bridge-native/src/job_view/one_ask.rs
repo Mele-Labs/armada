@@ -707,6 +707,9 @@ impl JobView {
         let more = pressed(glyph_button(look, "ask-build-more".into(), "More", "ellipsis", Press::Secondary, words).tooltip(tip(super::ready_card::more_said(&card))), cx, move |this, window, cx| {
             this.open_build_more(SHEET, &held, how_off, false, window, cx)
         });
+        let explain_key = format!("ask:{}", item.id);
+        let ask = self.explain_ask(explain_key.clone(), card.about.clone(), item.job.clone(), Some(item.id.clone()), cx);
+        let explain = pressed(glyph_button(look, "ask-build-explain".into(), "Explain", super::explain::GLYPH, Press::Secondary, words).tooltip(tip(super::explain::TIP)), cx, move |this, window, cx| this.explain(ask.clone(), window, cx));
         let drawn = self.shown.as_ref().and_then(|job| self.pages.get(job)).map(|page| page.keys.spot(&format!("remind:{}", card.id), cx).bounds);
         let more = div().relative().flex_none().child(labelled(more, Role::Button, "More")).children(drawn.map(|drawn| gpui::canvas(move |bounds, _, _| drawn.set(bounds), |_, _, _, _| {}).absolute().top_0().left_0().size_full()));
         let answers = div()
@@ -717,7 +720,8 @@ impl JobView {
             .children(refresh)
             .child(labelled(good, Role::Button, "Looks good"))
             .child(labelled(changes, Role::Button, "Ask for changes"))
-            .child(more);
+            .child(more)
+            .child(labelled(explain, Role::Button, "Explain"));
         // Fleet's reason, where it refused a Skip or a Remind me pressed here, stands under the buttons.
         let page = self.shown.as_ref().and_then(|job| self.pages.get(job));
         let refused = page.and_then(|page| page.cards.said.get(&card.id).cloned()).map(|why| super::acts::refusal(look, &card.id, why));
@@ -729,7 +733,8 @@ impl JobView {
         // While the train runs, the car's tests, and its stage where that is not his build, stand under what it is.
         let car = card.lane.as_ref().map(|lane| self.ready_car(SHEET, &card, lane, &preview, look, cx));
         let state = state.filter(|_| car.is_none());
-        Some(div().flex().flex_col().gap(look.length(token::SPACE_2)).child(about).children(car).children(state).child(labelled(answers, Role::Toolbar, "Answers")).children(note).children(refused).into_any_element())
+        let talk = self.explain_talk(&explain_key, look, cx);
+        Some(div().flex().flex_col().gap(look.length(token::SPACE_2)).child(about).children(car).children(state).child(labelled(answers, Role::Toolbar, "Answers")).children(note).children(refused).children(talk).into_any_element())
     }
 
     /// A question's options as buttons, each with its number, the Job's pick marked; then Answer in words.
@@ -787,7 +792,16 @@ impl JobView {
                 "Answer in words",
             )
         });
-        labelled(div().id("ask-options").flex().flex_wrap().items_center().gap(look.length(token::SPACE_2)).children(buttons).children(words), Role::Toolbar, "Answers").into_any_element()
+        // Explain goes to the Job that asked: a started Job's question is that Job's, and its talk names it.
+        let key = format!("ask:{}", now.item.id);
+        let ask = self.explain_ask(key.clone(), now.item.name.clone(), now.job().to_string(), Some(now.item.id.clone()), cx);
+        let explain = labelled(
+            pressed(glyph_button(look, "ask-explain".into(), "Explain", super::explain::GLYPH, Press::Ghost, true).tooltip(tip(super::explain::TIP)), cx, move |this, window, cx| this.explain(ask.clone(), window, cx)),
+            Role::Button,
+            "Explain",
+        );
+        let answers = labelled(div().id("ask-options").flex().flex_wrap().items_center().gap(look.length(token::SPACE_2)).children(buttons).children(words).child(explain), Role::Toolbar, "Answers");
+        div().flex().flex_col().gap(look.length(token::SPACE_3)).child(answers).children(self.explain_talk(&key, look, cx)).into_any_element()
     }
 
     /// A draft's words in their box, cut clean after the first lines. A press on the box, or Show all under it, opens the whole of
@@ -929,7 +943,7 @@ impl JobView {
     /// The card's keys: a number answers the option or picks the take, Esc folds the card. The takes keep their own keys.
     fn on_ask_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.shown.clone() else { return };
-        if !self.dock_focus.contains_focused(window, cx) {
+        if !self.dock_focus.contains_focused(window, cx) || self.explain_typing(window, cx) {
             return;
         }
         self.hold_front(cx);

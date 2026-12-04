@@ -36,6 +36,7 @@ mod deck_quiz;
 mod delivery_line;
 mod draft_doc;
 mod dock;
+mod explain;
 mod stuck_row;
 mod needs_card;
 mod leftovers_card;

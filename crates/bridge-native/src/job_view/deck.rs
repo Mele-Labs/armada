@@ -315,7 +315,7 @@ impl JobView {
                 page.cards.kept_seen.borrow_mut().push((format!("dnote:{key}:{front}"), SHEET, true, false));
             }
         }
-        let footer = self.deck_buttons(id, key, &source, Buttons { front, total, primary, ready, target, skip, more: deck.more[front], talking: quiz.is_some() && deck.talking == Some(front), answers: answers.clone() }, look, cx);
+        let footer = self.deck_buttons(id, key, &source, Buttons { front, total, primary, ready, target, skip, more: deck.more[front], talking: quiz.is_some() && deck.talking == Some(front), answers: answers.clone(), question: question.question.clone() }, look, cx);
         // Enter in the typed Other box does what the footer's primary press does.
         let typed_box = other_on
             .then(|| self.box_of(&format!("dock:{key}:{front}"), Mode::Note, "Other", look, cx))
@@ -331,7 +331,11 @@ impl JobView {
             });
         let note_box = (!matches!(source, Source::Waiting(_))).then(|| self.box_of(&format!("dnote:{key}:{front}"), Mode::Note, "Note", look, cx)).flatten();
         let talking = quiz.is_some() && deck.talking == Some(front);
-        let talk = quiz.as_ref().and_then(|card| self.quiz_talk(id, key, front, card, talking, look, cx));
+        let talk = match &quiz {
+            Some(card) => self.quiz_talk(id, key, front, card, talking, look, cx),
+            // Any other question has a talk only once Explain asked on it.
+            None => self.explain_talk(&super::explain::deck_key(key, front), look, cx),
+        };
         let said = self.dock_of(id).and_then(|dock| dock.said.get(&format!("question:{key}")).cloned());
         let body = labelled(
             div()
