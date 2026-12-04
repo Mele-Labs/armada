@@ -572,8 +572,23 @@
    "additions": 37,
    "deletions": 5,
    "mergeable": "mergeable",
-   "review": "required",
+   "review": "changes_requested",
    "approvals": 0,
+   "reviewers": [
+    {"login": "ana-lopez", "kind": "person", "verdict": "changes_requested", "name": "Ana Lopez", "url": "https://forge.example/ana-lopez", "team": "team-platform"},
+    {"login": "bo", "kind": "person", "name": "Bo Lindqvist", "url": "https://forge.example/bo", "team": "team-platform"},
+    {"login": "cyrus", "kind": "person", "verdict": "approved", "name": "Cyrus Amini", "url": "https://forge.example/cyrus", "team": "team-platform"},
+    {"login": "dee", "kind": "person", "name": "Dee Park", "url": "https://forge.example/dee", "team": "team-web"},
+    {"login": "eli", "kind": "person", "verdict": "approved", "name": "Eli Brandt", "url": "https://forge.example/eli", "team": "team-web"},
+    {"login": "fern", "kind": "person", "verdict": "commented", "name": "Fern Osei", "url": "https://forge.example/fern", "team": "team-design"},
+    {"login": "gus", "kind": "person", "name": "Gus Moreau", "url": "https://forge.example/gus", "team": "data-eng"},
+    {"login": "hana", "kind": "person", "verdict": "approved", "name": "Hana Sato", "url": "https://forge.example/hana", "team": "data-eng"},
+    {"login": "ivo", "kind": "person", "verdict": "approved", "name": "Ivo Petrov", "url": "https://forge.example/ivo"},
+    {"login": "jules", "kind": "person", "name": "Jules Martin", "url": "https://forge.example/jules"},
+    {"login": "team-platform", "kind": "team"},
+    {"login": "team-web", "kind": "team"},
+    {"login": "appsec-reviewers", "kind": "team"}
+   ],
    "conversation": [
     {
      "kind": "comment",

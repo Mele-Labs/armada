@@ -11,3 +11,10 @@
   size = "16px"
   status = "Proposed"
   notes = "Proposed 28 Nov 2026 for the Vitals page, a mock the owner has not looked at yet; he may rule it out. Who started a compile: armada check, a Fleet build, rust-analyzer or a bare cargo."
+
+[[icons.users.usage]]
+  means = "A team asked to review, on its card's band among the pull request's reviewers"
+  group = "PR tab"
+  size = "12px"
+  status = "Proposed"
+  notes = "Proposed 4 Dec 2026 for the native PR tab's To talk to and Approved rows. Drawn in `--text-on-accent` on a square of the team's chart hue. Tooltip `Team`."

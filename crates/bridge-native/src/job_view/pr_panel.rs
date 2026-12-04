@@ -12,8 +12,7 @@ use gpui::{
 use gpui_component::input::{Enter, InputEvent, Textarea, TextareaState};
 use gpui_component::Sizable;
 use ipc::{
-    PullRequestCheckState, PullRequestEntry, PullRequestMergeable, PullRequestPage, PullRequestReviewState, PullRequestReviewer, PullRequestReviewerKind, PullRequestVerdict, PullRequestWriteKind,
-    PullReviewThread,
+    PullRequestCheckState, PullRequestEntry, PullRequestMergeable, PullRequestPage, PullRequestReviewState, PullRequestVerdict, PullRequestWriteKind, PullReviewThread,
 };
 
 use super::pulls::{gate_of, Gate, Pull, PullAct, PullChecks, PullState};
@@ -243,33 +242,78 @@ fn standing(pull: &Pull, at: Option<u32>, review: Option<PullRequestReviewState>
     (what.into(), icon, tone)
 }
 
-/// What stands in the way of a blocked merge, in one muted line under the head: its checks, its
-/// conflicts and its reviews, as far as the page says them.
-fn blocked_facts(pull: &Pull, page: Option<&PullRequestPage>) -> Option<String> {
-    if pull.ended() || gate_of(pull.merge) != Gate::Blocked {
-        return None;
+/// The act at the end of the title's line: what a press does, or where it stands once nothing is left to press.
+#[derive(Debug, PartialEq)]
+struct Act {
+    which: Option<PullAct>,
+    word: SharedString,
+    said: &'static str,
+    icon: &'static str,
+    hue: Token,
+}
+
+/// The act a pull request offers (`PullRequestActs`), in the hue of where it stands. `at` is its place in the
+/// merge queue. None where nothing moves it on and it has not ended, as with conflicts or failed checks.
+fn act_of(pull: &Pull, at: Option<u32>) -> Option<Act> {
+    let act = |which, word: &str, said, icon, hue| Some(Act { which, word: SharedString::from(word.to_string()), said, icon, hue });
+    let (merge, auto) = (token::STATUS_COMPLETED_SUCCESS, token::ACCENT);
+    if pull.state == PullState::Merged {
+        return act(None, "Merged", "It merged", "git-merge", merge);
     }
-    let mut facts = vec![match pull.checks {
-        PullChecks::Passed => "Checks passed",
-        PullChecks::Running => "Checks running",
-        PullChecks::Failed => "Checks failed",
-    }];
-    if let Some(page) = page {
+    if pull.state == PullState::Closed {
+        return act(None, "Closed", "It was closed without merging", "git-pull-request-closed", token::STATUS_NOT_STARTED);
+    }
+    if pull.queued {
+        let word = at.map_or_else(|| "In merge queue".to_string(), |at| format!("{} in merge queue", ordinal(at)));
+        return act(None, &word, "It merges when its turn in the queue comes", "clock", token::STATUS_RUNNING);
+    }
+    if pull.state == PullState::Draft {
+        return act(Some(PullAct::Ready), "Ready for review", "Marks it ready for review", "git-pull-request", auto);
+    }
+    match gate_of(pull.merge) {
+        Gate::Merges => act(Some(PullAct::Merge), "Merge", "Merges it now", "git-merge", merge),
+        Gate::Blocked if pull.auto => act(None, "Auto-merge on", "It merges once nothing blocks it", "git-merge", token::STATUS_RUNNING),
+        Gate::Blocked => act(Some(PullAct::AutoMerge), "Enable auto-merge", "Merges it once nothing blocks it", "git-merge", auto),
+        Gate::Behind | Gate::Conflicts => None,
+        // A Fleet before the forge's verdict: the Checks decide.
+        Gate::Checks => match pull.checks {
+            PullChecks::Passed => act(Some(PullAct::Merge), "Merge", "Merges it now", "git-merge", merge),
+            PullChecks::Running if pull.auto => act(None, "Auto-merge on", "It merges when every check passes", "git-merge", token::STATUS_RUNNING),
+            PullChecks::Running => act(Some(PullAct::AutoMerge), "Enable auto-merge", "Merges it when every check passes", "git-merge", auto),
+            PullChecks::Failed => None,
+        },
+    }
+}
+
+/// The merge box's chips, each a fact in the hue of its state: its checks, auto-merge, its reviews and its
+/// conflicts. `what` is the strip's headline: a fact it already says is not said twice.
+fn status_chips(pull: &Pull, page: Option<&PullRequestPage>, what: &str) -> Vec<(&'static str, &'static str, &'static str, Token)> {
+    let mut chips = Vec::new();
+    let (icon, said, tone) = checks_fact(pull);
+    let said_already = matches!((what, pull.checks), ("Checks failed", _) | ("Checks running", _) | ("Ready to merge", PullChecks::Passed));
+    if !said_already {
+        chips.push(("checks", icon, said, tone.hue()));
+    }
+    if pull.auto && !pull.ended() {
+        chips.push(("auto", "git-merge", "Auto-merge on", token::STATUS_RUNNING));
+    }
+    let Some(page) = page else { return chips };
+    match (page.review, page.approvals) {
+        (PullRequestReviewState::ChangesRequested, _) => chips.push(("review", "ban", "Changes asked", token::STATUS_COMPLETED_FAILED)),
+        (PullRequestReviewState::Approved, _) | (_, 1..) => chips.push(("review", "check", "Approved", token::STATUS_COMPLETED_SUCCESS)),
+        // Where the forge names who, the reviewers under the chips say it.
+        (PullRequestReviewState::Required, _) if page.reviewers.is_empty() && what != "Review required" => chips.push(("review", "user-check", "Review required", token::STATUS_AWAITING_REVIEW)),
+        (PullRequestReviewState::Required | PullRequestReviewState::None, _) => {}
+    }
+    if !pull.ended() {
         match page.mergeable {
-            PullRequestMergeable::Mergeable => facts.push("No conflicts"),
-            PullRequestMergeable::Conflicting => facts.push("Conflicts"),
+            PullRequestMergeable::Conflicting if gate_of(pull.merge) == Gate::Conflicts => {}
+            PullRequestMergeable::Conflicting => chips.push(("conflicts", "git-branch", "Conflicts", token::STATUS_COMPLETED_FAILED)),
+            PullRequestMergeable::Mergeable => chips.push(("conflicts", "git-branch", "No conflicts", token::STATUS_COMPLETED_SUCCESS)),
             PullRequestMergeable::Unknown => {}
         }
-        match page.review {
-            // Where the forge names who, Review required from says it in the merge box.
-            PullRequestReviewState::Required if page.reviewers.is_empty() => facts.push("Needs an approving review"),
-            PullRequestReviewState::Required => {}
-            PullRequestReviewState::ChangesRequested => facts.push("Changes requested"),
-            PullRequestReviewState::Approved => facts.push("Approved"),
-            PullRequestReviewState::None => {}
-        }
     }
-    Some(facts.join(" \u{b7} "))
+    chips
 }
 
 /// One row of the merge queue a pull request is in (`PlaceRow`).
@@ -1121,8 +1165,7 @@ impl JobView {
 }
 
 impl JobView {
-    /// The panel as the body of its tab: the manifest as its first line, with the way back where it was opened from an
-    /// issue; the head; the strip of where it stands and his notes, in one place on every tab; then the body and
+    /// The panel as the body of its tab: the way back as its first line where it was opened from an issue; the head; the strip of where it stands and his notes, in one place on every tab; then the body and
     /// comment box, and the file list beside them on Files where the pane has the room. The plates stand inside the
     /// body on every tab but Files, at every width, where Classic stands them off the leading edge.
     pub(super) fn render_pull_panel(&self, width: Pixels, cx: &Context<Self>) -> Option<AnyElement> {
@@ -1172,8 +1215,8 @@ impl JobView {
                 said,
             )
         });
-        let manifest = pull.manifest.clone().map(|name| div().flex_1().min_w_0().truncate().font_family(mono(look)).text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(name)));
-        let first = (back.is_some() || manifest.is_some()).then(|| first.children(back).children(manifest));
+        // The repository is a chip under the title, so the first line stands only for the way back.
+        let first = back.map(|back| first.child(back));
         let margin = look.length(token::SPACE_4);
         let wide = look.length(token::W_DIALOG_WIDE);
         let aside_w = px(336.);
@@ -1281,96 +1324,39 @@ impl JobView {
         } else {
             Vec::new()
         };
-        let why = (!failing.is_empty()).then(|| div().truncate().font_family(mono(look)).text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(failing.join(", "))));
-        // A blocked merge says why in one muted line, so the facts below do not say it again.
-        let blocked = blocked_facts(pull, page);
-        let why = why.or_else(|| blocked.clone().map(|line| div().truncate().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(line))));
-        let status = (why.is_some() || at.is_some()).then(|| div()
-            .flex()
-            .items_center()
-            .gap(look.length(token::SPACE_3))
-            .child(div().flex_1().min_w_0().children(why))
-            .children(at.map(|at| {
+        // One row of chips, each a fact in its state's hue; the failing checks are named on their own plate.
+        let chips: Vec<AnyElement> = status_chips(pull, page, what.as_ref())
+            .into_iter()
+            .map(|(key, icon, said, hue)| {
+                let hue = look.color(hue);
                 labelled(
                     div()
-                        .id("pull-place")
+                        .id(SharedString::from(format!("pull-fact:{key}")))
                         .flex_none()
-                        .font_family(mono(look))
-                        .text_size(look.length(token::TEXT_2XL))
-                        .line_height(gpui::relative(1.))
+                        .flex()
+                        .items_center()
+                        .gap(look.length(token::SPACE_1))
+                        .h(look.length(token::H_CONTROL_SM))
+                        .px(look.length(token::SPACE_2))
+                        .rounded_full()
+                        .border(look.length(token::BORDER_WIDTH))
+                        .border_color(hue.opacity(0.5))
+                        .bg(hue.opacity(0.14))
+                        .text_color(hue)
+                        .text_size(look.length(token::TEXT_XS))
                         .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
-                        .text_color(look.color(token::FG_DEFAULT))
-                        .tooltip(tip("Place in the merge queue"))
-                        .child(SharedString::from(at.to_string())),
-                    Role::Image,
-                    format!("Place in the merge queue: {at}"),
+                        .whitespace_nowrap()
+                        .child(glyph(look, icon, Size::Small, hue))
+                        .child(said),
+                    Role::ListItem,
+                    said,
                 )
-            })));
-        // A fact the status already says is not said twice.
-        let mut facts: Vec<(&'static str, &'static str, &'static str, Option<Tone>)> = Vec::new();
-        let (check_icon, check_said, check_tone) = checks_fact(pull);
-        let said_already = matches!((what.as_ref(), pull.checks), ("Checks failed", _) | ("Checks running", _) | ("Ready to merge", PullChecks::Passed));
-        if !said_already && blocked.is_none() {
-            facts.push(("checks", check_icon, check_said, Some(check_tone)));
-        }
-        if pull.auto && !pull.ended() {
-            facts.push(("auto", "git-merge", "Auto-merge on", None));
-        }
-        if let Some(page) = page.filter(|_| blocked.is_none()) {
-            match (page.review, page.approvals) {
-                (PullRequestReviewState::ChangesRequested, _) => facts.push(("review", "ban", "Changes requested", Some(Tone::Failed))),
-                (PullRequestReviewState::Approved, _) | (_, 1..) => facts.push(("review", "check", "Approved", Some(Tone::Success))),
-                (PullRequestReviewState::Required, _) if page.reviewers.is_empty() => facts.push(("review", "user-check", "Review required", None)),
-                (PullRequestReviewState::Required, _) => {}
-                (PullRequestReviewState::None, _) => {}
-            }
-            if !pull.ended() {
-                match page.mergeable {
-                    PullRequestMergeable::Conflicting if gate_of(pull.merge) == Gate::Conflicts => {}
-                    PullRequestMergeable::Conflicting => facts.push(("conflicts", "git-branch", "Conflicts", Some(Tone::Failed))),
-                    PullRequestMergeable::Mergeable => facts.push(("conflicts", "git-branch", "No conflicts", Some(Tone::Success))),
-                    PullRequestMergeable::Unknown => {}
-                }
-            }
-        }
-        let facts = (!facts.is_empty()).then(|| {
-            let cells: Vec<AnyElement> = facts
-                .into_iter()
-                .map(|(key, icon, said, tone)| {
-                    let ink = tone.map_or(look.color(token::FG_MUTED), |tone| look.color(tone.hue()));
-                    labelled(
-                        div()
-                            .id(SharedString::from(format!("pull-fact:{key}")))
-                            .flex()
-                            .items_center()
-                            .gap(look.length(token::SPACE_2))
-                            .min_w_0()
-                            .p(look.length(token::SPACE_2))
-                            .border(look.length(token::BORDER_WIDTH))
-                            .border_color(look.color(token::BORDER_SUBTLE))
-                            .rounded(look.length(token::RADIUS_SM))
-                            .bg(look.color(token::BG_RAISED))
-                            .text_size(look.length(token::TEXT_XS))
-                            .line_height(look.length(token::LEADING_XS))
-                            .whitespace_nowrap()
-                            .child(glyph(look, icon, Size::Small, ink))
-                            .child(div().min_w_0().truncate().child(said)),
-                        Role::ListItem,
-                        said,
-                    )
-                    .into_any_element()
-                })
-                .collect();
-            let mut rows: Vec<AnyElement> = Vec::new();
-            let mut cells = cells.into_iter();
-            while let Some(first) = cells.next() {
-                let second = cells.next();
-                rows.push(div().flex().gap(look.length(token::SPACE_2)).child(div().flex_1().min_w_0().child(first)).child(div().flex_1().min_w_0().children(second)).into_any_element());
-            }
-            labelled(div().id("pull-facts").flex().flex_col().gap(look.length(token::SPACE_2)).children(rows), Role::List, "Facts")
-        });
+                .into_any_element()
+            })
+            .collect();
+        let facts = (!chips.is_empty()).then(|| labelled(div().id("pull-facts").flex().flex_wrap().items_center().gap(look.length(token::SPACE_2)).children(chips), Role::List, "Facts"));
         let reviewers = self.pull_reviewers(panel, look, cx);
-        let status = (status.is_some() || facts.is_some() || reviewers.is_some()).then(|| labelled(plate(look, tone).id("pull-status").children(status).children(facts).children(reviewers), Role::Region, "Status").into_any_element());
+        let status = (facts.is_some() || reviewers.is_some()).then(|| labelled(plate(look, tone).id("pull-status").children(facts).children(reviewers), Role::Region, "Status").into_any_element());
         let failing_plate = (!failing.is_empty()).then(|| {
             let sent = panel.sent_back;
             let held = pull.clone();
@@ -1499,53 +1485,9 @@ impl JobView {
         .into_any_element()
     }
 
-    /// Reviewers (`PullRequestReviewers`) in the merge box, under its facts: a muted label, Review required
-    /// from where the forge waits on a review and Reviewers otherwise, then a row each,
-    /// its review state and a team's mark each in a column of their own at the left, then the name: a
-    /// requested team in bold with its people indented under it. A name wraps rather than clips. Nothing
-    /// where the page names none.
+    /// Reviewers in the merge box, under its chips: To talk to and Approved, in team cards (`pr_reviewers`).
     fn pull_reviewers(&self, panel: &PullPanel, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
-        let page = panel.page()?;
-        let reviewers = page.reviewers.as_slice();
-        if reviewers.is_empty() {
-            return None;
-        }
-        let said = if page.review == PullRequestReviewState::Required { "Review required from" } else { "Reviewers" };
-        let teams: Vec<&PullRequestReviewer> = reviewers.iter().filter(|one| one.kind == PullRequestReviewerKind::Team).collect();
-        let people: Vec<&PullRequestReviewer> = reviewers.iter().filter(|one| one.kind == PullRequestReviewerKind::Person).collect();
-        let row = |one: &PullRequestReviewer, under: bool| -> AnyElement {
-            let (icon, said, tone) = verdict_look(one.verdict);
-            let team = one.kind == PullRequestReviewerKind::Team;
-            let login = SharedString::from(one.login.clone());
-            let who = div()
-                .id(SharedString::from(format!("reviewer:{}", one.login)))
-                .min_w_0()
-                .text_size(look.length(token::TEXT_SM))
-                .line_height(look.length(token::LEADING_SM))
-                .font_weight(FontWeight(look.number(if team { token::WEIGHT_HEADING } else { token::WEIGHT_BODY })))
-                .child(login.clone());
-            let who = who.when_some(one.name.clone(), |who, name| who.tooltip(tip(name)));
-            let who = match one.url.clone() {
-                Some(url) => labelled(who.cursor_pointer().hover(|style| style.underline()).on_click(cx.listener(move |_, _, _, cx| cx.open_url(&url))), Role::Link, login.clone()).into_any_element(),
-                None => labelled(who, Role::Label, login.clone()).into_any_element(),
-            };
-            let state = div().flex_none().w(look.length(token::SPACE_4)).flex().justify_center().child(mark(look, format!("reviewer-verdict:{}", one.login), icon, said, tone));
-            let kind = div().flex_none().w(look.length(token::SPACE_4)).flex().justify_center().children(team.then(|| mark(look, format!("reviewer-team:{}", one.login), "users", "Team", None)));
-            let name = div().flex_1().min_w_0().when(under, |name| name.pl(look.length(token::SPACE_4))).child(who);
-            labelled(
-                div().id(SharedString::from(format!("reviewer-row:{}", one.login))).flex().items_center().gap(look.length(token::SPACE_2)).min_w_0().child(state).child(kind).child(name),
-                Role::ListItem,
-                login,
-            )
-            .into_any_element()
-        };
-        let mut out: Vec<AnyElement> = Vec::new();
-        for team in &teams {
-            out.push(row(team, false));
-            out.extend(people.iter().filter(|one| one.team.as_deref() == Some(team.login.as_str())).map(|one| row(one, true)));
-        }
-        out.extend(people.iter().filter(|one| one.team.as_deref().is_none_or(|team| !teams.iter().any(|it| it.login == team))).map(|one| row(one, false)));
-        Some(labelled(div().id("pull-reviewers").flex().flex_col().gap(look.length(token::SPACE_1)).min_w_0().pt(look.length(token::SPACE_1)).child(eyebrow(look).child(said)).children(out), Role::Region, said).into_any_element())
+        self.reviewer_rows(&panel.page()?.reviewers, look, cx)
     }
 }
 
@@ -1562,58 +1504,67 @@ impl JobView {
             .and_then(|job| self.pages.get(job))
             .and_then(|page| page.cards.said.get(&format!("ledger:pr:{number}")).cloned())
             .map(|why| super::acts::refusal(look, &format!("pull-panel:{number}"), why));
-        let (pill_icon, pill_said, pill_hue) = match (pull.state, pull.queued) {
-            (PullState::Merged, _) => ("git-merge", "Merged", token::STATUS_COMPLETED_SUCCESS),
-            (PullState::Closed, _) => ("git-pull-request-closed", "Closed", token::STATUS_NOT_STARTED),
-            (_, true) => ("clock", "In merge queue", token::STATUS_RUNNING),
-            (PullState::Draft, _) => ("git-pull-request", "Draft", token::STATUS_NOT_STARTED),
-            (PullState::Open, _) => ("git-pull-request", "Open", token::STATUS_COMPLETED_SUCCESS),
-        };
-        let hue = look.color(pill_hue);
-        let pill = labelled(
+        // The second line's chips: the repository, the branch and its base, who opened it and when, and its size.
+        let chip = |id: &'static str, said: &'static str, icon: Option<&'static str>| {
             div()
-                .id("pull-pill")
+                .id(id)
                 .flex_none()
                 .flex()
                 .items_center()
                 .gap(look.length(token::SPACE_1))
+                .h(look.length(token::H_CONTROL_SM))
                 .px(look.length(token::SPACE_2))
-                .py(px(1.))
-                .rounded_full()
-                .bg(hue.opacity(0.14))
-                .text_color(hue)
+                .rounded(look.length(token::RADIUS_SM))
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::BORDER_SUBTLE))
+                .bg(look.color(token::BG_SUNKEN))
                 .text_size(look.length(token::TEXT_XS))
-                .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
-                .child(glyph(look, pill_icon, Size::Small, hue))
-                .child(pill_said),
-            Role::Status,
-            pill_said,
-        );
+                .text_color(look.color(token::FG_MUTED))
+                .whitespace_nowrap()
+                .tooltip(tip(said))
+                .children(icon.map(|icon| glyph(look, icon, Size::Small, look.color(token::FG_SUBTLE))))
+        };
+        let repository = pull.manifest.clone().map(|name| labelled(chip("pull-repository", "Repository", Some("folder-git-2")).font_family(mono(look)).child(SharedString::from(name.clone())), Role::Label, name));
         let branch_words = match page {
             Some(page) if !page.base.is_empty() => format!("{} \u{2192} {}", pull.branch, page.base),
             _ => pull.branch.clone(),
         };
         // One no Job holds has no branch name: the forge's page carries the base and not the head's name.
-        let branch = (!pull.branch.is_empty()).then(|| div()
-            .id("pull-branch")
-            .min_w_0()
-            .truncate()
-            .px(look.length(token::SPACE_2))
-            .rounded(look.length(token::RADIUS_SM))
-            .bg(look.color(token::BG_SUNKEN))
-            .font_family(mono(look))
-            .text_size(look.length(token::TEXT_XS))
-            .text_color(look.color(token::FG_MUTED))
-            .tooltip(tip(if page.is_some() { "Branch and the branch it merges into" } else { "Branch" }))
-            .child(SharedString::from(branch_words)));
+        let branch = (!pull.branch.is_empty()).then(|| {
+            let said = if page.is_some() { "Branch and the branch it merges into" } else { "Branch" };
+            labelled(chip("pull-branch", said, Some("git-branch")).font_family(mono(look)).child(SharedString::from(branch_words.clone())), Role::Label, branch_words)
+        });
         let now = Local::now();
-        let fact = |id: &'static str, said: &'static str, words: String| div().id(id).text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).tooltip(tip(said)).child(SharedString::from(words));
-        let author = page.and_then(|page| page.author.clone()).map(|author| fact("pull-author", "Opened by", author));
-        let opened = page.and_then(|page| page.created_at.as_deref()).and_then(|at| age(at, now)).map(|ago| fact("pull-opened", "Opened", ago));
+        let author = page.and_then(|page| page.author.clone());
+        let opened = page.and_then(|page| page.created_at.as_deref()).and_then(|at| age(at, now));
+        let by = match (author, opened) {
+            (Some(author), Some(ago)) => Some(format!("{author} \u{b7} {ago}")),
+            (Some(author), None) => Some(author),
+            (None, Some(ago)) => Some(ago),
+            (None, None) => None,
+        };
+        let by = by.map(|words| labelled(chip("pull-opened", "Opened by, and when", None).child(SharedString::from(words.clone())), Role::Label, words));
         let size = page.map(|page| diff_size(look, "pull-size", page.additions, page.deletions));
         let owner = page.and_then(|page| page.owner.clone()).or_else(|| self.owner_in_lines(pull, cx)).map(|owner| owner_chip(&owner, look));
-        let meta = div().flex().flex_wrap().items_center().gap(look.length(token::SPACE_2)).min_w_0().child(pill).children(branch).children(author).children(opened).children(size).children(owner);
+        let meta = div().flex().flex_wrap().items_center().gap(look.length(token::SPACE_2)).min_w_0().children(repository).children(branch).children(by).children(size).children(owner);
         let acts = self.pull_acts(panel, pull, look, cx);
+        let number_said: SharedString = format!("#{number}").into();
+        let title = div()
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .min_w_0()
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .gap(look.length(token::SPACE_2))
+                    .child(div().min_w_0().text_size(look.length(token::TEXT_LG)).line_height(look.length(token::LEADING_LG)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child(SharedString::from(pull.title.clone())))
+                    .child(div().flex_none().font_family(mono(look)).text_size(look.length(token::TEXT_SM)).text_color(look.color(token::FG_MUTED)).child(number_said)),
+            )
+            .child(acts);
         let plates = plates_inside.then(|| self.pull_plates(panel, pull, look, cx));
         let (strip, tabs) = match &panel.page {
             None => (None, Some(labelled(div().id("pull-reading").child(stand_ins(look, "pull-reading", &[1.0, 0.85, 0.6, 0.9, 0.4])), Role::Status, format!("Reading pull request #{number}")).into_any_element())),
@@ -1632,16 +1583,15 @@ impl JobView {
             .id("pull-head")
             .flex_none()
             .px(look.length(token::SPACE_6))
-            .pt(look.length(token::SPACE_4))
+            .pt(look.length(token::SPACE_3))
             .flex()
             .flex_col()
-            .gap(look.length(token::SPACE_3))
+            .gap(look.length(token::SPACE_2))
             .border_b(look.length(token::BORDER_WIDTH))
             .border_color(look.color(token::BORDER_DEFAULT))
             .children(refused)
-            .child(div().text_size(look.length(token::TEXT_LG)).line_height(look.length(token::LEADING_LG)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child(SharedString::from(pull.title.clone())))
+            .child(title)
             .child(meta)
-            .child(acts)
             .children(strip)
             .into_any_element();
         let body = div()
@@ -1657,39 +1607,42 @@ impl JobView {
         (head, body)
     }
 
-    /// The acts row (`PullRequestActs`), then Copy link and Open in browser at its end.
+    /// The acts at the end of the title's line (`PullRequestActs`): the act that moves it on, drawn in the hue of
+    /// where it stands, or where it stands once nothing is left to press, then Copy link and Open in browser.
     fn pull_acts(&self, panel: &PullPanel, pull: &Pull, look: &Look, cx: &Context<Self>) -> AnyElement {
         let pending = self.panes.pull_pending.get(&format!("{}#{}", pull.job, pull.number)).copied();
-        let act: Option<(Option<PullAct>, &'static str, &'static str)> = if pull.ended() {
-            None
-        } else if pull.queued {
-            Some((None, "In merge queue", "It merges when its turn in the queue comes"))
-        } else if pull.state == PullState::Draft {
-            Some((Some(PullAct::Ready), "Ready for review", "Marks it ready for review"))
-        } else {
-            match gate_of(pull.merge) {
-                Gate::Merges => Some((Some(PullAct::Merge), "Merge", "Merges it now")),
-                Gate::Blocked if pull.auto => Some((None, "Auto-merge on", "It merges once nothing blocks it")),
-                Gate::Blocked => Some((Some(PullAct::AutoMerge), "Enable auto-merge", "Merges it once nothing blocks it")),
-                Gate::Behind | Gate::Conflicts => None,
-                // A Fleet before the forge's verdict: the Checks decide.
-                Gate::Checks => match pull.checks {
-                    PullChecks::Passed => Some((Some(PullAct::Merge), "Merge", "Merges it now")),
-                    PullChecks::Running if pull.auto => Some((None, "Auto-merge on", "It merges when every check passes")),
-                    PullChecks::Running => Some((Some(PullAct::AutoMerge), "Enable auto-merge", "Merges it when every check passes")),
-                    PullChecks::Failed => None,
-                },
-            }
-        };
-        let act = act.map(|(which, word, said)| {
-            let on = which.is_some() && pending.is_none();
-            let spinning = which.is_some() && pending == which;
+        let at = pull.queued.then(|| self.place_of_open(pull, cx).and_then(|rows| rows.iter().find(|row| row.current).map(|row| row.place))).flatten();
+        let act = act_of(pull, at);
+        let act = act.map(|act| {
+            let on = act.which.is_some() && pending.is_none();
+            let spinning = act.which.is_some() && pending == act.which;
+            let hue = look.color(act.hue);
+            let lit = hue.opacity(0.28);
             let held = pull.clone();
-            let button = small_button(look, "pull-act", word, true, on)
-                .tooltip(tip(said))
-                .when(spinning, |button| button.opacity(1.).relative().child(crate::parts::ring::ring_overlay(look, "pull-act-ring", look.length(token::RADIUS_MD), look.color(token::TEXT_ON_ACCENT))))
-                .when_some(which.filter(|_| on), |button, which| button.on_click(cx.listener(move |this, _, window, cx| this.press_pull(&held, which, format!("ledger:pr:{}", held.number), window, cx))));
-            labelled(button, Role::Button, word)
+            let word = act.word.clone();
+            let button = div()
+                .id("pull-act")
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_2))
+                .h(look.length(token::H_CONTROL))
+                .px(look.length(token::SPACE_3))
+                .rounded(look.length(token::RADIUS_MD))
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(hue)
+                .bg(hue.opacity(0.16))
+                .text_color(hue)
+                .text_size(look.length(token::TEXT_SM))
+                .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+                .whitespace_nowrap()
+                .tooltip(tip(act.said))
+                .child(glyph(look, act.icon, Size::Large, hue))
+                .child(word.clone())
+                .when(on, |button| button.cursor_pointer().hover(move |style| style.bg(lit)))
+                .when(spinning, |button| button.relative().child(crate::parts::ring::ring_overlay(look, "pull-act-ring", look.length(token::RADIUS_MD), hue)))
+                .when_some(act.which.filter(|_| on), |button, which| button.on_click(cx.listener(move |this, _, window, cx| this.press_pull(&held, which, format!("ledger:pr:{}", held.number), window, cx))));
+            labelled(button, if act.which.is_some() { Role::Button } else { Role::Status }, word)
         });
         let address = pull.address.clone();
         let copy = (!address.is_empty()).then(|| {
@@ -1705,7 +1658,7 @@ impl JobView {
             )
         });
         let open = (!address.is_empty()).then(|| labelled(icon_button(look, "pull-open", "external-link", "Open in browser".into()).on_click(cx.listener(move |_, _, _, cx| cx.open_url(&address))), Role::Button, "Open in browser"));
-        labelled(div().id("pull-acts").flex().flex_wrap().items_center().gap(look.length(token::SPACE_2)).children(act).child(div().flex_1()).children(copy).children(open), Role::Group, "Acts").into_any_element()
+        labelled(div().id("pull-acts").flex_none().flex().items_center().gap(look.length(token::SPACE_1)).children(act.map(|act| div().pr(look.length(token::SPACE_1)).child(act))).children(copy).children(open), Role::Group, "Acts").into_any_element()
     }
 
     /// The tab strip (`PullRequestTabs`), at the foot of the head: the head's hairline is its edge.
@@ -2296,55 +2249,64 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_review_required_names_who_from_in_the_merge_box_as_one_fact(cx: &mut gpui::TestAppContext) {
-        use super::super::parts_fold::{redraw, rooted_job};
-        let (view, cx) = rooted_job(cx, "job-pulls", "mock-01", gpui::size(px(2400.), px(900.)), |_| {});
-        view.update_in(cx, |view, window, cx| {
-            let pull = view.pulls_of("mock-01", cx).into_iter().find(|pull| pull.number == 2210).expect("the Job holds #2210");
-            view.open_pull(pull, window, cx);
-        });
-        redraw(cx);
-        let find = |cx: &mut gpui::VisualTestContext, role: Role, name: &str| cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), role, name).map(|one| one.bounds));
-        let at = |cx: &mut gpui::VisualTestContext, role: Role, name: &str| find(cx, role, name).unwrap_or_else(|| panic!("{name} was not drawn"));
-        let status = at(cx, Role::Region, "Status");
-        let from = at(cx, Role::Region, "Review required from");
-        assert!(from.origin.y >= status.origin.y && from.bottom() <= status.bottom(), "Review required from stands in the merge box: {from:?}, {status:?}");
-        assert!(find(cx, Role::Region, "Reviewers").is_none(), "one fact: no Reviewers label besides it");
-        let rows: Vec<_> = ["bridge", "omar", "nick"].into_iter().map(|who| at(cx, Role::ListItem, who)).collect();
-        assert!(rows.iter().all(|row| row.origin.y >= from.origin.y && row.bottom() <= from.bottom()), "who it needs stands under it: {rows:?}");
-        assert!(rows.windows(2).all(|two| two[0].origin.y < two[1].origin.y), "the team, its people under it, then the rest: {rows:?}");
-    }
-
-    #[gpui::test]
-    fn reviewers_stand_in_the_merge_box_under_its_facts_whole_on_a_wide_pane_and_on_overview_alone(cx: &mut gpui::TestAppContext) {
-        use super::super::parts_fold::{redraw, rooted_job};
+    fn the_head_is_two_lines_the_title_with_its_act_at_the_end_then_its_chips_and_the_queue_place_is_said_once(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::{drawn, redraw, rooted_job};
         let (view, cx) = rooted_job(cx, "job-pulls", "mock-01", gpui::size(px(2400.), px(900.)), |_| {});
         view.update_in(cx, |view, window, cx| {
             let pull = view.pulls_of("mock-01", cx).into_iter().find(|pull| pull.number == 2209).expect("the Job holds #2209");
             view.open_pull(pull, window, cx);
         });
         redraw(cx);
+        let at = |cx: &mut gpui::VisualTestContext, role: Role, name: &str| {
+            cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), role, name).map(|one| one.bounds)).unwrap_or_else(|| panic!("{name} was not drawn"))
+        };
+        let act = at(cx, Role::Status, "3rd in merge queue");
+        let copy = at(cx, Role::Button, "Copy link");
+        let open = at(cx, Role::Button, "Open in browser");
+        assert!(act.right() <= copy.origin.x && copy.right() <= open.origin.x, "the act, then Copy link and Open in browser, at the line's end: {act:?} {copy:?} {open:?}");
+        assert!((act.center().y - open.center().y).abs() < px(2.), "on one line");
+        assert!(act.size.height > copy.size.height, "the act stands taller than the icon buttons: {act:?}, {copy:?}");
+        let repository = at(cx, Role::Label, "armada");
+        let branch = at(cx, Role::Label, "claude/pr-panel-redesign \u{2192} main");
+        assert!(repository.origin.y >= act.bottom() && (repository.center().y - branch.center().y).abs() < px(2.), "the repository and branch are chips on the second line: {repository:?}, {branch:?}");
+        let tabs = at(cx, Role::TabList, "Pull request");
+        assert!(tabs.origin.y >= repository.bottom(), "then the tabs");
+        assert!(!drawn(cx, Role::Image, "Place in the merge queue: 3"), "the place is said in words once, never drawn as a figure in the merge box");
+    }
+
+    #[gpui::test]
+    fn reviewers_stand_in_the_merge_box_under_its_chips_in_team_cards_to_talk_to_then_approved_and_on_overview_alone(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::{drawn, redraw, rooted_job};
+        let (view, cx) = rooted_job(cx, "job-pulls", "mock-01", gpui::size(px(2400.), px(900.)), |_| {});
+        view.update_in(cx, |view, window, cx| {
+            let pull = view.pulls_of("mock-01", cx).into_iter().find(|pull| pull.number == 2214).expect("the Job holds #2214");
+            view.open_pull(pull, window, cx);
+        });
+        redraw(cx);
         let find = |cx: &mut gpui::VisualTestContext, role: Role, name: &str| cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), role, name).map(|one| one.bounds));
         let at = |cx: &mut gpui::VisualTestContext, role: Role, name: &str| find(cx, role, name).unwrap_or_else(|| panic!("{name} was not drawn"));
+        let inside = |one: gpui::Bounds<Pixels>, of: gpui::Bounds<Pixels>| one.origin.x >= of.origin.x && one.right() <= of.right() && one.origin.y >= of.origin.y && one.bottom() <= of.bottom();
         let status = at(cx, Role::Region, "Status");
         let facts = at(cx, Role::List, "Facts");
+        let chips: Vec<_> = ["Changes asked", "No conflicts"].into_iter().map(|said| at(cx, Role::ListItem, said)).collect();
+        assert!(chips.iter().all(|chip| (chip.center().y - chips[0].center().y).abs() < px(1.)), "the chips stand in one row: {chips:?}");
         let reviewers = at(cx, Role::Region, "Reviewers");
-        assert!(
-            reviewers.origin.x >= status.origin.x && reviewers.right() <= status.right() && reviewers.bottom() <= status.bottom(),
-            "Reviewers stands inside the merge box: it is at {reviewers:?}, the box at {status:?}"
-        );
-        assert!(reviewers.origin.y >= facts.bottom(), "Reviewers stands under the facts: it starts at {:?}, they end at {:?}", reviewers.origin.y, facts.bottom());
-        let mut verdicts = Vec::new();
-        for (who, state) in [("platform", "Waiting"), ("marta", "Approved"), ("nina", "Commented")] {
-            let row = at(cx, Role::ListItem, who);
-            assert!(row.origin.x >= reviewers.origin.x && row.right() <= reviewers.right(), "{who} stands whole inside Reviewers: it is at {row:?}");
-            let name = find(cx, Role::Link, who).or_else(|| find(cx, Role::Label, who)).unwrap_or_else(|| panic!("{who}'s name was not drawn"));
-            let verdict = at(cx, Role::Image, state);
-            assert!(verdict.origin.y >= row.origin.y && verdict.bottom() <= row.bottom(), "{who}'s review state is on its row: {verdict:?}, {row:?}");
-            assert!(name.origin.x >= verdict.right() && name.right() <= row.right(), "{who}'s name stands whole after its review state: {name:?}, {verdict:?}");
-            verdicts.push(verdict.origin.x);
+        assert!(inside(reviewers, status) && reviewers.origin.y >= facts.bottom(), "Reviewers stands in the merge box under the chips: {reviewers:?}, {status:?}");
+        let (talk, approved) = (at(cx, Role::Group, "To talk to"), at(cx, Role::Group, "Approved"));
+        assert!(approved.origin.y >= talk.bottom(), "To talk to, then Approved");
+        let platform = at(cx, Role::Group, "team-platform");
+        assert!(inside(platform, talk), "the team's card stands in To talk to");
+        for who in ["ana-lopez", "bo"] {
+            assert!(inside(at(cx, Role::ListItem, who), platform), "{who}, not approved, stands in the team's card");
         }
-        assert!(verdicts.windows(2).all(|two| two[0] == two[1]), "each review state stands in one column: {verdicts:?}");
+        assert!(inside(at(cx, Role::ListItem, "cyrus"), approved), "a member who approved stands under Approved");
+        assert!(drawn(cx, Role::Image, "Changes asked") && drawn(cx, Role::Image, "Not reviewed"), "each pill says its state as a glyph that names itself");
+        let appsec = at(cx, Role::Group, "appsec-reviewers");
+        let nobody = at(cx, Role::Status, "Nobody picked it up");
+        assert!(inside(nobody, appsec), "a team asked that nobody reviewed for says so in its card");
+        assert!(inside(at(cx, Role::Status, "team asked"), platform), "a team asked as a whole says it beside its people");
+        let jules = at(cx, Role::ListItem, "jules");
+        assert!(inside(jules, talk) && (jules.origin.x >= appsec.right() || jules.origin.y >= appsec.bottom()), "the people on no team come after the cards: {jules:?}, {appsec:?}");
         for tab in [PullTab::Comments, PullTab::Checks, PullTab::Files, PullTab::Commits, PullTab::Review] {
             view.update_in(cx, |view, window, cx| view.pull_tab(tab, window, cx));
             redraw(cx);
@@ -2475,7 +2437,7 @@ mod tests {
     }
 
     #[test]
-    fn the_head_says_what_stops_a_merge_and_a_blocked_one_says_why_under_it() {
+    fn the_head_says_what_stops_a_merge_and_the_chips_say_the_rest_once() {
         use ipc::PullRequestMergeState as Merge;
         use PullRequestReviewState as Review;
         let head = |merge, checks, review| {
@@ -2506,12 +2468,31 @@ mod tests {
         .expect("a page");
         let mut pull = super::super::pulls::addressed("m".into(), "", 7, String::new());
         (pull.merge, pull.checks) = (Merge::Blocked, PullChecks::Passed);
-        assert_eq!(blocked_facts(&pull, Some(&page)).as_deref(), Some("Checks passed \u{b7} No conflicts \u{b7} Needs an approving review"), "nobody named, so the line says it");
+        let chips = |pull: &Pull, page: &PullRequestPage| status_chips(pull, Some(page), &standing(pull, None, Some(page.review)).0).into_iter().map(|(_, _, said, _)| said).collect::<Vec<_>>();
+        assert_eq!(chips(&pull, &page), ["Checks passed", "No conflicts"], "the headline says Review required, so no chip says it again");
         let mut asked = page.clone();
-        asked.reviewers = vec![ipc::decode("PullRequestReviewer", br#"{"login": "omar", "kind": "person"}"#).expect("a reviewer")];
-        assert_eq!(blocked_facts(&pull, Some(&asked)).as_deref(), Some("Checks passed \u{b7} No conflicts"), "Review required from says it, with who under it");
+        asked.review = Review::ChangesRequested;
+        assert_eq!(chips(&pull, &asked), ["Checks passed", "Changes asked", "No conflicts"]);
         pull.merge = Merge::Clean;
-        assert_eq!(blocked_facts(&pull, Some(&page)), None, "only a blocked merge says why");
+        let mut clean = page.clone();
+        clean.review = Review::None;
+        assert_eq!(chips(&pull, &clean), ["No conflicts"], "Ready to merge says the checks passed");
+    }
+
+    #[test]
+    fn the_act_says_what_a_press_does_or_where_it_stands_in_its_hue() {
+        use ipc::PullRequestMergeState as Merge;
+        let mut pull = super::super::pulls::addressed("m".into(), "", 7, String::new());
+        (pull.merge, pull.checks) = (Merge::Clean, PullChecks::Passed);
+        let act = act_of(&pull, None).expect("an act");
+        assert_eq!((act.which, act.word.as_ref(), act.hue), (Some(PullAct::Merge), "Merge", token::STATUS_COMPLETED_SUCCESS));
+        pull.queued = true;
+        let act = act_of(&pull, Some(3)).expect("an act");
+        assert_eq!((act.which, act.word.as_ref(), act.icon), (None, "3rd in merge queue", "clock"));
+        pull.state = PullState::Merged;
+        assert_eq!(act_of(&pull, None).map(|act| act.word), Some("Merged".into()), "an ended one says where it stands in the act's place");
+        (pull.state, pull.queued, pull.merge) = (PullState::Open, false, Merge::Dirty);
+        assert_eq!(act_of(&pull, None), None, "conflicts leave nothing to press");
     }
 
     #[test]
