@@ -15,7 +15,7 @@ use ipc::{
 use std::rc::Rc;
 
 use super::acts::{button, refusal, Answer, Mode, Tone, SHEET};
-use super::band_card::{band, foot_box, frame as band_frame, key_act, well, Act, Do, Foot, Head, Stand};
+use super::band_card::{band, band_for_id, foot_box, frame as band_frame, key_act, well, Act, Do, Foot, Head, Stand};
 use super::menus::teach_entries;
 use super::pop::NUMBERED;
 use super::rows::{glyph, mono, tip, Size};
@@ -843,7 +843,7 @@ impl JobView {
             _ => None,
         });
         let words_said = how.as_ref().and_then(|(how, words)| matches!(how, DraftHow::SentBack | DraftHow::Withdrawn).then_some(words.as_deref()).flatten());
-        let head = band(look, Head { key, title, form: ipc::ArtifactForm::Draft, stand, words: kept.and_then(|one| one.words.as_deref()), revision, yours, for_line, named: fixed.then_some("Approved with your fixes") });
+        let head = band(look, Head { key, title, form: ipc::ArtifactForm::Draft, stand, words: kept.and_then(|one| one.words.as_deref()), revision, yours, for_line, named: fixed.then_some("Approved with your fixes") }, self.for_unfolded(&band_for_id(key)), cx);
         let shown_text = match &how {
             Some((DraftHow::Fixed, Some(words))) => words.clone(),
             _ => text.to_string(),

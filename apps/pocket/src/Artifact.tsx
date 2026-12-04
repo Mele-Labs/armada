@@ -57,6 +57,7 @@ import {
 } from "./kit/components/compositions/BandCard/BandCard";
 import { DraftText } from "./kit/components/compositions/SessionThread/DraftRow";
 import { Reader } from "./Reader";
+import { ScoreTakes } from "./ScoreTakes";
 import { actsOn, attempt, useJob } from "./jobState";
 import { draftsOf, sessionOfThread } from "./thread";
 
@@ -584,7 +585,9 @@ function PartBlock({
           : part.state === "sent_back"
             ? "Sent back"
             : part.state === "picked"
-              ? "Picked"
+              ? part.kind === "takes" && part.form === "score"
+                ? "Marked"
+                : "Picked"
               : "Approved"
     : part.kind === "buttons"
       ? "Acts when pressed"
@@ -630,7 +633,10 @@ function PartBlock({
             );
           })()
         : null}
-      {part.kind === "takes" ? (
+      {part.kind === "takes" && part.form === "score" ? (
+        <ScoreTakes artifact={artifact} part={part} acts={acts} onSaid={setSays} />
+      ) : null}
+      {part.kind === "takes" && part.form !== "score" ? (
         <TakesPart
           part={part}
           keep={keep}

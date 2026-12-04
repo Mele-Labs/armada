@@ -1,14 +1,14 @@
-// An artifact opened, as native Bridge's narrow reader draws it, "Fold" (`crates/bridge-native/src/job_view/reader_draw.rs`): the
-// header band filled with where it stands, the title at text-xl, the revision picker and the contents in the band's strip, the
-// answers in the band, and the words under it, each note under its paragraph. Tables and figures take the full width.
+// An artifact opened, after native Bridge's narrow reader, "Fold" (`crates/bridge-native/src/job_view/reader_draw.rs`): the header
+// band filled with where it stands, one row of its kind, title, state, revision, contents and close, then what it is for on one
+// line a tap unfolds, the answers in the band, and the words under it, each note under its paragraph. Its links are in the
+// contents. Tables and figures take the full width.
 
-import type { ReactNode } from "react";
-import { List } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { CircleDot, ExternalLink, GitPullRequest, List } from "lucide-react";
 import {
   Answers,
   AskBox,
   DismissAct,
-  ForLineView,
   KindTile,
   RevisionChip,
   StateChip,
@@ -22,6 +22,7 @@ import {
   type DropdownMenuEntry,
 } from "./kit/components/primitives/DropdownMenu/DropdownMenu";
 import { Back } from "./ui";
+import type { ArtifactLink } from "./wire";
 import type { Head } from "./PageBody";
 
 /** One revision a picker offers: its number, who kept it and when. */
@@ -79,9 +80,17 @@ function Picker({
   );
 }
 
-/** The contents: a menu of the page's headings, which scrolls to the one chosen. */
-function Contents({ heads }: { heads: readonly Head[] }) {
-  const entries = heads.map(
+const LINK = "link:";
+const LINK_GLYPH = {
+  pull_request: GitPullRequest,
+  plan_step: CircleDot,
+  task: CircleDot,
+  link: ExternalLink,
+} as const;
+
+/** The contents: a menu of the page's headings, which scrolls to the one chosen, then what it links to. An address opens; a step or a pull request is only named. */
+function Contents({ heads, links }: { heads: readonly Head[]; links: readonly ArtifactLink[] }) {
+  const entries: DropdownMenuEntry[] = heads.map(
     (one): DropdownMenuEntry => ({
       kind: "item",
       id: one.id,
@@ -93,19 +102,71 @@ function Contents({ heads }: { heads: readonly Head[] }) {
         : {}),
     }),
   );
+  if (links.length > 0)
+    entries.push(
+      ...(entries.length === 0
+        ? []
+        : [
+            {
+              kind: "separator" as const,
+              id: "links-rule",
+            },
+          ]),
+      {
+        kind: "label",
+        id: "links",
+        label: "Links",
+      },
+      ...links.map(
+        (link, n): DropdownMenuEntry => ({
+          kind: "item",
+          id: `${LINK}${String(n)}`,
+          label: link.label,
+          icon: LINK_GLYPH[link.kind],
+          ...(/^https?:\/\//.test(link.target)
+            ? {}
+            : {
+                disabled: true,
+              }),
+        }),
+      ),
+    );
   return (
     <DropdownMenu
       plain
-      align="start"
+      align="end"
       icon={List}
       triggerLabel="Contents"
       entries={entries}
-      onSelect={(id) =>
+      onSelect={(id) => {
+        if (id.startsWith(LINK)) {
+          const link = links[Number(id.slice(LINK.length))];
+          if (link !== undefined) window.open(link.target, "_blank", "noopener");
+          return;
+        }
         document.getElementById(id)?.scrollIntoView({
           block: "start",
-        })
-      }
+        });
+      }}
     />
+  );
+}
+
+/** What it is for, on one line cut short: a tap shows the whole sentence, and another folds it. */
+function ForSentence({ text }: { text: string }) {
+  const [whole, setWhole] = useState(false);
+  return (
+    <button
+      type="button"
+      className="pk-reader__for"
+      aria-expanded={whole}
+      data-whole={whole ? "true" : undefined}
+      onClick={() => setWhole((was) => !was)}
+    >
+      <span className="pk-reader__for-line">
+        <span className="pk-bc__for-head">For:</span> {text}
+      </span>
+    </button>
   );
 }
 
@@ -145,15 +206,15 @@ export function Reader({
   const asking = facts.stand === "asking" && !earlier && acts !== undefined;
   const ask = useAsk(keep, asking);
   const noted = acts?.ask !== undefined;
+  const contents = heads ?? [];
+  const links = facts.forLine?.links ?? [];
+  const forText = facts.forLine?.text?.trim() ?? "";
   return (
     <section className="pk-screen pk-reader" aria-label={facts.title}>
       <header className="pk-reader__head" data-stand={facts.stand}>
         <div className="pk-reader__top">
           <KindTile form={facts.form} />
           <h1 className="pk-reader__title">{facts.title}</h1>
-          <Back label={back} onClick={onBack} />
-        </div>
-        <div className="pk-reader__strip">
           <StateChip stand={facts.stand} words={facts.words} />
           {revisions === undefined || revisions.length === 0 || shown === undefined ? (
             facts.revision === undefined ? null : (
@@ -163,9 +224,12 @@ export function Reader({
             <Picker revisions={revisions} shown={shown} onPick={(revision) => onPick?.(revision)} />
           )}
           {facts.yours === undefined || earlier ? null : <YoursPill said={facts.yours} />}
-          {heads === undefined || heads.length < 2 ? null : <Contents heads={heads} />}
+          {contents.length < 2 && links.length === 0 ? null : (
+            <Contents heads={contents.length < 2 ? [] : contents} links={links} />
+          )}
+          <Back label={back} onClick={onBack} />
         </div>
-        <ForLineView line={facts.forLine} />
+        {forText === "" ? null : <ForSentence text={forText} />}
         {asking && acts !== undefined ? (
           <div className="pk-reader__acts">
             <Answers acts={acts} ask={ask} />

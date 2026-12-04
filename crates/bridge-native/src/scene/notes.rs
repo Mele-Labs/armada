@@ -62,7 +62,7 @@ pub(super) fn keep(key: &SharedString, probe: Probe) {
     PROBES.with(|held| held.borrow_mut().insert(key.clone(), Rc::new(probe)));
 }
 
-fn probe(key: &str) -> Option<Rc<Probe>> {
+pub(super) fn probe(key: &str) -> Option<Rc<Probe>> {
     PROBES.with(|held| held.borrow().get(key).cloned())
 }
 

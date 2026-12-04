@@ -12,7 +12,7 @@ use super::acts::{refusal, Answer, Mode};
 use super::artifacts_tab::{Picture, PictureKey};
 use super::cards::{quote, settled_of, Said};
 use super::rows::{mono, tip};
-use super::sketch_card::{act, link_chip, mixed, Kind};
+use super::sketch_card::{act, mixed, Kind};
 use super::{JobView, Page};
 use crate::assets::icon_path;
 use crate::labels::labelled;
@@ -200,19 +200,68 @@ pub(super) struct Head<'a> {
     pub named: Option<&'a str>,
 }
 
-/// The For line as one sentence: its words, then each link's label.
-fn for_tip(line: &ArtifactFor) -> String {
-    let text = line.text.as_deref().map(str::trim).filter(|text| !text.is_empty());
-    let links: Vec<&str> = line.links.iter().map(|link| link.label.as_str()).collect();
-    match (text, links.is_empty()) {
-        (Some(text), true) => format!("For: {text}"),
-        (Some(text), false) => format!("For: {text} ({})", links.join(", ")),
-        (None, _) => format!("For: {}", links.join(", ")),
+/// The For line's sentence, trimmed. A line of links alone has none, and draws nothing: its links are the reader's.
+pub(super) fn for_sentence(line: Option<&ArtifactFor>) -> Option<&str> {
+    line.and_then(|line| line.text.as_deref()).map(str::trim).filter(|text| !text.is_empty())
+}
+
+/// What the For line's tooltip and VoiceOver read: the whole sentence.
+fn for_tip(text: &str) -> String {
+    format!("For: {text}")
+}
+
+/// The For line: `For:` and the sentence on one line, cut with an ellipsis, or wrapped whole once pressed. A press again
+/// folds it. `id` is the element's and the key its fold is kept under.
+pub(super) fn for_line(look: &Look, id: String, text: &str, open: bool, cx: &Context<JobView>) -> AnyElement {
+    let said = for_tip(text);
+    let key = id.clone();
+    labelled(
+        div()
+            .id(SharedString::from(id))
+            .flex()
+            .min_w_0()
+            .gap(look.length(token::SPACE_1))
+            .text_size(look.length(token::TEXT_XS))
+            .line_height(look.length(token::LEADING_XS))
+            .text_color(look.color(token::FG_MUTED))
+            .cursor_pointer()
+            .when(!open, |line| line.tooltip(tip(said.clone())))
+            .child(div().flex_none().font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).text_color(look.color(token::FG_DEFAULT)).child("For:"))
+            .child(div().flex_1().min_w_0().when(!open, |words| words.truncate()).child(SharedString::from(text.to_string())))
+            // The line sits inside a card a press opens: this press is the line's alone.
+            .on_click(cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                this.fold_for(&key, cx);
+            })),
+        Role::Button,
+        said,
+    )
+    .into_any_element()
+}
+
+impl JobView {
+    /// Whether the For line kept under `key` is unfolded.
+    pub(super) fn for_unfolded(&self, key: &str) -> bool {
+        self.for_open.contains(key)
+    }
+
+    /// Unfold the For line kept under `key`, or fold it again. Its card changes height, so the thread measures it again.
+    fn fold_for(&mut self, key: &str, cx: &mut Context<Self>) {
+        if !self.for_open.remove(key) {
+            self.for_open.insert(key.to_string());
+        }
+        self.pages.values().for_each(|page| page.list.remeasure());
+        cx.notify();
     }
 }
 
+/// The element id, and the fold key, of a card band's For line.
+pub(super) fn band_for_id(key: &str) -> String {
+    format!("band-for:{key}")
+}
+
 /// The header band: the kind's tile, the title, the revision and where it stands, and under them what it is for.
-pub(super) fn band(look: &Look, head: Head) -> AnyElement {
+pub(super) fn band(look: &Look, head: Head, open: bool, cx: &Context<JobView>) -> AnyElement {
     let ink = head.stand.ink();
     let top = div()
         .flex()
@@ -236,24 +285,7 @@ pub(super) fn band(look: &Look, head: Head) -> AnyElement {
         .children(head.revision.map(|(number, said)| revision_chip(look, format!("revision-tag:{}", head.key), number, said)))
         .children(head.yours.map(|said| yours_pill(look, format!("yours:{}", head.key), said)))
         .child(state_chip(look, format!("state:{}", head.key), head.stand, head.words, head.named));
-    let line = head.for_line.filter(|line| line.text.as_deref().is_some_and(|text| !text.trim().is_empty()) || !line.links.is_empty());
-    // One line, cut with an ellipsis where it runs on: the full sentence and the links are its tooltip.
-    let under = line.map(|line| {
-        let full = for_tip(line);
-        div()
-            .id(SharedString::from(format!("band-for:{}", head.key)))
-            .flex()
-            .items_center()
-            .min_w_0()
-            .gap(look.length(token::SPACE_2))
-            .text_size(look.length(token::TEXT_XS))
-            .line_height(look.length(token::LEADING_XS))
-            .text_color(look.color(token::FG_MUTED))
-            .tooltip(tip(full))
-            .child(div().flex_none().font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).text_color(look.color(token::FG_DEFAULT)).child("For:"))
-            .children(line.text.clone().map(|text| div().flex_1().min_w_0().truncate().child(SharedString::from(text))))
-            .children(line.links.iter().map(|link| link_chip(look, link)))
-    });
+    let under = for_sentence(head.for_line).map(|text| for_line(look, band_for_id(head.key), text, open, cx));
     div()
         .flex()
         .flex_col()
@@ -717,6 +749,8 @@ impl JobView {
         let head = band(
             look,
             Head { key: &key, title: &card.title, form: ArtifactForm::Page, stand, words: kept.and_then(|one| one.words.as_deref()), revision, yours, for_line: card.for_line.as_ref(), named: None },
+            self.for_unfolded(&band_for_id(&key)),
+            cx,
         );
         // The first screen: the page's own picture where one has come, shapes while it comes, nothing where it was refused.
         let width = self.first_screen_width(look);
@@ -858,12 +892,48 @@ mod tests {
     }
 
     #[test]
-    fn the_for_lines_tooltip_holds_its_whole_sentence_and_its_links() {
+    fn the_for_lines_tooltip_holds_its_whole_sentence_and_no_links() {
         use ipc::{ArtifactLink, ArtifactLinkKind};
         let link = |label: &str| ArtifactLink { kind: ArtifactLinkKind::Link, label: label.into(), target: "https://example.com".into() };
-        let line = ArtifactFor { text: Some(" The whole sentence ".into()), links: vec![link("#12"), link("Step 2")] };
-        assert_eq!(for_tip(&line), "For: The whole sentence (#12, Step 2)");
-        assert_eq!(for_tip(&ArtifactFor { text: None, links: vec![link("#12")] }), "For: #12");
+        let line = ArtifactFor { text: Some(" The whole sentence ".into()), links: vec![link("#12"), link("Plan")] };
+        assert_eq!(for_sentence(Some(&line)).map(for_tip).as_deref(), Some("For: The whole sentence"));
+        assert_eq!(for_sentence(Some(&ArtifactFor { text: None, links: vec![link("#12")] })), None, "a line of links alone draws nothing");
+        assert_eq!(for_sentence(Some(&ArtifactFor { text: Some("  ".into()), links: Vec::new() })), None);
+    }
+
+    #[gpui::test]
+    fn a_press_on_the_for_line_unfolds_its_whole_sentence_and_a_press_again_folds_it(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::{drawn, redraw, rooted_job};
+        use crate::mock_parts::{ID, JOB};
+        use ipc::{ArtifactLink, ArtifactLinkKind};
+        let (view, cx) = rooted_job(cx, "artifact-parts", JOB, gpui::size(px(1100.), px(900.)), |_| {});
+        let text = "Picks the step bar the Jobs list draws, and the words under it, and the pull request text that ships it. ".repeat(4);
+        let text = text.trim().to_string();
+        view.update(cx, |view, cx| {
+            let one = view.artifact_mut(JOB, ID).expect("the artifact is held");
+            one.for_line = Some(ArtifactFor { text: Some(text.clone()), links: vec![ArtifactLink { kind: ArtifactLinkKind::PullRequest, label: "#41".into(), target: "#41".into() }] });
+            // Read whole in its own tab once it asks nothing: while it asks, the review sheet holds it, under the sheet's own head.
+            one.parts.iter_mut().for_each(|part| part.asks = false);
+            view.parts_changed(ID, cx);
+        });
+        view.update_in(cx, |view, window, cx| view.open_artifact_reader(ID, window, cx));
+        redraw(cx);
+        let name = format!("For: {text}");
+        let line = |cx: &mut gpui::VisualTestContext| {
+            cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().drawn(window.window_handle().window_id()).iter().rev().find(|one| one.role == Role::Button && one.name == name).map(|one| one.bounds))
+                .expect("the For line is drawn as a button")
+        };
+        assert!(!drawn(cx, Role::Label, "#41"), "the line carries no link");
+        let folded = line(cx);
+        cx.simulate_click(folded.center(), gpui::Modifiers::none());
+        redraw(cx);
+        assert!(view.read_with(cx, |view, _| view.for_unfolded(&band_for_id(ID))));
+        let open = line(cx);
+        assert!(open.size.height > folded.size.height * 1.5, "the whole sentence wraps to more lines: {folded:?} {open:?}");
+        cx.simulate_click(open.center(), gpui::Modifiers::none());
+        redraw(cx);
+        assert!(!view.read_with(cx, |view, _| view.for_unfolded(&band_for_id(ID))));
+        assert_eq!(line(cx).size.height, folded.size.height, "folded to one line again");
     }
 
     #[test]

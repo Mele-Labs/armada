@@ -409,6 +409,13 @@ commands:
     run: cargo nextest run --workspace --no-run --locked
   warm_native:
     run: cargo build --locked --manifest-path crates/bridge-native/Cargo.toml
+  # What the Check bay runs on each commit a Job pushes, while `features.checkBay` is on:
+  # `check` over every target, tests included, so a test module that does not compile is caught too.
+  bay_check:
+    run: cargo check --workspace --all-targets --locked
+  # The native app is a workspace of its own, so the bay checks it apart.
+  bay_check_native:
+    run: cargo check --all-targets --locked --manifest-path crates/bridge-native/Cargo.toml
   # The profile `walks.build` uses, so a Job's first walk compiles only its own crates.
   warm_native_hot:
     run: cargo build --locked --profile hot --manifest-path crates/bridge-native/Cargo.toml
@@ -488,6 +495,11 @@ connectors: false
 # commit of main, so every slot asks a graph of what it was cut from.
 # docs/practices/code-graph.md.
 when_base_moves: [code_graph]
+
+# What Fleet's Check bay runs on each commit a Job pushes, in one worktree it
+# keeps warm. Read only while the `features.checkBay` machine setting is on.
+# docs/concepts/manifest.md, *The Check bay*.
+check_bay: [bay_check, bay_check_native]
 
 # How Fleet builds, lists, opens and pictures a native walk of this repository:
 # the native Bridge on mock data, built from the Job's own commit. This is the
