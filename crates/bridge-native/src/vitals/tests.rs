@@ -2,10 +2,10 @@ use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
 use gpui::{AppContext as _, Entity, Role, TestAppContext, VisualTestContext};
-use ipc::{ChangeLimit, Event, SettingValue, VitalsChanged, VitalsGate, VitalsReading, VitalsShort};
+use ipc::{ChangeLimit, Event, SettingValue, VitalsChanged, VitalsDoing, VitalsGate, VitalsReading, VitalsShare, VitalsShort, VitalsWho};
 
 use super::mock::MockVitals;
-use super::model::{cleanup_said, Cleanup, Mark, Span, Tile};
+use super::model::{cleanup_said, Cleanup, Hues, Mark, Span, Swatch, Tile};
 use super::VitalsScreen;
 use crate::labels::LabelBook;
 
@@ -160,11 +160,60 @@ fn the_page_draws_a_tile_a_reading_kind_from_fleets_answer(cx: &mut TestAppConte
     for tile in Tile::ALL {
         assert!(drawn(cx, Role::Group, tile.title()), "{}", tile.title());
     }
-    for chart in ["Load", "Busy cores", "Memory in use and swap", "Memory pressure", "Checks running and waiting", "Compiler tokens in use", "Drones running", "Disk free", "Fleet CPU", "Compile CPU by who started it"] {
+    for chart in ["Load", "Busy cores", "Memory in use and swap", "Memory pressure", "Checks running and waiting", "Compiler tokens in use", "Drones running", "Disk free", "Fleet CPU", "Compile CPU by who started it", "CPU by Job"] {
         assert!(drawn(cx, Role::Image, &format!("Chart: {chart}")), "{chart}");
     }
     assert!(drawn(cx, Role::Row, "Load gate, Load to hold Checks at, 0 → 24"), "the log Fleet sent, by who made each change");
     assert!(drawn(cx, Role::Row, "Cores kept from the compiler"), "the limits Fleet listed stand in the tiles' feet");
+    assert!(drawn(cx, Role::Row, "Train board, build and Keep, 21% of the CPU, 6.1 GB, cargo check"), "a row a Job, with what it is doing");
+    assert!(drawn(cx, Role::Row, "Other apps, 4% of the CPU, 7.4 GB"), "other apps close the list, with no chip");
+}
+
+fn share(id: &str, cores: f64) -> VitalsShare {
+    VitalsShare { who: VitalsWho::Job { session_id: id.into(), title: id.to_uppercase() }, cores, memory_gb: 1., doing: None }
+}
+
+fn reading(at_s: i64, shares: Vec<VitalsShare>) -> VitalsReading {
+    VitalsReading { at_ms: at_s * 1000, by_job: shares, ..VitalsReading::default() }
+}
+
+#[test]
+fn a_job_keeps_its_hue_while_others_come_and_go_and_a_new_one_takes_the_first_free() {
+    let mut hues = Hues::new();
+    super::model::hued(&[reading(0, vec![share("a", 2.), share("b", 1.)])], &mut hues);
+    assert_eq!((hues["a"], hues["b"]), (0, 1));
+    // a ends; c starts with b still up, then b reads busier than everything.
+    super::model::hued(&[reading(5, vec![share("b", 1.)]), reading(10, vec![share("b", 9.), share("c", 1.)])], &mut hues);
+    assert_eq!((hues["b"], hues["c"]), (1, 0), "b keeps its own, and c takes the hue a no longer holds in the span");
+    super::model::hued(&[reading(15, vec![share("c", 1.), share("b", 1.), share("d", 1.)])], &mut hues);
+    assert_eq!(hues["d"], 2);
+}
+
+#[test]
+fn by_job_draws_the_newest_reading_as_rows_and_a_job_gone_still_in_the_graph_after_those_up() {
+    let fleet = VitalsShare { who: VitalsWho::Fleet, cores: 0.5, memory_gb: 1.1, doing: None };
+    let busy = VitalsShare { doing: Some(VitalsDoing::Tests), ..share("b", 4.5) };
+    let vitals = ipc::Vitals {
+        readings: vec![reading(0, vec![share("a", 3.), share("b", 1.), fleet.clone()]), reading(5, vec![busy, fleet])],
+        ..MockVitals::new().vitals(Span::Hour)
+    };
+    let mut hues = Hues::new();
+    super::model::hued(&vitals.readings, &mut hues);
+    let by = super::model::by_job(&vitals, &hues);
+    let rows: Vec<(String, Swatch, i64, Option<&str>)> = by.rows.iter().map(|row| (row.name.clone(), row.swatch, row.percent.round() as i64, row.doing)).collect();
+    assert_eq!(rows, vec![("B".into(), Swatch::Job(1), 25, Some("Tests")), ("Fleet".into(), Swatch::Fleet, 3, None)], "of the machine's 18 cores");
+    let legend: Vec<&str> = by.legend.iter().map(|(name, _)| name.as_str()).collect();
+    assert_eq!(legend, ["B", "A", "Fleet"], "a Job gone keeps its band, after the Jobs up and before Fleet");
+    assert_eq!(by.slots, [Swatch::Job(1), Swatch::Job(0), Swatch::Fleet], "each band in its Job's own colour, whatever its place");
+    assert_eq!(by.graph.as_ref().map(|graph| graph.chart.series.len()), Some(3));
+}
+
+#[test]
+fn down_from_either_tile_of_the_last_pair_reaches_by_job_alone_under_them() {
+    let by_job = Tile::ALL.len() - 1;
+    assert_eq!(Tile::ALL[by_job], Tile::ByJob);
+    assert_eq!((Tile::moved(by_job - 2, "down"), Tile::moved(by_job - 1, "down")), (Some(by_job), Some(by_job)));
+    assert_eq!((Tile::moved(by_job, "up"), Tile::moved(by_job, "right"), Tile::moved(by_job, "down")), (Some(by_job - 2), None, None));
 }
 
 #[gpui::test]

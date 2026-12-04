@@ -8,7 +8,7 @@ use std::rc::Rc;
 use gpui::{div, prelude::*, px, AnyElement, Div, FontWeight, Hsla, IntoElement, KeyDownEvent, Pixels, Render, Role, SharedString, Window};
 use ipc::{SettingApplies, SettingValue};
 
-use super::model::{cleanup_said, Cleanup, Control, Face, Graph, Mark, Span, Tile, WINDOWS};
+use super::model::{cleanup_said, figure_gb, Cleanup, Control, Face, Graph, Mark, Span, Swatch, Tile, WINDOWS};
 use super::VitalsScreen;
 use crate::generated::actions::ActionScope;
 use crate::graph::plot::{GraphPlot, Inks};
@@ -44,6 +44,28 @@ fn moved_width(look: &Look) -> Pixels {
 
 fn undo_width(look: &Look) -> Pixels {
     look.length(token::SPACE_12) * 1.25
+}
+
+/// The By Job rows' columns past the name: the share bar, the percent, the memory, and what the Job is doing.
+fn bar_width(look: &Look) -> Pixels {
+    look.length(token::SPACE_12) * 3.5
+}
+
+fn percent_width(look: &Look) -> Pixels {
+    look.length(token::SPACE_12) * 1.25
+}
+
+fn memory_width(look: &Look) -> Pixels {
+    look.length(token::SPACE_12) * 1.5
+}
+
+fn now_width(look: &Look) -> Pixels {
+    look.length(token::SPACE_12) * 2.
+}
+
+/// A share's swatch: a small square in its colour.
+fn swatch(look: &Look, swatch: Swatch) -> Div {
+    div().flex_none().size(look.length(token::SPACE_3)).rounded(look.length(token::RADIUS_SM)).bg(look.color(swatch.token()))
 }
 
 /// What Cleanup does, said on the button.
@@ -302,6 +324,87 @@ impl VitalsScreen {
             .child(div().flex().flex_wrap().items_center().gap_x(look.length(token::SPACE_4)).gap_y(look.length(token::SPACE_1)).text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_MUTED)).children(keys))
     }
 
+    /// The By Job tile's body: the CPU stacked by Job over the span with a key a share, then a row a share of the newest
+    /// reading in fixed columns, busiest Job first and Fleet and other apps last. A Job keeps its colour in both.
+    fn render_by_job(&self, look: &Look) -> Div {
+        let by = &self.by_job;
+        let cores = self.vitals.as_ref().map_or(0, |vitals| vitals.cores);
+        let mut body = div().flex().flex_col().gap(look.length(token::SPACE_3)).p(look.length(token::SPACE_4));
+        if let Some(graph) = &by.graph {
+            let mut inks = Inks::of(look);
+            inks.slots = by.slots.iter().map(|one| look.color(one.token())).collect();
+            let plot = GraphPlot::new(SharedString::from("vitals-plot-by-job"), Rc::clone(&graph.chart), inks).x_every(self.span.tick_every());
+            let drawing = labelled(div().id("vitals-chart-by-job").w_full().h(look.length(token::SPACE_12) * graph.tall).child(plot), Role::Image, format!("Chart: {}", graph.name));
+            let keys = by.legend.iter().map(|(name, one)| div().flex().items_center().gap(look.length(token::SPACE_2)).child(swatch(look, *one)).child(SharedString::from(name.clone())));
+            body = body.child(drawing).child(div().flex().flex_wrap().items_center().gap_x(look.length(token::SPACE_4)).gap_y(look.length(token::SPACE_1)).text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_MUTED)).children(keys));
+        }
+        if by.rows.is_empty() {
+            return body;
+        }
+        let head = |id: &'static str, name: &'static str, cell: Div| labelled(cell.id(SharedString::from(format!("vitals-by-job-column-{id}"))).child(name), Role::ColumnHeader, name);
+        let heads = div()
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_3))
+            .h(look.length(token::H_ROW_HEADER))
+            .text_size(look.length(token::TEXT_2XS))
+            .line_height(look.length(token::LEADING_2XS))
+            .text_color(look.color(token::FG_SUBTLE))
+            .child(div().flex_none().w(look.length(token::SPACE_3)))
+            .child(head("job", "Job", div().flex_1().min_w_0()))
+            .child(head("share", "Share of CPU", div().flex_none().w(bar_width(look))))
+            .child(div().flex_none().w(percent_width(look)))
+            .child(head("memory", "Memory", div().flex_none().w(memory_width(look)).flex().justify_end()))
+            .child(head("now", "Now", div().flex_none().w(now_width(look))));
+        let rows = by.rows.iter().map(|one| {
+            let ink = look.color(one.swatch.token());
+            let share = (one.percent / 100.).clamp(0., 1.) as f32;
+            let bar = div()
+                .flex_none()
+                .w(bar_width(look))
+                .h(look.length(token::SPACE_1) * 1.5)
+                .rounded_full()
+                .bg(look.color(token::BG_SUNKEN))
+                .child(div().h_full().w(gpui::relative(share)).rounded_full().bg(ink));
+            let percent = format!("{}%", one.percent.round() as i64);
+            let memory = format!("{} GB", figure_gb(one.memory_gb));
+            let figure = |id: &str, said: String, tip_said: String, width: Pixels, ink: Hsla| {
+                div().id(SharedString::from(format!("vitals-by-job-{id}-{}", one.key))).flex_none().w(width).flex().justify_end().font_family(mono(look)).text_color(ink).tooltip(tip(tip_said)).child(SharedString::from(said))
+            };
+            let now = div().flex_none().w(now_width(look)).flex().children(one.doing.map(|doing| {
+                div()
+                    .flex_none()
+                    .px(look.length(token::SPACE_2))
+                    .py(look.length(token::SPACE_1) / 2.)
+                    .rounded_full()
+                    .bg(look.color(token::STATUS_RUNNING_BG))
+                    .text_size(look.length(token::TEXT_2XS))
+                    .line_height(look.length(token::LEADING_2XS))
+                    .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+                    .text_color(look.color(token::STATUS_RUNNING))
+                    .child(doing)
+            }));
+            let line = div()
+                .id(SharedString::from(format!("vitals-by-job-{}", one.key)))
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_3))
+                .min_h(look.length(token::H_ROW_UNIT))
+                .border_t(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::BORDER_SUBTLE))
+                .text_size(look.length(token::TEXT_XS))
+                .line_height(look.length(token::LEADING_XS))
+                .child(swatch(look, one.swatch))
+                .child(div().flex_1().min_w_0().truncate().font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(one.name.clone())))
+                .child(bar)
+                .child(figure("percent", percent, format!("Of all {cores} cores"), percent_width(look), look.color(token::FG_DEFAULT)))
+                .child(figure("memory", memory, "Resident memory".into(), memory_width(look), look.color(token::FG_MUTED)))
+                .child(now);
+            labelled(line, Role::Row, one.said()).into_any_element()
+        });
+        body.child(div().flex().flex_col().child(heads).children(rows))
+    }
+
     /// The controls of every setting a foot draws, made by the Settings overlay that holds them, by key.
     fn controls(&self, window: &Window, cx: &mut gpui::Context<Self>) -> BTreeMap<String, (AnyElement, Option<AnyElement>)> {
         let look = cx.look().clone();
@@ -530,6 +633,7 @@ impl VitalsScreen {
                 let mut parts = vec![self.render_header(face, look, window, cx).into_any_element()];
                 match tile {
                     Tile::Changes => parts.push(self.render_changes(look, window, cx).into_any_element()),
+                    Tile::ByJob => parts.push(self.render_by_job(look).into_any_element()),
                     Tile::Unread => {}
                     _ => parts.push(div().flex().flex_col().gap(look.length(token::SPACE_4)).p(look.length(token::SPACE_4)).children(face.graphs.iter().map(|graph| self.render_graph(graph, look))).children((tile == Tile::Disk).then(|| self.render_cleanup_line(look)).flatten()).into_any_element()),
                 }
