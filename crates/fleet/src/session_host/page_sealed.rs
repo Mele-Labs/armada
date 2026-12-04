@@ -318,8 +318,13 @@ impl Fleet {
 
     /// `get_artifact_page_source`: revision `revision` of the page exactly as the Job wrote it, the newest where none is
     /// named, so a client that edits its words keeps the markup and `save_artifact_edit` can check them against it.
+    /// A block document is served with each plugin block put in its place by what its plugin answered.
     pub async fn artifact_page_source(&self, id: &str, artifact: &str, revision: Option<u32>) -> Result<String, Refusal> {
-        Ok(self.page_revision(id.trim(), artifact, revision).await?.2)
+        let (held, _, text) = self.page_revision(id.trim(), artifact, revision).await?;
+        match ipc::blocks::is_block_document(&held.id) {
+            true => Ok(self.plugins_resolved(id.trim(), text).await),
+            false => Ok(text),
+        }
     }
 
     pub async fn artifact_page(&self, id: &str, artifact: &str, revision: Option<u32>) -> Result<SealedPage, Refusal> {

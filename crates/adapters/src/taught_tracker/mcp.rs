@@ -82,7 +82,7 @@ enum Stop {
 
 /// `tool` called with `arguments` on `server` started with `env`, and what it answered as JSON.
 /// The whole exchange is bounded by `within` and, in what the server says, by [`MOST_OUTPUT`].
-pub(crate) fn call(
+pub fn call(
     server: &[String],
     env: &[(String, String)],
     tool: &str,

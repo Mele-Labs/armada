@@ -33,6 +33,7 @@ pub(crate) mod words;
 pub(crate) mod commands;
 pub(crate) mod tab;
 pub(crate) mod tracker;
+pub(crate) mod plugin;
 }
 
 pub use built_in::{BuiltIn, BuiltIns};
@@ -127,6 +128,7 @@ pub enum Payload {
     Commands(String),
     Tab(String),
     Instrument(String),
+    Plugin(String),
 }
 
 impl Payload {
@@ -142,6 +144,7 @@ impl Payload {
             Payload::Commands(_) => COMMANDS,
             Payload::Tab(_) => TAB,
             Payload::Instrument(_) => INSTRUMENT,
+            Payload::Plugin(_) => plugin::FILE,
         }
     }
 
@@ -154,6 +157,7 @@ impl Payload {
             | Payload::Commands(text)
             | Payload::Tab(text)
             | Payload::Instrument(text)
+            | Payload::Plugin(text)
             | Payload::Fleet(text)
             | Payload::Tweak(text) => text,
         }
@@ -286,6 +290,7 @@ fn checked(found: &mut Examined, name: &str, source: &Source) {
         Some(ModKind::Commands) => (COMMANDS, commands::MOST_BYTES),
         Some(ModKind::Tab) => (TAB, tab::MOST_BYTES),
         Some(ModKind::Instrument) => (INSTRUMENT, tab::MOST_BYTES),
+        Some(ModKind::Plugin) => (plugin::FILE, plugin::MOST_BYTES),
         Some(ModKind::Tweak) => (TWEAK, stylesheet::MOST_BYTES),
         Some(ModKind::Theme | ModKind::Tracker) | None => (THEME, stylesheet::MOST_BYTES),
     };
@@ -299,6 +304,7 @@ fn checked(found: &mut Examined, name: &str, source: &Source) {
                 Some(ModKind::Commands) => commands::problems(&text, name),
                 Some(ModKind::Tab) => tab::problems(&text),
                 Some(ModKind::Instrument) => tab::problems_in(&text, INSTRUMENT, "instrument"),
+                Some(ModKind::Plugin) => plugin::problems(&text, name),
                 Some(ModKind::Tweak) => stylesheet::problems_in(&text, TWEAK),
                 Some(ModKind::Theme | ModKind::Tracker) | None => stylesheet::problems(&text),
             });
@@ -315,6 +321,7 @@ fn checked(found: &mut Examined, name: &str, source: &Source) {
             Some(ModKind::Commands) => Payload::Commands(text),
             Some(ModKind::Tab) => Payload::Tab(text),
             Some(ModKind::Instrument) => Payload::Instrument(text),
+            Some(ModKind::Plugin) => Payload::Plugin(text),
             Some(ModKind::Tweak) => Payload::Tweak(text),
             Some(ModKind::Theme | ModKind::Tracker) | None => Payload::Css(text),
         };

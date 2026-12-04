@@ -343,6 +343,11 @@ impl Fleet {
                         }
                         (false, _) => None,
                     },
+                    // A Job's alone: the Operator is not one.
+                    plugins: match hosting.operator {
+                        true => Vec::new(),
+                        false => self.plugin_servers(hosting.project.as_deref()).await,
+                    },
                 };
                 let process = self.hosts().processes().start(&start, sink)?;
                 (process, directory, hosting.ran)

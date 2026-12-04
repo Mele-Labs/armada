@@ -235,7 +235,7 @@ pub use test_map_for::{collector_for, Feeder};
 pub use test_map_static::TypeScriptImports;
 pub use taught_tracker::{graph_recipe_problem, run_graph_recipe, run_metric, TaughtTracker, TaughtTrackers, TrackerFile};
 pub use tracker_providers::TrackersByProvider;
-pub use mcp::{publish_the_agents_door, Published, REPOSITORY_CONFIG};
+pub use mcp::{publish_the_agents_door, publish_the_jobs_servers, Published, REPOSITORY_CONFIG};
 pub use mcp_configured::{ConfigPlaces, ConfigStamp, Configured, McpConfig};
 pub use mcp_control::{
     control_answer, mcp_request, Answered, ControlAnswer, McpRequest, McpServer, McpSignIn, McpState, SetAnswer,

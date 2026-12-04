@@ -121,6 +121,8 @@ mod bay_history;
 mod window_asks;
 mod part_questions;
 mod blocks;
+/// A plugin's card, read and put in its place by what the plugin answered.
+mod plugin_blocks;
 mod sketch;
 mod sketch_answers;
 mod document_answers;

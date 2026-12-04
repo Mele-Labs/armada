@@ -1868,6 +1868,24 @@ The native Bridge reads `BlockDocument` off `ipc` and draws it. Pocket's copy is
 The answer is ids alone, so a Job's write is small on the wire both ways.
 The open risk below is neither better nor worse.
 
+## A plugin's card in a document, and plugin mods
+
+Since 4 Dec 2026. `docs/concepts/mods.md`, *Plugin mods*.
+**Additive only**: one block type, one `ModKind` word and one `ModOrigin` word; no operation, route, event kind or error.
+The protocol ID moves with `crates/ipc/src` and the operation files, and Pocket's copy is generated.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `BlockBody::Plugin`, `type` `plugin` | The agent writes, Fleet reads | `{ plugin, kind, ref, snapshot? }`: a plugin mod's name, a kind its `plugin.toml` names a resolver for, the resolver's arguments as an object of at most 4096 bytes, and a `CardSnapshot` |
+| `get_artifact_page_source` | Bridge reads | **Never a plugin block**: Fleet serves each as the blocks its plugin answered, or as its snapshot or a line naming the plugin, so a Bridge that predates the type draws the document |
+| `ModKind` | Fleet writes | Gains `plugin` |
+| `ModOrigin` | Fleet writes | Gains `project`, for a project's plugin, whose `name` is `project:<project>:<folder>` |
+
+**The native Bridge draws a plugin block as its snapshot's card** where one reaches it, which only its mock serves.
+**Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+**The event stream.** No new event: `mods.changed` carries a project's plugin rows as it carries every other.
+The open risk below is neither better nor worse.
+
 ## A thread read cut at a row: `get_job_thread`'s `upto`
 
 Since 12 Nov 2026. `docs/practices/protocol/a-jobs-thread-fleet-folds.md`.

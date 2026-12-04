@@ -19,7 +19,10 @@ use crate::SessionId;
 mod check;
 /// JSON Patch by block id.
 mod patch;
+/// A plugin's card, put in its place by what the plugin answered.
+mod plugin;
 
+pub use plugin::{read_answer, PluginAsk, MOST_ANSWER_BLOCKS};
 pub use check::{id_shaped, read_document, DocumentProblems, MOST_CHANGES, MOST_CHANGE_CHARS, MOST_DEPTH, MOST_ROW_SPAN};
 
 /// Most columns a grid divides its width into.
@@ -240,6 +243,20 @@ pub enum BlockBody {
     Job {
         #[serde(rename = "ref")]
         refers: JobRef,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        snapshot: Option<CardSnapshot>,
+    },
+    /// A card a plugin fills: Fleet calls the resolver the plugin names for `kind`, with `ref` as its arguments, and
+    /// serves the blocks it answers in this one's place, or `snapshot` where the plugin does not answer. **Bridge never
+    /// draws one**: Fleet has put something else in its place before a document is served.
+    Plugin {
+        /// The plugin's name, its mod's folder.
+        plugin: String,
+        /// The kind of reference, one the plugin's `plugin.toml` names a resolver for.
+        kind: String,
+        /// The resolver tool's arguments.
+        #[serde(rename = "ref")]
+        refers: serde_json::Map<String, Value>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         snapshot: Option<CardSnapshot>,
     },
@@ -602,6 +619,7 @@ impl BlockBody {
             BlockBody::Takes { question, takes } => {
                 std::iter::once(question).chain(takes.iter_mut().flat_map(|take| std::iter::once(&mut take.title).chain(take.text.as_mut()))).collect()
             }
+            BlockBody::Plugin { .. } => Vec::new(),
             BlockBody::Pr { .. } | BlockBody::Job { .. } | BlockBody::Chart { .. } | BlockBody::Grid { .. } | BlockBody::Stack { .. } => Vec::new(),
         }
     }

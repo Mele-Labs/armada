@@ -34,8 +34,10 @@ const MOD: &str = "mod";
 impl Fleet {
     pub(super) async fn mod_promoted(self: &Arc<Self>, promote: PromoteMod) -> Result<ModPromoted, Refusal> {
         let name = promote.name;
-        if let Named::BuiltIn(_) = self.mod_named(&name)? {
-            return Err(self.cannot_promote(&name, format!("`{name}` is built in, so it is in the repository already")));
+        match self.mod_named(&name)? {
+            Named::BuiltIn(_) => return Err(self.cannot_promote(&name, format!("`{name}` is built in, so it is in the repository already"))),
+            Named::Project(..) => return Err(self.cannot_promote(&name, format!("`{name}` is a project's plugin, which is never committed"))),
+            Named::Local => {}
         }
         if let Some(open) = self.mods_in_review().await.remove(&name) {
             return Err(self.cannot_promote(&name, format!("`{name}` is in a pull request that is still open, {}", open.address)));
@@ -45,6 +47,9 @@ impl Fleet {
         let found = tokio::task::spawn_blocking(move || examine(&dir, &asked))
             .await
             .map_err(|why| self.mod_fault(format!("the mod could not be read: {why}")))?;
+        if found.manifest.kind == Some(ipc::ModKind::Plugin) {
+            return Err(self.cannot_promote(&name, format!("`{name}` is a plugin, which stays on this Mac and is never committed")));
+        }
         let Some(files) = found.files else {
             return Err(self.cannot_promote(
                 &name,
@@ -157,6 +162,7 @@ fn written(name: &str, files: &Files) -> (Vec<(String, String)>, String) {
         Payload::Commands(_) => "commands",
         Payload::Tab(_) => "tab",
         Payload::Instrument(_) => "instrument",
+        Payload::Plugin(_) => "plugin",
     };
     let written = vec![
         (format!("{PLACE}/{name}/{MANIFEST}"), files.manifest.clone()),
