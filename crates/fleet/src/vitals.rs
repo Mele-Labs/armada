@@ -111,12 +111,18 @@ pub struct Taken {
     pub pool: Option<(u32, Option<u32>)>,
     pub drones: u32,
     pub fleet_pid: u32,
-    /// Every live Job.
-    pub jobs: Vec<LiveJob>,
-    /// The processes that name a Job, by pid: [`roots_of`].
-    pub roots: HashMap<u32, Root>,
-    /// How long [`roots_of`] took, the first part of the per-Job pass. [`reading_of`] times the rest.
-    pub roots_took: Duration,
+    /// The machine put to its Jobs, counted off the async workers with the rest of the reading: [`counted`].
+    pub by_job: ByJobPass,
+}
+
+/// What the per-Job pass left for a reading: [`roots_of`] and [`shares_of`] together, timed.
+#[derive(Debug, Default)]
+pub struct ByJobPass {
+    /// Empty where the pass was skipped, or where the process table would not read.
+    pub shares: Vec<VitalsShare>,
+    /// Whole milliseconds the pass took. `None` where it did not run.
+    pub ms: Option<u32>,
+    pub skipped: bool,
 }
 
 /// A live Job as a reading names it.
@@ -228,14 +234,6 @@ pub fn now_ms() -> i64 {
 /// The reading `taken` makes, against what the reading before saw, which it then replaces.
 pub fn reading_of(vitals: &Vitals, taken: Taken) -> VitalsReading {
     let compiles = taken.processes.as_ref().map(|table| table.compiles(taken.fleet_pid)).unwrap_or_default();
-    let (by_job, by_job_ms, by_job_skipped) = match &taken.processes {
-        Some(table) => {
-            let began = Instant::now();
-            let shares = shares_of(table, taken.fleet_pid, &taken.jobs, &taken.roots);
-            counted(shares, taken.roots_took + began.elapsed())
-        }
-        None => (Vec::new(), None, false),
-    };
     let fleet_cpu = taken.processes.as_ref().and_then(|table| table.cpu_of(taken.fleet_pid));
     let mut last = vitals.last();
     let since = last.as_ref().map(|before| taken.at.duration_since(before.at).as_secs_f64());
@@ -285,20 +283,20 @@ pub fn reading_of(vitals: &Vitals, taken: Taken) -> VitalsReading {
         compiler_pool: taken.pool.map(|(size, _)| size),
         drones_working: taken.drones,
         compile_cores,
-        by_job,
-        by_job_ms,
-        by_job_skipped,
+        by_job: taken.by_job.shares,
+        by_job_ms: taken.by_job.ms,
+        by_job_skipped: taken.by_job.skipped,
     }
 }
 
-/// What a pass that took `took` leaves on the reading: its shares and the whole milliseconds it took, or, over
-/// [`BY_JOB_BUDGET_MS`], no shares and the skip. The pass is never cut off; only its result is dropped.
-fn counted(shares: Vec<VitalsShare>, took: Duration) -> (Vec<VitalsShare>, Option<u32>, bool) {
+/// What a pass that made `shares` in `took` leaves for the reading: the shares and the whole milliseconds it took, or,
+/// over [`BY_JOB_BUDGET_MS`], no shares and the skip. The pass is never cut off; only its result is dropped.
+pub fn counted(shares: Vec<VitalsShare>, took: Duration) -> ByJobPass {
     let ms = Some(u32::try_from(took.as_millis()).unwrap_or(u32::MAX));
     if took > Duration::from_millis(BY_JOB_BUDGET_MS) {
-        (Vec::new(), ms, true)
+        ByJobPass { shares: Vec::new(), ms, skipped: true }
     } else {
-        (shares, ms, false)
+        ByJobPass { shares, ms, skipped: false }
     }
 }
 
@@ -369,9 +367,15 @@ impl Fleet {
             let fleet_pid = std::process::id();
             let processes = machine_vitals::processes();
             let mut rooted = rooted;
+            // The whole pass is here, so the reading on the async worker only copies what it left.
             let began = Instant::now();
-            let roots = processes.as_ref().map(|table| roots_of(table, fleet_pid, &jobs, &known, |pid| peers.environment(pid), &mut rooted)).unwrap_or_default();
-            let roots_took = began.elapsed();
+            let by_job = processes
+                .as_ref()
+                .map(|table| {
+                    let roots = roots_of(table, fleet_pid, &jobs, &known, |pid| peers.environment(pid), &mut rooted);
+                    counted(shares_of(table, fleet_pid, &jobs, &roots), began.elapsed())
+                })
+                .unwrap_or_default();
             let taken = Taken {
                 at_ms: now_ms(),
                 at: Instant::now(),
@@ -384,9 +388,7 @@ impl Fleet {
                 pool: pool.map(|pool| (pool.size(), pool.in_use())),
                 drones: 0,
                 fleet_pid,
-                jobs,
-                roots,
-                roots_took,
+                by_job,
             };
             (taken, rooted)
         })

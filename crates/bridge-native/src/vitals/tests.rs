@@ -165,7 +165,7 @@ fn the_page_draws_a_tile_a_reading_kind_from_fleets_answer(cx: &mut TestAppConte
     }
     assert!(drawn(cx, Role::Row, "Load gate, Load to hold Checks at, 0 → 24"), "the log Fleet sent, by who made each change");
     assert!(drawn(cx, Role::Row, "Cores kept from the compiler"), "the limits Fleet listed stand in the tiles' feet");
-    assert!(drawn(cx, Role::Row, "Train board, build and Keep, 22% of the CPU, 6.1 GB, cargo check"), "a row a Job, with what it is doing, from the last reading that was counted");
+    assert!(drawn(cx, Role::Row, "Train board, build and Keep, 21% of the CPU, 6.1 GB, cargo check"), "a row a Job, with what it is doing");
     assert!(drawn(cx, Role::Row, "Other apps, 4% of the CPU, 7.4 GB"), "other apps close the list, with no chip");
 }
 
@@ -211,7 +211,7 @@ fn by_job_draws_the_newest_reading_as_rows_and_a_job_gone_still_in_the_graph_aft
 #[test]
 fn a_skipped_newest_reading_keeps_the_rows_of_the_last_one_counted_and_the_header_says_how_long_it_took() {
     let counted = VitalsReading { by_job_ms: Some(12), ..reading(0, vec![share("a", 3.)]) };
-    let skipped = VitalsReading { by_job_ms: Some(74), by_job_skipped: true, ..reading(5, Vec::new()) };
+    let skipped = MockVitals::skipped(&reading(5, Vec::new()));
     let by_with = |newest: VitalsReading| {
         let vitals = ipc::Vitals { readings: vec![counted.clone(), newest], ..MockVitals::new().vitals(Span::Hour) };
         let mut hues = Hues::new();
@@ -229,13 +229,17 @@ fn a_skipped_newest_reading_keeps_the_rows_of_the_last_one_counted_and_the_heade
 fn the_by_job_tile_draws_a_muted_chip_when_the_newest_reading_was_skipped(cx: &mut TestAppContext) {
     let (page, fleet, _, cx) = live(cx, None);
     answered(&page, cx);
-    assert!(drawn(cx, Role::Label, "Skipped: took 74 ms"), "the fixtures' newest reading ran over the budget");
-    assert!(drawn(cx, Role::Row, "Other apps, 4% of the CPU, 7.4 GB"), "the rows are still the last reading counted");
+    assert!(!drawn(cx, Role::Label, "Skipped: took 74 ms"), "the fixtures' readings are all counted");
     let last = page.read_with(cx, |page, _| page.vitals.as_ref().and_then(|vitals| vitals.readings.last().cloned()).expect("a reading"));
-    let counted = VitalsReading { at_ms: last.at_ms + 5_000, by_job: vec![share("x", 1.)], by_job_ms: Some(6), by_job_skipped: false, ..last };
-    let gate = VitalsGate { short: None, while_short: 1 };
-    fleet.update(cx, |fleet, cx| fleet.fold_events(vec![Event::VitalsChanged(VitalsChanged { reading: Some(counted), gate, changes: Vec::new() })], cx));
-    redraw(cx);
+    let told = |reading: VitalsReading, cx: &mut VisualTestContext| {
+        let gate = VitalsGate { short: None, while_short: 1 };
+        fleet.update(cx, |fleet, cx| fleet.fold_events(vec![Event::VitalsChanged(VitalsChanged { reading: Some(reading), gate, changes: Vec::new() })], cx));
+        redraw(cx);
+    };
+    told(VitalsReading { at_ms: last.at_ms + 5_000, ..MockVitals::skipped(&last) }, cx);
+    assert!(drawn(cx, Role::Label, "Skipped: took 74 ms"), "the newest reading ran over the budget");
+    assert!(drawn(cx, Role::Row, "Other apps, 4% of the CPU, 7.4 GB"), "the rows are still the last reading counted");
+    told(VitalsReading { at_ms: last.at_ms + 10_000, by_job_ms: Some(6), ..last }, cx);
     assert!(!drawn(cx, Role::Label, "Skipped: took 74 ms"), "the next reading that is counted takes the chip away");
 }
 

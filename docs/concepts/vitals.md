@@ -74,6 +74,7 @@ The shares ride on each reading as `by_job`, a Job's title as it stood, so the g
 
 **The count is timed and has a budget** (the owner, 4 Dec 2026).
 Each reading records how long the per-Job pass took, whole milliseconds on a monotonic clock, as `by_job_ms`: the process-to-Job lookup and the shares together.
+The pass runs in the blocking task that reads the machine, so the reading on the async worker only copies its result.
 A pass that takes longer than `BY_JOB_BUDGET_MS`, 50 ms in `crates/fleet/src/vitals.rs`, is not cut off.
 Its result is dropped: the reading keeps no shares, says `by_job_skipped`, and the next reading counts again.
 What Fleet learned of each process's environment is kept either way, so a slow pass leaves the next one less to read.

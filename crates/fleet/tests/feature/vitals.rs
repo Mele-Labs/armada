@@ -15,7 +15,7 @@ use fleet_support::agent_starts::{caller, rig};
 use fleet_support::feature_reads::a_job;
 use fleet::daemon::Fleet;
 use fleet::test_support::tmp::TempDir;
-use fleet::vitals::{now_ms, roots_of, LiveJob, Taken};
+use fleet::vitals::{counted, now_ms, roots_of, shares_of, ByJobPass, LiveJob, Taken};
 
 const GB: u64 = 1_000_000_000;
 
@@ -42,9 +42,7 @@ fn taken(at_ms: i64, at: Instant, processes: Processes) -> Taken {
         pool: Some((14, Some(10))),
         drones: 3,
         fleet_pid: 500,
-        jobs: Vec::new(),
-        roots: HashMap::new(),
-        roots_took: Duration::ZERO,
+        by_job: ByJobPass::default(),
     }
 }
 
@@ -190,7 +188,8 @@ async fn a_reading_puts_every_process_to_its_job_fleet_or_other_apps_busiest_job
 
     let home = TempDir::new();
     let fleet = fleet(&home);
-    let read = fleet.vitals_kept(Taken { jobs, roots, ..taken(now_ms(), Instant::now(), table) }).await;
+    let by_job = counted(shares_of(&table, 500, &jobs, &roots), Duration::ZERO);
+    let read = fleet.vitals_kept(Taken { by_job, ..taken(now_ms(), Instant::now(), table) }).await;
     let shares: Vec<(String, f64, Option<VitalsDoing>)> = read
         .by_job
         .iter()
@@ -230,7 +229,8 @@ async fn a_job_with_nothing_building_reads_agent_while_its_turn_runs_and_nothing
     let roots = roots_of(&table, 500, &jobs, &[], |_| Vec::new(), &mut HashMap::new());
     let home = TempDir::new();
     let fleet = fleet(&home);
-    let read = fleet.vitals_kept(Taken { jobs, roots, ..taken(now_ms(), Instant::now(), table) }).await;
+    let by_job = counted(shares_of(&table, 500, &jobs, &roots), Duration::ZERO);
+    let read = fleet.vitals_kept(Taken { by_job, ..taken(now_ms(), Instant::now(), table) }).await;
     let doing = |id: &str| read.by_job.iter().find(|share| matches!(&share.who, VitalsWho::Job { session_id, .. } if session_id == id)).map(|share| share.doing);
     assert_eq!(doing("job-b"), Some(Some(VitalsDoing::Agent)));
     assert_eq!(doing("job-a"), Some(None), "blank while it waits");
@@ -245,12 +245,15 @@ async fn a_pass_over_its_budget_leaves_by_job_empty_and_marks_it_skipped_and_the
     let fleet = fleet(&home);
     let now = now_ms();
     let over = Duration::from_millis(fleet::vitals::BY_JOB_BUDGET_MS + 30);
-    let slow = fleet.vitals_kept(Taken { jobs: jobs.clone(), roots: roots.clone(), roots_took: over, ..taken(now - 5_000, Instant::now(), Processes::read(TWO_JOBS)) }).await;
+    let by_job = counted(shares_of(&table, 500, &jobs, &roots), over);
+    assert!(by_job.shares.is_empty() && by_job.skipped, "the pass counted every share and its result was dropped");
+    let slow = fleet.vitals_kept(Taken { by_job, ..taken(now - 5_000, Instant::now(), Processes::read(TWO_JOBS)) }).await;
     assert!(slow.by_job.is_empty() && slow.by_job_skipped, "the shares are dropped, not cut short");
     assert!(slow.by_job_ms.is_some_and(|ms| ms >= over.as_millis() as u32), "the time it took is kept: {:?}", slow.by_job_ms);
     assert!(slow.busy_cores.is_some(), "the rest of the reading stands");
 
-    let quick = fleet.vitals_kept(Taken { jobs, roots, ..taken(now, Instant::now(), table) }).await;
+    let quick_pass = counted(shares_of(&table, 500, &jobs, &roots), Duration::ZERO);
+    let quick = fleet.vitals_kept(Taken { by_job: quick_pass, ..taken(now, Instant::now(), table) }).await;
     assert!(!quick.by_job.is_empty() && !quick.by_job_skipped, "the next reading tries again");
 
     let answer = fleet.get_vitals(Some("15m".into())).await.expect("read");

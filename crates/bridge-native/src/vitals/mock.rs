@@ -34,7 +34,6 @@ struct Sample {
 
 impl Sample {
     fn wire(&self) -> VitalsReading {
-        let skipped = self.skipped();
         let count = |value: f64| value.round().max(0.) as u32;
         VitalsReading {
             at_ms: self.at,
@@ -57,15 +56,10 @@ impl Sample {
             compiler_pool: Some(CORES as u32 - 4),
             drones_working: count(self.drones),
             compile_cores: Some(CompileCores { armada_check: self.by_who[0], fleet_build: self.by_who[1], rust_analyzer: self.by_who[2], bare_cargo: self.by_who[3] }),
-            by_job: if skipped { Vec::new() } else { self.by_job() },
-            by_job_ms: Some(if skipped { SKIPPED_MS } else { 4 + (4. * (wobble(31, self.at as f64 / 10_000.) + 1.)).round() as u32 }),
-            by_job_skipped: skipped,
+            by_job: self.by_job(),
+            by_job_ms: Some(4 + (4. * (wobble(31, self.at as f64 / 10_000.) + 1.)).round() as u32),
+            by_job_skipped: false,
         }
-    }
-
-    /// The newest reading's count ran over Fleet's budget and was dropped, so the tile draws the reading before it.
-    fn skipped(&self) -> bool {
-        self.at == clock(MEASURED[MEASURED.len() - 1].0)
     }
 
     /// The machine by whom it is used: other apps a steady 0.7 cores, Fleet its own CPU, and the Jobs up the rest, the load
@@ -97,9 +91,6 @@ const JOBS: [(&str, &str, f64, f64, VitalsDoing); 4] = [
     ("5e3d0a68-app-ux", "App UX and Life", 0.15, 3.2, VitalsDoing::WalkBuild),
     (LOAD_GATE, "Load gate", 0.2, 2.6, VitalsDoing::Tests),
 ];
-
-/// How long the skipped reading's count took, in milliseconds: over the 50 Fleet allows.
-const SKIPPED_MS: u32 = 74;
 
 /// The load gate Job, whose change is in the log.
 const LOAD_GATE: &str = "6f2c4d1a-load-gate";
@@ -427,4 +418,17 @@ pub fn settings() -> SettingsList {
         setting("timeouts.resourcePollSeconds", "Timeouts", "Machine reading", "How stale a reading of the machine's memory and disk may be before it is taken again.", SettingKind::Seconds { min: 1, max: 300 }, 5, 5, Live),
     ]);
     SettingsList { path: held.path, refused: None, settings }
+}
+
+/// How long a skipped reading's count took, in milliseconds: over the 50 Fleet allows.
+#[cfg(test)]
+const SKIPPED_MS: u32 = 74;
+
+#[cfg(test)]
+impl MockVitals {
+    /// `reading` as Fleet sends it when its per-Job count ran over the budget: no shares, the time it took, and the skip.
+    /// Only the tests draw it; the walk's fixtures are all counted.
+    pub fn skipped(reading: &VitalsReading) -> VitalsReading {
+        VitalsReading { by_job: Vec::new(), by_job_ms: Some(SKIPPED_MS), by_job_skipped: true, ..reading.clone() }
+    }
 }
