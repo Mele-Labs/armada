@@ -151,6 +151,9 @@ pub(super) struct Glyph {
     pub said: String,
 }
 
+/// A row's card as the pane holds it now, read as the card opens.
+pub(super) type Live = std::rc::Rc<dyn Fn(&gpui::App) -> Option<super::side_card::Card>>;
+
 /// One row as the list draws it.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Item {
@@ -163,6 +166,8 @@ pub(super) struct Item {
     /// What Find reads besides the title, already held: a description, a body, a branch. Its first part is the tooltip.
     pub text: String,
     pub tooltip: Option<String>,
+    /// What a rest of the pointer on the row opens, for the kinds that have one: a pull request and an issue.
+    pub card: Option<super::side_card::Card>,
     pub at: Option<ipc::Instant>,
     pub glyph: Glyph,
     /// The number or id, where it has one.
@@ -653,11 +658,15 @@ impl JobView {
 
     /// The row every list draws: the glyph in its tinted square, the number, the title, a mark where one applies, and the
     /// time in a column of one width down the list. `trail` stands after the time, at one width too where a tab has it.
-    pub(super) fn side_row(&self, tab: Tab, item: &Item, on: bool, trail: Option<AnyElement>, now: DateTime<Local>, look: &Look) -> gpui::Stateful<gpui::Div> {
+    /// `live` reads the row's card again as it opens, for what the pane learns after the pointer is on the row.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn side_row(&self, tab: Tab, item: &Item, on: bool, trail: Option<AnyElement>, live: Option<Live>, now: DateTime<Local>, look: &Look) -> gpui::Stateful<gpui::Div> {
         let key = &item.key;
         let tile_side = look.length(token::SPACE_6) + look.length(token::BORDER_WIDTH) * 2.;
         let hue = look.color(item.glyph.hue);
         let (ink, fill) = if item.glyph.sunken { (look.color(token::FG_SUBTLE), look.color(token::BG_SUNKEN)) } else { (hue, hue.opacity(0.18)) };
+        // A row with a card says all of it there: a tooltip of its own inside would open over the card.
+        let carded = item.card.is_some();
         let tile = labelled(
             div()
                 .id(SharedString::from(format!("{}-glyph:{key}", tab.id())))
@@ -668,7 +677,7 @@ impl JobView {
                 .size(tile_side)
                 .rounded(look.length(token::RADIUS_MD))
                 .bg(fill)
-                .tooltip(tip(item.glyph.said.clone()))
+                .when(!carded, |tile| tile.tooltip(tip(item.glyph.said.clone())))
                 .child(glyph(look, item.glyph.icon, Size::Large, ink)),
             Role::Image,
             item.glyph.said.clone(),
@@ -683,9 +692,9 @@ impl JobView {
             .truncate()
             .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
             .text_color(look.color(token::FG_DEFAULT))
-            .when_some(item.tooltip.clone().filter(|said| !said.trim().is_empty()), |title, said| title.tooltip(tip(said)))
+            .when_some(item.tooltip.clone().filter(|said| !said.trim().is_empty() && !carded), |title, said| title.tooltip(tip(said)))
             .child(SharedString::from(item.title.clone()));
-        let mark = item.mark.map(|mark| self.list_mark(tab, key, mark, look));
+        let mark = item.mark.map(|mark| self.list_mark(tab, key, mark, carded, look));
         let said = item.at.as_ref().and_then(|at| relative(at.as_str(), now));
         let full = item.at.as_ref().and_then(|at| crate::settings::time::stamp_at(at.as_str()));
         let time = div()
@@ -697,8 +706,23 @@ impl JobView {
             .text_size(look.length(token::TEXT_2XS))
             .text_color(look.color(token::FG_SUBTLE))
             .font_features(figures)
-            .when_some(full, |time, full| time.tooltip(tip(full)))
+            .when_some(full.filter(|_| !carded), |time, full| time.tooltip(tip(full)))
             .children(said.map(SharedString::from));
+        // What the card covers: all of the row but its acts, whose own tooltips stand alone.
+        let wait = look.duration(token::TOOLTIP_DELAY);
+        let lead = div()
+            .id(SharedString::from(format!("{}-card:{key}", tab.id())))
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .child(tile)
+            .children(number)
+            .child(title)
+            .children(mark)
+            .child(time)
+            .when_some(item.card.clone(), |lead, card| lead.tooltip_show_delay(wait).hoverable_tooltip(card.tip(live)));
         div()
             .id(SharedString::from(format!("{}-row:{key}", tab.id())))
             .flex()
@@ -712,16 +736,12 @@ impl JobView {
             .cursor_pointer()
             .when(on, |row| row.bg(look.color(token::BG_HOVER)))
             .hover(|style| style.bg(look.color(token::BG_HOVER)))
-            .child(tile)
-            .children(number)
-            .child(title)
-            .children(mark)
-            .child(time)
+            .child(lead)
             .children(trail)
     }
 
     /// A row's mark: Asks you in the awaiting-review hue, an approved tick, a Draft tag, or the priority.
-    fn list_mark(&self, tab: Tab, key: &str, mark: Mark, look: &Look) -> AnyElement {
+    fn list_mark(&self, tab: Tab, key: &str, mark: Mark, carded: bool, look: &Look) -> AnyElement {
         let id = SharedString::from(format!("{}-mark:{key}", tab.id()));
         let chip = |hue: Token, word: String, said: &str| {
             let ink = look.color(hue);
@@ -738,7 +758,7 @@ impl JobView {
                     .text_size(look.length(token::TEXT_2XS))
                     .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
                     .text_color(ink)
-                    .tooltip(tip(said.to_string()))
+                    .when(!carded, |chip| chip.tooltip(tip(said.to_string())))
                     .child(SharedString::from(word)),
                 Role::Image,
                 said.to_string(),
@@ -750,7 +770,7 @@ impl JobView {
             Mark::Draft => chip(token::STATUS_NOT_STARTED, "Draft".into(), "Draft"),
             Mark::Priority(level) => chip(priority_hue(level), format!("P{level}"), &format!("Priority {level}")),
             Mark::Approved => labelled(
-                div().id(id).flex_none().flex().items_center().tooltip(tip("Approved")).child(glyph(look, "circle-check", Size::Large, look.color(token::STATUS_COMPLETED_SUCCESS))),
+                div().id(id).flex_none().flex().items_center().when(!carded, |mark| mark.tooltip(tip("Approved"))).child(glyph(look, "circle-check", Size::Large, look.color(token::STATUS_COMPLETED_SUCCESS))),
                 Role::Image,
                 "Approved",
             )
@@ -767,7 +787,7 @@ fn chips_name(tab: Tab) -> &'static str {
     }
 }
 
-fn priority_hue(level: u8) -> Token {
+pub(super) fn priority_hue(level: u8) -> Token {
     match level {
         0 | 1 => token::STATUS_COMPLETED_FAILED,
         2 => token::STATUS_AWAITING_REVIEW,
@@ -787,6 +807,7 @@ mod tests {
             title: title.into(),
             text: text.into(),
             tooltip: None,
+            card: None,
             at: at.map(|at| ipc::Instant::carried(format!("2026-12-04T{at}:00Z"))),
             glyph: Glyph { icon: "ticket", hue: token::ACCENT, sunken: false, said: String::new() },
             number: None,
@@ -999,5 +1020,53 @@ mod tests {
         assert_eq!(cx.update(|_, cx| crate::drafts::kept(&kept_key("mock-01", Tab::Pulls), cx)), None, "Esc clears it");
         assert!(super::super::parts_fold::drawn(cx, Role::Button, "Pull request #2209 Open pull requests in Armada"));
         let _ = view;
+    }
+
+    /// The side-lists Job open with its Issues tab in front.
+    fn issues_job(cx: &mut gpui::TestAppContext) -> (gpui::Entity<JobView>, &mut gpui::VisualTestContext) {
+        let (view, cx) = super::super::parts_fold::rooted_job(cx, "side-lists", "mock-01", gpui::size(gpui::px(2400.), gpui::px(1400.)), |_| {});
+        view.update_in(cx, |view, window, cx| view.add_tab("issues", window, cx));
+        super::super::parts_fold::redraw(cx);
+        (view, cx)
+    }
+
+    /// The pointer on the left of the row named `name` and left to rest past the card's wait.
+    fn rest_on(cx: &mut gpui::VisualTestContext, name: &str) {
+        let bounds = cx
+            .update(|window, cx| cx.try_global::<crate::labels::LabelBook>().and_then(|book| book.find(window.window_handle().window_id(), Role::Button, name)).map(|one| one.bounds))
+            .unwrap_or_else(|| panic!("{name} is drawn"));
+        cx.simulate_mouse_move(gpui::point(bounds.left() + bounds.size.width * 0.3, bounds.center().y), None::<gpui::MouseButton>, gpui::Modifiers::none());
+        super::super::parts_fold::redraw(cx);
+        cx.executor().advance_clock(std::time::Duration::from_millis(900));
+        super::super::parts_fold::redraw(cx);
+    }
+
+    #[gpui::test]
+    fn resting_on_a_pull_request_row_opens_its_card_with_its_facts(cx: &mut gpui::TestAppContext) {
+        let (_view, cx) = pulls_job(cx);
+        let drawn = super::super::parts_fold::drawn;
+        assert!(!drawn(cx, Role::Tooltip, "Pull request #2210 Show the merge line in a Session"), "no card until the pointer rests");
+        rest_on(cx, "Pull request #2210 Show the merge line in a Session");
+        assert!(drawn(cx, Role::Tooltip, "Pull request #2210 Show the merge line in a Session"), "the card opens");
+        for chip in ["Open", "Checks passed", "Review required"] {
+            assert!(drawn(cx, Role::Image, chip), "{chip} is a chip of the card");
+        }
+        for fact in ["Branch: feat/session-merge-line", "Opened: marta", "Job: Fix the merge line freshness chip, Working", "Next: Enable auto-merge"] {
+            assert!(!super::super::parts_fold::drawn_like(cx, Role::Group, fact).is_empty(), "{fact} is a fact of the card");
+        }
+    }
+
+    #[gpui::test]
+    fn resting_on_an_issue_row_opens_its_card_with_its_facts(cx: &mut gpui::TestAppContext) {
+        let (_view, cx) = issues_job(cx);
+        let drawn = super::super::parts_fold::drawn;
+        rest_on(cx, "Issue #3290 Merge line freshness chip stays green when stale");
+        assert!(drawn(cx, Role::Tooltip, "Issue #3290 Merge line freshness chip stays green when stale"), "the card opens");
+        for chip in ["P1", "bug", "bridge"] {
+            assert!(drawn(cx, Role::Image, chip), "{chip} is a chip of the card");
+        }
+        for fact in ["Claimed: nick", "Job: Fix the merge line freshness chip, Working", "Opened: nick"] {
+            assert!(!super::super::parts_fold::drawn_like(cx, Role::Group, fact).is_empty(), "{fact} is a fact of the card");
+        }
     }
 }

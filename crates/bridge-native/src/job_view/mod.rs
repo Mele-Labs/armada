@@ -13,6 +13,7 @@
 mod aa;
 mod acts;
 mod artifacts_tab;
+mod side_card;
 mod side_list;
 mod ask_card;
 mod ask_line;

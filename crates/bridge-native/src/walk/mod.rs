@@ -1301,6 +1301,7 @@ pub static WALKS: &[Walk] = &[
             press_on("Pull requests: Needs you, Open and Merged, with Closed folded. No Open, Merged and Closed tabs any more", "menuitem", "Pull Requests", "list", "Pull requests"),
             step("A glyph says where its checks stand: green passed, red failed, the running hue while they run, the accent once merged", Verb::Look, "button", "Pull request #2213 Read write clashes from Fleet"),
             step("A description waits on you for #2210, so it stands under Needs you", Verb::Look, "button", "Pull request #2210 Show the merge line in a Session"),
+            step("The pointer resting on a row opens its card: the whole title, its state, Checks and review in chips, the branch, who opened it and when, the Job that holds it, the act that moves it on, and the start of its description", Verb::Hover, "button", "Pull request #2213 Read write clashes from Fleet"),
             press_on("A press on Closed opens it", "button", "Closed", "button", "Pull request #2195 Colour the chip by the branch's age"),
             press_on("Mine: the ones this Job and the Jobs it started opened", "tab", "Mine", "tablist", "Pull requests filter"),
             step("\u{2318}F, then words: Find reads the description too", Verb::Key("cmd-f"), "searchbox", "Find in Pull requests"),

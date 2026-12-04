@@ -60,6 +60,9 @@ pub(super) struct Panes {
     pub(super) reopened: HashSet<String>,
     /// A pull request's act out with Fleet, by `{job}#{number}`: its button spins and the others wait.
     pub(super) pull_pending: HashMap<String, super::pulls::PullAct>,
+    /// What each pull request's page and each issue's tracker said of it, read as the pointer came onto its row, by
+    /// `pr:{manifest}#{number}` or `issue:{key}`, with when it was asked. A read that failed holds none.
+    pub(super) card_reads: HashMap<String, (std::time::Instant, Option<super::side_card::Read>)>,
     /// The running Ticket lifecycle's states, by repository; none where it has none or the read was refused.
     pub(super) tickets: HashMap<String, Vec<ipc::LifecycleStateDefinition>>,
     /// The System tab's reads and its poll.

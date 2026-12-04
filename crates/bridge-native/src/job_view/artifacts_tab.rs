@@ -255,6 +255,7 @@ pub(super) fn artifact_items(rows: &[JobArtifact], graphs: &[GraphRow], links: V
             chip: chip_of(one.form),
             title: one.title.clone(),
             tooltip: line.or_else(|| one.words.clone()),
+            card: None,
             text,
             at: one.revisions.last().map(|last| last.at.clone()),
             glyph: Glyph { icon: glyph, hue: kind_hue(one.form), sunken: false, said: format!("{word}, {}", stand.word().to_lowercase()) },
@@ -276,6 +277,7 @@ pub(super) fn artifact_items(rows: &[JobArtifact], graphs: &[GraphRow], links: V
             title: graph.title.clone(),
             text: String::new(),
             tooltip: None,
+            card: None,
             at: graph.at.clone(),
             glyph: Glyph { icon: "chart-line", hue: if graph.live { token::STATUS_RUNNING } else { token::STATUS_NOT_STARTED }, sunken: !graph.live, said: if graph.live { "Graph, live".into() } else { "Graph, ended".into() } },
             number: None,
@@ -307,6 +309,7 @@ pub(super) fn artifact_items(rows: &[JobArtifact], graphs: &[GraphRow], links: V
                 title,
                 text: format!("{} {by}", link.url),
                 tooltip: Some(link.url.clone()),
+                card: None,
                 at: Some(link.since.clone()),
                 glyph: Glyph { icon, hue, sunken: false, said: format!("{said}, {by}") },
                 number: None,
@@ -753,7 +756,7 @@ impl JobView {
         let now = Local::now();
         let draw = |item: &Item, on: bool| {
             let (job, key) = (id.to_string(), item.key.clone());
-            let row = self.side_row(Tab::Artifacts, item, on, None, now, look).on_click(cx.listener(move |this, _, window, cx| {
+            let row = self.side_row(Tab::Artifacts, item, on, None, None, now, look).on_click(cx.listener(move |this, _, window, cx| {
                 this.list_pressed(&job, Tab::Artifacts, &key, window, cx);
                 this.open_artifact_row(&job, &key, window, cx);
             }));

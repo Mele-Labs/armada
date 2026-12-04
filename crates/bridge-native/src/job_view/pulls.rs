@@ -264,6 +264,10 @@ pub(super) struct PullFacts {
     pub claimed: bool,
     /// An approval of it waits on him, or a description the Job proposed for it.
     pub asks: bool,
+    /// The Job that holds it, with its mark.
+    pub job: Option<super::side_card::JobRef>,
+    /// What its page said, once the pointer has rested on its row.
+    pub read: Option<super::side_card::Read>,
 }
 
 /// A pull request as the tab's row: under Needs you, Open, Merged or Closed; the chip Mine for the Job's own, else Others;
@@ -295,6 +299,7 @@ pub(super) fn pull_item(pull: &Pull, facts: &PullFacts) -> super::side_list::Ite
         chip: if facts.claimed { 1 } else { 2 },
         title: pull.title.clone(),
         tooltip: body.map(|body| crate::job_parts::words::plain_of(&body)),
+        card: Some(pull_card(pull, facts)),
         text,
         at: facts.at.clone(),
         glyph,
@@ -307,6 +312,68 @@ pub(super) fn pull_item(pull: &Pull, facts: &PullFacts) -> super::side_list::Ite
             None
         },
         name: format!("Pull request #{} {}", pull.number, pull.title),
+    }
+}
+
+/// A pull request's card: its number and title; its state, Checks and review in chips; its branch, who opened it and when,
+/// the Job that holds it and the act that moves it on; and the start of its description.
+pub(super) fn pull_card(pull: &Pull, facts: &PullFacts) -> super::side_card::Card {
+    use super::side_card::{start_of, Card, Chip, Fact};
+    use ipc::PullRequestReviewState as Review;
+    let read = facts.read.as_ref();
+    let mut chips = vec![match pull.state {
+        PullState::Merged => Chip::new("git-merge", "Merged", token::ACCENT),
+        PullState::Closed => Chip::new("git-pull-request-closed", "Closed", token::FG_MUTED),
+        PullState::Draft => Chip::new("git-pull-request-draft", "Draft", token::STATUS_NOT_STARTED),
+        PullState::Open => Chip::new("git-pull-request", "Open", token::STATUS_RUNNING),
+    }];
+    if !pull.ended() {
+        chips.push(match pull.checks {
+            PullChecks::Passed => Chip::new("circle-check", "Checks passed", token::STATUS_COMPLETED_SUCCESS),
+            PullChecks::Running => Chip::new("loader-circle", "Checks running", token::STATUS_RUNNING),
+            PullChecks::Failed => Chip::new("circle-x", "Checks failed", token::STATUS_COMPLETED_FAILED),
+        });
+        if let Some((icon, _, word, hue)) = standing_of(pull).filter(|_| pull.state != PullState::Draft) {
+            chips.push(Chip::new(icon, word, hue));
+        }
+    }
+    if let Some(review) = read.and_then(|read| read.review) {
+        chips.push(match review {
+            Review::Approved => Chip::new("badge-check", "Review approved", token::STATUS_COMPLETED_SUCCESS),
+            Review::ChangesRequested => Chip::new("message-square-warning", "Changes requested", token::STATUS_COMPLETED_FAILED),
+            Review::Required => Chip::new("eye", "Review required", token::STATUS_AWAITING_REVIEW),
+            Review::None => Chip::new("eye-off", "No review", token::FG_MUTED),
+        });
+    }
+    let mut said = Vec::new();
+    if !pull.failing.is_empty() {
+        said.push(Fact::new("Failing", pull.failing.clone()).icon("circle-x", token::STATUS_COMPLETED_FAILED));
+    }
+    if !pull.branch.is_empty() {
+        let branch = match &pull.base {
+            Some(base) => format!("{} into {base}", pull.branch),
+            None => pull.branch.clone(),
+        };
+        said.push(Fact::new("Branch", branch).mono());
+    }
+    if let Some(opened) = read.and_then(|read| read.opened()) {
+        said.push(Fact::new("Opened", opened));
+    }
+    if let Some(job) = &facts.job {
+        said.push(job.fact());
+    }
+    if let Some((_, icon, name, _)) = act_of(pull) {
+        said.push(Fact::new("Next", name).icon(icon, token::ACCENT));
+    }
+    Card {
+        kind: "Pull request",
+        icon: "git-pull-request",
+        hue: token::FG_MUTED,
+        number: format!("#{}", pull.number),
+        title: pull.title.clone(),
+        chips,
+        facts: said,
+        body: facts.body.as_deref().or_else(|| read.and_then(|read| read.body.as_deref())).and_then(start_of),
     }
 }
 
@@ -625,7 +692,15 @@ impl JobView {
                 let number = pull.number.to_string();
                 let asks = holder.waiting_for.iter().any(|item| item.act.as_ref().is_some_and(|act| act.kind == ipc::WaitingActKind::ApprovePr && act.target.trim_start_matches('#') == number))
                     || holder.pull_request_drafts.iter().any(|draft| draft.number == pull.number && pull.manifest.as_deref().is_none_or(|manifest| draft.manifest_id.as_str() == manifest));
-                let facts = PullFacts { at: Some(one.changed_at.clone()), body: one.detail.get("body").cloned(), claimed: one.detail.get("claimed").is_some_and(|said| said == "true"), asks };
+                let read = pull.manifest.as_deref().and_then(|manifest| self.card_read(&super::side_card::card_key_pull(manifest, pull.number)));
+                let facts = PullFacts {
+                    at: Some(one.changed_at.clone()),
+                    body: one.detail.get("body").cloned(),
+                    claimed: one.detail.get("claimed").is_some_and(|said| said == "true"),
+                    asks,
+                    job: Some(super::side_card::job_ref(holder)),
+                    read,
+                };
                 out.push((pull, facts));
             }
         }
@@ -667,7 +742,22 @@ impl JobView {
             .children(act)
             .child(press.unwrap_or_else(|| div().flex_none().size(look.length(token::H_CONTROL_SM)).into_any_element()));
         let (job, key, pressed) = (id.to_string(), item.key.clone(), pull.clone());
-        let row = self.side_row(super::side_list::Tab::Pulls, item, on, Some(acts.into_any_element()), now, look).on_click(cx.listener(move |this, _, window, cx| {
+        let live: super::side_list::Live = {
+            let (view, job, key) = (cx.entity(), id.to_string(), item.key.clone());
+            std::rc::Rc::new(move |cx: &gpui::App| {
+                let view = view.read(cx);
+                view.pulls_listed(&job, cx).into_iter().find(|(pull, _)| format!("pr:{}", pull.number) == key).map(|(pull, facts)| pull_card(&pull, &facts))
+            })
+        };
+        let hovered = pull.clone();
+        let row = self
+            .side_row(super::side_list::Tab::Pulls, item, on, Some(acts.into_any_element()), Some(live), now, look)
+            .on_hover(cx.listener(move |this, over: &bool, window, cx| {
+                if *over {
+                    this.card_of_pull(&hovered, window, cx);
+                }
+            }))
+            .on_click(cx.listener(move |this, _, window, cx| {
             this.list_pressed(&job, super::side_list::Tab::Pulls, &key, window, cx);
             this.open_pull(pressed.clone(), window, cx);
         }));
@@ -969,7 +1059,7 @@ mod tests {
 
     #[test]
     fn a_pull_request_stands_under_needs_you_open_merged_or_closed_in_the_hue_of_its_checks() {
-        let facts = |asks: bool, claimed: bool| PullFacts { at: None, body: Some("Reads **clashes**.".into()), claimed, asks };
+        let facts = |asks: bool, claimed: bool| PullFacts { at: None, body: Some("Reads **clashes**.".into()), claimed, asks, job: None, read: None };
         let open = pull(PullState::Open, PullChecks::Failed, false, false);
         let item = pull_item(&open, &facts(true, true));
         assert_eq!((item.group, item.chip, item.mark), (0, 1, Some(super::super::side_list::Mark::Asks)), "it waits on him: Needs you, and the Job's own: Mine");

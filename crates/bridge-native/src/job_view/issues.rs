@@ -61,7 +61,7 @@ impl IssueItem {
         }
     }
 
-    fn key(&self) -> String {
+    pub(super) fn key(&self) -> String {
         format!("{}#{}", self.manifest.as_ref().map_or("", |id| id.as_str()), self.reference)
     }
 }
@@ -87,13 +87,17 @@ pub(super) struct IssueFacts {
     pub body: Option<String>,
     pub claimed: bool,
     pub priority: Option<u8>,
+    /// The Job that holds it, with its mark.
+    pub job: Option<super::side_card::JobRef>,
+    /// What the tracker said, once the pointer has rested on its row.
+    pub read: Option<super::side_card::Read>,
 }
 
 /// An issue row's facts, from its ledger row. Fleet writes `claimed` (`claim_issue`); `priority` is read where a row
 /// carries one, as `1` or `P1`.
 pub(super) fn facts_of(one: &ipc::Attachment) -> IssueFacts {
     let priority = one.detail.get("priority").and_then(|said| said.trim().trim_start_matches(['P', 'p']).parse::<u8>().ok());
-    IssueFacts { at: Some(one.changed_at.clone()), body: one.detail.get("body").cloned(), claimed: one.detail.get("claimed").is_some_and(|said| said == "true"), priority }
+    IssueFacts { at: Some(one.changed_at.clone()), body: one.detail.get("body").cloned(), claimed: one.detail.get("claimed").is_some_and(|said| said == "true"), priority, ..IssueFacts::default() }
 }
 
 /// An issue as the tab's row: Yours where the Job claimed it, else Open, or Closed; the Ticket state its status reads as,
@@ -123,11 +127,42 @@ pub(super) fn issue_list_item(item: &IssueItem, facts: &IssueFacts, own: Option<
         title: item.title.clone(),
         text: [body.clone(), item.status.clone()].into_iter().flatten().collect::<Vec<_>>().join("\n"),
         tooltip: body.map(|body| crate::job_parts::words::plain_of(&body)),
+        card: Some(issue_card(item, facts, &label, icon, if item.closed { token::FG_MUTED } else { token::STATUS_AWAITING_REVIEW }, &said)),
         at: facts.at.clone(),
         glyph: Glyph { icon, hue: if item.closed { token::FG_MUTED } else { token::STATUS_AWAITING_REVIEW }, sunken: item.closed, said },
         name: format!("Issue {label} {}", item.title),
         number: Some(label),
         mark: facts.priority.filter(|level| *level <= 3).map(Mark::Priority),
+    }
+}
+
+/// An issue's card: its number and title; its state, priority and labels in chips; who has it, the Job on it and who opened
+/// it and when; and the start of its body.
+fn issue_card(item: &IssueItem, facts: &IssueFacts, label: &str, icon: &'static str, hue: Token, said: &str) -> super::side_card::Card {
+    use super::side_card::{start_of, Card, Chip, Fact};
+    let read = facts.read.as_ref();
+    let mut chips = vec![Chip::new(icon, said, hue)];
+    chips.extend(facts.priority.filter(|level| *level <= 3).map(|level| Chip::plain(format!("P{level}"), super::side_list::priority_hue(level))));
+    chips.extend(read.into_iter().flat_map(|read| read.labels.iter()).map(|label| Chip::plain(label.clone(), token::FG_MUTED)));
+    let mut said = Vec::new();
+    if let Some(who) = read.map(|read| read.assignees.join(", ")).filter(|who| !who.is_empty()) {
+        said.push(Fact::new("Claimed", who).icon("user", token::FG_MUTED));
+    }
+    if let Some(job) = &facts.job {
+        said.push(job.fact());
+    }
+    if let Some(opened) = read.and_then(|read| read.opened()) {
+        said.push(Fact::new("Opened", opened));
+    }
+    Card {
+        kind: "Issue",
+        icon: "ticket",
+        hue: if item.closed { token::FG_MUTED } else { token::STATUS_AWAITING_REVIEW },
+        number: label.to_string(),
+        title: item.title.clone(),
+        chips,
+        facts: said,
+        body: facts.body.as_deref().or_else(|| read.and_then(|read| read.body.as_deref())).and_then(start_of),
     }
 }
 
@@ -228,8 +263,12 @@ impl JobView {
         let mut seen = HashSet::new();
         let mut out: Vec<(IssueItem, IssueFacts)> = holders
             .into_iter()
-            .flat_map(|holder| holder.attachments.iter().filter(|one| one.kind == "issue").map(move |one| (issue_of(holder, one), facts_of(one))))
+            .flat_map(|holder| holder.attachments.iter().filter(|one| one.kind == "issue").map(move |one| (issue_of(holder, one), IssueFacts { job: Some(super::side_card::job_ref(holder)), ..facts_of(one) })))
             .filter(|(item, _)| seen.insert(item.key()))
+            .map(|(item, facts)| {
+                let read = self.card_read(&super::side_card::card_key_issue(&item));
+                (item, IssueFacts { read, ..facts })
+            })
             .collect();
         out.sort_by(|a, b| b.1.at.cmp(&a.1.at));
         out
@@ -263,7 +302,26 @@ impl JobView {
     fn issue_list_row(&self, id: &SharedString, row: &Item, item: &IssueItem, on: bool, now: chrono::DateTime<Local>, look: &Look, cx: &Context<Self>) -> AnyElement {
         let key = item.key();
         let (job, pressed, list_key) = (id.to_string(), item.clone(), row.key.clone());
-        let drawn = self.side_row(Tab::Issues, row, on, None, now, look).on_click(cx.listener(move |this, _, window, cx| {
+        let live: super::side_list::Live = {
+            let (view, job, key) = (cx.entity(), id.to_string(), row.key.clone());
+            std::rc::Rc::new(move |cx: &gpui::App| {
+                let view = view.read(cx);
+                let own = view.record(&job, cx).and_then(|job| job.manifest_id.clone());
+                view.issues_listed(&job, cx).into_iter().find(|(item, _)| item.key() == key).and_then(|(item, facts)| {
+                    let states = item.manifest.as_ref().and_then(|manifest| view.panes.tickets.get(manifest.as_str()));
+                    issue_list_item(&item, &facts, own.as_ref(), states.map(Vec::as_slice)).card
+                })
+            })
+        };
+        let hovered = item.clone();
+        let drawn = self
+            .side_row(Tab::Issues, row, on, None, Some(live), now, look)
+            .on_hover(cx.listener(move |this, over: &bool, window, cx| {
+                if *over {
+                    this.card_of_issue(&hovered, window, cx);
+                }
+            }))
+            .on_click(cx.listener(move |this, _, window, cx| {
             this.list_pressed(&job, Tab::Issues, &list_key, window, cx);
             this.open_issue(pressed.clone(), window, cx);
         }));
@@ -729,7 +787,7 @@ mod tests {
 
     #[test]
     fn an_issue_stands_under_yours_open_or_closed_with_its_priority() {
-        let facts = |claimed: bool, priority: Option<u8>| IssueFacts { at: None, body: Some("The chip stays green.".into()), claimed, priority };
+        let facts = |claimed: bool, priority: Option<u8>| IssueFacts { at: None, body: Some("The chip stays green.".into()), claimed, priority, ..IssueFacts::default() };
         let open = item("3290", None, false);
         let row = issue_list_item(&open, &facts(true, Some(1)), None, None);
         assert_eq!((row.group, row.chip, row.mark), (0, 1, Some(Mark::Priority(1))), "claimed: Yours, under P1");
