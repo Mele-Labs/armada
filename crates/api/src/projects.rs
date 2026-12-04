@@ -199,7 +199,7 @@ pub(crate) async fn read_item(State(served): State<Served>, Path(project): Path<
         Err(response) => return response,
     };
     match served.projects().read_item(project, read).await {
-        Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
+        Ok(read) => answer(StatusCode::OK, &read, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }
