@@ -347,7 +347,7 @@ fn list_at(lines: &[&str], start: usize, first: Marker) -> (BlockBody, usize) {
             at += 1;
             continue;
         }
-        match marker_of(line).filter(|marker| indent < width || items.is_empty()) {
+        match marker_of(line).filter(|_| indent < width || items.is_empty()) {
             Some(marker) if same(&marker) => {
                 width = marker.width;
                 items.push(vec![line.get(marker.width..).unwrap_or_default().to_string()]);

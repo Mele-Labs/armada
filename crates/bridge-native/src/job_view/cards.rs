@@ -785,15 +785,20 @@ impl JobView {
                     "Text it replaces",
                 ))
                 .children(opened.then(|| {
-                    div()
-                        .w_full()
-                        .px(look.length(token::SPACE_3))
-                        .py(look.length(token::SPACE_2))
-                        .rounded(look.length(token::RADIUS_SM))
-                        .bg(look.color(token::BG_SUNKEN))
-                        .text_size(look.length(token::TEXT_SM))
-                        .text_color(look.color(token::FG_MUTED))
-                        .child(SharedString::from(before.to_string()))
+                    labelled(
+                        div()
+                            .id(SharedString::from(format!("replaced:{key}")))
+                            .w_full()
+                            .px(look.length(token::SPACE_3))
+                            .py(look.length(token::SPACE_2))
+                            .rounded(look.length(token::RADIUS_SM))
+                            .bg(look.color(token::BG_SUNKEN))
+                            .text_size(look.length(token::TEXT_SM))
+                            .text_color(look.color(token::FG_MUTED))
+                            .child(SharedString::from(before.to_string())),
+                        Role::Group,
+                        "The text it replaces",
+                    )
                 }))
         })
     }

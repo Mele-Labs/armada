@@ -27,6 +27,7 @@ pub mod notes;
 pub mod project_filter;
 pub mod project_switch;
 pub mod blocks_document;
+pub mod blocks_draft;
 pub mod stage;
 pub mod stand_in;
 pub mod strip_marks;
@@ -2693,6 +2694,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::Jobs,
         scenario: "blocks-document",
         steps: blocks_document::STEPS,
+    },
+    Walk {
+        name: "native-blocks-draft",
+        title: "A draft written as blocks: drawn on its card and in the reader, copied as Markdown, approved",
+        screen: Screen::Jobs,
+        scenario: "blocks-draft",
+        steps: blocks_draft::STEPS,
     },
     Walk {
         name: "toasts",
