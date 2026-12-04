@@ -336,6 +336,9 @@ impl JobView {
             )
         });
         let age = super::rows::age(&now.item.since, chrono::Local::now()).map(|age| div().flex_none().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(age));
+        // A build to try of this Job is named by the band's line over the card, so the card has no kind chip: its title carries the time.
+        let build = now.item.kind == Kind::Build && now.from.is_none();
+        let (age, title_age) = if build { (None, age) } else { (age, None) };
         // The band's Review all is the one way to the sheet, at this ask.
         let head = div().flex().items_center().gap(look.length(token::SPACE_2)).child(kind).children(from).child(div().flex_1()).children(age);
         let (_, why) = self.fleet_place(now.job(), &now.item, cx);
@@ -407,7 +410,12 @@ impl JobView {
             .max_h(room * share)
             .when(foot.is_some(), |card| card.overflow_y_hidden())
             // Each part keeps its height and the card scrolls, so nothing in it is squeezed under the next.
-            .when(!mate, |card| card.child(head.flex_none()).when(!quiz, |card| card.child(div().flex_none().flex().flex_col().gap(look.length(token::SPACE_1)).child(question).children(why))))
+            .when(!mate, |card| {
+                card.when(!build, |card| card.child(head.flex_none())).when(!quiz, |card| {
+                    let title = div().flex().items_center().gap(look.length(token::SPACE_2)).child(div().flex_1().min_w_0().child(question)).children(title_age);
+                    card.child(div().flex_none().flex().flex_col().gap(look.length(token::SPACE_1)).child(title).children(why))
+                })
+            })
             .when(mate, |card| card.child(div().flex_none().child(self.mate_ask(now, cx))))
             .children(body)
             .children(foot.map(|foot| div().flex_none().child(foot)));
@@ -459,8 +467,9 @@ impl JobView {
         }
     }
 
-    /// A build to try: what it is, where it stands against the preview, then the Refresh keys while the preview does not hold it,
-    /// Show me how, which waits until it does, and Skip and Remind me, which answer it either way.
+    /// A build to try: what it is, where the car stands while the train runs, else where it stands against the preview, then one row
+    /// of answers: the Refresh keys while the preview does not hold it, Looks good, Ask for changes, and More, whose menu holds Show me
+    /// how, Skip, Switch off while the train runs, and Remind me.
     fn build_answers(&self, item: &Item, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         use super::ready_card::{Parts, RefreshKeys};
         let card = self.build_card(item, cx)?;
@@ -485,7 +494,7 @@ impl JobView {
         });
         let refresh = (!tried).then(|| self.refresh_preview_keys(&format!("ask:{}", card.id), &RefreshKeys { ready: preview.refreshes(), why: preview.tip() }, look, cx));
         let wait = "Waits until your preview holds this build";
-        let shows = Parts::of(&card).first_go().is_some();
+        let how_off = build_how_off(&card);
         let run = |act: super::band_card::Act| {
             let held = card.clone();
             move |this: &mut Self, window: &mut Window, cx: &mut Context<Self>| {
@@ -493,44 +502,32 @@ impl JobView {
                 run(this, act, window, cx);
             }
         };
-        let answer = |id: &'static str, said: &'static str, icon: &'static str, hint: &'static str, on: bool| {
-            let button = glyph_button(look, id.into(), said, icon, Press::Secondary, true).tooltip(tip(if on { hint } else { wait }));
-            if on { button } else { button.opacity(0.5).cursor_default() }
-        };
-        // Looks good waits, as the sheet's does, until the preview or his slot holds the build; Ask for changes answers it either way.
+        // Looks good waits, as the sheet's does, until the preview or his slot holds the build, and while the train runs until its
+        // tests pass; Ask for changes answers it either way.
         let tests = card.lane.as_ref().and_then(super::ready_card::keep_waits).filter(|_| super::ready_card::live(&card));
         let live = super::ready_card::live(&card) && tests.is_none();
         let good = glyph_button(look, "ask-build-good".into(), "Looks good", "check", Press::Primary, true).tooltip(tip(if live { "It does what you asked: the Job lands it" } else { tests.unwrap_or(wait) }));
         let good = if live { pressed(good, cx, run(super::band_card::Act::Approve)) } else { good.opacity(0.5).cursor_default() };
-        let changes = pressed(answer("ask-build-changes", "Ask for changes", "pencil", "Send it back with what should change", true), cx, run(super::band_card::Act::Ask));
-        let how = answer("ask-build-how", "Show me how", "play", "Go through the steps", tried && shows);
-        let how = if tried && shows { pressed(how, cx, run(super::band_card::Act::Open)) } else { how };
-        // Skip and Remind me answer the build whether or not the preview holds it yet.
-        let skip = pressed(answer("ask-build-skip", "Skip", "skip-forward", "Land it without trying it in your preview", true), cx, run(super::band_card::Act::Skip));
-        // While the train runs, Switch off takes the car off it, whether or not the preview holds it.
-        let switch_off = card.lane.as_ref().map(|_| {
-            let held = card.clone();
-            let button = answer("ask-build-switch-off", "Switch off", "power-off", "Take this branch off the train. The next build leaves it out, and the Job is told", true);
-            labelled(pressed(button, cx, move |this, window, cx| this.switch_off_car(&held, window, cx)), Role::Button, "Switch off")
-        });
+        // The answers stand in one row: where the Refresh keys lead it in a narrow thread, Ask for changes and More keep only their
+        // glyphs, with their words in the tooltip and the name.
+        let words = refresh.is_none() || self.pane.is_none_or(|pane| f32::from(pane) >= ROW_ROOM);
+        let changes = pressed(glyph_button(look, "ask-build-changes".into(), "Ask for changes", "pencil", Press::Secondary, words).tooltip(tip("Send it back with what should change")), cx, run(super::band_card::Act::Ask));
+        // More's menu opens under it, and Remind me's in the same place, so its edges are kept as the card's are.
         let held = card.clone();
-        let remind = pressed(answer("ask-build-remind", "Remind me", "clock", "Bring this build back later", true), cx, move |this, window, cx| this.open_remind(SHEET, &held, window, cx));
-        // Its menu opens under the button, so the button's edges are kept as the card's are.
+        let more = pressed(glyph_button(look, "ask-build-more".into(), "More", "ellipsis", Press::Secondary, words).tooltip(tip(super::ready_card::more_said(&card))), cx, move |this, window, cx| {
+            this.open_build_more(SHEET, &held, how_off, false, window, cx)
+        });
         let drawn = self.shown.as_ref().and_then(|job| self.pages.get(job)).map(|page| page.keys.spot(&format!("remind:{}", card.id), cx).bounds);
-        let remind = div().relative().flex_none().child(labelled(remind, Role::Button, "Remind me")).children(drawn.map(|drawn| gpui::canvas(move |bounds, _, _| drawn.set(bounds), |_, _, _, _| {}).absolute().top_0().left_0().size_full()));
+        let more = div().relative().flex_none().child(labelled(more, Role::Button, "More")).children(drawn.map(|drawn| gpui::canvas(move |bounds, _, _| drawn.set(bounds), |_, _, _, _| {}).absolute().top_0().left_0().size_full()));
         let answers = div()
             .id("ask-build-answers")
             .flex()
-            .flex_wrap()
             .items_center()
             .gap(look.length(token::SPACE_2))
             .children(refresh)
             .child(labelled(good, Role::Button, "Looks good"))
             .child(labelled(changes, Role::Button, "Ask for changes"))
-            .child(labelled(how, Role::Button, "Show me how"))
-            .child(labelled(skip, Role::Button, "Skip"))
-            .children(switch_off)
-            .child(remind);
+            .child(more);
         // Fleet's reason, where it refused a Skip or a Remind me pressed here, stands under the buttons.
         let page = self.shown.as_ref().and_then(|job| self.pages.get(job));
         let refused = page.and_then(|page| page.cards.said.get(&card.id).cloned()).map(|why| super::acts::refusal(look, &card.id, why));
@@ -539,8 +536,8 @@ impl JobView {
             let foot = Foot { ix: SHEET, key: card.id.clone(), asking: true, archivable: false, openable: false, editable: false, commit: true, route: super::ready_card::ANSWER_READY, run: self.ready_run(SHEET, &card, Parts::of(&card)) };
             self.note_under(&foot, true, page, look, cx)
         });
-        // While the train runs, the car's stage and tests stand under what it is, and say where it stands against the build.
-        let car = card.lane.as_ref().map(|lane| self.ready_car(&card, lane, &preview, look, cx));
+        // While the train runs, the car's tests, and its stage where that is not his build, stand under what it is.
+        let car = card.lane.as_ref().map(|lane| self.ready_car(SHEET, &card, lane, &preview, look, cx));
         let state = state.filter(|_| car.is_none());
         Some(div().flex().flex_col().gap(look.length(token::SPACE_2)).child(about).children(car).children(state).child(labelled(answers, Role::Toolbar, "Answers")).children(note).children(refused).into_any_element())
     }
@@ -780,6 +777,14 @@ impl JobView {
                     cx.stop_propagation();
                 }
             }
+            // A build's keys, unless they are typed in its note: its answers' numbers, and ⇧F10 for More.
+            _ if now.item.kind == Kind::Build && now.from.is_none() => {
+                let Some(card) = self.build_card(&now.item, cx) else { return };
+                let typing = self.pages.get(&id).is_some_and(|page| page.cards.modes.get(card.id.as_str()) == Some(&Mode::Note));
+                if !typing && self.build_key(SHEET, &card, build_how_off(&card), event, window, cx) {
+                    cx.stop_propagation();
+                }
+            }
             digit if plain && now.item.kind == Kind::Question && digit.len() == 1 && digit.chars().all(|c| c.is_ascii_digit()) => {
                 let count = self.record(now.job(), cx).and_then(|record| record.waiting_for.iter().find(|one| one.id == now.item.id).map(|one| one.options.len())).unwrap_or(0);
                 let n = digit.parse::<usize>().unwrap_or(0);
@@ -790,5 +795,19 @@ impl JobView {
             }
             _ => {}
         }
+    }
+}
+
+/// The thread's width under which a build's answers, led by the Refresh keys, keep only the glyphs of Ask for changes and More.
+const ROW_ROOM: f32 = 640.;
+
+/// Why Show me how cannot run on a build to try: the preview does not hold it yet, or no step of it has an act.
+fn build_how_off(card: &ipc::ThreadReadyToTry) -> Option<&'static str> {
+    if !card.in_build {
+        Some("Waits until your preview holds this build")
+    } else if super::ready_card::Parts::of(card).first_go().is_none() {
+        Some(super::ready_card::NO_STEPS)
+    } else {
+        None
     }
 }

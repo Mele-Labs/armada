@@ -1561,7 +1561,7 @@ fn train_cards(all: &mut HashMap<String, JobThread>) -> Result<(), String> {
             "router-every-route",
             "The router map draws every route",
             true,
-            r#","lane":{"state":"failed","failed":["router_map::draws_nested_routes","router_map::keeps_route_order"],"dropped":["router_map::empty_manifest","job_view::router_tab_opens"]}"#,
+            r#","lane":{"state":"failed","failed":["router_map::draws_nested_routes","router_map::keeps_route_order","router_map::names_each_handler","router_map::marks_dead_routes","job_view::router_tab_scrolls"],"dropped":["router_map::empty_manifest","job_view::router_tab_opens"]}"#,
         ),
         ("tool-done", "review-ask-files", "Review asks name their files", false, r#","lane":{"state":"waiting","dropped":["review::asks_list_files"]}"#),
         ("tool-agent", "reviewer-brief", "The reviewer's brief names its files", true, ""),
