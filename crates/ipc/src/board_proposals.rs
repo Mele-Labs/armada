@@ -9,16 +9,66 @@ use serde::{Deserialize, Serialize};
 
 use crate::{BoardLayout, Instant, MetricRecipe, SessionId};
 
-/// A command pinned to the board's Checks block: one shell line, run in a member repository's main checkout.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+/// A command pinned to the board's Checks block: one shell line, run in a member repository's main checkout or in a copy
+/// of one of its branches. **A pin with none of the optional fields runs as pins always have**: no inputs, in the main
+/// checkout, asking before its first run.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PinnedCommand {
     /// Unique in the project, lower case with dashes.
     pub id: String,
     pub title: String,
     /// The member repository it runs in, by its Manifest id: one the project holds.
     pub repository: String,
-    /// The shell line.
+    /// The shell line. `{name}` stands for the input of that name, put in shell-quoted at each run.
     pub run: String,
+    /// What he fills in at each run, in the order asked.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub inputs: Vec<PinnedInput>,
+    /// Where it runs. Absent is the main checkout.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub runs_in: Option<PinnedPlace>,
+    /// When it asks him first. Absent is `first_run`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub asks: Option<PinnedAsks>,
+    /// A line run where it would run, with the same inputs, whose output he reads before he confirms. Same placeholders.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub dry_run: Option<String>,
+}
+
+/// One value a pinned command asks for at each run.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PinnedInput {
+    /// What `{name}` in the line stands for: lower case letters, digits and `_`, a letter first.
+    pub name: String,
+    /// What the field is called in the form.
+    pub label: String,
+    /// The only values it takes, where it is a pick. Absent takes any text.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<String>,
+    /// What the form fills in, and what a run that sends none takes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub default: Option<String>,
+}
+
+/// Where a pinned command runs.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum PinnedPlace {
+    /// The repository's main checkout, as it is on disk.
+    Checkout,
+    /// Fleet's own copy of the branch the input `branch_input` names, made the first time and used again after. **Never the
+    /// main checkout**, so his unstaged work there is untouched.
+    BranchCopy { branch_input: String },
+}
+
+/// When a pinned command asks him before it runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PinnedAsks {
+    /// Before its first run on this Mac, and again once it changes.
+    FirstRun,
+    /// Before every run, with its dry run's output where it has one. Nothing is remembered between runs.
+    EveryRun,
 }
 
 /// A pinned command as Bridge draws it.
@@ -26,8 +76,8 @@ pub struct PinnedCommand {
 pub struct PinnedCommandShown {
     #[serde(flatten)]
     pub command: PinnedCommand,
-    /// **Whether its next run asks him first**: true until he confirms a run of this exact line on this Mac, and again
-    /// once the line changes.
+    /// **Whether its next run asks him first**: true until he confirms a run of this exact command on this Mac, and again
+    /// once it changes. Always true for one that asks every run.
     pub asks_first: bool,
 }
 
@@ -39,11 +89,18 @@ pub struct PinnedCommands {
 }
 
 /// `run_pinned_command`. **`confirmed` is his yes to a command that asks first**; one that does not ask runs either way.
+/// A command that asks every run takes his yes only with `line`, the line the refusal showed him for these inputs.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RunPinnedCommand {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub confirmed: bool,
+    /// A value for each input by its name. One left out takes its default.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub inputs: std::collections::BTreeMap<String, String>,
+    /// The line he confirmed, as `fleet.pinned_command_unconfirmed` gave it in its `line` field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line: Option<String>,
 }
 
 /// A question the project waits on him for. Open until it has an `outcome`.

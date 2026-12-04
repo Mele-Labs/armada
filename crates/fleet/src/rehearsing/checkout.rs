@@ -126,14 +126,16 @@ impl Fleet {
         }
     }
 
-    /// A project's pinned command run once in `repository`'s main checkout, as
-    /// an entry of its own that no Manifest declares: the whole tree, exit 0
-    /// expected. `crate::project_boards` asks him first where the line is new.
+    /// A project's pinned command run once in `repository`'s main checkout, or
+    /// in `copy`, Fleet's copy of a branch of it, as an entry of its own that no
+    /// Manifest declares: exit 0 expected. It is held as the main checkout's run
+    /// either way. `crate::project_boards` asks him first where the line is new.
     pub(crate) async fn start_pinned_run(
         self: Arc<Self>,
         repository: &ipc::ManifestId,
         name: &str,
         run: &str,
+        copy: Option<std::path::PathBuf>,
     ) -> Result<ipc::CheckoutRunUnderway, Refusal> {
         let place = Place::of_checkout(self.checkout_named(Some(repository), None)?);
         let owner = place.owner.clone();
@@ -143,7 +145,8 @@ impl Fleet {
         if let Some(out) = self.rehearsals().in_flight(&place.owner) {
             return Err(self.refused_run(&owner, Unrehearsable::AlreadyRunning { name: out.name }));
         }
-        let tree = self.tree_at(&place);
+        let mut tree = self.tree_at(&place);
+        tree.copy = copy;
         let entry = Entry {
             name: name.to_string(),
             run: run.to_string(),

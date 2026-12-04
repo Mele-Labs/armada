@@ -362,6 +362,8 @@ mod board_lists;
 mod board_proposals;
 /// `api::ProjectBoards`: the Job's acts on its project's board, and his answers, runs and settles.
 mod project_boards;
+/// One run of a pinned command: his inputs put in its line, the branch copy it runs in, and the dry run he reads first.
+mod pinned_runs;
 /// What a project lets its Jobs change on its board: ask, add or off, a kind at a time.
 mod jobs_may;
 /// A Job's live graphs, kept in the store, their recipes run on the watches' loop. `docs/practices/protocol/a-job-shows-a-live-graph.md`.

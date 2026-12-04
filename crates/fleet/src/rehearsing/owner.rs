@@ -69,11 +69,17 @@ pub struct Tree {
     /// workspace's own in a Verify of its file. The snapshot and Undo stay on
     /// `path`.
     pub within: Option<Within>,
+    /// Fleet's copy of a branch a pinned command runs in instead of `path`, which it leaves untouched. The snapshot
+    /// stays on `path`, so the record shows the main checkout unchanged.
+    pub copy: Option<PathBuf>,
 }
 
 impl Tree {
     /// The directory a command runs in.
     pub fn commands_in(&self) -> PathBuf {
+        if let Some(copy) = &self.copy {
+            return copy.clone();
+        }
         match &self.within {
             Some(within) => self.path.join(&within.dir),
             None => self.path.clone(),
@@ -110,6 +116,7 @@ impl Fleet {
         Tree {
             path: PathBuf::from(place.checkout.root()),
             within: None,
+            copy: None,
         }
     }
 

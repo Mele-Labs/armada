@@ -18,7 +18,7 @@ use fleet_support::projects::code_of;
 use fleet_support::projects_kept::file;
 
 pub(crate) fn command(rig: &Rig, id: &str, run: &str) -> PinnedCommand {
-    PinnedCommand { id: id.to_string(), title: "Seed the shop".to_string(), repository: rig.manifest.as_str().to_string(), run: run.to_string() }
+    PinnedCommand { id: id.to_string(), title: "Seed the shop".to_string(), repository: rig.manifest.as_str().to_string(), run: run.to_string(), ..PinnedCommand::default() }
 }
 
 pub(crate) fn pin(job: &SessionId, command: PinnedCommand) -> ProposePinnedCommand {
@@ -126,7 +126,7 @@ async fn a_pinned_command_asks_before_its_first_run_and_again_once_a_job_changes
     assert_eq!(asks(rig.fleet.list_pinned_commands(project.clone()).await.expect("listed")), [true], "asks before its first run");
     let refused = Arc::clone(&rig.fleet).run_pinned_command(project.clone(), "seed".into(), RunPinnedCommand::default()).await.expect_err("asks");
     assert_eq!(code_of(refused), (409, "fleet.pinned_command_unconfirmed".to_string()));
-    Arc::clone(&rig.fleet).run_pinned_command(project.clone(), "seed".into(), RunPinnedCommand { confirmed: true }).await.expect("ran");
+    Arc::clone(&rig.fleet).run_pinned_command(project.clone(), "seed".into(), RunPinnedCommand { confirmed: true, ..RunPinnedCommand::default() }).await.expect("ran");
     assert_eq!(asks(rig.fleet.list_pinned_commands(project.clone()).await.expect("listed")), [false], "one press after he confirmed");
 
     let changed = rig.fleet.propose_pinned_command(None, pin(&job, command(&rig, "seed", "true; true"))).await.expect("held");

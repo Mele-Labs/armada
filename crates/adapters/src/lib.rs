@@ -50,6 +50,8 @@ mod background;
 pub mod preview_check;
 mod base;
 mod basing;
+/// Fleet's copy of one branch, for a pinned command that runs off the main checkout.
+pub mod branch_copies;
 /// The beads tracker, which Fleet also writes to and syncs.
 mod beads_tracker;
 pub mod browser_shell;

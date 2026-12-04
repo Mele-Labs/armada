@@ -315,7 +315,7 @@ pub fn orders_recipe() -> ipc::MetricRecipe {
 /// other project has none.
 pub fn proposals(project: &str) -> ipc::BoardProposals {
     let proposals = if project == SHOP.0 {
-        let pin = ipc::PinnedCommand { id: "clear-cache".into(), title: "Clear the cache".into(), repository: SHOP_WEB.into(), run: "npm run cache:clear".into() };
+        let pin = ipc::PinnedCommand { id: "clear-cache".into(), title: "Clear the cache".into(), repository: SHOP_WEB.into(), run: "npm run cache:clear".into(), ..ipc::PinnedCommand::default() };
         vec![
             proposal("proposal-orders", "mock-shop-1", "Add order metrics", 25, "Add the panel Orders per hour to the Shop board?", ipc::BoardChange::Metric { recipe: orders_recipe() }),
             proposal("proposal-cache", "mock-shop-2", "Speed up the product page", 8, "Pin the command Clear the cache to the Shop board?", ipc::BoardChange::PinnedCommand { command: pin }),
@@ -337,7 +337,7 @@ pub fn proposals(project: &str) -> ipc::BoardProposals {
 /// The commands pinned to the project: on Shop, one that asks before it runs and one he has run before.
 pub fn pinned(project: &str) -> ipc::PinnedCommands {
     let pin = |id: &str, title: &str, repository: &str, run: &str, asks_first: bool| ipc::PinnedCommandShown {
-        command: ipc::PinnedCommand { id: id.into(), title: title.into(), repository: repository.into(), run: run.into() },
+        command: ipc::PinnedCommand { id: id.into(), title: title.into(), repository: repository.into(), run: run.into(), ..ipc::PinnedCommand::default() },
         asks_first,
     };
     let commands = if project == SHOP.0 {

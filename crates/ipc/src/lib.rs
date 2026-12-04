@@ -643,7 +643,7 @@ pub use system_map::{
 };
 pub use home_layout::{HomeLayout, HomeLayoutChanged, OtherMacHomeLayout, SaveHomeLayout};
 pub use board_proposals::{
-    BoardChange, BoardProposal, BoardProposals, JobProjectBoard, NoteDecision, PinnedCommand, PinnedCommandShown, PinnedCommands, ProjectDecision,
+    BoardChange, BoardProposal, BoardProposals, JobProjectBoard, NoteDecision, PinnedAsks, PinnedCommand, PinnedCommandShown, PinnedCommands, PinnedInput, PinnedPlace, ProjectDecision,
     ProjectDecisions, ProposeMetric, ProposePinnedCommand, ProposeProjectBoard, ReadProjectBoard, RunPinnedCommand, SettleDecision,
 };
 pub use project_board::{

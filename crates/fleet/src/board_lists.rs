@@ -4,7 +4,7 @@
 //! **Read as the metrics are**: each with what it needs, no id twice, and text trimmed.
 
 use api::Refusal;
-use ipc::{Instant, PinnedCommand, ProjectDecision};
+use ipc::{Instant, PinnedAsks, PinnedCommand, PinnedInput, PinnedPlace, ProjectDecision};
 
 use crate::daemon::Fleet;
 
@@ -14,7 +14,56 @@ pub fn pinned_wire(pinned: &[core_model::PinnedCommand]) -> Option<Vec<PinnedCom
 }
 
 pub fn pinned_one(one: &core_model::PinnedCommand) -> PinnedCommand {
-    PinnedCommand { id: one.id.clone(), title: one.title.clone(), repository: one.repository.clone(), run: one.run.clone() }
+    PinnedCommand {
+        id: one.id.clone(),
+        title: one.title.clone(),
+        repository: one.repository.clone(),
+        run: one.run.clone(),
+        inputs: one
+            .inputs
+            .iter()
+            .map(|input| PinnedInput { name: input.name.clone(), label: input.label.clone(), choices: input.choices.clone(), default: input.default.clone() })
+            .collect(),
+        runs_in: one.runs_in.as_ref().map(|place| match place {
+            core_model::PinnedPlace::Checkout => PinnedPlace::Checkout,
+            core_model::PinnedPlace::BranchCopy { branch_input } => PinnedPlace::BranchCopy { branch_input: branch_input.clone() },
+        }),
+        asks: one.asks.map(|asks| match asks {
+            core_model::PinnedAsks::FirstRun => PinnedAsks::FirstRun,
+            core_model::PinnedAsks::EveryRun => PinnedAsks::EveryRun,
+        }),
+        dry_run: one.dry_run.clone(),
+    }
+}
+
+/// The pin as written, trimmed, **blank optional text read as absent**.
+fn pinned_held(one: &PinnedCommand) -> core_model::PinnedCommand {
+    let given = |text: &Option<String>| text.as_deref().map(str::trim).filter(|text| !text.is_empty()).map(str::to_string);
+    core_model::PinnedCommand {
+        id: trimmed(&one.id),
+        title: trimmed(&one.title),
+        repository: trimmed(&one.repository),
+        run: trimmed(&one.run),
+        inputs: one
+            .inputs
+            .iter()
+            .map(|input| core_model::PinnedInput {
+                name: trimmed(&input.name),
+                label: trimmed(&input.label),
+                choices: input.choices.iter().map(|choice| trimmed(choice)).collect(),
+                default: given(&input.default),
+            })
+            .collect(),
+        runs_in: one.runs_in.as_ref().map(|place| match place {
+            PinnedPlace::Checkout => core_model::PinnedPlace::Checkout,
+            PinnedPlace::BranchCopy { branch_input } => core_model::PinnedPlace::BranchCopy { branch_input: trimmed(branch_input) },
+        }),
+        asks: one.asks.map(|asks| match asks {
+            PinnedAsks::FirstRun => core_model::PinnedAsks::FirstRun,
+            PinnedAsks::EveryRun => core_model::PinnedAsks::EveryRun,
+        }),
+        dry_run: given(&one.dry_run),
+    }
 }
 
 /// The decisions as the wire carries them: **none where the file keeps none**.
@@ -39,15 +88,18 @@ fn trimmed(text: &str) -> String {
 }
 
 impl Fleet {
-    /// The pinned commands a person or a Job wrote, **each with an id, a title, a repository and a line, and no id
-    /// twice**.
+    /// The pinned commands a person or a Job wrote, **each with an id, a title, a repository and a line, no id twice,
+    /// and its placeholders and inputs agreeing**.
     pub fn pinned_read(&self, pinned: Option<&[PinnedCommand]>) -> Result<Vec<core_model::PinnedCommand>, Refusal> {
         let Some(pinned) = pinned else { return Ok(Vec::new()) };
         let mut held: Vec<core_model::PinnedCommand> = Vec::with_capacity(pinned.len());
         for one in pinned {
-            let one = core_model::PinnedCommand { id: trimmed(&one.id), title: trimmed(&one.title), repository: trimmed(&one.repository), run: trimmed(&one.run) };
+            let one = pinned_held(one);
             if one.id.is_empty() || one.title.is_empty() || one.repository.is_empty() || one.run.is_empty() {
                 return Err(self.values_refused("a pinned command names its id, its title, its repository and its run, and one of them is blank".to_string()));
+            }
+            if let Some(fault) = crate::pinned_runs::pin_fault(&one) {
+                return Err(self.values_refused(format!("the pinned command {}: {fault}", one.id)));
             }
             if held.iter().any(|already| already.id == one.id) {
                 return Err(self.values_refused(format!("the pinned command {} is written twice, and its id is the project's own", one.id)));

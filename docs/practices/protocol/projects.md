@@ -417,7 +417,7 @@ A Job in no project is refused 422 `fleet.job_in_no_project` with a sentence say
 | `propose_project_board` | `{ layout, session_id? }` | `BoardProposal`, change `layout`, `applied` where it was written at once |
 | `try_project_metric` | `{ recipe, session_id? }` | `MetricReading`, nothing kept |
 | `propose_metric` | `{ recipe, session_id? }` | `BoardProposal`, change `metric`, held only where the recipe read |
-| `propose_pinned_command` | `{ command: { id, title, repository, run }, session_id? }` | `BoardProposal`, change `pinned_command` |
+| `propose_pinned_command` | `{ command: { id, title, repository, run, inputs?, runs_in?, asks?, dry_run? }, session_id? }` | `BoardProposal`, change `pinned_command` |
 | `note_decision` | `{ question, session_id? }` | `ProjectDecisions`, with `proposal` where it is held, change `note` |
 | `settle_decision` | `{ decision, outcome, session_id? }` | `ProjectDecisions`, with `proposal` where it is held, change `settle` |
 
@@ -467,12 +467,33 @@ It is kept in the project's file as `values.look.pinned`, never in a repository'
 | Bridge op | Route | Answer |
 |---|---|---|
 | `list_pinned_commands` | `GET /projects/project/:project/pinned` | `PinnedCommands`, each with `asks_first` |
-| `run_pinned_command` | `POST /projects/project/:project/pinned/:command/run`, body `{ confirmed? }` | `CheckoutRunUnderway` |
+| `run_pinned_command` | `POST /projects/project/:project/pinned/:command/run`, body `{ confirmed?, inputs?, line? }` | `CheckoutRunUnderway` |
 
 **A pinned command asks before its first run, and again whenever a Job changes it.**
-Fleet keeps the line he confirmed on this Mac, in `pinned_confirmed`, and a run whose line differs from it is refused 409 `fleet.pinned_command_unconfirmed` until it is sent with `confirmed`.
+Fleet keeps what he confirmed on this Mac, in `pinned_confirmed`, and a run of anything else is refused 409 `fleet.pinned_command_unconfirmed` until it is sent with `confirmed`.
 After that, one press runs it.
 The run is the main checkout's run, as a Checks entry's is, with the whole tree and exit 0 expected.
+
+Four optional parts make a pin he fills in and reads before it runs.
+**A pin with none of them is a plain pin and runs exactly as above**: its line is never read for placeholders, and what is kept as confirmed is its line alone.
+
+| Part | Shape | What it does |
+|---|---|---|
+| `inputs` | `[{ name, label, choices?, default? }]` | Values he fills in at each run. `{name}` in `run` or `dry_run` stands for one, and Fleet puts the value in shell-quoted, as one word. An input left out of a run takes its default. |
+| `runs_in` | `{ kind: checkout }` or `{ kind: branch_copy, branch_input }` | `branch_copy` runs in Fleet's own git worktree of the branch the named input gives, at `<repo>/.armada/branch-copies/`, never a Job's slot and never the main checkout. |
+| `asks` | `first_run` or `every_run` | `first_run` is the default. `every_run` keeps nothing, so every run asks. |
+| `dry_run` | a shell line | Run with the same values in the same place whenever a run is refused for his confirm, so he reads what it would do. |
+
+**What he confirms for a pin with any of these is the whole pin**: its line, inputs, place, asking and dry run, so a change to any of them asks again.
+**A pin that asks every run takes his yes only with `line`**, the line the 409 gave for those values, so a yes to one set of values never runs another.
+
+The 409 carries `line`, the line with his values in, and where the pin has a dry run, `dry_run` with what it printed, `dry_run_exit` and `dry_run_cut` where the output was longer than is carried.
+A value missing with no default, one off its choices, or an input the pin does not ask for is refused 422 `fleet.pinned_input_refused`.
+A proposal or file entry whose placeholders and inputs disagree is refused 422 `fleet.project_values_refused`.
+
+**A branch copy is made the first time and used as it stands after**: Fleet does not fetch, pull or reset it, as a base checkout is used again.
+A branch git does not take, or one checked out elsewhere such as in the main checkout, is refused 422 `fleet.branch_copy_refused` with git's sentence.
+Its run is held as the main checkout's run, so one runs at a time in a repository.
 
 ## Open decisions
 

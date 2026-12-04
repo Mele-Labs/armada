@@ -1462,7 +1462,7 @@ mod tests {
     #[test]
     fn an_edit_keeps_the_metrics_pinned_commands_and_decisions_the_project_kept() {
         let recipe = ipc::MetricRecipe { id: "orders".into(), title: "Orders".into(), call: ipc::MetricCall::Cli { argv: vec!["true".into()], env: Default::default() }, map: ".".into(), every_secs: None, credential: None };
-        let pin = ipc::PinnedCommand { id: "seed".into(), title: "Seed the shop".into(), repository: "shop-api".into(), run: "npm run seed".into() };
+        let pin = ipc::PinnedCommand { id: "seed".into(), title: "Seed the shop".into(), repository: "shop-api".into(), run: "npm run seed".into(), ..ipc::PinnedCommand::default() };
         let decision = ipc::ProjectDecision { id: "refunds".into(), question: "Which provider takes refunds?".into(), noted_by: "Refund flow".into(), noted_at: ipc::Instant::carried("2026-12-01T10:00:00Z".to_string()), outcome: None, settled_by: None, settled_at: None };
         let kept = ipc::LookSet { metrics: Some(vec![recipe]), pinned: Some(vec![pin]), decisions: Some(vec![decision]), ..ipc::LookSet::default() };
         let original = ipc::ValuesSet { look: Some(ipc::LookSet { density: Some("roomy".into()), ..kept.clone() }), ..ipc::ValuesSet::default() };

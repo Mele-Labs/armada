@@ -2,8 +2,9 @@
 //! runs and the decisions kept for him. `docs/practices/protocol/projects.md`, *What a Job proposes*, *Pinned commands*
 //! and *Open decisions*.
 //!
-//! **A pinned command asks before its first run on this Mac, and again once its line changes**: the line he confirmed
-//! is kept in the store per Mac, and a run whose line differs from it is refused until he confirms.
+//! **A pinned command asks before its first run on this Mac, and again once it changes**: what he confirmed is kept in
+//! the store per Mac, and a run of anything else is refused until he confirms. One that asks every run keeps nothing,
+//! and its refusal carries the line with his values in and what its dry run printed.
 
 use std::sync::Arc;
 
@@ -16,6 +17,7 @@ use ipc::{
 };
 
 use crate::board_lists::{decision_one, pinned_one};
+use crate::pinned_runs::{confirmed_as, every_run, filled, pin_fault, PINNED_INPUT_REFUSED};
 use crate::board_proposals::{proposal_of, Placed, PROPOSAL_REFUSED};
 use crate::daemon::Fleet;
 use crate::project_metrics::{recipe_wire, UNREADABLE};
@@ -79,6 +81,15 @@ impl Fleet {
         self.decision_settled(project, decision, outcome, by).await?;
         self.decision_proposals_dropped(project, decision).await;
         self.decisions_kept(project).await
+    }
+
+    /// Where a pinned command runs: Fleet's copy of `branch` where it names one, else `repository`'s main checkout.
+    async fn pinned_dir(&self, repository: &ipc::ManifestId, branch: Option<&str>) -> Result<std::path::PathBuf, Refusal> {
+        let root = std::path::PathBuf::from(self.served_named(Some(repository))?.root());
+        match branch {
+            Some(branch) => self.branch_copy(&root, branch).await,
+            None => Ok(root),
+        }
     }
 
     /// The recipe as Fleet would keep it, or the refusal `save_metric` gives.
@@ -200,7 +211,8 @@ impl api::ProjectBoards for Fleet {
         let mut commands = Vec::new();
         for one in &held.values().look.pinned {
             let confirmed = self.store().lock().await.pinned_confirmed(&project, &one.id).map_err(|why| self.ledger_fault(why))?;
-            commands.push(PinnedCommandShown { command: pinned_one(one), asks_first: confirmed.as_deref() != Some(one.run.as_str()) });
+            let asks_first = every_run(one) || confirmed.as_deref() != Some(confirmed_as(one).as_str());
+            commands.push(PinnedCommandShown { command: pinned_one(one), asks_first });
         }
         Ok(PinnedCommands { project, commands })
     }
@@ -210,17 +222,40 @@ impl api::ProjectBoards for Fleet {
         let Some(one) = held.values().look.pinned.iter().find(|one| one.id == command).cloned() else {
             return Err(Refusal::NotFound(self.board_refusal(NO_SUCH_PINNED, format!("Project {project} pins no command {command}."))));
         };
-        let confirmed = self.store().lock().await.pinned_confirmed(&project, &one.id).map_err(|why| self.ledger_fault(why))?;
-        let asks = confirmed.as_deref() != Some(one.run.as_str());
-        if asks && !run.confirmed {
-            let said = format!("The pinned command {} runs `{}`, and that line asks before it runs.", one.title, one.run);
-            return Err(Refusal::IllegalMove(self.board_refusal(PINNED_UNCONFIRMED, said)));
+        // A file edited by hand is read again here, as a Job's proposal was.
+        let input_refused = |said: String| Refusal::Unacceptable(self.board_refusal(PINNED_INPUT_REFUSED, said));
+        if let Some(fault) = pin_fault(&one) {
+            return Err(input_refused(format!("The pinned command {} does not run: {fault}.", one.title)));
         }
+        let filled = filled(&one, &run.inputs).map_err(input_refused)?;
+        let every = every_run(&one);
+        let kept_as = confirmed_as(&one);
+        let confirmed = self.store().lock().await.pinned_confirmed(&project, &one.id).map_err(|why| self.ledger_fault(why))?;
+        let asks = every || confirmed.as_deref() != Some(kept_as.as_str());
+        // Every run's yes is to the line he was shown, so a yes to other values asks again.
+        let said_yes = run.confirmed && (!every || run.line.as_deref() == Some(filled.line.as_str()));
         let repository = ipc::ManifestId::carried(one.repository.clone());
-        let underway = Arc::clone(&self).start_pinned_run(&repository, &one.title, &one.run).await?;
-        if asks {
+        if asks && !said_yes {
+            let said = if one.is_plain() {
+                format!("The pinned command {} runs `{}`, and that line asks before it runs.", one.title, one.run)
+            } else if every {
+                format!("The pinned command {} runs `{}`, and it asks before every run.", one.title, filled.line)
+            } else {
+                format!("The pinned command {} runs `{}`, and it asks before its first run.", one.title, filled.line)
+            };
+            let refusal = self.board_refusal(PINNED_UNCONFIRMED, said).with_field("line", ipc::WireValue::Str(filled.line.clone()));
+            let Some(dry_run) = &filled.dry_run else { return Err(Refusal::IllegalMove(refusal)) };
+            let dir = self.pinned_dir(&repository, filled.branch.as_deref()).await?;
+            return Err(Refusal::IllegalMove(self.with_dry_run(refusal, dry_run, &dir).await));
+        }
+        let copy = match filled.branch.as_deref() {
+            Some(_) => Some(self.pinned_dir(&repository, filled.branch.as_deref()).await?),
+            None => None,
+        };
+        let underway = Arc::clone(&self).start_pinned_run(&repository, &one.title, &filled.line, copy).await?;
+        if asks && !every {
             let at = self.now();
-            self.store().lock().await.keep_pinned_confirmed(&project, &one.id, &one.run, at.as_str()).map_err(|why| self.ledger_fault(why))?;
+            self.store().lock().await.keep_pinned_confirmed(&project, &one.id, &kept_as, at.as_str()).map_err(|why| self.ledger_fault(why))?;
         }
         Ok(underway)
     }

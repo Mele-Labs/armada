@@ -483,8 +483,22 @@ fn a_metric_recipe_that_does_not_read_is_refused_with_its_key() {
 
 #[test]
 fn a_projects_pinned_commands_and_decisions_are_written_and_read_back_beside_its_metrics() {
-    use core_model::{PinnedCommand, ProjectDecision};
-    let pinned = vec![PinnedCommand { id: "seed-qa".into(), title: "Seed QA".into(), repository: "01J0SHOP".into(), run: "make seed ENV=qa".into() }];
+    use core_model::{PinnedAsks, PinnedCommand, PinnedInput, PinnedPlace, ProjectDecision};
+    let deploy = PinnedCommand {
+        id: "deploy-qa".into(),
+        title: "Deploy to QA".into(),
+        repository: "01J0SHOP".into(),
+        run: "npm run deploy -- --variant {variant}".into(),
+        inputs: vec![
+            PinnedInput { name: "branch".into(), label: "Branch".into(), ..PinnedInput::default() },
+            PinnedInput { name: "variant".into(), label: "Variant".into(), choices: vec!["0".into(), "10".into()], default: Some("0".into()) },
+        ],
+        runs_in: Some(PinnedPlace::BranchCopy { branch_input: "branch".into() }),
+        asks: Some(PinnedAsks::EveryRun),
+        dry_run: Some("npm run deploy -- --dry-run".into()),
+    };
+    let plain = PinnedCommand { id: "seed-qa".into(), title: "Seed QA".into(), repository: "01J0SHOP".into(), run: "make seed ENV=qa".into(), ..PinnedCommand::default() };
+    let pinned = vec![plain, deploy];
     let open = ProjectDecision {
         id: "d1".into(),
         question: "Do refunds go to store credit?".into(),
@@ -505,4 +519,9 @@ fn a_projects_pinned_commands_and_decisions_are_written_and_read_back_beside_its
     let twice = "      - {id: a, title: A, repository: r, run: x}\n";
     assert!(refused(&format!("values:\n  look:\n    pinned:\n{twice}{twice}")).contains("values.look.pinned[1].id"), "an id is the project's own");
     assert!(refused("values:\n  look:\n    decisions:\n      - {id: a, noted_by: you, noted_at: now}\n").contains("values.look.decisions[0].question"));
+    assert!(!written.contains("asks: first_run") && written.matches("inputs:").count() == 1, "a plain pin writes none of the new keys: {written}");
+    let bare = "values:\n  look:\n    pinned:\n      - {id: a, title: A, repository: r, run: 'x {v}', inputs: [{name: v, label: V, choices: [0, 10], default: 10}]}\n";
+    let read = parse_project(Path::new("shop.yml"), &project_with(bare)).expect("bare numbers read as text").values().look.pinned.clone();
+    assert_eq!((read[0].inputs[0].choices.clone(), read[0].inputs[0].default.clone()), (vec!["0".to_string(), "10".to_string()], Some("10".to_string())));
+    assert!(refused("values:\n  look:\n    pinned:\n      - {id: a, title: A, repository: r, run: x, runs_in: {kind: elsewhere}}\n").contains("values.look.pinned[0].runs_in.kind"));
 }
