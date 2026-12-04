@@ -534,8 +534,25 @@ pub fn pinned_rows(project: &Project, pinned: &[PinnedCommandShown], proposals: 
 pub struct ProposedSettle {
     pub id: String,
     pub decision: String,
+    pub job: String,
     pub job_title: String,
     pub outcome: String,
+}
+
+/// Each settle a Job proposed, in Needs you as any other proposal is: the Job's title, the question, and a press that opens the Job.
+pub fn settle_needs(settles: &[ProposedSettle], list: &[ProjectDecision]) -> Vec<Item> {
+    settles
+        .iter()
+        .filter_map(|one| {
+            let decision = list.iter().find(|decision| decision.id == one.decision && decision.outcome.is_none())?;
+            Some(
+                Item::new(format!("proposal-{}", one.id), "bell-ring", token::YOU, "Needs you", one.job_title.clone())
+                    .meta(format!("Settle {}", decision.question))
+                    .tag("Proposal", token::YOU)
+                    .press(Press::Job(one.job.clone())),
+            )
+        })
+        .collect()
 }
 
 /// The open decisions, each with who noted it and when and Settle in the block's one column; under them, where he asked to

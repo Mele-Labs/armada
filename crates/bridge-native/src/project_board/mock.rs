@@ -18,13 +18,13 @@ const POCKET: &str = "pocket-web";
 
 /// The project the proposals walk opens on: a shop with a web front and an api, where Jobs have proposed changes to its board.
 pub const SHOP: (&str, &str) = ("shop", "Shop");
-const SHOP_WEB: &str = "shop-web";
-const SHOP_API: &str = "shop-api";
+const SHOP_WEB: &str = "sample-web";
+const SHOP_API: &str = "sample-api";
 
 /// The project `id`, with the repositories the mock gives it: the first has two, the others one.
 pub fn project(id: &str, name: &str) -> Project {
     if id == SHOP.0 {
-        return Project { id: id.to_string(), name: name.to_string(), repositories: vec![Repository { id: SHOP_WEB.into(), name: "shop-web".into() }, Repository { id: SHOP_API.into(), name: "shop-api".into() }] };
+        return Project { id: id.to_string(), name: name.to_string(), repositories: vec![Repository { id: SHOP_WEB.into(), name: SHOP_WEB.into() }, Repository { id: SHOP_API.into(), name: SHOP_API.into() }] };
     }
     let repositories = if id == crate::features::mock::PROJECT {
         vec![Repository { id: ARMADA.into(), name: "armada".into() }]
@@ -45,6 +45,22 @@ pub fn projects() -> Vec<ipc::Project> {
             ipc::Project { id, name, members, ..ipc::Project::default() }
         })
         .collect()
+}
+
+/// Shop as the Settings tab's mock Fleet holds it: its two repositories, and values of its own, so the sheet opens on
+/// Customize and draws what Jobs may change.
+pub fn shop_project() -> ipc::Project {
+    let (id, name) = SHOP;
+    let members = [SHOP_WEB, SHOP_API].into_iter().map(|one| ipc::ProjectMember { manifest_id: ManifestId::carried(one.to_string()), folder: None }).collect();
+    ipc::Project { id: id.into(), name: name.into(), members, values: Some(ipc::ValuesSet::default()), ..ipc::Project::default() }
+}
+
+/// Jobs waiting on him in `project`: Shop's own, else the Armada mock's.
+pub fn needs_of(project: &str) -> Vec<Item> {
+    if project != SHOP.0 {
+        return needs();
+    }
+    vec![Item::new("job-shop-4", "bell-ring", token::YOU, "Needs you", "Checkout redesign").meta("Approve the plan").tag("Job, 3m", token::YOU).press(Press::Job("mock-shop-4".into()))]
 }
 
 /// Jobs waiting on him.
@@ -351,19 +367,24 @@ pub fn settles(project: &str) -> Vec<super::model::ProposedSettle> {
     if project != SHOP.0 {
         return Vec::new();
     }
-    vec![super::model::ProposedSettle { id: "proposal-carts".into(), decision: "guest-carts".into(), job_title: "Cart cleanup".into(), outcome: "A week, then the cart is emptied".into() }]
+    vec![super::model::ProposedSettle { id: "proposal-carts".into(), decision: "guest-carts".into(), job: "mock-shop-3".into(), job_title: "Cart cleanup".into(), outcome: "A week, then the cart is emptied".into() }]
 }
 
 /// The Shop repositories' own Checks and a Command, under its pinned commands.
 pub fn shop_checks() -> Vec<Item> {
     let run = |manifest: &str, name: &str| Some(Button { glyph: "play", name: format!("Run {name}"), press: Press::Command { manifest: manifest.into(), name: name.into(), confirm: false } });
     let check = |manifest: &str, repository: &str, name: &str| Item::new(format!("check-{manifest}-{name}"), "list-checks", token::SKETCH_GREY, "Check", name).meta(repository).tag("Check", token::SKETCH_GREY).buttons(vec![run(manifest, name)]);
-    vec![check(SHOP_WEB, "shop-web", "test"), check(SHOP_WEB, "shop-web", "lint"), check(SHOP_API, "shop-api", "test")]
+    vec![check(SHOP_WEB, SHOP_WEB, "test"), check(SHOP_WEB, SHOP_WEB, "lint"), check(SHOP_API, SHOP_API, "test")]
 }
 
 /// The board Shop keeps: the preset with Open decisions under it.
 pub fn shop_layout() -> ipc::BoardLayout {
-    let mut layout = super::presets::preset(super::presets::Kind::Web);
-    layout.append_below(&[super::layout::BlockKind::Decisions]);
+    use super::layout::{BlockKind::*, Layout, Placed, View};
+    use super::system::{BOARD_COLUMNS, BOARD_ROWS};
+    // Only the blocks Shop's fixtures fill: the rest of the mock is the Armada project's.
+    let under = [Placed::new(Needs, 0, 0, 3, 2, View::List), Placed::new(Checks, 3, 0, 3, 2, View::List), Placed::new(Decisions, 0, 2, 3, 2, View::List), Placed::new(Run, 3, 2, 3, 2, View::List)];
+    let blocks = std::iter::once(Placed::new(System, 0, 0, BOARD_COLUMNS, BOARD_ROWS, View::Graph)).chain(under.into_iter().map(|one| Placed { y: one.y + BOARD_ROWS, ..one })).collect();
+    let mut layout = Layout { blocks };
+    layout.settle(None);
     layout.to_wire(&[])
 }

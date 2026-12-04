@@ -828,7 +828,7 @@ impl NewProjectSheet {
         }
         stops.extend([self.at.defaults.clone(), self.at.custom.clone()]);
         if self.custom {
-            for group in &values::GROUPS {
+            for group in self.groups() {
                 stops.extend(group.keys.iter().filter_map(|key| self.at.settings.get(key).cloned()));
             }
             stops.push(self.at.share.clone());
@@ -974,6 +974,12 @@ impl NewProjectSheet {
     // -- menus ----------------------------------------------------------------------------------------------
 
     /// A setting's word, as the sheet shows it, and whether it is changed from what every project uses.
+    /// The groups of settings this source keeps: what Jobs may change only where it is kept.
+    pub fn groups(&self) -> impl Iterator<Item = &'static values::Group> {
+        let jobs = self.wire.carries_jobs_may_change();
+        values::GROUPS.iter().filter(move |group| jobs || group.title != values::JOBS_MAY_CHANGE_TITLE)
+    }
+
     pub fn shown(&self, key: Key) -> Option<(String, bool)> {
         let inherited = self.inherited.as_ref()?.get(&key).cloned().unwrap_or_default();
         let word = self.picked.get(&key).cloned().unwrap_or_else(|| inherited.clone());

@@ -22,6 +22,11 @@ pub enum Key {
     Theme,
     Layout,
     Density,
+    JobsLayout,
+    JobsMetrics,
+    JobsPinned,
+    JobsNoting,
+    JobsSettling,
 }
 
 pub struct Group {
@@ -31,13 +36,45 @@ pub struct Group {
 }
 
 /// The groups in the sheet's order. Sharing, a switch, follows them.
-pub const GROUPS: [Group; 5] = [
+pub const GROUPS: [Group; 6] = [
     Group { title: "Landing", icon: "git-merge", keys: &[Key::Delivery, Key::PrMode, Key::AutoMerge] },
     Group { title: "Starting Jobs", icon: "play", keys: &[Key::AgentStarts] },
     Group { title: "Reviews", icon: "eye", keys: &[Key::ReviewModel] },
     Group { title: "Issues", icon: "ticket", keys: &[Key::Tracker] },
     Group { title: "Look", icon: "layers", keys: &[Key::Theme, Key::Layout, Key::Density] },
+    Group { title: JOBS_MAY_CHANGE_TITLE, icon: "layout-dashboard", keys: &JOBS_MAY_CHANGE },
 ];
+
+/// What a Job may do to the Project tab, one kind of change each.
+pub const JOBS_MAY_CHANGE: [Key; 5] = [Key::JobsLayout, Key::JobsMetrics, Key::JobsPinned, Key::JobsNoting, Key::JobsSettling];
+pub const JOBS_MAY_CHANGE_TITLE: &str = "What Jobs may change on the Project tab";
+
+/// What a project lets Jobs change on its Project tab, as Bridge expects Fleet to carry it: `ValuesSet.jobs_may_change`
+/// and `ResolvedValues.jobs_may_change`, each kind `ask`, `add` or `off`. Fleet carries neither yet, so the sheet draws
+/// the group only on the mock source and nothing is sent.
+#[allow(dead_code)] // Sent once Fleet carries `ValuesSet.jobs_may_change`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct JobsMayChange {
+    pub layout: Option<String>,
+    pub metrics: Option<String>,
+    pub pinned: Option<String>,
+    pub noting: Option<String>,
+    pub settling: Option<String>,
+}
+
+/// The block a project would send for what Jobs may change: the kinds `picked` changes from `inherited`, `None` where none.
+#[allow(dead_code)] // Sent once Fleet carries `ValuesSet.jobs_may_change`.
+pub fn jobs_may_change_of(picked: &HashMap<Key, String>, inherited: &HashMap<Key, String>) -> Option<JobsMayChange> {
+    let changed = |key: Key| picked.get(&key).filter(|word| inherited.get(&key) != Some(*word)).cloned();
+    let set = JobsMayChange {
+        layout: changed(Key::JobsLayout),
+        metrics: changed(Key::JobsMetrics),
+        pinned: changed(Key::JobsPinned),
+        noting: changed(Key::JobsNoting),
+        settling: changed(Key::JobsSettling),
+    };
+    (set != JobsMayChange::default()).then_some(set)
+}
 
 /// `delivery`'s word for a project that asks on its first Job and keeps the answer.
 pub const ASK: &str = "ask";
@@ -57,6 +94,11 @@ impl Key {
             Key::Theme => "Theme",
             Key::Layout => "Layout",
             Key::Density => "Density",
+            Key::JobsLayout => "Panels and layout",
+            Key::JobsMetrics => "Live panels that run a command",
+            Key::JobsPinned => "Pinned commands",
+            Key::JobsNoting => "Noting an open decision",
+            Key::JobsSettling => "Settling an open decision",
         }
     }
 
@@ -98,6 +140,7 @@ impl Key {
                 .collect(),
             Key::Layout => std::iter::once((String::new(), "Default".to_string())).chain(layouts.iter().cloned()).collect(),
             Key::Density => fixed(&[("compact", "Compact"), ("default", "Default"), ("roomy", "Roomy")]),
+            Key::JobsLayout | Key::JobsMetrics | Key::JobsPinned | Key::JobsNoting | Key::JobsSettling => fixed(&[("ask", "Ask me"), ("add", "Add straight away"), ("off", "Not allowed")]),
         }
     }
 
@@ -152,6 +195,10 @@ pub fn inherited(values: &ResolvedValues) -> HashMap<Key, String> {
     all.insert(Key::PullRequests, reviews.map_or_else(|| "off".into(), |one| one.pull_requests.clone()));
     all.insert(Key::Walks, reviews.map_or_else(|| "off".into(), |one| one.walks.clone()));
     all.insert(Key::Tracker, String::new());
+    // Fleet sends no word for what Jobs may change yet: a Job asks for each, and notes a decision straight away.
+    for key in JOBS_MAY_CHANGE {
+        all.insert(key, if key == Key::JobsNoting { "add" } else { "ask" }.to_string());
+    }
     all
 }
 
@@ -219,6 +266,17 @@ mod tests {
         let values: ResolvedValues = ipc::decode("ResolvedValues", br#"{"pr_mode":{"value":"ready","from":"default"},"auto_merge":{"value":"checks-pass","from":"kit"},"review_model":{"value":"opus","from":"kit"},"layout":{"from":"default"},"theme":{"from":"default"},"density":{"value":"default","from":"default"},"reviews":{"plans":"review","pull_requests":"off","walks":"off","from":"kit"}}"#)
             .expect("decodes");
         inherited(&values)
+    }
+
+    #[test]
+    fn jobs_ask_for_every_change_but_noting_a_decision() {
+        let inherited = every_project();
+        let said = |key: Key| key.said(&inherited[&key], &[], &[], &[]);
+        assert_eq!(JOBS_MAY_CHANGE.map(said), ["Ask me", "Ask me", "Ask me", "Add straight away", "Ask me"]);
+        assert_eq!(Key::JobsPinned.options(&[], &[], &[]).into_iter().map(|(word, _)| word).collect::<Vec<_>>(), ["ask", "add", "off"]);
+        let picked: HashMap<Key, String> = [(Key::JobsPinned, "off".to_string()), (Key::JobsNoting, "add".to_string())].into_iter().collect();
+        assert_eq!(jobs_may_change_of(&picked, &inherited), Some(JobsMayChange { pinned: Some("off".into()), ..JobsMayChange::default() }), "only what changed");
+        assert_eq!(values_of(&picked, &inherited), None, "never sent until Fleet carries it");
     }
 
     #[test]

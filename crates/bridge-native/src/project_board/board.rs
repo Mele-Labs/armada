@@ -1002,11 +1002,14 @@ impl Board {
             BlockKind::System => Fill::Reading,
             BlockKind::Needs => {
                 let mut items = match &self.source {
-                    Source::Mock => mock::needs(),
+                    Source::Mock => mock::needs_of(&project.id),
                     Source::Live(fleet) => model::needs(project, &fleet.read(cx).held().jobs, now),
                 };
                 let more = model::proposal_needs(self.acts.held(&project.id), &items, now);
                 items.extend(more);
+                if let Some(read) = self.acts.decisions.as_ref().filter(|read| read.project == project.id) {
+                    items.extend(model::settle_needs(&self.acts.settles, &read.decisions));
+                }
                 Fill::items(items)
             }
             BlockKind::Decisions => match &self.acts.decisions {
