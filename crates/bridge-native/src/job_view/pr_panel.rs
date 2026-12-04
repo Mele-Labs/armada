@@ -73,7 +73,7 @@ pub(super) struct PullPanel {
     pub write_said: Option<SharedString>,
     /// Notify Job was pressed and Fleet took it.
     pub sent_back: bool,
-    /// The comments handed to the Job with Evaluate, by the forge's id.
+    /// The comments handed to the Job with Send to Job, by the forge's id.
     pub evaluated: HashSet<String>,
     /// Copy link said Copied a moment ago.
     pub copied: bool,
@@ -416,7 +416,7 @@ pub(super) fn where_of(thread: &PullReviewThread) -> String {
     thread.line.map_or_else(|| thread.path.clone(), |line| format!("{}:{line}", thread.path))
 }
 
-/// The message Evaluate hands the Job about one comment (`evaluateMessage`).
+/// The message Send to Job hands the Job about one comment (`evaluateMessage`).
 pub(super) fn evaluate_message(number: u64, id: &str, author: &str, body: &str, place: Option<&str>) -> String {
     let quoted = body.trim().split('\n').map(|line| if line.trim().is_empty() { ">".to_string() } else { format!("> {line}") }).collect::<Vec<_>>().join("\n");
     let mut lines = vec![format!("Evaluate a comment on #{number}."), format!("Comment: {id}"), format!("Author: {author}")];
@@ -910,7 +910,7 @@ impl JobView {
         });
     }
 
-    /// Evaluate: one comment handed to the Job that holds the pull request, nothing posted to the forge.
+    /// Send to Job: one comment handed to the Job that holds the pull request, nothing posted to the forge.
     #[allow(clippy::too_many_arguments)]
     fn evaluate(&mut self, pull: &Pull, id: String, author: String, body: String, place: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
         let text = evaluate_message(pull.number, &id, &author, &body, place.as_deref());
@@ -1780,16 +1780,16 @@ impl JobView {
         Some(labelled(div().id("pull-comments").flex().flex_col().gap(look.length(token::SPACE_3)).children(cards), Role::List, "Comments").into_any_element())
     }
 
-    /// Evaluate at the head's end, or the mark that it was sent in the same cell (`Evaluate`).
+    /// Send to Job at the head's end, or the mark that it was sent in the same cell (`Evaluate`).
     #[allow(clippy::too_many_arguments)]
     fn evaluate_act(&self, panel: &PullPanel, pull: &Pull, id: &str, author: &str, body: &str, place: Option<String>, look: &Look, cx: &Context<Self>) -> AnyElement {
         if panel.evaluated.contains(id) {
             return mark(look, format!("pull-evaluated:{id}"), "check", "Sent to the Job", Some(Tone::Success));
         }
-        let name = format!("Evaluate: {author}{}", place.as_ref().map(|place| format!(" on {place}")).unwrap_or_default());
+        let name = format!("Send to Job: {author}{}", place.as_ref().map(|place| format!(" on {place}")).unwrap_or_default());
         let (held, id, author, body) = (pull.clone(), id.to_string(), author.to_string(), body.to_string());
         labelled(
-            secondary_button(look, SharedString::from(format!("pull-evaluate:{id}")), "send", "Evaluate", true)
+            secondary_button(look, SharedString::from(format!("pull-evaluate:{id}")), "send", "Send to Job", true)
                 .tooltip(tip("Hands this comment to the Job to weigh"))
                 .on_click(cx.listener(move |this, _, window, cx| this.evaluate(&held, id.clone(), author.clone(), body.clone(), place.clone(), window, cx))),
             Role::Button,
@@ -1799,7 +1799,7 @@ impl JobView {
     }
 
     /// Note for the Job at the description head's end, or, once the note reached the Job, the mark that
-    /// says so in its place, as Evaluate marks a comment.
+    /// says so in its place, as Send to Job marks a comment.
     fn description_note_act(&self, panel: &PullPanel, look: &Look, cx: &Context<Self>) -> AnyElement {
         if panel.noted && panel.note.is_none() {
             return mark(look, "pull-description-noted".into(), "check", "Sent to the Job", Some(Tone::Success));
@@ -1924,7 +1924,7 @@ impl JobView {
             .iter()
             .enumerate()
             .map(|(at, one)| {
-                // Evaluate hands a comment to the Job holding the pull request; one no Job holds has none.
+                // Send to Job hands a comment to the Job holding the pull request; one no Job holds has none.
                 let act = pull.held().then(|| self.evaluate_act(panel, pull, &one.id, &one.author, &one.body, Some(place.clone()), look, cx));
                 let head = card_head(look, None, Some(one.author.clone()), one.bot, age(&one.at, now), act);
                 let words = (!one.body.trim().is_empty())
