@@ -1299,7 +1299,8 @@ impl JobView {
             })
             .detach();
         }
-        self.arrive(id, cx);
+        // Older items read in are not a new ask: a fold he made holds through them.
+        self.arrive(id, added > 0 || added_earlier > 0, cx);
         self.open_made(id, cx);
         self.find_thread_changed(id, cx);
     }

@@ -553,8 +553,9 @@ impl JobView {
         }
     }
 
-    /// A question that has not opened the panel yet opens it, once.
-    pub(super) fn arrive(&mut self, id: &SharedString, cx: &gpui::App) {
+    /// A question that has not opened the panel yet opens it, once. `older` says the thread changed by older items read in front of
+    /// it, which are never a new ask: their questions are marked seen and open nothing, so a fold he made holds.
+    pub(super) fn arrive(&mut self, id: &SharedString, older: bool, cx: &gpui::App) {
         // While he types, a new ask is not seen yet and opens no panel over him: it does once he stops (`typing.rs`).
         if self.typing_in(id) {
             return;
@@ -604,7 +605,7 @@ impl JobView {
             for key in keys {
                 new |= page.dock.seen.insert(key);
             }
-            if new && !carded {
+            if new && !carded && !older {
                 page.dock.open = Some(true);
             }
         }

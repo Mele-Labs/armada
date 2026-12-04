@@ -103,7 +103,7 @@ impl JobView {
                 page.list.set_follow_mode(gpui::FollowMode::Tail);
             }
         }
-        self.arrive(&job, cx);
+        self.arrive(&job, false, cx);
         cx.notify();
     }
 

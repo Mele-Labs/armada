@@ -418,6 +418,29 @@ mod tests {
     const FIRST: &str = "Which colour does the stale chip take?";
     const SECOND: &str = "Where does the chip show how far behind it is?";
 
+    /// A fold he made holds through a thread's older items read in: their questions are seen, never a new ask, so the panel does not
+    /// open by itself as he scrolls up. A question that is new, on a thread that arrives any other way, still opens it.
+    #[gpui::test]
+    fn older_items_read_in_never_open_the_panel_he_folded(cx: &mut gpui::TestAppContext) {
+        // The first Job asks a question the thread's head holds, and no row of its list stands for it: no card stands over it.
+        let (view, cx) = rooted_job(cx, "job-view", "mock-01", size(px(1440.), px(900.)), |jobs| {
+            jobs.iter_mut().filter(|one| one.id.as_str() == "mock-01").for_each(|one| one.waiting_for.clear());
+        });
+        let opened = |view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, _| view.dock_of("mock-01").and_then(|dock| dock.open));
+        let arrive = |view: &gpui::Entity<JobView>, older: bool, cx: &mut gpui::VisualTestContext| {
+            view.update(cx, |view, cx| {
+                view.dock_mut().expect("the Job is open").seen.clear();
+                view.arrive(&"mock-01".into(), older, cx);
+            })
+        };
+        cx.update(|window, cx| view.update(cx, |view, cx| view.set_needs(false, None, window, cx)));
+        arrive(&view, true, cx);
+        assert_eq!(opened(&view, cx), Some(false), "older items read in leave the fold as he made it");
+        assert!(view.read_with(cx, |view, _| view.dock_of("mock-01").is_some_and(|dock| !dock.seen.is_empty())), "and their questions are seen");
+        arrive(&view, false, cx);
+        assert_eq!(opened(&view, cx), Some(true), "a question that is new opens the panel, as it did");
+    }
+
     fn bounds(cx: &mut gpui::VisualTestContext, role: Role, name: &str) -> gpui::Bounds<gpui::Pixels> {
         cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), role, name).map(|one| one.bounds))
             .unwrap_or_else(|| panic!("{name} was not drawn"))
