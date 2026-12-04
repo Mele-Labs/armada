@@ -1774,7 +1774,7 @@ impl JobView {
                     let act = (!body.trim().is_empty() && pull.held()).then(|| self.evaluate_act(panel, pull, id, author, body, None, look, cx));
                     cards.push(self.pull_card(&format!("pull-entry:{id}"), lead, Some(author.clone()), bot, Some(at), act, body, author.clone(), look, now, cx));
                 }
-                Said::Thread(thread) => cards.push(self.pull_thread(panel, pull, thread, look, now, cx)),
+                Said::Thread(thread) => cards.push(self.pull_thread(panel, pull, thread, false, look, now, cx)),
             }
         }
         Some(labelled(div().id("pull-comments").flex().flex_col().gap(look.length(token::SPACE_3)).children(cards), Role::List, "Comments").into_any_element())
@@ -1892,9 +1892,12 @@ impl JobView {
         .into_any_element()
     }
 
-    /// A thread on the diff: where it is, the lines it is about, then each comment (`ThreadEntry`).
-    pub(super) fn pull_thread(&self, panel: &PullPanel, pull: &Pull, thread: &PullReviewThread, look: &Look, now: chrono::DateTime<Local>, cx: &Context<Self>) -> AnyElement {
+    /// A thread on the diff: where it is, the lines it is about, then each comment (`ThreadEntry`). Under its
+    /// file's head on Files, the head says the line alone, as the path is right above it.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn pull_thread(&self, panel: &PullPanel, pull: &Pull, thread: &PullReviewThread, in_file: bool, look: &Look, now: chrono::DateTime<Local>, cx: &Context<Self>) -> AnyElement {
         let place = where_of(thread);
+        let said = if in_file { thread.line.map(|line| format!("Line {line}")).unwrap_or_default() } else { place.clone() };
         let edge = if thread.resolved { look.color(token::FG_SUBTLE) } else { look.color(token::ACCENT) };
         let head = div()
             .flex()
@@ -1907,16 +1910,19 @@ impl JobView {
             .border_color(look.color(token::BORDER_SUBTLE))
             .text_size(look.length(token::TEXT_XS))
             .line_height(look.length(token::LEADING_XS))
-            .child(
+            .child(labelled(
                 div()
+                    .id(SharedString::from(format!("pull-thread-place:{}", thread.id)))
                     .flex_1()
                     .min_w_0()
                     .truncate()
                     .font_family(mono(look))
                     .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
                     .text_color(look.color(if thread.resolved { token::FG_MUTED } else { token::FG_DEFAULT }))
-                    .child(SharedString::from(place.clone())),
-            )
+                    .child(SharedString::from(said.clone())),
+                Role::Label,
+                said,
+            ))
             .child(div().flex_none().w(look.length(token::SPACE_6)).flex().justify_end().children(thread.resolved.then(|| mark(look, format!("pull-thread-resolved:{}", thread.id), "check", "Resolved", Some(Tone::Success)))));
         let excerpt = self.thread_excerpt(panel, thread, look);
         let comments: Vec<AnyElement> = thread
@@ -2296,6 +2302,26 @@ mod tests {
             redraw(cx);
             assert!(find(cx, Role::Region, "Status").is_none(), "{tab:?} draws no merge box: its own content starts under the strip");
         }
+    }
+
+    #[gpui::test]
+    fn a_thread_under_its_file_says_its_line_alone_and_on_comments_its_path_too(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::{drawn, redraw, rooted_job};
+        let (view, cx) = rooted_job(cx, "job-pulls", "mock-01", gpui::size(px(2400.), px(2400.)), |_| {});
+        view.update_in(cx, |view, window, cx| {
+            let pull = view.pulls_of("mock-01", cx).into_iter().find(|pull| pull.number == 2209).expect("the Job holds #2209");
+            view.open_pull(pull, window, cx);
+            view.pull_tab(PullTab::Files, window, cx);
+        });
+        redraw(cx);
+        assert!(drawn(cx, Role::Article, "Thread on crates/config/settings.toml:16"), "the thread stands under its file");
+        assert!(drawn(cx, Role::Label, "Line 16"), "its head says the line");
+        assert!(!drawn(cx, Role::Label, "crates/config/settings.toml:16"), "and not the path the file's head says right above it");
+        assert!(!drawn(cx, Role::Label, "apps/desktop/src/main/forge.ts"), "one on the file as a whole says no path either");
+        view.update_in(cx, |view, window, cx| view.pull_tab(PullTab::Comments, window, cx));
+        redraw(cx);
+        assert!(drawn(cx, Role::Label, "crates/config/settings.toml:16"), "on Comments, away from its file, it says the path and line");
+        assert!(drawn(cx, Role::Label, "apps/desktop/src/main/forge.ts"), "and the path of one on a whole file");
     }
 
     #[gpui::test]

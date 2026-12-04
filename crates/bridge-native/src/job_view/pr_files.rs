@@ -604,7 +604,7 @@ impl JobView {
                     .threads
                     .iter()
                     .filter(|thread| thread.path == file.path)
-                    .map(|thread| self.pull_thread(panel, &panel.pull, thread, look, now, cx))
+                    .map(|thread| self.pull_thread(panel, &panel.pull, thread, true, look, now, cx))
                     .collect();
                 let mine: Vec<(&Pinned, Vec<&JudgeNote>)> = pinned.iter().map(|at| (at, on_file(at, &file.path))).collect();
                 // A judge's note on a drawn line stands under it, after his own (`useDiffUnder`); one
