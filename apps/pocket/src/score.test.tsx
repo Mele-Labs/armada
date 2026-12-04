@@ -7,6 +7,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ArtifactParts } from "./Artifact";
+import { foldedSaid } from "./artifacts";
 import { call } from "./client";
 import { scoreArtifact } from "./fixture/artifacts";
 import type { Machine } from "./machines";
@@ -351,5 +352,28 @@ describe("a score part in the reader", () => {
       0,
     );
     vi.restoreAllMocks();
+  });
+});
+
+describe("an answered score part folded", () => {
+  it("reads Marked, not Approved", () => {
+    const sent = scoreArtifact(NOW, {
+      revision: 1,
+      vote: "shape",
+      form: "score",
+      result: {
+        form: "score",
+        marks: [
+          {
+            take: "decision",
+            part: "cards",
+            keep: false,
+          },
+        ],
+      },
+      at: new Date(NOW).toISOString(),
+    });
+    expect(foldedSaid(sent)).toBe("Marked");
+    expect(foldedSaid(scoreArtifact(NOW))).not.toBe("Marked");
   });
 });
