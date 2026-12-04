@@ -625,6 +625,15 @@ impl Fleet {
             Some(url) => Some(format!("{}\n\n{}", instead.unwrap_or_else(|| sent.text.clone()), super::super::walking::held_told(url))),
             None => instead,
         };
+        // His Skip on a walk's card ends the walk with no answer, and the Job reads so beside it.
+        let skipped_walk = match super::super::walking::skipped_address(&sent.text) {
+            Some(url) if super::super::walking::walk_shown_at(&self.rows_of(&id).await.unwrap_or_default(), url).is_some() => Some(url.to_string()),
+            _ => None,
+        };
+        let instead = match &skipped_walk {
+            Some(url) => Some(format!("{}\n{}", instead.unwrap_or_else(|| sent.text.clone()), super::super::walking::skipped_told(url))),
+            None => instead,
+        };
         // Read before the send: the clear below runs after it, and the agent has to be told.
         let standing = self.store().lock().await.done_since(&id).ok().flatten().is_some();
         let instead = if standing {
@@ -664,6 +673,9 @@ impl Fleet {
         }
         if let Some(url) = &asked_walk {
             self.walk_notes_reached(&id, url).await;
+        }
+        if let Some(url) = &skipped_walk {
+            self.walk_skipped(&id, url).await;
         }
         self.window_notes_kept(&id, window_notes).await;
         // The person spoke, so the agent's word that nothing was left no longer stands.

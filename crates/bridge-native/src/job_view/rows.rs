@@ -117,6 +117,8 @@ enum Act<'a> {
     Approved(&'a str),
     /// Ship it on a walk: approved, and landed without a preview.
     Shipped(&'a str),
+    /// Skip on a walk: it ended with no answer.
+    Skipped(&'a str),
     Answered { target: &'a str, said: &'a str },
     /// He did what a To do asked, with his note.
     Done { target: &'a str, said: &'a str },
@@ -141,6 +143,11 @@ fn act_of(text: &str) -> Option<Act<'_>> {
     if let Some(address) = text.strip_prefix("Shipped: ") {
         if !address.is_empty() && !address.contains(char::is_whitespace) {
             return Some(Act::Shipped(address));
+        }
+    }
+    if let Some(address) = text.strip_prefix("Skipped: ") {
+        if !address.is_empty() && !address.contains(char::is_whitespace) {
+            return Some(Act::Skipped(address));
         }
     }
     // Fleet's `done_told`: the To do, and his note under it.
@@ -1201,6 +1208,7 @@ impl JobView {
         let (label, icon, target, said) = match act {
             Act::Approved(address) => ("You approved", "check", approved_name(address, &self.shown.as_ref().map(|job| self.thread_rows(job, cx)).unwrap_or_default()), ""),
             Act::Shipped(address) => ("You shipped", "check", approved_name(address, &self.shown.as_ref().map(|job| self.thread_rows(job, cx)).unwrap_or_default()), ""),
+            Act::Skipped(address) => ("You skipped", "skip-forward", approved_name(address, &self.shown.as_ref().map(|job| self.thread_rows(job, cx)).unwrap_or_default()), ""),
             Act::Answered { target, said } => ("You answered", "reply", target.to_string(), said),
             Act::Done { target, said } => ("Completed", "square-check-big", target.to_string(), said),
         };
@@ -1926,6 +1934,9 @@ mod tests {
         assert_eq!(act_of("Approved: two words"), None);
         assert_eq!(act_of("Shipped: armada://walk/jobs-list"), Some(Act::Shipped("armada://walk/jobs-list")));
         assert_eq!(approved_address("Shipped: armada://walk/jobs-list"), Some("armada://walk/jobs-list"));
+        assert_eq!(act_of("Skipped: armada://walk/jobs-list"), Some(Act::Skipped("armada://walk/jobs-list")));
+        assert_eq!(act_of("Skipped: two words"), None);
+        assert_eq!(approved_address("Skipped: armada://walk/jobs-list"), None, "a skipped walk is not an approved one");
         assert_eq!(
             act_of("Re: Which branch?\nThe main one.\nFleet took this off your waiting list."),
             Some(Act::Answered { target: "Which branch?", said: "The main one." })

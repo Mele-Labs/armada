@@ -1,8 +1,9 @@
 //! The viewer card of a native walk, pinned at the end of its Job's thread after the builds to try (the owner's pick, 30 Nov 2026).
 //!
 //! A walk Fleet built from the Job's branch waits on him as one card: a head band with the Walk chip, its title, where it stands and
-//! a fold; the Job's line on it; one large picture of the step in view with ‹ › at its sides; the step's number and words under it; a strip
-//! of every step's picture; and a foot with Open walk, Approve and Ship it. Folded it is one line. A walk with takes has Open walk alone, since
+//! a fold; the Job's line on it; one short picture of the step in view, with "1 of 6" and ‹ › on its bottom right and the step's words
+//! in one line under it; and a foot: Open walk and Ask for changes on the left, and on the right a quiet Skip and Ship it as the pick, whose
+//! caret opens a menu of Ship it and Approve and preview. Folded it is one line. A walk with takes has Open walk alone, since
 //! he picks a take in its window. The pictures are the ones Fleet took by playing the walk headless once the build was Ready
 //! (`WalkBuild::shots`); with none, as while it builds, the card is its head, the Job's line and the foot.
 //!
@@ -13,15 +14,16 @@
 //! **Where the walk stands is [`read_of`]**, one pure function: a walk whose build carries his notes is held, at the build he walked, until the Job
 //! shows it again; any other stands as its build does. The card, its row in Needs you and the chips all read it, so they never disagree.
 //!
+//! **Skip** sends the Job `Skipped: <address>`: the walk ends with no answer, leaves Needs you, and the Job is told he skipped it.
+//!
 //! **Keys.** Tab reaches the card. ← and → step the picture, Enter is Open walk, ↑ folds the card and ↓ opens it again; the same keys
 //! work from any button on it, and leave the keys typed in its Ask for changes box to the box. A press on the walk's row in Needs you brings the thread to the card and opens it.
 
-use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use chrono::{DateTime, Local};
-use gpui::{div, img, prelude::*, AnyElement, Context, Focusable, FontWeight, KeyDownEvent, ObjectFit, Role, ScrollHandle, SharedString, Window};
+use gpui::{div, img, prelude::*, AnyElement, Context, Focusable, FontWeight, KeyDownEvent, ObjectFit, Role, SharedString, Window};
 use ipc::{SessionRow, SessionVoice, ThreadItem, WalkBuild, WalkBuildState, WalkShot};
 
 use super::acts::Mode;
@@ -135,10 +137,26 @@ fn asked_text(url: &str, note: &str) -> String {
     format!("{ASKED}{url}:\n\n{note}")
 }
 
+/// What Skip sends the Job: the line, then the walk's address. Fleet reads it in `crates/fleet/src/session_host/walking.rs`, whose
+/// prefix must match this one.
+const SKIPPED: &str = "Skipped: ";
+
+fn skipped_text(url: &str) -> String {
+    format!("{SKIPPED}{url}")
+}
+
 /// The walk and his note, where his words are an Ask for changes sent from a walk's card.
 pub(super) fn asked_of(text: &str) -> Option<(&str, &str)> {
     let (url, note) = text.strip_prefix(ASKED)?.split_once(":\n")?;
     (!url.is_empty() && !url.contains(char::is_whitespace)).then(|| (url, note.trim()))
+}
+
+/// What a press on the card's answers sends.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Verdict {
+    Approve,
+    Ship,
+    Skip,
 }
 
 /// His Ask for changes on a walk: his note, and when he sent it.
@@ -216,8 +234,6 @@ pub(super) struct State {
     sent: HashMap<String, &'static str>,
     /// His Ask for changes from the card, until the thread holds his message: the line stands for the card meanwhile.
     asking: HashMap<String, Pending>,
-    /// Each strip's scroll, so a step stays in view.
-    strips: RefCell<HashMap<String, ScrollHandle>>,
 }
 
 /// An Ask for changes Fleet took and the thread does not hold yet: his note, when, and the row that showed the walk then, so a
@@ -285,7 +301,7 @@ impl JobView {
         page.cards.walks.step.get(url).copied().unwrap_or(0).min(steps.saturating_sub(1))
     }
 
-    /// Show step `to` of the walk, held to its first and last, and bring it into view in the strip.
+    /// Show step `to` of the walk, held to its first and last.
     fn walk_show(&mut self, url: &str, to: isize, cx: &mut Context<Self>) {
         let steps = self.walk_held(url, cx).and_then(|walk| walk.build).map_or(0, |build| build.shots.len());
         let Some(page) = self.shown.clone().and_then(|job| self.pages.get_mut(&job)) else { return };
@@ -294,9 +310,6 @@ impl JobView {
         }
         let to = to.clamp(0, steps as isize - 1) as usize;
         if page.cards.walks.step.insert(url.to_string(), to).unwrap_or(0) != to {
-            if let Some(strip) = page.cards.walks.strips.borrow().get(url) {
-                strip.scroll_to_item(to);
-            }
             crate::ui_sounds::moved();
         }
         cx.notify();
@@ -380,13 +393,18 @@ impl JobView {
         cx.notify();
     }
 
-    /// Approve or Ship it: the Job is sent the line the walk's own bar sends, which Fleet reads as it reads that one.
-    fn walk_verdict(&mut self, url: &str, ship: bool, window: &mut Window, cx: &mut Context<Self>) {
+    /// Approve, Ship it or Skip: the Job is sent the line the walk's own bar sends, which Fleet reads as it reads that one. Skip sends
+    /// `Skipped:`, which ends the walk with no answer.
+    fn walk_verdict(&mut self, url: &str, verdict: Verdict, window: &mut Window, cx: &mut Context<Self>) {
         let Some(job) = self.shown.clone() else { return };
         if self.pages.get(&job).is_some_and(|page| page.cards.walks.sent.contains_key(url)) {
             return;
         }
-        let (text, said) = if ship { (crate::walk::fleet::shipped(url, None), "Ship it") } else { (crate::walk::fleet::approved(url, None), "Approve") };
+        let (text, said) = match verdict {
+            Verdict::Ship => (crate::walk::fleet::shipped(url, None), "Ship it"),
+            Verdict::Approve => (crate::walk::fleet::approved(url, None), "Approve"),
+            Verdict::Skip => (skipped_text(url), "Skip"),
+        };
         let key = card_key(url);
         if let Some(page) = self.pages.get_mut(&job) {
             page.cards.said.remove(&key);
@@ -506,7 +524,7 @@ impl JobView {
         };
         let ship_it = |url: &str| {
             let target = url.to_string();
-            button("walk-ship", "Ship it", Weight::Pick, "Lands the change without previewing it in the app", may_answer, Box::new(move |this, window, cx| this.walk_verdict(&target, true, window, cx)))
+            button("walk-ship", "Ship it", Weight::Pick, "Lands the change without previewing it in the app", may_answer, Box::new(move |this, window, cx| this.walk_verdict(&target, Verdict::Ship, window, cx)))
         };
 
         let frame = card_frame(&card_key(url), look).track_focus(&spot.focus).on_key_down(cx.listener({
@@ -595,48 +613,84 @@ impl JobView {
 
         let at = self.walk_step_of(url, page, shots.len());
         let view = shots.get(at).map(|shot| {
-            let side = |name: &'static str, icon: &'static str, by: isize, on: bool| {
+            let arrow = |icon: &'static str, by: isize, on: bool| {
                 let said = format!("{} step of {}", if by < 0 { "Previous" } else { "Next" }, walk.title);
                 let target = key.clone();
                 let button = div()
-                    .id(SharedString::from(format!("walk-{name}:{key}")))
-                    .absolute()
-                    .top_0()
-                    .bottom_0()
+                    .id(SharedString::from(format!("walk-{}:{key}", if by < 0 { "previous" } else { "next" })))
+                    .flex_none()
                     .flex()
                     .items_center()
-                    .px(look.length(token::SPACE_2))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .size(look.length(token::H_CONTROL))
-                            .rounded_full()
-                            .border(look.length(token::BORDER_WIDTH))
-                            .border_color(look.color(token::BORDER_STRONG))
-                            .bg(look.color(token::BG_RAISED))
-                            .shadow(look.shadows(token::SHADOW_CARD))
-                            .child(glyph(look, icon, Size::Mark, look.color(token::FG_DEFAULT))),
-                    );
-                let button = if icon == "chevron-left" { button.left_0() } else { button.right_0() };
+                    .justify_center()
+                    .size(look.length(token::H_CONTROL_SM))
+                    .rounded_full()
+                    .border(look.length(token::BORDER_WIDTH))
+                    .border_color(gpui::transparent_black())
+                    .child(glyph(look, icon, Size::Small, look.color(token::FG_DEFAULT)));
                 let button = if on {
-                    // The arrow stands on the picture, whose own press opens it full size: a press on the arrow stops here.
-                    pressed(button.cursor_pointer().focusable().tab_stop(true).focus_visible(|style| style.border_color(look.color(token::ACCENT))), cx, move |this, _, cx| {
-                        cx.stop_propagation();
-                        this.walk_move(&target, by, cx);
-                    })
+                    // The arrows stand on the picture, whose own press opens it full size: a press on one stops here.
+                    pressed(
+                        button.cursor_pointer().hover(|style| style.bg(look.color(token::BG_HOVER))).focusable().tab_stop(true).focus_visible(|style| style.border_color(look.color(token::ACCENT))),
+                        cx,
+                        move |this, _, cx| {
+                            cx.stop_propagation();
+                            this.walk_move(&target, by, cx);
+                        },
+                    )
                 } else {
                     button.opacity(0.35)
                 };
                 labelled(button.tooltip(tip(if by < 0 { "Previous step" } else { "Next step" })), Role::Button, said)
             };
+            let place = format!("{} of {}", at + 1, shots.len());
+            let place = div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_1))
+                .pl(look.length(token::SPACE_3))
+                .pr(look.length(token::SPACE_1))
+                .py(look.length(token::SPACE_1))
+                .rounded_full()
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::BORDER_STRONG))
+                .bg(look.color(token::BG_RAISED))
+                .shadow(look.shadows(token::SHADOW_CARD))
+                .child(labelled(
+                    div().id(SharedString::from(format!("walk-place:{key}"))).flex_none().text_size(look.length(token::TEXT_XS)).font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(place.clone())),
+                    Role::Label,
+                    place,
+                ))
+                .child(arrow("chevron-left", -1, at > 0))
+                .child(arrow("chevron-right", 1, at + 1 < shots.len()));
+            // The step's words stand on the picture's bottom left in one line, beside its place: the picture is short, and the walk's
+            // screens are wider than it is tall, so both sit in the room a picture leaves at its sides.
+            let said = if shot.say.is_empty() { format!("Step {} of {}", at + 1, shots.len()) } else { format!("Step {} of {}: {}", at + 1, shots.len(), shot.say) };
+            let words = (!shot.say.is_empty()).then(|| {
+                labelled(
+                    div()
+                        .id(SharedString::from(format!("walk-step:{key}")))
+                        .min_w_0()
+                        .truncate()
+                        .px(look.length(token::SPACE_2))
+                        .py(look.length(token::SPACE_1))
+                        .rounded(look.length(token::RADIUS_MD))
+                        .bg(look.color(token::BG_RAISED))
+                        .text_size(look.length(token::TEXT_XS))
+                        .line_height(look.length(token::LEADING_XS))
+                        .text_color(look.color(token::FG_DEFAULT))
+                        .tooltip(tip(shot.say.clone()))
+                        .child(SharedString::from(shot.say.clone())),
+                    Role::Status,
+                    said.clone(),
+                )
+            });
             let target = key.clone();
             let shown = div()
                 .id(SharedString::from(format!("walk-shown:{key}")))
                 .relative()
                 .w_full()
-                .h(look.length(token::SPACE_12) * 6.)
+                .h(look.length(token::SPACE_12) * 2.5)
                 .cursor_pointer()
                 .tooltip(tip("Full size"))
                 .on_click(cx.listener(move |this, _, window, cx| this.walk_enlarged(&target, window, cx)))
@@ -646,67 +700,22 @@ impl JobView {
                 .border(look.length(token::BORDER_WIDTH))
                 .border_color(look.color(token::BORDER_SUBTLE))
                 .child(picture(shot, crate::walk::check::VIEW))
-                .child(side("previous", "chevron-left", -1, at > 0))
-                .child(side("next", "chevron-right", 1, at + 1 < shots.len()));
-            let shown = labelled(shown, Role::Button, format!("Full size of {}", walk.title));
-            let caption = {
-                let said = if shot.say.is_empty() { format!("Step {} of {}", at + 1, shots.len()) } else { format!("Step {} of {}: {}", at + 1, shots.len(), shot.say) };
-                labelled(
+                .child(
                     div()
-                        .id(SharedString::from(format!("walk-step:{key}")))
+                        .absolute()
+                        .left(look.length(token::SPACE_2))
+                        .right(look.length(token::SPACE_2))
+                        .bottom(look.length(token::SPACE_2))
                         .flex()
-                        .items_baseline()
-                        .gap(look.length(token::SPACE_3))
-                        .child(div().flex_none().text_size(look.length(token::TEXT_LG)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::OPERATOR)).child(SharedString::from((at + 1).to_string())))
-                        .child(div().flex_1().min_w_0().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(shot.say.clone())))
-                        .child(div().flex_none().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(format!("{} of {}", at + 1, shots.len())))),
-                    Role::Status,
-                    said,
-                )
-            };
-            let handle = state.strips.borrow_mut().entry(key.clone()).or_default().clone();
-            let thumbs = shots.iter().enumerate().map(|(n, shot)| {
-                let on = n == at;
-                let target = key.clone();
-                let said = if shot.say.is_empty() { format!("Step {}", n + 1) } else { format!("Step {}: {}", n + 1, shot.say) };
-                labelled(
-                    div()
-                        .id(SharedString::from(format!("walk-thumb:{key}:{n}")))
-                        .flex_none()
-                        .w(look.length(token::SPACE_12) * 2.)
-                        .h(look.length(token::SPACE_12) * 1.4)
-                        .rounded(look.length(token::RADIUS_MD))
-                        .overflow_hidden()
-                        .bg(look.color(token::BG_SUNKEN))
-                        .border(look.length(token::BORDER_WIDTH) * 2.)
-                        .border_color(if on { look.color(token::OPERATOR) } else { look.color(token::BORDER_SUBTLE) })
-                        .when(!on, |thumb| thumb.opacity(0.8))
-                        .cursor_pointer()
-                        .hover(|style| style.opacity(1.))
-                        .tooltip(tip(said.clone()))
-                        .child(picture(shot, crate::walk::check::SMALL))
-                        .on_click(cx.listener(move |this, _, _, cx| this.walk_show(&target, n as isize, cx))),
-                    Role::Button,
-                    said,
-                )
-            });
-            let strip = div()
-                .id(SharedString::from(format!("walk-strip:{key}")))
-                .track_scroll(&handle)
-                .overflow_x_scroll()
-                .flex()
-                .gap(look.length(token::SPACE_2))
-                .py(look.length(token::SPACE_1))
-                .children(thumbs);
-            div()
-                .flex()
-                .flex_col()
-                .gap(look.length(token::SPACE_3))
-                .px(look.length(token::SPACE_4))
-                .pt(look.length(token::SPACE_3))
-                .child(shown)
-                .child(caption)
-                .child(labelled(strip, Role::List, "Steps"))
+                        .items_end()
+                        .justify_between()
+                        .gap(look.length(token::SPACE_2))
+                        .children(words.map(|words| div().min_w_0().flex().child(words)))
+                        .child(div().flex_1())
+                        .child(place),
+                );
+            let shown = labelled(shown, Role::Button, format!("Full size of {}", walk.title));
+            div().flex().flex_col().px(look.length(token::SPACE_4)).pt(look.length(token::SPACE_3)).child(shown)
         });
 
         let open = {
@@ -716,16 +725,16 @@ impl JobView {
             let base = pressed(if building { base.opacity(0.6) } else { base }, cx, move |this, window, cx| this.open_walk(&target, false, window, cx));
             labelled(base, Role::Button, if building { format!("Open walk {}, opens once built", walk.title) } else { format!("Open walk {}", walk.title) }).into_any_element()
         };
-        let approve = (!walk.takes).then(|| {
-            let target = url.to_string();
-            button("walk-approve", "Approve", Weight::Plain, "Previews it in the app before landing it", may_answer, Box::new(move |this, window, cx| this.walk_verdict(&target, false, window, cx)))
-        });
         let asking = page.cards.boxes.contains_key(&format!("{}:{:?}", card_key(url), Mode::Note));
         let ask = (!walk.takes).then(|| {
             let target = url.to_string();
             button("walk-ask", "Ask for changes", Weight::Plain, "Sends it back to the Job with what should change", may_answer && !asking, Box::new(move |this, window, cx| this.walk_ask(&target, window, cx)))
         });
-        let ship = (!walk.takes).then(|| ship_it(url));
+        let skip = (!walk.takes).then(|| {
+            let target = url.to_string();
+            button("walk-skip", "Skip", Weight::Bare, "Ends the walk without an answer. The Job is told you skipped it", may_answer, Box::new(move |this, window, cx| this.walk_verdict(&target, Verdict::Skip, window, cx)))
+        });
+        let ship = (!walk.takes).then(|| self.ship_split(url, &walk.title, may_answer, page, look, cx));
         let note = asking.then(|| {
             let blank = self.typed_in(&card_key(url), Mode::Note, cx).trim().is_empty();
             let (cancel, send) = (url.to_string(), url.to_string());
@@ -762,12 +771,89 @@ impl JobView {
             .border_t(look.length(token::BORDER_WIDTH))
             .border_color(look.color(token::BORDER_SUBTLE))
             .child(open)
-            .child(div().flex_1())
             .children(ask)
-            .children(approve)
+            .child(div().flex_1())
+            .children(skip)
             .children(ship);
 
         Some(labelled(frame.child(head).children(brief).children(said).children(refused).children(view).children(note).child(foot), Role::Article, name).into_any_element())
+    }
+
+    /// Ship it as the pick, with a caret that opens a menu of Ship it and Approve and preview: one control in two parts, as the walk bar's
+    /// Send notes is. Both parts are off together while the walk takes no answer.
+    fn ship_split(&self, url: &str, title: &str, on: bool, page: &Page, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let (ship, menu) = (url.to_string(), url.to_string());
+        let ring = look.edge(token::FOCUS_RING).map_or(look.color(token::ACCENT), |(_, colour)| colour);
+        let measure = page.keys.spot(&format!("walk-split:{url}"), cx).bounds;
+        let main = press(SharedString::from(format!("walk-ship:{url}")), "Ship it".into(), None, None, Weight::Pick, look).tooltip(tip("Lands the change without previewing it in the app")).rounded_r(gpui::px(0.));
+        let main = if on { pressed(main, cx, move |this, window, cx| this.walk_verdict(&ship, Verdict::Ship, window, cx)) } else { main.cursor_default().tab_stop(false) };
+        let caret = div()
+            .id(SharedString::from(format!("walk-ship-menu:{url}")))
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_center()
+            .size(look.length(token::H_CONTROL_LG))
+            .rounded_r(look.length(token::RADIUS_LG))
+            .border(look.length(token::BORDER_WIDTH))
+            .border_color(look.color(token::OPERATOR))
+            .bg(look.color(token::OPERATOR))
+            .child(glyph(look, "chevron-down", Size::Small, look.color(token::FG_INVERSE)))
+            .tooltip(tip("More ways to answer"));
+        let caret = if on {
+            pressed(caret.cursor_pointer().hover(|style| style.opacity(0.9)).focusable().tab_stop(true).focus_visible(move |style| style.border_color(ring)), cx, move |this, window, cx| this.open_ship_menu(&menu, window, cx))
+        } else {
+            caret.cursor_default().tab_stop(false)
+        };
+        div()
+            .relative()
+            .flex_none()
+            .flex()
+            .gap(look.length(token::BORDER_WIDTH))
+            .when(!on, |split| split.opacity(0.45))
+            .child(gpui::canvas(move |bounds, _, _| measure.set(bounds), |_, _, _, _| {}).absolute().size_full())
+            .child(labelled(main, Role::Button, format!("Ship it {title}")))
+            .child(labelled(caret, Role::Button, format!("More ways to answer {title}")))
+            .into_any_element()
+    }
+
+    /// The menu under Ship it's caret: Ship it, and Approve and preview.
+    fn open_ship_menu(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
+        use crate::dropdown::{Dropdown, Entry, Picked};
+        let Some(page) = self.shown.as_ref().and_then(|job| self.pages.get(job)) else { return };
+        let bounds = page.keys.spot(&format!("walk-split:{url}"), cx).bounds.get();
+        let entries = vec![
+            Entry::Item { id: "ship", label: "Ship it".into(), icon: Some("rocket"), danger: false, key: None, off: None },
+            Entry::Item { id: "approve", label: "Approve and preview".into(), icon: Some("eye"), danger: false, key: None, off: None },
+        ];
+        let at = gpui::point(bounds.origin.x + bounds.size.width, bounds.origin.y + bounds.size.height + crate::look::ActiveLook::look(&**cx).length(token::SPACE_1));
+        let back = window.focused(cx);
+        let menu = cx.new(|cx| {
+            Dropdown::new("Answer the walk", entries, at, gpui::Anchor::TopRight, true, cx)
+                .tipped("ship", "Lands the change without previewing it in the app")
+                .tipped("approve", "Previews it in the app before landing it")
+        });
+        let target = url.to_string();
+        let again = back.clone();
+        let picked = cx.subscribe_in(&menu, window, move |this, _, picked: &Picked, window, cx| {
+            let Picked::Entry { id, .. } = picked;
+            this.tabs_menu = None;
+            if let Some(back) = again.as_ref() {
+                window.focus(back, cx);
+            }
+            this.walk_verdict(&target, if *id == "approve" { Verdict::Approve } else { Verdict::Ship }, window, cx);
+        });
+        let dismissed = cx.subscribe_in(&menu, window, move |this, _, _: &gpui::DismissEvent, window, cx| {
+            this.tabs_menu = None;
+            if let Some(back) = back.as_ref() {
+                window.focus(back, cx);
+            }
+            cx.notify();
+        });
+        let keys = gpui::Focusable::focus_handle(menu.read(cx), cx);
+        window.defer(cx, move |window, cx| window.focus(&keys, cx));
+        self.tabs_menu = Some(super::tabs::AddMenu { menu, _subs: vec![picked, dismissed] });
+        cx.notify();
     }
 
     /// His Ask for changes as one line: the pencil, the Changes asked chip, his note cut to the line, the time, and where the walk's
@@ -926,6 +1012,108 @@ mod tests {
         assert!(drawn(cx, Role::Status, "Step 2 of 6: Press a Job that is building"), "the arrow moves to the next step");
         let full = cx.update(|window, cx| crate::option_pictures::over(window, cx).is_some());
         assert!(!full, "a press on the arrow opens no full-size view");
+    }
+
+    /// The walk-builds Job with the Strip marks card in view.
+    fn strip_card(cx: &mut gpui::TestAppContext) -> (gpui::Entity<JobView>, &mut VisualTestContext) {
+        let (view, cx) = rooted_job(cx, "walk-builds", "tool-edit", size(px(1440.), px(1400.)), |_| {});
+        cx.update(|window, cx| view.update(cx, |view, cx| view.go_to_walk(STRIP, window, cx)));
+        redraw(cx);
+        (view, cx)
+    }
+
+    fn sent_lines(view: &gpui::Entity<JobView>, cx: &mut VisualTestContext) -> Vec<String> {
+        view.read_with(cx, |view, _| view.mock_posted.iter().filter(|(path, _)| path == "/sessions/message").map(|(_, body)| body.clone()).collect())
+    }
+
+    /// The card is one short picture with its place and arrows on it, and no strip of thumbnails; with the Job's line on it, all of it
+    /// stands well under the height a thread with Needs you open leaves it.
+    #[gpui::test]
+    fn the_card_holds_one_short_picture_with_no_strip_and_stands_under_the_height_a_thread_leaves(cx: &mut gpui::TestAppContext) {
+        let (_view, cx) = strip_card(cx);
+        assert!(!drawn(cx, Role::List, "Steps"), "no strip of thumbnails is drawn");
+        assert!(!drawn(cx, Role::Button, "Step 3: Its walk waits behind the thread"), "and no thumbnail is a button");
+        assert!(drawn(cx, Role::Label, "1 of 6"), "the picture says where it stands in the steps");
+        assert!(drawn(cx, Role::Button, "Next step of Strip marks") && drawn(cx, Role::Button, "Previous step of Strip marks"), "with its two arrows");
+        let card = bounds(cx, Role::Article, "Walk: Strip marks, Ready");
+        let picture = bounds(cx, Role::Button, "Full size of Strip marks");
+        let arrow = bounds(cx, Role::Button, "Next step of Strip marks");
+        assert!(card.size.height < px(420.), "the whole card is under 420 points tall: {card:?}");
+        assert!(arrow.origin.y >= picture.origin.y && arrow.origin.y + arrow.size.height <= picture.origin.y + picture.size.height, "the arrows stand on the picture: {arrow:?} {picture:?}");
+        assert!(arrow.origin.x + arrow.size.width <= picture.origin.x + picture.size.width, "at its right: {arrow:?} {picture:?}");
+    }
+
+    /// At the size a walk's pictures are taken at, the whole card stands in the thread once the row in Needs you has brought it up, held
+    /// or not: no step has to scroll the thread so that only a button shows.
+    #[gpui::test]
+    fn the_whole_card_stands_in_the_thread_at_the_walk_window_size(cx: &mut gpui::TestAppContext) {
+        for (job, url, title, read) in [("tool-edit", STRIP, "Strip marks", "Ready"), ("tool-search", "armada://walk/queueSearch", "Queue search", "Changes asked")] {
+            let (view, cx) = rooted_job(cx, "walk-builds", job, size(px(1100.), px(820.)), |_| {});
+            cx.update(|window, cx| view.update(cx, |view, cx| view.go_to_walk(url, window, cx)));
+            redraw(cx);
+            let thread = view.read_with(cx, |view, _| view.pages[job].list.viewport_bounds());
+            let inside = |card: Bounds<Pixels>, what: &str| {
+                assert!(
+                    card.origin.y >= thread.origin.y && card.origin.y + card.size.height <= thread.origin.y + thread.size.height,
+                    "{title}, {what}: the card {card:?} stands inside the thread {thread:?}"
+                );
+            };
+            inside(bounds(cx, Role::Article, &format!("Walk: {title}, {read}")), "open");
+            for name in ["Skip", "Ship it", "More ways to answer", "Open walk", "Full size of"] {
+                inside(bounds(cx, Role::Button, &format!("{name} {title}")), name);
+            }
+        }
+    }
+
+    /// Skip sends the Job one `Skipped:` line with the walk's address, and the card marks it sent as Approve did.
+    #[gpui::test]
+    fn skip_sends_the_job_the_skipped_line_and_marks_it_sent(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = strip_card(cx);
+        press_named(cx, Role::Button, "Skip Strip marks");
+        let sent = sent_lines(&view, cx);
+        assert_eq!(sent.iter().filter(|body| body.contains("Skipped: armada://walk/stripMarks")).count(), 1, "the Job is sent the line once: {sent:?}");
+        assert!(view.read_with(cx, |view, _| view.pages["tool-edit"].cards.walks.sent.get(STRIP) == Some(&"Skip")), "the card remembers Skip was sent");
+        press_named(cx, Role::Button, "Skip Strip marks");
+        let sent = sent_lines(&view, cx);
+        assert_eq!(sent.iter().filter(|body| body.contains("Skipped:")).count(), 1, "a second press sends nothing: {sent:?}");
+    }
+
+    /// The caret opens a menu of Ship it and Approve and preview, and the keys reach it.
+    #[gpui::test]
+    fn the_ship_it_caret_opens_a_menu_of_ship_it_and_approve_and_preview(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = strip_card(cx);
+        assert!(!drawn(cx, Role::Button, "Approve Strip marks"), "Approve is no button of its own");
+        press_named(cx, Role::Button, "More ways to answer Strip marks");
+        assert!(drawn(cx, Role::MenuItem, "Ship it"), "the menu has Ship it");
+        assert!(drawn(cx, Role::MenuItem, "Approve and preview"), "and Approve and preview");
+        cx.simulate_keystrokes("down enter");
+        redraw(cx);
+        let sent = sent_lines(&view, cx);
+        assert!(sent.iter().any(|body| body.contains("Approved: armada://walk/stripMarks")), "↓ and Enter pick Approve and preview: {sent:?}");
+        assert!(!sent.iter().any(|body| body.contains("Shipped:") || body.contains("Skipped:")), "and nothing else was sent: {sent:?}");
+    }
+
+    #[gpui::test]
+    fn ship_it_in_the_menu_sends_the_shipped_line(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = strip_card(cx);
+        press_named(cx, Role::Button, "More ways to answer Strip marks");
+        press_named(cx, Role::MenuItem, "Ship it");
+        let sent = sent_lines(&view, cx);
+        assert!(sent.iter().any(|body| body.contains("Shipped: armada://walk/stripMarks")), "{sent:?}");
+    }
+
+    /// A walk held for his notes answers nothing: Skip and Ship it, and the caret, are greyed and send nothing.
+    #[gpui::test]
+    fn a_held_card_greys_skip_ship_it_and_the_menu(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "walk-builds", "tool-search", size(px(1440.), px(1400.)), |_| {});
+        const QUEUE: &str = "armada://walk/queueSearch";
+        cx.update(|window, cx| view.update(cx, |view, cx| view.go_to_walk(QUEUE, window, cx)));
+        redraw(cx);
+        for name in ["Skip Queue search", "Ship it Queue search", "More ways to answer Queue search"] {
+            press_named(cx, Role::Button, name);
+        }
+        assert!(sent_lines(&view, cx).is_empty(), "a greyed button sends nothing: {:?}", sent_lines(&view, cx));
+        assert!(!drawn(cx, Role::MenuItem, "Approve and preview"), "and the caret opens no menu");
     }
 
     #[gpui::test]

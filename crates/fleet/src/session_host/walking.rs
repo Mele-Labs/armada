@@ -78,6 +78,21 @@ pub fn changes_asked_address(text: &str) -> Option<&str> {
     (!url.is_empty() && !url.contains(char::is_whitespace)).then_some(url)
 }
 
+/// What the walk card's Skip sends, ahead of the address: the card's own `SKIPPED`
+/// (`crates/bridge-native/src/job_view/walk_card.rs`), which must match it.
+const SKIPPED: &str = "Skipped: ";
+
+/// The walk his Skip names, or `None` where the text is anything else. The whole message is the line.
+pub fn skipped_address(text: &str) -> Option<&str> {
+    let url = text.trim().strip_prefix(SKIPPED)?.trim();
+    (!url.is_empty() && !url.contains(char::is_whitespace)).then_some(url)
+}
+
+/// What the Job reads beside his Skip on a walk.
+pub fn skipped_told(url: &str) -> String {
+    format!("He skipped the walk {url} without walking it: it approves nothing and is off his list. Do not show it again unless he asks for it; carry on with the rest of the work.")
+}
+
 /// What the Job reads beside his notes on a native walk: **the walk is held** until it shows it again.
 pub fn held_told(url: &str) -> String {
     format!(
@@ -250,6 +265,14 @@ impl Fleet {
             self.row_put(session, ended).await;
             self.live_wait_walk_ended(session).await;
         }
+    }
+
+    /// His Skip on the walk's card: the walk ends with no answer and leaves his list, as a withdrawn one
+    /// does, until the Job shows it again.
+    pub async fn walk_skipped(&self, session: &str, url: &str) {
+        // The ended row takes it off his list as well; the dismissal keeps it off until it is shown again.
+        let _ = self.store().lock().await.dismiss_waiting(session, &format!("walk:{url}"));
+        self.walk_ended(session, url).await;
     }
 
     /// `withdraw_window`: the walk on `url` gets the dismissal the person's own Dismiss writes, so it

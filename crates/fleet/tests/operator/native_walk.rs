@@ -627,6 +627,26 @@ async fn notes_sent_from_a_walk_the_branch_moved_under_hold_it_at_the_build_he_h
     assert!(!waiting_ids(&rig, &id).await.contains(&format!("walk:{URL}")));
 }
 
+/// He asked on 4 Dec 2026 for a way to dismiss a walk or say skip it, from its card.
+#[tokio::test]
+async fn skip_on_the_card_ends_the_walk_off_his_list_approves_nothing_and_tells_the_job() {
+    let (rig, id) = walking().await;
+    planned_on_his_approve(&rig, &id).await;
+    opened(&rig, &id, URL, 1).await;
+
+    rig.send(&id, &format!("Skipped: {URL}")).await;
+
+    assert!(!running(&rig, &id, URL), "the walk ended");
+    assert!(rig.fleet.walk_open(id.as_str()).await.is_none(), "the window is closed");
+    assert!(!waiting_ids(&rig, &id).await.contains(&format!("walk:{URL}")), "off his list");
+    assert_eq!(closed_gates(&rig, &id).await, [false, false, false], "a skip approves nothing");
+    let sent = || rig.stand_in.process(1).sent.lock().unwrap().clone();
+    until(|| async { sent().iter().any(|line| line.contains("He skipped the walk") && line.contains("it approves nothing")) }).await;
+
+    rig.fleet.show_window(None, shown(&id, URL)).await.expect("shown again");
+    assert!(waiting_ids(&rig, &id).await.contains(&format!("walk:{URL}")), "shown again, it waits again");
+}
+
 /// What pruning leaves: an open walk's build and its Job's tree, and nothing once the walk ends.
 #[tokio::test]
 async fn an_open_walk_holds_its_build_and_its_jobs_tree_until_it_ends() {
