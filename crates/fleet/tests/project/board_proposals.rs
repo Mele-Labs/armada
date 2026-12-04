@@ -2,7 +2,7 @@
 //! sentence saying so; a proposal is held and listed in his Needs you until he approves or dismisses it; Approve writes
 //! it into the project's file with every other value kept; Dismiss drops it; the Job is told either way.** A pinned
 //! command asks before its first run and again once a Job changes its line, and a decision a Job notes is settled with
-//! an outcome. `docs/practices/protocol/projects.md`, *What a Job proposes*.
+//! an outcome: his at once, a Job's held for his Approve. `docs/practices/protocol/projects.md`, *What a Job proposes*.
 
 use std::sync::Arc;
 
@@ -17,20 +17,20 @@ use fleet_support::feature_library::{a_project, an_agent_for};
 use fleet_support::projects::code_of;
 use fleet_support::projects_kept::file;
 
-fn command(rig: &Rig, id: &str, run: &str) -> PinnedCommand {
+pub(crate) fn command(rig: &Rig, id: &str, run: &str) -> PinnedCommand {
     PinnedCommand { id: id.to_string(), title: "Seed the shop".to_string(), repository: rig.manifest.as_str().to_string(), run: run.to_string() }
 }
 
-fn pin(job: &SessionId, command: PinnedCommand) -> ProposePinnedCommand {
+pub(crate) fn pin(job: &SessionId, command: PinnedCommand) -> ProposePinnedCommand {
     ProposePinnedCommand { session_id: Some(job.clone()), command }
 }
 
-async fn proposal_items(rig: &Rig, job: &SessionId) -> Vec<WaitingItem> {
+pub(crate) async fn proposal_items(rig: &Rig, job: &SessionId) -> Vec<WaitingItem> {
     rig.record(job).await.waiting_for.into_iter().filter(|one| one.source == WaitingSource::BoardProposal).collect()
 }
 
 /// A project whose file already keeps another value, and a Job at work in it.
-async fn a_job_in_a_project(rig: &Rig) -> (String, SessionId) {
+pub(crate) async fn a_job_in_a_project(rig: &Rig) -> (String, SessionId) {
     let project = a_project(rig).await;
     let values = ipc::ValuesSet { review_model: Some("opus".to_string()), ..ipc::ValuesSet::default() };
     rig.fleet.edit_project(project.clone(), ipc::EditProject { values: Some(values), ..ipc::EditProject::default() }).await.expect("a value");
@@ -139,7 +139,7 @@ async fn a_pinned_command_asks_before_its_first_run_and_again_once_a_job_changes
 }
 
 #[tokio::test]
-async fn a_job_notes_a_decision_and_he_settles_it_with_an_outcome() {
+async fn a_job_notes_a_decision_and_he_settles_it_and_a_jobs_settle_waits_for_his_approve() {
     let rig = rig(None);
     let (project, job) = a_job_in_a_project(&rig).await;
     let note = NoteDecision { session_id: Some(job.clone()), question: "Ship rank votes behind a flag?".to_string() };
@@ -156,9 +156,18 @@ async fn a_job_notes_a_decision_and_he_settles_it_with_an_outcome() {
 
     let second = rig.fleet.note_decision(None, NoteDecision { session_id: Some(job.clone()), question: "Keep the old page?".to_string() }).await.expect("noted");
     let open = second.decisions.iter().find(|one| one.outcome.is_none()).expect("open").id.clone();
-    let by_job = SettleDecision { session_id: Some(job.clone()), decision: open, outcome: "No.".to_string() };
-    let settled = rig.fleet.settle_decision(None, by_job).await.expect("settled by the Job");
+    let by_job = SettleDecision { session_id: Some(job.clone()), decision: open.clone(), outcome: "No.".to_string() };
+    let held = rig.fleet.settle_decision(None, by_job).await.expect("held for his Approve");
+    assert!(held.decisions.iter().any(|one| one.id == open && one.outcome.is_none()), "open until he approves");
+    let proposal = held.proposal.expect("what it is held as");
+    assert_eq!(proposal.change, BoardChange::Settle { decision: open.clone(), outcome: "No.".to_string() });
+    assert_eq!(proposal_items(&rig, &job).await.iter().map(|one| one.text.as_str()).collect::<Vec<_>>(), ["Settle the decision Keep the old page? as No.?"]);
+    Arc::clone(&rig.fleet).approve_board_proposal(project.clone(), proposal.id).await.expect("approved");
+    let settled = rig.fleet.list_project_decisions(project.clone()).await.expect("listed");
     assert!(settled.decisions.iter().all(|one| one.outcome.is_some()));
+    let one = settled.decisions.iter().find(|one| one.id == open).expect("kept");
+    assert_eq!(one.settled_by.as_deref(), Some("Add rank votes"), "settled by the Job that proposed it");
+    eventually_told(&rig, "the owner approved your proposal of settling the decision", 1).await;
     let written = std::fs::read_to_string(file(&rig.home, &project)).expect("its file");
     assert!(written.contains("Ship rank votes behind a flag?") && written.contains("opus"), "kept in the file beside its values: {written}");
 }

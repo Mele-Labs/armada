@@ -69,6 +69,7 @@ pub fn values_set(values: &Values) -> Option<ValuesSet> {
         delivery: values.delivery.map(|delivery| delivery.as_wire().to_string()),
         workflows_off: values.workflows_off.clone(),
         review_on_new_pr: values.review_on_new_pr.clone(),
+        jobs_may_change: crate::jobs_may::jobs_may_set(&values.jobs_may_change),
     })
 }
 
@@ -140,6 +141,7 @@ pub fn resolved_wire(resolved: &ResolvedValues) -> ipc::ResolvedValues {
             .map(|one| ipc::ResolvedAutonomy { kind: one.kind.as_wire().to_string(), value: one.value.as_wire().to_string(), from: layer_wire(one.from) })
             .collect(),
         workflows: Vec::new(),
+        jobs_may_change: None,
     }
 }
 
@@ -256,6 +258,7 @@ impl Frozen {
                 })
                 .collect(),
             workflows: Vec::new(),
+            jobs_may_change: None,
         }
     }
 }
@@ -337,6 +340,7 @@ impl Fleet {
             }
         }
         Ok(Values {
+            jobs_may_change: crate::jobs_may::jobs_may_read(written.jobs_may_change.as_ref()),
             workflows_off,
             review_on_new_pr,
             tracker,
@@ -426,6 +430,7 @@ impl Fleet {
             delivery: None,
             workflows_off: Vec::new(),
             review_on_new_pr: Vec::new(),
+            jobs_may_change: core_model::JobsMayChange::default(),
         }
     }
 
@@ -522,6 +527,7 @@ impl Fleet {
                 let mut wire = self.project_values_annotated(wire, &project, repository.as_ref()).await?;
                 let held = self.project_held(&project).await.ok();
                 wire.workflows = self.workflow_switches(held.as_ref(), repository.as_ref());
+                wire.jobs_may_change = held.as_ref().map(|held| crate::jobs_may::jobs_may_resolved(&held.values().jobs_may_change));
                 Ok(wire)
             }
             None => Ok(wire),
@@ -606,6 +612,9 @@ impl Fleet {
         }
         if !save.values.review_on_new_pr.is_empty() {
             return Err(self.values_refused("Kit offers no review on a new pull request: that is a project's".to_string()));
+        }
+        if save.values.jobs_may_change.is_some() {
+            return Err(self.values_refused("Kit says nothing of what Jobs may change on a project's board: that is each project's".to_string()));
         }
         let values = self.values_read(&save.values)?;
         let path = self.kit_folder().join(KIT_FILE);

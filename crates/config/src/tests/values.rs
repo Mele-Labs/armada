@@ -51,6 +51,7 @@ fn every_key_reads_and_writes_back() {
         delivery: Some(DeliverySetting::KeepLocal),
         workflows_off: vec!["bug".into(), "chore".into()],
         review_on_new_pr: vec!["security".into(), "style".into()],
+        jobs_may_change: core_model::JobsMayChange { pinned: Some(core_model::JobsMay::Off), noting: Some(core_model::JobsMay::Ask), settling: Some(core_model::JobsMay::Add), ..Default::default() },
     };
     let project = parse_project(Path::new("shop.yml"), &project_with("")).expect("a Project").with_values(all.clone());
     let written = project_text(&project).expect("text");
@@ -157,6 +158,7 @@ fn saying(mode: PrMode, merge: AutoMerge, word: &str) -> Values {
         delivery: None,
         workflows_off: Vec::new(),
         review_on_new_pr: Vec::new(),
+        jobs_may_change: core_model::JobsMayChange::default(),
     }
 }
 

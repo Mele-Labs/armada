@@ -67,6 +67,10 @@ pub struct ProjectDecision {
 pub struct ProjectDecisions {
     pub project: String,
     pub decisions: Vec<ProjectDecision>,
+    /// **What a Job's note or settle is held as** where the project asks him first: the file is unchanged until he
+    /// approves it. Absent where it was written at once, and from every read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub proposal: Option<BoardProposal>,
 }
 
 /// What a proposal would change on the project.
@@ -79,6 +83,10 @@ pub enum BoardChange {
     Metric { recipe: MetricRecipe },
     /// A pinned command, added or replacing the one of its id.
     PinnedCommand { command: PinnedCommand },
+    /// An open decision to note, whole as the file would keep it.
+    Note { decision: ProjectDecision },
+    /// An open decision, by its id, to settle with `outcome`.
+    Settle { decision: String, outcome: String },
 }
 
 /// One change a Job proposed, held by Fleet until he approves or dismisses it. **One a Job for the layout, and one a Job
@@ -98,6 +106,10 @@ pub struct BoardProposal {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub replaces: bool,
     pub change: BoardChange,
+    /// **The project's file holds it already**, since the project lets Jobs make this kind of change straight away:
+    /// nothing waits on him, and no other read lists it. Absent where it is held for his answer.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub applied: bool,
 }
 
 /// `list_board_proposals`' answer, `approve_board_proposal`'s and `dismiss_board_proposal`'s, and

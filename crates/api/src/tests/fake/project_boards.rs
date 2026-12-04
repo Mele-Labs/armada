@@ -71,7 +71,7 @@ impl ProjectBoards for FakeDaemon {
     }
 
     async fn list_project_decisions(&self, project: String) -> Result<ProjectDecisions, Refusal> {
-        Ok(ProjectDecisions { project, decisions: Vec::new() })
+        Ok(ProjectDecisions { project, decisions: Vec::new(), proposal: None })
     }
 
     async fn settle_project_decision(&self, _project: String, decision: String, _settle: SettleDecision) -> Result<ProjectDecisions, Refusal> {

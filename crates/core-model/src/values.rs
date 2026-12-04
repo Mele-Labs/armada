@@ -46,6 +46,106 @@ pub struct Values {
     /// The review tools, by id, Fleet offers to run when a pull request it has not seen opens in one of the Project's
     /// repositories. **Only a Project's layer sets one.** Empty offers nothing.
     pub review_on_new_pr: alloc::vec::Vec<String>,
+    /// What a Job may do to the Project's board, a kind of change at a time. **Only a Project's layer sets it**, and a
+    /// kind it leaves out is [`BoardAct::shipped`].
+    pub jobs_may_change: JobsMayChange,
+}
+
+/// What a Job's change of one kind to its Project's board does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum JobsMay {
+    /// Held as a proposal until the person approves or dismisses it.
+    Ask,
+    /// Written into the Project's file at once.
+    Add,
+    /// Refused.
+    Off,
+}
+
+impl JobsMay {
+    pub const ALL: &'static [JobsMay] = &[JobsMay::Ask, JobsMay::Add, JobsMay::Off];
+
+    pub fn as_wire(self) -> &'static str {
+        match self {
+            JobsMay::Ask => "ask",
+            JobsMay::Add => "add",
+            JobsMay::Off => "off",
+        }
+    }
+
+    pub fn from_wire(word: &str) -> Option<JobsMay> {
+        JobsMay::ALL.iter().copied().find(|may| may.as_wire() == word)
+    }
+}
+
+/// A kind of change a Job makes to its Project's board.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BoardAct {
+    Layout,
+    Metrics,
+    Pinned,
+    Noting,
+    Settling,
+}
+
+impl BoardAct {
+    pub const ALL: &'static [BoardAct] = &[BoardAct::Layout, BoardAct::Metrics, BoardAct::Pinned, BoardAct::Noting, BoardAct::Settling];
+
+    pub fn as_wire(self) -> &'static str {
+        match self {
+            BoardAct::Layout => "layout",
+            BoardAct::Metrics => "metrics",
+            BoardAct::Pinned => "pinned",
+            BoardAct::Noting => "noting",
+            BoardAct::Settling => "settling",
+        }
+    }
+
+    /// What a Project that says nothing of the kind lets a Job do: **noting a decision goes on at once**, since it
+    /// only adds a question he answers, and every other kind asks.
+    pub fn shipped(self) -> JobsMay {
+        match self {
+            BoardAct::Noting => JobsMay::Add,
+            _ => JobsMay::Ask,
+        }
+    }
+}
+
+/// The kinds of board change a Project names. `None` is the Project saying nothing of the kind.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct JobsMayChange {
+    pub layout: Option<JobsMay>,
+    pub metrics: Option<JobsMay>,
+    pub pinned: Option<JobsMay>,
+    pub noting: Option<JobsMay>,
+    pub settling: Option<JobsMay>,
+}
+
+impl JobsMayChange {
+    /// What the Project names for `act`, else what ships.
+    pub fn of(&self, act: BoardAct) -> JobsMay {
+        self.named(act).unwrap_or_else(|| act.shipped())
+    }
+
+    pub fn named(&self, act: BoardAct) -> Option<JobsMay> {
+        match act {
+            BoardAct::Layout => self.layout,
+            BoardAct::Metrics => self.metrics,
+            BoardAct::Pinned => self.pinned,
+            BoardAct::Noting => self.noting,
+            BoardAct::Settling => self.settling,
+        }
+    }
+
+    pub fn name(&mut self, act: BoardAct, may: Option<JobsMay>) {
+        match act {
+            BoardAct::Layout => self.layout = may,
+            BoardAct::Metrics => self.metrics = may,
+            BoardAct::Pinned => self.pinned = may,
+            BoardAct::Noting => self.noting = may,
+            BoardAct::Settling => self.settling = may,
+        }
+    }
 }
 
 /// How a Job's work lands, as a Project or Kit sets it. `Ask` is the person saying the question is theirs to put each time.

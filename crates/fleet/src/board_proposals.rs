@@ -1,5 +1,7 @@
-//! A Job's proposals for its own project's board: a layout, a metric recipe or a pinned command, **held in Fleet's
-//! store until he approves or dismisses each**. `docs/practices/protocol/projects.md`, *What a Job proposes*.
+//! A Job's proposals for its own project's board: a layout, a metric recipe, a pinned command, or an open decision
+//! noted or settled, **held in Fleet's store until he approves or dismisses each** where the project asks him first.
+//! Where it lets Jobs add the kind straight away, the change is written at once and nothing is held.
+//! `docs/practices/protocol/projects.md`, *What a Job proposes*.
 //!
 //! **The store, not the project's file**, because a proposal is one Job's on this Mac: the file holds only what he
 //! approved, so a proposal never reaches his other Macs or the synced file, and it outlives a restart as any row does.
@@ -8,7 +10,8 @@
 use std::sync::Arc;
 
 use api::{Projects, Refusal};
-use ipc::{BoardChange, BoardProposal, BoardProposals, Instant, SessionId, SessionRecord, WaitingAct, WaitingActKind, WaitingItem, WaitingOption, WaitingSource, WireError};
+use core_model::JobsMay;
+use ipc::{BoardChange, BoardProposal, BoardProposals, Instant, ProjectDecision, SessionId, SessionRecord, WaitingAct, WaitingActKind, WaitingItem, WaitingOption, WaitingSource, WireError};
 use store::KeptBoardProposal;
 
 use crate::daemon::Fleet;
@@ -40,12 +43,21 @@ fn slot_of(change: &BoardChange) -> String {
         BoardChange::Layout { .. } => "layout".to_string(),
         BoardChange::Metric { recipe } => format!("metric:{}", recipe.id),
         BoardChange::PinnedCommand { command } => format!("pinned:{}", command.id),
+        BoardChange::Note { decision } => format!("note:{}", decision.id),
+        BoardChange::Settle { decision, .. } => format!("settle:{decision}"),
     }
 }
 
+/// The question of the decision `id`, else the id itself.
+fn question_named<'a>(decisions: &'a [ProjectDecision], id: &'a str) -> &'a str {
+    decisions.iter().find(|one| one.id == id).map_or(id, |one| one.question.as_str())
+}
+
 /// The question Needs you asks of a proposal, in plain words.
-fn question_of(change: &BoardChange, project: &str, replaces: bool) -> String {
+fn question_of(change: &BoardChange, project: &str, replaces: bool, decisions: &[ProjectDecision]) -> String {
     match (change, replaces) {
+        (BoardChange::Note { decision }, _) => format!("Note the open decision {} on the {project} board?", decision.question),
+        (BoardChange::Settle { decision, outcome }, _) => format!("Settle the decision {} as {outcome}?", question_named(decisions, decision)),
         (BoardChange::Layout { .. }, _) => format!("Lay out the {project} board as proposed?"),
         (BoardChange::Metric { recipe }, false) => format!("Add the metric {} to the {project} board?", recipe.title),
         (BoardChange::Metric { recipe }, true) => format!("Change the metric {} on the {project} board?", recipe.title),
@@ -60,6 +72,8 @@ pub fn answered_words(proposal: &BoardProposal, approved: bool) -> String {
         BoardChange::Layout { .. } => "the layout".to_string(),
         BoardChange::Metric { recipe } => format!("the metric {}", recipe.id),
         BoardChange::PinnedCommand { command } => format!("the pinned command {}", command.id),
+        BoardChange::Note { decision } => format!("the open decision {}", decision.question),
+        BoardChange::Settle { decision, outcome } => format!("settling the decision {decision} as {outcome}"),
     };
     match approved {
         true => format!("Fleet: the owner approved your proposal of {what} for project {}. The project's file holds it now.", proposal.project),
@@ -139,20 +153,39 @@ impl Fleet {
         Ok(Placed { job, title, project })
     }
 
-    /// `change` held for the Job's project, **replacing what the Job holds in the same slot**, and published.
-    pub async fn board_change_held(&self, placed: &Placed, change: BoardChange, replaces: bool) -> Result<BoardProposal, Refusal> {
-        let name = self.project_held(&placed.project).await?.name().as_str().to_string();
-        let proposed_at = Instant::from(&self.now());
-        let proposal = BoardProposal {
+    /// `change` as the project's setting for its kind says: held for his answer under `ask`, written at once under
+    /// `add`. `off` was refused before.
+    pub(crate) async fn board_change_as(&self, placed: &Placed, may: JobsMay, change: BoardChange, replaces: bool) -> Result<BoardProposal, Refusal> {
+        match may {
+            JobsMay::Add => {
+                self.board_change_written(&placed.project, &change, &placed.title).await?;
+                Ok(BoardProposal { applied: true, ..self.board_proposal_of(placed, change, replaces).await? })
+            }
+            JobsMay::Ask | JobsMay::Off => self.board_change_held(placed, change, replaces).await,
+        }
+    }
+
+    async fn board_proposal_of(&self, placed: &Placed, change: BoardChange, replaces: bool) -> Result<BoardProposal, Refusal> {
+        let held = self.project_held(&placed.project).await?;
+        let name = held.name().as_str().to_string();
+        let decisions: Vec<ProjectDecision> = held.values().look.decisions.iter().map(crate::board_lists::decision_one).collect();
+        Ok(BoardProposal {
             id: self.mint().ulid().as_str().to_lowercase(),
             project: placed.project.clone(),
             job: SessionId::carried(&placed.job),
             job_title: placed.title.clone(),
-            proposed_at: proposed_at.clone(),
-            question: question_of(&change, &name, replaces),
+            proposed_at: Instant::from(&self.now()),
+            question: question_of(&change, &name, replaces, &decisions),
             replaces,
             change,
-        };
+            applied: false,
+        })
+    }
+
+    /// `change` held for the Job's project, **replacing what the Job holds in the same slot**, and published.
+    pub async fn board_change_held(&self, placed: &Placed, change: BoardChange, replaces: bool) -> Result<BoardProposal, Refusal> {
+        let proposal = self.board_proposal_of(placed, change, replaces).await?;
+        let proposed_at = proposal.proposed_at.clone();
         let body = ipc::encode(&proposal).map_err(|why| Refusal::Unacceptable(self.board_refusal(PROPOSAL_REFUSED, why.to_string())))?;
         let kept = KeptBoardProposal {
             id: proposal.id.clone(),
@@ -192,7 +225,7 @@ impl Fleet {
             return Err(gone());
         }
         if approved {
-            if let Err(why) = self.board_change_written(project, &proposal.change).await {
+            if let Err(why) = self.board_change_written(project, &proposal.change, &proposal.job_title).await {
                 let _ = self.store().lock().await.keep_board_proposal(&kept);
                 return Err(why);
             }
@@ -204,8 +237,9 @@ impl Fleet {
         self.board_proposals_held(project).await
     }
 
-    /// The change written into the project's file, everything else it holds kept.
-    async fn board_change_written(&self, project: &str, change: &BoardChange) -> Result<(), Refusal> {
+    /// The change written into the project's file, everything else it holds kept. `by` is the Job's title, which a
+    /// settled decision keeps.
+    async fn board_change_written(&self, project: &str, change: &BoardChange, by: &str) -> Result<(), Refusal> {
         match change {
             BoardChange::Layout { layout } => {
                 self.board_read(Some(layout))?;
@@ -232,6 +266,18 @@ impl Fleet {
                 })
                 .await
             }
+            BoardChange::Note { decision } => {
+                let decision = decision.clone();
+                self.look_edited(project, move |look| {
+                    let decisions = look.decisions.get_or_insert_with(Vec::new);
+                    if !decisions.iter().any(|one| one.id == decision.id) {
+                        decisions.push(decision);
+                    }
+                    Ok(())
+                })
+                .await
+            }
+            BoardChange::Settle { decision, outcome } => self.decision_settled(project, decision, outcome, by).await.map(drop),
         }
     }
 

@@ -8,6 +8,7 @@
 use std::sync::Arc;
 
 use api::Refusal;
+use core_model::{BoardAct, JobsMay};
 use ipc::{
     BoardChange, BoardProposal, BoardProposals, CheckoutRunUnderway, Instant, JobProjectBoard, MetricReading, MetricState, NoteDecision,
     PinnedCommandShown, PinnedCommands, ProjectDecision, ProjectDecisions, ProposeMetric, ProposePinnedCommand, ProposeProjectBoard,
@@ -36,11 +37,11 @@ impl Fleet {
     /// The project's decisions as its file keeps them.
     async fn decisions_kept(&self, project: &str) -> Result<ProjectDecisions, Refusal> {
         let held = self.project_held(project).await?;
-        Ok(ProjectDecisions { project: project.to_string(), decisions: held.values().look.decisions.iter().map(decision_one).collect() })
+        Ok(ProjectDecisions { project: project.to_string(), decisions: held.values().look.decisions.iter().map(decision_one).collect(), proposal: None })
     }
 
-    /// `decision` settled with `outcome` by `by`. **A settled one is not settled again.**
-    async fn decision_settled(&self, project: &str, decision: &str, outcome: &str, by: &str) -> Result<ProjectDecisions, Refusal> {
+    /// `decision` and `outcome` trimmed, where the project keeps that decision open and the outcome says something.
+    async fn decision_open(&self, project: &str, decision: &str, outcome: &str) -> Result<(String, String), Refusal> {
         let outcome = outcome.trim().to_string();
         if outcome.is_empty() {
             return Err(Refusal::Unacceptable(self.board_refusal(DECISION_REFUSED, "A decision is settled with its outcome in plain words, and this one is blank.")));
@@ -53,6 +54,12 @@ impl Fleet {
         if kept.outcome.is_some() {
             return Err(Refusal::IllegalMove(self.board_refusal(DECISION_SETTLED, format!("The decision {decision} is settled already."))));
         }
+        Ok((decision, outcome))
+    }
+
+    /// `decision` settled with `outcome` by `by`. **A settled one is not settled again.**
+    pub(crate) async fn decision_settled(&self, project: &str, decision: &str, outcome: &str, by: &str) -> Result<ProjectDecisions, Refusal> {
+        let (decision, outcome) = self.decision_open(project, decision, outcome).await?;
         let at = Instant::from(&self.now());
         let by = by.to_string();
         self.look_edited(project, move |look| {
@@ -91,9 +98,10 @@ impl api::ProjectBoards for Fleet {
 
     async fn propose_project_board(&self, caller: Option<api::Caller>, propose: ProposeProjectBoard) -> Result<BoardProposal, Refusal> {
         let placed = self.board_placed(caller, propose.session_id.as_ref()).await?;
+        let may = self.board_act_allowed(&placed.project, BoardAct::Layout).await?;
         self.board_read(Some(&propose.layout))?;
         let replaces = self.project_held(&placed.project).await?.values().look.board.is_some();
-        self.board_change_held(&placed, BoardChange::Layout { layout: propose.layout }, replaces).await
+        self.board_change_as(&placed, may, BoardChange::Layout { layout: propose.layout }, replaces).await
     }
 
     async fn try_project_metric(&self, caller: Option<api::Caller>, propose: ProposeMetric) -> Result<MetricReading, Refusal> {
@@ -104,6 +112,7 @@ impl api::ProjectBoards for Fleet {
 
     async fn propose_metric(&self, caller: Option<api::Caller>, propose: ProposeMetric) -> Result<BoardProposal, Refusal> {
         let placed = self.board_placed(caller, propose.session_id.as_ref()).await?;
+        let may = self.board_act_allowed(&placed.project, BoardAct::Metrics).await?;
         self.recipe_checked(&propose.recipe)?;
         let (reading, _) = self.metric_tried(&propose.recipe).await;
         if let MetricState::Broken { why } = &reading.state {
@@ -111,11 +120,12 @@ impl api::ProjectBoards for Fleet {
             return Err(Refusal::Unacceptable(self.board_refusal(UNREADABLE, said)));
         }
         let replaces = self.project_held(&placed.project).await?.values().look.metrics.iter().any(|one| one.id == propose.recipe.id);
-        self.board_change_held(&placed, BoardChange::Metric { recipe: propose.recipe }, replaces).await
+        self.board_change_as(&placed, may, BoardChange::Metric { recipe: propose.recipe }, replaces).await
     }
 
     async fn propose_pinned_command(&self, caller: Option<api::Caller>, propose: ProposePinnedCommand) -> Result<BoardProposal, Refusal> {
         let placed = self.board_placed(caller, propose.session_id.as_ref()).await?;
+        let may = self.board_act_allowed(&placed.project, BoardAct::Pinned).await?;
         let read = self.pinned_read(Some(std::slice::from_ref(&propose.command)))?;
         let Some(command) = read.first().map(pinned_one) else { return Err(self.proposal_refused("A pinned command is proposed with its id, title, repository and run.")) };
         let held = self.project_held(&placed.project).await?;
@@ -123,11 +133,12 @@ impl api::ProjectBoards for Fleet {
             return Err(self.proposal_refused(format!("Project {} holds no repository {}, so the command cannot run there.", placed.project, command.repository)));
         }
         let replaces = held.values().look.pinned.iter().any(|one| one.id == command.id);
-        self.board_change_held(&placed, BoardChange::PinnedCommand { command }, replaces).await
+        self.board_change_as(&placed, may, BoardChange::PinnedCommand { command }, replaces).await
     }
 
     async fn note_decision(&self, caller: Option<api::Caller>, note: NoteDecision) -> Result<ProjectDecisions, Refusal> {
         let placed = self.board_placed(caller, note.session_id.as_ref()).await?;
+        let may = self.board_act_allowed(&placed.project, BoardAct::Noting).await?;
         let question = note.question.trim().to_string();
         if question.is_empty() {
             return Err(Refusal::Unacceptable(self.board_refusal(DECISION_REFUSED, "A decision is noted with its question in plain words, and this one is blank.")));
@@ -141,17 +152,19 @@ impl api::ProjectBoards for Fleet {
             settled_by: None,
             settled_at: None,
         };
-        self.look_edited(&placed.project, move |look| {
-            look.decisions.get_or_insert_with(Vec::new).push(decision);
-            Ok(())
-        })
-        .await?;
-        self.decisions_kept(&placed.project).await
+        let proposal = self.board_change_as(&placed, may, BoardChange::Note { decision }, false).await?;
+        Ok(ProjectDecisions { proposal: (!proposal.applied).then_some(proposal), ..self.decisions_kept(&placed.project).await? })
     }
 
     async fn settle_decision(&self, caller: Option<api::Caller>, settle: SettleDecision) -> Result<ProjectDecisions, Refusal> {
         let placed = self.board_placed(caller, settle.session_id.as_ref()).await?;
-        self.decision_settled(&placed.project, &settle.decision, &settle.outcome, &placed.title).await
+        let may = self.board_act_allowed(&placed.project, BoardAct::Settling).await?;
+        if may == JobsMay::Add {
+            return self.decision_settled(&placed.project, &settle.decision, &settle.outcome, &placed.title).await;
+        }
+        let (decision, outcome) = self.decision_open(&placed.project, &settle.decision, &settle.outcome).await?;
+        let proposal = self.board_change_held(&placed, BoardChange::Settle { decision, outcome }, false).await?;
+        Ok(ProjectDecisions { proposal: Some(proposal), ..self.decisions_kept(&placed.project).await? })
     }
 
     async fn list_board_proposals(&self, project: String) -> Result<BoardProposals, Refusal> {

@@ -58,6 +58,62 @@ pub struct ValuesSet {
     /// Absent offers nothing. A tool the repository does not define is left out of the offer.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub review_on_new_pr: Vec<String>,
+    /// What a Job may do to the project's board, a kind of change at a time. **A project's only**, and Fleet refuses it
+    /// in Kit's values, 422 `fleet.project_values_refused`. A kind left out is what ships.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jobs_may_change: Option<JobsMayChangeSet>,
+}
+
+/// What a Job's change of one kind to its project's board does: held for his Approve, written at once, or refused.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum JobsMay {
+    Ask,
+    Add,
+    Off,
+}
+
+impl JobsMay {
+    pub const ALL: [JobsMay; 3] = [JobsMay::Ask, JobsMay::Add, JobsMay::Off];
+
+    pub fn as_wire(self) -> &'static str {
+        match self {
+            JobsMay::Ask => "ask",
+            JobsMay::Add => "add",
+            JobsMay::Off => "off",
+        }
+    }
+
+    pub fn from_wire(word: &str) -> Option<JobsMay> {
+        JobsMay::ALL.into_iter().find(|may| may.as_wire() == word)
+    }
+}
+
+/// The kinds of board change a project names, each absent where it says nothing: the board's layout, a live panel that
+/// runs a command, a pinned command, noting an open decision and settling one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct JobsMayChangeSet {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<JobsMay>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metrics: Option<JobsMay>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pinned: Option<JobsMay>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub noting: Option<JobsMay>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settling: Option<JobsMay>,
+}
+
+/// Every kind of board change resolved: what the project names, else `ask`, and `add` for noting.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ResolvedJobsMayChange {
+    pub layout: JobsMay,
+    pub metrics: JobsMay,
+    pub pinned: JobsMay,
+    pub noting: JobsMay,
+    pub settling: JobsMay,
 }
 
 /// How each kind of work is reviewed: `off`, `review` or `review_and_approve`, and for `walks` only `off` or
@@ -234,6 +290,10 @@ pub struct ResolvedValues {
     /// a workflow is on is read live.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub workflows: Vec<ResolvedWorkflow>,
+    /// What a Job may do to the project's board, where a project was asked about. **Absent from what a Job froze**:
+    /// each act reads the project's word as it stands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub jobs_may_change: Option<ResolvedJobsMayChange>,
 }
 
 /// One workflow's switch for the project and the repository asked about. **Off wins**: `from` is the furthest layer
