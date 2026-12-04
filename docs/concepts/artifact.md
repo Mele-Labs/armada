@@ -241,27 +241,36 @@ A Job that takes another's place carries his revisions of its pages.
 It is optional.
 The owner decided this on 13 Nov 2026.
 
-**Rule.** `show_sketch` and `propose_draft` take an optional `for` of at most 200 characters, and optional `links` of `{label, url}`, at most 5.
-A `for` over 200 characters, more than 5 links, or a `url` that is not `http://` or `https://` refuses the call and names the limit or the link.
+**Rule.** `show_sketch` and `propose_draft` take an optional `for` of at most 200 characters, and optional `links` of `{label, url}`, at most 2.
+A `for` over 200 characters, more than 2 links, or a `url` that is not `http://` or `https://` refuses the call and names the limit or the link.
 Nothing is kept.
 
+**Rule.** A For line links only the plan, a pull request or an issue, and keeps at most 2 links.
+An agent's link whose address is not a pull request's or an issue's is dropped.
+The owner decided this on 3 Dec 2026: the line tagged a long list of things that ended up meaning nothing.
+
 **Rule.** A page says it in its head: `<meta name="armada-for" content="...">` and any number of `<link rel="armada-for" href="..." title="...">`.
-A page is never refused, so Fleet keeps the first 200 characters and the first 5 `http(s)` links.
+A page is never refused, so Fleet keeps the first 200 characters and the first 2 `http(s)` links to a pull request or an issue.
 Each link it drops is named to the Job in the notice that names a sketch that will not draw.
 
 **Rule.** An artifact may name the features it serves: `show_sketch`, `show_window` and `propose_draft` take an optional `feature`, a slug or a list of slugs, and a page says it in its head with `<meta name="armada-feature" content="slug, another">`.
 Fleet files the artifact under each of those features the project holds (`docs/concepts/feature-catalog.md`).
 A slug it does not hold is never refused: it is kept for him to confirm.
 
-**Rule.** When a revision is kept, Fleet adds the links it knows after the agent's own, never one the agent already gave:
-the plan task the Job has in progress (`task`), that task's plan group (`plan_step`), and each open pull request the Job holds (`pull_request`, `#<n> <title>`).
+**Rule.** When a revision is kept, Fleet adds the links it knows: the Job's plan where it has one (`plan_step`, `Plan`), and each open pull request the Job holds (`pull_request`, `#<n> <title>`).
+The line keeps the plan, then the pull requests, the agent's before Fleet's, then the agent's issues, to 2.
 A pull request the agent linked by its address is not linked again.
+Before 3 Dec 2026 Fleet also added the task in progress (`task`) and its plan group (`plan_step`); revisions kept then still hold them.
 
 **Rule.** Each revision keeps its own For line, with Fleet's links as they stood when it was kept, so the record reads the same later.
 The artifact shows the newest revision's.
 A sketch drawn again with no `for` has only Fleet's links.
 
 **Rule.** The For line rides on the artifact, the latest sketch card, the document card and the draft row, so native draws it without a second read.
+
+**Rule.** Bridge draws the For line as its sentence alone, on one line; a press unfolds the whole sentence and a press again folds it.
+Its links are in the reader's header, never on the line.
+The owner decided this on 3 Dec 2026.
 
 ## Several at once
 

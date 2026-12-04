@@ -403,14 +403,15 @@ pub enum ArtifactState {
     Dismissed,
 }
 
-/// What an artifact is for: one sentence from the agent, the links it gave, then the links Fleet knows.
-/// On a revision as it was kept, so a record reads the same later. `docs/concepts/artifact.md`, *The For line*.
+/// What an artifact is for: one sentence from the agent, and at most [`MOST_FOR_LINKS`] links to the plan, a pull
+/// request or an issue. On a revision as it was kept, so a record reads the same later. `docs/concepts/artifact.md`,
+/// *The For line*.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ArtifactFor {
     /// What it is for and what his answer changes. At most [`MOST_FOR_CHARS`] characters.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
-    /// The agent's own first, then Fleet's. At most [`MOST_FOR_LINKS`] of the agent's.
+    /// The Job's plan, then its pull requests, then issues. At most [`MOST_FOR_LINKS`].
     #[serde(default)]
     pub links: Vec<ArtifactLink>,
 }
@@ -420,20 +421,20 @@ pub struct ArtifactFor {
 pub struct ArtifactLink {
     pub kind: ArtifactLinkKind,
     pub label: String,
-    /// A plan group's id, a plan task's id, `#<n>`, or an `http(s)` address.
+    /// `plan`, `#<n>`, or an `http(s)` address. A revision kept before 3 Dec 2026 may hold a plan group's or task's id.
     pub target: String,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ArtifactLinkKind {
-    /// The plan group of the task the Job has in progress. Fleet's.
+    /// The Job's plan. Fleet's. Before 3 Dec 2026, the plan group of the task it had in progress.
     PlanStep,
-    /// The plan task the Job has in progress. Fleet's.
+    /// The plan task the Job had in progress, on a revision kept before 3 Dec 2026. Fleet adds none now.
     Task,
     /// An open pull request the Job holds. Fleet's.
     PullRequest,
-    /// An address the agent gave.
+    /// A pull request or an issue the agent gave by its address.
     Link,
 }
 
@@ -447,8 +448,8 @@ pub struct ForLink {
 
 /// The longest For sentence, in characters.
 pub const MOST_FOR_CHARS: usize = 200;
-/// The most links the agent gives one artifact.
-pub const MOST_FOR_LINKS: usize = 5;
+/// The most links the agent gives one artifact, and the most a For line keeps.
+pub const MOST_FOR_LINKS: usize = 2;
 
 /// On an artifact's detail: its [`ArtifactFor`] as JSON text. Absent where it has none.
 pub const ARTIFACT_FOR: &str = "for";
@@ -457,6 +458,26 @@ pub const ARTIFACT_FOR: &str = "for";
 fn is_web(url: &str) -> bool {
     let lower = url.trim().to_ascii_lowercase();
     ["http://", "https://"].iter().any(|scheme| lower.strip_prefix(scheme).is_some_and(|rest| !rest.is_empty()))
+}
+
+/// What an agent's address links: a pull request with its number, or an issue. `None` for anything else, which a
+/// For line does not keep. Read off the path, as GitHub, GitLab, Bitbucket and Linear write them.
+fn served(url: &str) -> Option<Served> {
+    let lower = url.trim().to_ascii_lowercase();
+    let rest = lower.split_once("://").map_or(lower.as_str(), |(_, rest)| rest);
+    let path = rest.split(['?', '#']).next().unwrap_or_default();
+    let parts: Vec<&str> = path.split('/').filter(|part| !part.is_empty()).collect();
+    parts.windows(2).find_map(|pair| match pair[0] {
+        "pull" | "pulls" | "merge_requests" | "pull-requests" if pair[1].chars().all(|one| one.is_ascii_digit()) => Some(Served::PullRequest(pair[1].to_string())),
+        "issues" | "issue" => Some(Served::Issue),
+        _ => None,
+    })
+}
+
+#[derive(PartialEq)]
+enum Served {
+    PullRequest(String),
+    Issue,
 }
 
 fn link_of(link: &ForLink) -> ArtifactLink {
@@ -485,12 +506,13 @@ impl ArtifactFor {
         if !problems.is_empty() {
             return Err(problems.join("; "));
         }
-        let links: Vec<ArtifactLink> = links.iter().map(link_of).collect();
+        // A link to anything but a pull request or an issue is dropped, as a page's is.
+        let links: Vec<ArtifactLink> = links.iter().filter(|link| served(&link.url).is_some()).map(link_of).collect();
         Ok((text.is_some() || !links.is_empty()).then(|| ArtifactFor { text: text.map(str::to_string), links }))
     }
 
     /// A page's For line, which is never refused: the first [`MOST_FOR_CHARS`] characters, and the first
-    /// [`MOST_FOR_LINKS`] `http(s)` links. Each link it dropped is named in the second.
+    /// [`MOST_FOR_LINKS`] `http(s)` links to a pull request or an issue. Each link it dropped is named in the second.
     pub fn kept(text: Option<&str>, links: &[ForLink]) -> (Option<ArtifactFor>, Vec<String>) {
         let text = text.map(str::trim).filter(|text| !text.is_empty()).map(|text| text.chars().take(MOST_FOR_CHARS).collect::<String>());
         let mut dropped = Vec::new();
@@ -499,6 +521,8 @@ impl ArtifactFor {
             let named = format!("`{}` ({})", link.label.trim(), link.url.trim());
             if !is_web(&link.url) {
                 dropped.push(format!("{named}, which is not http:// or https://"));
+            } else if served(&link.url).is_none() {
+                dropped.push(format!("{named}, which is not a pull request or an issue"));
             } else if kept.len() == MOST_FOR_LINKS {
                 dropped.push(format!("{named}, past the first {MOST_FOR_LINKS}"));
             } else {
@@ -508,22 +532,26 @@ impl ArtifactFor {
         ((text.is_some() || !kept.is_empty()).then(|| ArtifactFor { text, links: kept }), dropped)
     }
 
-    /// `links` after the agent's, where neither the agent nor an earlier one has the same target. A pull
-    /// request the agent linked by its address is not linked again.
+    /// The agent's For line with Fleet's `links`, in the order a For line keeps them, to [`MOST_FOR_LINKS`]: the
+    /// plan, then each pull request, the agent's before Fleet's, then the agent's issues. A pull request the agent
+    /// linked by its address is not linked again.
     pub fn with_links(said: Option<ArtifactFor>, links: Vec<ArtifactLink>) -> Option<ArtifactFor> {
-        let mut whole = said.unwrap_or_default();
-        for link in links {
-            let number = link.target.trim_start_matches('#');
-            let held = whole.links.iter().any(|one| {
+        let said = said.unwrap_or_default();
+        let agents_pull = |link: &ArtifactLink| matches!(served(&link.target), Some(Served::PullRequest(_)));
+        let (pulls, issues): (Vec<ArtifactLink>, Vec<ArtifactLink>) = said.links.into_iter().partition(agents_pull);
+        let (plan, fleets_pulls): (Vec<ArtifactLink>, Vec<ArtifactLink>) = links.into_iter().partition(|link| link.kind == ArtifactLinkKind::PlanStep);
+        let mut kept: Vec<ArtifactLink> = Vec::new();
+        for link in plan.into_iter().chain(pulls).chain(fleets_pulls).chain(issues) {
+            let number = link.target.trim_start_matches('#').to_string();
+            let held = kept.iter().any(|one| {
                 one.target == link.target
-                    || (link.kind == ArtifactLinkKind::PullRequest
-                        && one.kind == ArtifactLinkKind::Link
-                        && one.target.trim_end_matches('/').ends_with(&format!("/pull/{number}")))
+                    || (link.kind == ArtifactLinkKind::PullRequest && served(&one.target) == Some(Served::PullRequest(number.clone())))
             });
-            if !held {
-                whole.links.push(link);
+            if !held && kept.len() < MOST_FOR_LINKS {
+                kept.push(link);
             }
         }
+        let whole = ArtifactFor { text: said.text, links: kept };
         (whole.text.is_some() || !whole.links.is_empty()).then_some(whole)
     }
 
