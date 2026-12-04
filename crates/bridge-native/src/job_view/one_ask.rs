@@ -150,6 +150,7 @@ impl JobView {
         if let Some(dock) = self.dock_mut() {
             dock.ask_front = Some(held.item.id);
             dock.ask_folded = false;
+            dock.new_since_fold.clear();
         }
         window.focus(&self.dock_focus, cx);
         cx.notify();
@@ -174,6 +175,9 @@ impl JobView {
     pub(super) fn fold_ask(&mut self, folded: bool, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(dock) = self.dock_mut() {
             dock.ask_folded = folded;
+            if !folded {
+                dock.new_since_fold.clear();
+            }
         }
         if folded {
             self.composer.input.update(cx, |input, cx| input.focus(window, cx));
@@ -181,6 +185,22 @@ impl JobView {
             window.focus(&self.dock_focus, cx);
         }
         cx.notify();
+    }
+
+    /// Notice the asks that came in since the card's queue was last read. One that comes while the band stands folded keeps it folded,
+    /// comes to the band's front, and is marked New (`new_since_fold`) until he opens the card. The first read of a Job marks nothing.
+    pub(super) fn note_arrivals(&mut self, job: &SharedString, cx: &gpui::App) {
+        let ids: Vec<String> = self.ask_queue(job, cx).iter().map(|one| one.item.id.clone()).collect();
+        let Some(dock) = self.pages.get_mut(job).map(|page| &mut page.dock) else { return };
+        if let Some(known) = dock.asks_known.take().filter(|_| dock.ask_folded) {
+            let arrived: Vec<String> = ids.iter().filter(|id| !known.contains(*id) && !dock.new_since_fold.contains(*id)).cloned().collect();
+            if let Some(newest) = arrived.last() {
+                dock.ask_front = Some(newest.clone());
+            }
+            dock.new_since_fold.extend(arrived);
+        }
+        dock.new_since_fold.retain(|id| ids.contains(id));
+        dock.asks_known = Some(ids.into_iter().collect());
     }
 
     /// The ask in front of the shown Job's card, as the Job it waits in and its id: where Review all opens the sheet.
@@ -226,6 +246,7 @@ impl JobView {
             };
             let tooltip = RichTip::new(icon, one.item.name.clone(), does).then("A press brings it to the front.").hue(hue).build();
             let item = one.item.id.clone();
+            let new = self.dock_of(job).is_some_and(|dock| dock.new_since_fold.contains(&one.item.id));
             let dot = div()
                 .id(SharedString::from(format!("ask-dot:{at}")))
                 .flex_none()
@@ -241,7 +262,15 @@ impl JobView {
                 .hover(|style| style.border_color(ink.opacity(0.7)).bg(ink.opacity(0.2)))
                 .focus_visible(|style| style.border_color(ink))
                 .tooltip(tooltip)
-                .child(div().size(look.length(token::SPACE_2)).rounded_full().when(on, |dot| dot.bg(ink)).when(!on, |dot| dot.border(look.length(token::BORDER_WIDTH)).border_color(ink.opacity(0.7))));
+                .child(
+                    div()
+                        .size(look.length(token::SPACE_2))
+                        .rounded_full()
+                        .when(on && !new, |dot| dot.bg(ink))
+                        .when(!on && !new, |dot| dot.border(look.length(token::BORDER_WIDTH)).border_color(ink.opacity(0.7)))
+                        // A new ask's dot is filled dark with a white ring.
+                        .when(new, |dot| dot.bg(look.color(token::BG_BASE)).border(look.length(token::BORDER_WIDTH)).border_color(ink)),
+                );
             // The band under the dots folds the card on a press; a dot's press is the dot's alone.
             let dot = pressed(dot.on_click(|_, _, cx| cx.stop_propagation()), cx, move |this, window, cx| this.ask_to_front(&item, window, cx));
             labelled(dot, Role::Button, if on { format!("Now: {word}: {said}") } else { format!("{word}: {said}") }).into_any_element()

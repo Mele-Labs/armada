@@ -88,6 +88,10 @@ pub(super) struct DockState {
     pub showing: Option<String>,
     /// Whether Esc folded the Needs you card to its band.
     pub ask_folded: bool,
+    /// The asks that came in while the band stood folded, oldest first, by item id: the band marks them New until he opens the card.
+    pub new_since_fold: Vec<String>,
+    /// The ids the card held when the Job's asks were last read, so an ask not among them has just come in. Absent until read once.
+    pub asks_known: Option<HashSet<String>>,
     /// The draft whose whole body the card shows, by its ask's id.
     pub ask_body_open: Option<String>,
     /// How tall the draft's whole body was last drawn, so the card knows whether it is cut.
@@ -742,6 +746,23 @@ impl JobView {
             })
             .collect();
         let folded_ask: Option<SharedString> = (carded && self.ask_folded(id)).then(|| self.front_ask_name(id, cx)).flatten();
+        // A new ask came in while the band was folded: a chip stands before the name, dark against the amber so it is seen.
+        let new_chip = (folded_ask.is_some() && self.dock_of(id).is_some_and(|dock| !dock.new_since_fold.is_empty())).then(|| {
+            labelled(
+                div()
+                    .id("needs-new")
+                    .flex_none()
+                    .px(look.length(token::SPACE_2))
+                    .rounded_full()
+                    .bg(look.color(token::BG_BASE))
+                    .text_color(look.color(token::FG_INVERSE))
+                    .text_size(look.length(token::TEXT_2XS))
+                    .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+                    .child("New"),
+                Role::Status,
+                "New",
+            )
+        });
         // An open item of Look is headed by the band itself: Back, where it stands, and the way to its neighbours.
         let item = if open && crate::ways::looks() { self.look_place(id, cx) } else { None };
         let mut item_keys = item.map(|place| {
@@ -769,6 +790,7 @@ impl JobView {
                 .children(carded.then(|| self.ask_dots(id, look, cx)).flatten())
                 // Folded, the band still names the ask in front.
                 // Sized to its words, so the spacer after it takes only what is left and the name is cut only when it must be.
+                .children(new_chip)
                 .children(folded_ask.map(|said| div().min_w_0().truncate().text_size(look.length(token::TEXT_XS)).child(said)))
                 .child(div().flex_1())
                 .when(folds && item.is_none(), |trigger| {
