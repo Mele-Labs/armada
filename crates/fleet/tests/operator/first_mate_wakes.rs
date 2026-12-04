@@ -1,5 +1,5 @@
 //! **A project's first mate wakes only on events, and the clock is Fleet's**: a reminder it set comes back as its own words, Fleet
-//! asks it for a retro once a day, and past its daily token cap its Jobs' asks reach him directly and it is told once.
+//! never asks it for a retro, and past its daily token cap its Jobs' asks reach him directly and it is told once.
 //! `fleet::project_session::{reminders, wakes}`.
 
 use std::sync::atomic::{AtomicI64, Ordering};
@@ -226,28 +226,16 @@ async fn the_first_mate_keeps_reminders_on_its_own_project_only() {
     assert_eq!(two.rig.fleet.call_held(two.caller_b, &set(&two.b)).await, None, "Beta's own");
 }
 
+/// **No retro unless he asks** (3 Dec): Fleet never wakes the first mate for one, at six in the evening or after.
 #[tokio::test]
-async fn the_retro_wakes_the_first_mate_once_a_day_from_six_in_the_evening() {
+async fn the_first_mate_is_never_woken_for_a_retro() {
     let wake = wake(FirstMateContract::default()).await;
-    let retro = "Time for today's retro";
 
-    at_local(&wake, 17, 0).await;
-    wake.rig.fleet.first_mate_reminders_due().await;
-    assert_eq!(told(&wake, retro), 0, "not before six");
-
-    at_local(&wake, 18, 30).await;
-    wake.rig.fleet.first_mate_reminders_due().await;
-    wake.rig.fleet.first_mate_reminders_due().await;
-    assert_eq!(told(&wake, retro), 1, "{:?}", sent_to(&wake));
-    wake.rig.fleet.first_mate_reminders_due().await;
-    assert_eq!(told(&wake, retro), 1, "once, however many ticks");
-    let said = sent_to(&wake).into_iter().find(|one| one.contains(retro)).expect("sent");
-    assert!(said.contains("list_first_mate_acts") && said.contains(".armada/documents/") && said.contains("what he undid"), "{said}");
-    assert!(reminders(&wake).await.is_empty(), "a retro is no reminder he can drop");
-
-    at_local(&wake, 18, 30).await;
-    wake.rig.fleet.first_mate_reminders_due().await;
-    assert_eq!(told(&wake, retro), 2, "{:?}", sent_to(&wake));
+    for (hour, minute) in [(17, 0), (18, 30), (23, 0)] {
+        at_local(&wake, hour, minute).await;
+        wake.rig.fleet.first_mate_reminders_due().await;
+    }
+    assert_eq!(told(&wake, "retro"), 0, "{:?}", sent_to(&wake));
 }
 
 fn turn(message: &str, at: &str, tokens: u64) -> store::KeptTurnUsage {
