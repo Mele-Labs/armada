@@ -12,7 +12,7 @@ use ipc::{NoteSide, NoteStatus, PullRequestNote, PullRequestNotes, SavePullReque
 
 use super::pr_panel::{icon_button, small_button, PullPanel};
 use super::pulls::Pull;
-use super::rows::{glyph, tip, Size};
+use super::rows::{glyph, mono, tip, Size};
 use super::JobView;
 use crate::diff::{Drawn, Gutter, Slots};
 use crate::dropdown::Entry;
@@ -52,6 +52,22 @@ fn message_of(number: u64, notes: &[&PullRequestNote]) -> String {
 
 fn unsent(note: &PullRequestNote) -> bool {
     note.sent_to.is_none()
+}
+
+/// The Job a note went to, by its title then.
+fn sent_to(note: &PullRequestNote) -> String {
+    note.sent_title.clone().unwrap_or_else(|| "the job".into())
+}
+
+/// What has become of a note: its glyph and what it says.
+fn note_state(note: &PullRequestNote) -> (&'static str, String) {
+    if note.status == NoteStatus::Done {
+        ("check", format!("Resolved by {}", sent_to(note)))
+    } else if note.sent_to.is_some() {
+        ("check", format!("Sent to {}", sent_to(note)))
+    } else {
+        ("notebook", "Kept on this Mac, not sent yet".into())
+    }
 }
 
 impl JobView {
@@ -126,6 +142,12 @@ impl JobView {
         }
         self.focus_pull_panel(window, cx);
         cx.notify();
+    }
+
+    /// Discard puts the box away and forgets its words, so it opens empty the next time.
+    fn discard_words(&mut self, keep: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.keep_words(keep, "", cx);
+        self.cancel_note(keep, window, cx);
     }
 
     /// Save note, or ⌘↩ in its box: a new note is made on its line, or the note being changed takes the words
@@ -301,24 +323,103 @@ impl JobView {
         slots
     }
 
-    /// One note under its line (`NoteCard`): a dashed card in his own hue, what has become of it, its words,
-    /// Edit until it is sent and Remove.
-    fn note_card(&self, note: &PullRequestNote, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let to = note.sent_title.clone().unwrap_or_else(|| "the job".into());
-        let done = note.status == NoteStatus::Done;
-        let (icon, said): (&'static str, String) = if done {
-            ("check", format!("Resolved by {to}"))
-        } else if note.sent_to.is_some() {
-            ("check", format!("Sent to {to}"))
-        } else {
-            ("notebook", "Kept on this Mac, not sent yet".into())
+    /// Discard on a saved note, on its card and in the list of notes off the diff: Fleet forgets it. One already
+    /// sent leaves only his list, since the Job it went to keeps the message, and the tooltip says so.
+    fn discard_note(&self, note: &PullRequestNote, place: &str, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let to = sent_to(note);
+        let said = match (note.sent_to.is_some(), note.status) {
+            (_, NoteStatus::Done) => format!("Removes the note from this Mac. {to} resolved it"),
+            (true, NoteStatus::Open) => format!("Removes the note from this Mac. {to} has it already"),
+            (false, NoteStatus::Open) => "Removes the note from this Mac".to_string(),
         };
-        let who = if done { format!("Resolved by {to}") } else { LABEL.to_string() };
-        let mark = labelled(
-            div().id(SharedString::from(format!("note-mark:{}", note.id))).flex_none().tooltip(tip(said.clone())).child(glyph(look, icon, Size::Small, look.color(token::FG_MUTED))),
+        let id = note.id.clone();
+        labelled(
+            small_button(look, SharedString::from(format!("note-discard:{place}:{}", note.id)), "Discard", false, true)
+                .tooltip(tip(said))
+                .on_click(cx.listener(move |this, _, window, cx| this.remove_note(id.clone(), window, cx))),
+            Role::Button,
+            format!("Discard the note on {}:{}", note.path, note.line),
+        )
+        .into_any_element()
+    }
+
+    /// What has become of a note, as a glyph that names it on hover.
+    fn note_mark(note: &PullRequestNote, place: &str, look: &Look) -> AnyElement {
+        let (icon, said) = note_state(note);
+        labelled(
+            div().id(SharedString::from(format!("note-mark:{place}:{}", note.id))).flex_none().tooltip(tip(said.clone())).child(glyph(look, icon, Size::Small, look.color(token::FG_MUTED))),
             Role::Image,
             said,
-        );
+        )
+        .into_any_element()
+    }
+
+    /// His notes Files draws under no line: a push took their line out of the diff, or their file. Read
+    /// against the pull request's own patches; nothing until they are read.
+    fn notes_off_the_diff<'a>(&'a self, panel: &PullPanel) -> Vec<&'a PullRequestNote> {
+        let Some(key) = panel.patches_key() else { return Vec::new() };
+        let Some(Ok(patches)) = self.panes.patches.get(&key) else { return Vec::new() };
+        self.pull_notes(panel)
+            .iter()
+            .filter(|note| panel.notes_resolved || note.status == NoteStatus::Open)
+            .filter(|note| {
+                let (_, places) = self.parsed_file(&key, &note.path, patches.files.iter().find(|one| one.path == note.path));
+                let place = Some((u64::from(note.line), note.side == NoteSide::Left));
+                !places.iter().any(|one| *one == place)
+            })
+            .collect()
+    }
+
+    /// The notes off the diff, one row each: what has become of it, its words with its file and line under
+    /// them, and Discard in a column of its own.
+    fn notes_off_list(&self, off: &[&PullRequestNote], look: &Look, cx: &Context<Self>) -> AnyElement {
+        let rows = off.iter().map(|note| {
+            let place = format!("{}:{}", note.path, note.line);
+            let words = div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .child(div().line_clamp(2).text_ellipsis().text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(note.body.clone())))
+                .child(div().truncate().font_family(mono(look)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(place)));
+            labelled(
+                div()
+                    .id(SharedString::from(format!("note-off:{}", note.id)))
+                    .flex()
+                    .items_center()
+                    .gap(look.length(token::SPACE_2))
+                    .min_w_0()
+                    .py(look.length(token::SPACE_1))
+                    .child(div().flex_none().w(look.length(token::SPACE_4)).flex().justify_center().child(Self::note_mark(note, "off", look)))
+                    .child(words)
+                    .child(self.discard_note(note, "off", look, cx)),
+                Role::ListItem,
+                note.body.clone(),
+            )
+            .into_any_element()
+        });
+        labelled(
+            div()
+                .id("notes-off-list")
+                .flex()
+                .flex_col()
+                .gap(look.length(token::SPACE_1))
+                .max_h(look.length(token::SPACE_12) * 4.)
+                .overflow_y_scroll()
+                .children(rows),
+            Role::List,
+            "Notes off the diff",
+        )
+        .into_any_element()
+    }
+
+    /// One note under its line (`NoteCard`): a dashed card in his own hue, what has become of it, its words,
+    /// Edit until it is sent and Discard.
+    fn note_card(&self, note: &PullRequestNote, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let to = sent_to(note);
+        let done = note.status == NoteStatus::Done;
+        let who = if done { format!("Resolved by {to}") } else { LABEL.to_string() };
+        let mark = Self::note_mark(note, "line", look);
         let edit = unsent(note).then(|| {
             let (id, body) = (note.id.clone(), note.body.clone());
             let (path, line, side) = (note.path.clone(), note.line, note.side);
@@ -330,12 +431,7 @@ impl JobView {
                 "Edit the note",
             )
         });
-        let id = note.id.clone();
-        let remove = labelled(
-            icon_button(look, SharedString::from(format!("note-remove:{}", note.id)), "x", "Remove the note".into()).on_click(cx.listener(move |this, _, window, cx| this.remove_note(id.clone(), window, cx))),
-            Role::Button,
-            "Remove the note",
-        );
+        let remove = self.discard_note(note, "line", look, cx);
         let head = div()
             .flex()
             .items_center()
@@ -380,7 +476,14 @@ impl JobView {
             .border_color(look.color(token::BORDER_DEFAULT))
             .bg(look.color(token::BG_SUNKEN))
             .child(Textarea::new(&open.input).appearance(false));
-        let (cancel_key, save_key, sent_key) = (open.keep.clone(), open.keep.clone(), open.keep.clone());
+        let (cancel_key, save_key, sent_key, discard_key) = (open.keep.clone(), open.keep.clone(), open.keep.clone(), open.keep.clone());
+        let discard = labelled(
+            small_button(look, SharedString::from(format!("note-box-discard:{}", open.keep)), "Discard", false, true)
+                .tooltip(tip("Closes the box and forgets its words"))
+                .on_click(cx.listener(move |this, _, window, cx| this.discard_words(&discard_key, window, cx))),
+            Role::Button,
+            "Discard",
+        );
         let cancel = labelled(
             small_button(look, SharedString::from(format!("note-box-cancel:{}", open.keep)), "Cancel", false, true).on_click(cx.listener(move |this, _, window, cx| this.cancel_note(&cancel_key, window, cx))),
             Role::Button,
@@ -409,7 +512,7 @@ impl JobView {
                 .pt(look.length(token::SPACE_2))
                 .pb(look.length(token::SPACE_3))
                 .child(labelled(field, Role::TextInput, LABEL))
-                .child(div().flex().justify_end().gap(look.length(token::SPACE_2)).child(cancel).child(labelled(save, Role::Button, "Save note"))),
+                .child(div().flex().justify_end().gap(look.length(token::SPACE_2)).child(discard).child(cancel).child(labelled(save, Role::Button, "Save note"))),
             Role::Form,
             LABEL,
         )
@@ -443,7 +546,9 @@ impl JobView {
         let count = self.pull_notes(panel).iter().filter(|note| unsent(note)).count();
         let holder = self.note_holder(pull, cx);
         let others = self.note_others(holder.as_ref().map(|(id, _)| id.as_str()), cx);
-        if count == 0 || (holder.is_none() && others.is_empty()) {
+        let sends = count > 0 && (holder.is_some() || !others.is_empty());
+        let off = self.notes_off_the_diff(panel);
+        if !sends && off.is_empty() {
             return None;
         }
         let notes = if count == 1 { "1 note".to_string() } else { format!("{count} notes") };
@@ -451,6 +556,24 @@ impl JobView {
             Some((_, title)) => format!("{notes} for {title}"),
             None => format!("{notes} kept, choose a job"),
         };
+        let open = panel.notes_off_open;
+        let opener = (!off.is_empty()).then(|| {
+            let ink = look.color(token::FG_MUTED);
+            labelled(
+                small_button(look, "notes-off", "Off the diff", false, true)
+                    .child(glyph(look, if open { "chevron-up" } else { "chevron-down" }, Size::Small, ink))
+                    .tooltip(tip("Notes whose line is no longer in the diff"))
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if let Some(panel) = this.pull_panel_mut() {
+                            panel.notes_off_open = !open;
+                        }
+                        cx.notify();
+                    })),
+                Role::Button,
+                "Notes off the diff",
+            )
+        });
+        let list = (open && !off.is_empty()).then(|| div().pt(look.length(token::SPACE_2)).border_t(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)).child(self.notes_off_list(&off, look, cx)));
         let face = labelled(
             small_button(look, "notes-send", "Send to job", true, holder.is_some())
                 .rounded_r(px(0.))
@@ -497,8 +620,7 @@ impl JobView {
                 div()
                     .id("notes-bar")
                     .flex()
-                    .items_center()
-                    .justify_between()
+                    .flex_col()
                     .gap(look.length(token::SPACE_2))
                     .px(look.length(token::SPACE_3))
                     .py(look.length(token::SPACE_2))
@@ -507,8 +629,16 @@ impl JobView {
                     .border_dashed()
                     .border_color(look.color(token::YOU_EDGE))
                     .text_size(look.length(token::TEXT_XS))
-                    .child(div().min_w_0().child(said))
-                    .child(div().flex().flex_none().child(face).child(caret)),
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(look.length(token::SPACE_2))
+                            .child(div().flex_1().min_w_0().children(sends.then_some(said)))
+                            .children(opener)
+                            .children(sends.then(|| div().flex().flex_none().child(face).child(caret))),
+                    )
+                    .children(list),
                 Role::Group,
                 "Notes for the job",
             )
@@ -628,6 +758,64 @@ mod tests {
         assert!(super::super::parts_fold::drawn(cx, Role::Button, &line), "scrolled to the end, its last line is drawn");
         let near = file(cx, last);
         assert!((near.size.height - far.size.height).abs() < px(0.5), "a file stands as high blank as drawn, so nothing jumps: {far:?}, {near:?}");
+    }
+
+    /// #2209 open on Files, its notes the scenario's: one resolved on a drawn line, one on a line a push took away.
+    fn files_of_2209(cx: &mut gpui::TestAppContext) -> (Entity<JobView>, &mut gpui::VisualTestContext) {
+        use super::super::parts_fold::{redraw, rooted_job};
+        let (view, cx) = rooted_job(cx, "job-pulls", "mock-01", gpui::size(px(2400.), px(900.)), |_| {});
+        view.update_in(cx, |view, window, cx| {
+            let pull = view.pulls_of("mock-01", cx).into_iter().find(|pull| pull.number == 2209).expect("the Job holds #2209");
+            view.open_pull(pull, window, cx);
+            view.pull_tab(super::super::pr_panel::PullTab::Files, window, cx);
+        });
+        redraw(cx);
+        (view, cx)
+    }
+
+    fn press(cx: &mut gpui::VisualTestContext, role: Role, name: &str) {
+        let at = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), role, name).map(|one| one.bounds)).unwrap_or_else(|| panic!("{name} was not drawn"));
+        cx.simulate_click(at.center(), gpui::Modifiers::none());
+        super::super::parts_fold::redraw(cx);
+    }
+
+    #[gpui::test]
+    fn a_note_whose_line_left_the_diff_is_listed_from_the_notes_bar_and_discard_removes_it(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::drawn;
+        let (view, cx) = files_of_2209(cx);
+        let ids = |view: &Entity<JobView>, cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, _| view.panes.notes.get("armada#2209").map(|notes| notes.iter().map(|note| note.id.clone()).collect::<Vec<_>>()).unwrap_or_default());
+        assert_eq!(ids(&view, cx), ["note-r1", "note-s1"]);
+        press(cx, Role::Button, "Notes off the diff");
+        assert!(drawn(cx, Role::ListItem, "Open the panel on the pull request's own tab."), "the note off the diff is listed with its words");
+        assert!(!drawn(cx, Role::ListItem, "Say which panel opens: the side panel."), "one on a drawn line stands under its line, not here");
+        press(cx, Role::Button, "Discard the note on apps/desktop/src/main/forge.ts:52");
+        assert_eq!(ids(&view, cx), ["note-r1"], "Discard removes it");
+        assert!(!drawn(cx, Role::Button, "Notes off the diff"), "nothing is left off the diff");
+    }
+
+    #[gpui::test]
+    fn discard_in_a_note_box_forgets_its_words_where_cancel_keeps_them(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::redraw;
+        let (view, cx) = files_of_2209(cx);
+        let path = "apps/desktop/src/main/forge.ts";
+        let open = |view: &Entity<JobView>, cx: &mut gpui::VisualTestContext| {
+            view.update_in(cx, |view, window, cx| view.open_note_box(path.into(), 1, (30, NoteSide::Right), None, window, cx));
+            redraw(cx);
+        };
+        let written = |view: &Entity<JobView>, cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, cx| view.pull_panel().and_then(|panel| panel.note_boxes.first()).map(|open| (open.keep.clone(), open.input.read(cx).value().to_string())));
+        open(&view, cx);
+        cx.simulate_input("Not this after all");
+        redraw(cx);
+        let (keep, _) = written(&view, cx).expect("the box is open");
+        view.update_in(cx, |view, window, cx| view.cancel_note(&keep, window, cx));
+        redraw(cx);
+        open(&view, cx);
+        assert_eq!(written(&view, cx).map(|(_, words)| words).as_deref(), Some("Not this after all"), "Cancel keeps the words");
+        press(cx, Role::Button, "Discard");
+        assert_eq!(written(&view, cx), None, "Discard closes the box");
+        assert_eq!(view.read_with(cx, |view, _| view.draft_words(&keep)), "", "and forgets its words");
+        open(&view, cx);
+        assert_eq!(written(&view, cx).map(|(_, words)| words).as_deref(), Some(""), "the box opens empty");
     }
 
     #[test]

@@ -100,6 +100,8 @@ pub(super) struct PullPanel {
     pub note_boxes: Vec<super::pr_notes::NoteBox>,
     /// His notes a Job resolved are drawn too.
     pub notes_resolved: bool,
+    /// The list of his notes off the diff is open under the notes bar.
+    pub notes_off_open: bool,
     /// A description the Job proposed, drawn in the description's place (`pr_draft`).
     pub draft: pr_draft::DraftPane,
     /// Note for the Job: the box open under the description's head, its words kept under `note_key`.
@@ -693,6 +695,7 @@ impl JobView {
             placed: Default::default(),
             note_boxes: Vec::new(),
             notes_resolved: false,
+            notes_off_open: false,
             draft: pr_draft::DraftPane::default(),
             note: None,
             _noting: None,

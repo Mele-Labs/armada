@@ -462,7 +462,7 @@ impl JobView {
     }
 
     /// A file's patch split into lines, the split kept while the patch is the same.
-    fn parsed_file(&self, key: &str, path: &str, one: Option<&ipc::PullRequestFilePatch>) -> (Rc<diff::Drawn>, Rc<Vec<Option<(u64, bool)>>>) {
+    pub(super) fn parsed_file(&self, key: &str, path: &str, one: Option<&ipc::PullRequestFilePatch>) -> (Rc<diff::Drawn>, Rc<Vec<Option<(u64, bool)>>>) {
         let (patch, said) = (one.and_then(|one| one.patch.as_deref()), one.and_then(|one| one.said.as_deref()));
         let at = format!("{key}\0{path}");
         if let Some(kept) = self.panes.parsed.borrow().get(&at).filter(|kept| kept.patch.as_deref() == patch && kept.said.as_deref() == said) {

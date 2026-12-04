@@ -916,6 +916,17 @@
     "sent_title": "Fix the merge line freshness chip",
     "sent_at": "2026-11-09T08:40:00Z",
     "created_at": "2026-11-09T08:30:00Z"
+   },
+   {
+    "id": "note-s1",
+    "repository": "armada",
+    "number": 2209,
+    "path": "apps/desktop/src/main/forge.ts",
+    "line": 52,
+    "side": "right",
+    "body": "Open the panel on the pull request's own tab.",
+    "status": "open",
+    "created_at": "2026-11-08T17:10:00Z"
    }
   ]
  }
