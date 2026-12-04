@@ -116,36 +116,45 @@ impl Fleet {
     }
 
     /// Every look the Job kept **that belongs to the branch**, against its commit: `at` names the branch and
-    /// commit, else the slot's own branch and head are read. **Nothing runs for a Job that kept none.**
+    /// commit, else the branch and head of the slot holding its walk are read. **Nothing runs for a Job that kept none.**
     pub async fn looks_compared(&self, session: &str, at: Option<(&str, &str)>, wait: Duration) -> Vec<(KeptLook, Compared)> {
         let kept = self.store().lock().await.kept_looks(session).unwrap_or_default();
         if kept.is_empty() {
             return Vec::new();
         }
-        let (place, head) = match self.walk_place(session).await {
-            Ok(found) => found,
-            Err(why) => return kept.into_iter().map(|look| (look, Compared::Unrun(why.clone()))).collect(),
-        };
         let base = match self.session_and_hosting(session).await {
             Ok((_, hosting)) => self.repositories().serving(&hosting.manifest_id).map(|served| crate::clashing::base_of(&served)),
             Err(_) => None,
         }
         .unwrap_or_else(|| "main".to_string());
-        let (branch, commit) = match at {
-            Some((branch, commit)) => (Some(branch.to_string()), commit.to_string()),
-            None => (None, head),
-        };
-        let (slot, read) = (place.slot.clone(), commit.clone());
-        let kept = tokio::task::spawn_blocking(move || {
-            let branch = branch.or_else(|| crate::walk_builds::git(&slot, &["symbolic-ref", "--short", "-q", "HEAD"]).ok());
-            kept.into_iter().filter(|look| belongs(&slot, look, branch.as_deref(), &read, &base)).collect::<Vec<_>>()
-        })
-        .await
-        .unwrap_or_default();
         let mut all = Vec::new();
+        // Each look from the slot that holds its walk, as its walk is built.
         for look in kept {
-            let answer = self.look_compared(session, &look, &place, &commit, wait).await;
-            all.push((look, answer));
+            let (place, head) = match self.walk_place(session, std::slice::from_ref(&look.walk)).await {
+                Ok(found) => found,
+                Err(why) => {
+                    all.push((look, Compared::Unrun(why)));
+                    continue;
+                }
+            };
+            let (branch, commit) = match at {
+                Some((branch, commit)) => (Some(branch.to_string()), commit.to_string()),
+                None => (None, head),
+            };
+            let (slot, read, base) = (place.slot.clone(), commit.clone(), base.clone());
+            let Ok((look, belonging)) = tokio::task::spawn_blocking(move || {
+                let branch = branch.or_else(|| crate::walk_builds::git(&slot, &["symbolic-ref", "--short", "-q", "HEAD"]).ok());
+                let belonging = belongs(&slot, &look, branch.as_deref(), &read, &base);
+                (look, belonging)
+            })
+            .await
+            else {
+                continue;
+            };
+            if belonging {
+                let answer = self.look_compared(session, &look, &place, &commit, wait).await;
+                all.push((look, answer));
+            }
         }
         all
     }
