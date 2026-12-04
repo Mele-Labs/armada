@@ -27,3 +27,13 @@ export function aspectOf(scene: Scene): number {
   const pad = 48;
   return Math.min(3, Math.max(0.6, (right - left + pad) / (bottom - top + pad)));
 }
+
+/**
+ * What a sketch is fitted to, as the key the fit is made again on. A canvas rounds it so a pixel's change does not move
+ * the view; a picture keeps every pixel, because its box is fixed and a mock that grows a little after the first fit
+ * would otherwise hang past the bottom of it.
+ */
+export function fitKeyOf(bounds: readonly number[], preview: boolean): string {
+  const unit = preview ? 1 : 20;
+  return bounds.map((n) => String(Math.round(n / unit) * unit)).join(",");
+}
