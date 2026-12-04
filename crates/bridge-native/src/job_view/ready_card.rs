@@ -1013,15 +1013,34 @@ impl JobView {
 
     /// The Job's newest open build whole, for the band's focus view of its one Ready to try row: the same detail, with Looks good,
     /// Needs rework, Show me how, Remind me and Refresh preview, and never the generic question deck with its Answer button.
+    /// A build already answered is not the one the row asks about: until the open one is read, nothing is drawn.
     pub(super) fn ready_in_band(&self, job: &SharedString, look: &Look, cx: &Context<Self>) -> AnyElement {
         let drawn = (|| {
             let (page, held) = (self.pages.get(job)?, self.thread(job, cx)?);
-            let (at, _) = card_named(&held.items, &format!("try:{job}"))?;
+            let asking = |state: ReadyState| held.items.iter().rposition(|item| matches!(item, ThreadItem::ReadyToTry(card) if card.state == state));
+            let at = asking(ReadyState::Open).or_else(|| asking(ReadyState::Later))?;
             let ThreadItem::ReadyToTry(card) = held.items.get(at)? else { return None };
             let wide = f32::from(self.pane.unwrap_or(px(720.)) - look.length(token::SPACE_4) * 2.);
             Some(self.ready_detail(card, super::acts::SHEET, wide, page, Local::now(), look, cx))
         })();
         drawn.unwrap_or_else(|| div().into_any_element())
+    }
+
+    /// Fleet serves a thread newest first, and raises the Job's one Ready to try row while any build is open, so the open build's card
+    /// can lie on a page older than the one held. Where the row stands, the held page has no card to try and an older one exists, that
+    /// page is read, and each after it until a card is held or the thread starts.
+    pub(super) fn want_older_build(&mut self, job: &SharedString, cx: &mut Context<Self>) {
+        if self.shown.as_ref() != Some(job) {
+            return;
+        }
+        let Some(fleet) = self.fleet.clone() else { return };
+        let ready = |source: ipc::WaitingSource| source == ipc::WaitingSource::ReadyToTry;
+        let asks = self.needs_of(job, cx).is_some_and(|view| view.sections.iter().flat_map(|section| &section.rows).any(|row| ready(row.source) && row.from.is_none()))
+            || self.record(job, cx).is_some_and(|record| record.waiting_for.iter().any(|one| ready(one.source)));
+        let unread = self.thread(job, cx).is_some_and(|held| held.older.is_some() && !held.items.iter().any(|item| matches!(item, ThreadItem::ReadyToTry(card) if matches!(card.state, ReadyState::Open | ReadyState::Later))));
+        if asks && unread {
+            fleet.update(cx, |fleet, cx| fleet.read_older(job, cx));
+        }
     }
 
     /// A press on a Job's builds to try, on its Needs you row or its For you row: the review panel opens over the window with each build
@@ -1036,7 +1055,15 @@ impl JobView {
             // A build's own id names that build, and the Job's row its newest.
             if id.contains('@') { asking.find(|asking| asking == id) } else { asking.next() }
         });
-        let Some(pick) = pick else { return self.go_to_ready(job, id, window, cx) };
+        let Some(pick) = pick else {
+            // The Job's one row asks about a build whose card is on a page of the thread not read yet: it is read now, and a press
+            // on the row opens nothing and shuts nothing until it is here. Only a build named by its own id has a line to go to.
+            if !id.contains('@') {
+                self.want_older_build(&SharedString::from(job.to_string()), cx);
+                return false;
+            }
+            return self.go_to_ready(job, id, window, cx);
+        };
         // A build put off that nothing waits on him for any more is in no list, so the sheet opens on it as on an artifact he opened.
         let listed = self.job_asks(job, None, cx).iter().any(|item| item.id == pick);
         let opened = (!listed).then_some(pick.as_str());
