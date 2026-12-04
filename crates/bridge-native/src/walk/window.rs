@@ -1155,8 +1155,8 @@ mod tests {
     #[gpui::test]
     fn the_pull_request_tab_fixes_walk_plays_up_to_its_search(cx: &mut TestAppContext) {
         // The test platform does not pass ⌘F on from a text box as the real one does, so the search
-        // steps are played by Fleet's headless check alone.
-        plays_through(cx, "native-pr-tab-fixes", 29);
+        // steps, from the one that shows the file list's field, are played by Fleet's headless check alone.
+        plays_through(cx, "native-pr-tab-fixes", 34);
     }
 
     #[gpui::test]

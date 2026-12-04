@@ -10,6 +10,7 @@ use gpui::{
     div, point, prelude::*, px, Animation, AnimationExt as _, AnyElement, ClipboardItem, Context, Entity, FontWeight, KeyDownEvent, Pixels, Role, ScrollHandle, SharedString, Subscription, Task, Window,
 };
 use gpui_component::input::{Enter, InputEvent, Textarea, TextareaState};
+use gpui_component::Sizable;
 use ipc::{
     PullRequestCheckState, PullRequestEntry, PullRequestMergeable, PullRequestPage, PullRequestReviewState, PullRequestReviewer, PullRequestReviewerKind, PullRequestVerdict, PullRequestWriteKind,
     PullReviewThread,
@@ -68,6 +69,8 @@ pub(super) struct PullPanel {
     _rereading: Option<Task<()>>,
     /// The comment box, its words kept under `pull-request:panel:{repository}#{number}`.
     pub say: Entity<TextareaState>,
+    /// Whether the comment box holds the keys: it stands as one row while it does not and is empty.
+    pub composing: std::rc::Rc<std::cell::Cell<bool>>,
     pub write: PullRequestWriteKind,
     pub writing: bool,
     pub write_said: Option<SharedString>,
@@ -660,6 +663,10 @@ fn strip_comments(text: &str) -> String {
     out
 }
 
+/// The comment box's least and most rows: one while it is folded, three to eight once it takes the keys.
+const FOLDED_ROWS: (usize, usize) = (1, 1);
+const GROWN_ROWS: (usize, usize) = (3, 8);
+
 impl JobView {
     /// A pull request's row was pressed: its tab opens and reads the page, or comes forward as it was left where it is open.
     pub(super) fn open_pull(&mut self, pull: Pull, window: &mut Window, cx: &mut Context<Self>) {
@@ -668,14 +675,34 @@ impl JobView {
         }
         let key = PullPanel::kept_key(&pull);
         let kept = self.draft_words(&key);
-        let say = cx.new(|cx| TextareaState::new(window, cx).auto_grow(3, 8));
+        // The box is one row until it takes the keys or holds words, and folds back when it loses them empty.
+        let (low, high) = if kept.is_empty() { FOLDED_ROWS } else { GROWN_ROWS };
+        // Focus and Blur reach the box only in an active window: one in the back folds it, as leaving it does.
+        let say = cx.new(|cx| TextareaState::new(window, cx).auto_grow(low, high));
         say.update(cx, |say, cx| say.set_value(kept, window, cx));
+        let composing = std::rc::Rc::new(std::cell::Cell::new(false));
+        let held = composing.clone();
         let typing = cx.subscribe_in(&say, window, move |this, say, event: &InputEvent, _, cx| {
-            if matches!(event, InputEvent::Change) {
-                let text = say.read(cx).value().to_string();
-                this.keep_words(&key, &text, cx);
-                cx.notify();
+            let rows = match event {
+                InputEvent::Change => {
+                    let text = say.read(cx).value().to_string();
+                    this.keep_words(&key, &text, cx);
+                    (text.is_empty() && !held.get()).then_some(FOLDED_ROWS)
+                }
+                InputEvent::Focus => {
+                    held.set(true);
+                    Some(GROWN_ROWS)
+                }
+                InputEvent::Blur => {
+                    held.set(false);
+                    say.read(cx).value().is_empty().then_some(FOLDED_ROWS)
+                }
+                _ => None,
+            };
+            if let Some((low, high)) = rows {
+                say.update(cx, |say, cx| say.set_auto_grow(low, high, cx));
             }
+            cx.notify();
         });
         let panel = PullPanel {
             pull,
@@ -684,6 +711,7 @@ impl JobView {
             read_as: None,
             _rereading: None,
             say,
+            composing,
             write: PullRequestWriteKind::Comment,
             writing: false,
             write_said: None,
@@ -1981,9 +2009,10 @@ impl JobView {
     }
 
     /// The comment box at the panel's foot (`PullRequestComposer`): the box, Comment, Approve or Request
-    /// changes, and the button that sends it.
+    /// changes, and the button that sends it. One row while it neither holds the keys nor words.
     fn pull_composer(&self, panel: &PullPanel, look: &Look, cx: &Context<Self>) -> AnyElement {
         let text = panel.say.read(cx).value().to_string();
+        let folded = !panel.composing.get() && text.is_empty();
         let kind = panel.write;
         let on = !panel.writing && may_write(kind, &text);
         let pick = |which: PullRequestWriteKind| {
@@ -2045,26 +2074,39 @@ impl JobView {
                     this.write_pull(window, cx);
                 }
             }))
+            // A press on its edge takes the keys too, as a press on its words does.
+            .on_click(cx.listener(|this, _, window, cx| {
+                if let Some(panel) = this.pull_panel() {
+                    let focus = gpui::Focusable::focus_handle(panel.say.read(cx), cx);
+                    window.focus(&focus, cx);
+                }
+            }))
             .px(look.length(token::SPACE_3))
-            .py(look.length(token::SPACE_2))
+            // Folded, one line stands a control high.
+            .when(folded, |field| field.h(look.length(token::H_CONTROL)).flex().items_center().overflow_hidden())
+            .when(!folded, |field| field.py(look.length(token::SPACE_2)))
             .rounded(look.length(token::RADIUS_MD))
             .border(look.length(token::BORDER_WIDTH))
             .border_color(look.color(token::BORDER_DEFAULT))
             .bg(look.color(token::BG_SUNKEN))
-            .child(Textarea::new(&panel.say).appearance(false));
-        div()
+            .child(Textarea::new(&panel.say).appearance(false).with_size(gpui_component::Size::Small));
+        let field = labelled(field, Role::TextInput, "Comment");
+        let column = div()
             .flex_none()
             .flex()
             .flex_col()
             .gap(look.length(token::SPACE_2))
             .px(look.length(token::SPACE_6))
-            .py(look.length(token::SPACE_3))
+            .py(look.length(if folded { token::SPACE_2 } else { token::SPACE_3 }))
             .border_t(look.length(token::BORDER_WIDTH))
-            .border_color(look.color(token::BORDER_DEFAULT))
-            .child(labelled(field, Role::TextInput, "Comment"))
-            .child(div().flex().items_center().gap(look.length(token::SPACE_2)).child(kinds).child(div().flex_1()).child(send))
-            .children(said)
-            .into_any_element()
+            .border_color(look.color(token::BORDER_DEFAULT));
+        // Folded, the box, the switch and the act share one row.
+        let column = if folded {
+            column.child(div().flex().items_center().gap(look.length(token::SPACE_2)).child(div().flex_1().min_w_0().child(field)).child(kinds).child(send))
+        } else {
+            column.child(field).child(div().flex().items_center().gap(look.length(token::SPACE_2)).child(kinds).child(div().flex_1()).child(send))
+        };
+        column.children(said).into_any_element()
     }
 }
 
@@ -2308,6 +2350,44 @@ mod tests {
             redraw(cx);
             assert!(find(cx, Role::Region, "Status").is_none(), "{tab:?} draws no merge box: its own content starts under the strip");
         }
+    }
+
+    #[gpui::test]
+    fn the_comment_box_is_one_row_until_it_takes_the_keys_and_folds_back_when_it_loses_them_empty(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::{redraw, rooted_job};
+        let (view, cx) = rooted_job(cx, "job-pulls", "mock-01", gpui::size(px(2400.), px(900.)), |_| {});
+        // Focus and Blur reach a box only in the window in front.
+        cx.update(|window, _| window.activate_window());
+        view.update_in(cx, |view, window, cx| {
+            let pull = view.pulls_of("mock-01", cx).into_iter().find(|pull| pull.number == 2209).expect("the Job holds #2209");
+            view.open_pull(pull, window, cx);
+        });
+        redraw(cx);
+        let at = |cx: &mut gpui::VisualTestContext, role: Role, name: &str| {
+            cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), role, name).map(|one| one.bounds)).unwrap_or_else(|| panic!("{name} was not drawn"))
+        };
+        let focus = |view: &Entity<JobView>, cx: &mut gpui::VisualTestContext, the_box: bool| {
+            view.update_in(cx, |view, window, cx| {
+                let panel = view.pull_panel().expect("the panel is open");
+                let handle = if the_box { gpui::Focusable::focus_handle(panel.say.read(cx), cx) } else { panel.files_focus.clone() };
+                window.focus(&handle, cx);
+            });
+            redraw(cx);
+        };
+        let (folded, kinds) = (at(cx, Role::TextInput, "Comment"), at(cx, Role::TabList, "Write"));
+        assert!((folded.center().y - kinds.center().y).abs() < px(2.), "folded, the box and Comment, Approve and Request changes share one row: {folded:?}, {kinds:?}");
+        assert!(folded.size.height <= px(32.), "one line, a control high: {folded:?}");
+        focus(&view, cx, true);
+        let grown = at(cx, Role::TextInput, "Comment");
+        assert!(grown.size.height > folded.size.height, "with the keys it grows: {grown:?} from {folded:?}");
+        assert!(at(cx, Role::TabList, "Write").origin.y >= grown.bottom(), "and the switch stands under it");
+        focus(&view, cx, false);
+        assert_eq!(at(cx, Role::TextInput, "Comment").size.height, folded.size.height, "empty, it folds back once the keys leave");
+        focus(&view, cx, true);
+        cx.simulate_input("Looks right");
+        redraw(cx);
+        focus(&view, cx, false);
+        assert!(at(cx, Role::TextInput, "Comment").size.height > folded.size.height, "holding words, it stays grown");
     }
 
     #[gpui::test]
