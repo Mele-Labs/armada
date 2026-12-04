@@ -798,8 +798,6 @@ impl JobView {
             mock,
             mate,
             mock_needs: HashMap::new(),
-            owner_acts: Vec::new(),
-            owner_wait: None,
             pull_filter: Default::default(),
             mock_queued: if mock_on { crate::mock::queued() } else { Default::default() },
             mock_ready: Vec::new(),
@@ -808,6 +806,8 @@ impl JobView {
             #[cfg(test)]
             mock_refusing: Vec::new(),
             mock_refusals: crate::mock::refusals(),
+            owner_acts: Vec::new(),
+            owner_wait: None,
             mock_changes,
             shown: None,
             compact_refused: HashMap::new(),
