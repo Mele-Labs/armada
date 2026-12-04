@@ -370,20 +370,25 @@ Any other Command runs on a press ([Manifest](manifest.md), *Commands*).
 
 ### What a Job proposes
 
-> **Rule.** A Job may propose changes to its own project's board, and nothing changes until he approves.
+> **Rule.** A Job may propose changes to its own project's board, and each kind of change does what the project's setting for it says.
 > Why: the board is his, and a Job sees only the project its session stands in.
 
-A Job proposes a layout, a metric recipe that reads, or a command pinned to the Checks block.
-Each proposal is drawn dashed with the Job's name and listed in his Needs you with Approve and Dismiss.
+A Job proposes a layout, a metric recipe that reads, or a command pinned to the Checks block, and notes or settles an open decision.
+The project's Settings, under What Jobs may change on the Project tab, hold one choice per kind: Ask me, Add straight away or Not allowed.
+A project that says nothing asks for every kind but noting a decision, which is added straight away.
+
+Ask me holds the change as a proposal, drawn dashed with the Job's name and listed in his Needs you with Approve and Dismiss.
 Approve writes it into the project's file and keeps every other value there.
 Dismiss drops it.
 The Job is told in its thread either way.
+Add straight away writes it at once and tells the Job so.
+Not allowed refuses it with a sentence naming the setting and where he changes it.
 
 A pinned command is kept in the project's file, never in a repository's `armada.yml`.
 It asks him before its first run, and again whenever a Job changes it; after that, one press runs it.
 
 Open decisions are questions the project waits on him for, kept in the project for him alone.
-A Job notes one, and he or a Job settles it with an outcome.
+A Job notes one, and he settles it with an outcome; a Job's outcome waits for his Approve unless the project adds it straight away.
 A Job in no project has no board, and its acts are refused with a sentence saying so ([Projects](../practices/protocol/projects.md), *What a Job proposes*).
 
 **The Dashboard is the native Bridge's alone.**

@@ -9,7 +9,6 @@ use ipc::{BoardChange, BoardProposal, BoardProposals, PinnedCommands, ProjectDec
 
 use super::board::{Asking, Board, Source};
 use super::layout::{BlockKind, Layout};
-use super::model::ProposedSettle;
 use super::{mock, wire};
 
 /// What Fleet refuses a run of a pinned command with until he confirms its line.
@@ -37,8 +36,6 @@ pub(super) struct Acts {
     pub proposals: Option<BoardProposals>,
     pub pinned: Option<PinnedCommands>,
     pub decisions: Option<ProjectDecisions>,
-    /// Outcomes Jobs proposed for open decisions. Only the mock holds any: the wire does not carry them yet.
-    pub settles: Vec<ProposedSettle>,
     pub show_settled: bool,
     pub settling: Option<Settling>,
     /// What the mock board was told to send.
@@ -228,16 +225,10 @@ impl Board {
         cx.notify();
     }
 
-    /// The mock Fleet does what the proposal asked: a pin is pinned and asks first, a layout is kept, an outcome settles.
+    /// The mock Fleet does what the proposal asked: a pin is pinned and asks first, a layout is kept, a decision is noted or
+    /// settled.
     fn mock_answer(&mut self, project: &str, id: String, approve: bool, cx: &mut Context<Self>) {
         self.acts.sent.push(if approve { Sent::Approve(id.clone()) } else { Sent::Dismiss(id.clone()) });
-        if let Some(settle) = self.acts.settles.iter().position(|one| one.id == id).map(|at| self.acts.settles.remove(at)) {
-            if approve {
-                self.mock_settle(&settle.decision, settle.outcome, "Cart cleanup");
-            }
-            cx.notify();
-            return;
-        }
         let Some(read) = self.acts.proposals.as_mut() else { return };
         let Some(at) = read.proposals.iter().position(|one| one.id == id) else { return };
         let proposal = read.proposals.remove(at);
@@ -253,6 +244,12 @@ impl Board {
                     self.apply_kept(project, Some(layout), cx);
                 }
                 BoardChange::Metric { .. } => {}
+                BoardChange::Note { decision } => {
+                    if let Some(read) = self.acts.decisions.as_mut() {
+                        read.decisions.push(decision);
+                    }
+                }
+                BoardChange::Settle { decision, outcome } => self.mock_settle(&decision, outcome, &proposal.job_title),
             }
         }
         cx.notify();
@@ -423,7 +420,6 @@ impl Board {
         self.acts.proposals = Some(mock::proposals(project));
         self.acts.pinned = Some(mock::pinned(project));
         self.acts.decisions = Some(mock::decisions(project));
-        self.acts.settles = mock::settles(project);
         self.acts.settling = None;
         self.proposals_changed(cx);
     }

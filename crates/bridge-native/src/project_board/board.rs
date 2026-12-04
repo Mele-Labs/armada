@@ -1008,12 +1008,12 @@ impl Board {
                 let more = model::proposal_needs(self.acts.held(&project.id), &items, now);
                 items.extend(more);
                 if let Some(read) = self.acts.decisions.as_ref().filter(|read| read.project == project.id) {
-                    items.extend(model::settle_needs(&self.acts.settles, &read.decisions));
+                    items.extend(model::settle_needs(&model::settles_of(self.acts.held(&project.id)), &read.decisions));
                 }
                 Fill::items(items)
             }
             BlockKind::Decisions => match &self.acts.decisions {
-                Some(read) if read.project == project.id => Fill::items(model::decisions(&read.decisions, &self.acts.settles, self.acts.show_settled, now)),
+                Some(read) if read.project == project.id => Fill::items(model::decisions(&read.decisions, &model::settles_of(self.acts.held(&project.id)), self.acts.show_settled, now)),
                 _ => Fill::Reading,
             },
             BlockKind::Run => self.run_fill(project),

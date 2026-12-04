@@ -411,21 +411,32 @@ A Job in no project is refused 422 `fleet.job_in_no_project` with a sentence say
 | Act | Body | Answer |
 |---|---|---|
 | `read_project_board` | `GET /project_board?session_id=` | `JobProjectBoard`: the layout, metrics, pinned commands and decisions the file keeps, and this Job's proposals held |
-| `propose_project_board` | `{ layout, session_id? }` | `BoardProposal`, change `layout` |
+| `propose_project_board` | `{ layout, session_id? }` | `BoardProposal`, change `layout`, `applied` where it was written at once |
 | `try_project_metric` | `{ recipe, session_id? }` | `MetricReading`, nothing kept |
 | `propose_metric` | `{ recipe, session_id? }` | `BoardProposal`, change `metric`, held only where the recipe read |
 | `propose_pinned_command` | `{ command: { id, title, repository, run }, session_id? }` | `BoardProposal`, change `pinned_command` |
-| `note_decision` | `{ question, session_id? }` | `ProjectDecisions` |
-| `settle_decision` | `{ decision, outcome, session_id? }` | `ProjectDecisions` |
+| `note_decision` | `{ question, session_id? }` | `ProjectDecisions`, with `proposal` where it is held, change `note` |
+| `settle_decision` | `{ decision, outcome, session_id? }` | `ProjectDecisions`, with `proposal` where it is held, change `settle` |
 
-**Every change a Job makes is a proposal Fleet holds until he approves or dismisses it.**
+**What a Job's change does is the project's setting for its kind**, `values.jobs_may_change`, set on the Project tab's Settings under What Jobs may change.
+Its kinds are `layout`, `metrics`, `pinned`, `noting` and `settling`, each `ask`, `add` or `off`, kept in the project's file and named only where the project changed it.
+A project that names none asks for every kind but `noting`, which is `add`.
+Kit refuses the key, since it is each project's own.
+`get_values` for a project answers every kind resolved in `ResolvedValues.jobs_may_change`, and for no project answers none.
+
+| Word | What the Job's change does |
+|---|---|
+| `ask` | Held as a proposal until he approves or dismisses it, as below |
+| `add` | Written into the project's file at once, as Approve writes it, and the answer says `applied`; nothing is held |
+| `off` | Refused 409 `fleet.board_change_off`, with a sentence naming the setting and where he changes it |
+
 A proposal is kept in Fleet's store, in `board_proposals`, and not in the project's file.
 It is one Job's on this Mac, so it never reaches his other Macs or the synced file, and it outlives a restart as any row does.
-A Job holds one proposal for the layout and one for each recipe or command id, and proposing again replaces the one held.
+A Job holds one proposal for the layout, one for each recipe or command id and one for each decision it notes or settles, and proposing again replaces the one held.
 `replaces` is true where the project already keeps what the proposal would replace.
 
 Each proposal is an item of the Job's Needs you, `board_proposal:<id>`, with Approve and Dismiss, listed while the Job is live and after it ends.
-Its text is the question, such as `Pin the command Seed the shop to the Shop board?`.
+Its text is the question, such as `Pin the command Seed the shop to the Shop board?` or `Settle the decision Keep the old page? as No.?`.
 Bridge draws the proposal dashed on the board with `job_title`.
 
 | Bridge op | Route | Answer |
@@ -435,7 +446,8 @@ Bridge draws the proposal dashed on the board with `job_title`.
 | `dismiss_board_proposal` | `POST /projects/project/:project/proposals/:proposal/dismiss` | `BoardProposals` |
 
 Approve writes the change into the project's file as `edit_project` writes values, so every other value the file keeps stays and `projects.changed` is published.
-A layout replaces `look.board`, a recipe is kept as `save_metric` keeps one, and a pinned command is added or replaces the one of its id.
+A layout replaces `look.board`, a recipe is kept as `save_metric` keeps one, a pinned command is added or replaces the one of its id, a noted decision is added, and a settle settles its decision with `settled_by` the Job's title.
+A settle whose decision he settled first is refused 409 `fleet.decision_settled`, and the proposal stays held until he dismisses it.
 Dismiss drops the proposal and writes nothing.
 Answering the item in Needs you is the same act, and dismissing the item is Dismiss.
 The Job is told in its thread either way.
@@ -463,8 +475,9 @@ The run is the main checkout's run, as a Checks entry's is, with the whole tree 
 
 A decision is a question the project waits on him for, kept in the project's file as `values.look.decisions`, for him alone.
 A Job notes one with `note_decision`, and it is open, `noted_by` the Job's title.
-He settles one from Bridge, and a Job settles one with `settle_decision`; either gives its `outcome`, and `settled_by` is the Job's title or `you`.
-Noting and settling write the file at once and are not proposals.
+He settles one from Bridge, and a Job proposes an outcome with `settle_decision`; either gives its `outcome`, and `settled_by` is the Job's title or `you`.
+His own settle writes the file at once.
+A Job's noting and settling are as its project's setting says, under *What a Job proposes*: by default noting writes at once and a settle waits for his Approve.
 
 | Bridge op | Route | Answer |
 |---|---|---|

@@ -974,10 +974,9 @@ impl NewProjectSheet {
     // -- menus ----------------------------------------------------------------------------------------------
 
     /// A setting's word, as the sheet shows it, and whether it is changed from what every project uses.
-    /// The groups of settings this source keeps: what Jobs may change only where it is kept.
+    /// The groups of settings the sheet draws.
     pub fn groups(&self) -> impl Iterator<Item = &'static values::Group> {
-        let jobs = self.wire.carries_jobs_may_change();
-        values::GROUPS.iter().filter(move |group| jobs || group.title != values::JOBS_MAY_CHANGE_TITLE)
+        values::GROUPS.iter()
     }
 
     pub fn shown(&self, key: Key) -> Option<(String, bool)> {

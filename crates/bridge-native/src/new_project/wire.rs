@@ -123,12 +123,6 @@ fn unreachable<T: Send + 'static>() -> Task<Result<T, String>> {
 }
 
 impl Wire {
-    /// Whether this source keeps what Jobs may change on the Project tab: only the mock, until Fleet carries
-    /// `ValuesSet.jobs_may_change`, so a live pick is never drawn and then dropped.
-    pub fn carries_jobs_may_change(&self) -> bool {
-        matches!(self, Wire::Mock(_))
-    }
-
     fn port(&self, cx: &App) -> Option<u16> {
         match self {
             Wire::Live(fleet) => fleet.read(cx).held().port(),

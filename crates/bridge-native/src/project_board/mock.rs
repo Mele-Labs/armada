@@ -296,7 +296,7 @@ fn ago(minutes: i64) -> Instant {
 }
 
 fn proposal(id: &str, job: &str, title: &str, minutes: i64, question: &str, change: ipc::BoardChange) -> ipc::BoardProposal {
-    ipc::BoardProposal { id: id.into(), project: SHOP.0.into(), job: ipc::SessionId::carried(job.to_string()), job_title: title.into(), proposed_at: ago(minutes), question: question.into(), replaces: false, change }
+    ipc::BoardProposal { id: id.into(), project: SHOP.0.into(), job: ipc::SessionId::carried(job.to_string()), job_title: title.into(), proposed_at: ago(minutes), question: question.into(), replaces: false, applied: false, change }
 }
 
 /// The recipe a Job proposed for the Shop board.
@@ -311,13 +311,22 @@ pub fn orders_recipe() -> ipc::MetricRecipe {
     }
 }
 
-/// What Fleet holds for the project: on Shop, a panel and a pin two Jobs proposed. Every other project has none.
+/// What Fleet holds for the project: on Shop, a panel, a pin and an outcome for the guest carts, each from a Job. Every
+/// other project has none.
 pub fn proposals(project: &str) -> ipc::BoardProposals {
     let proposals = if project == SHOP.0 {
         let pin = ipc::PinnedCommand { id: "clear-cache".into(), title: "Clear the cache".into(), repository: SHOP_WEB.into(), run: "npm run cache:clear".into() };
         vec![
             proposal("proposal-orders", "mock-shop-1", "Add order metrics", 25, "Add the panel Orders per hour to the Shop board?", ipc::BoardChange::Metric { recipe: orders_recipe() }),
             proposal("proposal-cache", "mock-shop-2", "Speed up the product page", 8, "Pin the command Clear the cache to the Shop board?", ipc::BoardChange::PinnedCommand { command: pin }),
+            proposal(
+                "proposal-carts",
+                "mock-shop-3",
+                "Cart cleanup",
+                4,
+                "Settle the decision Do guest carts expire after a day or a week? as A week, then the cart is emptied?",
+                ipc::BoardChange::Settle { decision: "guest-carts".into(), outcome: "A week, then the cart is emptied".into() },
+            ),
         ]
     } else {
         Vec::new()
@@ -359,15 +368,7 @@ pub fn decisions(project: &str) -> ipc::ProjectDecisions {
     } else {
         Vec::new()
     };
-    ipc::ProjectDecisions { project: project.into(), decisions }
-}
-
-/// The outcomes Jobs proposed for open decisions: on Shop, one for the guest carts. Fleet does not send these yet.
-pub fn settles(project: &str) -> Vec<super::model::ProposedSettle> {
-    if project != SHOP.0 {
-        return Vec::new();
-    }
-    vec![super::model::ProposedSettle { id: "proposal-carts".into(), decision: "guest-carts".into(), job: "mock-shop-3".into(), job_title: "Cart cleanup".into(), outcome: "A week, then the cart is emptied".into() }]
+    ipc::ProjectDecisions { project: project.into(), decisions, proposal: None }
 }
 
 /// The Shop repositories' own Checks and a Command, under its pinned commands.

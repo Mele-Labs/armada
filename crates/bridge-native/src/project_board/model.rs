@@ -467,6 +467,8 @@ pub fn proposal_what(change: &BoardChange) -> String {
         BoardChange::Layout { .. } => "the layout".to_string(),
         BoardChange::Metric { recipe } => format!("the panel {}", recipe.title),
         BoardChange::PinnedCommand { command } => format!("the pinned command {}", command.title),
+        BoardChange::Note { decision } => format!("the open decision {}", decision.question),
+        BoardChange::Settle { .. } => "settling the decision".to_string(),
     }
 }
 
@@ -476,10 +478,11 @@ pub fn proposed(proposal: &BoardProposal) -> Proposed {
 }
 
 /// A proposal in Needs you, like any other item there: the Job's title, the question, and a press that opens the Job. A Job
-/// already listed for that same question is not listed twice.
+/// already listed for that same question is not listed twice. A settle is listed under its decision, by `settle_needs`.
 pub fn proposal_needs(proposals: &[BoardProposal], listed: &[Item], now: DateTime<Utc>) -> Vec<Item> {
     proposals
         .iter()
+        .filter(|one| !matches!(one.change, BoardChange::Settle { .. }))
         .filter(|one| !listed.iter().any(|item| item.key == format!("job-{}", one.job.as_str()) && item.meta.as_deref() == Some(one.question.as_str())))
         .map(|one| {
             let since = age(one.proposed_at.as_str(), now);
@@ -528,8 +531,7 @@ pub fn pinned_rows(project: &Project, pinned: &[PinnedCommandShown], proposals: 
 
 // ---- Open decisions --------------------------------------------------------------------------------------------------
 
-/// An outcome a Job proposed for an open decision, waiting for his Approve. **Fleet does not carry this yet**: the board
-/// draws it from the mock alone until it does (`BoardChange` has no settle).
+/// An outcome a Job proposed for an open decision, waiting for his Approve: a held `BoardChange::Settle`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ProposedSettle {
     pub id: String,
@@ -537,6 +539,23 @@ pub struct ProposedSettle {
     pub job: String,
     pub job_title: String,
     pub outcome: String,
+}
+
+/// The settles among the proposals Fleet holds.
+pub fn settles_of(proposals: &[BoardProposal]) -> Vec<ProposedSettle> {
+    proposals
+        .iter()
+        .filter_map(|one| match &one.change {
+            BoardChange::Settle { decision, outcome } => Some(ProposedSettle {
+                id: one.id.clone(),
+                decision: decision.clone(),
+                job: one.job.as_str().to_string(),
+                job_title: one.job_title.clone(),
+                outcome: outcome.clone(),
+            }),
+            _ => None,
+        })
+        .collect()
 }
 
 /// Each settle a Job proposed, in Needs you as any other proposal is: the Job's title, the question, and a press that opens the Job.
