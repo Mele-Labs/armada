@@ -430,7 +430,8 @@
    "id": "method-code",
    "type": "code",
    "lang": "sh",
-   "text": "armada check crates/bridge-native:test --changed"
+   "text": "armada check crates/bridge-native:test --changed",
+   "run": true
   },
   {
    "id": "decide",

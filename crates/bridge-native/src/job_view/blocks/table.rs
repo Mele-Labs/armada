@@ -19,7 +19,8 @@ fn width_of(column: &Column, rows: &[Vec<Cell>], at: usize, look: &Look) -> Opti
     // A character of the table's type is about half its size wide, and a status adds its dot.
     let per = look.length(token::TEXT_SM) * 0.58;
     let dot = if column.kind() == CellKind::Status { look.length(token::SPACE_4) } else { px(0.) };
-    let wide = per * longest as f32 + dot + look.length(token::SPACE_4);
+    // Each cell keeps room either side of its words.
+    let wide = per * longest as f32 + dot + look.length(token::SPACE_3) * 2.;
     let most = look.length(token::SPACE_12) * 4.;
     match column.kind() {
         CellKind::Status | CellKind::Number => Some(wide.min(most)),
@@ -62,7 +63,7 @@ impl BlockPage {
             .text_color(look.color(token::FG_SUBTLE))
             .children(columns.iter().enumerate().map(|(at, column)| {
                 let label = column.label().to_string();
-                labelled(place(at, div().id(SharedString::from(format!("blocks-column:{id}:{at}")))).pr(if at + 1 < columns.len() { look.length(token::SPACE_4) } else { px(0.) }).child(SharedString::from(label.clone())), Role::ColumnHeader, label)
+                labelled(place(at, div().id(SharedString::from(format!("blocks-column:{id}:{at}")))).px(look.length(token::SPACE_3)).child(SharedString::from(label.clone())), Role::ColumnHeader, label)
             }));
         let last = rows.len().saturating_sub(1);
         let lines = rows.iter().enumerate().map(|(row, cells)| {
@@ -103,7 +104,7 @@ impl BlockPage {
                                 .into_any_element(),
                         };
                         let cell_id = SharedString::from(format!("blocks-cell:{id}:{row}:{at}"));
-                        labelled(place(at, div().id(cell_id)).pr(if at + 1 < columns.len() { look.length(token::SPACE_4) } else { px(0.) }).tooltip(tip(SharedString::from(text.clone()))).child(drawn), Role::Cell, text)
+                        labelled(place(at, div().id(cell_id)).px(look.length(token::SPACE_3)).tooltip(tip(SharedString::from(text.clone()))).child(drawn), Role::Cell, text)
                     })),
                 Role::Row,
                 name,

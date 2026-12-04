@@ -32,7 +32,11 @@ impl BlockPage {
         let gutter = room != Room::Narrow;
         let mut rows: Vec<AnyElement> = Vec::new();
         let measure = self.bounds.get(COLUMN).cloned();
-        rows.push(self.row("~header", self.header(document, shape, cx), gutter.then(|| self.requests(look, cx)).flatten(), px(0.), shape, room, measure, cx));
+        // The requests he holds stand at the top of the notes, or under the header where the notes stand under the words.
+        let requests = self.requests(shape, cx);
+        let (side, under) = if gutter { (requests, None) } else { (None, requests) };
+        rows.push(self.row("~header", self.header(document, shape, cx), side, px(0.), shape, room, measure, cx));
+        rows.extend(under.map(|send| div().flex().pt(look.length(token::SPACE_4)).child(send).into_any_element()));
         let lead = document.blocks.first().filter(|first| matches!(first.body, BlockBody::Prose { size: ProseSize::Lead, .. }));
         let mut rest: &[Block] = &document.blocks;
         if let Some(lead) = lead {
@@ -50,7 +54,6 @@ impl BlockPage {
             };
             rows.push(self.block_row(block, shape, room, above, cx));
         }
-        let strip = (room != Room::Wide).then(|| self.strip(look, cx));
         div()
             .id(SharedString::from(format!("blocks-scroll:{}", self.page)))
             .flex_1()
@@ -60,10 +63,13 @@ impl BlockPage {
             .track_scroll(&self.scroll)
             // The contents follow the words, so the section he is in is marked as he scrolls.
             .on_scroll(cx.listener(|_, _, _, cx| cx.notify()))
-            .children(strip)
             .child(
                 div()
                     .relative()
+                    .w_full()
+                    // The words and the notes stand in the middle of the pane.
+                    .max_w(column_most(look) + gutter_width(look) + look.length(token::SPACE_8) * 3.)
+                    .mx_auto()
                     .flex()
                     .flex_col()
                     .px(look.length(if room == Room::Narrow { token::SPACE_4 } else { token::SPACE_8 }))
@@ -71,6 +77,7 @@ impl BlockPage {
                     .pb(look.length(token::SPACE_12) * 3.)
                     .children(rows)
                     .children((room != Room::Narrow).then(|| self.margin(shape, cx)).flatten())
+                    .children(self.selection_float(shape, cx))
                     .child(self.margin_probe(cx)),
             )
             .into_any_element()
@@ -106,7 +113,7 @@ impl BlockPage {
             return row.into_any_element();
         }
         // The notes hang from the top of their row and take none of its height, so the words keep their own spacing.
-        let side = side.map(|side| div().absolute().top_0().left_0().w_full().child(side));
+        let side = side.map(|side| div().absolute().top_0().left_0().w_full().flex().child(side));
         row.child(div().relative().flex_none().w(gutter_width(look)).children(side)).into_any_element()
     }
 
@@ -119,7 +126,7 @@ impl BlockPage {
             BlockBody::Heading { text, level } => self.heading(&id, text, *level, shape),
             BlockBody::Callout { title, .. } => self.callout(&id, title.as_deref(), block.tone, shape, cx),
             BlockBody::Quote { cite, .. } => self.quote(&id, cite.as_deref(), shape, cx),
-            BlockBody::Code { text, lang, .. } => self.code(&id, text, lang.as_deref(), shape),
+            BlockBody::Code { text, lang, run } => self.code(&id, text, lang.as_deref(), *run, shape, cx),
             BlockBody::Table { columns, rows } => self.table(&id, columns, rows, shape),
             BlockBody::Chart { spec, graph } => self.chart(&id, spec.as_ref(), graph.as_deref(), shape),
             BlockBody::Takes { question, takes } => self.takes(&id, question, takes, shape, room, cx),

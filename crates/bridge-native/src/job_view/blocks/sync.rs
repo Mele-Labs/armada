@@ -70,7 +70,7 @@ fn key_of(place: Place, job: &str, page: &str) -> String {
 }
 
 impl Held {
-    fn get(&self, place: Place, job: &str, page: &str) -> Option<Entity<BlockPage>> {
+    pub(in crate::job_view) fn get(&self, place: Place, job: &str, page: &str) -> Option<Entity<BlockPage>> {
         self.pages.get(&key_of(place, job, page)).map(|(page, _)| page.clone())
     }
 }
@@ -101,6 +101,14 @@ impl JobView {
                 }
             }
         }
+        // Each block document card in the shown Job's thread draws a miniature of its page.
+        if let Some(id) = self.shown.clone() {
+            let cards = self.thread(&id, cx).map(|held| held.items.iter().filter_map(|item| match item {
+                ipc::ThreadItem::Document(card) if is_block_document(&card.page) => Some((card.page.clone(), card.revision)),
+                _ => None,
+            }).collect::<Vec<_>>()).unwrap_or_default();
+            wanted.extend(cards.into_iter().map(|(page, revision)| (Place::Card, id.clone(), page, revision)));
+        }
         if let Some(item) = self.review_chosen().filter(|_| self.review_open()) {
             for (page, revision, _) in self.panel_pages_of(&item, cx).into_iter().filter(|(page, _, _)| is_block_document(page)) {
                 wanted.push((Place::Sheet, SharedString::from(item.job.clone()), page, revision));
@@ -117,7 +125,7 @@ impl JobView {
                     }
                 }
                 None => {
-                    let made = cx.new(|cx| BlockPage::new(job.clone(), page.clone(), revision, window, cx));
+                    let made = cx.new(|cx| BlockPage::new(place, job.clone(), page.clone(), revision, window, cx));
                     let carrying = cx.subscribe_in(&made, window, |this, made, event: &BlockEvent, window, cx| this.blocks_pressed(made, event, window, cx));
                     self.block_pages.pages.insert(key, (made.clone(), carrying));
                     self.blocks_fetch(made, window, cx);
@@ -125,6 +133,11 @@ impl JobView {
             }
         }
         self.blocks_previews(window, cx);
+        self.blocks_worlds(cx);
+    }
+
+    /// Each open page told what Fleet and the view hold besides it.
+    pub(in crate::job_view) fn blocks_worlds(&mut self, cx: &mut Context<Self>) {
         let open: Vec<Entity<BlockPage>> = self.block_pages.pages.values().map(|(page, _)| page.clone()).collect();
         for page in open {
             let world = self.blocks_world(&page, cx);
@@ -132,17 +145,9 @@ impl JobView {
         }
     }
 
-    /// Every block document card in the shown Job's thread, and every one the review sheet holds, has its preview read
-    /// once.
+    /// Every block document the review sheet holds has its preview read once.
     fn blocks_previews(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let mut wanted: Vec<(String, String, u32)> = Vec::new();
-        if let Some(id) = self.shown.clone() {
-            let cards = self.thread(&id, cx).map(|held| held.items.iter().filter_map(|item| match item {
-                ipc::ThreadItem::Document(card) if is_block_document(&card.page) => Some((id.to_string(), card.page.clone(), card.revision)),
-                _ => None,
-            }).collect::<Vec<_>>()).unwrap_or_default();
-            wanted.extend(cards);
-        }
         if let Some(item) = self.review_chosen().filter(|_| self.review_open()) {
             wanted.extend(self.panel_pages_of(&item, cx).into_iter().filter(|(page, _, _)| is_block_document(page)).map(|(page, revision, _)| (item.job.clone(), page, revision)));
         }
@@ -290,7 +295,13 @@ impl JobView {
                 }
             }
         }
-        World { project, when, live, notes, votes, jobs, pulls }
+        let runs = self.blocks_runs(&job);
+        World { project, when, live, notes, votes, jobs, pulls, runs }
+    }
+
+    /// Each command run in Job `job`'s view, as its run reads: its glyph and words.
+    fn blocks_runs(&self, job: &str) -> HashMap<String, (&'static str, SharedString)> {
+        self.dock_of(job).map(|dock| dock.runs.iter().map(|(command, mark)| (command.clone(), mark.look())).collect()).unwrap_or_default()
     }
 
     /// Pull request `number`: the document's Job's own first, else any Job's that holds one of that number.
@@ -329,6 +340,7 @@ impl JobView {
                     self.open_pull(pull, window, cx);
                 }
             }
+            BlockEvent::Run(command) => self.run_item(command.clone(), window, cx),
             BlockEvent::Link(address) => {
                 if !self.open_pull_address(address, window, cx) {
                     cx.open_url(address);
@@ -385,6 +397,7 @@ impl JobView {
         let view = div().id(SharedString::from(format!("reader-blocks:{name}"))).relative().flex_1().min_h_0().min_w_0().flex().children(page.clone());
         let over = self.margin_over(id, name, held, look, cx);
         let (job, reader) = (id.clone(), name.to_string());
+        let acts_page = page.clone();
         labelled(
             div()
                 .id("row-tab-body")
@@ -393,19 +406,41 @@ impl JobView {
                 .flex()
                 .flex_col()
                 .bg(look.color(token::BG_BASE))
+                // ⌘F finds in the document, and ⌘G and ⇧⌘G step while its box is open; the rest are the Job's.
+                .on_action(cx.listener(move |this, act: &crate::keymap::Act, window, cx| {
+                    let Some(page) = acts_page.clone() else { return cx.propagate() };
+                    if act.is("thread_find") {
+                        this.blocks_open_find(&page, window, cx);
+                    } else if (act.is("thread_find_next") || act.is("thread_find_previous")) && page.read(cx).finding {
+                        let by = if act.is("thread_find_next") { 1 } else { -1 };
+                        page.update(cx, |page, cx| page.find_step(by, cx));
+                    } else {
+                        cx.propagate();
+                    }
+                }))
                 .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
                     let mods = &event.keystroke.modifiers;
                     if mods.modified() {
                         return;
                     }
+                    // While a box holds the caret every key is its own: a letter is a letter.
+                    let finding = page.as_ref().is_some_and(|page| page.read(cx).find_focused(window, cx));
+                    if finding || this.reader_of(&job, &reader).is_some_and(|held| held.typing(window, cx)) {
+                        return;
+                    }
                     match event.keystroke.key.as_str() {
                         "escape" if this.margin_close(&job, &reader, window, cx) => cx.stop_propagation(),
                         // N comments on the words he selected, as in any reader.
-                        "n" if !this.reader_of(&job, &reader).is_some_and(|held| held.margin.typing(window, cx)) => {
+                        "n" => {
                             if let Some(page) = page.clone() {
                                 cx.stop_propagation();
                                 page.update(cx, |page, cx| page.comment_on_selection(cx));
                             }
+                        }
+                        // T opens the contents, as on a page.
+                        "t" => {
+                            cx.stop_propagation();
+                            this.blocks_contents(&job, &reader, true, window, cx);
                         }
                         // D, R and S are the band's, as on a page.
                         key @ ("d" | "r" | "s") => {
@@ -448,7 +483,7 @@ impl BlockPage {
     /// N: a comment on the words he selected, where he selected any.
     pub(in crate::job_view) fn comment_on_selection(&mut self, cx: &mut Context<Self>) {
         let Some((block, quote)) = self.selected.take() else { return };
-        let at = self.spot(&block);
+        let at = self.picked_spot().or_else(|| self.spot(&block));
         let section = self.section_of(&block);
         cx.emit(BlockEvent::Comment { quote: quote.trim().to_string(), block, section, at });
         cx.notify();

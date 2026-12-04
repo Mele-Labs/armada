@@ -139,6 +139,13 @@ impl Look {
         Look::build(&self.id, self.tone, layer)
     }
 
+    /// This look with every length `by` times its own: a miniature drawn in the same tokens.
+    pub fn scaled(&self, by: f32) -> Look {
+        let mut look = self.clone();
+        look.resolved.lengths.values_mut().for_each(|one| *one *= by);
+        look
+    }
+
     /// `dark`, `light`, a catalogue id or a mod's name: what is drawn, which may not be what was chosen.
     pub fn id(&self) -> &str {
         &self.id

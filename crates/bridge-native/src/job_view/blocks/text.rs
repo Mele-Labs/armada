@@ -9,7 +9,7 @@ use ipc::blocks::{ProseSize, Tone};
 use super::layout::{group, said_of};
 use super::theme::{hue, Shape};
 use super::{BlockEvent, BlockPage};
-use crate::job_view::rows::{glyph, Size};
+use crate::job_view::rows::{glyph, tip, Size};
 use crate::job_view::sketch_card::mixed;
 use crate::labels::labelled;
 use crate::look::{token, Look, Token};
@@ -159,39 +159,121 @@ impl BlockPage {
         )
     }
 
-    /// Code in the mono face on a sunken ground, its language at the top right.
-    pub(super) fn code(&self, id: &str, text: &str, lang: Option<&str>, shape: &Rc<Shape>) -> AnyElement {
+    /// Code in the mono face on a sunken ground: its language, then Run where the Job offers the command to run, and
+    /// Copy, along its top. A run's screen stands under it, as under a thread's run.
+    pub(super) fn code(&self, id: &str, text: &str, lang: Option<&str>, run: bool, shape: &Rc<Shape>, cx: &Context<Self>) -> AnyElement {
         let look = &shape.look;
+        let copied = self.copied.as_deref() == Some(id);
+        let copy = {
+            let (said, glyph_name, ink) = if copied { ("Copied", "check", look.color(token::STATUS_COMPLETED_SUCCESS)) } else { ("Copy", "copy", look.color(token::FG_SUBTLE)) };
+            let words = text.to_string();
+            let key = id.to_string();
+            labelled(
+                code_press(look, format!("blocks-copy:{id}"), ink)
+                    .tooltip(tip(if copied { "Copied to the clipboard" } else { "Copy the code" }))
+                    .on_click(cx.listener(move |this, _, window, cx| this.copy_code(&key, &words, window, cx)))
+                    .child(glyph(look, glyph_name, Size::Small, ink))
+                    .child(said),
+                Role::Button,
+                said,
+            )
+        };
+        let command = text.trim().to_string();
+        let ran = self.world.runs.get(&command).cloned();
+        let run = run.then(|| {
+            let (glyph_name, said, ink) = match &ran {
+                Some((glyph_name, words)) => (*glyph_name, words.clone(), look.color(token::FG_MUTED)),
+                None => ("play", SharedString::from("Run"), look.color(token::FG_SUBTLE)),
+            };
+            let running = ran.is_some();
+            labelled(
+                code_press(look, format!("blocks-run:{id}"), ink)
+                    .tooltip(tip("Run it on your Mac"))
+                    .when(!running, |press| press.on_click(cx.listener({
+                        let command = command.clone();
+                        move |_, _, _, cx| cx.emit(BlockEvent::Run(command.clone()))
+                    })))
+                    .child(glyph(look, glyph_name, Size::Small, ink))
+                    .child(said.clone()),
+                Role::Button,
+                if running { said } else { SharedString::from("Run") },
+            )
+        });
+        let top = div()
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_1))
+            .pl(look.length(token::SPACE_4))
+            .pr(look.length(token::SPACE_2))
+            .py(look.length(token::SPACE_1))
+            .border_b(look.length(token::BORDER_WIDTH))
+            .border_color(look.color(token::BORDER_SUBTLE))
+            .child(div().flex_1().text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::FG_SUBTLE)).children(lang.map(|lang| SharedString::from(lang.to_string()))))
+            .children(run)
+            .child(copy);
+        let screen = crate::terminal::run::under_item(&self.job, &command, cx).map(|pane| div().w_full().border_t(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)).child(pane));
         labelled(
             div()
                 .id(SharedString::from(format!("blocks-code:{id}")))
-                .relative()
                 .w_full()
-                .px(look.length(token::SPACE_4))
-                .py(look.length(token::SPACE_3))
+                .flex()
+                .flex_col()
                 .rounded(shape.corner())
+                .overflow_hidden()
                 .bg(look.color(token::BG_SUNKEN))
                 .border(look.length(token::BORDER_WIDTH))
                 .border_color(look.color(token::BORDER_SUBTLE))
-                .font_family(crate::job_view::rows::mono(look))
-                .text_size(look.length(token::TEXT_XS))
-                .line_height(look.length(token::LEADING_SM))
-                .text_color(look.color(token::FG_DEFAULT))
-                .children(lang.map(|lang| {
+                .child(top)
+                .child(
                     div()
-                        .absolute()
-                        .top(look.length(token::SPACE_2))
-                        .right(look.length(token::SPACE_3))
-                        .text_size(look.length(token::TEXT_2XS))
-                        .text_color(look.color(token::FG_SUBTLE))
-                        .child(SharedString::from(lang.to_string()))
-                }))
-                .child(SharedString::from(text.to_string())),
+                        .px(look.length(token::SPACE_4))
+                        .py(look.length(token::SPACE_3))
+                        .font_family(crate::job_view::rows::mono(look))
+                        .text_size(look.length(token::TEXT_XS))
+                        .line_height(look.length(token::LEADING_SM))
+                        .text_color(look.color(token::FG_DEFAULT))
+                        .child(SharedString::from(text.to_string())),
+                )
+                .children(screen),
             Role::Group,
             format!("Code: {}", said_of(text)),
         )
         .into_any_element()
     }
+
+    /// The code's words go to the clipboard, and its Copy reads Copied for a moment.
+    fn copy_code(&mut self, key: &str, words: &str, window: &mut gpui::Window, cx: &mut Context<Self>) {
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(words.to_string()));
+        self.copied = Some(key.to_string());
+        self._copied = Some(cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(COPIED_FOR).await;
+            let _ = this.update(cx, |this, cx| {
+                this.copied = None;
+                cx.notify();
+            });
+        }));
+        cx.notify();
+    }
+}
+
+/// How long Copy reads Copied.
+const COPIED_FOR: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// A quiet press along a code block's top: a glyph and a word.
+fn code_press(look: &Look, id: String, ink: gpui::Hsla) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(SharedString::from(id))
+        .flex_none()
+        .flex()
+        .items_center()
+        .gap(look.length(token::SPACE_1))
+        .h(look.length(token::H_CONTROL_SM))
+        .px(look.length(token::SPACE_2))
+        .rounded(look.length(token::RADIUS_MD))
+        .text_size(look.length(token::TEXT_XS))
+        .text_color(ink)
+        .cursor_pointer()
+        .hover(|style| style.bg(look.color(token::BG_HOVER)).text_color(look.color(token::FG_DEFAULT)))
 }
 
 /// A look's colour for a tone, for a part that draws in it.

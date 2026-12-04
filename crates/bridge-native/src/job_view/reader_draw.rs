@@ -249,24 +249,10 @@ impl JobView {
                     said,
                 )
             });
-            let row = div()
-                .id(SharedString::from(format!("reader-band:{name}")))
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_end()
-                .gap(look.length(token::SPACE_2))
-                .px(look.length(token::SPACE_4))
-                .py(look.length(token::SPACE_2))
-                .bg(look.color(token::BG_BASE))
-                .border_b(look.length(token::BORDER_WIDTH))
-                .border_color(look.color(token::BORDER_SUBTLE))
-                .child(picker)
-                .child(state_chip(look, format!("reader-state:{name}"), subject.stand, subject.words.as_deref(), None))
-                .children(away)
-                .children(shared)
-                .child(self.reader_share_button(id, name, look, cx));
-            return (labelled(row, Role::Toolbar, "Reader acts").into_any_element(), None);
+            // The state stands only where it says more than that he is reading it.
+            let chip = (subject.stand != super::band_card::Stand::Reading).then(|| state_chip(look, format!("reader-state:{name}"), subject.stand, subject.words.as_deref(), None));
+            let share = self.reader_share_button(id, name, look, cx);
+            return (self.blocks_controls(id, name, held, picker, chip, away, shared.map(IntoElement::into_any_element), share, look, cx), None);
         }
         let (picker_at_top, picker_pinned) = if pinned { (None, Some(picker)) } else { (Some(picker), None) };
         let (answers_at_top, answers_pinned) = if pinned { (Vec::new(), answers) } else { (answers, Vec::new()) };

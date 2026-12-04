@@ -2,19 +2,21 @@
 //!
 //! | Part | Draws |
 //! |---|---|
-//! | Contents | At the left: Search, then every level-2 heading, the section the words are at marked (`contents.rs`) |
+//! | Find | ⌘F's box in the reader's controls, each match marked and stepped through (`find.rs`) |
 //! | Header | The title, one quiet line, and what changed as one line with Show (`header.rs`) |
 //! | Blocks | Each block by its `type`, on its surface, in grids and stacks (`layout.rs` and a file a group) |
 //! | Notes | His requests at the top, then each margin thread level with its words, a line joining them (`notes.rs`) |
 //!
-//! A narrow pane folds the contents into a strip above the words and puts each note under its paragraph. The page is
+//! The contents are a menu in the reader's controls (`sync.rs`). A narrow pane puts each note under its paragraph. The page is
 //! read from Fleet by the Job view (`sync.rs`), which hands it what Fleet holds besides: the threads, the votes, and the
 //! Jobs and pull requests its cards name.
 
 mod buttons;
+mod card;
 mod cards;
 mod chart;
-mod contents;
+mod controls;
+mod find;
 mod header;
 mod layout;
 mod notes;
@@ -34,19 +36,24 @@ use gpui_component::text::TextViewState;
 use ipc::blocks::{BlockBody, BlockDocument};
 
 pub(super) use sync::Held;
+use find::find_key;
 
 use crate::graph::compile::Chart;
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look, Token};
 use theme::Shape;
 
-/// Where a block page is drawn: in its Job's tab, or in the review sheet. Each has a page of its own, so the two never
-/// share an element.
+/// Where a block page is drawn: in its Job's tab, in the review sheet, or as the miniature on its card in the thread.
+/// Each has a page of its own, so no two share an element.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Place {
     Tab,
     Sheet,
+    Card,
 }
+
+/// How large a card's miniature draws the page.
+const MINIATURE: f32 = 0.72;
 
 /// The page as read from Fleet.
 enum Read {
@@ -71,6 +78,8 @@ pub(super) enum BlockEvent {
     OpenPull(u64),
     /// A link to a place outside the document.
     Link(String),
+    /// Run on a code block the Job offers to run: the command, run on his Mac as a thread's run is.
+    Run(String),
 }
 
 /// One margin thread as a note shows it.
@@ -113,12 +122,15 @@ pub(super) struct World {
     pub notes: Option<Vec<Note>>,
     /// The newest pick cast on each takes block, by its id.
     pub votes: HashMap<String, String>,
+    /// Each command run from the Job's view, by its words: its glyph and its words, as a thread's run reads.
+    pub runs: HashMap<String, (&'static str, SharedString)>,
     pub jobs: HashMap<String, CardFacts>,
     pub pulls: HashMap<u64, CardFacts>,
 }
 
 /// One block document, drawn natively. **Render only reads**: what it draws is worked out as the page arrives.
 pub(super) struct BlockPage {
+    pub place: Place,
     pub job: SharedString,
     pub page: String,
     /// The revision wanted, the newest the thread names.
@@ -152,11 +164,20 @@ pub(super) struct BlockPage {
     said: Option<SharedString>,
     /// Words he selected, and the block they are in.
     selected: Option<(String, String)>,
+    /// Where the pointer went down, while a drag may be selecting words.
+    down: Option<gpui::Point<Pixels>>,
     search: Entity<InputState>,
     query: String,
-    /// The block the search last went to.
-    found: Option<String>,
+    /// Whether the find box is open.
+    pub finding: bool,
+    /// Every place the find box's words were found, in the page's order: a text view's key and the words' range in it.
+    matches: Vec<(String, std::ops::Range<usize>)>,
+    /// The match the page went to.
+    at_match: usize,
     shape: RefCell<Option<(Look, Rc<Shape>)>>,
+    /// The code block whose Copy reads Copied, for a moment.
+    copied: Option<String>,
+    _copied: Option<gpui::Task<()>>,
     /// Watches the Job's graphs while a chart names one of them.
     book: Option<Subscription>,
     _watch: Vec<Subscription>,
@@ -165,18 +186,19 @@ pub(super) struct BlockPage {
 impl EventEmitter<BlockEvent> for BlockPage {}
 
 impl BlockPage {
-    pub(super) fn new(job: SharedString, page: String, revision: u32, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search"));
+    pub(super) fn new(place: Place, job: SharedString, page: String, revision: u32, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Find"));
         let typed = cx.subscribe_in(&search, window, |this: &mut BlockPage, search, event: &InputEvent, _, cx| match event {
             InputEvent::Change => {
                 this.query = search.read(cx).value().trim().to_string();
-                this.found = None;
-                this.search_next(cx);
+                crate::drafts::keep(&find_key(&this.job, &this.page), &this.query, cx);
+                this.find(cx);
             }
-            InputEvent::PressEnter { .. } => this.search_next(cx),
+            InputEvent::PressEnter { shift, .. } => this.find_step(if *shift { -1 } else { 1 }, cx),
             _ => {}
         });
         BlockPage {
+            place,
             job,
             page,
             revision,
@@ -196,10 +218,15 @@ impl BlockPage {
             sending: None,
             said: None,
             selected: None,
+            down: None,
             search,
             query: String::new(),
-            found: None,
+            finding: false,
+            matches: Vec::new(),
+            at_match: 0,
             shape: RefCell::new(None),
+            copied: None,
+            _copied: None,
             book: None,
             _watch: vec![typed],
         }
@@ -299,25 +326,18 @@ impl BlockPage {
             return shape.clone();
         }
         let theme = self.document().map(|document| document.theme.clone()).unwrap_or_default();
-        let shape = Rc::new(Shape::of(&theme, app));
+        let mut shape = Shape::of(&theme, app);
+        if self.place == Place::Card {
+            shape.look = shape.look.scaled(MINIATURE);
+        }
+        let shape = Rc::new(shape);
         *held = Some((app.clone(), shape.clone()));
         shape
     }
 
-    /// A text view moved, by a selection or a layout: the selection is read, and the marks laid again once its words are.
+    /// A text view moved, by a selection or a layout: its marks are laid again once its words are.
     fn text_moved(&mut self, state: &Entity<TextViewState>, cx: &mut Context<Self>) {
         let Some(key) = self.texts.iter().find(|(_, one)| *one == state).map(|(key, _)| key.clone()) else { return };
-        let words = state.read(cx).selected_text();
-        let block = key.split('/').next().unwrap_or_default().to_string();
-        if !words.trim().is_empty() {
-            if self.selected.as_ref().is_none_or(|(on, said)| *on != block || *said != words) {
-                self.selected = Some((block, words));
-                cx.notify();
-            }
-        } else if self.selected.as_ref().is_some_and(|(on, _)| *on == block) && !state.read(cx).is_selecting() {
-            self.selected = None;
-            cx.notify();
-        }
         self.paint_one(&key, state, cx);
     }
 
@@ -343,15 +363,9 @@ impl BlockPage {
             let lit = self.lit.as_deref() == Some(note.thread.as_str());
             marks.push((range, note_ink(&look, note.request).opacity(if lit { 0.4 } else { 0.2 })));
         }
-        if self.query.chars().count() > 1 {
-            let lower = text.to_lowercase();
-            let wanted = self.query.to_lowercase();
-            // Lower casing can move a byte offset; a hit is kept only where the words are the same length both ways.
-            if lower.len() == text.len() {
-                for (at, _) in lower.match_indices(&wanted) {
-                    marks.push((at..at + wanted.len(), look.color(token::STATUS_AWAITING_REVIEW).opacity(0.35)));
-                }
-            }
+        for (at, (_, range)) in self.matches.iter().enumerate().filter(|(_, (on, _))| on == key) {
+            let current = at == self.at_match;
+            marks.push((range.clone(), look.color(token::STATUS_AWAITING_REVIEW).opacity(if current { 0.75 } else { 0.3 })));
         }
         if self.painted.get(key).map_or(marks.is_empty(), |was| *was == marks) {
             return;
@@ -373,27 +387,6 @@ impl BlockPage {
         }
         self.lit = thread;
         self.paint(cx);
-        cx.notify();
-    }
-
-    /// The next block that holds what he searched for, scrolled to.
-    fn search_next(&mut self, cx: &mut Context<Self>) {
-        self.paint(cx);
-        let Some(document) = self.document().cloned() else { return };
-        if self.query.chars().count() < 2 {
-            cx.notify();
-            return;
-        }
-        let wanted = self.query.to_lowercase();
-        let holding: Vec<String> = document.every_block().into_iter().filter(|block| words_of(block).to_lowercase().contains(&wanted)).map(key_of).collect();
-        let next = match self.found.as_ref().and_then(|found| holding.iter().position(|one| one == found)) {
-            Some(at) => holding.get(at + 1).or(holding.first()).cloned(),
-            None => holding.first().cloned(),
-        };
-        if let Some(next) = next {
-            self.go_to(&next, cx);
-            self.found = Some(next);
-        }
         cx.notify();
     }
 
@@ -467,17 +460,6 @@ pub(super) fn key_of(block: &ipc::blocks::Block) -> String {
     block.id.clone().unwrap_or_else(|| format!("~b{:x}", block as *const ipc::blocks::Block as usize))
 }
 
-/// The words a block holds, as a search reads them.
-fn words_of(block: &ipc::blocks::Block) -> String {
-    match &block.body {
-        BlockBody::Prose { text, .. } | BlockBody::Heading { text, .. } | BlockBody::Callout { text, .. } | BlockBody::Quote { text, .. } | BlockBody::Code { text, .. } => text.clone(),
-        BlockBody::Table { columns, rows } => columns.iter().map(|one| one.label().to_string()).chain(rows.iter().flatten().map(|cell| cell.text().to_string())).collect::<Vec<_>>().join(" "),
-        BlockBody::Takes { question, takes } => std::iter::once(question.clone()).chain(takes.iter().flat_map(|take| [take.title.clone(), take.text.clone().unwrap_or_default()])).collect::<Vec<_>>().join(" "),
-        BlockBody::Pr { snapshot, .. } | BlockBody::Job { snapshot, .. } => snapshot.as_ref().map(|one| one.title.clone()).unwrap_or_default(),
-        _ => String::new(),
-    }
-}
-
 /// A note's hue: his requests in the review hue, comments in the accent.
 fn note_ink(look: &Look, request: bool) -> gpui::Hsla {
     look.color(if request { token::STATUS_AWAITING_REVIEW } else { token::ACCENT })
@@ -486,23 +468,18 @@ fn note_ink(look: &Look, request: bool) -> gpui::Hsla {
 /// How wide the pane is, as it decides what draws.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Room {
-    /// Contents, words and notes.
+    /// The words with the notes beside them.
     Wide,
-    /// A strip of contents above the words, and the notes beside them.
-    Medium,
-    /// The strip, and each note under its paragraph.
+    /// Each note under its paragraph.
     Narrow,
 }
 
 impl Room {
     fn of(width: Pixels, look: &Look) -> Room {
         let column = look.length(token::SPACE_12) * 12.;
-        let rail = look.length(token::SPACE_12) * 4.;
         let gutter = look.length(token::SPACE_12) * 5.;
-        if width >= column + rail + gutter + look.length(token::SPACE_8) * 4. {
+        if width >= column + gutter + look.length(token::SPACE_8) * 3. {
             Room::Wide
-        } else if width >= column + gutter {
-            Room::Medium
         } else {
             Room::Narrow
         }
@@ -535,7 +512,18 @@ impl Render for BlockPage {
         .size_full();
         let width = self.frame.get().size.width;
         let room = if width > px(0.) { Room::of(width, look) } else { Room::Wide };
-        let root = div().id(SharedString::from(format!("blocks:{}", self.page))).relative().size_full().flex().bg(look.color(token::BG_BASE)).text_color(look.color(token::FG_DEFAULT)).font_family(look.font_stack(token::FONT_SANS).into_iter().next().unwrap_or_default()).child(probe);
+        let root = div()
+            .id(SharedString::from(format!("blocks:{}", self.page)))
+            .relative()
+            .size_full()
+            .flex()
+            .bg(look.color(token::BG_BASE))
+            .text_color(look.color(token::FG_DEFAULT))
+            .font_family(look.font_stack(token::FONT_SANS).into_iter().next().unwrap_or_default())
+            // The window holds the selection: where the drag began and ended says which words, and where the bar stands.
+            .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, event: &gpui::MouseDownEvent, _, _| this.down = Some(event.position)))
+            .on_mouse_up(gpui::MouseButton::Left, cx.listener(|this, event: &gpui::MouseUpEvent, window, cx| this.released(event.position, window, cx)))
+            .child(probe);
         let document = match &self.read {
             Read::Ready(document) => document.clone(),
             Read::Waiting => return root.child(self.skeleton(look)).into_any_element(),
@@ -543,13 +531,44 @@ impl Render for BlockPage {
                 return root.child(div().p(look.length(token::SPACE_8)).child(super::acts::refusal(look, &format!("blocks:{}", self.page), why.clone()))).into_any_element();
             }
         };
+        if self.place == Place::Card {
+            return root.child(self.miniature(&document, &shape, cx)).into_any_element();
+        }
         let column = self.column(&document, &shape, room, cx);
-        let rail = (room == Room::Wide).then(|| self.rail(look, cx));
-        labelled(root.children(rail).child(column), Role::Region, format!("Document: {}", document.title)).into_any_element()
+        labelled(root.child(column), Role::Region, format!("Document: {}", document.title)).into_any_element()
     }
 }
 
 impl BlockPage {
+    /// A card's miniature: the lead, then the first block that shows what the page is, a chart, a table, cards or
+    /// takes. The card clips it and takes its presses.
+    fn miniature(&self, document: &Rc<BlockDocument>, shape: &Rc<Shape>, cx: &Context<Self>) -> AnyElement {
+        let look = &shape.look;
+        let pad = look.length(token::SPACE_6);
+        let width = (self.frame.get().size.width - pad * 2.).max(px(0.));
+        let lead = document.blocks.iter().find(|block| matches!(block.body, BlockBody::Prose { .. }));
+        let rich = document.blocks.iter().find(|block| {
+            matches!(block.body, BlockBody::Chart { .. } | BlockBody::Table { .. } | BlockBody::Takes { .. } | BlockBody::Grid { .. } | BlockBody::Stack { .. } | BlockBody::Job { .. } | BlockBody::Pr { .. })
+        });
+        div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap(shape.gap() + look.length(token::SPACE_2))
+            .px(pad)
+            .pt(look.length(token::SPACE_4))
+            .children(lead.into_iter().chain(rich).map(|block| self.block(block, shape, Room::Wide, width, cx)))
+            .into_any_element()
+    }
+
+    /// The document's kind, as its card names it, once it has come.
+    pub(super) fn kind(&self) -> Option<String> {
+        let kind = self.document()?.kind.trim().to_string();
+        let mut chars = kind.chars();
+        chars.next().map(|first| first.to_uppercase().chain(chars).collect())
+    }
+
     /// The shapes drawn while the page comes: a title, a line and three paragraphs.
     fn skeleton(&self, look: &Look) -> AnyElement {
         let bar = |wide: f32, tall: Pixels| div().h(tall).w(gpui::relative(wide)).rounded(look.length(token::RADIUS_SM)).bg(look.color(token::FG_DEFAULT).opacity(0.07));

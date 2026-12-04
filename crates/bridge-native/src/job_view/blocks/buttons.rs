@@ -11,8 +11,6 @@ pub(super) enum Press {
     Primary,
     /// Words alone, a ground under them on hover.
     Quiet,
-    /// A raised ground with a hairline.
-    Plain,
 }
 
 /// A button of the document; the caller adds `on_click`, its tooltip and its label.
@@ -34,11 +32,6 @@ pub(super) fn button(look: &Look, shape: &Shape, id: String, said: &'static str,
     let styled = match press {
         Press::Primary => base.bg(look.color(token::ACCENT)).text_color(look.color(token::TEXT_ON_ACCENT)).when(on, |button| button.hover(|style| style.bg(look.color(token::ACCENT_HOVER)))),
         Press::Quiet => base.text_color(look.color(token::FG_MUTED)).when(on, |button| button.hover(|style| style.bg(look.color(token::BG_RAISED)).text_color(look.color(token::FG_DEFAULT)))),
-        Press::Plain => base
-            .bg(look.color(token::BG_RAISED))
-            .border_color(look.color(token::BORDER_DEFAULT))
-            .text_color(look.color(token::FG_DEFAULT))
-            .when(on, |button| button.hover(|style| style.bg(look.color(token::BG_HOVER)).border_color(look.color(token::BORDER_STRONG)))),
     };
     styled.when(on, |button| button.cursor_pointer()).when(!on, |button| button.opacity(0.4))
 }
