@@ -45,6 +45,10 @@ pub enum Asked {
     ReadRepository(String),
     /// A sentence needs the feature catalog of this project, by Fleet's id. The answer is [`DispatchSheet::set_features`].
     ReadFeatures(String),
+    /// `@` lists the design catalogue of this repository, by its name. The answer is [`DispatchSheet::set_design`].
+    ReadDesign(String),
+    /// `@` lists the live artifacts of this project's Jobs, by Fleet's id. The answer is [`DispatchSheet::set_artifacts`].
+    ReadArtifacts(String),
     /// Words rested in a feature blank of this project: which of its features are they about, by meaning. The answer is
     /// [`DispatchSheet::set_meaning`].
     ReadMeaning { project: String, words: String },
@@ -152,6 +156,14 @@ pub struct DispatchSheet {
     /// The features picked from the `@` list as `(project, slug, title)`: the words hold only `@<title>`, so the sheet keeps what it
     /// stood for until the request is sent.
     features_tagged: Vec<(String, String, String)>,
+    /// The design catalogue of one repository, by its name, and the live artifacts of one project's Jobs, by Fleet's id, as last
+    /// answered; and the ones asked for that have not answered.
+    design: Option<(String, Vec<crate::job_view::offer::Designed>)>,
+    design_asked: Option<String>,
+    artifacts: Option<(String, Vec<ipc::ProjectArtifact>)>,
+    artifacts_asked: Option<String>,
+    /// The design entries and artifacts picked from the `@` list: the words hold only `@<title>`, so the sheet keeps the tag.
+    tags_picked: Vec<SessionTag>,
     /// The states ⌘Z goes back to, newest last, and the ones it came from, for ⌘Y.
     past: Vec<Shape>,
     future: Vec<Shape>,
@@ -243,6 +255,11 @@ impl DispatchSheet {
             catalog: None,
             features_asked: None,
             features_tagged: Vec::new(),
+            design: None,
+            design_asked: None,
+            artifacts: None,
+            artifacts_asked: None,
+            tags_picked: Vec::new(),
             past: Vec::new(),
             future: Vec::new(),
             run: None,
@@ -450,6 +467,11 @@ impl DispatchSheet {
             .collect()
     }
 
+    /// The design entries and artifacts picked from `@` whose `@<title>` is still in `words`, as the tags the first message carries.
+    pub(super) fn tags_held(&self, words: &str) -> Vec<SessionTag> {
+        self.tags_picked.iter().filter(|tag| words.contains(&format!("@{}", tag.title))).cloned().collect()
+    }
+
     /// The tools picked, as the tags the first message carries.
     pub(super) fn tools_held(&self) -> Vec<SessionTag> {
         self.tools.iter().map(|one| one.tag.clone()).collect()
@@ -473,6 +495,9 @@ impl DispatchSheet {
         // `@` lists the project's features: they are asked for as the first one is typed, where no sentence has asked.
         if words.get(..cursor).is_some_and(|before| before.contains('@')) {
             self.want_features_for_at(cx);
+            // The project's artifacts are read again on each fresh `@`.
+            let fresh = self.mention(&words, cursor).is_some_and(|menu| menu.trigger == Trigger::At && menu.query.is_empty());
+            self.want_tagged(fresh, cx);
         }
         self.menu = self.mention(&words, cursor).filter(|menu| !menu.rows.is_empty());
         self.reread(&words, cx);
@@ -707,6 +732,72 @@ impl DispatchSheet {
         cx.notify();
     }
 
+    /// Ask for the design catalogue of the repository the picker names, once, and the artifacts of its project's Jobs, once and
+    /// again where `fresh`, for `@`'s rows.
+    fn want_tagged(&mut self, fresh: bool, cx: &mut Context<Self>) {
+        if let Some(repository) = self.repository() {
+            let held = self.design.as_ref().is_some_and(|(held, _)| *held == repository);
+            if !held && self.design_asked.as_ref() != Some(&repository) {
+                self.design_asked = Some(repository.clone());
+                cx.emit(Asked::ReadDesign(repository));
+            }
+        }
+        if let Some(project) = self.project() {
+            let held = self.artifacts.as_ref().is_some_and(|(held, _)| *held == project);
+            if (!held || fresh) && self.artifacts_asked.as_ref() != Some(&project) {
+                self.artifacts_asked = Some(project.clone());
+                cx.emit(Asked::ReadArtifacts(project));
+            }
+        }
+    }
+
+    /// The app's answer to [`Asked::ReadDesign`]: the repository's design entries, or none where Fleet could not say.
+    pub fn set_design(&mut self, repository: String, design: Vec<crate::job_view::offer::Designed>, cx: &mut Context<Self>) {
+        if self.design_asked.as_ref() == Some(&repository) {
+            self.design_asked = None;
+        }
+        self.design = Some((repository, design));
+        self.retake_at(cx);
+    }
+
+    /// The app's answer to [`Asked::ReadArtifacts`]: the live artifacts of the project's Jobs, newest first.
+    pub fn set_artifacts(&mut self, project: String, artifacts: Vec<ipc::ProjectArtifact>, cx: &mut Context<Self>) {
+        if self.artifacts_asked.as_ref() == Some(&project) {
+            self.artifacts_asked = None;
+        }
+        self.artifacts = Some((project, artifacts));
+        self.retake_at(cx);
+    }
+
+    /// An `@` list open, or typed before its rows came, takes the rows that came in.
+    fn retake_at(&mut self, cx: &mut Context<Self>) {
+        if self.story.is_none() && self.menu.as_ref().map_or(true, |menu| menu.trigger == Trigger::At) {
+            let words = self.words(cx);
+            let cursor = self.request.read(cx).cursor().min(words.len());
+            if words.get(..cursor).is_some_and(|before| before.contains('@')) {
+                let active = self.menu.as_ref().map_or(0, |menu| menu.active);
+                self.menu = self.mention(&words, cursor).filter(|menu| !menu.rows.is_empty()).map(|menu| Menu { active: active.min(menu.rows.len() - 1), ..menu });
+            }
+        }
+        cx.notify();
+    }
+
+    /// The design entries `@` lists: those of the repository the picker names, else none.
+    fn design_now(&self) -> &[crate::job_view::offer::Designed] {
+        match (&self.design, self.repository()) {
+            (Some((held, design)), Some(repository)) if *held == repository => design.as_slice(),
+            _ => &[],
+        }
+    }
+
+    /// The artifacts `@` lists: those of the project the picker names, else none, so a repository in no project lists none.
+    fn artifacts_now(&self) -> &[ipc::ProjectArtifact] {
+        match (&self.artifacts, self.project()) {
+            (Some((held, artifacts)), Some(project)) if *held == project => artifacts.as_slice(),
+            _ => &[],
+        }
+    }
+
     /// The keys while a blank has them. True where the sentence took the key.
     fn story_keys(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let before = self.shape_now(cx);
@@ -861,7 +952,7 @@ impl DispatchSheet {
                 return None;
             }
         }
-        let rows = self.face.mentions.rows(trigger, &query, &self.features());
+        let rows = self.face.mentions.rows(trigger, &query, &self.features(), self.design_now(), self.artifacts_now());
         Some(Menu { trigger, from: at, query, rows, active: 0 })
     }
 
@@ -873,6 +964,9 @@ impl DispatchSheet {
             if !self.features_tagged.contains(&held) {
                 self.features_tagged.push(held);
             }
+        }
+        if let Some(tag) = row.tag.clone().filter(|tag| !self.tags_picked.contains(tag)) {
+            self.tags_picked.push(tag);
         }
         let words = self.words(cx);
         let cursor = self.request.read(cx).cursor().min(words.len());

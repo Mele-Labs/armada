@@ -29,7 +29,7 @@ use fleet_support::session_host::{eventually, rig_placing, Rig};
 
 const SCENE: &str = r#"{"nodes":[{"id":"a","kind":"box","x":0,"y":0,"title":"Bay"}],"edges":[]}"#;
 
-fn drawn(id: &SessionId, title: &str) -> ShowSketch {
+pub(super) fn drawn(id: &SessionId, title: &str) -> ShowSketch {
     ipc::decode("a sketch to show", format!(r#"{{"title":"{title}","question":"Does this read right?","session_id":"{}","scene":{SCENE}}}"#, id.as_str()).as_bytes()).unwrap()
 }
 
@@ -48,7 +48,7 @@ pub(super) async fn a_job(rig: &Rig) -> (SessionId, usize) {
 }
 
 /// The Job writes a page for reading under its root, and Fleet keeps it.
-async fn page_written(rig: &Rig, id: &SessionId, at: usize) -> String {
+pub(super) async fn page_written(rig: &Rig, id: &SessionId, at: usize) -> String {
     let file = std::path::Path::new(&rig.root).join(".armada/documents/lease.html");
     std::fs::create_dir_all(file.parent().unwrap()).unwrap();
     std::fs::write(&file, "<html><head><title>Lease expiry</title></head><body><p>Findings.</p></body></html>").unwrap();

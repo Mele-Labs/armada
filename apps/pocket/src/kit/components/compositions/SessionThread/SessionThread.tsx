@@ -995,6 +995,8 @@ const TAG_KIND = {
   report: "Reported bug",
   terminal: "Terminal",
   feature: "Feature",
+  design: "Design",
+  artifact: "Artifact",
 } as const;
 
 /**
@@ -1649,7 +1651,9 @@ export function YourMessage({
           tag.kind === "branch" ||
           tag.kind === "report" ||
           tag.kind === "terminal" ||
-          tag.kind === "feature"
+          tag.kind === "feature" ||
+          tag.kind === "design" ||
+          tag.kind === "artifact"
             ? undefined
             : refs.open({
                 kind: tag.kind,
@@ -1943,7 +1947,9 @@ function Row({
           tag.kind === "branch" ||
           tag.kind === "report" ||
           tag.kind === "terminal" ||
-          tag.kind === "feature"
+          tag.kind === "feature" ||
+          tag.kind === "design" ||
+          tag.kind === "artifact"
             ? undefined
             : refs.open({
                 kind: tag.kind,

@@ -547,6 +547,14 @@ impl HostedSessions for Fleet {
         self.job_artifacts(id.as_str()).await
     }
 
+    async fn get_artifact(&self, caller: Option<api::Caller>, asked: ipc::GetArtifact) -> Result<ipc::ArtifactRead, Refusal> {
+        self.artifact_read_across(caller, asked).await
+    }
+
+    async fn get_project_artifacts(&self, project: String) -> Result<Vec<ipc::ProjectArtifact>, Refusal> {
+        self.project_artifacts(&project).await
+    }
+
     async fn archive_artifact(
         self: Arc<Self>,
         caller: Option<api::Caller>,

@@ -195,3 +195,64 @@ fn a_feature_beside_a_job_leaves_the_job_in_the_named_list_and_has_its_own_line(
         Some("The person named: issue #219 \"Walk it\".\nThe person tagged the feature \"Feature catalog\": read its page with `get_feature_brief` (project `p1`, feature `feature-catalog`).")
     );
 }
+
+#[test]
+fn a_design_component_is_said_with_its_file_and_how_to_read_it_from_the_catalogue() {
+    let line = mention_line(&[tag(TagKind::Design, "component/Kbd", "Kbd", Some("apps/pocket/src/Kbd.tsx"))]);
+    assert_eq!(
+        line.as_deref(),
+        Some("The person tagged the design component \"Kbd\" (file `apps/pocket/src/Kbd.tsx`): read it with `get_design_catalogue` (area `components`, match `Kbd`).")
+    );
+}
+
+#[test]
+fn a_design_pattern_is_said_to_have_no_file_and_how_to_read_it_from_the_catalogue() {
+    let line = mention_line(&[tag(TagKind::Design, "pattern/Empty state", "Empty state", None)]);
+    assert_eq!(
+        line.as_deref(),
+        Some("The person tagged the design pattern \"Empty state\", which has no file of its own: read it with `get_design_catalogue` (area `patterns`, match `Empty state`).")
+    );
+}
+
+#[test]
+fn a_design_tag_whose_id_is_not_a_component_or_a_pattern_by_name_says_nothing() {
+    for id in ["component/", "pattern/", "token/--space-8", "Kbd", "/Kbd"] {
+        assert_eq!(mention_line(&[tag(TagKind::Design, id, "Kbd", None)]), None, "{id}");
+    }
+}
+
+#[test]
+fn an_artifact_is_said_by_its_kind_title_and_job_to_read_with_get_artifact() {
+    let (sketch, _) = tag(TagKind::Artifact, "s1/sketch:Bay layout", "Bay layout", None);
+    let line = mention_line(&[(sketch, Some("Rework the bays".to_string()))]);
+    assert_eq!(
+        line.as_deref(),
+        Some("The person tagged the sketch \"Bay layout\" of the Job \"Rework the bays\": read it with `get_artifact` (job `s1`, artifact `sketch:Bay layout`).")
+    );
+    // A page's id is a path: the id splits at its first slash, and a Job whose title Fleet does not know is named by its id.
+    let line = mention_line(&[tag(TagKind::Artifact, "s2//kept/documents/lease.html", "Lease expiry", None)]);
+    assert_eq!(
+        line.as_deref(),
+        Some("The person tagged the page \"Lease expiry\" of the Job s2: read it with `get_artifact` (job `s2`, artifact `/kept/documents/lease.html`).")
+    );
+}
+
+#[test]
+fn an_artifact_whose_id_has_no_slash_or_an_empty_half_says_nothing() {
+    for id in ["s1/", "/sketch:Bay layout", "/", "sketch:Bay layout"] {
+        assert_eq!(mention_line(&[tag(TagKind::Artifact, id, "Bay layout", None)]), None, "{id}");
+    }
+}
+
+#[test]
+fn a_design_entry_and_an_artifact_beside_an_issue_each_have_a_line_of_their_own() {
+    let line = mention_line(&[
+        tag(TagKind::Artifact, "s1/draft:Description for #41", "Description for #41", None),
+        tag(TagKind::Design, "pattern/Empty state", "Empty state", None),
+        tag(TagKind::Issue, "219", "#219 Walk it", None),
+    ]);
+    assert_eq!(
+        line.as_deref(),
+        Some("The person named: issue #219 \"Walk it\".\nThe person tagged the design pattern \"Empty state\", which has no file of its own: read it with `get_design_catalogue` (area `patterns`, match `Empty state`).\nThe person tagged the draft \"Description for #41\" of the Job s1: read it with `get_artifact` (job `s1`, artifact `draft:Description for #41`).")
+    );
+}

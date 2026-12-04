@@ -3,7 +3,7 @@
 // `SessionRecord` in `./wire`, and nothing here is generated.
 
 import type { SessionState } from "./kit/components/compositions/SessionFrame/SessionFrame";
-import type { SessionMode, SessionUpload } from "./wire";
+import type { ArtifactForm, SessionMode, SessionUpload } from "./wire";
 
 /**
  * One `data:` line of GET /api/live. `resync` means read the lists again, `queued` that what waits for a sleeping
@@ -207,6 +207,30 @@ export type FeaturesBody = {
     }[];
   }[];
 };
+
+/**
+ * GET /api/sessions/design_catalogue?area=components|patterns&session_id=<job>: Fleet's `DesignCatalogue`, the fields the
+ * `@` offer reads. A component's `file` is its path from the repository's root, empty where it has none. An empty list
+ * is left out.
+ */
+export type DesignCatalogueBody = {
+  components?: {
+    name: string;
+    file: string;
+  }[];
+  patterns?: {
+    name: string;
+  }[];
+};
+
+/** GET /api/sessions/project_artifacts?project=<id>: Fleet's `ProjectArtifact` list, newest first. */
+export type ProjectArtifactsBody = {
+  job: string;
+  job_title: string;
+  id: string;
+  form: ArtifactForm;
+  title: string;
+}[];
 
 /** GET /api/models: Fleet's `ModelChoices` as it is. */
 export type { ModelChoices as ModelsBody } from "./wire";
