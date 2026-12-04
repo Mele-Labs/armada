@@ -116,6 +116,9 @@ impl JobView {
     fn ask_queue_now(&self, job: &str, cx: &gpui::App) -> Vec<Queued> {
         let mut queue: Vec<(u32, Queued)> = self.job_asks(job, None, cx).into_iter().map(|item| (self.fleet_place(job, &item, cx).0, Queued { item, from: None })).collect();
         queue.extend(self.quiz_asks(job, cx).into_iter().map(|one| (self.fleet_place(one.job(), &one.item, cx).0, one)));
+        // Whatever else waits on him is an ask of the card too: one item with a dot, never a list.
+        let held: Vec<Item> = queue.iter().map(|(_, one)| one.item.clone()).collect();
+        queue.extend(self.row_asks(job, &held, cx).into_iter().map(|one| (self.fleet_place(one.job(), &one.item, cx).0, one)));
         let hidden = self.dock_of(job).map(|dock| &dock.hidden);
         for (started, place) in crate::mock::asks_from_started(job) {
             let title = self.record(started, cx).and_then(|record| record.title.clone()).unwrap_or_else(|| "New Job".into());
@@ -208,6 +211,79 @@ impl JobView {
         }
         dock.new_since_fold.retain(|id| ids.contains(id));
         dock.asks_known = Some(ids.into_iter().collect());
+    }
+
+    /// The rows of Job `job`'s Needs you that stand on the card as asks of their own: every row no other ask of the card stands for,
+    /// the Job's own and those of the Jobs below it. A restart is a key of the band, and the agent's done is no ask.
+    fn row_asks(&self, job: &str, held: &[Item], cx: &gpui::App) -> Vec<Queued> {
+        use ipc::{NeedsYouAct, NeedsYouSectionKind as Section, WaitingSource};
+        let Some(view) = self.needs_of(job, cx) else { return Vec::new() };
+        let hidden = self.dock_of(job).map(|dock| &dock.hidden);
+        let record = self.record(job, cx);
+        let asks: Vec<Queued> = view
+            .sections
+            .iter()
+            .filter(|section| !matches!(section.kind, Section::Restart | Section::Done))
+            .flat_map(|section| &section.rows)
+            .filter(|row| !hidden.is_some_and(|hidden| hidden.contains(&row.id)))
+            // A round, a plan, a drawing, a page, a draft and a build have asks of their own.
+            .filter(|row| !matches!(row.source, WaitingSource::Quiz | WaitingSource::Plan | WaitingSource::Sketch | WaitingSource::Document | WaitingSource::Draft | WaitingSource::ReadyToTry))
+            // A walk the thread draws a card for is that card's.
+            .filter(|row| !matches!(&row.act, NeedsYouAct::Walk { url } if self.walk_card_stands(job, url)))
+            .filter(|row| !held.iter().any(|item| super::ask_line::same_item(&item.id, &row.id)))
+            // An artifact's row, a pull request's checks and what its reviews left stand as the asks they are.
+            .filter(|row| {
+                row.from.is_some()
+                    || record.and_then(|record| record.waiting_for.iter().find(|one| one.id == row.id)).is_none_or(|one| one.artifact.is_none() && one.check_ask.is_none() && one.check_leftovers.is_none())
+            })
+            .map(|row| {
+                let from = row.from.as_ref().map(|from| (from.session_id.as_str().to_string(), from.title.clone()));
+                let owner = from.as_ref().map_or_else(|| job.to_string(), |(owner, _)| owner.clone());
+                let item = Item { job: owner, id: row.id.clone(), kind: Kind::Row, name: row.text.clone(), since: row.since.as_str().to_string(), for_line: None, revision: None, send_back: false, read: false, artifact: None };
+                Queued { item, from }
+            })
+            .collect();
+        // To dos alone raise no Needs you (`todo_strip.rs`): they stand among the asks while something else asks.
+        let todo = |one: &Queued| view.sections.iter().flat_map(|section| &section.rows).any(|row| row.id == one.item.id && matches!(row.act, NeedsYouAct::Done { .. }));
+        if held.is_empty() && asks.iter().all(todo) {
+            return Vec::new();
+        }
+        asks
+    }
+
+    /// A row in the card: as the panel's item view draws it where it has answers of its own, a permission, a lapsed question, a
+    /// choice, else as its row, with its press, its Done or its ×.
+    fn row_in_card(&self, id: &SharedString, now: &Queued, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        let row = &now.item.id;
+        let (things, _) = self.things(id, cx);
+        let call = call_of(row);
+        let thing = things.iter().find(|thing| match thing {
+            super::dock::Thing::Row(one) => one.id == *row,
+            super::dock::Thing::Ask(ask) => call == Some(ask.call.call.as_str()),
+            super::dock::Thing::Lapsed(lapsed) => lapsed.id == *row,
+            super::dock::Thing::Sheet(_) => false,
+        })?;
+        let answers = match thing {
+            super::dock::Thing::Row(one) => one.source == ipc::WaitingSource::Handoff || super::needs_card::on_card(one) || !super::dock::row_options(one).is_empty(),
+            _ => true,
+        };
+        if !answers {
+            return Some(self.thing_row(id, thing, look, cx));
+        }
+        let pinned = self.thing_pinned(id, thing, look, cx);
+        let said = self.dock_of(id).and_then(|dock| dock.said.get(&Self::thing_key(thing)).cloned());
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(look.length(token::SPACE_3))
+                .children(pinned.stepper)
+                .children(pinned.head)
+                .child(pinned.body)
+                .children(pinned.foot)
+                .children(said.map(|why| super::acts::refusal(look, "dock", why)))
+                .into_any_element(),
+        )
     }
 
     /// The ask in front of the shown Job's card, as the Job it waits in and its id: where Review all opens the sheet.
@@ -410,6 +486,8 @@ impl JobView {
         let body = if mate { None } else { self.ask_body(id, now, room, look, cx) };
         // A round names itself and its question in its own band, so the card does not say them again.
         let quiz = now.item.kind == Kind::Quiz;
+        // A round and a row draw their own words: the question stands in the body, not over it.
+        let own_words = quiz || now.item.kind == Kind::Row;
         let share = if quiz || ask == super::review::Ask::Takes { ROOMY_SHARE } else { 0.55 };
         // The takes' pick row stands at the card's foot and only the takes scroll above it, so Send pick is never off screen.
         let foot = match (&now.item.kind, now.from.is_none(), self.pages.get(id)) {
@@ -443,7 +521,7 @@ impl JobView {
             .max_h(room * share)
             .when(foot.is_some(), |card| card.overflow_y_hidden())
             // Each part keeps its height and the card scrolls, so nothing in it is squeezed under the next.
-            .when(!mate, |card| card.child(head.flex_none()).when(!quiz, |card| card.child(div().flex_none().flex().flex_col().gap(look.length(token::SPACE_1)).child(question).children(why))))
+            .when(!mate, |card| card.child(head.flex_none()).when(!own_words, |card| card.child(div().flex_none().flex().flex_col().gap(look.length(token::SPACE_1)).child(question).children(why))))
             .when(mate, |card| card.child(div().flex_none().child(self.mate_ask(now, cx))))
             .children(body)
             .children(foot.map(|foot| div().flex_none().child(foot)));
@@ -458,6 +536,7 @@ impl JobView {
         let page = self.pages.get(id)?;
         match item.kind {
             Kind::Quiz => self.quiz_in_card(id, &item.id, look, cx),
+            Kind::Row => self.row_in_card(id, now, look, cx),
             Kind::Question => Some(self.option_buttons(now, look, cx)),
             Kind::Leftovers => self.leftovers_answers(now.job(), &item.id, look, cx),
             Kind::CheckAsk => self.check_ask_answers(now.job(), &item.id, look, cx),

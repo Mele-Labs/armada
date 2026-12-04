@@ -385,6 +385,44 @@ mod tests {
         assert!(!drawn(cx, Role::Region, "To review") && !drawn(cx, Role::Region, "Walks"), "and no list is drawn beside it");
     }
 
+    /// One item at a time (his rules, 4 Dec): everything that waits on him is a dot of the one card, a walk as much as a build; the
+    /// card opens on the item he last had in front; and once he puts that one away the next takes its place.
+    #[gpui::test]
+    fn everything_that_waits_is_a_dot_of_the_card_which_keeps_his_place_and_moves_on(cx: &mut gpui::TestAppContext) {
+        let walk = |url: &str, text: &str| {
+            let wire = format!(r#"{{"id":"walk:{url}","text":"{text}","since":"2026-11-09T14:20:00Z","source":"walk","act":{{"kind":"walk","target":"{url}"}}}}"#);
+            ipc::decode::<ipc::WaitingItem>("walk", wire.as_bytes()).expect("a walk row decodes")
+        };
+        let (first, second) = (walk("armada://walk/docsIndex", "Walk the new index"), walk("armada://walk/blocks", "Walk the blocks"));
+        let (view, cx) = super::super::parts_fold::rooted_job(cx, "ready-to-try", "tool-edit", gpui::size(gpui::px(1400.), gpui::px(6000.)), |jobs| {
+            jobs.iter_mut().filter(|one| one.id.as_str() == "tool-edit").for_each(|one| one.waiting_for.extend([first.clone(), second.clone()]));
+        });
+        let ids = |view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, cx| view.ask_queue("tool-edit", cx).iter().map(|one| one.item.id.clone()).collect::<Vec<_>>());
+        let front = |view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, cx| view.front_ask(cx).map(|(_, item)| item));
+        let queue = ids(&view, cx);
+        for walk in ["walk:armada://walk/docsIndex", "walk:armada://walk/blocks"] {
+            assert!(queue.iter().any(|id| id == walk), "{walk} is one of the card's asks: {queue:?}");
+        }
+        assert!(drawn(cx, Role::Button, "Needs you: Walk the blocks") || drawn(cx, Role::Button, "Now: Needs you: Walk the blocks"), "and has its dot");
+        // No list is drawn, however it is asked for.
+        view.update_in(cx, |view, window, cx| view.set_needs(true, None, window, cx));
+        redraw(cx);
+        assert!(!view.read_with(cx, |view, cx| view.needs_up("tool-edit", cx)) && !drawn(cx, Role::Region, "Walks"), "no list");
+        // He brings the first walk to the front, folds the band and opens it again: it is still in front.
+        view.update_in(cx, |view, window, cx| view.ask_to_front("walk:armada://walk/docsIndex", window, cx));
+        view.update_in(cx, |view, window, cx| view.fold_ask(true, window, cx));
+        view.update_in(cx, |view, window, cx| view.fold_ask(false, window, cx));
+        redraw(cx);
+        assert_eq!(front(&view, cx).as_deref(), Some("walk:armada://walk/docsIndex"), "the card opens on the item he last had in front");
+        assert!(drawn(cx, Role::Button, "Remove Walk the new index"), "drawn as its row, with its ×");
+        // He puts it away: the next one takes its place, not the first.
+        let next = queue[queue.iter().position(|id| id == "walk:armada://walk/docsIndex").expect("it is in the queue") + 1].clone();
+        view.update_in(cx, |view, window, cx| view.dismiss_row("walk:armada://walk/docsIndex", None, false, window, cx));
+        redraw(cx);
+        assert!(!ids(&view, cx).iter().any(|id| id == "walk:armada://walk/docsIndex"), "it is gone from the card");
+        assert_eq!(front(&view, cx), Some(next), "the card moves to the next item");
+    }
+
     /// One card (his word, 4 Dec): with a build in front and a walk waiting beside it, the band's press and ⌥⌘Y fold the card to
     /// the band and open it again. The list never stands over the card or in its place, whatever else the Job holds.
     #[gpui::test]

@@ -2119,6 +2119,37 @@ impl JobView {
         self.dismiss_row(item, None, true, window, cx);
     }
 
+    /// What an open thing draws: its head, its answers and its foot, each in the place the panel's item view and the card give it.
+    pub(super) fn thing_pinned(&self, id: &SharedString, thing: &Thing, look: &Look, cx: &Context<Self>) -> Pinned {
+        match thing {
+            Thing::Sheet(item) => Pinned::body(self.ask_pointer(&Self::thing_key(thing), item, super::ask_line::Stands::List, look, cx)),
+            Thing::Ask(ask) if ask.call.questions.is_empty() => self.permission(id, ask, look, cx),
+            Thing::Ask(ask) => self.deck(id, &ask.call.call, &ask.call.questions, true, false, super::deck::Source::Call(ask.call.call.clone()), look, cx),
+            Thing::Lapsed(lapsed) => self.deck(id, &lapsed.id, &lapsed.questions, true, false, super::deck::Source::Lapsed(lapsed.id.clone()), look, cx),
+            // A Job's builds to try are never a question: its newest open build is drawn whole, with its own answers.
+            Thing::Row(row) if row.source == WaitingSource::ReadyToTry => Pinned::body(self.ready_in_band(id, look, cx)),
+            Thing::Row(row) if super::needs_card::on_card(row) => Pinned::body(self.needs_card(id, row, false, look, cx)),
+            Thing::Row(row) if ways::answers_with_buttons() && !row_options(row).is_empty() => {
+                let keyed = self.keyed_row(id, cx).is_some_and(|(item, _)| item == row.id);
+                let ask = div().text_size(look.length(token::TEXT_BASE)).line_height(look.length(token::LEADING_BASE)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(row.text.clone()));
+                let buttons = div().flex().flex_col().gap(look.length(token::SPACE_3)).child(self.answer_buttons(row, keyed, look, cx)).children(self.row_box_under(id, &row.id, look, cx));
+                Pinned { stepper: None, head: Some(ask.into_any_element()), body: buttons.into_any_element(), foot: None }
+            }
+            Thing::Row(row) => {
+                let questions = vec![ipc::AskedQuestion {
+                    question: row.text.clone(),
+                    header: String::new(),
+                    multi_select: false,
+                    options: row_options(row)
+                        .iter()
+                        .map(|option| ipc::AskedChoice { label: option.label.clone(), description: option.description.clone().unwrap_or_default(), preview: String::new() })
+                        .collect(),
+                }];
+                self.deck_with(id, &row.id, &questions, row_options(row), false, true, super::deck::Source::Waiting(row.id.clone()), look, cx)
+            }
+        }
+    }
+
     fn render_detail(&self, id: &SharedString, thing: &Thing, only: bool, look: &Look, cx: &Context<Self>) -> Pinned {
         // In Look an item has the Needs you head, and a sketch, a walk, a command or a picture question its own page.
         if crate::ways::looks() {
@@ -2158,33 +2189,7 @@ impl JobView {
             Role::Button,
             "Back",
         );
-        let body = match thing {
-            Thing::Sheet(item) => Pinned::body(self.ask_pointer(&Self::thing_key(thing), item, super::ask_line::Stands::List, look, cx)),
-            Thing::Ask(ask) if ask.call.questions.is_empty() => self.permission(id, ask, look, cx),
-            Thing::Ask(ask) => self.deck(id, &ask.call.call, &ask.call.questions, true, false, super::deck::Source::Call(ask.call.call.clone()), look, cx),
-            Thing::Lapsed(lapsed) => self.deck(id, &lapsed.id, &lapsed.questions, true, false, super::deck::Source::Lapsed(lapsed.id.clone()), look, cx),
-            // A Job's builds to try are never a question: its newest open build is drawn whole, with its own answers.
-            Thing::Row(row) if row.source == WaitingSource::ReadyToTry => Pinned::body(self.ready_in_band(id, look, cx)),
-            Thing::Row(row) if super::needs_card::on_card(row) => Pinned::body(self.needs_card(id, row, false, look, cx)),
-            Thing::Row(row) if ways::answers_with_buttons() && !row_options(row).is_empty() => {
-                let keyed = self.keyed_row(id, cx).is_some_and(|(item, _)| item == row.id);
-                let ask = div().text_size(look.length(token::TEXT_BASE)).line_height(look.length(token::LEADING_BASE)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(row.text.clone()));
-                let buttons = div().flex().flex_col().gap(look.length(token::SPACE_3)).child(self.answer_buttons(row, keyed, look, cx)).children(self.row_box_under(id, &row.id, look, cx));
-                Pinned { stepper: None, head: Some(ask.into_any_element()), body: buttons.into_any_element(), foot: None }
-            }
-            Thing::Row(row) => {
-                let questions = vec![ipc::AskedQuestion {
-                    question: row.text.clone(),
-                    header: String::new(),
-                    multi_select: false,
-                    options: row_options(row)
-                        .iter()
-                        .map(|option| ipc::AskedChoice { label: option.label.clone(), description: option.description.clone().unwrap_or_default(), preview: String::new() })
-                        .collect(),
-                }];
-                self.deck_with(id, &row.id, &questions, row_options(row), false, true, super::deck::Source::Waiting(row.id.clone()), look, cx)
-            }
-        };
+        let body = self.thing_pinned(id, thing, look, cx);
         let said = self.dock_of(id).and_then(|dock| dock.said.get(&Self::thing_key(thing)).cloned());
         // A sentence Fleet read from a reply carries its thumbs in the head too.
         let head_thumbs = match thing {
