@@ -54,6 +54,7 @@ fn state_look(state: ReviewRunState) -> (&'static str, &'static str, Token, &'st
         ReviewRunState::Running => ("loader-circle", "Running", token::STATUS_RUNNING, "Reading the pull request"),
         ReviewRunState::Done => ("circle-check", "Done", token::RUN_PASSED, "Read the pull request and answered"),
         ReviewRunState::Failed => ("circle-x", "Failed", token::RUN_FAILED, "Ended without an answer"),
+        ReviewRunState::Stopped => ("circle", "Stopped", token::FG_MUTED, "Stopped before it finished"),
     }
 }
 

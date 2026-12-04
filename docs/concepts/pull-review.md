@@ -190,10 +190,11 @@ A pull request whose head moved still shows the old result, with the commit it r
 Run again is the one press that spends on a commit that already has an answer.
 A run's cost is kept with it.
 
-**Progress is three small events.** A run is `queued`, `running`, then `done` or `failed`, and each change arrives as `review_run.changed` carrying the run whole.
+**Progress is three small events.** A run is `queued`, `running`, then `done`, `failed` or `stopped`, and each change arrives as `review_run.changed` carrying the run whole.
 Nothing streams, and the text of an answer is never sent in pieces.
 A reconnecting Bridge reads the runs again, since the event is not replayed.
 A run the last Fleet left going ends failed the first time anyone asks, and its bay is given back.
+**Stop ends a queued or running run** (`stop_review_run`): its model call ends, its bay goes back, and it is kept `stopped`, with nothing found and no failure.
 
 **A rule can run tools on a Job's pull request** (`run_review_tools`), each at the moments its own `on` names.
 `on` is any of `opened` (the Job opens the pull request), `push` (a push to its head) and `ready` (the Job calls `ready_for_checks`), and a tool with no `on` runs on `opened` only.

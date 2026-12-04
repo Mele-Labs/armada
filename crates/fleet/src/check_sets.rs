@@ -143,7 +143,7 @@ impl Fleet {
             let state = match run.state {
                 ReviewRunState::Queued | ReviewRunState::Running => PrCheckToolState::Running,
                 ReviewRunState::Done => PrCheckToolState::Done,
-                ReviewRunState::Failed => PrCheckToolState::Failed,
+                ReviewRunState::Failed | ReviewRunState::Stopped => PrCheckToolState::Failed,
             };
             let mut findings = Vec::new();
             if let Some(ReviewResult::Findings { findings: found }) = &run.result {
@@ -158,7 +158,11 @@ impl Fleet {
                     findings.push(PrCheckFinding { id, text: finding.title.clone(), place: Some(finding.at.clone()), mark, why, blocking: blocking(tool) });
                 }
             }
-            tools.push(PrCheckTool { id: tool.clone(), name, state, blocking: blocking(tool), failed: run.failed.clone(), findings });
+            let failed = match run.state {
+                ReviewRunState::Stopped => Some(String::from("it was stopped before it finished")),
+                _ => run.failed.clone(),
+            };
+            tools.push(PrCheckTool { id: tool.clone(), name, state, blocking: blocking(tool), failed, findings });
         }
         let finished = tools.iter().all(|tool| tool.state != PrCheckToolState::Running);
         let row = SessionRow::PrChecks {

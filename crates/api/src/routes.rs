@@ -263,6 +263,10 @@ fn surface(served: Served) -> Router {
             "/review_runs/:repository/:number",
             get(crate::pull_request_panel::get_review_runs),
         )
+        .route(
+            "/review_stops/:repository",
+            post(crate::pull_request_panel::stop_review_run),
+        )
         .route("/review_checks/waive", post(crate::pull_request_panel::waive_check_finding))
         .route("/review_checks/send_back", post(crate::pull_request_panel::send_back_check_finding))
         .route("/review_checks/dispute", post(crate::pull_request_panel::rule_on_dispute))

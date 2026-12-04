@@ -115,6 +115,15 @@ pub trait PullRequestPanel: Send + Sync + 'static {
         start: StartReviewRun,
     ) -> impl Future<Output = Result<ReviewRun, Refusal>> + Send;
 
+    /// `stop_review_run` — end a queued or running run of a pull request, give its bay back and
+    /// keep it stopped. Answers the run as it ended, or as it stands where it had already ended.
+    /// [`Refusal::Unacceptable`] where no run of that kind and name was ever kept.
+    fn stop_review_run(
+        &self,
+        manifest_id: ManifestId,
+        stop: ipc::StopReviewRun,
+    ) -> impl Future<Output = Result<ReviewRun, Refusal>> + Send;
+
     /// `waive_check_finding` — the owner clears one finding a Job's review tools left, with a line of
     /// reason. [`Refusal::Unacceptable`] for a repository, pull request or finding that is not so, a
     /// tool still going, or a blank or over-long reason.

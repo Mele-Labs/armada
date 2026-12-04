@@ -60,6 +60,11 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/review_runs/:repository/:number",
     },
     Route {
+        operation: "stop_review_run",
+        method: "POST",
+        path: "/review_stops/:repository",
+    },
+    Route {
         operation: "waive_check_finding",
         method: "POST",
         path: "/review_checks/waive",

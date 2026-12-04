@@ -293,6 +293,9 @@ impl Fleet {
     pub fn review_going(&self) -> &Mutex<std::collections::BTreeSet<String>> {
         &self.review_going
     }
+    pub fn review_stops(&self) -> &crate::review_runs::Stops {
+        &self.review_stops
+    }
 
     /// What a plain model call needs in order to ask.
     ///

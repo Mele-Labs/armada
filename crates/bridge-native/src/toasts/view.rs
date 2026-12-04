@@ -256,7 +256,8 @@ fn run_ended(run: &ipc::ReviewRun) -> Option<RunEnded> {
             _ => 0,
         })),
         ipc::ReviewRunState::Failed => Some(RunEnded::Failed),
-        ipc::ReviewRunState::Queued | ipc::ReviewRunState::Running => None,
+        // A stop is his own press, so it raises no toast.
+        ipc::ReviewRunState::Queued | ipc::ReviewRunState::Running | ipc::ReviewRunState::Stopped => None,
     }
 }
 

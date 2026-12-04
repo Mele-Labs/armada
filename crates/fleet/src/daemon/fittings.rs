@@ -414,6 +414,7 @@ impl Fleet {
             check_bay: Default::default(),
             territory: Arc::default(),
             review_going: Mutex::new(std::collections::BTreeSet::new()),
+            review_stops: Default::default(),
             behind_told: Default::default(),
             searched: Default::default(),
             project_files: Default::default(),
