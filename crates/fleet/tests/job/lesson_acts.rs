@@ -45,6 +45,11 @@ async fn later(rig: &Rig, job: &SessionId) -> RetroLine {
     RetroLine { fix: Some(SLOW.to_string()), evidence: vec!["later:1".to_string()], ..line(Some(LessonReader::Owner)) }
 }
 
+/// Every Job the rig's Fleet holds.
+async fn jobs(rig: &Rig) -> usize {
+    rig.fleet.store().lock().await.sessions_beginning("").expect("read").len()
+}
+
 async fn read(rig: &Rig, job: &SessionId) -> SessionRecord {
     Arc::clone(&rig.fleet).get_session(job.clone()).await.expect("read").session
 }
@@ -176,4 +181,64 @@ async fn a_retros_record_has_the_brief_the_pull_requests_and_the_later_items() {
     let shown = rig.fleet.get_session_retro(job.as_str().to_string(), None).await.expect("read").items;
     assert_eq!((shown[0].id.as_str(), shown[0].reader.map(|reader| reader.as_wire())), (item.as_str(), Some("first_mate")));
     assert_eq!(shown[0].state, Some(LessonState::from(core_model::LessonState::Open)));
+}
+
+/// His items, ticked together, are one Job: one brief lists each, and every item stands with that Job.
+#[tokio::test]
+async fn three_items_start_one_job_with_one_brief_and_a_second_press_starts_nothing() {
+    let rig = rig_placing(None);
+    let job = rig.start().await;
+    let mut lessons = Vec::new();
+    for title in ["Bare vitest ran every suite", "The slot was not named", "The brief was sent twice"] {
+        lessons.push(kept(&rig, &job, RetroLine { title: Some(title.to_string()), ..line(Some(LessonReader::Owner)) }).await);
+    }
+    let before = jobs(&rig).await;
+
+    let started = Arc::clone(&rig.fleet).start_lessons_session(lessons.clone()).await.expect("started");
+    assert_eq!(jobs(&rig).await, before + 1, "one Job");
+    assert_eq!(started.lessons.iter().map(|one| one.id.clone()).collect::<Vec<_>>(), lessons);
+    for lesson in &started.lessons {
+        assert_eq!((lesson.state.as_wire(), lesson.session_proposed.as_deref()), ("agreed", Some(started.session_id.as_str())));
+    }
+    for (at, title) in ["1. Bare vitest ran every suite", "2. The slot was not named", "3. The brief was sent twice"].iter().enumerate() {
+        assert!(started.brief.contains(title), "item {at} is in the brief: {}", started.brief);
+    }
+    assert!(started.brief.contains(FACT) && started.brief.contains("The agent waited on the browser suite."), "{}", started.brief);
+    let record = read(&rig, &SessionId::carried(started.session_id.clone())).await;
+    assert_eq!(record.manifest_id, read(&rig, &job).await.manifest_id);
+
+    let again = Arc::clone(&rig.fleet).start_lessons_session(lessons.clone()).await.expect("as it stands");
+    assert_eq!((again.session_id.as_str(), again.brief.as_str()), (started.session_id.as_str(), started.brief.as_str()));
+    assert_eq!(jobs(&rig).await, before + 1, "pressed twice, one Job");
+    let one = Arc::clone(&rig.fleet).start_lesson_session(lessons[1].clone()).await.expect("the one Job");
+    assert_eq!(one.session_id, started.session_id, "Resolve alone on one of them answers with the same Job");
+}
+
+/// Every item is checked before any is claimed, so a refusal leaves each open.
+#[tokio::test]
+async fn items_in_two_repositories_or_one_not_open_are_refused_and_stay_open() {
+    let rig = rig_placing(None);
+    let job = rig.start().await;
+    let open = kept(&rig, &job, line(Some(LessonReader::Owner))).await;
+    let dropped = kept(&rig, &job, line(Some(LessonReader::Owner))).await;
+    rig.fleet.disagree_lesson(dropped.clone()).await.expect("dropped");
+    let refused = Arc::clone(&rig.fleet).start_lessons_session(vec![open.clone(), dropped]).await.expect_err("not open");
+    assert_eq!(code(refused), (422, "fleet.lessons_not_open".to_string()));
+
+    let elsewhere = rig.start().await;
+    {
+        let mut store = rig.fleet.store().lock().await;
+        let moved = store::KeptSession { manifest_id: Some("01SECONDMANIFEST".to_string()), ..store.session(elsewhere.as_str()).expect("read").expect("kept") };
+        store.keep_session(&moved).expect("moved");
+    }
+    let other = kept(&rig, &elsewhere, line(Some(LessonReader::Owner))).await;
+    let before = jobs(&rig).await;
+    let refused = Arc::clone(&rig.fleet).start_lessons_session(vec![open.clone(), other]).await.expect_err("two repositories");
+    assert_eq!(code(refused), (422, "fleet.lessons_in_two_repositories".to_string()));
+    assert_eq!(jobs(&rig).await, before, "no Job");
+
+    let none = Arc::clone(&rig.fleet).start_lessons_session(Vec::new()).await.expect_err("none named");
+    assert_eq!(code(none), (422, "fleet.lessons_none_named".to_string()));
+    let alone = Arc::clone(&rig.fleet).start_lessons_session(vec![open]).await.expect("each was left open");
+    assert_eq!(alone.lessons[0].state.as_wire(), "agreed");
 }

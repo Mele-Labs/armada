@@ -1956,8 +1956,11 @@ pub fn lead_picture(job: &str) -> Option<Vec<u8>> {
     }
 }
 
-/// The Job an item's Resolve now starts in `done-card`.
+/// The Job an item's Resolve alone starts in `done-card`.
 pub const LESSON_JOB: &str = "mock-44";
+
+/// The one Job the retro's Start one Job starts in `done-card`.
+pub const LESSONS_JOB: &str = "mock-45";
 
 /// What `GET /sessions/{id}/retro` answers in the scenario last named: the written one of `done-card`.
 pub fn retro(job: &str) -> Option<Vec<u8>> {

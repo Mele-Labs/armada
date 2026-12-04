@@ -1142,8 +1142,19 @@ impl JobView {
 
     pub(super) fn panel_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let key = event.keystroke.key.as_str();
+        let plain = !event.keystroke.modifiers.modified();
+        let retro = self.retro_panel();
         if key == "escape" {
-            self.close_panel(window, cx);
+            // Esc unticks the retro's items first, and a second Esc closes it.
+            if !retro.as_ref().is_some_and(|job| self.retro_clear(job, cx)) {
+                self.close_panel(window, cx);
+            }
+            cx.stop_propagation();
+        } else if let Some(job) = retro.as_ref().filter(|_| key == "enter" && event.keystroke.modifiers.platform && !event.keystroke.modifiers.alt && !event.keystroke.modifiers.control) {
+            self.retro_together(job, window, cx);
+            cx.stop_propagation();
+        } else if let Some((job, item)) = retro.as_ref().filter(|_| key == "space" && plain).and_then(|job| self.retro_focused(job, window).map(|item| (job, item))) {
+            self.retro_tick(job, &item, cx);
             cx.stop_propagation();
         } else if self.pull_panel().is_some() {
             if self.pull_panel_key(event, window, cx) {

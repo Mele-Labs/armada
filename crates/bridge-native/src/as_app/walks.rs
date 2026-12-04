@@ -148,3 +148,9 @@ fn a_walk_played_twice_draws_the_same_pictures() {
 fn at_lists_the_design_catalogue_and_the_projects_artifacts() {
     plays("native-at-design-artifacts");
 }
+
+/// His retro items ticked, the bar at the pane's foot, Start one Job and what it started, and Resolve alone.
+#[test]
+fn retro_items_ticked_go_to_one_job() {
+    plays("retro-one-job");
+}
