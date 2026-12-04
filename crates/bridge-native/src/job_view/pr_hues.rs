@@ -44,6 +44,7 @@ impl JobView {
             let _ = this.update(cx, |this, cx| {
                 this.keep_coloured(&held, read);
                 this.panes.reading.remove(&done);
+                this.recount_files_search(cx);
                 cx.notify();
             });
         });

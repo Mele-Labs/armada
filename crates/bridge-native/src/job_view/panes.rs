@@ -996,7 +996,9 @@ impl JobView {
 
     /// The keys a pull request's panel takes first: Escape closes it, then its own.
     pub(super) fn pull_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        if event.keystroke.key == "escape" {
+        if event.keystroke.key == "escape" && self.files_searching(window, cx) && self.clear_files_search(window, cx) {
+            cx.stop_propagation();
+        } else if event.keystroke.key == "escape" {
             self.close_pull(window, cx);
             cx.stop_propagation();
         } else if self.pull_panel_key(event, window, cx) {

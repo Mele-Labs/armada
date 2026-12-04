@@ -86,8 +86,13 @@ pub(super) struct Branch {
 /// The files as a tree: folders first, each kind by name, a folder holding one folder alone folded
 /// into it (`treeOf`).
 pub(super) fn tree_of(paths: &[&str]) -> Vec<Branch> {
+    tree_kept(paths, &|_| true)
+}
+
+/// [`tree_of`] with only the files `keep` takes by their place in `paths`, each keeping that place.
+pub(super) fn tree_kept(paths: &[&str], keep: &dyn Fn(usize) -> bool) -> Vec<Branch> {
     let mut root: Vec<Branch> = Vec::new();
-    for (at, path) in paths.iter().enumerate() {
+    for (at, path) in paths.iter().enumerate().filter(|(at, _)| keep(*at)) {
         let parts: Vec<&str> = path.split('/').collect();
         let mut level = &mut root;
         for (depth, part) in parts.iter().enumerate() {
@@ -588,7 +593,11 @@ impl JobView {
                     .border_b(look.length(token::BORDER_WIDTH))
                     .border_color(look.color(token::BORDER_SUBTLE))
                     .child(mark(look, format!("pull-file-status:{at}"), icon, said, tone))
-                    .child(div().flex_1().min_w_0().truncate().font_family(mono(look)).text_size(look.length(token::TEXT_XS)).font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).child(SharedString::from(file.path.clone())))
+                    .child(div().flex_1().min_w_0().truncate().font_family(mono(look)).text_size(look.length(token::TEXT_XS)).font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).child({
+                        // A search's matches in the path are marked in it.
+                        let marks = panel.search.path_marks(&file.path, look);
+                        gpui::StyledText::new(file.path.clone()).with_highlights(marks)
+                    }))
                     .children(previewable.then(|| self.preview_switch(&file.path, at, previewing, look, cx)))
                     .child(diff_size(look, format!("pull-file-size:{at}"), file.additions, file.deletions));
                 let threads: Vec<AnyElement> = page
@@ -620,6 +629,7 @@ impl JobView {
                                 // Added and removed lines keep their ground; the words take their language's hues.
                                 slots.hues = hues.as_deref().cloned().unwrap_or_default();
                                 slots.lazy = Some(Self::lazy_lines(panel, &file.path, lines.lines.len(), &first_rows));
+                                slots.found = panel.search.found(&file.path, &panel.scroll, look);
                                 slots.marked = panel.land.as_ref().filter(|land| land.path == file.path).map(|land| {
                                     let (scroll, sections, due, above) = (panel.scroll.clone(), panel.sections.clone(), land.due.clone(), look.length(token::SPACE_3));
                                     let name = if land.end > land.start { format!("Lines {} to {} of {}", land.start, land.end, land.path) } else { format!("Line {} of {}", land.start, land.path) };
@@ -703,7 +713,7 @@ impl JobView {
         let tree = tree_inside.then(|| {
             let paths: Vec<&str> = page.files.iter().map(|file| file.path.as_str()).collect();
             let mut rows: Vec<AnyElement> = Vec::new();
-            self.file_rows(panel, page, &tree_of(&paths), 0, "", look, cx, &mut rows);
+            self.file_rows(panel, page, &tree_kept(&paths, &|at| panel.search.lists(paths[at])), 0, "", look, cx, &mut rows);
             labelled(
                 self.files_keyed(div().id("pull-file-tree").track_focus(&panel.files_focus), cx).flex().flex_col().p(look.length(token::SPACE_1)).rounded(look.length(token::RADIUS_MD)).border(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)).children(rows),
                 Role::Tree,
@@ -726,7 +736,7 @@ impl JobView {
     pub(super) fn pull_file_list(&self, panel: &PullPanel, page: &PullRequestPage, wide: Pixels, look: &Look, cx: &Context<Self>) -> AnyElement {
         let paths: Vec<&str> = page.files.iter().map(|file| file.path.as_str()).collect();
         let mut rows: Vec<AnyElement> = Vec::new();
-        self.file_rows(panel, page, &tree_of(&paths), 0, "", look, cx, &mut rows);
+        self.file_rows(panel, page, &tree_kept(&paths, &|at| panel.search.lists(paths[at])), 0, "", look, cx, &mut rows);
         labelled(
             div()
                 .id("pull-file-list")
@@ -805,7 +815,7 @@ impl JobView {
         let Some(page) = panel.files_page() else { return false };
         let paths: Vec<&str> = page.files.iter().map(|file| file.path.as_str()).collect();
         let mut nav = Vec::new();
-        self.file_nav(panel, page, &tree_of(&paths), "", &mut nav);
+        self.file_nav(panel, page, &tree_kept(&paths, &|at| panel.search.lists(paths[at])), "", &mut nav);
         let here = panel.files_at.clone().filter(|at| nav.contains(at));
         let placed = here.as_ref().and_then(|at| nav.iter().position(|one| one == at));
         let path_of = |at: usize| page.files[at].path.clone();
@@ -1053,6 +1063,37 @@ mod tests {
         });
         redraw(cx);
         assert!(drawn(cx, Role::Article, &format!("Preview of {MARKDOWN}")), "the panel keeps the Preview while it is open");
+    }
+
+    #[gpui::test]
+    fn a_search_counts_matches_in_paths_and_lines_narrows_the_list_and_steps_with_enter(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::{drawn, redraw};
+        use crate::mock_pull_files::{ADDED, PANEL};
+        let (view, cx) = files_of_2214(cx);
+        assert!(drawn(cx, Role::TreeItem, PANEL), "the list holds every file before a word is typed");
+        view.update_in(cx, |view, window, cx| {
+            let files = view.pull_panel().expect("the panel is open").files_focus.clone();
+            window.focus(&files, cx);
+            view.open_find(window, cx);
+        });
+        let focused = view.update_in(cx, |view, window, cx| gpui::Focusable::focus_handle(view.pull_panel().expect("open").search.input.read(cx), cx).is_focused(window));
+        assert!(focused, "⌘F in the panel puts the keys in its search");
+        cx.simulate_input("reread");
+        redraw(cx);
+        // forge.rs's lines hold two, the Markdown file's path and a line one each, the added file's path one and its lines forty.
+        assert!(drawn(cx, Role::Status, "1 of 45"), "the count reads the place among every match: {:?}", super::super::parts_fold::drawn_like(cx, Role::Status, ""));
+        assert!(!drawn(cx, Role::TreeItem, PANEL), "a file with no match leaves the list");
+        assert!(drawn(cx, Role::TreeItem, ADDED), "a file with a match stays");
+        cx.simulate_keystrokes("enter");
+        redraw(cx);
+        assert!(drawn(cx, Role::Status, "2 of 45"), "Enter steps to the next match");
+        cx.simulate_keystrokes("shift-enter shift-enter");
+        redraw(cx);
+        assert!(drawn(cx, Role::Status, "45 of 45"), "⇧Enter steps back, round the start");
+        cx.simulate_keystrokes("escape");
+        redraw(cx);
+        assert!(drawn(cx, Role::TreeItem, PANEL), "Esc clears the search and the list holds every file again");
+        assert!(drawn(cx, Role::Region, "Pull request #2214"), "and the panel stays open");
     }
 
     #[test]

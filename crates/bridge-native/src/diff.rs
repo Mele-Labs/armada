@@ -206,6 +206,30 @@ pub struct Slots {
     pub marked: Option<Marked>,
     /// Draw only the lines near the view, for a diff too long to build whole each frame.
     pub lazy: Option<Lazy>,
+    /// What a search found in the lines, marked in them.
+    pub found: Option<Found>,
+}
+
+/// A search's matches in a file's lines: each line's, as byte ranges of its text sign and all, the current
+/// one's line and place among that line's, the two fills, and what is told where the current line is drawn.
+pub struct Found {
+    pub lines: HashMap<usize, Vec<std::ops::Range<usize>>>,
+    pub current: Option<(usize, usize)>,
+    pub fills: (gpui::Hsla, gpui::Hsla),
+    pub drawn: Rc<dyn Fn(gpui::Bounds<gpui::Pixels>, &mut Window)>,
+}
+
+impl Found {
+    /// The marks on line `at`, the current match in the stronger fill.
+    fn marks(&self, at: usize) -> Vec<(std::ops::Range<usize>, gpui::HighlightStyle)> {
+        let (all, now) = self.fills;
+        self.lines
+            .get(&at)
+            .map(|ranges| {
+                ranges.iter().enumerate().map(|(nth, range)| (range.clone(), gpui::HighlightStyle { background_color: Some(if self.current == Some((at, nth)) { now } else { all }), ..Default::default() })).collect()
+            })
+            .unwrap_or_default()
+    }
 }
 
 /// The lines a lazy diff stands in at a time: each run of them is drawn whole or as a blank as high.
@@ -252,7 +276,12 @@ pub fn lines_with(id: impl Into<SharedString>, lines: &[DiffLine], look: &Look, 
             for (n, part) in lines.chunks(CHUNK).enumerate() {
                 let first = n * CHUNK;
                 // What stands under a line, the picked line and the marked ones are drawn wherever they are.
-                let held = (first..first + part.len()).any(|at| slots.picked == Some(at) || slots.under.contains_key(&at) || slots.marked.as_ref().is_some_and(|marked| marked.lines.contains(&at)));
+                let held = (first..first + part.len()).any(|at| {
+                    slots.picked == Some(at)
+                        || slots.under.contains_key(&at)
+                        || slots.marked.as_ref().is_some_and(|marked| marked.lines.contains(&at))
+                        || slots.found.as_ref().and_then(|found| found.current).is_some_and(|(line, _)| line == at)
+                });
                 let live = held || (lazy.live)(n);
                 drawn.push(live);
                 chunks.push(if live {
@@ -350,6 +379,8 @@ fn row_of(id: &SharedString, at: usize, line: &DiffLine, look: &Look, slots: &mu
     });
     let marked = slots.marked.as_ref().is_some_and(|marked| marked.lines.contains(&at));
     let first_marked = slots.marked.as_ref().filter(|marked| marked.lines.first() == Some(&at));
+    let found = slots.found.as_ref().map(|found| found.marks(at)).unwrap_or_default();
+    let found_here = slots.found.as_ref().filter(|found| found.current.is_some_and(|(line, _)| line == at)).map(|found| found.drawn.clone());
     let text = div()
         .relative()
         .px(look.length(token::SPACE_3))
@@ -362,9 +393,10 @@ fn row_of(id: &SharedString, at: usize, line: &DiffLine, look: &Look, slots: &mu
             let drawn = marked.drawn.clone();
             gpui::canvas(move |bounds, window, _| drawn(bounds, window), |_, _, _, _| {}).absolute().inset_0()
         }))
+        .children(found_here.map(|drawn| gpui::canvas(move |bounds, window, _| drawn(bounds, window), |_, _, _, _| {}).absolute().inset_0()))
         .children(picked.then(|| div().absolute().left_0().top_0().bottom_0().w(look.length(token::SPACE_1)).bg(accent)))
         .when(line.collides.is_some(), |row| row.child(div().absolute().left_0().top_0().bottom_0().w(px(2.)).bg(collides)))
-        .child(code_of(line, slots.hues.get(at).cloned().flatten(), wrap, look))
+        .child(code_of(line, slots.hues.get(at).cloned().flatten(), &found, wrap, look))
         .children(gutter)
         .children(swords);
     let under = slots.under.remove(&at).map(|under| {
@@ -390,13 +422,17 @@ fn row_of(id: &SharedString, at: usize, line: &DiffLine, look: &Look, slots: &mu
 
 /// A line's words: its sign in a column of its own when the code is coloured or wraps, so a wrapped
 /// line breaks in its code and never between the sign and the indent.
-fn code_of(line: &DiffLine, pieces: Option<crate::syntax::Pieces>, wrap: bool, look: &Look) -> gpui::Div {
+fn code_of(line: &DiffLine, pieces: Option<crate::syntax::Pieces>, found: &[(std::ops::Range<usize>, gpui::HighlightStyle)], wrap: bool, look: &Look) -> gpui::Div {
     // A colliding line keeps its one warning hue.
     let pieces = pieces.filter(|_| line.collides.is_none() && line.kind != LineKind::Hunk);
-    if line.kind == LineKind::Hunk || line.text.is_empty() || !(wrap || pieces.is_some()) {
-        return div().relative().min_w_0().child(SharedString::from(line.text.clone()));
+    if line.kind == LineKind::Hunk || line.text.is_empty() || !(wrap || pieces.is_some() || !found.is_empty()) {
+        let text = div().relative().min_w_0();
+        return if found.is_empty() { text.child(SharedString::from(line.text.clone())) } else { text.child(gpui::StyledText::new(line.text.clone()).with_highlights(found.to_vec())) };
     }
     let (sign, code) = line.text.split_at(line.text.chars().next().map_or(0, char::len_utf8));
+    // A search's marks are ranges of the whole line; the code's start where the sign ends.
+    let skip = sign.len();
+    let found: Vec<(std::ops::Range<usize>, gpui::HighlightStyle)> = found.iter().filter(|(range, _)| range.end > skip).map(|(range, style)| (range.start.max(skip) - skip..range.end - skip, *style)).collect();
     let code: AnyElement = match pieces {
         Some(pieces) => {
             // Plain code reads as the row's text; the sign alone keeps the added or removed hue.
@@ -406,8 +442,10 @@ fn code_of(line: &DiffLine, pieces: Option<crate::syntax::Pieces>, wrap: bool, l
                 .filter(|(range, _)| range.end <= code.len())
                 .map(|(range, hue)| (range.clone(), gpui::HighlightStyle { color: Some(look.color(hue.token())), ..Default::default() }))
                 .collect::<Vec<_>>();
+            let runs: Vec<_> = gpui::combine_highlights(runs, found).collect();
             div().text_color(look.color(plain)).child(gpui::StyledText::new(code.to_string()).with_highlights(runs)).into_any_element()
         }
+        None if !found.is_empty() => gpui::StyledText::new(code.to_string()).with_highlights(found).into_any_element(),
         None => SharedString::from(code.to_string()).into_any_element(),
     };
     div()

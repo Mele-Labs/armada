@@ -81,6 +81,8 @@ pub(super) struct PullPanel {
     pub reach_open: HashSet<String>,
     /// The Markdown files Files draws as their Preview, by path.
     pub previews: HashSet<String>,
+    /// The search over Files.
+    pub search: super::pr_search::FilesSearch,
     /// The file list's one focus, its current row, and the folders folded in it (`FileRows`).
     pub files_focus: gpui::FocusHandle,
     pub files_at: Option<super::pr_files::FileNav>,
@@ -688,6 +690,7 @@ impl JobView {
             land: None,
             reach_open: HashSet::new(),
             previews: HashSet::new(),
+            search: super::pr_search::FilesSearch::new(window, cx),
             files_focus: cx.focus_handle().tab_stop(true),
             files_at: None,
             folded: HashSet::new(),
@@ -886,7 +889,7 @@ impl JobView {
             return false;
         }
         let Some(panel) = self.pull_panel() else { return false };
-        if gpui::Focusable::focus_handle(panel.say.read(cx), cx).is_focused(window) {
+        if gpui::Focusable::focus_handle(panel.say.read(cx), cx).is_focused(window) || self.files_searching(window, cx) {
             return false;
         }
         let at = PullTab::ALL.iter().position(|one| *one == panel.tab).unwrap_or(0) as isize;
@@ -1179,6 +1182,7 @@ impl JobView {
                 .children(first)
                 .child(head)
                 .child(standing)
+                .children((panel.tab == PullTab::Files).then(|| self.files_search_bar(panel, look, cx)))
                 .child(under),
             Role::Region,
             title,

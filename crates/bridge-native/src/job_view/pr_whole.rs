@@ -178,6 +178,7 @@ impl JobView {
                 };
                 this.panes.contents.insert(held.clone(), content);
                 this.panes.reading.remove(&held);
+                this.recount_files_search(cx);
                 cx.notify();
             });
         });
@@ -282,6 +283,8 @@ impl JobView {
         if let Some(key) = panel.patches_key().filter(|_| preview) {
             self.want_pull_content(&key, path, PullRequestSide::Head, window, cx);
         }
+        // A Preview draws no lines, so its matches in them go, and come back with the diff.
+        self.recount_files_search(cx);
         cx.notify();
     }
 
