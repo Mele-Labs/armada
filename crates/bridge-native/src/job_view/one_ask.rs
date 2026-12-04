@@ -134,8 +134,15 @@ impl JobView {
 
     /// Where the ask in front stands in the queue: the one brought to the front while it still waits, else the first.
     pub(super) fn front_at(&self, job: &str, queue: &[Queued]) -> usize {
-        let chosen = self.dock_of(job).and_then(|dock| dock.ask_front.as_deref());
-        queue.iter().position(|one| Some(one.item.id.as_str()) == chosen).unwrap_or(0)
+        let dock = self.dock_of(job);
+        let chosen = dock.and_then(|dock| dock.ask_front.as_deref());
+        let found = queue.iter().position(|one| Some(one.item.id.as_str()) == chosen);
+        // The ask in front was answered or put away: the next one takes its place, the last one the one before it.
+        let at = found.unwrap_or_else(|| if chosen.is_some() { dock.map_or(0, |dock| dock.ask_front_at.get()).min(queue.len().saturating_sub(1)) } else { 0 });
+        if let Some(dock) = dock {
+            dock.ask_front_at.set(at);
+        }
+        at
     }
 
     /// The ask `item` comes to the front of the card, unfolded, with the keys on it. Where the card does not hold it, the sheet

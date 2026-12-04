@@ -82,8 +82,11 @@ pub(super) struct DockState {
     pub look_row: Rc<std::cell::Cell<f32>>,
     /// The question on the card in front, stepped to; absent, or answered, it is the first (`needs_card.rs`).
     pub front: Option<String>,
-    /// The ask brought to the front of the Needs you card; absent, or answered, it is the first (`one_ask.rs`).
+    /// The ask brought to the front of the Needs you card; absent, it is the first (`one_ask.rs`). Answered or gone, the ask that
+    /// takes its place in the queue is.
     pub ask_front: Option<String>,
+    /// Where the ask in front stood in the queue when it was last drawn, which the next one takes when it goes.
+    pub ask_front_at: std::cell::Cell<usize>,
     /// What the panel would show whole, with nothing pressed, when Fleet last changed what waits: a second thing arriving keeps it open.
     pub showing: Option<String>,
     /// Whether Esc folded the Needs you card to its band.
