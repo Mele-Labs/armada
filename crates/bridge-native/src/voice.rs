@@ -109,44 +109,6 @@ pub fn read_helper_line(line: &str) -> Option<HelperLine> {
     }
 }
 
-fn words_in(text: &str) -> Vec<String> {
-    text.split_whitespace().map(str::to_string).collect()
-}
-
-/// The recogniser's running transcripts as words, each given once. It rewrites its guess as the
-/// person talks, so a word is given when two transcripts in a row agree on it and on everything
-/// before it, and the final transcript gives the rest. A word given and rewritten after stays as
-/// given: the box has no way to take one back.
-#[derive(Default)]
-pub struct Settled {
-    given: usize,
-    last: Vec<String>,
-}
-
-impl Settled {
-    pub fn partial(&mut self, text: &str) -> Vec<String> {
-        let words = words_in(text);
-        let agreed = words.iter().zip(&self.last).take_while(|(now, before)| now == before).count();
-        self.last = words.clone();
-        self.up_to(&words, agreed)
-    }
-
-    pub fn finished(&mut self, text: &str) -> Vec<String> {
-        let words = words_in(text);
-        let end = words.len();
-        self.up_to(&words, end)
-    }
-
-    fn up_to(&mut self, words: &[String], end: usize) -> Vec<String> {
-        if end <= self.given {
-            return Vec::new();
-        }
-        let out = words[self.given..end].to_vec();
-        self.given = end;
-        out
-    }
-}
-
 /// The voices tried for a chosen engine, in order, among those this Mac can start. Dictation is
 /// last wherever it is there, and always can start.
 pub fn voices_for(engine: Engine, helper: bool, whisper: bool) -> Vec<Engine> {
@@ -175,10 +137,13 @@ pub fn next_after(why: Option<Why>, released: bool, given: bool, at: usize, voic
     }
 }
 
-/// What the box is told, in order: words as they settle, then one end.
+/// What the box is told, in order: what a voice has heard so far, as often as it changes, then one end.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Heard {
-    Word(String),
+    /// Everything this voice has heard so far, as the recogniser reads it now. The next one replaces it.
+    Guess(String),
+    /// Everything this voice heard, read for the last time.
+    Said(String),
     End(Option<Why>),
     /// No voice of the helper's could hear: macOS Dictation is started, and ended by the release.
     Dictate,
@@ -283,20 +248,19 @@ fn released(state: &Mutex<State>) -> bool {
     state.lock().map(|state| state.released).unwrap_or(true)
 }
 
-/// A mock helper: its words at once, its last ones when released, or its reason to stop.
+/// A mock helper: a guess for each of its words at once, all of them with its last ones when released, or its
+/// reason to stop.
 fn play(script: &Script, send: &async_channel::Sender<Heard>, state: &Mutex<State>) -> Option<Why> {
     if let Some(why) = &script.why {
         return Some(Why::of(why));
     }
-    for word in &script.words {
-        let _ = send.send_blocking(Heard::Word(word.clone()));
+    for at in 1..=script.words.len() {
+        let _ = send.send_blocking(Heard::Guess(script.words[..at].join(" ")));
     }
     while !released(state) {
         std::thread::sleep(Duration::from_millis(20));
     }
-    for word in &script.after {
-        let _ = send.send_blocking(Heard::Word(word.clone()));
-    }
+    let _ = send.send_blocking(Heard::Said(script.words.iter().chain(&script.after).cloned().collect::<Vec<_>>().join(" ")));
     None
 }
 
@@ -347,24 +311,26 @@ fn hear_with(
             held.live = Some(Live { stdin, child: child.clone() });
         }
     }
-    let mut settled = Settled::default();
     let mut ended: Option<Option<Why>> = None;
     for line in BufReader::new(stdout).lines().map_while(Result::ok) {
-        let words = match read_helper_line(&line) {
-            Some(HelperLine::Partial(text)) => settled.partial(&text),
+        // Each transcript is the whole of what was heard: the box shows it in place of the one before.
+        let heard = match read_helper_line(&line) {
+            Some(HelperLine::Partial(text)) => Some(Heard::Guess(text)),
             Some(HelperLine::Final(text)) => {
                 ended = Some(None);
-                settled.finished(&text)
+                Some(Heard::Said(text))
             }
             Some(HelperLine::Error(code)) => {
                 ended = Some(Some(Why::of(&code)));
-                Vec::new()
+                None
             }
-            _ => Vec::new(),
+            _ => None,
         };
-        for word in words {
-            *given = true;
-            let _ = send.send_blocking(Heard::Word(word));
+        if let Some(heard) = heard {
+            if matches!(&heard, Heard::Guess(text) | Heard::Said(text) if !text.trim().is_empty()) {
+                *given = true;
+            }
+            let _ = send.send_blocking(heard);
         }
         if ended.is_some() {
             break;
@@ -644,15 +610,38 @@ mod tests {
         assert_eq!(Why::of("anything else"), Why::HelperFailed);
     }
 
+    /// Armada Voice's `listen` as a script: one partial, then the final once stdin closes.
+    fn helper_saying(partial: &str, last: &str) -> PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let path = std::env::temp_dir().join(format!("armada-voice-{}-{}", std::process::id(), partial.len()));
+        let body = format!("#!/bin/sh\necho '{{\"kind\":\"ready\"}}'\necho '{{\"kind\":\"partial\",\"text\":\"{partial}\"}}'\nwhile read line; do :; done\necho '{{\"kind\":\"final\",\"text\":\"{last}\"}}'\n");
+        std::fs::write(&path, body).expect("the script is written");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("the script runs");
+        path
+    }
+
+    /// The next thing heard, or `None` where nothing comes within two seconds.
+    fn next_heard(hearing: &Hearing) -> Option<Heard> {
+        let until = std::time::Instant::now() + Duration::from_secs(2);
+        while std::time::Instant::now() < until {
+            if let Ok(heard) = hearing.heard.try_recv() {
+                return Some(heard);
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        None
+    }
+
     #[test]
-    fn a_word_is_given_when_two_transcripts_agree_on_it_and_the_final_gives_the_rest() {
-        let mut settled = Settled::default();
-        assert!(settled.partial("check").is_empty());
-        assert_eq!(settled.partial("check the"), ["check"]);
-        // The recogniser rewrites its guess: the word given stays, and only what follows it counts.
-        assert!(settled.partial("czech the queue").is_empty());
-        assert_eq!(settled.partial("czech the queue"), ["the", "queue"]);
-        assert_eq!(settled.finished("check the queue now"), ["now"]);
+    fn a_partial_transcript_is_heard_while_he_talks_and_the_final_after_the_release() {
+        let helper = helper_saying("check the", "check the queue");
+        let hearing = hear(Engine::Apple, Source { helper: Some(helper.clone()), whisper: None, script: None });
+        // One partial, which no second one has agreed with, comes before the release.
+        assert_eq!(next_heard(&hearing), Some(Heard::Guess("check the".into())), "a partial is heard before he lets go");
+        hearing.release();
+        assert_eq!(next_heard(&hearing), Some(Heard::Said("check the queue".into())));
+        assert_eq!(next_heard(&hearing), Some(Heard::End(None)));
+        let _ = std::fs::remove_file(helper);
     }
 
     #[test]
@@ -686,10 +675,10 @@ mod tests {
     fn a_script_gives_its_words_then_waits_for_the_release() {
         let script = Script { words: vec!["check".into(), "the".into()], after: vec!["queue".into()], why: None };
         let hearing = hear(Engine::Apple, Source { helper: None, whisper: None, script: Some(script) });
-        assert_eq!(hearing.heard.recv_blocking().ok(), Some(Heard::Word("check".into())));
-        assert_eq!(hearing.heard.recv_blocking().ok(), Some(Heard::Word("the".into())));
+        assert_eq!(hearing.heard.recv_blocking().ok(), Some(Heard::Guess("check".into())));
+        assert_eq!(hearing.heard.recv_blocking().ok(), Some(Heard::Guess("check the".into())));
         hearing.release();
-        assert_eq!(hearing.heard.recv_blocking().ok(), Some(Heard::Word("queue".into())));
+        assert_eq!(hearing.heard.recv_blocking().ok(), Some(Heard::Said("check the queue".into())));
         assert_eq!(hearing.heard.recv_blocking().ok(), Some(Heard::End(None)));
     }
 
