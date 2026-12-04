@@ -65,6 +65,7 @@ impl BlockPage {
             match &block.body {
                 BlockBody::Heading { text, .. } => out.push(plain("h", text)),
                 BlockBody::Prose { .. } => out.push((key.clone(), Words::View)),
+                BlockBody::List { items, .. } => out.extend((0..items.len()).map(|at| (format!("{key}/{at}"), Words::View))),
                 BlockBody::Callout { title, .. } => {
                     out.extend(title.as_deref().map(|title| plain("t", title)));
                     out.push((key.clone(), Words::View));

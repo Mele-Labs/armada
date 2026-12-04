@@ -4,6 +4,7 @@ export type * from "./answer-items";
 export type * from "./artifact";
 export type * from "./artifact-parts";
 export type * from "./ask-answers";
+export type * from "./blocks-markdown";
 export type * from "./building";
 export type * from "./call";
 export type * from "./checks";

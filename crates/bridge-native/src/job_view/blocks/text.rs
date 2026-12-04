@@ -84,6 +84,38 @@ impl BlockPage {
         labelled(head, Role::Heading, words.to_string()).into_any_element()
     }
 
+    /// Items one under another, each its own words: an accent dot, or the item's number, in a column beside them.
+    pub(super) fn list(&self, id: &str, items: &[String], ordered: bool, shape: &Rc<Shape>, cx: &Context<Self>) -> AnyElement {
+        let look = &shape.look;
+        let line = look.length(token::TEXT_BASE) * 1.6;
+        let rows = items.iter().enumerate().map(|(at, _)| {
+            let mark = if ordered {
+                div()
+                    .text_size(look.length(token::TEXT_BASE))
+                    .line_height(line)
+                    .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
+                    .text_color(look.color(token::ACCENT))
+                    .child(SharedString::from(format!("{}.", at + 1)))
+                    .into_any_element()
+            } else {
+                div().h(line).flex().items_center().child(div().size(look.length(token::SPACE_1) * 1.5).rounded_full().bg(look.color(token::ACCENT))).into_any_element()
+            };
+            div()
+                .flex()
+                .items_start()
+                .gap(look.length(token::SPACE_2))
+                .child(div().flex_none().w(look.length(if ordered { token::SPACE_6 } else { token::SPACE_3 })).flex().justify_end().child(mark))
+                .child(div().flex_1().min_w_0().child(self.words(&format!("{id}/{at}"), token::TEXT_BASE, token::FG_MUTED, shape, cx)))
+        });
+        let said = items.first().map(|first| said_of(first.as_str())).unwrap_or_default();
+        labelled(
+            div().id(SharedString::from(format!("blocks-list:{id}"))).w_full().flex().flex_col().gap(look.length(token::SPACE_1)).children(rows),
+            Role::List,
+            format!("List: {said}"),
+        )
+        .into_any_element()
+    }
+
     /// Words set apart in their tone: a tint of it with a hairline all round in it, its glyph, the title in its hue.
     pub(super) fn callout(&self, id: &str, title: Option<&str>, tone: Option<Tone>, shape: &Rc<Shape>, cx: &Context<Self>) -> AnyElement {
         let look = &shape.look;

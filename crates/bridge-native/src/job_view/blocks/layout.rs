@@ -124,6 +124,7 @@ impl BlockPage {
         let drawn = match &block.body {
             BlockBody::Prose { size, .. } => self.prose(&id, *size, shape, cx),
             BlockBody::Heading { text, level } => self.heading(&id, text, *level, shape),
+            BlockBody::List { items, ordered } => self.list(&id, items, *ordered, shape, cx),
             BlockBody::Callout { title, .. } => self.callout(&id, title.as_deref(), block.tone, shape, cx),
             BlockBody::Quote { cite, .. } => self.quote(&id, cite.as_deref(), shape, cx),
             BlockBody::Code { text, lang, run } => self.code(&id, text, lang.as_deref(), *run, shape, cx),

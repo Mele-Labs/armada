@@ -880,6 +880,7 @@ mod tests {
                 at: Instant::carried("2026-11-12T09:00:00.000Z"),
                 title: title.to_string(),
                 text: TEXT.to_string(),
+                blocks: None,
                 before: None,
                 settled,
                 change,

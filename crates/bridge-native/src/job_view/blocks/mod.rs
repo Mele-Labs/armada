@@ -266,6 +266,11 @@ impl BlockPage {
             };
             match &block.body {
                 BlockBody::Prose { text, .. } | BlockBody::Callout { text, .. } | BlockBody::Quote { text, .. } => words(id.clone(), text),
+                BlockBody::List { items, .. } => {
+                    for (at, item) in items.iter().enumerate() {
+                        words(format!("{id}/{at}"), item);
+                    }
+                }
                 BlockBody::Takes { takes, .. } => {
                     for take in takes {
                         if let Some(text) = &take.text {

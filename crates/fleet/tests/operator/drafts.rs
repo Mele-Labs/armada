@@ -263,3 +263,56 @@ async fn fixed_text_on_an_item_that_is_not_a_draft_is_refused_and_nothing_is_sen
     assert_eq!(why.code, "fleet.fixed_not_a_draft");
     assert_eq!(sent(&rig.rows(&id).await).len(), before, "nothing sent");
 }
+
+/// A pull request description written as blocks: a heading, a paragraph, a list, code and a table.
+fn as_blocks(id: &ipc::SessionId) -> ProposeDraft {
+    let blocks = br#"[
+        { "type": "heading", "text": "Summary" },
+        { "type": "prose", "text": "Drafts are drawn as **blocks**." },
+        { "id": "steps", "type": "list", "items": ["Reads `before`", "Keeps the diff"] },
+        { "type": "code", "lang": "bash", "text": "armada check test ipc" },
+        { "type": "table", "columns": ["Check", { "label": "Seconds", "kind": "number" }], "rows": [["ipc", "12"]] }
+    ]"#;
+    let blocks: Vec<ipc::blocks::RawJson> = ipc::decode("a draft's blocks", blocks).unwrap();
+    ProposeDraft { title: TITLE.into(), blocks: Some(blocks), before: Some("Old description.".into()), session_id: Some(id.clone()), ..Default::default() }
+}
+
+const MARKDOWN: &str = "## Summary\n\nDrafts are drawn as **blocks**.\n\n- Reads `before`\n- Keeps the diff\n\n```bash\narmada check test ipc\n```\n\n| Check | Seconds |\n| --- | ---: |\n| ipc | 12 |";
+
+#[tokio::test]
+async fn a_draft_sent_as_blocks_keeps_them_and_hands_back_their_markdown_on_his_approve() {
+    let rig = rig_placing(None);
+    let id = rig.start().await;
+    let record = rig.fleet.propose_draft(None, as_blocks(&id)).await.unwrap();
+    let item = the_draft(&record).id.clone();
+    let rows = rig.rows(&id).await;
+    let kept = rows.iter().find_map(|row| match row {
+        SessionRow::Draft { text, blocks: Some(blocks), before, .. } => Some((text.clone(), blocks.blocks().len(), blocks.blocks()[2].id.clone(), before.clone())),
+        _ => None,
+    });
+    assert_eq!(kept, Some((MARKDOWN.to_string(), 5, Some("steps".to_string()), Some("Old description.".to_string()))), "the row keeps the blocks, and their Markdown as its text: {rows:?}");
+
+    let mut said = answer(&id, &item);
+    said.choice = Some(0);
+    Arc::clone(&rig.fleet).answer_waiting(said).await.unwrap();
+    let told = sent(&rig.rows(&id).await).pop().unwrap();
+    assert_eq!(told, format!("Approved: {TITLE}\nApply it as written. Use exactly this text, the Markdown of your blocks:\n\n{MARKDOWN}"));
+}
+
+#[tokio::test]
+async fn a_block_with_no_markdown_form_or_text_beside_blocks_is_refused_and_nothing_is_kept() {
+    let rig = rig_placing(None);
+    let id = rig.start().await;
+    let chart: ipc::blocks::RawJson = ipc::decode("a chart", br#"{ "id": "burn", "type": "chart", "graph": "g1" }"#).unwrap();
+    let mut with_chart = as_blocks(&id);
+    with_chart.blocks.as_mut().unwrap().push(chart);
+    let Err(Refusal::Unacceptable(why)) = rig.fleet.propose_draft(None, with_chart).await else { panic!("a chart in a draft is a 422") };
+    assert_eq!(why.code, "fleet.draft_refused");
+    assert!(why.message.contains("block `burn` (`blocks[5]`) is a chart block"), "named by its id: {}", why.message);
+
+    let both = ProposeDraft { text: "Also words.".into(), ..as_blocks(&id) };
+    let Err(Refusal::Unacceptable(why)) = rig.fleet.propose_draft(None, both).await else { panic!("text and blocks together is a 422") };
+    assert!(why.message.contains("one of text"), "{}", why.message);
+    let rows = rig.rows(&id).await;
+    assert!(!rows.iter().any(|row| matches!(row, SessionRow::Draft { .. })), "nothing kept: {rows:?}");
+}

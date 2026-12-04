@@ -697,8 +697,13 @@ pub struct AskInWindow {
 pub struct ProposeDraft {
     /// One short line naming what it is and where it goes.
     pub title: String,
-    /// The draft, in markdown.
+    /// The draft, in markdown. One of this and `blocks`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub text: String,
+    /// The draft as blocks, each a type with a Markdown form: prose, heading, list, code, table, callout or quote. One of
+    /// this and `text`. Fleet keeps them for Bridge to draw, and their Markdown is the draft's text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocks: Option<Vec<crate::blocks::RawJson>>,
     /// The text it replaces, where there is one. Where it is the body of a pull request the Job
     /// holds, whitespace aside, Fleet links the draft to that pull request.
     #[serde(default, skip_serializing_if = "Option::is_none")]

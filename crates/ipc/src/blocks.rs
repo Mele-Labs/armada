@@ -19,6 +19,8 @@ use crate::SessionId;
 mod check;
 /// JSON Patch by block id.
 mod patch;
+/// Blocks as Markdown and Markdown as blocks: a draft's two forms.
+pub mod markdown;
 
 pub use check::{id_shaped, read_document, DocumentProblems, MOST_CHANGES, MOST_CHANGE_CHARS, MOST_DEPTH, MOST_ROW_SPAN};
 
@@ -190,6 +192,12 @@ pub enum BlockBody {
         text: String,
         #[serde(default = "section_level", skip_serializing_if = "is_section_level")]
         level: u8,
+    },
+    /// Items one under another, each inline markdown as a prose block's: numbered where `ordered`, bulleted where not.
+    List {
+        items: Vec<String>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        ordered: bool,
     },
     /// Words set apart in their `tone`.
     Callout {
@@ -587,6 +595,7 @@ impl BlockBody {
     fn words_mut(&mut self) -> Vec<&mut String> {
         match self {
             BlockBody::Prose { text, .. } | BlockBody::Heading { text, .. } | BlockBody::Code { text, .. } => vec![text],
+            BlockBody::List { items, .. } => items.iter_mut().collect(),
             BlockBody::Callout { text, title } => std::iter::once(text).chain(title.as_mut()).collect(),
             BlockBody::Quote { text, cite } => std::iter::once(text).chain(cite.as_mut()).collect(),
             BlockBody::Table { columns, rows } => {

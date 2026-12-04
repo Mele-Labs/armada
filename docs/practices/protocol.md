@@ -1864,7 +1864,25 @@ The native Bridge reads `BlockDocument` off `ipc` and draws it. Pocket's copy is
 **Refused with nothing kept**: `write_document` 422 `fleet.document_refused` naming each problem's place, such as `blocks[4].rows[2]` or `patch[2]`, at most twelve and a count of the rest; 422 `fleet.document_unknown` for a patch with no document of that name; 422 `fleet.document_unnamed` for a call that places no Job.
 
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
-**The event stream.** No new event: a revision kept publishes `session.changed` as a page's does, and a write that keeps nothing publishes nothing. The answer is ids alone, so a Job's write is small on the wire both ways. The open risk below is neither better nor worse.
+**The event stream.** No new event: a revision kept publishes `session.changed` as a page's does, and a write that keeps nothing publishes nothing.
+The answer is ids alone, so a Job's write is small on the wire both ways.
+The open risk below is neither better nor worse.
+
+## A draft written as blocks: `propose_draft`'s `blocks`, and a `list` block
+
+Since 4 Dec 2026. `crates/ipc/operations/propose_draft.toml` is the contract; the two forms are `crates/ipc/src/blocks/markdown.rs`.
+**Additive only**: one optional field on the call, one on the draft row, and one block type, `list`, which `write_document` takes too.
+Pocket's copy is generated.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `ProposeDraft.blocks` (`POST /sessions/draft`) | The agent sends | The draft as blocks, one of this and `text`: prose, heading, list, code, table, callout and quote only. Any other is refused 422 `fleet.draft_refused` naming its id |
+| `SessionRow::Draft.blocks` | Fleet sends | The blocks as the Job wrote them, `text` being their Markdown. Absent for a draft sent as text, and once his Edit replaced the words |
+| `BlockBody::List` `{ type: list, items, ordered? }` | Both | Items one under another, each inline markdown |
+
+**The text is the Markdown.** `before`, the revisions, a pull request's link and his Approve are all on `text`, so a Job handed its draft back reads Markdown either way.
+**Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+**The event stream.** No new event: a draft row publishes `session.changed` as before.
 
 ## A thread read cut at a row: `get_job_thread`'s `upto`
 
