@@ -23,6 +23,7 @@ mod notes;
 mod notes_across;
 mod reminders;
 mod session;
+pub mod skills;
 mod starts;
 mod record;
 mod undo;
