@@ -206,6 +206,10 @@ pub enum BlockBody {
         text: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         lang: Option<String>,
+        /// A command he may run on his Mac with one press, as a `bash` block in the thread offers. Every code block
+        /// has Copy.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        run: bool,
     },
     /// Rows on the page with hairlines between them. A row holds one cell per column.
     Table {

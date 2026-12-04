@@ -284,3 +284,12 @@ fn the_design_page_rewritten_as_blocks_reads() {
     let read = read_document(sent).unwrap_or_else(|said| panic!("{:?}", said.0));
     assert_eq!(read.title, "A better way of working in Armada");
 }
+
+#[test]
+fn a_code_block_may_offer_a_run_and_run_is_true_or_false() {
+    let sent = json!({ "title": "T", "kind": "findings", "blocks": [{ "type": "code", "text": "ls", "lang": "sh", "run": true }] });
+    let read = read_document(sent).expect("reads");
+    assert!(matches!(read.blocks[0].body, BlockBody::Code { run: true, .. }));
+    let said = one_at(json!({ "title": "T", "kind": "findings", "blocks": [{ "type": "code", "text": "ls", "run": "yes" }] }), "blocks[0].run");
+    assert!(said.contains("true or false"), "{said}");
+}

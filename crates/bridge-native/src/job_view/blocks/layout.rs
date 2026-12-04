@@ -119,7 +119,7 @@ impl BlockPage {
             BlockBody::Heading { text, level } => self.heading(&id, text, *level, shape),
             BlockBody::Callout { title, .. } => self.callout(&id, title.as_deref(), block.tone, shape, cx),
             BlockBody::Quote { cite, .. } => self.quote(&id, cite.as_deref(), shape, cx),
-            BlockBody::Code { text, lang } => self.code(&id, text, lang.as_deref(), shape),
+            BlockBody::Code { text, lang, .. } => self.code(&id, text, lang.as_deref(), shape),
             BlockBody::Table { columns, rows } => self.table(&id, columns, rows, shape),
             BlockBody::Chart { spec, graph } => self.chart(&id, spec.as_ref(), graph.as_deref(), shape),
             BlockBody::Takes { question, takes } => self.takes(&id, question, takes, shape, room, cx),

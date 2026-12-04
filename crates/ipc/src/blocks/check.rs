@@ -187,6 +187,9 @@ impl Walk {
                 for optional in ["title", "cite", "lang"].iter().filter(|name| own.contains(*name)) {
                     self.text(fields.get(*optional), &format!("{here}.{optional}"), false, false);
                 }
+                if let Some(run) = fields.get("run").filter(|one| !one.is_boolean()) {
+                    self.problems.push(format!("`{here}.run` is {}. It must be true or false", seen(Some(run))));
+                }
             }
             "table" => self.table(fields, here),
             "chart" => self.chart(fields, here),
@@ -498,7 +501,7 @@ fn own_fields(kind: &str) -> &'static [&'static str] {
         "heading" => &["text", "level"],
         "callout" => &["text", "title"],
         "quote" => &["text", "cite"],
-        "code" => &["text", "lang"],
+        "code" => &["text", "lang", "run"],
         "table" => &["columns", "rows"],
         "chart" => &["spec", "graph"],
         "takes" => &["question", "takes"],
