@@ -70,9 +70,10 @@ impl JobView {
         self.panes.contents.insert(held.clone(), Content::Reading);
         if self.fleet.is_none() {
             let read = crate::mock::pull_file_content(key, path, side).unwrap_or_else(|| Err("The forge did not answer for this file".to_string()));
-            self.land_content(held, read, whole, cx);
+            self.land_content(held, (key.to_string(), path.to_string()), read, whole, cx);
             return;
         }
+        let at = (key.to_string(), path.to_string());
         let ask = format!("/pull_request_file_contents/{}/{number}?path={}&side={}", super::wire::encoded(&manifest), super::wire::encoded(path), side_word(side));
         self.get(
             ask,
@@ -80,18 +81,21 @@ impl JobView {
             cx,
             Box::new(move |this, answer, _, cx| {
                 let read = answer.and_then(|bytes| ipc::decode::<RepositoryFile>("RepositoryFile", &bytes).map_err(|why| why.to_string()));
-                this.land_content(held, read, whole, cx);
+                this.land_content(held, at, read, whole, cx);
             }),
         );
     }
 
-    /// A file read whole comes in: its text, made into one hunk off the main thread where it stands in a diff's place.
-    fn land_content(&mut self, held: String, read: Result<RepositoryFile, String>, whole: Option<bool>, cx: &mut Context<Self>) {
+    /// A file read whole comes in: its text, made into one hunk and coloured off the main thread where it stands in a
+    /// diff's place. `at` is its pull request's key and its path.
+    fn land_content(&mut self, held: String, at: (String, String), read: Result<RepositoryFile, String>, whole: Option<bool>, cx: &mut Context<Self>) {
+        let (key, path) = at;
         let reading = cx.background_executor().spawn(async move {
             match read {
                 Ok(RepositoryFile::Text { text, .. }) => {
                     let patch = whole.map(|added| diff::whole_patch(&text, added));
-                    Ok((text, patch))
+                    let coloured = patch.clone().map(|patch| super::pr_hues::read(path, patch));
+                    Ok((text, patch, coloured))
                 }
                 Ok(RepositoryFile::Picture { .. }) => Err("The file is a picture.".to_string()),
                 Err(why) => Err(why),
@@ -103,7 +107,10 @@ impl JobView {
             let read = reading.await;
             let _ = this.update(cx, |this, cx| {
                 let content = match read {
-                    Ok((text, patch)) => Content::Text { text: text.into(), whole: patch.map(Into::into) },
+                    Ok((text, patch, coloured)) => {
+                        this.keep_coloured(&key, coloured.into_iter().collect());
+                        Content::Text { text: text.into(), whole: patch.map(Into::into) }
+                    }
                     Err(why) => Content::Refused(why),
                 };
                 this.panes.contents.insert(held.clone(), content);

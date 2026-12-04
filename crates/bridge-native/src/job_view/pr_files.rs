@@ -199,10 +199,12 @@ pub(super) struct Landing {
 
 /// One file's patch split into lines, kept while the patch is the same, so a frame does not split it again.
 pub(super) struct Parsed {
-    patch: Option<String>,
-    said: Option<String>,
+    pub patch: Option<String>,
+    pub said: Option<String>,
     pub drawn: Rc<diff::Drawn>,
     pub places: Rc<Vec<Option<(u64, bool)>>>,
+    /// Each line's coloured code, once it is read off the main thread (`pr_hues`); plain until then.
+    pub hues: Option<Rc<Vec<Option<crate::syntax::Pieces>>>>,
 }
 
 /// Where a file's runs of lines stood in the last frame, and the body's scroll then.
@@ -387,6 +389,7 @@ impl JobView {
         let (Some(manifest), number) = (panel.pull.manifest.clone(), panel.pull.number) else { return };
         if self.fleet.is_none() {
             if let Some(patches) = crate::mock::patches(&key) {
+                self.colour_pull_patches(&key, &patches, cx);
                 self.panes.patches.insert(key, Ok(patches));
                 self.want_pull_wholes(window, cx);
             }
@@ -398,6 +401,9 @@ impl JobView {
             cx,
             Box::new(move |this, answer, window, cx| {
                 let read = answer.and_then(|bytes| ipc::decode::<PullRequestFilePatches>("PullRequestFilePatches", &bytes).map_err(|why| why.to_string()));
+                if let Ok(patches) = &read {
+                    this.colour_pull_patches(&key, patches, cx);
+                }
                 this.panes.patches.insert(key, read);
                 this.want_pull_wholes(window, cx);
                 cx.notify();
@@ -416,6 +422,9 @@ impl JobView {
         }
         if self.fleet.is_none() {
             let read = crate::mock::commit_patches(&key).ok_or_else(|| "The forge did not answer for this commit".to_string());
+            if let Ok(patches) = &read {
+                self.colour_pull_patches(&key, patches, cx);
+            }
             self.panes.patches.insert(key.clone(), read);
             self.narrow_to_commit(&key, cx);
             return;
@@ -426,6 +435,9 @@ impl JobView {
             cx,
             Box::new(move |this, answer, _, cx| {
                 let read = answer.and_then(|bytes| ipc::decode::<PullRequestFilePatches>("PullRequestFilePatches", &bytes).map_err(|why| why.to_string()));
+                if let Ok(patches) = &read {
+                    this.colour_pull_patches(&key, patches, cx);
+                }
                 this.panes.patches.insert(key.clone(), read);
                 this.narrow_to_commit(&key, cx);
             }),
@@ -468,6 +480,12 @@ impl JobView {
     /// A file's patch split into lines, the split kept while the patch is the same.
     /// A file the forge sent no patch for is the file read whole at the head, once it is read.
     pub(super) fn parsed_file(&self, key: &str, path: &str, one: Option<&ipc::PullRequestFilePatch>) -> (Rc<diff::Drawn>, Rc<Vec<Option<(u64, bool)>>>) {
+        let (drawn, places, _) = self.parsed_coloured(key, path, one);
+        (drawn, places)
+    }
+
+    /// [`Self::parsed_file`] with each line's colours, where they have been read.
+    pub(super) fn parsed_coloured(&self, key: &str, path: &str, one: Option<&ipc::PullRequestFilePatch>) -> (Rc<diff::Drawn>, Rc<Vec<Option<(u64, bool)>>>, Option<Rc<Vec<Option<crate::syntax::Pieces>>>>) {
         let whole = one.filter(|one| one.patch.is_none()).and_then(|_| self.whole_of(key, path));
         let (patch, said) = match whole.as_deref() {
             Some(whole) => (Some(whole), None),
@@ -475,13 +493,13 @@ impl JobView {
         };
         let at = format!("{key}\0{path}");
         if let Some(kept) = self.panes.parsed.borrow().get(&at).filter(|kept| kept.patch.as_deref() == patch && kept.said.as_deref() == said) {
-            return (kept.drawn.clone(), kept.places.clone());
+            return (kept.drawn.clone(), kept.places.clone(), kept.hues.clone());
         }
         let drawn = diff::file_diff_of(path, patch, said);
         let places = Rc::new(drawn.files.first().map(|file| diff::places(&file.lines)).unwrap_or_default());
         let drawn = Rc::new(drawn);
-        self.panes.parsed.borrow_mut().insert(at, Parsed { patch: patch.map(str::to_string), said: said.map(str::to_string), drawn: drawn.clone(), places: places.clone() });
-        (drawn, places)
+        self.panes.parsed.borrow_mut().insert(at, Parsed { patch: patch.map(str::to_string), said: said.map(str::to_string), drawn: drawn.clone(), places: places.clone(), hues: None });
+        (drawn, places, None)
     }
 
     /// Which runs of a file's `rows` lines are drawn: those near the view as they stood last frame, moved by the
@@ -584,13 +602,15 @@ impl JobView {
                         let one = patches.files.iter().find(|one| one.path == file.path);
                         // A file the forge sent no patch for is read whole at the head, and drawn under a sentence that says so.
                         let whole = one.filter(|one| one.patch.is_none()).and_then(|_| self.whole_read(read_key.as_deref().unwrap_or(""), &file.path));
-                        let (drawn, places) = self.parsed_file(read_key.as_deref().unwrap_or(""), &file.path, one);
+                        let (drawn, places, hues) = self.parsed_coloured(read_key.as_deref().unwrap_or(""), &file.path, one);
                         let whole_said = matches!(whole, Some(Content::Text { .. })).then(|| noted(look, format!("pull-file-whole:{at}"), WHOLE_SAID));
                         match drawn.files.first() {
                             _ if matches!(whole, Some(Content::Reading)) => div().p(look.length(token::SPACE_3)).child(stand_ins(look, &format!("pull-file-reading:{at}"), &[0.9, 0.7, 0.8])).into_any_element(),
                             None if matches!(whole, Some(Content::Text { text, .. }) if text.is_empty()) => noted(look, format!("pull-file-whole:{at}"), EMPTY_SAID),
                             Some(lines) => {
                                 let mut slots = self.note_slots(panel, &file.path, &drawn, &places, look, cx);
+                                // Added and removed lines keep their ground; the words take their language's hues.
+                                slots.hues = hues.as_deref().cloned().unwrap_or_default();
                                 slots.lazy = Some(Self::lazy_lines(panel, &file.path, lines.lines.len(), &first_rows));
                                 slots.marked = panel.land.as_ref().filter(|land| land.path == file.path).map(|land| {
                                     let (scroll, sections, due, above) = (panel.scroll.clone(), panel.sections.clone(), land.due.clone(), look.length(token::SPACE_3));
@@ -992,6 +1012,18 @@ mod tests {
         assert!(drawn(cx, Role::Note, WHOLE_SAID), "the sentence says the forge sent no diff");
         assert!(drawn(cx, Role::Button, "Note for the job on +//! Reading the forge again when it answers with nothing."), "the file's first line is drawn as added, with its gutter");
         assert!(!drawn(cx, Role::Button, "Note for the job on +pub fn reread_39(read: impl Fn() -> Option<String>) -> Option<String> {"), "its far lines wait until they come near the view");
+    }
+
+    #[gpui::test]
+    fn files_lines_are_coloured_by_their_language_once_read_off_the_main_thread(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = files_of_2214(cx);
+        let hued = |view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext, path: &str| {
+            view.read_with(cx, |view, _| view.panes.parsed.borrow().get(&format!("armada#2214\0{path}")).and_then(|kept| kept.hues.clone()).map(|hues| hues.iter().filter(|one| one.is_some()).count()))
+        };
+        let coloured = hued(&view, cx, crate::mock_pull_files::ADDED).expect("the file read whole is coloured");
+        assert!(coloured > 100, "most of its lines take hues: {coloured}");
+        let patched = hued(&view, cx, crate::mock_pull_files::FORGE).expect("a file the forge sent a patch for is coloured");
+        assert!(patched > 3, "its lines take hues: {patched}");
     }
 
     #[test]

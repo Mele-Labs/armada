@@ -10,7 +10,10 @@ const KEY: &str = "armada#2214";
 const NO_PATCH: &str = "The forge sent no patch for this file. It is binary, or the change is too large for the forge to show.";
 
 /// The file the fixture lists, with a patch of its own.
-const PANEL: &str = "apps/desktop/src/renderer/src/shared-panel/pull-request.tsx";
+pub const PANEL: &str = "apps/desktop/src/renderer/src/shared-panel/pull-request.tsx";
+
+/// A changed file the forge sent a patch for.
+pub const FORGE: &str = "crates/fleet/src/forge.rs";
 
 /// An added file too long for the forge to send a patch for.
 pub const ADDED: &str = "crates/fleet/src/forge_reread.rs";
@@ -37,6 +40,7 @@ pub fn grown(key: &str, mut page: PullRequestPage) -> PullRequestPage {
         return page;
     }
     let lines = added_text().lines().count() as u64;
+    page.files.push(PullRequestFile { path: FORGE.to_string(), additions: 4, deletions: 1, status: PullRequestFileStatus::Modified });
     page.files.push(PullRequestFile { path: ADDED.to_string(), additions: lines, deletions: 0, status: PullRequestFileStatus::Added });
     page
 }
@@ -45,7 +49,8 @@ pub fn grown(key: &str, mut page: PullRequestPage) -> PullRequestPage {
 pub fn patches(key: &str) -> Option<PullRequestFilePatches> {
     (key == KEY).then(|| {
         let panel = "@@ -12,7 +12,9 @@ export function PullRequestPanel({ pull }: Props) {\n   const page = usePullRequestPage(pull);\n-  const ready = useReady(pull);\n+  const ready = useReady(pull, {\n+    readAgain: true,\n+  });\n   if (!page) {\n     return <Skeleton />;\n   }";
-        PullRequestFilePatches { files: vec![patch_of(PANEL, Some(panel.to_string())), patch_of(ADDED, None)] }
+        let forge = "@@ -40,9 +40,12 @@ impl Forge {\n     /// The pull request's page, as the forge answers it.\n     pub fn page(&self, number: u64) -> Option<Page> {\n-        self.read(number)\n+        // An empty answer is read again before it is believed.\n+        let read = || self.read(number).filter(|page| !page.files.is_empty());\n+        crate::forge_reread::reread_0(|| read().map(|page| page.body))?;\n+        self.read(number)\n     }\n \n     fn read(&self, number: u64) -> Option<Page> {\n         let answer = self.client.get(&format!(\"pulls/{number}\")).ok()?;";
+        PullRequestFilePatches { files: vec![patch_of(PANEL, Some(panel.to_string())), patch_of(FORGE, Some(forge.to_string())), patch_of(ADDED, None)] }
     })
 }
 

@@ -151,6 +151,7 @@ mod job_map;
 mod job_map_draw;
 mod now_acts;
 mod pr_files;
+mod pr_hues;
 mod pr_notes;
 mod pr_panel;
 mod pr_review;
