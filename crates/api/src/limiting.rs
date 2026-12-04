@@ -39,15 +39,24 @@ pub(crate) async fn save_limits(
     }
 }
 
-/// `?span=` on `get_vitals`.
+/// `?span=` and `?summary=` on `get_vitals`.
 #[derive(serde::Deserialize)]
 pub(crate) struct OfSpan {
     span: Option<String>,
+    #[serde(default)]
+    summary: bool,
 }
 
-/// The machine over the span, the limits that hold it and the change log.
+/// The machine over the span, the limits that hold it and the change log. **A summary is the newest reading and the
+/// gate alone**: a span's every reading weighs more than an agent's answer may.
 pub(crate) async fn get_vitals(State(served): State<Served>, Query(asked): Query<OfSpan>) -> Response {
     match served.settings().get_vitals(asked.span).await {
+        Ok(mut vitals) if asked.summary => {
+            vitals.readings = vitals.readings.pop().into_iter().collect();
+            vitals.limits.clear();
+            vitals.changes.clear();
+            answer(StatusCode::OK, &vitals, served.run_id())
+        }
         Ok(vitals) => answer(StatusCode::OK, &vitals, served.run_id()),
         Err(refusal) => refused(refusal),
     }

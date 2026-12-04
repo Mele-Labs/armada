@@ -4,7 +4,7 @@
 //! mate's record like any act through the door, and it cannot be undone. `.armada/documents/first-mate.html`.
 
 use api::Refusal;
-use ipc::{FirstMateReading, ReadItem, SessionId, SessionRecord, WaitingItem, WireError};
+use ipc::{FirstMateReading, ItemRead, ReadItem, SessionId, WaitingItem, WireError};
 use store::KeptFirstMateReading;
 
 use crate::daemon::Fleet;
@@ -45,8 +45,9 @@ pub(crate) fn drawn<const N: usize>(lists: [&mut Vec<WaitingItem>; N], readings:
 
 impl Fleet {
     /// `read_item`: the first mate's reading of one open ask of a Job of its project, kept in place of any it gave before,
-    /// and the Job's row published. Nothing is kept for a refusal.
-    pub async fn item_read(&self, project: String, read: ReadItem) -> Result<SessionRecord, Refusal> {
+    /// and the Job's row published. **Answers only what was kept**: the Job's whole row weighs more than an agent's answer
+    /// may. Nothing is kept for a refusal.
+    pub async fn item_read(&self, project: String, read: ReadItem) -> Result<ItemRead, Refusal> {
         let project = self.operator_project_known(&project).await?;
         let job = read.session_id.as_str().trim().to_string();
         let kept = KeptFirstMateReading {
@@ -86,7 +87,7 @@ impl Fleet {
         store.keep_first_mate_reading(&job, &kept).map_err(|why| self.ledger_fault(why))?;
         let record = self.ledger_row(&store, &session)?;
         drop(store);
-        self.publish(ipc::Event::SessionChanged(record.clone()));
-        Ok(record)
+        self.publish(ipc::Event::SessionChanged(record));
+        Ok(ItemRead { session_id: SessionId::carried(job), item: kept.item_id.clone(), reading: reading_of(&kept) })
     }
 }

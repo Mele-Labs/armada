@@ -13,6 +13,7 @@ internal! {
 mod brings;
 pub(crate) mod channel;
 mod contract;
+mod defaults;
 mod errands;
 mod gate;
 mod hearing;
