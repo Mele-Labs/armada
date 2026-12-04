@@ -490,6 +490,11 @@ impl JobView {
             let button = glyph_button(look, id.into(), said, icon, Press::Secondary, true).tooltip(tip(if on { hint } else { wait }));
             if on { button } else { button.opacity(0.5).cursor_default() }
         };
+        // Looks good waits, as the sheet's does, until the preview or his slot holds the build; Ask for changes answers it either way.
+        let live = super::ready_card::live(&card);
+        let good = glyph_button(look, "ask-build-good".into(), "Looks good", "check", Press::Primary, true).tooltip(tip(if live { "It does what you asked: the Job lands it" } else { wait }));
+        let good = if live { pressed(good, cx, run(super::band_card::Act::Approve)) } else { good.opacity(0.5).cursor_default() };
+        let changes = pressed(answer("ask-build-changes", "Ask for changes", "pencil", "Send it back with what should change", true), cx, run(super::band_card::Act::Ask));
         let how = answer("ask-build-how", "Show me how", "play", "Go through the steps", tried && shows);
         let how = if tried && shows { pressed(how, cx, run(super::band_card::Act::Open)) } else { how };
         // Skip and Remind me answer the build whether or not the preview holds it yet.
@@ -506,12 +511,20 @@ impl JobView {
             .items_center()
             .gap(look.length(token::SPACE_2))
             .children(refresh)
+            .child(labelled(good, Role::Button, "Looks good"))
+            .child(labelled(changes, Role::Button, "Ask for changes"))
             .child(labelled(how, Role::Button, "Show me how"))
             .child(labelled(skip, Role::Button, "Skip"))
             .child(remind);
         // Fleet's reason, where it refused a Skip or a Remind me pressed here, stands under the buttons.
-        let refused = self.shown.as_ref().and_then(|job| self.pages.get(job)).and_then(|page| page.cards.said.get(&card.id).cloned()).map(|why| super::acts::refusal(look, &card.id, why));
-        Some(div().flex().flex_col().gap(look.length(token::SPACE_2)).child(about).children(state).child(labelled(answers, Role::Toolbar, "Answers")).children(refused).into_any_element())
+        let page = self.shown.as_ref().and_then(|job| self.pages.get(job));
+        let refused = page.and_then(|page| page.cards.said.get(&card.id).cloned()).map(|why| super::acts::refusal(look, &card.id, why));
+        // Ask for changes opens the build's note under the answers; Send there sends it back with his words.
+        let note = page.filter(|page| page.cards.modes.get(card.id.as_str()) == Some(&Mode::Note)).map(|page| {
+            let foot = Foot { ix: SHEET, key: card.id.clone(), asking: true, archivable: false, openable: false, editable: false, commit: true, route: super::ready_card::ANSWER_READY, run: self.ready_run(SHEET, &card, Parts::of(&card)) };
+            self.note_under(&foot, true, page, look, cx)
+        });
+        Some(div().flex().flex_col().gap(look.length(token::SPACE_2)).child(about).children(state).child(labelled(answers, Role::Toolbar, "Answers")).children(note).children(refused).into_any_element())
     }
 
     /// A question's options as buttons, each with its number, the Job's pick marked; then Answer in words.

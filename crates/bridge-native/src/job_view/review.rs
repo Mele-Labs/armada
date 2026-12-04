@@ -574,9 +574,12 @@ fn note_key(job: &str, item: &str) -> String {
 /// does not. Fleet still sends it where the Job named no why of its own.
 const STOCK_WHY: &str = "The work waits on your answer";
 
-/// A row's why, or none where it is Fleet's stock line.
+/// Fleet's stock why for a build to try, which he took off the same day: it repeats the Ready to try head over it.
+const STOCK_WHY_TRY: &str = "The work is ready to try";
+
+/// A row's why, or none where it is one of Fleet's stock lines.
 fn own_why(row: &WaitingItem) -> String {
-    if row.why.trim() == STOCK_WHY { String::new() } else { row.why.clone() }
+    if matches!(row.why.trim(), STOCK_WHY | STOCK_WHY_TRY) { String::new() } else { row.why.clone() }
 }
 
 impl JobView {

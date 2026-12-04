@@ -444,6 +444,15 @@ impl JobView {
         self.artifacts.read.get(job).and_then(|read| read.rows.as_ref()).map(|rows| rows.iter().collect()).unwrap_or_default()
     }
 
+    /// Fleet lists artifact `artifact` of Job `job` as archived.
+    #[cfg(test)]
+    pub(super) fn mock_archived(&mut self, job: &str, artifact: &str, archived: ipc::ArtifactArchived) {
+        let rows = self.artifacts.read.get_mut(job).and_then(|read| read.rows.as_mut());
+        for one in rows.into_iter().flatten().filter(|one| one.id == artifact) {
+            one.archived = Some(archived.clone());
+        }
+    }
+
     /// Every `answer_part` the mock Fleet was sent, oldest first.
     #[cfg(test)]
     pub(super) fn mock_part_posts(&self) -> &[ipc::AnswerPart] {

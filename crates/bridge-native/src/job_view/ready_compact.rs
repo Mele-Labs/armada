@@ -285,9 +285,10 @@ mod tests {
         assert!(!drawn(cx, Role::Status, "Refreshing"), "only a preview rebuild reads Refreshing");
     }
 
+    /// A click on the topmost element of this role and name, the last drawn: the review panel over the card, as a real click lands.
     fn press(cx: &mut gpui::VisualTestContext, role: Role, name: &str) {
         let at = cx
-            .update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), role, name).map(|one| one.bounds.center()))
+            .update(|window, cx| cx.global::<crate::labels::LabelBook>().drawn(window.window_handle().window_id()).iter().rev().find(|one| one.role == role && one.name == name).map(|one| one.bounds.center()))
             .unwrap_or_else(|| panic!("{name} is drawn"));
         cx.simulate_click(at, gpui::Modifiers::none());
         redraw(cx);
@@ -353,10 +354,51 @@ mod tests {
             assert!(drawn(cx, Role::Button, &format!("{CARD}: {about}")) || drawn(cx, Role::Button, &format!("Now: {CARD}: {about}")), "{about} has its dot");
         }
         assert!(drawn_like(cx, Role::Article, "Ready to try:").is_empty(), "no build has a card of its own in the thread");
-        for gone in ["Looks good", "Needs rework"] {
-            assert!(!drawn(cx, Role::Button, gone), "the card has no {gone}: the review panel holds it");
+        // The owner could not approve a build from the card (3 Dec): it answers it there, as the review panel does.
+        for answer in ["Looks good", "Ask for changes"] {
+            assert!(drawn(cx, Role::Button, answer), "the card answers the build with {answer}");
         }
         assert!(drawn(cx, Role::ListItem, "Ready to try: Chip takes the stale colour, Looks good"), "the answered build stays one line");
+    }
+
+    /// The list he opens stands in the card's place, never over it with the card stacked under, and lists no build the card
+    /// holds (3 Dec: the card stood under To review and Walks and pushed them up). Folded, the card comes back.
+    #[gpui::test]
+    fn the_open_list_stands_in_the_cards_place_and_folding_it_brings_the_card_back(cx: &mut gpui::TestAppContext) {
+        let cards = |cx: &mut gpui::VisualTestContext| {
+            let mut cards = drawn_like(cx, Role::Article, &format!("{CARD}: "));
+            cards.dedup();
+            cards.len()
+        };
+        // A walk waits beside the build, so the list has a row of its own to open on.
+        let wire = br#"{"id":"walk:armada://walk/docsIndex","text":"Walk the new index","since":"2026-11-09T14:20:00Z","source":"walk","act":{"kind":"walk","target":"armada://walk/docsIndex"}}"#;
+        let walk = ipc::decode::<ipc::WaitingItem>("walk", wire).expect("a walk row decodes");
+        // Under the label root, so the book holds only the last frame and a card that is gone reads as gone.
+        let (view, cx) = super::super::parts_fold::rooted_job(cx, "ready-to-try", "tool-edit", gpui::size(gpui::px(1400.), gpui::px(6000.)), |jobs| {
+            jobs.iter_mut().filter(|one| one.id.as_str() == "tool-edit").for_each(|one| one.waiting_for.push(walk.clone()));
+        });
+        assert_eq!(cards(cx), 1, "the card holds the build in front");
+        view.update_in(cx, |view, window, cx| view.set_needs(true, None, window, cx));
+        redraw(cx);
+        assert!(view.read_with(cx, |view, cx| view.needs_up("tool-edit", cx)), "the list is up");
+        assert_eq!(cards(cx), 0, "the card is not stacked under the open list");
+        assert!(!drawn(cx, Role::Region, "To review"), "the list holds no build the card holds");
+        view.update_in(cx, |view, window, cx| view.set_needs(false, None, window, cx));
+        redraw(cx);
+        assert_eq!(cards(cx), 1, "folded, the card is back");
+    }
+
+    /// Looks good on the card approves the build in front once the preview holds it, and Ask for changes opens its note there.
+    #[gpui::test]
+    fn looks_good_on_the_card_approves_the_build_in_front(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = on_screen_all_in_preview(cx, "tool-edit", 1400.);
+        press(cx, Role::Button, "Ask for changes");
+        redraw(cx);
+        assert!(drawn(cx, Role::Button, "Send"), "Ask for changes opens the build's note in the card");
+        press(cx, Role::Button, "Looks good");
+        redraw(cx);
+        let sent = view.read_with(cx, |view, _| view.mock_ready.last().map(|one| one.answer.clone()));
+        assert!(matches!(sent, Some(ipc::ReadyAnswer::LooksGood)), "Looks good is sent with the build: {sent:?}");
     }
 
     fn is_ready_row(thing: &Thing) -> bool {

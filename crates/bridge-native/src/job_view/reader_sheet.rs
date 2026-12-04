@@ -99,7 +99,8 @@ impl JobView {
             .into_iter()
             .filter(|one| {
                 let parts: Vec<_> = one.parts.iter().map(|part| effective_part(part, &part_key(&one.id, &part.id), page)).collect();
-                opened == Some(one.id.as_str()) || stand_of(&parts, one.state) == Stand::Asking
+                // An archived artifact asks nothing, even where a part folded away before Fleet withdrew it still reads open.
+                opened == Some(one.id.as_str()) || (one.archived.is_none() && stand_of(&parts, one.state) == Stand::Asking)
             })
             .filter_map(|one| self.artifact_item(job, &one.id))
             .collect()
@@ -518,6 +519,21 @@ mod tests {
             assert_eq!((chosen.kind, chosen.artifact.as_deref()), (Kind::Artifact, Some(ID)), "the row stands for the artifact it names");
             let review = view.review().expect("review");
             assert!(review.groups.iter().all(|group| group.job == JOB), "this Job's items alone");
+        });
+    }
+
+    /// An artifact archived while its takes still read open asks nothing: the Needs you card drew one Fleet no longer waited on,
+    /// whose Dismiss Fleet refused (3 Dec). Opened by name it still stands.
+    #[gpui::test]
+    fn an_archived_artifact_asks_nothing(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "artifact-parts", JOB, size(px(1400.), px(900.)), |_| {});
+        let asks = |view: &JobView, opened| view.artifact_items(JOB, opened).iter().any(|item| artifact_in(item) == Some(ID));
+        assert!(view.read_with(cx, |view, _| asks(view, None)), "the artifact asks while it is not archived");
+        let archived = ipc::decode::<ipc::ArtifactArchived>("archived", br#"{"by":"agent","at":"2026-12-03T20:00:00Z"}"#).expect("an archive decodes");
+        view.update(cx, |view, _| view.mock_archived(JOB, ID, archived));
+        view.read_with(cx, |view, _| {
+            assert!(!asks(view, None), "archived, it asks nothing");
+            assert!(asks(view, Some(ID)), "opened by name, it still stands");
         });
     }
 
