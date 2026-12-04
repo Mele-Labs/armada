@@ -514,6 +514,7 @@ mod tests {
         Inks {
             series: [hue(0.6), hue(0.1), hue(0.3), hue(0.8), hue(0.45), hue(0.95)],
             other: hue(0.),
+            slots: Vec::new(),
             tick: hue(0.2),
             label: hue(0.25),
             strong: gpui::hsla(0., 0., 0.9, 1.),
