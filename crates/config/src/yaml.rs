@@ -145,6 +145,19 @@ impl<'a> Table<'a> {
         self.entries
     }
 
+    /// The keys that were never asked for, left unrefused. For the top level
+    /// only: a newer `armada.yml` may carry a section this build predates, and
+    /// refusing the file would strand a build that cannot be updated in step.
+    /// **Consumes the table.**
+    pub(crate) fn leftover(self) -> Vec<String> {
+        let taken = self.taken;
+        self.entries
+            .into_iter()
+            .map(|(name, _)| name)
+            .filter(|name| !taken.contains(name))
+            .collect()
+    }
+
     /// Refuse every key that was never asked for. **Consumes the table.**
     pub(crate) fn close(self, known: &'static [&'static str], out: &mut Vec<Refusal>) {
         for (name, _) in &self.entries {
