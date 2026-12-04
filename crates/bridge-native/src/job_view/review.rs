@@ -1204,7 +1204,7 @@ impl JobView {
                 }
             }
             Ask::Question => (if self.review_all_held(cx) { "Submit" } else { "Next" }.to_string(), self.review().is_some_and(|review| review.held.contains_key(&item.key()))),
-            Ask::Build => ("Looks good".to_string(), self.build_card(item, cx).is_some_and(|card| super::ready_card::live(&card))),
+            Ask::Build => ("Looks good".to_string(), self.build_card(item, cx).is_some_and(|card| super::ready_card::live(&card) && super::ready_card::keeps(&card))),
             // Each finding is answered in the body; the bar only steps on.
             Ask::Leftovers | Ask::CheckAsk => ("Next".to_string(), true),
             _ => ("Approve".to_string(), !item.read && self.item_asks(item, cx)),
@@ -2885,6 +2885,8 @@ impl JobView {
                 .flex_col()
                 .gap(look.length(token::SPACE_4))
                 .children(state)
+                // While the train runs, where the car stands and where its tests stand, which say why Looks good waits.
+                .children(card.lane.as_ref().map(|lane| block(vec![heading("Train").into_any_element(), self.ready_car(card, lane, &preview, look, cx).into_any_element()])))
                 .child(block(how))
                 .child(block(vec![heading("What it holds").into_any_element(), holds.into_any_element()])),
             Role::Group,

@@ -498,14 +498,21 @@ impl JobView {
             if on { button } else { button.opacity(0.5).cursor_default() }
         };
         // Looks good waits, as the sheet's does, until the preview or his slot holds the build; Ask for changes answers it either way.
-        let live = super::ready_card::live(&card);
-        let good = glyph_button(look, "ask-build-good".into(), "Looks good", "check", Press::Primary, true).tooltip(tip(if live { "It does what you asked: the Job lands it" } else { wait }));
+        let tests = card.lane.as_ref().and_then(super::ready_card::keep_waits).filter(|_| super::ready_card::live(&card));
+        let live = super::ready_card::live(&card) && tests.is_none();
+        let good = glyph_button(look, "ask-build-good".into(), "Looks good", "check", Press::Primary, true).tooltip(tip(if live { "It does what you asked: the Job lands it" } else { tests.unwrap_or(wait) }));
         let good = if live { pressed(good, cx, run(super::band_card::Act::Approve)) } else { good.opacity(0.5).cursor_default() };
         let changes = pressed(answer("ask-build-changes", "Ask for changes", "pencil", "Send it back with what should change", true), cx, run(super::band_card::Act::Ask));
         let how = answer("ask-build-how", "Show me how", "play", "Go through the steps", tried && shows);
         let how = if tried && shows { pressed(how, cx, run(super::band_card::Act::Open)) } else { how };
         // Skip and Remind me answer the build whether or not the preview holds it yet.
         let skip = pressed(answer("ask-build-skip", "Skip", "skip-forward", "Land it without trying it in your preview", true), cx, run(super::band_card::Act::Skip));
+        // While the train runs, Switch off takes the car off it, whether or not the preview holds it.
+        let switch_off = card.lane.as_ref().map(|_| {
+            let held = card.clone();
+            let button = answer("ask-build-switch-off", "Switch off", "power-off", "Take this branch off the train. The next build leaves it out, and the Job is told", true);
+            labelled(pressed(button, cx, move |this, window, cx| this.switch_off_car(&held, window, cx)), Role::Button, "Switch off")
+        });
         let held = card.clone();
         let remind = pressed(answer("ask-build-remind", "Remind me", "clock", "Bring this build back later", true), cx, move |this, window, cx| this.open_remind(SHEET, &held, window, cx));
         // Its menu opens under the button, so the button's edges are kept as the card's are.
@@ -522,6 +529,7 @@ impl JobView {
             .child(labelled(changes, Role::Button, "Ask for changes"))
             .child(labelled(how, Role::Button, "Show me how"))
             .child(labelled(skip, Role::Button, "Skip"))
+            .children(switch_off)
             .child(remind);
         // Fleet's reason, where it refused a Skip or a Remind me pressed here, stands under the buttons.
         let page = self.shown.as_ref().and_then(|job| self.pages.get(job));
@@ -531,7 +539,10 @@ impl JobView {
             let foot = Foot { ix: SHEET, key: card.id.clone(), asking: true, archivable: false, openable: false, editable: false, commit: true, route: super::ready_card::ANSWER_READY, run: self.ready_run(SHEET, &card, Parts::of(&card)) };
             self.note_under(&foot, true, page, look, cx)
         });
-        Some(div().flex().flex_col().gap(look.length(token::SPACE_2)).child(about).children(state).child(labelled(answers, Role::Toolbar, "Answers")).children(note).children(refused).into_any_element())
+        // While the train runs, the car's stage and tests stand under what it is, and say where it stands against the build.
+        let car = card.lane.as_ref().map(|lane| self.ready_car(&card, lane, &preview, look, cx));
+        let state = state.filter(|_| car.is_none());
+        Some(div().flex().flex_col().gap(look.length(token::SPACE_2)).child(about).children(car).children(state).child(labelled(answers, Role::Toolbar, "Answers")).children(note).children(refused).into_any_element())
     }
 
     /// A question's options as buttons, each with its number, the Job's pick marked; then Answer in words.

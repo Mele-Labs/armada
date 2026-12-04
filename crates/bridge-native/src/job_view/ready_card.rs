@@ -12,7 +12,7 @@ use std::rc::Rc;
 
 use chrono::{DateTime, Local};
 use gpui::{canvas, div, prelude::*, px, size, AnyElement, App, Context, FontWeight, Role, SharedString, Window};
-use ipc::{AnswerReadyToTry, ArtifactForm, Instant, NoteVerdict, PreviewOffers, PreviewState, PreviewStep, ReadyAnswer, ReadyApproved, ReadyState, SentFile, SessionId, ThreadItem, ThreadReadyToTry, TryReadyToTry, TryStep};
+use ipc::{AnswerReadyToTry, ArtifactForm, Instant, LaneState, NoteVerdict, PreviewOffers, PreviewState, PreviewStep, ReadyAnswer, ReadyApproved, ReadyState, SentFile, SessionId, ThreadItem, ThreadReadyToTry, TrainLane, TryReadyToTry, TryStep};
 
 use super::acts::{kbd, refusal, Answer, Mode};
 use super::artifacts_tab::{Picture, PictureKey};
@@ -218,6 +218,117 @@ pub(super) fn pending(standing: Standing, preview: &Preview) -> bool {
     standing == Standing::Open && *preview != Preview::In
 }
 
+/// Where Fleet takes his Switch off of a car.
+pub(super) const SWITCH_OFF_CAR: &str = "/fleet/build/train/switch_off";
+
+/// Switch off's key on the card, after Skip's 4.
+const SWITCH_OFF_KEY: &str = "5";
+
+/// Whether Looks good can keep the build: the train is off, or its lane passed the car at this tip. Fleet refuses it otherwise.
+pub(super) fn keeps(card: &ThreadReadyToTry) -> bool {
+    card.lane.as_ref().is_none_or(|lane| lane.state == LaneState::Passed)
+}
+
+/// Why Looks good waits, while the lane has not passed the car.
+pub(super) fn keep_waits(lane: &TrainLane) -> Option<&'static str> {
+    match lane.state {
+        LaneState::Waiting => Some("Waits for the tests to pass. They are waiting for the test lane"),
+        LaneState::Running => Some("Waits for the tests to pass. They are running now"),
+        LaneState::Failed => Some("Waits for the tests to pass. They failed at this tip"),
+        LaneState::Passed => None,
+    }
+}
+
+/// Where a car stands on the train, as the offer's check and the running build say it: its glyph, ink, word and tooltip.
+fn stage_look(preview: &Preview) -> (&'static str, Token, &'static str, SharedString) {
+    match preview {
+        Preview::Checking => ("circle-dashed", token::STATUS_RUNNING, "Checking", "Fleet is checking this branch with the other offers on main".into()),
+        Preview::NotIn => ("circle-dot", token::STATUS_READY, "On the train", "Checked. The next build of the train holds it".into()),
+        Preview::In => ("circle-check", token::STATUS_COMPLETED_SUCCESS, "In your build", "The build you run holds this branch at this tip".into()),
+        Preview::Off(_) => ("circle-x", token::STATUS_COMPLETED_FAILED, "Check failed", preview.tip()),
+    }
+}
+
+/// Where a car's tests stand in the lane: its glyph, ink, word and tooltip.
+fn lane_look(state: LaneState) -> (&'static str, Token, &'static str, &'static str) {
+    match state {
+        LaneState::Waiting => ("circle", token::STATUS_NOT_STARTED, "Tests waiting", "Waiting for the test lane, which runs one branch at a time"),
+        LaneState::Running => ("loader-circle", token::STATUS_RUNNING, "Tests running", "The test lane is running this branch's tests"),
+        LaneState::Passed => ("circle-check", token::STATUS_COMPLETED_SUCCESS, "Tests passed", "Passed at this tip"),
+        LaneState::Failed => ("circle-x", token::STATUS_COMPLETED_FAILED, "Tests failed", "Failed at this tip. The Job is told which"),
+    }
+}
+
+/// A chip of the car's row: a registry glyph and a word in the state's ink on a tint of it, with the sentence as its tooltip.
+fn car_chip(look: &Look, id: String, mark: AnyElement, word: &'static str, ink: gpui::Hsla, said: SharedString) -> AnyElement {
+    labelled(
+        div()
+            .id(SharedString::from(id))
+            .flex_none()
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_1))
+            .h(look.length(token::H_CONTROL_SM))
+            .px(look.length(token::SPACE_2))
+            .rounded_full()
+            .bg(ink.opacity(0.14))
+            .text_size(look.length(token::TEXT_XS))
+            .line_height(look.length(token::LEADING_XS))
+            .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
+            .text_color(ink)
+            .tooltip(tip(said))
+            .child(mark)
+            .child(word),
+        Role::Status,
+        word,
+    )
+    .into_any_element()
+}
+
+/// A line of test names under the car's chips: its label in a fixed column, then each test in mono on a tint of `ink`. None
+/// where there are no names.
+fn test_names(look: &Look, id: &str, label: &'static str, named: &'static str, said: &'static str, names: &[String], ink: gpui::Hsla) -> Option<AnyElement> {
+    if names.is_empty() {
+        return None;
+    }
+    let chips = names.iter().enumerate().map(|(at, name)| {
+        labelled(
+            div()
+                .id(SharedString::from(format!("{id}:{at}")))
+                .flex_none()
+                .px(look.length(token::SPACE_2))
+                .rounded(look.length(token::RADIUS_SM))
+                .bg(ink.opacity(0.12))
+                .font_family(mono(look))
+                .text_size(look.length(token::TEXT_XS))
+                .line_height(look.length(token::LEADING_XS))
+                .text_color(look.color(token::FG_DEFAULT))
+                .child(SharedString::from(name.clone())),
+            Role::ListItem,
+            name.clone(),
+        )
+    });
+    Some(
+        div()
+            .flex()
+            .items_start()
+            .gap(look.length(token::SPACE_2))
+            .child(
+                div()
+                    .id(SharedString::from(format!("{id}:label")))
+                    .flex_none()
+                    .w(look.length(token::SPACE_12) + look.length(token::SPACE_4))
+                    .text_size(look.length(token::TEXT_XS))
+                    .line_height(look.length(token::LEADING_XS))
+                    .text_color(ink)
+                    .tooltip(tip(said))
+                    .child(label),
+            )
+            .child(labelled(div().id(SharedString::from(id.to_string())).flex_1().min_w_0().flex().flex_wrap().gap(look.length(token::SPACE_1)).children(chips), Role::List, named))
+            .into_any_element(),
+    )
+}
+
 /// The label and ink of the built picture's frame: green once the running preview holds the build, amber until then.
 pub(super) fn built_label(preview: &Preview) -> (&'static str, Token) {
     match preview.word() {
@@ -377,7 +488,8 @@ impl JobView {
     pub(super) fn ready_run(&self, ix: usize, card: &ThreadReadyToTry, parts: Parts) -> Do {
         let (key, card) = (card.id.clone(), card.clone());
         Rc::new(move |this, act, window, cx| match act {
-            Act::Approve => this.answer_ready(ix, &card, ReadyAnswer::LooksGood, window, cx),
+            Act::Approve if keeps(&card) => this.answer_ready(ix, &card, ReadyAnswer::LooksGood, window, cx),
+            Act::Approve => {}
             Act::Skip => this.answer_ready(ix, &card, ReadyAnswer::Skip, window, cx),
             // With his words in the box the press sends them with the mark; with the box empty it puts the keys there.
             Act::Ask => {
@@ -646,6 +758,8 @@ impl JobView {
             .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
             .text_color(look.color(token::FG_DEFAULT))
             .child(div().flex_1().min_w_0().child(SharedString::from(card.about.clone())));
+        // While the train runs, the car's stage and its tests stand under the title; with the train off the card is as it was.
+        let car = card.lane.as_ref().map(|lane| self.ready_car(card, lane, &preview, look, cx).px(look.length(token::SPACE_4)).pt(look.length(token::SPACE_3)));
         let inner = wide - f32::from(look.length(token::SPACE_4)) * 2. - f32::from(look.length(token::BORDER_WIDTH)) * 2.;
         let pictures = self.ready_pictures(&job, card, &parts, inner, look, cx);
         let words = card.words.as_deref().filter(|words| !words.trim().is_empty()).map(|words| {
@@ -663,6 +777,7 @@ impl JobView {
                 .border_color(ink.opacity(0.45))
                 .child(head)
                 .child(title.children(judge_press))
+                .children(car)
                 .children(pictures)
                 .children(words)
                 .children(changed)
@@ -701,6 +816,78 @@ impl JobView {
                 .children(built)
                 .into_any_element(),
         )
+    }
+
+    /// The car on the train, under the build's title on the detail and on the Needs you card: where it stands on the train and where
+    /// its tests stand, then the tests that failed and the suggested tests the Job left out, each by name.
+    pub(super) fn ready_car(&self, card: &ThreadReadyToTry, lane: &TrainLane, preview: &Preview, look: &Look, cx: &Context<Self>) -> gpui::Stateful<gpui::Div> {
+        let key = card.id.as_str();
+        let (stage_glyph, stage_ink, stage_word, stage_said) = stage_look(preview);
+        let stage_ink = look.color(stage_ink);
+        let stage = car_chip(look, format!("car-stage:{key}"), glyph(look, stage_glyph, Size::Small, stage_ink).into_any_element(), stage_word, stage_ink, stage_said);
+        let (lane_glyph, lane_ink, lane_word, lane_said) = lane_look(lane.state);
+        let lane_ink = look.color(lane_ink);
+        let mark = if lane.state == LaneState::Running {
+            crate::titlebar::parts::spinner(SharedString::from(format!("car-running:{key}")), look.length(token::TEXT_XS), lane_ink, cx).into_any_element()
+        } else {
+            glyph(look, lane_glyph, Size::Small, lane_ink).into_any_element()
+        };
+        let tests = car_chip(look, format!("car-tests:{key}"), mark, lane_word, lane_ink, lane_said.into());
+        let failed = test_names(look, &format!("car-failed:{key}"), "Failed", "Tests that failed", "Failed at this tip", &lane.failed, look.color(token::STATUS_COMPLETED_FAILED));
+        let dropped = test_names(look, &format!("car-dropped:{key}"), "Left out", "Tests left out", "The test map suggested these, and the Job left them out", &lane.dropped, look.color(token::STATUS_AWAITING_REVIEW));
+        div()
+            .id(SharedString::from(format!("ready-car:{key}")))
+            .flex()
+            .flex_col()
+            .gap(look.length(token::SPACE_2))
+            .child(div().flex().flex_wrap().items_center().gap(look.length(token::SPACE_2)).child(stage).child(tests))
+            .children(failed)
+            .children(dropped)
+    }
+
+    /// Switch off, from its button or its key: Fleet takes the car off the train and tells its Job. A refusal is said in a toast.
+    pub(super) fn switch_off_car(&mut self, card: &ThreadReadyToTry, window: &mut Window, cx: &mut Context<Self>) {
+        let body = ipc::encode(&ipc::SwitchOffCar { branch: card.branch.clone() });
+        let (job, branch) = (self.shown.clone(), card.branch.clone());
+        self.post(
+            SWITCH_OFF_CAR.into(),
+            body,
+            window,
+            cx,
+            Box::new(move |this, answer, _, cx| match answer {
+                Err(why) => this.tell_failed(format!("{branch} was not switched off"), why, cx),
+                // Fleet withdraws the car's open cards and the thread says so; the mock Fleet does the same here.
+                Ok(_) if this.fleet.is_none() => {
+                    if let Some(job) = job {
+                        this.mock_car_switched_off(&job, &branch, cx);
+                    }
+                }
+                Ok(_) => {}
+            }),
+        );
+    }
+
+    /// Mock data: the car's open cards are withdrawn, as Fleet's `switch_off_car` does.
+    fn mock_car_switched_off(&mut self, job: &SharedString, branch: &str, cx: &mut Context<Self>) {
+        let Some(held) = self.mock.get_mut(job.as_str()) else { return };
+        let mut changed = Vec::new();
+        for (at, item) in held.items.iter_mut().enumerate() {
+            if let ThreadItem::ReadyToTry(card) = item {
+                if card.branch == branch && matches!(card.state, ReadyState::Open | ReadyState::Later) {
+                    card.state = ReadyState::Withdrawn;
+                    changed.push(at);
+                }
+            }
+        }
+        if changed.is_empty() {
+            return;
+        }
+        held.version += 1;
+        for at in changed {
+            held.mark_dirty(at);
+        }
+        self.sync(job, cx);
+        cx.notify();
     }
 
     /// One picture's frame: its label over a sunken box the picture is centred in.
@@ -875,23 +1062,42 @@ impl JobView {
         if let Some(why) = page.cards.said.get(key) {
             column = column.child(refusal(look, key, why.clone()));
         }
-        let (good, rework, how, skip) = (foot.run.clone(), foot.run.clone(), foot.run.clone(), foot.run.clone());
+        let (good_run, rework, how, skip) = (foot.run.clone(), foot.run.clone(), foot.run.clone(), foot.run.clone());
         let button = |id: &str, said: &'static str, kind: Kind, cap: &str, on: bool| act(look, format!("{id}:{key}"), said, kind, cap, on).tab_index(0).focus_visible(|style| style.border_color(look.color(token::ACCENT)));
         let remind = page.keys.spot(&format!("remind:{key}"), cx);
         let drawn = remind.bounds.clone();
         let (ix, held) = (foot.ix, card.clone());
         let shows = parts.first_go().is_some();
+        // While the train runs, Looks good keeps the car once its tests pass, and waits with why until then: Fleet refuses it sooner.
+        let waits = card.lane.as_ref().and_then(keep_waits);
+        let good = button("good", "Looks good", Kind::Approve, "1", waits.is_none()).tooltip(tip(waits.unwrap_or("It does what you asked: the Job lands it")));
+        let good = if waits.is_some() { good.cursor_default() } else { good.on_click(cx.listener(move |this, _, window, cx| good_run(this, Act::Approve, window, cx))) };
+        let switch_off = card.lane.as_ref().map(|_| {
+            let held = card.clone();
+            labelled(
+                button("switch-off", "Switch off", Kind::Secondary, SWITCH_OFF_KEY, true)
+                    .tooltip(tip("Take this branch off the train. The next build leaves it out, and the Job is told"))
+                    .on_click(cx.listener(move |this, _, window, cx| this.switch_off_car(&held, window, cx))),
+                Role::Button,
+                "Switch off",
+            )
+        });
+        let keyed = card.lane.as_ref().map(|_| card.clone());
         let row = div()
             .id(SharedString::from(format!("answers:{key}")))
             .flex()
             .flex_wrap()
             .items_center()
             .gap(look.length(token::SPACE_2))
-            .child(labelled(
-                button("good", "Looks good", Kind::Approve, "1", true).tooltip(tip("It does what you asked: the Job lands it")).on_click(cx.listener(move |this, _, window, cx| good(this, Act::Approve, window, cx))),
-                Role::Button,
-                "Looks good",
-            ))
+            .when_some(keyed, |row, held| {
+                row.on_key_down(cx.listener(move |this, event: &gpui::KeyDownEvent, window, cx| {
+                    if !event.keystroke.modifiers.modified() && event.keystroke.key == SWITCH_OFF_KEY {
+                        cx.stop_propagation();
+                        this.switch_off_car(&held, window, cx);
+                    }
+                }))
+            })
+            .child(labelled(good, Role::Button, "Looks good"))
             .child(labelled(
                 button("rework", "Needs rework", Kind::Secondary, "2", true).tooltip(tip("Send it back with what should change")).on_click(cx.listener(move |this, _, window, cx| rework(this, Act::Ask, window, cx))),
                 Role::Button,
@@ -907,6 +1113,7 @@ impl JobView {
                 Role::Button,
                 "Skip",
             ))
+            .children(switch_off)
             .child(div().flex_1())
             .child(labelled(
                 button("remind", "Remind me", Kind::Ghost, "", true)
@@ -1085,7 +1292,8 @@ impl JobView {
             ReadyState::Open | ReadyState::Later => {}
         }
         match asked.answer {
-            ReadyAnswer::LooksGood | ReadyAnswer::Skip => (card.state, card.verdict, card.later_until) = (ReadyState::Answered, Some(NoteVerdict::Good), None),
+            ReadyAnswer::LooksGood if !keeps(card) => return Err("the car's tests have not passed at this tip".into()),
+            ReadyAnswer::LooksGood | ReadyAnswer::Skip =>(card.state, card.verdict, card.later_until) = (ReadyState::Answered, Some(NoteVerdict::Good), None),
             ReadyAnswer::NeedsRework { words } => {
                 if words.trim().is_empty() {
                     return Err("words on the note: there are none to send".into());
