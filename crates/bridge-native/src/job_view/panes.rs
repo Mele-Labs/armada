@@ -316,6 +316,9 @@ impl JobView {
             return;
         };
         for zone in self.zones_shown() {
+            if let Some(tab) = super::side_list::Tab::of(zone) {
+                self.keep_list_find(&id, tab, window, cx);
+            }
             match zone {
                 super::side::Zone::Changes => self.want_patches(&id, window, cx),
                 super::side::Zone::Files => {

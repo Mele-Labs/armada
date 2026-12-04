@@ -15,6 +15,7 @@ use ipc::{AppliedLifecycle, IssueRead, IssueState, LifecycleStateDefinition, Lin
 use super::menus::Pick;
 use super::pr_panel::{icon_button, mark, stand_ins, Tone};
 use super::rows::{age, glyph, mono, tip, Size};
+use super::side_list::{Glyph, Item, Mark, Tab};
 use super::JobView;
 use crate::dropdown::Entry;
 use crate::labels::labelled;
@@ -75,6 +76,53 @@ pub(super) fn issue_of(record: &SessionRecord, one: &ipc::Attachment) -> IssueIt
         closed: detail("state").as_deref() == Some("closed"),
         status: detail("status").filter(|said| !said.is_empty()),
         manifest: one.manifest_id.clone().or_else(|| record.manifest_id.clone()),
+    }
+}
+
+/// What the Issues tab reads of a row besides the issue: when it last changed, its body where Fleet holds one, whether
+/// the Job claimed it, and its priority where the tracker gave one.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct IssueFacts {
+    pub at: Option<ipc::Instant>,
+    pub body: Option<String>,
+    pub claimed: bool,
+    pub priority: Option<u8>,
+}
+
+/// An issue row's facts, from its ledger row. Fleet writes `claimed` (`claim_issue`); `priority` is read where a row
+/// carries one, as `1` or `P1`.
+pub(super) fn facts_of(one: &ipc::Attachment) -> IssueFacts {
+    let priority = one.detail.get("priority").and_then(|said| said.trim().trim_start_matches(['P', 'p']).parse::<u8>().ok());
+    IssueFacts { at: Some(one.changed_at.clone()), body: one.detail.get("body").cloned(), claimed: one.detail.get("claimed").is_some_and(|said| said == "true"), priority }
+}
+
+/// An issue as the tab's row: Yours where the Job claimed it, else Open, or Closed; the Ticket state its status reads as,
+/// else a ticket, in the awaiting-review hue while open and muted on a sunken fill once closed. Another repository's issue
+/// names it before its number, so two repositories' #7 tell apart.
+pub(super) fn issue_list_item(item: &IssueItem, facts: &IssueFacts, own: Option<&ManifestId>, states: Option<&[LifecycleStateDefinition]>) -> Item {
+    let word = item.word();
+    let (icon, said) = states.and_then(|states| ticket_mark(states, &word)).unwrap_or_else(|| ("ticket", word.clone()));
+    let elsewhere = item.manifest.as_ref().filter(|manifest| Some(*manifest) != own).map(|manifest| manifest.as_str().to_string());
+    let label = format!("{}{}", elsewhere.unwrap_or_default(), item.label());
+    let body = facts.body.clone().filter(|body| !body.trim().is_empty());
+    Item {
+        key: item.key(),
+        group: if item.closed {
+            2
+        } else if facts.claimed {
+            0
+        } else {
+            1
+        },
+        chip: facts.priority.filter(|level| (1..=3).contains(level)).map_or(0, usize::from),
+        title: item.title.clone(),
+        text: [body.clone(), item.status.clone()].into_iter().flatten().collect::<Vec<_>>().join("\n"),
+        tooltip: body.map(|body| crate::job_parts::words::plain_of(&body)),
+        at: facts.at.clone(),
+        glyph: Glyph { icon, hue: if item.closed { token::FG_MUTED } else { token::STATUS_AWAITING_REVIEW }, sunken: item.closed, said },
+        name: format!("Issue {label} {}", item.title),
+        number: Some(label),
+        mark: facts.priority.map(Mark::Priority),
     }
 }
 
@@ -167,13 +215,72 @@ impl JobView {
             .collect()
     }
 
-    /// Issues: one row each. None, and nothing is drawn.
-    pub(super) fn pane_issues(&self, id: &SharedString, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
-        let rows: Vec<AnyElement> = self.issues_of(id, cx).into_iter().map(|item| self.issue_row(item, look, cx)).collect();
-        if rows.is_empty() {
+    /// The Job's issues and those of each Job it started, each once, with what its row reads besides.
+    pub(super) fn issues_listed(&self, id: &str, cx: &gpui::App) -> Vec<(IssueItem, IssueFacts)> {
+        let Some(job) = self.record(id, cx) else { return Vec::new() };
+        let mut holders = vec![job];
+        holders.extend(job.attachments.iter().filter(|one| one.kind == "started_to").filter_map(|one| self.record(&one.target, cx)));
+        let mut seen = HashSet::new();
+        let mut out: Vec<(IssueItem, IssueFacts)> = holders
+            .into_iter()
+            .flat_map(|holder| holder.attachments.iter().filter(|one| one.kind == "issue").map(move |one| (issue_of(holder, one), facts_of(one))))
+            .filter(|(item, _)| seen.insert(item.key()))
+            .collect();
+        out.sort_by(|a, b| b.1.at.cmp(&a.1.at));
+        out
+    }
+
+    /// Issues, in the lists' shared layout: Yours, Open, Closed. A row opens its panel, a right press its menu. None, and
+    /// nothing is drawn.
+    pub(super) fn pane_issues(&self, id: &SharedString, look: &Look, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
+        let listed = self.issues_listed(id, cx);
+        if listed.is_empty() {
             return None;
         }
-        Some(labelled(div().id("pane-issues").flex().flex_col().children(rows), Role::List, "Issues").into_any_element())
+        let own = self.record(id, cx).and_then(|job| job.manifest_id.clone());
+        let items: Vec<Item> = listed
+            .iter()
+            .map(|(item, facts)| {
+                let states = item.manifest.as_ref().and_then(|manifest| self.panes.tickets.get(manifest.as_str()));
+                issue_list_item(item, facts, own.as_ref(), states.map(Vec::as_slice))
+            })
+            .collect();
+        let now = Local::now();
+        let draw = |row: &Item, on: bool| {
+            let Some((item, _)) = listed.iter().find(|(item, _)| item.key() == row.key) else { return gpui::Empty.into_any_element() };
+            self.issue_list_row(id, row, item, on, now, look, cx)
+        };
+        self.side_list(id, Tab::Issues, &items, &draw, look, window, cx)
+    }
+
+    /// One issue's row: a press opens its panel, a right press its menu of Ticket states.
+    #[allow(clippy::too_many_arguments)]
+    fn issue_list_row(&self, id: &SharedString, row: &Item, item: &IssueItem, on: bool, now: chrono::DateTime<Local>, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let key = item.key();
+        let (job, pressed, list_key) = (id.to_string(), item.clone(), row.key.clone());
+        let drawn = self.list_row(Tab::Issues, row, on, None, now, look).on_click(cx.listener(move |this, _, window, cx| {
+            this.list_pressed(&job, Tab::Issues, &list_key, window, cx);
+            this.open_issue(pressed.clone(), window, cx);
+        }));
+        let label = row.number.clone().unwrap_or_else(|| item.label());
+        let drawn = match self.pages.get(id) {
+            Some(page) => {
+                let spot = self.spot(page, &format!("issue-menu:{key}"), cx);
+                let entries_of = self.panes.tickets.clone();
+                let (manifest, menu_label, menu_word) = (item.manifest.as_ref().map(|id| id.as_str().to_string()), label.clone(), item.word());
+                let entries = Rc::new(move || ticket_entries(&menu_label, &menu_word, manifest.as_ref().and_then(|id| entries_of.get(id))));
+                self.menu_on(drawn.track_focus(&spot.focus), &spot, format!("Issue {label}"), spot.focus.clone(), entries, ticket_pick(item.clone()), cx)
+            }
+            None => drawn,
+        };
+        labelled(drawn, Role::Button, row.name.clone()).into_any_element()
+    }
+
+    /// An issue's row opened from the keys, as a press opens it.
+    pub(super) fn open_issue_row(&mut self, job: &str, key: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some((item, _)) = self.issues_listed(job, cx).into_iter().find(|(item, _)| item.key() == key) {
+            self.open_issue(item, window, cx);
+        }
     }
 
     /// The row (`IssueRow`): the mark of the Ticket state its status reads as, else the ticket in its
@@ -613,6 +720,39 @@ mod tests {
             lifecycle: ipc::LifecycleDefinition { id: "ticket".into(), name: "Ticket".into(), scope: ipc::PieceScope::Everywhere, states, transitions: Vec::new(), ends: Vec::new() },
             kept: ipc::PieceKept { rank: ipc::PieceRank { reach: reach.into(), source: "armada".into(), home: false }, path: None, overridden_by: None, hides: None },
         }
+    }
+
+    #[test]
+    fn an_issue_stands_under_yours_open_or_closed_with_its_priority() {
+        let facts = |claimed: bool, priority: Option<u8>| IssueFacts { at: None, body: Some("The chip stays green.".into()), claimed, priority };
+        let open = item("3290", None, false);
+        let row = issue_list_item(&open, &facts(true, Some(1)), None, None);
+        assert_eq!((row.group, row.chip, row.mark), (0, 1, Some(Mark::Priority(1))), "claimed: Yours, under P1");
+        assert_eq!((row.glyph.hue, row.glyph.sunken, row.number.as_deref()), (token::STATUS_AWAITING_REVIEW, false, Some("#3290")));
+        assert!(row.text.contains("green"), "Find reads the body");
+        let row = issue_list_item(&open, &facts(false, None), None, None);
+        assert_eq!((row.group, row.chip, row.mark), (1, 0, None), "named, not claimed: Open, under All alone");
+        let row = issue_list_item(&item("2259", Some("Done"), true), &facts(true, Some(3)), None, None);
+        assert_eq!((row.group, row.chip, row.glyph.sunken), (2, 3, true), "closed stands under Closed, claimed or not");
+        let row = issue_list_item(&open, &facts(false, Some(4)), None, None);
+        assert_eq!(row.chip, 0, "a priority past P3 has no chip");
+    }
+
+    #[test]
+    fn a_rows_priority_reads_as_a_number_or_a_p_and_its_claim_as_fleet_writes_it() {
+        let one = |detail: &[(&str, &str)]| ipc::Attachment {
+            kind: "issue".into(),
+            manifest_id: None,
+            target: "7".into(),
+            state: ipc::AttachmentState::Standing,
+            detail: detail.iter().map(|(key, value)| (key.to_string(), value.to_string())).collect(),
+            since: ipc::Instant::carried("2026-12-04T09:00:00Z"),
+            changed_at: ipc::Instant::carried("2026-12-04T10:00:00Z"),
+        };
+        assert_eq!(facts_of(&one(&[("priority", "2"), ("claimed", "true")])).priority, Some(2));
+        assert_eq!(facts_of(&one(&[("priority", "P1")])).priority, Some(1));
+        assert!(facts_of(&one(&[("claimed", "true")])).claimed);
+        assert_eq!(facts_of(&one(&[])), IssueFacts { at: Some(ipc::Instant::carried("2026-12-04T10:00:00Z")), ..IssueFacts::default() });
     }
 
     #[test]
