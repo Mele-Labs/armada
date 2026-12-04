@@ -762,8 +762,20 @@ mod tests {
         code: &'static str,
         act: impl FnOnce(&mut JobView, &mut gpui::Window, &mut gpui::Context<JobView>) + 'static,
     ) -> (Vec<(String, String)>, bool, bool) {
+        let row = r#"{"id":"later-1","source":"agent","text":"Can your build move onto main now?","since":"2026-11-30T09:12:00Z","glyph":{"kind":"question","said":"Question"},"act":{"kind":"none"},"dismiss":"plain","from":{"session_id":"mock-02","title":"First mate"}}"#;
+        started_asking(cx, code, "later-1", row, act)
+    }
+
+    /// The same for a row of any kind: `row` is its wire, `id` its id.
+    fn started_asking(
+        cx: &mut TestAppContext,
+        code: &'static str,
+        id: &'static str,
+        row: &str,
+        act: impl FnOnce(&mut JobView, &mut gpui::Window, &mut gpui::Context<JobView>) + 'static,
+    ) -> (Vec<(String, String)>, bool, bool) {
         let (view, _list, fleet, cx) = starter_over_fleet(cx);
-        let wire = r#"{"session_id":"mock-01","sections":[{"kind":"questions","label":"Questions","rows":[{"id":"later-1","source":"agent","text":"Can your build move onto main now?","since":"2026-11-30T09:12:00Z","glyph":{"kind":"question","said":"Question"},"act":{"kind":"none"},"dismiss":"plain","from":{"session_id":"mock-02","title":"First mate"}}]}],"fold":true,"review_in_band":false,"glyphs":[]}"#;
+        let wire = format!(r#"{{"session_id":"mock-01","sections":[{{"kind":"questions","label":"Questions","rows":[{row}]}}],"fold":true,"review_in_band":false,"glyphs":[]}}"#);
         let held: ipc::NeedsYou = ipc::decode("NeedsYou", wire.as_bytes()).expect("the view decodes");
         let (port, posted) = recording_fleet(code);
         fleet.update(cx, |fleet, cx| {
@@ -778,7 +790,7 @@ mod tests {
         }
         let (hidden, said) = view.read_with(cx, |view, _| {
             let dock = &view.pages.get("mock-01").expect("the Job is open").dock;
-            (dock.hidden.contains("later-1"), dock.said.keys().any(|key| key.ends_with("later-1")))
+            (dock.hidden.contains(id), dock.said.keys().any(|key| key.ends_with(id)))
         });
         let posted = posted.lock().expect("the log").clone();
         (posted, hidden, said)
@@ -832,6 +844,20 @@ mod tests {
             assert!(hidden, "{what}: the row is gone");
             assert!(!said, "{what}: no refusal is drawn");
         }
+    }
+
+    /// A walk a started Job showed stands in the parent's Needs you as one of its rows. His × on it goes under the Job that showed it,
+    /// and where that Job has none waiting any more the row goes without a red line.
+    #[gpui::test]
+    fn a_walk_a_started_job_showed_is_removed_under_that_job_and_goes_when_nothing_waits(cx: &mut TestAppContext) {
+        let walk = r#"{"id":"walk:armada://walk/docsIndex","source":"walk","text":"Documents written as blocks","since":"2026-11-30T09:12:00Z","glyph":{"kind":"walk","said":"Opens the walk"},"act":{"kind":"walk","url":"armada://walk/docsIndex"},"dismiss":"plain","from":{"session_id":"mock-02","title":"Block schema and the first six blocks"}}"#;
+        let remove = |view: &mut JobView, window: &mut gpui::Window, cx: &mut gpui::Context<JobView>| view.dismiss_row("walk:armada://walk/docsIndex", None, false, window, cx);
+        let (posted, hidden, _) = started_asking(cx, "fleet.some_other_refusal", "walk:armada://walk/docsIndex", walk, remove);
+        let (_, body) = posted.iter().find(|(route, _)| route == "/sessions/waiting/dismiss").expect("the removal was sent");
+        assert!(body.contains(r#""session_id":"mock-02""#), "sent under the Job that showed it: {body}");
+        assert!(!hidden, "another refusal puts it back");
+        let (_, hidden, said) = started_asking(cx, NOT_HELD, "walk:armada://walk/docsIndex", walk, remove);
+        assert!(hidden && !said, "nothing waits under it any more: it goes, and no refusal stands under it");
     }
 
     /// Any other refusal keeps showing its words, and the row comes back for his next try.
