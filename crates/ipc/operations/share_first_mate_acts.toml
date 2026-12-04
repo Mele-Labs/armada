@@ -1,0 +1,8 @@
+[operations.share_first_mate_acts]
+kind = "query"
+transport = "HTTP"
+agent_access = "No"
+description = "A shared project's first mate Record, for another Mac reading it through the link"
+notes = """
+`GET /other_mac/first_mate_acts?project=&since=`, answered as `list_first_mate_acts` answers, with `FirstMateActs`. **The Record is kept on the Mac whose first mate runs**, and his other Mac reads it here each time, keeping nothing. A project not shared, or one this Mac does not have, is refused 404 `fleet.no_such_project`, worded exactly as for a project that does not exist.
+"""

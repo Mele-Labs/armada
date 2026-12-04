@@ -1,6 +1,7 @@
 //! Doing what a rule planned, through the doors Fleet already has: a watch is started as an agent's
 //! `start_watch` starts it, the agent is told as Fleet's own notices tell it, a Job is started as an
-//! agent's `start_another_job` starts one, and a draft is proposed as `propose_draft` proposes it.
+//! agent's `start_another_job` starts one, a draft is proposed as `propose_draft` proposes it, and a judge
+//! reads a pull request as a press on it starts one.
 //!
 //! **One worker, so an act is never done twice at once.** Planning is store-only and cannot hold the
 //! `Arc` the doors need, so it keeps the act and wakes this ([`Owed`]); a Fleet that stopped between
@@ -178,6 +179,7 @@ impl Fleet {
             // Planned and recorded, and nothing here does it: `carries` keeps them from being planned for doing.
             Act::RunCommand { .. } | Act::RunSkill { .. } | Act::RunDrone { .. } => Err(String::from("Fleet does not do this kind of act")),
             Act::RunReviewTools { tools, .. } => self.rule_review_tools_run(row, tools).await,
+            Act::RunJudges { judges } => self.rule_judges_run(row, judges).await,
         }
     }
 

@@ -29,6 +29,8 @@ const WORD_AT_MOST: usize = 40;
 const NAME_AT_MOST: usize = 80;
 const TODO_AT_MOST: usize = 200;
 const SAID_AT_MOST: usize = 160;
+/// What `now` says while the Session runs a subagent.
+const SUBAGENT_NOW: &str = "Running a subagent";
 
 /// What a session did last, and when its row last went out for it.
 #[derive(Default)]
@@ -167,11 +169,17 @@ impl Activity {
         self.tails.clear();
     }
 
-    /// A subagent ended: its line goes. Whether it had one.
+    /// A subagent ended: its line goes, and with the last of them the Session's own `now` where that says it ran one, since
+    /// a turn parked on a question would otherwise show it until the turn ends. Whether the row changed.
     pub fn subagent_ended(&mut self, agent: &str) -> bool {
         let held = self.subagents.len();
         self.subagents.retain(|one| one.id != agent);
-        self.subagents.len() != held
+        let mut changed = self.subagents.len() != held;
+        if self.subagents.is_empty() && self.now.as_deref() == Some(SUBAGENT_NOW) {
+            self.now = None;
+            changed = true;
+        }
+        changed
     }
 
     /// Something the row carries changed, though not through a call this holds: the row goes out
@@ -306,7 +314,7 @@ pub fn now_of(gate: &SessionGate) -> Option<String> {
         "Read" => Some(format!("Reading {}", file_name(text("file_path")?)?)),
         "Grep" | "Glob" => Some("Searching".into()),
         "WebFetch" | "WebSearch" => Some("Fetching".into()),
-        "Agent" | "Task" => Some("Running a subagent".into()),
+        "Agent" | "Task" => Some(SUBAGENT_NOW.into()),
         "Bash" => Some(format!("Running {}", command_name(text("command")?)?)),
         _ => None,
     }

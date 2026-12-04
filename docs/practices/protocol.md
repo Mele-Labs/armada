@@ -2353,7 +2353,7 @@ The protocol ID moves with `crates/ipc/src` and the operation files, and there i
 | Where | Side | Carries |
 | --- | --- | --- |
 | `SessionHeld` (`start_another_session`) | Fleet writes, a Job reads | Gains `to_first_mate`, absent where a Job was made: `StartToFirstMate` `{ start, said }`, the held start's id and what the Job is told. `session_id` is then blank |
-| `FirstMateContract` (`get_first_mate`, `save_first_mate`) | Bridge writes, Fleet reads | Gains `building_cap`, absent for none: how many of the project's Jobs may build at once. 0 is refused 422 `fleet.first_mate_refused` |
+| `FirstMateContract` (`get_first_mate`, `save_first_mate`) | Bridge writes, Fleet reads | Gains `building_cap`, absent for none: how many of the project's Jobs may build at once. A Job builds while its turn is working: one idle between turns, on an open pull request say, is not counted. 0 is refused 422 `fleet.first_mate_refused` |
 | `list_held_starts` (`GET /projects/project/:project/first_mate/starts`) | Bridge and the first mate read | `HeldStarts` `{ starts }`, the oldest first, each `{ id, project, job, title, message, kind?, workflow?, held_at, state, outcome?, settled_at? }` |
 | `settle_start` (`POST /projects/project/:project/first_mate/starts/:start/settle`) | The first mate writes, Fleet reads | `SettleStart` `{ outcome }`, a `StartOutcome` tagged by `kind`: `started` or `folded` with `session_id`, `filed` with `reference`, the `ask_id` `file_ask` answered, `queued`, `dropped` with `reason`. Answers the `HeldStart` |
 
@@ -2411,6 +2411,29 @@ His notes on a screen of Armada wait the same way, as `NoteKind` `annotation`, i
 Bridge reads what was done with an annotation from `list_notes`, matching each to its `.armada/annotations/<id>.json` by `id`.
 An older reader ignores `settled`.
 Nothing in Bridge draws it yet.
+
+## A note made on his other Mac reaches the home Mac's first mate: `hold_note`, `note_back`, `FirstMateNote.mac`, `NoteSettled.mac`
+
+Since 3 Dec 2026.
+`crates/ipc/src/mac_acts.rs`, `crates/ipc/src/first_mate.rs`, `crates/fleet/src/project_session/notes_across.rs`.
+**Two `JobAct` kinds and their types**: `hold_note` with `NoteFromMac` answered by `NoteTaken`, and `note_back` with `NoteBack`; three optional fields, `FirstMateNote.mac`, `FirstMateNote.from_mac` and `NoteSettled.mac`.
+The protocol ID moves with `crates/ipc/src`, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `hold_note` on `/other_mac/act` | The Mac a note was made on writes, the Mac holding its shared project reads | `NoteFromMac` `{ id, kind, project, title, words, session_id, job_title, held_at }`, answered `NoteTaken` `{ taken }` |
+| `note_back` on `/other_mac/act` | The holding Mac writes, the Mac the note was made on reads | `NoteBack` `{ id, settled?, lapsed_at? }`, answered 204 |
+| `FirstMateNote.mac`, `FirstMateNote.from_mac` on `list_notes` | Fleet writes, Bridge and the first mate read | The Mac a note went to, on the Mac it was made on; the Mac it was made on, on the Mac whose first mate holds it |
+| `NoteSettled.mac` on `list_notes`, `list_bug_reports` and `bug_reports.changed` | Fleet writes, Bridge reads | The Mac whose first mate settled it, where that was another |
+
+**Why.**
+He reports a bug or leaves a note on one Mac, and the first mate of the shared project runs on the Mac that holds it (*Two Macs*, 3 Dec).
+`docs/practices/protocol/his-other-macs-fleets-half.md`, *Notes for the first mate*.
+
+**Skew.**
+The link is frozen between builds, so neither act crosses until both Macs update.
+A Mac that cannot read `hold_note` refuses it, and the sending Mac takes the direct way.
+An older reader ignores the three fields.
 
 ## A first mate's reading of a Job's ask: `read_item`, `WaitingItem.first_mate`
 
@@ -2474,3 +2497,47 @@ Bridge's first mate page shows the daily cap reached and since when, tells his r
 **Skew.**
 The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 An older reader ignores the new fields.
+
+## The home Mac's first mate on his other Mac: `Project.first_mate`
+
+Since 3 Dec 2026.
+`crates/ipc/src/projects.rs`, `crates/fleet/src/share.rs`, `crates/fleet/src/project_session/contract.rs`.
+**One optional field**, `Project.first_mate`, and no operation.
+The protocol ID moves with `crates/ipc/src`, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `Project.first_mate` on a copy (`list_projects`, `projects.changed`, `share_projects`) | Fleet writes, Fleet and Bridge read | `FirstMateContract`, the contract the Mac holding the project keeps for it, where one is saved. Absent on this Mac's own projects |
+| `get_first_mate` on a copy | Bridge calls | Answers the contract the copy carries, or a default one where the holding Mac saved none |
+
+**Why.**
+The first mate of a shared project runs on the Mac that holds it, and its row already crosses with the project's Jobs, its items with it.
+The other Mac now reads its contract too, so the pinned row there names and switches it as on the home Mac.
+A save on the home Mac sends the projects again, so the copy keeps step.
+`.armada/documents/first-mate.html`, *Two Macs*.
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+An older Fleet holding the copy ignores `first_mate`, and its `get_first_mate` answers a default contract for the copy as before.
+
+## The home Mac's first mate changed from his other Mac: `save_first_mate` on a copy, `share_first_mate_acts`, `undo_first_mate_act_from_mac`
+
+Since 3 Dec 2026.
+`crates/ipc/src/projects.rs`, `crates/ipc/src/first_mate.rs`, `crates/ipc/operations/share_first_mate_acts.toml`, `crates/ipc/operations/undo_first_mate_act_from_mac.toml`, `crates/fleet/src/project_session/contract.rs`, `crates/fleet/src/project_session/record.rs`, `crates/fleet/src/project_session/undo.rs`, `crates/pocket/src/mac_link.rs`.
+**Two operations, one `ProjectAct` kind and one type**: `share_first_mate_acts`, `undo_first_mate_act_from_mac`, `ProjectAct::SaveFirstMate` and `FirstMateUndoFromMac`.
+The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `save_first_mate` on a copy | Bridge calls | Sent to the Mac that holds the project as `project_act_from_mac` `save_first_mate { project, contract }`, queued while it cannot be reached and shown on the copy at once. A contract that would not keep is refused here first. Answers the contract as the copy shows it |
+| `list_first_mate_acts` on a copy | Bridge calls | Read from the Mac that holds the project through the link, as `share_first_mate_acts` there, each time. Kept nowhere here |
+| `undo_first_mate_act` on a copy | Bridge calls | Sent to the Mac that holds the project at once, as `undo_first_mate_act_from_mac` there. **Never queued**: where it cannot be reached, 500 `fleet.other_mac_unreachable`, "<name> can't be reached, so nothing was undone." |
+
+**Why.**
+The first mate of a shared project runs on the Mac that holds it, and he settled on 3 Dec that its contract, Record and Undo work from either Mac.
+A contract save queues as an edit of the copy does, since it cannot go stale; an Undo can, so the lead ruled it is said and not held.
+`.armada/documents/first-mate.html`, *Two Macs*.
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+An older holding Mac refuses the `save_first_mate` act as unreadable, and a 404 for the two new routes, which the other Mac passes on.

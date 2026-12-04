@@ -147,11 +147,14 @@ impl Fleet {
         plan.is_some_and(|plan| plan.groups.iter().any(|one| one.id == group && one.own_job))
     }
 
-    /// How many of `project`'s Jobs build now: live, not paused and not held on a start card, its first mate's own session
-    /// left out.
+    /// How many of `project`'s Jobs build now: live, not paused, not held on a start card and **mid-turn**, its first mate's
+    /// own session left out. A Job idle between turns, on an open pull request say, is not building and fills none of the cap.
     pub(super) async fn jobs_building(&self, project: &str, mate: &str) -> usize {
         let live = self.store().lock().await.live_hostings_of_project(project).unwrap_or_default();
-        live.iter().filter(|one| one.session_id != mate && one.paused_at.is_none() && !one.start_held).count()
+        live.iter()
+            .filter(|one| one.session_id != mate && one.paused_at.is_none() && !one.start_held)
+            .filter(|one| matches!(self.hosts().of(&one.session_id).state().turn, ipc::SessionTurn::Working { .. }))
+            .count()
     }
 
     /// `list_held_starts`.

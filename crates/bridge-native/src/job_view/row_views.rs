@@ -14,6 +14,7 @@ use gpui::{
     SharedString, Size, StyleRefinement, WeakEntity, Window,
 };
 
+use super::keys::RowMarks;
 use super::JobView;
 use crate::labels::{kept, KeptView, LabelBook};
 
@@ -22,18 +23,34 @@ pub(super) struct RowView {
     job: WeakEntity<JobView>,
     ix: usize,
     drawn: Rc<Cell<u64>>,
+    /// What its last whole draw wrote to the Job's keys.
+    marks: Rc<RefCell<RowMarks>>,
 }
 
 impl Render for RowView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.drawn.set(self.drawn.get() + 1);
-        let ix = self.ix;
-        self.job.update(cx, |job, cx| job.render_entry(ix, window, cx)).ok().unwrap_or_else(|| div().into_any_element())
+        let (ix, marks) = (self.ix, self.marks.clone());
+        self.job
+            .update(cx, |job, cx| {
+                let keys = |job: &JobView| job.shown.as_ref().and_then(|id| job.pages.get(id)).map(|page| Rc::clone(&page.keys));
+                if let Some(keys) = keys(job) {
+                    keys.take_row();
+                }
+                let drawn = job.render_entry(ix, window, cx);
+                if let Some(keys) = keys(job) {
+                    *marks.borrow_mut() = keys.taken();
+                }
+                drawn
+            })
+            .ok()
+            .unwrap_or_else(|| div().into_any_element())
     }
 }
 
 struct Row {
     view: Entity<RowView>,
+    marks: Rc<RefCell<RowMarks>>,
     kept: Rc<RefCell<KeptView>>,
     drawn: Rc<Cell<u64>>,
     /// Where it was last drawn whole: the size a frame from the cache gives it.
@@ -101,12 +118,18 @@ impl JobView {
         let overlaid = cx.try_global::<LabelBook>().is_some_and(|book| book.overlaid(window.window_handle().window_id()));
         let job = cx.entity().downgrade();
         let row = self.rows.held.entry(ix).or_insert_with(|| {
-            let drawn = Rc::new(Cell::new(0));
-            Row { view: cx.new(|_| RowView { job: job.clone(), ix, drawn: drawn.clone() }), kept: Rc::default(), drawn, size: Rc::default() }
+            let (drawn, marks) = (Rc::new(Cell::new(0)), Rc::default());
+            Row { view: cx.new(|_| RowView { job: job.clone(), ix, drawn: drawn.clone(), marks: Rc::clone(&marks) }), marks, kept: Rc::default(), drawn, size: Rc::default() }
         });
         let size = row.size.get();
+        let cached = size.is_some() && !self.rows.whole && !overlaid;
+        if cached {
+            if let Some(page) = self.shown.as_ref().and_then(|id| self.pages.get(id)) {
+                page.keys.redrawn(&row.marks.borrow());
+            }
+        }
         let child = match size {
-            Some(size) if !self.rows.whole && !overlaid => div()
+            Some(size) if cached => div()
                 .w_full()
                 .h(size.height)
                 .child(kept(row.view.clone().cached(StyleRefinement::default().size_full()), row.kept.clone(), row.drawn.clone()))

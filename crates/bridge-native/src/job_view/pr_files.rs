@@ -9,6 +9,7 @@ use ipc::{JudgeKind, JudgeNote, PullRequestFile, PullRequestFileStatus, PullRequ
 
 use super::pr_panel::{diff_size, mark, stand_ins, PullPanel, Tone};
 use super::rows::{glyph, mono, tip, Size};
+use super::judge::Pinned;
 use super::JobView;
 use crate::diff;
 use crate::labels::labelled;
@@ -58,6 +59,16 @@ pub(super) fn line_of(place: &str) -> Option<(&str, u64)> {
     let (path, tail) = place.rsplit_once(':')?;
     let first = tail.split('-').next()?;
     (!path.is_empty() && !first.is_empty() && first.chars().all(|one| one.is_ascii_digit())).then(|| (path, first.parse().ok())).and_then(|(path, line)| Some((path, line?)))
+}
+
+/// One judge's notes that name a line of `path`.
+fn on_file<'a>(at: &Pinned<'a>, path: &str) -> Vec<&'a JudgeNote> {
+    at.whole().into_iter().filter(|note| note.r#where.as_deref().and_then(line_of).is_some_and(|(file, _)| file == path)).collect()
+}
+
+/// One judge's notes that name no line of the files the page holds, which stand above every file.
+fn lineless<'a>(at: &Pinned<'a>, files: &[PullRequestFile]) -> Vec<&'a JudgeNote> {
+    at.whole().into_iter().filter(|note| note.r#where.as_deref().and_then(line_of).is_none_or(|(path, _)| !files.iter().any(|file| file.path == path))).collect()
 }
 
 /// One row of the file list: a folder, its one-child folders folded into its name, or a file.
@@ -421,16 +432,10 @@ impl JobView {
         let key = format!("ledger:pr:{number}");
         let job = self.shown.clone()?;
         let job_page = self.pages.get(&job)?;
-        let reading = self.record(&job, cx).and_then(|record| super::judge::reading_of(record, JudgeKind::PullRequest, &number.to_string()));
-        let pinned = reading.and_then(|reading| super::judge::Pinned::whole_job(super::acts::SHEET, &key, reading));
-        let notes: Vec<&JudgeNote> = pinned.as_ref().map(|at| at.whole()).unwrap_or_default();
-        let on_file = |path: &str| notes.iter().copied().filter(|note| note.r#where.as_deref().and_then(line_of).is_some_and(|(at, _)| at == path)).collect::<Vec<_>>();
-        let lineless: Vec<&JudgeNote> = notes
-            .iter()
-            .copied()
-            .filter(|note| note.r#where.as_deref().and_then(line_of).is_none_or(|(path, _)| !page.files.iter().any(|file| file.path == path)))
-            .collect();
-        let top = pinned.as_ref().filter(|_| !lineless.is_empty()).and_then(|at| self.notes_list(at, lineless, "Notes from the judge".into(), job_page, look, cx));
+        let readings = self.record(&job, cx).map(|record| super::judge::readings_of(record, JudgeKind::PullRequest, &number.to_string())).unwrap_or_default();
+        // Each judge's notes stand in lists of their own, since a note's acts settle it in its own judge's reading.
+        let pinned: Vec<Pinned> = readings.iter().filter_map(|reading| Pinned::whole_job(super::acts::SHEET, &key, *reading)).collect();
+        let top: Vec<AnyElement> = pinned.iter().filter_map(|at| self.notes_list(at, lineless(at, &page.files), "Notes from the judge".into(), job_page, look, cx)).collect();
         let now = Local::now();
         let read = panel.shown_patches_key().and_then(|key| self.panes.patches.get(&key));
         let sections: Vec<AnyElement> = page
@@ -459,7 +464,7 @@ impl JobView {
                     .filter(|thread| thread.path == file.path)
                     .map(|thread| self.pull_thread(panel, &panel.pull, thread, look, now, cx))
                     .collect();
-                let mine = on_file(&file.path);
+                let mine: Vec<(&Pinned, Vec<&JudgeNote>)> = pinned.iter().map(|at| (at, on_file(at, &file.path))).collect();
                 // A judge's note on a drawn line stands under it, after his own (`useDiffUnder`); one
                 // on a line the diff does not draw stays under the file's head.
                 let mut drawn_lines: Vec<u64> = Vec::new();
@@ -475,8 +480,17 @@ impl JobView {
                                 for (index, place) in diff::places(&lines.lines).into_iter().enumerate() {
                                     let Some((line, false)) = place else { continue };
                                     drawn_lines.push(line);
-                                    let here: Vec<&JudgeNote> = mine.iter().copied().filter(|note| note.r#where.as_deref().and_then(line_of).is_some_and(|(_, at)| at == line)).collect();
-                                    let Some(judged) = pinned.as_ref().and_then(|at_| self.notes_list(at_, here, format!("Notes on {}:{line}", file.path), job_page, look, cx)) else { continue };
+                                    let judged: Vec<AnyElement> = mine
+                                        .iter()
+                                        .filter_map(|(at_, notes)| {
+                                            let here: Vec<&JudgeNote> = notes.iter().copied().filter(|note| note.r#where.as_deref().and_then(line_of).is_some_and(|(_, at)| at == line)).collect();
+                                            self.notes_list(at_, here, format!("Notes on {}:{line}", file.path), job_page, look, cx)
+                                        })
+                                        .collect();
+                                    if judged.is_empty() {
+                                        continue;
+                                    }
+                                    let judged = div().flex().flex_col().gap(look.length(token::SPACE_2)).children(judged).into_any_element();
                                     let stood = match slots.under.remove(&index) {
                                         Some(his) => div().flex().flex_col().gap(look.length(token::SPACE_2)).child(his).child(judged).into_any_element(),
                                         None => judged,
@@ -489,11 +503,14 @@ impl JobView {
                         }
                     }
                 };
-                let file_notes = pinned.as_ref().and_then(|at_| {
-                    let unplaced: Vec<&JudgeNote> = mine.iter().copied().filter(|note| note.r#where.as_deref().and_then(line_of).is_none_or(|(_, line)| !drawn_lines.contains(&line))).collect();
-                    self.notes_list(at_, unplaced, format!("Notes from the judge on {}", file.path), job_page, look, cx)
-                });
-                let under = (file_notes.is_some() || !threads.is_empty())
+                let file_notes: Vec<AnyElement> = mine
+                    .iter()
+                    .filter_map(|(at_, notes)| {
+                        let unplaced: Vec<&JudgeNote> = notes.iter().copied().filter(|note| note.r#where.as_deref().and_then(line_of).is_none_or(|(_, line)| !drawn_lines.contains(&line))).collect();
+                        self.notes_list(at_, unplaced, format!("Notes from the judge on {}", file.path), job_page, look, cx)
+                    })
+                    .collect();
+                let under = (!file_notes.is_empty() || !threads.is_empty())
                     .then(|| div().flex().flex_col().gap(look.length(token::SPACE_2)).p(look.length(token::SPACE_2)).border_b(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)).children(file_notes).children(threads));
                 labelled(
                     div()

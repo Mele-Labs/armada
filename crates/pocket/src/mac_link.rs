@@ -319,6 +319,7 @@ pub fn send_other_mac(
     async move {
         let target = match path.as_str() {
             "/other_mac/project_act" => "/api/mac/project_act",
+            "/other_mac/first_mate_undo" => "/api/mac/first_mate_undo",
             "/other_mac/act" => "/api/mac/act",
             "/other_mac/update" => "/api/mac/update",
             "/other_mac/refresh_claim" => "/api/mac/refresh_claim",
@@ -345,12 +346,13 @@ pub fn send_other_mac(
 }
 
 /// [`crate::Gateway`]'s answer to Fleet's `read_other_mac`: a `/other_mac/session?…`, `/other_mac/thread?…`,
-/// `/other_mac/conversation?…`, `/other_mac/artifacts?…`, `/other_mac/artifact_page?…` or `/other_mac/margin?…` path,
+/// `/other_mac/conversation?…`, `/other_mac/artifacts?…`, `/other_mac/artifact_page?…`, `/other_mac/margin?…` or
+/// `/other_mac/first_mate_acts?…` path,
 /// read from Mac `mac` as the same path under `/api/mac/`. Fleet asks nothing else of another Mac this way.
 pub fn read_other_mac(gateway: &Gateway, mac: &str, path: &str) -> impl Future<Output = Result<(u16, Vec<u8>), String>> + Send + 'static {
     let (gateway, mac, path) = (gateway.clone(), mac.to_string(), path.to_string());
     async move {
-        let read = ["session", "thread", "conversation", "artifacts", "artifact_page", "margin"].into_iter().find_map(|what| {
+        let read = ["session", "thread", "conversation", "artifacts", "artifact_page", "margin", "first_mate_acts"].into_iter().find_map(|what| {
             let rest = path.strip_prefix(&format!("/other_mac/{what}"))?;
             (rest.is_empty() || rest.starts_with('?')).then(|| format!("/api/mac/{what}{rest}"))
         });

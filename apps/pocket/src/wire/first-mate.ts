@@ -324,6 +324,8 @@ export type NoteSettled = {
   at: string;
   /** The session of the first mate that settled it. */
   by: string;
+  /** The Mac whose first mate settled it, where that was another of his Macs. Since 3 Dec 2026. */
+  mac?: string;
 };
 
 /** What a held note is. */
@@ -360,6 +362,13 @@ export type FirstMateNote = {
   lapsed_at?: string;
   /** What the first mate did with it. Absent until it settles it. */
   settled?: NoteSettled;
+  /**
+   * The other Mac whose first mate it went to: the Mac holding its shared project. Absent where it waits on this Mac's
+   * own first mate, and where it never reached that Mac and took the direct way. Since 3 Dec 2026.
+   */
+  mac?: string;
+  /** On the Mac whose first mate holds it, the other Mac it was made on. Since 3 Dec 2026. */
+  from_mac?: string;
 };
 
 /**
