@@ -37,6 +37,7 @@ use crate::look::{token, Look, Token};
 use crate::card::card_frame;
 use crate::card::kind::WALK_KIND;
 use crate::card::press::{chip, kind_chip, press, pressed, Weight};
+use crate::job_parts::glyphs::RichTip;
 
 /// Where a walk stands, as the card and its row say it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -718,17 +719,33 @@ impl JobView {
             div().flex().flex_col().px(look.length(token::SPACE_4)).pt(look.length(token::SPACE_3)).child(shown)
         });
 
+        // The foot keeps one row: where it was last drawn too narrow for its four buttons with their words, Open walk and Ask for
+        // changes draw their glyphs alone, and their tooltips name them. A width that crosses the line draws once more.
+        let measure = page.keys.spot(&format!("walk-foot:{url}"), cx).bounds;
+        let roomy = look.length(token::SPACE_12) * 10.;
+        let drawn = measure.get().size.width;
+        let words = drawn == gpui::px(0.) || drawn >= roomy;
+        let alone = |base: gpui::Stateful<gpui::Div>| base.gap(gpui::px(0.)).px(look.length(token::SPACE_2));
         let open = {
             let target = key.clone();
             let building = read == Read::Building;
-            let base = press(SharedString::from(format!("walk-open:{key}")), "Open walk".into(), Some("eye"), None, Weight::Plain, look).tooltip(tip(if building { "Opens once built" } else { "Opens the walk in its own window" }));
+            let does = if building { "Opens once built" } else { "Opens the walk in its own window" };
+            let base = press(SharedString::from(format!("walk-open:{key}")), if words { "Open walk".into() } else { SharedString::default() }, Some("eye"), None, Weight::Plain, look);
+            let base = if words { base.tooltip(tip(does)) } else { alone(base).tooltip(RichTip::new("eye", "Open walk", format!("{does}.")).build()) };
             let base = pressed(if building { base.opacity(0.6) } else { base }, cx, move |this, window, cx| this.open_walk(&target, false, window, cx));
             labelled(base, Role::Button, if building { format!("Open walk {}, opens once built", walk.title) } else { format!("Open walk {}", walk.title) }).into_any_element()
         };
         let asking = page.cards.boxes.contains_key(&format!("{}:{:?}", card_key(url), Mode::Note));
         let ask = (!walk.takes).then(|| {
             let target = url.to_string();
-            button("walk-ask", "Ask for changes", Weight::Plain, "Sends it back to the Job with what should change", may_answer && !asking, Box::new(move |this, window, cx| this.walk_ask(&target, window, cx)))
+            let (does, on) = ("Sends it back to the Job with what should change", may_answer && !asking);
+            let act = move |this: &mut JobView, window: &mut Window, cx: &mut Context<JobView>| this.walk_ask(&target, window, cx);
+            if words {
+                return button("walk-ask", "Ask for changes", Weight::Plain, does, on, Box::new(act));
+            }
+            let base = alone(press(SharedString::from(format!("walk-ask:{key}")), SharedString::default(), Some("pencil"), None, Weight::Plain, look)).tooltip(RichTip::new("pencil", "Ask for changes", format!("{does}.")).build());
+            let base = if on { pressed(base, cx, act) } else { base.opacity(0.45).cursor_default().tab_stop(false) };
+            labelled(base, Role::Button, format!("Ask for changes {}", walk.title)).into_any_element()
         });
         let skip = (!walk.takes).then(|| {
             let target = url.to_string();
@@ -761,8 +778,8 @@ impl JobView {
                 )
         });
         let foot = div()
+            .relative()
             .flex()
-            .flex_wrap()
             .items_center()
             .gap(look.length(token::SPACE_2))
             .mt(look.length(token::SPACE_3))
@@ -770,6 +787,19 @@ impl JobView {
             .py(look.length(token::SPACE_3))
             .border_t(look.length(token::BORDER_WIDTH))
             .border_color(look.color(token::BORDER_SUBTLE))
+            .child(
+                gpui::canvas(
+                    move |bounds, window, _| {
+                        if (bounds.size.width >= roomy) != words {
+                            window.request_animation_frame();
+                        }
+                        measure.set(bounds);
+                    },
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .size_full(),
+            )
             .child(open)
             .children(ask)
             .child(div().flex_1())

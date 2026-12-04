@@ -26,6 +26,12 @@ fn a_walk_built_from_a_branch_plays_from_its_row_to_skip() {
     plays("native-walk-builds");
 }
 
+/// The walk card's own short walk, which Fleet plays headless within its time limit.
+#[test]
+fn the_walk_card_plays_from_its_row_to_a_held_walk() {
+    plays("native-walk-card");
+}
+
 /// A question the Job asks while a quiz round is open leaves the round on the question he was at, with his picks, and waits
 /// behind it as a dot in the band.
 #[test]
