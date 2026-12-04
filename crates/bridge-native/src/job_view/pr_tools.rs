@@ -367,7 +367,7 @@ impl JobView {
             panel.tools.pressing.insert(tool.id.clone());
         }
         let body = ipc::encode(&StartReviewRun { number, kind: ReviewRunKind::Tool, name: tool.id.clone(), again: true, place: None, finding: None, since: None });
-        self.post(format!("/review_runs/{}", encoded(&manifest)), body, window, cx, self.pressed(number, tool.id));
+        self.post(format!("/review_runs/{}", encoded(&manifest)), body, window, cx, self.tool_answered(number, tool.id));
         cx.notify();
     }
 
@@ -387,12 +387,12 @@ impl JobView {
             panel.tools.said = None;
         }
         let body = ipc::encode(&StopReviewRun { number, kind: ReviewRunKind::Tool, name: id.to_string() });
-        self.post(format!("/review_stops/{}", encoded(&manifest)), body, window, cx, self.pressed(number, id.to_string()));
+        self.post(format!("/review_stops/{}", encoded(&manifest)), body, window, cx, self.tool_answered(number, id.to_string()));
         cx.notify();
     }
 
     /// What a Run or a Stop does with Fleet's answer: the run lands, or its refusal is said.
-    fn pressed(&self, number: u64, id: String) -> super::wire::Done {
+    fn tool_answered(&self, number: u64, id: String) -> super::wire::Done {
         Box::new(move |this, answer, _, cx| {
             let read = answer.and_then(|bytes| ipc::decode::<ReviewRun>("ReviewRun", &bytes).map_err(|why| why.to_string()));
             match read {
