@@ -162,6 +162,8 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         "thread-find" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs behind the Features gallery, which draws its own mock features.
         "feature-gallery" => include_bytes!("../fixtures/jobs-many.json"),
+        // The same Jobs behind Shop's board, whose tracker wants this Mac's token, and Settings' list of trackers.
+        "tracker-token" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, the second in Armada, with Fleet's line about how its work lands in its thread.
         "delivery-line" => include_bytes!("../fixtures/jobs-delivery-line.json"),
         // The same Jobs, the second with the review tools a rule ran on its pull request, drawn in its thread.

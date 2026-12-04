@@ -152,7 +152,7 @@ pub const SECTIONS: &[Section] = &[
     Section { id: "mods-all", label: "All", palette: "All mods", words: &["All", "mods", "applied", "every", "list", "taught", "switch", "promote"] },
     Section { id: "theme", label: "Theme", palette: "Theme", words: &["Theme", "colours", "colors", "dark", "light", "appearance", "mods"] },
     Section { id: "words", label: "Words", palette: "Words mods", words: &["Words", "mods", "teach", "taught", "jira", "links", "keys", "switch"] },
-    Section { id: "trackers", label: "Tracker", palette: "Tracker mods", words: &["Tracker", "mods", "issue tracker", "tried", "valid", "stale", "try", "switch", "promote"] },
+    Section { id: "trackers", label: "Tracker", palette: "Tracker mods", words: &["Tracker", "mods", "issue tracker", "tried", "valid", "stale", "try", "switch", "promote", "token", "keychain", "API key"] },
     Section { id: "fleet-mods", label: "Fleet", palette: "Fleet mods", words: &["Fleet", "mods", "teach", "taught", "notices", "batch", "quiet", "switch"] },
     Section { id: "shared", label: "Other Macs", palette: "Share with your other Macs", words: &["Other Macs", "share", "shared", "your other Macs", "project"] },
     Section { id: "macs", label: "Macs", palette: "Macs", words: &["Macs", "mac", "this mac", "tunnel", "cloudflare", "devices", "phones", "unpair", "address"] },

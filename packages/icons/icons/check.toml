@@ -117,3 +117,10 @@
   size = "12px"
   status = "Proposed"
   notes = "Proposed 3 Dec 2026 for marking score takes. In `--run-passed`, in a small chip at the top right of each element of the take's picture named by the part, over a tint and a full hairline of the same hue; beside Keep all, tooltip `Keep every part of this take`. Check means yes, and keep is a yes."
+
+[[icons.check.usage]]
+  means = "A tracker whose token this Mac's keychain holds, on its row in Settings, Mods, Tracker"
+  group = "Settings"
+  size = "16px"
+  status = "Proposed"
+  notes = "Proposed 4 Dec 2026 for the native walk `tracker-token`. In `--status-completed-success`, tooltip `Token kept on this Mac`; the row that wants one draws `key` in the warning hue, a different outline. Check means yes, and kept is a yes. Refused: `circle-check`, reserved to Judge verdicts and closed tickets; `shield-check`, the Checks surface; `lock`, never a security state."

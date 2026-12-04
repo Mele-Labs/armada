@@ -1124,6 +1124,32 @@ impl Wire {
         self.port(cx).map_or_else(unreachable, |port| request(port, Ask::Post("/mods/try".into(), said), "TrackerTry", cx))
     }
 
+    /// `GET /mods/tracker_tokens`: each tracker a mod reads a keychain token for, and whether this Mac holds it.
+    pub fn tracker_tokens(&mut self, cx: &App) -> Task<Result<ipc::TrackerTokens, Refused>> {
+        if let Wire::Mock(mock) = self {
+            return Task::ready(mock.tracker_tokens());
+        }
+        self.port(cx).map_or_else(unreachable, |port| request(port, Ask::Get("/mods/tracker_tokens".into()), "TrackerTokens", cx))
+    }
+
+    /// `POST /mods/tracker_tokens`: the token goes into this Mac's keychain, and is held nowhere else.
+    pub fn save_tracker_token(&mut self, tracker: &str, token: String, cx: &App) -> Task<Result<ipc::TrackerTokenSaved, Refused>> {
+        if let Wire::Mock(mock) = self {
+            return Task::ready(mock.save_tracker_token(tracker));
+        }
+        let said = body(&ipc::SaveTrackerToken { tracker: tracker.to_string(), token });
+        self.port(cx).map_or_else(unreachable, |port| request(port, Ask::Post("/mods/tracker_tokens".into(), said), "TrackerTokenSaved", cx))
+    }
+
+    /// `POST /mods/tracker_tokens/:tracker/remove`: the token leaves this Mac's keychain. Fleet answers with the list.
+    pub fn remove_tracker_token(&mut self, tracker: &str, cx: &App) -> Task<Result<ipc::TrackerTokens, Refused>> {
+        if let Wire::Mock(mock) = self {
+            return Task::ready(mock.remove_tracker_token(tracker));
+        }
+        let path = format!("/mods/tracker_tokens/{}/remove", crate::link::percent_encoded(tracker));
+        self.port(cx).map_or_else(unreachable, |port| request(port, Ask::Post(path, String::new()), "TrackerTokens", cx))
+    }
+
     /// `POST /mods/session` with nothing set: Create mod's empty Mod Job (`startEmptyModJob`).
     pub fn start_mod_session(&mut self, cx: &App) -> Task<Result<ipc::ModSessionStarted, Refused>> {
         if let Wire::Mock(mock) = self {

@@ -37,6 +37,8 @@ use crate::titlebar;
 use board::{Board, BoardEvent, Checkout};
 use layout::BlockKind;
 
+pub use mock::{SHOP, SHOP_SCENARIO};
+
 /// A walk begins: the mock board takes the projects of its scenario (`mock.rs`).
 pub fn begin_mock(scenario: &str, cx: &mut gpui::App) {
     mock::begin(scenario, cx);

@@ -116,6 +116,8 @@ impl Stage {
                 // The inbox narrows to the bar's project, and the mock's hold none of its pull requests' repositories.
                 if walk.name.starts_with("reviews") {
                     crate::titlebar::scenes::begin_on_no_project(cx);
+                } else if walk.scenario == crate::project_board::SHOP_SCENARIO {
+                    crate::titlebar::scenes::begin_on_project(crate::project_board::SHOP, "Shop", cx);
                 } else {
                     crate::titlebar::scenes::begin(cx);
                 }

@@ -185,6 +185,8 @@ pub struct SettingsOverlay {
     pub judge_rule: super::judge_rule::JudgeRule,
     /// Settings › Judges.
     pub judges: super::judges::JudgesPage,
+    /// Settings › Mods › Tracker: each tracker's token on this Mac.
+    pub trackers: super::trackers::TrackersPage,
     /// Where each slider's track was drawn last frame, by key, so a press reads as a figure.
     pub tracks: Rc<RefCell<BTreeMap<String, Bounds<Pixels>>>>,
     /// The press on a meter that has not been let go, so a click and a drag are told apart.
@@ -318,6 +320,7 @@ impl SettingsOverlay {
             lifecycles,
             workflows: super::workflows::WorkflowsPage::new(window, cx),
             judges: super::judges::JudgesPage::new(window, cx),
+            trackers: super::trackers::TrackersPage::default(),
             review_rule: super::review_rule::ReviewRule::new(window, cx),
             judge_rule: Default::default(),
             tracks: Rc::default(),
@@ -362,6 +365,9 @@ impl SettingsOverlay {
         self.lanes.reopen(cx);
         self.lifecycles.reopen(cx);
         self.mod_keys(cx);
+        self.trackers.fields.clear();
+        self.trackers.refused.clear();
+        self.read_trackers(cx);
         window.focus(&self.side, cx);
         let (me, here) = (cx.entity().downgrade(), window.window_handle().window_id());
         self.keys = Some(cx.intercept_keystrokes(move |event, window, cx| {
@@ -534,7 +540,7 @@ impl SettingsOverlay {
             .filter(|one| one.body != Body::Repository || self.setting(super::view::CONNECTORS_OFF).is_some())
             // Tracker and Fleet are listed once a mod of their kind is, as Classic's `made` lists them.
             .filter(|one| match one.body {
-                Body::Mods(Some(kind)) => self.wire.mods(cx).iter().any(|row| row.kind == Some(kind)),
+                Body::Mods(Some(kind)) => self.wire.mods(cx).iter().any(|row| row.kind == Some(kind)) || (kind == ipc::ModKind::Tracker && !self.tracker_rows().is_empty()),
                 _ => true,
             })
             // A section this Fleet's settings.json does not hold is left out once it has answered, not drawn blank.
@@ -1014,7 +1020,11 @@ impl SettingsOverlay {
             return stops;
         }
         if let Some(page) = super::mods::page_of(shown.body) {
-            return self.mod_stops(page, cx);
+            let mut stops = self.mod_stops(page, cx);
+            if page == super::mods::Page::Of(ipc::ModKind::Tracker) {
+                stops.extend(self.tracker_stops(cx));
+            }
+            return stops;
         }
         if let (Body::Schema(["limits"]), Some(list)) = (shown.body, &self.list) {
             return super::limits::stops(self, list, cx);

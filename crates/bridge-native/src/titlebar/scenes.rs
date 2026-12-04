@@ -8,7 +8,7 @@ use gpui::{App, Global, SharedString};
 use ipc::{FleetBuildReport, ModelDownshift};
 
 use super::face::{
-    self, connection_of, Band, Build, Connection, Doctor, Dropped, Face, FleetFace, Limit, Link, Outcome, Place, Power, RestartWhy, Restarting, RunsPlace, RunsPlaceKind, Usage,
+    self, connection_of, Band, Build, Connection, Doctor, Dropped, Face, FleetFace, Limit, Link, Outcome, Place, Power, Project, RestartWhy, Restarting, RunsPlace, RunsPlaceKind, Usage,
 };
 use super::link_panel::Disk;
 use super::{live, StandIn, TitleBar};
@@ -257,6 +257,12 @@ pub fn begin(cx: &mut App) {
 /// repositories, so on Armada it would list none.
 pub fn begin_on_no_project(cx: &mut App) {
     begin_with(Face { scoped: None, chosen: None, no_project: true, ..rest() }, cx);
+}
+
+/// [`begin`] on one project the bar lists alone, for a walk whose board draws a project of its own.
+pub fn begin_on_project(id: &str, name: &str, cx: &mut App) {
+    let project = Project { id: id.to_string().into(), name: name.to_string().into(), members: Vec::new(), tracker: None, kept: None, look: None };
+    begin_with(Face { projects: vec![project], scoped: Some(0), copies: Vec::new(), unread: Vec::new(), ..rest() }, cx);
 }
 
 /// Fleet's id of the project a walk's bar opens on, before the bar is drawn.

@@ -84,6 +84,27 @@ pub struct MockFleet {
     pub resolved_tools: Vec<ipc::ReviewTool>,
     /// Every judge type, wherever kept: Armada's five, and what Kit and the repository add to them.
     pub judge_types: Vec<ipc::JudgeType>,
+    /// The trackers whose token a mod reads from this Mac's keychain, as `list_tracker_tokens` answers them.
+    pub trackers: Vec<ipc::TrackerTokenRow>,
+    /// Each save and removal of a tracker's token, as `save_tracker_token:<tracker>`, for a test to read. Never the token.
+    pub tracker_calls: Vec<String>,
+}
+
+/// The trackers Settings lists on the walk of a tracker's token: Shortcut, whose token is kept, and Linear, which has none.
+/// Every other scenario lists none.
+pub fn tracker_rows() -> Vec<ipc::TrackerTokenRow> {
+    if !crate::mock::scenario_is(crate::project_board::SHOP_SCENARIO) {
+        return Vec::new();
+    }
+    mock_trackers()
+}
+
+/// Shortcut, whose token this Mac holds, and Linear, which wants one.
+pub fn mock_trackers() -> Vec<ipc::TrackerTokenRow> {
+    vec![
+        ipc::TrackerTokenRow { tracker: "shortcut".into(), how: Some("A Shortcut API token, made under Settings, API Tokens".into()), url: Some("https://app.shortcut.com/settings/account/api-tokens".into()), kept: true },
+        ipc::TrackerTokenRow { tracker: "linear".into(), how: Some("A Linear personal API key, made under Settings, Security and access".into()), url: Some("https://linear.app/settings/account/security".into()), kept: false },
+    ]
 }
 
 /// What Fleet runs on All, as Classic's Workflows page is walked on (`mock/workflows-managed.ts`): Armada's four,
@@ -195,6 +216,8 @@ impl MockFleet {
             brings_examples: BTreeMap::from([("armada".to_string(), brings_examples())]),
             sign_in_app: super::sign_in_app::MockSignInApp::new(),
             accounts: super::mock_account::MockAccounts::new(),
+            trackers: tracker_rows(),
+            tracker_calls: Vec::new(),
             mods: crate::mock::mods(),
             sheets: crate::mock::mods().iter().filter(|row| row.enabled && row.valid).filter_map(|row| crate::mock::mod_sheet(&row.name).map(|css| (row.name.clone(), css.to_string()))).collect(),
         };
@@ -520,6 +543,35 @@ impl MockFleet {
         row.tried = Some(tried.clone());
         row.stale = false;
         Ok(tried)
+    }
+
+    pub fn tracker_tokens(&self) -> Result<ipc::TrackerTokens, Refused> {
+        if !self.connected {
+            return Err(Refused::said("Fleet is not connected"));
+        }
+        Ok(ipc::TrackerTokens { trackers: self.trackers.clone() })
+    }
+
+    /// The token is kept, as Fleet keeps it in the keychain: the row says so from then on.
+    pub fn save_tracker_token(&mut self, tracker: &str) -> Result<ipc::TrackerTokenSaved, Refused> {
+        if !self.connected {
+            return Err(Refused::said("Fleet is not connected"));
+        }
+        let row = self.trackers.iter_mut().find(|row| row.tracker == tracker).ok_or_else(|| Refused::said(format!("No tracker mod reads a token for {tracker}")))?;
+        row.kept = true;
+        self.tracker_calls.push(format!("save_tracker_token:{tracker}"));
+        Ok(ipc::TrackerTokenSaved { tracker: tracker.to_string(), tried: None })
+    }
+
+    /// The token leaves the keychain, and the list is answered again.
+    pub fn remove_tracker_token(&mut self, tracker: &str) -> Result<ipc::TrackerTokens, Refused> {
+        if !self.connected {
+            return Err(Refused::said("Fleet is not connected"));
+        }
+        let row = self.trackers.iter_mut().find(|row| row.tracker == tracker).ok_or_else(|| Refused::said(format!("No tracker mod reads a token for {tracker}")))?;
+        row.kept = false;
+        self.tracker_calls.push(format!("remove_tracker_token:{tracker}"));
+        self.tracker_tokens()
     }
 
     /// Create mod's empty Mod Job, started.
