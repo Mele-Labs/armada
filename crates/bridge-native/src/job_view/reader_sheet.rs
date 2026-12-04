@@ -238,7 +238,8 @@ impl JobView {
     pub(super) fn sheet_margin_page(&self, job: &str, cx: &gpui::App) -> Option<String> {
         let item = self.review_chosen().filter(|item| self.review_open() && item.job == job)?;
         let page = match item.kind {
-            Kind::Document => item.id.strip_prefix("document:")?.to_string(),
+            // A document written as blocks takes notes wherever it is read, a page he is only asked to read among them.
+            Kind::Document => page_of_item(&item.id).filter(|page| item.id.starts_with("document:") || ipc::blocks::is_block_document(page))?.to_string(),
             Kind::Artifact if self.page_alone(&item) && self.artifact_verdict(&item) == Some(None) => self.panel_pages_of(&item, cx).into_iter().next()?.0,
             _ => return None,
         };

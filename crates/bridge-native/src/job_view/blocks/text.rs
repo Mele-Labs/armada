@@ -33,8 +33,9 @@ impl BlockPage {
             });
         // Its bounds and type, so a note finds the line its words are on.
         let probe = self.gutter.words.get(key).cloned().map(|cell| {
-            cell.set((cell.get().0, look.length(size)));
-            gpui::canvas(move |bounds, _, _| cell.set((bounds, cell.get().1)), |_, _, _, _| {}).absolute().top_0().left_0().size_full()
+            // The view sets its lines at 1.6 times its type.
+            cell.set((cell.get().0, look.length(size), look.length(size) * 1.6));
+            gpui::canvas(move |bounds, _, _| cell.set((bounds, cell.get().1, cell.get().2)), |_, _, _, _| {}).absolute().top_0().left_0().size_full()
         });
         let words = div().relative().w_full().child(view).children(probe);
         match shape.body_font() {
