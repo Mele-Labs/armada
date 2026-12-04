@@ -198,6 +198,8 @@ pub struct SettingsOverlay {
     pub save_to: Option<SaveTo>,
     /// What a typed setting's draft is kept under, `settings` unless the page holding this names its own.
     pub drafts_under: &'static str,
+    /// How wide the page is drawn where a pane holds it in place of the overlay: the first mate's Does on its own.
+    pub pane_wide: Option<Pixels>,
 }
 
 /// A save sent somewhere other than `POST /settings/save` (`SettingsOverlay::save_to`).
@@ -255,6 +257,8 @@ impl SettingsOverlay {
             cx.on_focus(&theme.focus, window, |this, _, cx| this.theme_focused(cx)),
             cx.on_blur(&theme.focus, window, |this, _, cx| this.theme_shut(cx)),
         ];
+        // A first mate's contract kept from another place it is drawn is drawn here too (`first_mate.rs`).
+        typing.push(cx.observe_global_in::<crate::jobs::first_mate::MateContracts>(window, |this, window, cx| this.mate_kept_elsewhere(window, cx)));
         // Settings Fleet publishes while this is open (the sign-in app's client id, written from the browser) are read again.
         if let Wire::Live(fleet) = &wire {
             let mut seen = fleet.read(cx).held().settings_stamp;
@@ -324,6 +328,7 @@ impl SettingsOverlay {
             _save: None,
             save_to: None,
             drafts_under: "settings",
+            pane_wide: None,
         }
     }
 

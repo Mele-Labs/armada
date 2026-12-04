@@ -1816,6 +1816,8 @@ impl JobsList {
             } else {
                 this.hold_asked_titles(&mut jobs);
                 this.hold_ending(&mut jobs);
+                // A Job that finished rings the bell, a pull request that merged chimes, behind the sounds switch.
+                crate::ui_sounds::follow(&jobs);
             }
             let mates: Vec<SessionRecord> = held.jobs.iter().filter(|job| job.operator).cloned().collect();
             let mates_moved = mates != this.mates;
@@ -4144,6 +4146,8 @@ impl JobsList {
                             .child(svg().path(icon_path("link")).size(mark_glyph).text_color(look.color(token::FG_SUBTLE)))
                             .tooltip(tip(said))
                     }))
+                    // Who the Job is; it bobs while the Job in front is at work.
+                    .child(crate::job_parts::boat::boat(look, &row.id, &row.title, opened && row.mark.is_some_and(|mark| mark.state == JobState::Working), look.length(token::SPACE_4)))
                     .child(
                         div()
                             .flex_1()
@@ -4517,6 +4521,8 @@ impl Render for JobsList {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.make_search(window, cx);
         let lines: Vec<_> = (0..self.lines.len()).map(|at| self.render_line(at, cx)).collect();
+        // No Jobs: the calm harbour, drawn with no words.
+        let harbour = lines.is_empty().then(|| crate::job_parts::empty_places::empty_place(&cx.look(), crate::job_parts::empty_places::Scene::Harbour));
         let bar = self.render_bar(cx);
         let mate = self.render_mate_row(cx);
         let card = self.render_card(cx);
@@ -4553,7 +4559,8 @@ impl Render for JobsList {
                     .flex_col()
                     .p(look.length(token::SPACE_3))
                     .font_family(look.font_stack(token::FONT_SANS).into_iter().next().unwrap_or_default())
-                    .children(lines),
+                    .children(lines)
+                    .children(harbour),
                 Role::List,
                 "Jobs",
             ))

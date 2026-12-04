@@ -11,3 +11,10 @@
   size = "12px"
   status = "Specified"
   notes = "Specified 9 Nov 2026 on the walk `plan-as-progress`, which the owner walked and approved. Drawn at 12px, unframed, at the end of the last group's line in a chunk's row in Now, and leading the gate line that heads a finished chunk in Done. Tooltip `Ends when <what the gate waits for>`, `Gate, the Job is held on you` (pulsing in the Needs you hue) or `Gate, closed by Fleet`. A document written down is the Draft step's notebook and pen."
+
+[[icons.notebook-pen.usage]]
+  means = "The mark of a subagent of type docs-writer, on its tinted square in the thread's subagent rows, an Agent call's row and Now's subagent lines"
+  group = "Subagents"
+  size = "12px"
+  status = "Proposed"
+  notes = "Proposed 3 Dec 2026 for the subagent marks. Chosen because a notebook and pen is writing; `file-text` is reserved to the description and the Page chip. The type's name is the tooltip."

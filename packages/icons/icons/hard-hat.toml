@@ -1,0 +1,7 @@
+[icons.hard-hat]
+  means = "A builder's hard hat"
+  group = "Subagents"
+  size = "12px"
+  status = "Proposed"
+  reserved = "The mark of a subagent of type gpui-engineer, rust-engineer, bridge-engineer and protocol-engineer, on its tinted square. Never a Job's state."
+  notes = "Added 3 Dec 2026 for the subagent marks: the four engineers build in their own part of the codebase. `cpu` already means a Job waiting on a resource on Now's line, where these marks also stand."

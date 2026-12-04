@@ -17,3 +17,10 @@
   size = "12px"
   status = "Proposed"
   notes = "Proposed 15 Oct 2026 with `steps` on `show_window`, for the walk row of the capture window's bar. The magnifier says the target was looked for and not found. The owner has not seen it. Tooltip `Not found: ` and the target as a person would name it; no sentence. The row carries no reservation."
+
+[[icons.search.usage]]
+  means = "The mark of a subagent of type explorer, on its tinted square in the thread's subagent rows, an Agent call's row and Now's subagent lines"
+  group = "Subagents"
+  size = "12px"
+  status = "Proposed"
+  notes = "Proposed 3 Dec 2026 for the subagent marks. Chosen because the magnifier is what an explorer does: it finds where something is. The type's name is the tooltip."
