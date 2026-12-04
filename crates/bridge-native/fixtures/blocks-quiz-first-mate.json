@@ -1,0 +1,62 @@
+{
+ "title": "First mate quiz",
+ "kind": "quiz",
+ "blocks": [
+  {
+   "id": "summary-1",
+   "type": "prose",
+   "text": "The first mate is one per project and lives in the Cockpit's side panel. Round 2 asks what it may do on its own."
+  },
+  {
+   "id": "decisions",
+   "type": "heading",
+   "text": "Decisions"
+  },
+  {
+   "id": "decisions-table",
+   "type": "table",
+   "columns": [
+    "Question",
+    "Your answer",
+    {
+     "label": "Round",
+     "kind": "number"
+    }
+   ],
+   "rows": [
+    [
+     "Where does the first mate live?",
+     "In the Cockpit's side panel",
+     "1"
+    ],
+    [
+     "How does it speak to you?",
+     "Plain facts; Note: no greetings",
+     "1"
+    ],
+    [
+     "Which verbs should the first mate have?",
+     "",
+     "2"
+    ],
+    [
+     "How long does Fleet wait on an errand?",
+     "",
+     "2"
+    ],
+    [
+     "Who flips a switch?",
+     "",
+     "2"
+    ]
+   ],
+   "row_ids": [
+    "q-home",
+    "q-voice",
+    "q-verbs",
+    "q-wait",
+    "q-switch"
+   ]
+  }
+ ]
+}

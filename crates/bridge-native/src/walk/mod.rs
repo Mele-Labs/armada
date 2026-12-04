@@ -28,6 +28,7 @@ pub mod project_filter;
 pub mod project_switch;
 pub mod blocks_document;
 pub mod blocks_draft;
+pub mod quiz_blocks;
 pub mod stage;
 pub mod stand_in;
 pub mod strip_marks;
@@ -2701,6 +2702,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::Jobs,
         scenario: "blocks-draft",
         steps: blocks_draft::STEPS,
+    },
+    Walk {
+        name: "native-quiz-blocks",
+        title: "A quiz's page written as blocks: its Decisions after two rounds, Discuss on a row, and More like this",
+        screen: Screen::Jobs,
+        scenario: "quiz-blocks",
+        steps: quiz_blocks::STEPS,
     },
     Walk {
         name: "toasts",

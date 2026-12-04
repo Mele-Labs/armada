@@ -6,6 +6,7 @@
 //! | Header | The title, one quiet line, and what changed as one line with Show (`header.rs`) |
 //! | Blocks | Each block by its `type`, on its surface, in grids and stacks (`layout.rs` and a file a group) |
 //! | Notes | His requests at the top, then each margin thread level with its words, a line joining them (`notes.rs`) |
+//! | Quiz | On a quiz's page, More like this on a row is the open round's own toggle (`quiz_rows.rs`) |
 //!
 //! The contents are a menu in the reader's controls (`sync.rs`). A narrow pane puts each note under its paragraph. The page is
 //! read from Fleet by the Job view (`sync.rs`), which hands it what Fleet holds besides: the threads, the votes, and the
@@ -22,6 +23,7 @@ mod find;
 mod header;
 mod layout;
 mod notes;
+mod quiz_rows;
 mod selectable;
 mod sync;
 mod table;
@@ -89,6 +91,8 @@ pub(super) enum BlockEvent {
     Run(String),
     /// A note kept on a draft's words, to go with his Ask for changes.
     Noted { block: String, quote: String, text: String, request: bool },
+    /// More like this on a table's row: on or off for its question in the open round.
+    More { row: String },
 }
 
 /// One margin thread as a note shows it.
@@ -135,6 +139,8 @@ pub(super) struct World {
     pub runs: HashMap<String, (&'static str, SharedString)>,
     pub jobs: HashMap<String, CardFacts>,
     pub pulls: HashMap<u64, CardFacts>,
+    /// On a quiz's page, the rows whose question waits in the open round, by row id, and whether More like this is on.
+    pub more: HashMap<String, bool>,
 }
 
 /// One block document, drawn natively. **Render only reads**: what it draws is worked out as the page arrives.
@@ -529,6 +535,12 @@ impl BlockPage {
     }
 
     /// Where the words of block `block` stand, in the page's own frame.
+    /// Where a piece of words was laid out, in the page's frame. None until it is.
+    fn piece_spot(&self, key: &str) -> Option<Bounds<Pixels>> {
+        let bounds = self.gutter.words.get(key)?.get().0;
+        (bounds.size.width > px(0.)).then(|| Bounds { origin: bounds.origin - self.frame.get().origin, size: bounds.size })
+    }
+
     fn spot(&self, block: &str) -> Option<Bounds<Pixels>> {
         let bounds = self.bounds.get(block)?.get();
         let frame = self.frame.get();
@@ -543,7 +555,8 @@ impl BlockPage {
             if let BlockBody::Heading { text, level: 2 } = &one.body {
                 section = text.clone();
             }
-            if key_of(one) == block {
+            // A table's row stands where its table does.
+            if key_of(one) == block || matches!(&one.body, BlockBody::Table { row_ids, .. } if row_ids.iter().any(|row| row == block)) {
                 break;
             }
         }

@@ -304,7 +304,8 @@ impl JobView {
             }
         }
         let runs = self.blocks_runs(&job);
-        World { project, when, live, notes, votes, jobs, pulls, runs }
+        let more = self.quiz_more(&job, &path, held.document().map(|one| one.as_ref()), cx);
+        World { project, when, live, notes, votes, jobs, pulls, runs, more }
     }
 
     /// Each command run in Job `job`'s view, as its run reads: its glyph and words.
@@ -355,6 +356,7 @@ impl JobView {
             BlockEvent::Run(command) => self.run_item(command.clone(), window, cx),
             // A document keeps its notes as margin threads: this is a draft's alone.
             BlockEvent::Noted { .. } => {}
+            BlockEvent::More { row } => self.quiz_more_pressed(page, row, cx),
             BlockEvent::Link(address) => {
                 if crate::job_parts::pulls::pull_address(address).is_some() {
                     self.blocks_uncover(window, cx);
