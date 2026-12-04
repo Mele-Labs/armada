@@ -167,6 +167,11 @@ const ROUTES: &[Route] = &[
         path: "/sessions/ready_to_try/try",
     },
     Route {
+        operation: "switch_off_car",
+        method: "POST",
+        path: "/fleet/build/train/switch_off",
+    },
+    Route {
         operation: "pick_fleet_build_job",
         method: "POST",
         path: "/fleet/build/pick",

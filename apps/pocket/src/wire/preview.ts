@@ -97,6 +97,22 @@ export type PreviewLeftOut = {
   why: string;
 };
 
+/** Where a car stands in the train's test lane, at the tip of its note or card. `docs/concepts/fleet.md`, *The train*. */
+export type TrainLane = {
+  state: LaneState;
+  /** The tests that failed, on a `failed` lane. */
+  failed?: string[];
+  /** The tests the test map suggested that the Job left out. */
+  dropped?: string[];
+};
+
+/** Where a car's tests stand. **Only `passed` lets his Looks good keep it.** */
+export type LaneState =
+  | "waiting"
+  | "running"
+  | "passed"
+  | "failed";
+
 /** What the owner made of a note when he looked at it. Its Job is told. */
 export type NoteVerdict =
   /** The work is fine as it stands. */
@@ -149,6 +165,8 @@ export type ThreadReadyToTry = {
   skipped?: boolean;
   /** When it comes back, on a `later` card. */
   later_until?: Instant;
+  /** Where the car stands in the train's test lane. Absent while the train is off. Since 4 Dec 2026. */
+  lane?: TrainLane;
 };
 
 /** Where one step of a Ready to try card stands, and Fleet's one line on why where it failed. */

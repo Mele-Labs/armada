@@ -97,6 +97,7 @@ pub fn build_notes() -> ipc::BuildNotes {
             job_ended: false,
             looked_at: true,
             verdict: Some(ipc::NoteVerdict::NeedsWork),
+            lane: None,
         }],
     }
 }

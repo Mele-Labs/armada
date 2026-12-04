@@ -129,6 +129,11 @@ impl Commands for Fleet {
         self.ready_to_try_answered(asked).await
     }
 
+    /// He takes a car off the train — `crate::train_lane`.
+    async fn switch_off_car(self: Arc<Self>, asked: ipc::SwitchOffCar) -> Result<ipc::CarSwitchedOff, Refusal> {
+        self.car_switched_off(asked).await
+    }
+
     /// His press of Try it on a Ready to try card — [`crate::try_running`].
     async fn try_ready_to_try(self: Arc<Self>, asked: ipc::TryReadyToTry) -> Result<ipc::ReadyTryStarted, Refusal> {
         self.ready_to_try_tried(asked).await

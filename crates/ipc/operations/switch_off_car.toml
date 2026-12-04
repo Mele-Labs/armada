@@ -1,0 +1,14 @@
+[operations.switch_off_car]
+kind = "command"
+transport = "HTTP"
+agent_access = "No"
+description = "Take a car off the train, so the next build leaves its branch out, and tell its Job"
+notes = """
+`POST /fleet/build/train/switch_off`, body `SwitchOffCar {branch}`, answered 200 with `CarSwitchedOff {branch, session_id}`: the branch taken off and the Job that offered it.
+
+**A car is a branch a Job offered while the train runs** (`docs/concepts/fleet.md`, *The train*). Switching it off does what the Job's own `withdraw_preview` does: its offer is removed, its open Ready to try cards are `withdrawn`, its car leaves the test lane, and each tip it stood at, with the one the running build holds, is kept withdrawn, so the next build leaves it out. The Job is told `The owner switched <branch> off the train, so the next build leaves it out.` A push the Check bay passes boards nothing afterwards; the Job offers the branch again to put it back.
+
+Refused 404 `fleet.train_car_unknown` where the train is off or no Job offers that branch. Nothing changes on a refusal.
+
+`agent_access` is `No`, and from inside a Job the route is a 403 `api.the_persons_own`: what the train carries is his to say.
+"""
