@@ -459,7 +459,13 @@ impl JobView {
         let key = id.clone();
         let row = pressed(row, look, cx, move |this, cx| flip(this, &key, cx));
         let row = labelled(row, Role::Button, group.title.clone());
-        let body = open.then(|| self.step_body(track, group, against, look));
+        // The group's questions and decisions read under its goal: inside the body when it is open, under the row when it is shut.
+        let phase = self.plan_phase(track, group, look, cx);
+        let (body, phase) = if open {
+            (Some(self.step_body(track, group, against, phase, look)), None)
+        } else {
+            (None, phase.map(|phase| div().pl(text_start(look)).pr(look.length(token::SPACE_2)).pb(look.length(token::SPACE_1)).child(phase)))
+        };
         let under = (hooks.under)(group).map(|under| div().pl(text_start(look)).child(under));
         div()
             .flex()
@@ -467,12 +473,14 @@ impl JobView {
             .when(revising && !changed, |column| column.opacity(0.55))
             .child(row)
             .children(body)
+            .children(phase)
             .children(under)
             .into_any_element()
     }
 
-    /// What a step opens to: what it gives, its tasks with their marks, and who does it and where it lands.
-    fn step_body(&self, track: &Track<'_>, group: &SessionPlanGroup, against: Option<&Revised<'_>>, look: &Look) -> AnyElement {
+    /// What a step opens to: what it gives, its questions and decisions, its tasks with their marks, and who does it and where
+    /// it lands.
+    fn step_body(&self, track: &Track<'_>, group: &SessionPlanGroup, against: Option<&Revised<'_>>, phase: Option<AnyElement>, look: &Look) -> AnyElement {
         let lands = match &group.lands_in.pull_request {
             Some(pr) => format!("{} #{}", group.lands_in.label, pr.number),
             None => group.lands_in.label.clone(),
@@ -540,6 +548,7 @@ impl JobView {
             .text_size(look.length(token::TEXT_XS))
             .line_height(look.length(token::LEADING_XS))
             .children(group.gives.clone().filter(|_| track.changes.is_none()).map(|gives| div().text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(gives))))
+            .children(phase)
             .children(tasks)
             .children(gone)
             .child(

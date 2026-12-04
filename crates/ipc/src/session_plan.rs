@@ -34,6 +34,10 @@ pub const MOST_GIVES_CHARS: usize = 160;
 pub const MOST_HEADLINE_CHARS: usize = 90;
 pub const MOST_YOU_SEE_CHARS: usize = 120;
 pub const MOST_LOOK_CHARS: usize = 160;
+/// Questions and decisions one group holds, and the characters in each line of them.
+pub const MOST_QUESTIONS_IN_A_GROUP: usize = 12;
+pub const MOST_DECISIONS_IN_A_GROUP: usize = 12;
+pub const MOST_PLAN_QUESTION_CHARS: usize = 200;
 /// Characters in a group's `lands_in` label, such as `PR 1`.
 pub const MOST_LANDS_IN_CHARS: usize = 24;
 /// The pull request a group lands in where it names none.
@@ -110,6 +114,24 @@ pub struct PlanGroupInput {
     /// Approve settles them with it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sketches: Vec<String>,
+    /// What the group's work must find out, each with what proves it. A plan's phase answers them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub questions: Vec<PlanQuestionInput>,
+    /// What is settled for this group, one line each, which its Jobs must not reopen.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub decisions: Vec<String>,
+}
+
+/// One question a group must answer, as the agent records it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlanQuestionInput {
+    /// As on [`PlanTaskInput::id`]: sent back, it keeps the question and its answer through a rewording.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// The question in plain words, one line.
+    pub text: String,
+    /// One line of what would settle it, such as "a version keeps its answers through a rename".
+    pub proved_when: String,
 }
 
 /// What ends a plan group: a fact Fleet sees for itself, never the agent's word. Groups with no gate
@@ -318,7 +340,7 @@ impl RecordPlan {
                 return None;
             }
             if seen.iter().any(|one| one == id) {
-                problems.push(format!("{at} repeats the id `{id}`, which another group or task holds"));
+                problems.push(format!("{at} repeats the id `{id}`, which another group, task or question holds"));
                 return None;
             }
             seen.push(id.to_string());
@@ -397,6 +419,8 @@ impl RecordPlan {
                 problems.push(format!("{place} `lands_in` is longer than {MOST_LANDS_IN_CHARS} characters"));
             }
             let sketches = sketch_titles(&place, &group.sketches, &mut problems);
+            let questions = crate::plan_questions::questions(&place, &group.questions, &mut taken, &mut problems);
+            let decisions = crate::plan_questions::decisions(&place, &group.decisions, &mut problems);
             groups.push(PlanGroupInput {
                 id,
                 title,
@@ -411,6 +435,8 @@ impl RecordPlan {
                 gate: group.gate,
                 tasks,
                 sketches,
+                questions,
+                decisions,
             });
         }
         if total > MOST_TASKS {
@@ -557,6 +583,46 @@ pub struct SessionPlanGroup {
     /// The sketches shown beside this group's section, as `record_plan` named them.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub sketches: Vec<PlanSketch>,
+    /// What the group's work must find out, in the agent's order, each with its answer once one is
+    /// accepted.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub questions: Vec<PlanQuestion>,
+    /// What is settled for this group, as the agent wrote it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub decisions: Vec<String>,
+}
+
+/// One question of a group. Its id is Fleet's (`q<n>`) and stays through a rewording, as a task's does.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlanQuestion {
+    pub id: String,
+    pub text: String,
+    pub proved_when: String,
+    /// The answer the person accepted. Absent while it is open. **A new version keeps it** where the
+    /// question is matched by id or text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer: Option<PlanAnswer>,
+}
+
+/// A question's answer: yes or no, with what shows it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlanAnswer {
+    pub verdict: PlanVerdict,
+    /// Links or commit ids that show it, as the answering Job gave them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub evidence: Vec<String>,
+    /// The Job that answered. Absent where the plan's own Job did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by: Option<SessionId>,
+    pub at: Instant,
+}
+
+/// What a question's answer says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PlanVerdict {
+    Yes,
+    No,
 }
 
 fn is_zero(count: &u32) -> bool {

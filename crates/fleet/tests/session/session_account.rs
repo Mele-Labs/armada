@@ -251,6 +251,8 @@ fn group(title: &str, tasks: &[&str]) -> PlanGroupInput {
         own_job: false,
         gate: Default::default(),
         tasks: tasks.iter().map(|title| PlanTaskInput { id: None, title: title.to_string() }).collect(),
+        questions: Vec::new(),
+        decisions: Vec::new(),
     }
 }
 

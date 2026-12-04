@@ -3,7 +3,7 @@
 //! are a bounded window in which a repeat is one. `docs/concepts/session.md`, *The plan*.
 
 use crate::tests::{open, TempDir};
-use crate::{KeptPlan, KeptPlanChange, KeptPlanGroup, KeptPlanTask, KeptTouch};
+use crate::{KeptPlan, KeptPlanAnswer, KeptPlanChange, KeptPlanGroup, KeptPlanQuestion, KeptPlanTask, KeptTouch};
 
 fn task(id: &str, text: &str) -> KeptPlanTask {
     KeptPlanTask {
@@ -38,6 +38,7 @@ fn plan(version: u32, tasks: &[(&str, &str)]) -> KeptPlan {
         changes: (version > 1).then(|| vec![KeptPlanChange { kind: "added".into(), id: "t9".into(), other: String::new() }]),
         next_group: 2,
         next_task: 10,
+        next_question: 1,
         calls: 0,
         held: None,
         groups: vec![KeptPlanGroup {
@@ -59,6 +60,8 @@ fn plan(version: u32, tasks: &[(&str, &str)]) -> KeptPlan {
             issue: Some("2214".to_string()),
             worked_at: None,
             tasks: tasks.iter().map(|(id, text)| task(id, text)).collect(),
+            questions: Vec::new(),
+            decisions: Vec::new(),
         }],
     }
 }
@@ -278,4 +281,27 @@ fn a_plan_kept_before_the_headline_reads_without_it() {
     assert_eq!((read.headline, read.you_see), (None, None));
     let group = &read.groups[0];
     assert_eq!((group.look.as_deref(), group.preview, group.rounds), (None, false, 0));
+}
+
+#[test]
+fn a_groups_questions_and_decisions_survive_a_reopen_and_an_answer_is_kept_on_its_question() {
+    let dir = TempDir::new();
+    let mut store = open(&dir);
+    let mut kept = plan(1, &[("t1", "One")]);
+    kept.next_question = 3;
+    let question = |id: &str, text: &str| KeptPlanQuestion { id: id.into(), text: text.into(), proved_when: format!("{text} is shown"), answer: None };
+    kept.groups[0].questions = vec![question("q2", "Does it keep?"), question("q1", "Does it read?")];
+    kept.groups[0].decisions = vec!["Ids are Fleet's".into(), "No new tool".into()];
+    store.keep_session_plan("s1", &kept).unwrap();
+    let answer = KeptPlanAnswer {
+        verdict: "yes".into(),
+        evidence: vec!["abc123".into(), "https://example.test/7".into()],
+        by: Some("s2".into()),
+        at: "2026-12-01T09:00:00.000Z".into(),
+    };
+    assert!(store.answer_session_plan_question("s1", "q1", &answer).unwrap());
+    assert!(!store.answer_session_plan_question("s1", "q9", &answer).unwrap(), "a question the plan does not hold");
+    drop(store);
+    kept.groups[0].questions[1].answer = Some(answer);
+    assert_eq!(open(&dir).session_plan("s1").unwrap(), Some(kept));
 }

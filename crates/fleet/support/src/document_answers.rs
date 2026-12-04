@@ -111,6 +111,8 @@ pub async fn plan_recorded(rig: &Rig, id: &SessionId) {
             own_job: false,
             gate: Default::default(),
             tasks: vec![ipc::PlanTaskInput { id: None, title: "Add the table".into() }],
+            questions: Vec::new(),
+            decisions: Vec::new(),
         }],
         sketch: None,
         walk: None,

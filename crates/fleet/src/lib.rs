@@ -65,6 +65,8 @@ mod plan_marks;
 mod plan_issues;
 /// A Session's plan: versions, the diff between them, task progress and groups worked.
 mod plan_record;
+/// What a plan group must find out, carried across versions.
+mod plan_questions;
 /// Where a Session's plan meets the store.
 mod plan_keeping;
 mod plan_mirror;

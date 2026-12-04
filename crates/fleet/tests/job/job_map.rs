@@ -195,6 +195,8 @@ fn group(id: &str, title: &str, own_job: bool, tasks: &[PlanTaskState]) -> Sessi
         look: None,
         preview: false,
         rounds: 0,
+        questions: Vec::new(),
+        decisions: Vec::new(),
     }
 }
 

@@ -120,7 +120,41 @@ export type SessionPlanGroup = {
   gate_checks?: GateChecks;
   /** The sketches shown beside this group's section, as `record_plan` named them. */
   sketches?: PlanSketch[];
+  /**
+   * What the group's work must find out, in the agent's order, each with its answer once one is
+   * accepted.
+   */
+  questions?: PlanQuestion[];
+  /** What is settled for this group, as the agent wrote it. */
+  decisions?: string[];
 };
+
+/** One question of a group. Its id is Fleet's (`q<n>`) and stays through a rewording, as a task's does. */
+export type PlanQuestion = {
+  id: string;
+  text: string;
+  proved_when: string;
+  /**
+   * The answer the person accepted. Absent while it is open. **A new version keeps it** where the
+   * question is matched by id or text.
+   */
+  answer?: PlanAnswer;
+};
+
+/** A question's answer: yes or no, with what shows it. */
+export type PlanAnswer = {
+  verdict: PlanVerdict;
+  /** Links or commit ids that show it, as the answering Job gave them. */
+  evidence?: string[];
+  /** The Job that answered. Absent where the plan's own Job did. */
+  by?: SessionId;
+  at: Instant;
+};
+
+/** What a question's answer says. */
+export type PlanVerdict =
+  | "yes"
+  | "no";
 
 /** Where the Checks Fleet runs for a `checks_green` gate stand while the gate is open. */
 export type GateChecks = {

@@ -129,6 +129,8 @@ pub fn plan_naming(id: &SessionId, issues: &[Option<&str>]) -> ipc::RecordPlan {
                 own_job: false,
                 gate: Default::default(),
                 tasks: vec![ipc::PlanTaskInput { id: None, title: "Do it".into() }],
+                questions: Vec::new(),
+                decisions: Vec::new(),
             })
             .collect(),
         sketch: None,

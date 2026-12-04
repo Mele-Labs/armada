@@ -34,6 +34,7 @@ mod job_repairs;
 mod job_values;
 mod session_build;
 mod session_plan;
+mod session_plan_questions;
 mod session_focus;
 mod session_viewed;
 mod session_rail;
@@ -340,6 +341,7 @@ pub use story_asks::{ask_state, message_kind, sorted_by, KeptAsk, KeptCorrection
 pub use story_asks::KeptQuestion;
 pub use session_focus::KeptFocus;
 pub use session_plan::{KeptPlan, KeptPlanChange, KeptPlanGroup, KeptPlanTask, KeptTouch};
+pub use session_plan_questions::{KeptPlanAnswer, KeptPlanQuestion};
 pub use session_rail::{KeptRail, KeptStarted};
 pub use session_tells::KeptTell;
 pub use workflow_changes::{

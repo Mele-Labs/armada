@@ -32,8 +32,9 @@ pub fn cut_norm(text: &str) -> String {
 
 /// The version after `before`, from a plan that passed `RecordPlan::checked`.
 ///
-/// A group or task is matched to one of the version before **by the id the agent sent back, else by
-/// its text**; the rest are new and take the next `g<n>` or `t<n>`. An id the agent made up that the
+/// A group, task or question is matched to one of the version before **by the id the agent sent back,
+/// else by its text**; the rest are new and take the next `g<n>`, `t<n>` or `q<n>`. A question keeps its
+/// answer (`plan_questions`). An id the agent made up that the
 /// version before never held is not an id: the text decides. What differs is kept on the version.
 /// A new version is pending, whatever the one before was.
 pub fn recorded(
@@ -49,6 +50,8 @@ pub fn recorded(
     let empty = Vec::new();
     let old_groups = before.map_or(&empty, |plan| &plan.groups);
     let (mut next_group, mut next_task) = before.map_or((1, 1), |plan| (plan.next_group, plan.next_task));
+    let mut next_question = before.map_or(1, |plan| plan.next_question);
+    let mut questions = crate::plan_questions::carried(old_groups, groups, &mut next_question).into_iter();
     let calls = before.map_or(0, |plan| plan.calls);
 
     let mut claimed_groups = vec![false; old_groups.len()];
@@ -191,6 +194,8 @@ pub fn recorded(
             worked_at: old.and_then(|old| old.worked_at.clone()),
             tasks,
             sketches: group.sketches.clone(),
+            questions: questions.next().unwrap_or_default(),
+            decisions: group.decisions.clone(),
         });
     }
     // What went. A task of a group that went with it is covered by the group's line.
@@ -227,6 +232,7 @@ pub fn recorded(
         changes: before.map(|_| changes),
         next_group,
         next_task,
+        next_question,
         calls,
         held: None,
         groups: kept_groups,
@@ -598,6 +604,8 @@ pub fn wire(plan: &KeptPlan) -> SessionPlan {
                     .collect(),
                 worked_at: group.worked_at.as_deref().map(Instant::carried),
                 sketches: plan_sketches(&group.sketches),
+                questions: crate::plan_questions::wire(&group.questions),
+                decisions: group.decisions.clone(),
             })
             .collect(),
         changes: plan.changes.as_ref().map(|_| PlanChanges {

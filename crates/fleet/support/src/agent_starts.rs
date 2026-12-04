@@ -266,6 +266,8 @@ pub fn two_groups(agent: &SessionId) -> RecordPlan {
         own_job: false,
         gate: Default::default(),
         tasks: tasks.iter().map(|one| PlanTaskInput { id: None, title: (*one).into() }).collect(),
+        questions: Vec::new(),
+        decisions: Vec::new(),
     };
     RecordPlan {
         headline: None,
