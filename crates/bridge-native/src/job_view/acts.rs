@@ -268,7 +268,7 @@ impl JobView {
         let area = match existing {
             Some(area) => area,
             None => {
-                let rows = if mode == Mode::Edit { (4, 12) } else if key.starts_with("dnote:") || key.starts_with("dtalk:") { (1, 4) } else { (3, 8) };
+                let rows = if mode == Mode::Edit { (4, 12) } else if key.starts_with("dnote:") || key.starts_with("dtalk:") { (1, 4) } else if key.starts_with("walk-card:") { (2, 8) } else { (3, 8) };
                 let kept = self.kept_key(key, mode).map(|kept| self.draft_words(&kept)).filter(|words| !words.is_empty());
                 let area = cx.new(|cx| TextareaState::new(window, cx).auto_grow(rows.0, rows.1));
                 match (rich, self.kept_key(key, mode).map(|kept| self.draft_of(&kept)).filter(|draft| !draft.text.is_empty())) {

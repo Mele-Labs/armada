@@ -776,7 +776,7 @@ impl JobView {
             .children(skip)
             .children(ship);
 
-        Some(labelled(frame.child(head).children(brief).children(said).children(refused).children(view).children(note).child(foot), Role::Article, name).into_any_element())
+        Some(labelled(frame.child(head).children(brief).children(said).children(refused).children(view.filter(|_| !asking)).children(note).child(foot), Role::Article, name).into_any_element())
     }
 
     /// Ship it as the pick, with a caret that opens a menu of Ship it and Approve and preview: one control in two parts, as the walk bar's
@@ -1063,6 +1063,27 @@ mod tests {
                 inside(bounds(cx, Role::Button, &format!("{name} {title}")), name);
             }
         }
+    }
+
+    /// While Ask for changes is open its box takes the picture's place, so the card keeps its height and stands whole in the thread at
+    /// the walk's window size; Cancel brings the picture back.
+    #[gpui::test]
+    fn the_note_box_takes_the_pictures_place_and_the_whole_card_stands_in_the_thread(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "walk-builds", "tool-edit", size(px(1100.), px(820.)), |_| {});
+        cx.update(|window, cx| view.update(cx, |view, cx| view.go_to_walk(STRIP, window, cx)));
+        redraw(cx);
+        let thread = view.read_with(cx, |view, _| view.pages["tool-edit"].list.viewport_bounds());
+        let shut = bounds(cx, Role::Article, "Walk: Strip marks, Ready");
+        press_named(cx, Role::Button, "Ask for changes Strip marks");
+        assert!(!drawn(cx, Role::Button, "Full size of Strip marks") && !drawn(cx, Role::Button, "Next step of Strip marks"), "the box takes the picture's place, arrows and all");
+        let card = bounds(cx, Role::Article, "Walk: Strip marks, Ready");
+        let send = bounds(cx, Role::Button, "Send Strip marks");
+        let within = |one: Bounds<Pixels>| one.origin.y >= thread.origin.y && one.origin.y + one.size.height <= thread.origin.y + thread.size.height;
+        assert!(within(card) && within(send), "the head, at the card's top, and Send stand in the thread {thread:?}: card {card:?}, Send {send:?}");
+        assert!(card.size.height <= shut.size.height + px(24.), "the card keeps its height: {:?} open, {:?} with the picture", card.size.height, shut.size.height);
+        press_named(cx, Role::Button, "Cancel Strip marks");
+        assert!(drawn(cx, Role::Button, "Full size of Strip marks"), "Cancel brings the picture back");
+        assert!(!drawn(cx, Role::TextInput, "What should change?"), "and the box goes");
     }
 
     /// Skip sends the Job one `Skipped:` line with the walk's address, and the card marks it sent as Approve did.
