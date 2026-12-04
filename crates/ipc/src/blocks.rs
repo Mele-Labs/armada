@@ -10,8 +10,17 @@
 //! without sending the rest. A Job may leave ids out, and Fleet gives each block it writes one.
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::graph::Spec;
+use crate::SessionId;
+
+/// The checks a document is read by, each problem named by its place.
+mod check;
+/// JSON Patch by block id.
+mod patch;
+
+pub use check::{id_shaped, read_document, DocumentProblems, MOST_CHANGES, MOST_CHANGE_CHARS, MOST_DEPTH, MOST_ROW_SPAN};
 
 /// Most columns a grid divides its width into.
 pub const MOST_COLUMNS: u8 = 12;
@@ -152,9 +161,9 @@ pub struct Block {
     /// In a grid, how many of its columns the block takes. Absent, it takes the whole row.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub span: Option<u8>,
-    /// In a grid, how many rows the block takes. Absent, one.
+    /// In a grid, how many rows the block takes. Absent, one. Not `rows`, which is a table's own.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rows: Option<u8>,
+    pub row_span: Option<u8>,
     /// What the block sits on. Absent, the page itself.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub surface: Option<Surface>,
@@ -481,4 +490,193 @@ pub const BLOCKS_SUFFIX: &str = ".json";
 /// Whether the document at `path`, a `Page` artifact's id, is written as blocks.
 pub fn is_block_document(path: &str) -> bool {
     path.ends_with(BLOCKS_SUFFIX)
+}
+
+/// Most characters in a document's name, the file stem.
+pub const MOST_NAME_CHARS: usize = 60;
+
+/// JSON as the agent sent it: a whole document, or one op of a patch. **Read only through [`WriteDocument::written`]**,
+/// so every problem in it is named by its place.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct RawJson(pub(crate) Value);
+
+impl From<Value> for RawJson {
+    fn from(value: Value) -> Self {
+        RawJson(value)
+    }
+}
+
+/// `write_document`: a Job writes a document as blocks, whole or as a patch of its newest revision by block id.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WriteDocument {
+    /// The file stem, 1 to 60 lower case letters, digits and dashes. The document is `.armada/documents/<name>.json`.
+    pub name: String,
+    /// The whole document. One of this and `patch`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub document: Option<RawJson>,
+    /// Ops on the newest revision, by block id. One of this and `document`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub patch: Option<Vec<RawJson>>,
+    /// What this revision changed, a short line each. **Replaces the earlier revision's**, and absent is none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub changes: Vec<String>,
+    /// Put this revision to him to approve or send back, as a page marked `armada-review` is.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub review: bool,
+    /// Which session writes it. **Read only where the connection places no hosted session**, as `ShowWindow`'s.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub session_id: Option<SessionId>,
+}
+
+impl WriteDocument {
+    /// What is wrong with `name`, where anything.
+    pub fn name_problem(&self) -> Option<String> {
+        let name = self.name.as_str();
+        let shaped = !name.is_empty() && name.len() <= MOST_NAME_CHARS && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-');
+        (!shaped).then(|| format!("`name` is `{name}`. A name is 1 to {MOST_NAME_CHARS} lower case letters, digits and dashes, with no `.json`"))
+    }
+
+    /// The document this write makes, `newest` being the revision kept last where there is one: the whole document
+    /// sent, or the patch applied to `newest`, with this write's `changes`, checked whole.
+    pub fn written(&self, newest: Option<&BlockDocument>) -> Result<BlockDocument, DocumentProblems> {
+        let mut value = match (&self.document, &self.patch, newest) {
+            (Some(document), None, _) => document.0.clone(),
+            (None, Some(ops), Some(newest)) => {
+                let ops: Vec<Value> = ops.iter().map(|op| op.0.clone()).collect();
+                let base = serde_json::to_value(newest).map_err(|why| DocumentProblems::one(format!("the newest revision does not read: {why}")))?;
+                patch::patched(base, &ops)?
+            }
+            (None, Some(_), None) => return Err(DocumentProblems::one("`patch` changes a document already written, and none is")),
+            _ => return Err(DocumentProblems::one("give one of `document`, the whole document, and `patch`, ops on the newest revision")),
+        };
+        let changes: Vec<Value> = self.changes.iter().map(|line| line.trim()).filter(|line| !line.is_empty()).map(|line| Value::String(line.to_string())).collect();
+        if let Value::Object(fields) = &mut value {
+            match changes.is_empty() {
+                true => fields.remove("changes"),
+                false => fields.insert(String::from("changes"), Value::Array(changes)),
+            };
+        }
+        read_document(value)
+    }
+}
+
+/// A revision Fleet kept, read back by the rules it was written by.
+pub fn read_kept(bytes: &[u8]) -> Result<BlockDocument, DocumentProblems> {
+    let value: Value = crate::decode("a block document", bytes).map_err(|why| DocumentProblems::one(format!("the document is not JSON: {}", why.why)))?;
+    read_document(value)
+}
+
+/// What `write_document` answers: never the document, so a Job's write costs it no tokens back.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DocumentWritten {
+    /// The document's id, Fleet's copy of it, as `get_job_artifacts` names it.
+    pub path: String,
+    /// The newest revision's number, the one this write kept, or the newest where it held the same document.
+    pub revision: u32,
+    /// Every block's id in document order, a layout block before what it holds.
+    pub ids: Vec<String>,
+}
+
+impl BlockBody {
+    /// The words a person reads in the block itself, not in the blocks it holds.
+    fn words_mut(&mut self) -> Vec<&mut String> {
+        match self {
+            BlockBody::Prose { text, .. } | BlockBody::Heading { text, .. } | BlockBody::Code { text, .. } => vec![text],
+            BlockBody::Callout { text, title } => std::iter::once(text).chain(title.as_mut()).collect(),
+            BlockBody::Quote { text, cite } => std::iter::once(text).chain(cite.as_mut()).collect(),
+            BlockBody::Table { columns, rows } => {
+                let labels = columns.iter_mut().map(|column| match column {
+                    Column::Label(label) => label,
+                    Column::Shaped(shape) => &mut shape.label,
+                });
+                let cells = rows.iter_mut().flatten().map(|cell| match cell {
+                    Cell::Text(text) | Cell::Toned { text, .. } => text,
+                });
+                labels.chain(cells).collect()
+            }
+            BlockBody::Takes { question, takes } => {
+                std::iter::once(question).chain(takes.iter_mut().flat_map(|take| std::iter::once(&mut take.title).chain(take.text.as_mut()))).collect()
+            }
+            BlockBody::Pr { .. } | BlockBody::Job { .. } | BlockBody::Chart { .. } | BlockBody::Grid { .. } | BlockBody::Stack { .. } => Vec::new(),
+        }
+    }
+
+    fn words(&self) -> String {
+        squeezed(&self.clone().words_mut().iter().map(|one| one.as_str()).collect::<Vec<_>>().join(" "))
+    }
+}
+
+impl BlockDocument {
+    /// Every block's id, in the order [`Self::every_block`] reads them. A document read by [`read_document`] gives each
+    /// block one.
+    pub fn ids(&self) -> Vec<String> {
+        self.every_block().into_iter().filter_map(|block| block.id.clone()).collect()
+    }
+
+    /// Where `quote` stands, as a margin thread finds it: `None` where no block holds it, else the level-2 heading it
+    /// comes under, where one does. A level-2 heading comes under itself.
+    pub fn passage(&self, quote: &str) -> Option<Option<String>> {
+        let quote = squeezed(quote);
+        if quote.is_empty() {
+            return None;
+        }
+        let mut section = None;
+        for block in self.every_block() {
+            if let BlockBody::Heading { text, level: 2 } = &block.body {
+                section = Some(squeezed(text)).filter(|text| !text.is_empty());
+            }
+            if block.body.words().contains(&quote) {
+                return Some(section);
+            }
+        }
+        None
+    }
+
+    /// The document with `struck` read as `added` in one place: in the block `block` names, else in the first block
+    /// that holds `quote`, else the first that holds `struck`. A suggested edit on a margin thread.
+    pub fn edited(&self, block: Option<&str>, quote: &str, struck: &str, added: &str) -> Result<BlockDocument, String> {
+        if struck.trim().is_empty() {
+            return Err(String::from("an edit strikes words the document holds: `struck` is empty"));
+        }
+        let quote = squeezed(quote);
+        let found = block.map(str::to_string).or_else(|| {
+            let blocks = self.every_block();
+            let holding = |words: &str| blocks.iter().find(|one| one.body.words().contains(words)).and_then(|one| one.id.clone());
+            holding(&quote).or_else(|| holding(struck))
+        });
+        let mut edited = self.clone();
+        let target = found.as_deref().and_then(|id| block_mut(&mut edited.blocks, id));
+        let Some(target) = target else {
+            return Err(format!("the document holds no block with \"{struck}\". Rewrite the block with write_document"));
+        };
+        let id = target.id.clone().unwrap_or_default();
+        match target.body.words_mut().into_iter().find(|words| words.contains(struck)) {
+            Some(words) => {
+                *words = words.replacen(struck, added, 1);
+                Ok(edited)
+            }
+            None => Err(format!("block `{id}` holds no \"{struck}\" in one run of words: strike words exactly as they read")),
+        }
+    }
+}
+
+/// The block with id `id`, wherever it is nested.
+fn block_mut<'a>(blocks: &'a mut [Block], id: &str) -> Option<&'a mut Block> {
+    for block in blocks {
+        if block.id.as_deref() == Some(id) {
+            return Some(block);
+        }
+        if let BlockBody::Grid { blocks, .. } | BlockBody::Stack { blocks, .. } = &mut block.body {
+            if let Some(found) = block_mut(blocks, id) {
+                return Some(found);
+            }
+        }
+    }
+    None
+}
+
+/// Words with every run of white space one space, and none at either end.
+fn squeezed(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
