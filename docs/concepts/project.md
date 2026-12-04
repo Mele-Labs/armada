@@ -389,7 +389,7 @@ Once a decision is settled, every proposal still held for it is dropped and the 
 A pinned command is kept in the project's file, never in a repository's `armada.yml`.
 It asks him before its first run, and again whenever a Job changes it; after that, one press runs it.
 A pinned command can ask for values at each run, such as a branch and a variant, which he fills in under its row.
-It can run in Armada's own copy of a branch rather than the main checkout, and it can ask before every run, showing what its dry run printed first.
+It can run in Armada's own copy of a branch at its latest commit, which the confirm names, rather than the main checkout, and it can ask before every run, showing what its dry run printed first.
 
 Open decisions are questions the project waits on him for, kept in the project for him alone.
 A Job notes one, and he settles it with an outcome; a Job's outcome waits for his Approve unless the project adds it straight away.

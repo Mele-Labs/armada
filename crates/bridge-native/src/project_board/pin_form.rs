@@ -183,10 +183,11 @@ pub(super) fn place_line(asking: &Asking, look: &Look) -> Option<AnyElement> {
 /// where it is long.
 pub(super) fn dry_run_log(asking: &Asking, look: &Look) -> Option<AnyElement> {
     let dry = asking.dry_run.as_ref()?;
-    let (hue, said) = match dry.exit {
-        Some(0) => (look.color(token::STATUS_COMPLETED_SUCCESS), "Exited with code 0".to_string()),
-        Some(code) => (look.color(token::STATUS_COMPLETED_FAILED), format!("Exited with code {code}")),
-        None => (look.color(token::STATUS_COMPLETED_FAILED), "Ended before it exited".to_string()),
+    // A Check's own outcome glyphs: passed, failed, and outran its budget for a run that never exited.
+    let (mark, hue, said) = match dry.exit {
+        Some(0) => ("shield-check", look.color(token::STATUS_COMPLETED_SUCCESS), "Exited with code 0".to_string()),
+        Some(code) => ("shield-x", look.color(token::STATUS_COMPLETED_FAILED), format!("Exited with code {code}")),
+        None => ("clock", look.color(token::STATUS_ESCALATED), "Ended before it exited".to_string()),
     };
     let header = div()
         .flex()
@@ -199,7 +200,7 @@ pub(super) fn dry_run_log(asking: &Asking, look: &Look) -> Option<AnyElement> {
         .border_color(look.color(token::BORDER_DEFAULT))
         .text_size(look.length(token::TEXT_2XS))
         .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
-        .child(labelled(div().id("dashboard-confirm-dry-exit").flex().tooltip(tip(said.clone())).child(glyph("terminal", look.length(token::SPACE_3), hue)), Role::Image, said))
+        .child(labelled(div().id("dashboard-confirm-dry-exit").flex().tooltip(tip(said.clone())).child(glyph(mark, look.length(token::SPACE_3), hue)), Role::Image, said))
         .child("Dry run")
         .when(dry.cut, |header| header.child(div().text_color(look.color(token::FG_SUBTLE)).font_weight(FontWeight(look.number(token::WEIGHT_BODY))).child("The start of its output")));
     let printed = if dry.printed.trim().is_empty() { "It printed nothing.".to_string() } else { dry.printed.trim_end().to_string() };

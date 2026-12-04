@@ -480,19 +480,22 @@ Four optional parts make a pin he fills in and reads before it runs.
 | Part | Shape | What it does |
 |---|---|---|
 | `inputs` | `[{ name, label, choices?, default? }]` | Values he fills in at each run. `{name}` in `run` or `dry_run` stands for one, and Fleet puts the value in shell-quoted, as one word. An input left out of a run takes its default. |
-| `runs_in` | `{ kind: checkout }` or `{ kind: branch_copy, branch_input }` | `branch_copy` runs in Fleet's own git worktree of the branch the named input gives, at `<repo>/.armada/branch-copies/`, never a Job's slot and never the main checkout. |
+| `runs_in` | `{ kind: checkout }` or `{ kind: branch_copy, branch_input }` | `branch_copy` runs in Fleet's own detached git worktree at the tip of the branch the named input gives, at `<repo>/.armada/branch-copies/`, never a Job's slot and never the main checkout. |
 | `asks` | `first_run` or `every_run` | `first_run` is the default. `every_run` keeps nothing, so every run asks. |
 | `dry_run` | a shell line | Run with the same values in the same place whenever a run is refused for his confirm, so he reads what it would do. |
 
 **What he confirms for a pin with any of these is the whole pin**: its line, inputs, place, asking and dry run, so a change to any of them asks again.
 **A pin that asks every run takes his yes only with `line`**, the line the 409 gave for those values, so a yes to one set of values never runs another.
 
-The 409 carries `line`, the line with his values in, and where the pin has a dry run, `dry_run` with what it printed, `dry_run_exit` and `dry_run_cut` where the output was longer than is carried.
+The 409 carries `line`, the line with his values in, `commit`, the short commit a branch copy runs at, and where the pin has a dry run, `dry_run` with what it printed, `dry_run_exit` and `dry_run_cut` where the output was longer than is carried.
 A value missing with no default, one off its choices, or an input the pin does not ask for is refused 422 `fleet.pinned_input_refused`.
 A proposal or file entry whose placeholders and inputs disagree is refused 422 `fleet.project_values_refused`.
 
-**A branch copy is made the first time and used as it stands after**: Fleet does not fetch, pull or reset it, as a base checkout is used again.
-A branch git does not take, or one checked out elsewhere such as in the main checkout, is refused 422 `fleet.branch_copy_refused` with git's sentence.
+**A branch copy is detached, so a branch a Job's slot or the main checkout holds still runs**: git lets one worktree hold a branch, and the copy needs only its commit.
+**Before every call it is moved to the branch's local tip and put back as that commit has it**: tracked changes undone and untracked files removed, ignored ones such as installed dependencies kept.
+A branch the repository has no ref for is fetched from `origin` and its tip there used.
+A yes with a `commit` other than the one the copy is at now asks again, so he never runs a commit he was not shown; a yes with none takes the branch as it is.
+A branch git does not take, or one `origin` did not give, is refused 422 `fleet.branch_copy_refused` with git's sentence.
 Its run is held as the main checkout's run, so one runs at a time in a repository.
 
 ## Open decisions

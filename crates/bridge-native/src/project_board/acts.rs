@@ -328,9 +328,9 @@ impl Board {
         if !command.inputs.is_empty() {
             self.open_fill(id, cx);
         } else if plain(&command) && asks_first {
-            self.ask_pinned(id, BTreeMap::new(), PinAsks { line: Some(command.run), dry_run: None }, cx);
+            self.ask_pinned(id, BTreeMap::new(), PinAsks { line: Some(command.run), ..PinAsks::default() }, cx);
         } else {
-            self.run_pinned(id, false, BTreeMap::new(), None, cx);
+            self.run_pinned(id, false, BTreeMap::new(), None, None, cx);
         }
     }
 
@@ -340,20 +340,25 @@ impl Board {
         let Some(pin) = self.pin(&id).map(|one| one.command.clone()) else { return };
         let repository = project.repository_name(&pin.repository).map(str::to_string).or_else(|| Some(pin.repository.clone()));
         let place = match &pin.runs_in {
-            Some(PinnedPlace::BranchCopy { branch_input }) => with_defaults(&pin, &inputs).get(branch_input).map(|branch| format!("the copy of branch {branch}")),
+            Some(PinnedPlace::BranchCopy { branch_input }) => with_defaults(&pin, &inputs).get(branch_input).map(|branch| match &asks.commit {
+                Some(commit) => format!("the copy of branch {branch} at {commit}"),
+                None => format!("the copy of branch {branch}"),
+            }),
             _ => None,
         };
         let line = asks.line.or(Some(pin.run));
-        self.ask(Asking { manifest: pin.repository, name: pin.title, repository, pinned: Some(id), line, inputs, dry_run: asks.dry_run, place }, cx);
+        let commit = asks.commit;
+        self.ask(Asking { manifest: pin.repository, name: pin.title, repository, pinned: Some(id), line, inputs, dry_run: asks.dry_run, place, commit }, cx);
     }
 
-    /// A pinned command goes to Fleet with his values. `confirmed` is his yes to `line`, the line he was shown.
-    pub(super) fn run_pinned(&mut self, id: String, confirmed: bool, inputs: BTreeMap<String, String>, line: Option<String>, cx: &mut Context<Self>) {
+    /// A pinned command goes to Fleet with his values. `confirmed` is his yes to `line`, the line he was shown, at
+    /// `commit`, the commit its branch copy was at.
+    pub(super) fn run_pinned(&mut self, id: String, confirmed: bool, inputs: BTreeMap<String, String>, line: Option<String>, commit: Option<String>, cx: &mut Context<Self>) {
         let Some(project) = self.project(cx) else { return };
         let held = format!("pinned:{id}");
         let Some(port) = self.port(cx) else {
             if matches!(self.source, Source::Mock) {
-                self.mock_run_pinned(id, confirmed, inputs, line, cx);
+                self.mock_run_pinned(id, confirmed, inputs, line, commit, cx);
             }
             return;
         };
@@ -361,7 +366,7 @@ impl Board {
             return;
         }
         let every = self.pin(&id).is_some_and(|one| every_run(&one.command));
-        let run = ipc::RunPinnedCommand { confirmed, inputs: inputs.clone(), line };
+        let run = ipc::RunPinnedCommand { confirmed, inputs: inputs.clone(), line, commit };
         let task = wire::run_pinned(port, &project.id, &id, &run, cx);
         self.acts.tasks.insert("pinned-run", cx.spawn(async move |this, cx| {
             let answer = task.await;
@@ -384,16 +389,20 @@ impl Board {
     }
 
     /// The mock Fleet: a pin that asks, and has not had his yes to this line, answers with the line and its dry run.
-    fn mock_run_pinned(&mut self, id: String, confirmed: bool, inputs: BTreeMap<String, String>, line: Option<String>, cx: &mut Context<Self>) {
+    fn mock_run_pinned(&mut self, id: String, confirmed: bool, inputs: BTreeMap<String, String>, line: Option<String>, commit: Option<String>, cx: &mut Context<Self>) {
         let Some(shown) = self.pin(&id).cloned() else { return };
         let every = every_run(&shown.command);
         if !plain(&shown.command) {
             let values = with_defaults(&shown.command, &inputs);
             let filled = mock::filled(&shown.command.run, &values);
-            let said_yes = confirmed && (!every || line.as_deref() == Some(filled.as_str()));
+            let at = match &shown.command.runs_in {
+                Some(PinnedPlace::BranchCopy { branch_input }) => values.get(branch_input).map(|branch| mock::commit(branch)),
+                _ => None,
+            };
+            let said_yes = confirmed && (!every || line.as_deref() == Some(filled.as_str())) && (commit.is_none() || commit == at);
             if (every || shown.asks_first) && !said_yes {
                 let dry_run = shown.command.dry_run.as_deref().map(|dry| mock::dry_run(&id, &mock::filled(dry, &values)));
-                self.ask_pinned(id, inputs, PinAsks { line: Some(filled), dry_run }, cx);
+                self.ask_pinned(id, inputs, PinAsks { line: Some(filled), commit: at, dry_run }, cx);
                 return;
             }
         }
@@ -500,7 +509,7 @@ impl Board {
             }
         }
         window.focus(&self.root, cx);
-        self.run_pinned(filling.id, false, inputs, None, cx);
+        self.run_pinned(filling.id, false, inputs, None, None, cx);
         cx.notify();
     }
 

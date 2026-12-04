@@ -1,6 +1,7 @@
 //! A pinned command's inputs, place and asking, written before the code: **his values go into its line shell-quoted, and
 //! a missing or off-choice one is refused; a pin whose placeholders and inputs disagree is refused when proposed; one
-//! that runs in a branch copy runs in Fleet's own worktree of that branch and leaves the main checkout alone; one that
+//! that runs in a branch copy runs in Fleet's own detached worktree at the branch's tip, even a branch a Job's slot has
+//! checked out, and leaves the main checkout alone; one that
 //! asks every run answers with its dry run until he confirms that exact line; and a changed pin asks again.**
 //! `docs/practices/protocol/projects.md`, *Pinned commands*.
 
@@ -49,7 +50,7 @@ fn values(given: &[(&str, &str)]) -> BTreeMap<String, String> {
 }
 
 fn confirmed(given: &[(&str, &str)]) -> RunPinnedCommand {
-    RunPinnedCommand { confirmed: true, inputs: values(given), line: None }
+    RunPinnedCommand { confirmed: true, inputs: values(given), ..RunPinnedCommand::default() }
 }
 
 /// `one` proposed by a Job of `project` and approved.
@@ -150,37 +151,90 @@ async fn a_pin_whose_placeholders_and_inputs_disagree_is_refused_when_proposed()
 }
 
 #[tokio::test]
-async fn a_branch_copy_pin_runs_in_fleets_own_worktree_of_the_branch_and_leaves_the_main_checkout_alone() {
+async fn a_branch_copy_pin_runs_in_fleets_own_worktree_at_the_branchs_tip_and_leaves_the_main_checkout_alone() {
     let rig = rig(None);
     let root = a_repository(&rig);
+    // A Job's slot holds the branch, as it does while the Job works on it.
+    let slot = root.join("slot-of-a-job");
+    git(&root, &["worktree", "add", "--quiet", &slot.to_string_lossy(), "qa-ready"]);
     let (project, job) = a_job_in_a_project(&rig).await;
     let deploy = PinnedCommand {
         inputs: vec![input("branch", "Branch", &[], None), input("variant", "Variant", &["0", "10"], Some("0"))],
         runs_in: Some(PinnedPlace::BranchCopy { branch_input: "branch".into() }),
-        ..command(&rig, "deploy", "git -c shop.variant={variant} rev-parse --show-toplevel --abbrev-ref HEAD")
+        ..command(&rig, "deploy", "git -c shop.variant={variant} log -1 --format=%s")
     };
     pinned(&rig, &project, &job, deploy).await;
     let run = |inputs: RunPinnedCommand| Arc::clone(&rig.fleet).run_pinned_command(project.clone(), "deploy".into(), inputs);
+    let short = |at: &Path| git(at, &["rev-parse", "--short", "HEAD"]);
 
-    let underway = run(confirmed(&[("branch", "qa-ready"), ("variant", "10")])).await.expect("ran");
-    let (exit, printed) = finished(&rig, &underway.id).await;
-    assert_eq!(exit, Some(0), "{printed:?}");
+    let refused = run(RunPinnedCommand { inputs: values(&[("branch", "qa-ready")]), ..RunPinnedCommand::default() }).await.expect_err("asks first");
+    assert_eq!(field(&refused, "commit"), Some(WireValue::Str(short(&slot))), "he is asked about the commit the branch is at");
+    assert!(said(&refused).contains(&format!("in the copy of qa-ready at {}", short(&slot))), "{}", said(&refused));
+    let underway = run(RunPinnedCommand { commit: Some(short(&slot)), ..confirmed(&[("branch", "qa-ready"), ("variant", "10")]) }).await.expect("a branch a slot holds still runs");
+    assert_eq!(finished(&rig, &underway.id).await, (Some(0), vec!["the shop".to_string()]));
     let copies = root.join(".armada/branch-copies");
     let made: Vec<PathBuf> = std::fs::read_dir(&copies).expect("Fleet's copies").map(|one| one.expect("an entry").path()).collect();
     assert_eq!(made.len(), 1, "{made:?}");
-    let copy = made[0].canonicalize().expect("the copy");
-    assert_eq!(printed, [copy.to_string_lossy().to_string(), "qa-ready".to_string()], "it ran in the copy, on the branch");
+    let copy = &made[0];
+    assert_eq!(git(copy, &["rev-parse", "--abbrev-ref", "HEAD"]), "HEAD", "the copy holds no branch");
     assert_eq!(git(&root, &["rev-parse", "--abbrev-ref", "HEAD"]), "main", "the main checkout stays on its branch");
     assert_eq!(git(&root, &["status", "--porcelain", "--untracked-files=no"]), "", "and nothing in it changed");
 
-    let underway = run(confirmed(&[("branch", "qa-ready")])).await.expect("ran again");
-    assert_eq!(finished(&rig, &underway.id).await.0, Some(0));
+    std::fs::write(slot.join("TIMER"), "the cart timer\n").expect("a file");
+    git(&slot, &["add", "TIMER"]);
+    git(&slot, &["commit", "--quiet", "-m", "the cart timer"]);
+    std::fs::write(copy.join("README"), "changed in the copy\n").expect("a change");
+    std::fs::write(copy.join("STRAY"), "left in the copy\n").expect("a stray file");
+    let stale = RunPinnedCommand { commit: Some("0000000".into()), ..confirmed(&[("branch", "qa-ready")]) };
+    let underway = run(stale).await.expect("confirmed once, it asks no more, and the commit is not read");
+    assert_eq!(finished(&rig, &underway.id).await, (Some(0), vec!["the cart timer".to_string()]), "the second run sees the commit made after the first");
+    assert_eq!(short(copy), short(&slot));
+    assert_eq!(std::fs::read_to_string(copy.join("README")).expect("its README"), "the shop\n", "the copy is put back as the commit has it");
+    assert!(!copy.join("STRAY").exists());
     assert_eq!(std::fs::read_dir(&copies).expect("Fleet's copies").count(), 1, "the copy is used again");
 
-    let refused = run(confirmed(&[("branch", "main")])).await.expect_err("main is checked out in the main checkout");
-    assert_eq!(code_of(refused).1, "fleet.branch_copy_refused");
+    let underway = run(confirmed(&[("branch", "main")])).await.expect("main, held by the main checkout, runs too");
+    assert_eq!(finished(&rig, &underway.id).await.0, Some(0));
     let refused = run(confirmed(&[("branch", "--force")])).await.expect_err("not a branch name");
     assert_eq!(code_of(refused).1, "fleet.branch_copy_refused");
+    let refused = run(confirmed(&[("branch", "only-on-origin")])).await.expect_err("no origin to fetch it from");
+    assert_eq!(code_of(refused.clone()).1, "fleet.branch_copy_refused");
+    assert!(said(&refused).contains("origin"), "git's own sentence: {}", said(&refused));
+
+    // A branch the repository has no ref for is fetched from origin.
+    let upstream = root.join("upstream-of-the-shop");
+    git(&root, &["clone", "--quiet", &root.to_string_lossy(), &upstream.to_string_lossy()]);
+    git(&upstream, &["checkout", "--quiet", "-b", "only-on-origin"]);
+    git(&upstream, &["commit", "--quiet", "--allow-empty", "-m", "the gift wrap"]);
+    git(&root, &["remote", "add", "origin", &upstream.to_string_lossy()]);
+    let underway = run(confirmed(&[("branch", "only-on-origin")])).await.expect("fetched and run");
+    assert_eq!(finished(&rig, &underway.id).await, (Some(0), vec!["the gift wrap".to_string()]));
+}
+
+#[tokio::test]
+async fn a_yes_to_a_commit_the_branch_has_moved_past_asks_again() {
+    let rig = rig(None);
+    let root = a_repository(&rig);
+    let (project, job) = a_job_in_a_project(&rig).await;
+    let deploy = PinnedCommand {
+        inputs: vec![input("branch", "Branch", &[], None)],
+        runs_in: Some(PinnedPlace::BranchCopy { branch_input: "branch".into() }),
+        asks: Some(PinnedAsks::EveryRun),
+        ..command(&rig, "deploy", "git log -1 --format=%s {branch}")
+    };
+    pinned(&rig, &project, &job, deploy).await;
+    let run = |inputs: RunPinnedCommand| Arc::clone(&rig.fleet).run_pinned_command(project.clone(), "deploy".into(), inputs);
+    let line = "git log -1 --format=%s qa-ready".to_string();
+
+    let refused = run(RunPinnedCommand { inputs: values(&[("branch", "qa-ready")]), ..RunPinnedCommand::default() }).await.expect_err("asks");
+    let Some(WireValue::Str(shown)) = field(&refused, "commit") else { panic!("a commit: {refused:?}") };
+    git(&root, &["commit", "--quiet", "--allow-empty", "-m", "moved on"]);
+    git(&root, &["branch", "--force", "qa-ready", "HEAD"]);
+    let refused = run(RunPinnedCommand { line: Some(line.clone()), commit: Some(shown), ..confirmed(&[("branch", "qa-ready")]) }).await.expect_err("the branch moved");
+    assert_eq!(code_of(refused.clone()), (409, "fleet.pinned_command_unconfirmed".to_string()));
+    let Some(WireValue::Str(now)) = field(&refused, "commit") else { panic!("a commit: {refused:?}") };
+    let underway = run(RunPinnedCommand { line: Some(line), commit: Some(now), ..confirmed(&[("branch", "qa-ready")]) }).await.expect("ran");
+    assert_eq!(finished(&rig, &underway.id).await, (Some(0), vec!["moved on".to_string()]));
 }
 
 #[tokio::test]

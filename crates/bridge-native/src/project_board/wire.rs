@@ -140,10 +140,12 @@ pub enum PinRun {
     Asks(PinAsks),
 }
 
-/// A run held for his yes: the line with his values in, and what its dry run printed where it has one.
+/// A run held for his yes: the line with his values in, the commit a branch copy is at, and what its dry run printed
+/// where it has one.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PinAsks {
     pub line: Option<String>,
+    pub commit: Option<String>,
     pub dry_run: Option<DryRun>,
 }
 
@@ -167,7 +169,7 @@ pub fn pin_asks(fields: &std::collections::BTreeMap<String, ipc::WireValue>) -> 
         _ => None,
     };
     let cut = matches!(fields.get("dry_run_cut"), Some(ipc::WireValue::Bool(true)));
-    PinAsks { line: text("line"), dry_run: text("dry_run").map(|printed| DryRun { printed, exit, cut }) }
+    PinAsks { line: text("line"), commit: text("commit"), dry_run: text("dry_run").map(|printed| DryRun { printed, exit, cut }) }
 }
 
 /// `POST .../pinned/:command/run` with his values. **A run held for his yes is an answer here, not a failure**: its 409

@@ -101,6 +101,10 @@ pub struct RunPinnedCommand {
     /// The line he confirmed, as `fleet.pinned_command_unconfirmed` gave it in its `line` field.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<String>,
+    /// The commit he confirmed a branch copy at, as the refusal gave it in its `commit` field. A yes naming another
+    /// commit than the branch is at now asks again; one naming none takes the branch as it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
 }
 
 /// A question the project waits on him for. Open until it has an `outcome`.

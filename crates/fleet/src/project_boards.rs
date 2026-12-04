@@ -8,6 +8,7 @@
 
 use std::sync::Arc;
 
+use adapters::branch_copies::BranchCopy;
 use api::Refusal;
 use core_model::{BoardAct, JobsMay};
 use ipc::{
@@ -83,12 +84,13 @@ impl Fleet {
         self.decisions_kept(project).await
     }
 
-    /// Where a pinned command runs: Fleet's copy of `branch` where it names one, else `repository`'s main checkout.
-    async fn pinned_dir(&self, repository: &ipc::ManifestId, branch: Option<&str>) -> Result<std::path::PathBuf, Refusal> {
+    /// Where a pinned command runs: Fleet's copy of `branch` where it names one, moved to its tip, else `repository`'s
+    /// main checkout.
+    async fn pinned_dir(&self, repository: &ipc::ManifestId, branch: Option<&str>) -> Result<BranchCopy, Refusal> {
         let root = std::path::PathBuf::from(self.served_named(Some(repository))?.root());
         match branch {
             Some(branch) => self.branch_copy(&root, branch).await,
-            None => Ok(root),
+            None => Ok(BranchCopy { path: root, commit: String::new() }),
         }
     }
 
@@ -232,26 +234,41 @@ impl api::ProjectBoards for Fleet {
         let kept_as = confirmed_as(&one);
         let confirmed = self.store().lock().await.pinned_confirmed(&project, &one.id).map_err(|why| self.ledger_fault(why))?;
         let asks = every || confirmed.as_deref() != Some(kept_as.as_str());
-        // Every run's yes is to the line he was shown, so a yes to other values asks again.
-        let said_yes = run.confirmed && (!every || run.line.as_deref() == Some(filled.line.as_str()));
         let repository = ipc::ManifestId::carried(one.repository.clone());
+        // Moved to the branch's tip on every call, so what he is asked about and what runs are the commit named here.
+        let copy = match filled.branch.as_deref() {
+            Some(branch) => Some(self.pinned_dir(&repository, Some(branch)).await?),
+            None => None,
+        };
+        let commit = copy.as_ref().map(|copy| copy.commit.as_str());
+        // Every run's yes is to the line he was shown, so a yes to other values asks again; a yes to another commit
+        // than the branch is at now asks again too.
+        let said_yes = run.confirmed && (!every || run.line.as_deref() == Some(filled.line.as_str())) && (run.commit.is_none() || run.commit.as_deref() == commit);
         if asks && !said_yes {
+            let place = match (&filled.branch, commit) {
+                (Some(branch), Some(commit)) => format!(" in the copy of {branch} at {commit}"),
+                _ => String::new(),
+            };
             let said = if one.is_plain() {
                 format!("The pinned command {} runs `{}`, and that line asks before it runs.", one.title, one.run)
             } else if every {
-                format!("The pinned command {} runs `{}`, and it asks before every run.", one.title, filled.line)
+                format!("The pinned command {} runs `{}`{place}, and it asks before every run.", one.title, filled.line)
             } else {
-                format!("The pinned command {} runs `{}`, and it asks before its first run.", one.title, filled.line)
+                format!("The pinned command {} runs `{}`{place}, and it asks before its first run.", one.title, filled.line)
             };
             let refusal = self.board_refusal(PINNED_UNCONFIRMED, said).with_field("line", ipc::WireValue::Str(filled.line.clone()));
+            let refusal = match commit {
+                Some(commit) => refusal.with_field("commit", ipc::WireValue::Str(commit.to_string())),
+                None => refusal,
+            };
             let Some(dry_run) = &filled.dry_run else { return Err(Refusal::IllegalMove(refusal)) };
-            let dir = self.pinned_dir(&repository, filled.branch.as_deref()).await?;
+            let dir = match &copy {
+                Some(copy) => copy.path.clone(),
+                None => self.pinned_dir(&repository, None).await?.path,
+            };
             return Err(Refusal::IllegalMove(self.with_dry_run(refusal, dry_run, &dir).await));
         }
-        let copy = match filled.branch.as_deref() {
-            Some(_) => Some(self.pinned_dir(&repository, filled.branch.as_deref()).await?),
-            None => None,
-        };
+        let copy = copy.map(|copy| copy.path);
         let underway = Arc::clone(&self).start_pinned_run(&repository, &one.title, &filled.line, copy).await?;
         if asks && !every {
             let at = self.now();

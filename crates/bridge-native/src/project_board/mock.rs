@@ -372,6 +372,12 @@ pub fn filled(line: &str, values: &BTreeMap<String, String>) -> String {
     values.iter().fold(line.to_string(), |line, (name, value)| line.replace(&format!("{{{name}}}"), &quoted(value)))
 }
 
+/// The commit a branch is at in the mock, short as git gives it: one a branch, the same each time.
+pub fn commit(branch: &str) -> String {
+    let hash = branch.bytes().fold(0x811c_9dc5_u32, |hash, byte| (hash ^ u32::from(byte)).wrapping_mul(0x0100_0193));
+    format!("{:07x}", hash >> 4)
+}
+
 /// What a pin's dry run prints in the mock: on Pull scrubbed data, the tables it would copy to the environment it names.
 pub fn dry_run(id: &str, line: &str) -> super::wire::DryRun {
     let to = line.split_whitespace().skip_while(|word| *word != "--to").nth(1).unwrap_or("qa-2");

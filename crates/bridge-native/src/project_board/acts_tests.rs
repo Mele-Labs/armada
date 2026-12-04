@@ -93,7 +93,8 @@ fn a_pin_with_inputs_opens_its_form_and_the_confirm_shows_the_line_with_his_valu
     assert!(!drawn(cx, Role::Form, "Values for Deploy to QA"), "sent, the form goes");
     assert!(drawn(cx, Role::Dialog, "Run Deploy to QA?"), "its first run asks");
     assert!(drawn(cx, Role::Label, "npm run deploy -- --variant 10"), "with the line his values make");
-    assert!(drawn(cx, Role::Label, "Runs in the copy of branch feature/cart-timer"), "and where it runs");
+    let at = super::mock::commit("feature/cart-timer");
+    assert!(drawn(cx, Role::Label, &format!("Runs in the copy of branch feature/cart-timer at {at}")), "and where it runs, at the commit the branch is at");
     assert!(sent(&board, cx).is_empty(), "nothing has run");
 
     press(cx, Role::Button, "Run");

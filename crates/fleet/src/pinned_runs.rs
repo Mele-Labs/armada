@@ -5,9 +5,10 @@
 //! main checkout, and what is kept as confirmed is its line alone, so a confirm made before these parts existed holds.
 
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
+use adapters::branch_copies::BranchCopy;
 use api::Refusal;
 use core_model::{PinnedAsks, PinnedCommand, PinnedPlace};
 use ipc::{WireError, WireValue};
@@ -161,12 +162,12 @@ pub(crate) fn every_run(one: &PinnedCommand) -> bool {
 }
 
 impl Fleet {
-    /// Fleet's copy of `branch` in the repository at `root`, made where it is not there.
-    pub(crate) async fn branch_copy(&self, root: &Path, branch: &str) -> Result<PathBuf, Refusal> {
+    /// Fleet's copy of `branch` in the repository at `root`, made where it is not there and moved to the branch's tip.
+    pub(crate) async fn branch_copy(&self, root: &Path, branch: &str) -> Result<BranchCopy, Refusal> {
         let (root, branch) = (root.to_path_buf(), branch.to_string());
         let made = tokio::task::spawn_blocking(move || adapters::branch_copies::branch_copy(&root, &branch)).await;
         match made {
-            Ok(Ok(path)) => Ok(path),
+            Ok(Ok(copy)) => Ok(copy),
             Ok(Err(said)) => Err(Refusal::Unacceptable(WireError::raised(BRANCH_COPY_REFUSED, format!("The branch copy was not made: {said}"), self.run_id()))),
             Err(_) => Err(Refusal::Unacceptable(WireError::raised(BRANCH_COPY_REFUSED, "Making the branch copy did not finish.", self.run_id()))),
         }

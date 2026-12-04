@@ -12,7 +12,7 @@ pub static STEPS: [Step; 15] = [
     step("Picked", Verb::PressOn("menuitemcheckbox", "10"), "combobox", "Variant of Deploy to QA"),
     step("Run sends the values, and its first run asks", Verb::Open("button", "Run Deploy to QA with these values"), "dialog", "Run Deploy to QA?"),
     step("The line his values make", Verb::Look, "label", "npm run deploy -- --variant 10"),
-    step("Where it runs: Fleet's own copy of the branch, never the main checkout", Verb::Look, "label", "Runs in the copy of branch feature/cart-timer"),
+    step("Where it runs: Fleet's own copy of the branch at the commit it deploys, never the main checkout", Verb::Look, "label", "Runs in the copy of branch feature/cart-timer at fdac764"),
     step("Run runs it there, and from now on Run in the form does", Verb::Gone, "button", "Run"),
     step("Pull scrubbed data asks for the environment", Verb::Open("button", "Run Pull scrubbed data"), "combobox", "Environment of Pull scrubbed data"),
     step("It asks before every run", Verb::Open("button", "Run Pull scrubbed data with these values"), "dialog", "Run Pull scrubbed data?"),
