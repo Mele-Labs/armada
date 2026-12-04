@@ -1,7 +1,7 @@
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
-use gpui::{AppContext as _, Entity, Role, TestAppContext, VisualTestContext};
+use gpui::{div, prelude::*, AnyView, Context, Entity, Role, TestAppContext, VisualTestContext, Window};
 use ipc::{ChangeLimit, Event, SettingValue, VitalsChanged, VitalsDoing, VitalsGate, VitalsReading, VitalsShare, VitalsShort, VitalsWho};
 
 use super::mock::MockVitals;
@@ -108,9 +108,24 @@ fn live(cx: &mut TestAppContext, gate: Option<VitalsGate>) -> (Entity<VitalsScre
     let fleet = cx.new(crate::fleet::FleetConnection::idle);
     fleet.update(cx, |fleet, cx| fleet.connect_at(port, cx));
     let held = fleet.clone();
-    let (page, cx) = cx.add_window_view(move |window, cx| VitalsScreen::live(&held, window, cx));
+    let mut made = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let page = cx.new(|cx| VitalsScreen::live(&held, window, cx));
+        made = Some(page.clone());
+        Rooted(page.into())
+    });
+    let page = made.expect("the page was made");
     page.update_in(cx, |page, window, cx| page.enter(window, cx));
     (page, fleet, asked, cx)
+}
+
+/// The window's outermost element, which clears the book of what was drawn each frame, as the app's own root does.
+struct Rooted(AnyView);
+
+impl Render for Rooted {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        crate::labels::label_root(div().size_full().child(self.0.clone()))
+    }
 }
 
 /// Park until `done` holds, with the stand-in answering on its own thread.
