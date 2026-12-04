@@ -724,6 +724,14 @@ fn surface(served: Served) -> Router {
             get(crate::hosted_sessions::get_job_artifacts),
         )
         .route(
+            "/sessions/artifact",
+            get(crate::artifact_reads::get_artifact),
+        )
+        .route(
+            "/sessions/project_artifacts",
+            get(crate::artifact_reads::get_project_artifacts),
+        )
+        .route(
             "/sessions/artifacts/archive",
             post(crate::hosted_sessions::archive_artifact),
         )

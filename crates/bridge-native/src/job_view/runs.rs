@@ -13,6 +13,8 @@ use ipc::{SessionCheckState, SessionRow, ToolSubagent, ToolSubagentState};
 use super::acts::refusal;
 use super::calls;
 use super::tool_icons::{self, Kind};
+use super::agent_mark::agent_mark;
+use crate::parts::ticker::{moving, phase};
 use super::menus::{notice_entries, teach_entries};
 use super::rows::{check_look, chevron, elapsed_words, glyph, mono, tip, Size};
 use super::{JobView, Page};
@@ -82,6 +84,8 @@ struct Call {
     note: Option<String>,
     /// Under the lines: the picture a `Read` looked at, or a message's words while its row is open.
     below: Option<AnyElement>,
+    /// The type of the subagent an `Agent` call started, drawn as its mark before the time.
+    agent: Option<String>,
 }
 
 /// What a call row opens on a press or Return.
@@ -97,7 +101,7 @@ enum Opens {
 
 impl Call {
     fn plain(kind: Kind, phrase: String, working_on: Option<String>) -> Self {
-        Self { kind, phrase, working_on, peer: None, note: None, below: None }
+        Self { kind, phrase, working_on, peer: None, note: None, below: None, agent: None }
     }
 }
 
@@ -123,18 +127,18 @@ fn hue_of(kind: Kind) -> Option<Token> {
         Kind::Read | Kind::Search | Kind::Web => Some(token::TOOL_LOOK),
         Kind::Edit => Some(token::TOOL_CHANGE),
         Kind::Run => Some(token::TOOL_RUN),
-        Kind::Agent | Kind::Message | Kind::Other => None,
+        Kind::Agent | Kind::Message | Kind::Other | Kind::Think => None,
     }
 }
 
 /// A hue a third of the way to white, for a glyph on its own 15% fill.
-fn lightened(hue: Hsla) -> Hsla {
+pub(super) fn lightened(hue: Hsla) -> Hsla {
     Hsla { l: hue.l + (1. - hue.l) * 0.3, ..hue }
 }
 
 /// One call's tile (take A): 20 square, its hue at 15% and its glyph in the hue lightened. The running call's is blue,
 /// edged at 45%, with a loader that turns.
-fn tile(look: &Look, kind: Kind, running: bool, key: &str) -> Div {
+fn tile(look: &Look, kind: Kind, running: bool) -> Div {
     let (fill, ink, edge) = if running {
         let blue = look.color(token::STATUS_RUNNING);
         (blue.opacity(0.15), lightened(blue), blue.opacity(0.45))
@@ -148,11 +152,10 @@ fn tile(look: &Look, kind: Kind, running: bool, key: &str) -> Div {
         }
     };
     let mark = if running {
-        glyph(look, "loader-circle", Size::Small, ink)
-            .with_animation(SharedString::from(format!("spin:{key}")), Animation::new(Duration::from_secs(1)).repeat(), |mark, delta| mark.with_transformation(gpui::Transformation::rotate(gpui::percentage(delta))))
-            .into_any_element()
+        let spinner = glyph(look, "loader-circle", Size::Small, ink);
+        moving(true, move |at| spinner.with_transformation(gpui::Transformation::rotate(gpui::percentage(at.map_or(0., |seconds| phase(seconds, 1.)))))).into_any_element()
     } else {
-        tool_icons::icon(kind, false, SharedString::from(format!("icon:{key}")), ink, look.length(token::SPACE_3))
+        tool_icons::icon(kind, false, ink, look.length(token::SPACE_3))
     };
     div()
         .flex_none()
@@ -165,6 +168,27 @@ fn tile(look: &Look, kind: Kind, running: bool, key: &str) -> Div {
         .border(look.length(token::BORDER_WIDTH))
         .border_color(edge)
         .child(mark)
+}
+
+/// The tile that stands last in a live run's strip while the agent thinks: blue as a running call's, its bubble's dots
+/// rising in turn.
+fn thinking_tile(look: &Look, id: &str) -> AnyElement {
+    let blue = look.color(token::STATUS_RUNNING);
+    let name = SharedString::from(format!("call-tile:{id}:thinking"));
+    let tile = div()
+        .id(name)
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .size(look.length(token::SPACE_4) + look.length(token::SPACE_1))
+        .rounded(look.length(token::RADIUS_MD))
+        .bg(blue.opacity(0.15))
+        .border(look.length(token::BORDER_WIDTH))
+        .border_color(blue.opacity(0.45))
+        .child(tool_icons::icon(Kind::Think, true, lightened(blue), look.length(token::SPACE_3)))
+        .tooltip(tip("Thinking"));
+    labelled(tile, Role::ListItem, "Thinking").into_any_element()
 }
 
 /// How long a headline takes to slide in.
@@ -211,11 +235,8 @@ fn headline(look: &Look, key: &str, text: &str, before: Option<&str>, thinking: 
             .child(text.lines().next().unwrap_or("").to_string())
     };
     let now = if thinking {
-        line(text)
-            .with_animation(SharedString::from(format!("thinking:{key}")), Animation::new(look.duration(token::DURATION_PULSE)).repeat(), |line, delta| {
-                line.opacity(0.55 + 0.45 * (0.5 + 0.5 * (delta * std::f32::consts::TAU).sin()))
-            })
-            .into_any_element()
+        let (pulse, held) = (look.duration(token::DURATION_PULSE).as_secs_f32().max(0.1), line(text));
+        moving(true, move |at| held.opacity(at.map_or(1., |seconds| 0.55 + 0.45 * (0.5 + 0.5 * (phase(seconds, pulse) * std::f32::consts::TAU).sin())))).into_any_element()
     } else {
         line(text).into_any_element()
     };
@@ -277,7 +298,7 @@ fn thought_line(id: &str, text: &str, look: &Look) -> AnyElement {
 /// picture a `Read` looked at.
 #[allow(clippy::too_many_arguments)]
 fn call_row(job: &str, key: &str, call: Call, at: &ipc::Instant, end: Option<&ipc::Instant>, running: bool, marks: Vec<(std::ops::Range<usize>, gpui::HighlightStyle)>, look: &Look) -> AnyElement {
-    let Call { kind, phrase, working_on: _, peer, note, below } = call;
+    let Call { kind, phrase, working_on: _, peer, note, below, agent } = call;
     let (peer, named) = peer.unzip();
     // A brief is not a verb, so a running agent's row says it runs.
     let said = if running && kind == Kind::Agent { format!("{phrase}, running") } else { phrase.clone() };
@@ -289,7 +310,7 @@ fn call_row(job: &str, key: &str, call: Call, at: &ipc::Instant, end: Option<&ip
         .items_start()
         .gap(look.length(token::SPACE_2))
         .min_w_0()
-        .child(tile(look, kind, running, key))
+        .child(tile(look, kind, running))
         .child(
             div()
                 .when(peer.is_none(), |words| words.flex_1())
@@ -303,6 +324,7 @@ fn call_row(job: &str, key: &str, call: Call, at: &ipc::Instant, end: Option<&ip
                 .child(gpui::StyledText::new(SharedString::from(phrase)).with_highlights(marks)),
         )
         .children(peer.map(|peer| div().flex_1().min_w_0().min_h(side).flex().items_center().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_SM)).child(peer)))
+        .children(agent.map(|agent| div().flex_none().h(side).flex().items_center().child(agent_mark(look, key, &agent))))
         .child(div().flex_none().h(side).flex().items_center().child(timer(job, key, at, end, running, look)));
     let under = look.length(token::SPACE_4) + look.length(token::SPACE_1) + look.length(token::SPACE_2);
     let note = note.map(|line| div().pl(under).min_w_0().truncate().text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_SUBTLE)).child(line));
@@ -322,11 +344,11 @@ fn call_row(job: &str, key: &str, call: Call, at: &ipc::Instant, end: Option<&ip
 #[allow(clippy::too_many_arguments)]
 #[allow(clippy::too_many_arguments)]
 fn tool_row(job: &str, key: &str, call: Call, at: &ipc::Instant, end: Option<&ipc::Instant>, running: bool, stop: Option<AnyElement>, marks: Vec<(std::ops::Range<usize>, gpui::HighlightStyle)>, look: &Look) -> AnyElement {
-    let Call { kind, phrase, working_on, peer, note, below } = call;
+    let Call { kind, phrase, working_on, peer, note, below, agent } = call;
     let (peer, named) = peer.unzip();
     let ink = match kind {
         Kind::Read | Kind::Search | Kind::Web | Kind::Message | Kind::Other => token::ACCENT,
-        Kind::Run => token::STATUS_RUNNING,
+        Kind::Run | Kind::Think => token::STATUS_RUNNING,
         Kind::Edit => token::STATUS_COMPLETED_SUCCESS,
         Kind::Agent => token::STATUS_AWAITING_REVIEW,
     };
@@ -335,15 +357,12 @@ fn tool_row(job: &str, key: &str, call: Call, at: &ipc::Instant, end: Option<&ip
     let mut rail = div().flex_none().w(gpui::px(3.)).relative().overflow_hidden().bg(look.color(if running { ink } else { token::BORDER_DEFAULT }));
     if running {
         // The sketch's 35% read as a tint on a 3pt rail; at 80% it reads as a band at a glance.
-        let band = look.color(token::FG_DEFAULT).opacity(0.8);
+        let band_ink = look.color(token::FG_DEFAULT).opacity(0.8);
+        // Still, the rail stands in its kind's colour with no band.
         let from = key.to_string();
-        rail = rail.child(
-            div().absolute().left_0().w_full().h(gpui::relative(0.4)).bg(band).with_animation(
-                SharedString::from(format!("rail:{key}")),
-                Animation::new(Duration::from_millis(RAIL_MS)).repeat(),
-                move |band, _| band.top(gpui::relative(-0.4 + 1.4 * gpui::ease_in_out(rail_phase(&from)))),
-            ),
-        );
+        rail = rail.child(moving(true, move |at| {
+            div().absolute().left_0().w_full().h(gpui::relative(0.4)).when_some(at, |band, _| band.bg(band_ink).top(gpui::relative(-0.4 + 1.4 * gpui::ease_in_out(rail_phase(&from)))))
+        }));
     }
     let time = timer(job, key, at, end, running, look);
     let icon_ink = look.color(if running { ink } else { token::FG_SUBTLE });
@@ -359,10 +378,10 @@ fn tool_row(job: &str, key: &str, call: Call, at: &ipc::Instant, end: Option<&ip
             Kind::Message => div()
                 .id(SharedString::from(format!("{key}:kind")))
                 .flex_none()
-                .child(tool_icons::icon(kind, running, SharedString::from(format!("icon:{key}")), icon_ink, side))
+                .child(tool_icons::icon(kind, running, icon_ink, side))
                 .tooltip(tip("Message"))
                 .into_any_element(),
-            _ => tool_icons::icon(kind, running, SharedString::from(format!("icon:{key}")), icon_ink, side),
+            _ => tool_icons::icon(kind, running, icon_ink, side),
         })
         .child(
             div()
@@ -375,6 +394,7 @@ fn tool_row(job: &str, key: &str, call: Call, at: &ipc::Instant, end: Option<&ip
                 .child(gpui::StyledText::new(SharedString::from(phrase)).with_highlights(marks)),
         )
         .children(peer.map(|peer| div().flex_1().min_w_0().flex().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).child(peer)))
+        .children(agent.map(|agent| agent_mark(look, key, &agent)))
         .child(time)
         .children(stop);
     let second = working_on.map(|line| {
@@ -586,10 +606,13 @@ impl JobView {
                 .map(|one| {
                     let name = SharedString::from(format!("call-tile:{id}:{}", one.at));
                     let said = if one.time.is_empty() { one.phrase.clone() } else { format!("{} \u{b7} {}", one.phrase, one.time) };
-                    labelled(tile(look, one.kind, one.running, &name).id(name.clone()).tooltip(tip(said)), Role::ListItem, one.phrase.clone()).into_any_element()
+                    labelled(tile(look, one.kind, one.running).id(name.clone()).tooltip(tip(said)), Role::ListItem, one.phrase.clone()).into_any_element()
                 })
                 .collect::<Vec<AnyElement>>(),
         );
+        if thinking {
+            tiles.get_or_insert_with(Vec::new).push(thinking_tile(look, id));
+        }
         let spot = self.spot(page, &key, cx);
         let toggled = key.clone();
         let first = rows.first().map(SessionRow::at);
@@ -760,6 +783,10 @@ impl JobView {
                     )
                 },
             };
+            let one = match row {
+                SessionRow::Tool { subagent: Some(subagent), .. } => Call { agent: subagent.agent_type.clone(), ..one },
+                _ => one,
+            };
             let marks = self.line_marks(&format!("call:{id}:{at}"), &one.phrase, look);
             let line = call_row(&job, &format!("{id}:{at}"), one, row.at(), if running { None } else { end }, running, marks, look);
             // A row opens what it names on a press or Return: a message's words under it, the Check run a call
@@ -888,7 +915,7 @@ impl JobView {
     /// card at the foot both draw it.
     pub(super) fn subagent_line(&self, key: &str, subagent: &ToolSubagent, said: String, look: &Look, cx: &Context<Self>) -> AnyElement {
         let running = subagent.state == ToolSubagentState::Running;
-        let one = Call::plain(Kind::Agent, subagent.task.clone(), subagent.latest.clone().filter(|_| running));
+        let one = Call { agent: subagent.agent_type.clone(), ..Call::plain(Kind::Agent, subagent.task.clone(), subagent.latest.clone().filter(|_| running)) };
         let state = match subagent.state {
             ToolSubagentState::Running => "Subagent running",
             ToolSubagentState::Finished => "Subagent finished",

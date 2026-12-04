@@ -492,7 +492,7 @@ impl Fleet {
     }
 
     /// Each session a message names, with the address another session writes
-    /// to where Fleet hosts it.
+    /// to where Fleet hosts it, and each artifact with its Job's title where it has one.
     pub async fn addressed(
         &self,
         tags: &[ipc::SessionTag],
@@ -505,6 +505,10 @@ impl Fleet {
                         .hosting(&tag.id)
                         .map_err(|why| self.ledger_fault(why))?
                         .map(|_| address_of(&tag.id)),
+                    ipc::TagKind::Artifact => match tag.id.split_once('/') {
+                        Some((job, _)) if !job.is_empty() => store.session(job).map_err(|why| self.ledger_fault(why))?.and_then(|job| job.title),
+                        _ => None,
+                    },
                     _ => None,
                 };
                 Ok((tag.clone(), address))

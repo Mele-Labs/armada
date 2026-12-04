@@ -765,7 +765,8 @@ impl JobView {
         let (live, folded) = shelved(rows, &graphs, shelf);
         let sections = if shelf == Shelf::All { self.record(id, cx).map(|record| link_sections(&record.attachments)).unwrap_or_default() } else { Vec::new() };
         if live.is_empty() && folded.is_empty() && sections.is_empty() && tabs.len() < 2 {
-            return None;
+            // Read, and none: the message in a bottle, with no words.
+            return Some(crate::job_parts::empty_places::empty_place(look, crate::job_parts::empty_places::Scene::Bottle));
         }
         let now = Local::now();
         let cursor = self.artifacts.cursor.get(id.as_ref()).cloned();

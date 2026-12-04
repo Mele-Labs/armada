@@ -4,3 +4,10 @@
   size = "16px"
   status = "Specified"
   notes = "Literal. heart-pulse and activity were rejected as collisions with Active jobs, which no longer exists — both are free again, and this row is the reason to re-read that choice rather than assume it still holds."
+
+[[icons.stethoscope.usage]]
+  means = "The mark of a subagent of type ci-fixer, on its tinted square in the thread's subagent rows, an Agent call's row and Now's subagent lines"
+  group = "Subagents"
+  size = "12px"
+  status = "Proposed"
+  notes = "Proposed 3 Dec 2026 for the subagent marks. Chosen because a ci-fixer finds why a check failed before it fixes it, which is a diagnosis; `shield-check` already means a Check on Now's line. The type's name is the tooltip."

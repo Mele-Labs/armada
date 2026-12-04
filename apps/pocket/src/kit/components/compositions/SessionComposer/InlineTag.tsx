@@ -7,6 +7,10 @@ import {
   Bug,
   Layers,
   Terminal,
+  PenTool,
+  LayoutTemplate,
+  FileText,
+  ScrollText,
 } from "lucide-react";
 import { Tooltip } from "../../primitives/Tooltip/Tooltip";
 
@@ -16,13 +20,26 @@ import { Tooltip } from "../../primitives/Tooltip/Tooltip";
  * still a kind a message can carry, though neither trigger offers one. **A reported bug** rides the Job started
  * on it: its `id` is the report's, its `title` the report's. **A feature** is `@`'s too: its `id` is
  * `<project id>/<slug>` and its `title` the feature's, with its area's title in `area` for the row to say beside it.
+ * **A design entry** is `component/<name>` or `pattern/<name>`, a component's file in `url`. **An artifact** is
+ * `<job id>/<artifact id>`, with its Job's title in `job`.
  */
 export type ComposerTag = {
-  kind: "session" | "pull_request" | "branch" | "issue" | "report" | "terminal" | "feature";
+  kind:
+    | "session"
+    | "pull_request"
+    | "branch"
+    | "issue"
+    | "report"
+    | "terminal"
+    | "feature"
+    | "design"
+    | "artifact";
   id: string;
   title: string;
-  /** The title of the area a feature is in. Only the `@` row reads it; it is not sent. */
+  /** What the `@` row says beside the title: a feature's area's title, a design entry's or an artifact's kind. It is not sent. */
   area?: string;
+  /** The title of the Job an artifact is of, at the `@` row's end. It is not sent. */
+  job?: string;
   /** The forge's address of an issue or a pull request, sent with it. */
   url?: string;
 };
@@ -47,7 +64,29 @@ export const TAG_GLYPH: Record<ComposerTag["kind"], LucideIcon> = {
   report: Bug,
   terminal: Terminal,
   feature: Layers,
+  design: PenTool,
+  artifact: ScrollText,
 };
+
+/** An artifact's form, read off its id after the Job's: `sketch:<title>`, `draft:<title>`, else a page's path. */
+export function artifactForm(id: string): "sketch" | "draft" | "page" {
+  const own = id.slice(id.indexOf("/") + 1);
+  return own.startsWith("sketch:") ? "sketch" : own.startsWith("draft:") ? "draft" : "page";
+}
+
+const FORM_GLYPH: Record<ReturnType<typeof artifactForm>, LucideIcon> = {
+  sketch: LayoutTemplate,
+  draft: FileText,
+  page: ScrollText,
+};
+
+/** A tag's glyph: its kind's, and an artifact's form's. */
+export const tagGlyph = (tag: Pick<ComposerTag, "kind" | "id">): LucideIcon =>
+  tag.kind === "artifact" ? FORM_GLYPH[artifactForm(tag.id)] : TAG_GLYPH[tag.kind];
+
+/** What colours a tag's glyph, as `data-tag-look`: a design entry, or an artifact's form. Nothing for the rest. */
+export const tagLook = (tag: Pick<ComposerTag, "kind" | "id">): string | undefined =>
+  tag.kind === "design" ? "design" : tag.kind === "artifact" ? artifactForm(tag.id) : undefined;
 
 /**
  * A tag drawn in the line it was written in: its kind's glyph and its title, in one unit. In the
@@ -63,7 +102,7 @@ export function InlineTag({
   atomic?: boolean;
   onOpen?: () => void;
 }) {
-  const Glyph = TAG_GLYPH[tag.kind];
+  const Glyph = tagGlyph(tag);
   if (onOpen !== undefined) {
     return (
       <Tooltip label={`${TAG_KIND_SAID[tag.kind]} · ${titleWithoutReference(tag)}`} asChild>
@@ -112,4 +151,6 @@ const TAG_KIND_SAID: Record<ComposerTag["kind"], string> = {
   report: "Reported bug",
   terminal: "Terminal",
   feature: "Feature",
+  design: "Design",
+  artifact: "Artifact",
 };

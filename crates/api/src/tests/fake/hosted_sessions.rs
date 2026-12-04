@@ -254,6 +254,15 @@ impl HostedSessions for FakeDaemon {
         Ok(Vec::new())
     }
 
+    /// Held nothing to read: Fleet's tests read what reading does.
+    async fn get_artifact(&self, _caller: Option<crate::Caller>, asked: ipc::GetArtifact) -> Result<ipc::ArtifactRead, Refusal> {
+        Err(Refusal::Unacceptable(ipc::WireError::raised("fleet.artifact_not_held", format!("no artifact `{}`", asked.artifact), run_id())))
+    }
+
+    async fn get_project_artifacts(&self, _project: String) -> Result<Vec<ipc::ProjectArtifact>, Refusal> {
+        Ok(Vec::new())
+    }
+
     /// Held nothing to archive: Fleet's tests read what archiving does.
     async fn archive_artifact(
         self: Arc<Self>,

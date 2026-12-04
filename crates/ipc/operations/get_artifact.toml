@@ -1,0 +1,17 @@
+[operations.get_artifact]
+ask_tool = "none"
+kind = "query"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Read one sketch, draft or page of any Job in your project, such as one the person tagged in a message. Give job, the Job's id, and artifact, its id (sketch:<title>, the page's path, or draft:<title>); it answers the title, kind, the Job's title, the newest revision and what it holds: a sketch's scene, a draft's words, a page's path and text"
+notes = """
+`GET /sessions/artifact?job=&artifact=&session_id=`, answered with `ArtifactRead`: `job`, `job_title`, `id`, `title`, `form`, `revision`, `parts` and `pages?`.
+
+**`parts`** are the artifact's parts as `get_job_artifacts` serves them: a drawing's `scene` as JSON text, words' `text`, a page's `path`, takes, buttons, a prototype's markup and a table. **`pages`** holds each page part's `path` with the `text` of its newest kept revision, the HTML as the Job wrote it or as he edited it; a revision whose file cannot be read is left out. `revision` is how many revisions the artifact holds.
+
+**The Job asking is the one whose process holds the connection** when Fleet hosts it, else the one `session_id` names. **Both Jobs must be in the same project**: a Job in no project reads only its own artifacts. The artifact is found as `archive_artifact` finds one, by its id, its page's path at any slot, or a part that joined another.
+
+Refused, with 422 and nothing read: `fleet.artifact_unnamed` where no Job asking is placed, `fleet.session_unnamed` for a `job` Fleet does not know, `fleet.artifact_other_project` for a Job in another project or in none, with a sentence naming both, and `fleet.artifact_not_held` for an id the Job does not hold, naming at most 20 it does.
+
+`agent_access` is `Yes`: a message that tags an artifact tells the agent to call it. Since 3 Dec 2026.
+"""

@@ -59,7 +59,19 @@ export type TagKind =
    * A feature of a project's catalog. `id` is `<project id>/<slug>`, as `get_feature_brief` takes the two,
    * `title` its title. An `id` with a slash that leaves either half empty adds nothing to the line.
    */
-  | "feature";
+  | "feature"
+  /**
+   * A component or a pattern of the design catalogue (`get_design_catalogue`). `id` is `component/<name>` or
+   * `pattern/<name>`, `title` its name, and `url` a component's `file` from the repository's root. An `id` that is
+   * neither, or leaves the name empty, adds nothing to the line.
+   */
+  | "design"
+  /**
+   * A sketch, draft or page of a Job in the messaged Job's project. `id` is `<job id>/<artifact id>`, split at the
+   * first slash since a page's id is a path, `title` its title. Fleet reads its kind and its Job's title. An `id`
+   * with no slash, or either half empty, adds nothing to the line.
+   */
+  | "artifact";
 
 /**
  * Something a message names: another session, a pull request, an issue, a reported bug, a
@@ -71,7 +83,7 @@ export type SessionTag = {
   /** A session's id, a pull request's or an issue's number, or a branch's name. */
   id: string;
   title: string;
-  /** The forge's address for an issue or a pull request. */
+  /** The forge's address for an issue or a pull request, or a design component's file. */
   url?: string;
 };
 

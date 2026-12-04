@@ -481,6 +481,15 @@ impl DispatchScreen {
             self.read_features(project.clone(), cx);
             return;
         }
+        // `@`'s design entries and artifacts: Fleet's, or the walks' own.
+        if let Asked::ReadDesign(repository) = asked {
+            self.read_design(repository.clone(), cx);
+            return;
+        }
+        if let Asked::ReadArtifacts(project) = asked {
+            self.read_artifacts(project.clone(), cx);
+            return;
+        }
         // The words in a feature blank, read by meaning once they rest.
         if let Asked::ReadMeaning { project, words } = asked {
             self.read_meaning(project.clone(), words.clone(), cx);
@@ -500,7 +509,7 @@ impl DispatchScreen {
                     let begin = Begin { words: words.clone(), repository: repository.clone(), project: project.clone(), workflow: workflow.clone(), model: model.clone(), effort: effort.clone(), held: *held };
                     self.start_job(begin, window, cx)
                 }
-                Asked::Queue { .. } | Asked::JobHere(_) | Asked::ReadFeatures(_) | Asked::ReadMeaning { .. } | Asked::Closed => {}
+                Asked::Queue { .. } | Asked::JobHere(_) | Asked::ReadFeatures(_) | Asked::ReadDesign(_) | Asked::ReadArtifacts(_) | Asked::ReadMeaning { .. } | Asked::Closed => {}
             }
         }
         cx.notify();
@@ -630,6 +639,36 @@ impl DispatchScreen {
         .detach();
     }
 
+    /// `@` wants the design catalogue of the repository the picker names: read from Fleet by its root off the main thread, or the
+    /// walks' own on the mock. A failed read answers with none.
+    fn read_design(&mut self, repository: String, cx: &mut Context<Self>) {
+        let root = self.served.iter().find(|one| one.name == repository).map(|one| one.root.clone());
+        let live = self.fleet_port(cx).zip(root).map(|(port, root)| crate::job_view::offer::read_design(port, format!("repository={}", crate::link::percent_encoded(&root)), cx));
+        let mock = self.fleet_port(cx).is_none();
+        cx.spawn(async move |this, cx| {
+            let design = match live {
+                Some(asked) => asked.await.unwrap_or_default(),
+                None if mock => crate::job_view::offer::mock_design(),
+                None => Vec::new(),
+            };
+            let _ = this.update(cx, |this, cx| this.sheet.update(cx, |sheet, cx| sheet.set_design(repository, design, cx)));
+        })
+        .detach();
+    }
+
+    /// `@` wants the live artifacts of a project's Jobs: from Fleet off the main thread, or the walks' own on the mock.
+    fn read_artifacts(&mut self, project: String, cx: &mut Context<Self>) {
+        let live = self.fleet_port(cx).map(|port| crate::job_view::offer::read_artifacts(port, &project, cx));
+        cx.spawn(async move |this, cx| {
+            let artifacts = match live {
+                Some(asked) => asked.await.unwrap_or_default(),
+                None => crate::mock::project_artifacts(&project),
+            };
+            let _ = this.update(cx, |this, cx| this.sheet.update(cx, |sheet, cx| sheet.set_artifacts(project, artifacts, cx)));
+        })
+        .detach();
+    }
+
     /// Words rested in a feature blank: Fleet reads which features of the project they are about. Each rest replaces the read
     /// before it, which is let go, and a failed read adds nothing: the word match stands. A walk's mock has no model to ask.
     fn read_meaning(&mut self, project: String, words: String, cx: &mut Context<Self>) {
@@ -742,7 +781,7 @@ impl DispatchScreen {
         let after = tagged.as_ref().filter(|_| !plain).and_then(|_| self.sheet.read(cx).wait.as_ref().map(live::after_of));
         let named = tagged.filter(|_| plain).map(|tagged| SessionTag { kind: TagKind::Session, id: tagged.id.to_string(), title: tagged.title.to_string(), url: None });
         let held = self.sheet.read(cx);
-        let mentions = first_mentions(named, [held.tools_held(), held.features_held(&begin.words)].concat());
+        let mentions = first_mentions(named, [held.tools_held(), held.features_held(&begin.words), held.tags_held(&begin.words)].concat());
         // A wait's request is the brief it starts on, and nothing is sent to it.
         let send = after.is_none();
         let start = ipc::StartSession {

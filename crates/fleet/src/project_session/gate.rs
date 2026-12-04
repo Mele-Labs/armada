@@ -334,7 +334,7 @@ impl Fleet {
     }
 
     /// A project as he names it: its name, else its id.
-    pub(super) fn project_name(&self, id: &str) -> String {
+    pub(crate) fn project_name(&self, id: &str) -> String {
         if id == NO_PROJECT {
             return "no project".to_string();
         }

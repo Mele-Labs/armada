@@ -1,0 +1,7 @@
+[icons.bug-play]
+  means = "A bug with a play triangle on it: tests run"
+  group = "Subagents"
+  size = "12px"
+  status = "Proposed"
+  reserved = "The mark of a subagent of type test-runner, on its tinted square. Never a Job's state."
+  notes = "Added 3 Dec 2026 for the subagent marks: a test-runner runs tests and reports what failed. `terminal` is reserved to Pilot and command bursts, `square-terminal` to a Session, and `bug` to Report issue."

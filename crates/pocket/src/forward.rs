@@ -79,8 +79,11 @@ pub const FORWARDED: &[(Method, &str)] = &[
     (Method::GET, "/api/fleet/build/offers"),
     // Bridge's model list reads Fleet's `/models` too, so the path maps as it is.
     (Method::GET, "/api/models"),
-    // A project's features, which a Job's message box offers on `@`.
+    // A project's features, which a Job's message box offers on `@`, and with them the design catalogue the Job reads and
+    // the live artifacts of its project's Jobs.
     (Method::GET, "/api/features"),
+    (Method::GET, "/api/sessions/design_catalogue"),
+    (Method::GET, "/api/sessions/project_artifacts"),
     // A project's first mate, as he reads and sets it: its contract and the examples it wrote for each line, its
     // errands, the reminders it keeps, what it did and his Undo, the starts it holds, his notes, and an item put Later.
     // Its own acts, such as settling a note or a start, stay off the phone.

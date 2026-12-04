@@ -474,7 +474,7 @@ impl NeedsCards {
             Some(name) => format!("Nothing needs you in {name}"),
             None => "Nothing needs you".to_string(),
         };
-        labelled(
+        let line = labelled(
             div()
                 .id("needs-empty")
                 .flex()
@@ -486,8 +486,15 @@ impl NeedsCards {
                 .child(SharedString::from(said.clone())),
             Role::Status,
             said,
-        )
-        .into_any_element()
+        );
+        // The lighthouse over the panel's own line: nothing waits on him.
+        div()
+            .flex()
+            .flex_col()
+            .items_center()
+            .child(crate::job_parts::empty_places::empty_place(look, crate::job_parts::empty_places::Scene::Lighthouse))
+            .child(line)
+            .into_any_element()
     }
 
     /// A Job as one line: its mark, its title, the first thing it waits for and its age.

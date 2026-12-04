@@ -2,9 +2,9 @@
 
 **Part of:** [Design System — UI & Voice](../design-system.md).
 
-**Armada makes two kinds of sound: a tone on a notification, and a quiet tick under the hand.**
+**Armada makes two kinds of sound: a tone on a notification, and a quiet interface sound in Bridge.**
 The tone says which kind of wait, to a person who is not looking.
-The tick confirms a move or a press, to a person who is.
+The interface sound confirms a move or a press, or marks a Job finishing or a merge, to a person who is near.
 
 ## Notification tones
 
@@ -49,11 +49,17 @@ under a notification tone.
 |---|---|
 | **Move** | The keyboard moves the selection in a list, a rail or a grid |
 | **Press** | A button, a switch or a tab is pressed |
+| **Bell** | A Job finishes: its row moves to Done |
+| **Chime** | A pull request a Job holds merges |
 
-The native Bridge plays both from the same samples, through `NSSound`.
+The native Bridge plays them from the same samples, through `NSSound`.
 Press plays on a left press whose innermost labelled element is a button, a switch, a tab or a checkbox.
 Move plays from each list's own key handler, and only when its selection changed.
+Bell is a ship's bell of 0.6 seconds: a soft strike over a 660 Hz hum and two partials that die first.
+Chime is two notes rising a fourth over 0.4 seconds.
+Both play once, when Fleet's records show the change, at the same -30 dBFS peak as the rest.
+A merge that ends its Job plays the chime alone, and a Job Bridge first sees already done plays nothing.
 
-Typing never plays, and nothing else makes a sound: a job that lands, a Check
-that passes and a panel that opens are silent. A run of moves faster than the
-ear can part plays once.
+Typing never plays, and nothing else makes a sound: a Check that passes and a
+panel that opens are silent. A run of moves faster than the ear can part plays
+once.

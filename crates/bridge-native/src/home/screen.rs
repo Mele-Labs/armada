@@ -627,6 +627,7 @@ impl HomeScreen {
             .items_center()
             .justify_center()
             .gap(look.length(token::SPACE_3))
+            .child(crate::job_parts::empty_places::empty_place(look, crate::job_parts::empty_places::Scene::Anchor))
             .child(labelled(
                 div()
                     .id("home-empty-words")
