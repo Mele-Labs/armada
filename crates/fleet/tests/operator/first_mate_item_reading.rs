@@ -49,7 +49,7 @@ async fn asking(two: &Two) -> String {
     job
 }
 
-async fn read(two: &Two, project: &str, read: ReadItem) -> Result<ipc::SessionRecord, api::Refusal> {
+async fn read(two: &Two, project: &str, read: ReadItem) -> Result<ipc::ItemRead, api::Refusal> {
     Projects::read_item(two.rig.fleet.as_ref(), project.to_string(), read).await
 }
 
@@ -75,12 +75,16 @@ async fn a_reading_is_drawn_on_the_jobs_ask_beside_its_own() {
     let job = asking(&two).await;
 
     let answered = read(&two, &two.a, reading(&job, " merge ", " Green, and nothing else touches it ", &[&job], " Tabs ")).await.expect("kept");
-    let item = answered.waiting_for.iter().chain(&answered.with_first_mate).find(|one| one.id == "merge").expect("the ask");
-    assert_eq!(first_mates(item), Some((Some("Green, and nothing else touches it"), vec![job.as_str()], Some("Tabs"))));
-    assert!(!item.first_mate.as_ref().expect("read").at.is_empty(), "{item:?}");
-    assert_eq!(the_jobs(item), (Some("the Job's"), vec![job.as_str()], Some("Navigation")), "the Job's own stay its own");
+    // **The answer is what was kept and nothing more of the Job's record**, so it stays small.
+    assert_eq!((answered.session_id.as_str(), answered.item.as_str()), (job.as_str(), "merge"));
+    let kept_reading = &answered.reading;
+    assert_eq!((kept_reading.read.as_deref(), kept_reading.about_jobs.iter().map(SessionId::as_str).collect::<Vec<_>>(), kept_reading.area.as_deref()), (Some("Green, and nothing else touches it"), vec![job.as_str()], Some("Tabs")));
+    assert!(!kept_reading.at.is_empty(), "{answered:?}");
+    let whole = ipc::encode(&answered).expect("encodes").len();
+    assert!(whole < 1024, "{whole} bytes: {answered:?}");
 
     let kept = item_of(&two, &job, "merge").await.expect("still open");
+    assert_eq!(the_jobs(&kept), (Some("the Job's"), vec![job.as_str()], Some("Navigation")), "the Job's own stay its own");
     assert_eq!(first_mates(&kept), Some((Some("Green, and nothing else touches it"), vec![job.as_str()], Some("Tabs"))), "on its record");
 
     let again = ReadItem { read: Some("Red now".into()), about_jobs: Vec::new(), area: None, ..reading(&job, "merge", "", &[], "") };

@@ -39,8 +39,9 @@ pub trait Admitting: Send + Sync + 'static {
     }
 
     /// The call a project's first mate made, with its own project named by its id where it named it by its name, in a path
-    /// `/projects/project/:project/...`. **`None` leaves the call as it came**, and is every call of any other caller, a
-    /// call that names an id, and one that names another project, which the gate holds as before.
+    /// `/projects/project/:project/...`, and its reads narrowed where it named nothing narrower (`get_vitals` a summary,
+    /// `list_issues` open and capped, `list_first_mate_acts` today's). **`None` leaves the call as it came**, and is every
+    /// call of any other caller, and one that names another project, which the gate holds as before.
     fn call_resolved(&self, caller: Caller, call: &ipc::door::Call) -> impl Future<Output = Option<ipc::door::Call>> + Send {
         let _ = (caller, call);
         async { None }

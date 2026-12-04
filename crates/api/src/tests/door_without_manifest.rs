@@ -331,6 +331,28 @@ fn every_act_the_rules_name_is_offered_with_no_manifest() {
     }
 }
 
+/// **Every act a first mate's rules name is offered to it.** Its rules are all it is told, so an act named there and
+/// not offered is a call to a tool that is not there.
+#[test]
+fn every_act_the_first_mates_rules_name_is_offered_to_it() {
+    let rules = include_str!("../../../adapters/src/operator_rules.md");
+    let operations: Vec<&str> = crate::SERVED.iter().map(|route| route.operation).collect();
+    let offered = crate::offered_to_a_first_mate();
+    let mut named = Vec::new();
+    for span in rules.split('`').skip(1).step_by(2) {
+        for word in span.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')) {
+            let operation = ipc::door::RENAMED.iter().find(|(tool, _)| *tool == word).map_or(word, |(_, operation)| *operation);
+            if operations.contains(&operation) && !named.contains(&(word, operation)) {
+                named.push((word, operation));
+            }
+        }
+    }
+    assert!(named.len() >= 30, "the rules name operations, or this read none: {named:?}");
+    for (word, operation) in named {
+        assert!(offered.contains(&operation), "`{word}` is named in the first mate's rules and is not offered to it");
+    }
+}
+
 /// **A tool the Operator's project switched off is left out of what it is offered, and a call to it is refused by the
 /// switch's name**, not as a tool that does not exist. The same call goes through where the switch is on.
 #[tokio::test]

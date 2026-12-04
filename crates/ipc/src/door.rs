@@ -695,6 +695,19 @@ fn describe_in(operation: &str, name: &str) -> String {
         ),
         ("get_logbook", "state") => String::from("`candidate`, `standing` or `faded`. Absent is every state"),
         ("list_workflow_changes", "source") => String::from("`armada`, `kit` or `repository`: the place whose changes are listed"),
+        ("get_vitals", "summary") => String::from(
+            "`true` answers the newest reading and the gate alone, with no limits and no change log. A project's \
+             first mate gets that unless it passes `false`",
+        ),
+        ("list_first_mate_acts", "since") => String::from(
+            "An RFC 3339 time: only the acts after it. Absent, a project's first mate reads today's, from local midnight",
+        ),
+        ("list_issues", "state") => String::from("`open` or `closed`. Absent, a project's first mate reads `open`"),
+        ("list_issues", "q") => String::from("Words to find in an issue's reference, title, excerpt or labels, any case"),
+        ("list_issues", "limit") => String::from(
+            "How many issues to answer, newest edit first, with `left_out` saying how many more matched. Absent, a \
+             project's first mate reads 30",
+        ),
         _ => describe(name),
     }
 }
