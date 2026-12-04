@@ -281,6 +281,15 @@ impl Sessions for Fleet {
                     {
                         detail = crate::pull_requesting::dismissal_kept(detail, &held.detail);
                     }
+                    // Its own where it opened it or it stands on a branch the Session holds; else one it acts on.
+                    let own_branch = detail.get("branch").is_some_and(|branch| {
+                        store.attachments_of(&holder).is_ok_and(|rows| {
+                            rows.iter().any(|row| row.kind == "branch" && row.target == *branch && row.state == AttachmentState::Standing)
+                        })
+                    });
+                    if opened || own_branch {
+                        detail.insert(crate::pull_requesting::CLAIMED.to_string(), "true".to_string());
+                    }
                 }
                 // A subagent's brief named a plan group as the agent wrote it; the plan's id for it is kept.
                 if attachment.kind == "subagent" {
