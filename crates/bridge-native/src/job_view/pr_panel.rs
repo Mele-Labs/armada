@@ -1082,8 +1082,9 @@ impl JobView {
 
 impl JobView {
     /// The panel as the body of its tab: the manifest as its first line, with the way back where it was opened from an
-    /// issue; then the body and comment box, and the file list beside them on Files where the pane has the room.
-    /// The plates stand inside the body at every width, where Classic stands them off the leading edge.
+    /// issue; the head; the strip of where it stands and his notes, in one place on every tab; then the body and
+    /// comment box, and the file list beside them on Files where the pane has the room. The plates stand inside the
+    /// body on every tab but Files, at every width, where Classic stands them off the leading edge.
     pub(super) fn render_pull_panel(&self, width: Pixels, cx: &Context<Self>) -> Option<AnyElement> {
         let (focus, panel) = self.pull_panel_focus()?;
         let at = self.held_pull_at()?;
@@ -1139,6 +1140,7 @@ impl JobView {
         let files_beside = panel.tab == PullTab::Files && panel.files_page().is_some_and(|page| !page.files.is_empty()) && width >= wide + aside_w + margin;
         let (head, body) = self.pull_body(panel, &pull, panel.tab != PullTab::Files, !files_beside, look, cx);
         let foot = self.pull_composer(panel, look, cx);
+        let standing = self.pull_standing(panel, &pull, look, cx);
         // Files' list stands under the head at the left, and it and the files each scroll on their own.
         let beside: Option<AnyElement> = if files_beside { panel.files_page().map(|page| self.pull_file_list(panel, page, aside_w, look, cx)) } else { None };
         let under = div()
@@ -1173,6 +1175,7 @@ impl JobView {
                 .text_color(look.color(token::FG_DEFAULT))
                 .children(first)
                 .child(head)
+                .child(standing)
                 .child(under),
             Role::Region,
             title,
@@ -1180,38 +1183,72 @@ impl JobView {
         Some(div().size_full().flex().child(sheet).into_any_element())
     }
 
-    /// The column of plates (`PullRequestPlates`): the merge box with its facts and its reviewers under them,
-    /// the merge line and the failing checks.
-    fn pull_plates(&self, panel: &PullPanel, pull: &Pull, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let page = panel.page();
-        let place = self.place_of_open(pull, cx);
-        let at = place.as_ref().and_then(|rows| rows.iter().find(|row| row.current)).map(|row| row.place);
-        let (what, icon, tone) = standing(pull, at, page.map(|page| page.review));
+    /// Where the pull request stands (`standing`), with its place in the merge queue where it is in one.
+    fn standing_of(&self, panel: &PullPanel, pull: &Pull, cx: &gpui::App) -> (SharedString, &'static str, Tone) {
+        let at = self.place_of_open(pull, cx).and_then(|rows| rows.iter().find(|row| row.current).map(|row| row.place));
+        standing(pull, at, panel.page().map(|page| page.review))
+    }
+
+    /// The strip under the head, on every tab: where it stands at the left, its glyph in its hue as the merge box
+    /// once drew it, and his notes for the Job at the right, with the list of those off the diff opening under it.
+    /// Each keeps its place on every tab, and the headline its place where there are no notes.
+    fn pull_standing(&self, panel: &PullPanel, pull: &Pull, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let (what, icon, tone) = self.standing_of(panel, pull, cx);
         let hue = look.color(tone.hue());
-        let failing: Vec<String> = if pull.checks == PullChecks::Failed && !pull.ended() {
-            pull.failing.split(',').map(|one| one.trim().to_string()).filter(|one| !one.is_empty()).collect()
-        } else {
-            Vec::new()
-        };
         let ring = div()
+            .id("pull-standing-mark")
             .flex_none()
-            .size(look.length(token::SPACE_12) - look.length(token::SPACE_2))
+            .size(look.length(token::H_CONTROL_SM))
             .rounded_full()
             .flex()
             .items_center()
             .justify_center()
             .bg(hue.opacity(0.16))
-            .child(glyph(look, icon, Size::Large, hue));
+            .tooltip(tip(what.clone()))
+            .child(glyph(look, icon, Size::Small, hue));
+        let head = labelled(
+            div().id("pull-standing-head").flex_1().min_w_0().truncate().text_size(look.length(token::TEXT_BASE)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child(what.clone()),
+            Role::Heading,
+            what,
+        );
+        let (notes, list) = self.notes_bar(panel, pull, look, cx).map_or((None, None), |(bar, list)| (Some(bar), list));
+        let row = div().flex().items_center().gap(look.length(token::SPACE_3)).h(look.length(token::H_CONTROL_LG)).child(ring).child(head).children(notes);
+        div()
+            .id("pull-standing")
+            .flex_none()
+            .flex()
+            .flex_col()
+            .gap(look.length(token::SPACE_2))
+            .px(look.length(token::SPACE_6))
+            .py(look.length(token::SPACE_2))
+            .border_b(look.length(token::BORDER_WIDTH))
+            .border_color(look.color(token::BORDER_DEFAULT))
+            .child(row)
+            .children(list.map(|list| div().pt(look.length(token::SPACE_2)).border_t(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)).text_size(look.length(token::TEXT_XS)).child(list)))
+            .into_any_element()
+    }
+
+    /// The column of plates (`PullRequestPlates`): the merge box with its facts and its reviewers under them,
+    /// the merge line and the failing checks. Where it stands is the strip's, so the box does not say it again.
+    fn pull_plates(&self, panel: &PullPanel, pull: &Pull, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let page = panel.page();
+        let place = self.place_of_open(pull, cx);
+        let at = place.as_ref().and_then(|rows| rows.iter().find(|row| row.current)).map(|row| row.place);
+        let (what, _, tone) = standing(pull, at, page.map(|page| page.review));
+        let failing: Vec<String> = if pull.checks == PullChecks::Failed && !pull.ended() {
+            pull.failing.split(',').map(|one| one.trim().to_string()).filter(|one| !one.is_empty()).collect()
+        } else {
+            Vec::new()
+        };
         let why = (!failing.is_empty()).then(|| div().truncate().font_family(mono(look)).text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(failing.join(", "))));
         // A blocked merge says why in one muted line, so the facts below do not say it again.
         let blocked = blocked_facts(pull, page);
         let why = why.or_else(|| blocked.clone().map(|line| div().truncate().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(line))));
-        let status = div()
+        let status = (why.is_some() || at.is_some()).then(|| div()
             .flex()
             .items_center()
             .gap(look.length(token::SPACE_3))
-            .child(ring)
-            .child(div().flex_1().min_w_0().flex().flex_col().child(div().text_size(look.length(token::TEXT_BASE)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child(what.clone())).children(why))
+            .child(div().flex_1().min_w_0().children(why))
             .children(at.map(|at| {
                 labelled(
                     div()
@@ -1227,7 +1264,7 @@ impl JobView {
                     Role::Image,
                     format!("Place in the merge queue: {at}"),
                 )
-            }));
+            })));
         // A fact the status already says is not said twice.
         let mut facts: Vec<(&'static str, &'static str, &'static str, Option<Tone>)> = Vec::new();
         let (check_icon, check_said, check_tone) = checks_fact(pull);
@@ -1292,7 +1329,7 @@ impl JobView {
             labelled(div().id("pull-facts").flex().flex_col().gap(look.length(token::SPACE_2)).children(rows), Role::List, "Facts")
         });
         let reviewers = self.pull_reviewers(panel, look, cx);
-        let status = labelled(plate(look, tone).id("pull-status").child(status).children(facts).children(reviewers), Role::Region, "Status").into_any_element();
+        let status = (status.is_some() || facts.is_some() || reviewers.is_some()).then(|| labelled(plate(look, tone).id("pull-status").children(status).children(facts).children(reviewers), Role::Region, "Status").into_any_element());
         let failing_plate = (!failing.is_empty()).then(|| {
             let sent = panel.sent_back;
             let held = pull.clone();
@@ -1322,7 +1359,7 @@ impl JobView {
             .into_any_element()
         });
         let place = place.map(|rows| self.place_plate(rows, look, cx));
-        div().flex().flex_col().gap(look.length(token::SPACE_3)).min_w_0().child(status).children(place).children(failing_plate).into_any_element()
+        div().flex().flex_col().gap(look.length(token::SPACE_3)).min_w_0().children(status).children(place).children(failing_plate).into_any_element()
     }
 
     /// The merge lines the open pull request is read against: the mock's in a walk, else Fleet's.
@@ -1548,7 +1585,6 @@ impl JobView {
             .gap(look.length(token::SPACE_3))
             .min_w_0()
             .children(plates)
-            .children(self.notes_bar(panel, pull, look, cx))
             .children(self.notes_resolved_toggle(panel, look, cx))
             .children(tabs);
         let head = div()
@@ -2251,6 +2287,43 @@ mod tests {
         view.update_in(cx, |view, window, cx| view.pull_tab(PullTab::Files, window, cx));
         redraw(cx);
         assert!(find(cx, Role::Region, "Reviewers").is_none(), "Files draws no merge box, so no Reviewers");
+    }
+
+    #[gpui::test]
+    fn where_it_stands_and_the_notes_count_keep_one_place_on_overview_files_and_comments(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::{drawn_like, redraw, rooted_job};
+        let (view, cx) = rooted_job(cx, "job-pulls", "mock-01", gpui::size(px(2400.), px(900.)), |_| {});
+        view.update_in(cx, |view, window, cx| {
+            let pull = view.pulls_of("mock-01", cx).into_iter().find(|pull| pull.number == 2209).expect("the Job holds #2209");
+            view.open_pull(pull, window, cx);
+        });
+        redraw(cx);
+        let what = view.read_with(cx, |view, cx| {
+            let panel = view.pull_panel().expect("the panel is open");
+            view.standing_of(panel, &view.live_pull(&panel.pull, cx), cx).0.to_string()
+        });
+        let count = drawn_like(cx, Role::Status, "1 note").into_iter().next().expect("the notes count is drawn");
+        let at = |cx: &mut gpui::VisualTestContext, role: Role, name: &str| {
+            cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), role, name).map(|one| one.bounds)).unwrap_or_else(|| panic!("{name} was not drawn"))
+        };
+        let mut seen = Vec::new();
+        for tab in [PullTab::Overview, PullTab::Files, PullTab::Comments] {
+            view.update_in(cx, |view, window, cx| view.pull_tab(tab, window, cx));
+            redraw(cx);
+            seen.push((tab, at(cx, Role::Heading, &what), at(cx, Role::Status, &count)));
+        }
+        let (_, head, notes) = seen[0];
+        assert!(notes.origin.x > head.origin.x && (notes.center().y - head.center().y).abs() < px(1.), "the count stands at the right of the headline, on its line: {head:?}, {notes:?}");
+        for (tab, one, two) in &seen {
+            assert_eq!((*one, *two), (head, notes), "{tab:?} draws them where Overview does");
+        }
+        view.update_in(cx, |view, _, cx| {
+            view.panes.notes.insert("armada#2209".into(), Vec::new());
+            cx.notify();
+        });
+        redraw(cx);
+        assert!(drawn_like(cx, Role::Status, "1 note").is_empty(), "no notes, no count");
+        assert_eq!(at(cx, Role::Heading, &what).origin, head.origin, "the headline keeps its place with no notes, taking the room they left");
     }
 
     #[test]

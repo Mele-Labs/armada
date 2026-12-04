@@ -1199,7 +1199,7 @@ pub static WALKS: &[Walk] = &[
             press_on("A Job with five pull requests", "row", "Fix the merge line freshness chip", "button", "Add tab: Job column"),
             press_on("The top pane's +", "button", "Add tab: Job column", "menuitem", "Pull Requests"),
             press_on("Pull Requests: each one framed in the hue of where it stands, with its act at the right", "menuitem", "Pull Requests", "list", "Pull requests"),
-            press_on("A press opens its panel. The plates beside it say where it stands: 3rd in the merge queue", "button", "Pull request #2209 Open pull requests in Armada", "region", "Status"),
+            press_on("A press opens its panel. The strip under its head says where it stands, 3rd in the merge queue, and holds his notes on every tab", "button", "Pull request #2209 Open pull requests in Armada", "heading", "3rd in the merge queue"),
             step("Reviewers in the merge box under its facts: each one's review state in a column at the left, a team in bold, its people under it", Verb::Look, "region", "Reviewers"),
             step("The merge queue it is in, in place order. Its own row is marked; a press on another opens it on the forge", Verb::Look, "region", "Merge line"),
             step("Who it was registered to: the Job's short id, and a laptop for this machine", Verb::Look, "group", "Job 8f3c21d0, This machine"),

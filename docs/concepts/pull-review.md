@@ -404,6 +404,7 @@ A note on a pull request with no holding Job stays in Armada.
 **He can leave a note on a line of a pull request's diff for the Job that holds it.**
 Fleet keeps the notes in its store on his Mac and never posts one to the forge, and they are not the review's drafts, which are comments he means to publish.
 Bridge sends the unsent notes to the Job as one numbered message, and the Job a note was sent to resolves it with `resolve_pull_request_note`.
+The notes bar stands at the right of the strip under the panel's head, with where the pull request stands at its left, in the same place on every tab.
 A note whose line a push took out of the diff stands in a list under the notes bar, with its words, its file and line, and Discard.
 Discard removes a note from his Mac, and a sent one from his list alone: the Job keeps the message it was sent.
 Discard in a note's box closes it and forgets its words, where Cancel keeps them for the next time.

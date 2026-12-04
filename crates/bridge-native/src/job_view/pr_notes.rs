@@ -540,9 +540,10 @@ impl JobView {
             .collect()
     }
 
-    /// What waits to be sent, and where (`NotesBar`): the face sends to the Job that holds the pull request,
-    /// and the caret lists the other running Jobs. Where none holds it the face is off and the caret alone is live.
-    pub(super) fn notes_bar(&self, panel: &PullPanel, pull: &Pull, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+    /// What waits to be sent, and where (`NotesBar`), at the right of the strip under the head: the face sends to
+    /// the Job that holds the pull request, and the caret lists the other running Jobs. Where none holds it the face
+    /// is off and the caret alone is live. Then the list of his notes off the diff, open under the strip.
+    pub(super) fn notes_bar(&self, panel: &PullPanel, pull: &Pull, look: &Look, cx: &Context<Self>) -> Option<(AnyElement, Option<AnyElement>)> {
         let count = self.pull_notes(panel).iter().filter(|note| unsent(note)).count();
         let holder = self.note_holder(pull, cx);
         let others = self.note_others(holder.as_ref().map(|(id, _)| id.as_str()), cx);
@@ -573,7 +574,7 @@ impl JobView {
                 "Notes off the diff",
             )
         });
-        let list = (open && !off.is_empty()).then(|| div().pt(look.length(token::SPACE_2)).border_t(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)).child(self.notes_off_list(&off, look, cx)));
+        let list = (open && !off.is_empty()).then(|| self.notes_off_list(&off, look, cx));
         let face = labelled(
             small_button(look, "notes-send", "Send to job", true, holder.is_some())
                 .rounded_r(px(0.))
@@ -615,35 +616,30 @@ impl JobView {
             Role::Button,
             "Send to a job",
         );
-        Some(
-            labelled(
-                div()
-                    .id("notes-bar")
-                    .flex()
-                    .flex_col()
-                    .gap(look.length(token::SPACE_2))
-                    .px(look.length(token::SPACE_3))
-                    .py(look.length(token::SPACE_2))
-                    .rounded(look.length(token::RADIUS_MD))
-                    .border(px(1.))
-                    .border_dashed()
-                    .border_color(look.color(token::YOU_EDGE))
-                    .text_size(look.length(token::TEXT_XS))
-                    .child(
-                        div()
-                            .flex()
-                            .items_center()
-                            .gap(look.length(token::SPACE_2))
-                            .child(div().flex_1().min_w_0().children(sends.then_some(said)))
-                            .children(opener)
-                            .children(sends.then(|| div().flex().flex_none().child(face).child(caret))),
-                    )
-                    .children(list),
-                Role::Group,
-                "Notes for the job",
-            )
-            .into_any_element(),
+        let said = sends.then(|| labelled(div().id("notes-count").min_w_0().truncate().child(SharedString::from(said.clone())), Role::Status, said));
+        let bar = labelled(
+            div()
+                .id("notes-bar")
+                .flex()
+                .min_w_0()
+                .items_center()
+                .gap(look.length(token::SPACE_2))
+                .h(look.length(token::H_CONTROL_LG))
+                .pl(look.length(token::SPACE_3))
+                .pr(look.length(token::SPACE_1))
+                .rounded(look.length(token::RADIUS_MD))
+                .border(px(1.))
+                .border_dashed()
+                .border_color(look.color(token::YOU_EDGE))
+                .text_size(look.length(token::TEXT_XS))
+                .children(said)
+                .children(opener)
+                .children(sends.then(|| div().flex().flex_none().child(face).child(caret))),
+            Role::Group,
+            "Notes for the job",
         )
+        .into_any_element();
+        Some((bar, list))
     }
 
     /// Folds the notes a Job resolved away, or draws them again (`ResolvedToggle`). Drawn only where one has.
