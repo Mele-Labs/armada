@@ -33,6 +33,7 @@ pub mod run_commands;
 pub mod terminal;
 pub mod title_bar;
 pub mod toasts;
+pub mod tracker_token;
 pub mod window;
 
 /// What a step does when it is reached, before its target is ringed.
@@ -443,6 +444,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::App,
         scenario: "leads",
         steps: &leads::STEPS,
+    },
+    Walk {
+        name: "tracker-token",
+        title: "A tracker's token: asked for in the Issues block, and kept in Settings",
+        screen: Screen::Reviews,
+        scenario: crate::project_board::SHOP_SCENARIO,
+        steps: &tracker_token::STEPS,
     },
     Walk {
         name: "feature-gallery",

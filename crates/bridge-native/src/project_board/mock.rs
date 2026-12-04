@@ -242,14 +242,14 @@ pub fn issues_of(project: &str) -> IssuesRead {
     if project == SHOP { shop_issues(false) } else { issues() }
 }
 
-/// The board Fleet keeps for a project on the mock: Shop's has its Issues block wide and tall under System, so the rows, the
+/// The board Fleet keeps for a project on the mock: Shop's has its Issues block wide and tall at the top, so the rows, the
 /// token's field and the line for the repository that did not answer are all on screen. The rest keep none.
 pub fn kept_of(project: &str) -> Option<ipc::BoardLayout> {
     let block = |kind: &str, x: u8, y: u8, w: u8, h: u8, view: &str| ipc::BoardBlock { kind: kind.into(), x, y, w, h, view: view.into() };
     (project == SHOP).then(|| ipc::BoardLayout {
         blocks: vec![
-            block("system", 0, 0, 6, 4, "graph"),
-            block("issues", 0, 4, 6, 4, "table"),
+            block("issues", 0, 0, 6, 4, "table"),
+            block("system", 0, 4, 6, 4, "graph"),
             block("run", 0, 8, 3, 2, "list"),
             block("needs-you", 3, 8, 3, 2, "list"),
             block("reviews", 0, 10, 3, 2, "cards"),
