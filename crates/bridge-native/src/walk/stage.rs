@@ -241,6 +241,13 @@ impl Stage {
                 window.focus(&focus.keys, cx);
                 Ok(Stage { view: over.into(), focus })
             }
+            Screen::SystemRepoFrames => {
+                super::strip_marks::leave(cx);
+                let ground = cx.new(crate::project_board::system::shots::Ground::several);
+                let focus = Focus { keys: ground.read(cx).keys(cx), within: ground.read(cx).within.clone() };
+                window.focus(&focus.keys, cx);
+                Ok(Stage { view: ground.into(), focus })
+            }
             Screen::FeatureGallery => {
                 super::strip_marks::leave(cx);
                 let screen = cx.new(|cx| crate::features::gallery::Gallery::mock(window, cx));

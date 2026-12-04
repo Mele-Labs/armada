@@ -104,6 +104,9 @@ pub enum LaneKind {
     Band,
     /// The project, or a part, drawn with a dashed outline round what is inside it.
     Boundary,
+    /// One repository of a project of several, framed whole with its name in a band across the top, so two stores of one name
+    /// read as two.
+    Repository,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -128,6 +131,8 @@ pub struct Node {
     pub zooms: bool,
     /// The librarian added it and he has not kept it.
     pub librarian: bool,
+    /// The repository whose frame it stands in, on level one of a project of several.
+    pub repository: Option<String>,
 }
 
 /// The least a curve leaves its part straight before it bends.
@@ -267,6 +272,26 @@ fn column_of(part: &SystemPart, deep: bool) -> (usize, usize) {
     }
 }
 
+/// The repositories level one's parts name, in the order they are first named; empty or one where the project has one.
+fn repositories(parts: &[SystemPart]) -> Vec<String> {
+    let mut repos: Vec<String> = Vec::new();
+    for id in parts.iter().filter_map(|part| part.manifest_id.as_ref()) {
+        if !repos.iter().any(|repo| repo == id.as_str()) {
+            repos.push(id.as_str().to_string());
+        }
+    }
+    repos
+}
+
+/// The column a part stands in inside its repository's frame: entry points, what they reach, then its stores and stubs.
+fn frame_column(part: &SystemPart) -> usize {
+    match part.kind {
+        SystemPartKind::Person | SystemPartKind::Entry => 0,
+        SystemPartKind::Service | SystemPartKind::Piece => 1,
+        SystemPartKind::Store | SystemPartKind::Outside => 2,
+    }
+}
+
 /// The key of the lane a part of level two or three stands in.
 fn lane_key(part: &SystemPart) -> String {
     match part.kind {
@@ -338,6 +363,8 @@ fn lay(map: &SystemMap, depth: usize, project: &str, title_of: &dyn Fn(&str) -> 
     let index: HashMap<&str, usize> = parts.iter().enumerate().map(|(at, part)| (part.id.as_str(), at)).collect();
 
     // ---- lanes and columns: every part gets a lane and a column of its lane --------------------------------------------------
+    let repos = if deep { Vec::new() } else { repositories(parts) };
+    let framed = repos.len() > 1;
     let mut lane_titles: Vec<(String, LaneKind)> = Vec::new();
     let mut lane_of: Vec<(usize, usize)> = Vec::new();
     if deep {
@@ -373,7 +400,30 @@ fn lay(map: &SystemMap, depth: usize, project: &str, title_of: &dyn Fn(&str) -> 
             let key = keys.iter().position(|key| *key == lane_key(part)).unwrap_or(0);
             lane_of.push((place[&key], 0));
         }
-    } else {
+    } else if framed {
+        // People, then the repositories' frames one above another, sharing their columns so they take the width of one, then what no
+        // repository holds. The frames are one lane until the parts stand, and split into a lane each after.
+        let people = parts.iter().any(|part| part.kind == SystemPartKind::Person);
+        let outside = parts.iter().any(|part| part.kind != SystemPartKind::Person && part.manifest_id.is_none());
+        if people {
+            lane_titles.push(("People".to_string(), LaneKind::Band));
+        }
+        lane_titles.push((project.to_string(), LaneKind::Repository));
+        if outside {
+            lane_titles.push(("Outside".to_string(), LaneKind::Band));
+        }
+        let mut inner: Vec<usize> = parts.iter().filter(|part| part.manifest_id.is_some()).map(frame_column).collect();
+        inner.sort_unstable();
+        inner.dedup();
+        let frames = usize::from(people);
+        for part in parts {
+            lane_of.push(match &part.manifest_id {
+                Some(_) => (frames, inner.iter().position(|col| *col == frame_column(part)).unwrap_or(0)),
+                None if part.kind == SystemPartKind::Person => (0, 0),
+                None => (lane_titles.len() - 1, 0),
+            });
+        }
+        } else {
         let present = |lane: usize| parts.iter().any(|part| column_of(part, false).0 == lane);
         let mut lanes_present: Vec<usize> = Vec::new();
         for (lane, title, kind) in [(0, "People", LaneKind::Band), (1, project, LaneKind::Boundary), (2, "Outside", LaneKind::Band)] {
@@ -396,7 +446,8 @@ fn lay(map: &SystemMap, depth: usize, project: &str, title_of: &dyn Fn(&str) -> 
 
     // A column that would run past the room's height wraps into sub-columns, a grid inside its lane.
     let room_tall = min_height - (metrics.lane_head + metrics.gap / 2.) - metrics.bottom;
-    let widest = if min_height > 0. { wrap(&mut lane_of, &heights, room_tall, metrics.gap, across) } else { 1 };
+    // Frames stand one above another and scroll down rather than wrap, which would mix two repositories' parts in one sub-column.
+    let widest = if min_height > 0. && !framed { wrap(&mut lane_of, &heights, room_tall, metrics.gap, across) } else { 1 };
 
     // ---- columns left to right, flattened ------------------------------------------------------------------------------
     let lane_count = lane_titles.len();
@@ -517,12 +568,26 @@ fn lay(map: &SystemMap, depth: usize, project: &str, title_of: &dyn Fn(&str) -> 
     // What a column stands as tall as; where one is taller than the room the block scrolls, and the columns that fit stand from the
     // top of their lane, in view, and not level with whatever part of the tall one they link to.
     let tall_of = |col: &[usize]| col.iter().map(|&at| heights[at] + metrics.gap).sum::<f32>() - metrics.gap;
-    let scrolls = min_height > 0. && stack.iter().any(|col| tall_of(col) > room_tall);
+    let scrolls = !framed && min_height > 0. && stack.iter().any(|col| tall_of(col) > room_tall);
     let mut centre_y = vec![f32::NAN; parts.len()];
     let mut ys = vec![0f32; parts.len()];
-    for col in 0..total_cols {
+    // Stands one column's `members` from `start` down, and says where the lowest of them ends. With `clear`, they stand below every
+    // link already begun that passes over column `col`, as a frame's stores do under its call out to Outside.
+    let mut place = |members: &[usize], start: f32, col: usize, clear: bool| -> f32 {
+        let start = if !clear {
+            start
+        } else {
+            map.links
+                .iter()
+                .filter_map(|link| {
+                    let (from, to) = (*index.get(link.from.as_str())?, *index.get(link.to.as_str())?);
+                    let (near, far) = if col_of[from] < col_of[to] { (from, to) } else { (to, from) };
+                    (col_of[near] < col && col_of[far] > col && centre_y[near].is_finite()).then(|| ys[near] + heights[near] + metrics.gap)
+                })
+                .fold(start, f32::max)
+        };
         // Parts that reach into this column from earlier ones stand level with what they reach, which keeps the curves short.
-        let mut keyed: Vec<(f32, usize)> = stack[col]
+        let mut keyed: Vec<(f32, usize)> = members
             .iter()
             .enumerate()
             .map(|(rank, &at)| {
@@ -535,29 +600,57 @@ fn lay(map: &SystemMap, depth: usize, project: &str, title_of: &dyn Fn(&str) -> 
                         centre_y[other].is_finite().then_some(centre_y[other])
                     })
                     .collect();
-                let key = if near.is_empty() { top + rank as f32 } else { near.iter().sum::<f32>() / near.len() as f32 };
+                let key = if near.is_empty() { start + rank as f32 } else { near.iter().sum::<f32>() / near.len() as f32 };
                 (key, at)
             })
             .collect();
         keyed.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
         // Each stands where it wants to, pushed down only as far as the one above it needs.
-        let stood = tall_of(&stack[col]);
+        let stood = tall_of(members);
         let from_top = scrolls && stood <= room_tall;
-        let mut floor = top;
+        let mut floor = start;
         for &(key, at) in &keyed {
             let y = if from_top { floor } else { (key - heights[at] / 2.).max(floor) };
             ys[at] = y;
             centre_y[at] = y + heights[at] / 2.;
             floor = y + heights[at] + metrics.gap;
         }
-        // Where the room's height is known, what was pushed down past its bottom is lifted back in, from the last one up.
-        if min_height > 0. && stood <= room_tall {
+        // Where the room's height is known, what was pushed down past its bottom is lifted back in, from the last one up. Stacked
+        // frames scroll instead.
+        if !framed && min_height > 0. && stood <= room_tall {
             let mut ceiling = min_height - metrics.bottom;
             for &(_, at) in keyed.iter().rev() {
-                ys[at] = ys[at].min(ceiling - heights[at]).max(top);
+                ys[at] = ys[at].min(ceiling - heights[at]).max(start);
                 centre_y[at] = ys[at] + heights[at] / 2.;
                 ceiling = ys[at] - metrics.gap;
             }
+        }
+        members.iter().map(|&at| ys[at] + heights[at]).fold(start, f32::max)
+    };
+    // Each repository's frame: its name, its top and how tall it is. A caller's frame stands above what it calls, so the call runs
+    // down from one to the other.
+    let mut frames: Vec<(String, f32, f32)> = Vec::new();
+    for lane in 0..lane_count {
+        let cols = first_col[lane]..first_col[lane] + cols_in_lane[lane];
+        if lane_titles[lane].1 != LaneKind::Repository {
+            for col in cols {
+                place(&stack[col], top, col, false);
+            }
+            continue;
+        }
+        let repo_of = |at: usize| parts[at].manifest_id.as_ref().and_then(|id| repos.iter().position(|repo| repo == id.as_str()));
+        let key_of: HashMap<&str, usize> = parts.iter().enumerate().filter_map(|(at, part)| Some((part.id.as_str(), repo_of(at)?))).collect();
+        let mut y = 0.;
+        for repo in lane_order(&repos, map, &key_of) {
+            let mut lowest = y + top;
+            for col in cols.clone() {
+                let members: Vec<usize> = stack[col].iter().copied().filter(|&at| repo_of(at) == Some(repo)).collect();
+                let stores = members.iter().any(|&at| frame_column(&parts[at]) == 2);
+                lowest = lowest.max(place(&members, y + top, col, stores));
+            }
+            let end = lowest + metrics.bottom;
+            frames.push((repos[repo].clone(), y, end - y));
+            y = end + metrics.gap;
         }
     }
     let height = (0..parts.len()).map(|at| ys[at] + heights[at]).fold(top, f32::max) + metrics.bottom;
@@ -575,9 +668,17 @@ fn lay(map: &SystemMap, depth: usize, project: &str, title_of: &dyn Fn(&str) -> 
             rect: Rect { x: col_x[col_of[at]], y: ys[at], w: col_w[col_of[at]], h: heights[at] },
             zooms: part.zooms,
             librarian: matches!(part.origin, ipc::PartOrigin::Librarian { .. }),
+            repository: part.manifest_id.as_ref().filter(|_| framed).map(|id| id.as_str().to_string()),
         })
         .collect();
-    let lanes: Vec<Lane> = lane_rects.iter().zip(&lane_titles).map(|(&(x, w), (title, kind))| Lane { rect: Rect { x, y: 0., w, h: height }, title: title.clone(), kind: *kind }).collect();
+    let lanes: Vec<Lane> = lane_rects
+        .iter()
+        .zip(&lane_titles)
+        .flat_map(|(&(x, w), (title, kind))| match kind {
+            LaneKind::Repository => frames.iter().map(|(repo, y, h)| Lane { rect: Rect { x, y: *y, w, h: *h }, title: repo.clone(), kind: *kind }).collect(),
+            _ => vec![Lane { rect: Rect { x, y: 0., w, h: height }, title: title.clone(), kind: *kind }],
+        })
+        .collect();
     let gutters = deep.then(|| Gutters {
         place: lane_of.clone(),
         lanes: (0..lane_count)
@@ -1279,5 +1380,80 @@ mod tests {
         let out = arrange(&map, 1, "p", &|id| Some(id.to_string()), &Metrics::default(), 0., 0.);
         let metrics = Metrics::default();
         assert!(out.nodes[0].rect.w >= "crates/bridge-native".len() as f32 * metrics.char + metrics.chrome);
+    }
+
+    fn of(id: &str, kind: SystemPartKind, repo: &str) -> SystemPart {
+        SystemPart { manifest_id: Some(ipc::ManifestId::carried(repo)), name: id.split('@').next().unwrap_or(id).into(), ..part(id, kind) }
+    }
+
+    /// A project of two repositories, each with a database and a stub of the same names, and one call from one to the other.
+    fn two_repositories() -> SystemMap {
+        map(
+            vec![
+                part("you", SystemPartKind::Person),
+                of("web@shop", SystemPartKind::Entry, "shop"),
+                of("backend@shop", SystemPartKind::Service, "shop"),
+                of("postgresql@shop", SystemPartKind::Store, "shop"),
+                of("wiremock@shop", SystemPartKind::Outside, "shop"),
+                of("backend@rates", SystemPartKind::Service, "rates"),
+                of("postgresql@rates", SystemPartKind::Store, "rates"),
+                of("wiremock@rates", SystemPartKind::Outside, "rates"),
+                part("github", SystemPartKind::Outside),
+            ],
+            vec![
+                link("you", "web@shop", None),
+                link("web@shop", "backend@shop", Some("HTTP")),
+                link("backend@shop", "postgresql@shop", Some("reads, writes")),
+                link("backend@shop", "wiremock@shop", None),
+                link("backend@shop", "backend@rates", Some("/rates/latest")),
+                link("backend@rates", "postgresql@rates", None),
+                link("backend@rates", "wiremock@rates", None),
+                link("backend@rates", "github", None),
+            ],
+        )
+    }
+
+    #[test]
+    fn a_project_of_two_repositories_frames_each_with_its_stores_and_stubs_inside_and_draws_the_call_across() {
+        let map = two_repositories();
+        let out = arranged(&map, 1);
+        let titles: Vec<&str> = out.lanes.iter().map(|lane| lane.title.as_str()).collect();
+        assert_eq!(titles, ["People", "shop", "rates", "Outside"], "the caller's frame first, and outside only what no repository holds");
+        assert_eq!((out.lanes[1].kind, out.lanes[2].kind), (LaneKind::Repository, LaneKind::Repository));
+        for part in &map.parts {
+            let node = &out.nodes[out.index_of(&part.id).unwrap()];
+            let repo = part.manifest_id.as_ref().map(|id| id.as_str());
+            assert_eq!(node.repository.as_deref(), repo, "{} knows its repository", part.id);
+            let Some(repo) = repo else { continue };
+            let lane = out.lanes.iter().find(|lane| lane.title == repo).unwrap();
+            let r = node.rect;
+            assert!(r.x > lane.rect.x && r.right() < lane.rect.right() && r.y >= lane.rect.y + Metrics::default().lane_head && r.bottom() < lane.rect.bottom(), "{} stands inside the {repo} frame", part.id);
+        }
+        let (shop, rates) = (out.lanes[1].rect, out.lanes[2].rect);
+        assert!(shop.bottom() < rates.y && shop.x == rates.x, "the frames stand one above the other in the width of one");
+        let (_, across) = edge_of(&out, "backend@shop", "backend@rates");
+        assert_eq!(across.label.as_deref(), Some("/rates/latest"));
+        assert!(across.a.y <= shop.bottom() && across.b.y >= rates.y, "the call runs from one frame across into the other");
+        for edge in &out.edges {
+            assert!(crosses_no_part(&out, edge), "{} to {} crosses no part", out.nodes[edge.from].id, out.nodes[edge.to].id);
+        }
+        for (at, a) in out.nodes.iter().enumerate() {
+            for b in &out.nodes[at + 1..] {
+                assert!(a.rect.right() <= b.rect.x || b.rect.right() <= a.rect.x || a.rect.bottom() <= b.rect.y || b.rect.bottom() <= a.rect.y, "{} and {} overlap", a.id, b.id);
+            }
+        }
+    }
+
+    #[test]
+    fn a_project_of_one_repository_draws_no_frame() {
+        let mut map = level_one();
+        for part in map.parts.iter_mut().filter(|part| part.kind != SystemPartKind::Person) {
+            part.manifest_id = Some(ipc::ManifestId::carried("p"));
+        }
+        let out = arranged(&map, 1);
+        let titles: Vec<&str> = out.lanes.iter().map(|lane| lane.title.as_str()).collect();
+        assert_eq!(titles, ["People", "p", "Outside"]);
+        assert_eq!(out.lanes[1].kind, LaneKind::Boundary);
+        assert!(out.nodes.iter().all(|node| node.repository.is_none()), "one repository names none, so the parts read as before");
     }
 }

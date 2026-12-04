@@ -19,6 +19,7 @@ pub mod dispatch;
 pub mod feature_gallery;
 pub mod first_mate;
 pub mod leads;
+pub mod system_repo_frames;
 pub mod fleet;
 pub mod job_waits;
 pub mod move_to_project;
@@ -259,6 +260,8 @@ pub enum Screen {
     Cockpit,
     /// The Features gallery alone, on `features::mock::gallery`.
     FeatureGallery,
+    /// The System block alone, on the mock project of two repositories in `project_board/system/mock.rs`.
+    SystemRepoFrames,
 }
 
 
@@ -443,6 +446,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::App,
         scenario: "leads",
         steps: &leads::STEPS,
+    },
+    Walk {
+        name: "system-repo-frames",
+        title: "System: a frame for each repository, its stores inside, the call between them across",
+        screen: Screen::SystemRepoFrames,
+        scenario: "system-repo-frames",
+        steps: &system_repo_frames::STEPS,
     },
     Walk {
         name: "feature-gallery",

@@ -1,6 +1,6 @@
 //! The System block drawn headless at 1400 and 900 wide and written as pictures, so a Job looks at it with no window on the
 //! owner's screen: the board at level one, a part selected with its panel, a part zoomed into, a feature's path, a part the
-//! librarian added, the Code tree with a folder open, and a level of forty-six pieces, at its top and down where its pieces link to each other, at rest and with one hovered. A function and not a test because the Mac platform is made on the
+//! librarian added, the Code tree with a folder open, a project of two repositories framed apart, and a level of forty-six pieces, at its top and down where its pieces link to each other, at rest and with one hovered. A function and not a test because the Mac platform is made on the
 //! main thread, which a test never runs on (`features/shots.rs` is the same).
 
 use std::cell::RefCell;
@@ -9,7 +9,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui::{div, prelude::*, px, size, AppContext, Entity, HeadlessAppContext, Window};
+use gpui::{div, prelude::*, px, size, AppContext, Entity, FocusHandle, HeadlessAppContext, Window};
 
 use super::{tree, SystemBlock};
 use crate::look::{token, ActiveLook as _};
@@ -26,9 +26,10 @@ enum State {
     ManyPieces,
     ManyPiecesLow,
     ManyPiecesHovered,
+    RepoFrames,
 }
 
-const STATES: [(&str, State); 9] = [
+const STATES: [(&str, State); 10] = [
     ("a-level-one", State::LevelOne),
     ("b-bridge-selected", State::BridgeSelected),
     ("c-bridge-jobs", State::BridgeJobs),
@@ -38,15 +39,37 @@ const STATES: [(&str, State); 9] = [
     ("g-many-pieces", State::ManyPieces),
     ("h-many-pieces-low", State::ManyPiecesLow),
     ("i-many-pieces-hovered", State::ManyPiecesHovered),
+    ("j-repo-frames", State::RepoFrames),
 ];
 
 /// What a window holds around a bare block: the ground the board would give it.
-struct Ground(Entity<SystemBlock>);
+pub struct Ground {
+    block: Entity<SystemBlock>,
+    /// Holds focus while anything inside it does, which a walk reads.
+    pub within: FocusHandle,
+}
+
+impl Ground {
+    /// The bare block on the mock project of two repositories, which the `system-repo-frames` walk plays on.
+    pub fn several(cx: &mut gpui::Context<Self>) -> Self {
+        let block = cx.new(|cx| {
+            let mut block = SystemBlock::mock(cx);
+            block.follow(super::mock::SEVERAL, "billing", vec!["billing-app".into(), "rate-api".into()], cx);
+            block
+        });
+        Ground { block, within: cx.focus_handle() }
+    }
+
+    /// Where the block's keys go.
+    pub fn keys(&self, cx: &gpui::App) -> FocusHandle {
+        self.block.read(cx).focus.clone()
+    }
+}
 
 impl gpui::Render for Ground {
     fn render(&mut self, _: &mut Window, cx: &mut gpui::Context<Self>) -> impl IntoElement {
         let look = cx.look().clone();
-        crate::labels::label_root(div().size_full().p(look.length(token::SPACE_4)).bg(look.color(token::BG_BASE)).text_color(look.color(token::FG_DEFAULT)).child(self.0.clone()))
+        crate::labels::label_root(div().track_focus(&self.within).size_full().p(look.length(token::SPACE_4)).bg(look.color(token::BG_BASE)).text_color(look.color(token::FG_DEFAULT)).child(self.block.clone()))
     }
 }
 
@@ -60,17 +83,23 @@ pub fn shoot(dir: &Path) -> Result<(), String> {
         for (name, state) in STATES {
             let held: Rc<RefCell<Option<Entity<SystemBlock>>>> = Rc::default();
             let keep = held.clone();
-            // The librarian's part is in the other project, so that picture is the bare block following it.
-            let handle = if matches!(state, State::Librarian) {
+            // The librarian's part and the project of two repositories are not the board's, so those pictures are the bare block
+            // following them.
+            let bare = match state {
+                State::Librarian => Some(("ynab", "auto-ynab", vec!["repo".to_string()])),
+                State::RepoFrames => Some((super::mock::SEVERAL, "billing", vec!["billing-app".to_string(), "rate-api".to_string()])),
+                _ => None,
+            };
+            let handle = if let Some((project, name, manifests)) = bare {
                 cx.open_window(size(px(wide), px(820.)), move |window, cx| {
                     let _ = window;
                     let block = cx.new(|cx| {
                         let mut block = SystemBlock::mock(cx);
-                        block.follow("ynab", "auto-ynab", vec!["repo".into()], cx);
+                        block.follow(project, name, manifests, cx);
                         block
                     });
                     *keep.borrow_mut() = Some(block.clone());
-                    cx.new(|_| Ground(block))
+                    cx.new(|cx| Ground { block, within: cx.focus_handle() })
                 })
                 .map(gpui::AnyWindowHandle::from)
             } else {
@@ -95,7 +124,7 @@ pub fn shoot(dir: &Path) -> Result<(), String> {
             draw(&mut cx)?;
             cx.update_window(handle, |_, window, cx| {
                 block.update(cx, |block, cx| match state {
-                    State::LevelOne => {}
+                    State::LevelOne | State::RepoFrames => {}
                     State::BridgeSelected => block.select(Some("bridge".into()), cx),
                     State::BridgeJobs => {
                         block.select(Some("bridge".into()), cx);

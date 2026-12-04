@@ -9,6 +9,9 @@ fn armada(project: &str) -> bool {
     project == crate::features::mock::PROJECT
 }
 
+/// A project of two repositories, a monolith and a small service it calls, each with its own PostgreSQL and Wiremock.
+pub const SEVERAL: &str = "billing";
+
 fn detected(from: &str) -> PartOrigin {
     PartOrigin::Detected { from: from.into() }
 }
@@ -54,6 +57,9 @@ fn empty(project: &str) -> SystemMap {
 /// One level of the map: level one with neither argument, level two with a part, level three with a feature.
 pub fn map(project: &str, part: Option<&str>, feature: Option<&str>) -> SystemMap {
     let base = SystemMap { part: part.map(str::to_string), feature: feature.map(str::to_string), ..empty(project) };
+    if project == SEVERAL {
+        return if part.is_none() { several_one(base) } else { base };
+    }
     match (armada(project), part, feature) {
         (true, None, _) => armada_one(base),
         (true, Some("bridge"), None) => armada_two(base),
@@ -202,6 +208,32 @@ fn ynab_one(base: SystemMap) -> SystemMap {
         feature("batch-import", "Batch import", &["cli"]),
     ];
     SystemMap { parts, links, features, ..base }
+}
+
+fn several_one(base: SystemMap) -> SystemMap {
+    let of = |repo: &str, part: SystemPart| SystemPart { manifest_id: Some(ipc::ManifestId::carried(repo)), ..part };
+    let app = |part: SystemPart| of("billing-app", part);
+    let rates = |part: SystemPart| of("rate-api", part);
+    let parts = vec![
+        part("you", "You", Person, "Uses the billing pages.", &[], false),
+        app(part("web", "Billing pages", Entry, "Invoices and accounts, served by the app.", &["app/views/"], false)),
+        app(part("app", "Billing app", Service, "The monolith: invoices, accounts, payments.", &["app/"], false)),
+        app(part("store-postgresql@billing-app", "PostgreSQL", Store, "PostgreSQL from docker-compose.yml", &[], false)),
+        app(part("wiremock@billing-app", "Wiremock", Outside, "Stands in for the payment provider in docker-compose.yml", &[], false)),
+        rates(part("api", "Rate API", Service, "Exchange rates by currency.", &["src/"], false)),
+        rates(part("store-postgresql@rate-api", "PostgreSQL", Store, "PostgreSQL from docker-compose.yml", &[], false)),
+        rates(part("wiremock@rate-api", "Wiremock", Outside, "Stands in for the rates feed in docker-compose.yml", &[], false)),
+    ];
+    let links = vec![
+        link("you", "web", ""),
+        link("web", "app", "HTTP"),
+        link("app", "store-postgresql@billing-app", "reads, writes"),
+        link("app", "wiremock@billing-app", "payments"),
+        link("app", "api", "/rates/:currency"),
+        link("api", "store-postgresql@rate-api", "reads, writes"),
+        link("api", "wiremock@rate-api", "rates feed"),
+    ];
+    SystemMap { parts, links, ..base }
 }
 
 fn ynab_two(base: SystemMap) -> SystemMap {
@@ -380,6 +412,9 @@ fn whole(project: &str) -> SystemPartAnswers {
             pulls: armada_pulls(),
             ..blank(project, "", true, true)
         };
+    }
+    if project == SEVERAL {
+        return SystemPartAnswers { code: vec!["app/".into(), "src/".into(), "docker-compose.yml".into()], owners: owner(100), ..blank(project, "", false, true) };
     }
     SystemPartAnswers {
         features: top.features,

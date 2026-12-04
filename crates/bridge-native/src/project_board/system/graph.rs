@@ -30,6 +30,8 @@ pub(super) mod tint {
     pub const OUTLINE: f32 = 0.45;
     /// A band's ground over the block's.
     pub const BAND: f32 = 0.7;
+    /// A repository's frame's ground, a step lighter than a band so its header band reads over it.
+    pub const FRAME: f32 = 0.3;
     /// What is not lit while something is: a curve, a label, a part.
     pub const DIM_CURVE: f32 = 0.18;
     pub const DIM_LABEL: f32 = 0.15;
@@ -345,6 +347,7 @@ fn lane_box(lane: &Lane, k: f32, look: &Look) -> AnyElement {
     let frame = match lane.kind {
         LaneKind::Band => frame.bg(look.color(token::BG_SUNKEN).opacity(tint::BAND)),
         LaneKind::Boundary => frame.border(len(token::BORDER_WIDTH)).border_dashed().border_color(look.color(token::BORDER_STRONG)),
+        LaneKind::Repository => return repository_box(lane, k, look),
     };
     frame
         .child(
@@ -358,6 +361,37 @@ fn lane_box(lane: &Lane, k: f32, look: &Look) -> AnyElement {
                 .child(SharedString::from(lane.title.to_uppercase())),
         )
         .into_any_element()
+}
+
+/// One repository's frame: a hairline round it, a light ground, and a band across the top that names it.
+fn repository_box(lane: &Lane, k: f32, look: &Look) -> AnyElement {
+    let len = |token| look.length(token) * k;
+    let rect = lane.rect;
+    let head = div()
+        .flex()
+        .items_center()
+        .gap(len(token::SPACE_2))
+        .h(len(token::H_ROW_ACTION))
+        .px(len(token::SPACE_3))
+        .bg(look.color(token::BG_SUNKEN).opacity(tint::BAND))
+        .border_b(len(token::BORDER_WIDTH))
+        .border_color(look.color(token::BORDER_SUBTLE))
+        .child(glyph("folder-git-2", len(token::TEXT_XS), look.color(token::FG_SUBTLE)))
+        .child(div().text_size(len(token::TEXT_XS)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_MUTED)).child(SharedString::from(lane.title.clone())));
+    let frame = div()
+        .id(SharedString::from(format!("system-repository-{}", lane.title)))
+        .absolute()
+        .left(px(rect.x))
+        .top(px(rect.y))
+        .w(px(rect.w))
+        .h(px(rect.h))
+        .rounded(len(token::RADIUS_LG))
+        .overflow_hidden()
+        .border(len(token::BORDER_WIDTH))
+        .border_color(look.color(token::BORDER_DEFAULT))
+        .bg(look.color(token::BG_SUNKEN).opacity(tint::FRAME))
+        .child(head);
+    labelled(frame, Role::Group, lane.title.clone()).into_any_element()
 }
 
 /// The curves, painted in one canvas: every link `shown`, bright where it is lit and faint where something else is.
@@ -518,7 +552,7 @@ fn part_box(this: &SystemBlock, node: &Node, lit: Option<bool>, top: Option<&Sys
         .children((!node.files.is_empty()).then(|| {
             div().flex().flex_col().pt(len(token::SPACE_1)).children(node.files.iter().map(|file| div().truncate().font_family(mono(look)).text_size(len(token::TEXT_2XS)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(file.clone()))))
         }));
-    let said = format!("{}, {}{}", node.name, kind_word(node.kind), if node.librarian { ", from the librarian" } else { "" });
+    let said = format!("{}, {}{}{}", node.name, kind_word(node.kind), node.repository.as_ref().map_or(String::new(), |repo| format!(", in {repo}")), if node.librarian { ", from the librarian" } else { "" });
     let summary = this.level().and_then(|map| map.parts.iter().find(|part| part.id == node.id)).map(|part| part.summary.clone()).unwrap_or_default();
     let element = div()
         .id(SharedString::from(format!("system-part-{id}")))
