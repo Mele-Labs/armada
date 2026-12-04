@@ -137,6 +137,10 @@ fn overlaid(project: &mut Project, act: &ProjectAct) {
         ProjectAct::RemoveProjectRow { row } => {
             project.rows.retain(|one| row_id(one) != row && parent_of(one) != Some(row.as_str()));
         }
+        // A contract is one per project, so a save shows whole.
+        ProjectAct::SaveFirstMate { project: id, contract } if *id == project.id => {
+            project.first_mate = Some(Box::new(ipc::FirstMateContract { project: id.clone(), saved_at: None, past_cap_since: None, ..(**contract).clone() }));
+        }
         // A copy never carries a place, so an edit shows whole.
         ProjectAct::EditProject { project: id, edit } if *id == project.id => {
             if let Some(name) = edit.name.as_deref().map(str::trim) {
@@ -440,6 +444,7 @@ impl Fleet {
             | ProjectAct::UnlinkTaskPull { row, .. } => task_row(row).map(drop),
             ProjectAct::RemoveProjectRow { row } | ProjectAct::MoveProjectRow { row, .. } => find(row).map(drop).ok_or_else(|| missing(row)),
             ProjectAct::EditProject { edit, .. } => self.copy_edit_checked(mac, edit),
+            ProjectAct::SaveFirstMate { contract, .. } => crate::project_session::contract_checked(contract).map_err(|why| self.first_mate_refused(why)),
             ProjectAct::LinkProjectIssue { .. } | ProjectAct::Absorb { .. } | ProjectAct::GiveUp { .. } | ProjectAct::DeleteProject { .. } => Ok(()),
         }
     }

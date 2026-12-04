@@ -1,0 +1,8 @@
+[operations.undo_first_mate_act_from_mac]
+kind = "command"
+transport = "HTTP"
+agent_access = "No"
+description = "An Undo pressed on another Mac's Record of a shared project's first mate, run on the Mac that keeps it"
+notes = """
+`POST /other_mac/first_mate_undo`, body `FirstMateUndoFromMac { project, act, undo }`, run as `undo_first_mate_act` runs it here, with every refusal it gives, and answered with the `FirstMateAct` marked undone. **Sent at once and never queued**: while the link is down the Mac he pressed it on refuses it, 500 `fleet.other_mac_unreachable`, "Mac <name> can't be reached, so nothing was undone.", since an Undo replayed later could reverse what he built on since. A project not shared, or one this Mac does not have, is refused 404 `fleet.no_such_project`, worded exactly as for a project that does not exist.
+"""

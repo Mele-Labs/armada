@@ -361,6 +361,16 @@ pub struct UndoFirstMateAct {
     pub choice: Option<UndoChoice>,
 }
 
+/// `POST /other_mac/first_mate_undo`: an Undo pressed on his other Mac's Record of a shared project's first mate, run on
+/// the Mac that keeps the Record. **Sent at once and never queued**, since an Undo can go stale. Since 3 Dec 2026.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FirstMateUndoFromMac {
+    pub project: String,
+    pub act: String,
+    #[serde(default)]
+    pub undo: UndoFirstMateAct,
+}
+
 /// What the first mate did with a start a Job asked for. `kind` names it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]

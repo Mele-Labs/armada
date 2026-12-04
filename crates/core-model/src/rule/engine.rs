@@ -9,6 +9,7 @@
 //! plan anything, so a replay after a restart plans nothing a first reading did not, and a rule
 //! turned on later does not reach back for a transition it was off for.
 
+use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::lifecycle::{HeldInstances, InstanceRef, LifecycleId, LifecycleInstance, Standing};
@@ -17,8 +18,9 @@ use super::act::Act;
 use super::autonomy::{AutonomyDefaults, Course};
 use super::declared::Rule;
 use super::failure::OnFailure;
-use super::ids::RuleId;
+use super::ids::{RuleId, Words};
 use super::occurrence::{Occurrence, OccurrenceKey, RanOnce};
+use super::patterns::Patterns;
 use super::select::{Among, Condition, JobCondition, JobFacts, Quantity, Target};
 
 /// One act a rule plans, to one instance where it is done to instances.
@@ -150,6 +152,10 @@ impl<'a> Reading<'a> {
             Condition::Job(JobCondition::Workflow(workflow)) => self.job.workflow.as_ref() == Some(workflow),
             Condition::Job(JobCondition::AtStep(step)) => self.job.step.as_ref() == Some(step),
             Condition::Job(JobCondition::PullRequestOpened) => self.job.pull_request_opened,
+            Condition::Job(JobCondition::ChangesFiles(lines)) => self.job.changed_files.as_ref().is_some_and(|files| {
+                let paths: Vec<&str> = files.iter().map(String::as_str).collect();
+                Patterns::new(lines.iter().map(Words::as_str)).selects_any(&paths)
+            }),
         }
     }
 

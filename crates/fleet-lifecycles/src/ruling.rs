@@ -2,7 +2,7 @@
 //! look left them, the plan an occurrence makes, and what a closed gate makes happen. Hearing and
 //! doing are Fleet's, in `crate::lifecycles::ruling`.
 
-use core_model::rule::{ActKind, Course, Engine, Gate, JobFacts, Occurrence, RanOnce, RuleId, Words};
+use core_model::rule::{ActKind, Condition, Course, Engine, Gate, JobCondition, JobFacts, Occurrence, RanOnce, Rule, RuleId, Words};
 use core_model::{Lifecycle, StepId};
 use store::{rule_act_standing as standing, KeptGate, KeptPlanGroup, KeptSeen, NewRuleAct, Store, WriteError};
 
@@ -10,20 +10,32 @@ use super::copying::copy_of;
 use super::saying::said;
 use super::writing::Writes;
 
-/// What the Job shows of itself, from the look at it and the workflow it follows.
-pub fn facts_from(look: &KeptSeen, workflow: Option<&str>) -> JobFacts {
+/// What the Job shows of itself, from the look at it, the workflow it follows and the files its pull request
+/// changes, where they were read ([`asks_changed_files`]).
+pub fn facts_from(look: &KeptSeen, workflow: Option<&str>, changed_files: Option<Vec<String>>) -> JobFacts {
     JobFacts {
         workflow: workflow.and_then(|slug| Words::new(slug).ok()),
         step: look.step.as_deref().map(StepId::new),
         pull_request_opened: look.pull_request_opened,
+        changed_files,
     }
 }
 
-/// The facts of the Job as the last look left them.
-pub fn facts_of(store: &Store, session: &str) -> Result<JobFacts, WriteError> {
+/// The facts of the Job as the last look left them, with the files its pull request changes where read.
+pub fn facts_of(store: &Store, session: &str, changed_files: Option<Vec<String>>) -> Result<JobFacts, WriteError> {
     let look = store.job_seen(session)?.unwrap_or_default();
     let workflow = store.hosting(session)?.and_then(|hosting| hosting.workflow);
-    Ok(facts_from(&look, workflow.as_deref()))
+    Ok(facts_from(&look, workflow.as_deref(), changed_files))
+}
+
+/// Whether a rule heard at one of `seen` asks what files the pull request changes. **The forge is read
+/// only then**, so a Job whose rules never ask costs no call, and one whose rule asks costs one at that
+/// rule's moment and no other.
+pub fn asks_changed_files(rules: &[Rule], seen: &[Occurrence]) -> bool {
+    rules.iter().any(|rule| {
+        seen.iter().any(|one| one.is(rule.when()))
+            && rule.conditions().iter().any(|condition| matches!(condition, Condition::Job(JobCondition::ChangesFiles(_))))
+    })
 }
 
 fn course_wire(course: Course) -> &'static str {

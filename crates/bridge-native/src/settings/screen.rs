@@ -73,6 +73,15 @@ impl SettingsScreen {
         });
     }
 
+    /// For the walk of the judges a rule runs: work-api, three judge types and the rule for System design.
+    pub fn with_judge_rules(&mut self, cx: &mut Context<Self>) {
+        self.overlay.update(cx, |overlay, _| {
+            if let Wire::Mock(mock) = &mut overlay.wire {
+                mock.judge_rules_project();
+            }
+        });
+    }
+
     /// For the walk of merging two projects of one name: this Mac's Pricing, and mac-air's copy of it.
     pub fn with_mergeable_projects(&mut self, cx: &mut Context<Self>) {
         self.overlay.update(cx, |overlay, _| {

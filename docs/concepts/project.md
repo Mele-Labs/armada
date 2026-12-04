@@ -141,6 +141,10 @@ A stream event that is not about one Job or a shared project, such as servers, s
 The copy is listed beside that Mac's own projects with the Mac it is from, and turning the switch off removes it, at once or when the link next opens.
 A task edited, added, ticked, linked, moved within the project or removed on the copy is sent through the link to the holding Mac, which makes the change with its own code, and the copy is what that Mac answers.
 So is a change to the project itself made on the copy: its name, members, values, a workflow switched off, its share switch, and its deletion.
+So is a save of its first mate's contract, since the first mate runs on the holding Mac, and the copy carries the contract that Mac keeps.
+The first mate's Record is kept on the holding Mac and read from it through the link each time, and an Undo pressed on the copy runs there at once.
+An Undo is never queued: while the link is down it is refused naming the Mac, since an Undo replayed later could reverse what he built on since.
+**Its building cap is the holding Mac's**, counted from that Mac's own Jobs against that Mac's own Vitals; a Job on the other Mac in the copy is not one of them.
 An edit on the holding Mac reaches the copy the same way.
 A read of the copy, of its values, issues, claims or features, is answered on this Mac from what the copy carries, over this Mac's own Kit, repositories and feature catalog.
 

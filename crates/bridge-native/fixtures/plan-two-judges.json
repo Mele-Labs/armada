@@ -1,0 +1,194 @@
+[
+  {
+    "id": "reading-plan-adversarial",
+    "artifact": {"kind": "plan", "id": "2", "title": "Plan v2"},
+    "prompt": "",
+    "judge": "adversarial",
+    "judge_name": "Adversarial",
+    "state": "done",
+    "asked_at": "2026-11-09T13:46:00Z",
+    "finished_at": "2026-11-09T13:47:29Z",
+    "read": false,
+    "notes": [
+      {
+        "id": "a1",
+        "claim": "The plan never says what the chip shows while Fleet is still counting how far behind the branch is",
+        "where": "Plan, summary",
+        "expected": "A state for the first seconds after a fetch, when Fleet has not yet counted the commits on main the branch lacks, so the chip neither stays green nor turns amber on a guess.",
+        "found": "The summary names two states, green and amber. A branch Fleet has not counted yet reads as zero behind, so it shows green until the count arrives and then may flip to amber in front of him.",
+        "impact": "He reads green on a branch that is in fact behind, merges it, and the merge line breaks on main a minute later."
+      },
+      {
+        "id": "a2",
+        "about": "g1",
+        "claim": "A branch whose remote was deleted keeps its last count forever",
+        "where": "apps/desktop/src/renderer/src/chip.tsx:41",
+        "expected": "The chip drops its count when the branch has no remote, and says the branch is gone.",
+        "found": "behind_by stays at the last value Fleet sent, because nothing clears it when the remote ref disappears.",
+        "impact": "A branch merged and deleted on the host still shows amber, 3 behind, on his row for as long as the Job lives.",
+        "cites": ["apps/desktop/src/renderer/src/chip.tsx:41", "crates/fleet/src/branches.rs:88"]
+      },
+      {
+        "id": "a3",
+        "about": "g1",
+        "claim": "Amber is already the colour of a Job waiting on him",
+        "expected": "The stale chip takes a hue no other mark on the row uses.",
+        "found": "The group colours it with the waiting hue, the same as the dot that says a Job needs his answer.",
+        "impact": "He cannot tell at a glance whether the row needs him or only its branch is behind."
+      },
+      {
+        "id": "a4",
+        "about": "g1",
+        "claim": "Nothing redraws the chip when main moves and the branch does not",
+        "expected": "A new head on main recounts every open branch and redraws its chip.",
+        "found": "The chip reads behind_by only when the branch itself changes."
+      },
+      {
+        "id": "a5",
+        "about": "g1",
+        "claim": "The press on the chip opens a pull request that may not exist yet",
+        "where": "Plan, group Chip reads the stale state",
+        "expected": "A branch with no pull request opens nothing, and the chip says so in its tooltip.",
+        "found": "The summary says a press opens the pull request, and no task covers a branch without one.",
+        "impact": "A press on a fresh branch does nothing he can see."
+      },
+      {
+        "id": "a6",
+        "about": "g1",
+        "claim": "A row refreshed mid-press shows the old colour",
+        "where": "apps/desktop/src/renderer/src/chip.tsx:41",
+        "settled": {"how": "dismissed", "at": "2026-11-09T13:48:00Z"}
+      },
+      {
+        "id": "a7",
+        "about": "t3",
+        "claim": "The tooltip names a figure no row carries yet",
+        "where": "Plan, task Say how far behind in the tooltip",
+        "expected": "The tooltip task comes after the wire carries behind_by.",
+        "found": "The task is in the first group, which runs before the group that adds behind_by to the wire."
+      },
+      {
+        "id": "a8",
+        "about": "g2",
+        "claim": "behind_by counts commits on a branch with no merge base as zero",
+        "where": "crates/fleet/src/branches.rs:88",
+        "expected": "A branch that shares no history with main is reported as unrelated, not as level with it.",
+        "found": "The count falls back to zero when git finds no merge base, so the wire says the branch is current.",
+        "impact": "An orphan branch shows green and looks safe to merge.",
+        "cites": ["crates/fleet/src/branches.rs:88", "crates/ipc/src/branches.rs"]
+      },
+      {
+        "id": "a9",
+        "about": "g4",
+        "claim": "Listening for main's head on every repository wakes Fleet for repositories nobody has open",
+        "expected": "Fleet watches main only where a Job has an open branch.",
+        "found": "The task listens on every repository Fleet knows."
+      }
+    ]
+  },
+  {
+    "id": "reading-plan-code",
+    "artifact": {"kind": "plan", "id": "2", "title": "Plan v2"},
+    "prompt": "",
+    "judge": "code",
+    "judge_name": "Code",
+    "state": "done",
+    "asked_at": "2026-11-09T13:46:10Z",
+    "finished_at": "2026-11-09T13:47:52Z",
+    "read": false,
+    "notes": [
+      {
+        "id": "c1",
+        "claim": "The plan adds a field to the wire without a protocol bump or a default for an older Fleet",
+        "where": "Plan, summary",
+        "expected": "behind_by arrives as an optional field with a serde default, and the protocol ID moves with it, so a Bridge built after this change still reads a Fleet built before it and says the count is unknown rather than zero.",
+        "found": "The plan adds behind_by as a plain number. A Bridge on the new wire refuses every branch an older Fleet sends, and the protocol ID stays where it was, so nothing tells him the two are out of step until the Jobs list is empty.",
+        "impact": "After an update that moves Bridge first, his Jobs list empties with no reason given until he restarts Fleet, and any Job mid-turn loses the rows it was drawing while it is down.",
+        "cites": ["crates/ipc/src/branches.rs", "crates/ipc/src/protocol.rs", "apps/desktop/src/renderer/src/chip.tsx:41"]
+      },
+      {
+        "id": "c2",
+        "about": "g1",
+        "claim": "The chip parses behind_by on every render of the row",
+        "where": "apps/desktop/src/renderer/src/chip.tsx:41",
+        "expected": "The count is read once when the branch arrives and kept on the row's state.",
+        "found": "chip.tsx reads and formats the number inside render, which runs on every event the list folds."
+      },
+      {
+        "id": "c3",
+        "about": "g1",
+        "claim": "The chip's tooltip and its colour read two different fields",
+        "expected": "One field decides both the colour and the words.",
+        "found": "The colour reads behind_by and the tooltip reads stale_since, which Fleet sets on another clock."
+      },
+      {
+        "id": "c4",
+        "about": "g2",
+        "claim": "Counting commits shells out to git once per branch on every refresh",
+        "where": "crates/fleet/src/branches.rs:88",
+        "expected": "One rev-list call per repository counts every branch against main at once.",
+        "found": "The task runs git rev-list for each branch in turn, on the refresh that runs every few seconds.",
+        "impact": "A repository with forty open branches spends most of each refresh waiting on git, and the rows lag behind his presses."
+      },
+      {
+        "id": "c5",
+        "about": "g2",
+        "claim": "No test covers a branch that is both ahead of and behind main",
+        "expected": "A test where the branch has its own commits and main has moved on.",
+        "found": "The tests the group names cover a branch only behind, and one level with main."
+      },
+      {
+        "id": "c6",
+        "about": "g2",
+        "claim": "The count reads origin/main even where the repository's main branch has another name",
+        "expected": "The count reads the default branch Fleet already keeps for each repository.",
+        "found": "branches.rs names origin/main directly.",
+        "cites": ["crates/fleet/src/branches.rs:61"]
+      },
+      {
+        "id": "c7",
+        "about": "g2",
+        "claim": "A fetch that fails leaves the old count with no mark that it is old",
+        "expected": "A failed fetch keeps the count and marks when it was last true.",
+        "found": "The count stays and the chip cannot tell it from a fresh one.",
+        "impact": "He trusts a count from yesterday after his network dropped."
+      },
+      {
+        "id": "c8",
+        "about": "g2",
+        "claim": "behind_by is a u32 that git can overflow on a long-lived fork",
+        "expected": "A count wide enough for any history, or a cap the chip says it reached.",
+        "found": "The wire type is u32 and the parse unwraps."
+      },
+      {
+        "id": "c9",
+        "about": "t5",
+        "claim": "The wire change lands after the Bridge task that reads it",
+        "where": "Plan, task Add behind_by to the wire",
+        "expected": "The wire task runs before any task that reads the field.",
+        "found": "It is the last task of the second group, after the first group reads behind_by."
+      },
+      {
+        "id": "c10",
+        "about": "g3",
+        "claim": "The page describes amber without the tooltip's words",
+        "where": "docs/concepts/chip.md",
+        "expected": "The concept page quotes what the tooltip says in each state."
+      },
+      {
+        "id": "c11",
+        "about": "g4",
+        "claim": "Redrawing only the changed rows needs a key the list does not have",
+        "expected": "Rows are keyed by Job and branch, so a recount redraws the rows it changed.",
+        "found": "The list keys rows by position, so any recount redraws all of them."
+      },
+      {
+        "id": "c12",
+        "about": "g4",
+        "claim": "The listener is never stopped when the last Job on a repository ends",
+        "expected": "The watch on main stops with the last open branch.",
+        "found": "Nothing in the group stops it."
+      }
+    ]
+  }
+]

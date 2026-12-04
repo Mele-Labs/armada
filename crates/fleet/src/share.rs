@@ -92,7 +92,8 @@ impl Fleet {
             Event::JobThreadTail(tail) => tail.session_id.clone(),
             Event::JobThreadChanged(changed) => changed.session_id.clone(),
             Event::ProjectsChanged(projects) => {
-                return Some(Crosses(Event::ProjectsChanged(self.projects_for_other_mac(projects.clone()).sent())));
+                let shared = self.with_first_mates(self.projects_for_other_mac(projects.clone())).await;
+                return Some(Crosses(Event::ProjectsChanged(shared.sent())));
             }
             Event::PreviewOffersChanged(offers) => {
                 return Some(Crosses(Event::PreviewOffersChanged(self.preview_offers_cut(offers.clone()))));
@@ -293,6 +294,19 @@ impl Fleet {
         Crosses(offer)
     }
 
+    /// `shared` with each project's first mate contract on it, where one is saved: one contract per project, read on the
+    /// other Mac from its copy (*Two Macs*, 3 Dec). Only a project the filter let through carries one.
+    pub async fn with_first_mates(&self, shared: Crosses<Projects>) -> Crosses<Projects> {
+        let mut projects = shared.sent();
+        for project in &mut projects.projects {
+            let saved = self.store().lock().await.first_mate(&project.id).ok().flatten().is_some();
+            if saved {
+                project.first_mate = self.first_mate_of(&project.id).await.ok().map(Box::new);
+            }
+        }
+        Crosses(projects)
+    }
+
     pub fn projects_for_other_mac(&self, projects: Projects) -> Crosses<Projects> {
         let shared = projects
             .projects
@@ -300,6 +314,15 @@ impl Fleet {
             .filter(|one| one.mac.is_none() && one.unread.is_none() && self.project_shared(&one.id))
             .collect();
         Crosses(Projects { projects: shared, loose: Vec::new(), left_out: Vec::new(), left_behind: Vec::new() })
+    }
+
+    /// A read of a project's first mate Record, or an Undo on it, from another Mac goes on only where the project is
+    /// this Mac's own and shared. **Otherwise it is refused exactly as for a project that does not exist.**
+    pub fn first_mate_record_shared(&self, project: &str) -> Result<(), Refusal> {
+        match self.project_shared(project) {
+            true => Ok(()),
+            false => Err(Refusal::NotFound(WireError::raised(NO_SUCH_PROJECT, format!("there is no project {project}"), self.run_id()))),
+        }
     }
 
     /// A task act from another Mac goes on only where its row, or its project, is in a shared project of this
@@ -326,7 +349,7 @@ impl Fleet {
             // A merge is for projects this Mac shares: the one it keeps, and the one it gives up.
             ProjectAct::Absorb { kept, .. } => project_shared(Some(kept)),
             ProjectAct::GiveUp { gone, .. } => project_shared(Some(gone)),
-            ProjectAct::DeleteProject { project } => project_shared(Some(project)),
+            ProjectAct::DeleteProject { project } | ProjectAct::SaveFirstMate { project, .. } => project_shared(Some(project)),
             // Where the file is kept is chosen only here, so an edit that names a place is refused whole.
             ProjectAct::EditProject { project, edit } => {
                 project_shared(Some(project))?;

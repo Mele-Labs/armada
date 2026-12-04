@@ -259,10 +259,22 @@ impl Fleet {
         }
     }
 
-    /// `list_first_mate_acts`: the project's acts, the oldest first, those after `since` where it is given.
+    /// `list_first_mate_acts`: the project's acts, the oldest first, those after `since` where it is given. **On a copy of a
+    /// project his other Mac holds, read from that Mac through the link** each time, since the Record is kept where its
+    /// first mate runs; nothing is kept here.
     pub async fn first_mate_acts_listed(&self, project: String, since: Option<String>) -> Result<FirstMateActs, Refusal> {
+        if !self.project_own(&project) {
+            if let Some(mac) = self.copy_of_project(Some(&project)).await? {
+                let mut path = format!("/other_mac/first_mate_acts?project={}", ipc::door::encoded(&project));
+                if let Some(since) = &since {
+                    path.push_str(&format!("&since={}", ipc::door::encoded(since)));
+                }
+                return self.read_from_other_mac(&mac, &path, "a first mate's Record").await;
+            }
+        }
         let project = self.operator_project_known(&project).await?;
         let kept = self.store().lock().await.first_mate_acts(&project, since.as_deref()).map_err(|why| self.ledger_fault(why))?;
-        Ok(FirstMateActs { acts: kept.into_iter().map(act_of).collect() })
+        // Calls kept as acts before #4293 stay in the store and are never read back: a retro counted them as moves.
+        Ok(FirstMateActs { acts: kept.into_iter().filter(|one| !NOT_ACTS.contains(&one.operation.as_str())).map(act_of).collect() })
     }
 }
