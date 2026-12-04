@@ -198,6 +198,8 @@ pub mod story_kinds;
 pub mod time_format;
 /// A graph a Job puts in its thread, as a subset of Vega-Lite, and the one reader of it.
 pub mod graph;
+/// A document written as blocks, which Bridge draws natively: `write_document`.
+pub mod blocks;
 /// A Job's live graphs: the acts that show, feed and withdraw one, and `list_graphs` and `graphs.changed`.
 mod graphs;
 /// How fast Bridge moves: the seconds one turn of the busy ring takes. `crates/ipc/src/motion.rs`.
@@ -453,6 +455,7 @@ pub use features::{CheckCommitFeature, CommitFeatureChecked, feature_in_detail, 
 pub use job_asks::{AskHeld, ConflictRaised, HeldAsked, HeldChecks, OperatorAskJob, OperatorConflict, OperatorHeld, RaiseConflict};
 pub use workflow_drafts::{DraftBy, DraftChange, PublishWorkflowDraft, PutWorkflowDraft, WorkflowDraft, WorkflowDraftDiscarded, WorkflowPublished};
 pub use workflow_versions::{BasedOn, RevertWorkflow, VersionOrigin, WorkflowVersion, WorkflowVersions};
+pub use blocks::{DocumentWritten, WriteDocument};
 pub use workflow_migrating::{AffectedJob, AffectedJobs, MigrateJobs, MigrateResult, MigratedJobs};
 pub use job_asks::{ClashFirst, ClashStanding, HeldWithdrawn, JobClash, SettleClash, WithdrawHeld};
 pub use piece_drafts::{PieceDraft, PieceDraftDiscarded, PiecePublished, PublishPieceDraft, PutPieceDraft};

@@ -497,6 +497,11 @@ const ROUTES: &[Route] = &[
         path: "/sessions/withdraw_document",
     },
     Route {
+        operation: "write_document",
+        method: "POST",
+        path: "/sessions/documents/write",
+    },
+    Route {
         operation: "comment_margin",
         method: "POST",
         path: "/sessions/margin/comment",
