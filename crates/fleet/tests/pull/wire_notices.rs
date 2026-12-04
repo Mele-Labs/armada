@@ -198,6 +198,27 @@ async fn a_branch_is_told_of_a_type_only_where_its_own_changed_files_read_it() {
 }
 
 #[tokio::test]
+async fn a_type_named_only_in_a_string_or_a_comment_is_no_read_and_one_used_in_code_is() {
+    let rig = a_rig();
+    let words = rig
+        .a_job_in_slot(
+            2,
+            "crates/bridge-native/src/view.rs",
+            "// SessionRow is what the row shows\n/// SessionRow in a doc line\nfn a() { assert!(ok, \"SessionRow switcher\"); }\n/* SessionRow\n   across lines */\nfn b() { let s = r#\"SessionRow\"#; }",
+        )
+        .await;
+    let code = rig.a_job_in_slot(3, "crates/bridge-native/src/view.rs", "fn c(\"x\": &str) -> SessionRow { todo!() } // SessionRow").await;
+    rig.the_forge_says(PullQueue::Waiting);
+
+    rig.reads().await;
+
+    assert!(rig.wire_words_to(&words).await.is_empty(), "words in a string or a comment are no read");
+    let told = rig.wire_words_to(&code).await;
+    let [said] = told.as_slice() else { panic!("one word: {told:?}") };
+    assert!(said.contains("Read at crates/bridge-native/src/view.rs:2"), "{said}");
+}
+
+#[tokio::test]
 async fn a_wire_change_is_told_once_at_the_queue_and_a_merge_follows_in_one_line() {
     let rig = a_rig();
     let reader = rig.a_job_in_slot(2, "crates/bridge-native/src/view.rs", "use ipc::SessionRow;").await;
