@@ -1,0 +1,277 @@
+{
+ "title": "Block documents: what was built and what is left",
+ "kind": "findings",
+ "changes": [
+  "The same page as the HTML one, written as blocks"
+ ],
+ "blocks": [
+  {
+   "id": "conclusion",
+   "type": "prose",
+   "text": "A Job can now write a document as typed blocks, and the native Bridge draws it with no HTML in between. This page is one: `write_document` wrote it, and you are reading it in the block reader.",
+   "size": "lead"
+  },
+  {
+   "id": "cards",
+   "type": "grid",
+   "gap": "md",
+   "blocks": [
+    {
+     "id": "pr-4326",
+     "span": 6,
+     "type": "pr",
+     "ref": {
+      "pr": 4326
+     },
+     "snapshot": {
+      "title": "Block documents: write_document, drawn natively in Bridge",
+      "state": "In the merge queue",
+      "line": "Kept in your build"
+     }
+    },
+    {
+     "id": "pr-4332",
+     "span": 6,
+     "type": "pr",
+     "ref": {
+      "pr": 4332
+     },
+     "snapshot": {
+      "title": "Keep the design hook's shared config",
+      "state": "Waiting on checks",
+      "line": "Stops the flat type warning on document pages"
+     }
+    }
+   ]
+  },
+  {
+   "id": "how",
+   "type": "heading",
+   "text": "How a document gets to you"
+  },
+  {
+   "id": "how-text",
+   "type": "prose",
+   "text": "The Job sends JSON through one act. Fleet checks it, keeps it as the next revision (`r1.json`, `r2.json`) and answers with block ids alone, so a long document costs the Job almost nothing to write or patch. A document that breaks a rule is refused with each problem named by its path, such as `blocks[4].rows[2]`, and nothing is kept."
+  },
+  {
+   "id": "example",
+   "type": "code",
+   "text": "armada job write_document name=block-documents - < body.json",
+   "lang": "bash"
+  },
+  {
+   "id": "block-types",
+   "type": "heading",
+   "text": "The blocks"
+  },
+  {
+   "id": "blocks-table",
+   "type": "table",
+   "columns": [
+    "Block",
+    "What it holds",
+    "How you answer it"
+   ],
+   "rows": [
+    [
+     "prose, heading",
+     "Inline Markdown; headings fill the contents menu",
+     "Select words, then Comment or Request change"
+    ],
+    [
+     "callout, quote",
+     "A titled aside, a quote with its source",
+     "The same"
+    ],
+    [
+     "code",
+     "Text and its language; Copy on every one, Run where the Job sets run",
+     "Copy, or Run in one press"
+    ],
+    [
+     "table",
+     "Columns as text, number or status, cells toned",
+     "Notes on words"
+    ],
+    [
+     "chart",
+     "A Vega-Lite spec, or a live graph by id",
+     "Read only"
+    ],
+    [
+     "takes",
+     "A question and its takes; the block id is the vote id",
+     "A pick"
+    ],
+    [
+     "pr, job",
+     "A card for a pull request or a Job",
+     "Read only"
+    ],
+    [
+     "grid, stack",
+     "Layout: 12 columns with spans, or a row or column",
+     "None"
+    ]
+   ]
+  },
+  {
+   "id": "notes",
+   "type": "heading",
+   "text": "Your ten walk notes"
+  },
+  {
+   "id": "notes-table",
+   "type": "table",
+   "columns": [
+    "Your note",
+    "What it became"
+   ],
+   "rows": [
+    [
+     "Thread card",
+     "A native card drawn from the document's first blocks"
+    ],
+    [
+     "Reply field keys",
+     "Every key goes to the box while it has focus"
+    ],
+    [
+     "Comment and Request change",
+     "A small toolbar over the selected words"
+    ],
+    [
+     "Revision picker",
+     "At the left of the header"
+    ],
+    [
+     "Reading tag",
+     "Shown only when the state says more: Asking, Approved, Sent back, Withdrawn, Dismissed"
+    ],
+    [
+     "1 request · Send",
+     "Drawn as a button"
+    ],
+    [
+     "Table cells",
+     "Padded"
+    ],
+    [
+     "Code blocks",
+     "Copy on every one, Run where the Job declares it"
+    ],
+    [
+     "Table of contents",
+     "A menu from the headings"
+    ],
+    [
+     "⌘F",
+     "Focuses find"
+    ]
+   ]
+  },
+  {
+   "id": "drafts",
+   "type": "heading",
+   "text": "Drafts as block documents"
+  },
+  {
+   "id": "drafts-text",
+   "type": "prose",
+   "text": "On `armada/block-drafts`, not yet walked. A draft holds only blocks with a Markdown form; Copy gives the Markdown, and the Job gets that same Markdown back on your OK."
+  },
+  {
+   "id": "drafts-table",
+   "type": "table",
+   "columns": [
+    "Part",
+    {
+     "label": "State",
+     "kind": "status"
+    }
+   ],
+   "rows": [
+    [
+     "List block, blocks to Markdown and back",
+     {
+      "text": "Built",
+      "tone": "success"
+     }
+    ],
+    [
+     "Draft card and reader drawn as blocks, Copy as Markdown",
+     {
+      "text": "Built",
+      "tone": "success"
+     }
+    ],
+    [
+     "Notes on a draft in the Needs you sheet",
+     {
+      "text": "Built",
+      "tone": "success"
+     }
+    ],
+    [
+     "The card's Ask for changes sends your notes",
+     {
+      "text": "Being built",
+      "tone": "caution"
+     }
+    ],
+    [
+     "Comment or Request change told to the Job",
+     {
+      "text": "Being built",
+      "tone": "caution"
+     }
+    ],
+    [
+     "The walk's note steps played and read",
+     {
+      "text": "Waiting",
+      "tone": "caution"
+     }
+    ]
+   ]
+  },
+  {
+   "id": "later",
+   "type": "heading",
+   "text": "Left for later"
+  },
+  {
+   "id": "later-table",
+   "type": "table",
+   "columns": [
+    "Item",
+    "Why it waits"
+   ],
+   "rows": [
+    [
+     "Pocket cannot read a block document",
+     "Pocket draws HTML pages; a block reader there is its own change"
+    ],
+    [
+     "Table sort and filter; rank and score takes",
+     "Pick is the only vote form a takes block has"
+    ],
+    [
+     "Changed blocks are not marked in place",
+     "Changes lists them; the reader does not mark them yet"
+    ],
+    [
+     "Agents, and the Document tag, still write HTML",
+     "Switched once drafts land, so one rule covers both"
+    ]
+   ]
+  },
+  {
+   "id": "not-measured",
+   "type": "callout",
+   "text": "This is the first block document on your real Fleet; every picture before it came from walks on mock data. Reader speed on a long document was not timed.",
+   "title": "What was not measured"
+  }
+ ]
+}

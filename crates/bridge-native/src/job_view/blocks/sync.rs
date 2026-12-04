@@ -600,6 +600,56 @@ mod tests {
         assert!(drawn(cx, Role::TextInput, "Comment"), "its box is drawn over the sheet's page");
     }
 
+    /// His note of 4 Dec, after the fix above: Comment still did nothing on his own block document. Fleet names it by its
+    /// absolute path, a space in it, lists it as the artifact of its one page part, raises no item for a page only to
+    /// read, and its card is older than the thread Bridge holds: so it opens from his Artifacts in the review sheet as an
+    /// artifact, not as a document. And its first column's words ran past the room reckoned for them and were cut, and
+    /// cut words cannot be selected.
+    #[gpui::test]
+    fn a_block_document_only_to_read_opened_from_its_artifacts_takes_a_note_in_the_review_sheet(cx: &mut gpui::TestAppContext) {
+        const ALONE: &str = crate::mock_parts::PAGE_ALONE;
+        const ALONE_TABLE: &str = "blocks-table";
+        const ALONE_CELL: &str = "blocks-table#c0.0";
+        let (view, cx) = rooted_job(cx, "blocks-document", JOB, size(px(2400.), px(1200.)), |_| {});
+        assert!(ALONE.starts_with('/') && ALONE.contains(' '), "the id is shaped as Fleet's: absolute, with a space");
+        view.update_in(cx, |view, window, cx| view.open_document(ALONE, window, cx));
+        redraw(cx);
+        redraw(cx);
+        redraw(cx);
+        assert!(view.read_with(cx, |view, _| view.review_open()), "it opens in the review sheet");
+        let page = view.read_with(cx, |view, _| view.block_pages.get(Place::Sheet, JOB, ALONE)).expect("the sheet draws the page from its blocks");
+        page.update(cx, |page, cx| page.go_to(ALONE_TABLE, cx));
+        redraw(cx);
+        redraw(cx);
+        let cell = page.read_with(cx, |page, _| page.gutter.words.get(ALONE_CELL).map(|laid| laid.get().0)).expect("the cell's words take notes");
+        let (from, to) = (point(cell.left() + px(1.), cell.center().y), point(cell.right() - px(1.), cell.center().y));
+        // The pointer comes to the words, and the window draws the drag, before he lets go: as under his hand.
+        cx.simulate_mouse_move(from, None, Modifiers::default());
+        redraw(cx);
+        cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::default());
+        redraw(cx);
+        cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+        redraw(cx);
+        let selected = page.read_with(cx, |page, _| page.selected.clone());
+        assert_eq!(selected.as_ref().map(|(block, _)| block.as_str()), Some(ALONE_TABLE), "the words are on the table: {selected:?}");
+        assert!(drawn(cx, Role::Toolbar, "Selected words"), "the bar stands over them");
+        page.update(cx, |page, cx| page.comment_on_selection(cx));
+        redraw(cx);
+        assert!(drawn(cx, Role::TextInput, "Comment"), "Comment opens its box over the sheet's page");
+        let job = SharedString::from(JOB);
+        let name = reader_id(RowKind::Document, ALONE);
+        view.update_in(cx, |view, window, cx| {
+            let area = view.reader_of(JOB, &name).and_then(|held| held.margin.new.as_ref()).map(|new| new.area.clone()).expect("the comment opened");
+            area.update(cx, |area, cx| area.set_value("Say where a note on a card goes", window, cx));
+            view.margin_send_new(&job, &name, true, window, cx);
+        });
+        redraw(cx);
+        redraw(cx);
+        let quote = selected.map(|(_, words)| words.trim().to_string()).unwrap_or_default();
+        assert!(drawn(cx, Role::Button, &format!("Note on \u{201c}{quote}\u{201d}")), "Hold keeps the note on the page");
+    }
+
     /// His note of 4 Dec: a pull request card pressed in the review sheet opened its tab behind the sheet.
     #[gpui::test]
     fn a_pull_request_card_pressed_in_the_review_sheet_shuts_it_and_its_tab_is_in_front(cx: &mut gpui::TestAppContext) {

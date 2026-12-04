@@ -3,7 +3,10 @@
 //! code to copy and run, find, a comment on selected words, and a pick sent from its takes; then a longer one, the
 //! design page written as blocks, with wide tables, prose beside code and two pull request cards; last, that page read in
 //! the review sheet of a Job that owes it, a note held on a table cell's words, and a pull request card that shuts the
-//! sheet with its tab in front. Before the sheet, a note on the sample document's whole chart. The documents are the mock's (`blocks-check-bay.json`, `blocks-better-way-of-working.json`).
+//! sheet with its tab in front. Before the sheet, a note on the sample document's whole chart. Last, a document only to
+//! read as Fleet keeps one, named by its absolute path with a space in it, opened from its Artifacts row into the review
+//! sheet, and a note held on a cell whose words run past their column. The documents are the mock's
+//! (`blocks-check-bay.json`, `blocks-better-way-of-working.json`, `blocks-block-documents.json`).
 
 use super::{press_on, step, Step, Verb};
 
@@ -20,6 +23,9 @@ const CODE: &str = "Code: armada check crates/bridge-native:test --changed";
 const READ_JOB: &str = "Plugin manifest";
 const CELL: &str = "Documents";
 const HOT: &str = "Open Hot-patched dev window";
+/// His document's Artifacts row.
+const ALONE_ROW: &str = "Open page Block documents: what was built and what is left";
+const ALONE_PAGE: &str = "Document: Block documents: what was built and what is left";
 
 pub static STEPS: &[Step] = &[
     press_on("A Job that wrote two documents: each card draws the page's first blocks, this one a table", "row", JOB, "article", DESIGN_CARD),
@@ -74,4 +80,11 @@ pub static STEPS: &[Step] = &[
     step("Hold keeps it: the note stands level with the cell's words, its line across the gutter", Verb::PressOn("button", "Hold"), "button", "Note on \u{201c}Documents\u{201d}"),
     step("The pull request cards further down", Verb::Lead("region", DESIGN_PAGE), "button", HOT),
     step("A press on a card shuts the sheet, its pull request's tab in front", Verb::Open("button", HOT), "region", "Pull request #4245"),
+    step("The pull request's tab shuts", Verb::PressOn("button", "Close Pull request #4245"), "button", ALONE_ROW),
+    step("A document only to read, kept at Fleet's own path, opens from its Artifacts row in the review sheet", Verb::Open("button", ALONE_ROW), "region", ALONE_PAGE),
+    step("Its table of blocks", Verb::Lead("region", ALONE_PAGE), "heading", "The blocks"),
+    step("A drag across a cell whose words run past their column selects them whole and brings the bar", Verb::SelectAll("cell", "prose, heading"), "toolbar", "Selected words"),
+    step("Comment opens the note box under them", Verb::PressOn("button", "Comment"), "textbox", "Comment"),
+    step("He writes his note", Verb::Typed("Say where a note on a card goes"), "textbox", "Comment"),
+    step("Hold keeps it, level with the cell's words", Verb::PressOn("button", "Hold"), "button", "Note on \u{201c}prose, heading\u{201d}"),
 ];
