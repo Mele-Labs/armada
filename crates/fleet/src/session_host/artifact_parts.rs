@@ -643,8 +643,22 @@ impl Fleet {
             }));
         }
         if let PartContent::Takes { form, .. } = &part.content {
-            if *form != ipc::VoteForm::Pick {
-                return Err(wrong(&format!("`{}` is a {} vote, which carries more than one take: cast it with cast_page_vote", part.id, form.word())));
+            if *form == ipc::VoteForm::Rank {
+                return Err(wrong(&format!("`{}` is a rank vote, which carries more than one take: cast it with cast_page_vote", part.id)));
+            }
+            if said.how == PartHow::Picked {
+                match (form, said.take.is_some(), said.marks.is_empty()) {
+                    (ipc::VoteForm::Score, true, _) => {
+                        return Err(wrong(&format!("`{}` is a score vote, answered with `marks`, his keep or drop on its parts. `take` is for a pick vote", part.id)));
+                    }
+                    (ipc::VoteForm::Score, false, true) => {
+                        return Err(self.hosted_refusal(PART_ANSWER_EMPTY, "a score vote is answered with his keep or drop on one or more of its parts: `marks`"));
+                    }
+                    (ipc::VoteForm::Pick, _, false) => {
+                        return Err(wrong(&format!("`{}` is a pick vote, answered with `take`, the one he chose. `marks` are for a score vote", part.id)));
+                    }
+                    _ => {}
+                }
             }
         }
         let sketch_how = if said.how == PartHow::Approved { SketchHow::Approved } else { SketchHow::SentBack };
@@ -667,6 +681,11 @@ impl Fleet {
             // Ask for changes on takes: none of them, and his words say what to draw instead.
             (PartContent::Takes { .. }, _) if said.how == PartHow::SentBack => {
                 Arc::clone(&self).stored_words_answered(&id, &artifact, &part, said.how, words.clone(), &said.extras).await?;
+            }
+            // His marks on a score vote, checked against its takes and parts where a page's vote is.
+            (PartContent::Takes { form: ipc::VoteForm::Score, .. }, _) => {
+                let result = ipc::VoteResult::Score { marks: said.marks.clone(), notes: said.notes.clone() };
+                Arc::clone(&self).part_voted(&id, &artifact, &part, part.revision, result, words.clone()).await?;
             }
             (PartContent::Takes { .. }, _) => {
                 let Some(take) = said.take.as_deref().map(str::trim).filter(|take| !take.is_empty()) else {
@@ -731,6 +750,7 @@ impl Fleet {
                 take: None,
                 words: words.clone(),
                 notes: BTreeMap::new(),
+                marks: Vec::new(),
                 extras: extras.take().unwrap_or_default(),
             };
             Box::pin(Arc::clone(&self).part_answered(said)).await?;

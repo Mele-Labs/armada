@@ -58,6 +58,7 @@ async fn takes_sent_back_with_his_words_pick_none_and_the_job_reads_what_to_chan
         take: None,
         words: Some("Neither: put the price first.".into()),
         notes: Default::default(),
+        marks: Vec::new(),
         extras: Default::default(),
     };
     let artifact = Arc::clone(&rig.fleet).answer_part(back).await.expect("takes take an Ask for changes");
