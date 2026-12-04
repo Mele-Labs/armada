@@ -494,7 +494,9 @@ impl JobView {
         // Every ask stands on the Needs you card (`one_ask.rs`), so the panel lists only what is not one.
         let carded = !self.ask_queue(id, cx).is_empty();
         for group in self.groups(id, cx) {
+            // A build to try stays a row here, which opens that Job's build as its dot does.
             if carded && group.kind == NeedsYouSectionKind::ToReview {
+                things.extend(group.things.into_iter().filter(is_ready));
                 continue;
             }
             if group.kind != NeedsYouSectionKind::ToReview {
@@ -1174,79 +1176,6 @@ impl JobView {
             .is_some_and(|page| page.cards.boxes.iter().any(|(name, area)| name.starts_with("dock:") && area.read(cx).focus_handle(cx).contains_focused(window, cx)))
     }
 
-    /// The list: Fleet's sections in its order, each under its label, each row as Fleet gave it. The questions on the
-    /// card are one card, where the one in front stands; the others wait behind it.
-    fn render_list(&self, id: &SharedString, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let in_band = self.band_reviews(id, cx);
-        let front = self.front_question(id, cx).map(|row| row.id.clone());
-        let listed = |thing: &Thing| match thing {
-            Thing::Sheet(item) => Some(self.ask_pointer(&Self::thing_key(thing), item, super::ask_line::Stands::List, look, cx)),
-            Thing::Row(row) if super::needs_card::on_card(row) => (front.as_deref() == Some(row.id.as_str())).then(|| self.needs_card(id, row, true, look, cx)),
-            _ => Some(self.thing_row(id, thing, look, cx)),
-        };
-        // The open list stands in the card's place, so it holds every ask in Fleet's sections, the card's own among them.
-        div()
-            .flex()
-            .flex_col()
-            .gap(look.length(token::SPACE_4))
-            .children(self.groups(id, cx).into_iter().filter_map(|group| {
-                let label = SharedString::from(group.label.to_string());
-                // A card to try is its own row beside the review sheet's: the sheet holds no body for it.
-                let (cards, rest): (Vec<Thing>, Vec<Thing>) = group.things.into_iter().partition(is_ready);
-                let rows: Vec<AnyElement> = if group.kind == NeedsYouSectionKind::ToReview && in_band {
-                    let sheet = (!rest.is_empty()).then(|| self.sheet_row(&rest, look, cx));
-                    sheet.into_iter().chain(cards.iter().filter_map(listed)).collect()
-                } else {
-                    rest.iter().chain(cards.iter()).filter_map(listed).collect()
-                };
-                // A section that held only questions waiting behind the card has nothing of its own to show.
-                if rows.is_empty() {
-                    return None;
-                }
-                Some(labelled(
-                    div()
-                        .id(SharedString::from(format!("needs-group:{label}")))
-                        .flex()
-                        .flex_col()
-                        .gap(look.length(token::SPACE_2))
-                        // A ring around the section stands off its heading and rows, as a row's does.
-                        .p(look.length(token::SPACE_2))
-                        .m(-look.length(token::SPACE_2))
-                        .child(
-                            div()
-                                .text_size(look.length(token::TEXT_2XS))
-                                .line_height(look.length(token::LEADING_2XS))
-                                .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
-                                .text_color(look.color(token::FG_MUTED))
-                                .child(label.clone()),
-                        )
-                        .children(rows),
-                    Role::Region,
-                    label,
-                ))
-            }))
-            .into_any_element()
-    }
-
-    /// Where Fleet's band offers the review sheet, the pages to read are one row: a mark for each, and a press
-    /// that opens the sheet (Electron's Review row).
-    fn sheet_row(&self, pages: &[Thing], look: &Look, cx: &Context<Self>) -> AnyElement {
-        let rows: Vec<&NeedsYouRow> = pages.iter().filter_map(|thing| if let Thing::Row(row) = thing { Some(*row) } else { None }).collect();
-        let said = rows.iter().map(|row| row.text.as_str()).collect::<Vec<_>>().join(", ");
-        let marks = rows.iter().map(|row| glyph(look, icon_of(row.glyph.kind), Size::Mark, look.color(token::FG_MUTED)));
-        labelled(
-            filled(look, div().id("needs-row:review"))
-                .child(labelled(div().id("needs-mark:review").flex_none().flex().items_center().gap(look.length(token::SPACE_1)).children(marks).tooltip(RichTip::new("panel-right-open", "Review", "Opens the review sheet on the pages listed here.").then("Nothing is sent until you answer.").build()), Role::Image, "Review"))
-                .child(div().flex_1().min_w_0().truncate().child(SharedString::from(said)))
-                .tab_index(0)
-                .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
-                .on_click(cx.listener(|this, _, window, cx| this.review_press(window, cx))),
-            Role::Button,
-            "Review",
-        )
-        .into_any_element()
-    }
-
     /// One thing of the list as a row.
     pub(super) fn thing_row(&self, id: &SharedString, thing: &Thing, look: &Look, cx: &Context<Self>) -> AnyElement {
         let key = Self::thing_key(thing);
@@ -1271,6 +1200,15 @@ impl JobView {
                 // Fleet's handoff card is drawn as the thread draws it, in place of a question's row.
                 if let Some(card) = (row.source == WaitingSource::Handoff).then(|| self.handoff_in_needs(id, row, look, cx)).flatten() {
                     return card;
+                }
+                // A build to try opens that Job's build, as its dot does, and is named by the Job it is from.
+                if row.source == WaitingSource::ReadyToTry {
+                    let (job, item) = (id.to_string(), row.id.clone());
+                    let text = row.from.as_ref().map_or_else(|| row.text.clone(), |from| format!("{}: {}", row.text, from.title));
+                    let press: Box<dyn Fn(&mut Self, &mut Window, &mut Context<Self>)> = Box::new(move |this, window, cx| {
+                        this.open_ready_review(&job, &item, window, cx);
+                    });
+                    return self.list_row(id, &key, icon_of(row.glyph.kind), row.glyph.said.clone().into(), text, press, Some(row), look, cx);
                 }
                 let command = match &row.act {
                     NeedsYouAct::Run { command } | NeedsYouAct::Restart { command, .. } | NeedsYouAct::Steps { command: Some(command), .. } => Some(command),
