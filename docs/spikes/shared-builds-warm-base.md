@@ -144,6 +144,32 @@ The other 48 of the 58 are build scripts and proc-macros of third-party crates, 
 - **`CARGO_INCREMENTAL=0` was not run,** so whether the 14 library crates would hit across paths with incremental off is not measured.
 - **The `sccache` wall times** are cold builds with every Rust compile a miss, so they are the cost of a cold build at load 6 to 8 plus the server's overhead, not a saving.
 
+## The Check bay, on real cars
+
+Measured on 4 Dec 2026 on the owner's Fleet with `features.checkBay` on, at a one-minute load of 15 to 36, from the line Fleet writes for each car (`the Check bay checked a car`).
+**A one-line `fleet` edit came back 28 s after the push on a warm bay, 18 s of it spent waiting for the bay.**
+Push to verdict runs from the push the mod heard to the notice the Job was sent.
+The wait runs from the push to the bay's place, so it holds the queue behind other cars as well as the place's own wait.
+Each car runs `bay_check` and `bay_check_native`, `cargo check --all-targets --locked` over the workspace and over the native app, in `.armada/check-bay`.
+
+| Car | Job | Against the bay's last car | Wait s | Push to verdict s |
+|---|---|---|---|---|
+| `171fd27` | App UX and Life | the first car in the log | 0.05 | 203 |
+| `f7c24b2` | App UX and Life | its own next push | 0.06 | 22 |
+| `c7caf24` | Block schema | another Job's branch | 0.08 | 486 |
+| `a6c215e` | Check bay | a one-line `fleet` edit on `main`, after `c7caf24` | 274 | 773 |
+| `85f6db6` | Check bay | the same tree as `a6c215e` | 0.04 | 12 |
+| `08d69f0` | Check bay | `a6c215e` with the line undone | 18 | 28 |
+
+- **A car costs what differs from the bay's last car, not what differs from `main`.**
+  `a6c215e`, a one-line edit, followed another Job's branch on an older base and ran 499 s once its wait was over.
+  Its undo, one line from the car before it, ran 10 s.
+  So Jobs whose branches stand on different bases rebuild each other's differences in turn, and how often that happens was not measured.
+- **12 s is the floor.** A car whose tree the bay had just checked ran both commands and found everything fresh.
+- **A refused push was heard as a push.** `85f6db6` never reached the remote, and the bay checked it anyway; it is reported as an Armada bug.
+- **Every car passed**, so a red car's time and its errors' file and line on a real car were not seen here; the parser's tests cover the lines.
+- **Not measured:** CPU seconds per car, which Fleet does not log, and the same cars against each Job building in its own slot.
+
 ## Not measured
 
 - **A second run of anything but the E5(a) patched and E5(c) rows.** Every other figure is one run, including the unpatched base, the cold builds and E1 to E3.
