@@ -361,7 +361,7 @@ pub fn folded(artifacts: Vec<JobArtifact>, rows: &[&store::KeptAttachment], dism
 fn group_state(root: &JobArtifact, dismissed: &[String]) -> (ArtifactState, Option<String>, Option<String>) {
     let open = root.parts.iter().any(ArtifactPart::is_open_ask);
     let answered: Vec<&ArtifactPart> =
-        root.parts.iter().filter(|part| part.asks && !matches!(part.state, PartState::Open | PartState::Withdrawn)).collect();
+        root.parts.iter().filter(|part| part.asks && !matches!(part.state, PartState::Open | PartState::Withdrawn | PartState::Dismissed)).collect();
     // The dismissal an archive wrote is not his Dismiss.
     let his = root.archived.is_none() && dismissed.contains(&root.id);
     if his {
@@ -371,6 +371,10 @@ fn group_state(root: &JobArtifact, dismissed: &[String]) -> (ArtifactState, Opti
         return (ArtifactState::Asking, None, root.archived.is_none().then(|| root.id.clone()));
     }
     if answered.is_empty() {
+        // His Dismiss closed the part and an archive hid the ledger's mark of it: the artifact still reads dismissed.
+        if root.parts.iter().any(|part| part.state == PartState::Dismissed) {
+            return (ArtifactState::Dismissed, None, None);
+        }
         // The Job took every ask back: nothing was answered, so the artifact reads as withdrawn.
         if root.parts.iter().any(|part| part.state == PartState::Withdrawn) {
             return (ArtifactState::Withdrawn, None, None);
@@ -846,6 +850,20 @@ impl Fleet {
         })
         .await?;
         Ok(true)
+    }
+
+    /// **He dismissed an artifact that still asks**: every part of it still asking is settled `dismissed`, so it reads the
+    /// same to Bridge and Pocket as the ledger's mark of his Dismiss does, and still does once the artifact is archived.
+    /// Nothing is sent: the Job was told before this.
+    pub async fn parts_dismissed(&self, id: &str, root: &str) -> Result<(), Refusal> {
+        let rows = self.held_rows(id).await?;
+        for one in rows.iter().filter(|one| is_sketch(one) && (one.target == root || joined_of(&rows, one) == Some(root))) {
+            for part in stored(&one.detail).into_iter().filter(ArtifactPart::is_open_ask) {
+                let answer = PartAnswer { at: Some(self.instant()), ..PartAnswer::default() };
+                self.stored_part_settled(id, &one.target, &part.id, &part.drawn, PartState::Dismissed, answer).await?;
+            }
+        }
+        Ok(())
     }
 
     /// **The Job archived an artifact that still asks him**: every ask on it is taken back, as `withdraw_sketch`,

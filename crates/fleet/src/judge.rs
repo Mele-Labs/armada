@@ -147,11 +147,14 @@ pub fn brief(shown: &Shown<'_>) -> String {
          Answer with one JSON object and nothing else: no prose before or after, no code fence. Its shape: \
          {{\"notes\": [{{\"about\": \"...\", \"claim\": \"...\", \"expected\": \"...\", \"found\": \"...\", \
          \"impact\": \"...\", \"cites\": [\"path\", \"path:line\"]}}]}}.\n\n\
-         - `claim`: what is wrong, in one short sentence. Required.\n\
-         - `expected`: what should be there or happen instead, in one short sentence. May be left out.\n\
-         - `found`: what is there or happens, in one short sentence. May be left out.\n\
-         - `impact`: what a person using the thing sees or cannot do because of it, in one short sentence of \
-         plain words about that person, never about code. May be left out.\n\
+         A person reads each note in a list, at a glance, before reading any code. Write for that person: plain words, \
+         no hedging, no preamble, no restating the request, and no field that repeats another. Leave a field \
+         out rather than pad it.\n\n\
+         - `claim`: what is wrong, in twelve words or fewer. Required.\n\
+         - `expected`: what should be there or happen instead, in twenty words or fewer. May be left out.\n\
+         - `found`: what is there or happens, in twenty words or fewer. May be left out.\n\
+         - `impact`: what a person using the thing sees or cannot do because of it, in twenty words or fewer \
+         of plain words about that person, never about code. May be left out.\n\
          - `cites`: each file you read that the note rests on, as a path from the checkout's root, with \
          `:line` where one line is the point. A path that is not a file in the checkout refuses the whole answer.\n\
          - `about`: {about}\n\n\

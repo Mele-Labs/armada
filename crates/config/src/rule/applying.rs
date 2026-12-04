@@ -7,8 +7,8 @@
 //!
 //! **A rule that names a lifecycle or a state the lifecycles that apply here lack is set aside**,
 //! with the sentence, rather than loaded to wait on a fact nobody will ever see. **So is a rule that
-//! runs a review tool no review tool is named** ([`Rules::applying_with_tools`]): config cannot know
-//! the tools, so whoever holds them hands the ids in.
+//! runs a review tool or a judge nobody has by that id** ([`Rules::applying_with_known`]): config
+//! cannot know them, so whoever holds them hands the ids in.
 
 use std::path::{Path, PathBuf};
 
@@ -114,13 +114,35 @@ impl Rules {
         tools: Option<&[&str]>,
         written: impl IntoIterator<Item = Written>,
     ) -> Rules {
+        Rules::applying_with_known(repository, projects, lifecycles, tools, None, written)
+    }
+
+    /// As [`Rules::applying_with_tools`], and a rule that runs a judge whose id is not in `judges`
+    /// is set aside the same way. `None` checks no id.
+    pub fn applying_with_known(
+        repository: &ManifestId,
+        projects: &Projects,
+        lifecycles: &[&Lifecycle],
+        tools: Option<&[&str]>,
+        judges: Option<&[&str]>,
+        written: impl IntoIterator<Item = Written>,
+    ) -> Rules {
         let read = |path: &Path, text: &str| {
             let rule = parse(path, text).map_err(|why| why.to_string())?;
             let mut unknown: Vec<String> = rule.unknown_in(lifecycles).iter().map(ToString::to_string).collect();
             for act in rule.does() {
-                let Act::RunReviewTools { tools: picked, .. } = act else { continue };
-                for pick in picked.iter().filter(|pick| tools.is_some_and(|known| !known.contains(&pick.id.as_str()))) {
-                    unknown.push(format!("runs the review tool `{}`, and no review tool has that id", pick.id.as_str()));
+                match act {
+                    Act::RunReviewTools { tools: picked, .. } => {
+                        for pick in picked.iter().filter(|pick| tools.is_some_and(|known| !known.contains(&pick.id.as_str()))) {
+                            unknown.push(format!("runs the review tool `{}`, and no review tool has that id", pick.id.as_str()));
+                        }
+                    }
+                    Act::RunJudges { judges: named } => {
+                        for id in named.iter().filter(|id| judges.is_some_and(|known| !known.contains(&id.as_str()))) {
+                            unknown.push(format!("runs the judge `{}`, and no judge has that id", id.as_str()));
+                        }
+                    }
+                    _ => {}
                 }
             }
             match unknown.is_empty() {

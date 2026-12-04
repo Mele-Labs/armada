@@ -101,6 +101,8 @@ pub enum PartState {
     Picked,
     /// The Job took its ask back, or archived the artifact while it still asked.
     Withdrawn,
+    /// He passed on it with no verdict.
+    Dismissed,
 }
 
 impl PartState {
@@ -111,6 +113,7 @@ impl PartState {
             PartState::SentBack => "sent_back",
             PartState::Picked => "picked",
             PartState::Withdrawn => "withdrawn",
+            PartState::Dismissed => "dismissed",
         }
     }
 
@@ -121,6 +124,7 @@ impl PartState {
             "sent_back" => Some(PartState::SentBack),
             "picked" => Some(PartState::Picked),
             "withdrawn" => Some(PartState::Withdrawn),
+            "dismissed" => Some(PartState::Dismissed),
             _ => None,
         }
     }

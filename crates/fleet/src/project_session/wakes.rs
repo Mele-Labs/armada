@@ -1,5 +1,5 @@
-//! What Fleet wakes a project's first mate for by the clock, so it never polls, loops or sleeps: a reminder it set, its
-//! retro at the end of each day, and, past its daily token cap, the one word that it has stopped. One tick calls
+//! What Fleet wakes a project's first mate for by the clock, so it never polls, loops or sleeps: a reminder it set, and,
+//! past its daily token cap, the one word that it has stopped. **Never a retro**: it writes one only when he asks (3 Dec). One tick calls
 //! [`Fleet::first_mate_reminders_due`].
 //!
 //! **Each wake is kept once it was heard**: a first mate that is not running, or is paused, is woken when it is. Past its
@@ -19,17 +19,8 @@ use super::reminders::{clock_of, next_daily};
 /// How often the tick reads the clock's wakes and the cap. A cap crossed is seen this late.
 pub const EVERY: Duration = Duration::from_secs(30);
 
-/// The mark of the retro Fleet woke a first mate for, and of the word that it is past its cap.
-const RETRO: &str = "retro";
+/// The mark of the word that a first mate is past its cap.
 const CAP_TOLD: &str = "cap_told";
-
-/// The local hour its retro is asked for, and after.
-const RETRO_HOUR: i64 = 18;
-
-/// What the first mate is woken with for its retro.
-const RETRO_WORDS: &str = "Time for today's retro. Read your record with list_first_mate_acts since this morning, \
-    and if that act is absent, read your own thread. Write what you did, what he undid and what you would change, as a page \
-    under .armada/documents/ in your folder. Keep it to a screen.";
 
 /// The local date as the marks keep it: `2026-12-02`.
 fn day_of(reading: &crate::clock::LocalReading) -> String {
@@ -37,7 +28,7 @@ fn day_of(reading: &crate::clock::LocalReading) -> String {
 }
 
 impl Fleet {
-    /// Once a tick: the cap read, then each due reminder and today's retro told to the first mate that runs.
+    /// Once a tick: the cap read, then each due reminder told to the first mate that runs.
     pub async fn first_mate_reminders_due(self: &Arc<Self>) {
         let Some(now) = self.now().epoch_millis() else { return };
         let on = self.first_mates_on().await;
@@ -48,7 +39,6 @@ impl Fleet {
         };
         self.first_mate_caps_read(&on, now, offset).await;
         self.first_mate_reminders_told(now).await;
-        self.first_mate_retros_told(&on, now, offset).await;
     }
 
     /// Whether `project`'s first mate is past today's cap as the last tick read it. **Never reads the store.**
@@ -87,24 +77,6 @@ impl Fleet {
             };
             if let Err(why) = kept {
                 self.warned("a first mate's reminder was not moved on", format!("{}: {why:?}", reminder.project));
-            }
-        }
-    }
-
-    /// From [`RETRO_HOUR`] local on, the retro asked of each first mate that runs and has not been asked today.
-    async fn first_mate_retros_told(self: &Arc<Self>, on: &[String], now: i64, offset: i64) {
-        let reading = reading_at(now, offset);
-        if reading.hour < RETRO_HOUR {
-            return;
-        }
-        let day = day_of(&reading);
-        for project in on {
-            if self.store().lock().await.first_mate_day_marked(project, RETRO).ok().flatten().as_deref() == Some(day.as_str()) {
-                continue;
-            }
-            let Some(mate) = self.first_mate_to_wake(project).await else { continue };
-            if matches!(self.told_the_first_mate(&mate, RETRO_WORDS).await, Ok(true)) {
-                let _ = self.store().lock().await.mark_first_mate_day(project, RETRO, &day);
             }
         }
     }

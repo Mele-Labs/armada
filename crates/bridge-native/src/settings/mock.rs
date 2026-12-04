@@ -9,6 +9,24 @@ use ipc::{Projects, RepositorySummary, ResolvedReviews, ResolvedValue, ResolvedV
 
 use super::wire::Refused;
 
+/// The files of the repository the walk of the judges a rule runs reads, as Fleet lists a checkout.
+pub const MOCK_REPOSITORY_FILES: [&str; 14] = [
+    "README.md",
+    "db/schema.sql",
+    "db/seeds.sql",
+    "db/migrations/001_init.sql",
+    "db/migrations/002_orders.sql",
+    "db/migrations/003_invoices.sql",
+    "db/migrations/README.md",
+    "crates/store/Cargo.toml",
+    "crates/store/src/lib.rs",
+    "crates/store/src/orders.rs",
+    "docs/api.md",
+    "docs/schema-notes.md",
+    "docs/runbook.md",
+    "docs/billing/invoices.md",
+];
+
 pub struct MockFleet {
     pub list: SettingsList,
     pub repositories: Vec<RepositorySummary>,
@@ -474,7 +492,7 @@ impl MockFleet {
         if !self.connected {
             return Err(Refused::said("Fleet is not connected"));
         }
-        let armada = [("tracker_write", "asks"), ("forge_write", "asks"), ("draft", "asks"), ("start_job", "asks"), ("start_watch", "acts"), ("tell_agent", "acts"), ("run_command", "acts"), ("run_agent", "acts"), ("run_review_tools", "acts")]
+        let armada = [("tracker_write", "asks"), ("forge_write", "asks"), ("draft", "asks"), ("start_job", "asks"), ("start_watch", "acts"), ("tell_agent", "acts"), ("run_command", "acts"), ("run_agent", "acts"), ("run_review_tools", "acts"), ("run_judges", "acts")]
             .into_iter()
             .map(|(kind, autonomy)| ipc::ActKindDefault { kind: kind.into(), autonomy: autonomy.into() })
             .collect();
@@ -620,6 +638,31 @@ impl MockFleet {
         Ok(crate::mock::judge_types_seen(&self.judge_types, project))
     }
 
+    /// `GET /manifest/files` on the mock repository: its files, and the folders they stand in, whose paths hold the letters of
+    /// `query` in order.
+    pub fn files_found(&self, query: &str) -> Result<ipc::FilesFound, Refused> {
+        if !self.connected {
+            return Err(Refused::said("Fleet is not connected"));
+        }
+        let typed = query.trim().to_lowercase();
+        let has = |path: &&str| typed.is_empty() || crate::new_project::fuzzy(&typed, &path.to_lowercase()).is_some();
+        let paths: Vec<String> = MOCK_REPOSITORY_FILES.iter().filter(|path| has(path)).map(|path| path.to_string()).collect();
+        let mut folders: Vec<String> = Vec::new();
+        for path in MOCK_REPOSITORY_FILES {
+            let mut at = 0;
+            while let Some(next) = path[at..].find('/') {
+                at += next;
+                let folder = path[..at].to_string();
+                if !folders.contains(&folder) {
+                    folders.push(folder);
+                }
+                at += 1;
+            }
+        }
+        folders.retain(|folder| typed.is_empty() || crate::new_project::fuzzy(&typed, &folder.to_lowercase()).is_some());
+        Ok(ipc::FilesFound { paths, folders })
+    }
+
     /// `POST /judge_types/:repository`: a copy kept in Kit, for all projects or one, or in the repository. A name already
     /// kept in that place is refused unless the save says to replace it.
     pub fn save_judge_type(&mut self, save: ipc::SaveJudgeType) -> Result<(), Refused> {
@@ -739,6 +782,17 @@ impl MockFleet {
         self.drafts.keep_rule(rule);
         // The tools in the order the sketch lists them.
         self.resolved_tools.sort_by_key(|tool| ["risks", "adversarial-review", "simplify", "bugs"].iter().position(|id| *id == tool.id).unwrap_or(usize::MAX));
+    }
+
+    /// For the walk of the judges a rule runs: the project work-api, three judge types, and the rule that has System design read a
+    /// pull request only when it changes the migrations, README apart.
+    pub fn judge_rules_project(&mut self) {
+        let member = ipc::ProjectMember { manifest_id: ipc::ManifestId::carried("sample-api"), folder: None };
+        self.projects.projects.push(ipc::Project { id: "work-api".into(), name: "work-api".into(), members: vec![member], ..ipc::Project::default() });
+        self.judge_types.retain(|one| ["adversarial", "system-design", "api-review"].contains(&one.id.as_str()));
+        let mut rule = super::judge_rule::made_rule("system-design", "System design", "work-api");
+        rule.conditions.push(ipc::RuleCondition::ChangesFiles { files: vec!["db/migrations/".into(), "!db/migrations/README.md".into()] });
+        self.drafts.keep_rule(rule);
     }
 
     pub fn deletable_projects(&mut self) {

@@ -533,7 +533,7 @@ impl JobView {
                     column = column.children(self.open_work(id, job, look, cx));
                     return Some(labelled(column, Role::Region, "Plan").into_any_element());
                 }
-                let track = self.plan_track(Track { scope: scope.clone(), plan, live: plan.approved, changes: None, ground: token::BG_BASE }, Hooks { pressed: &pressed, flip: flip.clone(), under: &under, menu: true }, look, cx);
+                let track = self.plan_track(Track { scope: scope.clone(), plan, live: plan.approved, changes: None, ground: token::BG_BASE }, Hooks { pressed: &pressed, flip: flip.clone(), beside: &|_| None, under: &under, menu: true }, look, cx);
                 column = column
                     .child(div().text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).text_color(look.color(ink)).child(said))
                     .children((!headline.is_empty()).then(|| {
