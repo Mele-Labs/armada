@@ -2040,7 +2040,16 @@ pub fn patches(key: &str) -> Option<ipc::PullRequestFilePatches> {
     }
     let pulls = ipc::decode::<Pulls>("pull request patches", include_bytes!("../fixtures/panes-patches.json"))
         .unwrap_or_else(|why| panic!("the patches fixture does not decode: {why}"));
-    pulls.pulls.into_iter().find(|one| one.key == key).map(|one| one.patches)
+    pulls.pulls.into_iter().find(|one| one.key == key).map(|one| one.patches).or_else(|| crate::mock_pull_files::patches(key))
+}
+
+/// A file of a pull request whole at one side, as `GET /pull_request_file_contents/:repository/:number` answers it, by
+/// `manifest#number`: `None` where the mock holds nothing for that pull request.
+pub fn pull_file_content(key: &str, path: &str, side: ipc::PullRequestSide) -> Option<Result<ipc::RepositoryFile, String>> {
+    if !panes_named() {
+        return None;
+    }
+    crate::mock_pull_files::content(key, path, side)
 }
 
 /// A Job's branch as `GET /sessions/branch_patch?session_id=` answers it, by the Job's id.
@@ -2100,7 +2109,7 @@ pub fn pull_page(key: &str) -> Option<ipc::PullRequestPage> {
         return None;
     }
     let pages = ipc::decode::<Pages>("pull request pages", include_bytes!("../fixtures/pulls-pages.json")).unwrap_or_else(|why| panic!("the pull request pages fixture does not decode: {why}"));
-    pages.pulls.into_iter().find(|one| one.key == key).map(|one| one.page)
+    pages.pulls.into_iter().find(|one| one.key == key).map(|one| crate::mock_pull_files::grown(key, one.page))
 }
 
 /// The range since a person last looked, as `GET /pull_request_compares/:repository/:number` answers it, by

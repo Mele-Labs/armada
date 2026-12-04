@@ -41,6 +41,10 @@ pub(super) struct Panes {
     pub(super) patches: HashMap<String, Result<PullRequestFilePatches, String>>,
     /// Each pull request file's patch split into lines, by `{manifest}#{number}\0{path}`, kept while its patch is the same.
     pub(super) parsed: std::cell::RefCell<HashMap<String, super::pr_files::Parsed>>,
+    /// Each pull request file read whole, by `{manifest}#{number}\0{side}\0{path}` (`pr_whole`).
+    pub(super) contents: HashMap<String, super::pr_whole::Content>,
+    /// The reads of those still being made ready off the main thread, by the same key.
+    pub(super) reading: HashMap<String, Task<()>>,
     /// Each Job's branch against where it met the base, as Fleet answered, by the Job's id: kept while it is read again.
     branch_patches: HashMap<String, Result<ipc::SessionBranchPatch, String>>,
     /// The tests that reach each pull request's changed files, by `{manifest}#{number}`: None where the map holds no edge.

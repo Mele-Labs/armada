@@ -12,6 +12,7 @@ use ipc::{JudgeKind, JudgeNote, PullRequestFile, PullRequestFileStatus, PullRequ
 use super::pr_panel::{diff_size, mark, stand_ins, PullPanel, Tone};
 use super::rows::{glyph, mono, tip, Size};
 use super::judge::Pinned;
+use super::pr_whole::{Content, EMPTY_SAID, WHOLE_SAID};
 use super::JobView;
 use crate::diff;
 use crate::labels::labelled;
@@ -380,12 +381,14 @@ impl JobView {
         }
         let Some(key) = panel.patches_key() else { return };
         if self.panes.patches.contains_key(&key) {
+            self.want_pull_wholes(window, cx);
             return;
         }
         let (Some(manifest), number) = (panel.pull.manifest.clone(), panel.pull.number) else { return };
         if self.fleet.is_none() {
             if let Some(patches) = crate::mock::patches(&key) {
                 self.panes.patches.insert(key, Ok(patches));
+                self.want_pull_wholes(window, cx);
             }
             return;
         }
@@ -393,9 +396,10 @@ impl JobView {
             format!("/pull_request_patches/{}/{number}", super::wire::encoded(&manifest)),
             window,
             cx,
-            Box::new(move |this, answer, _, cx| {
+            Box::new(move |this, answer, window, cx| {
                 let read = answer.and_then(|bytes| ipc::decode::<PullRequestFilePatches>("PullRequestFilePatches", &bytes).map_err(|why| why.to_string()));
                 this.panes.patches.insert(key, read);
+                this.want_pull_wholes(window, cx);
                 cx.notify();
             }),
         );
@@ -462,8 +466,13 @@ impl JobView {
     }
 
     /// A file's patch split into lines, the split kept while the patch is the same.
+    /// A file the forge sent no patch for is the file read whole at the head, once it is read.
     pub(super) fn parsed_file(&self, key: &str, path: &str, one: Option<&ipc::PullRequestFilePatch>) -> (Rc<diff::Drawn>, Rc<Vec<Option<(u64, bool)>>>) {
-        let (patch, said) = (one.and_then(|one| one.patch.as_deref()), one.and_then(|one| one.said.as_deref()));
+        let whole = one.filter(|one| one.patch.is_none()).and_then(|_| self.whole_of(key, path));
+        let (patch, said) = match whole.as_deref() {
+            Some(whole) => (Some(whole), None),
+            None => (one.and_then(|one| one.patch.as_deref()), one.and_then(|one| one.said.as_deref())),
+        };
         let at = format!("{key}\0{path}");
         if let Some(kept) = self.panes.parsed.borrow().get(&at).filter(|kept| kept.patch.as_deref() == patch && kept.said.as_deref() == said) {
             return (kept.drawn.clone(), kept.places.clone());
@@ -573,8 +582,13 @@ impl JobView {
                     Some(Err(why)) => quiet(look, why),
                     Some(Ok(patches)) => {
                         let one = patches.files.iter().find(|one| one.path == file.path);
+                        // A file the forge sent no patch for is read whole at the head, and drawn under a sentence that says so.
+                        let whole = one.filter(|one| one.patch.is_none()).and_then(|_| self.whole_read(read_key.as_deref().unwrap_or(""), &file.path));
                         let (drawn, places) = self.parsed_file(read_key.as_deref().unwrap_or(""), &file.path, one);
+                        let whole_said = matches!(whole, Some(Content::Text { .. })).then(|| noted(look, format!("pull-file-whole:{at}"), WHOLE_SAID));
                         match drawn.files.first() {
+                            _ if matches!(whole, Some(Content::Reading)) => div().p(look.length(token::SPACE_3)).child(stand_ins(look, &format!("pull-file-reading:{at}"), &[0.9, 0.7, 0.8])).into_any_element(),
+                            None if matches!(whole, Some(Content::Text { text, .. }) if text.is_empty()) => noted(look, format!("pull-file-whole:{at}"), EMPTY_SAID),
                             Some(lines) => {
                                 let mut slots = self.note_slots(panel, &file.path, &drawn, &places, look, cx);
                                 slots.lazy = Some(Self::lazy_lines(panel, &file.path, lines.lines.len(), &first_rows));
@@ -623,7 +637,7 @@ impl JobView {
                                     };
                                     slots.under.insert(index, stood);
                                 }
-                                div().flex().flex_col().children(drawn.cut.clone().map(|cut| quiet(look, &cut))).child(diff::lines_with(format!("pull-file-lines:{at}"), &lines.lines, look, slots)).into_any_element()
+                                div().flex().flex_col().children(whole_said).children(drawn.cut.clone().map(|cut| quiet(look, &cut))).child(diff::lines_with(format!("pull-file-lines:{at}"), &lines.lines, look, slots)).into_any_element()
                             }
                             None => quiet(look, drawn.empty.as_deref().unwrap_or("")),
                         }
@@ -931,6 +945,11 @@ impl JobView {
     }
 }
 
+/// [`quiet`] that VoiceOver reads as a note, for a fact about the lines under it.
+fn noted(look: &Look, id: String, said: &'static str) -> AnyElement {
+    labelled(div().id(SharedString::from(id)).child(quiet(look, said)), Role::Note, said).into_any_element()
+}
+
 /// A sentence in the place of a file's lines: why it has none, or where they were cut.
 fn quiet(look: &Look, said: &str) -> AnyElement {
     div()
@@ -946,6 +965,34 @@ fn quiet(look: &Look, said: &str) -> AnyElement {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #2214 open on Files: the mock gives it an added file the forge sent no patch for.
+    fn files_of_2214(cx: &mut gpui::TestAppContext) -> (gpui::Entity<JobView>, &mut gpui::VisualTestContext) {
+        use super::super::parts_fold::{redraw, rooted_job};
+        let (view, cx) = rooted_job(cx, "job-pulls", "mock-01", gpui::size(px(2400.), px(900.)), |_| {});
+        view.update_in(cx, |view, window, cx| {
+            let pull = view.pulls_of("mock-01", cx).into_iter().find(|pull| pull.number == 2214).expect("the Job holds #2214");
+            view.open_pull(pull, window, cx);
+            view.pull_tab(super::super::pr_panel::PullTab::Files, window, cx);
+        });
+        redraw(cx);
+        (view, cx)
+    }
+
+    #[gpui::test]
+    fn an_added_file_the_forge_sent_no_patch_for_is_drawn_whole_from_the_head(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::drawn;
+        let (view, cx) = files_of_2214(cx);
+        let added = crate::mock_pull_files::ADDED;
+        view.update_in(cx, |view, _, cx| {
+            let at = view.pull_panel().and_then(|panel| panel.page()).and_then(|page| page.files.iter().position(|file| file.path == added)).expect("#2214 lists the added file");
+            view.pull_file_pressed(at, added.to_string(), cx);
+        });
+        super::super::parts_fold::redraw(cx);
+        assert!(drawn(cx, Role::Note, WHOLE_SAID), "the sentence says the forge sent no diff");
+        assert!(drawn(cx, Role::Button, "Note for the job on +//! Reading the forge again when it answers with nothing."), "the file's first line is drawn as added, with its gutter");
+        assert!(!drawn(cx, Role::Button, "Note for the job on +pub fn reread_39(read: impl Fn() -> Option<String>) -> Option<String> {"), "its far lines wait until they come near the view");
+    }
 
     #[test]
     fn a_note_names_a_line_only_with_digits_after_its_last_colon() {

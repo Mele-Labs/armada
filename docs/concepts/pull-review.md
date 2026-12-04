@@ -58,6 +58,10 @@ Re-run and the close both mark the new commit seen, so the line does not come ba
 
 **A file's patch is read the first time its change is shown.** The forge numbers a line by path, line and side; the diff draws no numbers, so `classic-final:apps/desktop/src/renderer/src/pr-review/patch.ts` is the one place the two meet.
 
+**A text file the forge sends no patch for is read whole at the head** (`get_pull_request_file_content`), as the forge omits the patch of a file with too many lines and of an empty one.
+The Job's pull request panel draws it in the diff's place under a sentence that says so: every line added where the file is new, every line kept where it changed.
+A file Fleet will not read as text, such as an archive, keeps the forge's sentence.
+
 ## Since you looked
 
 **Fleet remembers the head he last left each pull request at**, keyed by repository, manifest and number, in its store on his Mac and never on the forge.

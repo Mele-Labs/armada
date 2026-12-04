@@ -116,6 +116,25 @@ pub fn file_diff_of(path: &str, patch: Option<&str>, said: Option<&str>) -> Draw
     drawn
 }
 
+/// A file read whole, as one hunk of a patch: every line added where the file is new, else every line kept.
+/// Empty for an empty file.
+pub fn whole_patch(text: &str, added: bool) -> String {
+    if text.is_empty() {
+        return String::new();
+    }
+    let rows: Vec<&str> = text.strip_suffix('\n').unwrap_or(text).split('\n').collect();
+    let count = rows.len();
+    let (head, sign) = if added { (format!("@@ -0,0 +1,{count} @@"), '+') } else { (format!("@@ -1,{count} +1,{count} @@"), ' ') };
+    let mut patch = String::with_capacity(text.len() + count + head.len() + 1);
+    patch.push_str(&head);
+    for row in rows {
+        patch.push('\n');
+        patch.push(sign);
+        patch.push_str(row);
+    }
+    patch
+}
+
 fn kind_of(row: &str) -> Option<LineKind> {
     if row.starts_with("@@") {
         Some(LineKind::Hunk)
@@ -629,6 +648,18 @@ mod tests {
         let old: Vec<_> = excerpt(patch, 12, true).unwrap().into_iter().map(|line| line.text).collect();
         assert_eq!(old, vec!["@@ -10,6 +10,7 @@", " a", " b", "-c"]);
         assert!(excerpt(patch, 40, false).is_none());
+    }
+
+    #[test]
+    fn a_file_read_whole_is_one_hunk_of_added_or_kept_lines_numbered_at_the_head() {
+        let added = file_diff_of("a.rs", Some(&whole_patch("fn a() {}\n\nfn b() {}\n", true)), None);
+        let lines = &added.files[0].lines;
+        assert_eq!(lines.iter().map(|line| line.text.as_str()).collect::<Vec<_>>(), vec!["@@ -0,0 +1,3 @@", "+fn a() {}", "+", "+fn b() {}"]);
+        assert_eq!(places(lines), vec![None, Some((1, false)), Some((2, false)), Some((3, false))]);
+        let kept = file_diff_of("a.rs", Some(&whole_patch("one\ntwo", false)), None);
+        assert_eq!(kept.files[0].lines.iter().map(|line| line.kind).collect::<Vec<_>>(), vec![LineKind::Hunk, LineKind::Context, LineKind::Context]);
+        assert_eq!(places(&kept.files[0].lines)[2], Some((2, false)));
+        assert_eq!(whole_patch("", true), "");
     }
 
     #[test]
