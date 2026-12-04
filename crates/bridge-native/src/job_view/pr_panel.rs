@@ -79,6 +79,8 @@ pub(super) struct PullPanel {
     pub copied: bool,
     /// The files whose tests are opened under their row in the list.
     pub reach_open: HashSet<String>,
+    /// The Markdown files Files draws as their Preview, by path.
+    pub previews: HashSet<String>,
     /// The file list's one focus, its current row, and the folders folded in it (`FileRows`).
     pub files_focus: gpui::FocusHandle,
     pub files_at: Option<super::pr_files::FileNav>,
@@ -685,6 +687,7 @@ impl JobView {
             current: None,
             land: None,
             reach_open: HashSet::new(),
+            previews: HashSet::new(),
             files_focus: cx.focus_handle().tab_stop(true),
             files_at: None,
             folded: HashSet::new(),

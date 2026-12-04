@@ -572,6 +572,11 @@ impl JobView {
             .map(|(at, file)| {
                 let (icon, said, tone) = status_look(file.status);
                 let current = panel.current.as_deref() == Some(file.path.as_str());
+                // A picture draws as one, and a Markdown file may draw as its Preview, where Files shows the whole pull request.
+                let whole_pull = panel.commit.is_none();
+                let picture = whole_pull && super::pr_whole::picture_format(&file.path).is_some();
+                let previewable = whole_pull && file.status != PullRequestFileStatus::Removed && super::pr_whole::is_markdown(&file.path);
+                let previewing = previewable && panel.previews.contains(&file.path);
                 let head = div()
                     .flex()
                     .items_center()
@@ -584,6 +589,7 @@ impl JobView {
                     .border_color(look.color(token::BORDER_SUBTLE))
                     .child(mark(look, format!("pull-file-status:{at}"), icon, said, tone))
                     .child(div().flex_1().min_w_0().truncate().font_family(mono(look)).text_size(look.length(token::TEXT_XS)).font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).child(SharedString::from(file.path.clone())))
+                    .children(previewable.then(|| self.preview_switch(&file.path, at, previewing, look, cx)))
                     .child(diff_size(look, format!("pull-file-size:{at}"), file.additions, file.deletions));
                 let threads: Vec<AnyElement> = page
                     .threads
@@ -596,6 +602,8 @@ impl JobView {
                 // on a line the diff does not draw stays under the file's head.
                 let mut drawn_lines: Vec<u64> = Vec::new();
                 let body: AnyElement = match read {
+                    _ if picture => self.pull_picture(read_key.as_deref().unwrap_or(""), file, at, look),
+                    _ if previewing => self.pull_preview(read_key.as_deref().unwrap_or(""), &file.path, at, look, cx),
                     None => div().p(look.length(token::SPACE_3)).child(stand_ins(look, &format!("pull-file-reading:{at}"), &[0.9, 0.7, 0.8])).into_any_element(),
                     Some(Err(why)) => quiet(look, why),
                     Some(Ok(patches)) => {
@@ -971,7 +979,7 @@ fn noted(look: &Look, id: String, said: &'static str) -> AnyElement {
 }
 
 /// A sentence in the place of a file's lines: why it has none, or where they were cut.
-fn quiet(look: &Look, said: &str) -> AnyElement {
+pub(super) fn quiet(look: &Look, said: &str) -> AnyElement {
     div()
         .p(look.length(token::SPACE_3))
         .bg(look.color(token::BG_SUNKEN))
@@ -1024,6 +1032,27 @@ mod tests {
         assert!(coloured > 100, "most of its lines take hues: {coloured}");
         let patched = hued(&view, cx, crate::mock_pull_files::FORGE).expect("a file the forge sent a patch for is coloured");
         assert!(patched > 3, "its lines take hues: {patched}");
+    }
+
+    #[gpui::test]
+    fn a_picture_draws_its_base_beside_its_head_and_a_markdown_file_previews_as_prose(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::{drawn, redraw};
+        use super::super::pr_panel::PullTab;
+        use crate::mock_pull_files::{MARKDOWN, PICTURE};
+        let (view, cx) = files_of_2214(cx);
+        assert!(drawn(cx, Role::Image, &format!("{PICTURE} at the base")), "the changed picture's base is drawn");
+        assert!(drawn(cx, Role::Image, &format!("{PICTURE} at the head")), "and its head beside it");
+        assert!(drawn(cx, Role::RadioGroup, &format!("Show {MARKDOWN} as")), "a Markdown file's head offers Diff or Preview");
+        assert!(!drawn(cx, Role::Article, &format!("Preview of {MARKDOWN}")), "it opens on its diff");
+        view.update_in(cx, |view, window, cx| view.preview_pull_file(MARKDOWN, true, window, cx));
+        redraw(cx);
+        assert!(drawn(cx, Role::Article, &format!("Preview of {MARKDOWN}")), "Preview draws its head as prose");
+        view.update_in(cx, |view, window, cx| {
+            view.pull_tab(PullTab::Overview, window, cx);
+            view.pull_tab(PullTab::Files, window, cx);
+        });
+        redraw(cx);
+        assert!(drawn(cx, Role::Article, &format!("Preview of {MARKDOWN}")), "the panel keeps the Preview while it is open");
     }
 
     #[test]

@@ -62,6 +62,9 @@ Re-run and the close both mark the new commit seen, so the line does not come ba
 The Job's pull request panel draws it in the diff's place under a sentence that says so: every line added where the file is new, every line kept where it changed.
 A file Fleet will not read as text, such as an archive, keeps the forge's sentence.
 
+**A picture is drawn as one** in the panel's Files: a PNG, JPEG, GIF, WebP or SVG file, its base beside its head where it changed, the one side alone where it was added or removed.
+**A Markdown file's head has a Diff and Preview switch.** Preview draws the file at the head as the panel draws a description, and the panel keeps the choice for each file while it is open.
+
 ## Since you looked
 
 **Fleet remembers the head he last left each pull request at**, keyed by repository, manifest and number, in its store on his Mac and never on the forge.
