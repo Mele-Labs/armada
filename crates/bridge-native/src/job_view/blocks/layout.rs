@@ -33,9 +33,12 @@ impl BlockPage {
         let mut rows: Vec<AnyElement> = Vec::new();
         let measure = self.bounds.get(COLUMN).cloned();
         // The requests he holds stand at the top of the notes, or under the header where the notes stand under the words.
-        let requests = self.requests(shape, cx);
+        // A draft's notes go with his Ask for changes, so it has no Send of its own, and the sheet's head is its title.
+        let noted = self.place == super::Place::Noted;
+        let requests = if noted { None } else { self.requests(shape, cx) };
         let (side, under) = if gutter { (requests, None) } else { (None, requests) };
-        rows.push(self.row("~header", self.header(document, shape, cx), side, px(0.), shape, room, measure, cx));
+        let header = if noted { div().into_any_element() } else { self.header(document, shape, cx) };
+        rows.push(self.row("~header", header, side, px(0.), shape, room, measure, cx));
         rows.extend(under.map(|send| div().flex().pt(look.length(token::SPACE_4)).child(send).into_any_element()));
         let lead = document.blocks.first().filter(|first| matches!(first.body, BlockBody::Prose { size: ProseSize::Lead, .. }));
         let mut rest: &[Block] = &document.blocks;

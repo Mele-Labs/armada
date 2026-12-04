@@ -95,7 +95,21 @@
      "init",
      "recompile"
     ]
-   }
+   },
+   "waiting_for": [
+    {
+     "id": "draft:dra-1",
+     "text": "Pull request description",
+     "since": "2026-11-10T22:02:00Z",
+     "source": "draft"
+    },
+    {
+     "id": "draft:dra-2",
+     "text": "Release note for 0.43",
+     "since": "2026-11-10T22:01:00Z",
+     "source": "draft"
+    }
+   ]
   }
  ]
 }

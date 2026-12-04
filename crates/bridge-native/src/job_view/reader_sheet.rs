@@ -218,6 +218,9 @@ impl JobView {
     /// of the detail between its head and its answer bar, edge to edge, which the page scrolls inside. A page that asks has its
     /// talk over it and the held comments' bar under it, as its tab does.
     pub(super) fn review_page_stage(&self, item: &Item, cx: &Context<Self>) -> Option<AnyElement> {
+        if item.kind == Kind::Draft {
+            return self.draft_sheet_stage(&item.job, &item.id);
+        }
         let alone = item.kind == Kind::Document || self.page_alone(item);
         let (page, revision, _) = self.panel_pages_of(item, cx).into_iter().next().filter(|_| alone)?;
         if ipc::blocks::is_block_document(&page) {

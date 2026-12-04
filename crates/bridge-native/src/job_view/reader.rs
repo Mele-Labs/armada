@@ -913,8 +913,8 @@ impl JobView {
         let counts: Vec<usize> = typed.iter().map(Vec::len).collect();
         let all = super::blocks::as_written(typed.concat(), written);
         let ids: Vec<String> = all.iter().filter_map(|one| one.id.clone()).collect();
-        let (page, carrying) = self.draft_page(id, format!("reader:{name}"), window, cx);
-        page.update(cx, |page, cx| page.drafted(all, cx));
+        let (page, carrying) = self.draft_page(id, format!("reader:{name}"), super::blocks::Place::Draft, window, cx);
+        page.update(cx, |page, cx| page.drafted("", all, cx));
         let mut views = Vec::new();
         let mut at = 0;
         for (block, count) in blocks.into_iter().zip(counts) {

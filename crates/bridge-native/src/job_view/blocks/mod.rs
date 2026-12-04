@@ -17,6 +17,7 @@ mod cards;
 mod chart;
 mod controls;
 mod draft;
+mod draft_notes;
 mod find;
 mod header;
 mod layout;
@@ -46,14 +47,15 @@ use crate::look::{token, ActiveLook, Look, Token};
 use theme::Shape;
 
 /// Where a block page is drawn: in its Job's tab, in the review sheet, or as the miniature on its card in the thread; or a
-/// draft's blocks, whole on its card or a block at a time in the reader (`draft.rs`). Each has a page of its own, so no two
-/// share an element.
+/// draft's blocks, whole on its card or a block at a time in the reader (`draft.rs`), or whole in the review sheet with
+/// his notes beside them (`draft_notes.rs`). Each has a page of its own, so no two share an element.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Place {
     Tab,
     Sheet,
     Card,
     Draft,
+    Noted,
 }
 
 /// How large a card's miniature draws the page.
@@ -84,6 +86,8 @@ pub(super) enum BlockEvent {
     Link(String),
     /// Run on a code block the Job offers to run: the command, run on his Mac as a thread's run is.
     Run(String),
+    /// A note kept on a draft's words, to go with his Ask for changes.
+    Noted { block: String, quote: String, text: String, request: bool },
 }
 
 /// One margin thread as a note shows it.
@@ -179,6 +183,8 @@ pub(super) struct BlockPage {
     /// The match the page went to.
     at_match: usize,
     shape: RefCell<Option<(Look, Rc<Shape>)>>,
+    /// The note he is writing on a draft's words.
+    writing: Option<draft_notes::Writing>,
     /// The code block whose Copy reads Copied, for a moment.
     copied: Option<String>,
     _copied: Option<gpui::Task<()>>,
@@ -233,6 +239,7 @@ impl BlockPage {
             matches: Vec::new(),
             at_match: 0,
             shape: RefCell::new(None),
+            writing: None,
             copied: None,
             _copied: None,
             book: None,
@@ -373,7 +380,9 @@ impl BlockPage {
         let mut marks: Vec<(std::ops::Range<usize>, gpui::Hsla)> = Vec::new();
         // A draft's notes are the reader's, each on one of its blocks: they mark the words of every block it holds, in his colour.
         let drafted = self.place == Place::Draft;
-        for note in self.world.notes.iter().flatten().filter(|note| note.block == key || (drafted && key.split('-').next() == Some(note.block.as_str()))) {
+        // A draft's note in the sheet is on a block, and a list's words are a view an item.
+        let noted = self.place == Place::Noted;
+        for note in self.world.notes.iter().flatten().filter(|note| note.block == key || (drafted && key.split('-').next() == Some(note.block.as_str())) || (noted && key.split('/').next() == Some(note.block.as_str()))) {
             let Some(range) = super::reader::locate(&text, &note.quote) else { continue };
             let lit = self.lit.as_deref() == Some(note.thread.as_str());
             let ink = if drafted { look.color(token::YOU).opacity(0.28) } else { note_ink(&look, note.request).opacity(if lit { 0.4 } else { 0.2 }) };
@@ -555,7 +564,8 @@ impl Render for BlockPage {
             return root.child(self.miniature(&document, &shape, cx)).into_any_element();
         }
         let column = self.column(&document, &shape, room, cx);
-        labelled(root.child(column), Role::Region, format!("Document: {}", document.title)).into_any_element()
+        let said = if self.place == Place::Noted { "Draft words" } else { "Document" };
+        labelled(root.child(column), Role::Region, format!("{said}: {}", document.title)).into_any_element()
     }
 }
 

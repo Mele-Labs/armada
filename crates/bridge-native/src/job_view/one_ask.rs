@@ -617,8 +617,7 @@ impl JobView {
         .top_0()
         .left_0()
         .size_full();
-        let drawn = self.draft_drawn(true, job, item.strip_prefix("draft:").unwrap_or(item)).unwrap_or_else(|| SharedString::from(words).into_any_element());
-        let text = div().relative().flex_none().child(drawn).child(measure);
+        let text = div().relative().flex_none().child(SharedString::from(words)).child(measure);
         let held = item.to_string();
         let toggle = Rc::new(move |this: &mut Self, _: &mut Window, cx: &mut Context<Self>| this.toggle_draft_body(&held, cx));
         let shown = div().flex().flex_col().when(!open, |shown| shown.max_h(folded).overflow_hidden()).child(text);

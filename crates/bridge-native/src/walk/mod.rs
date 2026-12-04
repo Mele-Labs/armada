@@ -2697,7 +2697,7 @@ pub static WALKS: &[Walk] = &[
     },
     Walk {
         name: "native-blocks-draft",
-        title: "A draft written as blocks: drawn on its card and in the reader, copied as Markdown, approved",
+        title: "A draft written as blocks: drawn on its card and in the reader, copied as Markdown, noted in the review sheet and sent back",
         screen: Screen::Jobs,
         scenario: "blocks-draft",
         steps: blocks_draft::STEPS,

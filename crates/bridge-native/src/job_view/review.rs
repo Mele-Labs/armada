@@ -1299,7 +1299,9 @@ impl JobView {
     fn review_send_changes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(item) = self.review_open_ask(cx) else { return };
         let words = self.review_notes_text(&item, cx).trim().to_string();
-        if words.is_empty() {
+        // A draft's notes on its words go back without words of their own.
+        let noted = item.kind == Kind::Draft && !self.draft_item_notes(&item.job, &item.id).is_empty();
+        if words.is_empty() && !noted {
             self.review_focus_notes(window, cx);
             return;
         }
@@ -1343,6 +1345,13 @@ impl JobView {
         let mut body = answer_batch(&[&item], ItemHow::SendBack, |_| words.to_string());
         if let Some(one) = body.items.first_mut() {
             one.extras = extras;
+            // His notes on a draft's words go first, each naming its block, then his words on the whole.
+            if item.kind == Kind::Draft {
+                let mut noted = self.draft_item_notes(&item.job, &item.id);
+                noted.append(&mut one.notes);
+                one.notes = noted;
+                self.draft_notes_spent(&item.job, &item.id);
+            }
         }
         self.review_send(vec![item], Verdict::ChangesAsked, "/sessions/items/answer", ipc::encode(&body), window, cx);
     }
@@ -1782,7 +1791,7 @@ impl JobView {
 
     /// The registry's `review sheet` keys.
     fn review_sheet_act(&mut self, act: &crate::keymap::Act, window: &mut Window, cx: &mut Context<Self>) {
-        if self.review_noting(window, cx) {
+        if self.review_noting(window, cx) || self.draft_note_typing(window, cx) {
             cx.propagate();
             return;
         }
@@ -1830,7 +1839,8 @@ impl JobView {
             "escape" => {
                 // A list open over the bar's words goes first, then the panel over the page, then the Comment button over his
                 // selection, then the box, then the sheet.
-                if self.review_note_offering(cx) {
+                if self.draft_note_dropped(cx) {
+                } else if self.review_note_offering(cx) {
                     if let Some(note) = self.review().and_then(|review| review.note.as_ref()).map(|held| held.note.clone()) {
                         note.update(cx, |note, cx| note.close_offer(cx));
                     }
@@ -1841,7 +1851,7 @@ impl JobView {
             }
             "tab" => self.review_tab(event.keystroke.modifiers.shift, window, cx),
             _ => {
-                let noting = self.review_noting(window, cx);
+                let noting = self.review_noting(window, cx) || self.draft_note_typing(window, cx);
                 if !noting && self.margin_sheet_key(event, window, cx) {
                     cx.stop_propagation();
                     return;
@@ -2559,7 +2569,8 @@ impl JobView {
             )
         } else if changing {
             let (area, note) = review.note.as_ref().map(|held| (held.area.clone(), held.note.clone()))?;
-            let empty = area.read(cx).value().trim().is_empty();
+            // A draft's notes on its words are sent with no words of their own.
+            let empty = area.read(cx).value().trim().is_empty() && (item.kind != Kind::Draft || self.draft_item_notes(&item.job, &item.id).is_empty());
             let field = labelled(
                 div()
                     .id("review-note")

@@ -224,3 +224,18 @@ fn asking(body: &str) -> ipc::AskingToRun {
 const ONE_QUESTION: &str = r#"{"tool_name":"AskUserQuestion","tool_use_id":"t1","input":{"questions":[
   {"question":"Which clock?","header":"Clock","multiSelect":false,
    "options":[{"label":"Fake","description":""},{"label":"Frozen","description":""}]}]}}"#;
+
+#[tokio::test]
+async fn a_drafts_notes_on_words_go_back_with_ask_for_changes_naming_each_block_and_its_words() {
+    let rig = rig_placing(None);
+    let id = running(&rig).await;
+    let draft = drafted(&rig, &id).await;
+    let on = |quote: &str, block: &str, text: &str| ItemNote { text: text.into(), on: Some(ipc::NoteOn { quote: quote.into(), block: block.into() }) };
+    let notes = vec![on("Says why", "what", "Say which Jobs"), on("why", "", "Shorter"), ItemNote { text: "Keep it to two lines".into(), on: None }];
+
+    let outcomes = answered(&rig, vec![ItemAnswer { session_id: id.clone(), item: draft, how: ItemHow::SendBack, notes, extras: Default::default() }]).await;
+    assert_eq!(outcomes, [ItemSettled::Settled]);
+    let to_job = sent(&rig.rows(&id).await);
+    let said = "1. In block `what`, on \"Says why\": Say which Jobs\n2. On \"why\": Shorter\n3. Keep it to two lines";
+    assert!(to_job.contains(&drafting::sent_back(DRAFT, said)), "{to_job:?}");
+}

@@ -231,6 +231,7 @@ impl BlockPage {
             drawn.push(div().absolute().left(-gap - dot / 2.).top(words - dot / 2. + thick / 2.).size(dot).rounded_full().bg(note_ink(look, note.request)).into_any_element());
             drawn.push(div().absolute().top(top).left_0().w_full().child(self.note_card(note, shape, cx)).into_any_element());
         }
+        drawn.extend(self.writing_card(shape, gap));
         Some(div().absolute().top_0().left(column.right() - sheet.left() + gap).w(super::layout::gutter_width(look)).children(drawn).into_any_element())
     }
 
@@ -300,6 +301,13 @@ impl BlockPage {
                     .child(label)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
+                        // On a draft the note is written beside the words and goes with his Ask for changes.
+                        if this.place == super::Place::Noted {
+                            this.selected = None;
+                            gpui_base::TextSelection::clear(window, cx);
+                            this.write_note(block.clone(), quote.clone(), label == "Request change", window, cx);
+                            return;
+                        }
                         let at = this.picked_spot().or_else(|| this.spot(&block));
                         let section = this.section_of(&block);
                         this.selected = None;
@@ -393,13 +401,16 @@ impl BlockPage {
             .bg(mixed(look, hue, if lit { 0.12 } else { 0.06 }))
             .border(look.length(token::BORDER_WIDTH))
             .border_color(ink.opacity(if lit { 1. } else { 0.45 }))
-            .cursor_pointer()
             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.light(hovered.then(|| hover_thread.clone()), cx)))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                let at = this.spot(&block);
-                cx.emit(BlockEvent::Note { thread: thread.clone(), at });
-            }))
-            .tooltip(tip("Open the thread"))
+            // A draft's note has no thread: it waits to go with his Ask for changes.
+            .when(self.place != super::Place::Noted, |card| {
+                card.cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let at = this.spot(&block);
+                        cx.emit(BlockEvent::Note { thread: thread.clone(), at });
+                    }))
+                    .tooltip(tip("Open the thread"))
+            })
             .child(who)
             .child(div().text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::FG_SUBTLE)).child(SharedString::from(format!("\u{201c}{}\u{201d}", cut(&note.quote, 60)))))
             .child(div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(note.said.clone())))
