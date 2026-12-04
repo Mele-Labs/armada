@@ -406,7 +406,7 @@
   {
    "type": "heading",
    "text": "The theme is part of the document",
-   "id": "theme"
+   "id": "document-theme"
   },
   {
    "type": "prose",
