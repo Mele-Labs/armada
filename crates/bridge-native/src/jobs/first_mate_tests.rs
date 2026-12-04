@@ -259,6 +259,47 @@ fn the_switch_beside_its_name_turns_it_off_and_settings_reads_it_off(cx: &mut Te
     assert_eq!(settings.read_with(cx, |settings, _| settings.mate_page_runs()), Some(false), "Settings shows it off");
 }
 
+/// His note of 3 Dec on Does on its own: "Why is this not just a mirror of the setting panel?" The pane draws the Settings first
+/// mate page itself, inside the pane's width where the read-only list cut its values at the right edge. A press there posts the
+/// contract as Settings does, and Settings, open on the same project, draws the change without reading again.
+#[gpui::test]
+fn does_on_its_own_is_the_settings_page_inside_its_pane_and_a_press_there_is_what_settings_draws(cx: &mut TestAppContext) {
+    let Opened { cx, fleet, asked, kept, .. } = opened(cx);
+    // Settings, made in the same window and open on Armada's first mate page, reading it from Fleet as it does.
+    let settings = cx.update(|window, cx| cx.new(|cx| crate::settings::overlay::SettingsOverlay::new(crate::settings::wire::Wire::Live(fleet.clone()), window, cx)));
+    settings.update_in(cx, |settings, window, cx| settings.open_mate_page_on("armada", window, cx));
+    cx.run_until_parked();
+
+    // Tall enough that the whole page stands in the window, where a press can reach it.
+    cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(2600.)));
+    redraw(cx);
+    let tab = bounds(cx, Role::Tab, "First mate: Does on its own").expect("the tab is drawn");
+    cx.simulate_click(tab.center(), gpui::Modifiers::none());
+    redraw(cx);
+    let pane = bounds(cx, Role::Region, "Errands and what it does on its own").expect("the pane's body is drawn");
+    // The page's controls, every one of them, and each inside the pane.
+    for (name, mode) in [("Answer simple asks", "Off"), ("Nudge stuck Jobs", "Try"), ("Fold duplicate work", "On")] {
+        let one = bounds(cx, Role::RadioButton, &format!("{name}: {mode}")).unwrap_or_else(|| panic!("{name}: {mode} is drawn"));
+        assert!(one.origin.x + one.size.width <= pane.origin.x + pane.size.width + gpui::px(1.), "{name}: {mode} stands inside the pane: {one:?} in {pane:?}");
+    }
+    for (role, name) in [(Role::RadioGroup, "Answer simple asks"), (Role::TextInput, "Name"), (Role::Row, "Jobs building at once"), (Role::Row, "Daily tokens"), (Role::Row, "At night"), (Role::Row, "Brings you before approving"), (Role::Row, "Rules you taught it")] {
+        assert_eq!(drawn(cx, role, name), 1, "{name} is drawn in the pane");
+    }
+
+    // A press in the pane posts the contract whole, as Settings does, and Fleet keeps it.
+    let _ = asked.try_iter().count();
+    let nudge = bounds(cx, Role::RadioButton, "Nudge stuck Jobs: On").expect("Nudge stuck Jobs: On");
+    cx.simulate_click(nudge.center(), gpui::Modifiers::none());
+    redraw(cx);
+    let posted: Vec<String> = asked.try_iter().filter(|said| said.starts_with("POST /projects/project/armada/first_mate ")).collect();
+    assert_eq!(posted.len(), 1, "the press at {nudge:?} in {pane:?} posts the contract: {posted:?}");
+    assert!(kept.lock().expect("the contract").contains(r#"{"name":"nudge_stuck_jobs","mode":"acting"}"#), "and Fleet keeps the nudge on: {}", kept.lock().expect("the contract"));
+
+    // Settings draws what the pane saved without being opened again.
+    let nudged = |contract: Option<ipc::FirstMateContract>| contract.and_then(|contract| contract.switches.into_iter().find(|one| one.name == ipc::FirstMateSwitchName::NudgeStuckJobs)).map(|one| one.mode);
+    assert_eq!(nudged(settings.read_with(cx, |settings, _| settings.mate_page_contract())), Some(ipc::FirstMateSwitchMode::Acting), "Settings draws it on");
+}
+
 /// His words of 3 Dec: "I have no way to discuss these cards with the first mate." What he says about the item on the card and
 /// the first mate's reply to it, which joined that item's talk, are drawn under the card and nowhere else in the thread.
 #[gpui::test]
