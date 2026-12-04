@@ -1,0 +1,10 @@
+[operations.dismiss_board_proposal]
+kind = "command"
+transport = "HTTP"
+agent_access = "No"
+description = "Drop a change a Job proposed, and tell the Job"
+notes = """
+`POST /projects/project/:project/proposals/:proposal/dismiss`. Nothing of the project changes. The proposal goes, the Job is told in its thread, and `board_proposals.changed` publishes. Answers `BoardProposals` for the project. The same as Dismiss on its Needs you item, or removing the item. `docs/practices/protocol/projects.md`, *What a Job proposes*.
+
+404 `fleet.no_such_board_proposal` for one not held for the project.
+"""

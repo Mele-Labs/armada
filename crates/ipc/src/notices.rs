@@ -116,6 +116,8 @@ pub enum Notice {
     UatAsks,
     /// The person signed a test account in, or skipped it, when Fleet could not.
     AccountSignIn,
+    /// The person approved or dismissed a change the Job proposed for its project's board.
+    BoardProposal,
     /// The Check bay checked a commit the Job pushed: it passed, or the errors it found, each with its file and line.
     CheckBay,
 }
@@ -226,6 +228,7 @@ impl Notice {
             Notice::UatAsks => "uat_asks",
             Notice::AccountSignIn => "account_sign_in",
             Notice::CheckBay => "check_bay",
+            Notice::BoardProposal => "board_proposal",
         }
     }
 }

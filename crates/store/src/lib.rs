@@ -261,6 +261,8 @@ mod retro;
 mod review_runs;
 mod check_asks;
 pub use check_asks::KeptCheckAsk;
+mod board_proposals;
+pub use board_proposals::KeptBoardProposal;
 mod check_sets;
 pub use check_sets::{KeptCheckCard, KeptCheckMark, KeptCheckSet};
 pub mod review_lists_kept;

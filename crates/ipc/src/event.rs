@@ -238,6 +238,10 @@ pub enum Event {
     // `docs/practices/protocol/projects.md`.
     #[serde(rename = "projects.changed")]
     ProjectsChanged(Projects),
+    // The proposals Jobs hold for one project's board, whole, after one was made, replaced, approved or dismissed.
+    // `docs/practices/protocol/projects.md`, *What a Job proposes*.
+    #[serde(rename = "board_proposals.changed")]
+    BoardProposalsChanged(crate::BoardProposals),
     // The acts waiting for a Mac that could not be reached, every Mac's, whole, after one was kept, sent, refused or taken back.
     // `docs/practices/protocol/his-other-macs-fleets-half.md`.
     #[serde(rename = "queued.changed")]

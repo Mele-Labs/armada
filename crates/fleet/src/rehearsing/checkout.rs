@@ -126,6 +126,40 @@ impl Fleet {
         }
     }
 
+    /// A project's pinned command run once in `repository`'s main checkout, as
+    /// an entry of its own that no Manifest declares: the whole tree, exit 0
+    /// expected. `crate::project_boards` asks him first where the line is new.
+    pub(crate) async fn start_pinned_run(
+        self: Arc<Self>,
+        repository: &ipc::ManifestId,
+        name: &str,
+        run: &str,
+    ) -> Result<ipc::CheckoutRunUnderway, Refusal> {
+        let place = Place::of_checkout(self.checkout_named(Some(repository), None)?);
+        let owner = place.owner.clone();
+        if self.rehearsals().verifies().underway(place.checkout.root()) {
+            return Err(self.refused_run(&owner, Unrehearsable::VerifyUnderway));
+        }
+        if let Some(out) = self.rehearsals().in_flight(&place.owner) {
+            return Err(self.refused_run(&owner, Unrehearsable::AlreadyRunning { name: out.name }));
+        }
+        let tree = self.tree_at(&place);
+        let entry = Entry {
+            name: name.to_string(),
+            run: run.to_string(),
+            expect_exit_code: 0,
+            requires: Vec::new(),
+            narrow: None,
+            destructive: false,
+        };
+        let command = entry.run.clone();
+        Arc::clone(&self)
+            .started_at(place, tree, entry, command, ipc::Requester::outside(), None)
+            .await
+            .map(|underway| underway.of_checkout())
+            .map_err(|why| self.refused_run(&owner, why))
+    }
+
     /// `entry_at`'s refusals, against a workspace's own file rather than the
     /// root's.
     fn workspace_entry_at(

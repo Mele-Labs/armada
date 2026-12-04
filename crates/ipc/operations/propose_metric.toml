@@ -1,0 +1,11 @@
+[operations.propose_metric]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Propose a live metric for the board of this Job's own project, such as a QA environment's status or a UAT pass and fail count. Fleet tries the recipe first and holds it only where it read, or where only this Mac's token is missing; the person approves or dismisses it in his Needs you, and approving adds its block at the bottom of a saved board. Body: {recipe: {id, title, call, map, credential?, every_secs?}, session_id?}, call one of {kind: cli, argv, env?}, {kind: http, method, url, headers?, body?} or {kind: mcp, server, tool, arguments?}. Proposing the same id again replaces this Job's held one. You are told when he answers"
+notes = """
+`POST /project_board/metrics/propose`, body `ProposeMetric { recipe, session_id? }`. Answers `BoardProposal` with `change: { kind: "metric", recipe }`, and publishes `board_proposals.changed`. `replaces` is true where the project keeps a recipe of that id. `docs/practices/protocol/projects.md`, *What a Job proposes*.
+
+422 `fleet.metric_unreadable` for a recipe that does not read, and nothing is held. 422 `fleet.project_values_refused` for a blank id, title or map. The Job is placed as `read_project_board`'s is, with its refusals.
+"""

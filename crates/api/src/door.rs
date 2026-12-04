@@ -71,6 +71,7 @@ const QUERIES: &[(&str, &[&str])] = &[
     ("get_job_lifecycles", &["session_id"]),
     ("get_job_copy", &["session_id"]),
     ("get_for_you", &["session_id"]),
+    ("read_project_board", &["session_id"]),
     ("list_watch_recipes", &["session_id"]),
     ("read_terminal", &["terminal", "lines", "session_id", "until", "regex", "wait_seconds"]),
     ("list_terminals", &["session_id"]),
@@ -265,6 +266,14 @@ const WITHOUT_A_MANIFEST_OFFERS: &[&str] = &[
     "list_watches",
     "list_watch_recipes",
     "save_watch_recipe",
+    // A Job's own project's board, placed as `waiting_for` is: read, and changes proposed for his Approve.
+    "read_project_board",
+    "propose_project_board",
+    "try_project_metric",
+    "propose_metric",
+    "propose_pinned_command",
+    "note_decision",
+    "settle_decision",
     // What a Job names as the repository of a start is read here.
     "list_manifests",
     // A request is sent from the Job, not from a repository.

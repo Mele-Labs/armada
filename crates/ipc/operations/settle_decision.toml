@@ -1,0 +1,11 @@
+[operations.settle_decision]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Settle an open decision of this Job's own project with its outcome, once the person has said it or the work has. Body: {decision, outcome, session_id?}, decision the id read_project_board lists. Answers every decision of the project"
+notes = """
+`POST /project_board/decisions/settle`, body `SettleDecision { decision, outcome, session_id? }`. Answers `ProjectDecisions`. `docs/practices/protocol/projects.md`, *Open decisions*.
+
+Keeps `outcome`, `settled_by` (the Job's title) and `settled_at` on the decision in the project's file. 404 `fleet.no_such_decision` for an id the project keeps none by. 409 `fleet.decision_settled` for one settled already. 422 `fleet.decision_refused` for a blank outcome. The Job is placed as `read_project_board`'s is, with its refusals.
+"""

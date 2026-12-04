@@ -89,6 +89,14 @@ pub struct LookSet {
     /// `save_metric` and `remove_metric` change this alone. `docs/practices/protocol/projects.md`, *Metrics*.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metrics: Option<Vec<crate::MetricRecipe>>,
+    /// The commands pinned to the board's Checks block, **a project's own**: absent is none. A Job proposes one and
+    /// his Approve writes it. `docs/practices/protocol/projects.md`, *Pinned commands*.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pinned: Option<Vec<crate::PinnedCommand>>,
+    /// The decisions the project waits on him for, open and settled, **a project's own**: absent is none.
+    /// `docs/practices/protocol/projects.md`, *Open decisions*.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub decisions: Option<Vec<crate::ProjectDecision>>,
 }
 
 /// The layer a value came from, from the furthest to the nearest: `default`, `machine`, `kit`,

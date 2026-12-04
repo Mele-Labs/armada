@@ -1,0 +1,11 @@
+[operations.try_project_metric]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Run a metric recipe once for this Job's own project and answer what it read. Nothing is kept or proposed. Body: {recipe, session_id?}, the recipe as propose_metric takes it. Try a recipe until it reads, then propose it"
+notes = """
+`POST /project_board/metrics/try`, body `ProposeMetric { recipe, session_id? }`. Answers `MetricReading`, as `try_metric` does: `state` `read`, `no_token` with the credential this Mac's keychain lacks, or `broken` with why. `docs/practices/protocol/projects.md`, *Metrics*.
+
+The Job is placed as `read_project_board`'s is, with its refusals.
+"""

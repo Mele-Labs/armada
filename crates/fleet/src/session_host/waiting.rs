@@ -210,6 +210,8 @@ pub struct WaitingReads {
     check_cards: Vec<store::KeptCheckCard>,
     /// The asks of its review checks set to Ask me, waiting for his OK.
     check_asks: Vec<store::KeptCheckAsk>,
+    /// What it proposed for its project's board, until he approves or dismisses each.
+    board_proposals: Vec<store::KeptBoardProposal>,
 }
 
 impl WaitingReads {
@@ -300,6 +302,7 @@ pub fn waiting_reads(
         goal: crate::feature_library::sub_projects::goal_ask(store, &session.id)?,
         check_cards: store.check_cards_of(&session.id)?,
         check_asks: store.check_asks_of(&session.id)?,
+        board_proposals: store.board_proposals_of_session(&session.id)?,
     })
 }
 
@@ -563,7 +566,7 @@ impl Fleet {
         session: &KeptSession,
         attachments: &[ipc::Attachment],
     ) -> Waited {
-        let WaitingReads { kept, rows, dismissed, closed: _, done, done_summary: _, done_sign_off: _, so_far: _, turn_end, carded, tell, plan, misreads, confirmed, word_asks, calls, start_held, paused, checks_running, asked_tasks, not_ours, ready_changes, held_children, rule_acts, secret_commands, uat_asks, sign_in_asks, quiz_rounds, quiz_threads, job_asks, clashes, ready, offered, order, goal, check_cards, check_asks } = reads;
+        let WaitingReads { kept, rows, dismissed, closed: _, done, done_summary: _, done_sign_off: _, so_far: _, turn_end, carded, tell, plan, misreads, confirmed, word_asks, calls, start_held, paused, checks_running, asked_tasks, not_ours, ready_changes, held_children, rule_acts, secret_commands, uat_asks, sign_in_asks, quiz_rounds, quiz_threads, job_asks, clashes, ready, offered, order, goal, check_cards, check_asks, board_proposals } = reads;
         let (asked, picked) = self.card_and_picks(&session.id);
         let rows: Vec<SessionRow> = rows
             .iter()
@@ -1013,6 +1016,8 @@ impl Fleet {
                 }
             }
         }
+        // A proposal for its project's board, until he approves or dismisses it. **Live or ended**: it waits on him.
+        items.extend(crate::board_proposals::board_proposal_items(&board_proposals));
         // A sentence he confirmed reads so wherever a reply says it again.
         for one in items.iter_mut().filter(|one| one.source == WaitingSource::Replied) {
             one.confirmed = confirmed.contains(&one.text);
@@ -1663,6 +1668,7 @@ impl Fleet {
             WaitingSource::UatCommand | WaitingSource::UatWrite => framed(|| self.uat_ask_chosen(&id, &item.id, said.choice)).await,
             // Fleet's: his press says he signed the account in, or skips it, and the agent is told which.
             WaitingSource::AccountSignIn => framed(|| self.account_sign_in_chosen(&id, &item.id, said.choice)).await,
+            WaitingSource::BoardProposal => framed(|| self.board_proposal_chosen(&id, &item.id, said.choice)).await,
             // Fleet's, so his press is the whole answer: the Jobs it names are told, and words alone are refused.
             WaitingSource::JobConflict | WaitingSource::JobHeld => framed(|| self.job_ask_chosen(&id, &item.id, said.choice)).await,
             // Fleet's too: his choice is the pair's order, and both Jobs are told it.
@@ -1906,6 +1912,10 @@ impl Fleet {
         // Dismissing a test account's sign-in is Skip, and the agent is told.
         if item.source == WaitingSource::AccountSignIn {
             self.account_sign_in_skipped(&id, &item.id).await?;
+        }
+        // Dismissing a proposal for the project's board is Dismiss, and the agent is told.
+        if item.source == WaitingSource::BoardProposal {
+            self.board_proposal_skipped(&item.id).await?;
         }
         // Settled on its row, as an answer settles it, so the thread says it was withdrawn.
         if item.source == WaitingSource::Draft {

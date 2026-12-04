@@ -195,6 +195,10 @@ pub struct Look {
     /// The live metrics the project's dashboard reads, in the file's order. **A project's own**, as the board is: empty
     /// is none kept.
     pub metrics: alloc::vec::Vec<crate::MetricRecipe>,
+    /// The commands pinned to the board's Checks block, in the file's order. **A project's own**: empty is none.
+    pub pinned: alloc::vec::Vec<crate::PinnedCommand>,
+    /// The decisions the project waits on him for, open and settled, in the order noted. **A project's own**.
+    pub decisions: alloc::vec::Vec<crate::ProjectDecision>,
 }
 
 /// A project's dashboard board, as it is kept.

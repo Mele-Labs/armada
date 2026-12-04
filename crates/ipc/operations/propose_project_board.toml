@@ -1,0 +1,11 @@
+[operations.propose_project_board]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Propose a layout for the board of this Job's own project. Nothing changes until the person approves it: Fleet holds it, draws it on his Project tab dashed with this Job's name and lists it in his Needs you. Body: {layout: {blocks: [{kind, x, y, w, h, view}]}, session_id?}, the whole layout, read_project_board's blocks being where to start. A block's kind is needs, run, checks, errors or metric:<recipe id>, and its view list, table or kanban. Proposing again replaces this Job's held layout. You are told when he approves or dismisses it"
+notes = """
+`POST /project_board/propose`, body `ProposeProjectBoard { layout, session_id? }`. Answers `BoardProposal { id, project, job, job_title, proposed_at, question, replaces?, change: { kind: "layout", layout } }`, and publishes `board_proposals.changed`. `docs/practices/protocol/projects.md`, *What a Job proposes*.
+
+**Held in Fleet's store until he answers**, one layout a Job: a second replaces the first. A block whose kind or view is blank is a 422 `fleet.project_values_refused`. The Job is placed as `read_project_board`'s is, with its refusals.
+"""

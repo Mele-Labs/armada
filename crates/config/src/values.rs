@@ -23,7 +23,7 @@ use crate::yaml::{self, Table};
 const KEYS: &[&str] = &["pr_mode", "auto_merge", "review_model", "look", "tracker", "reviews", "agent_starts", "jobs_at_once", "delivery", "workflows_off", "review_on_new_pr"];
 /// Kit's keys: a tracker and the workflows switched off are a Project's, so Kit's block refuses it as it does any key it has no word for.
 const KIT_KEYS: &[&str] = &["pr_mode", "auto_merge", "review_model", "look", "reviews", "agent_starts", "jobs_at_once", "delivery"];
-const LOOK: &[&str] = &["layout", "theme", "density", "board", "metrics"];
+const LOOK: &[&str] = &["layout", "theme", "density", "board", "metrics", "pinned", "decisions"];
 const BOARD: &[&str] = &["blocks"];
 const BLOCK: &[&str] = &["kind", "x", "y", "w", "h", "view"];
 const REVIEWS: &[&str] = &["plans", "pull_requests", "walks"];
@@ -152,8 +152,12 @@ fn read_look(key: &str, root: &Value, out: &mut Vec<Refusal>) -> Look {
     let board = table.optional("board").map(|value| read_board(&board_at, value, out));
     let metrics_at = table.at("metrics");
     let metrics = table.optional("metrics").map(|value| crate::metrics::read_metrics(&metrics_at, value, out)).unwrap_or_default();
+    let pinned_at = table.at("pinned");
+    let pinned = table.optional("pinned").map(|value| crate::board_lists::read_pinned(&pinned_at, value, out)).unwrap_or_default();
+    let decisions_at = table.at("decisions");
+    let decisions = table.optional("decisions").map(|value| crate::board_lists::read_decisions(&decisions_at, value, out)).unwrap_or_default();
     table.close(LOOK, out);
-    Look { layout, theme, density, board, metrics }
+    Look { layout, theme, density, board, metrics, pinned, decisions }
 }
 
 /// The `look.board:` block, `blocks:` a list. **An empty list is a board with no block drawn**, not a refusal, and is
@@ -224,6 +228,12 @@ pub(crate) fn block_value(values: &Values) -> Option<Value> {
     }
     if !values.look.metrics.is_empty() {
         look.insert(text("metrics"), crate::metrics::metrics_value(&values.look.metrics));
+    }
+    if !values.look.pinned.is_empty() {
+        look.insert(text("pinned"), crate::board_lists::pinned_value(&values.look.pinned));
+    }
+    if !values.look.decisions.is_empty() {
+        look.insert(text("decisions"), crate::board_lists::decisions_value(&values.look.decisions));
     }
     if !look.is_empty() {
         block.insert(text("look"), Value::Mapping(look));
@@ -309,7 +319,7 @@ pub fn shipped_values() -> Values {
         pr_mode: Some(PrMode::Ready),
         auto_merge: Some(AutoMerge::Never),
         review_model: None,
-        look: Look { layout: None, theme: Some(SHIPPED_THEME.to_string()), density: Some("default".to_string()), board: None, metrics: Vec::new() },
+        look: Look { layout: None, theme: Some(SHIPPED_THEME.to_string()), density: Some("default".to_string()), ..Look::default() },
         tracker: None,
         reviews: ReviewsNamed::default(),
         agent_starts: Some(AgentStarts::AtOnce),

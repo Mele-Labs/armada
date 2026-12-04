@@ -165,6 +165,8 @@ mod issue_queries;
 mod project_store;
 mod metrics;
 mod project_board;
+/// What a Job proposes for its project's board, and the board's pinned commands and open decisions.
+mod board_proposals;
 /// A project's system map: its parts, how they reach each other, and what Fleet knows of each.
 mod system_map;
 mod projects;
@@ -637,6 +639,10 @@ pub use system_map::{
     AdditionAnswer, AnswerSystemAddition, LitFeature, PartIssue, PartOrigin, PartOwner, PartPull, PartWatch, PathStop, SystemFeature, SystemFolder, SystemLink, SystemMap, SystemPart, SystemPartAnswers, SystemPartKind,
 };
 pub use home_layout::{HomeLayout, HomeLayoutChanged, OtherMacHomeLayout, SaveHomeLayout};
+pub use board_proposals::{
+    BoardChange, BoardProposal, BoardProposals, JobProjectBoard, NoteDecision, PinnedCommand, PinnedCommandShown, PinnedCommands, ProjectDecision,
+    ProjectDecisions, ProposeMetric, ProposePinnedCommand, ProposeProjectBoard, ReadProjectBoard, RunPinnedCommand, SettleDecision,
+};
 pub use project_board::{
     BoardBlock, BoardLayout, MatchedBy, MatchedFeature, ProjectBoard, RankedIssue, RankedIssues, RankedPull, SaveProjectBoard,
 };

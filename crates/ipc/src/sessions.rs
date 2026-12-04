@@ -998,6 +998,12 @@ pub enum WaitingSource {
     /// and `check_ask` the ask. Answered with `run_asked_checks` and `skip_asked_checks`, never with `answer_waiting`.
     /// Dismissing it is refused. A blocking check waiting holds the merge. Listed only while the Job is live. Since 3 Dec 2026.
     CheckAsk,
+    /// Fleet: a change the Job proposed for its project's board (a layout, a metric recipe or a pinned command) waits
+    /// for his Approve. Kept in the store until he answers, never the agent's: id `board_proposal:<proposal id>`, text
+    /// `Change the <project> board: <what>?`, an `answer` act whose `target` is the id, and exactly two options,
+    /// `Approve` (choice 0), which writes it into the project's file, and `Dismiss` (choice 1), which drops it. The
+    /// agent is told either answer. Dismissing it is Dismiss. Listed while the Job is live and after it ends. Since 4 Dec 2026.
+    BoardProposal,
 }
 
 /// What a Session is doing, read from what happened and never from what the agent said. One answer,

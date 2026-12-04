@@ -1,0 +1,10 @@
+[operations.list_pinned_commands]
+kind = "query"
+transport = "HTTP"
+agent_access = "No"
+description = "A project's pinned commands, each saying whether its next run asks first"
+notes = """
+`GET /projects/project/:project/pinned`. Answers `PinnedCommands { project, commands }` in the file's order, each `{ id, title, repository, run, asks_first }`. **`asks_first` is true until he confirms a run of that exact line on this Mac, and again once the line changes**, by a Job's approved proposal, a hand edit or another Mac. `docs/practices/protocol/projects.md`, *Pinned commands*.
+
+404 `fleet.no_such_project`.
+"""
