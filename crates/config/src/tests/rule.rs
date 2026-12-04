@@ -282,6 +282,7 @@ do:
         - { id: adversarial, on: [opened, push, push], blocking: true, only: { files: ['src/billing/**'] } }
         - { id: by-hand, on: [] }
         - { id: at-ready, on: [ready], blocking: false }
+        - { id: offered, on: [opened, others] }
 ",
     );
     let Act::RunReviewTools { tools, cap_cents } = &rule.does()[0] else { panic!("not run_review_tools: {:?}", rule.does()) };
@@ -292,6 +293,7 @@ do:
         ("adversarial", vec![ReviewTrigger::Opened, ReviewTrigger::Push], true),
         ("by-hand", Vec::new(), false),
         ("at-ready", vec![ReviewTrigger::Ready], false),
+        ("offered", vec![ReviewTrigger::Opened, ReviewTrigger::Others], false),
     ];
     assert_eq!(read, wanted);
     assert_eq!(tools[1].only.paths, vec![words("src/billing/**")]);
@@ -302,7 +304,49 @@ fn a_review_rule_saved_before_triggers_reads_at_opened_advisory_and_uncapped() {
     let rule = parsed(REVIEW_RULE);
     let Act::RunReviewTools { tools, cap_cents } = &rule.does()[0] else { panic!("not run_review_tools") };
     assert_eq!(*cap_cents, None);
-    assert!(tools.iter().all(|one| one.on == [ReviewTrigger::Opened] && !one.blocking), "{tools:?}");
+    assert!(tools.iter().all(|one| one.on == [ReviewTrigger::Opened] && !one.blocking && !one.off), "{tools:?}");
+}
+
+#[test]
+fn a_review_tool_switched_off_keeps_its_settings() {
+    let rule = parsed(
+        "version: 1
+rule_id: review
+name: Review
+when: { job: pull_request_opened }
+do:
+  - run_review_tools:
+      tools:
+        - risks
+        - { id: sql, on: [push], blocking: true, off: true, only: { files: ['src/db/**'] } }
+        - { id: api, off: false }
+",
+    );
+    let Act::RunReviewTools { tools, .. } = &rule.does()[0] else { panic!("not run_review_tools") };
+    let read: Vec<(&str, bool)> = tools.iter().map(|one| (one.id.as_str(), one.off)).collect();
+    assert_eq!(read, vec![("risks", false), ("sql", true), ("api", false)]);
+    assert_eq!((tools[1].on.clone(), tools[1].blocking, tools[1].only.paths.clone()), (vec![ReviewTrigger::Push], true, vec![words("src/db/**")]));
+}
+
+#[test]
+fn a_review_tool_set_to_ask_me_reads_ask_and_one_that_says_nothing_runs_on_its_own() {
+    let rule = parsed(
+        "version: 1
+rule_id: review
+name: Review
+when: { job: pull_request_opened }
+do:
+  - run_review_tools:
+      tools:
+        - risks
+        - { id: sql, on: [opened, push], blocking: true, ask: true }
+        - { id: api, ask: false }
+",
+    );
+    let Act::RunReviewTools { tools, .. } = &rule.does()[0] else { panic!("not run_review_tools") };
+    let read: Vec<(&str, bool)> = tools.iter().map(|one| (one.id.as_str(), one.ask)).collect();
+    assert_eq!(read, vec![("risks", false), ("sql", true), ("api", false)]);
+    assert!(tools[1].blocking);
 }
 
 #[test]
@@ -319,6 +363,8 @@ fn review_tools_with_none_named_or_a_key_that_is_not_read_are_refused() {
         (" { tools: [{ id: risks, on: [merged] }] }", "`do[0].run_review_tools.tools[0].on[0]`"),
         (" { tools: [{ id: risks, on: opened }] }", "`do[0].run_review_tools.tools[0].on`"),
         (" { tools: [{ id: risks, blocking: yes please }] }", "`do[0].run_review_tools.tools[0].blocking`"),
+        (" { tools: [{ id: risks, off: maybe }] }", "`do[0].run_review_tools.tools[0].off`"),
+        (" { tools: [{ id: risks, ask: sometimes }] }", "`do[0].run_review_tools.tools[0].ask`"),
         (" { tools: [risks], cap_cents: 0 }", "`do[0].run_review_tools.cap_cents`"),
         (" { tools: [risks], cap_cents: lots }", "`do[0].run_review_tools.cap_cents`"),
     ] {

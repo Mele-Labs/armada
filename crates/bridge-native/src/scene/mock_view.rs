@@ -207,17 +207,26 @@ pub fn set_painter(painter: Painter, cx: &mut App) {
 pub fn hold_live(fleet: &gpui::Entity<crate::fleet::FleetConnection>, cx: &mut App) {
     let fleet = fleet.clone();
     cx.default_global::<Pictures>().port = Some(Rc::new(move |cx: &App| fleet.read(cx).held().port()));
-    set_painter(
-        Rc::new(|html, width, scale, appearance, cx: &mut App| {
-            let appearance = match appearance {
-                Appearance::Light => crate::web::Appearance::Light,
-                Appearance::Dark => crate::web::Appearance::Dark,
-            };
-            let drawn = crate::web::render_html(html, width, scale, appearance, cx);
-            cx.foreground_executor().spawn(async move { drawn.await.map(|rendered| (rendered.image, rendered.height, Arc::new(rendered.parts))) })
-        }),
-        cx,
-    );
+    set_painter(web_painter(), cx);
+}
+
+/// A walk whose pictures are the question: its mock pages are drawn in the hidden web view as the app draws them, with the
+/// node's own rules alone, since no Fleet holds style sets for it.
+pub fn hold_pages(cx: &mut App) {
+    cx.default_global::<Pictures>().pages.clear();
+    set_painter(web_painter(), cx);
+}
+
+/// Each page drawn in a hidden web view, never put on a screen (`crate::web::render_html`).
+fn web_painter() -> Painter {
+    Rc::new(|html, width, scale, appearance, cx: &mut App| {
+        let appearance = match appearance {
+            Appearance::Light => crate::web::Appearance::Light,
+            Appearance::Dark => crate::web::Appearance::Dark,
+        };
+        let drawn = crate::web::render_html(html, width, scale, appearance, cx);
+        cx.foreground_executor().spawn(async move { drawn.await.map(|rendered| (rendered.image, rendered.height, Arc::new(rendered.parts))) })
+    })
 }
 
 /// The web view the app draws pages with, for a page drawn outside a scene, as a card's first screen is.

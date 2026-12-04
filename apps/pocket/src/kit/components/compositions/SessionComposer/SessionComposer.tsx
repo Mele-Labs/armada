@@ -57,7 +57,7 @@ import { Select } from "../../primitives/Select/Select";
 import { TunePicker } from "./TunePicker";
 import { Tooltip } from "../../primitives/Tooltip/Tooltip";
 import { Kbd } from "../../primitives/Kbd/Kbd";
-import { type ComposerTag, TAG_GLYPH, titleWithoutReference } from "./InlineTag";
+import { type ComposerTag, tagGlyph, tagLook, titleWithoutReference } from "./InlineTag";
 import { talkGuide } from "./talk-guide";
 
 /**
@@ -122,6 +122,8 @@ const KIND_SAID: Record<ComposerTag["kind"], string> = {
   report: "Reported bug",
   terminal: "Terminal",
   feature: "Feature",
+  design: "Design",
+  artifact: "Artifact",
 };
 
 /**
@@ -141,18 +143,30 @@ const TAG_KINDS: {
     kind: "feature",
     label: "Features",
   },
+  {
+    kind: "design",
+    label: "Design",
+  },
+  {
+    kind: "artifact",
+    label: "Artifacts",
+  },
 ];
 
-/** How many rows `@` offers under each of its groups, the Jobs and the features alike. */
+/** How many rows `@` offers under each of its groups. */
 const TAG_ROWS = 5;
 
 /** How many file rows `@` offers under the Sessions. */
 const FILE_ROWS = 5;
 
-/** Whether what is typed after `@` is in a tag's title, or in a feature's area or slug (`<project id>/<slug>`). */
+/**
+ * Whether what is typed after `@` is in a tag's title, in a feature's area or slug (`<project id>/<slug>`), or in an
+ * artifact's Job's title.
+ */
 function namedBy(tag: ComposerTag, query: string): boolean {
   const lowered = query.toLowerCase();
   if (tag.title.toLowerCase().includes(lowered)) return true;
+  if (tag.kind === "artifact") return (tag.job ?? "").toLowerCase().includes(lowered);
   if (tag.kind !== "feature") return false;
   return (
     (tag.area ?? "").toLowerCase().includes(lowered) ||
@@ -673,6 +687,11 @@ export function SessionComposer({
                       : {
                           says: one.area,
                         }),
+                    ...(one.job === undefined
+                      ? {}
+                      : {
+                          standing: one.job,
+                        }),
                     tag: one,
                   })),
               ),
@@ -1171,7 +1190,7 @@ export function SessionComposer({
               ? "Skills and commands"
               : token?.trigger === "#"
                 ? "Tag an issue or pull request"
-                : "Tag a Job, a feature or a file"
+                : "Tag a Job, a feature, a design entry, an artifact or a file"
           }
           data-numbered={token?.trigger === "#" ? "" : undefined}
         >
@@ -1546,7 +1565,8 @@ function Row({
   onChoose: () => void;
 }) {
   const Glyph =
-    item.file !== undefined ? File : item.tag === undefined ? undefined : TAG_GLYPH[item.tag.kind];
+    item.file !== undefined ? File : item.tag === undefined ? undefined : tagGlyph(item.tag);
+  const look = item.tag === undefined ? undefined : tagLook(item.tag);
   // A `#` row's glyph is the only word for its kind, so it is named on hover.
   const kind =
     item.tag !== undefined && item.name.startsWith("#") ? KIND_SAID[item.tag.kind] : undefined;
@@ -1568,7 +1588,13 @@ function Row({
       }}
     >
       {Glyph === undefined ? null : kind === undefined ? (
-        <Glyph size={12} strokeWidth={2} aria-hidden className="armada-session-composer__glyph" />
+        <Glyph
+          size={12}
+          strokeWidth={2}
+          aria-hidden
+          className="armada-session-composer__glyph"
+          data-tag-look={look}
+        />
       ) : (
         <Tooltip label={kind}>
           <span role="img" aria-label={kind} className="armada-session-composer__glyph">

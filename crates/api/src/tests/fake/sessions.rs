@@ -45,6 +45,7 @@ impl Sessions for FakeDaemon {
             with_first_mate: Vec::new(),
             done_since: None,
             done_summary: None,
+            done_sign_off: None,
             so_far: None,
             standing: None,
             held_until: None,

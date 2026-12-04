@@ -52,6 +52,7 @@ fn waiting(id: &str, text: &str, source: WaitingSource, place: Option<WindowPlac
         about_jobs: Vec::new(),
         area: None,
         check_leftovers: None,
+        check_ask: None,
         first_mate: None,
     }
 }
@@ -124,6 +125,7 @@ fn long_lived() -> SessionRecord {
         ],
         done_since: Some(at()),
         done_summary: None,
+        done_sign_off: None,
         so_far: None,
         standing: None,
         held_until: None,

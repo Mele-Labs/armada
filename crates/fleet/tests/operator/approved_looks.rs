@@ -216,10 +216,64 @@ async fn a_job_with_no_kept_look_has_nothing_run_before_its_pull_request_opens()
     assert!(!it.rig.fleet.walk_builds().busy(), "no build was asked for");
 }
 
-/// A push to the pull request, read at `head`: the look checked there, and what the Job was told.
+/// A push to the pull request of the slot's branch, read at `head`: the look checked there, and what
+/// the Job was told.
 async fn pushed(it: &Looking, head: &str) {
+    let branch = git(&it.slot, &["symbolic-ref", "--short", "HEAD"]);
+    pushed_on(it, &branch, head).await;
+}
+
+async fn pushed_on(it: &Looking, branch: &str, head: &str) {
     let fleet = std::sync::Arc::clone(&it.rig.fleet);
-    it.driven(fleet.pushed_looks_told(it.id.as_str(), 7, head, Duration::from_secs(30))).await;
+    it.driven(fleet.pushed_looks_told(it.id.as_str(), 7, branch, head, Duration::from_secs(30))).await;
+}
+
+fn git(slot: &Path, args: &[&str]) -> String {
+    let out = std::process::Command::new("git").args(args).current_dir(slot).output().expect("git runs");
+    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+/// **A Job that holds two branches**: the walk he approved on one is not played at the tip of the
+/// other's pull request, where it may not exist. Bug 01m8zkycz1003aredpbawdmpch.
+#[tokio::test]
+async fn a_push_to_another_branch_of_the_job_is_not_held_on_the_walk_approved_on_the_first() {
+    let it = looking_at_a_walk().await;
+    let approved = it.built_at(URL).await;
+    it.rig.send(&it.id, &format!("Shipped: {URL}")).await;
+    let look = it.kept_at("sidebar", &approved).await;
+    let first = git(&it.slot, &["symbolic-ref", "--short", "HEAD"]);
+    assert_eq!(look.branch.as_deref(), Some(first.as_str()), "kept with the branch it was approved on");
+
+    // The approved commit is the slot's first, so the other branch shares none of its history.
+    git(&it.slot, &["checkout", "--quiet", "--orphan", "armada/other"]);
+    let other = commit(&it.slot, "other");
+    pushed_on(&it, "armada/other", &other).await;
+
+    assert_eq!(it.compared(), 0, "the walk was not played at the other branch's tip");
+    assert!(it.told().iter().all(|line| !line.contains("was pushed")), "nothing told: {:?}", it.told());
+
+    let answered = it.pre_pr().await;
+    assert!(answered.checks.iter().all(|one| !one.name.starts_with("look:")), "{}", answered.says);
+    assert_eq!(it.compared(), 0, "nor before the other branch's pull request opens");
+}
+
+/// A branch whose own diff adds the walk is compared with it, whichever branch it was approved on.
+#[tokio::test]
+async fn a_push_whose_diff_holds_the_walk_is_compared_with_it() {
+    let it = looking_at_a_walk().await;
+    let approved = it.built_at(URL).await;
+    it.rig.send(&it.id, &format!("Shipped: {URL}")).await;
+    it.kept_at("sidebar", &approved).await;
+    // `main` is the base the served repository's work merges into.
+    git(&it.slot, &["update-ref", "refs/heads/main", "HEAD"]);
+    git(&it.slot, &["checkout", "--quiet", "-b", "armada/moved"]);
+    std::fs::write(it.slot.join("walks.rs"), "walk(\"sidebar\", steps);\n").expect("a walk");
+    let holds = commit(&it.slot, "holds");
+
+    pushed_on(&it, "armada/moved", &holds).await;
+
+    assert_eq!(it.compared(), 1, "the walk its diff holds was played");
 }
 
 #[tokio::test]

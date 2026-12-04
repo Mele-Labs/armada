@@ -606,6 +606,9 @@ impl Fleet {
     pub fn gate_runs(&self) -> &crate::gate_checks::GateRuns {
         &self.gate_runs
     }
+    pub fn check_bay(&self) -> &crate::check_bay::CheckBay {
+        &self.check_bay
+    }
     /// A room in the machine's line of places, asking as `asking`: what a heavy run outside a
     /// Check holds around itself.
     pub fn room_asking(&self, asking: crate::places::Asking) -> crate::places::Room {

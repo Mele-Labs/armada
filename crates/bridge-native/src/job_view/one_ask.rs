@@ -25,6 +25,9 @@ use crate::ways;
 
 /// How many lines of a draft the card shows before Show all.
 const FOLDED_LINES: f32 = 4.;
+/// The share of the window a quiz round or a vote among takes may take: the options read whole and the takes stand large,
+/// with the thread's last lines and the box still in view. Any other ask takes up to 0.55.
+const ROOMY_SHARE: f32 = 0.65;
 
 /// The card's note box for an ask: the sheet's own key for that ask's note (`review::note_key`), so the words are the one note.
 fn ask_note_key(item: &Item) -> String {
@@ -45,12 +48,74 @@ impl Queued {
     }
 }
 
+/// A Job's asks as the card drew them while its list and its thread head agreed, and the rows of that list. After an answer
+/// Fleet's record, the thread head and the Needs you view come one at a time: between them the card keeps this, less what
+/// he answered, so the next ask is drawn once, in its place.
+#[derive(Clone, Debug, Default)]
+pub(super) struct Agreed {
+    queue: Vec<Queued>,
+    rows: std::collections::HashSet<String>,
+}
+
+/// The call of a card's row, `ask:<call>`, `ask:<call>#<n>` or `perm:<call>`. None for any other row.
+pub(super) fn call_of(item: &str) -> Option<&str> {
+    match item.strip_prefix("ask:") {
+        Some(rest) => Some(rest.split_once('#').map_or(rest, |(call, _)| call)),
+        None => item.strip_prefix("perm:"),
+    }
+}
+
+/// What `dock.hidden` holds for a call he answered every question of: it stays put away until the thread head drops the call.
+pub(super) fn call_key(call: &str) -> String {
+    format!("call:{call}")
+}
+
 impl JobView {
-    /// The asks the card steps through, in Fleet's order: the Job's own, and each started Job's at the place Fleet gives it, ahead
-    /// of the Job's own ask at that place. Until Fleet sends a needs row's `from`, the started Jobs are the mock's
-    /// (`mock::asks_from_started`).
+    /// The asks the card steps through, in Fleet's order. While the Job's list and its thread head disagree, half of an update
+    /// come, the ones it drew last stand, less what he answered since (`Agreed`).
     pub(super) fn ask_queue(&self, job: &str, cx: &gpui::App) -> Vec<Queued> {
+        if !self.asks_agree(job, cx) {
+            if let Some(held) = self.agreed.borrow().get(job) {
+                let hidden = self.dock_of(job).map(|dock| &dock.hidden);
+                return held.queue.iter().filter(|one| !hidden.is_some_and(|hidden| hidden.contains(&one.item.id))).cloned().collect();
+            }
+        }
+        let queue = self.ask_queue_now(job, cx);
+        let rows = self.record(job, cx).map(|record| record.waiting_for.iter().map(|one| one.id.clone()).collect()).unwrap_or_default();
+        self.agreed.borrow_mut().insert(job.to_string(), Agreed { queue: queue.clone(), rows });
+        queue
+    }
+
+    /// Whether Job `job`'s list, thread head and Needs you view tell one story: none of them is a step behind the others.
+    pub(super) fn asks_agree(&self, job: &str, cx: &gpui::App) -> bool {
+        let Some(record) = self.record(job, cx) else { return true };
+        let hidden = self.dock_of(job).map(|dock| &dock.hidden);
+        let asked = self.thread(job, cx).and_then(|held| held.head.asked.as_ref()).map(|ask| ask.call.call.as_str());
+        let known = self.agreed.borrow();
+        let rows = known.get(job).map(|one| &one.rows);
+        let listed = |call: &str| record.waiting_for.iter().any(|one| call_of(&one.id) == Some(call));
+        // The list dropped the call the head still asks, which he did not answer here: the head is behind the list.
+        let head_behind = asked.is_some_and(|call| {
+            let answered_here = hidden.is_some_and(|hidden| hidden.contains(&call_key(call)));
+            let was_listed = rows.is_some_and(|rows| rows.iter().any(|one| call_of(one) == Some(call)));
+            !answered_here && was_listed && !listed(call)
+        });
+        // The list holds a new question of a call the head does not ask yet: the head is behind the list.
+        let list_ahead = record.waiting_for.iter().any(|one| one.id.starts_with("ask:") && call_of(&one.id) != asked && rows.is_some_and(|rows| !rows.contains(&one.id)));
+        // Fleet's Needs you, which holds the quiz rounds, was read for another list.
+        let needs_behind = self.fleet.as_ref().is_some_and(|fleet| {
+            let held = fleet.read(cx).held();
+            held.needs.contains_key(job) && !held.needs_current(job, &self.needs_read_key(job, record, cx))
+        });
+        !(head_behind || list_ahead || needs_behind)
+    }
+
+    /// The asks as the list, thread head and Needs you view hold them now, in Fleet's order: the Job's own, and each started
+    /// Job's at the place Fleet gives it, ahead of the Job's own ask at that place. Until Fleet sends a needs row's `from`, the
+    /// started Jobs are the mock's (`mock::asks_from_started`).
+    fn ask_queue_now(&self, job: &str, cx: &gpui::App) -> Vec<Queued> {
         let mut queue: Vec<(u32, Queued)> = self.job_asks(job, None, cx).into_iter().map(|item| (self.fleet_place(job, &item, cx).0, Queued { item, from: None })).collect();
+        queue.extend(self.quiz_asks(job, cx).into_iter().map(|one| (self.fleet_place(one.job(), &one.item, cx).0, one)));
         let hidden = self.dock_of(job).map(|dock| &dock.hidden);
         for (started, place) in crate::mock::asks_from_started(job) {
             let title = self.record(started, cx).and_then(|record| record.title.clone()).unwrap_or_else(|| "New Job".into());
@@ -302,7 +367,24 @@ impl JobView {
         });
         // A first mate's ask is its own card: the question, the Jobs, its read and the answer rows (`mate_card`).
         let mate = now.from.is_none() && now.item.kind == Kind::Question && self.is_mate(id, cx);
+        // While the first mate talks plainly its item waits as one quiet line (`mate_talk`).
+        if mate && self.mate_aside(id, &now.item.id, cx) {
+            return Some(self.mate_aside_line(now, look, cx));
+        }
         let body = if mate { None } else { self.ask_body(id, now, room, look, cx) };
+        // A round names itself and its question in its own band, so the card does not say them again.
+        let quiz = now.item.kind == Kind::Quiz;
+        let share = if quiz || ask == super::review::Ask::Takes { ROOMY_SHARE } else { 0.55 };
+        // The takes' pick row stands at the card's foot and only the takes scroll above it, so Send pick is never off screen.
+        let foot = match (&now.item.kind, now.from.is_none(), self.pages.get(id)) {
+            (Kind::Artifact, true, Some(page)) => artifact_in(&now.item).and_then(|artifact| self.asked_pick_row(SHEET, artifact, &now.item.name, page, look, cx)),
+            _ => None,
+        };
+        let body = if foot.is_some() {
+            body.map(|body| div().id("one-ask-takes").flex_shrink(1.).min_h_0().overflow_y_scroll().child(body).into_any_element())
+        } else {
+            body.map(|body| div().flex_none().child(body).into_any_element())
+        };
         let card = div()
             .id("one-ask")
             .when(!self.needs_up(id, cx), |card| card.track_focus(&self.dock_focus))
@@ -311,6 +393,7 @@ impl JobView {
             .flex_none()
             .max_h(room * 0.55)
             .overflow_y_scroll()
+            .when_some(self.dock_of(id).map(|dock| dock.ask_scroll.clone()), |card, scroll| card.track_scroll(&scroll))
             .flex()
             .flex_col()
             .gap(look.length(token::SPACE_3))
@@ -320,22 +403,28 @@ impl JobView {
             .bg(look.color(token::BG_RAISED))
             .border_b(look.length(token::BORDER_WIDTH))
             .border_color(look.color(token::BORDER_SUBTLE))
+            // A round or takes may stand taller, and with the pick row pinned at the foot only the takes scroll, not the card.
+            .max_h(room * share)
+            .when(foot.is_some(), |card| card.overflow_y_hidden())
             // Each part keeps its height and the card scrolls, so nothing in it is squeezed under the next.
-            .when(!mate, |card| card.child(head.flex_none()).child(div().flex_none().flex().flex_col().gap(look.length(token::SPACE_1)).child(question).children(why)))
+            .when(!mate, |card| card.child(head.flex_none()).when(!quiz, |card| card.child(div().flex_none().flex().flex_col().gap(look.length(token::SPACE_1)).child(question).children(why))))
             .when(mate, |card| card.child(div().flex_none().child(self.mate_ask(now, cx))))
-            .children(body.map(|body| div().flex_none().child(body)));
+            .children(body)
+            .children(foot.map(|foot| div().flex_none().child(foot)));
         let said = if mate { now.item.name.clone() } else { format!("{word}: {}", now.item.name) };
         Some(labelled(card, Role::Article, said).into_any_element())
     }
 
     /// The ask's own answers, as its kind has them: a question's options, the takes, a plan's track and Approve, a draft's
     /// words and Approve, the builds to try.
-    /// A kind still to join, such as the quiz's round, should draw its body here through `deck` with its own `Source`.
     fn ask_body(&self, id: &SharedString, now: &Queued, room: Pixels, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let item = &now.item;
         let page = self.pages.get(id)?;
         match item.kind {
+            Kind::Quiz => self.quiz_in_card(id, &item.id, look, cx),
             Kind::Question => Some(self.option_buttons(now, look, cx)),
+            Kind::Leftovers => self.leftovers_answers(now.job(), &item.id, look, cx),
+            Kind::CheckAsk => self.check_ask_answers(now.job(), &item.id, look, cx),
             Kind::Artifact if now.from.is_none() => self.parts_inside(SHEET, artifact_in(item)?, Some(&item.name), page, look, cx),
             Kind::Build if now.from.is_none() => self.build_answers(item, look, cx),
             Kind::Plan if now.from.is_none() => {
@@ -408,6 +497,11 @@ impl JobView {
             let button = glyph_button(look, id.into(), said, icon, Press::Secondary, true).tooltip(tip(if on { hint } else { wait }));
             if on { button } else { button.opacity(0.5).cursor_default() }
         };
+        // Looks good waits, as the sheet's does, until the preview or his slot holds the build; Ask for changes answers it either way.
+        let live = super::ready_card::live(&card);
+        let good = glyph_button(look, "ask-build-good".into(), "Looks good", "check", Press::Primary, true).tooltip(tip(if live { "It does what you asked: the Job lands it" } else { wait }));
+        let good = if live { pressed(good, cx, run(super::band_card::Act::Approve)) } else { good.opacity(0.5).cursor_default() };
+        let changes = pressed(answer("ask-build-changes", "Ask for changes", "pencil", "Send it back with what should change", true), cx, run(super::band_card::Act::Ask));
         let how = answer("ask-build-how", "Show me how", "play", "Go through the steps", tried && shows);
         let how = if tried && shows { pressed(how, cx, run(super::band_card::Act::Open)) } else { how };
         // Skip and Remind me answer the build whether or not the preview holds it yet.
@@ -424,12 +518,20 @@ impl JobView {
             .items_center()
             .gap(look.length(token::SPACE_2))
             .children(refresh)
+            .child(labelled(good, Role::Button, "Looks good"))
+            .child(labelled(changes, Role::Button, "Ask for changes"))
             .child(labelled(how, Role::Button, "Show me how"))
             .child(labelled(skip, Role::Button, "Skip"))
             .child(remind);
         // Fleet's reason, where it refused a Skip or a Remind me pressed here, stands under the buttons.
-        let refused = self.shown.as_ref().and_then(|job| self.pages.get(job)).and_then(|page| page.cards.said.get(&card.id).cloned()).map(|why| super::acts::refusal(look, &card.id, why));
-        Some(div().flex().flex_col().gap(look.length(token::SPACE_2)).child(about).children(state).child(labelled(answers, Role::Toolbar, "Answers")).children(refused).into_any_element())
+        let page = self.shown.as_ref().and_then(|job| self.pages.get(job));
+        let refused = page.and_then(|page| page.cards.said.get(&card.id).cloned()).map(|why| super::acts::refusal(look, &card.id, why));
+        // Ask for changes opens the build's note under the answers; Send there sends it back with his words.
+        let note = page.filter(|page| page.cards.modes.get(card.id.as_str()) == Some(&Mode::Note)).map(|page| {
+            let foot = Foot { ix: SHEET, key: card.id.clone(), asking: true, archivable: false, openable: false, editable: false, commit: true, route: super::ready_card::ANSWER_READY, run: self.ready_run(SHEET, &card, Parts::of(&card)) };
+            self.note_under(&foot, true, page, look, cx)
+        });
+        Some(div().flex().flex_col().gap(look.length(token::SPACE_2)).child(about).children(state).child(labelled(answers, Role::Toolbar, "Answers")).children(note).children(refused).into_any_element())
     }
 
     /// A question's options as buttons, each with its number, the Job's pick marked; then Answer in words.
@@ -641,6 +743,11 @@ impl JobView {
             if let Some(artifact) = artifact_in(&now.item).map(str::to_string) {
                 let large = self.pages.get(&id).is_some_and(|page| page.cards.parts.any_large());
                 if !(key == "escape" && !large) {
+                    // Enter sends the take he chose, as ⌘↩ does.
+                    if key == "enter" && plain && self.send_chosen_take(&artifact, window, cx) {
+                        cx.stop_propagation();
+                        return;
+                    }
                     self.parts_key(&artifact, event, window, cx);
                     return;
                 }
@@ -650,6 +757,12 @@ impl JobView {
             "escape" if plain => {
                 cx.stop_propagation();
                 self.fold_ask(true, window, cx);
+            }
+            // A number picks an option of the round's question in front, unless it is typed in the round's note or Other.
+            digit if plain && now.item.kind == Kind::Quiz && self.dock_focus.is_focused(window) && digit.len() == 1 && digit.chars().all(|c| c.is_ascii_digit()) && digit != "0" => {
+                if self.quiz_digit(&id, &now.item.id, digit.parse::<usize>().unwrap_or(0), window, cx) {
+                    cx.stop_propagation();
+                }
             }
             digit if plain && now.item.kind == Kind::Question && now.from.is_none() && digit.len() == 1 && digit.chars().all(|c| c.is_ascii_digit()) && self.is_mate(&id, cx) => {
                 if self.mate_key(&now, digit.parse::<usize>().unwrap_or(0), window, cx) {

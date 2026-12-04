@@ -180,6 +180,71 @@ mod tests {
         assert!(drawn(cx, Role::Label, "The tooltip's words wait on where the count shows"), "with its own why");
     }
 
+    /// After an answer Fleet's record, the thread head and the Needs you view come one at a time. Between them the answered
+    /// card is never drawn again, in the card or the panel, and the next ask is drawn once, in one place (his note of 3 Dec:
+    /// the question came back in another card, went, and the next one flickered in).
+    #[gpui::test]
+    fn an_answer_whose_list_head_and_needs_come_apart_is_never_drawn_again(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = thread_shown(cx);
+        // He answers both questions of the card: the first with its option, the second put away.
+        press(cx, Role::Button, "Amber");
+        view.update_in(cx, |view, window, cx| view.settle_row("ask:call-1#1", "/sessions/waiting/dismiss", Ok("{}".into()), window, cx));
+        redraw(cx);
+        let queue = |view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, cx| view.ask_queue("mock-01", cx).into_iter().map(|one| one.item).collect::<Vec<_>>());
+        let asked = queue(&view, cx);
+        let next = asked.first().expect("an ask waits after the card").clone();
+        assert!(!asked.iter().any(|item| item.id.starts_with("ask:call-1")), "the answered card left the queue");
+        // Where the next ask's card stands, by its name.
+        let placed = |cx: &mut gpui::VisualTestContext| {
+            cx.update(|window, cx| {
+                cx.global::<crate::labels::LabelBook>()
+                    .drawn(window.window_handle().window_id())
+                    .iter()
+                    .filter(|one| one.role == Role::Article && one.name.ends_with(next.name.as_str()))
+                    .map(|one| one.bounds)
+                    .collect::<Vec<_>>()
+            })
+        };
+        let first_place = placed(cx);
+        assert_eq!(first_place.len(), 1, "the next ask is drawn once");
+        let check = |view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext, after: &str| {
+            redraw(cx);
+            let ids: Vec<String> = queue(view, cx).into_iter().map(|item| item.id).collect();
+            assert!(!ids.iter().any(|id| id.starts_with("ask:call-1")), "after the {after}, the answered card is not asked again: {ids:?}");
+            assert_eq!(ids.first(), Some(&next.id), "after the {after}, the next ask is still in front");
+            let things: Vec<String> = view.read_with(cx, |view, cx| view.things("mock-01", cx).0.iter().map(JobView::thing_key).collect());
+            assert!(!things.iter().any(|key| key.contains("call-1")), "after the {after}, the panel draws no deck of the answered card: {things:?}");
+            for name in [FIRST, SECOND] {
+                assert!(drawn_like(cx, Role::Article, "").iter().all(|drawn| !drawn.contains(name)), "after the {after}, {name} is drawn nowhere");
+            }
+            assert_eq!(placed(cx), first_place, "after the {after}, the next ask is drawn once, where it stood");
+        };
+
+        // The record comes first, without the card's rows; the head still asks the card.
+        let list = view.read_with(cx, |view, _| view.list.clone());
+        let mut records = crate::mock::jobs("job-view").expect("the fixture decodes");
+        records.iter_mut().find(|job| job.id.as_str() == "mock-01").expect("the fixture has mock-01").waiting_for.retain(|one| !one.id.starts_with("ask:call-1"));
+        list.update(cx, |list, cx| list.replace_records(records, cx));
+        check(&view, cx, "record");
+
+        // Then the thread head, which no longer asks it.
+        view.update(cx, |view, cx| {
+            if let Some(held) = view.mock.get_mut("mock-01") {
+                held.head.asked = None;
+                held.version += 1;
+            }
+            cx.notify();
+        });
+        check(&view, cx, "thread head");
+
+        // Then the Needs you view, read for the new list.
+        view.update(cx, |view, cx| {
+            view.want_needs(&"mock-01".into(), cx);
+            cx.notify();
+        });
+        check(&view, cx, "Needs you view");
+    }
+
     #[gpui::test]
     fn a_first_ask_that_is_a_plan_stands_once_in_the_needs_you_card(cx: &mut gpui::TestAppContext) {
         let (view, cx) = crate::job_view::parts_fold::rooted_job_with(
@@ -296,7 +361,7 @@ mod tests {
         assert_eq!(open.get(..3), Some(&["ask:call-1".to_string(), "ask:call-1#1".into(), "plan:2".into()][..]), "the Job's own order first, then Fleet's");
         press(cx, Role::Button, "Review all");
         assert!(drawn(cx, Role::Label, "The tooltip's words wait on where the count shows"), "a row's second line is its why");
-        assert!(drawn(cx, Role::Label, "The work waits on your answer"), "Fleet's why where the Job named none");
+        assert!(!drawn(cx, Role::Label, "The work waits on your answer"), "no line where the Job named no why and Fleet's is its stock one");
     }
 
     fn item(id: &str, since: &str) -> Item {
@@ -329,7 +394,7 @@ fn approve_tip(ask: Ask) -> RichTip {
         Ask::Plan => ("Accepts this plan as it stands.", "The Job starts building it."),
         Ask::Drawing | Ask::Prototype => ("Accepts what it shows.", "The Job goes on from this picture."),
         Ask::Page | Ask::Draft => ("Accepts the text as written.", "The Job uses it as it reads."),
-        Ask::Takes | Ask::Question | Ask::Build => ("Accepts it.", "The Job goes on."),
+        Ask::Takes | Ask::Question | Ask::Build | Ask::Leftovers | Ask::CheckAsk => ("Accepts it.", "The Job goes on."),
     };
     RichTip::new("check", "Approve", does).then(then)
 }
@@ -341,7 +406,7 @@ fn changes_tip(ask: Ask, in_card: bool) -> RichTip {
         Ask::Plan => "the plan",
         Ask::Drawing | Ask::Prototype => "the picture",
         Ask::Page | Ask::Draft => "the text",
-        Ask::Takes | Ask::Question | Ask::Build => "it",
+        Ask::Takes | Ask::Question | Ask::Build | Ask::Leftovers | Ask::CheckAsk => "it",
     };
     RichTip::new("pencil", "Ask for changes", does).then(format!("Send it and the Job reworks {what}, then asks again."))
 }

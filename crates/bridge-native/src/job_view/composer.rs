@@ -186,6 +186,12 @@ pub(super) struct Catalog {
     /// Each project's features, by project id, as `@` offers them, and the projects asked for.
     pub features: HashMap<String, Vec<super::offer::Featured>>,
     pub features_asked: HashSet<String>,
+    /// The design catalogue's components and patterns, by the repository's id, as `@` offers them, and the repositories asked for.
+    pub design: HashMap<String, Vec<super::offer::Designed>>,
+    pub design_asked: HashSet<String>,
+    /// Each project's live sketches, drafts and pages across its Jobs, newest first, and the projects being read.
+    pub artifacts: HashMap<String, Vec<ipc::ProjectArtifact>>,
+    pub artifacts_asked: HashSet<String>,
     /// The last file search answered, and the query it answered.
     pub files: Option<(String, Vec<String>)>,
     /// The repository's files on mock data, narrowed as Fleet narrows them.
@@ -818,6 +824,8 @@ impl JobView {
                         let _ = this.update_in(cx, |this, window, cx| {
                             // To a first mate, the item in front of its card goes with the words, so Fleet stamps the talk.
                             let on_screen = this.mate_on_screen(&job, cx);
+                            // What he writes next is for the first mate to sort again; an item he brought back stays only until then.
+                            this.mate.back = None;
                             let body = SendSessionMessageBody { message: SendSessionMessage { attachments: uploads, ..message }, aim: None, on_screen };
                             let body = ipc::encode(&body);
                             if let (Ok(posted), Some(page)) = (&body, this.pages.get_mut(&job)) {
@@ -1521,9 +1529,10 @@ impl JobView {
                             .children(needs)
                             .children(self.render_look_row(id, look, cx))
                             .children(self.render_answering(id, look, cx))
-                            .children(self.render_offer(look, cx))
                             .children(self.render_quick(id, look, window, cx))
                             .children(self.render_tray(id, look, cx))
+                            // The @ list rises from just above the words, not from the frame's top, which the Needs you card can push far up.
+                            .children(self.render_offer(look, cx).map(|list| div().relative().w_full().h(gpui::px(0.)).child(list)))
                             .child(labelled(words, Role::TextInput, if self.answering_row(id, cx).is_some() { "Answer in words" } else { "Message" }))
                             .child(bar),
                         Role::Group,

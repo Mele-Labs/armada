@@ -209,7 +209,7 @@ pub fn made(form: &str, slugs: &str) -> std::collections::BTreeMap<String, Strin
 /// The Job claims done, which `all_done` always takes, and the features it owes sections of as its card's rows,
 /// one `slug: sections` line each. Empty where it owes none.
 pub async fn owed_rows(rig: &Rig, id: &ipc::SessionId) -> String {
-    let done = ipc::AllDone { session_id: Some(id.clone()), summary: None };
+    let done = ipc::AllDone { session_id: Some(id.clone()), summary: None, sign_off: None };
     rig.fleet.all_done(crate::agent_starts::caller(), done).await.expect("the claim is taken");
     let claim = crate::done_claims::claim(&rig.fleet, id).await.expect("a claim");
     crate::done_claims::rows(&claim, ipc::OpenFactKind::FeatureSections).join("\n")

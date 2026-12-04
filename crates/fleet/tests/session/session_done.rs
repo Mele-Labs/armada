@@ -15,7 +15,7 @@ use fleet_support::session_host::{eventually, rig_placing};
 const TAKES_DONE_BACK: &str = "call all_done again";
 
 fn done(id: &SessionId) -> AllDone {
-    AllDone { session_id: Some(id.clone()), summary: None }
+    AllDone { session_id: Some(id.clone()), summary: None, sign_off: None }
 }
 
 fn owed(id: &SessionId, items: usize) -> SetWaitingFor {
@@ -56,12 +56,12 @@ async fn a_done_session_reads_back_and_a_second_call_keeps_the_first_instant() {
     let again = rig.fleet.all_done(None, done(&id)).await.unwrap();
     assert_eq!(again.done_since, Some(since), "the callout does not move");
 
-    let nameless = rig.fleet.all_done(None, AllDone { session_id: None, summary: None }).await;
+    let nameless = rig.fleet.all_done(None, AllDone { session_id: None, summary: None, sign_off: None }).await;
     assert!(nameless.is_err(), "a call that places no session says nothing");
 }
 
 fn done_saying(id: &SessionId, summary: &str) -> AllDone {
-    AllDone { session_id: Some(id.clone()), summary: Some(summary.into()) }
+    AllDone { session_id: Some(id.clone()), summary: Some(summary.into()), sign_off: None }
 }
 
 #[tokio::test]
@@ -239,4 +239,41 @@ async fn an_ended_session_is_refused() {
         .await
         .unwrap();
     assert!(rig.fleet.all_done(None, done(&id)).await.is_err());
+}
+
+fn signed(id: &SessionId, line: &str) -> AllDone {
+    AllDone { session_id: Some(id.clone()), summary: Some("Shipped it.".into()), sign_off: Some(line.into()) }
+}
+
+#[tokio::test]
+async fn a_sign_off_is_kept_on_the_record_and_one_that_breaks_a_rule_is_refused_by_name() {
+    let rig = rig_placing(None);
+    let id = rig.start().await;
+    let refused = |line: &'static str| {
+        let fleet = Arc::clone(&rig.fleet);
+        let id = id.clone();
+        async move { fleet.all_done(None, signed(&id, line)).await.expect_err(line) }
+    };
+    for (line, rule) in [
+        ("Fixed it.\nShipped it.", "one line"),
+        ("Two flickers fixed, zero ships sunk, and a third one found hiding under the bridge's carpet.", "at most 90 characters"),
+        ("Two flickers fixed \u{2014} zero ships sunk.", "em or en dash"),
+        ("Pages 3\u{2013}5 read again.", "em or en dash"),
+        ("Two flickers fixed \u{1F680}", "emoji"),
+    ] {
+        let refusal = refused(line).await;
+        assert_eq!(refusal.status(), 422, "{line}");
+        assert_eq!(refusal.error().code, "fleet.sign_off_refused", "{line}");
+        assert!(refusal.error().message.contains(rule), "{line}: {}", refusal.error().message);
+    }
+    assert_eq!(read(&rig, &id).await.done_since, None, "a refused line keeps no claim");
+
+    let said = rig.fleet.all_done(None, signed(&id, "  Two flickers fixed, zero ships sunk. ")).await.unwrap();
+    assert_eq!(said.done_sign_off.as_deref(), Some("Two flickers fixed, zero ships sunk."), "the answer carries it, trimmed");
+    assert_eq!(read(&rig, &id).await.done_sign_off.as_deref(), Some("Two flickers fixed, zero ships sunk."), "read back");
+    let bare = rig.fleet.all_done(None, done(&id)).await.unwrap();
+    assert_eq!(bare.done_sign_off.as_deref(), Some("Two flickers fixed, zero ships sunk."), "none keeps the kept one");
+
+    rig.send(&id, "one more thing").await;
+    assert_eq!(read(&rig, &id).await.done_sign_off, None, "it goes with the claim");
 }

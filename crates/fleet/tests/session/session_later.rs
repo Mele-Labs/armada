@@ -154,7 +154,7 @@ async fn a_defer_with_nothing_to_keep_or_no_job_to_keep_it_on_is_refused() {
 }
 
 fn done(id: &SessionId) -> AllDone {
-    AllDone { session_id: Some(id.clone()), summary: None }
+    AllDone { session_id: Some(id.clone()), summary: None, sign_off: None }
 }
 
 /// 1 Dec 2026, the owner: "when a job says it's done fleet should ask me if the goal was accomplished instead of

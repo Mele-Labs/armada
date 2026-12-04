@@ -43,8 +43,11 @@ pub fn said(act: &Act, on: Option<&InstanceRef>, lifecycles: &[Lifecycle]) -> St
         Act::RunSkill { skill } => format!("Run the {} skill", skill.as_str()),
         Act::RunDrone { prompt } => format!("Start a Drone: {}", quoted(prompt)),
         Act::RunReviewTools { tools, .. } => {
-            let ids: Vec<&str> = tools.iter().map(|tool| tool.id.as_str()).collect();
-            format!("Run the review tools {}", ids.join(", "))
+            let ids: Vec<&str> = tools.iter().filter(|tool| !tool.off).map(|tool| tool.id.as_str()).collect();
+            match ids.is_empty() {
+                true => String::from("Run no review tool"),
+                false => format!("Run the review tools {}", ids.join(", ")),
+            }
         }
         Act::RunJudges { judges } => {
             let ids: Vec<&str> = judges.iter().map(Words::as_str).collect();

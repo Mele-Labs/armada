@@ -9,6 +9,8 @@ use super::acts::{button, Mode, Tone, SHEET};
 use super::deck::{Deck, Source};
 use super::dock::Pinned;
 use super::keys::{Card, Run};
+use super::one_ask::Queued;
+use super::review::{Item, Kind};
 use super::rows::{glyph, tip, Size};
 use super::JobView;
 use crate::labels::labelled;
@@ -144,6 +146,39 @@ impl JobView {
             .map_or_else(|| id.to_string(), |from| from.session_id.as_str().to_string())
     }
 
+    /// The quiz rounds waiting on Job `job` and the Jobs below it, each one ask of the Needs you card (`one_ask.rs`), so a round
+    /// stands alone at the card's height and never beside another ask.
+    pub(super) fn quiz_asks(&self, job: &str, cx: &gpui::App) -> Vec<Queued> {
+        let Some(view) = self.needs_of(job, cx).filter(|_| crate::switches::quizzes()) else { return Vec::new() };
+        let hidden = self.dock_of(job).map(|dock| &dock.hidden);
+        view.sections
+            .iter()
+            .flat_map(|section| &section.rows)
+            .filter(|row| row.source == ipc::WaitingSource::Quiz && !hidden.is_some_and(|hidden| hidden.contains(&row.id)))
+            .map(|row| {
+                let from = row.from.as_ref().map(|from| (from.session_id.as_str().to_string(), from.title.clone()));
+                let owner = from.as_ref().map_or_else(|| job.to_string(), |(owner, _)| owner.clone());
+                let item = Item { job: owner, id: row.id.clone(), kind: Kind::Quiz, name: row.text.clone(), since: row.since.as_str().to_string(), for_line: None, revision: None, send_back: false, read: false, artifact: None };
+                Queued { item, from }
+            })
+            .collect()
+    }
+
+    /// A round in the Needs you card: its name and dots, the question in front, its options and note, then its buttons.
+    pub(super) fn quiz_in_card(&self, id: &SharedString, item: &str, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        let (card, questions) = self.quiz_card(id, item, cx)?;
+        let deck = self.deck(id, item, &questions, true, false, Source::Quiz(Rc::new(card)), look, cx);
+        Some(div().flex().flex_col().gap(look.length(token::SPACE_3)).children(deck.stepper).children(deck.head).child(deck.body).children(deck.foot).into_any_element())
+    }
+
+    /// A number pressed on the card while a round is in front: that option of the question in front, Other one past the last,
+    /// or a choice of the round's end.
+    pub(super) fn quiz_digit(&mut self, id: &str, item: &str, n: usize, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some((_, questions)) = self.quiz_card(id, item, cx) else { return false };
+        self.deck_digit(item, &questions, false, n, window, cx);
+        true
+    }
+
     /// Discuss and More like this at the left, Skip question and the primary press at the right.
     pub(super) fn deck_buttons(&self, id: &SharedString, key: &str, source: &Source, b: Buttons, look: &Look, cx: &Context<Self>) -> AnyElement {
         let quiz = matches!(source, Source::Quiz(_));
@@ -207,10 +242,12 @@ impl JobView {
                 b.primary,
             )
         };
-        // Four buttons share one line of the panel, so the gaps are the small ones and the borderless Skip is padded less.
+        // Four buttons share one line of the panel, so the gaps are the small ones and the borderless Skip is padded less. In a
+        // narrow card the right group wraps under the left, never past the card's edge.
         div()
             .w_full()
             .flex()
+            .flex_wrap()
             .items_center()
             .gap(look.length(token::SPACE_1))
             .child(div().flex().items_center().gap(look.length(token::SPACE_1)).children(discuss).children(more))
@@ -784,6 +821,70 @@ mod tests {
         cx.simulate_click(go, gpui::Modifiers::none());
         redraw(cx);
         assert!(deck_of(&view, cx).sending, "a click on Go on sends the round");
+    }
+
+    /// A round is one ask of the Needs you card, in Fleet's place, and never a row of the panel, so the two never draw a quiz
+    /// side by side.
+    #[gpui::test]
+    fn a_round_is_an_ask_of_the_card_and_no_row_of_the_panel(cx: &mut TestAppContext) {
+        let (view, cx) = open_round(cx);
+        let (queued, rows) = view.read_with(cx, |view, cx| {
+            let queued: Vec<(super::super::review::Kind, String)> = view.ask_queue("mock-02", cx).into_iter().map(|one| (one.item.kind, one.item.id)).collect();
+            let (things, _) = view.things("mock-02", cx);
+            (queued, things.iter().map(super::super::JobView::thing_key).collect::<Vec<_>>())
+        });
+        assert_eq!(queued, vec![(super::super::review::Kind::Quiz, "quiz:first-mate-2".to_string())], "the round is the card's ask");
+        assert!(!rows.iter().any(|key| key.contains("quiz:")), "and no row of the panel: {rows:?}");
+    }
+
+    /// Two rounds open on one Job are two asks of the card. Paged to the second, a number picks on the second round's question
+    /// in front and leaves the first round as it was. Before the rounds were asks, a press on a round's row folded the panel
+    /// so neither opened, and a number answered the first round whichever was in front.
+    #[gpui::test]
+    fn two_rounds_are_two_asks_and_a_number_picks_on_the_one_in_front(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::look::init(cx);
+        });
+        let (first, second) = ("quiz:first-mate-2", "quiz:first-mate-3");
+        let mut jobs = crate::mock::jobs("needs-quiz").expect("the fixture decodes");
+        let job = jobs.iter_mut().find(|job| job.id.as_str() == "mock-02").expect("the Job the round waits on");
+        let mut round = job.waiting_for.iter().find(|one| one.id == first).expect("the first round waits").clone();
+        round.id = second.to_string();
+        round.text = "Quiz: First mate, round 3".to_string();
+        job.waiting_for.push(round);
+        let threads = crate::mock::threads("needs-quiz").expect("the threads decode");
+        let list = cx.new(|cx| crate::jobs::JobsList::mock(&jobs, cx));
+        let (view, cx) = cx.add_window_view({
+            let list = list.clone();
+            move |window, cx| JobView::new(list, Some(threads), window, cx)
+        });
+        cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(900.)));
+        list.update(cx, |list, cx| list.open("mock-02".to_string().into(), cx));
+        redraw(cx);
+
+        let queued = view.read_with(cx, |view, cx| view.ask_queue("mock-02", cx).into_iter().map(|one| (one.item.kind, one.item.id)).collect::<Vec<_>>());
+        let quiz = super::super::review::Kind::Quiz;
+        assert_eq!(queued, vec![(quiz, first.to_string()), (quiz, second.to_string())], "each round is an ask of its own");
+
+        let next = drawn_at(cx, Role::Button, "Next ask");
+        cx.simulate_click(next, gpui::Modifiers::none());
+        redraw(cx);
+        let front = view.read_with(cx, |view, cx| {
+            let queue = view.ask_queue("mock-02", cx);
+            queue[view.front_at("mock-02", &queue)].item.id.clone()
+        });
+        assert_eq!(front, second, "› brings the second round to the front");
+
+        view.update_in(cx, |view, window, cx| window.focus(&view.dock_focus, cx));
+        cx.simulate_keystrokes("1");
+        redraw(cx);
+        let (picked_second, picked_first) = view.read_with(cx, |view, _| {
+            let decks = view.dock_of("mock-02").map(|dock| dock.decks.clone()).unwrap_or_default();
+            (decks.get(second).map(|deck| deck.picked.clone()), decks.get(first).map(|deck| deck.picked.clone()))
+        });
+        assert_eq!(picked_second.as_ref().and_then(|picked| picked.first()), Some(&vec![0]), "1 picks the first option of the second round's question in front");
+        assert!(picked_first.is_none_or(|picked| picked.iter().all(Vec::is_empty)), "and the first round is untouched");
     }
 
     /// A quiz round can be put away whole: its card draws Dismiss beside Skip question.

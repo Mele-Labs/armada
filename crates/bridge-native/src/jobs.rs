@@ -2017,6 +2017,14 @@ impl JobsList {
         })
     }
 
+    /// Mock data: Fleet stops waiting on `item` of `job` once it is answered, as the event stream would bring it.
+    pub fn mock_unasked(&mut self, job: &str, item: &str, cx: &mut Context<Self>) {
+        let Some(one) = self.jobs.iter_mut().find(|one| one.id.as_str() == job) else { return };
+        one.waiting_for.retain(|waiting| waiting.id != item);
+        self.relist(cx);
+        cx.notify();
+    }
+
     /// A walk's `session.removed` for these Jobs, sent to the list it plays on.
     pub fn mock_gone(ids: &[String], cx: &mut App) -> Result<(), String> {
         let list = cx.try_global::<MockList>().and_then(|held| held.0.upgrade()).ok_or("no Jobs list is drawn yet")?;

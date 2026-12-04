@@ -14,6 +14,8 @@
 #   scripts/preview --restart [--dry-run] [--adopt]  then `scripts/restart --from .armada/preview`
 #   scripts/preview --restart --keep-only --picked <file>  build and keep main plus the branches
 #       the file names, one a line, and swap nothing; an empty file is main alone
+#   scripts/preview --restart --keep-only --train  build and keep the train, the offered branches, and
+#       swap nothing; a round that fails is told to the Jobs it names, as a preview's is
 #   scripts/preview [--restart] --push-as <name>  after the merge, push the preview commit
 #       to `preview/<name>` on origin (forced) so another Mac can build exactly it
 #   scripts/preview [--restart] --at <sha> [--ref <ref>]  merge nothing: land the preview on
@@ -906,6 +908,7 @@ def main():
     ap.add_argument("--adopt", action="store_true", help="with --restart: restart Fleet with a Drone working, adopting it")
     ap.add_argument("--keep-only", action="store_true", help="with --restart: build and keep it, and swap nothing")
     ap.add_argument("--picked", metavar="FILE", help="include only the branches this file names, one a line")
+    ap.add_argument("--train", action="store_true", help="with --keep-only: the train's build, whose failures are told")
     ap.add_argument("--push-as", metavar="NAME", help="push the preview commit to preview/NAME on origin")
     ap.add_argument("--at", metavar="SHA", help="land the preview on exactly this commit and merge nothing")
     ap.add_argument("--ref", metavar="REF", help="with --at: where on origin to fetch the commit from")
@@ -936,6 +939,10 @@ def main():
         sys.exit("preview: --dry-run is for --restart")
     if args.keep_only and not args.restart:
         sys.exit("preview: --keep-only is for --restart")
+    if args.train and not args.keep_only:
+        sys.exit("preview: --train is for --restart --keep-only")
+    if args.train and (args.all or args.only or args.picked or args.skip):
+        sys.exit("preview: --train builds the offered branches, so it cannot be combined with --all, --only, --skip or --picked")
     if args.all and (args.only or args.picked):
         sys.exit("preview: --all takes every slot branch, so it cannot be combined with --only or --picked")
     if args.picked and args.only:
@@ -975,9 +982,9 @@ def main():
             return 0
     if args.restart:
         dropped = {}
-        # A preview build that fails is told to the Jobs it names; a kept-only build, a dry run and another Mac's
-        # commit, which holds no branches, are not.
-        telling = not (args.dry_run or args.keep_only or args.at)
+        # A preview build that fails is told to the Jobs it names, and so is the train's; a kept-only build of his
+        # picks, a dry run and another Mac's commit, which holds no branches, are not.
+        telling = not (args.dry_run or (args.keep_only and not args.train) or args.at)
         if telling:
             os.makedirs(support_dir(), exist_ok=True)
             open(os.path.join(support_dir(), "preview-broke"), "w").close()

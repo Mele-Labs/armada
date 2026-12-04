@@ -75,6 +75,7 @@ pub fn job(id: &str, title: &str, attachments: Vec<Attachment>) -> SessionRecord
         with_first_mate: Vec::new(),
         done_since: None,
         done_summary: None,
+        done_sign_off: None,
         so_far: None,
         standing: None,
         held_until: None,
@@ -158,6 +159,7 @@ fn item(id: &str, text: &str, source: WaitingSource) -> WaitingItem {
         about_jobs: Vec::new(),
         area: None,
         check_leftovers: None,
+        check_ask: None,
         first_mate: None,
     }
 }

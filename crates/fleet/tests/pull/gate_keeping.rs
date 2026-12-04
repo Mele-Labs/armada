@@ -368,7 +368,7 @@ async fn a_jobs_ended_gate_raises_no_needs_you_item_and_is_a_row_of_the_claim() 
     let id = running(&rig).await;
     fleet_support::session_plan::recorded(&rig, plan(&id, vec![gated(None, "Wait for the children", PlanGate::JobsEnded)])).await;
 
-    let taken = rig.fleet.all_done(None, ipc::AllDone { session_id: Some(id.clone()), summary: Some("It shipped.".into()) }).await.expect("taken");
+    let taken = rig.fleet.all_done(None, ipc::AllDone { session_id: Some(id.clone()), summary: Some("It shipped.".into()), sign_off: None }).await.expect("taken");
     assert!(taken.done_since.is_some(), "the claim is taken while the gate is open");
     assert!(taken.plan.as_ref().and_then(|plan| plan.held.as_ref()).is_none());
     assert!(taken.waiting_for.iter().all(|one| one.source != WaitingSource::Gate), "it is not his to approve: {:?}", taken.waiting_for);

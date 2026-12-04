@@ -184,7 +184,8 @@ export type SessionNotice =
   | "review_checks"
   | "secret_commands"
   | "uat_asks"
-  | "account_sign_in";
+  | "account_sign_in"
+  | "check_bay";
 export type NoticeChoice = "job" | "repo" | "hour";
 
 /** What Teach was pressed on in a row: a tool call, a Fleet notice, a Check, or a draft's words. `at` is when the row was written. */
@@ -995,6 +996,8 @@ const TAG_KIND = {
   report: "Reported bug",
   terminal: "Terminal",
   feature: "Feature",
+  design: "Design",
+  artifact: "Artifact",
 } as const;
 
 /**
@@ -1649,7 +1652,9 @@ export function YourMessage({
           tag.kind === "branch" ||
           tag.kind === "report" ||
           tag.kind === "terminal" ||
-          tag.kind === "feature"
+          tag.kind === "feature" ||
+          tag.kind === "design" ||
+          tag.kind === "artifact"
             ? undefined
             : refs.open({
                 kind: tag.kind,
@@ -1943,7 +1948,9 @@ function Row({
           tag.kind === "branch" ||
           tag.kind === "report" ||
           tag.kind === "terminal" ||
-          tag.kind === "feature"
+          tag.kind === "feature" ||
+          tag.kind === "design" ||
+          tag.kind === "artifact"
             ? undefined
             : refs.open({
                 kind: tag.kind,

@@ -166,6 +166,10 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         "delivery-line" => include_bytes!("../fixtures/jobs-delivery-line.json"),
         // The same Jobs, the second with the review tools a rule ran on its pull request, drawn in its thread.
         "pr-checks" => include_bytes!("../fixtures/jobs-delivery-line.json"),
+        // The same Jobs, the second holding the card of what its pull request's review tools left (`leftovers_job`).
+        "check-leftovers" => include_bytes!("../fixtures/jobs-delivery-line.json"),
+        // The same Jobs, the second waiting on the Ask me checks of its pull request (`check_ask_job`).
+        "check-ask" => include_bytes!("../fixtures/jobs-delivery-line.json"),
         // The same Jobs, with a Side Job just started: Fleet's title for it, nothing in its thread.
         "side-job" => include_bytes!("../fixtures/side-jobs.json"),
         // The same Jobs, with a question whose options carry stills waiting on the first.
@@ -173,7 +177,7 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         // The same Jobs, with one handing off and one that took an earlier Job's place, that one ended behind it.
         "jobs-handoff" => include_bytes!("../fixtures/jobs-handoff.json"),
         // The same Jobs, with a question of four long options waiting on the first.
-        "needs-long" | "needs-quiz" => include_bytes!("../fixtures/jobs-many.json"),
+        "needs-long" | "needs-quiz" | "needs-quiz-and-takes" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, with Try amber forked from the first at its message naming the tone rule.
         "history" => include_bytes!("../fixtures/jobs-history.json"),
         // The same Jobs, with Checkout page loads twice moved from sample-web to sample-api.
@@ -363,6 +367,12 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     if scenario == "job-waits" {
         waiting_jobs(&mut sessions)?;
     }
+    if scenario == "check-leftovers" {
+        leftovers_job(&mut sessions);
+    }
+    if scenario == "check-ask" {
+        check_ask_job(&mut sessions);
+    }
     if matches!(scenario, "project-filter" | "first-mate" | "leads") {
         sessions.retain(|one| one.id.as_str() != SIDE_JOB);
     }
@@ -421,6 +431,16 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         // The second Job has nothing else waiting, so the round's card is what the panel opens on.
         if let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == "mock-02") {
             one.waiting_for.insert(0, round);
+        }
+    }
+    // A four-question round and a vote among three takes wait on the second Job together, the round first.
+    if scenario == "needs-quiz-and-takes" {
+        let round = ipc::decode::<WaitingItem>("quiz item", CHAT_ROWS_ROUND.as_bytes()).map_err(|why| why.to_string())?;
+        let takes = format!(r#"{{"id":"agent-chat-mark","text":"Which mark reads best on a chat row?","since":"2026-11-30T09:14:00Z","source":"agent","artifact":"{}"}}"#, crate::mock_parts::CHAT_MARK_ID);
+        let takes = ipc::decode::<WaitingItem>("takes item", takes.as_bytes()).map_err(|why| why.to_string())?;
+        if let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == crate::mock_parts::CHAT_MARK_JOB) {
+            one.waiting_for.insert(0, round);
+            one.waiting_for.insert(1, takes);
         }
     }
     if scenario == "option-pictures" {
@@ -690,10 +710,160 @@ fn card_items(scenario: &str, sessions: &mut [SessionRecord]) {
                 about_jobs: Vec::new(),
                 area: None,
                 check_leftovers: None,
+                check_ask: None,
                 first_mate: None,
             });
         }
     }
+}
+
+/// Native Bridge foundation's pull request with three Ask me checks waiting for his OK, one blocking, so the merge waits.
+fn check_ask_job(sessions: &mut [SessionRecord]) {
+    let check = |id: &str, name: &str, model: &str, paths: &[&str], blocking: bool| ipc::AskedCheck {
+        id: id.into(),
+        name: name.into(),
+        model: model.into(),
+        scope: ipc::RuleNarrowing { paths: paths.iter().map(|one| one.to_string()).collect(), ..ipc::RuleNarrowing::default() },
+        blocking,
+    };
+    let card = ipc::CheckAsk {
+        repository: "armada".into(),
+        number: 212,
+        title: "Add invoice export".into(),
+        checks: vec![
+            check("sql-safety", "SQL safety", "sonnet", &["src/db/**"], true),
+            check("api-breaking-changes", "API breaking changes", "opus", &["api/**"], false),
+            check("risks", "Risks", "opus", &[], false),
+        ],
+        merge_held: true,
+    };
+    let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == "mock-02") else { return };
+    one.waiting_for.push(WaitingItem {
+        order: 0,
+        why: String::new(),
+        approves: false,
+        id: "check_ask:armada#212".into(),
+        text: "Run SQL safety, API breaking changes and Risks on #212 Add invoice export?".into(),
+        since: ipc::Instant::carried("2026-11-09T14:30:00Z"),
+        source: WaitingSource::CheckAsk,
+        act: None,
+        options: Vec::new(),
+        steps: Vec::new(),
+        place: None,
+        confirmed: false,
+        holders: Vec::new(),
+        creating_since: None,
+        create_refused: None,
+        artifact: None,
+        goal_met: None,
+        done: None,
+        quiz: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
+        check_leftovers: None,
+        check_ask: Some(card),
+        first_mate: None,
+    });
+}
+
+/// Native Bridge foundation's pull request after its fix round, as the design drew it: the Job fixed three, one blocking
+/// finding it disputes holds the merge, an advisory one it left, and runs past the cap wait.
+fn leftovers_job(sessions: &mut [SessionRecord]) {
+    let place = |path: &str, start: u64, end: u64| Some(ipc::ReviewPlace { path: path.into(), side: ipc::DiffSide::Right, start, end });
+    let card = ipc::CheckLeftovers {
+        repository: "armada".into(),
+        number: 212,
+        title: "Add invoice export".into(),
+        findings: vec![
+            ipc::CheckLeftover {
+                id: "sql-safety-1".into(),
+                tool: "SQL safety".into(),
+                blocking: true,
+                place: place("src/db/export.rs", 48, 52),
+                title: "Date filter built by string concatenation".into(),
+                detail: "The export query builds its date filter by string concatenation.".into(),
+                mark: ipc::FindingMark::Disputed,
+                why: Some("the dates come from a typed NaiveDate, never from user text.".into()),
+                lines: Some(
+                    "let mut query = String::from(\"SELECT * FROM invoices WHERE 1 = 1\");\nif let Some(from) = filter.from {\n    query.push_str(&format!(\" AND issued_on >= '{from}'\"));\n}\nlet rows = conn.query(&query, &[])?;"
+                        .into(),
+                ),
+            },
+            ipc::CheckLeftover {
+                id: "bugs-2".into(),
+                tool: "Possible bugs".into(),
+                blocking: false,
+                place: place("src/export/csv.rs", 110, 110),
+                title: "Empty invoice list writes a header alone".into(),
+                detail: "An empty invoice list writes a header with no rows, which the importer reads as an error.".into(),
+                mark: ipc::FindingMark::Unmarked,
+                why: None,
+                lines: Some("    writer.write_record(HEADER)?;".into()),
+            },
+        ],
+        fixed: 3,
+        merge_held: true,
+        held_at_cap: true,
+        cap_cents: Some(400),
+    };
+    let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == "mock-02") else { return };
+    // A question first, so the card steps to the leftovers with ‹ and ›.
+    let option = |label: &str, description: &str| ipc::WaitingOption { label: label.into(), description: Some(description.into()), picture: None };
+    one.waiting_for.push(WaitingItem {
+        order: 0,
+        why: String::new(),
+        approves: false,
+        id: "agent-export-dates".into(),
+        text: "Which date format does the export write?".into(),
+        since: ipc::Instant::carried("2026-11-09T14:10:00Z"),
+        source: WaitingSource::Agent,
+        act: Some(ipc::WaitingAct { kind: WaitingActKind::Message, target: "mock-02".into(), on: None }),
+        options: vec![option("ISO 8601 (Recommended)", "What the importer reads already."), option("Day, month, year", "What the invoices print. The importer needs a change.")],
+        steps: Vec::new(),
+        place: None,
+        confirmed: false,
+        holders: Vec::new(),
+        creating_since: None,
+        create_refused: None,
+        artifact: None,
+        goal_met: None,
+        done: None,
+        quiz: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
+        check_leftovers: None,
+        check_ask: None,
+        first_mate: None,
+    });
+    one.waiting_for.push(WaitingItem {
+        order: 0,
+        why: String::new(),
+        approves: false,
+        id: "check_leftovers:armada#212".into(),
+        text: "PR #212 \u{b7} Add invoice export".into(),
+        since: ipc::Instant::carried("2026-11-09T14:30:00Z"),
+        source: WaitingSource::CheckLeftovers,
+        act: None,
+        options: Vec::new(),
+        steps: Vec::new(),
+        place: None,
+        confirmed: false,
+        holders: Vec::new(),
+        creating_since: None,
+        create_refused: None,
+        artifact: None,
+        goal_met: None,
+        done: None,
+        quiz: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
+        check_leftovers: Some(card),
+        check_ask: None,
+        first_mate: None,
+    });
 }
 
 /// Where the first Job named its own order (`order_waiting`): its two questions first, each with its why.
@@ -867,6 +1037,47 @@ pub fn repositories() -> Vec<ipc::RepositorySummary> {
     ipc::decode::<ipc::RepositoryList>("RepositoryList", include_bytes!("../fixtures/repositories.json"))
         .unwrap_or_else(|why| panic!("the repositories fixture does not decode: {why}"))
         .repositories
+}
+
+/// The design catalogue of the walks' repositories, as `GET /sessions/design_catalogue` answers its components and its patterns.
+pub fn design_catalogue() -> (Vec<ipc::CatalogueComponent>, Vec<ipc::CataloguePattern>) {
+    let component = |name: &str, file: &str| ipc::CatalogueComponent { name: name.into(), file: file.into(), ..ipc::CatalogueComponent::default() };
+    let pattern = |name: &str| ipc::CataloguePattern { name: name.into(), note: None, html: String::new() };
+    (
+        vec![
+            component("JobCard", "packages/components/src/JobCard/JobCard.tsx"),
+            component("PullRequestCard", "packages/components/src/PullRequestCard/PullRequestCard.tsx"),
+            component("Kbd", "packages/components/src/Kbd/Kbd.tsx"),
+            component("Toast", "packages/components/src/Toast/Toast.tsx"),
+            component("StatusGlyph", "packages/components/src/StatusGlyph/StatusGlyph.tsx"),
+            component("Tooltip", "packages/components/src/Tooltip/Tooltip.tsx"),
+        ],
+        vec![pattern("Empty state"), pattern("Skeleton rows"), pattern("Toolbar with search")],
+    )
+}
+
+/// The live artifacts of a project's Jobs, newest first, as `GET /sessions/project_artifacts` answers them: Armada's two
+/// Jobs hold a sketch, a draft and a page each; any other project holds none.
+pub fn project_artifacts(project: &str) -> Vec<ipc::ProjectArtifact> {
+    if project != "armada" {
+        return Vec::new();
+    }
+    let one = |job: &str, job_title: &str, id: &str, form: ipc::ArtifactForm, title: &str, at: &str| ipc::ProjectArtifact {
+        job: ipc::SessionId::carried(job),
+        job_title: job_title.into(),
+        id: id.into(),
+        form,
+        title: title.into(),
+        at: ipc::Instant::carried(at),
+    };
+    let (merge, rows) = ("Fix the merge line freshness chip", "Move Bridge's thread rows into Fleet");
+    vec![
+        one("mock-01", merge, "sketch:Freshness chip states", ipc::ArtifactForm::Sketch, "Freshness chip states", "2026-11-15T14:20:00Z"),
+        one("mock-03", rows, "sketch:Thread row layout", ipc::ArtifactForm::Sketch, "Thread row layout", "2026-11-15T14:10:00Z"),
+        one("mock-01", merge, "draft:Description for #3391", ipc::ArtifactForm::Draft, "Description for #3391", "2026-11-15T13:55:00Z"),
+        one("mock-03", rows, ".armada/documents/thread-rows.html", ipc::ArtifactForm::Page, "Thread rows in Fleet", "2026-11-15T13:40:00Z"),
+        one("mock-01", merge, ".armada/documents/merge-line.html", ipc::ArtifactForm::Page, "Merge line design", "2026-11-15T13:20:00Z"),
+    ]
 }
 
 /// The folders of the walks' repositories, as `GET /repository_areas` would answer them: the New project
@@ -1043,7 +1254,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "option-pictures" => include_bytes!("../fixtures/job-threads.json"),
         // The same threads, and the first Job's agent showing three commands to run.
         "run-commands" => include_bytes!("../fixtures/run-threads.json"),
-        "needs-long" | "needs-quiz" => include_bytes!("../fixtures/job-threads.json"),
+        "needs-long" | "needs-quiz" | "needs-quiz-and-takes" => include_bytes!("../fixtures/job-threads.json"),
         // The same threads, and Quiet the write-clash notices holding the page it asks him to read.
         "job-tabs" | "job-web-walk" | "page-actions" | "page-scripts" => include_bytes!("../fixtures/tabs-threads.json"),
         // The panes' threads, with two walks ended, two commits and Fleet's acts on the first.
@@ -1111,7 +1322,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         // Native Bridge foundation's thread, long, with one word in his message, a folded tool run, an agent message, folded reasoning and the last message.
         "thread-find" => include_bytes!("../fixtures/find-threads.json"),
         "delivery-line" => include_bytes!("../fixtures/delivery-line-threads.json"),
-        "pr-checks" => include_bytes!("../fixtures/pr-checks-threads.json"),
+        "pr-checks" | "check-leftovers" | "check-ask" => include_bytes!("../fixtures/pr-checks-threads.json"),
         "jobs-switching" => return switching_threads(),
         // The Audit Job's thread ending on a proposed workflow's draft.
         "workflow-card" => include_bytes!("../fixtures/workflow-card-threads.json"),
@@ -1119,6 +1330,21 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
     };
     let read = ipc::decode::<Threads>("job threads", bytes).map_err(|why| why.to_string())?;
     let mut all: HashMap<String, JobThread> = read.threads.into_iter().map(|thread| (thread.session_id.as_str().to_string(), thread)).collect();
+    // Risks is blocking on the rule, and the Job disputes its finding, as the leftovers card says.
+    if scenario == "check-leftovers" {
+        for item in all.get_mut("mock-02").map(|thread| thread.items.iter_mut()).into_iter().flatten() {
+            if let ipc::ThreadItem::Row { row: ipc::SessionRow::PrChecks { tools, .. } } = item {
+                for tool in tools.iter_mut().filter(|tool| tool.id == "risks") {
+                    tool.blocking = true;
+                    for finding in &mut tool.findings {
+                        finding.blocking = true;
+                        finding.mark = ipc::FindingMark::Disputed;
+                        finding.why = Some("sync_orders stops after five tries, in the caller.".into());
+                    }
+                }
+            }
+        }
+    }
     if scenario == "artifact-folds" {
         if let Some(thread) = all.get_mut(crate::mock_parts::JOB) {
             crate::mock_parts::extend_thread(thread);
@@ -1783,6 +2009,11 @@ fn panes_named() -> bool {
     SCENARIO.lock().is_ok_and(|named| matches!(named.as_str(), "job-panes" | "job-panes-more" | "job-pulls" | "job-issues" | "job-system" | "job-open" | "job-spine" | "job-workflow" | "job-lanes" | "job-lanes-marks"))
 }
 
+/// The leftovers card's scenario, whose PR #212 has a page and files of its own for its file press.
+fn leftovers_named() -> bool {
+    SCENARIO.lock().is_ok_and(|named| named.as_str() == "check-leftovers")
+}
+
 /// A pull request's files as `GET /pull_request_patches/:repository/:number` answers them, by
 /// `manifest#number`.
 pub fn patches(key: &str) -> Option<ipc::PullRequestFilePatches> {
@@ -1796,7 +2027,7 @@ pub fn patches(key: &str) -> Option<ipc::PullRequestFilePatches> {
     struct Pulls {
         pulls: Vec<One>,
     }
-    if !panes_named() {
+    if !panes_named() && !leftovers_named() {
         return None;
     }
     let pulls = ipc::decode::<Pulls>("pull request patches", include_bytes!("../fixtures/panes-patches.json"))
@@ -1857,7 +2088,7 @@ pub fn pull_page(key: &str) -> Option<ipc::PullRequestPage> {
     struct Pages {
         pulls: Vec<One>,
     }
-    if !panes_named() {
+    if !panes_named() && !leftovers_named() {
         return None;
     }
     let pages = ipc::decode::<Pages>("pull request pages", include_bytes!("../fixtures/pulls-pages.json")).unwrap_or_else(|why| panic!("the pull request pages fixture does not decode: {why}"));
@@ -2936,6 +3167,24 @@ const NEEDS_QUIZ_ROUND: &str = r#"{"id":"quiz:first-mate-2","text":"Quiz: First 
 {"id":"switch","question":"Who flips a switch?","header":"Switches","multi":false,"talk":[],"options":[
 {"label":"Only he does","cost":"Nothing changes behind his back."},
 {"label":"The first mate, with a card","cost":"One more card for him each time."}]}]}}"#;
+
+/// The needs-quiz-and-takes scenario's round: four questions about chat rows, the last a several-pick.
+const CHAT_ROWS_ROUND: &str = r#"{"id":"quiz:chat-rows-1","text":"Quiz: Chat rows, round 1","since":"2026-11-30T09:12:00Z","source":"quiz","quiz":{
+"round":"chat-rows-1","quiz":"Chat rows","number":1,"page":".armada/documents/quiz-chat-rows.html","left":[],"wrap_pick":false,
+"questions":[
+{"id":"avatar","question":"Whom does a chat row's avatar stand for?","header":"Avatar","multi":false,"talk":[],"options":[
+{"label":"The Job","cost":"Two Jobs of one agent type look different."},
+{"label":"The agent type","cost":"Every Job of one type looks the same."}]},
+{"id":"place","question":"Where does the mark stand?","header":"Place","multi":false,"talk":[],"options":[
+{"label":"Beside the avatar","cost":"Read first, before the name."},
+{"label":"After the time","cost":"Out of the way, and easy to miss."}]},
+{"id":"press","question":"What does a press on the avatar open?","header":"Press","multi":false,"talk":[],"options":[
+{"label":"The Job's thread","cost":"One press from any row to its Job."},
+{"label":"Nothing","cost":"No press lands by mistake."}]},
+{"id":"rows","question":"Which rows carry a mark?","header":"Rows","multi":true,"talk":[],"options":[
+{"label":"Agent messages","cost":"The rows he reads most."},
+{"label":"Tool calls","cost":"A mark on every call adds noise."},
+{"label":"Your own messages","cost":"Your rows already sit on the right."}]}]}}"#;
 
 /// A kept style set as `GET /sessions/kept_styles` answers it. A mock scene's mock nodes name no hash, so the one set
 /// answers every hash asked.

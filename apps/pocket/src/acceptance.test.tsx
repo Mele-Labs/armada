@@ -929,6 +929,14 @@ describe("the phone draws as Bridge does", {
     expect(window.location.pathname).toBe("/jobs");
   });
 
+  it("ends a done Job's card on the line its agent signed off with", async () => {
+    await open(`/jobs/${encodeURIComponent(STUDIO)}/e1`);
+    await vi.waitFor(() => expect(host.querySelector(".pk-done__says")).not.toBeNull());
+    expect(host.querySelector(".pk-done__sign-off")!.textContent).toBe(
+      "Four slots, no stragglers.",
+    );
+  });
+
   it("opens a Job with Bridge's composer under its thread", async () => {
     await open(`/jobs/${encodeURIComponent(STUDIO)}/a1`);
     await vi.waitFor(() => expect(text()).toContain("The pool holds eight slots"));
@@ -1315,6 +1323,8 @@ describe("a draft Job, and the acts on a Job", {
         expect(offered().map((one) => one.group)).toEqual([
           "Jobs",
           "Features",
+          "Design",
+          "Artifacts",
         ]),
       );
       const [jobsOffered, featuresOffered] = offered();
@@ -1376,6 +1386,111 @@ describe("a draft Job, and the acts on a Job", {
             kind: "feature",
             id: "armada/slot-pool",
             title: "Slot pool",
+          },
+        ],
+      });
+    });
+    /** Presses the offered row whose text starts with `name`, and sends the message. */
+    const pickAndSend = async (name: string) => {
+      const row = Array.from(host.querySelectorAll('[role="option"]')).find((one) =>
+        one.textContent?.startsWith(name),
+      )!;
+      await act(async () => {
+        row.dispatchEvent(
+          new MouseEvent("mousedown", {
+            bubbles: true,
+            cancelable: true,
+          }),
+        );
+      });
+      await press(button("Send"));
+      await vi.waitFor(() => expect(messages()).toHaveLength(1));
+    };
+
+    it("offers five of the design catalogue's entries, components first, each with its kind, then the project's artifacts with their form and Job", async () => {
+      await open(`/jobs/${encodeURIComponent(STUDIO)}/a2`);
+      await vi.waitFor(() => expect(host.querySelector('.pk-dock [role="textbox"]')).toBeTruthy());
+      await typeAt("@");
+      await vi.waitFor(() =>
+        expect(offered().find((one) => one.group === "Artifacts")?.rows).toEqual([
+          "Slot layoutsketchSlot pool layout",
+          "Send buttondraftPhone composer",
+          "Composer at 390 pxpagePhone composer",
+        ]),
+      );
+      expect(offered().find((one) => one.group === "Design")?.rows).toEqual([
+        "Buttoncomponent",
+        "Badgecomponent",
+        "Selectcomponent",
+        "Tooltipcomponent",
+        "Kbdcomponent",
+      ]);
+      await typeAt("@sett");
+      await vi.waitFor(() =>
+        expect(offered().find((one) => one.group === "Design")?.rows).toEqual([
+          "Settings rowpattern",
+        ]),
+      );
+    });
+
+    it("matches an artifact by its title or its Job's title, ignoring case", async () => {
+      await open(`/jobs/${encodeURIComponent(STUDIO)}/a2`);
+      await vi.waitFor(() => expect(host.querySelector('.pk-dock [role="textbox"]')).toBeTruthy());
+      await typeAt("@PHONE");
+      await vi.waitFor(() =>
+        expect(offered().find((one) => one.group === "Artifacts")?.rows).toEqual([
+          "Send buttondraftPhone composer",
+          "Composer at 390 pxpagePhone composer",
+        ]),
+      );
+      await typeAt("@layout");
+      await vi.waitFor(() =>
+        expect(offered().find((one) => one.group === "Artifacts")?.rows).toEqual([
+          "Slot layoutsketchSlot pool layout",
+        ]),
+      );
+    });
+
+    it("sends a picked component as a design mention with its file", async () => {
+      await open(`/jobs/${encodeURIComponent(STUDIO)}/a2`);
+      await vi.waitFor(() => expect(host.querySelector('.pk-dock [role="textbox"]')).toBeTruthy());
+      await typeAt("@tooltip");
+      await vi.waitFor(() =>
+        expect(offered().find((one) => one.group === "Design")?.rows).toEqual([
+          "Tooltipcomponent",
+        ]),
+      );
+      await pickAndSend("Tooltip");
+      expect(messages()[0]!.body).toMatchObject({
+        session_id: "a2",
+        mentions: [
+          {
+            kind: "design",
+            id: "component/Tooltip",
+            title: "Tooltip",
+            url: "apps/pocket/src/kit/components/primitives/Tooltip/Tooltip.tsx",
+          },
+        ],
+      });
+    });
+
+    it("sends a picked artifact as an artifact mention on its Job and its id", async () => {
+      await open(`/jobs/${encodeURIComponent(STUDIO)}/a2`);
+      await vi.waitFor(() => expect(host.querySelector('.pk-dock [role="textbox"]')).toBeTruthy());
+      await typeAt("@390");
+      await vi.waitFor(() =>
+        expect(offered().find((one) => one.group === "Artifacts")?.rows).toEqual([
+          "Composer at 390 pxpagePhone composer",
+        ]),
+      );
+      await pickAndSend("Composer at 390 px");
+      expect(messages()[0]!.body).toMatchObject({
+        session_id: "a2",
+        mentions: [
+          {
+            kind: "artifact",
+            id: "a3/.armada/documents/composer.html",
+            title: "Composer at 390 px",
           },
         ],
       });

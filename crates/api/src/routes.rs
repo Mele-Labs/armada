@@ -267,6 +267,8 @@ fn surface(served: Served) -> Router {
         .route("/review_checks/send_back", post(crate::pull_request_panel::send_back_check_finding))
         .route("/review_checks/dispute", post(crate::pull_request_panel::rule_on_dispute))
         .route("/review_checks/release_cap", post(crate::pull_request_panel::release_check_cap))
+        .route("/review_checks/run_asked", post(crate::pull_request_panel::run_asked_checks))
+        .route("/review_checks/skip_asked", post(crate::pull_request_panel::skip_asked_checks))
         .merge(crate::review_walks::mounted())
         .merge(crate::pull_review_memory::mounted())
         .merge(crate::other_macs::mounted())
@@ -722,6 +724,14 @@ fn surface(served: Served) -> Router {
         .route(
             "/sessions/artifacts",
             get(crate::hosted_sessions::get_job_artifacts),
+        )
+        .route(
+            "/sessions/artifact",
+            get(crate::artifact_reads::get_artifact),
+        )
+        .route(
+            "/sessions/project_artifacts",
+            get(crate::artifact_reads::get_project_artifacts),
         )
         .route(
             "/sessions/artifacts/archive",

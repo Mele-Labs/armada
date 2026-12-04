@@ -19,7 +19,7 @@ async fn read(rig: &Rig, id: &SessionId) -> SessionRecord {
 
 /// Claim done, and answer with the item the claim put in his list.
 async fn claimed(rig: &Rig, id: &SessionId) -> String {
-    let since = rig.fleet.all_done(None, AllDone { session_id: Some(id.clone()), summary: Some("It shipped.".into()) }).await.expect("taken").done_since.expect("when");
+    let since = rig.fleet.all_done(None, AllDone { session_id: Some(id.clone()), summary: Some("It shipped.".into()), sign_off: None }).await.expect("taken").done_since.expect("when");
     format!("done:{}", since.as_str())
 }
 

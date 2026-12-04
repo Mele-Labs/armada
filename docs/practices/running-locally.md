@@ -332,6 +332,7 @@ Revert refuses to go back onto a build marked `unhealthy`, and says why.
 Try it, or × on a chip, changes the list and has Fleet run `scripts/restart-build snapshot`, which runs `scripts/preview --restart --keep-only --picked Armada/preview-picked` under its own `snapshot.status` and `snapshot.log`.
 `scripts/restart --keep-only` builds, keeps and rehearses, names the kept build in `Armada/snapshot`, and stops before anything that runs is touched: no Drone is waited for, and the CLI, the mod and the phone app are left as they are.
 What the preview held goes in `snapshot-held` and `snapshot-left-out`, beside the running build's own record.
+**The train's build is a snapshot too**: with `features.train` on, Fleet runs `scripts/restart-build train` itself, which runs `scripts/preview --restart --keep-only --train` on the offered branches under the same `snapshot.status` and `snapshot.log`, and a failed round writes `preview-broke` as a preview's does (`../concepts/fleet.md`, *The train*).
 **Swap is `armada build swap`, run detached by the build running now**: it moves onto the snapshot as a revert moves back, and settles as a restart does, swapping back from a Fleet that does not answer within the minute.
 Every swap and revert writes `restart-commit` and `restart-source` for the build it moved onto, and a swap moves the snapshot's held record into place.
 While the running build holds branches, they are being tried; Keep writes `Armada/kept-tried` and tells each branch's Job to land.
@@ -606,7 +607,7 @@ Only once that build has taken does it post `{mac, build: "preview", commit, ref
 A failed build tells `<mac>` nothing, and nor does a run whose last push to `preview/<name>` was not that commit.
 A failed post is logged and the run still succeeds.
 Until 25 Nov 2026 it merged, told the other Mac and then built with `--at`, which leaves nothing out, so one branch that broke the build failed both Macs and no Job was told.
-`--at <sha> --ref <ref>` is the other Mac's side. `main` and `snapshot` take none of these.
+`--at <sha> --ref <ref>` is the other Mac's side. `main`, `snapshot` and `train` take none of these.
 `ARMADA_FLEET_URL` names the Fleet `--tell` posts to, else the port in
 `Armada/fleet.json`. The route is `docs/concepts/pocket.md`, *Updating*.
 

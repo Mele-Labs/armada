@@ -444,6 +444,15 @@ impl JobView {
         self.artifacts.read.get(job).and_then(|read| read.rows.as_ref()).map(|rows| rows.iter().collect()).unwrap_or_default()
     }
 
+    /// Fleet lists artifact `artifact` of Job `job` as archived.
+    #[cfg(test)]
+    pub(super) fn mock_archived(&mut self, job: &str, artifact: &str, archived: ipc::ArtifactArchived) {
+        let rows = self.artifacts.read.get_mut(job).and_then(|read| read.rows.as_mut());
+        for one in rows.into_iter().flatten().filter(|one| one.id == artifact) {
+            one.archived = Some(archived.clone());
+        }
+    }
+
     /// Every `answer_part` the mock Fleet was sent, oldest first.
     #[cfg(test)]
     pub(super) fn mock_part_posts(&self) -> &[ipc::AnswerPart] {
@@ -1452,9 +1461,10 @@ mod tests {
         let at = |cx: &mut gpui::VisualTestContext, role: gpui::Role, name: &str| cx.update(|window, cx| super::super::head::drawn(window, cx, role, name));
         let heading = at(cx, gpui::Role::Heading, title).expect("the title is drawn");
         let back = at(cx, gpui::Role::Button, "Back").expect("Back is drawn");
-        let before = at(cx, gpui::Role::Button, "B \u{b7} Rail").expect("the take before is named by its own name");
-        assert!(heading.bottom() <= back.top() && heading.bottom() <= before.top(), "the title has its own line: {heading:?} over {back:?}");
-        assert!(before.right() <= back.left(), "the neighbour's column ends before Back: {before:?} {back:?}");
+        // The takes either side are arrows at the picture's edges, named by their tooltips.
+        let before = at(cx, gpui::Role::Button, "Previous take").expect("the arrow to the take before is drawn");
+        assert!(heading.right() <= back.left(), "the title ends before Back: {heading:?} {back:?}");
+        assert!(heading.bottom() <= before.top(), "the title stays over the picture and its arrows: {heading:?} {before:?}");
     }
 
     /// Every width the thread takes makes the page's first screen again, and each one painted held a GPU texture for the run:

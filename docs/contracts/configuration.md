@@ -865,6 +865,27 @@ when_base_moves:
   - code_graph
 ```
 
+## What the Check bay runs
+
+Added 3 December 2026, with `check_bay`.
+
+| field | type | required | default | meaning |
+|---|---|---|---|---|
+| `check_bay` | list of Command names | no | none | Commands Fleet's Check bay runs, in order, on each commit a Job pushes |
+
+`concepts/manifest.md`, *The Check bay*, states the rule.
+Each name resolves against `commands:` as a `setup.requires` entry does: an undeclared, destructive or server name is refused, and so is an empty list.
+The root's to say: a workspace's file that names `check_bay` is refused.
+It applies only while the machine setting `features.checkBay` is on, and that setting ships off.
+A red run goes back to the Job that pushed, with the file and line of each error.
+It is not `Live`: it is read from the Manifest Fleet started with, and a save that changes it is reported as frozen.
+
+```yaml
+check_bay:
+  - bay_check
+  - bay_check_native
+```
+
 ## How a repository's walks are made
 
 Added 28 November 2026, with `walks`.

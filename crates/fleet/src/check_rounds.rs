@@ -85,6 +85,7 @@ pub fn leftovers_of(standing: &[Standing]) -> Vec<CheckLeftover> {
                 detail: tool.failed.clone().unwrap_or_else(|| String::from("Fleet kept no reason")),
                 mark: FindingMark::Unmarked,
                 why: None,
+                lines: None,
             });
         }
         for finding in tool.findings.iter().filter(|finding| !matches!(finding.mark, FindingMark::Waived { .. })) {
@@ -97,11 +98,25 @@ pub fn leftovers_of(standing: &[Standing]) -> Vec<CheckLeftover> {
                 detail: one.details.get(&finding.id).cloned().unwrap_or_default(),
                 mark: finding.mark.clone(),
                 why: finding.why.clone(),
+                lines: None,
             });
         }
     }
     left.sort_by_key(|one| !one.blocking);
     left
+}
+
+/// How many of a finding's lines the card carries.
+const LINES_SHOWN: usize = 12;
+/// How much of a file is read for them.
+const LINES_READ_AT_MOST: usize = 1 << 20;
+
+/// Lines `start` on of a file, at most [`LINES_SHOWN`] and never past `end`. None where the file has no line there.
+fn lines_of(text: &str, place: &ipc::ReviewPlace) -> Option<String> {
+    let from = usize::try_from(place.start).ok()?.checked_sub(1)?;
+    let wanted = usize::try_from(place.end.max(place.start) - place.start + 1).ok()?.min(LINES_SHOWN);
+    let lines: Vec<&str> = text.lines().skip(from).take(wanted).collect();
+    (!lines.is_empty()).then(|| lines.join("\n"))
 }
 
 /// The tool a finding id names: the tool itself, for a tool that failed, else the id with its place cut off.
@@ -145,6 +160,7 @@ pub fn check_card_items(cards: &[KeptCheckCard], job: &str) -> Vec<WaitingItem> 
                 done: None,
                 quiz: None,
                 check_leftovers: Some(card),
+                check_ask: None,
                 read: None,
                 about_jobs: Vec::new(),
                 area: None,
@@ -256,15 +272,19 @@ impl Fleet {
         let mut tools: Vec<String> = Vec::new();
         for tool in view.tools.iter().filter(|tool| !tool.findings.is_empty()) {
             // A tool the rule does not name, as one he pressed by hand, has no scope: every push touches it.
-            if rule.pick(&tool.id).is_none_or(|pick| scope_touched(pick, changed.as_deref())) {
+            // One the rule names but has switched off does not run again.
+            if rule.pick(&tool.id).is_none_or(|pick| !pick.off && scope_touched(pick, changed.as_deref())) {
                 tools.push(tool.id.clone());
             }
         }
+        let mut on_push: Vec<String> = Vec::new();
         for pick in rule.at(core_model::rule::ReviewTrigger::Push) {
             if scope_touched(pick, changed.as_deref()) && !tools.iter().any(|one| one == pick.id.as_str()) {
-                tools.push(pick.id.as_str().to_string());
+                on_push.push(pick.id.as_str().to_string());
             }
         }
+        // A re-run of what found something was let go already; a check on `push` set to Ask me waits for his OK again.
+        tools.extend(self.check_asks_split(job, manifest, number, on_push).await);
         self.check_tools_started(job, manifest, number, &tools, true).await;
         true
     }
@@ -306,7 +326,8 @@ impl Fleet {
             true => self.tools_standing(&sets).await,
             false => Vec::new(),
         };
-        let findings = leftovers_of(&standing);
+        let mut findings = leftovers_of(&standing);
+        self.leftover_lines(manifest, &standing, &mut findings).await;
         if findings.is_empty() && !held_at_cap {
             let _ = self.store().lock().await.drop_check_card(job, manifest, number);
             let _ = self.published_hosted(job).await;
@@ -325,6 +346,7 @@ impl Fleet {
             findings,
             fixed,
             held_at_cap,
+            cap_cents: { let store = self.store().lock().await; self.review_rule_of(&store, job).and_then(|rule| rule.cap_cents) },
         };
         let Ok(body) = ipc::encode(&card) else { return };
         let at = self.now().as_str().to_string();
@@ -332,9 +354,42 @@ impl Fleet {
         let _ = self.published_hosted(job).await;
     }
 
+    /// Each placed finding's lines, read from the repository's objects at the head its tool ran on. One that will not
+    /// read is left without.
+    async fn leftover_lines(&self, manifest: &str, standing: &[Standing], findings: &mut [CheckLeftover]) {
+        let Ok(served) = self.served_named(Some(&ipc::ManifestId::carried(manifest))) else { return };
+        let root = served.root().to_string();
+        let asked: Vec<(usize, String, ipc::ReviewPlace)> = findings
+            .iter()
+            .enumerate()
+            .filter_map(|(at, one)| {
+                let place = one.place.clone()?;
+                let head = standing.iter().find(|held| held.tool.findings.iter().any(|finding| finding.id == one.id))?.set.head.clone();
+                Some((at, head, place))
+            })
+            .collect();
+        let read = tokio::task::spawn_blocking(move || {
+            asked
+                .into_iter()
+                .filter_map(|(at, head, place)| {
+                    let text = adapters::territory::text_at(std::path::Path::new(&root), &head, &place.path, LINES_READ_AT_MOST).ok().flatten()?;
+                    lines_of(&text.text, &place).map(|lines| (at, lines))
+                })
+                .collect::<Vec<_>>()
+        })
+        .await
+        .unwrap_or_default();
+        for (at, lines) in read {
+            findings[at].lines = Some(lines);
+        }
+    }
+
     /// Whether a pull request's merge is held by its review tools, and by what, in a sentence that names the pull
     /// request and the finding. Read from every Job's sets on it, through [`held_by`].
     pub async fn checks_holding(&self, manifest: &str, number: u64) -> Option<String> {
+        if let Some(asked) = self.asks_holding(manifest, number).await {
+            return Some(asked);
+        }
         let sets = self.store().lock().await.check_sets_of_pull(manifest, number).unwrap_or_default();
         if sets.is_empty() {
             return None;
@@ -354,6 +409,10 @@ impl Fleet {
 
     /// `all_done`, refused while a pull request the Job's review tools ran on is held by them.
     pub async fn done_not_held(&self, job: &str) -> Result<(), Refusal> {
+        if let Some(asked) = self.job_asks_holding(job).await {
+            let said = format!("{asked}. Bring it to the owner, who runs or skips it, before calling all_done");
+            return Err(Refusal::IllegalMove(ipc::WireError::raised(DONE_HELD, said, self.run_id())));
+        }
         let sets = self.store().lock().await.check_sets_of(job).unwrap_or_default();
         let mut pulls: Vec<(String, u64)> = sets.into_iter().map(|set| (set.manifest_id, set.number)).collect();
         pulls.sort();
@@ -368,7 +427,7 @@ impl Fleet {
     }
 
     /// The pull request's title, as the forge says it.
-    async fn pull_title(&self, manifest: &str, number: u64) -> Option<String> {
+    pub(crate) async fn pull_title(&self, manifest: &str, number: u64) -> Option<String> {
         let served = self.repositories().serving(manifest)?;
         let facts = self
             .forge_asked(served.root(), move |vcs: &dyn crate::VersionControl, root: &str| vcs.pull_request_facts(root, &number.to_string()))
@@ -377,7 +436,7 @@ impl Fleet {
     }
 
     /// The repository as a card names it: `owner/name` where the forge knows it, else its manifest id.
-    async fn check_repository_named(&self, manifest: &str) -> String {
+    pub(crate) async fn check_repository_named(&self, manifest: &str) -> String {
         let named = self.named_repositories().await;
         named.into_iter().find(|one| one.manifest_id.as_str() == manifest).map_or_else(|| manifest.to_string(), |one| one.slug)
     }

@@ -19,8 +19,15 @@ fn a_card_in_the_thread_keeps_the_box_column() {
     plays("jobs-screens");
 }
 
+/// The walk card's tour, from the row in Needs you through the strip, the full-size view, Ask for changes and the Walks tab,
+/// as Fleet plays it when he approves a walk built from a Job's branch.
+#[test]
+fn a_walk_built_from_a_branch_plays_from_its_row_to_skip() {
+    plays("native-walk-builds");
+}
+
 /// A question the Job asks while a quiz round is open leaves the round on the question he was at, with his picks, and waits
-/// on the card over the box.
+/// behind it as a dot in the band.
 #[test]
 fn a_question_mid_quiz_leaves_the_round_where_he_was() {
     plays("quiz-keeps-its-place");
@@ -135,3 +142,9 @@ fn a_walk_played_twice_draws_the_same_pictures() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+
+/// @ in a Job's box lists the design catalogue and the project's artifacts; a component and a sketch picked are chips.
+#[test]
+fn at_lists_the_design_catalogue_and_the_projects_artifacts() {
+    plays("native-at-design-artifacts");
+}

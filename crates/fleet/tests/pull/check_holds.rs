@@ -42,7 +42,7 @@ async fn an_open_blocking_finding_refuses_the_merge_and_all_done_until_the_owner
     assert_eq!(code(&refused), "fleet.merge_held_by_checks");
     assert!(refused.error().message.contains("#12 is held by alpha-1 \"Overflow\""), "{}", refused.error().message);
     assert_eq!(rig.fleet.fake_vcs().times_asked_to_merge(), 0);
-    let done = rig.fleet.all_done(None, AllDone { session_id: Some(job.clone()), summary: None }).await.expect_err("held");
+    let done = rig.fleet.all_done(None, AllDone { session_id: Some(job.clone()), summary: None, sign_off: None }).await.expect_err("held");
     assert_eq!(code(&done), "fleet.done_held_by_checks");
     assert!(done.error().message.contains("#12") && done.error().message.contains("alpha-1"), "{}", done.error().message);
 

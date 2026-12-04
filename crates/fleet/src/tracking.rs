@@ -231,6 +231,7 @@ impl Fleet {
             fetched_at: Instant::carried(held.fetched_at.as_str()),
             issues: held.issues.iter().map(|one| tracked(one, &holders)).collect(),
             stale,
+            left_out: None,
         })
     }
 

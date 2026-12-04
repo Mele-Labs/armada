@@ -126,6 +126,22 @@ export function answer(
           ? said(404, "No project has that id on this Mac.")
           : json(library);
       }
+      case "/api/sessions/design_catalogue": {
+        if (mac.design === undefined) return said(404, "No design catalogue on this Mac.");
+        return json(
+          url.searchParams.get("area") === "patterns"
+            ? {
+                area: "patterns",
+                patterns: mac.design.patterns,
+              }
+            : {
+                area: "components",
+                components: mac.design.components,
+              },
+        );
+      }
+      case "/api/sessions/project_artifacts":
+        return json(mac.projectArtifacts?.[url.searchParams.get("project") ?? ""] ?? []);
       case "/api/sessions/one": {
         const thread = mac.threads[id];
         if (thread === undefined) return said(404, "No Job has that id on this Mac.");

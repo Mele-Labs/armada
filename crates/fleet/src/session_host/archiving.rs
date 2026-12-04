@@ -82,7 +82,7 @@ impl Fleet {
     }
 
     /// The Job the connection places, else the one the body names.
-    fn artifact_job(&self, caller: Option<api::Caller>, named: Option<SessionId>) -> Result<String, Refusal> {
+    pub(super) fn artifact_job(&self, caller: Option<api::Caller>, named: Option<SessionId>) -> Result<String, Refusal> {
         caller
             .and_then(|caller| self.session_holding(&caller))
             .or_else(|| named.map(|named| named.as_str().trim().to_string()))

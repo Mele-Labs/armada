@@ -52,6 +52,26 @@ pub enum Compared {
     Unrun(String),
 }
 
+/// Whether `look` is one to set against `branch` at `head`: approved on that branch, or **its walk named on
+/// a line the branch adds to `base`**. A Job that holds several branches is never held on a walk approved on
+/// one at the tip of another, where the walk need not exist (bug 01m8zkycz1003aredpbawdmpch).
+fn belongs(slot: &Path, look: &KeptLook, branch: Option<&str>, head: &str, base: &str) -> bool {
+    if branch.is_some() && look.branch.as_deref() == branch {
+        return true;
+    }
+    let diff = |from: &str| crate::walk_builds::git(slot, &["diff", "--unified=0", "--no-color", &format!("{from}...{head}")]);
+    let Ok(diff) = diff(&format!("origin/{base}")).or_else(|_| diff(base)) else { return false };
+    diff.lines().filter(|line| line.starts_with('+') && !line.starts_with("+++")).any(|line| names(line, &look.walk))
+}
+
+/// Whether `line` holds `walk` as a whole name, not as part of a longer one.
+fn names(line: &str, walk: &str) -> bool {
+    let part = |c: char| c.is_alphanumeric() || c == '-' || c == '_';
+    line.match_indices(walk).any(|(at, _)| {
+        !line[..at].chars().next_back().is_some_and(part) && !line[at + walk.len()..].chars().next().is_some_and(part)
+    })
+}
+
 fn short(commit: &str) -> &str {
     commit.get(..7).unwrap_or(commit)
 }
@@ -95,9 +115,9 @@ impl Fleet {
         }
     }
 
-    /// Every look the Job kept, against `commit` (the Job's head where `None`). **Nothing runs for a Job
-    /// that kept none.**
-    pub async fn looks_compared(&self, session: &str, commit: Option<&str>, wait: Duration) -> Vec<(KeptLook, Compared)> {
+    /// Every look the Job kept **that belongs to the branch**, against its commit: `at` names the branch and
+    /// commit, else the slot's own branch and head are read. **Nothing runs for a Job that kept none.**
+    pub async fn looks_compared(&self, session: &str, at: Option<(&str, &str)>, wait: Duration) -> Vec<(KeptLook, Compared)> {
         let kept = self.store().lock().await.kept_looks(session).unwrap_or_default();
         if kept.is_empty() {
             return Vec::new();
@@ -106,7 +126,22 @@ impl Fleet {
             Ok(found) => found,
             Err(why) => return kept.into_iter().map(|look| (look, Compared::Unrun(why.clone()))).collect(),
         };
-        let commit = commit.map(str::to_string).unwrap_or(head);
+        let base = match self.session_and_hosting(session).await {
+            Ok((_, hosting)) => self.repositories().serving(&hosting.manifest_id).map(|served| crate::clashing::base_of(&served)),
+            Err(_) => None,
+        }
+        .unwrap_or_else(|| "main".to_string());
+        let (branch, commit) = match at {
+            Some((branch, commit)) => (Some(branch.to_string()), commit.to_string()),
+            None => (None, head),
+        };
+        let (slot, read) = (place.slot.clone(), commit.clone());
+        let kept = tokio::task::spawn_blocking(move || {
+            let branch = branch.or_else(|| crate::walk_builds::git(&slot, &["symbolic-ref", "--short", "-q", "HEAD"]).ok());
+            kept.into_iter().filter(|look| belongs(&slot, look, branch.as_deref(), &read, &base)).collect::<Vec<_>>()
+        })
+        .await
+        .unwrap_or_default();
         let mut all = Vec::new();
         for look in kept {
             let answer = self.look_compared(session, &look, &place, &commit, wait).await;
@@ -200,16 +235,16 @@ impl Fleet {
             if !first {
                 continue;
             }
-            let (fleet, head) = (Arc::clone(self), head.to_string());
-            tokio::spawn(async move { fleet.pushed_looks_told(&id, number, &head, PUSH_BUILD_WAIT).await });
+            let (fleet, branch, head) = (Arc::clone(self), branch.to_string(), head.to_string());
+            tokio::spawn(async move { fleet.pushed_looks_told(&id, number, &branch, &head, PUSH_BUILD_WAIT).await });
         }
     }
 
-    /// Each look the Job kept, against what was pushed. **Silence never reads as a match**: a look that
+    /// Each look the Job kept for `branch`, against what was pushed. **Silence never reads as a match**: a look that
     /// drifted and one that could not be compared (a build that failed or ran out of time, a walk that
     /// would not play) are both told to the Job, with why.
-    pub async fn pushed_looks_told(self: &Arc<Self>, id: &str, number: u64, head: &str, wait: Duration) {
-        for (_, answer) in self.looks_compared(id, Some(head), wait).await {
+    pub async fn pushed_looks_told(self: &Arc<Self>, id: &str, number: u64, branch: &str, head: &str, wait: Duration) {
+        for (_, answer) in self.looks_compared(id, Some((branch, head)), wait).await {
             if let Compared::Drifted(text) | Compared::Unrun(text) = answer {
                 let text = format!("#{number} was pushed at {}. {text}", short(head));
                 let _ = self.told_by_fleet(id, &text, ipc::Notice::WalkFailed).await;

@@ -906,7 +906,7 @@ impl Projects for Fleet {
         self.errand_ended(project, errand, end).await
     }
 
-    async fn read_item(&self, project: String, read: ipc::ReadItem) -> Result<ipc::SessionRecord, Refusal> {
+    async fn read_item(&self, project: String, read: ipc::ReadItem) -> Result<ipc::ItemRead, Refusal> {
         self.item_read(project, read).await
     }
 

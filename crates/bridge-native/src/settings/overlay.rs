@@ -180,8 +180,6 @@ pub struct SettingsOverlay {
     pub lifecycles: super::lifecycles::LifecyclesPage,
     /// Settings → Workflows.
     pub workflows: super::workflows::WorkflowsPage,
-    /// Pull requests › the review tools offered on a new pull request.
-    pub review_offer: super::review_offer::ReviewOffer,
     /// Pull requests › the review tools a rule runs on every pull request.
     pub review_rule: super::review_rule::ReviewRule,
     pub judge_rule: super::judge_rule::JudgeRule,
@@ -200,6 +198,8 @@ pub struct SettingsOverlay {
     pub save_to: Option<SaveTo>,
     /// What a typed setting's draft is kept under, `settings` unless the page holding this names its own.
     pub drafts_under: &'static str,
+    /// How wide the page is drawn where a pane holds it in place of the overlay: the first mate's Does on its own.
+    pub pane_wide: Option<Pixels>,
 }
 
 /// A save sent somewhere other than `POST /settings/save` (`SettingsOverlay::save_to`).
@@ -257,6 +257,8 @@ impl SettingsOverlay {
             cx.on_focus(&theme.focus, window, |this, _, cx| this.theme_focused(cx)),
             cx.on_blur(&theme.focus, window, |this, _, cx| this.theme_shut(cx)),
         ];
+        // A first mate's contract kept from another place it is drawn is drawn here too (`first_mate.rs`).
+        typing.push(cx.observe_global_in::<crate::jobs::first_mate::MateContracts>(window, |this, window, cx| this.mate_kept_elsewhere(window, cx)));
         // Settings Fleet publishes while this is open (the sign-in app's client id, written from the browser) are read again.
         if let Wire::Live(fleet) = &wire {
             let mut seen = fleet.read(cx).held().settings_stamp;
@@ -316,8 +318,7 @@ impl SettingsOverlay {
             lifecycles,
             workflows: super::workflows::WorkflowsPage::new(window, cx),
             judges: super::judges::JudgesPage::new(window, cx),
-            review_offer: Default::default(),
-            review_rule: Default::default(),
+            review_rule: super::review_rule::ReviewRule::new(window, cx),
             judge_rule: Default::default(),
             tracks: Rc::default(),
             meter: None,
@@ -327,6 +328,7 @@ impl SettingsOverlay {
             _save: None,
             save_to: None,
             drafts_under: "settings",
+            pane_wide: None,
         }
     }
 
@@ -795,8 +797,6 @@ impl SettingsOverlay {
             let _ = this.update_in(cx, |this, window, cx| {
                 if let Ok(projects) = projects {
                     this.scope.projects = Some(projects);
-                    this.read_review_tools(window, cx);
-                    this.make_review_stops(cx);
                     this.read_review_rule(window, cx);
                     this.read_judge_rule(window, cx);
                 }
@@ -1128,7 +1128,7 @@ impl SettingsOverlay {
             return true;
         }
         // A choice's list open over Settings takes its own keys.
-        if self.popup.is_some() {
+        if self.popup.is_some() || self.review_rule_tune_open() {
             return false;
         }
         // The lanes take their own keys while they hold them; an Esc they leave comes back to `render_lanes`.
@@ -1290,7 +1290,10 @@ impl SettingsOverlay {
     /// A grid cell's keys: Enter and Space open its choices, or flip the share switch; Backspace and Delete clear a
     /// value the project sets; the arrows move between cells. ← from the first column is the sidebar's.
     fn grid_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if matches!(key, "enter" | "space" | "up" | "down") && (self.review_tool_key(key, window, cx) || self.review_rule_key(key, window, cx) || self.judge_rule_key(key, window, cx)) {
+        if key == "escape" && self.review_rule_escape(window, cx) {
+            return true;
+        }
+        if matches!(key, "enter" | "space" | "up" | "down") && (self.review_rule_key(key, window, cx) || self.judge_rule_key(key, window, cx)) {
             return true;
         }
         let Some(cell) = self.cell_focused(window) else { return false };

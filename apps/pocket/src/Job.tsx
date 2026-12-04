@@ -59,7 +59,7 @@ import { documentAnswerOf, sketchAnswerOf } from "./kit/screens/thread-cards";
 
 import { getJson } from "./client";
 import { holderOf, macOf, start, useFleet } from "./fleet";
-import { jobTags, mentionsOf, useFeatureTags } from "./taggable";
+import { jobTags, mentionsOf, useArtifactTags, useDesignTags, useFeatureTags } from "./taggable";
 import type { ModelsBody } from "./gateway";
 import { refreshPreview } from "./refresh";
 import {
@@ -655,6 +655,8 @@ export function Thread({
   const models = useModels(machine);
   const fleet = useFleet();
   const features = useFeatureTags(machine, read.thread?.session.hosted?.project);
+  const design = useDesignTags(machine, id);
+  const projectArtifacts = useArtifactTags(machine, read.thread?.session.hosted?.project);
   const home = backToList;
   const held = read.thread?.session.hosted?.start !== undefined;
   // A Job still on its start card opens as a draft.
@@ -814,6 +816,7 @@ export function Thread({
   const doneSince =
     read.thread.session.state === "live" ? read.thread.session.done_since : undefined;
   const doneSummary = doneSince === undefined ? undefined : read.thread.session.done_summary;
+  const doneSignOff = doneSince === undefined ? undefined : read.thread.session.done_sign_off;
   const planPending =
     approval !== undefined &&
     !approval.approved &&
@@ -1089,6 +1092,7 @@ export function Thread({
       {doneSince === undefined ? null : (
         <div className="pk-done" role="status">
           {doneSummary === undefined ? null : <p className="pk-done__says">{doneSummary}</p>}
+          {doneSignOff === undefined ? null : <p className="pk-done__sign-off">{doneSignOff}</p>}
           <Button
             variant="secondary"
             size="sm"
@@ -1334,6 +1338,8 @@ export function Thread({
                   id,
                 ),
                 ...features,
+                ...design,
+                ...projectArtifacts,
               ]}
               tags={NONE}
               onTags={NOBODY}

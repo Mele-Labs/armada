@@ -48,6 +48,7 @@ const QUERIES: &[(&str, &[&str])] = &[
     ("search_files", &["q"]),
     ("get_events_since", &["since"]),
     ("list_first_mate_acts", &["since"]),
+    ("list_issues", &["state", "q", "limit"]),
     ("list_lessons", &["lands_in", "state", "most"]),
     ("recall", &["query", "section"]),
     ("get_logbook", &["repository", "section", "state"]),
@@ -63,6 +64,7 @@ const QUERIES: &[(&str, &[&str])] = &[
     ("get_request_run", &["repository", "session_id", "id"]),
     ("get_style_sources", &["path", "session_id"]),
     ("get_design_catalogue", &["area", "match", "repository", "session_id"]),
+    ("get_artifact", &["job", "artifact", "session_id"]),
     ("get_debug_report", &["root"]),
     ("list_watches", &["session_id", "ended"]),
     ("list_closed_waiting", &["session_id"]),
@@ -75,7 +77,7 @@ const QUERIES: &[(&str, &[&str])] = &[
     ("get_job_time", &["session_id"]),
     ("get_usage_time", &["since", "until", "slowest"]),
     ("get_usage_waste", &["window"]),
-    ("get_vitals", &["span"]),
+    ("get_vitals", &["span", "summary"]),
     ("get_usage_adjustments", &["window"]),
     ("get_job_timeline", &["session_id"]),
     ("get_workflow", &["workflow_id", "source"]),
@@ -159,6 +161,19 @@ pub fn door_without_a_manifest() -> String {
 
 const WITHOUT_A_MANIFEST: &str = "without_manifest";
 
+/// What a hosted session standing in no Manifest is offered, and a project's first mate (`operator`) beside it.
+fn rows_without_a_manifest(operator: bool) -> impl Iterator<Item = &'static Reachable> {
+    offerable()
+        .filter(move |row| WITHOUT_A_MANIFEST_OFFERS.contains(&row.operation) || (operator && OPERATOR_ALSO_OFFERED.contains(&row.operation)))
+        .filter(move |row| !(operator && JOB_ONLY.contains(&row.operation)))
+        .chain(crate::daemon::operator_rows().filter(move |_| operator))
+}
+
+/// The operations a project's first mate is offered, which a test holds against what its rules name.
+pub fn offered_to_a_first_mate() -> Vec<&'static str> {
+    rows_without_a_manifest(true).map(|row| row.operation).collect()
+}
+
 /// The operations a session at that door is offered, which a test holds against what the rules it
 /// is told to follow name.
 pub fn offered_without_a_manifest() -> &'static [&'static str] {
@@ -183,6 +198,8 @@ const WITHOUT_A_MANIFEST_OFFERS: &[&str] = &[
     "suggest_edit",
     "archive_artifact",
     "restore_artifact",
+    // Another Job's artifact the person tagged, read inside the Job's project.
+    "get_artifact",
     "add_part",
     "quiz",
     "show_prototype",
@@ -488,12 +505,7 @@ async fn without_a_manifest(
     let session = placed.is_a_hosted_session();
     let operator = placed.is_the_operator();
     let shapes = match session {
-        true => shaped(
-            crate::daemon::offerable()
-                .filter(|row| WITHOUT_A_MANIFEST_OFFERS.contains(&row.operation) || (operator && OPERATOR_ALSO_OFFERED.contains(&row.operation)))
-                .filter(|row| !(operator && JOB_ONLY.contains(&row.operation)))
-                .chain(crate::daemon::operator_rows().filter(|_| operator)),
-        ),
+        true => shaped(rows_without_a_manifest(operator)),
         false => Vec::new(),
     };
     Some(match door::read(body, &shapes) {
@@ -541,7 +553,8 @@ async fn operator_served(
 ) -> Answered {
     let kept = placed.is_the_operator() && call.method != "GET";
     let admitting = doorway.served.admitting();
-    // Its own project named by name is read as its id, before the gate asks whose project the call names.
+    // Its own project named by name is read as its id, before the gate asks whose project the call names, and its reads
+    // are narrowed where it named nothing narrower.
     let resolved = match placed.is_the_operator() {
         true => admitting.call_resolved(caller, call).await,
         false => None,

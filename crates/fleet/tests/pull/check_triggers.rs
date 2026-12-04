@@ -119,6 +119,35 @@ async fn the_opened_act_runs_only_the_tools_set_on_opened() {
     assert_eq!(names, ["alpha", "gamma"], "beta runs on a push alone");
 }
 
+/// A rule whose `beta` is switched off but set up to run on opened and on a push under `src/`.
+const BETA_OFF: &str = "version: 1\nrule_id: checks\nname: Run the review tools\nwhen: { job: pull_request_opened }\ndo:\n  - run_review_tools:\n      tools:\n        - { id: alpha, on: [opened, push] }\n        - { id: beta, on: [opened, push], off: true, only: { files: ['src/**'] } }\n";
+
+#[tokio::test]
+async fn a_tool_switched_off_starts_no_run_on_opened() {
+    let rig = rig_reading(FakeJudge::saying(NONE), &["src/a.rs"], &["alpha", "beta"]);
+    through_a_rule(&rig, BETA_OFF).await;
+    let runs = ended(&rig).await;
+
+    let names: Vec<&str> = runs.iter().map(|run| run.name.as_str()).collect();
+    assert_eq!(names, ["alpha"], "beta is off");
+}
+
+#[tokio::test]
+async fn a_tool_switched_off_starts_no_run_on_a_push_in_its_scope() {
+    let rig = rig_reading(FakeJudge::saying(NONE), &["src/a.rs"], &["alpha", "beta"]);
+    through_a_rule(&rig, BETA_OFF).await;
+    ended(&rig).await;
+    rig.fleet.check_head_seen(rig.manifest.as_str(), 12, HEAD).await;
+
+    pushed(&rig, HEAD, PUSHED, &["src/a.rs"]);
+    rig.fleet.check_head_seen(rig.manifest.as_str(), 12, PUSHED).await;
+    ended(&rig).await;
+
+    let named = runs_named(&rig).await;
+    assert!(named.iter().all(|(name, _)| name == "alpha"), "beta is off: {named:?}");
+    assert!(named.contains(&("alpha".to_string(), PUSHED.to_string())), "alpha runs on the push: {named:?}");
+}
+
 #[tokio::test]
 async fn ready_for_checks_runs_the_tools_set_on_ready_at_the_head_and_tells_the_job() {
     let rig = rig_reading(FakeJudge::saying(NONE), &["src/a.rs"], &["alpha", "beta", "gamma"]);

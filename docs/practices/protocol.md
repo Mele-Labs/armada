@@ -248,6 +248,8 @@ If your change touches `crates/ipc`, the route table in
 | [A message asks for one of Armada's tools: `TagKind::Tool`](protocol/a-message-asks-for-one-of-armadas-tools.md) |
 | [A message tags a request: `TagKind::Request`](protocol/a-message-tags-a-request.md) |
 | [A message tags a feature: `TagKind::Feature`](protocol/a-message-tags-a-feature.md) |
+| [A message tags a design entry or an artifact: `TagKind::Design` and `TagKind::Artifact`](protocol/a-message-tags-a-design-entry-or-an-artifact.md) |
+| [A Job reads an artifact of its project: `get_artifact` and `get_project_artifacts`](protocol/a-job-reads-an-artifact-of-its-project.md) |
 | [A check of a feature's docs against its code: `check_docs`, `dismiss_doc_flag`, `start_doc_job` and `check` on `FeatureRead`](protocol/a-check-of-a-features-docs.md) |
 | [A project starts its library: `get_library_start` and `draft_module_features`](protocol/a-project-starts-its-library.md) |
 | [Areas and the catalog's rules: `change_area`, `reject_in_catalog`, `list_catalog_rules` and `drop_catalog_rule`](protocol/areas-and-catalog-rules.md) |
@@ -2541,3 +2543,47 @@ A contract save queues as an edit of the copy does, since it cannot go stale; an
 **Skew.**
 The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 An older holding Mac refuses the `save_first_mate` act as unreadable, and a 404 for the two new routes, which the other Mac passes on.
+
+## A first mate's answers stay small: `get_vitals?summary=`, `list_issues?state=&q=&limit=`, `IssueList.left_out`, `ItemRead`
+
+Since 3 Dec 2026.
+`crates/ipc/src/issues.rs`, `crates/ipc/src/first_mate.rs`, `crates/ipc/src/door.rs`, `crates/ipc/operations/get_vitals.toml`, `crates/ipc/operations/list_issues.toml`, `crates/ipc/operations/list_first_mate_acts.toml`, `crates/ipc/operations/read_item.toml`, `crates/api/src/limiting.rs`, `crates/api/src/issues.rs`, `crates/fleet/src/project_session/defaults.rs`.
+**Four query parameters, one optional field and one type**: `summary` on `get_vitals`, `state`, `q` and `limit` on `list_issues`, `IssueList.left_out`, and `ItemRead`, which replaces `read_item`'s answer.
+The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `get_vitals` (`GET /vitals?span=&summary=`) | Bridge, a Job and the first mate read | `summary=true` answers `Vitals` with `readings` the newest alone and `limits` and `changes` empty. Absent is `false`, every reading as before |
+| `list_issues` (`GET /issues/:repository?state=&q=&limit=`) | Bridge and the first mate read | `state` (`open` or `closed`), `q` (words in the reference, title, excerpt or a label, any case) and `limit` narrow the answer, never what Fleet holds. Each absent narrows nothing |
+| `IssueList.left_out` on `list_issues` | Fleet writes, Bridge and the first mate read | How many more issues matched past `limit`. Absent where none were left out, and on `search_issues` |
+| `read_item` (`POST /projects/project/:project/first_mate/items/read`) | The first mate writes, Fleet reads | Answers `ItemRead` `{ session_id, item, reading }`, `reading` the `FirstMateReading` kept, in place of the Job's `SessionRecord`. `session.changed` still carries the whole row |
+| The first mate's calls through the door | Fleet fills in | Where it names nothing narrower: `summary=true` on `get_vitals`, `state=open&limit=30` on `list_issues`, and `since` today's local midnight on `list_first_mate_acts`. What it named stands |
+
+**Why.**
+An answer past 64 KB is cut at the door, and the first mate handed a subagent each cut one to read whole: `get_vitals` over 15 minutes answered 97 KB, `list_first_mate_acts` 66 KB, `read_item` the Job's 74 KB row and `list_issues` 326 KB.
+The defaults are filled into the first mate's call at the door (`Admitting::call_resolved`), so Bridge's and a Job's calls answer as before.
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+**`read_item`'s answer is not additive**: it was the Job's `SessionRecord` and is now `ItemRead`.
+Its only reader is the first mate, through the door, which reads it as JSON; Bridge and Pocket never call it.
+An older reader of `list_issues` ignores `left_out`, and an older Fleet ignores the new query parameters and answers the whole list.
+
+## A pushed commit checked in the Check bay: notice `check_bay`
+
+Since 3 Dec 2026.
+`crates/ipc/src/notices.rs`, `crates/fleet/src/check_bay.rs`.
+**One notice word**: no operation, route, event kind, field or error.
+The protocol ID moves with `crates/ipc/src`, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| Notice `check_bay` (thread rows, `set_notice_mute`) | Fleet writes, Bridge and Pocket read | `Check bay passed at <sha>, <time> after the push.`, or `Check bay failed at <sha>, <time> after the push:` with one line `- <path>:<line>: <message>` for each error, ten at most and the rest counted, or the last lines of a command that named no error with a file and line |
+
+**Why.**
+While `features.checkBay` is on, a Job builds nothing in its own slot, so the bay's verdict is how it learns whether its commit compiles.
+`concepts/manifest.md`, *The Check bay*.
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+A thread row carries the word as text, so an older reader keeps the row; an older Fleet refuses `set_notice_mute` for the word.

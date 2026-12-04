@@ -58,6 +58,8 @@ mod fleetwide;
 /// **The third voice in the activity log.**
 mod following;
 mod hosted_sessions;
+/// `get_artifact` and `get_project_artifacts`: artifacts read across a project's Jobs.
+mod artifact_reads;
 mod importing;
 mod run_memory;
 mod notice_mutes;
@@ -170,7 +172,7 @@ pub use daemon::{
     Features, Graphs, Projects, PullRequestPanel, PullRequests, Queries, Redirector, Refusal, Rehearsing, Requests, Retros, RunsAsked, Sessions, Settings, SharedHome, Steerer,
     SealedPage, ShownFile, StoredFile, Story, Studios, Watches, ActAnswered, ActBegun, ActTurn, TerminalShared, CONVERSATION_PIECE,
 };
-pub use door::{door_within, door_without_a_manifest, offered, offered_without_a_manifest, Scope, DOOR_PATH};
+pub use door::{door_within, door_without_a_manifest, offered, offered_to_a_first_mate, offered_without_a_manifest, Scope, DOOR_PATH};
 pub use following::{Follow, Followed, LandOutput, SessionCheckLive, FOLLOW};
 pub use mcp::Caller;
 pub use reconciling::Reconciliation;

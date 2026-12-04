@@ -5,7 +5,7 @@ transport = "HTTP"
 agent_access = "Operator"
 description = "Attach your read to one open ask of a Job of your project, so he sees it beside the Job's ask. Body: {session_id, item, read?, about_jobs?, area?}"
 notes = """
-`POST /projects/project/:project/first_mate/items/read`, body `ReadItem`: `session_id`, the Job; `item`, the ask's `id` on its record, in `waiting_for`, `with_parent` or `with_first_mate`; and at least one of `read`, its one-line read, `about_jobs`, the Jobs the ask is about, and `area`, its feature catalog area. Answers 200 with the Job's `SessionRecord`, the ask carrying `WaitingItem.first_mate`, a `FirstMateReading` `{ read?, about_jobs?, area?, at }`, and publishes `session.changed`.
+`POST /projects/project/:project/first_mate/items/read`, body `ReadItem`: `session_id`, the Job; `item`, the ask's `id` on its record, in `waiting_for`, `with_parent` or `with_first_mate`; and at least one of `read`, its one-line read, `about_jobs`, the Jobs the ask is about, and `area`, its feature catalog area. Answers 200 with `ItemRead` `{ session_id, item, reading }`, what was kept and nothing else of the Job's record, `reading` the `FirstMateReading` `{ read?, about_jobs?, area?, at }` the ask now carries as `WaitingItem.first_mate`, and publishes `session.changed` with the Job's whole row.
 
 **Beside the Job's own reading, never over it.** The Job's `read`, `about_jobs` and `area` stay the Job's, and its `waiting_for` keeps the first mate's reading on an item whose id stays. A second `read_item` on the same ask replaces the first. The reading goes when the ask closes: dismissed, answered, approved, or dropped from the Job's list. There is no clearing it by hand.
 
