@@ -214,7 +214,7 @@ export function partActs(machine: Machine, id: string, artifact: JobArtifact, re
     answer: (
       part: ArtifactPart,
       how: AnswerPart["how"],
-      given: Pick<AnswerPart, "take" | "words" | "notes"> = {},
+      given: Pick<AnswerPart, "take" | "words" | "notes" | "marks"> = {},
     ) => {
       // A page that holds no parts is answered as a document, at the revision he read.
       if ((artifact.parts ?? []).length === 0 && part.kind === "page") {

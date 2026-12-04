@@ -3109,8 +3109,19 @@ export function artifactsJob(now: number): {
         state: "asking",
         item: `document:${TABLE}`,
         for_line: {
-          text: "Lists every slot colour and the token that names it.",
-          links: [],
+          text: "Lists every slot colour and the token that names it, so the pool band and the Cockpit read the same five.",
+          links: [
+            {
+              kind: "pull_request",
+              label: "#4310",
+              target: "#4310",
+            },
+            {
+              kind: "link",
+              label: "Colour tokens",
+              target: "https://example.com/tokens",
+            },
+          ],
         },
       },
       {
@@ -3252,5 +3263,123 @@ export function uatJob(now: number): {
     artifacts: [
       uat.artifact,
     ],
+  };
+}
+
+export const LAPSED_JOB = "l1";
+export const LAPSED_QUESTION = "Which store holds the push tokens?";
+
+/**
+ * A Job whose question timed out and was kept for him, then ran on long enough that its ask row is older than the
+ * newest rows Pocket reads. Fleet lists the question from every row, so it is in `waiting_for` beside the Job's
+ * Ready to try ask; the window Pocket holds has no ask row to read it from.
+ */
+export function lapsedJob(now: number): {
+  listed: PhoneSession;
+  thread: SessionThread;
+} {
+  const listed = phone({
+    id: LAPSED_JOB,
+    title: "Store the push tokens",
+    repository: "armada",
+    kind: "hosted",
+    waiting: true,
+    working: false,
+    started_at: ago(now, 300),
+    waiting_since: ago(now, 2),
+    context_tokens: 120_000,
+    context_window: WINDOW,
+  });
+  const asked = ago(now, 290);
+  const ask = {
+    kind: "ask",
+    id: `${LAPSED_JOB}-ask`,
+    at: asked,
+    state: "kept",
+    ask: {
+      call: `${LAPSED_JOB}-call`,
+      manifest_id: "armada",
+      asked_at: asked,
+      tool: "AskUserQuestion",
+      detail: LAPSED_QUESTION,
+      truncated: false,
+      questions: [
+        {
+          question: LAPSED_QUESTION,
+          header: "Store",
+          multi_select: false,
+          options: [
+            {
+              label: "Keychain",
+              description: "",
+            },
+            {
+              label: "Ledger",
+              description: "",
+            },
+          ],
+        },
+      ],
+    },
+  } as unknown as SessionRow;
+  // More rows after the ask than Pocket's window holds.
+  const after = Array.from(
+    {
+      length: 240,
+    },
+    (_, n) =>
+      message(
+        `${LAPSED_JOB}-${String(n)}`,
+        ago(now, 280 - n),
+        "agent",
+        `Step ${String(n + 1)} done.`,
+      ),
+  );
+  return {
+    listed,
+    thread: {
+      session: record(now, LAPSED_JOB, listed.title!, 300, {
+        waiting_for: [
+          {
+            id: `try:armada/push-tokens@${"a".repeat(40)}`,
+            text: "Try: Push tokens kept in the Keychain",
+            since: ago(now, 2),
+            source: "ready_to_try",
+            act: {
+              kind: "message",
+              target: LAPSED_JOB,
+            },
+          },
+          {
+            id: `lapsed:${LAPSED_JOB}-ask#0`,
+            text: LAPSED_QUESTION,
+            since: asked,
+            source: "lapsed_ask",
+            act: {
+              kind: "answer",
+              target: `${LAPSED_JOB}-ask`,
+            },
+            options: [
+              {
+                label: "Keychain",
+              },
+              {
+                label: "Ledger",
+              },
+            ],
+          },
+        ],
+      }),
+      rows: [
+        message(
+          `${LAPSED_JOB}-0you`,
+          ago(now, 300),
+          "you",
+          "Store the push tokens somewhere safe.",
+        ),
+        ask,
+        ...after,
+      ],
+    },
   };
 }
