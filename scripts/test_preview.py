@@ -706,6 +706,30 @@ class Preview(unittest.TestCase):
         self.assertEqual(error, "error[E0432]: unresolved import (elsewhere.rs:12)")
         self.assertEqual({b: what for b, (_, what) in named.items()}, {"feat/a": "was in it", "feat/b": "was in it"})
 
+    def test_a_train_build_that_drops_a_car_tells_fleet_and_keeps_only(self):
+        self.branch("feat/bad", {"bad.rs": "x\n"})
+        self.branch("feat/good", {"good.txt": "g\n"})
+        tip = lambda b: run(self.repo, "rev-parse", f"refs/heads/{b}").strip()
+        self.offer(("feat/bad", tip("feat/bad"), "bad"), ("feat/good", tip("feat/good"), "good"))
+        script, runs = self.failing_restart("bad.rs")
+        env = {**os.environ, "HOME": self.home, "ARMADA_LAND_ARMADA": os.path.join(self.stub, "armada"),
+               "STUB_DIR": self.stub, "ARMADA_PREVIEW_RESTART": script}
+        done = subprocess.run([sys.executable, PREVIEW, "--restart", "--keep-only", "--train"], cwd=self.repo,
+                              capture_output=True, text=True, env=env)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        self.assertEqual(self.count(runs), 2)
+        [(_, error, named)] = self.broke()
+        self.assertEqual(error, "error[E0432]: unresolved import (bad.rs:12)")
+        self.assertEqual(set(named), {"feat/bad"})
+        self.assertTrue(os.path.exists(os.path.join(self.support, "snapshot-held")))
+
+    def test_train_is_refused_outside_a_kept_only_build_of_the_offers(self):
+        for args in (["--train"], ["--restart", "--train"], ["--restart", "--keep-only", "--train", "--all"],
+                     ["--restart", "--keep-only", "--train", "--only", "feat/a"]):
+            done = self.run_preview_refused(*args)
+            self.assertNotEqual(done.returncode, 0, args)
+            self.assertIn("--train", done.stderr, args)
+
     def test_a_preview_that_builds_leaves_nothing_for_fleet_to_tell(self):
         self.branch("feat/a", {"a.txt": "a\n"})
         self.hold("feat/a")
@@ -2078,6 +2102,13 @@ class RestartBuild(unittest.TestCase):
         self.assertEqual(self.runs(), ["--restart --push-as mac-a"])
         self.assertEqual(posted, [])
         self.assertIn("failed\npreview\n", self.status())
+
+    def test_train_runs_the_trains_kept_only_build_under_the_snapshots_record(self):
+        self.assertEqual(self.build("train"), 0)
+        self.assertEqual(self.build("train", "--adopt"), 1)
+        self.assertEqual(self.runs(), ["--restart --keep-only --train"])
+        self.assertIsNone(self.status())
+        self.assertTrue(os.path.exists(os.path.join(self.home, "Library", "Logs", "Armada", "snapshot.log")))
 
     def test_the_new_flags_are_refused_on_main_and_snapshot_and_when_they_do_not_belong_together(self):
         for which, args in (("main", ["--push-as", "x"]), ("main", ["--at", "abc1234", "--ref", "r"]), ("main", ["--tell", "m"]),

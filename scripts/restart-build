@@ -7,6 +7,8 @@
 #   scripts/restart-build main [--adopt]      scripts/restart --main
 #   scripts/restart-build preview [--adopt]   scripts/preview --restart
 #   scripts/restart-build snapshot            scripts/preview --restart --keep-only --picked Armada/preview-picked
+#   scripts/restart-build train               scripts/preview --restart --keep-only --train: the train, the
+#                                             offered branches on main, kept as the snapshot
 #
 # Two Macs on one preview build:
 #
@@ -25,9 +27,9 @@
 #       again: a newer Refresh may have pushed over it while this one ran, and its own ask was
 #       turned away because this one was running, so the tip is built too (at most 5 times).
 #
-# `main` and `snapshot` take none of `--push-as`, `--tell`, `--at` and `--ref`.
+# `main`, `snapshot` and `train` take none of `--push-as`, `--tell`, `--at` and `--ref`.
 #
-# A snapshot is built and kept and swaps nothing, so it keeps its own record,
+# A snapshot, the train's too, is built and kept and swaps nothing, so it keeps its own record,
 # `Armada/snapshot.status`, and log, `snapshot.log`; on success
 # `scripts/restart` has written `Armada/snapshot`, the kept build's name.
 #
@@ -123,7 +125,7 @@ def one_line(log):
 
 
 USAGE = ("usage: scripts/restart-build main [--adopt] | preview [--adopt] [--push-as NAME [--tell MAC]] "
-         "| preview [--adopt] --at SHA --ref REF | snapshot")
+         "| preview [--adopt] --at SHA --ref REF | snapshot | train")
 SUPERSEDED = 75  # scripts/preview --at: the ref moved to a newer commit, so a newer request builds
 TAKES_VALUE = ("--push-as", "--tell", "--at", "--ref")
 # A build of a pushed commit looks at its ref again when it ends, and builds a newer tip: at most this many times.
@@ -141,7 +143,7 @@ def ref_tip(root, ref):
 
 def parse(args):
     """(build, adopt, {flag: value}) or an exit with the usage line."""
-    if not args or args[0] not in ("main", "preview", "snapshot"):
+    if not args or args[0] not in ("main", "preview", "snapshot", "train"):
         sys.exit(USAGE)
     build, adopt, given, rest = args[0], False, {}, iter(args[1:])
     for a in rest:
@@ -154,7 +156,7 @@ def parse(args):
             given[a] = value
         else:
             sys.exit(USAGE)
-    if build == "snapshot" and (adopt or given):
+    if build in ("snapshot", "train") and (adopt or given):
         sys.exit(USAGE)
     if build == "main" and given:
         sys.exit(f"restart-build: {' '.join(given)} is for preview, not main\n{USAGE}")
@@ -193,7 +195,7 @@ def main():
     root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     home = os.path.expanduser("~")
     support = os.path.join(home, "Library", "Application Support", "Armada")
-    kind = "snapshot" if build == "snapshot" else "restart-build"
+    kind = "snapshot" if build in ("snapshot", "train") else "restart-build"
     status = os.path.join(support, f"{kind}.status")
     log_path = os.path.join(home, "Library", "Logs", "Armada", f"{kind}.log")
     os.makedirs(os.path.dirname(log_path), exist_ok=True)
@@ -234,6 +236,8 @@ def main():
         command = [preview, "--restart"]
         if build == "snapshot":
             command += ["--keep-only", "--picked", os.path.join(support, "preview-picked")]
+        if build == "train":
+            command += ["--keep-only", "--train"]
         if "--at" in given:
             command += ["--at", given["--at"], "--ref", given["--ref"]]
         elif "--push-as" in given:
