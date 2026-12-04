@@ -418,6 +418,67 @@ mod tests {
     const FIRST: &str = "Which colour does the stale chip take?";
     const SECOND: &str = "Where does the chip show how far behind it is?";
 
+    /// An ask that comes in while the band is folded keeps it folded, comes to the band's front, and is marked New until he opens the
+    /// card (his pick, 4 Dec: a dark chip before its name, its dot filled dark with a white ring).
+    #[gpui::test]
+    fn an_ask_coming_in_while_the_band_is_folded_stays_folded_and_stands_as_new(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "job-view", "mock-01", size(px(1440.), px(900.)), |jobs| {
+            jobs.iter_mut().filter(|one| one.id.as_str() == "mock-01").for_each(|one| one.waiting_for.retain(|item| item.id != "agent-2"));
+        });
+        let queue = |view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, cx| view.ask_queue("mock-01", cx).iter().map(|one| (one.item.id.clone(), one.item.name.clone())).collect::<Vec<_>>());
+        let before = queue(&view, cx);
+        assert!(!before.is_empty() && !before.iter().any(|(id, _)| id == "agent-2"), "the card holds the asks but the one yet to come: {before:?}");
+        view.update_in(cx, |view, window, cx| view.fold_ask(true, window, cx));
+        redraw(cx);
+        assert!(!drawn(cx, Role::Status, "New"), "nothing is new yet");
+        // One more comes in: Fleet's list gains its row.
+        let list = view.read_with(cx, |view, _| view.list.clone());
+        let jobs = crate::mock::jobs("job-view").expect("the fixture decodes");
+        list.update(cx, |list, cx| list.replace_records(jobs, cx));
+        redraw(cx);
+        let after = queue(&view, cx);
+        let arrived = after.iter().find(|(id, _)| id == "agent-2").unwrap_or_else(|| panic!("the arrival joins the card: {after:?}")).1.clone();
+        let (folded, new, name) = view.read_with(cx, |view, cx| (view.ask_folded("mock-01"), view.dock_of("mock-01").map(|dock| dock.new_since_fold.clone()), view.front_ask_name("mock-01", cx)));
+        assert!(folded, "the band stays folded");
+        assert_eq!(new, Some(vec!["agent-2".to_string()]), "the arrival is marked");
+        assert_eq!(name.as_deref(), Some(arrived.as_str()), "the band names the new ask");
+        assert!(drawn(cx, Role::Status, "New"), "and holds the New chip");
+        // Its entrance is stamped once, at the first frame the chip is drawn, and a later frame leaves the stamp where it was.
+        let stamp = |view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, _| view.dock_of("mock-01").and_then(|dock| dock.new_chip_at.get()));
+        let first = stamp(&view, cx);
+        assert!(first.is_some(), "the chip's entrance began when it first appeared");
+        redraw(cx);
+        assert_eq!(stamp(&view, cx), first, "and is not begun again by a later frame");
+        view.update_in(cx, |view, window, cx| view.fold_ask(false, window, cx));
+        redraw(cx);
+        assert!(!drawn(cx, Role::Status, "New"), "opening the card clears it");
+        assert_eq!(stamp(&view, cx), None, "and the next chip welcomes afresh");
+        assert_eq!(view.read_with(cx, |view, _| view.dock_of("mock-01").map(|dock| dock.new_since_fold.len())), Some(0));
+    }
+
+    /// A fold he made holds through a thread's older items read in: their questions are seen, never a new ask, so the panel does not
+    /// open by itself as he scrolls up. A question that is new, on a thread that arrives any other way, still opens it.
+    #[gpui::test]
+    fn older_items_read_in_never_open_the_panel_he_folded(cx: &mut gpui::TestAppContext) {
+        // The first Job asks a question the thread's head holds, and no row of its list stands for it: no card stands over it.
+        let (view, cx) = rooted_job(cx, "job-view", "mock-01", size(px(1440.), px(900.)), |jobs| {
+            jobs.iter_mut().filter(|one| one.id.as_str() == "mock-01").for_each(|one| one.waiting_for.clear());
+        });
+        let opened = |view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, _| view.dock_of("mock-01").and_then(|dock| dock.open));
+        let arrive = |view: &gpui::Entity<JobView>, older: bool, cx: &mut gpui::VisualTestContext| {
+            view.update(cx, |view, cx| {
+                view.dock_mut().expect("the Job is open").seen.clear();
+                view.arrive(&"mock-01".into(), older, cx);
+            })
+        };
+        cx.update(|window, cx| view.update(cx, |view, cx| view.set_needs(false, None, window, cx)));
+        arrive(&view, true, cx);
+        assert_eq!(opened(&view, cx), Some(false), "older items read in leave the fold as he made it");
+        assert!(view.read_with(cx, |view, _| view.dock_of("mock-01").is_some_and(|dock| !dock.seen.is_empty())), "and their questions are seen");
+        arrive(&view, false, cx);
+        assert_eq!(opened(&view, cx), Some(true), "a question that is new opens the panel, as it did");
+    }
+
     fn bounds(cx: &mut gpui::VisualTestContext, role: Role, name: &str) -> gpui::Bounds<gpui::Pixels> {
         cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), role, name).map(|one| one.bounds))
             .unwrap_or_else(|| panic!("{name} was not drawn"))

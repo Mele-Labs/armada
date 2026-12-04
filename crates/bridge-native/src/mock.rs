@@ -264,7 +264,7 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         // Two Jobs for Listen: one that ends, one that asks.
         "ways-listen" => include_bytes!("../fixtures/listen-jobs.json"),
         // Five Jobs each running one kind of call after a finished one, and one whose run is over.
-        "tool-rows" | "artifact-parts" | "artifact-parts-answered" | "artifact-asides" | "artifact-folds" | "prototype" | "prototype-trouble" | "call-rows" | "sketch-card" | "sketch-approve" | "sketches-several" | "sketch-band" | "thread-jump" | "sketch-reader" | "sketch-share" | "sketch-changes" | "sketch-lines" | "subagent" | "ready-to-try" | "ready-second" | "ready-to-try-work-repo" | "walk-builds" | "sketch-shapes" => include_bytes!("../fixtures/jobs-tools.json"),
+        "tool-rows" | "artifact-parts" | "artifact-parts-answered" | "artifact-asides" | "artifact-folds" | "prototype" | "prototype-trouble" | "call-rows" | "sketch-card" | "sketch-approve" | "sketches-several" | "sketch-band" | "thread-jump" | "sketch-reader" | "sketch-share" | "sketch-changes" | "sketch-lines" | "subagent" | "ready-to-try" | "ready-second" | "ready-to-try-work-repo" | "train-car-card" | "walk-builds" | "sketch-shapes" => include_bytes!("../fixtures/jobs-tools.json"),
         // The tool-rows Jobs; two of them have a thread with the agent disputing a Fleet notice.
         "disputed-row" => include_bytes!("../fixtures/jobs-tools.json"),
         // One Job watching checkout-api after a deploy, its thread holding the live graphs.
@@ -518,6 +518,10 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     // Two Jobs of a work repository and one of Armada, each holding a build to try.
     if scenario == "ready-to-try-work-repo" {
         work_repo_jobs(&mut sessions)?;
+    }
+    // Six Jobs each holding a build to try: five cars on the train, their tests at each stage, and one with the train off.
+    if scenario == "train-car-card" {
+        train_jobs(&mut sessions)?;
     }
     // The Job's native walks that Fleet is building or has built are owed him as they are shown, each with the artifact that
     // names it; the one whose build failed is not, as Fleet raises no item for it. Three more Jobs hold a walk he sent notes on.
@@ -1298,7 +1302,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "ways-buttons" => include_bytes!("../fixtures/ways-buttons-threads.json"),
         "ways-look" => include_bytes!("../fixtures/ways-look-threads.json"),
         "ways-listen" => include_bytes!("../fixtures/listen-threads.json"),
-        "tool-rows" | "artifact-parts" | "artifact-parts-answered" | "artifact-asides" | "artifact-folds" | "prototype" | "prototype-trouble" | "ready-to-try-work-repo" => include_bytes!("../fixtures/tools-threads.json"),
+        "tool-rows" | "artifact-parts" | "artifact-parts-answered" | "artifact-asides" | "artifact-folds" | "prototype" | "prototype-trouble" | "ready-to-try-work-repo" | "train-car-card" => include_bytes!("../fixtures/tools-threads.json"),
         // The tool-rows threads, with the finished Job's retro being written and Search for the queue asking with previews.
         "call-rows" => include_bytes!("../fixtures/call-rows-threads.json"),
         "live-graphs" => include_bytes!("../fixtures/live-graphs-threads.json"),
@@ -1430,6 +1434,9 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
     if scenario == "ready-to-try-work-repo" {
         work_repo_cards(&mut all)?;
     }
+    if scenario == "train-car-card" {
+        train_cards(&mut all)?;
+    }
     // The Job that showed three native walks built from its branch: one Fleet is still building, one built and waiting on him,
     // and one whose build failed, so the Job was told and he was not. Three more hold a walk he sent notes on: one the Job is
     // still changing, one built again with his changes, one being built again.
@@ -1528,6 +1535,59 @@ fn work_repo_cards(all: &mut HashMap<String, JobThread>) -> Result<(), String> {
         )?,
     );
     put("tool-agent", card("reviewer-brief", "The reviewer's brief names its files", r#""in_build":false,"look":"Open a reviewer's brief and read its files.","steps":[{"say":"Open the command palette","act":"command_palette"},{"say":"Look at the brief"}]"#)?);
+    Ok(())
+}
+
+/// The `train-car-card` scenario's Jobs, each with the title of its build and one build to try waiting on him.
+const TRAIN_JOBS: [(&str, &str); 6] = [
+    ("tool-edit", "Filter Jobs by repository"),
+    ("tool-search", "Match branch names in search"),
+    ("tool-run", "Name the stale page in the docs check"),
+    ("tool-read", "Draw every route on the router map"),
+    ("tool-done", "Name the files on review asks"),
+    ("tool-agent", "Brief a reviewer"),
+];
+
+/// The `train-car-card` scenario's Jobs: each asks him to try one build.
+fn train_jobs(sessions: &mut [SessionRecord]) -> Result<(), String> {
+    for (id, title) in TRAIN_JOBS {
+        let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == id) else { continue };
+        one.title = Some(title.to_string());
+        let card = format!("try:{id}");
+        let item = format!(r#"{{"id":"{card}","text":"Ready to try","since":"2026-12-04T14:02:00Z","source":"ready_to_try","artifact":"{card}","act":{{"kind":"message","target":"{id}"}}}}"#);
+        one.waiting_for.push(ipc::decode::<ipc::WaitingItem>("ready item", item.as_bytes()).map_err(|why| why.to_string())?);
+        one.mark = Some(ipc::JobMark { state: ipc::JobState::Working, lamp: ipc::JobLamp::Needs, group: ipc::JobGroup::Needs });
+    }
+    Ok(())
+}
+
+/// The builds of the `train-car-card` scenario: cars whose tests wait, run, passed and failed in the build he runs, one on the
+/// train that his build does not hold yet, and one with no lane, as a card reads while the train is off.
+fn train_cards(all: &mut HashMap<String, JobThread>) -> Result<(), String> {
+    let cards: [(&str, &str, &str, bool, &str); 6] = [
+        ("tool-edit", "jobs-by-repo", "The Jobs list filters by repository", true, r#","lane":{"state":"waiting"}"#),
+        ("tool-search", "search-branches", "Search matches a branch name as well as a title", true, r#","lane":{"state":"running"}"#),
+        ("tool-run", "docs-stale-page", "The docs check names the stale page", true, r#","lane":{"state":"passed"}"#),
+        (
+            "tool-read",
+            "router-every-route",
+            "The router map draws every route",
+            true,
+            r#","lane":{"state":"failed","failed":["router_map::draws_nested_routes","router_map::keeps_route_order","router_map::names_each_handler","router_map::marks_dead_routes","job_view::router_tab_scrolls"]}"#,
+        ),
+        ("tool-done", "review-ask-files", "Review asks name their files", false, r#","lane":{"state":"waiting"}"#),
+        ("tool-agent", "reviewer-brief", "The reviewer's brief names its files", true, ""),
+    ];
+    for (job, id, about, in_build, lane) in cards {
+        let tip = ready_tip(id);
+        let wire = format!(
+            r#"{{"kind":"ready_to_try","id":"try:armada/{id}@{tip}","at":"2026-12-04T14:02:00Z","offered_at":"2026-12-04T14:00:00Z","branch":"armada/{id}","tip":"{tip}","about":"{about}","state":"open","in_build":{in_build},"look":"Open the Job and look at what changed.","steps":[{{"say":"Open the command palette","act":"command_palette"}}]{lane}}}"#
+        );
+        let item = ipc::decode::<ipc::ThreadItem>("train card", wire.as_bytes()).map_err(|why| why.to_string())?;
+        if let Some(thread) = all.get_mut(job) {
+            thread.items.push(item);
+        }
+    }
     Ok(())
 }
 
