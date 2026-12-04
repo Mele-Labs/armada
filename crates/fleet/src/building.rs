@@ -1026,8 +1026,8 @@ impl Fleet {
     /// and a Job that could not be told, are skipped; each Job named once. **His Keep is his Looks good**
     /// on each branch kept: it closes the holding Job's first open `you_approved` gate, as the Ready to try
     /// card's does. Keep alone left finished Jobs asking him to approve what he had kept (23 Nov 2026). **While the
-    /// train runs, a branch whose tests have not passed at the tip the build holds is skipped**, as his Looks good is
-    /// refused.
+    /// train runs, a branch whose tests have not passed at the tip the build holds is kept all the same**, and its Job
+    /// is told it lands once they pass, as with his Looks good.
     pub async fn keep_fleet_build_now(self: &Arc<Self>) -> Result<FleetBuildKept, Refusal> {
         let support = crate::runtime::support_dir(&self.host().home);
         let branches = kept_builds::kept_tried(&support)
@@ -1035,26 +1035,37 @@ impl Fleet {
         let holders = self.holders_of_held(self.build_checkout().as_deref()).await;
         let at = self.now().as_str().to_string();
         let mut told = Vec::new();
-        // On the train a branch is kept only where its car's tests passed at the tip the running build holds.
+        // On the train a branch is kept at once, and its Job lands it only where its car's tests passed at the tip the
+        // running build holds. Where they have not, the verdict is kept on the car's note, so the lane's pass tells the Job.
         let lanes = self.train_on().then(|| self.preview_build().map(|(_, tips)| tips).unwrap_or_default());
         for branch in branches {
             let Some((session, title)) = holders.get(&branch) else {
                 continue;
             };
+            let mut waits = false;
             if let Some(tips) = &lanes {
-                let note = match tips.get(&branch) {
+                let tip = tips.get(&branch);
+                let note = match tip {
                     Some(tip) => self.store().lock().await.build_note_of(&branch, tip).ok().flatten(),
                     None => None,
                 };
-                if crate::train_lane::not_passed(note.as_ref().and_then(|note| note.lane.as_ref())).is_some() {
-                    continue;
+                waits = crate::train_lane::not_passed(note.as_ref().and_then(|note| note.lane.as_ref())).is_some();
+                if let (true, Some(tip), Some(_)) = (waits, tip, &note) {
+                    let good = crate::build_noting::verdict_kept(ipc::NoteVerdict::Good);
+                    let _ = self.store().lock().await.keep_build_note_looked_at(&branch, tip, &at, Some(good));
+                    self.build_notes_moved().await;
+                    self.ready_cards_moved(session).await;
                 }
             }
             let approval = store::KeptApproval { item_id: format!("kept:{branch}"), text: format!("Kept in your build: {branch}"), at: at.clone() };
             if self.store().lock().await.keep_approval(session, &approval).is_ok() {
                 self.gates_kept(session).await;
             }
-            let text = format!("The person kept {branch} in the app they use. Land it: finish its pull request and let it merge.");
+            let text = if waits {
+                format!("The person kept {branch} in the app they use. It lands once its tests pass at this tip. Fix any that failed. Fleet tells you to land when they pass.")
+            } else {
+                format!("The person kept {branch} in the app they use. Land it: finish its pull request and let it merge.")
+            };
             if matches!(self.told_news_by_fleet(session, &text, ipc::Notice::BuildMoved).await, Ok(true)) && !told.contains(title) {
                 told.push(title.clone());
             }

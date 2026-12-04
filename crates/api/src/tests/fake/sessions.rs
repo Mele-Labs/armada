@@ -566,6 +566,10 @@ impl Sessions for FakeDaemon {
         .await
     }
 
+    async fn write_document(&self, _caller: Option<crate::Caller>, write: ipc::WriteDocument) -> Result<ipc::DocumentWritten, Refusal> {
+        Ok(ipc::DocumentWritten { path: format!("/r/.armada/documents/{}.json", write.name), revision: 1, ids: vec![String::from("b1")] })
+    }
+
     async fn show_sketch(
         &self,
         _caller: Option<crate::Caller>,

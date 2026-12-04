@@ -2128,6 +2128,9 @@ impl JobView {
 
     fn page_body(&self, c: &Ctx, key: &str, part: &ArtifactPart, path: &str, cx: &Context<Self>) -> AnyElement {
         let look = c.look;
+        if ipc::blocks::is_block_document(path) {
+            return self.blocks_page_body(c, key, part, path, cx);
+        }
         if let Some(live) = c.sheet.then(|| self.panel_page(&c.job, path, part.revision, cx)).flatten() {
             return div()
                 .id(SharedString::from(format!("page:{key}")))
@@ -2152,6 +2155,36 @@ impl JobView {
         let artifact = c.id.to_string();
         labelled(
             div().id(SharedString::from(format!("page:{key}"))).w_full().cursor_pointer().children(screen).on_click(cx.listener(move |this, _, window, cx| {
+                cx.stop_propagation();
+                this.open_card(&artifact, window, cx);
+            })),
+            Role::Button,
+            format!("Open page {path}"),
+        )
+        .into_any_element()
+    }
+}
+
+impl JobView {
+    /// A page part written as blocks: in the sheet the page drawn from its blocks, elsewhere its kind and first words, one
+    /// press with the rest of its card. It has no web page to draw or take a picture of.
+    fn blocks_page_body(&self, c: &Ctx, key: &str, part: &ArtifactPart, path: &str, cx: &Context<Self>) -> AnyElement {
+        let look = c.look;
+        if let Some(live) = c.sheet.then(|| self.blocks_sheet_page(&c.job, path)).flatten() {
+            return div()
+                .id(SharedString::from(format!("page:{key}")))
+                .w_full()
+                .h(self.tall_most(c))
+                .flex()
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::BORDER_SUBTLE))
+                .child(live)
+                .into_any_element();
+        }
+        let preview = self.blocks_preview(&c.job, path, part.revision, look);
+        let artifact = c.id.to_string();
+        labelled(
+            div().id(SharedString::from(format!("page:{key}"))).w_full().cursor_pointer().children(preview).on_click(cx.listener(move |this, _, window, cx| {
                 cx.stop_propagation();
                 this.open_card(&artifact, window, cx);
             })),
