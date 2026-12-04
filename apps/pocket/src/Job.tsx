@@ -59,7 +59,7 @@ import { documentAnswerOf, sketchAnswerOf } from "./kit/screens/thread-cards";
 
 import { getJson } from "./client";
 import { holderOf, macOf, start, useFleet } from "./fleet";
-import { jobTags, mentionsOf, useFeatureTags } from "./taggable";
+import { jobTags, mentionsOf, useArtifactTags, useDesignTags, useFeatureTags } from "./taggable";
 import type { ModelsBody } from "./gateway";
 import { refreshPreview } from "./refresh";
 import {
@@ -655,6 +655,8 @@ export function Thread({
   const models = useModels(machine);
   const fleet = useFleet();
   const features = useFeatureTags(machine, read.thread?.session.hosted?.project);
+  const design = useDesignTags(machine, id);
+  const projectArtifacts = useArtifactTags(machine, read.thread?.session.hosted?.project);
   const home = backToList;
   const held = read.thread?.session.hosted?.start !== undefined;
   // A Job still on its start card opens as a draft.
@@ -1334,6 +1336,8 @@ export function Thread({
                   id,
                 ),
                 ...features,
+                ...design,
+                ...projectArtifacts,
               ]}
               tags={NONE}
               onTags={NOBODY}
