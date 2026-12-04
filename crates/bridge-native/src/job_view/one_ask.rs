@@ -360,8 +360,8 @@ impl JobView {
             let ask = self.ask_of(&one.item);
             let (icon, word, hue) = ask.mark();
             let does = match &one.from {
-                Some((_, title)) => format!("{word}: {}, asked by {title}.", ask.wants()),
-                None => format!("{word}: {}.", ask.wants()),
+                Some((_, title)) => format!("{word}: {}, asked by {title}.", self.ask_wants(&one.item, ask)),
+                None => format!("{word}: {}.", self.ask_wants(&one.item, ask)),
             };
             let tooltip = RichTip::new(icon, one.item.name.clone(), does).then("A press brings it to the front.").hue(hue).build();
             let item = one.item.id.clone();
@@ -456,7 +456,7 @@ impl JobView {
         let (icon, word, hue) = ask.mark();
         let hue = look.color(hue);
         let kind = labelled(
-            div().id("ask-kind").flex_none().tooltip(tip(ask.wants())).child(chip(word, hue, hue.opacity(0.16), look).child(glyph(look, icon, Size::Small, hue))),
+            div().id("ask-kind").flex_none().tooltip(tip(self.ask_wants(&now.item, ask))).child(chip(word, hue, hue.opacity(0.16), look).child(glyph(look, icon, Size::Small, hue))),
             Role::Label,
             word,
         );

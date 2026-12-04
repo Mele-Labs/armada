@@ -1203,6 +1203,8 @@ impl JobView {
     /// one; a question waits for an option; a build waits until the preview holds it.
     fn review_primary_label(&self, item: &Item, ask: Ask, cx: &gpui::App) -> (String, bool) {
         match ask {
+            // A score vote sends his marks, once anything is marked.
+            Ask::Takes if self.sheet_score(item).is_some() => ("Send".to_string(), self.sheet_score(item).is_some_and(|key| self.score_ready(&item.job, &key))),
             Ask::Takes => {
                 let chosen = self.sheet_vote(item).and_then(|vote| self.takes_of_key_in(&item.job, &vote)).and_then(|(takes, _, chosen)| chosen.and_then(|at| takes.get(at).cloned()));
                 match chosen {
@@ -1791,6 +1793,12 @@ impl JobView {
             cx.propagate();
             return;
         }
+        // In a score vote's takes, D drops a part and K keeps one: the takes' own keys have them (`score_key`).
+        let scoring = act.id == "items_dismiss" || (act.id == "items_move" && act.slot == 1);
+        if scoring && self.review_chosen().is_some_and(|item| self.score_focused(&item, window, cx)) {
+            cx.propagate();
+            return;
+        }
         match act.id {
             "items_approve" => self.review_primary(window, cx),
             "items_ask_changes" => self.review_open_changes(window, cx),
@@ -1877,6 +1885,10 @@ impl JobView {
     fn review_tab(&mut self, back: bool, window: &mut Window, cx: &mut Context<Self>) {
         let focus = &self.review_focus;
         let mut stops: Vec<FocusHandle> = vec![focus.list.clone(), focus.close.clone()];
+        // A score vote's takes are a stop of their own, after the list: there Tab walks the parts of the take in front.
+        if let Some(takes) = self.review_open_ask(cx).and_then(|item| self.score_stop(&item)) {
+            stops.insert(1, takes);
+        }
         if let Some(item) = self.review_open_ask(cx) {
             let ask = self.ask_of(&item);
             let changing = self.review().is_some_and(|review| review.changing);
@@ -1932,6 +1944,11 @@ impl JobView {
         }
         let Some(item) = self.review_open_ask(cx) else { return };
         match self.ask_of(&item) {
+            Ask::Takes if matches!(key, "left" | "right") && self.sheet_score(&item).is_some() => {
+                let Some(vote) = self.sheet_score(&item) else { return };
+                self.as_job(&item.job, |this| this.score_step(&vote, key == "left", true, cx));
+                cx.stop_propagation();
+            }
             Ask::Takes => {
                 let Some(vote) = self.sheet_vote(&item) else { return };
                 let Some((takes, open, chosen)) = self.takes_of_key_in(&item.job, &vote) else { return };
@@ -2215,8 +2232,8 @@ impl JobView {
         let title = if place > 0 { format!("{place} \u{b7} {}", item.name) } else { item.name.clone() };
         let wants = match (why.trim(), super::rows::age(&item.since, now)) {
             (why, _) if !why.is_empty() => why.to_string(),
-            (_, Some(age)) => format!("{} \u{b7} {age}", ask.wants()),
-            (_, None) => ask.wants().to_string(),
+            (_, Some(age)) => format!("{} \u{b7} {age}", self.ask_wants(item, ask)),
+            (_, None) => self.ask_wants(item, ask).to_string(),
         };
         let body = div()
             .id(SharedString::from(format!("review-item:{key}")))
@@ -3495,5 +3512,56 @@ mod tests {
         let last = answers_posted(&view, cx).pop().expect("sent again");
         assert_eq!((last.item_id.as_str(), last.choice), (refused_id.as_str(), Some(0)), "the changed pick goes the second time");
         assert!(!view.read_with(cx, |view, _| view.review_open()), "and the sheet closes");
+    }
+}
+
+#[cfg(test)]
+mod score_tests {
+    use super::*;
+    use crate::mock_parts::{CHAT_MARK_JOB, ID, JOB, SCORE_ID};
+
+    fn label(view: &Entity<JobView>, cx: &mut gpui::VisualTestContext) -> (String, bool) {
+        view.read_with(cx, |view, cx| {
+            let item = view.review_chosen().expect("chosen");
+            view.review_primary_label(&item, view.ask_of(&item), cx)
+        })
+    }
+
+    /// A pick vote reads and sends as it did: the bar names the take, and its answer carries the take and no marks.
+    #[gpui::test]
+    fn a_pick_vote_still_reads_pick_and_sends_its_take(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = super::super::parts_fold::rooted_job(cx, "artifact-parts", JOB, gpui::size(px(1400.), px(900.)), |_| {});
+        view.update_in(cx, |view, window, cx| assert!(view.open_named(ID, window, cx)));
+        super::super::parts_fold::redraw(cx);
+        let (said, ready) = label(&view, cx);
+        assert!(said.starts_with("Pick B") && ready, "the vote starts on the Job's pick: {said}");
+        view.update_in(cx, |view, window, cx| view.review_primary(window, cx));
+        super::super::parts_fold::redraw(cx);
+        let posts = view.read_with(cx, |view, _| view.mock_part_posts().to_vec());
+        let pick = posts.iter().find(|one| one.part == "bar").expect("the pick went");
+        assert_eq!((pick.take.as_deref(), pick.marks.is_empty()), (Some("rail"), true));
+    }
+
+    /// In the sheet a score vote's answer is Send: it waits for a mark, names the blank takes once, then sends the marks.
+    #[gpui::test]
+    fn a_score_vote_in_the_sheet_sends_its_marks(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = super::super::parts_fold::rooted_job(cx, "score-takes", CHAT_MARK_JOB, gpui::size(px(1400.), px(900.)), |_| {});
+        view.update_in(cx, |view, window, cx| assert!(view.open_named(SCORE_ID, window, cx)));
+        super::super::parts_fold::redraw(cx);
+        assert!(view.read_with(cx, |view, _| view.review_open()), "an asking vote opens in the sheet");
+        assert_eq!(label(&view, cx), ("Send".to_string(), false), "Send waits until anything is marked");
+        let key = super::super::parts_card::part_key(SCORE_ID, "samples");
+        view.update(cx, |view, cx| view.cycle_mark(&key, 2, "metrics", cx));
+        assert_eq!(label(&view, cx), ("Send".to_string(), true));
+        view.update_in(cx, |view, window, cx| view.review_primary(window, cx));
+        super::super::parts_fold::redraw(cx);
+        assert!(super::super::parts_fold::drawn(cx, Role::Status, "Design review and Incident have no marks yet"));
+        assert!(view.read_with(cx, |view, _| view.mock_part_posts().is_empty()));
+        view.update(cx, |view, cx| view.score_line_away(&key, cx));
+        view.update_in(cx, |view, window, cx| view.review_primary(window, cx));
+        super::super::parts_fold::redraw(cx);
+        let posts = view.read_with(cx, |view, _| view.mock_part_posts().to_vec());
+        assert_eq!(posts.len(), 1);
+        assert_eq!(posts[0].marks, [ipc::VoteMark { take: "weekly".into(), part: "metrics".into(), keep: true }]);
     }
 }

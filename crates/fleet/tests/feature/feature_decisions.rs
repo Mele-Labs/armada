@@ -54,6 +54,7 @@ async fn a_pick_on_takes_is_filed_under_the_feature_they_name_and_no_other() {
         take: Some("b".into()),
         words: Some("Right reads better.".into()),
         notes: Default::default(),
+        marks: Vec::new(),
         extras: Default::default(),
     };
     Arc::clone(&rig.fleet).answer_part(pick).await.unwrap();

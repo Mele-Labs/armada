@@ -10,7 +10,7 @@ import tailwindcss from "@tailwindcss/vite";
 
 import { answer, type Posted } from "./src/fixture/gateway";
 import { pairing, STORE_AT } from "./src/fixture/store";
-import { PARTS_JOB, toReviewTry } from "./src/fixture/artifacts";
+import { PARTS_JOB, scoreArtifact, toReviewTry } from "./src/fixture/artifacts";
 import {
   ARTIFACTS_JOB,
   artifactsJob,
@@ -183,7 +183,11 @@ function fixtureGateway(): Plugin {
   macs["studio"]!.threads[ARTIFACTS_JOB] = showed.thread;
   macs["studio"]!.shown[ARTIFACTS_JOB] = showed.shown;
   macs["studio"]!.artifacts = {
-    [PARTS_JOB]: parts.artifacts,
+    // With a score vote beside them, which only its reader draws: `/jobs/studio/f2/artifact?id=sketch:Report shape`.
+    [PARTS_JOB]: [
+      ...parts.artifacts,
+      scoreArtifact(now),
+    ],
     [ARTIFACTS_JOB]: showed.artifacts,
   };
   // A second Job ready to try, so To review shows its one Ready to try card with two Jobs in it.

@@ -9,6 +9,7 @@ import type {
   JobArtifact,
   PrototypePictures,
   ThreadReadyToTry,
+  VoteCast,
   WaitingItem,
 } from "../wire";
 
@@ -316,6 +317,80 @@ export function partsArtifacts(now: number): JobArtifact[] {
       ],
     },
   ];
+}
+
+export const REPORT_SHAPE = "sketch:Report shape";
+
+/** A take of the report as a mock whose parts are named: a header, the cards (twice, so one name marks both) and a footer. */
+const reportMock = (heading: string) => ({
+  nodes: [
+    {
+      id: "report",
+      kind: "mock",
+      x: 0,
+      y: 0,
+      w: 360,
+      title: heading,
+      html: `<div class="report"><h2 data-part="header">${heading}</h2><div class="card" data-part="cards">Slots</div><div class="card" data-part="cards">Jobs</div><p data-part="footer">Sent Mondays</p></div>`,
+      css: ".report{padding:12px;background:#1e2128;color:#e6e8ee;font:14px -apple-system,sans-serif}.card{padding:10px;margin:6px 0;border-radius:8px;background:#343844}",
+    },
+  ],
+  edges: [],
+});
+
+/** An artifact of one score vote: keep or drop the header, the cards and the footer of each take. Asking, or answered with `cast`. */
+export function scoreArtifact(now: number, cast?: VoteCast): JobArtifact {
+  return {
+    id: REPORT_SHAPE,
+    title: "Report shape",
+    form: "sketch",
+    revisions: [
+      {
+        number: 1,
+        at: at(now, 8),
+        by: "agent",
+        form: "sketch",
+      },
+    ],
+    state: cast === undefined ? "asking" : "approved",
+    ...(cast === undefined
+      ? {}
+      : {
+          votes: [
+            cast,
+          ],
+        }),
+    parts: [
+      {
+        kind: "takes",
+        question: "Which parts of each report stay?",
+        form: "score",
+        takes: [
+          {
+            id: "weekly",
+            title: "Weekly status",
+            scene: scene(reportMock("Weekly status")),
+          },
+          {
+            id: "decision",
+            title: "Decision",
+            scene: scene(reportMock("Decision")),
+          },
+        ],
+        parts: [
+          "header",
+          "cards",
+          "footer",
+        ],
+        id: "shape",
+        asks: true,
+        state: cast === undefined ? "open" : "picked",
+        revision: 1,
+        drawn: "shape-1",
+        added: at(now, 8),
+      },
+    ],
+  };
 }
 
 const kit = (name: string) =>

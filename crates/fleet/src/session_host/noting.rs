@@ -155,9 +155,14 @@ impl Fleet {
     }
 }
 
-/// A note taken in a window, whose page the Session will now change.
+/// A note taken in a window, whose page the Session will now change: a web page's, or a native walk's
+/// (`armada://walk/<name>`). A note on Bridge itself (`armada://native/...`) is on no page the Job showed.
 fn in_a_window(note: &SessionNote) -> bool {
-    note.address.starts_with("http://") || note.address.starts_with("https://")
+    in_a_window_at(&note.address)
+}
+
+fn in_a_window_at(address: &str) -> bool {
+    ["http://", "https://", "armada://walk/"].iter().any(|scheme| address.starts_with(scheme))
 }
 
 fn picture(crop: &NoteCrop, name: &str) -> SessionUpload {
@@ -290,4 +295,16 @@ fn state_line(state: &NoteState) -> Option<String> {
         parts.push(format!("scenario {scenario}"));
     }
     (!parts.is_empty()).then(|| parts.join("; "))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::in_a_window_at;
+
+    #[test]
+    fn a_note_on_a_native_walk_is_taken_in_its_window_and_one_on_bridge_itself_is_not() {
+        assert!(in_a_window_at("armada://walk/native-blocks-document"), "a native walk's page changes after his notes");
+        assert!(in_a_window_at("http://localhost:5173/one"));
+        assert!(!in_a_window_at("armada://native/Jobs"), "Bridge itself is no page the Job showed");
+    }
 }
