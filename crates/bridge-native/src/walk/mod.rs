@@ -432,18 +432,18 @@ static EDGE: [Step; total(EDGE_PARTS)] = joined(EDGE_PARTS);
 /// Every walk this build can play, by name.
 pub static WALKS: &[Walk] = &[
     Walk {
-        name: "retro-one-job",
-        title: "Retro: your items ticked and given to one Job",
-        screen: Screen::Jobs,
-        scenario: "done-card",
-        steps: &retro_one_job::STEPS,
-    },
-    Walk {
         name: "first-mate",
         title: "First mate: its row, and the item it brings you",
         screen: Screen::App,
         scenario: "first-mate",
         steps: &first_mate::STEPS,
+    },
+    Walk {
+        name: "retro-one-job",
+        title: "Retro: your items ticked and given to one Job",
+        screen: Screen::Jobs,
+        scenario: "done-card",
+        steps: &retro_one_job::STEPS,
     },
     Walk {
         name: "leads",
