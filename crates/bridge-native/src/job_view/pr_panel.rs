@@ -1144,7 +1144,7 @@ impl JobView {
         let wide = look.length(token::W_DIALOG_WIDE);
         let aside_w = px(336.);
         let files_beside = panel.tab == PullTab::Files && panel.files_page().is_some_and(|page| !page.files.is_empty()) && width >= wide + aside_w + margin;
-        let (head, body) = self.pull_body(panel, &pull, panel.tab != PullTab::Files, !files_beside, look, cx);
+        let (head, body) = self.pull_body(panel, &pull, panel.tab == PullTab::Overview, !files_beside, look, cx);
         let foot = self.pull_composer(panel, look, cx);
         let standing = self.pull_standing(panel, &pull, look, cx);
         // Files' list stands under the head at the left, and it and the files each scroll on their own.
@@ -2262,7 +2262,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn reviewers_stand_in_the_merge_box_under_its_facts_whole_on_a_wide_pane_and_not_on_files(cx: &mut gpui::TestAppContext) {
+    fn reviewers_stand_in_the_merge_box_under_its_facts_whole_on_a_wide_pane_and_on_overview_alone(cx: &mut gpui::TestAppContext) {
         use super::super::parts_fold::{redraw, rooted_job};
         let (view, cx) = rooted_job(cx, "job-pulls", "mock-01", gpui::size(px(2400.), px(900.)), |_| {});
         view.update_in(cx, |view, window, cx| {
@@ -2291,9 +2291,11 @@ mod tests {
             verdicts.push(verdict.origin.x);
         }
         assert!(verdicts.windows(2).all(|two| two[0] == two[1]), "each review state stands in one column: {verdicts:?}");
-        view.update_in(cx, |view, window, cx| view.pull_tab(PullTab::Files, window, cx));
-        redraw(cx);
-        assert!(find(cx, Role::Region, "Reviewers").is_none(), "Files draws no merge box, so no Reviewers");
+        for tab in [PullTab::Comments, PullTab::Checks, PullTab::Files, PullTab::Commits, PullTab::Review] {
+            view.update_in(cx, |view, window, cx| view.pull_tab(tab, window, cx));
+            redraw(cx);
+            assert!(find(cx, Role::Region, "Status").is_none(), "{tab:?} draws no merge box: its own content starts under the strip");
+        }
     }
 
     #[gpui::test]
