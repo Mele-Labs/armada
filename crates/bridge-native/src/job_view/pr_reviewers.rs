@@ -62,11 +62,14 @@ pub(super) fn rows_of(reviewers: &[PullRequestReviewer]) -> Rows<'_> {
     Rows { talk: row(false), approved: row(true) }
 }
 
-/// A team's colour, one of the chart hues picked by its name, so a team keeps its colour on every pull request.
-pub(super) fn team_hue(team: &str) -> Token {
+/// Each team among a pull request's reviewers with its colour: the chart hues in turn over the teams sorted by
+/// slug, so up to six teams on one pull request never share a colour and every read gives the same.
+pub(super) fn team_hues(reviewers: &[PullRequestReviewer]) -> Vec<(&str, Token)> {
     const HUES: [Token; 6] = [token::CHART_1, token::CHART_2, token::CHART_3, token::CHART_4, token::CHART_5, token::CHART_6];
-    let at = team.bytes().fold(0u32, |sum, byte| sum.wrapping_mul(31).wrapping_add(u32::from(byte)));
-    HUES[at as usize % HUES.len()]
+    let mut teams: Vec<&str> = reviewers.iter().filter_map(|one| if one.kind == PullRequestReviewerKind::Team { Some(one.login.as_str()) } else { one.team.as_deref() }).collect();
+    teams.sort_unstable();
+    teams.dedup();
+    teams.into_iter().enumerate().map(|(at, team)| (team, HUES[at % HUES.len()])).collect()
 }
 
 /// A reviewer's state as a glyph, its word and its hue, and whether its pill takes a fill of that hue.
@@ -95,7 +98,8 @@ impl JobView {
             return None;
         }
         let rows = rows_of(reviewers);
-        let row = |id: &'static str, said: &'static str, icon: &'static str, hue: Token, cards: &[Card]| -> Option<AnyElement> {
+        let hues = team_hues(reviewers);
+        let row =|id: &'static str, said: &'static str, icon: &'static str, hue: Token, cards: &[Card]| -> Option<AnyElement> {
             if cards.is_empty() {
                 return None;
             }
@@ -112,7 +116,7 @@ impl JobView {
                 .text_color(hue)
                 .child(glyph(look, icon, Size::Small, hue))
                 .child(said);
-            let cards: Vec<AnyElement> = cards.iter().map(|card| self.team_card(id, card, look, cx)).collect();
+            let cards: Vec<AnyElement> = cards.iter().map(|card| self.team_card(id, card, &hues, look, cx)).collect();
             Some(
                 labelled(
                     div().id(id).flex().items_start().gap(look.length(token::SPACE_3)).min_w_0().child(label).child(div().flex_1().min_w_0().flex().flex_wrap().items_start().gap(look.length(token::SPACE_2)).children(cards)),
@@ -129,7 +133,7 @@ impl JobView {
 
     /// One team's card: a band in the team's colour with its mark and name, then its people as pills. The
     /// people on no team stand as pills with no card round them.
-    fn team_card(&self, row: &str, card: &Card, look: &Look, cx: &Context<Self>) -> AnyElement {
+    fn team_card(&self, row: &str, card: &Card, hues: &[(&str, Token)], look: &Look, cx: &Context<Self>) -> AnyElement {
         let awaiting = look.color(token::STATUS_AWAITING_REVIEW);
         let pills: Vec<AnyElement> = card.members.iter().map(|one| self.reviewer_pill(row, one, look, cx)).collect();
         let nobody = card.nobody;
@@ -161,7 +165,7 @@ impl JobView {
         let Some(team) = card.team else {
             return inside.into_any_element();
         };
-        let hue: Hsla = look.color(team_hue(team));
+        let hue: Hsla = look.color(hues.iter().find(|(one, _)| *one == team).map_or(token::CHART_1, |(_, hue)| *hue));
         let raised = look.color(token::BG_RAISED);
         let mark = div()
             .flex_none()
@@ -288,9 +292,16 @@ mod tests {
     }
 
     #[test]
-    fn a_team_keeps_its_colour_and_initials_take_a_letter_from_each_part() {
-        assert_eq!(team_hue("team-platform"), team_hue("team-platform"));
-        assert_ne!(team_hue("team-platform"), team_hue("team-web"), "two of the fixture's teams differ");
+    fn the_teams_of_a_pull_request_take_the_chart_hues_in_slug_order_and_initials_take_a_letter_from_each_part() {
+        let reviewers = vec![person("ana", None, Some("team-platform")), team("team-platform"), team("appsec-reviewers"), person("dee", None, Some("team-web"))];
+        let hues = team_hues(&reviewers);
+        assert_eq!(hues, [("appsec-reviewers", token::CHART_1), ("team-platform", token::CHART_2), ("team-web", token::CHART_3)], "one hue a team, sorted by slug");
+        let mut turned = reviewers.clone();
+        turned.reverse();
+        assert_eq!(team_hues(&turned), hues, "the forge's order does not move a colour");
+        let six: Vec<PullRequestReviewer> = (1..=6).map(|n| team(&format!("t{n}"))).collect();
+        let picked: Vec<Token> = team_hues(&six).into_iter().map(|(_, hue)| hue).collect();
+        assert!(picked.iter().enumerate().all(|(at, hue)| !picked[..at].contains(hue)), "six teams, six colours: {picked:?}");
         assert_eq!(initials("marta"), "MA");
         assert_eq!(initials("omar-haddad"), "OH");
         assert_eq!(initials("x"), "X");
