@@ -1,30 +1,31 @@
 //! Pull requests › Review checks: each review tool a repository of the project has, one row each. The row says the
-//! tool's name, where it came from and the model it runs on, and at its right the switch that says whether the rule runs
-//! it. Under it, on or off, a line of chips: the moments it runs at (PR opened, Push, Job ready, Others' PRs), Blocking
-//! or Advisory, Auto or Ask me, the files it reads, and Edit, which opens its prompt, model and files in place. The model is the
-//! composer's harness, model and effort panel, its first row the project's review model. A tool switched off draws them
-//! quieter and is set up the same. At the foot, New check writes a tool of Kit's, and the cap per PR beside it is what
-//! the tools may spend on one pull request.
+//! tool's name, where it came from and the model it runs on, and under them one line of words: the moments it runs at,
+//! whether its findings block the merge, whether it runs on its own or asks first, and the files it reads. At its right,
+//! Edit and the switch that says whether the rule runs it. Edit opens every setting in place: name, prompt, model (the
+//! composer's harness, model and effort panel), the moments, findings, how it starts and its files. A tool switched off
+//! draws its line quieter and is set up the same. In the header, New check writes a tool of Kit's, and the cap per PR
+//! under the title is what the tools may spend on one pull request.
 //!
-//! **Every chip, the switch and the cap edit one rule of the project's, `Review my PRs`**: when a Job opens a pull
+//! **Every Edit, the switch and the cap edit one rule of the project's, `Review my PRs`**: when a Job opens a pull
 //! request, run review tools. A tool switched off stays in it with `off`, and the rule goes once no tool is on and none
 //! switched off has settings of its own. Others' PRs is the `others` moment, which took the place of the project's
-//! `review_on_new_pr`: a save moves the tools that value still names into the rule and clears it. The rule is saved at
-//! once, through `save_lifecycle_piece`, as a piece within the project. A tool the rule narrows by workflow or feature
-//! says how under its name, and a press on that line opens the rule in the workflow editor. A tool's prompt, model,
-//! effort and harness are its own file, saved through `save_review_tool`; its files are the rule's `only.paths`, on
-//! every trigger, and the file holds nothing of them.
+//! `review_on_new_pr`: a save moves the tools that value still names into the rule and clears it. The rule is saved
+//! through `save_lifecycle_piece`, as a piece within the project. A tool the rule narrows by workflow or feature says
+//! how under its name, and a press on that line opens the rule in the workflow editor. A tool's prompt, model, effort
+//! and harness are its own file, saved through `save_review_tool`; its moments, findings, start and files are its pick
+//! in the rule, and the file holds nothing of them.
 //!
 //! The tools and the rule are read off the main thread when the project's page is shown.
 
 use std::collections::BTreeMap;
 
-use gpui::{div, prelude::*, AnyElement, Context, Entity, FocusHandle, Focusable, FontWeight, Hsla, Role, SharedString, Subscription, Task, Toggled, Window};
+use gpui::{div, prelude::*, AnyElement, Context, Entity, FocusHandle, Focusable, FontWeight, Role, SharedString, Subscription, Task, Toggled, Window};
 use gpui_component::input::{Input, InputEvent, InputState, Textarea, TextareaState};
 use ipc::{LifecycleRule, PieceScope, ReviewToolKind, ReviewToolSource, ReviewTrigger, RuleAct, RuleNarrowing, RuleReviewTool, RuleWhen, ValuesSet};
 
 use super::overlay::SettingsOverlay;
 use super::project::{Column, Key};
+use super::rows::{segment, segment_track, Pick};
 use super::view::{bone, ghost_with, mono, refusal, ringed, small, switch_track, tip};
 use crate::assets::icon_path;
 use crate::job_view::tune::{display_of, effort_meter, effort_place, TunePicker, Tuned};
@@ -36,33 +37,73 @@ use crate::look::{token, Look};
 pub const RULE_ID: &str = "review_my_prs";
 pub const RULE_NAME: &str = "Review my PRs";
 
-/// A chip on a tool's second line, in the order drawn.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Chip {
-    Opened,
-    Push,
-    Ready,
-    Others,
-    Blocking,
-    /// Auto, or Ask me: the check waits for his OK on the PR.
-    Ask,
-    Scope,
-    Edit,
+/// The moments a check can run at, in the order Edit lists them.
+pub const TRIGGERS: [ReviewTrigger; 4] = [ReviewTrigger::Opened, ReviewTrigger::Push, ReviewTrigger::Ready, ReviewTrigger::Others];
+
+/// A moment as the row's line says it, and its box in Edit is read by.
+pub fn trigger_said(trigger: ReviewTrigger) -> &'static str {
+    match trigger {
+        ReviewTrigger::Opened => "When a PR opens",
+        ReviewTrigger::Push => "On push",
+        ReviewTrigger::Ready => "When the Job is ready",
+        ReviewTrigger::Others => "On others' PRs",
+    }
 }
 
-impl Chip {
-    const ALL: [Chip; 8] = [Chip::Opened, Chip::Push, Chip::Ready, Chip::Others, Chip::Blocking, Chip::Ask, Chip::Scope, Chip::Edit];
-
-    /// The moment a trigger chip stands for.
-    fn trigger(self) -> Option<ReviewTrigger> {
-        match self {
-            Chip::Opened => Some(ReviewTrigger::Opened),
-            Chip::Push => Some(ReviewTrigger::Push),
-            Chip::Ready => Some(ReviewTrigger::Ready),
-            Chip::Others => Some(ReviewTrigger::Others),
-            _ => None,
-        }
+/// The moments in words, joined with commas and a final "and": `When a PR opens, on push and on others' PRs`.
+pub fn triggers_said(on: &[ReviewTrigger]) -> String {
+    let words: Vec<String> = TRIGGERS
+        .into_iter()
+        .filter(|one| on.contains(one))
+        .enumerate()
+        .map(|(n, one)| {
+            let said = trigger_said(one);
+            if n == 0 { said.to_string() } else { said.chars().take(1).flat_map(char::to_lowercase).chain(said.chars().skip(1)).collect() }
+        })
+        .collect();
+    match words.as_slice() {
+        [] => "Runs on no trigger".to_string(),
+        [one] => one.clone(),
+        [first @ .., last] => format!("{} and {last}", first.join(", ")),
     }
+}
+
+/// A row's line, in its four parts: the moments, the findings, how it starts, and the files.
+pub fn line_parts(on: &[ReviewTrigger], blocking: bool, ask: bool, paths: &[String]) -> [String; 4] {
+    [
+        triggers_said(on),
+        if blocking { "Blocks the merge" } else { "Advisory" }.to_string(),
+        if ask { "Asks you first" } else { "Runs on its own" }.to_string(),
+        if paths.is_empty() { "All files".to_string() } else { paths.join(", ") },
+    ]
+}
+
+/// A row's line, as one string: `On push · Blocks the merge · Runs on its own · src/db/**`.
+pub fn line_said(on: &[ReviewTrigger], blocking: bool, ask: bool, paths: &[String]) -> String {
+    line_parts(on, blocking, ask, paths).join(" \u{b7} ")
+}
+
+/// What the open form's moments, findings and start hold, saved on the pick with Save.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct FormPick {
+    on: Vec<ReviewTrigger>,
+    blocking: bool,
+    ask: bool,
+}
+
+impl Default for FormPick {
+    fn default() -> FormPick {
+        FormPick { on: ReviewTrigger::when_unsaid(), blocking: false, ask: false }
+    }
+}
+
+/// The keys of the form's boxes and segments.
+struct FormKeys {
+    triggers: [FocusHandle; 4],
+    /// Block the merge, then Advisory.
+    findings: [FocusHandle; 2],
+    /// On its own, then Ask me.
+    starts: [FocusHandle; 2],
 }
 
 /// The fields the forms in the list type into: one form is open at a time, so they share them.
@@ -71,8 +112,6 @@ struct Fields {
     name: Entity<InputState>,
     /// The prompt, of the tool being edited or the new check.
     prompt: Entity<TextareaState>,
-    /// The globs of the tool whose files are being edited, split by commas.
-    globs: Entity<InputState>,
     /// The files field of the Edit and New check forms, split by commas.
     files: Entity<InputState>,
     /// The cap per PR, in dollars.
@@ -82,9 +121,7 @@ struct Fields {
 /// Which form is open in the list.
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum Open {
-    /// The files a tool reads, by its id.
-    Scope(String),
-    /// A tool's prompt, model and files, by its id.
+    /// Every setting of a tool, by its id.
     Edit(String),
     /// New check.
     New,
@@ -103,8 +140,8 @@ pub struct ReviewRule {
     /// A switch's key by tool id, and a narrowing line's. The first switch takes the grid cell's.
     stops: BTreeMap<String, FocusHandle>,
     links: BTreeMap<String, FocusHandle>,
-    /// Each chip's key, by tool id and chip.
-    chips: BTreeMap<(String, Chip), FocusHandle>,
+    /// Each row's Edit, by tool id.
+    edits: BTreeMap<String, FocusHandle>,
     /// New check, and the Save and Cancel of the open form.
     new: FocusHandle,
     form_save: FocusHandle,
@@ -113,6 +150,9 @@ pub struct ReviewRule {
     /// What the open form's Model field holds, and its key.
     tuning: FormTuning,
     tune_key: FocusHandle,
+    /// What the open form's moments, findings and start hold, and their keys.
+    pick: FormPick,
+    pick_keys: FormKeys,
     /// The harness, model and effort panel, while it is open under the Model field.
     tune: Option<(Entity<TunePicker>, Vec<Subscription>)>,
     open: Option<Open>,
@@ -131,17 +171,11 @@ impl ReviewRule {
         let fields = Fields {
             name: cx.new(|cx| InputState::new(window, cx).placeholder("Name")),
             prompt: cx.new(|cx| TextareaState::new(window, cx).auto_grow(4, 16)),
-            globs: cx.new(|cx| InputState::new(window, cx).placeholder("All files")),
             files: cx.new(|cx| InputState::new(window, cx).placeholder("All files")),
             cap: cx.new(|cx| InputState::new(window, cx).placeholder("No cap")),
         };
-        // Enter keeps the files or the cap typed; leaving the cap keeps it too.
+        // Enter keeps the cap typed, and so does leaving it.
         let typing = vec![
-            cx.subscribe_in(&fields.globs, window, |this, _, event: &InputEvent, window, cx| {
-                if matches!(event, InputEvent::PressEnter { .. }) {
-                    this.save_review_scope(window, cx);
-                }
-            }),
             cx.subscribe_in(&fields.cap, window, |this, _, event: &InputEvent, window, cx| {
                 if matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
                     this.save_review_cap(window, cx);
@@ -155,13 +189,19 @@ impl ReviewRule {
             rule: None,
             stops: BTreeMap::new(),
             links: BTreeMap::new(),
-            chips: BTreeMap::new(),
+            edits: BTreeMap::new(),
             new: cx.focus_handle().tab_stop(true),
             form_save: cx.focus_handle().tab_stop(true),
             form_cancel: cx.focus_handle().tab_stop(true),
             fields,
             tuning: FormTuning::default(),
             tune_key: cx.focus_handle().tab_stop(true),
+            pick: FormPick::default(),
+            pick_keys: FormKeys {
+                triggers: std::array::from_fn(|_| cx.focus_handle().tab_stop(true)),
+                findings: std::array::from_fn(|_| cx.focus_handle().tab_stop(true)),
+                starts: std::array::from_fn(|_| cx.focus_handle().tab_stop(true)),
+            },
             tune: None,
             open: None,
             refused: None,
@@ -191,7 +231,7 @@ struct Shown {
     model: Option<String>,
     effort: Option<String>,
     harness: Option<String>,
-    /// The rule runs it. Off, its chips still say how it is set up.
+    /// The rule runs it. Off, its line still says how it is set up.
     on: bool,
     /// How the rule narrows the tool by workflow or feature, said as the line that opens the rule.
     narrowed: Option<String>,
@@ -349,7 +389,7 @@ pub fn with_cap(current: Option<&LifecycleRule>, cap: Option<u32>) -> Option<Lif
     Some(rule)
 }
 
-/// The moments a tool runs at with `trigger` switched, in the order the chips stand.
+/// The moments a tool runs at with `trigger` switched, in the order Edit lists them.
 pub fn toggled(on: &[ReviewTrigger], trigger: ReviewTrigger) -> Vec<ReviewTrigger> {
     [ReviewTrigger::Opened, ReviewTrigger::Push, ReviewTrigger::Ready, ReviewTrigger::Others].into_iter().filter(|one| if *one == trigger { !on.contains(one) } else { on.contains(one) }).collect()
 }
@@ -385,7 +425,7 @@ impl ReviewRule {
             .iter()
             .map(|tool| {
                 let pick = picks.iter().find(|one| one.id == tool.id);
-                // The files are a chip of their own, so the line under the name says only workflows and features.
+                // The files are said in the row's line, so the line that opens the rule says only workflows and features.
                 let elsewhere = pick.map(|pick| RuleNarrowing { paths: Vec::new(), ..pick.only.clone() });
                 Shown {
                     id: tool.id.clone(),
@@ -442,7 +482,12 @@ fn kind_glyph(kind: ReviewToolKind) -> (&'static str, &'static str) {
 enum Stop {
     Switch(String),
     Link,
-    Chip(String, Chip),
+    Edit(String),
+    Trigger(ReviewTrigger),
+    /// Block the merge where true, Advisory where not.
+    Findings(bool),
+    /// Ask me where true, On its own where not.
+    Starts(bool),
     New,
     FormSave,
     FormCancel,
@@ -556,15 +601,13 @@ impl SettingsOverlay {
         self.review_rule.fields.cap.update(cx, |field, cx| field.set_value(said, window, cx));
     }
 
-    /// A key for each switch past the first, each narrowing line and each chip, made when its tool is first listed.
+    /// A key for each switch past the first, each narrowing line and each Edit, made when its tool is first listed.
     pub(super) fn make_review_rule_stops(&mut self, cx: &mut Context<Self>) {
         let rows = self.rule_rows(cx);
         for one in rows {
             self.review_rule.stops.entry(one.id.clone()).or_insert_with(|| cx.focus_handle().tab_stop(true));
             self.review_rule.links.entry(one.id.clone()).or_insert_with(|| cx.focus_handle().tab_stop(true));
-            for chip in Chip::ALL {
-                self.review_rule.chips.entry((one.id.clone(), chip)).or_insert_with(|| cx.focus_handle().tab_stop(true));
-            }
+            self.review_rule.edits.entry(one.id.clone()).or_insert_with(|| cx.focus_handle().tab_stop(true));
         }
     }
 
@@ -577,65 +620,58 @@ impl SettingsOverlay {
         }
     }
 
-    /// The fields of the open form, in the order Tab reaches them.
-    fn review_form_fields(&self, cx: &gpui::App) -> Vec<FocusHandle> {
+    /// The open form's keys in the order Tab reaches them, each with what a press on it does. A field has none: it takes
+    /// what is typed, and the Model field opens its panel on its own.
+    fn review_form_keys(&self, cx: &gpui::App) -> Vec<(FocusHandle, Option<Stop>)> {
         let fields = &self.review_rule.fields;
-        match &self.review_rule.open {
-            Some(Open::Scope(_)) => vec![fields.globs.read(cx).focus_handle(cx)],
-            Some(Open::Edit(_)) => vec![Focusable::focus_handle(fields.prompt.read(cx), cx), self.review_rule.tune_key.clone(), fields.files.read(cx).focus_handle(cx)],
-            Some(Open::New) => vec![fields.name.read(cx).focus_handle(cx), Focusable::focus_handle(fields.prompt.read(cx), cx), self.review_rule.tune_key.clone(), fields.files.read(cx).focus_handle(cx)],
-            None => Vec::new(),
+        let keys = &self.review_rule.pick_keys;
+        let mut out = Vec::new();
+        if self.review_rule.open == Some(Open::New) {
+            out.push((fields.name.read(cx).focus_handle(cx), None));
         }
+        out.push((Focusable::focus_handle(fields.prompt.read(cx), cx), None));
+        out.push((self.review_rule.tune_key.clone(), None));
+        out.extend(TRIGGERS.into_iter().zip(keys.triggers.iter()).map(|(trigger, handle)| (handle.clone(), Some(Stop::Trigger(trigger)))));
+        out.extend([true, false].into_iter().zip(keys.findings.iter()).map(|(blocking, handle)| (handle.clone(), Some(Stop::Findings(blocking)))));
+        out.extend([false, true].into_iter().zip(keys.starts.iter()).map(|(ask, handle)| (handle.clone(), Some(Stop::Starts(ask)))));
+        out.push((fields.files.read(cx).focus_handle(cx), None));
+        out.push((self.review_rule.form_save.clone(), Some(Stop::FormSave)));
+        out.push((self.review_rule.form_cancel.clone(), Some(Stop::FormCancel)));
+        out
     }
 
-    /// The stops a press acts on, in the order drawn, with the key each holds. The fields are Tab's alone.
-    fn review_rule_keys(&self, cx: &gpui::App) -> Vec<(FocusHandle, Stop)> {
+    /// Every key in the order Tab reaches them: New check, its form and the cap, then each row's switch, its narrowing
+    /// line, its Edit and any form open under it. A press stop carries what it does.
+    fn review_rule_all_keys(&self, cx: &gpui::App) -> Vec<(FocusHandle, Option<Stop>)> {
         let mut out = Vec::new();
-        let form = |out: &mut Vec<(FocusHandle, Stop)>| {
-            out.push((self.review_rule.form_save.clone(), Stop::FormSave));
-            out.push((self.review_rule.form_cancel.clone(), Stop::FormCancel));
-        };
-        for (n, one) in self.rule_rows(cx).iter().enumerate() {
-            out.extend(self.rule_switch_stop(n, &one.id).map(|handle| (handle, Stop::Switch(one.id.clone()))));
-            if one.narrowed.is_some() {
-                out.extend(self.review_rule.links.get(&one.id).map(|handle| (handle.clone(), Stop::Link)));
-            }
-            for chip in Chip::ALL {
-                out.extend(self.review_rule.chips.get(&(one.id.clone(), chip)).map(|handle| (handle.clone(), Stop::Chip(one.id.clone(), chip))));
-            }
-            if matches!(&self.review_rule.open, Some(Open::Edit(id)) if *id == one.id) {
-                form(&mut out);
-            }
-        }
         if self.review_rule.tools.as_ref().is_some_and(Result::is_ok) {
-            out.push((self.review_rule.new.clone(), Stop::New));
+            out.push((self.review_rule.new.clone(), Some(Stop::New)));
             if self.review_rule.open == Some(Open::New) {
-                form(&mut out);
+                out.extend(self.review_form_keys(cx));
+            }
+            out.push((self.review_rule.fields.cap.read(cx).focus_handle(cx), None));
+        }
+        for (n, one) in self.rule_rows(cx).iter().enumerate() {
+            out.extend(self.rule_switch_stop(n, &one.id).map(|handle| (handle, Some(Stop::Switch(one.id.clone())))));
+            if one.narrowed.is_some() {
+                out.extend(self.review_rule.links.get(&one.id).map(|handle| (handle.clone(), Some(Stop::Link))));
+            }
+            out.extend(self.review_rule.edits.get(&one.id).map(|handle| (handle.clone(), Some(Stop::Edit(one.id.clone())))));
+            if matches!(&self.review_rule.open, Some(Open::Edit(id)) if *id == one.id) {
+                out.extend(self.review_form_keys(cx));
             }
         }
         out
     }
 
-    /// Every stop in the order Tab reaches them: each row's switch, its narrowing line, its chips and any form open under
-    /// it, then New check, its form, and the cap.
+    /// The stops a press acts on, in the order drawn, with what the press does. The fields are Tab's alone.
+    fn review_rule_keys(&self, cx: &gpui::App) -> Vec<(FocusHandle, Stop)> {
+        self.review_rule_all_keys(cx).into_iter().filter_map(|(handle, stop)| stop.map(|stop| (handle, stop))).collect()
+    }
+
+    /// Every stop in the order Tab reaches them.
     pub(super) fn review_rule_stops(&self, cx: &gpui::App) -> Vec<FocusHandle> {
-        let mut out = Vec::new();
-        for (handle, stop) in self.review_rule_keys(cx) {
-            match &stop {
-                Stop::FormSave => out.extend(self.review_form_fields(cx)),
-                Stop::Chip(id, Chip::Scope) if self.review_rule.open == Some(Open::Scope(id.clone())) => {
-                    out.push(handle);
-                    out.extend(self.review_form_fields(cx));
-                    continue;
-                }
-                _ => {}
-            }
-            out.push(handle);
-        }
-        if self.review_rule.tools.as_ref().is_some_and(Result::is_ok) {
-            out.push(self.review_rule.fields.cap.read(cx).focus_handle(cx));
-        }
-        out
+        self.review_rule_all_keys(cx).into_iter().map(|(handle, _)| handle).collect()
     }
 
     /// Save the project's rule as `next`, or take it away where `next` is none. The rule shows as saved once Fleet keeps it.
@@ -700,65 +736,14 @@ impl SettingsOverlay {
         self.save_review_rule(next, window, cx);
     }
 
-    /// A chip pressed: a moment, Blocking or Ask me switched and saved at once, the files or the prompt opened in place.
-    pub fn press_review_chip(&mut self, tool: &str, chip: Chip, window: &mut Window, cx: &mut Context<Self>) {
-        let Some((project, _)) = self.scope.project.clone() else { return };
-        // The files and the prompt open whatever is being saved: opening a box saves nothing.
-        match chip {
-            Chip::Scope => return self.open_review_scope(tool, window, cx),
-            Chip::Edit => return self.open_review_edit(tool, window, cx),
-            _ => {}
-        }
-        if !self.review_rule_ready() {
-            return;
-        }
-        let current = self.review_rule_now();
-        let next = match chip {
-            Chip::Opened | Chip::Push | Chip::Ready | Chip::Others => {
-                let Some(trigger) = chip.trigger() else { return };
-                with_pick(current.as_ref(), tool, &project, |pick| pick.on = toggled(&pick.on, trigger))
-            }
-            Chip::Blocking => with_pick(current.as_ref(), tool, &project, |pick| pick.blocking = !pick.blocking),
-            Chip::Ask => with_pick(current.as_ref(), tool, &project, |pick| pick.ask = !pick.ask),
-            Chip::Scope | Chip::Edit => return,
-        };
-        if next != current {
-            self.save_review_rule(next, window, cx);
-        }
-    }
-
-    /// The files a tool reads, opened under its row with what the rule says now. A second press puts it away.
-    fn open_review_scope(&mut self, tool: &str, window: &mut Window, cx: &mut Context<Self>) {
-        if self.review_rule.open == Some(Open::Scope(tool.to_string())) {
-            return self.close_review_form(window, cx);
-        }
-        let paths = self.paths_of(tool);
-        self.review_rule.tune = None;
-        self.review_rule.open = Some(Open::Scope(tool.to_string()));
-        self.review_rule.form_refused = None;
-        self.review_rule.fields.globs.update(cx, |field, cx| {
-            field.set_value(paths, window, cx);
-            field.focus(window, cx);
-        });
-        cx.notify();
-    }
-
-    /// Enter in the files: the tool reads the globs typed, all files where none is.
-    fn save_review_scope(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(Open::Scope(tool)) = self.review_rule.open.clone() else { return };
-        let Some((project, _)) = self.scope.project.clone() else { return };
-        if !self.review_rule_ready() {
-            return;
-        }
-        let paths = globs_of(&self.review_rule.fields.globs.read(cx).value());
-        let current = self.review_rule_now();
-        let next = with_pick(current.as_ref(), &tool, &project, |pick| pick.only.paths = paths);
-        if next != current {
-            self.save_review_rule(next, window, cx);
-        }
-        self.review_rule.open = None;
-        if let Some(handle) = self.review_rule.chips.get(&(tool, Chip::Scope)).cloned() {
-            window.focus(&handle, cx);
+    /// A box or segment of the open form pressed: the form holds it until Save.
+    fn press_review_pick(&mut self, stop: &Stop, cx: &mut Context<Self>) {
+        let pick = &mut self.review_rule.pick;
+        match stop {
+            Stop::Trigger(trigger) => pick.on = toggled(&pick.on, *trigger),
+            Stop::Findings(blocking) => pick.blocking = *blocking,
+            Stop::Starts(ask) => pick.ask = *ask,
+            _ => return,
         }
         cx.notify();
     }
@@ -768,17 +753,20 @@ impl SettingsOverlay {
         picks_of(self.review_rule_now().as_ref()).into_iter().find(|one| one.id == tool).map(|one| one.only.paths.join(", ")).unwrap_or_default()
     }
 
-    /// A tool's prompt, model and files, opened under its row. A second press puts them away.
+    /// Every setting of a tool, opened under its row, on or off. A second press puts them away.
     fn open_review_edit(&mut self, tool: &str, window: &mut Window, cx: &mut Context<Self>) {
         if self.review_rule.open == Some(Open::Edit(tool.to_string())) {
             return self.close_review_form(window, cx);
         }
         let Some((prompt, tuning)) = self.review_rule.tool(tool).map(|one| (one.prompt.clone(), FormTuning { model: one.model.clone(), effort: one.effort.clone(), harness: one.harness.clone() })) else { return };
         let paths = self.paths_of(tool);
+        self.review_rule.pick = picks_of(self.review_rule_now().as_ref()).into_iter().find(|one| one.id == tool).map_or_else(FormPick::default, |one| FormPick { on: one.on, blocking: one.blocking, ask: one.ask });
         self.review_rule.open = Some(Open::Edit(tool.to_string()));
         self.review_rule.form_refused = None;
         self.review_rule.tuning = tuning;
         self.review_rule.tune = None;
+        let name = self.review_rule.tool(tool).map(|one| one.name.clone()).unwrap_or_default();
+        self.review_rule.fields.name.update(cx, |field, cx| field.set_value(name, window, cx));
         self.review_rule.fields.files.update(cx, |field, cx| field.set_value(paths, window, cx));
         self.review_rule.fields.prompt.update(cx, |field, cx| {
             field.set_value(prompt, window, cx);
@@ -787,7 +775,7 @@ impl SettingsOverlay {
         cx.notify();
     }
 
-    /// New check: the form at the foot, empty. A second press puts it away.
+    /// New check: the form under the header, empty. A second press puts it away.
     fn open_review_new(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.review_rule.open == Some(Open::New) {
             return self.close_review_form(window, cx);
@@ -795,6 +783,7 @@ impl SettingsOverlay {
         self.review_rule.open = Some(Open::New);
         self.review_rule.form_refused = None;
         self.review_rule.tuning = FormTuning::default();
+        self.review_rule.pick = FormPick::default();
         self.review_rule.tune = None;
         self.review_rule.fields.files.update(cx, |field, cx| field.set_value("", window, cx));
         self.review_rule.fields.prompt.update(cx, |field, cx| field.set_value("", window, cx));
@@ -808,8 +797,7 @@ impl SettingsOverlay {
     /// The open form goes, nothing is saved, and the keys go back to what opened it.
     fn close_review_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let back = match self.review_rule.open.take() {
-            Some(Open::Scope(tool)) => self.review_rule.chips.get(&(tool, Chip::Scope)).cloned(),
-            Some(Open::Edit(tool)) => self.review_rule.chips.get(&(tool, Chip::Edit)).cloned(),
+            Some(Open::Edit(tool)) => self.review_rule.edits.get(&tool).cloned(),
             Some(Open::New) => Some(self.review_rule.new.clone()),
             None => None,
         };
@@ -839,6 +827,7 @@ impl SettingsOverlay {
         let prompt = self.review_rule.fields.prompt.read(cx).value().to_string();
         let FormTuning { model, effort, harness } = self.review_rule.tuning.clone();
         let paths = globs_of(&self.review_rule.fields.files.read(cx).value());
+        let pick = self.review_rule.pick.clone();
         let (save, edited) = match self.review_rule.open.clone() {
             Some(Open::Edit(tool)) => {
                 let Some(one) = self.review_rule.tool(&tool) else { return };
@@ -867,13 +856,13 @@ impl SettingsOverlay {
                 this.review_rule.saving = false;
                 match done {
                     Ok(read) => {
-                        // The files are the rule's: the tool saved, the rule reads it on the files typed.
+                        // The moments, findings, start and files are the rule's: the tool saved, its pick takes them.
                         let id = edited.or_else(|| read.tools.iter().find(|one| one.name == name).map(|one| one.id.clone()));
                         this.review_rule.take_tools(read.tools);
                         this.make_review_rule_stops(cx);
                         this.close_review_form(window, cx);
                         if let Some(id) = id {
-                            this.save_review_files(&id, paths, window, cx);
+                            this.save_review_pick(&id, pick, paths, window, cx);
                         }
                     }
                     Err(why) => this.review_rule.form_refused = Some(why.said),
@@ -884,14 +873,20 @@ impl SettingsOverlay {
         cx.notify();
     }
 
-    /// The rule reads `tool` on `paths`, all files where none is, saved where that changed it.
-    fn save_review_files(&mut self, tool: &str, paths: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
+    /// The rule runs `tool` as the form set it, on `paths`, all files where none is, saved where that changed it. A tool
+    /// the rule does not hold yet is taken in switched off.
+    fn save_review_pick(&mut self, tool: &str, set: FormPick, paths: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
         let Some((project, _)) = self.scope.project.clone() else { return };
         if !self.review_rule_ready() {
             return;
         }
         let current = self.review_rule_now();
-        let next = with_pick(current.as_ref(), tool, &project, |pick| pick.only.paths = paths);
+        let next = with_pick(current.as_ref(), tool, &project, |pick| {
+            pick.on = set.on;
+            pick.blocking = set.blocking;
+            pick.ask = set.ask;
+            pick.only.paths = paths;
+        });
         if next != current {
             self.save_review_rule(next, window, cx);
         }
@@ -979,7 +974,8 @@ impl SettingsOverlay {
             "enter" | "space" => match stops[at].1.clone() {
                 Stop::Switch(id) => self.toggle_review_rule_tool(&id, window, cx),
                 Stop::Link => self.open_review_rule(window, cx),
-                Stop::Chip(id, chip) => self.press_review_chip(&id, chip, window, cx),
+                Stop::Edit(id) => self.open_review_edit(&id, window, cx),
+                stop @ (Stop::Trigger(_) | Stop::Findings(_) | Stop::Starts(_)) => self.press_review_pick(&stop, cx),
                 Stop::New => self.open_review_new(window, cx),
                 Stop::FormSave => self.save_review_form(window, cx),
                 Stop::FormCancel => self.close_review_form(window, cx),
@@ -1009,8 +1005,8 @@ impl SettingsOverlay {
     }
 }
 
-/// The row at the page's grid: the header, a row for each tool, and at the foot New check, the cap per PR and where the
-/// rule is kept. Bones stand in while the tools are read, and Fleet's own sentence where they could not be.
+/// The row at the page's grid: the header with New check, the cap per PR and where the rule is kept under the title,
+/// then a row for each tool. Bones stand in while the tools are read, and Fleet's own sentence where they could not be.
 pub fn block(this: &SettingsOverlay, look: &Look, window: &Window, cx: &Context<SettingsOverlay>) -> AnyElement {
     let title = Key::RunReviewTools.title();
     let column = look.length(token::SPACE_12) * 2.5;
@@ -1022,9 +1018,28 @@ pub fn block(this: &SettingsOverlay, look: &Look, window: &Window, cx: &Context<
             .text_color(look.color(if strong { token::FG_DEFAULT } else { token::FG_MUTED }))
             .child(said)
     };
-    let header = div().flex().items_center().justify_between().gap(look.length(token::SPACE_3)).child(heading(title, true)).child(div().flex_none().w(column).flex().justify_end().child(heading("On", false)));
     let tall = look.length(token::H_CONTROL_LG);
     let read = matches!((&this.review_rule.tools, &this.review_rule.rule), (Some(Ok(_)), Some(Ok(_))));
+    let reading = this.review_rule.tools.is_none() || this.review_rule.rule.is_none();
+    let off = !this.live || this.review_rule.saving;
+    let new = read.then(|| {
+        let new = ghost_with(look, "review-new-check", Some("plus"), "New check", off)
+            .track_focus(&this.review_rule.new)
+            .when(this.review_rule.open == Some(Open::New), |press| press.bg(look.color(token::ACCENT_FAINT)))
+            .tooltip(tip("Writes a check of your own, kept in Kit"))
+            .when(!off, |press| press.on_click(cx.listener(|this, _, window, cx| this.open_review_new(window, cx))));
+        labelled(ringed(look, new, &this.review_rule.new, window), Role::Button, "New check")
+    });
+    let header = div()
+        .flex()
+        .items_center()
+        .gap(look.length(token::SPACE_3))
+        .child(div().flex_1().min_w_0().child(heading(title, true)))
+        .children(new)
+        .child(div().flex_none().w(column).flex().justify_end().child(heading("On", false)));
+    let cap = if read { Some(cap_line(this, column, look)) } else { reading.then(|| bone(look, look.length(token::SPACE_12) * 3., look.length(token::H_CONTROL_SM)).into_any_element()) };
+    let kept = this.project_place_said().filter(|_| !reading).map(|place| small(look, format!("Kept with the project, {place}"), look.color(token::FG_SUBTLE)));
+    let new_form = (read && this.review_rule.open == Some(Open::New)).then(|| form(this, None, look, window, cx));
     let body: Vec<AnyElement> = match (&this.review_rule.tools, &this.review_rule.rule) {
         (Some(Err(why)), _) => vec![refusal(look, format!("The review tools could not be read. {why}")).into_any_element()],
         (_, Some(Err(why))) => vec![refusal(look, format!("The rule could not be read. {why}")).into_any_element()],
@@ -1032,9 +1047,6 @@ pub fn block(this: &SettingsOverlay, look: &Look, window: &Window, cx: &Context<
         (Some(Ok(_)), Some(Ok(_))) => this.rule_rows(cx).into_iter().enumerate().map(|(n, one)| row(this, n, one, column, look, window, cx)).collect(),
         _ => (0..3).map(|n| div().id(SharedString::from(format!("review-rule-reading-{n}"))).flex().items_center().justify_between().h(tall).child(bone(look, look.length(token::SPACE_12) * 3., look.length(token::TEXT_SM))).child(bone(look, look.length(token::SPACE_12), look.length(token::H_BADGE))).into_any_element()).collect(),
     };
-    let reading = this.review_rule.tools.is_none() || this.review_rule.rule.is_none();
-    let foot = read.then(|| foot(this, column, look, window, cx));
-    let footer = this.project_place_said().filter(|_| !reading).map(|place| small(look, format!("Kept with the project, {place}"), look.color(token::FG_SUBTLE)));
     let refused = this.review_rule.refused.clone().map(|said| labelled(refusal(look, said.clone()).id("review-rule-refused"), Role::Alert, said));
     let list = div().id("review-rule-list").flex().flex_col().children(body);
     labelled(
@@ -1045,11 +1057,10 @@ pub fn block(this: &SettingsOverlay, look: &Look, window: &Window, cx: &Context<
             .gap(look.length(token::SPACE_3))
             .px(look.length(token::SPACE_6))
             .py(look.length(token::SPACE_4))
-            .child(header)
-            .child(labelled(list, Role::List, title))
-            .children(foot)
+            .child(div().flex().flex_col().gap(look.length(token::SPACE_2)).child(header).children(cap).children(kept))
+            .children(new_form)
             .children(refused)
-            .children(footer)
+            .child(labelled(list, Role::List, title))
             .children(this.review_rule.tune.as_ref().map(|(picker, _)| picker.clone())),
         Role::Group,
         title,
@@ -1057,109 +1068,48 @@ pub fn block(this: &SettingsOverlay, look: &Look, window: &Window, cx: &Context<
     .into_any_element()
 }
 
-/// A chip on a tool's second line: filled where it is on, outlined where not, in `hue` where it is the Blocking chip. On a
-/// tool switched off, every chip is quieter and unfilled, and still pressed the same.
-#[allow(clippy::too_many_arguments)]
-fn chip(this: &SettingsOverlay, tool: &Shown, kind: Chip, said: String, on: bool, hue: Option<(Hsla, Hsla)>, wide: Option<gpui::Pixels>, hover: &'static str, look: &Look, window: &Window, cx: &Context<SettingsOverlay>) -> AnyElement {
-    // Opening the files or the prompt saves nothing, so those two take a press while a save is out.
-    let off = !this.live || (this.review_rule.saving && !matches!(kind, Chip::Scope | Chip::Edit));
-    let (ink, ground, edge) = match (tool.on, on, hue) {
-        (true, true, Some((ink, ground))) => (ink, ground, ink),
-        (true, true, None) => (look.color(token::FG_DEFAULT), look.color(token::ACCENT_MUTED), look.color(token::ACCENT)),
-        (true, false, _) => (look.color(token::FG_MUTED), gpui::transparent_black(), look.color(token::BORDER_DEFAULT)),
-        (false, true, Some((ink, _))) => (look.color(token::FG_MUTED), gpui::transparent_black(), ink),
-        (false, true, None) => (look.color(token::FG_MUTED), gpui::transparent_black(), look.color(token::ACCENT)),
-        (false, false, _) => (look.color(token::FG_SUBTLE), gpui::transparent_black(), look.color(token::BORDER_SUBTLE)),
-    };
-    let (id, chip_id) = (tool.id.clone(), format!("review-chip-{}-{kind:?}", tool.id));
-    let handle = this.review_rule.chips.get(&(tool.id.clone(), kind)).cloned();
-    let toggles = kind.trigger().is_some() || matches!(kind, Chip::Blocking | Chip::Ask);
-    let element = div()
-        .id(SharedString::from(chip_id))
-        .flex_none()
+/// The cap per PR, under the title: what the checks may spend on one pull request, in dollars.
+fn cap_line(this: &SettingsOverlay, column: gpui::Pixels, look: &Look) -> AnyElement {
+    let off = !this.live || this.review_rule.saving;
+    let runs_any = !picks_of(this.review_rule_now().as_ref()).is_empty();
+    div()
+        .id("review-cap")
         .flex()
         .items_center()
-        .justify_center()
-        .gap(look.length(token::SPACE_1))
-        .h(look.length(token::H_BADGE))
-        .px(look.length(token::SPACE_2))
-        .rounded_full()
-        .border(look.length(token::BORDER_WIDTH))
-        .border_color(edge)
-        .bg(ground)
-        .text_size(look.length(token::TEXT_XS))
-        .line_height(look.length(token::LEADING_XS))
-        .font_weight(FontWeight(look.number(if on { token::WEIGHT_MEDIUM } else { token::WEIGHT_BODY })))
-        .text_color(ink)
-        .when_some(wide, |element, wide| element.w(wide))
-        .when(kind == Chip::Scope, |element| element.max_w(look.length(token::SPACE_12) * 5.))
-        .when(kind == Chip::Scope && on, |element| element.font_family(mono(look)))
-        .when(toggles, |element| element.aria_toggled(if on { Toggled::True } else { Toggled::False }))
-        .tooltip(tip(hover))
-        .child(div().min_w_0().truncate().child(SharedString::from(said.clone())))
-        .when(!off, |element| {
-            let pressed = handle.clone();
-            element.cursor_pointer().hover(|style| style.bg(look.color(token::BG_HOVER))).on_click(cx.listener(move |this, _, window, cx| {
-                if let Some(pressed) = &pressed {
-                    window.focus(pressed, cx);
-                }
-                this.press_review_chip(&id, kind, window, cx);
-            }))
-        });
-    let element = match &handle {
-        Some(handle) => ringed(look, element.track_focus(handle), handle, window),
-        None => element,
-    };
-    labelled(element, if toggles { Role::Switch } else { Role::Button }, format!("{}: {said}", tool.name)).into_any_element()
+        .gap(look.length(token::SPACE_2))
+        .child(small(look, "Cap per PR", look.color(token::FG_MUTED)))
+        .child(small(look, "$", look.color(token::FG_MUTED)))
+        .child(labelled(div().id("review-cap-field").w(column).child(line_field(look, &this.review_rule.fields.cap, !runs_any || off)), Role::TextInput, "Cap per PR"))
+        .tooltip(tip(if runs_any { "What the checks may spend on one PR. Past it, runs wait for you on the card. Empty is no cap" } else { "Switch a check on first" }))
+        .into_any_element()
 }
 
-/// A tool's second line: its moments, Blocking or Advisory and its files at the left, and Edit in the switch's column.
-fn chips(this: &SettingsOverlay, one: &Shown, column: gpui::Pixels, look: &Look, window: &Window, cx: &Context<SettingsOverlay>) -> AnyElement {
-    let unit = look.length(token::SPACE_12);
-    let has = |trigger: ReviewTrigger| one.triggers.contains(&trigger);
-    let failed = (look.color(token::STATUS_COMPLETED_FAILED), look.color(token::STATUS_COMPLETED_FAILED_BG));
-    let scope = if one.paths.is_empty() { "All files".to_string() } else { one.paths.join(", ") };
-    let left = div()
-        .flex_1()
-        .min_w_0()
+/// A row's line of words: the moments, the findings in the failed hue where they block, how it starts, and the files
+/// in mono. A tool switched off says the same, quieter.
+fn line(look: &Look, one: &Shown) -> AnyElement {
+    let [runs, findings, starts, files] = line_parts(&one.triggers, one.blocking, one.ask, &one.paths);
+    let said = line_said(&one.triggers, one.blocking, one.ask, &one.paths);
+    let quiet = look.color(if one.on { token::FG_MUTED } else { token::FG_SUBTLE });
+    let findings_ink = if one.on && one.blocking { look.color(token::STATUS_COMPLETED_FAILED) } else { quiet };
+    let dot = || div().flex_none().child("\u{b7}");
+    let words = |said: String| div().flex_none().child(SharedString::from(said));
+    let element = div()
+        .id(SharedString::from(format!("review-rule-line-{}", one.id)))
         .flex()
         .flex_wrap()
         .items_center()
-        .gap(look.length(token::SPACE_2))
-        .child(chip(this, one, Chip::Opened, "PR opened".into(), has(ReviewTrigger::Opened), None, Some(unit * 1.75), "Runs when the Job opens the PR", look, window, cx))
-        .child(chip(this, one, Chip::Push, "Push".into(), has(ReviewTrigger::Push), None, Some(unit * 1.25), "Runs on a push that changes its files", look, window, cx))
-        .child(chip(this, one, Chip::Ready, "Job ready".into(), has(ReviewTrigger::Ready), None, Some(unit * 1.75), "Runs when the Job says the PR is ready", look, window, cx))
-        .child(chip(this, one, Chip::Others, "Others' PRs".into(), has(ReviewTrigger::Others), None, Some(unit * 2.), "Offered to run on a PR no Job opened. It never runs by itself", look, window, cx))
-        .child(chip(
-            this,
-            one,
-            Chip::Blocking,
-            if one.blocking { "Blocking".into() } else { "Advisory".into() },
-            one.blocking,
-            Some(failed),
-            Some(unit * 1.75),
-            if one.blocking { "An open finding holds the merge. Press for advisory" } else { "Its findings never hold the merge. Press for blocking" },
-            look,
-            window,
-            cx,
-        ))
-        .child(chip(
-            this,
-            one,
-            Chip::Ask,
-            if one.ask { "Ask me".into() } else { "Auto".into() },
-            one.ask,
-            None,
-            Some(unit * 1.5),
-            "Auto runs it on its triggers. Ask me waits for your OK on the PR, one question per PR",
-            look,
-            window,
-            cx,
-        ))
-        .child(chip(this, one, Chip::Scope, scope, !one.paths.is_empty(), None, None, "Runs only when the PR changes one of these files, on every trigger", look, window, cx));
-    let edit_open = matches!(&this.review_rule.open, Some(Open::Edit(id)) if *id == one.id);
-    let edit = chip(this, one, Chip::Edit, "Edit".into(), edit_open, None, None, "Its prompt, model and files", look, window, cx);
-    div().flex().items_start().gap(look.length(token::SPACE_3)).child(left).child(div().flex_none().w(column).flex().justify_end().child(edit)).into_any_element()
+        .gap_x(look.length(token::SPACE_1))
+        .text_size(look.length(token::TEXT_XS))
+        .line_height(look.length(token::LEADING_XS))
+        .text_color(quiet)
+        .child(words(runs))
+        .child(dot())
+        .child(words(findings).text_color(findings_ink).when(one.on && one.blocking, |words| words.font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))))
+        .child(dot())
+        .child(words(starts))
+        .child(dot())
+        .child(div().min_w_0().truncate().when(!one.paths.is_empty(), |files| files.font_family(mono(look))).child(SharedString::from(files)));
+    labelled(element, Role::Label, said).into_any_element()
 }
 
 /// A field as the forms draw it: its words over it.
@@ -1307,8 +1257,123 @@ fn prompt_field(this: &SettingsOverlay, look: &Look, name: String) -> AnyElement
     field(look, "Prompt", name, boxed.into_any_element())
 }
 
-/// One tool: its kind, its name over where it came from and its model, any line that narrows it, and its switch in the
-/// fixed column. Its chips under it, on or off, and the form a chip opened.
+/// A box or segment of the form: focused and pressed, it sets what the form holds until Save.
+fn picked(this: &SettingsOverlay, look: &Look, element: gpui::Stateful<gpui::Div>, handle: &FocusHandle, stop: Stop, window: &Window, cx: &Context<SettingsOverlay>) -> gpui::Stateful<gpui::Div> {
+    let pressed = handle.clone();
+    let element = element.track_focus(handle).when(this.live, |element| {
+        element.cursor_pointer().on_click(cx.listener(move |this, _, window, cx| {
+            window.focus(&pressed, cx);
+            this.press_review_pick(&stop, cx);
+        }))
+    });
+    ringed(look, element, handle, window)
+}
+
+/// Runs on: a box for each moment, ticked where the check runs at it.
+fn runs_on_field(this: &SettingsOverlay, look: &Look, window: &Window, cx: &Context<SettingsOverlay>) -> AnyElement {
+    let hover = |trigger: ReviewTrigger| match trigger {
+        ReviewTrigger::Opened => "Runs when the Job opens the PR",
+        ReviewTrigger::Push => "Runs on a push that changes its files",
+        ReviewTrigger::Ready => "Runs when the Job says the PR is ready",
+        ReviewTrigger::Others => "Offered to run on a PR no Job opened. It never runs by itself",
+    };
+    let boxes = TRIGGERS.into_iter().zip(this.review_rule.pick_keys.triggers.iter()).map(|(trigger, handle)| {
+        let ticked = this.review_rule.pick.on.contains(&trigger);
+        let element = div()
+            .id(SharedString::from(format!("review-form-trigger-{trigger:?}")))
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .px(look.length(token::SPACE_1))
+            .rounded(look.length(token::RADIUS_SM))
+            .border(look.length(token::BORDER_WIDTH))
+            .border_color(gpui::transparent_black())
+            .text_size(look.length(token::TEXT_SM))
+            .line_height(look.length(token::LEADING_SM))
+            .text_color(look.color(token::FG_DEFAULT))
+            .aria_toggled(if ticked { Toggled::True } else { Toggled::False })
+            .tooltip(tip(hover(trigger)))
+            .child(crate::lanes_editor::ask::tick(look, ticked, !this.live))
+            .child(trigger_said(trigger));
+        labelled(picked(this, look, element, handle, Stop::Trigger(trigger), window, cx), Role::CheckBox, trigger_said(trigger)).into_any_element()
+    });
+    let boxes = div().id("review-form-runs-on").flex().flex_wrap().items_center().gap_x(look.length(token::SPACE_4)).gap_y(look.length(token::SPACE_2)).children(boxes);
+    div().flex().flex_col().gap(look.length(token::SPACE_1)).child(small(look, "Runs on", look.color(token::FG_MUTED))).child(labelled(boxes, Role::Group, "Runs on")).into_any_element()
+}
+
+/// Two words in a track, the one the form holds set: Findings and Starts.
+#[allow(clippy::too_many_arguments)]
+fn two_way(this: &SettingsOverlay, said: &'static str, words: [(&'static str, &'static str, Stop, bool); 2], handles: &[FocusHandle; 2], look: &Look, window: &Window, cx: &Context<SettingsOverlay>) -> AnyElement {
+    let mut track = segment_track(look, SharedString::from(format!("review-form-{}", said.to_lowercase())));
+    for ((word, hover, stop, set), handle) in words.into_iter().zip(handles.iter()) {
+        let one = segment(look, SharedString::from(format!("review-form-{}-{word}", said.to_lowercase())), word.into(), if set { Pick::Set } else { Pick::No }, !this.live)
+            .aria_toggled(if set { Toggled::True } else { Toggled::False })
+            .tooltip(tip(hover));
+        track = track.child(labelled(picked(this, look, one, handle, stop, window, cx), Role::RadioButton, word));
+    }
+    div().flex().flex_col().items_start().gap(look.length(token::SPACE_1)).child(small(look, said, look.color(token::FG_MUTED))).child(labelled(track, Role::RadioGroup, said)).into_any_element()
+}
+
+/// Findings: whether an open finding holds the merge.
+fn findings_field(this: &SettingsOverlay, look: &Look, window: &Window, cx: &Context<SettingsOverlay>) -> AnyElement {
+    let blocking = this.review_rule.pick.blocking;
+    two_way(
+        this,
+        "Findings",
+        [("Block the merge", "An open finding holds the merge", Stop::Findings(true), blocking), ("Advisory", "Its findings never hold the merge", Stop::Findings(false), !blocking)],
+        &this.review_rule.pick_keys.findings,
+        look,
+        window,
+        cx,
+    )
+}
+
+/// Starts: on its triggers by itself, or after his OK on the PR.
+fn starts_field(this: &SettingsOverlay, look: &Look, window: &Window, cx: &Context<SettingsOverlay>) -> AnyElement {
+    let ask = this.review_rule.pick.ask;
+    two_way(
+        this,
+        "Starts",
+        [("On its own", "Runs on its triggers", Stop::Starts(false), !ask), ("Ask me", "Waits for your OK on the PR, one question per PR", Stop::Starts(true), ask)],
+        &this.review_rule.pick_keys.starts,
+        look,
+        window,
+        cx,
+    )
+}
+
+/// The form Edit and New check open: every setting of a check, labelled, then Save and Cancel. `tool` is the one
+/// edited, none for New check.
+fn form(this: &SettingsOverlay, tool: Option<&Shown>, look: &Look, window: &Window, cx: &Context<SettingsOverlay>) -> AnyElement {
+    let (id, name_said, prompt_said, model_said, files_said, kept) = match tool {
+        Some(one) => (
+            format!("review-edit-{}", one.id),
+            format!("Name of {}", one.name),
+            format!("Prompt of {}", one.name),
+            format!("Model of {}", one.name),
+            format!("Files {} reads", one.name),
+            if one.source == ReviewToolSource::Armada { "Saved as your own copy, which takes the place of Armada's" } else { "Saved in its own file" },
+        ),
+        None => ("review-new-form".to_string(), "New check's name".to_string(), "New check's prompt".to_string(), "New check's model".to_string(), "New check's files".to_string(), "Kept in Kit on this Mac"),
+    };
+    well(
+        look,
+        &id,
+        vec![
+            field(look, "Name", name_said, line_field(look, &this.review_rule.fields.name, tool.is_some())),
+            prompt_field(this, look, prompt_said),
+            tune_field(this, model_said, look, window, cx),
+            runs_on_field(this, look, window, cx),
+            div().flex().flex_wrap().gap_x(look.length(token::SPACE_6)).gap_y(look.length(token::SPACE_3)).child(findings_field(this, look, window, cx)).child(starts_field(this, look, window, cx)).into_any_element(),
+            files_field(this, files_said, look),
+            small(look, kept, look.color(token::FG_SUBTLE)).into_any_element(),
+            form_acts(this, look, window, cx),
+        ],
+    )
+}
+
+/// One tool: its kind, its name over where it came from and its model, any line that narrows it, and its line of words;
+/// Edit and its switch in the fixed columns. The form Edit opened under it.
 fn row(this: &SettingsOverlay, n: usize, one: Shown, column: gpui::Pixels, look: &Look, window: &Window, cx: &Context<SettingsOverlay>) -> AnyElement {
     let (glyph, kind_said) = kind_glyph(one.kind);
     let off = !this.live || this.review_rule.saving;
@@ -1337,6 +1402,7 @@ fn row(this: &SettingsOverlay, n: usize, one: Shown, column: gpui::Pixels, look:
     let switch: AnyElement = match this.rule_switch_stop(n, &one.id) {
         Some(handle) => {
             let pressed = handle.clone();
+            let id = id.clone();
             let control = div()
                 .id(SharedString::from(format!("review-rule-tool-{}", one.id)))
                 .track_focus(&handle)
@@ -1355,47 +1421,47 @@ fn row(this: &SettingsOverlay, n: usize, one: Shown, column: gpui::Pixels, look:
         }
         None => div().into_any_element(),
     };
-    // The second line and any form stand under the name, past the glyph.
-    let indent = look.length(token::SPACE_4) + look.length(token::SPACE_3);
-    let form: Option<AnyElement> = match &this.review_rule.open {
-        Some(Open::Scope(tool)) if *tool == one.id => Some(well(
-            look,
-            &format!("review-scope-{}", one.id),
-            vec![
-                field(look, "Files it reads, split by commas. Enter keeps them", format!("Files {} reads", one.name), line_field(look, &this.review_rule.fields.globs, false)),
-                small(look, "Empty reads all files", look.color(token::FG_SUBTLE)).into_any_element(),
-            ],
-        )),
-        Some(Open::Edit(tool)) if *tool == one.id => Some(well(
-            look,
-            &format!("review-edit-{}", one.id),
-            vec![
-                prompt_field(this, look, format!("Prompt of {}", one.name)),
-                tune_field(this, format!("Model of {}", one.name), look, window, cx),
-                files_field(this, format!("Files {} reads", one.name), look),
-                small(look, if one.source == ReviewToolSource::Armada { "Saved as your own copy, which takes the place of Armada's" } else { "Saved in its own file" }, look.color(token::FG_SUBTLE)).into_any_element(),
-                form_acts(this, look, window, cx),
-            ],
-        )),
-        _ => None,
+    let edit_open = matches!(&this.review_rule.open, Some(Open::Edit(open)) if *open == one.id);
+    // Opening Edit saves nothing, so it takes a press while a save is out.
+    let edit: AnyElement = match this.review_rule.edits.get(&one.id) {
+        Some(handle) => {
+            let pressed = handle.clone();
+            let press = ghost_with(look, SharedString::from(format!("review-rule-edit-{}", one.id)), None, "Edit", !this.live)
+                .track_focus(handle)
+                .when(edit_open, |press| press.bg(look.color(token::ACCENT_FAINT)))
+                .tooltip(tip("Its name, prompt, model, triggers, findings and files"))
+                .when(this.live, |press| {
+                    press.on_click(cx.listener(move |this, _, window, cx| {
+                        window.focus(&pressed, cx);
+                        this.open_review_edit(&id, window, cx);
+                    }))
+                });
+            labelled(ringed(look, press, handle, window), Role::Button, format!("Edit {}", one.name)).into_any_element()
+        }
+        None => div().into_any_element(),
     };
+    // The form stands under the name, past the glyph.
+    let indent = look.length(token::SPACE_4) + look.length(token::SPACE_3);
+    let form = edit_open.then(|| form(this, Some(&one), look, window, cx));
     let top = div()
         .flex()
-        .items_center()
+        .items_start()
         .gap(look.length(token::SPACE_3))
-        .child(div().id(SharedString::from(format!("review-rule-kind-{}", one.id))).flex_none().child(gpui::svg().flex_none().path(icon_path(glyph)).size(look.length(token::SPACE_4)).text_color(look.color(token::FG_MUTED))).tooltip(tip(kind_said)))
+        .child(div().id(SharedString::from(format!("review-rule-kind-{}", one.id))).flex_none().pt(look.length(token::SPACE_1) / 2.).child(gpui::svg().flex_none().path(icon_path(glyph)).size(look.length(token::SPACE_4)).text_color(look.color(token::FG_MUTED))).tooltip(tip(kind_said)))
         .child(
             div()
                 .flex_1()
                 .min_w_0()
                 .flex()
                 .flex_col()
-                .child(div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(one.name.clone())))
+                .gap(look.length(token::SPACE_1) / 2.)
+                .child(div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).text_color(look.color(if one.on { token::FG_DEFAULT } else { token::FG_MUTED })).child(SharedString::from(one.name.clone())))
                 .child(div().flex().child(meta))
-                .children(narrowed.map(|line| div().flex().child(line))),
+                .children(narrowed.map(|line| div().flex().child(line)))
+                .child(line(look, &one)),
         )
+        .child(div().flex_none().w(look.length(token::SPACE_12)).flex().justify_end().child(edit))
         .child(div().flex_none().w(column).flex().justify_end().child(switch));
-    let second = div().pl(indent).child(chips(this, &one, column, look, window, cx));
     div()
         .id(SharedString::from(format!("review-rule-row-{}", one.id)))
         .flex()
@@ -1405,50 +1471,7 @@ fn row(this: &SettingsOverlay, n: usize, one: Shown, column: gpui::Pixels, look:
         .py(look.length(token::SPACE_3))
         .when(n > 0, |row| row.border_t(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)))
         .child(top)
-        .child(second)
         .children(form.map(|form| div().pl(indent).child(form)))
-        .into_any_element()
-}
-
-/// The list's foot: New check at the left, the cap per PR at the right, and the New check form under them when open.
-fn foot(this: &SettingsOverlay, column: gpui::Pixels, look: &Look, window: &Window, cx: &Context<SettingsOverlay>) -> AnyElement {
-    let off = !this.live || this.review_rule.saving;
-    let new = ghost_with(look, "review-new-check", Some("plus"), "New check", off).track_focus(&this.review_rule.new).tooltip(tip("Writes a check of your own, kept in Kit")).when(!off, |press| press.on_click(cx.listener(|this, _, window, cx| this.open_review_new(window, cx))));
-    let new = labelled(ringed(look, new, &this.review_rule.new, window), Role::Button, "New check");
-    let runs_any = !picks_of(this.review_rule_now().as_ref()).is_empty();
-    let cap = div()
-        .id("review-cap")
-        .flex_none()
-        .flex()
-        .items_center()
-        .gap(look.length(token::SPACE_2))
-        .child(small(look, "Cap per PR", look.color(token::FG_MUTED)))
-        .child(small(look, "$", look.color(token::FG_MUTED)))
-        .child(labelled(div().id("review-cap-field").w(column).child(line_field(look, &this.review_rule.fields.cap, !runs_any || off)), Role::TextInput, "Cap per PR"))
-        .tooltip(tip(if runs_any { "What the checks may spend on one PR. Past it, runs wait for you on the card. Empty is no cap" } else { "Switch a check on first" }));
-    let form = (this.review_rule.open == Some(Open::New)).then(|| {
-        well(
-            look,
-            "review-new-form",
-            vec![
-                field(look, "Name", "New check's name".into(), line_field(look, &this.review_rule.fields.name, false)),
-                prompt_field(this, look, "New check's prompt".into()),
-                tune_field(this, "New check's model".into(), look, window, cx),
-                files_field(this, "New check's files".into(), look),
-                small(look, "Kept in Kit on this Mac", look.color(token::FG_SUBTLE)).into_any_element(),
-                form_acts(this, look, window, cx),
-            ],
-        )
-    });
-    div()
-        .flex()
-        .flex_col()
-        .gap(look.length(token::SPACE_3))
-        .pt(look.length(token::SPACE_3))
-        .border_t(look.length(token::BORDER_WIDTH))
-        .border_color(look.color(token::BORDER_SUBTLE))
-        .child(div().flex().items_center().justify_between().gap(look.length(token::SPACE_3)).child(new).child(cap))
-        .children(form)
         .into_any_element()
 }
 
@@ -1465,14 +1488,14 @@ mod tests {
     }
 
     #[test]
-    fn a_trigger_chip_switches_its_moment_and_keeps_the_chips_order() {
+    fn a_trigger_box_switches_its_moment_and_keeps_the_order_edit_lists() {
         assert_eq!(toggled(&[ReviewTrigger::Opened], ReviewTrigger::Push), [ReviewTrigger::Opened, ReviewTrigger::Push]);
         assert_eq!(toggled(&[ReviewTrigger::Ready, ReviewTrigger::Opened], ReviewTrigger::Opened), [ReviewTrigger::Ready]);
         assert!(toggled(&[ReviewTrigger::Push], ReviewTrigger::Push).is_empty(), "with none it runs only by hand");
     }
 
     #[test]
-    fn a_chip_changes_only_its_own_tool_and_the_cap_stays() {
+    fn a_pick_saved_changes_only_its_own_tool_and_the_cap_stays() {
         let before = rule(vec![pick("bugs"), pick("risks")], Some(400));
         let after = with_pick(Some(&before), "risks", "work-api", |one| one.blocking = true).expect("the rule runs risks");
         let picks = picks_of(Some(&after));
@@ -1482,13 +1505,13 @@ mod tests {
     }
 
     #[test]
-    fn a_chip_on_a_tool_the_rule_does_not_hold_takes_it_in_switched_off() {
+    fn a_pick_saved_on_a_tool_the_rule_does_not_hold_takes_it_in_switched_off() {
         let before = rule(vec![pick("bugs")], None);
         let after = with_pick(Some(&before), "simplify", "work-api", |one| one.blocking = true);
         let simplify = picks_of(after.as_ref()).into_iter().find(|one| one.id == "simplify").expect("taken in");
         assert!(simplify.off && simplify.blocking, "{simplify:?}");
         let fresh = with_pick(None, "simplify", "work-api", |one| one.on = toggled(&one.on, ReviewTrigger::Push));
-        assert!(picks_of(fresh.as_ref()).iter().all(|one| one.off), "a rule made by a chip runs nothing");
+        assert!(picks_of(fresh.as_ref()).iter().all(|one| one.off), "a rule made by an Edit runs nothing");
     }
 
     #[test]
@@ -1553,39 +1576,56 @@ mod tests {
         overlay.read_with(cx, |this, _| picks_of(this.review_rule.rule_held()).into_iter().find(|one| one.id == tool))
     }
 
+    /// Edit opened on `tool`, `change` made to the form, and Save pressed.
+    fn edited(overlay: &Entity<SettingsOverlay>, cx: &mut gpui::VisualTestContext, tool: &str, change: impl FnOnce(&mut SettingsOverlay, &mut Window, &mut Context<SettingsOverlay>)) {
+        cx.update(|window, cx| overlay.update(cx, |this, cx| this.open_review_edit(tool, window, cx)));
+        cx.update(|window, cx| {
+            overlay.update(cx, |this, cx| {
+                change(this, window, cx);
+                this.save_review_form(window, cx);
+            })
+        });
+        cx.run_until_parked();
+    }
+
     #[gpui::test]
-    fn a_chip_pressed_on_a_check_switched_off_saves_the_setting_and_leaves_it_off(cx: &mut gpui::TestAppContext) {
+    fn edit_saves_the_triggers_findings_start_and_files_on_a_check_switched_off_and_leaves_it_off(cx: &mut gpui::TestAppContext) {
         let (overlay, cx) = checks_opened(cx);
         assert!(held_pick(&overlay, cx, "risks").is_none(), "Risks is off and set up as a fresh check");
-        cx.update(|window, cx| overlay.update(cx, |this, cx| this.press_review_chip("risks", Chip::Push, window, cx)));
-        cx.run_until_parked();
-        cx.update(|window, cx| overlay.update(cx, |this, cx| this.press_review_chip("risks", Chip::Blocking, window, cx)));
-        cx.run_until_parked();
+        edited(&overlay, cx, "risks", |this, window, cx| {
+            this.press_review_pick(&Stop::Trigger(ReviewTrigger::Push), cx);
+            this.press_review_pick(&Stop::Findings(true), cx);
+            this.press_review_pick(&Stop::Starts(true), cx);
+            this.review_rule.fields.files.update(cx, |field, cx| field.set_value("src/**", window, cx));
+        });
         let risks = held_pick(&overlay, cx, "risks").expect("kept in the rule");
-        assert_eq!((risks.off, risks.on.as_slice(), risks.blocking), (true, [ReviewTrigger::Opened, ReviewTrigger::Push].as_slice(), true));
+        assert_eq!((risks.off, risks.on.as_slice(), risks.blocking, risks.ask, risks.only.paths.as_slice()), (true, [ReviewTrigger::Opened, ReviewTrigger::Push].as_slice(), true, true, ["src/**".to_string()].as_slice()));
+        assert_eq!(overlay.read_with(cx, |this, _| this.review_rule.open.clone()), None, "Save puts the form away");
         // Switched on, it runs as it was set up.
         cx.update(|window, cx| overlay.update(cx, |this, cx| this.toggle_review_rule_tool("risks", window, cx)));
         cx.run_until_parked();
         let risks = held_pick(&overlay, cx, "risks").expect("kept in the rule");
-        assert_eq!((risks.off, risks.blocking), (false, true));
+        assert_eq!((risks.off, risks.blocking, risks.ask), (false, true, true));
     }
 
     #[gpui::test]
-    fn the_ask_me_chip_saves_ask_on_the_pick_and_a_second_press_sets_it_back_to_auto(cx: &mut gpui::TestAppContext) {
+    fn edit_opens_with_what_the_rule_holds_and_cancel_saves_nothing(cx: &mut gpui::TestAppContext) {
         let (overlay, cx) = checks_opened(cx);
-        assert!(held_pick(&overlay, cx, "bugs").is_some_and(|bugs| !bugs.ask), "Possible bugs starts on Auto");
-        cx.update(|window, cx| overlay.update(cx, |this, cx| this.press_review_chip("bugs", Chip::Ask, window, cx)));
+        cx.update(|window, cx| overlay.update(cx, |this, cx| this.open_review_edit("api-breaking-changes", window, cx)));
+        let shown = overlay.read_with(cx, |this, cx| (this.review_rule.pick.clone(), this.review_rule.fields.files.read(cx).value().to_string()));
+        assert_eq!(shown, (FormPick { on: vec![ReviewTrigger::Ready], blocking: false, ask: true }, "api/**".to_string()));
+        cx.update(|window, cx| {
+            overlay.update(cx, |this, cx| {
+                this.press_review_pick(&Stop::Starts(false), cx);
+                this.close_review_form(window, cx);
+            })
+        });
         cx.run_until_parked();
-        let bugs = held_pick(&overlay, cx, "bugs").expect("kept in the rule");
-        assert!(bugs.ask && !bugs.off && bugs.blocking, "Ask me is saved and nothing else moves: {bugs:?}");
-        // A check switched off takes the press the same, and stays off.
-        cx.update(|window, cx| overlay.update(cx, |this, cx| this.press_review_chip("risks", Chip::Ask, window, cx)));
-        cx.run_until_parked();
-        let risks = held_pick(&overlay, cx, "risks").expect("kept in the rule");
-        assert!(risks.ask && risks.off, "{risks:?}");
-        cx.update(|window, cx| overlay.update(cx, |this, cx| this.press_review_chip("bugs", Chip::Ask, window, cx)));
-        cx.run_until_parked();
-        assert!(held_pick(&overlay, cx, "bugs").is_some_and(|bugs| !bugs.ask), "a second press sets it back to Auto");
+        assert!(held_pick(&overlay, cx, "api-breaking-changes").is_some_and(|one| one.ask), "Cancel keeps Ask me");
+        // Ask me set back to On its own through Save, and nothing else moves.
+        edited(&overlay, cx, "api-breaking-changes", |this, _, cx| this.press_review_pick(&Stop::Starts(false), cx));
+        let api = held_pick(&overlay, cx, "api-breaking-changes").expect("kept in the rule");
+        assert_eq!((api.ask, api.blocking, api.on.as_slice(), api.only.paths.as_slice()), (false, false, [ReviewTrigger::Ready].as_slice(), ["api/**".to_string()].as_slice()));
     }
 
     #[gpui::test]
@@ -1593,8 +1633,7 @@ mod tests {
         let (overlay, cx) = checks_offering(cx, &["bugs", "risks"]);
         let shown = overlay.read_with(cx, |this, cx| this.rule_rows(cx).into_iter().map(|one| (one.id, one.on, one.triggers)).collect::<Vec<_>>());
         assert!(shown.iter().any(|(id, on, triggers)| id == "risks" && *on && triggers == &[ReviewTrigger::Others]), "read as the rule will keep it: {shown:?}");
-        cx.update(|window, cx| overlay.update(cx, |this, cx| this.press_review_chip("api-breaking-changes", Chip::Push, window, cx)));
-        cx.run_until_parked();
+        edited(&overlay, cx, "sql-safety", |this, _, cx| this.press_review_pick(&Stop::Trigger(ReviewTrigger::Opened), cx));
 
         let bugs = held_pick(&overlay, cx, "bugs").expect("bugs");
         assert_eq!(bugs.on, [ReviewTrigger::Opened, ReviewTrigger::Push, ReviewTrigger::Others], "a tool the rule runs gains others");
@@ -1614,27 +1653,31 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_files_chip_opens_its_globs_even_while_a_save_is_out_and_enter_keeps_them_on_the_pick(cx: &mut gpui::TestAppContext) {
+    fn edit_opens_even_while_a_save_is_out_and_the_row_s_line_reads_the_files_saved(cx: &mut gpui::TestAppContext) {
         let (overlay, cx) = checks_opened(cx);
         overlay.update(cx, |this, _| {
             this.picked = super::super::overlay::FIRST_VALUES;
             this.review_rule.saving = true;
         });
-        cx.update(|window, cx| overlay.update(cx, |this, cx| this.press_review_chip("sql-safety", Chip::Scope, window, cx)));
-        cx.run_until_parked();
-        let shown = overlay.read_with(cx, |this, cx| (this.review_rule.open.clone(), this.review_rule.fields.globs.read(cx).value().to_string()));
-        assert_eq!(shown, (Some(Open::Scope("sql-safety".into())), "src/db/**".to_string()), "the box opens with what the rule reads");
+        cx.update(|window, cx| overlay.update(cx, |this, cx| this.open_review_edit("sql-safety", window, cx)));
+        let shown = overlay.read_with(cx, |this, cx| (this.review_rule.open.clone(), this.review_rule.fields.files.read(cx).value().to_string()));
+        assert_eq!(shown, (Some(Open::Edit("sql-safety".into())), "src/db/**".to_string()), "Edit opens with what the rule reads");
         overlay.update(cx, |this, _| this.review_rule.saving = false);
-        cx.update(|window, cx| overlay.update(cx, |this, cx| this.review_rule.fields.globs.update(cx, |field, cx| field.set_value("src/db/**, migrations/**", window, cx))));
         drawn(cx);
-        let chip = cx.update(|window, cx| super::super::view::bounds_of(window, cx, Role::Button, "SQL safety: src/db/**").is_some());
-        let boxed = cx.update(|window, cx| super::super::view::bounds_of(window, cx, Role::TextInput, "Files SQL safety reads").is_some());
-        assert_eq!((chip, boxed), (true, true), "the chip and the box are drawn");
-        cx.simulate_keystrokes("enter");
+        let found = |cx: &mut gpui::VisualTestContext, role: Role, name: &str| cx.update(|window, cx| super::super::view::bounds_of(window, cx, role, name).is_some());
+        assert!(found(cx, Role::Label, "On push \u{b7} Blocks the merge \u{b7} Runs on its own \u{b7} src/db/**"), "the row's line");
+        assert!(found(cx, Role::CheckBox, "When a PR opens") && found(cx, Role::RadioButton, "Block the merge") && found(cx, Role::RadioButton, "Ask me"), "the form's boxes and segments");
+        assert!(found(cx, Role::TextInput, "Files SQL safety reads"), "the files field");
+        cx.update(|window, cx| {
+            overlay.update(cx, |this, cx| {
+                this.review_rule.fields.files.update(cx, |field, cx| field.set_value("src/db/**, migrations/**", window, cx));
+                this.save_review_form(window, cx);
+            })
+        });
         drawn(cx);
         let sql = held_pick(&overlay, cx, "sql-safety").expect("kept in the rule");
         assert_eq!(sql.only.paths, ["src/db/**", "migrations/**"]);
-        assert_eq!(overlay.read_with(cx, |this, _| this.review_rule.open.clone()), None, "Enter puts the box away");
+        assert!(found(cx, Role::Label, "On push \u{b7} Blocks the merge \u{b7} Runs on its own \u{b7} src/db/**, migrations/**"), "the line reads the files saved");
     }
 
     #[gpui::test]
@@ -1655,6 +1698,14 @@ mod tests {
         assert_eq!((pick.only.paths.as_slice(), pick.off), (["migrations/**".to_string(), "db/schema.sql".to_string()].as_slice(), true), "taken in switched off");
         let tool = overlay.read_with(cx, |this, _| this.review_rule.tool("migrations").map(|one| (one.model.clone(), one.effort.clone(), one.harness.clone())));
         assert_eq!(tool, Some((Some("sonnet".into()), Some("high".into()), Some("claude".into()))));
+    }
+
+    #[test]
+    fn the_row_s_line_says_its_moments_findings_start_and_files_in_words() {
+        assert_eq!(line_said(&[ReviewTrigger::Push], true, false, &["src/db/**".into()]), "On push \u{b7} Blocks the merge \u{b7} Runs on its own \u{b7} src/db/**");
+        assert_eq!(line_said(&[ReviewTrigger::Others, ReviewTrigger::Opened], false, true, &[]), "When a PR opens and on others' PRs \u{b7} Advisory \u{b7} Asks you first \u{b7} All files");
+        assert_eq!(triggers_said(&[ReviewTrigger::Ready, ReviewTrigger::Push, ReviewTrigger::Opened]), "When a PR opens, on push and when the Job is ready");
+        assert_eq!(line_said(&[], false, false, &["a/**".into(), "b/**".into()]), "Runs on no trigger \u{b7} Advisory \u{b7} Runs on its own \u{b7} a/**, b/**");
     }
 
     #[test]

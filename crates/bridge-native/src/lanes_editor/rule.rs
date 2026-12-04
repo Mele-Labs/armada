@@ -686,21 +686,6 @@ pub fn without_line(lines: &[String], at: usize) -> Vec<String> {
     out
 }
 
-/// How a rule's file list reads as the line under a judge's name: the first lines joined by `, `, an except line as
-/// `except <path>`, and `, …` where more follow.
-pub fn only_when_said(lines: &[String]) -> Option<String> {
-    const FIRST: usize = 3;
-    if lines.is_empty() {
-        return None;
-    }
-    let first: Vec<String> = lines.iter().take(FIRST).map(|line| match line.strip_prefix('!') {
-        Some(path) => format!("except {path}"),
-        None => line.clone(),
-    }).collect();
-    let more = if lines.len() > FIRST { ", \u{2026}" } else { "" };
-    Some(format!("Only when the PR changes {}{more}", first.join(", ")))
-}
-
 /// The file lines of a condition, where it is one that picks files.
 pub fn files_of(condition: &RuleCondition) -> Option<&[String]> {
     match condition {
@@ -734,13 +719,6 @@ mod tests {
         assert_eq!(with_line(&more, "   "), more);
         assert_eq!(without_line(&more, 0), ["*.sql"]);
         assert_eq!(without_line(&more, 9), more);
-    }
-
-    #[test]
-    fn the_line_under_a_judge_joins_the_first_lines_and_says_except_for_an_exception() {
-        assert_eq!(only_when_said(&[]), None);
-        assert_eq!(only_when_said(&["db/migrations/".into()]).as_deref(), Some("Only when the PR changes db/migrations/"));
-        assert_eq!(only_when_said(&["db/".into(), "!db/seeds.sql".into()]).as_deref(), Some("Only when the PR changes db/, except db/seeds.sql"));
     }
 
     #[test]

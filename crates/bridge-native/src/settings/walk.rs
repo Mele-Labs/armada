@@ -983,10 +983,11 @@ pub static REVIEW_RULE_STEPS: &[Step] = &[
     step("The card links to the pull request's Review tab", Verb::Look, "link", "Open in the PR panel"),
 ];
 
-/// `native-review-checks`: Pull requests › Review checks. Every tool has its chips under its name: the moments it runs at
-/// with Others' PRs, Blocking or Advisory, Auto or Ask me, the files it reads and Edit. A tool switched off draws them quieter and is set
-/// up the same, and its switch only says whether it runs. New check and the cap per PR stand at the foot. Edit and New
-/// check take the composer's harness, model and effort panel, and the files the check reads on every trigger.
+/// `native-review-checks`: Pull requests › Review checks. The header holds New check, and under the title the cap per PR
+/// and where the rule is kept. Every check says under its name, in one line of words, the moments it runs at, whether its
+/// findings block the merge, whether it runs on its own or asks first, and the files it reads; a check switched off says
+/// the same, quieter. Edit opens every setting in place: name, prompt, model, Runs on, Findings, Starts and Files, and
+/// the line reads what Save kept. New check opens the same form under the header.
 pub const REVIEW_CHECKS: &str = "native-review-checks";
 
 pub static REVIEW_CHECKS_STEPS: &[Step] = &[
@@ -994,55 +995,50 @@ pub static REVIEW_CHECKS_STEPS: &[Step] = &[
     step("\u{2318}P opens the Editing picker", Verb::Key("cmd-p"), "menu", "Editing"),
     press_on("work-api picked", "menuitem", "work-api", "button", "Pull requests"),
     press_on("Pull requests: the review checks of the project", "button", "Pull requests", "group", "Review tools"),
-    step("Each check says where it came from, its model and its effort, with its switch at the right", Verb::Wheel("region", "Pull requests", 1400), "switch", "Possible bugs, on"),
-    step("A check switched on has its chips: the moments it runs at, Blocking, its files and Edit", Verb::Look, "switch", "Possible bugs: Blocking"),
-    step("A check switched off keeps its chips, quieter", Verb::Look, "switch", "Risks: PR opened"),
-    press_on("Push off: it runs when the PR opens alone, saved at once", "switch", "Possible bugs: Push", "switch", "Possible bugs: Push"),
-    press_on("Advisory to Blocking: its open findings hold the merge", "switch", "API breaking changes: Advisory", "switch", "API breaking changes: Blocking"),
-    step("Others' PRs offers a check on a PR no Job opened", Verb::Hover, "switch", "API breaking changes: Others' PRs"),
-    press_on("Switched on, it is offered in Needs you and never runs by itself", "switch", "API breaking changes: Others' PRs", "switch", "API breaking changes: Others' PRs"),
-    step("Auto or Ask me: an Ask me check waits for your OK on the PR, one question per PR", Verb::Hover, "switch", "API breaking changes: Ask me"),
-    press_on("Auto to Ask me: Possible bugs now waits for your OK, saved at once", "switch", "Possible bugs: Auto", "switch", "Possible bugs: Ask me"),
-    step("The files chip: it runs only when the PR changes one of them, on every trigger", Verb::Hover, "button", "SQL safety: src/db/**"),
-    press_on("The files chip opens the globs it reads", "button", "SQL safety: src/db/**", "textbox", "Files SQL safety reads"),
+    step("The header: New check beside the title, the switches' column at the right", Verb::Lead("region", "Pull requests"), "button", "New check"),
+    step("Under the title, the cap per PR in dollars, and where the rule is kept", Verb::Look, "textbox", "Cap per PR"),
+    step("Each check says where it came from, its model and its effort, with Edit and its switch at the right", Verb::Look, "switch", "Possible bugs, on"),
+    step("Its line says when it runs, that its findings block the merge, that it runs on its own, and on all files", Verb::Look, "label", "When a PR opens and on push \u{b7} Blocks the merge \u{b7} Runs on its own \u{b7} All files"),
+    step("SQL safety runs on push, on its files", Verb::Look, "label", "On push \u{b7} Blocks the merge \u{b7} Runs on its own \u{b7} src/db/**"),
+    step("API breaking changes is advisory and asks you first", Verb::Look, "label", "When the Job is ready \u{b7} Advisory \u{b7} Asks you first \u{b7} api/**"),
+    step("Risks is off: the same line, quieter", Verb::Look, "label", "When a PR opens \u{b7} Advisory \u{b7} Runs on its own \u{b7} All files"),
+    press_on("Edit opens every setting of SQL safety in place", "button", "Edit SQL safety", "textbox", "Prompt of SQL safety"),
+    step("Name, prompt and model, then Runs on, Findings, Starts and Files", Verb::Look, "group", "Runs on"),
+    press_on("When the Job is ready ticked", "checkbox", "When the Job is ready", "checkbox", "When the Job is ready"),
+    press_on("Findings: Advisory", "radio", "Advisory", "radio", "Advisory"),
+    press_on("Starts: Ask me waits for your OK on the PR", "radio", "Ask me", "radio", "Ask me"),
     step("Another glob, after a comma", Verb::Type(", migrations/**"), "textbox", "Files SQL safety reads"),
-    step("Enter keeps them", Verb::Key("enter"), "button", "SQL safety: src/db/**, migrations/**"),
-    press_on("Edit opens the check's prompt, model and files in place", "button", "Possible bugs: Edit", "textbox", "Prompt of Possible bugs"),
-    step("Its model is the composer's panel, set to Opus at high effort", Verb::Look, "button", "Model of Possible bugs"),
-    step("Its files are empty: it reads all files", Verb::Look, "textbox", "Files Possible bugs reads"),
-    step("Armada's own check is saved as your copy", Verb::Look, "button", "Save"),
-    step("Esc puts it away", Verb::Key("escape"), "button", "Possible bugs: Edit"),
-    press_on("Risks set up while off: Push on, saved, and it stays off", "switch", "Risks: Push", "switch", "Risks, on"),
-    press_on("Advisory to Blocking while off", "switch", "Risks: Advisory", "switch", "Risks: Blocking"),
-    press_on("Risks switched on runs as it was set up", "switch", "Risks, on", "switch", "Risks: Blocking"),
-    press_on("New check opens its form at the foot", "button", "New check", "textbox", "New check's name"),
-    step("Its name", Verb::Type("Migrations"), "textbox", "New check's name"),
+    press_on("Save keeps them, and the line reads what was saved", "button", "Save", "label", "On push and when the Job is ready \u{b7} Advisory \u{b7} Asks you first \u{b7} src/db/**, migrations/**"),
+    press_on("Edit opens on a check switched off too", "button", "Edit Risks", "textbox", "Prompt of Risks"),
+    step("Esc puts it away", Verb::Key("escape"), "button", "Edit Risks"),
+    press_on("New check opens the same form under the header", "button", "New check", "textbox", "New check's name"),
+    step("Its name", Verb::Typed("Migrations"), "textbox", "New check's name"),
     step("Its prompt", Verb::Type("Read the migrations for a lock held across a long write."), "textbox", "New check's prompt"),
     press_on("Model opens the harness, model and effort panel, the review model first", "button", "New check's model", "menuitemcheckbox", "Review model"),
-    step("The one harness Fleet runs stands above the models", Verb::Look, "toolbar", "Harness"),
     press_on("Sonnet picked", "menuitemcheckbox", "Sonnet 5.5", "menuitemcheckbox", "Sonnet 5.5"),
-    press_on("At high effort", "menuitemcheckbox", "high", "menuitemcheckbox", "high"),
-    step("Esc puts the panel away, and the field says Sonnet at high effort", Verb::Key("escape"), "button", "New check's model"),
+    step("Esc puts the panel away, and the field says Sonnet", Verb::Key("escape"), "button", "New check's model"),
+    press_on("Push ticked", "checkbox", "On push", "checkbox", "On push"),
+    press_on("Findings: Block the merge", "radio", "Block the merge", "radio", "Block the merge"),
     step("The files it reads, on every trigger", Verb::Type("migrations/**"), "textbox", "New check's files"),
     press_on("Save writes it in Kit, and it joins the list switched off", "button", "Save", "switch", "Migrations, on"),
-    step("Its files chip reads the glob typed", Verb::Look, "button", "Migrations: migrations/**"),
-    step("The cap per PR, in dollars", Verb::Look, "textbox", "Cap per PR"),
+    step("Its line reads what the form set", Verb::Look, "label", "When a PR opens and on push \u{b7} Blocks the merge \u{b7} Runs on its own \u{b7} migrations/**"),
 ];
 
-/// `native-judge-rules`: a project's judges with a switch each for reading every pull request, the rule a judge's files line
-/// opens in Lifecycles, the files picker that line's rule adds to, and the judges the rule's Do runs.
+/// `native-judge-rules`: a project's judges drawn as the review checks are, a line of words each saying which pull requests
+/// it reads, the switch that makes its rule, and Edit, which opens that rule in Lifecycles where its files are picked.
 pub const JUDGE_RULES: &str = "native-judge-rules";
 
 pub static JUDGE_RULES_STEPS: &[Step] = &[
     step("\u{2318}, opens Settings, editing every project", Verb::Key("cmd-,"), "dialog", "Settings"),
     step("\u{2318}P opens the Editing picker", Verb::Key("cmd-p"), "menu", "Editing"),
     press_on("work-api picked", "menuitem", "work-api", "button", "Pull requests"),
-    press_on("Pull requests: the review tools, and under them the judges of the project", "button", "Pull requests", "group", "Judges"),
-    step("Each judge has its name over where it came from, and a switch for reading every pull request", Verb::Wheel("region", "Pull requests", 1400), "switch", "API review, read every PR"),
-    step("System design has a rule that waits for files, and says which", Verb::Look, "link", "Only when the PR changes db/migrations/, except db/migrations/README.md"),
-    press_on("A switch on makes a rule of that judge's own", "switch", "API review, read every PR", "switch", "API review, read every PR"),
-    press_on("A switch off takes the rule away again", "switch", "API review, read every PR", "switch", "API review, read every PR"),
-    press_on("The files line opens the judge's rule in Lifecycles, under its chip", "link", "Only when the PR changes db/migrations/, except db/migrations/README.md", "group", "System design on my PRs"),
+    press_on("Pull requests: the review checks, and under them the judges of the project", "button", "Pull requests", "group", "Judges"),
+    step("Each judge has its name over where it came from, a line that says which PRs it reads, and its switch", Verb::Lead("region", "Pull requests"), "group", "Judges"),
+    step("API review is off, and reads every PR once on", Verb::Look, "switch", "API review, on"),
+    step("System design's rule waits for files, said in its line", Verb::Look, "label", "When the PR changes db/migrations/, except db/migrations/README.md"),
+    press_on("A switch on makes a rule of that judge's own, and Edit stands beside it", "switch", "API review, on", "button", "Edit API review"),
+    press_on("A switch off takes the rule away again", "switch", "API review, on", "switch", "API review, on"),
+    press_on("Edit opens the judge's rule in Lifecycles, where its files are picked", "button", "Edit System design", "group", "System design on my PRs"),
     step("The rule says it changes folders and an exception, each a chip, with + Files under the chips", Verb::Look, "combobox", "Add files to If"),
     press_on("+ Files opens the picker straight under it", "combobox", "Add files to If", "textbox", "Search files"),
     step("Typing finds the files and folders of the repository, with the matched letters lit", Verb::Typed("schem"), "listitem", "db/schema.sql"),

@@ -1,10 +1,11 @@
-//! Pull requests › Judges: each judge type a project sees, with a switch at its right that says whether the judge reads every
-//! pull request a Job of the project opens.
+//! Pull requests › Judges: each judge type a project sees, drawn as Review checks draws a check: its name over where it
+//! came from, one line of words that says which pull requests it reads, and at its right Edit and the switch that says
+//! whether it runs.
 //!
 //! **Each judge that is switched on is a rule of its own**, `judge_<id>` with the id's hyphens as underscores: when a Job opens a pull request, run that judge. A
 //! switch on makes the rule and a switch off takes it away, saved at once through `save_lifecycle_piece` as a piece within the
-//! project, as `review_rule` keeps Review my PRs. A rule that holds a condition on files says so in place of where the judge
-//! came from, and a press on that line opens the rule in Settings › Lifecycles.
+//! project, as `review_rule` keeps Review my PRs. The one setting a judge's rule holds is a condition on files, and Edit
+//! opens the rule in Settings › Lifecycles, where its files picker is. A judge switched off has no rule, and no Edit.
 //!
 //! The types and the rules are read off the main thread when the project's page is shown.
 
@@ -16,7 +17,7 @@ use ipc::{JudgeType, LifecycleRule, PieceScope, RuleAct, RuleWhen};
 use super::project::{Column, Key};
 use super::review_rule::source_said;
 use super::overlay::SettingsOverlay;
-use super::view::{bone, refusal, ringed, small, switch_track, tip};
+use super::view::{bone, ghost, mono, refusal, ringed, small, switch_track, tip};
 use crate::labels::labelled;
 use crate::lanes_editor::rule as rules;
 use crate::look::{token, Look};
@@ -30,9 +31,9 @@ pub struct JudgeRule {
     judges: Option<Result<Vec<JudgeType>, String>>,
     /// The project's rules that run a judge, each by `rule_id`.
     rules: Option<Result<Vec<LifecycleRule>, String>>,
-    /// A switch's key by judge id, and a files line's. The first switch takes the grid cell's.
+    /// A switch's key by judge id, and an Edit's. The first switch takes the grid cell's.
     stops: BTreeMap<String, FocusHandle>,
-    links: BTreeMap<String, FocusHandle>,
+    edits: BTreeMap<String, FocusHandle>,
     /// What Fleet said of the last save, where it refused.
     refused: Option<String>,
     saving: bool,
@@ -40,14 +41,14 @@ pub struct JudgeRule {
     save: Option<Task<()>>,
 }
 
-/// One row: the judge, where it came from or the files its rule waits for, and whether a rule runs it.
+/// One row: the judge, where it came from, the files its rule waits for, and whether a rule runs it.
 struct Shown {
     id: String,
     name: String,
     source: ipc::ReviewToolSource,
     on: bool,
-    /// What the rule's condition on files says, as the line that opens the rule.
-    only: Option<String>,
+    /// The lines of the rule's condition on files, `!` before one it takes out. Empty reads every PR.
+    files: Vec<String>,
 }
 
 /// The id of the rule that runs judge `id`. A rule id is lower case letters, digits and underscores, so a judge's
@@ -67,9 +68,19 @@ pub fn made_rule(id: &str, judge: &str, project: &str) -> LifecycleRule {
     rules::blank(&rule_id(id), &rule_name(judge), PieceScope::Within { id: project.to_string() }, RuleWhen::Job { event: "pull_request_opened".into() }, vec![rules::doing(&rules::Vocab::default(), None, act)])
 }
 
-/// What a rule's condition on files says, as the line under a judge's name. None where it holds no such condition.
-pub fn only_when(rule: &LifecycleRule) -> Option<String> {
-    rule.conditions.iter().find_map(rules::files_of).and_then(rules::only_when_said)
+/// The lines of a rule's condition on files, none where it holds no such condition.
+pub fn files_of(rule: &LifecycleRule) -> Vec<String> {
+    rule.conditions.iter().find_map(rules::files_of).map(<[String]>::to_vec).unwrap_or_default()
+}
+
+/// The files of a judge's line, with a line that takes one out said `except`: `db/migrations/, except db/migrations/README.md`.
+pub fn files_said(files: &[String]) -> String {
+    files.iter().map(|line| line.strip_prefix('!').map_or_else(|| line.clone(), |path| format!("except {path}"))).collect::<Vec<_>>().join(", ")
+}
+
+/// A judge's line of words: `Reads every PR`, or `When the PR changes ` and its files.
+pub fn line_said(files: &[String]) -> String {
+    if files.is_empty() { "Reads every PR".to_string() } else { format!("When the PR changes {}", files_said(files)) }
 }
 
 impl JudgeRule {
@@ -81,7 +92,7 @@ impl JudgeRule {
             .iter()
             .map(|judge| {
                 let rule = held.iter().find(|rule| rule.id == rule_id(&judge.id));
-                Shown { id: judge.id.clone(), name: judge.name.clone(), source: judge.source, on: rule.is_some(), only: rule.and_then(only_when) }
+                Shown { id: judge.id.clone(), name: judge.name.clone(), source: judge.source, on: rule.is_some(), files: rule.map(files_of).unwrap_or_default() }
             })
             .collect()
     }
@@ -153,11 +164,11 @@ impl SettingsOverlay {
         }));
     }
 
-    /// A key for each switch past the first, and for each files line, made when it is first listed.
+    /// A key for each switch past the first, and for each Edit, made when it is first listed.
     pub(super) fn make_judge_rule_stops(&mut self, cx: &mut Context<Self>) {
         for one in self.judge_rule.shown() {
             self.judge_rule.stops.entry(one.id.clone()).or_insert_with(|| cx.focus_handle().tab_stop(true));
-            self.judge_rule.links.entry(one.id).or_insert_with(|| cx.focus_handle().tab_stop(true));
+            self.judge_rule.edits.entry(one.id).or_insert_with(|| cx.focus_handle().tab_stop(true));
         }
     }
 
@@ -170,13 +181,18 @@ impl SettingsOverlay {
         }
     }
 
-    /// Every stop in the order Tab reaches them: a switch, then the line that opens its rule where there is one.
+    /// Every stop in the order Tab reaches them: a switch, then its Edit where the judge has a rule.
     pub(super) fn judge_rule_stops(&self, _cx: &gpui::App) -> Vec<FocusHandle> {
+        self.judge_rule_keys().into_iter().map(|(handle, _)| handle).collect()
+    }
+
+    /// The stops in the order drawn, each with the judge and whether it is the judge's Edit.
+    fn judge_rule_keys(&self) -> Vec<(FocusHandle, (String, bool))> {
         let mut out = Vec::new();
         for (n, one) in self.judge_rule.shown().iter().enumerate() {
-            out.extend(self.judge_switch_stop(n, &one.id));
-            if one.only.is_some() {
-                out.extend(self.judge_rule.links.get(&one.id).cloned());
+            out.extend(self.judge_switch_stop(n, &one.id).map(|handle| (handle, (one.id.clone(), false))));
+            if one.on {
+                out.extend(self.judge_rule.edits.get(&one.id).map(|handle| (handle.clone(), (one.id.clone(), true))));
             }
         }
         out
@@ -226,27 +242,16 @@ impl SettingsOverlay {
         cx.notify();
     }
 
-    /// A press on the line that says which files a judge waits for: its rule, open in Settings › Lifecycles, where the rules of
-    /// every Job of the project are drawn.
+    /// Edit on a judge: its rule, open in Settings › Lifecycles, where its files picker is and the rules of every Job of
+    /// the project are drawn.
     pub fn open_judge_rule(&mut self, judge: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.open_rule_in_lifecycles(&rule_id(judge), window, cx);
     }
 
-    /// Space and Enter switch the judge that has the keys, or open its rule from its files line; ↑ and ↓ move among the
+    /// Space and Enter switch the judge that has the keys, or open its rule from its Edit; ↑ and ↓ move among the
     /// stops, and past either end to the row beside. False where none of them has the keys.
     pub(super) fn judge_rule_key(&mut self, key: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let rows = self.judge_rule.shown();
-        let mut stops: Vec<(FocusHandle, (String, bool))> = Vec::new();
-        for (n, one) in rows.iter().enumerate() {
-            if let Some(handle) = self.judge_switch_stop(n, &one.id) {
-                stops.push((handle, (one.id.clone(), false)));
-            }
-            if one.only.is_some() {
-                if let Some(handle) = self.judge_rule.links.get(&one.id) {
-                    stops.push((handle.clone(), (one.id.clone(), true)));
-                }
-            }
-        }
+        let stops = self.judge_rule_keys();
         let Some(at) = stops.iter().position(|(handle, _)| handle.is_focused(window)) else { return false };
         match key {
             "enter" | "space" => match stops[at].1.clone() {
@@ -280,8 +285,8 @@ impl SettingsOverlay {
     }
 }
 
-/// The card's block: the header, a switch for each judge, and where the rules are kept. Bones stand in while the judges are
-/// read, and Fleet's own sentence where they could not be.
+/// The card's block: the header as Review checks draws it, with where the rules are kept under the title, then a row
+/// for each judge. Bones stand in while the judges are read, and Fleet's own sentence where they could not be.
 pub fn block(this: &SettingsOverlay, look: &Look, window: &Window, cx: &Context<SettingsOverlay>) -> AnyElement {
     let title = Key::RunJudges.title();
     let column = look.length(token::SPACE_12) * 2.5;
@@ -293,7 +298,7 @@ pub fn block(this: &SettingsOverlay, look: &Look, window: &Window, cx: &Context<
             .text_color(look.color(if strong { token::FG_DEFAULT } else { token::FG_MUTED }))
             .child(said)
     };
-    let header = div().flex().items_center().justify_between().gap(look.length(token::SPACE_3)).child(heading(title, true)).child(div().flex_none().w(column).flex().justify_end().child(heading("Read every PR", false)));
+    let header = div().flex().items_center().gap(look.length(token::SPACE_3)).child(div().flex_1().min_w_0().child(heading(title, true))).child(div().flex_none().w(column).flex().justify_end().child(heading("On", false)));
     let tall = look.length(token::H_CONTROL_LG);
     let body: Vec<AnyElement> = match (&this.judge_rule.judges, &this.judge_rule.rules) {
         (Some(Err(why)), _) => vec![refusal(look, format!("The judges could not be read. {why}")).into_any_element()],
@@ -303,7 +308,7 @@ pub fn block(this: &SettingsOverlay, look: &Look, window: &Window, cx: &Context<
         _ => (0..3).map(|n| div().id(SharedString::from(format!("judge-rule-reading-{n}"))).flex().items_center().justify_between().h(tall).child(bone(look, look.length(token::SPACE_12) * 3., look.length(token::TEXT_SM))).child(bone(look, look.length(token::SPACE_12), look.length(token::H_BADGE))).into_any_element()).collect(),
     };
     let reading = this.judge_rule.judges.is_none() || this.judge_rule.rules.is_none();
-    let footer = this.judge_place_said().filter(|_| !reading).map(|place| small(look, format!("Kept with the project, {place}"), look.color(token::FG_SUBTLE)));
+    let kept = this.judge_place_said().filter(|_| !reading).map(|place| small(look, format!("Kept with the project, {place}"), look.color(token::FG_SUBTLE)));
     let refused = this.judge_rule.refused.clone().map(|said| labelled(refusal(look, said.clone()).id("judge-rule-refused"), Role::Alert, said));
     let list = div().id("judge-rule-list").flex().flex_col().children(body);
     labelled(
@@ -314,41 +319,52 @@ pub fn block(this: &SettingsOverlay, look: &Look, window: &Window, cx: &Context<
             .gap(look.length(token::SPACE_3))
             .px(look.length(token::SPACE_6))
             .py(look.length(token::SPACE_4))
-            .child(header)
-            .child(small(look, Key::RunJudges.description(), look.color(token::FG_SUBTLE)))
-            .child(labelled(list, Role::List, title))
+            .child(div().flex().flex_col().gap(look.length(token::SPACE_2)).child(header).child(small(look, Key::RunJudges.description(), look.color(token::FG_SUBTLE))).children(kept))
             .children(refused)
-            .children(footer),
+            .child(labelled(list, Role::List, title)),
         Role::Group,
         title,
     )
     .into_any_element()
 }
 
-/// One judge: its name over where it came from or the files its rule waits for, and its switch in the fixed column.
+/// A judge's line of words: `Reads every PR`, or `When the PR changes ` and its files in mono. Quieter where it is off.
+fn line(look: &Look, one: &Shown) -> AnyElement {
+    let quiet = look.color(if one.on { token::FG_MUTED } else { token::FG_SUBTLE });
+    let element = div()
+        .id(SharedString::from(format!("judge-rule-line-{}", one.id)))
+        .flex()
+        .items_center()
+        .gap_x(look.length(token::SPACE_1))
+        .min_w_0()
+        .text_size(look.length(token::TEXT_XS))
+        .line_height(look.length(token::LEADING_XS))
+        .text_color(quiet)
+        .map(|element| match one.files.is_empty() {
+            true => element.child("Reads every PR"),
+            false => element.child(div().flex_none().child("When the PR changes")).child(div().min_w_0().truncate().font_family(mono(look)).child(SharedString::from(files_said(&one.files)))),
+        });
+    labelled(element, Role::Label, line_said(&one.files)).into_any_element()
+}
+
+/// One judge: its name over where it came from and its line of words, then Edit and its switch in the fixed columns.
 fn row(this: &SettingsOverlay, n: usize, one: Shown, column: gpui::Pixels, look: &Look, window: &Window, cx: &Context<SettingsOverlay>) -> AnyElement {
     let off = !this.live || this.judge_rule.saving;
     let id = one.id.clone();
-    let under: AnyElement = match (&one.only, this.judge_rule.links.get(&one.id)) {
-        (Some(said), Some(link)) => {
+    let edit: AnyElement = match (one.on, this.judge_rule.edits.get(&one.id)) {
+        (true, Some(handle)) => {
             let opens = one.id.clone();
-            let line = div()
-                .id(SharedString::from(format!("judge-rule-only-{}", one.id)))
-                .track_focus(link)
-                .rounded(look.length(token::RADIUS_SM))
-                .border(look.length(token::BORDER_WIDTH))
-                .border_color(gpui::transparent_black())
-                .text_size(look.length(token::TEXT_XS))
-                .line_height(look.length(token::LEADING_XS))
-                .text_color(look.color(token::ACCENT))
-                .cursor_pointer()
-                .hover(|line| line.bg(look.color(token::ACCENT_FAINT)))
-                .tooltip(tip("Opens the rule in Lifecycles"))
-                .on_click(cx.listener(move |this, _, window, cx| this.open_judge_rule(&opens, window, cx)))
-                .child(SharedString::from(said.clone()));
-            labelled(ringed(look, line, link, window), Role::Link, said.clone()).into_any_element()
+            let pressed = handle.clone();
+            let press = ghost(look, SharedString::from(format!("judge-rule-edit-{}", one.id)), "Edit", false)
+                .track_focus(handle)
+                .tooltip(tip("Its files, in Lifecycles"))
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    window.focus(&pressed, cx);
+                    this.open_judge_rule(&opens, window, cx);
+                }));
+            labelled(ringed(look, press, handle, window), Role::Button, format!("Edit {}", one.name)).into_any_element()
         }
-        _ => small(look, source_said(one.source), look.color(token::FG_SUBTLE)).into_any_element(),
+        _ => div().into_any_element(),
     };
     let switch: AnyElement = match this.judge_switch_stop(n, &one.id) {
         Some(handle) => {
@@ -367,17 +383,17 @@ fn row(this: &SettingsOverlay, n: usize, one: Shown, column: gpui::Pixels, look:
                         this.toggle_judge_rule(&id, window, cx);
                     }))
                 });
-            labelled(ringed(look, control, &handle, window), Role::Switch, format!("{}, read every PR", one.name)).into_any_element()
+            labelled(ringed(look, control, &handle, window), Role::Switch, format!("{}, on", one.name)).into_any_element()
         }
         None => div().into_any_element(),
     };
     div()
         .id(SharedString::from(format!("judge-rule-row-{}", one.id)))
         .flex()
-        .items_center()
+        .items_start()
         .gap(look.length(token::SPACE_3))
         .min_h(look.length(token::H_CONTROL_LG))
-        .py(look.length(token::SPACE_2))
+        .py(look.length(token::SPACE_3))
         .when(n > 0, |row| row.border_t(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)))
         .child(
             div()
@@ -385,9 +401,12 @@ fn row(this: &SettingsOverlay, n: usize, one: Shown, column: gpui::Pixels, look:
                 .min_w_0()
                 .flex()
                 .flex_col()
-                .child(div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(one.name.clone())))
-                .child(div().flex().child(under)),
+                .gap(look.length(token::SPACE_1) / 2.)
+                .child(div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).text_color(look.color(if one.on { token::FG_DEFAULT } else { token::FG_MUTED })).child(SharedString::from(one.name.clone())))
+                .child(div().flex().child(small(look, source_said(one.source), look.color(token::FG_SUBTLE))))
+                .child(line(look, &one)),
         )
+        .child(div().flex_none().w(look.length(token::SPACE_12)).flex().justify_end().child(edit))
         .child(div().flex_none().w(column).flex().justify_end().child(switch))
         .into_any_element()
 }
@@ -417,18 +436,9 @@ mod tests {
     }
 
     #[test]
-    fn a_rule_with_no_condition_on_files_says_nothing_in_place_of_where_the_judge_came_from() {
-        assert_eq!(only_when(&made_rule("code", "Code", "work-api")), None);
-    }
-
-    #[test]
-    fn the_first_lines_of_a_condition_on_files_are_joined_and_an_exception_reads_except() {
-        assert_eq!(only_when(&with_files(&["db/migrations/", "!db/migrations/README.md"])).as_deref(), Some("Only when the PR changes db/migrations/, except db/migrations/README.md"));
-        assert_eq!(only_when(&with_files(&["a/", "b/", "c/", "d/"])).as_deref(), Some("Only when the PR changes a/, b/, c/, \u{2026}"));
-    }
-
-    #[test]
-    fn a_rule_that_waits_for_no_file_yet_says_nothing() {
-        assert_eq!(only_when(&with_files(&[])), None);
+    fn a_judge_s_line_reads_every_pr_or_says_the_files_its_rule_waits_for() {
+        assert_eq!(line_said(&files_of(&made_rule("code", "Code", "work-api"))), "Reads every PR");
+        assert_eq!(line_said(&files_of(&with_files(&["db/migrations/", "!db/migrations/README.md"]))), "When the PR changes db/migrations/, except db/migrations/README.md");
+        assert_eq!(line_said(&files_of(&with_files(&[]))), "Reads every PR");
     }
 }
