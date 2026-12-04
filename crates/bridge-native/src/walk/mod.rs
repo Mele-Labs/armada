@@ -26,6 +26,7 @@ pub mod new_project;
 pub mod notes;
 pub mod project_filter;
 pub mod project_switch;
+pub mod blocks_document;
 pub mod stage;
 pub mod stand_in;
 pub mod strip_marks;
@@ -2725,6 +2726,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::Cockpit,
         scenario: "project-filter",
         steps: project_switch::STEPS,
+    },
+    Walk {
+        name: "native-blocks-document",
+        title: "A document written as blocks, read natively: head, changes, notes, contents and takes",
+        screen: Screen::Jobs,
+        scenario: "blocks-document",
+        steps: blocks_document::STEPS,
     },
     Walk {
         name: "toasts",

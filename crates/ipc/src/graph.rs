@@ -406,6 +406,17 @@ pub fn read_spec(text: &str) -> Result<Spec, Refusal> {
     Ok(spec)
 }
 
+/// [`read_spec`] for a spec already read as JSON, such as a document's chart block, `at` naming where it is. The
+/// spec with the keys that only style taken out.
+pub(crate) fn checked_spec(value: &Value, at: &str) -> Result<Value, Refusal> {
+    let cleaned = check_spec(value, at, true)?;
+    let spec: Spec = serde_json::from_value(cleaned.clone()).map_err(|why| Refusal::Unreadable { why: why.to_string() })?;
+    if spec.mark.is_none() && spec.layer.is_empty() {
+        return Err(Refusal::Missing { at: at.to_string(), what: "a mark or a layer" });
+    }
+    Ok(cleaned)
+}
+
 fn object<'a>(value: &'a Value, at: &str, what: &'static str) -> Result<&'a Map<String, Value>, Refusal> {
     value.as_object().ok_or_else(|| Refusal::Missing { at: at.to_string(), what })
 }
