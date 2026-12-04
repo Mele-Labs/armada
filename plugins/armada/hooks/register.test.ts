@@ -13,7 +13,7 @@ type Posted = { url: string; body: any }
 
 function world(
   on: On,
-  options: { running?: () => boolean; slowReports?: boolean; heldGate?: Promise<void>; held?: string[]; heldCommands?: { command: string; args: string }[]; heldEnd?: boolean; model?: () => string; onCommand?: () => void; transcript?: string; tasksOnDisk?: Record<string, string>; env?: Record<string, string>; cwd?: () => string; polls?: (string | Promise<string> | Error)[]; asks?: string; reach?: string; quiet?: string; permission?: Record<string, unknown>; limits?: { kind: string; percentUsed: number; resetsAt?: string }[]; breakdown?: unknown; stopBlock?: string; thread?: unknown; logbook?: 'down' | 'slow' | 'refused' | string; handoff?: 'down' | 'slow' | 'refused' | string; commit?: 'down' | 'slow' | 'refused' | string; staged?: string; prePr?: 'passed' | 'failed' | 'down' | 'slow' | 'refused' | 'unrun' | 'garbled' } = {},
+  options: { running?: () => boolean; slowReports?: boolean; heldGate?: Promise<void>; held?: string[]; heldCommands?: { command: string; args: string }[]; heldEnd?: boolean; model?: () => string; onCommand?: () => void; transcript?: string; tasksOnDisk?: Record<string, string>; env?: Record<string, string>; cwd?: () => string; polls?: (string | Promise<string> | Error)[]; asks?: string; reach?: string; quiet?: string; permission?: Record<string, unknown>; limits?: { kind: string; percentUsed: number; resetsAt?: string }[]; breakdown?: unknown; stopBlock?: string; thread?: unknown; logbook?: 'down' | 'slow' | 'refused' | string; handoff?: 'down' | 'slow' | 'refused' | string; commit?: 'down' | 'slow' | 'refused' | string; staged?: string; prePrDownFor?: number; prePr?: 'passed' | 'failed' | 'down' | 'slow' | 'refused' | 'unrun' | 'garbled' } = {},
 ) {
   const running = options.running ?? (() => true)
   const posts: Posted[] = []
@@ -119,6 +119,7 @@ function world(
     // down, slow, refuses or answers what will not read.
     if (e.url.endsWith('/sessions/pre_pr')) {
       prePrAsks.push({ url: e.url, body: JSON.parse(e.init?.body ?? '{}') })
+      if (options.prePrDownFor !== undefined && prePrAsks.length <= options.prePrDownFor) throw new Error('connection refused')
       if (options.prePr === 'down') throw new Error('connection refused')
       if (options.prePr === 'slow') return new Promise(() => undefined)
       if (options.prePr === 'refused') {
@@ -2317,7 +2318,9 @@ async function opening($: any, on: On, options: Parameters<typeof world>[1]) {
     return { result: { stdout: '', stderr: '', interrupted: false }, text: '' }
   })
   await $.session.start({ cwd: '/repos/armada', surface: null, isInteractive: false })
-  const out = await $.tool.call({ tool: 'Bash', command: 'gh pr create --base main --title t --body b' })
+  const call = $.tool.call({ tool: 'Bash', command: 'gh pr create --base main --title t --body b' })
+  await seen.clock.advance(60_000)
+  const out = await call
   await seen.clock.settle()
   return { ...seen, out, ran: () => ranIt }
 }
@@ -2366,6 +2369,29 @@ for (const prePr of ['down', 'slow', 'refused', 'garbled', 'unrun'] as const) {
   })
 }
 
+test('a Fleet that is starting is retried, and the pre-PR Checks run once it answers', async ($, on) => {
+  const seen = world(on, { prePr: 'failed', prePrDownFor: 2 })
+  await $.session.start({ cwd: '/repos/armada', surface: null, isInteractive: false })
+  const call = $.tool.call({ tool: 'Bash', command: 'gh pr create --title t' })
+  await seen.clock.advance(10 * 60_000)
+  const refused = await call
+
+  expect(seen.prePrAsks).toHaveLength(3)
+  expect(JSON.stringify(refused)).toContain('src/a.ts needs formatting')
+  expect(JSON.stringify(refused)).not.toContain('could not run')
+})
+
+test('a Fleet that stays down is tried for 30 seconds before the Checks are given up', async ($, on) => {
+  const seen = world(on, { prePr: 'down' })
+  await $.session.start({ cwd: '/repos/armada', surface: null, isInteractive: false })
+  const call = $.tool.call({ tool: 'Bash', command: 'gh pr create --title t' })
+  await seen.clock.advance(10 * 60_000)
+  const refused = await call
+
+  expect(seen.prePrAsks).toHaveLength(15)
+  expect(JSON.stringify(refused)).toContain('pre-PR checks could not run')
+})
+
 test('the pre-PR refusal says to run gh pr create again where the hook could not ask', async ($, on) => {
   const { out } = await opening($, on, { prePr: 'down' })
 
@@ -2382,7 +2408,9 @@ for (const prePr of ['down', 'refused', 'garbled', 'unrun'] as const) {
       return { result: { stdout: '', stderr: '', interrupted: false }, text: '' }
     })
     await $.session.start({ cwd: '/repos/armada', surface: null, isInteractive: false })
-    await $.tool.call({ tool: 'Bash', command: 'gh pr create --title t' })
+    const first = $.tool.call({ tool: 'Bash', command: 'gh pr create --title t' })
+    await seen.clock.advance(60_000)
+    await first
     const out = await $.tool.call({ tool: 'Bash', command: 'gh pr create --title t' })
     await seen.clock.settle()
 
