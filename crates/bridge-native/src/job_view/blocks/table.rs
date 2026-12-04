@@ -3,7 +3,7 @@
 
 use std::rc::Rc;
 
-use gpui::{div, prelude::*, px, AnyElement, FontWeight, Pixels, Role, SharedString};
+use gpui::{div, point, prelude::*, px, AnyElement, FontWeight, Pixels, Role, SharedString};
 use ipc::blocks::{Cell, CellKind, Column};
 
 use super::find::piece;
@@ -64,9 +64,12 @@ impl BlockPage {
             .text_color(look.color(token::FG_SUBTLE))
             .children(columns.iter().enumerate().map(|(at, column)| {
                 let label = column.label().to_string();
-                labelled(place(at, div().id(SharedString::from(format!("blocks-column:{id}:{at}")))).px(look.length(token::SPACE_3)).child(self.marked(&piece(id, &format!("l{at}")), &label, look)), Role::ColumnHeader, label)
+                labelled(place(at, div().id(SharedString::from(format!("blocks-column:{id}:{at}")))).px(look.length(token::SPACE_3)).child(self.marked_within(&piece(id, &format!("l{at}")), &label, look, point(look.length(token::SPACE_3), look.length(token::SPACE_2)))), Role::ColumnHeader, label)
             }));
         let last = rows.len().saturating_sub(1);
+        // A cell's words reach its padding, so a drag from anywhere in a cell starts on its words. The padding is on the
+        // box that clips them, as a press is only heard inside it.
+        let reach = point(look.length(token::SPACE_3), look.length(token::SPACE_3));
         let lines = rows.iter().enumerate().map(|(row, cells)| {
             let name = cells.first().map(|cell| cell.text().to_string()).unwrap_or_default();
             labelled(
@@ -74,7 +77,6 @@ impl BlockPage {
                     .id(SharedString::from(format!("blocks-row:{id}:{row}")))
                     .flex()
                     .items_start()
-                    .py(look.length(token::SPACE_3))
                     .when(row != last, |line| line.border_b(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)))
                     .hover(|style| style.bg(look.color(token::FG_DEFAULT).opacity(0.03)))
                     .text_size(look.length(token::TEXT_SM))
@@ -88,24 +90,28 @@ impl BlockPage {
                             (CellKind::Status, tone) => {
                                 let ink = look.color(tone.map_or(token::FG_MUTED, hue));
                                 div()
+                                    .flex_1()
                                     .flex()
                                     .items_center()
                                     .gap(look.length(token::SPACE_2))
+                                    .p(look.length(token::SPACE_3))
                                     .whitespace_nowrap()
                                     .text_color(ink)
                                     .child(div().flex_none().size(look.length(token::SPACE_2) - look.length(token::BORDER_WIDTH)).rounded_full().bg(ink))
-                                    .child(self.marked(&piece(id, &format!("c{row}.{at}")), &text, look))
+                                    .child(self.marked_within(&piece(id, &format!("c{row}.{at}")), &text, look, reach))
                                     .into_any_element()
                             }
                             (_, tone) => div()
                                 .min_w_0()
+                                .when(kind != CellKind::Number, |words| words.flex_1())
+                                .p(look.length(token::SPACE_3))
                                 .when(!flexible.get(at).copied().unwrap_or(false), |words| words.truncate())
                                 .when_some(tone, |words, tone| words.text_color(look.color(hue(tone))))
-                                .child(self.marked(&piece(id, &format!("c{row}.{at}")), &text, look))
+                                .child(self.marked_within(&piece(id, &format!("c{row}.{at}")), &text, look, reach))
                                 .into_any_element(),
                         };
                         let cell_id = SharedString::from(format!("blocks-cell:{id}:{row}:{at}"));
-                        labelled(place(at, div().id(cell_id)).px(look.length(token::SPACE_3)).tooltip(tip(SharedString::from(text.clone()))).child(drawn), Role::Cell, text)
+                        labelled(place(at, div().id(cell_id)).tooltip(tip(SharedString::from(text.clone()))).child(drawn), Role::Cell, text)
                     })),
                 Role::Row,
                 name,

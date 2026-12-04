@@ -342,9 +342,13 @@ impl JobView {
                 self.blocks_panel_at(&job, &name, *at, cx);
             }
             BlockEvent::SendHeld => self.margin_send_held(&job, &name, window, cx),
-            BlockEvent::OpenJob(id) => self.open_job(id.clone(), cx),
+            BlockEvent::OpenJob(id) => {
+                self.blocks_uncover(window, cx);
+                self.open_job(id.clone(), cx);
+            }
             BlockEvent::OpenPull(number) => {
                 if let Some(pull) = self.blocks_pull(*number, &job, cx) {
+                    self.blocks_uncover(window, cx);
                     self.open_pull(pull, window, cx);
                 }
             }
@@ -352,11 +356,23 @@ impl JobView {
             // A document keeps its notes as margin threads: this is a draft's alone.
             BlockEvent::Noted { .. } => {}
             BlockEvent::Link(address) => {
+                if crate::job_parts::pulls::pull_address(address).is_some() {
+                    self.blocks_uncover(window, cx);
+                }
                 if !self.open_pull_address(address, window, cx) {
                     cx.open_url(address);
                 }
             }
         }
+    }
+
+    /// A card or a pull request's address pressed opens a tab of the Job: the review sheet over the panes shuts, and a
+    /// pane zoomed over the rest gives way, so the tab that opens is in front.
+    fn blocks_uncover(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.review_open() {
+            self.close_review(window, cx);
+        }
+        self.end_zoom();
     }
 
     /// The margin's panel opens under the words it is on, where the page said where they stand.
@@ -547,4 +563,159 @@ fn pull_facts(pull: &Pull) -> CardFacts {
     };
     let line = if pull.branch.is_empty() { format!("#{}", pull.number) } else { format!("#{} \u{b7} {}", pull.number, pull.branch) };
     CardFacts { title: pull.title.clone(), glyph, word: word.into(), hue, progress: None, line: Some(line), live: true }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{point, px, size, Bounds, Entity, Modifiers, MouseButton, Pixels, Role, SharedString};
+
+    use super::super::{BlockEvent, BlockPage, Place};
+    use crate::job_view::parts_fold::{drawn, redraw, rooted_job};
+    use crate::job_view::reader::reader_id;
+    use crate::job_view::row_tabs::RowKind;
+    use crate::job_view::JobView;
+
+    /// A Job that owes two documents to read, as Fleet lists a page he is asked only to read.
+    const JOB: &str = "plugin-manifest";
+    const PAGE: &str = "better-way-of-working.json";
+    /// The first cell of the Decisions table, and its block.
+    const CELL: &str = "decision-table#c0.0";
+    const TABLE: &str = "decision-table";
+
+    fn bounds_of(cx: &mut gpui::VisualTestContext, role: Role, name: &str) -> Bounds<Pixels> {
+        cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().drawn(window.window_handle().window_id()).iter().rev().find(|one| one.role == role && one.name == name).map(|one| one.bounds))
+            .unwrap_or_else(|| panic!("{name} was not drawn"))
+    }
+
+    /// The Job open, Review all pressed: the sheet reads the first document from its blocks.
+    fn in_the_sheet(cx: &mut gpui::TestAppContext) -> (Entity<JobView>, &mut gpui::VisualTestContext, Entity<BlockPage>) {
+        let (view, cx) = rooted_job(cx, "blocks-document", JOB, size(px(2400.), px(1200.)), |_| {});
+        view.update_in(cx, |view, window, cx| view.review_all(window, cx));
+        redraw(cx);
+        redraw(cx);
+        let page = view.read_with(cx, |view, _| view.block_pages.get(Place::Sheet, JOB, PAGE)).expect("the sheet draws the page from its blocks");
+        (view, cx, page)
+    }
+
+    /// His note of 4 Dec: Comment did nothing on a document read in the review sheet. A page he is only asked to read
+    /// had no talk there, so the comment had nowhere to open.
+    #[gpui::test]
+    fn comment_on_a_document_read_in_the_review_sheet_opens_its_note_box(cx: &mut gpui::TestAppContext) {
+        let (view, cx, page) = in_the_sheet(cx);
+        page.update(cx, |_, cx| cx.emit(BlockEvent::Comment { quote: "Documents".into(), block: TABLE.into(), section: "Decisions".into(), at: None }));
+        redraw(cx);
+        let name = reader_id(RowKind::Document, PAGE);
+        let anchor = view.read_with(cx, |view, _| view.reader_of(JOB, &name).and_then(|held| held.margin.new.as_ref()).map(|new| (new.anchor.quote.clone(), new.anchor.block.clone())));
+        assert_eq!(anchor, Some(("Documents".to_string(), Some(TABLE.to_string()))), "the comment opens on the words and their block");
+        assert!(drawn(cx, Role::TextInput, "Comment"), "its box is drawn over the sheet's page");
+    }
+
+    /// His note of 4 Dec: a pull request card pressed in the review sheet opened its tab behind the sheet.
+    #[gpui::test]
+    fn a_pull_request_card_pressed_in_the_review_sheet_shuts_it_and_its_tab_is_in_front(cx: &mut gpui::TestAppContext) {
+        let (view, cx, page) = in_the_sheet(cx);
+        assert!(view.read_with(cx, |view, _| view.review_open()), "the sheet is up");
+        page.update(cx, |_, cx| cx.emit(BlockEvent::OpenPull(4245)));
+        redraw(cx);
+        assert!(!view.read_with(cx, |view, _| view.review_open()), "the sheet shuts");
+        assert_eq!(view.read_with(cx, |view, _| view.pull_panel().map(|panel| panel.pull.number)), Some(4245), "the pull request opens");
+        let front = view.read_with(cx, |view, _| {
+            let arrangement = view.arrangement_of(JOB).expect("the Job's panes");
+            crate::pane_tree::panes_of(&arrangement.root).into_iter().filter_map(crate::job_view::panes_place::front_of).any(|tab| tab.terminal.as_deref() == Some("panel:pull:4245"))
+        });
+        assert!(front, "its tab is in front of its pane");
+        assert!(drawn(cx, Role::Region, "Pull request #4245"), "and drawn");
+    }
+
+    /// His note of 4 Dec: a table could take no note. Words dragged across in a cell are selected as prose's are, Comment
+    /// opens on them, and the note held stands level with them.
+    #[gpui::test]
+    fn words_selected_in_a_table_cell_take_a_note_that_stands_level_with_them(cx: &mut gpui::TestAppContext) {
+        let (view, cx, page) = in_the_sheet(cx);
+        page.update(cx, |page, cx| page.go_to(TABLE, cx));
+        redraw(cx);
+        let cell = page.read_with(cx, |page, _| page.gutter.words.get(CELL).map(|laid| laid.get().0)).expect("the cell's words take notes");
+        assert!(cell.size.width > px(0.), "and were laid out: {cell:?}");
+        let (from, to) = (point(cell.left() + px(1.), cell.center().y), point(cell.right() - px(1.), cell.center().y));
+        cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::default());
+        cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+        redraw(cx);
+        let selected = page.read_with(cx, |page, _| page.selected.clone());
+        assert_eq!(selected.as_ref().map(|(block, _)| block.as_str()), Some(TABLE), "the words are on the table: {selected:?}");
+        assert!(drawn(cx, Role::Toolbar, "Selected words"), "the bar stands over them");
+        page.update(cx, |page, cx| page.comment_on_selection(cx));
+        redraw(cx);
+        let job = SharedString::from(JOB);
+        let name = reader_id(RowKind::Document, PAGE);
+        view.update_in(cx, |view, window, cx| {
+            let area = view.reader_of(JOB, &name).and_then(|held| held.margin.new.as_ref()).map(|new| new.area.clone()).expect("the comment opened");
+            area.update(cx, |area, cx| area.set_value("Say which round settled this", window, cx));
+            view.margin_send_new(&job, &name, true, window, cx);
+        });
+        redraw(cx);
+        redraw(cx);
+        let quote = selected.map(|(_, words)| words.trim().to_string()).unwrap_or_default();
+        let note = bounds_of(cx, Role::Button, &format!("Note on \u{201c}{quote}\u{201d}"));
+        let cell = page.read_with(cx, |page, _| page.gutter.words.get(CELL).map(|laid| laid.get().0)).expect("the cell");
+        assert!(note.left() > cell.right(), "the note stands in the gutter: {note:?} beside {cell:?}");
+        assert!((note.top() - cell.top()).abs() < px(24.), "level with the cell's words: {note:?} beside {cell:?}");
+    }
+
+    /// He drags; he does not double press. A drag that started in a cell's padding selected words from the cells before
+    /// it, so a drag from anywhere in a cell has to start on its words.
+    #[gpui::test]
+    fn a_drag_from_a_table_cells_padding_selects_the_words_it_covers(cx: &mut gpui::TestAppContext) {
+        let (_, cx, page) = in_the_sheet(cx);
+        page.update(cx, |page, cx| page.go_to(TABLE, cx));
+        redraw(cx);
+        // The last cell of a row whose Decision wraps, from the row's room above its words.
+        const LATER: &str = "decision-table#c2.2";
+        let cell = page.read_with(cx, |page, _| page.gutter.words.get(LATER).map(|laid| laid.get().0)).expect("the cell's words take notes");
+        let words = page.read_with(cx, |page, _| page.plain.get(LATER).map(|(_, words)| words.clone())).expect("the cell's words");
+        let (from, to) = (point(cell.left() + px(2.), cell.top() - px(6.)), point(cell.right() - px(1.), cell.center().y));
+        cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::default());
+        cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+        redraw(cx);
+        let selected = page.read_with(cx, |page, _| page.selected.clone());
+        assert_eq!(selected, Some((TABLE.to_string(), words)), "the drag selects the cell's words and no others");
+    }
+
+    /// He asked for notes on rich sections, and a chart is one: a press on a chart takes it whole, and the note on it
+    /// quotes nothing and stands level with the chart's top.
+    #[gpui::test]
+    fn a_press_on_a_chart_takes_a_note_on_the_whole_chart_level_with_its_top(cx: &mut gpui::TestAppContext) {
+        // The Job that wrote it, and reads it in a tab.
+        const WROTE: &str = "findings-job";
+        const SAMPLE: &str = "check-bay.json";
+        let (view, cx) = rooted_job(cx, "blocks-document", WROTE, size(px(2400.), px(1200.)), |_| {});
+        view.update_in(cx, |view, window, cx| view.open_document(SAMPLE, window, cx));
+        redraw(cx);
+        redraw(cx);
+        redraw(cx);
+        let page = view.read_with(cx, |view, _| view.block_pages.get(Place::Tab, WROTE, SAMPLE)).expect("the tab draws the page from its blocks");
+        page.update(cx, |page, cx| page.go_to("queue-chart", cx));
+        redraw(cx);
+        let chart = bounds_of(cx, Role::Image, "Chart");
+        cx.simulate_click(chart.center(), Modifiers::default());
+        redraw(cx);
+        assert_eq!(page.read_with(cx, |page, _| page.selected.clone()), Some(("queue-chart".to_string(), String::new())), "the press takes the whole chart");
+        assert!(drawn(cx, Role::Toolbar, "Selected chart"), "the bar stands over it");
+        page.update(cx, |page, cx| page.comment_on_selection(cx));
+        redraw(cx);
+        let job = SharedString::from(WROTE);
+        let name = reader_id(RowKind::Document, SAMPLE);
+        view.update_in(cx, |view, window, cx| {
+            let area = view.reader_of(WROTE, &name).and_then(|held| held.margin.new.as_ref()).map(|new| new.area.clone()).expect("the comment opened");
+            area.update(cx, |area, cx| area.set_value("Mark the minute a car waits too long", window, cx));
+            view.margin_send_new(&job, &name, true, window, cx);
+        });
+        redraw(cx);
+        redraw(cx);
+        let note = bounds_of(cx, Role::Button, "Note on the chart");
+        let chart = bounds_of(cx, Role::Image, "Chart");
+        assert!(note.left() > chart.right(), "the note stands in the gutter: {note:?} beside {chart:?}");
+        assert!((note.top() - chart.top()).abs() < px(24.), "level with the chart's top: {note:?} beside {chart:?}");
+    }
 }

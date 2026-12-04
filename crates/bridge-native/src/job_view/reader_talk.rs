@@ -94,7 +94,12 @@ fn quote(look: &Look, words: &str, gone: bool) -> gpui::Div {
         .line_height(look.length(token::LEADING_XS))
         .text_color(look.color(token::FG_MUTED))
         .when(gone, |line| line.line_through())
-        .child(SharedString::from(format!("\u{201c}{words}\u{201d}")))
+        .child(quoted(words))
+}
+
+/// The words a thread is on, quoted, or the chart it is on where it quotes none: a note on a whole chart.
+fn quoted(words: &str) -> SharedString {
+    if words.is_empty() { SharedString::from("The chart") } else { SharedString::from(format!("\u{201c}{words}\u{201d}")) }
 }
 
 /// One line of a suggested edit: the words taken out or put in, in the diff's colours.
@@ -264,7 +269,7 @@ impl JobView {
             .filter(|one| one.gone)
             .map(|one| {
                 let (job, reader, thread) = (id.clone(), name.to_string(), one.id.clone());
-                let words = format!("\u{201c}{}\u{201d}", one.anchor.quote);
+                let words = quoted(&one.anchor.quote);
                 labelled(
                     div()
                         .id(SharedString::from(format!("margin-gone:{name}:{}", one.id)))
@@ -505,7 +510,7 @@ impl JobView {
         };
         let acts = div().flex().gap(look.length(token::SPACE_2)).child(act(true)).child(act(false));
 
-        let label = format!("Thread on \u{201c}{}\u{201d}", one.anchor.quote);
+        let label = if one.anchor.quote.is_empty() { "Thread on the chart".to_string() } else { format!("Thread on \u{201c}{}\u{201d}", one.anchor.quote) };
         labelled(
             div()
                 .id(SharedString::from(format!("margin-thread:{key}")))
