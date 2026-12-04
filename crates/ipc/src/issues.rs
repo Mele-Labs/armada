@@ -52,6 +52,9 @@ pub struct IssueList {
     /// read just tried, in its own words. Absent on a fresh list.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stale: Option<String>,
+    /// How many more issues matched past `?limit=`. Absent where none were left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left_out: Option<u32>,
 }
 
 /// `list_project_issues`' answer: the open issues of the tracker a project names, as `IssueList` carries a repository's.

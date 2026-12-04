@@ -274,6 +274,7 @@ impl Fleet {
         }
         let project = self.operator_project_known(&project).await?;
         let kept = self.store().lock().await.first_mate_acts(&project, since.as_deref()).map_err(|why| self.ledger_fault(why))?;
-        Ok(FirstMateActs { acts: kept.into_iter().map(act_of).collect() })
+        // Calls kept as acts before #4293 stay in the store and are never read back: a retro counted them as moves.
+        Ok(FirstMateActs { acts: kept.into_iter().filter(|one| !NOT_ACTS.contains(&one.operation.as_str())).map(act_of).collect() })
     }
 }

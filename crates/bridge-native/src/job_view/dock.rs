@@ -1221,17 +1221,12 @@ impl JobView {
             Thing::Row(row) if super::needs_card::on_card(row) => (front.as_deref() == Some(row.id.as_str())).then(|| self.needs_card(id, row, true, look, cx)),
             _ => Some(self.thing_row(id, thing, look, cx)),
         };
-        // While the card holds the asks, the list holds only what `things` keeps beside it: no build to try, no page, no quiz.
-        let carded = !self.ask_queue(id, cx).is_empty();
-        let beside: HashSet<String> = if carded { self.things(id, cx).0.iter().map(Self::thing_key).collect() } else { HashSet::new() };
+        // The open list stands in the card's place, so it holds every ask in Fleet's sections, the card's own among them.
         div()
             .flex()
             .flex_col()
             .gap(look.length(token::SPACE_4))
-            .children(self.groups(id, cx).into_iter().filter_map(|mut group| {
-                if carded {
-                    group.things.retain(|thing| beside.contains(&Self::thing_key(thing)));
-                }
+            .children(self.groups(id, cx).into_iter().filter_map(|group| {
                 let label = SharedString::from(group.label.to_string());
                 // A card to try is its own row beside the review sheet's: the sheet holds no body for it.
                 let (cards, rest): (Vec<Thing>, Vec<Thing>) = group.things.into_iter().partition(is_ready);

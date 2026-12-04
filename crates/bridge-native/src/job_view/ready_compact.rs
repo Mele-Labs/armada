@@ -382,7 +382,7 @@ mod tests {
         redraw(cx);
         assert!(view.read_with(cx, |view, cx| view.needs_up("tool-edit", cx)), "the list is up");
         assert_eq!(cards(cx), 0, "the card is not stacked under the open list");
-        assert!(!drawn(cx, Role::Region, "To review"), "the list holds no build the card holds");
+        assert!(drawn(cx, Role::Region, "To review"), "in the card's place the list holds every ask, the build among them");
         view.update_in(cx, |view, window, cx| view.set_needs(false, None, window, cx));
         redraw(cx);
         assert_eq!(cards(cx), 1, "folded, the card is back");
