@@ -12,3 +12,10 @@
     size = "12px"
     status = "Proposed"
     notes = "Proposed 19 Nov 2026 for the message box's + list, for the owner to rule on. The tool asks for a page he reads and approves, the document the reservation's Page chip already opens. Not evidence, so `file-check` and `file-diff` stay theirs."
+
+  [[icons.file-text.usage]]
+    means = "A doc a retro suggests writing, in Armada's docs or the repository's own, on its chip under a row of What it worked with"
+    group = "Retro"
+    size = "12px"
+    status = "Proposed"
+    notes = "Proposed 4 Dec 2026 for the walk `retro-worked-with`, for the owner to rule on. A page of text the Job would write, as the Document tool's. Not evidence. In --tool-change."

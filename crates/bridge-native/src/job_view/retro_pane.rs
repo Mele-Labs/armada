@@ -261,6 +261,7 @@ impl JobView {
         if let Some(since) = self.claim_since(id, cx) {
             self.read_retro(id, since, cx);
         }
+        self.read_worked(id, cx);
         self.open_retro_panel(id.clone(), window, cx);
     }
 
@@ -350,9 +351,17 @@ impl JobView {
                     RetroState::Written => "Nothing got in the way".into(),
                     RetroState::Failed | RetroState::Skipped => retro.why.clone().unwrap_or_else(|| "The retro could not be written".into()),
                 };
-                list.child(line(said.into())).into_any_element()
+                let written = retro.state == RetroState::Written;
+                list.child(line(said.into())).children(self.worked_with(job, look, cx).filter(|_| written)).into_any_element()
             }
-            Some(Ok(retro)) => labelled(list.children(retro.items.iter().map(|item| self.retro_item(job, retro, item, look, cx))), Role::List, "Retro items").into_any_element(),
+            Some(Ok(retro)) => list
+                .child(labelled(
+                    div().id("retro-items").flex().flex_col().gap(look.length(token::SPACE_2)).children(retro.items.iter().map(|item| self.retro_item(job, retro, item, look, cx))),
+                    Role::List,
+                    "Retro items",
+                ))
+                .children(self.worked_with(job, look, cx))
+                .into_any_element(),
         }
     }
 

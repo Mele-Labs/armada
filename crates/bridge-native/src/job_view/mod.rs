@@ -43,6 +43,7 @@ mod check_ask_card;
 mod done;
 mod goal_card;
 mod retro_pane;
+mod retro_worked;
 mod now;
 mod open;
 mod deferred;

@@ -1,0 +1,91 @@
+{
+ "entries": [
+  {
+   "id": "feature:snooze",
+   "kind": "feature",
+   "name": "Snooze a Job",
+   "touched": "changed",
+   "how": "Its commits name it on their Feature line",
+   "suggestion": {
+    "id": "snooze:test",
+    "kind": "section",
+    "section": "Test",
+    "words": "The snooze rules are held by snooze_until_merge in crates/fleet/tests/job/snooze.rs. The row's chip has no test.",
+    "place": "snooze",
+    "lands": "armada"
+   }
+  },
+  {
+   "id": "feature:jobs-list",
+   "kind": "feature",
+   "name": "Jobs list",
+   "touched": "changed",
+   "how": "Its commits name it on their Feature line",
+   "suggestion": {
+    "id": "jobs-list:pattern",
+    "kind": "pattern",
+    "words": "Snoozed row: the clock glyph, the pull request it waits on as a chip, the title muted.",
+    "place": ".armada/catalogue/patterns.html",
+    "lands": "repository"
+   }
+  },
+  {
+   "id": "feature:merge-queue",
+   "kind": "feature",
+   "name": "Merge queue",
+   "touched": "read",
+   "how": "Its page was handed when the Job read crates/fleet/src/merge_line.rs",
+   "suggestion": {
+    "id": "merge-queue:observe",
+    "kind": "section",
+    "section": "Observe",
+    "words": "A snooze ends on the pr.merged event that names its pull request. The row goes back to Live in the same frame.",
+    "place": "merge-queue",
+    "lands": "armada"
+   }
+  },
+  {
+   "id": "feature:pull-request-panel",
+   "kind": "feature",
+   "name": "Pull request panel",
+   "touched": "read",
+   "how": "Its page was handed when the Job read crates/bridge-native/src/job_view/pulls.rs",
+   "suggestion": {
+    "id": "pull-request-panel:glossary",
+    "kind": "section",
+    "section": "Glossary",
+    "words": "Snoozed: set aside until a pull request lands. The Job keeps its row and its slot.",
+    "place": "pull-request-panel",
+    "lands": "armada"
+   }
+  },
+  {
+   "id": "design:chip",
+   "kind": "design",
+   "name": "Chip",
+   "touched": "changed",
+   "how": "Tagged in his message, and its stylesheet changed",
+   "suggestion": {
+    "id": "chip:doc",
+    "kind": "doc",
+    "words": "A chip that names a pull request carries its number and opens the pull request on a press.",
+    "place": "docs/contracts/design-system.md",
+    "lands": "repository"
+   }
+  },
+  {
+   "id": "design:quiet-row",
+   "kind": "design",
+   "name": "Quiet row",
+   "touched": "read",
+   "how": "Read through get_design_catalogue",
+   "suggestion": {
+    "id": "quiet-row:doc",
+    "kind": "doc",
+    "words": "A snoozed Job reads as a quiet row in the Jobs list. Its row menu holds Unsnooze.",
+    "place": "docs/concepts/session/snooze.md",
+    "lands": "repository"
+   }
+  }
+ ]
+}

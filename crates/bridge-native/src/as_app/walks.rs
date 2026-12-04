@@ -47,6 +47,13 @@ fn a_question_in_needs_you_is_one_line_and_the_sheet_answers_it() {
     plays("native-ways-buttons");
 }
 
+/// What the retro says the Job worked with: a suggestion under each row, ticked, talked over and handed to the Job, and
+/// the part empty for a Job that touched nothing catalogued.
+#[test]
+fn retro_suggestions_ticked_go_to_the_job_that_did_the_work() {
+    plays("retro-worked-with");
+}
+
 /// Switching between Jobs, a thread of six hundred items among them, with its scroll and its box's words
 /// kept; the notes the walk emits carry each switch's time.
 #[test]

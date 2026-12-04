@@ -1,0 +1,7 @@
+[icons.swatch-book]
+  means = "A fan of swatches bound at one corner: an entry of the design catalogue"
+  group = "Retro"
+  size = "14px"
+  status = "Proposed"
+  reserved = "A design catalogue entry, a component or a house pattern a Job read or changed. Never a theme, which is `palette`, and never a token's value."
+  notes = "Proposed 4 Dec 2026 for the walk `retro-worked-with`, for the owner to rule on: the row of a design entry in the retro's What it worked with, on a tile of --tool-look, tooltip `Design entry`. Refused: `palette`, reserved to a theme mod; `shapes`, placing a Sketch node; `layout-template`, the Sketch tool."
