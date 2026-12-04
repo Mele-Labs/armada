@@ -1634,7 +1634,9 @@ impl JobView {
                     .tooltip(tip(format!("{} \u{b7} [ ]", one.word())))
                     .on_click(cx.listener(move |this, _, window, cx| this.pull_tab(one, window, cx)))
                     .child(one.word())
-                    .children(count),
+                    .children(count)
+                    // A run going shows from every tab.
+                    .children((one == PullTab::Review && panel.tools.going()).then(|| super::pr_tools::going_mark(look))),
                 Role::Tab,
                 name,
             )
