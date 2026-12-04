@@ -549,7 +549,7 @@ pub(super) fn notes_of(text: &str) -> Vec<ItemNote> {
     if text.is_empty() {
         Vec::new()
     } else {
-        vec![ItemNote { text: text.to_string(), on: None }]
+        vec![ItemNote { text: text.to_string(), on: None, request: false }]
     }
 }
 
@@ -3107,7 +3107,7 @@ mod tests {
         assert_eq!(body.items.len(), 3);
         assert_eq!(body.items.iter().map(|one| (one.session_id.as_str(), one.item.as_str())).collect::<Vec<_>>(), [("a", "sketch:One"), ("b", "plan:2"), ("b", "draft:d1")]);
         assert!(body.items.iter().all(|one| one.how == ItemHow::Approve));
-        assert_eq!(body.items[1].notes, vec![ItemNote { text: "Keep the second group.".into(), on: None }]);
+        assert_eq!(body.items[1].notes, vec![ItemNote { text: "Keep the second group.".into(), on: None, request: false }]);
         assert!(body.items[0].notes.is_empty() && body.items[2].notes.is_empty(), "blank notes go as none");
         let wire = ipc::encode(&body).expect("encodes");
         assert!(wire.contains(r#""how":"approve""#) && !wire.contains(r#""notes":[]"#), "{wire}");
@@ -3127,7 +3127,7 @@ mod tests {
         let one = item("a", "sketch:One", "t");
         let body = answer_batch(&[&one], ItemHow::SendBack, |_| "Wider rows.".into());
         assert_eq!(body.items[0].how, ItemHow::SendBack);
-        assert_eq!(body.items[0].notes, vec![ItemNote { text: "Wider rows.".into(), on: None }]);
+        assert_eq!(body.items[0].notes, vec![ItemNote { text: "Wider rows.".into(), on: None, request: false }]);
     }
 
     #[test]

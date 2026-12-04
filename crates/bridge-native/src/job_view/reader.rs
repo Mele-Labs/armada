@@ -234,6 +234,7 @@ pub(super) fn items_of(notes: &[Note]) -> Vec<ItemNote> {
         .map(|note| ItemNote {
             text: note.text.trim().to_string(),
             on: (!note.quote.trim().is_empty()).then(|| NoteOn { quote: note.quote.trim().to_string(), block: note.block.clone() }),
+            request: false,
         })
         .collect()
 }
@@ -664,7 +665,7 @@ impl JobView {
                 Some((_, words, with)) => {
                     extras = with;
                     if !words.is_empty() {
-                        notes.push(ItemNote { text: words, on: None });
+                        notes.push(ItemNote { text: words, on: None, request: false });
                     }
                 }
             }
@@ -1065,7 +1066,7 @@ mod tests {
         ];
         let items = items_of(&notes);
         assert_eq!(items.len(), 2, "a note with no words is left out");
-        assert_eq!(items[0], ItemNote { text: "Beside the title instead.".into(), on: Some(NoteOn { quote: "steps under the title".into(), block: "b1".into() }) });
+        assert_eq!(items[0], ItemNote { text: "Beside the title instead.".into(), on: Some(NoteOn { quote: "steps under the title".into(), block: "b1".into() }), request: false });
         assert_eq!(items[1].on, None, "a note with no quote has no `on`");
         assert_eq!(said_of(&items), "1. Beside the title instead.\n2. Drop the Ran column.");
         let body = verdict("mock-01", "draft:dra-1", ItemHow::SendBack, items, Default::default());

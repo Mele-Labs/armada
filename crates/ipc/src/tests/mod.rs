@@ -123,6 +123,7 @@ mod part_questions;
 mod blocks;
 /// A draft's blocks and their Markdown, each read back as the other.
 mod block_markdown;
+mod item_notes;
 mod sketch;
 mod sketch_answers;
 mod document_answers;

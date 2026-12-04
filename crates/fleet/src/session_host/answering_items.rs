@@ -50,15 +50,16 @@ fn numbered(notes: &[ItemNote]) -> Vec<String> {
         .collect()
 }
 
-/// His notes on a draft, as `numbered` reads them, where a note on words also names the block they are in: the Job finds
-/// them by the id it gave the block, or by the place Bridge read its Markdown into.
+/// His notes on a draft, as `numbered` reads them, where a note on words also says whether it is a Comment or a Request
+/// change and names the block they are in: the Job finds them by the id it gave the block, or by the place Bridge read
+/// its Markdown into.
 fn numbered_in_blocks(notes: &[ItemNote]) -> Vec<String> {
     notes
         .iter()
         .filter_map(|note| {
             let said = numbered(std::slice::from_ref(note)).pop()?;
             Some(match note.on.as_ref().map(|on| on.block.trim()).filter(|block| !block.is_empty() && said.starts_with("On \"")) {
-                Some(block) => format!("In block `{block}`, on{}", &said["On".len()..]),
+                Some(block) => format!("{} in block `{block}`, on{}", if note.request { "Request change" } else { "Comment" }, &said["On".len()..]),
                 None => said,
             })
         })

@@ -960,8 +960,12 @@ impl JobView {
                 Act::Ask => this.ask_in_note(ix, &key, window, cx),
                 Act::Send => {
                     let note = this.typed_in(&key, Mode::Note, cx).trim().to_string();
+                    let extras = this.extras_of(&key, Mode::Note, cx);
+                    // His notes on the draft's words, made where the review sheet read it, go back with his words.
+                    if this.draft_sent_back_noted(ix, &key, &item, &note, extras.clone(), window, cx) {
+                        return;
+                    }
                     if !note.is_empty() {
-                        let extras = this.extras_of(&key, Mode::Note, cx);
                         this.settle(ix, key.clone(), Answer::SentBack(note.clone()), "/sessions/waiting/answer", answer(Some(note), extras), window, cx);
                     }
                 }

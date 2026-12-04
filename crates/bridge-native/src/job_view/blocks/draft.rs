@@ -199,7 +199,26 @@ impl JobView {
     pub(in crate::job_view) fn draft_item_notes(&self, job: &str, item: &str) -> Vec<ItemNote> {
         let Some(row) = item.strip_prefix("draft:") else { return Vec::new() };
         let notes = self.block_pages.draft_notes.get(&draft_key(true, job, row));
-        notes.into_iter().flatten().map(|note| ItemNote { text: note.said.clone(), on: Some(NoteOn { quote: note.quote.clone(), block: note.block.clone() }) }).collect()
+        notes.into_iter().flatten().map(|note| ItemNote { text: note.said.clone(), on: Some(NoteOn { quote: note.quote.clone(), block: note.block.clone() }), request: note.request }).collect()
+    }
+
+    /// The card's Send on a draft he made notes on: the notes and his words on the whole go back together, as the sheet sends
+    /// them. False where he made no notes on it, so the card sends its words alone.
+    #[allow(clippy::too_many_arguments)]
+    pub(in crate::job_view) fn draft_sent_back_noted(&mut self, ix: usize, key: &str, item: &str, words: &str, extras: ipc::AnswerExtras, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(job) = self.shown.clone() else { return false };
+        let mut notes = self.draft_item_notes(&job, item);
+        if notes.is_empty() {
+            return false;
+        }
+        if !words.is_empty() {
+            notes.push(ItemNote { text: words.to_string(), on: None, request: false });
+        }
+        let answer = ipc::ItemAnswer { session_id: ipc::SessionId::carried(job.to_string()), item: item.to_string(), how: ipc::ItemHow::SendBack, notes, extras };
+        let body = ipc::encode(&ipc::AnswerItems { items: vec![answer] }).map_err(|why| format!("{why:?}"));
+        self.draft_notes_spent(&job, item);
+        self.settle(ix, key.to_string(), super::super::acts::Answer::SentBack(words.to_string()), "/sessions/items/answer", body, window, cx);
+        true
     }
 
     /// His notes on a draft went with his Ask for changes: they are let go.

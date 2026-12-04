@@ -539,7 +539,9 @@ impl JobView {
     /// The same note. `lead` puts Send first at the left, as every row of the Needs you card stands.
     pub(super) fn note_under(&self, foot: &Foot, lead: bool, page: &Page, look: &Look, cx: &Context<Self>) -> AnyElement {
         let key = foot.key.as_str();
-        let blank = self.typed_in(key, Mode::Note, cx).trim().is_empty();
+        // A draft's notes on its words go back with no words of their own.
+        let noted = self.shown.as_ref().is_some_and(|job| !self.draft_item_notes(job, key).is_empty());
+        let blank = self.typed_in(key, Mode::Note, cx).trim().is_empty() && !noted;
         if foot.commit {
             let run = foot.run.clone();
             // `⌘Enter` in the box sends it back, as Send does.
