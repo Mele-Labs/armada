@@ -1864,7 +1864,9 @@ The native Bridge reads `BlockDocument` off `ipc` and draws it. Pocket's copy is
 **Refused with nothing kept**: `write_document` 422 `fleet.document_refused` naming each problem's place, such as `blocks[4].rows[2]` or `patch[2]`, at most twelve and a count of the rest; 422 `fleet.document_unknown` for a patch with no document of that name; 422 `fleet.document_unnamed` for a call that places no Job.
 
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
-**The event stream.** No new event: a revision kept publishes `session.changed` as a page's does, and a write that keeps nothing publishes nothing. The answer is ids alone, so a Job's write is small on the wire both ways. The open risk below is neither better nor worse.
+**The event stream.** No new event: a revision kept publishes `session.changed` as a page's does, and a write that keeps nothing publishes nothing.
+The answer is ids alone, so a Job's write is small on the wire both ways.
+The open risk below is neither better nor worse.
 
 ## A thread read cut at a row: `get_job_thread`'s `upto`
 
