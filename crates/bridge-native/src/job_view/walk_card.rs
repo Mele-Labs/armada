@@ -288,6 +288,35 @@ impl JobView {
         walks_in(rows_of(&held.items)).into_iter().find(|walk| walk.url == url)
     }
 
+    /// What a walk's row is named: the title the Job's thread gave the walk, else its registry name; a row Fleet worded in words of
+    /// its own keeps them. Never the bare `armada://` address.
+    pub(super) fn walk_title(&self, job: &str, url: &str, said: &str, cx: &gpui::App) -> String {
+        if !said.starts_with("armada://") && !said.is_empty() {
+            return said.to_string();
+        }
+        let held = super::walks_tab::walks_of(&self.thread_rows(job, cx)).into_iter().find(|walk| super::walks_tab::same_walk(&walk.url, url)).map(|walk| walk.title);
+        held.filter(|title| !title.is_empty()).or_else(|| super::rows::walk_of(url).map(str::to_string)).unwrap_or_else(|| said.to_string())
+    }
+
+    /// A press on the row of a walk a Job below owes him: that Job comes forward, and its walk opens as its own does, or, while
+    /// Fleet is still building it, its card in the thread.
+    pub(super) fn open_started_walk(&mut self, job: &str, url: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_job(job.to_string(), cx);
+        let (this, job, url) = (cx.entity(), job.to_string(), url.to_string());
+        window.defer(cx, move |window, cx| {
+            this.update(cx, |this, cx| {
+                if this.shown.as_deref() != Some(job.as_str()) {
+                    return;
+                }
+                if this.walk_building(&job, &url, cx) {
+                    this.go_to_walk(&url, window, cx);
+                } else {
+                    this.press_walk(&url, window, cx);
+                }
+            });
+        });
+    }
+
     /// Whether the thread draws a card for the walk at `url`: its row in Needs you stands in for the walk, and the band over the box
     /// leaves it out.
     pub(super) fn walk_card_stands(&self, id: &str, url: &str) -> bool {
