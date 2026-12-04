@@ -79,6 +79,7 @@ pub(super) fn a_page() -> PullRequestPageFacts {
                 id: "PRRT_1".into(),
                 path: "a.rs".into(),
                 line: Some(4),
+                start_line: None,
                 side: FactSide::Left,
                 resolved: false,
                 comments: vec![
@@ -104,6 +105,7 @@ pub(super) fn a_page() -> PullRequestPageFacts {
                 id: "PRRT_2".into(),
                 path: "b.rs".into(),
                 line: None,
+                start_line: None,
                 side: FactSide::Right,
                 resolved: true,
                 comments: vec![ThreadSaid {

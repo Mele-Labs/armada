@@ -258,6 +258,7 @@ fn page_of(manifest_id: ManifestId, number: u64, facts: PullRequestPageFacts) ->
                 id: thread.id,
                 path: thread.path,
                 line: thread.line,
+                start_line: thread.start_line,
                 side: match thread.side {
                     FactSide::Left => DiffSide::Left,
                     FactSide::Right => DiffSide::Right,
