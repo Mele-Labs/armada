@@ -164,7 +164,7 @@ impl Board {
         } else {
             match metric {
                 Some(reading) => self.metric_body(reading, shown_view, look, cx),
-                None => self.body(kind, placed.view, &fill, look, cx),
+                None => self.body(kind, placed.view, &fill, project, look, cx),
             }
         };
         // The System block grows over the board, and its frame is then set by the board's size and not by its cells.
@@ -299,7 +299,7 @@ impl Board {
     }
 
     /// What a block holds under its header: bones while it reads, why it could not, or its rows in the view it is in.
-    fn body(&self, kind: BlockKind, view: View, fill: &Fill, look: &Look, cx: &mut Context<Self>) -> AnyElement {
+    fn body(&self, kind: BlockKind, view: View, fill: &Fill, project: &Project, look: &Look, cx: &mut Context<Self>) -> AnyElement {
         let slug = kind.slug();
         let pad = look.length(token::SPACE_2);
         let scroll = |content: AnyElement| self.body_scroll(SharedString::from(format!("{slug}-body"))).flex_1().min_h_0().p(pad).child(content).into_any_element();
@@ -321,7 +321,13 @@ impl Board {
                     .into_any_element(),
             ),
             Fill::Ready(shown) => {
-                let content = self.rows(kind, view, shown, look, cx);
+                let rows = self.rows(kind, view, shown, look, cx);
+                // The Issues block keeps the rows that read, and says under them which tracker wants a token and which did not answer.
+                let notes = (kind == BlockKind::Issues).then(|| self.issues_notes(project, look, cx)).flatten();
+                let content = match notes {
+                    Some(notes) => div().flex().flex_col().child(rows).child(notes).into_any_element(),
+                    None => rows,
+                };
                 let tail = (kind == BlockKind::Run).then(|| self.tail_pane(look, cx)).flatten();
                 div().flex_1().min_h_0().flex().flex_col().child(scroll(content)).children(tail).into_any_element()
             }

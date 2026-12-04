@@ -2,7 +2,7 @@
 //! issue searches and the review lists Fleet already served, and the layout and the ranked issues of the project.
 
 use gpui::{App, AppContext as _, Task};
-use ipc::{AppRun, AppRunDraft, AppRunList, BoardLayout, IssueList, IssueQueries, ManifestConfig, MetricReadings, NamedAppRun, ProjectBoard, RankedIssues, SaveMetricToken, SaveProjectBoard, SearchIssues};
+use ipc::{AppRun, AppRunDraft, AppRunList, BoardLayout, IssueList, IssueQueries, ManifestConfig, MetricReadings, NamedAppRun, ProjectBoard, RankedIssues, SaveMetricToken, SaveProjectBoard, SaveTrackerToken, SearchIssues, TrackerTokenSaved};
 
 use crate::link::percent_encoded;
 use crate::settings::wire::{body, request, scoped, Ask, Refused};
@@ -60,6 +60,11 @@ pub fn save_metric_token(port: u16, project: &str, credential: &str, token: Stri
 /// features it matched.
 pub fn ranked_issues(port: u16, project: &str, cx: &App) -> Task<Result<RankedIssues, Refused>> {
     request(port, Ask::Get(format!("/projects/project/{}/ranked_issues", percent_encoded(project))), "RankedIssues", cx)
+}
+
+/// `POST /mods/tracker_tokens`: a tracker's token into this Mac's keychain, where its mod reads it, and the mod tried with it.
+pub fn save_tracker_token(port: u16, tracker: &str, token: String, cx: &App) -> Task<Result<TrackerTokenSaved, Refused>> {
+    request(port, Ask::Post("/mods/tracker_tokens".into(), body(&SaveTrackerToken { tracker: tracker.to_string(), token })), "TrackerTokenSaved", cx)
 }
 
 /// `GET /issue_queries/:repository`: the tracker's own Assigned to me, among what its guide says.

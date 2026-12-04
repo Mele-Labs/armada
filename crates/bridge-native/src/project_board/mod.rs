@@ -13,6 +13,7 @@ mod mock;
 mod model;
 mod presets;
 pub mod system;
+mod tracker_token;
 #[cfg(test)]
 mod ask_tests;
 #[cfg(test)]
@@ -35,6 +36,11 @@ use crate::titlebar::parts::{card, glyph, sans, tip, Btn, Weight};
 use crate::titlebar;
 use board::{Board, BoardEvent, Checkout};
 use layout::BlockKind;
+
+/// A walk begins: the mock board takes the projects of its scenario (`mock.rs`).
+pub fn begin_mock(scenario: &str, cx: &mut gpui::App) {
+    mock::begin(scenario, cx);
+}
 
 /// How a checkout reads: on the button, in its menu and in the button's name.
 fn checkout_name(checkout: &Checkout) -> String {

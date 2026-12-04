@@ -80,3 +80,10 @@
     size = "12px"
     status = "Proposed"
     notes = "Proposed 14 Nov 2026 for the native walk `native-claim-waits`. A store that did not answer is a connection that is not there, as the merge line's forge not answering draws it. Awaiting-review hue, tooltip `Not sent`, beside `Claims not sent yet`. The row carries no reservation."
+
+  [[icons.unplug.usage]]
+    means = "A repository whose tracker did not answer in time, on its line under the rows of a project's Issues block"
+    group = "Project board"
+    size = "16px"
+    status = "Proposed"
+    notes = "Proposed 4 Dec 2026 for the native walk `tracker-token`, for the owner to rule on. A tracker that did not answer is a connection that is not there, as a store or a forge that did not answer draws it. Warning hue, tooltip `Did not answer`, beside the repository's name and Fleet's sentence. Refused: `clock-alert`, never a timeout; `triangle-alert`, Doctor's."

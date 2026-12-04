@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use ipc::{
     AppRun, AppRunCheckout, AppRunDraft, AppRunDraftProcess, AppRunList, AppRunOpensIn, AppRunProcess, AppRunState, Instant, IssueState, ManifestId, MatchedBy, MatchedFeature, MetricAnswer, MetricCredential, MetricPoint,
-    MetricReading, MetricReadings, MetricRow, MetricState, MetricValue, RankedIssue, RankedIssues, RankedPull, RunPlace, ServerLink, TrackedIssue,
+    MetricReading, MetricReadings, MetricRow, MetricState, MetricValue, RankedIssue, RankedIssues, RankedPull, RunPlace, ServerLink, TrackedIssue, TrackerToken, UnansweredTracker,
 };
 
 use super::board::{Checkout, IssuesRead};
@@ -18,7 +18,9 @@ const POCKET: &str = "pocket-web";
 
 /// The project `id`, with the repositories the mock gives it: the first has two, the others one.
 pub fn project(id: &str, name: &str) -> Project {
-    let repositories = if id == crate::features::mock::PROJECT {
+    let repositories = if id == SHOP {
+        vec![Repository { id: SHOP_WEB.into(), name: SHOP_WEB.into() }, Repository { id: SHOP_API.into(), name: SHOP_API.into() }]
+    } else if id == crate::features::mock::PROJECT {
         vec![Repository { id: ARMADA.into(), name: "armada".into() }]
     } else {
         vec![Repository { id: POCKET.into(), name: name.to_lowercase() }]
@@ -197,8 +199,98 @@ pub fn issues() -> IssuesRead {
             why: None,
         }],
         by_librarian: None,
+        needs_token: Vec::new(),
+        unanswered: Vec::new(),
     };
     IssuesRead { mine, ranked }
+}
+
+// ---- Shop: a tracker without its token ---------------------------------------------------------------------------------
+
+/// The walk whose board is Shop's: a project of two repositories whose tracker has no token on this Mac.
+pub const SHOP_SCENARIO: &str = "tracker-token";
+pub const SHOP: &str = "shop";
+const SHOP_WEB: &str = "shop-web";
+const SHOP_API: &str = "shop-api";
+/// The tracker Shop's issues are in, as its mod is named.
+pub const SHOP_TRACKER: &str = "shortcut";
+
+/// Held while a walk of Shop's board runs: the mock board's one project is Shop.
+struct ShopHeld;
+impl gpui::Global for ShopHeld {}
+
+/// A walk begins: Shop is the mock board's project on its own scenario, and the board's usual projects on any other.
+pub fn begin(scenario: &str, cx: &mut gpui::App) {
+    if scenario == SHOP_SCENARIO {
+        cx.set_global(ShopHeld);
+    } else if cx.has_global::<ShopHeld>() {
+        cx.remove_global::<ShopHeld>();
+    }
+}
+
+/// The projects the mock board offers, as `(id, name)`: Shop alone while its walk runs.
+pub fn chips(cx: &gpui::App) -> Vec<(String, String)> {
+    if cx.has_global::<ShopHeld>() {
+        vec![(SHOP.to_string(), "Shop".to_string())]
+    } else {
+        crate::features::mock::projects()
+    }
+}
+
+/// The issues each project reads on the mock: Shop's ask for a token, the rest read whole.
+pub fn issues_of(project: &str) -> IssuesRead {
+    if project == SHOP { shop_issues(false) } else { issues() }
+}
+
+/// The board Fleet keeps for a project on the mock: Shop's has its Issues block wide and tall under System, so the rows, the
+/// token's field and the line for the repository that did not answer are all on screen. The rest keep none.
+pub fn kept_of(project: &str) -> Option<ipc::BoardLayout> {
+    let block = |kind: &str, x: u8, y: u8, w: u8, h: u8, view: &str| ipc::BoardBlock { kind: kind.into(), x, y, w, h, view: view.into() };
+    (project == SHOP).then(|| ipc::BoardLayout {
+        blocks: vec![
+            block("system", 0, 0, 6, 4, "graph"),
+            block("issues", 0, 4, 6, 4, "table"),
+            block("run", 0, 8, 3, 2, "list"),
+            block("needs-you", 3, 8, 3, 2, "list"),
+            block("reviews", 0, 10, 3, 2, "cards"),
+            block("features", 3, 10, 3, 2, "cards"),
+            block("checks", 0, 12, 3, 2, "list"),
+        ],
+    })
+}
+
+fn shop_issue(reference: &str, title: &str) -> RankedIssue {
+    let mut one = issue(reference, title, &[]);
+    one.url = format!("https://example.com/shop/{reference}");
+    RankedIssue { manifest_id: Some(ManifestId::carried(SHOP_WEB)), issue: one, features: Vec::new(), jobs: 0, why: None }
+}
+
+/// Shop's Issues as Fleet answers them: shop-web's issues read, the tracker wants this Mac's token, and shop-api's did not
+/// answer in time. Once the token is kept, its issues read too and it is wanted no longer.
+pub fn shop_issues(token_kept: bool) -> IssuesRead {
+    let mut might_pick_up = vec![shop_issue("sc-1042", "Checkout button stays disabled after a coupon"), shop_issue("sc-1037", "Cart badge counts removed items")];
+    let needs_token = if token_kept {
+        might_pick_up.push(shop_issue("sc-1051", "Search lists sold out items first"));
+        might_pick_up.push(shop_issue("sc-1049", "Order emails show the wrong time zone"));
+        Vec::new()
+    } else {
+        vec![TrackerToken {
+            tracker: SHOP_TRACKER.into(),
+            how: Some("A Shortcut API token, made under Settings, API Tokens".into()),
+            url: Some("https://app.shortcut.com/settings/account/api-tokens".into()),
+        }]
+    };
+    let ranked = RankedIssues {
+        project: SHOP.into(),
+        days: 30,
+        fetched_at: None,
+        might_pick_up,
+        might_be_interested: Vec::new(),
+        by_librarian: None,
+        needs_token,
+        unanswered: vec![UnansweredTracker { manifest_id: Some(ManifestId::carried(SHOP_API)), said: "The tracker did not answer within 12 seconds".into() }],
+    };
+    IssuesRead { mine: Vec::new(), ranked }
 }
 
 // ---- metrics ---------------------------------------------------------------------------------------------------------

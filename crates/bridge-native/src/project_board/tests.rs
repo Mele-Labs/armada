@@ -447,6 +447,45 @@ fn the_issues_block_draws_each_row_named_by_title_reference_and_features(cx: &mu
     assert!(drawn(cx, Role::Button, "Pocket offline, armada-71cc"));
 }
 
+/// Shop's board, whose tracker wants this Mac's token and whose second repository did not answer.
+fn shop_board(cx: &mut TestAppContext) -> (Entity<Board>, &mut VisualTestContext) {
+    cx.update(|cx| super::mock::begin(super::mock::SHOP_SCENARIO, cx));
+    board_keeping(cx, None)
+}
+
+#[gpui::test]
+fn a_tracker_with_no_token_draws_a_field_and_save_keeps_it_then_reads_the_issues_again(cx: &mut TestAppContext) {
+    let (board, cx) = shop_board(cx);
+    assert!(drawn(cx, Role::Label, "Shortcut needs a token on this Mac"));
+    assert!(drawn(cx, Role::Image, "No token on this Mac"), "its state is a glyph with words");
+    assert!(drawn(cx, Role::Link, "Make a token for Shortcut"), "it names where the token is made");
+    assert!(drawn(cx, Role::TextInput, "Token for Shortcut"));
+    assert!(drawn(cx, Role::Button, "Checkout button stays disabled after a coupon, sc-1042"), "the rows that read stay above it");
+    let input = board.read_with(cx, |board, _| board.tracker_fields.get(super::mock::SHOP_TRACKER).map(|field| field.input.clone())).expect("a field for the tracker");
+    cx.update(|window, cx| {
+        window.activate_window();
+        input.update(cx, |state, cx| state.focus(window, cx));
+    });
+    cx.simulate_input("sc-secret-token");
+    redraw(cx);
+    assert!(cx.update(|_, cx| input.read(cx).value() == "sc-secret-token"), "the field holds what was pasted");
+    assert!(!cx.update(|_, cx| crate::drafts::holds("sc-secret-token", cx)), "a token is never kept as a draft");
+    press(cx, Role::Button, "Save the token for Shortcut");
+    assert_eq!(board.read_with(cx, |board, _| board.mock_asked.clone()), ["save_tracker_token:shortcut", "list_ranked_issues"], "the token is sent, then the issues are asked for again");
+    assert!(!drawn(cx, Role::TextInput, "Token for Shortcut"), "the field is gone once the token is kept");
+    assert!(board.read_with(cx, |board, _| board.tracker_fields.is_empty()), "and nothing holds the words");
+    assert!(drawn(cx, Role::Button, "Search lists sold out items first, sc-1051"), "the tracker's issues read");
+}
+
+#[gpui::test]
+fn a_repository_that_did_not_answer_keeps_the_rows_that_read_and_draws_one_quiet_line(cx: &mut TestAppContext) {
+    let (_board, cx) = shop_board(cx);
+    assert!(drawn(cx, Role::Button, "Checkout button stays disabled after a coupon, sc-1042"), "shop-web's rows are drawn");
+    assert!(drawn(cx, Role::Button, "Cart badge counts removed items, sc-1037"));
+    assert!(drawn(cx, Role::Status, "shop-api: The tracker did not answer within 12 seconds"), "the repository is named with Fleet's sentence");
+    assert!(drawn(cx, Role::Image, "Did not answer"));
+}
+
 #[test]
 fn the_pull_requests_of_others_are_a_second_section_headed_once_and_left_out_where_a_list_holds_them() {
     let read = super::mock::issues();

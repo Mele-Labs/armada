@@ -46,6 +46,7 @@ impl Stage {
         crate::drafts::forget_all(cx);
         crate::pairing::begin_mock(walk.scenario, cx);
         crate::graph::mock::begin(walk.scenario, cx);
+        crate::project_board::begin_mock(walk.scenario, cx);
         crate::jobs::first_mate::begin_mock(walk.scenario, cx);
         crate::jobs::lead::begin_mock(walk.scenario, cx);
         cx.set_global(crate::jobs::WalkGroup(if BY_STATE.contains(&walk.name) { crate::jobs::Group::State } else { crate::jobs::Group::Project }));

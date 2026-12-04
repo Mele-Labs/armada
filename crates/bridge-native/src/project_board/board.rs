@@ -123,7 +123,7 @@ pub struct Tail {
 /// secret is not persisted by Bridge, so nothing here writes it anywhere, and the field is dropped once the token is sent.
 pub(super) struct TokenField {
     pub input: Entity<InputState>,
-    _sub: Subscription,
+    pub(super) _sub: Subscription,
 }
 
 /// What a read was made for.
@@ -138,7 +138,7 @@ struct Key {
 pub struct Board {
     pub(super) source: Source,
     reviews: Option<Entity<ReviewsScreen>>,
-    window: AnyWindowHandle,
+    pub(super) window: AnyWindowHandle,
     /// The project the board was last made ready for, so a change of project is told from a redraw.
     shown: Option<String>,
     layouts: HashMap<String, Stored>,
@@ -186,6 +186,14 @@ pub struct Board {
     pub(super) token_fields: HashMap<String, TokenField>,
     /// The tokens on their way to Fleet, by recipe id.
     pub(super) saving_tokens: HashMap<String, Task<()>>,
+    /// The paste field of each tracker the Issues block says has no token on this Mac, by tracker (`tracker_token.rs`).
+    pub(super) tracker_fields: HashMap<String, TokenField>,
+    /// The trackers' tokens on their way to Fleet, by tracker.
+    pub(super) saving_trackers: HashMap<String, Task<()>>,
+    /// Fleet's sentence for a tracker's token it refused, by tracker, until the next save.
+    pub(super) tracker_refused: HashMap<String, String>,
+    /// What a mock board was asked of Fleet, in order, as `operation:argument`.
+    pub(super) mock_asked: Vec<String>,
     /// The Dashboard tab is the one in front of the Project place; the metrics are asked for only while it is.
     front: bool,
     tasks: HashMap<&'static str, Task<()>>,
@@ -261,6 +269,10 @@ impl Board {
             metrics: None,
             token_fields: HashMap::new(),
             saving_tokens: HashMap::new(),
+            tracker_fields: HashMap::new(),
+            saving_trackers: HashMap::new(),
+            tracker_refused: HashMap::new(),
+            mock_asked: Vec::new(),
             front: true,
             tasks: HashMap::new(),
             ticker: None,
@@ -275,7 +287,7 @@ impl Board {
     fn chips(&self, cx: &App) -> Vec<(String, String)> {
         match &self.source {
             Source::Live(fleet) => fleet.read(cx).held().projects.as_ref().map(|read| read.projects.iter().map(|one| (one.id.clone(), one.name.clone())).collect()).unwrap_or_default(),
-            Source::Mock => crate::features::mock::projects(),
+            Source::Mock => mock::chips(cx),
         }
     }
 
@@ -630,7 +642,7 @@ impl Board {
         }
     }
 
-    fn port(&self, cx: &App) -> Option<u16> {
+    pub(super) fn port(&self, cx: &App) -> Option<u16> {
         match &self.source {
             Source::Live(fleet) => fleet.read(cx).held().port(),
             Source::Mock => None,
@@ -667,6 +679,8 @@ impl Board {
             self.issues = None;
             self.metrics = None;
             self.token_fields.clear();
+            self.tracker_fields.clear();
+            self.tracker_refused.clear();
         }
         if manifests_changed || project_changed {
             self.configs = None;
@@ -933,7 +947,7 @@ impl Board {
 
     /// The issues Fleet ranked for the project, and what is assigned to him, which is each tracker's own Assigned to me run as
     /// one query.
-    fn read_issues(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn read_issues(&mut self, cx: &mut Context<Self>) {
         let (Some(port), Some(project)) = (self.port(cx), self.project(cx)) else { return };
         let manifests: Vec<String> = project.repositories.iter().take(MOST_REPOSITORIES).map(|one| one.id.clone()).collect();
         let ranked = wire::ranked_issues(port, &project.id, cx);
@@ -951,8 +965,7 @@ impl Board {
             }
             let _ = this.update(cx, |this, cx| {
                 if this.project(cx).is_some_and(|now| now.id == project_id) {
-                    this.issues = Some(ranked.map(|ranked| IssuesRead { mine, ranked }).map_err(|why| why.said));
-                    cx.notify();
+                    this.apply_issues(ranked.map(|ranked| IssuesRead { mine, ranked }).map_err(|why| why.said), cx);
                 }
             });
         }));
@@ -1282,10 +1295,16 @@ impl Board {
         self.since = Some(Ok(crate::features::mock::since(Utc::now() - chrono::Duration::days(crate::features::mock::SINCE_DAYS_AGO))));
         self.runs = mock::runs(&project, self.checkout.job().is_some());
         self.drafts.clear();
-        self.issues = Some(Ok(mock::issues()));
         self.metrics = Some(mock::readings(&project.id));
         self.token_fields.clear();
         self.saving_tokens.clear();
+        self.tracker_fields.clear();
+        self.saving_trackers.clear();
+        self.tracker_refused.clear();
+        self.apply_issues(Ok(mock::issues_of(&project.id)), cx);
+        if let Some(kept) = mock::kept_of(&project.id) {
+            self.kept.entry(project.id.clone()).or_insert(kept);
+        }
         self.readings_changed(cx);
         self.apply_kept(&project.id, self.kept.get(&project.id).cloned(), cx);
         self.apply_preset(&project.id);
