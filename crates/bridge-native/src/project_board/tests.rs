@@ -25,7 +25,7 @@ pub(super) fn ready(cx: &mut TestAppContext) {
 }
 
 /// The window's outermost element, which clears the book of what was drawn each frame, as the app's own root does.
-struct Rooted(AnyView);
+pub(super) struct Rooted(pub(super) AnyView);
 
 impl Render for Rooted {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
@@ -335,7 +335,7 @@ fn a_hidden_block_lets_the_rest_rise_and_an_added_one_takes_the_first_free_cells
     let kind = presets::Kind::Web;
     let mut layout = presets::preset(kind);
     layout.hide(BlockKind::Run);
-    assert_eq!(layout.missing(), [BlockKind::Run]);
+    assert_eq!(layout.missing(), [BlockKind::Run, BlockKind::Decisions], "Open decisions is in no preset");
     assert_eq!(layout.block(BlockKind::Reviews).map(|one| (one.x, one.y)), Some((0, BOARD_ROWS)), "Reviews rises into the room Run left, up to the System block");
     layout.add(BlockKind::Run);
     let run = layout.block(BlockKind::Run).copied().expect("Run is back");

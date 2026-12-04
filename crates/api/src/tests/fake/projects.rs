@@ -138,6 +138,7 @@ impl Projects for FakeDaemon {
             delivery: None,
             autonomy: Vec::new(),
             workflows: Vec::new(),
+            jobs_may_change: None,
         })
     }
 

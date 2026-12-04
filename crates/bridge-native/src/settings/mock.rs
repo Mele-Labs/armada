@@ -627,6 +627,7 @@ impl MockFleet {
             delivery: Some(ResolvedValue { learned: own_delivery.as_deref() == Some("auto_land"), ..word(own_delivery, kit_delivery, None) }),
             autonomy: Vec::new(),
             workflows,
+            jobs_may_change: None,
         }
     }
 

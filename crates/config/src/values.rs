@@ -13,17 +13,17 @@
 use std::path::Path;
 
 use core_model::rule::{ActKind, Autonomy, AutonomyDefaults};
-use core_model::{AgentStarts, AutoMerge, FEWEST_JOBS_AT_ONCE, MOST_JOBS_AT_ONCE, SHIPPED_JOBS_AT_ONCE, Board, BoardBlock, Layer, Look, PrMode, ReviewMode, Reviews, ReviewsNamed, TrackerNamed, Values, WalkReview, DeliverySetting};
+use core_model::{AgentStarts, AutoMerge, BoardAct, JobsMay, JobsMayChange, FEWEST_JOBS_AT_ONCE, MOST_JOBS_AT_ONCE, SHIPPED_JOBS_AT_ONCE, Board, BoardBlock, Layer, Look, PrMode, ReviewMode, Reviews, ReviewsNamed, TrackerNamed, Values, WalkReview, DeliverySetting};
 use serde_yaml_ng::{Mapping, Value};
 
 use crate::error::{Fault, LoadError, Refusal};
 use crate::settings::{SHIPPED_THEME, SPACINGS};
 use crate::yaml::{self, Table};
 
-const KEYS: &[&str] = &["pr_mode", "auto_merge", "review_model", "look", "tracker", "reviews", "agent_starts", "jobs_at_once", "delivery", "workflows_off", "review_on_new_pr"];
-/// Kit's keys: a tracker and the workflows switched off are a Project's, so Kit's block refuses it as it does any key it has no word for.
+const KEYS: &[&str] = &["pr_mode", "auto_merge", "review_model", "look", "tracker", "reviews", "agent_starts", "jobs_at_once", "delivery", "workflows_off", "review_on_new_pr", "jobs_may_change"];
+/// Kit's keys: a tracker, the workflows switched off and what Jobs may change are a Project's, so Kit's block refuses it as it does any key it has no word for.
 const KIT_KEYS: &[&str] = &["pr_mode", "auto_merge", "review_model", "look", "reviews", "agent_starts", "jobs_at_once", "delivery"];
-const LOOK: &[&str] = &["layout", "theme", "density", "board", "metrics"];
+const LOOK: &[&str] = &["layout", "theme", "density", "board", "metrics", "pinned", "decisions"];
 const BOARD: &[&str] = &["blocks"];
 const BLOCK: &[&str] = &["kind", "x", "y", "w", "h", "view"];
 const REVIEWS: &[&str] = &["plans", "pull_requests", "walks"];
@@ -33,6 +33,9 @@ const REVIEW_MODES_LEGAL: &[&str] = &["off", "review", "review_and_approve"];
 /// A walk takes no `review_and_approve`: it is the person's to look at.
 const WALK_REVIEWS: &[(&str, WalkReview)] = &[("off", WalkReview::Off), ("review", WalkReview::Review)];
 const WALK_REVIEWS_LEGAL: &[&str] = &["off", "review"];
+const JOBS_MAY: &[(&str, JobsMay)] = &[("ask", JobsMay::Ask), ("add", JobsMay::Add), ("off", JobsMay::Off)];
+const JOBS_MAY_LEGAL: &[&str] = &["ask", "add", "off"];
+const BOARD_ACTS: &[&str] = &["layout", "metrics", "pinned", "noting", "settling"];
 const AGENT_STARTS: &[(&str, AgentStarts)] = &[("at_once", AgentStarts::AtOnce), ("ask_me", AgentStarts::AskMe)];
 const AGENT_STARTS_LEGAL: &[&str] = &["at_once", "ask_me"];
 const DELIVERIES: &[(&str, DeliverySetting)] = &[
@@ -105,8 +108,14 @@ pub(crate) fn read_block(key: &str, root: &Value, with_tracker: bool, out: &mut 
             .unwrap_or_default(),
         None => Vec::new(),
     };
+    let jobs_at = table.at("jobs_may_change");
+    let jobs_may_change = match with_tracker.then(|| table.optional("jobs_may_change")).flatten() {
+        Some(value) => read_jobs_may_change(&jobs_at, value, out),
+        None => JobsMayChange::default(),
+    };
     table.close(if with_tracker { KEYS } else { KIT_KEYS }, out);
     Values {
+        jobs_may_change,
         pr_mode,
         auto_merge,
         review_model: review_model.map(|model| model.trim().to_string()),
@@ -136,6 +145,19 @@ fn read_reviews(key: &str, root: &Value, out: &mut Vec<Refusal>) -> ReviewsNamed
     ReviewsNamed { plans, pull_requests, walks }
 }
 
+/// The `jobs_may_change:` block. **A kind it does not name is what ships.**
+fn read_jobs_may_change(key: &str, root: &Value, out: &mut Vec<Refusal>) -> JobsMayChange {
+    let mut named = JobsMayChange::default();
+    let Some(mut table) = Table::open(key, root, out) else { return named };
+    for act in BoardAct::ALL {
+        let at = table.at(act.as_wire());
+        let may = table.optional(act.as_wire()).and_then(|value| yaml::word(&at, value, JOBS_MAY, JOBS_MAY_LEGAL, JOBS_MAY_LEGAL, out));
+        named.name(*act, may);
+    }
+    table.close(BOARD_ACTS, out);
+    named
+}
+
 fn read_look(key: &str, root: &Value, out: &mut Vec<Refusal>) -> Look {
     let Some(mut table) = Table::open(key, root, out) else { return Look::default() };
     let layout = table.optional("layout").and_then(|value| yaml::text(&table.at("layout"), value, out));
@@ -152,8 +174,12 @@ fn read_look(key: &str, root: &Value, out: &mut Vec<Refusal>) -> Look {
     let board = table.optional("board").map(|value| read_board(&board_at, value, out));
     let metrics_at = table.at("metrics");
     let metrics = table.optional("metrics").map(|value| crate::metrics::read_metrics(&metrics_at, value, out)).unwrap_or_default();
+    let pinned_at = table.at("pinned");
+    let pinned = table.optional("pinned").map(|value| crate::board_lists::read_pinned(&pinned_at, value, out)).unwrap_or_default();
+    let decisions_at = table.at("decisions");
+    let decisions = table.optional("decisions").map(|value| crate::board_lists::read_decisions(&decisions_at, value, out)).unwrap_or_default();
     table.close(LOOK, out);
-    Look { layout, theme, density, board, metrics }
+    Look { layout, theme, density, board, metrics, pinned, decisions }
 }
 
 /// The `look.board:` block, `blocks:` a list. **An empty list is a board with no block drawn**, not a refusal, and is
@@ -225,6 +251,12 @@ pub(crate) fn block_value(values: &Values) -> Option<Value> {
     if !values.look.metrics.is_empty() {
         look.insert(text("metrics"), crate::metrics::metrics_value(&values.look.metrics));
     }
+    if !values.look.pinned.is_empty() {
+        look.insert(text("pinned"), crate::board_lists::pinned_value(&values.look.pinned));
+    }
+    if !values.look.decisions.is_empty() {
+        look.insert(text("decisions"), crate::board_lists::decisions_value(&values.look.decisions));
+    }
     if !look.is_empty() {
         block.insert(text("look"), Value::Mapping(look));
     }
@@ -266,6 +298,15 @@ pub(crate) fn block_value(values: &Values) -> Option<Value> {
     }
     if !values.review_on_new_pr.is_empty() {
         block.insert(text("review_on_new_pr"), Value::Sequence(values.review_on_new_pr.iter().map(|id| text(id)).collect()));
+    }
+    let mut jobs = Mapping::new();
+    for act in BoardAct::ALL {
+        if let Some(may) = values.jobs_may_change.named(*act) {
+            jobs.insert(text(act.as_wire()), text(may.as_wire()));
+        }
+    }
+    if !jobs.is_empty() {
+        block.insert(text("jobs_may_change"), Value::Mapping(jobs));
     }
     (!block.is_empty()).then_some(Value::Mapping(block))
 }
@@ -309,7 +350,7 @@ pub fn shipped_values() -> Values {
         pr_mode: Some(PrMode::Ready),
         auto_merge: Some(AutoMerge::Never),
         review_model: None,
-        look: Look { layout: None, theme: Some(SHIPPED_THEME.to_string()), density: Some("default".to_string()), board: None, metrics: Vec::new() },
+        look: Look { layout: None, theme: Some(SHIPPED_THEME.to_string()), density: Some("default".to_string()), ..Look::default() },
         tracker: None,
         reviews: ReviewsNamed::default(),
         agent_starts: Some(AgentStarts::AtOnce),
@@ -317,6 +358,7 @@ pub fn shipped_values() -> Values {
         delivery: None,
         workflows_off: Vec::new(),
         review_on_new_pr: Vec::new(),
+        jobs_may_change: JobsMayChange::default(),
     }
 }
 

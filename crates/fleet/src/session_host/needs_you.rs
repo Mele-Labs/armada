@@ -68,6 +68,7 @@ const fn rule(place: Place, dismiss: Dismiss) -> Rule {
 /// | `job_held` | questions | plain: the Job is told it was dismissed with no answer |
 /// | `fleet_ask` | questions | none: a choice puts it away; only ever To review's `fleet` |
 /// | `check_leftovers` | questions | none: Fleet refuses it; its card waives, sends back or rules |
+/// | `board_proposal` | questions | skip: the proposal is dismissed, and the Job is told |
 fn rule_of(source: WaitingSource) -> Rule {
     use Place::{ByAct, Done, Questions, Review, Walks};
     match source {
@@ -104,6 +105,7 @@ fn rule_of(source: WaitingSource) -> Rule {
         WaitingSource::GoalMet => rule(Questions, Dismiss::None),
         WaitingSource::SecretCommands | WaitingSource::UatCommand | WaitingSource::UatWrite => rule(Questions, Dismiss::Skip),
         WaitingSource::AccountSignIn => rule(Questions, Dismiss::Skip),
+        WaitingSource::BoardProposal => rule(Questions, Dismiss::Skip),
         WaitingSource::FleetAsk => rule(Questions, Dismiss::None),
         WaitingSource::CheckLeftovers => rule(Questions, Dismiss::None),
         WaitingSource::CheckAsk => rule(Questions, Dismiss::None),

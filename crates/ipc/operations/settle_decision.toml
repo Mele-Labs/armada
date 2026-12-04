@@ -1,0 +1,11 @@
+[operations.settle_decision]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Propose the outcome of an open decision of this Job's own project, once the person has said it or the work has. By default it waits for his Approve in his Needs you and the answer carries proposal; where the project adds it straight away it is settled at once. You are told when he answers. Body: {decision, outcome, session_id?}, decision the id read_project_board lists. Answers every decision of the project"
+notes = """
+`POST /project_board/decisions/settle`, body `SettleDecision { decision, outcome, session_id? }`. Answers `ProjectDecisions`, with `proposal` the held `BoardProposal` (change `settle`, question `Settle the decision <question> as <outcome>?`) where it was not written. `docs/practices/protocol/projects.md`, *Open decisions*.
+
+`values.jobs_may_change.settling` decides, `ask` where the project names none: `ask` holds it until he approves or dismisses it, `add` settles it at once, `off` is 409 `fleet.board_change_off`. Settling keeps `outcome`, `settled_by` (the Job's title) and `settled_at` on the decision in the project's file. His own `settle_project_decision` is always direct. Once the decision is settled, every proposal still held for it is dropped and each Job that held one is told. 404 `fleet.no_such_decision` for an id the project keeps none by. 409 `fleet.decision_settled` for one settled already. 422 `fleet.decision_refused` for a blank outcome. The Job is placed as `read_project_board`'s is, with its refusals.
+"""

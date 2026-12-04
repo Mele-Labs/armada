@@ -22,6 +22,8 @@ pub enum BlockKind {
     Issues,
     Features,
     Checks,
+    /// The questions the project waits on him for, and what he settled.
+    Decisions,
     /// One live metric of the project, by its recipe's id. The id is interned, so the kind stays `Copy` like the others.
     Metric(&'static str),
 }
@@ -56,7 +58,7 @@ impl<'de> Deserialize<'de> for BlockKind {
 
 impl BlockKind {
     /// The kinds Bridge draws whatever the project keeps. A metric block stands on a recipe, so it is not among them.
-    pub const ALL: [BlockKind; 7] = [BlockKind::System, BlockKind::Needs, BlockKind::Run, BlockKind::Reviews, BlockKind::Issues, BlockKind::Features, BlockKind::Checks];
+    pub const ALL: [BlockKind; 8] = [BlockKind::System, BlockKind::Needs, BlockKind::Run, BlockKind::Reviews, BlockKind::Issues, BlockKind::Features, BlockKind::Checks, BlockKind::Decisions];
 
     /// The metric block of the recipe `id`.
     pub fn metric(id: &str) -> BlockKind {
@@ -82,6 +84,7 @@ impl BlockKind {
             BlockKind::Issues => "Issues",
             BlockKind::Features => "Features",
             BlockKind::Checks => "Checks and commands",
+            BlockKind::Decisions => "Open decisions",
             BlockKind::Metric(id) => id,
         }
     }
@@ -96,6 +99,7 @@ impl BlockKind {
             BlockKind::Issues => "issues".to_string(),
             BlockKind::Features => "features".to_string(),
             BlockKind::Checks => "checks".to_string(),
+            BlockKind::Decisions => "decisions".to_string(),
             BlockKind::Metric(id) => format!("{METRIC_PREFIX}{id}"),
         }
     }
@@ -119,6 +123,7 @@ impl BlockKind {
             BlockKind::Issues => &[View::Table, View::List, View::Cards],
             BlockKind::Features => &[View::Cards, View::List, View::Picture],
             BlockKind::Checks => &[View::List, View::Table],
+            BlockKind::Decisions => &[View::List, View::Table],
             // Picture is offered only where the reading carries one, which the kind cannot tell (`metric::offered`).
             BlockKind::Metric(_) => &[View::List, View::Table, View::Cards, View::Graph, View::Picture],
         }

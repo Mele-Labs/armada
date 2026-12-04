@@ -258,7 +258,7 @@ impl Fleet {
     }
 
     /// `recipe` run once, and nothing kept: a try asks its token and reads, whatever the interval.
-    async fn metric_tried(&self, recipe: &MetricRecipe) -> (MetricReading, Option<MetricAnswer>) {
+    pub(crate) async fn metric_tried(&self, recipe: &MetricRecipe) -> (MetricReading, Option<MetricAnswer>) {
         let blank = Entry::default();
         let token = match &recipe.credential {
             None => None,
@@ -291,18 +291,7 @@ impl Fleet {
             let said = format!("The recipe {} did not read, so it is not kept: {why}", recipe.id);
             return Err(Refusal::Unacceptable(self.project_refusal(UNREADABLE, said)));
         }
-        let mut recipes: Vec<MetricRecipe> = held.values().look.metrics.iter().map(recipe_wire).collect();
-        match recipes.iter_mut().find(|one| one.id == recipe.id) {
-            Some(same) => *same = recipe.clone(),
-            None => recipes.push(recipe.clone()),
-        }
-        let mut board = held.values().look.board.as_ref().map(crate::values::board_wire);
-        if let Some(board) = board.as_mut().filter(|board| !board.blocks.iter().any(|one| one.kind == recipe.block_kind())) {
-            let below = board.blocks.iter().map(|one| u16::from(one.y) + u16::from(one.h)).max().unwrap_or(0);
-            let y = u8::try_from(below).unwrap_or(u8::MAX);
-            board.blocks.push(BoardBlock { kind: recipe.block_kind(), x: 0, y, w: BLOCK_WIDTH, h: BLOCK_HEIGHT, view: "list".to_string() });
-        }
-        self.metrics_written(&project, recipes, board).await?;
+        self.metric_kept(&project, &held, &recipe).await?;
         // What it read is what the dashboard's next ask finds, so the call is not made twice.
         let slot = self.metrics_held().of(&project, &recipe.id);
         let mut entry = slot.lock().await;
@@ -315,6 +304,23 @@ impl Fleet {
             _ => reading,
         };
         Ok(MetricSaved { project, recipe, reading })
+    }
+
+    /// `recipe` into the project's file, replacing the one of its id, **with its block at the bottom of a saved board**
+    /// where the board has none. Not tried: `save_metric` tries first, and a Job's proposal was tried as it was held.
+    pub(crate) async fn metric_kept(&self, project: &str, held: &core_model::Project, recipe: &MetricRecipe) -> Result<(), Refusal> {
+        let mut recipes: Vec<MetricRecipe> = held.values().look.metrics.iter().map(recipe_wire).collect();
+        match recipes.iter_mut().find(|one| one.id == recipe.id) {
+            Some(same) => *same = recipe.clone(),
+            None => recipes.push(recipe.clone()),
+        }
+        let mut board = held.values().look.board.as_ref().map(crate::values::board_wire);
+        if let Some(board) = board.as_mut().filter(|board| !board.blocks.iter().any(|one| one.kind == recipe.block_kind())) {
+            let below = board.blocks.iter().map(|one| u16::from(one.y) + u16::from(one.h)).max().unwrap_or(0);
+            let y = u8::try_from(below).unwrap_or(u8::MAX);
+            board.blocks.push(BoardBlock { kind: recipe.block_kind(), x: 0, y, w: BLOCK_WIDTH, h: BLOCK_HEIGHT, view: "list".to_string() });
+        }
+        self.metrics_written(project, recipes, board).await
     }
 
     /// `save_metric`.
