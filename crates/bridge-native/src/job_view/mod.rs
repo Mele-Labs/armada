@@ -487,6 +487,9 @@ pub struct JobView {
     mock: HashMap<String, HeldThread>,
     /// What the mock's Needs you says for each Job, as Fleet's view would: grouped from the record.
     mock_needs: HashMap<String, ipc::NeedsYou>,
+    /// Acts on a row a Job below raised, waiting for that Job's Needs you to be held, and the one watch of Fleet that runs them.
+    owner_acts: Vec<dock::OwnerAct>,
+    owner_wait: Option<Subscription>,
     /// The sends the mock keeps for a Mac asleep, as Fleet's `GET /queued` would answer.
     mock_queued: ipc::QueuedList,
     /// What the Artifacts, Pull requests and Issues lists keep for each Job: chip, sort, folds and cursor, and their Find boxes.
@@ -808,6 +811,8 @@ impl JobView {
             #[cfg(test)]
             mock_refusing: Vec::new(),
             mock_refusals: crate::mock::refusals(),
+            owner_acts: Vec::new(),
+            owner_wait: None,
             mock_changes,
             shown: None,
             compact_refused: HashMap::new(),
@@ -1129,6 +1134,7 @@ impl JobView {
     fn sync(&mut self, id: &SharedString, cx: &mut Context<Self>) {
         self.want_needs(id, cx);
         self.want_older_build(id, cx);
+        self.want_started_builds(id, cx);
         self.want_looks(id, cx);
         self.want_retro(id, cx);
         self.want_watches(id, cx);
