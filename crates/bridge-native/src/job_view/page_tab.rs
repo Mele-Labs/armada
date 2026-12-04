@@ -634,6 +634,8 @@ impl JobView {
             .row_tab_list(id)
             .into_iter()
             .filter(|tab| tab.kind == super::row_tabs::RowKind::Document)
+            // A document written as blocks is drawn natively (`blocks`), never in a web view.
+            .filter(|tab| !ipc::blocks::is_block_document(&tab.key))
             .filter_map(|tab| super::review::document_card(&held, &tab.key).map(|card| (tab.key.clone(), card.revision, card.title.clone())))
             .collect();
         let tabs = self.row_tabs.entry(id.clone()).or_default();
@@ -668,6 +670,7 @@ impl JobView {
             self.row_tabs.entry(id.clone()).or_default().pages.insert(page, (tab.clone(), carrying));
             self.fetch_page(tab, window, cx);
         }
+        self.blocks_sync(window, cx);
         self.sync_readers(id, window, cx);
     }
 
@@ -676,7 +679,8 @@ impl JobView {
     /// never a picture of it. A page whose revision the Job drew again is read again, and a document he opens is told seen.
     pub(super) fn sync_panel_pages(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let chosen = self.review_chosen().filter(|_| self.review_open());
-        let wanted: Vec<(String, u32, String)> = chosen.as_ref().map(|item| self.panel_pages_of(item, cx)).unwrap_or_default();
+        // A document written as blocks is drawn natively (`blocks`), never in a web view.
+        let wanted: Vec<(String, u32, String)> = chosen.as_ref().map(|item| self.panel_pages_of(item, cx)).unwrap_or_default().into_iter().filter(|(page, _, _)| !ipc::blocks::is_block_document(page)).collect();
         let job = chosen.as_ref().map(|item| SharedString::from(item.job.clone()));
         let is_document = chosen.as_ref().is_some_and(|item| item.kind == super::review::Kind::Document);
         // The page the sheet draws with its margin: a document that asks, or the artifact of its one page part that stands for it.
@@ -710,6 +714,7 @@ impl JobView {
                 self.margin_page_came(&job, &super::reader::reader_id(super::row_tabs::RowKind::Document, &page), cx);
             }
         }
+        self.blocks_sync(window, cx);
         // The readers of a Job not shown are kept here: the shown Job's are kept as its tabs are.
         if margin.is_some() && self.shown.as_ref() != Some(&job) {
             self.sync_readers(&job, window, cx);

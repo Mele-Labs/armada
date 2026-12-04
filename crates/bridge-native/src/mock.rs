@@ -273,6 +273,8 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         "thread-subagents" => include_bytes!("../fixtures/jobs-thread-subagents.json"),
         // One Job with an open draft and a workflow draft, near the thread's end.
         "drafts" | "reader" | "reader-sketches" => include_bytes!("../fixtures/jobs-drafts.json"),
+        // One Job holding findings written as blocks, and the three Jobs its cards name.
+        "blocks-document" => include_bytes!("../fixtures/jobs-blocks.json"),
         // One Job planning quiet hours with him on a page: talked in the page's margin, or beside its thread.
         "planning-margin" | "planning-today" => include_bytes!("../fixtures/jobs-planning.json"),
         // Two Jobs past their context limit: one asking whether it carries on in a new Job with a long brief,
@@ -1321,6 +1323,8 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "drafts" => include_bytes!("../fixtures/drafts-threads.json"),
         // One Job holding a long draft that replaced an earlier one, and a page, both put to him: what the reader reads.
         "reader" => include_bytes!("../fixtures/reader-threads.json"),
+        // The findings Job's thread: the document it wrote as blocks, at its fourth revision.
+        "blocks-document" => include_bytes!("../fixtures/blocks-threads.json"),
         "planning-margin" => include_bytes!("../fixtures/planning-margin-threads.json"),
         "planning-today" => include_bytes!("../fixtures/planning-today-threads.json"),
         // One Job holding a page whose own drawing and whose vote's takes each hold a sketch.
@@ -1834,6 +1838,10 @@ pub fn page_source(page: &str, revision: u32, his: &[String]) -> Result<String, 
         ("design", 1) => Ok(include_str!("../fixtures/page-actions-source.html").replacen("Four branches are stale now.", "Three branches are stale now.", 1)),
         ("design", 2) => Ok(include_str!("../fixtures/page-actions-source.html").to_string()),
         ("marks", 1) => Ok(include_str!("../fixtures/page-sketches-source.html").to_string()),
+        // The findings written as blocks: every revision the mock keeps reads as the fourth.
+        ("check-bay.json", 1..=4) => Ok(include_str!("../fixtures/blocks-check-bay.json").to_string()),
+        // The design page written as blocks.
+        ("better-way-of-working.json", 1..=20) => Ok(include_str!("../fixtures/blocks-better-way-of-working.json").to_string()),
         _ => Err(format!("revision {revision} of `{page}` is not kept")),
     }
 }
