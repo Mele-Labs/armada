@@ -34,12 +34,45 @@ It is taken off the async workers, and each figure the machine would not give is
 | Compiler tokens in use, pool | The pool's size less the tokens waiting in its fifo, read without taking one |
 | Drones working | Agents with a turn running |
 | Compile CPU by who started it | Every compiler's CPU time since the reading before, put to who started it |
+| CPU, memory and work by Job | Every row of the same `ps`, its `%cpu` and `rss`, put to a Job, Fleet or other apps |
 
 **Memory in use is what Activity Monitor calls used**: apps' own pages, wired pages and what the compressor occupies.
 
 **Compile CPU is put to the nearest starter up a compile's ancestry**: an `armada check`, Fleet itself, rust-analyzer, or anything else.
 A compile under an agent's keeper stops at the keeper, so an agent's own `cargo` is counted as bare cargo and not as Fleet's, though Fleet started the agent.
 A compile that started and ended between two readings is not seen, and one that `sccache`'s server runs is counted as bare cargo.
+The By Job tile is where that compile is put to its Job.
+
+## By Job
+
+**Every process is put to the nearest process up its ancestry that names a Job**, itself first; else to Fleet, where the walk reaches Fleet's own process; else to other apps.
+So the Jobs, Fleet and other apps add up to the cores busy.
+
+| Names a Job | How Fleet knows |
+|---|---|
+| Its agent's keeper | The socket on its line: `<job id>.sock` for an agent's, the Job's hash for a terminal's |
+| Its agent, and each walk of it open | The pids Fleet holds for them |
+| A Check bay car | `ARMADA_CHECK_FOR`, which the car's Commands carry, read off the process's environment |
+| A walk build | `ARMADA_SESSION` beside `ARMADA_FLEETS_BUILD`, which every walk build and play carries |
+
+Only what Fleet started is read for its environment, once a process, and only a live Job is named.
+A pre-PR Check Fleet runs for a Job carries no Job yet, and is counted as Fleet's.
+
+Each share is cores, the summed `%cpu` as the cores busy are, and resident memory, the summed `rss`; a page two processes share is counted in each, so the memory column adds up to more than the Memory tile's in use.
+**What a Job is doing** is the work its processes put the most CPU into, a work with a process up and no CPU counting, so a build held in its turn still says so:
+
+| Doing | Its processes |
+|---|---|
+| cargo check | A compiler whose nearest `cargo` checks, lints or documents |
+| cargo build | A compiler whose nearest `cargo` builds, runs or installs |
+| Tests | A compiler under `cargo test` or nextest, a test binary under a `target` folder, nextest itself |
+| Walk build | Anything under a walk build Fleet runs for it |
+| Agent | None of those, while its agent's turn runs |
+
+It is blank while the Job waits and builds nothing.
+The shares ride on each reading as `by_job`, a Job's title as it stood, so the graph keeps a day and is thinned as the rest are.
+
+**A Job keeps its colour while the page is open**: the first chart hue no Job in the span holds, the first time the page sees it.
 
 ## Kept a day
 

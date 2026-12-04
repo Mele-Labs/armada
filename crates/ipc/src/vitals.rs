@@ -115,6 +115,48 @@ pub struct VitalsReading {
     /// Absent until two readings are taken.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub compile_cores: Option<CompileCores>,
+    /// The machine by whom it is used: each Job with a process up, busiest first, then Fleet, then every other app.
+    /// Together they are every process `busy_cores` adds up. Empty where the process table would not read.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub by_job: Vec<VitalsShare>,
+}
+
+/// Whom a share of the machine is put to.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "who", rename_all = "snake_case")]
+pub enum VitalsWho {
+    /// A Job: its agent and everything under it, and the Checks and walk builds Fleet runs for it. Its title as it stood.
+    Job { session_id: String, title: String },
+    /// Fleet's own process and what it started for no Job.
+    Fleet,
+    /// Everything else on the machine.
+    OtherApps,
+}
+
+/// What a Job is busy with now: the work its processes put the most CPU into, or its agent where its turn runs and
+/// nothing builds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum VitalsDoing {
+    CargoCheck,
+    CargoBuild,
+    Tests,
+    WalkBuild,
+    Agent,
+}
+
+/// One Job's share of the machine at a reading, or Fleet's, or every other app's.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct VitalsShare {
+    #[serde(flatten)]
+    pub who: VitalsWho,
+    /// Cores busy, as `busy_cores` counts them.
+    pub cores: f64,
+    /// Resident memory in GB, a page two processes share counted in each.
+    pub memory_gb: f64,
+    /// Absent where it is idle, and for Fleet and other apps.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doing: Option<VitalsDoing>,
 }
 
 /// Why the Check gate holds Checks back, as `checks_runner::GateLimits::short` reads the newest reading.

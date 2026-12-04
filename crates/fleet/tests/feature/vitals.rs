@@ -2,30 +2,30 @@
 //! cores kept from the compiler resize its pool on a save, and any caller changes a limit, logged with who, from and
 //! to, with Undo. `docs/concepts/vitals.md`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::time::{Duration, Instant};
 
-use adapters::machine_vitals::{Memory, Processes};
+use adapters::machine_vitals::{Memory, Processes, Root};
 use api::Settings;
 use checks_runner::Standing;
-use ipc::{ChangeLimit, LimitChangedBy, SaveSettings, SettingValue, VitalsShort};
+use ipc::{ChangeLimit, LimitChangedBy, SaveSettings, SettingValue, VitalsDoing, VitalsShort, VitalsWho};
 use testkit::FakeWorkProduct;
 
 use fleet_support::agent_starts::{caller, rig};
 use fleet_support::feature_reads::a_job;
 use fleet::daemon::Fleet;
 use fleet::test_support::tmp::TempDir;
-use fleet::vitals::{now_ms, Taken};
+use fleet::vitals::{now_ms, roots_of, LiveJob, Taken};
 
 const GB: u64 = 1_000_000_000;
 
 /// Fleet is pid 500, and one `armada check` compiles under an agent's keeper.
 fn table(fleet_cpu: &str, rustc_cpu: &str) -> Processes {
     Processes::read(&format!(
-        "  500     1 {fleet_cpu}  85.0 armada   armada serve\n\
-           600   500   0:01.00   0.0 armada   armada session-keep --session s1\n\
-           603   600   0:00.50   0.5 armada   armada check test --changed\n\
-           605   603 {rustc_cpu} 300.0 rustc    rustc --crate-name ipc\n"
+        "  500     1 {fleet_cpu}  85.0  1024 armada   armada serve\n\
+           600   500   0:01.00   0.0  1024 armada   armada session-keep --session s1\n\
+           603   600   0:00.50   0.5  1024 armada   armada check test --changed\n\
+           605   603 {rustc_cpu} 300.0  1024 rustc    rustc --crate-name ipc\n"
     ))
 }
 
@@ -42,6 +42,8 @@ fn taken(at_ms: i64, at: Instant, processes: Processes) -> Taken {
         pool: Some((14, Some(10))),
         drones: 3,
         fleet_pid: 500,
+        jobs: Vec::new(),
+        roots: HashMap::new(),
     }
 }
 
@@ -148,4 +150,86 @@ async fn an_agents_change_is_put_to_the_job_whose_process_called() {
     let set = ChangeLimit { key: Some("limits.checksWhileShort".into()), value: Some(SettingValue::Integer(2)), undo: None };
     let changed = rig.fleet.change_limit(caller(), set).await.expect("changed").change;
     assert_eq!(changed.by, LimitChangedBy::Job { session_id: id.as_str().to_string(), title: "Add rank votes".into() });
+}
+
+/// Two live Jobs: one whose agent builds under its keeper, one whose Check bay car Fleet runs while its agent waits on
+/// its turn, and a terminal of the first. Fleet is 500, and runs a server for nobody.
+const TWO_JOBS: &str = "\
+  500     1   9:00.00  50.0  900000 armada   /Applications/Armada.app/Contents/MacOS/armada serve
+  600     1   0:01.00   0.0    2048 armada   /Applications/Armada.app/Contents/MacOS/armada session-keep /tmp/k/job-a.sock /tmp/k/job-a.spool 600 -- claude
+  601   600   3:00.00  40.0  500000 claude   claude
+  602   601   0:00.10   0.0    8192 cargo    cargo build -p fleet
+  603   602   1:30.00 300.0 1000000 rustc    rustc --crate-name fleet
+  700   500   0:00.10   0.0    8192 cargo    cargo check --workspace
+  701   700   0:40.00 200.0  700000 rustc    rustc --crate-name ipc
+  710     1   0:01.00   0.0    2048 armada   /Applications/Armada.app/Contents/MacOS/armada session-keep /tmp/k/job-b.sock /tmp/k/job-b.spool 600 -- claude
+  711   710   1:00.00  20.0  400000 claude   claude
+  720   500   0:00.10   1.0   20000 node     node server.js
+  950     1   0:01.00  25.0 2000000 Safari   /Applications/Safari.app/Contents/MacOS/Safari
+";
+
+fn live(id: &str, title: &str, working: bool) -> LiveJob {
+    LiveJob { id: id.into(), title: title.into(), working }
+}
+
+#[tokio::test]
+async fn a_reading_puts_every_process_to_its_job_fleet_or_other_apps_busiest_job_first() {
+    let table = Processes::read(TWO_JOBS);
+    let jobs = vec![live("job-a", "Train board", false), live("job-b", "Block documents", true)];
+    // The car carries the Job it checks; Fleet's server carries nothing.
+    let environment = |pid: u32| match pid {
+        700 | 701 => vec![format!("{}=job-b", fleet::check_bay::JOB_ENV)],
+        _ => Vec::new(),
+    };
+    let mut rooted = HashMap::new();
+    let roots = roots_of(&table, 500, &jobs, &[], environment, &mut rooted);
+    assert_eq!(roots.get(&700), Some(&Root { job: "job-b".into(), walk_build: false }), "the car, by its environment");
+    assert_eq!(roots.get(&600).map(|root| root.job.as_str()), Some("job-a"), "the keeper, by its socket");
+    assert!(!rooted.contains_key(&601), "an agent's process under its keeper is never read for its environment");
+
+    let home = TempDir::new();
+    let fleet = fleet(&home);
+    let read = fleet.vitals_kept(Taken { jobs, roots, ..taken(now_ms(), Instant::now(), table) }).await;
+    let shares: Vec<(String, f64, Option<VitalsDoing>)> = read
+        .by_job
+        .iter()
+        .map(|share| {
+            let who = match &share.who {
+                VitalsWho::Job { title, .. } => title.clone(),
+                VitalsWho::Fleet => "Fleet".into(),
+                VitalsWho::OtherApps => "Other apps".into(),
+            };
+            (who, (share.cores * 100.).round() / 100., share.doing)
+        })
+        .collect();
+    assert_eq!(
+        shares,
+        vec![
+            ("Train board".into(), 3.4, Some(VitalsDoing::CargoBuild)),
+            ("Block documents".into(), 2.2, Some(VitalsDoing::CargoCheck)),
+            ("Fleet".into(), 0.51, None),
+            ("Other apps".into(), 0.25, None),
+        ],
+        "busiest Job first, its work by the cargo above its compiler, then Fleet and every other app"
+    );
+    let total: f64 = read.by_job.iter().map(|share| share.cores).sum();
+    assert!(read.busy_cores.is_some_and(|busy| (busy - total).abs() < 1e-9), "they add up to the machine");
+    assert!((read.by_job[0].memory_gb - (2048. + 500_000. + 8192. + 1_000_000.) * 1024. / 1e9).abs() < 1e-9);
+
+    let answer = fleet.get_vitals(Some("15m".into())).await.expect("read");
+    assert_eq!(answer.readings.last().map(|one| one.by_job.clone()), Some(read.by_job.clone()), "kept in the store, so the graph has history");
+}
+
+#[tokio::test]
+async fn a_job_with_nothing_building_reads_agent_while_its_turn_runs_and_nothing_while_it_waits() {
+    let idle = TWO_JOBS.lines().filter(|line| !line.contains(" 602 ") && !line.contains(" 603 ") && !line.contains(" 700 ") && !line.contains(" 701 ")).collect::<Vec<_>>().join("\n");
+    let table = Processes::read(&idle);
+    let jobs = vec![live("job-a", "Train board", false), live("job-b", "Block documents", true)];
+    let roots = roots_of(&table, 500, &jobs, &[], |_| Vec::new(), &mut HashMap::new());
+    let home = TempDir::new();
+    let fleet = fleet(&home);
+    let read = fleet.vitals_kept(Taken { jobs, roots, ..taken(now_ms(), Instant::now(), table) }).await;
+    let doing = |id: &str| read.by_job.iter().find(|share| matches!(&share.who, VitalsWho::Job { session_id, .. } if session_id == id)).map(|share| share.doing);
+    assert_eq!(doing("job-b"), Some(Some(VitalsDoing::Agent)));
+    assert_eq!(doing("job-a"), Some(None), "blank while it waits");
 }
