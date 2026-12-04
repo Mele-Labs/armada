@@ -111,6 +111,10 @@ impl JobView {
         let (Some(held), Some(subject)) = (self.reader_of(id, &name), self.subject_of(id, tab.kind, &tab.key, cx)) else {
             return div().id("row-tab-body").track_focus(&self.row_focus).size_full().into_any_element();
         };
+        // A document written as blocks draws its own contents, head and notes (`blocks`).
+        if tab.kind == super::row_tabs::RowKind::Document && ipc::blocks::is_block_document(&tab.key) {
+            return self.blocks_body(id, &name, held, &subject.title, look, cx);
+        }
         let room = held.room();
         let editing = held.edit.is_some();
         let earlier = held.viewing.is_some_and(|at| at != subject.newest);

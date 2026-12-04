@@ -54,6 +54,8 @@ pub struct Look {
     id: String,
     tone: Tone,
     resolved: Resolved,
+    /// What was laid over the defaults, so a document's own keys can be laid over it again (`laid_over`).
+    layer: BTreeMap<String, String>,
 }
 
 impl Global for Look {}
@@ -126,7 +128,15 @@ impl Look {
         if !resolved.unresolved.is_empty() {
             resolved.fill_from(&Resolved::of(&base));
         }
-        Look { id: id.to_string(), tone, resolved }
+        Look { id: id.to_string(), tone, resolved, layer }
+    }
+
+    /// This theme with `keys` laid over it, each a token's name and its value, such as `--accent` and `#4A9EDB`: a
+    /// document's own keys over the theme it is read in.
+    pub fn laid_over(&self, keys: BTreeMap<String, String>) -> Look {
+        let mut layer = self.layer.clone();
+        layer.extend(keys);
+        Look::build(&self.id, self.tone, layer)
     }
 
     /// `dark`, `light`, a catalogue id or a mod's name: what is drawn, which may not be what was chosen.

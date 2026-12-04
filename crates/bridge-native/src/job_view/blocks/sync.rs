@@ -1,0 +1,363 @@
+//! The Job view's side of a block document: which pages are open, reading each from Fleet
+//! (`get_artifact_page_source`, a `.json` revision as the Job wrote it), handing each what Fleet holds besides, and
+//! carrying its presses to the wire and the margin.
+
+use std::collections::{BTreeMap, HashMap};
+
+use gpui::{div, prelude::*, AnyElement, Bounds, Context, Entity, KeyDownEvent, Pixels, Role, SharedString, Subscription, Window};
+use ipc::blocks::{is_block_document, BlockBody, BlockDocument};
+use ipc::{ArtifactForm, CastPageVote, JobLamp, SessionId, VoteCast, VoteResult};
+
+use super::{BlockEvent, BlockPage, CardFacts, Note, Place, World};
+use crate::job_view::pulls::{pull_of, Pull, PullChecks, PullState};
+use crate::job_view::reader::{reader_id, Reader};
+use crate::job_view::row_tabs::RowKind;
+use crate::job_view::JobView;
+use crate::labels::labelled;
+use crate::look::{token, ActiveLook as _, Look};
+use crate::web::reader as ask;
+
+/// The block pages open, each with its presses carried: in the shown Job's tabs and in the review sheet.
+#[derive(Default)]
+pub(in crate::job_view) struct Held {
+    pages: HashMap<String, (Entity<BlockPage>, Subscription)>,
+}
+
+fn key_of(place: Place, job: &str, page: &str) -> String {
+    format!("{place:?}\u{1f}{job}\u{1f}{page}")
+}
+
+impl Held {
+    fn get(&self, place: Place, job: &str, page: &str) -> Option<Entity<BlockPage>> {
+        self.pages.get(&key_of(place, job, page)).map(|(page, _)| page.clone())
+    }
+}
+
+/// The day an instant falls on, as `3 Dec`.
+fn day_of(at: &str) -> Option<String> {
+    let at = chrono::DateTime::parse_from_rfc3339(at).ok()?;
+    Some(at.with_timezone(&chrono::Local).format("%-d %b").to_string())
+}
+
+impl JobView {
+    /// The newest revision of page `page` of Job `job`: its card's in the thread, else Fleet's artifact's.
+    fn blocks_newest(&self, job: &str, page: &str, cx: &gpui::App) -> Option<u32> {
+        let carded = self.thread(job, cx).and_then(|held| crate::job_view::review::document_card(&held.items, page)).map(|card| card.revision);
+        carded.or_else(|| self.artifact_of(job, page).and_then(|one| one.revisions.last()).map(|last| last.number))
+    }
+
+    /// Every block page wanted now has its page, read from Fleet once and again when its newest revision moves; one no
+    /// longer wanted is let go. Each is then handed what Fleet holds besides the document.
+    pub(in crate::job_view) fn blocks_sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mut wanted: Vec<(Place, SharedString, String, u32)> = Vec::new();
+        if let Some(id) = self.shown.clone() {
+            for tab in self.row_tab_list(&id).into_iter().filter(|tab| tab.kind == RowKind::Document && is_block_document(&tab.key)) {
+                if let Some(revision) = self.blocks_newest(&id, &tab.key, cx) {
+                    wanted.push((Place::Tab, id.clone(), tab.key, revision));
+                }
+            }
+        }
+        if let Some(item) = self.review_chosen().filter(|_| self.review_open()) {
+            for (page, revision, _) in self.panel_pages_of(&item, cx).into_iter().filter(|(page, _, _)| is_block_document(page)) {
+                wanted.push((Place::Sheet, SharedString::from(item.job.clone()), page, revision));
+            }
+        }
+        let keys: Vec<String> = wanted.iter().map(|(place, job, page, _)| key_of(*place, job, page)).collect();
+        self.block_pages.pages.retain(|key, _| keys.contains(key));
+        for (place, job, page, revision) in wanted {
+            let key = key_of(place, &job, &page);
+            match self.block_pages.pages.get(&key).map(|(held, _)| held.clone()) {
+                Some(held) => {
+                    if held.update(cx, |held, _| held.newer(revision)) {
+                        self.blocks_fetch(held, window, cx);
+                    }
+                }
+                None => {
+                    let made = cx.new(|cx| BlockPage::new(job.clone(), page.clone(), revision, window, cx));
+                    let carrying = cx.subscribe_in(&made, window, |this, made, event: &BlockEvent, window, cx| this.blocks_pressed(made, event, window, cx));
+                    self.block_pages.pages.insert(key, (made.clone(), carrying));
+                    self.blocks_fetch(made, window, cx);
+                }
+            }
+        }
+        let open: Vec<Entity<BlockPage>> = self.block_pages.pages.values().map(|(page, _)| page.clone()).collect();
+        for page in open {
+            let world = self.blocks_world(&page, cx);
+            page.update(cx, |page, cx| page.set_world(world, cx));
+        }
+    }
+
+    /// The revision the page wants, as the Job wrote it, read off the main thread.
+    fn blocks_fetch(&mut self, page: Entity<BlockPage>, window: &mut Window, cx: &mut Context<Self>) {
+        let (job, path, revision) = {
+            let held = page.read(cx);
+            (held.job.clone(), held.page.clone(), held.revision)
+        };
+        let read = move |bytes: Result<Vec<u8>, String>| bytes.and_then(|bytes| ipc::decode::<BlockDocument>("BlockDocument", &bytes).map_err(|why| why.to_string()));
+        if self.fleet.is_none() {
+            let bytes = crate::mock::page_source(&path, revision, &[]).map(String::into_bytes);
+            let parsed = cx.background_executor().spawn(async move { read(bytes) });
+            cx.spawn(async move |_, cx| {
+                let parsed = parsed.await;
+                page.update(cx, |page, cx| page.arrived(parsed, cx));
+            })
+            .detach();
+            return;
+        }
+        let route = format!("/sessions/artifacts/page/source?session_id={}&artifact={}&revision={revision}", crate::job_view::wire::encoded(&job), crate::job_view::wire::encoded(&path));
+        self.get(
+            route,
+            window,
+            cx,
+            Box::new(move |_, answer, _, cx| {
+                let parsed = cx.background_executor().spawn(async move { read(answer) });
+                cx.spawn(async move |_, cx| {
+                    let parsed = parsed.await;
+                    page.update(cx, |page, cx| page.arrived(parsed, cx));
+                })
+                .detach();
+            }),
+        );
+    }
+
+    /// What Fleet holds besides the document: where it stands, its threads, its votes, and what its cards name.
+    fn blocks_world(&self, page: &Entity<BlockPage>, cx: &Context<Self>) -> World {
+        let held = page.read(cx);
+        let (job, path) = (held.job.clone(), held.page.clone());
+        let record = self.list.read(cx).record(&job);
+        let project = record.and_then(|record| record.hosted.as_ref()).and_then(|hosted| hosted.project.clone()).map(|id| {
+            let projects = match &self.fleet {
+                Some(fleet) => fleet.read(cx).held().projects.clone(),
+                None => Some(crate::mock::projects()),
+            };
+            projects.and_then(|all| all.projects.into_iter().find(|one| one.id == id)).map_or(id, |one| one.name)
+        });
+        let artifact = self.artifact_of(&job, &path).filter(|one| one.form == ArtifactForm::Page);
+        let when = artifact.and_then(|one| one.revisions.iter().find(|revision| revision.number == held.revision).or(one.revisions.last())).and_then(|revision| day_of(revision.at.as_str()));
+        let live = record.and_then(|record| record.mark).is_some_and(|mark| mark.lamp == JobLamp::Running);
+        let reader = self.reader_of(&job, &reader_id(RowKind::Document, &path));
+        let notes = reader.map(|reader| notes_of(reader));
+        let mut votes: HashMap<String, String> = HashMap::new();
+        let kept = self.row_tabs.get(&job).and_then(|tabs| tabs.mock_kept.get(&path)).map(|kept| kept.votes.clone()).unwrap_or_default();
+        for cast in artifact.map(|one| one.votes.clone()).unwrap_or_default().into_iter().chain(kept) {
+            if let VoteResult::Pick { take, .. } = cast.result {
+                votes.insert(cast.vote, take);
+            }
+        }
+        let mut jobs = HashMap::new();
+        let mut pulls = HashMap::new();
+        if let Some(document) = held.document() {
+            for block in document.every_block() {
+                match &block.body {
+                    BlockBody::Job { refers, .. } => {
+                        if let Some(facts) = self.list.read(cx).record(&refers.job).map(job_facts) {
+                            jobs.insert(refers.job.clone(), facts);
+                        }
+                    }
+                    BlockBody::Pr { refers, .. } => {
+                        if let Some(pull) = self.blocks_pull(refers.pr, &job, cx) {
+                            pulls.insert(refers.pr, pull_facts(&pull));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        World { project, when, live, notes, votes, jobs, pulls }
+    }
+
+    /// Pull request `number`: the document's Job's own first, else any Job's that holds one of that number.
+    fn blocks_pull(&self, number: u64, job: &str, cx: &gpui::App) -> Option<Pull> {
+        let list = self.list.read(cx);
+        let records = list.records();
+        let own = records.iter().filter(|record| record.id.as_str() == job);
+        let rest = records.iter().filter(|record| record.id.as_str() != job);
+        own.chain(rest).find_map(|record| record.attachments.iter().filter_map(|one| pull_of(record, one, None)).find(|pull| pull.number == number))
+    }
+
+    /// A press in a block page, carried to the wire or the margin.
+    fn blocks_pressed(&mut self, page: &Entity<BlockPage>, event: &BlockEvent, window: &mut Window, cx: &mut Context<Self>) {
+        let (job, path) = {
+            let held = page.read(cx);
+            (held.job.clone(), held.page.clone())
+        };
+        let name = reader_id(RowKind::Document, &path);
+        match event {
+            BlockEvent::Vote { block, take } => self.blocks_vote(page.clone(), block.clone(), take.clone(), window, cx),
+            BlockEvent::Comment { quote, block, section, at } => {
+                if self.reader_of(&job, &name).is_none() {
+                    return;
+                }
+                self.margin_begin(&job, &name, ask::Picked { quote: quote.clone(), block: block.clone(), section: section.clone() }, window, cx);
+                self.blocks_panel_at(&job, &name, *at, cx);
+            }
+            BlockEvent::Note { thread, at } => {
+                self.margin_on(&job, &name, thread, cx);
+                self.blocks_panel_at(&job, &name, *at, cx);
+            }
+            BlockEvent::SendHeld => self.margin_send_held(&job, &name, window, cx),
+            BlockEvent::OpenJob(id) => self.open_job(id.clone(), cx),
+            BlockEvent::OpenPull(number) => {
+                if let Some(pull) = self.blocks_pull(*number, &job, cx) {
+                    self.open_pull(pull, window, cx);
+                }
+            }
+            BlockEvent::Link(address) => {
+                if !self.open_pull_address(address, window, cx) {
+                    cx.open_url(address);
+                }
+            }
+        }
+    }
+
+    /// The margin's panel opens under the words it is on, where the page said where they stand.
+    fn blocks_panel_at(&mut self, job: &SharedString, name: &str, at: Option<Bounds<Pixels>>, cx: &mut Context<Self>) {
+        let Some(at) = at else { return };
+        if let Some(pop) = self.reader_mut(job, name).and_then(|held| held.margin.pop.as_mut()) {
+            pop.at = Some(ask::Spot { left: f64::from(f32::from(at.left())), top: f64::from(f32::from(at.top())), bottom: f64::from(f32::from(at.bottom())) });
+        }
+        cx.notify();
+    }
+
+    /// Send pick: the take cast as his pick on the takes block, its id the vote's.
+    fn blocks_vote(&mut self, page: Entity<BlockPage>, block: String, take: String, window: &mut Window, cx: &mut Context<Self>) {
+        let (job, path, revision) = {
+            let held = page.read(cx);
+            (held.job.clone(), held.page.clone(), held.revision)
+        };
+        let result = VoteResult::Pick { take: take.clone(), notes: BTreeMap::new() };
+        if self.fleet.is_none() {
+            let cast = VoteCast { revision, vote: block.clone(), form: ipc::VoteForm::Pick, result, at: ipc::Instant::carried(chrono::Local::now().to_rfc3339()) };
+            let kept = self.row_tabs.entry(job).or_default().mock_kept.entry(path).or_default();
+            kept.votes.retain(|one| one.vote != block);
+            kept.votes.push(cast);
+            page.update(cx, |page, cx| page.voted(&block, Ok(take), cx));
+            return;
+        }
+        let body = ipc::encode(&CastPageVote { session_id: SessionId::carried(job.to_string()), artifact: path, revision, vote: block.clone(), result });
+        self.post(
+            "/sessions/artifacts/vote".to_string(),
+            body,
+            window,
+            cx,
+            Box::new(move |_, answer, _, cx| {
+                let took = answer.and_then(|bytes| ipc::decode::<VoteCast>("VoteCast", &bytes).map_err(|why| why.to_string())).map(|cast| match cast.result {
+                    VoteResult::Pick { take, .. } => take,
+                    _ => take,
+                });
+                page.update(cx, |page, cx| page.voted(&block, took, cx));
+            }),
+        );
+    }
+
+    /// A block document read in its Job's tab: the page at the whole width, its own contents, head and notes, and the
+    /// margin's panel over it while one is open.
+    pub(in crate::job_view) fn blocks_body(&self, id: &SharedString, name: &str, held: &Reader, title: &str, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let page = self.block_pages.get(Place::Tab, id, &held.key);
+        let view = div().id(SharedString::from(format!("reader-blocks:{name}"))).relative().flex_1().min_h_0().min_w_0().flex().children(page.clone());
+        let over = self.margin_over(id, name, held, look, cx);
+        let (job, reader) = (id.clone(), name.to_string());
+        labelled(
+            div()
+                .id("row-tab-body")
+                .track_focus(&self.row_focus)
+                .size_full()
+                .flex()
+                .flex_col()
+                .bg(look.color(token::BG_BASE))
+                .on_key_down(cx.listener(move |this, event: &KeyDownEvent, window, cx| {
+                    let mods = &event.keystroke.modifiers;
+                    if mods.modified() {
+                        return;
+                    }
+                    match event.keystroke.key.as_str() {
+                        "escape" if this.margin_close(&job, &reader, window, cx) => cx.stop_propagation(),
+                        // N comments on the words he selected, as in any reader.
+                        "n" if !this.reader_of(&job, &reader).is_some_and(|held| held.margin.typing(window, cx)) => {
+                            if let Some(page) = page.clone() {
+                                cx.stop_propagation();
+                                page.update(cx, |page, cx| page.comment_on_selection(cx));
+                            }
+                        }
+                        _ => {}
+                    }
+                }))
+                .child(view.children(over.into_iter().flatten())),
+            Role::Region,
+            format!("Reader: {title}"),
+        )
+        .into_any_element()
+    }
+
+    /// A block document in the review sheet: the page filling the detail, and the margin's panel over it where the sheet
+    /// holds its talk.
+    pub(in crate::job_view) fn blocks_sheet_stage(&self, job: &str, page: &str, key: &str, cx: &Context<Self>) -> AnyElement {
+        let look = cx.look();
+        let drawn = self.block_pages.get(Place::Sheet, job, page);
+        let view = div().id(SharedString::from(format!("review-page:{key}"))).relative().flex_1().min_w_0().min_h_0().flex().children(drawn);
+        let job = SharedString::from(job.to_string());
+        let name = reader_id(RowKind::Document, page);
+        let over = self.sheet_margin_page(&job, cx).filter(|one| one == page).and_then(|_| self.reader_of(&job, &name)).and_then(|held| self.margin_over(&job, &name, held, look, cx));
+        view.children(over.into_iter().flatten()).into_any_element()
+    }
+}
+
+impl BlockPage {
+    /// N: a comment on the words he selected, where he selected any.
+    pub(in crate::job_view) fn comment_on_selection(&mut self, cx: &mut Context<Self>) {
+        let Some((block, quote)) = self.selected.take() else { return };
+        let at = self.spot(&block);
+        let section = self.section_of(&block);
+        cx.emit(BlockEvent::Comment { quote: quote.trim().to_string(), block, section, at });
+        cx.notify();
+    }
+}
+
+/// The open threads of a reader's margin, as notes. A thread whose words are gone from the page stands nowhere.
+fn notes_of(reader: &Reader) -> Vec<Note> {
+    reader
+        .margin
+        .open()
+        .filter(|one| !one.gone)
+        .map(|one| {
+            let first = one.messages.first();
+            let answer = one.messages.iter().rev().find(|said| said.by == ipc::MarginVoice::Agent).map(|said| said.text.clone());
+            Note {
+                thread: one.id.clone(),
+                block: one.anchor.block.clone().unwrap_or_default(),
+                quote: one.anchor.quote.clone(),
+                request: one.state == ipc::MarginState::Held || one.messages.iter().any(|said| said.held),
+                said: first.map(|said| said.text.clone()).unwrap_or_default(),
+                answer,
+            }
+        })
+        .collect()
+}
+
+/// A Job's card from Fleet's record: its state's glyph, word and hue, how far through its workflow it is, and what it last did.
+fn job_facts(record: &ipc::SessionRecord) -> CardFacts {
+    let state = record.mark.map(|mark| mark.state);
+    let (glyph, word) = state.map_or(("circle-dashed", "Not started".into()), |state| crate::jobs::glyph_of(state, None));
+    let hue = state.map_or(token::STATUS_NOT_STARTED, crate::jobs::hue_of);
+    let steps = record.workflow_copy.as_ref().map_or(0, |copy| copy.steps.len());
+    let progress = record.workflow_step.filter(|_| steps > 0).map(|step| (step as f32 / steps as f32).clamp(0., 1.));
+    CardFacts { title: record.title.clone().unwrap_or_else(|| record.id.as_str().to_string()), glyph, word, hue, progress, line: record.so_far.clone(), live: true }
+}
+
+/// A pull request's card from the Job that holds it: open or merged, and where its Checks stand.
+fn pull_facts(pull: &Pull) -> CardFacts {
+    let (glyph, hue) = match pull.state {
+        PullState::Merged => ("git-merge", token::STEP_ADVANCED),
+        PullState::Closed => ("git-pull-request-closed", token::STATUS_NOT_STARTED),
+        PullState::Open | PullState::Draft => ("git-pull-request", token::STATUS_RUNNING),
+    };
+    let (word, hue) = match (pull.state, pull.checks) {
+        (PullState::Merged, _) => ("Merged", hue),
+        (PullState::Closed, _) => ("Closed", hue),
+        (_, PullChecks::Passed) => ("Checks passed", token::STATUS_COMPLETED_SUCCESS),
+        (_, PullChecks::Failed) => ("Checks failed", token::STATUS_COMPLETED_FAILED),
+        (_, PullChecks::Running) => ("Checks running", token::STATUS_RUNNING),
+    };
+    let line = if pull.branch.is_empty() { format!("#{}", pull.number) } else { format!("#{} \u{b7} {}", pull.number, pull.branch) };
+    CardFacts { title: pull.title.clone(), glyph, word: word.into(), hue, progress: None, line: Some(line), live: true }
+}

@@ -102,6 +102,7 @@ mod parts_reader;
 mod live_pill;
 mod page_graphs;
 mod page_sketches;
+mod blocks;
 mod reader;
 mod margin;
 mod reader_draw;
@@ -549,6 +550,8 @@ pub struct JobView {
     side_chats: HashMap<String, Entity<side_chat::SideChat>>,
     /// The tabs beside each Job's thread: a draft, a document or a walk.
     row_tabs: HashMap<SharedString, row_tabs::RowTabs>,
+    /// The documents written as blocks open in a tab or the review sheet, each drawn natively (`blocks`).
+    block_pages: blocks::Held,
     /// Each Job's Job browser pages, and the acts running on them.
     browsers: job_browser::Browsers,
     /// The body of the tab beside the thread in front, which takes the keys when it opens.
@@ -828,6 +831,7 @@ impl JobView {
             view_tabs: Default::default(),
             side_chats: HashMap::new(),
             row_tabs: HashMap::new(),
+            block_pages: Default::default(),
             browsers: Default::default(),
             row_focus: cx.focus_handle(),
             sheet: std::cell::Cell::new(gpui::Size::default()),

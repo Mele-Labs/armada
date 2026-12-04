@@ -721,7 +721,8 @@ impl JobView {
         // The first screen: the page's own picture where one has come, shapes while it comes, nothing where it was refused.
         let width = self.first_screen_width(look);
         let want = PictureKey { job: job.to_string(), page: card.page.clone(), revision: card.revision, width, dark: look.tone() == crate::look::Tone::Dark };
-        let screen = (!here).then(|| match self.picture_of(&want) {
+        // A document written as blocks has no web page to take a picture of: its band opens it.
+        let screen = (!here && !ipc::blocks::is_block_document(&card.page)).then(|| match self.picture_of(&want) {
             Some(Picture::Ready(image, height)) => {
                 let (image, height) = (image.clone(), *height);
                 Some(well(look, height > f32::from(most(look)) - f32::from(look.length(token::SPACE_3)) * 2., gpui::img(image).w(px(width as f32)).h(px(height)).rounded(look.length(token::RADIUS_SM)).into_any_element()))
