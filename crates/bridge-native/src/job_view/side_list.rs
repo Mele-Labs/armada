@@ -663,7 +663,8 @@ impl JobView {
         let title = div()
             .id(SharedString::from(format!("{}-title:{key}", tab.id())))
             .flex_1()
-            .min_w_0()
+            // A floor, so a narrow pane narrows the time column before the title is gone.
+            .min_w(look.length(token::SPACE_8))
             .truncate()
             .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
             .text_color(look.color(token::FG_DEFAULT))
@@ -674,8 +675,9 @@ impl JobView {
         let full = item.at.as_ref().and_then(|at| crate::settings::time::stamp_at(at.as_str()));
         let time = div()
             .id(SharedString::from(format!("{}-time:{key}", tab.id())))
-            .flex_none()
             .w(look.length(token::H_CONTROL) * 2.)
+            .min_w_0()
+            .truncate()
             .text_right()
             .text_size(look.length(token::TEXT_2XS))
             .text_color(look.color(token::FG_SUBTLE))
