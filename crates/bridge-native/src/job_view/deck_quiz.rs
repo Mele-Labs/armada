@@ -967,7 +967,7 @@ mod tests {
         pressed(cx, Role::Button, "Needs you");
         assert!(drawn(cx, Role::Article, "Build to try: The first six blocks"), "the press opens the card on the build");
         assert!(!drawn(cx, Role::Region, "To review"), "and no list with it");
-        for answer in ["Looks good", "Ask for changes", "Skip", "Remind me"] {
+        for answer in ["Looks good", "Ask for changes", "More"] {
             assert!(drawn(cx, Role::Button, answer), "{answer} is on the card");
         }
         pressed(cx, Role::Button, "Looks good");
