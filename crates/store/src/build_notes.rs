@@ -31,6 +31,19 @@ pub struct KeptBuildNote {
     pub back_at: Option<String>,
     /// When the Job took the offer back.
     pub withdrawn_at: Option<String>,
+    /// What the train's test lane made of this tip. Absent where it never queued it.
+    pub lane: Option<KeptLane>,
+}
+
+/// The train's test lane at one (branch, tip).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeptLane {
+    /// `waiting`, `running`, `passed` or `failed`.
+    pub state: String,
+    /// The tests that failed, on a `failed` lane.
+    pub failed: Vec<String>,
+    /// The tests the test map suggested that the Job left out.
+    pub dropped: Vec<String>,
 }
 
 /// What an offer gave its Ready to try card, beyond the note.
@@ -42,6 +55,8 @@ pub struct KeptCard {
     pub words: Option<String>,
     /// The slugs of the features the try serves, as the offer named them.
     pub features: Vec<String>,
+    /// The tests the Job chose for its car on the train. Absent is the test map's suggestion.
+    pub tests: Option<Vec<String>>,
 }
 
 /// The artifact he approved, as it read when the Job offered.
@@ -56,7 +71,8 @@ pub struct KeptApproved {
 }
 
 const COLUMNS: &str = "branch, tip, session_id, about, look, steps, offered_at, looked_at, verdict, \
-    approved_artifact, approved_title, approved_form, approved_revision, approved_at, pictures, words, later_until, back_at, withdrawn_at, features";
+    approved_artifact, approved_title, approved_form, approved_revision, approved_at, pictures, words, later_until, back_at, withdrawn_at, features, \
+    tests, lane_state, lane_failed, lane_dropped";
 
 fn pictures_read(text: &str) -> Vec<String> {
     serde_json::from_str(text).unwrap_or_default()
@@ -81,10 +97,15 @@ fn read(row: &rusqlite::Row<'_>) -> rusqlite::Result<KeptBuildNote> {
             pictures: pictures_read(&row.get::<_, String>(14)?),
             words: row.get(15)?,
             features: pictures_read(&row.get::<_, String>(19)?),
+            tests: row.get::<_, Option<String>>(20)?.map(|text| pictures_read(&text)),
         },
         later_until: row.get(16)?,
         back_at: row.get(17)?,
         withdrawn_at: row.get(18)?,
+        lane: match row.get::<_, Option<String>>(21)? {
+            Some(state) => Some(KeptLane { state, failed: pictures_read(&row.get::<_, String>(22)?), dropped: pictures_read(&row.get::<_, String>(23)?) }),
+            None => None,
+        },
     })
 }
 
@@ -143,10 +164,11 @@ impl Store {
         let approved = card.approved.as_ref();
         let pictures = serde_json::to_string(&card.pictures).unwrap_or_else(|_| String::from("[]"));
         let features = serde_json::to_string(&card.features).unwrap_or_else(|_| String::from("[]"));
+        let tests = card.tests.as_ref().map(|tests| serde_json::to_string(tests).unwrap_or_else(|_| String::from("[]")));
         self.conn
             .execute(
                 "UPDATE build_notes SET approved_artifact = ?3, approved_title = ?4, approved_form = ?5, approved_revision = ?6, approved_at = ?7, \
-                 pictures = ?8, words = ?9, features = ?10, withdrawn_at = NULL WHERE branch = ?1 AND tip = ?2",
+                 pictures = ?8, words = ?9, features = ?10, tests = ?11, withdrawn_at = NULL WHERE branch = ?1 AND tip = ?2",
                 params![
                     branch,
                     tip,
@@ -158,6 +180,7 @@ impl Store {
                     pictures,
                     card.words,
                     features,
+                    tests,
                 ],
             )
             .map(|touched| touched > 0)
@@ -246,6 +269,33 @@ impl Store {
             )
             .map(|touched| touched > 0)
             .map_err(fault(doing))
+            .map_err(WriteError::Database)
+    }
+
+    /// Keep what the train's test lane made of `branch` at `tip`. Whether there is such a note.
+    pub fn keep_build_note_lane(&mut self, branch: &str, tip: &str, lane: &KeptLane) -> Result<bool, WriteError> {
+        let failed = serde_json::to_string(&lane.failed).unwrap_or_else(|_| String::from("[]"));
+        let dropped = serde_json::to_string(&lane.dropped).unwrap_or_else(|_| String::from("[]"));
+        self.conn
+            .execute(
+                "UPDATE build_notes SET lane_state = ?3, lane_failed = ?4, lane_dropped = ?5 WHERE branch = ?1 AND tip = ?2",
+                params![branch, tip, lane.state, failed, dropped],
+            )
+            .map(|touched| touched > 0)
+            .map_err(fault("keeping what the test lane made of a car"))
+            .map_err(WriteError::Database)
+    }
+
+    /// Keep that the Job was told the lane's `state` at `tip`. **Whether it was not told it already**, so a Job hears
+    /// each state of a tip once.
+    pub fn keep_build_note_lane_told(&mut self, branch: &str, tip: &str, state: &str) -> Result<bool, WriteError> {
+        self.conn
+            .execute(
+                "UPDATE build_notes SET lane_told = ?3 WHERE branch = ?1 AND tip = ?2 AND (lane_told IS NULL OR lane_told != ?3)",
+                params![branch, tip, state],
+            )
+            .map(|touched| touched > 0)
+            .map_err(fault("keeping what a Job was told of the test lane"))
             .map_err(WriteError::Database)
     }
 }

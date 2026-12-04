@@ -503,9 +503,9 @@ peer_polarity = "n/a — single layer"
 owner = "Fleet"
 read_by = "fleet"
 notes = """
-Whether a commit the Check bay passes on a branch a Job offered for the preview boards the train: the offer moves to that commit, keeping what the Job said of it. While it is on, an offered branch that moves stays on the preview list at its last passed commit until the bay rules on the new one. A couple of minutes after the set of cars last changed, Fleet builds the train, the offered branches merged on main, into a kept snapshot at utility priority, and swaps nothing: the owner swaps onto it. A round that fails leaves out the car its errors name, goes again, and tells that car's Job. It ships off, and does nothing while `features.checkBay` is off or the repository names no `check_bay:`.
+Whether a commit the Check bay passes on a branch a Job offered for the preview boards the train: the offer moves to that commit, keeping what the Job said of it. While it is on, an offered branch that moves stays on the preview list at its last passed commit until the bay rules on the new one. A couple of minutes after the set of cars last changed, Fleet builds the train, the offered branches merged on main, into a kept snapshot at utility priority, and swaps nothing: the owner swaps onto it. A round that fails leaves out the car its errors name, goes again, and tells that car's Job. Each car's tests run in the test lane, the ones its Job chose else the ones the test map suggests, and the owner's Looks good and Keep pass over a car until they pass; he can switch a car off, so the next build leaves it out. It ships off, and does nothing while `features.checkBay` is off or the repository names no `check_bay:`.
 
-Live: read when the bay passes a commit and on each sweep of the preview offers.
+Live: read when the bay passes a commit, when a Job offers, when he answers a card or keeps a build, and on each sweep of the preview offers.
 
 **The value lives in settings.json under `features.train`** (live), `docs/concepts/machine.md`, *settings.json*.
 """

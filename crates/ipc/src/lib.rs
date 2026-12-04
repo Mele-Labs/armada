@@ -479,6 +479,7 @@ pub use preview::{
     OfferPreview, PreviewKept, PreviewOfferRow, PreviewOffered, PreviewOffers, PreviewRefresh, PreviewRefreshSkipped, PreviewState,
     PreviewWithdrawn, SkipPreviewRefresh, WithdrawPreview, OfferApproved, PICTURES_AT_MOST, ThreadReadyToTry, ReadyApproved,
     ReadyState, TryStep, TryStepState, AnswerReadyToTry, ReadyAnswer, TryReadyToTry, ReadyTryStarted, OtherMacPreviewOffers, PreviewLeftOut,
+    TrainLane, LaneState, SwitchOffCar, CarSwitchedOff,
 };
 pub use capturing::{
     CaptureBounds, CaptureElement, CaptureFrame, CaptureServed, CaptureStudioNote,

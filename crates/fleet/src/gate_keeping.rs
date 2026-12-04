@@ -425,6 +425,14 @@ pub fn keep_the_gates(fleet: Arc<Fleet>) -> JoinHandle<()> {
             cars.check_bay_started();
         }
     });
+    // A car boarding the train queues its tests in the lane, which runs behind every Check.
+    let lane = Arc::clone(&fleet);
+    tokio::spawn(async move {
+        loop {
+            lane.previewing().lane.woken().await;
+            lane.train_lane_started();
+        }
+    });
     tokio::spawn(async move {
         loop {
             woken.notified().await;

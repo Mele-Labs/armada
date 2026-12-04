@@ -73,6 +73,7 @@ pub(super) async fn offer(rig: &Rig, session: &str, branch: Option<&str>, about:
                 pictures: None,
                 words: None,
                 feature: None,
+                tests: None,
             },
         )
         .await
@@ -474,6 +475,7 @@ async fn offer_noting(rig: &Rig, session: &str, about: Option<&str>, look: Optio
                 pictures: None,
                 words: None,
                 feature: None,
+                tests: None,
             },
         )
         .await
@@ -991,6 +993,7 @@ async fn the_features_an_offer_names_are_kept_a_re_offer_leaves_them_and_an_empt
         pictures: None,
         words: None,
         feature: feature.map(|slugs| slugs.into_iter().map(str::to_string).collect()),
+        tests: None,
     };
     let kept = || async { rig.fleet.store().lock().await.build_note_newest(&session, "armada/one").unwrap().expect("a note").card.features };
 

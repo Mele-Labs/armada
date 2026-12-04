@@ -43,6 +43,11 @@ pub struct OfferPreview {
     /// The slugs of the features this try serves, as `list_features` names them. Since 30 Nov 2026.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub feature: Option<Vec<String>>,
+    /// The tests the train's test lane runs for this car, each a name as `armada check test` takes it. Absent on a
+    /// first offer is the test map's suggestion, and on a re-offer keeps the list chosen; an empty list runs none.
+    /// Since 4 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tests: Option<Vec<String>>,
 }
 
 /// The most pictures an offer carries: the card draws them side by side.
@@ -226,6 +231,44 @@ pub struct BuildNote {
     /// What he made of it, where he said. Since 15 Nov 2026; a note marked before then is looked at with none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verdict: Option<NoteVerdict>,
+    /// Where the car stands in the train's test lane. Absent while the train is off. Since 4 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lane: Option<TrainLane>,
+}
+
+/// Where a car stands in the train's test lane, at the tip of its note or card. `docs/concepts/fleet.md`, *The train*.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TrainLane {
+    pub state: LaneState,
+    /// The tests that failed, on a `failed` lane.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub failed: Vec<String>,
+    /// The tests the test map suggested that the Job left out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub dropped: Vec<String>,
+}
+
+/// Where a car's tests stand. **Only `passed` lets his Looks good keep it.**
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LaneState {
+    Waiting,
+    Running,
+    Passed,
+    Failed,
+}
+
+/// `switch_off_car`'s body: the owner takes this branch off the train, so the next build leaves it out.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SwitchOffCar {
+    pub branch: String,
+}
+
+/// What `switch_off_car` answers: the branch taken off, and the Job that offered it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CarSwitchedOff {
+    pub branch: String,
+    pub session_id: SessionId,
 }
 
 /// What the owner made of a note when he looked at it. Its Job is told.
@@ -324,6 +367,9 @@ pub struct ThreadReadyToTry {
     /// When it comes back, on a `later` card.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub later_until: Option<Instant>,
+    /// Where the car stands in the train's test lane. Absent while the train is off. Since 4 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lane: Option<TrainLane>,
 }
 
 /// Where one step of a Ready to try card stands, and Fleet's one line on why where it failed.

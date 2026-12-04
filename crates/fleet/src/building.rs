@@ -1025,7 +1025,9 @@ impl Fleet {
     /// then tells the live Job holding each branch that was being tried. A branch no live Job holds,
     /// and a Job that could not be told, are skipped; each Job named once. **His Keep is his Looks good**
     /// on each branch kept: it closes the holding Job's first open `you_approved` gate, as the Ready to try
-    /// card's does. Keep alone left finished Jobs asking him to approve what he had kept (23 Nov 2026).
+    /// card's does. Keep alone left finished Jobs asking him to approve what he had kept (23 Nov 2026). **While the
+    /// train runs, a branch whose tests have not passed at the tip the build holds is skipped**, as his Looks good is
+    /// refused.
     pub async fn keep_fleet_build_now(self: &Arc<Self>) -> Result<FleetBuildKept, Refusal> {
         let support = crate::runtime::support_dir(&self.host().home);
         let branches = kept_builds::kept_tried(&support)
@@ -1033,10 +1035,21 @@ impl Fleet {
         let holders = self.holders_of_held(self.build_checkout().as_deref()).await;
         let at = self.now().as_str().to_string();
         let mut told = Vec::new();
+        // On the train a branch is kept only where its car's tests passed at the tip the running build holds.
+        let lanes = self.train_on().then(|| self.preview_build().map(|(_, tips)| tips).unwrap_or_default());
         for branch in branches {
             let Some((session, title)) = holders.get(&branch) else {
                 continue;
             };
+            if let Some(tips) = &lanes {
+                let note = match tips.get(&branch) {
+                    Some(tip) => self.store().lock().await.build_note_of(&branch, tip).ok().flatten(),
+                    None => None,
+                };
+                if crate::train_lane::not_passed(note.as_ref().and_then(|note| note.lane.as_ref())).is_some() {
+                    continue;
+                }
+            }
             let approval = store::KeptApproval { item_id: format!("kept:{branch}"), text: format!("Kept in your build: {branch}"), at: at.clone() };
             if self.store().lock().await.keep_approval(session, &approval).is_ok() {
                 self.gates_kept(session).await;

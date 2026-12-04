@@ -235,3 +235,19 @@ async fn writing_brings_examples_does_not_open_the_contract_to_a_job() {
     let (status, _) = call(&app, "POST", contract, JOB, r#"{"nights":"keep_running"}"#).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "still refused after the examples were written");
 }
+
+/// **What the train carries is his**: a Job's call to switch a car off is refused before the handler, and Bridge's
+/// reaches it.
+#[tokio::test]
+async fn a_job_cannot_switch_a_car_off_the_train_and_bridge_can() {
+    let app = wired();
+    let body = ipc::encode(&ipc::SwitchOffCar { branch: "armada/one".into() }).expect("encodes");
+    let (status, refused) = call(&app, "POST", "/fleet/build/train/switch_off", JOB, &body).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    let refused: WireError = ipc::decode("a refusal", &refused).expect("decodes");
+    assert_eq!(refused.code, A_JOBS_CALL);
+    assert_eq!(refused.message, "`switch_off_car` is refused to a Job: only the person switches a car off the train, from Bridge");
+
+    let (status, _) = call(&app, "POST", "/fleet/build/train/switch_off", BRIDGE, &body).await;
+    assert_eq!(status, StatusCode::OK);
+}

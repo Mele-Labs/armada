@@ -2,19 +2,28 @@
 //! passes moves the offer to that commit, a moved branch stays on the list until the bay rules, and the train is
 //! built once its cars have stood a couple of minutes.** `docs/concepts/fleet.md`, *The train*. Nothing here
 //! compiles: the bay's verdict is handed in, and the preview check is the planted one.
+//!
+//! **And a boarded car's tests run in the test lane, the Job's choice else the test map's suggestion, and his Looks
+//! good and Keep wait until they pass; he switches a car off and the next build leaves it out.** The lane's runner
+//! is planted, so no test runs either.
 
-use std::sync::Arc;
+use std::path::Path;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use api::{Commands, Refusal, Sessions};
 use fleet::train::Train;
+use fleet::train_lane::LaneRun;
 use fleet::test_support::tmp::TempDir;
 use fleet_support::main_fix::a_fleet_serving;
 use fleet_support::session_host::{Shared, StandIn};
+use ipc::{AnswerReadyToTry, LaneState, OfferPreview, ReadyAnswer, SessionId, SwitchOffCar, TrainLane};
 
 use super::build_notices::{commit_on, git, Rig};
-use super::preview_offering::{a_job_offering, a_previewable_repository, branch_with, checked, offer};
+use super::preview_offering::{a_job_offering, a_previewable_repository, branch_with, checked, code, holding, offer};
+use super::ready_to_try::{closed_gates, planned_on_his_approve};
 
-const WITH_A_BAY: &str = "version: 1\nid: 01FIXTUREMANIFEST\nbase: main\ncommands:\n  bay:\n    run: cargo check --workspace\ncheck_bay: [bay]\n";
+const WITH_A_BAY: &str = "version: 1\nid: 01FIXTUREMANIFEST\nbase: main\nchecks:\n  test:\n    run: cargo nextest run\n    one_test:\n      run: cargo nextest run -E test(/{}/)\n    narrow:\n      run: cargo nextest run\n      each: \"-p {}\"\n      under: crates\ncommands:\n  bay:\n    run: cargo check --workspace\ncheck_bay: [bay]\n";
 const ON: &str = r#"{"features.checkBay": true, "features.train": true}"#;
 
 /// The preview rig, serving a repository with a Check bay, under `settings`.
@@ -96,4 +105,164 @@ fn the_train_is_due_once_a_set_after_its_cars_have_stood_quiet() {
     assert!(!train.due(more, start + Duration::from_secs(600)), "a new car starts the wait again");
     assert!(train.due(more, start + Duration::from_secs(720)));
     assert!(!train.due("# no car\n\n", start + Duration::from_secs(9000)), "no car, no build");
+}
+
+/// Runs nothing: fails the tests named in `failing`, and keeps what it was asked to run.
+#[derive(Default)]
+struct Planted {
+    failing: Mutex<Vec<String>>,
+    ran: Mutex<Vec<Vec<String>>>,
+}
+
+impl LaneRun for Planted {
+    fn ran(&self, _tree: &Path, tests: &[String]) -> Result<(), Vec<String>> {
+        self.ran.lock().unwrap().push(tests.to_vec());
+        let failing = self.failing.lock().unwrap();
+        let failed: Vec<String> = tests.iter().filter(|name| failing.contains(name)).cloned().collect();
+        if failed.is_empty() { Ok(()) } else { Err(failed) }
+    }
+}
+
+const ONE: &str = "armada/one";
+/// A test file on the branch, so the suggestion for what it changed is `lane_one`.
+const A_TEST: (&str, &str) = ("crates/x/tests/lane.rs", "#[test]\nfn lane_one() {}\n");
+
+/// The train on, its lane run by a planted runner, and a Job holding `armada/one` with a test file on it, at its tip.
+async fn a_lane(rig: &Rig) -> (Arc<Planted>, String, String) {
+    let planted = Arc::new(Planted::default());
+    rig.fleet.previewing().lane.running_with(planted.clone());
+    let (session, _) = a_job_offering(rig, ONE, "crates/x/one.rs", "1").await;
+    let tip = branch_with(rig, ONE, ONE, A_TEST.0, A_TEST.1);
+    (planted, session, tip)
+}
+
+async fn offer_choosing(rig: &Rig, session: &str, tests: Option<Vec<&str>>) {
+    let offer = OfferPreview {
+        session_id: Some(SessionId::carried(session)),
+        branch: None,
+        about: Some("Keeps one thing".into()),
+        look: Some("Look at it".into()),
+        steps: None,
+        approved: None,
+        pictures: None,
+        words: None,
+        feature: None,
+        tests: tests.map(|names| names.into_iter().map(str::to_string).collect()),
+    };
+    Arc::clone(&rig.fleet).offer_preview(None, offer).await.expect("offered");
+    checked(rig).await;
+}
+
+async fn lane_at(rig: &Rig, tip: &str) -> Option<store::KeptLane> {
+    rig.fleet.store().lock().await.build_note_of(ONE, tip).expect("read").expect("a note").lane
+}
+
+fn kept_lane(state: &str, failed: &[&str], dropped: &[&str]) -> Option<store::KeptLane> {
+    let names = |these: &[&str]| these.iter().map(|one| one.to_string()).collect();
+    Some(store::KeptLane { state: state.into(), failed: names(failed), dropped: names(dropped) })
+}
+
+async fn looks_good(rig: &Rig, session: &str, tip: &str) -> Result<ipc::ThreadReadyToTry, Refusal> {
+    let asked = AnswerReadyToTry { session_id: SessionId::carried(session), branch: ONE.into(), tip: tip.into(), answer: ReadyAnswer::LooksGood };
+    Commands::answer_ready_to_try(Arc::clone(&rig.fleet), asked).await
+}
+
+#[tokio::test]
+async fn a_boarded_car_waits_in_the_lane_and_its_verdict_is_kept_at_its_tip() {
+    let rig = a_rig(ON);
+    let (planted, session, first) = a_lane(&rig).await;
+    offer_choosing(&rig, &session, None).await;
+    assert_eq!(lane_at(&rig, &first).await, kept_lane("waiting", &[], &[]), "an offer on the train queues its car");
+    let moved = branch_with(&rig, ONE, ONE, "crates/x/more.rs", "2");
+
+    rig.fleet.train_boarded(&session, Some(ONE), &moved).await;
+    assert_eq!(lane_at(&rig, &moved).await, kept_lane("waiting", &[], &[]), "a boarded car is queued");
+    rig.fleet.train_lane_drained().await;
+
+    assert_eq!(*planted.ran.lock().unwrap(), [vec!["lane_one".to_string()]], "the newer tip replaced the queued one, and ran the map's suggestion");
+    assert_eq!(lane_at(&rig, &moved).await, kept_lane("passed", &[], &[]));
+    let card = rig.fleet.ready_cards_of(&session).await.into_iter().find(|card| card.tip == moved).expect("its card");
+    assert_eq!(card.lane, Some(TrainLane { state: LaneState::Passed, failed: Vec::new(), dropped: Vec::new() }));
+    assert!(!rig.thread_of(&session).await.iter().any(|said| said.starts_with("Tests")), "a clean pass tells nothing");
+}
+
+#[tokio::test]
+async fn a_suggested_test_the_job_left_out_is_noted_on_the_car_and_told_once() {
+    let rig = a_rig(ON);
+    let (planted, session, tip) = a_lane(&rig).await;
+    *planted.failing.lock().unwrap() = vec!["other_one".into()];
+    offer_choosing(&rig, &session, Some(vec!["other_one"])).await;
+
+    rig.fleet.train_lane_drained().await;
+    offer_choosing(&rig, &session, Some(vec!["other_one"])).await;
+    rig.fleet.train_lane_drained().await;
+
+    assert_eq!(lane_at(&rig, &tip).await, kept_lane("failed", &["other_one"], &["lane_one"]));
+    let sha7 = &tip[..7];
+    let said = format!("Tests failed on the train at {sha7}: other_one. You left out tests the test map suggested: lane_one.");
+    let thread = rig.thread_of(&session).await;
+    assert_eq!(thread.iter().filter(|one| **one == said).count(), 1, "told once a verdict: {thread:?}");
+}
+
+#[tokio::test]
+async fn looks_good_is_refused_until_the_cars_tests_pass_and_kept_after() {
+    let rig = a_rig(ON);
+    let (planted, session, tip) = a_lane(&rig).await;
+    *planted.failing.lock().unwrap() = vec!["lane_one".into()];
+    offer_choosing(&rig, &session, None).await;
+    holding(&rig, &[(ONE, &tip)]);
+
+    let refused = looks_good(&rig, &session, &tip).await;
+    assert_eq!(refused.as_ref().err().map(|why| why.error().message.clone()).as_deref(), Some("that card's tests are waiting on the train"));
+    assert_eq!(code(refused), "fleet.ready_to_try_tests_not_passed");
+    rig.fleet.train_lane_drained().await;
+    assert_eq!(looks_good(&rig, &session, &tip).await.err().map(|why| why.error().message.clone()).as_deref(), Some("that card's tests failed on the train: lane_one"));
+
+    planted.failing.lock().unwrap().clear();
+    offer_choosing(&rig, &session, Some(vec!["lane_one"])).await;
+    rig.fleet.train_lane_drained().await;
+    let answered = looks_good(&rig, &session, &tip).await.expect("kept once they passed");
+    assert_eq!(answered.verdict, Some(ipc::NoteVerdict::Good));
+}
+
+#[tokio::test]
+async fn keep_on_the_build_skips_a_car_whose_tests_have_not_passed() {
+    let rig = a_rig(ON);
+    let (planted, session, tip) = a_lane(&rig).await;
+    *planted.failing.lock().unwrap() = vec!["lane_one".into()];
+    offer_choosing(&rig, &session, None).await;
+    rig.fleet.train_lane_drained().await;
+    holding(&rig, &[(ONE, &tip)]);
+    planned_on_his_approve(&rig, &session).await;
+    crate::building::kept_in(&rig.support(), &fleet::kept_builds::fleet_label(), &[ONE], &[]);
+
+    let kept = rig.fleet.keep_fleet_build_now().await.expect("kept");
+    assert!(kept.told.is_empty(), "no Job is told to land a car whose tests failed");
+    assert_eq!(closed_gates(&rig, &session).await, [None, None, None], "nor is his approval kept");
+
+    planted.failing.lock().unwrap().clear();
+    offer_choosing(&rig, &session, Some(vec!["lane_one"])).await;
+    rig.fleet.train_lane_drained().await;
+    std::fs::remove_file(rig.support().join(fleet::kept_builds::KEPT_TRIED)).expect("the first Keep marked it");
+    rig.fleet.keep_fleet_build_now().await.expect("kept");
+    assert!(closed_gates(&rig, &session).await[0].as_deref().is_some_and(|fact| fact.contains("Kept in your build")), "a passed car is kept");
+}
+
+#[tokio::test]
+async fn a_car_switched_off_leaves_the_train_with_its_tip_withdrawn_and_its_job_told() {
+    let rig = a_rig(ON);
+    let (_, session, tip) = a_lane(&rig).await;
+    offer_choosing(&rig, &session, None).await;
+
+    let switched = Commands::switch_off_car(Arc::clone(&rig.fleet), SwitchOffCar { branch: ONE.into() }).await.expect("switched off");
+
+    assert_eq!((switched.branch.as_str(), switched.session_id.as_str()), (ONE, session.as_str()));
+    assert_eq!(kept(&rig, &session).await, None, "its offer is gone");
+    let withdrawn = rig.fleet.store().lock().await.preview_withdrawn_all().expect("read");
+    assert!(withdrawn.contains(&(ONE.to_string(), tip.clone())), "{withdrawn:?}");
+    rig.fleet.train_lane_drained().await;
+    assert_eq!(lane_at(&rig, &tip).await, kept_lane("waiting", &[], &[]), "its car left the lane");
+    let thread = rig.thread_of(&session).await;
+    assert!(thread.iter().any(|said| said == "The owner switched armada/one off the train, so the next build leaves it out."), "{thread:?}");
+    assert_eq!(code(Commands::switch_off_car(Arc::clone(&rig.fleet), SwitchOffCar { branch: ONE.into() }).await), "fleet.train_car_unknown");
 }
