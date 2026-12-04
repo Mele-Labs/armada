@@ -773,11 +773,8 @@ impl JobView {
                 let since = job.and_then(|job| job.turn_since.as_ref()).map(|since| since.as_str().to_string());
                 let key = id.to_string();
                 let time = since.map(|since| {
-                    div().id("working-time").flex_none().font_family(mono(look)).text_color(look.color(token::FG_SUBTLE)).with_animation(
-                        "working-count",
-                        Animation::new(std::time::Duration::from_secs(1)).repeat(),
-                        move |time, _| time.child(SharedString::from(elapsed_words(since.as_str(), &running_now(&key).to_rfc3339()).unwrap_or_default())),
-                    )
+                    let words = crate::parts::ticker::each_second(move || SharedString::from(elapsed_words(since.as_str(), &running_now(&key).to_rfc3339()).unwrap_or_default()));
+                    div().id("working-time").flex_none().font_family(mono(look)).text_color(look.color(token::FG_SUBTLE)).child(words)
                 });
                 // A pill the busy ring travels, as Pocket draws it: what the agent does, the turn's time, and Stop. With work running
                 // past the line it grows into a card, that work listed under the line.

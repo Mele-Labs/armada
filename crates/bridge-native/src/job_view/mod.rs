@@ -184,6 +184,7 @@ pub(crate) use quick::quick_on_in_all_jobs;
 mod runs;
 pub(crate) mod talk;
 mod tool_icons;
+mod agent_mark;
 mod tune;
 pub(crate) mod wire;
 mod waits_for;
