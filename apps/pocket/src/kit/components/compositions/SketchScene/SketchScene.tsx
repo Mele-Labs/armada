@@ -60,6 +60,7 @@ import {
   type LabelMetrics,
   type LabelPlace,
 } from "./edge-labels";
+import { fitKeyOf } from "./aspect";
 import { settle } from "./settle";
 import { routeAll, roundedPath } from "./route";
 import type { SketchPoint } from "../SketchPad/ink-types";
@@ -1056,20 +1057,21 @@ export function SketchScene({
       metrics,
       heads,
     );
-    // What the view is fitted to: the Drone's boxes where they settled, rounded so a pixel's change does not refit.
-    const round = (n: number) => String(Math.round(n / 20) * 20);
+    // What the view is fitted to: the Drone's boxes where they settled. A canvas rounds it so a pixel's change does not refit;
+    // a picture does not, so a mock that grows after the first fit is fitted again whole.
     const ours = drones.map((one) => rects.get(one.id)!);
     const extent =
       !ready || ours.length === 0
         ? ""
-        : [
-            Math.min(...ours.map((r) => r.x)),
-            Math.min(...ours.map((r) => r.y)),
-            Math.max(...ours.map((r) => r.x + r.w)),
-            Math.max(...ours.map((r) => r.y + r.h)),
-          ]
-            .map(round)
-            .join(",");
+        : fitKeyOf(
+            [
+              Math.min(...ours.map((r) => r.x)),
+              Math.min(...ours.map((r) => r.y)),
+              Math.max(...ours.map((r) => r.x + r.w)),
+              Math.max(...ours.map((r) => r.y + r.h)),
+            ],
+            preview,
+          );
     return {
       extent,
       rects,
@@ -1086,6 +1088,7 @@ export function SketchScene({
     shown,
     composed,
     sizes,
+    preview,
   ]);
   const places = layout.places;
   const markedKey = (marked ?? []).join("\n");

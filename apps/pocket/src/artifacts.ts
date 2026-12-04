@@ -147,6 +147,12 @@ export function pickedTitle(part: ArtifactPart): string | undefined {
 export function foldedSaid(artifact: JobArtifact): string {
   const parts = partsOf(artifact);
   const picks = parts.flatMap((part) => {
+    // A score vote has no take: his answer is the marks he sent, which the part's own tag also calls "Marked".
+    if (part.kind === "takes" && part.form === "score" && part.state === "picked") {
+      return [
+        "Marked",
+      ];
+    }
     const title = pickedTitle(part);
     return title === undefined
       ? []
