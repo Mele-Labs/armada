@@ -4,7 +4,7 @@
 
 use chrono::{DateTime, Utc};
 use ipc::{
-    AppRun, AppRunDraft, AppRunState, JobLamp, LookedTag, ManifestConfig, ProjectOverview, RankedIssue, RankedPull, SessionRecord, SessionState, SinceYouLooked,
+    AppRun, AppRunDraft, AppRunState, BoardChange, BoardProposal, JobLamp, PinnedCommandShown, ProjectDecision, LookedTag, ManifestConfig, ProjectOverview, RankedIssue, RankedPull, SessionRecord, SessionState, SinceYouLooked,
     TrackedIssue,
 };
 
@@ -56,6 +56,24 @@ pub enum Press {
     Draft { manifest: String },
     /// One Check or Command of the manifest, run in the main checkout. A Command flagged `confirm: true` asks first.
     Command { manifest: String, name: String, confirm: bool },
+    /// A command pinned to the board, by its id. One that asks first opens the confirm with its line.
+    Pinned { id: String, asks_first: bool },
+    /// A Job's proposal for the board, approved or dismissed, by the proposal's id.
+    Approve(String),
+    Dismiss(String),
+    /// The field for his outcome opens under an open decision, by the decision's id.
+    Settle(String),
+}
+
+/// A row or block a Job proposed and he has not answered: drawn dashed, with the Job's name, Approve and Dismiss.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Proposed {
+    /// The proposal's id, which Approve and Dismiss send.
+    pub id: String,
+    /// The Job's title.
+    pub job: String,
+    /// What it would change, in the words the buttons are named by: `the metric Orders per hour`.
+    pub what: String,
 }
 
 /// A button on a row. A row's buttons stand in fixed columns, so a row without one leaves its place empty.
@@ -92,6 +110,8 @@ pub struct Item {
     pub why: Option<String>,
     /// A second line under the title: its reference and chips. A row that has one is drawn on two lines.
     pub under: Option<Under>,
+    /// A Job proposed it, and it waits for his Approve.
+    pub proposed: Option<Proposed>,
 }
 
 /// The second line of a two-line row: a reference in mono, and the chips that name what it touches.
@@ -103,7 +123,7 @@ pub struct Under {
 
 impl Item {
     pub(super) fn new(key: impl Into<String>, glyph: &'static str, hue: Token, said: impl Into<String>, title: impl Into<String>) -> Item {
-        Item { key: key.into(), glyph, hue, said: said.into(), turning: false, title: title.into(), meta: None, tag: None, press: None, section: None, buttons: Vec::new(), why: None, under: None }
+        Item { key: key.into(), glyph, hue, said: said.into(), turning: false, title: title.into(), meta: None, tag: None, press: None, section: None, buttons: Vec::new(), why: None, under: None, proposed: None }
     }
 
     pub(super) fn meta(mut self, meta: impl Into<String>) -> Item {
@@ -137,6 +157,11 @@ impl Item {
         self
     }
 
+    pub(super) fn proposed(mut self, proposed: Proposed) -> Item {
+        self.proposed = Some(proposed);
+        self
+    }
+
     pub(super) fn under(mut self, reference: impl Into<String>, chips: Vec<String>) -> Item {
         self.under = Some(Under { reference: reference.into(), chips });
         self
@@ -147,9 +172,13 @@ impl Item {
         if let Some(under) = &self.under {
             return [self.title.clone(), under.reference.clone()].into_iter().chain(under.chips.iter().cloned()).collect::<Vec<_>>().join(", ");
         }
-        match &self.meta {
+        let said = match &self.meta {
             Some(meta) => format!("{}, {meta}", self.title),
             None => self.title.clone(),
+        };
+        match &self.proposed {
+            Some(proposed) => format!("{said}, proposed by {}", proposed.job),
+            None => said,
         }
     }
 }
@@ -425,7 +454,152 @@ pub fn checks(project: &Project, manifests: &[ManifestConfig]) -> Vec<Item> {
 pub fn button_columns(kind: BlockKind) -> usize {
     match kind {
         BlockKind::Run => 3,
-        BlockKind::Checks => 1,
+        BlockKind::Checks | BlockKind::Decisions => 1,
         _ => 0,
     }
+}
+
+// ---- what Jobs proposed ----------------------------------------------------------------------------------------------
+
+/// What a proposal would change, in the words its Approve and Dismiss are named by.
+pub fn proposal_what(change: &BoardChange) -> String {
+    match change {
+        BoardChange::Layout { .. } => "the layout".to_string(),
+        BoardChange::Metric { recipe } => format!("the panel {}", recipe.title),
+        BoardChange::PinnedCommand { command } => format!("the pinned command {}", command.title),
+        BoardChange::Note { decision } => format!("the open decision {}", decision.question),
+        BoardChange::Settle { .. } => "settling the decision".to_string(),
+    }
+}
+
+/// The dashed mark a proposal's row or block wears.
+pub fn proposed(proposal: &BoardProposal) -> Proposed {
+    Proposed { id: proposal.id.clone(), job: proposal.job_title.clone(), what: proposal_what(&proposal.change) }
+}
+
+/// A proposal in Needs you, like any other item there: the Job's title, the question, and a press that opens the Job. A Job
+/// already listed for that same question is not listed twice. A settle is listed under its decision, by `settle_needs`.
+pub fn proposal_needs(proposals: &[BoardProposal], listed: &[Item], now: DateTime<Utc>) -> Vec<Item> {
+    proposals
+        .iter()
+        .filter(|one| !matches!(one.change, BoardChange::Settle { .. }))
+        .filter(|one| !listed.iter().any(|item| item.key == format!("job-{}", one.job.as_str()) && item.meta.as_deref() == Some(one.question.as_str())))
+        .map(|one| {
+            let since = age(one.proposed_at.as_str(), now);
+            Item::new(format!("proposal-{}", one.id), "bell-ring", token::YOU, "Needs you", one.job_title.clone())
+                .meta(one.question.clone())
+                .tag(since.map_or_else(|| "Proposal".to_string(), |since| format!("Proposal, {since}")), token::YOU)
+                .press(Press::Job(one.job.as_str().to_string()))
+        })
+        .collect()
+}
+
+// ---- pinned commands -------------------------------------------------------------------------------------------------
+
+/// The hue of a pinned command's glyph and chip.
+pub const PINNED_HUE: Token = token::SKETCH_ORANGE;
+
+/// The pinned commands, each with Run in the Checks block's one column, then each pin a Job proposed, dashed, with no Run
+/// until it is approved. They stand above the repository's own Checks.
+pub fn pinned_rows(project: &Project, pinned: &[PinnedCommandShown], proposals: &[BoardProposal]) -> Vec<Item> {
+    let many = project.repositories.len() > 1;
+    let of = |manifest: &str| if many { project.repository_name(manifest).map(|name| format!("{name}: ")).unwrap_or_default() } else { String::new() };
+    let mut items: Vec<Item> = pinned
+        .iter()
+        .map(|one| {
+            let command = &one.command;
+            let said = if one.asks_first { "Pinned, asks before it runs" } else { "Pinned" };
+            let run = Button { glyph: "play", name: format!("Run {}", command.title), press: Press::Pinned { id: command.id.clone(), asks_first: one.asks_first } };
+            Item::new(format!("pinned-{}", command.id), "pin", PINNED_HUE, said, command.title.clone())
+                .meta(format!("{}{}", of(&command.repository), command.run))
+                .tag("Pinned", PINNED_HUE)
+                .buttons(vec![Some(run)])
+        })
+        .collect();
+    for proposal in proposals {
+        let BoardChange::PinnedCommand { command } = &proposal.change else { continue };
+        items.push(
+            Item::new(format!("proposed-pin-{}", proposal.id), "pin", token::YOU, "Proposed", command.title.clone())
+                .meta(format!("{}{}", of(&command.repository), command.run))
+                .tag("Pinned", PINNED_HUE)
+                .buttons(vec![None])
+                .proposed(proposed(proposal)),
+        );
+    }
+    items
+}
+
+// ---- Open decisions --------------------------------------------------------------------------------------------------
+
+/// An outcome a Job proposed for an open decision, waiting for his Approve: a held `BoardChange::Settle`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ProposedSettle {
+    pub id: String,
+    pub decision: String,
+    pub job: String,
+    pub job_title: String,
+    pub outcome: String,
+}
+
+/// The settles among the proposals Fleet holds.
+pub fn settles_of(proposals: &[BoardProposal]) -> Vec<ProposedSettle> {
+    proposals
+        .iter()
+        .filter_map(|one| match &one.change {
+            BoardChange::Settle { decision, outcome } => Some(ProposedSettle {
+                id: one.id.clone(),
+                decision: decision.clone(),
+                job: one.job.as_str().to_string(),
+                job_title: one.job_title.clone(),
+                outcome: outcome.clone(),
+            }),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Each settle a Job proposed, in Needs you as any other proposal is: the Job's title, the question, and a press that opens the Job.
+pub fn settle_needs(settles: &[ProposedSettle], list: &[ProjectDecision]) -> Vec<Item> {
+    settles
+        .iter()
+        .filter_map(|one| {
+            let decision = list.iter().find(|decision| decision.id == one.decision && decision.outcome.is_none())?;
+            Some(
+                Item::new(format!("proposal-{}", one.id), "bell-ring", token::YOU, "Needs you", one.job_title.clone())
+                    .meta(format!("Settle {}", decision.question))
+                    .tag("Proposal", token::YOU)
+                    .press(Press::Job(one.job.clone())),
+            )
+        })
+        .collect()
+}
+
+/// The open decisions, each with who noted it and when and Settle in the block's one column; under them, where he asked to
+/// see them, the settled ones with their outcome. An open one a Job proposed to settle is drawn dashed with its outcome.
+pub fn decisions(list: &[ProjectDecision], settles: &[ProposedSettle], show_settled: bool, now: DateTime<Utc>) -> Vec<Item> {
+    let mut items: Vec<Item> = Vec::new();
+    for one in list.iter().filter(|one| one.outcome.is_none()) {
+        let when = age(one.noted_at.as_str(), now).map(|age| format!(", {age}")).unwrap_or_default();
+        let settle = Button { glyph: "gavel", name: format!("Settle {}", one.question), press: Press::Settle(one.id.clone()) };
+        let item = Item::new(format!("decision-{}", one.id), "circle-question-mark", token::SKETCH_ORANGE, "Open", one.question.clone()).buttons(vec![Some(settle)]);
+        match settles.iter().find(|settle| settle.decision == one.id) {
+            Some(proposal) => {
+                let what = format!("settling {}", one.question);
+                items.push(item.meta(proposal.outcome.clone()).proposed(Proposed { id: proposal.id.clone(), job: proposal.job_title.clone(), what }));
+            }
+            None => items.push(item.meta(format!("{}{when}", one.noted_by))),
+        }
+    }
+    if show_settled {
+        let mut first = true;
+        for one in list.iter().filter(|one| one.outcome.is_some()) {
+            let mut item = Item::new(format!("decision-{}", one.id), "circle-check", token::SKETCH_GREEN, "Settled", one.question.clone()).meta(one.outcome.clone().unwrap_or_default()).buttons(vec![None]);
+            if first {
+                item = item.section("Settled");
+                first = false;
+            }
+            items.push(item);
+        }
+    }
+    items
 }

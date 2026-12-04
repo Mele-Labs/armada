@@ -50,6 +50,7 @@ mod workflow;
 mod project;
 mod values;
 mod metric;
+mod board_lists;
 
 pub use envelope::{
     env_keys, Actor, AuditLine, Component, Envelope, FieldValue, Level, Timestamp, Ulid,
@@ -69,7 +70,8 @@ pub use workflow::{
 pub use piece::PieceSource;
 pub use project::{Folder, MalformedFolder, MalformedProject, MalformedStore, Member, Project, ProjectStore, StoreAddress, StoreTeam, WorkerName};
 pub use metric::{MetricCall, MetricCredential, MetricRecipe};
-pub use values::{AgentStarts, Board, FEWEST_JOBS_AT_ONCE, MOST_JOBS_AT_ONCE, SHIPPED_JOBS_AT_ONCE, BoardBlock, Layer, Look, ReviewMode, Reviews, ReviewsNamed, TrackerNamed, Values, WalkReview, DeliverySetting};
+pub use board_lists::{PinnedCommand, ProjectDecision};
+pub use values::{AgentStarts, Board, BoardAct, JobsMay, JobsMayChange, FEWEST_JOBS_AT_ONCE, MOST_JOBS_AT_ONCE, SHIPPED_JOBS_AT_ONCE, BoardBlock, Layer, Look, ReviewMode, Reviews, ReviewsNamed, TrackerNamed, Values, WalkReview, DeliverySetting};
 pub use kit::{
     a_drone_resolves, KitServer, ManifestReach, ReachesDrones, ServerAddress, ServerName,
 };

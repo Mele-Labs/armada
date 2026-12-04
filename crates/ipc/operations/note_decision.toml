@@ -1,0 +1,11 @@
+[operations.note_decision]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Note an open decision on this Job's own project: a question the person has to settle, in plain words, such as Which payment provider does checkout use? It is kept in the project's file for him and listed on his Project tab until it is settled. By default it is written at once; where the project asks, it waits for his Approve and the answer carries proposal. Body: {question, session_id?}. Answers every decision of the project"
+notes = """
+`POST /project_board/decisions/note`, body `NoteDecision { question, session_id? }`. Answers `ProjectDecisions { project, decisions, proposal? }`, every one open and settled in the order noted, with `proposal` the held `BoardProposal` (change `note`) where it was not written. `docs/practices/protocol/projects.md`, *Open decisions*.
+
+`values.jobs_may_change.noting` decides, `add` where the project names none: `add` writes it to the project's file at once, `ask` holds it as a proposal, `off` is 409 `fleet.board_change_off`. Written under `look.decisions`, as `{ id, question, noted_by, noted_at }`: `noted_by` is the Job's title. Nothing else of the file changes, and `projects.changed` publishes it. 422 `fleet.decision_refused` for a blank question. The Job is placed as `read_project_board`'s is, with its refusals.
+"""

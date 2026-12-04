@@ -1,0 +1,10 @@
+[operations.list_project_decisions]
+kind = "query"
+transport = "HTTP"
+agent_access = "No"
+description = "A project's decisions, open and settled"
+notes = """
+`GET /projects/project/:project/decisions`. Answers `ProjectDecisions { project, decisions }` in the order noted, each `{ id, question, noted_by, noted_at, outcome?, settled_by?, settled_at? }`; open is no `outcome`. `docs/practices/protocol/projects.md`, *Open decisions*.
+
+404 `fleet.no_such_project`.
+"""

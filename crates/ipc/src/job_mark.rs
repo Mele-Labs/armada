@@ -126,6 +126,7 @@ pub fn owed_kind(item: &WaitingItem) -> OwedKind {
         | WaitingSource::UatCommand
         | WaitingSource::UatWrite
         | WaitingSource::AccountSignIn
+        | WaitingSource::BoardProposal
         | WaitingSource::FleetAsk
         | WaitingSource::CheckLeftovers
         | WaitingSource::CheckAsk => OwedKind::Needs,

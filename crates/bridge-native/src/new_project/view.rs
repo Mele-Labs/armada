@@ -593,7 +593,7 @@ impl NewProjectSheet {
         let mut part = section(look).child(caption(Some("sliders-horizontal"), "Settings", look)).child(labelled(tiles.id("np-tiles"), Role::RadioGroup, "Settings"));
         if self.custom {
             part = part.child(small("Grey is what every project uses"));
-            for group in &values::GROUPS {
+            for group in self.groups() {
                 let rows: Vec<AnyElement> = group.keys.iter().map(|key| self.setting(*key, window, cx)).collect();
                 part = part.child(self.group(group.icon, group.title, rows, look));
             }

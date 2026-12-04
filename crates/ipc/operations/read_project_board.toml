@@ -1,0 +1,11 @@
+[operations.read_project_board]
+ask_tool = "none"
+kind = "query"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Read the board of this Job's own project, the Project tab the person sees: the layout it saved (absent where it saved none and Bridge draws its preset), its repositories, its metric recipes, its pinned commands, its open and settled decisions, and this Job's own proposals still waiting on him. A Job in no project is refused"
+notes = """
+`GET /project_board?session_id=`. Answers `JobProjectBoard { project, repositories, layout?, metrics, pinned, decisions, proposals }`. `docs/practices/protocol/projects.md`, *What a Job proposes*.
+
+**A Job reaches only its own project**, the one its session stands in, read off the ledger. The Job is the one the connection places when Fleet hosts it, else `session_id`; 422 `fleet.session_waiting_unnamed` where neither names one, 404 `fleet.no_such_session` for one Fleet holds no Job by, and 422 `fleet.job_in_no_project` for a Job in no project. `proposals` are this Job's alone, the oldest first.
+"""

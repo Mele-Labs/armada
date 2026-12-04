@@ -165,6 +165,8 @@ mod issue_queries;
 mod project_store;
 mod metrics;
 mod project_board;
+/// What a Job proposes for its project's board, and the board's pinned commands and open decisions.
+mod board_proposals;
 /// A project's system map: its parts, how they reach each other, and what Fleet knows of each.
 mod system_map;
 mod projects;
@@ -626,7 +628,7 @@ pub use issue_queries::{
 };
 pub use values_merging::VALUE_KEYS;
 pub use metrics::{
-    MetricAnswer, MetricCall, MetricCredential, MetricHeader, MetricPoint, MetricReading, MetricReadings, MetricRecipe, MetricRow, MetricSaved,
+    json_or_status_text, MetricAnswer, MetricCall, MetricCredential, MetricHeader, MetricPoint, MetricReading, MetricReadings, MetricRecipe, MetricRow, MetricSaved,
     MetricState, MetricValue, SaveMetricToken, TryMetric, METRIC_EVERY_SECS,
 };
 pub use graphs::{
@@ -640,10 +642,14 @@ pub use system_map::{
     AdditionAnswer, AnswerSystemAddition, LitFeature, PartIssue, PartOrigin, PartOwner, PartPull, PartWatch, PathStop, SystemFeature, SystemFolder, SystemLink, SystemMap, SystemPart, SystemPartAnswers, SystemPartKind,
 };
 pub use home_layout::{HomeLayout, HomeLayoutChanged, OtherMacHomeLayout, SaveHomeLayout};
+pub use board_proposals::{
+    BoardChange, BoardProposal, BoardProposals, JobProjectBoard, NoteDecision, PinnedCommand, PinnedCommandShown, PinnedCommands, ProjectDecision,
+    ProjectDecisions, ProposeMetric, ProposePinnedCommand, ProposeProjectBoard, ReadProjectBoard, RunPinnedCommand, SettleDecision,
+};
 pub use project_board::{
     BoardBlock, BoardLayout, MatchedBy, MatchedFeature, ProjectBoard, RankedIssue, RankedIssues, RankedPull, SaveProjectBoard,
 };
-pub use values::{KitValuesSaved, LookSet, ResolvedAutonomy, ResolvedReviews, ResolvedTracker, ResolvedValue, ResolvedValues, ResolvedWorkflow, ReviewsSet, SaveKitValues, SetProjectWorkflow, ValueLayer, ValuesSet};
+pub use values::{JobsMay, JobsMayChangeSet, KitValuesSaved, LookSet, ResolvedJobsMayChange, ResolvedAutonomy, ResolvedReviews, ResolvedTracker, ResolvedValue, ResolvedValues, ResolvedWorkflow, ReviewsSet, SaveKitValues, SetProjectWorkflow, ValueLayer, ValuesSet};
 pub use project_store::{ClaimsHolder, ClaimsWait, DeployProjectStore, HeldClaim, HeldClaimKind, JoinStore, ProjectClaims, ProjectStoreState, SetProjectStore, StoreDeploy, StoreDeployed, StoreJoin};
 pub use projects::{
     EditProject, EditedTaskFields, LinkProjectIssue, LinkTaskJob, LinkTaskPull, MoveProjectRow, MoveProjectTaskRepository, NewProject, NewProjectIssue,

@@ -44,6 +44,7 @@ mod teaching;
 mod mods;
 mod other_macs;
 mod projects;
+mod project_boards;
 mod pull_request_panel;
 mod pull_requests;
 mod queries;
@@ -76,6 +77,7 @@ pub use teaching::Teaching;
 pub use mods::Mods;
 pub use other_macs::{ActAnswered, ActBegun, ActTurn, OtherMacs, TerminalShared, CONVERSATION_PIECE};
 pub use projects::Projects;
+pub use project_boards::ProjectBoards;
 pub use pull_request_panel::PullRequestPanel;
 pub use pull_requests::PullRequests;
 pub use queries::Queries;
@@ -111,6 +113,7 @@ pub use margins::DynMargins;
 pub use mods::DynMods;
 pub use other_macs::DynOtherMacs;
 pub use projects::DynProjects;
+pub use project_boards::DynProjectBoards;
 pub use pull_request_panel::DynPullRequestPanel;
 pub use pull_requests::DynPullRequests;
 pub use queries::DynQueries;
@@ -162,7 +165,7 @@ use ipc::WireError;
 /// is a sixth and [`Retros`] a seventh, each for a reason its own module gives.
 /// [`Authoring`] is one more, for [`Retros`]' reason, and [`Sessions`] another,
 /// [`HostedSessions`] one more beside it, and [`Clashing`] and [`PullRequests`] two
-/// more, [`Rehearsing`] split out of [`Commands`], [`Mods`] and [`Settings`], and [`Accounts`] and [`Requests`] beside them, [`Logbook`] with them, [`Teaching`] beside it, [`Watches`], [`SharedHome`] beside [`Accounts`], [`JudgeReadings`] beside [`Sessions`], [`AppRuns`] beside [`Rehearsing`], [`Projects`] beside [`Issues`], [`Lifecycles`] and [`Graphs`] beside [`Watches`], [`Margins`] beside them, and [`OtherMacs`] beside [`Settings`].
+/// more, [`Rehearsing`] split out of [`Commands`], [`Mods`] and [`Settings`], and [`Accounts`] and [`Requests`] beside them, [`Logbook`] with them, [`Teaching`] beside it, [`Watches`], [`SharedHome`] beside [`Accounts`], [`JudgeReadings`] beside [`Sessions`], [`AppRuns`] beside [`Rehearsing`], [`Projects`] beside [`Issues`], [`ProjectBoards`] beside it, [`Lifecycles`] and [`Graphs`] beside [`Watches`], [`Margins`] beside them, and [`OtherMacs`] beside [`Settings`].
 pub trait Daemon:
     Queries
     + Commands
@@ -180,6 +183,7 @@ pub trait Daemon:
     + PullRequestPanel
     + Issues
     + Projects
+    + ProjectBoards
     + Autopilots
     + Rehearsing
     + Mods
@@ -217,6 +221,7 @@ impl<
             + PullRequestPanel
             + Issues
             + Projects
+            + ProjectBoards
             + Autopilots
             + Rehearsing
             + Mods
@@ -262,6 +267,7 @@ pub trait DynDaemon:
     + DynPullRequestPanel
     + DynIssues
     + DynProjects
+    + DynProjectBoards
     + DynAutopilots
     + DynRehearsing
     + DynMods

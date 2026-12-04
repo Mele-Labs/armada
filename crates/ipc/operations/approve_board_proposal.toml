@@ -1,0 +1,10 @@
+[operations.approve_board_proposal]
+kind = "command"
+transport = "HTTP"
+agent_access = "No"
+description = "Apply a change a Job proposed to the project's file"
+notes = """
+`POST /projects/project/:project/proposals/:proposal/approve`. **Writes the change into the project's file as `edit_project` writes values**, keeping everything else the file holds: a layout replaces `look.board`; a recipe joins `look.metrics` or replaces the one of its id, with its block at the bottom of a saved board, as `save_metric` keeps one; a pinned command joins `look.pinned` or replaces the one of its id; a noted decision joins `look.decisions`; a settle settles its decision as `settle_project_decision` does, `settled_by` the Job's title, and drops every other proposal held for that decision, each Job told it was settled already. A copy of another Mac's project sends the edit there. The proposal goes, the Job is told, and `board_proposals.changed` and `projects.changed` publish. Answers `BoardProposals` for the project. The same as Approve on its Needs you item. `docs/practices/protocol/projects.md`, *What a Job proposes*.
+
+404 `fleet.no_such_board_proposal` for one not held for the project, answered already included. A write the file refuses is its `edit_project` refusal, and the proposal stays.
+"""

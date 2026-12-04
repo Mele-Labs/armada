@@ -1,0 +1,10 @@
+[operations.run_pinned_command]
+kind = "command"
+transport = "HTTP"
+agent_access = "No"
+description = "Run a project's pinned command in its repository's main checkout"
+notes = """
+`POST /projects/project/:project/pinned/:command/run`, body `RunPinnedCommand { confirmed? }`. Runs the command's line in its repository's main checkout as `start_checkout_run` runs an entry, and answers `CheckoutRunUnderway`; its output and record are that run's. **A command that asks first runs only with `confirmed: true`**, which keeps the line as confirmed on this Mac, so the next press runs it at once until the line changes. `docs/practices/protocol/projects.md`, *Pinned commands*.
+
+404 `fleet.no_such_project`, `fleet.no_such_pinned_command`. 409 `fleet.pinned_command_unconfirmed` for one that asks first without `confirmed`. A repository Fleet does not serve, a run already in flight in that checkout, or a Verify underway are refused as `start_checkout_run` refuses them.
+"""

@@ -153,6 +153,8 @@ impl Fleet {
             | Event::LibrarianStep(_)
             | Event::NoteClaimed(_)
             | Event::QueuedChanged(_)
+            // A Job's proposals wait on the Mac that holds the Job.
+            | Event::BoardProposalsChanged(_)
             | Event::ActFailed(_) => return None,
         };
         // A Job that moved away is still in its shared project here, but what is relayed of it now is the other

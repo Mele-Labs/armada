@@ -241,6 +241,15 @@ impl Stage {
                 window.focus(&focus.keys, cx);
                 Ok(Stage { view: over.into(), focus })
             }
+            Screen::ProjectBoard => {
+                super::strip_marks::leave(cx);
+                let screen = cx.new(|cx| crate::project_board::ProjectScreen::mock_shop(window, cx));
+                screen.update(cx, |screen, cx| screen.enter(window, cx));
+                let (keys, within) = screen.read(cx).walk_focus(cx);
+                let focus = Focus { keys, within };
+                window.focus(&focus.keys, cx);
+                Ok(Stage { view: screen.into(), focus })
+            }
             Screen::FeatureGallery => {
                 super::strip_marks::leave(cx);
                 let screen = cx.new(|cx| crate::features::gallery::Gallery::mock(window, cx));

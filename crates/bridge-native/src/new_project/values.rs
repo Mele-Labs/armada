@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use ipc::{DeliveryChoice, LookSet, PrMode, ResolvedValues, ReviewsSet, ValuesSet};
+use ipc::{DeliveryChoice, JobsMay, JobsMayChangeSet, LookSet, PrMode, ResolvedValues, ReviewsSet, ValuesSet};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Key {
@@ -22,6 +22,11 @@ pub enum Key {
     Theme,
     Layout,
     Density,
+    JobsLayout,
+    JobsMetrics,
+    JobsPinned,
+    JobsNoting,
+    JobsSettling,
 }
 
 pub struct Group {
@@ -31,13 +36,32 @@ pub struct Group {
 }
 
 /// The groups in the sheet's order. Sharing, a switch, follows them.
-pub const GROUPS: [Group; 5] = [
+pub const GROUPS: [Group; 6] = [
     Group { title: "Landing", icon: "git-merge", keys: &[Key::Delivery, Key::PrMode, Key::AutoMerge] },
     Group { title: "Starting Jobs", icon: "play", keys: &[Key::AgentStarts] },
     Group { title: "Reviews", icon: "eye", keys: &[Key::ReviewModel] },
     Group { title: "Issues", icon: "ticket", keys: &[Key::Tracker] },
     Group { title: "Look", icon: "layers", keys: &[Key::Theme, Key::Layout, Key::Density] },
+    Group { title: JOBS_MAY_CHANGE_TITLE, icon: "layout-dashboard", keys: &JOBS_MAY_CHANGE },
 ];
+
+/// What a Job may do to the Project tab, one kind of change each.
+pub const JOBS_MAY_CHANGE: [Key; 5] = [Key::JobsLayout, Key::JobsMetrics, Key::JobsPinned, Key::JobsNoting, Key::JobsSettling];
+pub const JOBS_MAY_CHANGE_TITLE: &str = "What Jobs may change on the Project tab";
+
+/// The block a project sends for what Jobs may change, `ValuesSet.jobs_may_change`: the kinds `picked` changes from
+/// `inherited`, `None` where none. A kind it leaves out is what ships.
+pub fn jobs_may_change_of(picked: &HashMap<Key, String>, inherited: &HashMap<Key, String>) -> Option<JobsMayChangeSet> {
+    let changed = |key: Key| picked.get(&key).filter(|word| inherited.get(&key) != Some(*word)).and_then(|word| JobsMay::from_wire(word));
+    let set = JobsMayChangeSet {
+        layout: changed(Key::JobsLayout),
+        metrics: changed(Key::JobsMetrics),
+        pinned: changed(Key::JobsPinned),
+        noting: changed(Key::JobsNoting),
+        settling: changed(Key::JobsSettling),
+    };
+    (set != JobsMayChangeSet::default()).then_some(set)
+}
 
 /// `delivery`'s word for a project that asks on its first Job and keeps the answer.
 pub const ASK: &str = "ask";
@@ -57,6 +81,11 @@ impl Key {
             Key::Theme => "Theme",
             Key::Layout => "Layout",
             Key::Density => "Density",
+            Key::JobsLayout => "Panels and layout",
+            Key::JobsMetrics => "Live panels that run a command",
+            Key::JobsPinned => "Pinned commands",
+            Key::JobsNoting => "Noting an open decision",
+            Key::JobsSettling => "Settling an open decision",
         }
     }
 
@@ -98,6 +127,7 @@ impl Key {
                 .collect(),
             Key::Layout => std::iter::once((String::new(), "Default".to_string())).chain(layouts.iter().cloned()).collect(),
             Key::Density => fixed(&[("compact", "Compact"), ("default", "Default"), ("roomy", "Roomy")]),
+            Key::JobsLayout | Key::JobsMetrics | Key::JobsPinned | Key::JobsNoting | Key::JobsSettling => fixed(&[("ask", "Ask me"), ("add", "Add straight away"), ("off", "Not allowed")]),
         }
     }
 
@@ -152,6 +182,23 @@ pub fn inherited(values: &ResolvedValues) -> HashMap<Key, String> {
     all.insert(Key::PullRequests, reviews.map_or_else(|| "off".into(), |one| one.pull_requests.clone()));
     all.insert(Key::Walks, reviews.map_or_else(|| "off".into(), |one| one.walks.clone()));
     all.insert(Key::Tracker, String::new());
+    // What Jobs may change is each project's own: for no project Fleet sends none, and a Job asks for each kind but
+    // noting a decision, which goes on straight away.
+    let jobs = values.jobs_may_change;
+    let shipped = |key: Key| if key == Key::JobsNoting { JobsMay::Add } else { JobsMay::Ask };
+    for key in JOBS_MAY_CHANGE {
+        let may = jobs.map_or_else(
+            || shipped(key),
+            |jobs| match key {
+                Key::JobsLayout => jobs.layout,
+                Key::JobsMetrics => jobs.metrics,
+                Key::JobsPinned => jobs.pinned,
+                Key::JobsNoting => jobs.noting,
+                _ => jobs.settling,
+            },
+        );
+        all.insert(key, may.as_wire().to_string());
+    }
     all
 }
 
@@ -179,6 +226,14 @@ pub fn picked_of(set: &ValuesSet) -> HashMap<Key, String> {
         put(Key::PullRequests, reviews.pull_requests.clone());
         put(Key::Walks, reviews.walks.clone());
     }
+    if let Some(jobs) = set.jobs_may_change {
+        let word = |may: Option<JobsMay>| may.map(|may| may.as_wire().to_string());
+        put(Key::JobsLayout, word(jobs.layout));
+        put(Key::JobsMetrics, word(jobs.metrics));
+        put(Key::JobsPinned, word(jobs.pinned));
+        put(Key::JobsNoting, word(jobs.noting));
+        put(Key::JobsSettling, word(jobs.settling));
+    }
     all
 }
 
@@ -194,6 +249,7 @@ pub fn values_of(picked: &HashMap<Key, String>, inherited: &HashMap<Key, String>
         agent_starts: changed(Key::AgentStarts),
         delivery: changed(Key::Delivery),
         tracker: changed(Key::Tracker).filter(|word| !word.is_empty() && word != CUSTOM).map(|word| [("provider".to_string(), word)].into_iter().collect()),
+        jobs_may_change: jobs_may_change_of(picked, inherited),
         ..ValuesSet::default()
     };
     let look = LookSet {
@@ -219,6 +275,32 @@ mod tests {
         let values: ResolvedValues = ipc::decode("ResolvedValues", br#"{"pr_mode":{"value":"ready","from":"default"},"auto_merge":{"value":"checks-pass","from":"kit"},"review_model":{"value":"opus","from":"kit"},"layout":{"from":"default"},"theme":{"from":"default"},"density":{"value":"default","from":"default"},"reviews":{"plans":"review","pull_requests":"off","walks":"off","from":"kit"}}"#)
             .expect("decodes");
         inherited(&values)
+    }
+
+    #[test]
+    fn jobs_ask_for_every_change_but_noting_a_decision() {
+        let inherited = every_project();
+        let said = |key: Key| key.said(&inherited[&key], &[], &[], &[]);
+        assert_eq!(JOBS_MAY_CHANGE.map(said), ["Ask me", "Ask me", "Ask me", "Add straight away", "Ask me"]);
+        assert_eq!(Key::JobsPinned.options(&[], &[], &[]).into_iter().map(|(word, _)| word).collect::<Vec<_>>(), ["ask", "add", "off"]);
+        let picked: HashMap<Key, String> = [(Key::JobsPinned, "off".to_string()), (Key::JobsNoting, "add".to_string())].into_iter().collect();
+        let only_pinned = JobsMayChangeSet { pinned: Some(JobsMay::Off), ..JobsMayChangeSet::default() };
+        assert_eq!(jobs_may_change_of(&picked, &inherited), Some(only_pinned), "only what changed");
+        let set = values_of(&picked, &inherited).expect("sent");
+        assert_eq!(set.jobs_may_change, Some(only_pinned));
+        let read = picked_of(&set);
+        assert_eq!((read.get(&Key::JobsPinned).map(String::as_str), read.get(&Key::JobsNoting)), (Some("off"), None), "read back as it was sent");
+    }
+
+    #[test]
+    fn what_jobs_may_change_reads_as_the_project_resolves_it() {
+        let values: ResolvedValues = ipc::decode(
+            "ResolvedValues",
+            br#"{"pr_mode":{"value":"ready","from":"default"},"auto_merge":{"value":"never","from":"default"},"review_model":{"from":"default"},"layout":{"from":"default"},"theme":{"from":"default"},"density":{"from":"default"},"jobs_may_change":{"layout":"add","metrics":"ask","pinned":"off","noting":"ask","settling":"ask"}}"#,
+        )
+        .expect("decodes");
+        let inherited = inherited(&values);
+        assert_eq!(JOBS_MAY_CHANGE.map(|key| inherited[&key].clone()), ["add", "ask", "off", "ask", "ask"]);
     }
 
     #[test]

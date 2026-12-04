@@ -43,7 +43,7 @@ fn every_key_reads_and_writes_back() {
         pr_mode: Some(PrMode::Ready),
         auto_merge: Some(AutoMerge::ChecksPass),
         review_model: Some("big-model".into()),
-        look: Look { layout: Some("compact-deck".into()), theme: Some("paper".into()), density: Some("compact".into()), board: None, metrics: Vec::new() },
+        look: Look { layout: Some("compact-deck".into()), theme: Some("paper".into()), density: Some("compact".into()), ..Look::default() },
         tracker: Some(TrackerNamed { provider: Some("tickets".into()), keys: [("site".to_string(), "acme".to_string())].into() }),
         reviews: ReviewsNamed { plans: Some(ReviewMode::ReviewAndApprove), pull_requests: Some(ReviewMode::Review), walks: Some(WalkReview::Review) },
         agent_starts: Some(AgentStarts::AskMe),
@@ -51,6 +51,7 @@ fn every_key_reads_and_writes_back() {
         delivery: Some(DeliverySetting::KeepLocal),
         workflows_off: vec!["bug".into(), "chore".into()],
         review_on_new_pr: vec!["security".into(), "style".into()],
+        jobs_may_change: core_model::JobsMayChange { pinned: Some(core_model::JobsMay::Off), noting: Some(core_model::JobsMay::Ask), settling: Some(core_model::JobsMay::Add), ..Default::default() },
     };
     let project = parse_project(Path::new("shop.yml"), &project_with("")).expect("a Project").with_values(all.clone());
     let written = project_text(&project).expect("text");
@@ -149,7 +150,7 @@ fn saying(mode: PrMode, merge: AutoMerge, word: &str) -> Values {
         pr_mode: Some(mode),
         auto_merge: Some(merge),
         review_model: Some(format!("model-{word}")),
-        look: Look { layout: Some(format!("layout-{word}")), theme: Some(format!("theme-{word}")), density: Some("compact".into()), board: None, metrics: Vec::new() },
+        look: Look { layout: Some(format!("layout-{word}")), theme: Some(format!("theme-{word}")), density: Some("compact".into()), ..Look::default() },
         tracker: None,
         reviews: ReviewsNamed::default(),
         agent_starts: None,
@@ -157,6 +158,7 @@ fn saying(mode: PrMode, merge: AutoMerge, word: &str) -> Values {
         delivery: None,
         workflows_off: Vec::new(),
         review_on_new_pr: Vec::new(),
+        jobs_may_change: core_model::JobsMayChange::default(),
     }
 }
 
@@ -477,4 +479,30 @@ fn a_metric_recipe_that_does_not_read_is_refused_with_its_key() {
     assert!(said.contains("values.look.metrics[0].map"), "{said}");
     let twice = "      - {id: a, title: A, map: ., call: {transport: cli, argv: [a]}}\n";
     assert!(bad(&format!("{twice}{twice}")).contains("values.look.metrics[1].id"), "an id is the project's own");
+}
+
+#[test]
+fn a_projects_pinned_commands_and_decisions_are_written_and_read_back_beside_its_metrics() {
+    use core_model::{PinnedCommand, ProjectDecision};
+    let pinned = vec![PinnedCommand { id: "seed-qa".into(), title: "Seed QA".into(), repository: "01J0SHOP".into(), run: "make seed ENV=qa".into() }];
+    let open = ProjectDecision {
+        id: "d1".into(),
+        question: "Do refunds go to store credit?".into(),
+        noted_by: "Refunds".into(),
+        noted_at: "2026-12-04T10:00:00Z".into(),
+        outcome: None,
+        settled_by: None,
+        settled_at: None,
+    };
+    let settled = ProjectDecision { id: "d2".into(), outcome: Some("Card only".into()), settled_by: Some("you".into()), settled_at: Some("2026-12-04T11:00:00Z".into()), ..open.clone() };
+    let values = Values { look: Look { metrics: recipes(), pinned: pinned.clone(), decisions: vec![open.clone(), settled.clone()], ..Look::default() }, ..Values::default() };
+    let project = parse_project(Path::new("shop.yml"), &project_with("")).expect("a Project").with_values(values);
+    let written = project_text(&project).expect("text");
+    let read = parse_project(Path::new("shop.yml"), &written).expect("what was written reads").values().look.clone();
+    assert_eq!(read.pinned, pinned);
+    assert_eq!(read.decisions, vec![open, settled], "open and settled, in the order noted");
+    assert_eq!(read.metrics, recipes(), "the metrics are kept beside them");
+    let twice = "      - {id: a, title: A, repository: r, run: x}\n";
+    assert!(refused(&format!("values:\n  look:\n    pinned:\n{twice}{twice}")).contains("values.look.pinned[1].id"), "an id is the project's own");
+    assert!(refused("values:\n  look:\n    decisions:\n      - {id: a, noted_by: you, noted_at: now}\n").contains("values.look.decisions[0].question"));
 }

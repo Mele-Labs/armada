@@ -5,6 +5,8 @@
 //! The header is the same on every tab: the box that asks the librarian, Edit, Members, Settings and Start.
 //! Members and Settings open the Settings tab.
 
+mod acts;
+mod acts_view;
 mod board;
 mod layout;
 mod metric;
@@ -13,6 +15,8 @@ mod mock;
 mod model;
 mod presets;
 pub mod system;
+#[cfg(test)]
+mod acts_tests;
 #[cfg(test)]
 mod ask_tests;
 #[cfg(test)]
@@ -153,6 +157,17 @@ impl ProjectScreen {
         Self::new(board, features, settings, ask_box, window, cx)
     }
 
+    /// The mock project Shop, whose Jobs propose panels, pin commands and settle decisions: the walk of the board's proposals.
+    pub fn mock_shop(window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let board = cx.new(|cx| Board::mock_shop(None, window, cx));
+        let features = cx.new(|cx| FeaturesScreen::mock(window, cx));
+        let mut wire = crate::new_project::wire::Mock::new();
+        wire.projects.projects.push(mock::shop_project());
+        let settings = cx.new(|cx| NewProjectSheet::new(crate::new_project::wire::Wire::Mock(Box::new(wire)), window, cx));
+        let ask_box = cx.new(|cx| AskBox::new(AskSource::Mock(Box::default()), None, ask_box::DASHBOARD, window, cx));
+        Self::new(board, features, settings, ask_box, window, cx)
+    }
+
     /// As [`Self::mock`], with the feature library the Cockpit's floor draws given.
     pub fn mock_holding(reviews: Option<Entity<ReviewsScreen>>, library: ipc::FeatureLibrary, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let board = cx.new(|cx| Board::mock(reviews, window, cx));
@@ -235,6 +250,11 @@ impl ProjectScreen {
             window.focus(&self.board.read(cx).root.clone(), cx);
         }
         self.keep_settings(window, cx);
+    }
+
+    /// Where a walk's keys go: the board, and the screen around it for what a menu or a field inside holds.
+    pub fn walk_focus(&self, cx: &gpui::App) -> (FocusHandle, FocusHandle) {
+        (self.board.read(cx).root.clone(), self.within.clone())
     }
 
     pub fn leave(&mut self, cx: &mut Context<Self>) {

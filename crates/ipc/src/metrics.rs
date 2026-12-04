@@ -125,6 +125,26 @@ pub struct MetricAnswer {
     pub picture: Option<String>,
 }
 
+impl MetricAnswer {
+    /// What `map` printed: `{rows: [...]}` or a bare array of rows. **Anything else says the two shapes it wants.**
+    pub fn printed(bytes: &[u8]) -> Result<MetricAnswer, String> {
+        const WANTS: &str = "The map must print {rows: [{label, value, link?}]} or [{label, value, link?}]";
+        let value: serde_json::Value = serde_json::from_slice(bytes).map_err(|why| format!("{WANTS}, and it printed no JSON: {why}"))?;
+        let value = if value.is_array() { serde_json::json!({ "rows": value }) } else { value };
+        serde_json::from_value(value).map_err(|why| format!("{WANTS}: {why}"))
+    }
+}
+
+/// What an http call whose body is not JSON gives `map`: `{"status": <code>, "text": "<body as text>"}`.
+/// A JSON body is returned as it came.
+pub fn json_or_status_text(status: u16, body: Vec<u8>) -> Vec<u8> {
+    if serde_json::from_slice::<serde_json::Value>(&body).is_ok() {
+        return body;
+    }
+    let text = String::from_utf8_lossy(&body);
+    serde_json::json!({ "status": status, "text": text }).to_string().into_bytes()
+}
+
 /// One kept value of the first numeric row, from a reading Fleet made while the dashboard was open.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct MetricPoint {

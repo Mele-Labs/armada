@@ -1,0 +1,8 @@
+[operations."board_proposals.changed"]
+kind = "event"
+transport = "WebSocket"
+agent_access = "Bridge only"
+description = "The changes Jobs proposed for a project's board changed, and these are all of them now"
+notes = """
+Carries `BoardProposals` itself, as `list_board_proposals` answers it, so a client replaces what it holds for that project. Published when a Job proposes and when he approves or dismisses one. Never sent to another Mac: a Job's proposals wait on the Mac that holds the Job. `docs/practices/protocol/projects.md`, *What a Job proposes*.
+"""

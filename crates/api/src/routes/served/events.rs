@@ -136,6 +136,12 @@ pub(super) const ROUTES: &[Route] = &[
         method: "GET",
         path: "/events",
     },
+    // The changes Jobs proposed for a project's board and he has not answered, after any of them changes, whole.
+    Route {
+        operation: "board_proposals.changed",
+        method: "GET",
+        path: "/events",
+    },
     // The acts waiting for a Mac that could not be reached, whole.
     Route {
         operation: "queued.changed",

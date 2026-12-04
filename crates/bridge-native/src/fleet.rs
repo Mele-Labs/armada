@@ -147,6 +147,9 @@ pub struct Held {
     pub repositories: Option<Vec<RepositorySummary>>,
     /// His projects as Fleet last said, whole. `None` until Fleet has answered.
     pub projects: Option<Projects>,
+    /// What Jobs proposed for each project's board, by project id, as `board_proposals.changed` last said. A project Fleet has
+    /// not spoken of since the connection opened is absent, and the board reads its own.
+    pub board_proposals: BTreeMap<String, ipc::BoardProposals>,
     /// Every served repository's merge line, in Fleet's order, as Fleet last read it. `None` until Fleet has answered.
     pub merge_lines: Option<Vec<MergeLineView>>,
     /// The plan's windows as Fleet last read them, **held across a drop**, as Electron keeps the rings. `None` until Fleet has answered.
@@ -271,6 +274,7 @@ impl Held {
             calls: None,
             repositories: None,
             projects: None,
+            board_proposals: BTreeMap::new(),
             merge_lines: None,
             plan_usage: None,
             downshift: None,
@@ -754,6 +758,10 @@ impl Held {
                         Event::RepositoriesChanged(list) => self.repositories = Some(list.repositories),
                         // His projects arrive whole and replace the ones held.
                         Event::ProjectsChanged(read) => self.projects = Some(read),
+                        // A project's proposals arrive whole and replace the ones held for it.
+                        Event::BoardProposalsChanged(read) => {
+                            self.board_proposals.insert(read.project.clone(), read);
+                        }
                         // The merge lines arrive whole and replace the ones held.
                         Event::MergeLineViewChanged(view) => self.merge_lines = Some(view.lines),
                         Event::WriteClashesChanged(all) => self.clashes = Some(all),
