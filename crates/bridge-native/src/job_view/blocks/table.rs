@@ -6,6 +6,7 @@ use std::rc::Rc;
 use gpui::{div, prelude::*, px, AnyElement, FontWeight, Pixels, Role, SharedString};
 use ipc::blocks::{Cell, CellKind, Column};
 
+use super::find::piece;
 use super::theme::{hue, Shape};
 use super::BlockPage;
 use crate::job_view::rows::tip;
@@ -63,7 +64,7 @@ impl BlockPage {
             .text_color(look.color(token::FG_SUBTLE))
             .children(columns.iter().enumerate().map(|(at, column)| {
                 let label = column.label().to_string();
-                labelled(place(at, div().id(SharedString::from(format!("blocks-column:{id}:{at}")))).px(look.length(token::SPACE_3)).child(SharedString::from(label.clone())), Role::ColumnHeader, label)
+                labelled(place(at, div().id(SharedString::from(format!("blocks-column:{id}:{at}")))).px(look.length(token::SPACE_3)).child(self.marked(&piece(id, &format!("l{at}")), &label, look)), Role::ColumnHeader, label)
             }));
         let last = rows.len().saturating_sub(1);
         let lines = rows.iter().enumerate().map(|(row, cells)| {
@@ -93,14 +94,14 @@ impl BlockPage {
                                     .whitespace_nowrap()
                                     .text_color(ink)
                                     .child(div().flex_none().size(look.length(token::SPACE_2) - look.length(token::BORDER_WIDTH)).rounded_full().bg(ink))
-                                    .child(SharedString::from(text.clone()))
+                                    .child(self.marked(&piece(id, &format!("c{row}.{at}")), &text, look))
                                     .into_any_element()
                             }
                             (_, tone) => div()
                                 .min_w_0()
                                 .when(!flexible.get(at).copied().unwrap_or(false), |words| words.truncate())
                                 .when_some(tone, |words, tone| words.text_color(look.color(hue(tone))))
-                                .child(SharedString::from(text.clone()))
+                                .child(self.marked(&piece(id, &format!("c{row}.{at}")), &text, look))
                                 .into_any_element(),
                         };
                         let cell_id = SharedString::from(format!("blocks-cell:{id}:{row}:{at}"));

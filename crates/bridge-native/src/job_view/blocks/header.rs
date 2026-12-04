@@ -64,7 +64,7 @@ impl BlockPage {
             .line_height(look.length(token::LEADING_2XL) * 1.2)
             .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
             .text_color(look.color(token::FG_DEFAULT))
-            .child(SharedString::from(document.title.clone()));
+            .child(self.marked(super::find::TITLE, &document.title, look));
         let title = match shape.display_font() {
             Some(family) => title.font_family(family),
             None => title,

@@ -189,10 +189,14 @@ impl BlockPage {
     pub(super) fn new(place: Place, job: SharedString, page: String, revision: u32, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Find"));
         let typed = cx.subscribe_in(&search, window, |this: &mut BlockPage, search, event: &InputEvent, _, cx| match event {
+            // The box says it changed when its words did not, too: only new words find again, so a step is not undone.
             InputEvent::Change => {
-                this.query = search.read(cx).value().trim().to_string();
-                crate::drafts::keep(&find_key(&this.job, &this.page), &this.query, cx);
-                this.find(cx);
+                let query = search.read(cx).value().trim().to_string();
+                if query != this.query {
+                    this.query = query;
+                    crate::drafts::keep(&find_key(&this.job, &this.page), &this.query, cx);
+                    this.find(cx);
+                }
             }
             InputEvent::PressEnter { shift, .. } => this.find_step(if *shift { -1 } else { 1 }, cx),
             _ => {}

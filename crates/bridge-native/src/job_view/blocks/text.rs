@@ -6,6 +6,7 @@ use gpui::{div, prelude::*, AnyElement, Context, FontWeight, Role, SharedString}
 use gpui_component::text::TextView;
 use ipc::blocks::{ProseSize, Tone};
 
+use super::find::piece;
 use super::layout::{group, said_of};
 use super::theme::{hue, Shape};
 use super::{BlockEvent, BlockPage};
@@ -75,7 +76,7 @@ impl BlockPage {
             .line_height(look.length(line))
             .font_weight(FontWeight(look.number(if level <= 3 { token::WEIGHT_HEADING } else { token::WEIGHT_MEDIUM })))
             .text_color(look.color(ink))
-            .child(SharedString::from(words.to_string()));
+            .child(self.marked(&piece(id, "h"), words, look));
         let head = match shape.display_font() {
             Some(family) => head.font_family(family),
             None => head,
@@ -122,7 +123,7 @@ impl BlockPage {
                                 .line_height(look.length(token::LEADING_SM))
                                 .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
                                 .text_color(look.color(ink))
-                                .child(SharedString::from(title.to_string()))
+                                .child(self.marked(&piece(id, "t"), title, look))
                         }))
                         .child(self.words(id, token::TEXT_SM, token::FG_DEFAULT, shape, cx)),
                 ),
@@ -154,7 +155,7 @@ impl BlockPage {
                         .gap(look.length(token::SPACE_2))
                         .italic()
                         .child(self.words(id, token::TEXT_LG, token::FG_DEFAULT, shape, cx))
-                        .children(cite.map(|cite| div().not_italic().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_SUBTLE)).child(SharedString::from(cite.to_string())))),
+                        .children(cite.map(|cite| div().not_italic().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_SUBTLE)).child(self.marked(&piece(id, "cite"), cite, look)))),
                 ),
         )
     }
@@ -232,7 +233,7 @@ impl BlockPage {
                         .text_size(look.length(token::TEXT_XS))
                         .line_height(look.length(token::LEADING_SM))
                         .text_color(look.color(token::FG_DEFAULT))
-                        .child(SharedString::from(text.to_string())),
+                        .child(self.marked(&piece(id, "code"), text, look)),
                 )
                 .children(screen),
             Role::Group,

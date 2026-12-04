@@ -14,6 +14,7 @@ const PAGE: &str = "Document: Sample: a living document";
 const DESIGN_PAGE: &str = "Document: A better way of working in Armada";
 const DESIGN_CARD: &str = "Document: A better way of working in Armada, Revision 20";
 const TRAIN: &str = "Each card is the Job as Fleet has it now: its state, how far\u{2026}";
+const RUNS: &str = "The newest ten runs. A failed run goes back to its Job with\u{2026}";
 const CODE: &str = "Code: armada check crates/bridge-native:test --changed";
 
 pub static STEPS: &[Step] = &[
@@ -35,9 +36,10 @@ pub static STEPS: &[Step] = &[
     step("\u{2318}F opens find in the row", Verb::Key("cmd-f"), "searchbox", "Find in the document"),
     step("Each match is marked, the page at the first, and where it stands beside the box", Verb::Typed("bay"), "searchbox", "Find in the document"),
     step("Return goes to the next", Verb::Key("enter"), "searchbox", "Find in the document"),
+    step("Another word: the heading it is in, the words under it and the table's cells are marked alike", Verb::Keys(&["backspace", "backspace", "backspace", "r", "u", "n"]), "searchbox", "Find in the document"),
     step("Esc shuts find", Verb::Key("escape"), "button", "Find"),
     step("Back at the cards on the train", Verb::Lead("region", PAGE), "group", TRAIN),
-    step("Words selected bring a small bar just above them", Verb::Select("group", TRAIN), "toolbar", "Selected words"),
+    step("Words selected lower on the page bring a small bar just above them", Verb::Select("group", RUNS), "toolbar", "Selected words"),
     step("Comment opens the note box under the words", Verb::PressOn("button", "Comment"), "textbox", "Comment"),
     step("Every key goes to the box: D, R and S are letters while he types", Verb::Typed("Does this read right"), "textbox", "Comment"),
     step("Esc closes the box, and what he wrote is kept", Verb::Key("escape"), "toolbar", "Reader acts"),

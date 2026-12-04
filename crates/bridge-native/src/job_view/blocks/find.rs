@@ -1,11 +1,30 @@
-//! Find in the document: ⌘F opens a box in the reader's controls, the words typed are marked wherever a text view holds
-//! them, the page goes to the first, and Return and ⇧Return step through them, the current one marked more strongly.
-//! What he typed is kept under the page, so the box opens on it again.
+//! Find in the document: ⌘F opens a box in the reader's controls, the words typed are marked wherever he reads them, in
+//! the title, headings, prose, tables, code, cards and takes alike, the page goes to the first, and Return and ⇧Return
+//! step through them in reading order, the current one marked more strongly. What he typed is kept under the page, so the
+//! box opens on it again.
 
-use gpui::Context;
+use std::ops::Range;
 
+use gpui::{Context, HighlightStyle, SharedString, StyledText};
+
+use super::cards::snapshot_facts;
 use super::{key_of, BlockPage};
+use crate::look::{token, Look};
 use ipc::blocks::BlockBody;
+
+/// The key of the document's title among what find reads.
+pub(super) const TITLE: &str = "~title";
+
+/// The key of a piece of words drawn as plain text, by its block's key and what it is in the block.
+pub(super) fn piece(block: &str, what: &str) -> String {
+    format!("{block}#{what}")
+}
+
+/// Where a piece's words stand: in a text view (marked by its view) or drawn plain (marked by [`BlockPage::marked`]).
+enum Words {
+    View,
+    Plain(String),
+}
 
 /// Where the find box's words are kept.
 pub(super) fn find_key(job: &str, page: &str) -> String {
@@ -36,32 +55,95 @@ impl BlockPage {
         cx.notify();
     }
 
-    /// Every match of the words, in the page's order, and the page at the first.
+    /// Every piece of words the page draws, in reading order, each by its key.
+    fn pieces(&self) -> Vec<(String, Words)> {
+        let Some(document) = self.document().cloned() else { return Vec::new() };
+        let mut out = vec![(TITLE.to_string(), Words::Plain(document.title.clone()))];
+        for block in document.every_block() {
+            let key = key_of(block);
+            let plain = |what: &str, words: &str| (piece(&key, what), Words::Plain(words.to_string()));
+            match &block.body {
+                BlockBody::Heading { text, .. } => out.push(plain("h", text)),
+                BlockBody::Prose { .. } => out.push((key.clone(), Words::View)),
+                BlockBody::Callout { title, .. } => {
+                    out.extend(title.as_deref().map(|title| plain("t", title)));
+                    out.push((key.clone(), Words::View));
+                }
+                BlockBody::Quote { cite, .. } => {
+                    out.push((key.clone(), Words::View));
+                    out.extend(cite.as_deref().map(|cite| plain("cite", cite)));
+                }
+                BlockBody::Code { text, .. } => out.push(plain("code", text)),
+                BlockBody::Table { columns, rows } => {
+                    out.extend(columns.iter().enumerate().map(|(at, column)| plain(&format!("l{at}"), column.label())));
+                    for (row, cells) in rows.iter().enumerate() {
+                        out.extend(cells.iter().enumerate().map(|(at, cell)| plain(&format!("c{row}.{at}"), cell.text())));
+                    }
+                }
+                BlockBody::Takes { takes, .. } => {
+                    for take in takes {
+                        let take_key = format!("{key}/{}", take.id);
+                        out.push((piece(&take_key, "t"), Words::Plain(take.title.clone())));
+                        out.push((take_key, Words::View));
+                    }
+                }
+                BlockBody::Job { refers, snapshot } => {
+                    let facts = self.world.jobs.get(&refers.job).cloned().or_else(|| snapshot.as_ref().map(|one| snapshot_facts(one, false)));
+                    if let Some(facts) = facts {
+                        out.push(plain("ct", &facts.title));
+                        out.extend(facts.line.as_deref().map(|line| plain("cl", line)));
+                    }
+                }
+                BlockBody::Pr { refers, snapshot } => {
+                    let facts = self.world.pulls.get(&refers.pr).cloned().or_else(|| snapshot.as_ref().map(|one| snapshot_facts(one, true)));
+                    if let Some(facts) = facts {
+                        out.push(plain("ct", &facts.title));
+                        out.extend(facts.line.as_deref().map(|line| plain("cl", line)));
+                    }
+                }
+                BlockBody::Chart { .. } | BlockBody::Grid { .. } | BlockBody::Stack { .. } => {}
+            }
+        }
+        out
+    }
+
+    /// Every match of the words, in reading order, and the page at the first.
     pub(super) fn find(&mut self, cx: &mut Context<Self>) {
         self.matches.clear();
         self.at_match = 0;
         let wanted = self.query.to_lowercase();
-        if let (Some(document), false) = (self.document().cloned(), wanted.is_empty()) {
-            for block in document.every_block() {
-                let key = key_of(block);
-                let mut keys = vec![key.clone()];
-                if let BlockBody::Takes { takes, .. } = &block.body {
-                    keys.extend(takes.iter().map(|take| format!("{key}/{}", take.id)));
+        if !wanted.is_empty() {
+            for (key, words) in self.pieces() {
+                let text = match words {
+                    Words::Plain(text) => text,
+                    Words::View => match self.texts.get(&key) {
+                        Some(state) => state.read(cx).rendered_text().as_str().to_string(),
+                        None => continue,
+                    },
+                };
+                let lower = text.to_lowercase();
+                // Lower casing can move a byte offset; words are found only where it does not.
+                if lower.len() != text.len() {
+                    continue;
                 }
-                for key in keys {
-                    let Some(state) = self.texts.get(&key) else { continue };
-                    let text = state.read(cx).rendered_text().as_str().to_string();
-                    let lower = text.to_lowercase();
-                    // Lower casing can move a byte offset; words are found only where it does not.
-                    if lower.len() != text.len() {
-                        continue;
-                    }
-                    self.matches.extend(lower.match_indices(&wanted).map(|(at, _)| (key.clone(), at..at + wanted.len())));
-                }
+                self.matches.extend(lower.match_indices(&wanted).map(|(at, _)| (key.clone(), at..at + wanted.len())));
             }
         }
         self.paint(cx);
         self.go_to_match(cx);
+    }
+
+    /// Plain words, with the find's matches in them marked as a text view marks them.
+    pub(super) fn marked(&self, key: &str, words: &str, look: &Look) -> StyledText {
+        let ink = look.color(token::STATUS_AWAITING_REVIEW);
+        let marks: Vec<(Range<usize>, HighlightStyle)> = self
+            .matches
+            .iter()
+            .enumerate()
+            .filter(|(_, (on, range))| on == key && range.end <= words.len())
+            .map(|(at, (_, range))| (range.clone(), HighlightStyle { background_color: Some(ink.opacity(if at == self.at_match { 0.75 } else { 0.3 })), ..Default::default() }))
+            .collect();
+        StyledText::new(SharedString::from(words.to_string())).with_highlights(marks)
     }
 
     /// The next match, or with `by` -1 the one before, round the ends.
@@ -77,8 +159,12 @@ impl BlockPage {
 
     fn go_to_match(&mut self, cx: &mut Context<Self>) {
         if let Some((key, _)) = self.matches.get(self.at_match).cloned() {
-            let block = key.split('/').next().unwrap_or_default().to_string();
-            self.go_to(&block, cx);
+            if key == TITLE {
+                self.scroll.set_offset(gpui::point(self.scroll.offset().x, gpui::px(0.)));
+            } else {
+                let block = key.split(['/', '#']).next().unwrap_or_default().to_string();
+                self.go_to(&block, cx);
+            }
         }
         cx.notify();
     }

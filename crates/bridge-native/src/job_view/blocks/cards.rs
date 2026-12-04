@@ -7,6 +7,7 @@ use std::rc::Rc;
 use gpui::{div, prelude::*, AnyElement, Context, FontWeight, Role, SharedString};
 use ipc::blocks::CardSnapshot;
 
+use super::find::piece;
 use super::theme::Shape;
 use super::{BlockEvent, BlockPage, CardFacts};
 use crate::job_view::rows::{glyph, tip, Size};
@@ -100,14 +101,14 @@ impl BlockPage {
                                     .text_size(look.length(token::TEXT_SM))
                                     .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
                                     .text_color(look.color(token::FG_DEFAULT))
-                                    .child(SharedString::from(facts.title.clone())),
+                                    .child(self.marked(&piece(id, "ct"), &facts.title, look)),
                             )
                             .children(number.map(|number| div().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_SUBTLE)).child(SharedString::from(format!("#{number}"))))),
                     )
                     .children(chip),
             )
             .children(track)
-            .children(facts.line.clone().map(|line| div().truncate().text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::FG_SUBTLE)).child(SharedString::from(line))));
+            .children(facts.line.clone().map(|line| div().truncate().text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::FG_SUBTLE)).child(self.marked(&piece(id, "cl"), &line, look))));
         let card = if facts.live {
             card.cursor_pointer().hover(|style| style.border_color(look.color(token::BORDER_DEFAULT)).bg(look.color(token::BG_HOVER))).tooltip(tip(format!("Open this {} in Armada", kind.to_lowercase()))).on_click(cx.listener(move |_, _, _, cx| open(cx)))
         } else {

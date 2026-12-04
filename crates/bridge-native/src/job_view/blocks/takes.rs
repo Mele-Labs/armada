@@ -7,6 +7,7 @@ use std::rc::Rc;
 use gpui::{div, prelude::*, AnyElement, Context, FontWeight, Role, SharedString};
 use ipc::blocks::Take;
 
+use super::find::piece;
 use super::buttons::{button, Press};
 use super::theme::Shape;
 use super::{BlockEvent, BlockPage, Room};
@@ -77,7 +78,7 @@ impl BlockPage {
                                     .line_height(look.length(token::LEADING_SM))
                                     .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
                                     .text_color(look.color(token::FG_DEFAULT))
-                                    .child(SharedString::from(take.title.clone())),
+                                    .child(self.marked(&piece(&format!("{id}/{}", take.id), "t"), &take.title, look)),
                             )
                             .child(dot),
                     )
