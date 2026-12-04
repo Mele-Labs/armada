@@ -417,6 +417,14 @@ pub fn keep_the_gates(fleet: Arc<Fleet>) -> JoinHandle<()> {
             pushes.gate_checks_started();
         }
     });
+    // A push where the Check bay is on queues a car, which runs behind every Check.
+    let cars = Arc::clone(&fleet);
+    tokio::spawn(async move {
+        loop {
+            cars.check_bay().woken().await;
+            cars.check_bay_started();
+        }
+    });
     tokio::spawn(async move {
         loop {
             woken.notified().await;

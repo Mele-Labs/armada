@@ -91,6 +91,8 @@ pub enum Asking {
     /// The Checks that close a plan group's `checks_green` gate. A Job's gate waits on it and no Drone
     /// does: **behind a proof** and ahead of what only makes a later run faster.
     GateChecked,
+    /// A Job's pushed commit in the Check bay. The Job waits on its verdict as on a gate's: **beside it**.
+    BayChecked,
 }
 
 impl Asking {
@@ -98,7 +100,7 @@ impl Asking {
         match self {
             Asking::DronesRun => 0,
             Asking::Gate | Asking::FixDraft => 1,
-            Asking::Proof | Asking::GateChecked => 2,
+            Asking::Proof | Asking::GateChecked | Asking::BayChecked => 2,
             Asking::SeedWarmup | Asking::Recording | Asking::BaseMoved => 3,
         }
     }

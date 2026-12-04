@@ -124,6 +124,8 @@ mod base_moves;
 /// The one warm build of the base per repository that every lease clones its build folders from.
 mod warm_builds;
 mod gate_checks;
+/// Each commit a Job pushes, compiled once in a warm worktree per repository while the bay is on.
+mod check_bay;
 mod gate_holding;
 mod gate_merges;
 /// How long a Check may run.

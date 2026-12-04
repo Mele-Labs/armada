@@ -586,6 +586,49 @@ pub fn check_line(line: &str) -> CheckLine {
 /// What a line puts in front of the command it runs: `taskpolicy -c utility armada check`.
 const LAUNCHERS: &[&str] = &["taskpolicy", "nice", "env", "time"];
 
+/// cargo's subcommands that compile the workspace without running a test: what the Check bay does once
+/// for every Job. `cargo xtask` and `cargo run` are not among them, since they do more than compile.
+const BUILDS: &[&str] = &["build", "b", "check", "c", "clippy", "rustc"];
+
+/// cargo's subcommand, past its own flags and the value a flag such as `--manifest-path x` takes.
+fn subcommand<'a>(mut words: impl Iterator<Item = &'a str>) -> Option<&'a str> {
+    while let Some(word) = words.next() {
+        if ["--manifest-path", "--config", "--color", "-Z", "-C"].contains(&word) {
+            words.next();
+        } else if !word.starts_with(['-', '+']) {
+            return Some(word);
+        }
+    }
+    None
+}
+
+/// Whether `line` compiles the repository in place: a `cargo build`, `check` or `clippy`, or an
+/// `armada check build`. A line [`segments`] cannot read is not judged.
+pub fn builds_in_place(line: &str) -> bool {
+    let Some(segments) = segments(line) else {
+        return false;
+    };
+    segments.iter().any(|segment| {
+        let segment = segment.trim().trim_start_matches(['(', '{', ' ']);
+        let mut words = segment.split_whitespace().peekable();
+        let launched = words.peek().is_some_and(|first| LAUNCHERS.contains(first));
+        while let Some(&word) = words.peek() {
+            let program = word.rsplit('/').next().unwrap_or(word);
+            let ahead = word.contains('=') || (launched && program != "cargo" && program != "armada");
+            if !ahead {
+                break;
+            }
+            words.next();
+        }
+        let program = words.next().unwrap_or_default();
+        match program.rsplit('/').next() {
+            Some("cargo") => subcommand(words).is_some_and(|sub| BUILDS.contains(&sub)),
+            Some("armada") => words.next() == Some("check") && words.next() == Some("build"),
+            _ => false,
+        }
+    })
+}
+
 fn checks(segment: &str) -> bool {
     let mut words = segment.split_whitespace().peekable();
     // A launcher's own flags and values, and `NAME=value`, come before the program.
