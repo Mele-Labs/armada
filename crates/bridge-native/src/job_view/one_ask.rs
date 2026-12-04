@@ -268,7 +268,12 @@ impl JobView {
                 let owner = from.as_ref().map_or_else(|| job.to_string(), |(owner, _)| owner.clone());
                 // A started Job's build to try is that Job's newest open build, read from its thread; until it is read, its row.
                 let build = (row.source == WaitingSource::ReadyToTry && from.is_some()).then(|| self.thread(&owner, cx).and_then(|held| super::review::builds_to_try(&owner, &held.items).pop())).flatten();
-                let item = build.unwrap_or_else(|| Item { job: owner, id: row.id.clone(), kind: Kind::Row, name: row.text.clone(), since: row.since.as_str().to_string(), for_line: None, revision: None, send_back: false, read: false, artifact: None });
+                // A walk's row is named by the walk's title, never by its address.
+                let walk_name = match &row.act {
+                    NeedsYouAct::Walk { url } => self.walk_title(&owner, url, &row.text, cx),
+                    _ => row.text.clone(),
+                };
+                let item = build.unwrap_or_else(|| Item { job: owner, id: row.id.clone(), kind: Kind::Row, name: walk_name, since: row.since.as_str().to_string(), for_line: None, revision: None, send_back: false, read: false, artifact: None });
                 Queued { item, from }
             })
             .collect();

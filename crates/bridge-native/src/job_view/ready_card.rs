@@ -1094,18 +1094,28 @@ impl JobView {
             return;
         }
         let Some(fleet) = self.fleet.clone() else { return };
-        let started: Vec<String> = self
+        // A Job below that offers a build is read for it, older pages too; one that owes a walk is read once, for the walk's title.
+        let started: Vec<(String, bool)> = self
             .needs_of(job, cx)
             .into_iter()
             .flat_map(|view| view.sections.iter().flat_map(|section| &section.rows))
-            .filter(|row| row.source == ipc::WaitingSource::ReadyToTry)
-            .filter_map(|row| row.from.as_ref().map(|from| from.session_id.as_str().to_string()))
+            .filter_map(|row| {
+                let build = row.source == ipc::WaitingSource::ReadyToTry;
+                row.from.as_ref().filter(|_| build || matches!(row.act, ipc::NeedsYouAct::Walk { .. })).map(|from| (from.session_id.as_str().to_string(), build))
+            })
             .collect();
-        for child in started {
+        let mut seen: Vec<(String, bool)> = Vec::new();
+        for (child, build) in started {
+            match seen.iter_mut().find(|(one, _)| *one == child) {
+                Some((_, held)) => *held |= build,
+                None => seen.push((child, build)),
+            }
+        }
+        for (child, build) in seen {
             // Some(true): not read yet; Some(false): the page held has no open build and an older one exists.
             let unread = match self.thread(&child, cx) {
                 None => Some(true),
-                Some(held) => (held.older.is_some() && !held.items.iter().any(|item| matches!(item, ThreadItem::ReadyToTry(card) if matches!(card.state, ReadyState::Open | ReadyState::Later)))).then_some(false),
+                Some(held) => (build && held.older.is_some() && !held.items.iter().any(|item| matches!(item, ThreadItem::ReadyToTry(card) if matches!(card.state, ReadyState::Open | ReadyState::Later)))).then_some(false),
             };
             match unread {
                 Some(true) => fleet.update(cx, |fleet, cx| fleet.read_thread(&child, false, cx)),

@@ -1227,11 +1227,22 @@ impl JobView {
                 };
                 let (act, item) = (row.act.clone(), row.id.clone());
                 let open = key.clone();
-                let press: Box<dyn Fn(&mut Self, &mut Window, &mut Context<Self>)> = match copies {
-                    Some(command) => Box::new(move |_, _, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(command.clone()))),
-                    None => Box::new(move |this, window, cx| this.press_row(&open, &item, &act, window, cx)),
+                // A walk of a Job below opens in that Job: the shown Job holds no window of it to open.
+                let below = match (&row.act, &row.from) {
+                    (NeedsYouAct::Walk { url }, Some(from)) => Some((from.session_id.as_str().to_string(), url.clone())),
+                    _ => None,
                 };
-                self.list_row(id, &key, icon, said, row.text.clone(), press, Some(row), look, cx)
+                let press: Box<dyn Fn(&mut Self, &mut Window, &mut Context<Self>)> = match (copies, below) {
+                    (Some(command), _) => Box::new(move |_, _, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(command.clone()))),
+                    (None, Some((job, url))) => Box::new(move |this, window, cx| this.open_started_walk(&job, &url, window, cx)),
+                    (None, None) => Box::new(move |this, window, cx| this.press_row(&open, &item, &act, window, cx)),
+                };
+                // Fleet words a walk's row with its address; the row is named by the walk's title.
+                let text = match &row.act {
+                    NeedsYouAct::Walk { url } => self.walk_title(row.from.as_ref().map_or(id.as_ref(), |from| from.session_id.as_str()), url, &row.text, cx),
+                    _ => row.text.clone(),
+                };
+                self.list_row(id, &key, icon, said, text, press, Some(row), look, cx)
             }
         }
     }
@@ -1370,7 +1381,9 @@ impl JobView {
             NeedsYouAct::Walk { url } => Some(url),
             _ => None,
         });
-        let building = building.is_some_and(|url| self.walk_building(id, url, cx));
+        // A walk of a Job below is building in that Job's thread, not in the shown one.
+        let walk_job = row.and_then(|row| row.from.as_ref()).map_or(id.as_ref(), |from| from.session_id.as_str());
+        let building = building.is_some_and(|url| self.walk_building(walk_job, url, cx));
         let (mark_glyph, said) = if building {
             (super::walks_tab::spinning(glyph(look, "loader-circle", Size::Mark, look.color(token::STEP_RUNNING)), key, look), SharedString::from("Building"))
         } else {
