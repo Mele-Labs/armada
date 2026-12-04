@@ -130,6 +130,11 @@ pub(super) struct CommitShown {
     pub files: Option<PullRequestPage>,
 }
 
+/// The id of a pull request's tab: its repository and number, so the same number in two repositories is two tabs.
+pub(super) fn pull_tab_id(pull: &Pull) -> String {
+    format!("panel:pull:{}#{}", pull.manifest.as_deref().unwrap_or(""), pull.number)
+}
+
 impl PullPanel {
     fn kept_key(pull: &Pull) -> String {
         format!("pull-request:panel:{}#{}", pull.manifest.as_deref().unwrap_or(""), pull.number)
@@ -646,8 +651,11 @@ fn strip_comments(text: &str) -> String {
 }
 
 impl JobView {
-    /// A pull request's row was pressed: the panel opens over the Job and reads the page.
+    /// A pull request's row was pressed: its tab opens and reads the page, or comes forward as it was left where it is open.
     pub(super) fn open_pull(&mut self, pull: Pull, window: &mut Window, cx: &mut Context<Self>) {
+        if self.front_pull(&pull_tab_id(&pull), window, cx) {
+            return;
+        }
         let key = PullPanel::kept_key(&pull);
         let kept = self.draft_words(&key);
         let say = cx.new(|cx| TextareaState::new(window, cx).auto_grow(3, 8));
@@ -701,9 +709,10 @@ impl JobView {
         self.open_pull_panel(panel, window, cx);
         self.read_pull_page(window, cx);
         if self.fleet.is_some() {
+            let at = self.held_pull_at();
             let again = cx.spawn_in(window, async move |this, cx| loop {
                 cx.background_executor().timer(REREAD).await;
-                if this.update_in(cx, |this, window, cx| this.read_pull_page(window, cx)).is_err() {
+                if this.update_in(cx, |this, window, cx| this.with_pull(at.clone(), |this| this.read_pull_page(window, cx))).is_err() {
                     break;
                 }
             });
@@ -713,9 +722,15 @@ impl JobView {
         }
     }
 
-    /// The held row moved under the open panel, as it does when a draft goes ready for review or the
-    /// forge's verdict changes: the page is asked for again, since the forge changes it too.
+    /// The held row moved under an open pull request, as it does when a draft goes ready for review or the
+    /// forge's verdict changes: its page is asked for again, since the forge changes it too.
     pub(super) fn pull_row_sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        for at in self.pull_tabs() {
+            self.with_pull(Some(at), |this| this.pull_row_moved(window, cx));
+        }
+    }
+
+    fn pull_row_moved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(panel) = self.pull_panel().filter(|panel| panel.pull.held()) else { return };
         let now = self.held_row(&panel.pull, cx);
         if panel.read_as.as_ref().is_some_and(|was| super::pulls::row_moved(was, &now)) {
@@ -833,7 +848,7 @@ impl JobView {
             .children(panel.from_story.then(|| {
                 labelled(
                     small_button(look, "pull-files-back", "Back to the Story", false, true).tooltip(tip("Closes the pull request and shows the Story")).on_click(cx.listener(|this, _, window, cx| {
-                        this.close_panel(window, cx);
+                        this.close_pull(window, cx);
                         this.open_kind("story", cx);
                     })),
                     Role::Button,
@@ -937,7 +952,7 @@ impl JobView {
     }
 
     /// The box that held the keys is gone: they go back to the panel, so its tab keys still work.
-    fn focus_pull_panel(&self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn focus_pull_panel(&self, window: &mut Window, cx: &mut Context<Self>) {
         if let Some((focus, _)) = self.pull_panel_focus() {
             window.focus(&focus, cx);
         }
@@ -1042,12 +1057,15 @@ impl JobView {
     }
 
     fn pull_copied(&mut self, cx: &mut Context<Self>) {
+        let at = self.held_pull_at();
         let wait = cx.spawn(async move |this, cx| {
             cx.background_executor().timer(std::time::Duration::from_secs(2)).await;
             let _ = this.update(cx, |this, cx| {
-                if let Some(panel) = this.pull_panel_mut() {
-                    panel.copied = false;
-                }
+                this.with_pull(at, |this| {
+                    if let Some(panel) = this.pull_panel_mut() {
+                        panel.copied = false;
+                    }
+                });
                 cx.notify();
             });
         });
@@ -1065,6 +1083,7 @@ impl JobView {
     /// The plates stand inside the body at every width, where Classic stands them off the leading edge.
     pub(super) fn render_pull_panel(&self, width: Pixels, cx: &Context<Self>) -> Option<AnyElement> {
         let (focus, panel) = self.pull_panel_focus()?;
+        let at = self.held_pull_at()?;
         let look = cx.look();
         let look = &look;
         let pull = self.live_pull(&panel.pull, cx);
@@ -1101,7 +1120,10 @@ impl JobView {
                     .tooltip(tip(said.clone()))
                     .child(glyph(look, "chevron-left", Size::Small, muted))
                     .child(SharedString::from(said.clone()))
-                    .on_click(cx.listener(move |this, _, window, cx| this.open_issue(issue.clone(), window, cx))),
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.close_pull(window, cx);
+                        this.open_issue(issue.clone(), window, cx);
+                    })),
                 Role::Button,
                 said,
             )
@@ -1128,7 +1150,15 @@ impl JobView {
             div()
                 .id("pull-panel")
                 .track_focus(&focus)
-                .capture_key_down(cx.listener(Self::panel_key_down))
+                // A press or a key in this tab makes its pull request the one the acts work on, before the press lands.
+                .capture_any_mouse_down({
+                    let at = at.clone();
+                    cx.listener(move |this, _, _, _| this.hold_pull(at.clone()))
+                })
+                .capture_key_down(cx.listener(move |this, event, window, cx| {
+                    this.hold_pull(at.clone());
+                    this.pull_key_down(event, window, cx);
+                }))
                 .flex_1()
                 .min_w_0()
                 .h_full()
@@ -2102,6 +2132,44 @@ mod tests {
         });
         redraw(cx);
         assert_eq!(reviewers(&view, cx), 3, "the page is read again, and names the reviewers the forge asked");
+    }
+
+    #[gpui::test]
+    fn each_pull_request_opens_in_its_own_tab_and_a_second_press_brings_its_tab_forward_as_it_was_left(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::{drawn, redraw, rooted_job};
+        let (view, cx) = rooted_job(cx, "job-pulls", "mock-01", gpui::size(px(2400.), px(900.)), |_| {});
+        let pull = |view: &JobView, number: u64, cx: &gpui::App| view.pulls_of("mock-01", cx).into_iter().find(|pull| pull.number == number).unwrap_or_else(|| panic!("the Job holds #{number}"));
+        let (first, second) = view.read_with(cx, |view, cx| (pull_tab_id(&pull(view, 2209, cx)), pull_tab_id(&pull(view, 2210, cx))));
+        let tabs = |view: &Entity<JobView>, cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, _| view.view_tab_ids("mock-01").into_iter().filter(|id| id.starts_with("panel:pull:")).collect::<Vec<_>>());
+        let held = |view: &Entity<JobView>, cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, _| view.pull_panel().map(|panel| (panel.pull.number, panel.tab)));
+        view.update_in(cx, |view, window, cx| {
+            let one = pull(view, 2209, cx);
+            view.open_pull(one, window, cx);
+            view.pull_tab(PullTab::Files, window, cx);
+        });
+        redraw(cx);
+        view.update_in(cx, |view, window, cx| {
+            let two = pull(view, 2210, cx);
+            view.open_pull(two, window, cx);
+        });
+        redraw(cx);
+        assert_eq!(tabs(&view, cx), [first.clone(), second.clone()], "the second opens beside the first");
+        assert!(first.contains('#') && first.ends_with("#2209"), "the tab names the repository and the number: {first}");
+        assert!(drawn(cx, Role::Region, "Pull request #2210"), "the one opened last is in front");
+        assert_eq!(held(&view, cx), Some((2210, PullTab::Overview)));
+        view.update_in(cx, |view, window, cx| {
+            let one = pull(view, 2209, cx);
+            view.open_pull(one, window, cx);
+        });
+        redraw(cx);
+        assert_eq!(tabs(&view, cx), [first.clone(), second.clone()], "a second press opens no third tab");
+        assert!(drawn(cx, Role::Region, "Pull request #2209"), "its tab comes forward");
+        assert!(!drawn(cx, Role::Region, "Pull request #2210"), "the other stands behind it");
+        assert_eq!(held(&view, cx), Some((2209, PullTab::Files)), "on the tab it was left on");
+        view.update_in(cx, |view, window, cx| view.close_pull(window, cx));
+        redraw(cx);
+        assert_eq!(tabs(&view, cx), [second], "closing one leaves the other");
+        assert_eq!(held(&view, cx), Some((2210, PullTab::Overview)));
     }
 
     #[gpui::test]

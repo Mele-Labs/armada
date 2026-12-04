@@ -124,7 +124,7 @@ impl JobView {
         if let Some(panel) = self.pull_panel_mut() {
             panel.note_boxes.retain(|open| open.keep != keep);
         }
-        self.keys_to_panel(window, cx);
+        self.focus_pull_panel(window, cx);
         cx.notify();
     }
 
@@ -144,7 +144,7 @@ impl JobView {
             panel.note_boxes.retain(|open| open.keep != keep);
         }
         // The box held the keys; they go back to the panel, or the window has none to hand an act to.
-        self.keys_to_panel(window, cx);
+        self.focus_pull_panel(window, cx);
         if self.fleet.is_none() {
             let notes = self.panes.notes.entry(key).or_default();
             match editing {
