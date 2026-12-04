@@ -16,6 +16,8 @@ use ipc::{ArtifactArchived, ArtifactBy, ArtifactForm, ArtifactRef, ArtifactRevis
 use super::band_card::{kind_look, Stand};
 use super::rows::tip;
 use super::side_list::{Glyph, Item, Mark, Tab};
+/// The cursor's step along a list, which the For you and Q&A tabs take from here.
+pub(super) use super::side_list::step;
 use super::JobView;
 use crate::labels::labelled;
 use crate::look::{token, Look, Token};
@@ -257,9 +259,10 @@ pub(super) fn artifact_items(rows: &[JobArtifact], graphs: &[GraphRow], links: V
             at: one.revisions.last().map(|last| last.at.clone()),
             glyph: Glyph { icon: glyph, hue: kind_hue(one.form), sunken: false, said: format!("{word}, {}", stand.word().to_lowercase()) },
             number: None,
-            mark: match one.state {
-                ArtifactState::Asking => Some(Mark::Asks),
-                ArtifactState::Approved => Some(Mark::Approved),
+            // An archived artifact asks nothing of him, whatever it stood at.
+            mark: match (group, one.state) {
+                (0, _) => Some(Mark::Asks),
+                (_, ArtifactState::Approved) => Some(Mark::Approved),
                 _ => None,
             },
             name: format!("Open {} {}", word.to_lowercase(), one.title),
@@ -750,7 +753,7 @@ impl JobView {
         let now = Local::now();
         let draw = |item: &Item, on: bool| {
             let (job, key) = (id.to_string(), item.key.clone());
-            let row = self.list_row(Tab::Artifacts, item, on, None, now, look).on_click(cx.listener(move |this, _, window, cx| {
+            let row = self.side_row(Tab::Artifacts, item, on, None, now, look).on_click(cx.listener(move |this, _, window, cx| {
                 this.list_pressed(&job, Tab::Artifacts, &key, window, cx);
                 this.open_artifact_row(&job, &key, window, cx);
             }));
@@ -932,17 +935,17 @@ mod tests {
             placed,
             [
                 ("design", 1, 1, None),
+                ("old", 3, 1, None),
                 ("draft:Release note", 2, 3, Some(Mark::Approved)),
                 ("graph:p99", 1, 0, None),
                 ("draft:Comment", 0, 3, Some(Mark::Asks)),
-                ("old", 3, 1, None),
             ],
-            "newest first; a page lets Pages through, a draft Drafts, a graph only All"
+            "newest revision first; a page lets Pages through, a draft Drafts, a graph only All; the archived page asks nothing"
         );
         assert_eq!(listed[0].glyph.hue, token::STATUS_AWAITING_REVIEW, "a page wears the awaiting-review hue");
-        assert_eq!(listed[1].glyph.hue, token::STATUS_RUNNING, "a draft the running hue");
+        assert_eq!(listed[2].glyph.hue, token::STATUS_RUNNING, "a draft the running hue");
         assert_eq!(listed[0].glyph.said, "Page, reading");
-        assert_eq!(listed[3].name, "Open draft Comment");
+        assert_eq!(listed[4].name, "Open draft Comment");
     }
 
     #[test]
