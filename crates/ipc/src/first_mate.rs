@@ -239,6 +239,15 @@ pub struct ReadItem {
     pub area: Option<String>,
 }
 
+/// `read_item`'s answer: what was kept, and nothing else of the Job's record.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ItemRead {
+    pub session_id: crate::SessionId,
+    /// The ask's `id`, trimmed.
+    pub item: String,
+    pub reading: crate::FirstMateReading,
+}
+
 /// `list_errands`: the errands of one project, the open ones first, then the ended ones, the newest first.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Errands {

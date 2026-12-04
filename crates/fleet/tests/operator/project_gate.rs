@@ -242,5 +242,5 @@ async fn a_first_mate_is_told_its_projects_id_and_its_own_name_in_a_path_is_read
     assert!(fleet.call_resolved(two.caller_a, &reminders("Beta")).await.is_none(), "another project's name is left");
     assert!(fleet.call_held(two.caller_a, &reminders("Beta")).await.is_some(), "and stays held");
     assert!(fleet.call_resolved(two.caller_b, &by_name).await.is_none(), "Alpha's name is another project's to Beta's session");
-    assert!(fleet.call_resolved(two.caller_a, &issues_of(&two.rig.manifest)).await.is_none(), "a path with no project is left");
+    assert!(fleet.call_resolved(two.caller_a, &call("list_sessions", "GET", "/sessions".into(), None)).await.is_none(), "a path with no project is left");
 }

@@ -43,7 +43,7 @@ impl Settings for FakeDaemon {
         };
         Ok(ipc::Vitals {
             span,
-            readings: Vec::new(),
+            readings: vec![ipc::VitalsReading { at_ms: 1, ..Default::default() }, ipc::VitalsReading { at_ms: 2, load1: Some(3.5), ..Default::default() }],
             cores: 18,
             memory_gb: None,
             limits: settings().settings,

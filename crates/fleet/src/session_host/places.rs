@@ -284,6 +284,34 @@ pub(super) fn run_from(line: &str, cwd: &str) -> Option<String> {
     None
 }
 
+/// Whether a shell line keeps every write under `folder`, as far as its text says: it stands there, and every
+/// absolute path it names is under it bar `/dev/null`. **A line this cannot read is refused**: a variable, a `~`, a
+/// substitution, a `..`, a pattern the shell expands, or an interpreter, whose writes cannot be read from the line.
+pub(super) fn kept_inside(line: &str, cwd: &str, folder: &str) -> bool {
+    let folder = normalised(folder);
+    if folder.len() < 2 || !cwd.starts_with('/') || !inside(&normalised(cwd), &folder) {
+        return false;
+    }
+    if line.contains(['$', '`', '~', '*', '?', '[', '{']) || line.contains("..") {
+        return false;
+    }
+    let interpreted = line.replace("&&", ";").replace("||", ";").split([';', '|', '\n']).any(|segment| {
+        let mut words = segment.split_whitespace().skip_while(|word| word.contains('=') || *word == "env" || *word == "command");
+        let program = words.next().unwrap_or_default().trim_start_matches(['(', '{']);
+        interprets(program.rsplit('/').next().unwrap_or(program))
+    });
+    if interpreted {
+        return false;
+    }
+    line.split(|c: char| c.is_whitespace() || "'\"=<>;|&(){},".contains(c))
+        .filter_map(|piece| match piece.find('/') {
+            Some(0) => Some(piece),
+            Some(at) if piece.starts_with('-') => Some(&piece[at..]),
+            _ => None,
+        })
+        .all(|path| path == "/dev/null" || inside(&normalised(path), &folder))
+}
+
 const GIT_READS: &[&str] = &[
     "status",
     "log",

@@ -29,7 +29,7 @@ The credential stays where the forge CLI already keeps it, in the operator's own
 
 | Act | When | Where |
 |---|---|---|
-| List the open issues | On ask from Bridge, held five minutes, or read again on refresh | `crates/fleet/src/tracking.rs`, `list_issues` |
+| List the open issues | On ask from Bridge, held five minutes, or read again on refresh. `state`, `q` and `limit` narrow the answer, and a first mate reads 30 where it names no limit | `crates/fleet/src/tracking.rs`, `list_issues` |
 | Read one issue | By its reference | `read_issue` |
 | Search the issues | A query in the tracker's own language, open or closed as it says, newest edit first, at most 100 | `search_issues` |
 | Teach its query language | What a model needs to write a query, and the tracker's own Open and Assigned to me | `query_guide` |

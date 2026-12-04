@@ -250,6 +250,46 @@ fn the_first_mates_rules_name_its_acts_and_its_hard_lines() {
     }
 }
 
+/// **Every body the first mate's rules show is one Fleet reads**, decoded into the act's own type, so a rename on the wire
+/// fails here and not in its calls. It got these wrong nine times: `item` for `item_id`, an outcome as a word, `after` as a
+/// string and a start with no repository.
+#[test]
+fn every_body_the_first_mates_rules_show_is_one_fleet_reads() {
+    let told = crate::hosted_session::operator_rules();
+    let shapes = told.split("\n\n").find(|block| block.starts_with("Call shapes.")).expect("a call shapes paragraph");
+    let mut read = Vec::new();
+    for span in shapes.split('`').skip(1).step_by(2) {
+        let bytes = span.as_bytes();
+        let decoded = match span {
+            _ if span.starts_with(r#"{"commands""#) => ipc::decode::<ipc::StartedCommands>("commands", bytes).map(drop),
+            _ if span.starts_with(r#"{"outcome""#) => ipc::decode::<ipc::SettleStart>("a settle", bytes).map(drop),
+            _ if span.starts_with(r#"{"kind""#) => ipc::decode::<ipc::StartOutcome>("an outcome", bytes).map(drop),
+            _ if span.starts_with(r#"{"manifest_id""#) => ipc::decode::<ipc::StartAnotherSessions>("a start", bytes).map(drop),
+            _ if span.starts_with(r#"{"session_id""#) => ipc::decode::<ipc::ReadItem>("a reading", bytes).map(drop),
+            _ if span.starts_with(r#"{"items""#) => ipc::decode::<ipc::SetWaitingFor>("a waiting list", bytes).map(drop),
+            _ if span.starts_with(r#""after": "#) => ipc::decode::<ipc::StartAfter>("a wait", span["\"after\": ".len()..].as_bytes()).map(drop),
+            _ => continue,
+        };
+        decoded.unwrap_or_else(|why| panic!("{span} does not read: {why:?}"));
+        read.push(span);
+    }
+    assert!(read.len() >= 9, "{read:?}");
+    for act in ["`command_started_jobs`", "\"act\": \"pass_up\", \"item_id\"", "`settle_start`", "`start_another_job`", "`read_item`", "`waiting_for`", "`report_bug`"] {
+        assert!(shapes.contains(act), "{act}: {shapes}");
+    }
+}
+
+/// A first mate's brief carries his words, the goal, findings with a path and line, what is ruled out, how the Job proves
+/// it works and the Jobs checked for overlap.
+#[test]
+fn the_first_mates_rules_say_what_a_brief_carries() {
+    let told = crate::hosted_session::operator_rules();
+    let briefing = told.split("\n\n").find(|block| block.starts_with("Briefing a Job.")).expect("a briefing paragraph");
+    for named in ["Quote his words", "goal", "path and line", "ruled out", "proves it works", "overlap", "`list_jobs`", "`orchestrate-milestone`"] {
+        assert!(briefing.contains(named), "{named}: {briefing}");
+    }
+}
+
 /// The first mate's rules say to pass its project's id as `:project`, never the project's name: a name is refused as another project.
 #[test]
 fn the_first_mates_rules_say_to_pass_its_projects_id_and_not_its_name() {

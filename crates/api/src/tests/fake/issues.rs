@@ -21,6 +21,7 @@ impl Issues for FakeDaemon {
             fetched_at: Instant::carried("2026-10-11T12:00:00Z"),
             issues: Vec::new(),
             stale: None,
+            left_out: None,
         })
     }
 
@@ -80,6 +81,7 @@ impl Issues for FakeDaemon {
             fetched_at: Instant::carried("2026-10-11T12:00:00Z"),
             issues: Vec::new(),
             stale: None,
+            left_out: None,
         })
     }
 

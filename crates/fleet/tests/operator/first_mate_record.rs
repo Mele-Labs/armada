@@ -240,7 +240,7 @@ async fn a_reminder_dropped_is_kept_with_its_words_read_before_the_drop() {
 
 /// **What changes nothing is no act, and an act Fleet has no reading for keeps words, never its raw call.** Its hook asking
 /// whether a tool call may run, the way every read of a first mate comes, and joining a talk keep nothing. A sketch keeps
-/// its title, and a call with no field a person reads keeps its name.
+/// its title, and a call with no field a person reads keeps its name. One kept before that is never read back.
 #[tokio::test]
 async fn a_first_mates_reads_are_no_acts_and_an_act_with_no_reading_keeps_its_words() {
     let two = two().await;
@@ -252,6 +252,21 @@ async fn a_first_mates_reads_are_no_acts_and_an_act_with_no_reading_keeps_its_wo
     for each in [&asked, &joined, &sketch, &bare] {
         two.rig.fleet.first_mate_acted(two.caller_a, each, None, Ok(NOTHING)).await;
     }
+    // One kept before Fleet stopped keeping them is never read back.
+    let old = store::KeptFirstMateAct {
+        id: String::from("old-read"),
+        project: two.a.clone(),
+        at: String::from("2026-12-03T10:00:00Z"),
+        operation: String::from("ask_the_person"),
+        job: None,
+        words: String::from(r#"{"tool_name":"mcp__armada-fleet__list_jobs"}"#),
+        outcome: String::from("done"),
+        why: None,
+        detail: None,
+        undone_at: None,
+        start: None,
+    };
+    two.rig.fleet.store().lock().await.keep_first_mate_act(&old).expect("kept");
 
     let acts = acts_of(&two, &two.a).await;
     let kept: Vec<(&str, &str)> = acts.iter().map(|act| (act.operation.as_str(), act.words.as_str())).collect();

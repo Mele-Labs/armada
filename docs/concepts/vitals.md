@@ -45,6 +45,7 @@ A compile that started and ended between two readings is not seen, and one that 
 
 Each reading is one row of the store's `vitals_readings`, and a row a day older than the newest is dropped as it is written.
 `get_vitals` answers a span of 15 minutes, an hour, 6 hours or a day, thinned on a long span to one reading a minute or one in five, so a day weighs about what an hour does.
+`summary=true` answers the newest reading and the gate alone, which is what a project's first mate reads unless it asks for more: a span's every reading weighs more than an agent's answer may.
 Each reading is also told as `vitals.changed`.
 
 ## The limits

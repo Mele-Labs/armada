@@ -20,6 +20,7 @@ mod fake;
 mod features;
 mod following;
 mod issue_reading;
+mod first_mate_reads;
 mod issue_queries;
 mod projects;
 mod operator_tells;
