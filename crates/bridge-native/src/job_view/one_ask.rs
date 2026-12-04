@@ -220,12 +220,22 @@ impl JobView {
         let Some(view) = self.needs_of(job, cx) else { return Vec::new() };
         let hidden = self.dock_of(job).map(|dock| &dock.hidden);
         let record = self.record(job, cx);
+        // A restart is asked once per command, whichever items ask it, as the key it draws presses one command.
+        let mut restarting: Vec<&str> = Vec::new();
         let asks: Vec<Queued> = view
             .sections
             .iter()
-            .filter(|section| !matches!(section.kind, Section::Restart | Section::Done))
+            .filter(|section| section.kind != Section::Done)
             .flat_map(|section| &section.rows)
             .filter(|row| !hidden.is_some_and(|hidden| hidden.contains(&row.id)))
+            .filter(|row| match &row.act {
+                NeedsYouAct::Restart { command, .. } => {
+                    let new = !restarting.contains(&command.as_str());
+                    restarting.push(command);
+                    new
+                }
+                _ => true,
+            })
             // A round, a plan, a drawing, a page, a draft and a build have asks of their own.
             .filter(|row| !matches!(row.source, WaitingSource::Quiz | WaitingSource::Plan | WaitingSource::Sketch | WaitingSource::Document | WaitingSource::Draft | WaitingSource::ReadyToTry))
             // A walk the thread draws a card for is that card's.
@@ -251,10 +261,31 @@ impl JobView {
         asks
     }
 
+    /// A restart row of Fleet's Restart section by its id: what its key presses, and the row's words.
+    fn restart_row(&self, job: &str, row: &str, cx: &gpui::App) -> Option<(String, ipc::BuildSource, bool, SharedString, String)> {
+        let view = self.needs_of(job, cx)?;
+        view.sections.iter().filter(|section| section.kind == ipc::NeedsYouSectionKind::Restart).flat_map(|section| &section.rows).find_map(|one| match &one.act {
+            ipc::NeedsYouAct::Restart { label, build, adopt, command } if one.id == row => Some((command.clone(), *build, *adopt, SharedString::from(label.clone()), one.text.clone())),
+            _ => None,
+        })
+    }
+
     /// A row in the card: as the panel's item view draws it where it has answers of its own, a permission, a lapsed question, a
     /// choice, else as its row, with its press, its Done or its ×.
     fn row_in_card(&self, id: &SharedString, now: &Queued, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let row = &now.item.id;
+        // A restart is its words with its key beside them: the key the band used to carry, with its Running, Passed and Failed marks.
+        if let Some((command, build, adopt, label, text)) = self.restart_row(id, row, cx) {
+            return Some(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(look.length(token::SPACE_3))
+                    .child(div().flex_1().min_w_0().text_size(look.length(token::TEXT_SM)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(text)))
+                    .child(div().flex_none().h(look.length(token::SPACE_6)).child(self.restart_key(id, command, build, adopt, label, super::dock::Round::All(look.length(token::RADIUS_MD)), look, cx)))
+                    .into_any_element(),
+            );
+        }
         let (things, _) = self.things(id, cx);
         let call = call_of(row);
         let thing = things.iter().find(|thing| match thing {

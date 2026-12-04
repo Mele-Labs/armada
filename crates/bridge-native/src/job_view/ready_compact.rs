@@ -423,6 +423,40 @@ mod tests {
         assert_eq!(front(&view, cx), Some(next), "the card moves to the next item");
     }
 
+    /// A restart is one more dot of the card (his word, 4 Dec): its words and its key stand in the card, the band keeps no key, and
+    /// the key works from inside the card, with its mark.
+    #[gpui::test]
+    fn a_restart_is_a_dot_of_the_card_with_its_key_inside_and_none_on_the_band(cx: &mut gpui::TestAppContext) {
+        let item = |wire: &str| ipc::decode::<ipc::WaitingItem>("waiting", wire.as_bytes()).expect("a waiting row decodes");
+        let question = item(r#"{"id":"agent-q","text":"Which branch first?","since":"2026-11-09T14:20:00Z","source":"agent","options":[{"label":"main"},{"label":"preview"}]}"#);
+        let restart = item(r#"{"id":"restart-preview","text":"Refresh the preview","since":"2026-11-09T14:21:00Z","source":"agent","act":{"kind":"run","target":"scripts/preview --restart"}}"#);
+        let (view, cx) = super::super::parts_fold::rooted_job(cx, "ready-to-try", "tool-edit", gpui::size(gpui::px(1400.), gpui::px(6000.)), |jobs| {
+            jobs.iter_mut().filter(|one| one.id.as_str() == "tool-edit").for_each(|one| one.waiting_for.extend([question.clone(), restart.clone()]));
+        });
+        let queue = view.read_with(cx, |view, cx| view.ask_queue("tool-edit", cx).iter().map(|one| one.item.id.clone()).collect::<Vec<_>>());
+        for id in ["agent-q", "restart-preview"] {
+            assert!(queue.iter().any(|one| one == id), "{id} is an ask of the card: {queue:?}");
+        }
+        let dot = |cx: &mut gpui::VisualTestContext, word: &str, name: &str| drawn(cx, Role::Button, &format!("{word}: {name}")) || drawn(cx, Role::Button, &format!("Now: {word}: {name}"));
+        assert!(dot(cx, "Question", "Which branch first?") && dot(cx, "Needs you", "Refresh the preview"), "the question and the restart each have a dot");
+        assert!(!drawn(cx, Role::Button, "Refresh preview"), "the band holds no restart key while the card holds it, and the question is in front");
+        // The restart comes to the front: its words and its key stand in the card.
+        view.update_in(cx, |view, window, cx| view.ask_to_front("restart-preview", window, cx));
+        redraw(cx);
+        assert!(drawn(cx, Role::Button, "Refresh preview"), "the key is inside the card");
+        // Folded, the band shows no key either: the item in front, the dots and Review all.
+        view.update_in(cx, |view, window, cx| view.fold_ask(true, window, cx));
+        redraw(cx);
+        assert!(!drawn(cx, Role::Button, "Refresh preview"), "the folded band holds no restart key");
+        view.update_in(cx, |view, window, cx| view.fold_ask(false, window, cx));
+        redraw(cx);
+        // The key works from inside the card: a Fleet that is not connected fails the press, and the key says so.
+        press(cx, Role::Button, "Refresh preview");
+        let mark = view.read_with(cx, |view, _| view.dock_of("tool-edit").and_then(|dock| dock.runs.get("scripts/preview --restart").cloned()));
+        assert!(matches!(mark, Some(super::super::dock::RunMark::Failed(_))), "the press reached the restart and its mark stands");
+        assert!(drawn(cx, Role::Button, "Refresh preview"), "the key stays in the card");
+    }
+
     /// One card (his word, 4 Dec): with a build in front and a walk waiting beside it, the band's press and ⌥⌘Y fold the card to
     /// the band and open it again. The list never stands over the card or in its place, whatever else the Job holds.
     #[gpui::test]

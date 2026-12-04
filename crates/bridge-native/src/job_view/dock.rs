@@ -126,6 +126,14 @@ pub(super) struct RowBox {
     _typing: Option<Subscription>,
 }
 
+/// Which corners a restart key rounds: none, the band's top right, where it ends the band, or all four, as a key in the card.
+#[derive(Clone, Copy)]
+pub(super) enum Round {
+    None,
+    TopRight(Pixels),
+    All(Pixels),
+}
+
 /// Where a command pressed in the panel stands, as Electron's `RestartKey` marks it.
 #[derive(Clone)]
 pub(super) enum RunMark {
@@ -688,12 +696,13 @@ impl JobView {
         // A walk the thread draws a card for is no part of this band: its row in the column and the card say it.
         let walk_card = |row: &NeedsYouRow| matches!(&row.act, NeedsYouAct::Walk { url } if self.walk_card_stands(id, url));
         things.retain(|thing| !matches!(thing, Thing::Row(row) if walk_card(row)));
-        let restarts = self.restarts(id, cx);
         // The marks on the band's head are Fleet's, in its order; the question the thread's head holds that Fleet's
         // rows do not carry comes first.
         let view = self.needs_of(id, cx);
         // The card holds every ask: the band names them by its dots, not by Fleet's marks.
         let carded = !self.ask_queue(id, cx).is_empty();
+        // A restart is one of the card's items, with its key inside the card: the band keeps it only where no card stands.
+        let restarts = if carded { Vec::new() } else { self.restarts(id, cx) };
         let on_a_row = |call: &str| view.is_some_and(|view| view.sections.iter().flat_map(|section| &section.rows).any(|row| row.id == format!("ask:{call}") || row.id == format!("perm:{call}")));
         let marks: Vec<(&'static str, String)> = things
             .iter()
@@ -880,7 +889,7 @@ impl JobView {
             })
             .children(review_all)
             .children(restarts.into_iter().enumerate().map(|(at, (command, build, adopt, label))| {
-                self.restart_key(id, command, build, adopt, label, (Some(at) == last).then_some(corner - edge), look, cx)
+                self.restart_key(id, command, build, adopt, label, if Some(at) == last { Round::TopRight(corner - edge) } else { Round::None }, look, cx)
             }));
         let keys = self.pages.get(id).map(|page| page.keys.clone());
         if let Some(keys) = &keys {
@@ -979,7 +988,7 @@ impl JobView {
     /// folded or open. Nothing starts it again while it runs or once it passed; a failure leaves it
     /// to press again.
     #[allow(clippy::too_many_arguments)]
-    fn restart_key(&self, id: &str, command: String, build: BuildSource, adopt: bool, label: SharedString, corner: Option<Pixels>, look: &Look, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn restart_key(&self, id: &str, command: String, build: BuildSource, adopt: bool, label: SharedString, round: Round, look: &Look, cx: &Context<Self>) -> AnyElement {
         let mark = self.dock_of(id).and_then(|dock| dock.runs.get(&command).cloned());
         // A preview rebuild under way, from this key or any other Refresh preview, holds the key at its stage until Fleet is back.
         let refreshing = if build == BuildSource::Preview { self.preview_refreshing(cx) } else { None };
@@ -1005,7 +1014,11 @@ impl JobView {
                 .gap(look.length(token::SPACE_2))
                 .px(look.length(token::SPACE_3))
                 .bg(accent)
-                .when_some(corner, |key, corner| key.rounded_tr(corner))
+                .map(|key| match round {
+                    Round::None => key,
+                    Round::TopRight(corner) => key.rounded_tr(corner),
+                    Round::All(corner) => key.rounded(corner),
+                })
                 .text_size(look.length(token::TEXT_XS))
                 .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
                 .when(!held, move |key| key.cursor_pointer().hover(move |style| style.bg(hover)))
