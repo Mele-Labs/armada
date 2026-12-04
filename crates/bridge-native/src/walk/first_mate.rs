@@ -30,6 +30,6 @@ pub static STEPS: [Step; 20] = [
     press_on("Keep its work pauses it, and the act folds under Earlier", "button", "Keep its work", "button", "Earlier"),
     press_on("Earlier holds the rest: undone, refused, or past undoing", "button", "Earlier", "listitem", STARTED),
     press_on("Your notes: each note you left, and what the first mate did with it", "radio", "Your notes", "listitem", NOTE),
-    press_on("Does on its own: its errands and your reminders, over its switches", "tab", "First mate: Does on its own", "region", "Errands and what it does on its own"),
+    press_on("Does on its own: its errands and your reminders, over its Settings page", "tab", "First mate: Does on its own", "region", "Errands and what it does on its own"),
     step("Esc goes back to the Jobs", Verb::Key("escape"), "button", "First mate"),
 ];

@@ -1,0 +1,7 @@
+[icons.telescope]
+  means = "A telescope on a tripod"
+  group = "Subagents"
+  size = "12px"
+  status = "Proposed"
+  reserved = "The mark of a subagent of type Explore, on its tinted square. Never a Job's state."
+  notes = "Added 3 Dec 2026 for the subagent marks: Explore surveys a codebase from afar before anything is planned. `map` is reserved to the review Tour and `compass` to a Job's Commander, and the registry had no free glyph for looking far."

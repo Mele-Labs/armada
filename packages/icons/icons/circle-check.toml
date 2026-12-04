@@ -26,3 +26,10 @@
     size = "14px"
     status = "Proposed"
     notes = "Proposed 10 Nov 2026 for the native walk `operator-page`, for the owner to rule on. Fleet serves the state on `operator_page`'s `mains`. Tooltip `armada main is green`."
+
+  [[icons.circle-check.usage]]
+    means = "His notes reached the Job, on the banner under the walk bar after Send notes, tooltip `Notes sent`"
+    group = "Walks"
+    size = "16px"
+    status = "Proposed"
+    notes = "The owner's pick on 3 Dec 2026, in the quiz on walk cards that show his answer: Send notes keeps him in the walk and the banner says the notes were sent, with End walk beside it."

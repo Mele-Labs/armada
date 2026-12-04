@@ -20,6 +20,7 @@ pub mod ring;
 pub mod row;
 pub mod tabs;
 pub mod text;
+pub mod ticker;
 
 use gpui::{Hsla, SharedString, Styled as _};
 

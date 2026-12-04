@@ -102,7 +102,18 @@ impl JobView {
         let Some(job) = self.shown.clone() else { return };
         let drawing = self.artifact_of(&job, id).and_then(|artifact| artifact.parts.iter().find(|part| matches!(part.content, PartContent::Drawing { .. })).map(|part| part.id.clone()));
         let Some(part) = drawing else {
-            self.open_artifact_review(id, window, cx);
+            // A card with a page opens where its page does when nothing on it asks: in its tab, as a press on the page itself.
+            let page = self.artifact_of(&job, id).and_then(|artifact| {
+                artifact.parts.iter().find_map(|part| match &part.content {
+                    PartContent::Page { path } => Some(path.clone()),
+                    _ => None,
+                })
+            });
+            let asks = self.artifact_items(&job, None).iter().any(|item| super::reader_sheet::artifact_in(item) == Some(id));
+            match page {
+                Some(page) if !asks => self.open_document(&page, window, cx),
+                _ => self.open_artifact_review(id, window, cx),
+            }
             return;
         };
         self.grow_drawing(&super::parts_card::part_key(id, &part), window, cx);

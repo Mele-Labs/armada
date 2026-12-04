@@ -3,7 +3,7 @@
 //!
 //! It is laid out as a Job is, panes, strips, + and drag, with its own tabs (`pane_tree::mate_arrangement`): its thread on the
 //! left, with each item it brings drawn as its card over the box (`job_view/mate_card.rs`), and on the right Record, with the
-//! area chips at its head, and Does on its own, with its errands and his reminders over its switches. Only the first mate has
+//! area chips at its head, and Does on its own, with its errands and his reminders over its Settings page. Only the first mate has
 //! those two tabs. His rulings of 3 Dec 2026: a hand-built talk never showed its replies, and Talk and Record over the panes
 //! read as a second strip of tabs.
 //! A walk draws what the wire does not carry from [`MockMate`].
@@ -58,11 +58,14 @@ pub(crate) struct MateView {
     /// Its contract as Fleet last answered, read each time the view opens.
     held_contract: Option<ipc::FirstMateContract>,
     _contract: Option<gpui::Task<()>>,
+    /// The Settings first mate page Does on its own draws, its own copy on the same Fleet, and how wide its pane drew it.
+    mirror: Entity<crate::settings::overlay::SettingsOverlay>,
+    wide: std::rc::Rc<std::cell::Cell<gpui::Pixels>>,
     _subs: Vec<Subscription>,
 }
 
 impl MateView {
-    pub(super) fn new(list: &Entity<JobsList>, session: SharedString, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub(super) fn new(list: &Entity<JobsList>, session: SharedString, fleet: Option<Entity<FleetConnection>>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         // Switched on from here, it runs as a new session: the view moves to it, so its thread starts where he is looking.
         let watch = cx.observe(list, |this: &mut MateView, list, cx| {
             let live = list.read(cx).mate_session().map(|one| SharedString::from(one.id.as_str().to_string()));
@@ -78,6 +81,12 @@ impl MateView {
             }
             cx.notify();
         });
+        let wire = match fleet {
+            Some(fleet) => crate::settings::wire::Wire::Live(fleet),
+            None => crate::settings::wire::Wire::Mock(Box::new(crate::settings::mock::MockFleet::new())),
+        };
+        let mirror = cx.new(|cx| crate::settings::overlay::SettingsOverlay::new(wire, window, cx));
+        let redraw = cx.observe(&mirror, |_, _, cx| cx.notify());
         MateView {
             list: list.downgrade(),
             session,
@@ -89,7 +98,9 @@ impl MateView {
             log: record::Record::new(window, cx),
             held_contract: None,
             _contract: None,
-            _subs: vec![watch],
+            mirror,
+            wide: std::rc::Rc::new(std::cell::Cell::new(px(0.))),
+            _subs: vec![watch, redraw],
         }
     }
 
@@ -298,56 +309,85 @@ impl MateView {
 }
 
 impl MateView {
-    /// The Does on its own tab: its errands and his reminders, which the rail held, over its switches.
-    pub(crate) fn own_tab(&mut self, cx: &mut Context<Self>) -> AnyElement {
+    /// The Does on its own tab: its errands and his reminders, which the rail held, over the Settings first mate page itself,
+    /// drawn as wide as the pane and saved as Settings saves it.
+    pub(crate) fn own_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         let look = cx.look().clone();
         let heading = |name: &'static str| div().mt(look.length(token::SPACE_3)).mb(look.length(token::SPACE_1)).text_size(look.length(token::TEXT_2XS)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_MUTED)).child(name);
         let (errands, reminders) = match Self::mock(cx) {
             Some(mock) => (mock.errands, mock.reminders),
             None => (self.errands.iter().map(|errand| errand.words.clone()).collect(), self.reminders.iter().map(|one| (reminded_at(one), one.words.clone())).collect()),
         };
-        let switches = self.contract(cx).map(|contract| contract.switches).unwrap_or_default();
-        let named = |name: ipc::FirstMateSwitchName| match name {
-            ipc::FirstMateSwitchName::AnswerSimpleAsks => "Answer simple asks",
-            ipc::FirstMateSwitchName::NudgeStuckJobs => "Nudge stuck Jobs",
-            ipc::FirstMateSwitchName::FoldDuplicateWork => "Fold duplicate work",
+        // The page is laid out for the width the pane drew it at last; a pane that changes width draws it again.
+        let wide = self.wide.get();
+        let cards = match self.project_of(cx).filter(|_| wide > px(0.)) {
+            Some(project) => self.mirror.update(cx, |page, cx| page.mate_in_pane(&project, wide, &look, window, cx)),
+            None => Vec::new(),
         };
-        let mode = |mode: ipc::FirstMateSwitchMode| match mode {
-            ipc::FirstMateSwitchMode::Off => "Off",
-            ipc::FirstMateSwitchMode::Trial => "Try",
-            ipc::FirstMateSwitchMode::Acting => "On",
-        };
+        let seen = self.wide.clone();
+        let me = cx.entity().downgrade();
+        let measure = gpui::canvas(
+            move |bounds, _, cx| {
+                if seen.get() != bounds.size.width {
+                    seen.set(bounds.size.width);
+                    let _ = me.update(cx, |_, cx| cx.notify());
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .size_full();
+        let mirror = self.mirror.clone();
         labelled(
             div()
                 .id("mate-on-its-own")
-                .text_size(look.length(token::TEXT_XS))
-                .when(!errands.is_empty() || !reminders.is_empty(), |rail| {
-                    rail.child(heading("Errands"))
-                        .children(errands.into_iter().map(|words| div().py(px(3.)).text_color(look.color(token::FG_MUTED)).child(words)))
-                        // What he asked to be reminded of stands with the errands he handed it, each with its time.
-                        .children(reminders.into_iter().map(|(when, words)| {
-                            div()
-                                .flex()
-                                .gap(look.length(token::SPACE_2))
-                                .py(px(3.))
-                                .child(div().flex_none().text_color(look.color(token::FG_SUBTLE)).child(when))
-                                .child(div().flex_1().min_w_0().text_color(look.color(token::FG_MUTED)).child(words))
-                        }))
+                .relative()
+                .flex()
+                .flex_col()
+                .gap(look.length(token::SPACE_4))
+                // The page's presses answer Enter, Space and the cap's arrows, and Tab walks its stops, as in Settings.
+                .on_key_down(move |event: &gpui::KeyDownEvent, window, cx| {
+                    if mirror.update(cx, |page, cx| page_key(page, &event.keystroke, window, cx)) {
+                        cx.stop_propagation();
+                    }
                 })
-                .when(!switches.is_empty(), |rail| {
-                    rail.child(heading("Does on its own")).children(switches.into_iter().map(|switch| {
+                .child(measure)
+                .when(!errands.is_empty() || !reminders.is_empty(), |rail| {
+                    rail.child(
                         div()
-                            .flex()
-                            .py(px(3.))
-                            .child(div().flex_1().min_w_0().child(named(switch.name)))
-                            .child(div().flex_none().w(look.length(token::SPACE_8)).text_color(look.color(token::FG_SUBTLE)).text_right().child(mode(switch.mode)))
-                    }))
-                }),
+                            .text_size(look.length(token::TEXT_XS))
+                            .child(heading("Errands"))
+                            .children(errands.into_iter().map(|words| div().py(px(3.)).text_color(look.color(token::FG_MUTED)).child(words)))
+                            // What he asked to be reminded of stands with the errands he handed it, each with its time.
+                            .children(reminders.into_iter().map(|(when, words)| {
+                                div()
+                                    .flex()
+                                    .gap(look.length(token::SPACE_2))
+                                    .py(px(3.))
+                                    .child(div().flex_none().text_color(look.color(token::FG_SUBTLE)).child(when))
+                                    .child(div().flex_1().min_w_0().text_color(look.color(token::FG_MUTED)).child(words))
+                            })),
+                    )
+                })
+                .children(cards),
             Role::Region,
             "Errands and what it does on its own",
         )
         .into_any_element()
     }
+}
+
+/// A key in the pane's copy of the page: Tab and Shift-Tab move along its stops, the rest are its presses' own.
+fn page_key(page: &mut crate::settings::overlay::SettingsOverlay, key: &gpui::Keystroke, window: &mut Window, cx: &mut Context<crate::settings::overlay::SettingsOverlay>) -> bool {
+    if key.key == "tab" && !key.modifiers.platform && !key.modifiers.control && !key.modifiers.alt {
+        let stops = page.mate_stops(cx);
+        let Some(at) = stops.iter().position(|stop| stop.is_focused(window)) else { return false };
+        let next = if key.modifiers.shift { at.checked_sub(1) } else { Some(at + 1).filter(|next| *next < stops.len()) };
+        let Some(next) = next else { return false };
+        window.focus(&stops[next], cx);
+        return true;
+    }
+    page.mate_key(key, window, cx)
 }
 
 /// When a reminder comes, as the rail says it: a daily one's time, else its next wake in local time, with the day where it
@@ -417,7 +457,10 @@ impl JobsList {
         let me = cx.entity();
         let view = match self.mate.take().filter(|(view, _)| view.read(cx).session == session) {
             Some((view, _)) => view,
-            None => cx.new(|cx| MateView::new(&me, session.clone(), window, cx)),
+            None => {
+                let fleet = self.fleet.clone();
+                cx.new(|cx| MateView::new(&me, session.clone(), fleet, window, cx))
+            }
         };
         if let (Some(project), Some(port)) = (self.project.clone(), self.port(cx)) {
             view.update(cx, |view, cx| {

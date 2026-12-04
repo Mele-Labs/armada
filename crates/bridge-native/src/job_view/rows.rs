@@ -129,7 +129,7 @@ const CLOSING: [&str; 2] = [
 
 /// Whether his words are an approval or an answer, drawn as an act rather than a bubble.
 pub(super) fn is_act(text: &str) -> bool {
-    act_of(text).is_some()
+    act_of(text).is_some() || super::walk_card::asked_of(text).is_some()
 }
 
 fn act_of(text: &str) -> Option<Act<'_>> {
@@ -289,6 +289,10 @@ impl JobView {
         let ix = ix - page.lead - page.before;
         let drawn = if ix < page.items {
             let Some(item) = held.items.get(ix) else { return nothing() };
+            // His talk with the first mate about an open item is drawn on that item's card (`mate_talk`).
+            if self.on_mate_card(&id, item, cx) {
+                return nothing();
+            }
             let last = ix + 1 == page.items;
             let asking = held.head.asked.is_some();
             // A finished run's last call ended when the item after it began.
@@ -769,11 +773,8 @@ impl JobView {
                 let since = job.and_then(|job| job.turn_since.as_ref()).map(|since| since.as_str().to_string());
                 let key = id.to_string();
                 let time = since.map(|since| {
-                    div().id("working-time").flex_none().font_family(mono(look)).text_color(look.color(token::FG_SUBTLE)).with_animation(
-                        "working-count",
-                        Animation::new(std::time::Duration::from_secs(1)).repeat(),
-                        move |time, _| time.child(SharedString::from(elapsed_words(since.as_str(), &running_now(&key).to_rfc3339()).unwrap_or_default())),
-                    )
+                    let words = crate::parts::ticker::each_second(move || SharedString::from(elapsed_words(since.as_str(), &running_now(&key).to_rfc3339()).unwrap_or_default()));
+                    div().id("working-time").flex_none().font_family(mono(look)).text_color(look.color(token::FG_SUBTLE)).child(words)
                 });
                 // A pill the busy ring travels, as Pocket draws it: what the agent does, the turn's time, and Stop. With work running
                 // past the line it grows into a card, that work listed under the line.
@@ -1283,6 +1284,9 @@ impl JobView {
             SessionRow::Message { id, at, from: SessionVoice::You, text, files, sketches, tags, queued, edited_at, aside, .. } => {
                 if let Some(act) = act_of(text) {
                     return Some(self.did(id, act, at, look, now, cx));
+                }
+                if let Some((url, note)) = super::walk_card::asked_of(text) {
+                    return Some(self.walk_asked_row(id, url, note, at, look, now, cx));
                 }
                 let text = page.edits.get(id).unwrap_or(text);
                 self.you(ix, page, id, text, files, sketches, tags, Some(at), None, *queued, true, edited_at.as_ref(), aside.as_deref(), look, now, cx)

@@ -7,6 +7,7 @@
 //! or it is dragged, and has the resize cursor. A drag sets the split's share through `resize_split`, held
 //! to the panes' least sizes; a double press sets it back to half.
 
+use crate::job_parts::empty_places::{empty_place, Scene};
 use gpui::{canvas, AnimationExt, div, prelude::*, px, AnyElement, Context, CursorStyle, DragMoveEvent, FocusHandle, KeyDownEvent, MouseButton, MouseDownEvent, Role, ScrollHandle, SharedString, Window};
 
 use super::pane_tree::{self as tree, Dir, Node, Pane, Split, Tab};
@@ -423,7 +424,7 @@ impl JobView {
             // The first mate's own tabs, drawn by its view, which holds what it read for them.
             kind @ ("record" | "on_its_own") => {
                 let mate = self.list.read(cx).mate_view()?;
-                let body = mate.update(cx, |mate, cx| if kind == "record" { mate.record_tab(cx) } else { mate.own_tab(cx) });
+                let body = mate.update(cx, |mate, cx| if kind == "record" { mate.record_tab(cx) } else { mate.own_tab(window, cx) });
                 Some(scrolled(format!("pane-body:{}", tab.id), Some(body)))
             }
             super::graph_card::KIND => self.graphs_body(&id, tab, cx),
@@ -446,9 +447,10 @@ impl JobView {
                     Zone::Plan => self.pane_plan(&id, look, cx),
                     Zone::Story => self.pane_story(&id, window, cx),
                     Zone::Changes => self.pane_changes(&id, look, cx),
-                    Zone::Pulls => self.pane_pulls(&id, look, cx),
-                    Zone::Issues => self.pane_issues(&id, look, cx),
-                    Zone::Jobs => self.pane_jobs(&id, look, cx),
+                    // Each with nothing to list draws its harbour picture and no words.
+                    Zone::Pulls => self.pane_pulls(&id, look, cx).or_else(|| Some(empty_place(look, Scene::Berth))),
+                    Zone::Issues => self.pane_issues(&id, look, cx).or_else(|| Some(empty_place(look, Scene::Buoy))),
+                    Zone::Jobs => self.pane_jobs(&id, look, cx).or_else(|| Some(empty_place(look, Scene::Harbour))),
                     Zone::Ledger => self.pane_ledger(&id, look, cx),
                     Zone::Files => Some(self.pane_files(&id, look, cx)),
                     Zone::Subagents => self.pane_subagents(&id, look, cx),
