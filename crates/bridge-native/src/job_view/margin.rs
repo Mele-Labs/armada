@@ -1195,6 +1195,39 @@ mod tests {
         assert!(all_of(cx, Role::Dialog, PANEL).is_empty());
     }
 
+    /// His note of 3 Dec: on a page drawn as a card of parts, the header opened the review sheet and the page its tab. A page
+    /// that asks nothing opens in its tab from either.
+    #[gpui::test]
+    fn the_head_and_the_page_of_a_card_of_parts_that_asks_nothing_both_open_its_tab(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "planning-margin", "plan-job", size(px(1728.), px(1080.)), no_ask);
+        view.update(cx, |view, cx| {
+            view.mock_parts_tuned(
+                "quiet",
+                |artifact| {
+                    one_page_part(artifact);
+                    artifact.parts[0].asks = false;
+                    artifact.parts[0].question = None;
+                },
+                cx,
+            )
+        });
+        redraw(cx);
+        let tab_up = |view: &gpui::Entity<super::JobView>, cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, _| view.row_tab_list("plan-job").iter().any(|tab| tab.key == "quiet"));
+        let page = all_of(cx, Role::Button, "Open page quiet").pop().expect("the card draws the page's first screen");
+        // The card's head stands over its page: a press just above the page lands on the card, not on a control.
+        cx.simulate_click(gpui::point(page.center().x, page.top() - px(6.)), Modifiers::none());
+        redraw(cx);
+        assert!(tab_up(&view, cx), "a press on the card opens the page in its tab");
+        assert!(view.read_with(cx, |view, _| !view.review_open()), "and not in the review sheet");
+        view.update_in(cx, |view, window, cx| view.close_row_tab(&"plan-job".into(), super::RowKind::Document, "quiet", window, cx));
+        redraw(cx);
+        let page = all_of(cx, Role::Button, "Open page quiet").pop().expect("the page's first screen is drawn again");
+        cx.simulate_click(page.center(), Modifiers::none());
+        redraw(cx);
+        assert!(tab_up(&view, cx), "a press on the page opens it in its tab too");
+        assert!(view.read_with(cx, |view, _| !view.review_open()), "and not in the review sheet");
+    }
+
     #[gpui::test]
     fn a_page_in_its_tab_takes_its_whole_width_with_no_margin(cx: &mut gpui::TestAppContext) {
         let (view, cx) = rooted_job(cx, "planning-margin", "plan-job", size(px(1728.), px(1080.)), no_ask);

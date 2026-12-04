@@ -24,6 +24,12 @@ pub fn is_blank(address: &str) -> bool {
     address.is_empty() || address == "about:blank"
 }
 
+/// A jump to a place in the page already loaded, as a contents link makes: the same address up to its `#`, and a `#` after.
+pub fn same_page_jump(loaded: &str, wanted: &str) -> bool {
+    let Some((wanted_page, _)) = wanted.split_once('#') else { return false };
+    loaded.split_once('#').map_or(loaded, |(page, _)| page) == wanted_page
+}
+
 /// What a page that asks to open a window is given.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PopupWay {
@@ -132,6 +138,16 @@ mod tests {
             assert!(!only_web(no), "{no}");
         }
         assert!(is_blank("about:blank") && is_blank(""));
+    }
+
+    #[test]
+    fn a_jump_within_the_loaded_page_is_one_to_its_own_address_with_a_place() {
+        assert!(same_page_jump("about:blank", "about:blank#decide"));
+        assert!(same_page_jump("about:blank#top", "about:blank#decide"));
+        assert!(same_page_jump("https://a.test/p", "https://a.test/p#x"));
+        assert!(!same_page_jump("about:blank", "about:blank"), "no place, no jump");
+        assert!(!same_page_jump("about:blank", "https://a.test/#x"), "another page");
+        assert!(!same_page_jump("https://a.test/p", "https://a.test/q#x"));
     }
 
     #[test]
