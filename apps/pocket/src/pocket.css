@@ -1630,6 +1630,90 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
   display: flex;
   gap: var(--space-2);
 }
+/* A score vote's take: Keep all and Drop all at its head, and its picture's named parts pressed to mark. */
+.pk-score .pk-art__take-head {
+  flex-wrap: wrap;
+}
+.pk-score__all {
+  display: flex;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+.pk-score .armada-button,
+.pk-score__untouched .armada-button,
+.pk-score__send .armada-button {
+  min-height: var(--space-12);
+}
+.pk-score__picture {
+  position: relative;
+  cursor: default;
+}
+.pk-score__drawn {
+  width: 100%;
+  height: 100%;
+}
+.pk-score__picture[data-sent="true"] .pk-score__drawn {
+  filter: grayscale(1);
+  opacity: 0.6;
+}
+.pk-score__spots {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+/* A part's mark is a tint and a hairline all the way round in the run hue, with its glyph in a corner chip. The press reaches 48 where the part is drawn smaller. */
+.pk-score__spot {
+  position: absolute;
+  padding: 0;
+  border: var(--border-width) solid color-mix(in srgb, var(--fg-muted) 40%, transparent);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  pointer-events: auto;
+}
+.pk-score__spot::before {
+  content: "";
+  position: absolute;
+  inset-inline: min(0px, calc((100% - var(--space-12)) / 2));
+  inset-block: min(0px, calc((100% - var(--space-12)) / 2));
+}
+.pk-score__spot:disabled {
+  pointer-events: none;
+}
+.pk-score__spot:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+.pk-score__spot[data-mark="keep"] {
+  border-color: var(--run-passed);
+  background: color-mix(in srgb, var(--run-passed) 18%, transparent);
+}
+.pk-score__spot[data-mark="drop"] {
+  border-color: var(--run-failed);
+  background: color-mix(in srgb, var(--run-failed) 18%, transparent);
+}
+.pk-score__glyph {
+  position: absolute;
+  top: calc(var(--space-1) * -1);
+  right: calc(var(--space-1) * -1);
+  display: inline-flex;
+  padding: calc(var(--space-1) / 2);
+  border-radius: var(--radius-sm);
+  color: var(--fg-inverse);
+}
+.pk-score__spot[data-mark="keep"] .pk-score__glyph {
+  background: var(--run-passed);
+}
+.pk-score__spot[data-mark="drop"] .pk-score__glyph {
+  background: var(--run-failed);
+}
+.pk-score__untouched {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--fg-muted);
+}
 .pk-art__said {
   margin: 0;
   padding-left: var(--space-3);
