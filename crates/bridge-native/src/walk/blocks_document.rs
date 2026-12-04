@@ -3,7 +3,7 @@
 //! code to copy and run, find, a comment on selected words, and a pick sent from its takes; then a longer one, the
 //! design page written as blocks, with wide tables, prose beside code and two pull request cards; last, that page read in
 //! the review sheet of a Job that owes it, a note held on a table cell's words, and a pull request card that shuts the
-//! sheet with its tab in front. The documents are the mock's (`blocks-check-bay.json`, `blocks-better-way-of-working.json`).
+//! sheet with its tab in front. Before the sheet, a note on the sample document's whole chart. The documents are the mock's (`blocks-check-bay.json`, `blocks-better-way-of-working.json`).
 
 use super::{press_on, step, Step, Verb};
 
@@ -57,9 +57,18 @@ pub static STEPS: &[Step] = &[
     step("Two pull request cards side by side", Verb::Lead("region", DESIGN_PAGE), "group", "Compile the hot feature in CI"),
     step("The order of work, a status for each group, and the caution at the end", Verb::Lead("region", DESIGN_PAGE), "heading", "What was not decided or measured"),
     press_on("Another Job owes two documents to read: Review all stands on its Needs you band", "row", READ_JOB, "button", "Review all"),
-    step("Review all opens the review sheet on the first, drawn from its blocks", Verb::Open("button", "Review all"), "region", DESIGN_PAGE),
+    step("The second it owes is the sample document, picked on the band", Verb::PressOn("button", "Page: Sample: a living document"), "button", "Now: Page: Sample: a living document"),
+    step("Review all opens the review sheet on it, drawn from its blocks", Verb::Open("button", "Review all"), "region", PAGE),
+    step("Its chart", Verb::Lead("region", PAGE), "img", "Chart"),
+    step("A press on the chart takes the whole chart and brings the bar over its top", Verb::PressOn("img", "Chart"), "toolbar", "Selected chart"),
+    step("Comment opens the note box", Verb::PressOn("button", "Comment"), "textbox", "Comment"),
+    step("He writes his note", Verb::Typed("Mark the minute a car waits too long"), "textbox", "Comment"),
+    step("Hold keeps it: the note on the chart quotes nothing and stands level with its top", Verb::PressOn("button", "Hold"), "button", "Note on the chart"),
+    step("Esc shuts the sheet", Verb::Key("escape"), "button", "Review all"),
+    step("The first it owes, the design page, picked on the band", Verb::PressOn("button", "Page: A better way of working in Armada"), "button", "Now: Page: A better way of working in Armada"),
+    step("Review all opens the review sheet on it", Verb::Open("button", "Review all"), "region", DESIGN_PAGE),
     step("Its Decisions table", Verb::Lead("region", DESIGN_PAGE), "heading", "Decisions"),
-    step("A double press on a table cell's word selects it and brings the bar, as in prose", Verb::DoublePress, "cell", CELL),
+    step("A drag across a table cell from its edge selects its words and brings the bar, as in prose", Verb::SelectAll("cell", CELL), "toolbar", "Selected words"),
     step("Comment opens the note box under them", Verb::PressOn("button", "Comment"), "textbox", "Comment"),
     step("He writes his note", Verb::Typed("Say which round settled this"), "textbox", "Comment"),
     step("Hold keeps it: the note stands level with the cell's words, its line across the gutter", Verb::PressOn("button", "Hold"), "button", "Note on \u{201c}Documents\u{201d}"),

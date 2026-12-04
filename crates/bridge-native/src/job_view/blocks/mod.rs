@@ -570,6 +570,13 @@ impl Render for BlockPage {
             .text_color(look.color(token::FG_DEFAULT))
             .font_family(look.font_stack(token::FONT_SANS).into_iter().next().unwrap_or_default())
             // The window holds the selection: where the drag began and ended says which words, and where the bar stands.
+            // A press starts a selection afresh. One whose release a button took never ended, and a drag after it
+            // would select from where that press was.
+            .capture_any_mouse_down(|event, window, cx| {
+                if event.button == gpui::MouseButton::Left && event.click_count == 1 && !event.modifiers.shift {
+                    gpui_base::TextSelection::clear(window, cx);
+                }
+            })
             .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, event: &gpui::MouseDownEvent, _, _| this.down = Some(event.position)))
             .on_mouse_up(gpui::MouseButton::Left, cx.listener(|this, event: &gpui::MouseUpEvent, window, cx| this.released(event.position, window, cx)))
             .child(probe);

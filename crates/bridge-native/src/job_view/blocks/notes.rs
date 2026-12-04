@@ -156,6 +156,15 @@ impl BlockPage {
             .or_else(|| laid.iter().find(|(_, (bounds, _, _))| bounds.contains(&up)))
             .or_else(|| laid.iter().filter(|(_, (bounds, _, _))| bounds.top() <= down.y && down.y <= bounds.bottom()).min_by(|a, b| along(&a.1 .0).partial_cmp(&along(&b.1 .0)).unwrap_or(std::cmp::Ordering::Equal)))
             .copied();
+        // A chart has no words: a press on it takes the whole chart, the bar over its top.
+        let chart = || self.charts.keys().find_map(|id| self.bounds.get(id).map(|cell| (id, cell.get())).filter(|(_, at)| at.contains(&down) && at.contains(&up)));
+        if let Some((block, at)) = chart().filter(|_| words.trim().is_empty()) {
+            let sheet = self.gutter.sheet.get().origin;
+            self.gutter.picked = Some(Bounds { origin: at.origin - sheet, size: gpui::size(at.size.width, px(0.)) });
+            self.selected = Some((block.clone(), String::new()));
+            cx.notify();
+            return;
+        }
         let (Some((key, (bounds, size, _))), false) = (view, words.trim().is_empty()) else {
             if self.selected.take().is_some() {
                 self.gutter.picked = None;
@@ -285,6 +294,7 @@ impl BlockPage {
     /// Comment and Request change, on a raised bar. A press opens the note box under the words.
     fn selection_bar(&self, block: &str, words: &str, shape: &Rc<Shape>, cx: &Context<Self>) -> AnyElement {
         let look = &shape.look;
+        let whole = words.trim().is_empty();
         let press = |label: &'static str, said: &'static str, glyph_name: &'static str| {
             let (block, quote) = (block.to_string(), words.trim().to_string());
             labelled(
@@ -333,11 +343,11 @@ impl BlockPage {
                 .border(look.length(token::BORDER_WIDTH))
                 .border_color(look.color(token::BORDER_DEFAULT))
                 .shadow(look.shadows(token::SHADOW_OVERLAY))
-                .child(press("Comment", "Comment on the words you selected", "message-square"))
+                .child(press("Comment", if whole { "Comment on the chart" } else { "Comment on the words you selected" }, "message-square"))
                 .child(div().w(look.length(token::BORDER_WIDTH)).h(look.length(token::SPACE_4)).bg(look.color(token::BORDER_SUBTLE)))
-                .child(press("Request change", "Ask the Job to change the words you selected", "pencil")),
+                .child(press("Request change", if whole { "Ask the Job to change the chart" } else { "Ask the Job to change the words you selected" }, "pencil")),
             Role::Toolbar,
-            "Selected words",
+            if whole { "Selected chart" } else { "Selected words" },
         )
         .into_any_element()
     }
@@ -409,11 +419,11 @@ impl BlockPage {
             }))
             .tooltip(tip("Open the thread"))
             .child(who)
-            .child(div().text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::FG_SUBTLE)).child(SharedString::from(format!("\u{201c}{}\u{201d}", cut(&note.quote, 60)))))
+            .children((!note.quote.is_empty()).then(|| div().text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::FG_SUBTLE)).child(SharedString::from(format!("\u{201c}{}\u{201d}", cut(&note.quote, 60))))))
             .child(div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(note.said.clone())))
             .children(answer)
             .children(probe);
-        let name = format!("Note on \u{201c}{}\u{201d}", cut(&note.quote, 60));
+        let name = if note.quote.is_empty() { "Note on the chart".to_string() } else { format!("Note on \u{201c}{}\u{201d}", cut(&note.quote, 60)) };
         labelled(card, Role::Button, name).into_any_element()
     }
 }

@@ -5,8 +5,8 @@
 
 use std::sync::Arc;
 
-use api::{HostedSessions, Sessions};
-use ipc::{ArtifactForm, ArtifactState, CastPageVote, SessionId, VoteResult, WriteDocument};
+use api::{HostedSessions, Margins, Sessions};
+use ipc::{ArtifactForm, ArtifactState, CastPageVote, CommentMargin, MarginAnchor, MarginOn, SessionId, VoteResult, WriteDocument};
 
 use fleet_support::page_actions::{a_job, sent};
 use fleet_support::session_host::{rig_placing, Rig};
@@ -99,4 +99,43 @@ async fn a_review_puts_the_revision_to_him_and_a_takes_block_is_his_vote() {
     Arc::clone(&rig.fleet).cast_page_vote(cast).await.expect("cast");
     let told = sent(&rig.rows(&id).await).pop();
     assert_eq!(told.as_deref(), Some("He voted on \"Which build runs first?\" in \"Warm builds\".\nPicked: Cold."));
+}
+
+const CARDS: &str = r#"{"title":"Warm builds","kind":"findings","blocks":[
+    {"id":"lead","type":"prose","text":"One warm build saves time."},
+    {"type":"heading","text":"Numbers"},
+    {"id":"queue","type":"chart","spec":{"data":{"values":[{"second":1,"cars":1},{"second":2,"cars":0.6}]},"mark":{"type":"line"},"encoding":{"x":{"field":"second","type":"quantitative"},"y":{"field":"cars","type":"quantitative"}}}},
+    {"id":"hot","type":"pr","ref":{"pr":4245},"snapshot":{"title":"Hot-patched dev window","state":"merged"}}
+]}"#;
+
+/// His note on `block` of the document `path`, on `quote`.
+fn noted(id: &SessionId, path: &str, block: &str, quote: &str) -> CommentMargin {
+    let anchor = MarginAnchor { quote: quote.into(), block: Some(block.into()), section: None, plan: None };
+    CommentMargin { session_id: id.clone(), document: path.into(), on: MarginOn::Passage { anchor }, text: "Say which run this was.".into(), hold: true }
+}
+
+/// His note of 4 Dec: a note on a card's title, or on a whole chart, was marked gone the moment he kept it, since the
+/// document holds no words for either. A note on a card or a chart stands while its block does.
+#[tokio::test]
+async fn a_note_on_a_card_title_or_a_whole_chart_stands_while_its_block_does() {
+    let rig = rig_placing(None);
+    let (id, _) = a_job(&rig).await;
+    let written = write(&rig, &id, &format!(r#""document":{CARDS}"#)).await.expect("written");
+    let fleet = || Arc::clone(&rig.fleet);
+
+    let card = fleet().comment_margin(noted(&id, &written.path, "hot", "Hot-patched dev window")).await.expect("a note on the card's title");
+    let one = card.threads.iter().find(|one| one.anchor.block.as_deref() == Some("hot")).expect("kept");
+    assert_eq!((one.gone, one.anchor.section.as_deref()), (false, Some("Numbers")), "the card's note stands under its section");
+
+    let chart = fleet().comment_margin(noted(&id, &written.path, "queue", "")).await.expect("a note on the whole chart");
+    let one = chart.threads.iter().find(|one| one.anchor.block.as_deref() == Some("queue")).expect("kept");
+    assert_eq!((one.gone, one.anchor.quote.as_str()), (false, ""), "the chart's note quotes nothing and stands");
+
+    let empty = fleet().comment_margin(noted(&id, &written.path, "lead", "")).await.expect_err("prose has words to quote");
+    assert_eq!(empty.error().code, "fleet.margin_empty");
+
+    let patch = r#""patch":[{"op":"remove","path":"/hot"},{"op":"remove","path":"/queue"}]"#;
+    write(&rig, &id, patch).await.expect("both blocks taken out");
+    let after = fleet().get_margin_threads(ipc::GetMarginThreads { session_id: id.clone(), document: written.path.clone() }).await.expect("threads");
+    assert!(after.threads.iter().all(|one| one.gone), "with their blocks gone, so are the notes: {:?}", after.threads);
 }

@@ -651,4 +651,61 @@ mod tests {
         assert!(note.left() > cell.right(), "the note stands in the gutter: {note:?} beside {cell:?}");
         assert!((note.top() - cell.top()).abs() < px(24.), "level with the cell's words: {note:?} beside {cell:?}");
     }
+
+    /// He drags; he does not double press. A drag that started in a cell's padding selected words from the cells before
+    /// it, so a drag from anywhere in a cell has to start on its words.
+    #[gpui::test]
+    fn a_drag_from_a_table_cells_padding_selects_the_words_it_covers(cx: &mut gpui::TestAppContext) {
+        let (_, cx, page) = in_the_sheet(cx);
+        page.update(cx, |page, cx| page.go_to(TABLE, cx));
+        redraw(cx);
+        // The last cell of a row whose Decision wraps, from the row's room above its words.
+        const LATER: &str = "decision-table#c2.2";
+        let cell = page.read_with(cx, |page, _| page.gutter.words.get(LATER).map(|laid| laid.get().0)).expect("the cell's words take notes");
+        let words = page.read_with(cx, |page, _| page.plain.get(LATER).map(|(_, words)| words.clone())).expect("the cell's words");
+        let (from, to) = (point(cell.left() + px(2.), cell.top() - px(6.)), point(cell.right() - px(1.), cell.center().y));
+        cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::default());
+        cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+        redraw(cx);
+        let selected = page.read_with(cx, |page, _| page.selected.clone());
+        assert_eq!(selected, Some((TABLE.to_string(), words)), "the drag selects the cell's words and no others");
+    }
+
+    /// He asked for notes on rich sections, and a chart is one: a press on a chart takes it whole, and the note on it
+    /// quotes nothing and stands level with the chart's top.
+    #[gpui::test]
+    fn a_press_on_a_chart_takes_a_note_on_the_whole_chart_level_with_its_top(cx: &mut gpui::TestAppContext) {
+        // The Job that wrote it, and reads it in a tab.
+        const WROTE: &str = "findings-job";
+        const SAMPLE: &str = "check-bay.json";
+        let (view, cx) = rooted_job(cx, "blocks-document", WROTE, size(px(2400.), px(1200.)), |_| {});
+        view.update_in(cx, |view, window, cx| view.open_document(SAMPLE, window, cx));
+        redraw(cx);
+        redraw(cx);
+        redraw(cx);
+        let page = view.read_with(cx, |view, _| view.block_pages.get(Place::Tab, WROTE, SAMPLE)).expect("the tab draws the page from its blocks");
+        page.update(cx, |page, cx| page.go_to("queue-chart", cx));
+        redraw(cx);
+        let chart = bounds_of(cx, Role::Image, "Chart");
+        cx.simulate_click(chart.center(), Modifiers::default());
+        redraw(cx);
+        assert_eq!(page.read_with(cx, |page, _| page.selected.clone()), Some(("queue-chart".to_string(), String::new())), "the press takes the whole chart");
+        assert!(drawn(cx, Role::Toolbar, "Selected chart"), "the bar stands over it");
+        page.update(cx, |page, cx| page.comment_on_selection(cx));
+        redraw(cx);
+        let job = SharedString::from(WROTE);
+        let name = reader_id(RowKind::Document, SAMPLE);
+        view.update_in(cx, |view, window, cx| {
+            let area = view.reader_of(WROTE, &name).and_then(|held| held.margin.new.as_ref()).map(|new| new.area.clone()).expect("the comment opened");
+            area.update(cx, |area, cx| area.set_value("Mark the minute a car waits too long", window, cx));
+            view.margin_send_new(&job, &name, true, window, cx);
+        });
+        redraw(cx);
+        redraw(cx);
+        let note = bounds_of(cx, Role::Button, "Note on the chart");
+        let chart = bounds_of(cx, Role::Image, "Chart");
+        assert!(note.left() > chart.right(), "the note stands in the gutter: {note:?} beside {chart:?}");
+        assert!((note.top() - chart.top()).abs() < px(24.), "level with the chart's top: {note:?} beside {chart:?}");
+    }
 }

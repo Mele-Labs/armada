@@ -218,7 +218,7 @@ impl JobView {
         let restored = held.margin.restored;
         let stamp = self.thread(id, cx).map(|held| stamp_of(&held.items, &page)).unwrap_or_default();
         if !restored {
-            let kept = serde_json::from_str::<KeptNew>(&self.draft_words(&new_key(id, &page))).ok().filter(|kept| !kept.quote.trim().is_empty());
+            let kept = serde_json::from_str::<KeptNew>(&self.draft_words(&new_key(id, &page))).ok().filter(|kept| !kept.quote.trim().is_empty() || kept.block.is_some());
             if let Some(kept) = kept {
                 let (area, typing) = self.margin_area(id, name, Typed::New, &kept.text, window, cx);
                 if let Some(held) = self.reader_mut(id, name) {

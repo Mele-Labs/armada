@@ -21,12 +21,20 @@ pub(super) struct Selectable {
     styled: StyledText,
     laid: Laid,
     order: u64,
+    reach: Point<Pixels>,
 }
 
 impl Selectable {
     /// `order` is the words' place in the window's reading order: a drag selects what lies between its ends in it.
     pub(super) fn new(id: impl Into<ElementId>, styled: StyledText, text: SharedString, laid: Laid, order: u64) -> Self {
-        Selectable { id: id.into(), text, styled, laid, order }
+        Selectable { id: id.into(), text, styled, laid, order, reach: Point::default() }
+    }
+
+    /// How far round the words a press or a drag still lands on them: a table cell's padding, so a drag that starts
+    /// beside a cell's words selects from them and not from whatever words come before it on the page.
+    pub(super) fn reach(mut self, reach: Point<Pixels>) -> Self {
+        self.reach = reach;
+        self
     }
 }
 
@@ -85,8 +93,9 @@ impl Element for Selectable {
         self.styled.prepaint(global_id, inspector_id, bounds, &mut (), window, cx);
         let size = window.text_style().font_size.to_pixels(window.rem_size());
         self.laid.set((bounds, size, self.styled.layout().line_height()));
-        let hitbox = window.insert_hitbox(bounds, HitboxBehavior::Normal);
-        let registration = TextSelectionRegistration::new(hitbox.clone(), bounds).with_document_order(self.order).with_text_bounds(vec![bounds]).with_rendered_element(handle, window, cx);
+        let reached = Bounds::from_corners(bounds.origin - self.reach, bounds.bottom_right() + self.reach);
+        let hitbox = window.insert_hitbox(reached, HitboxBehavior::Normal);
+        let registration = TextSelectionRegistration::new(hitbox.clone(), reached).with_document_order(self.order).with_text_bounds(vec![bounds]).with_rendered_element(handle, window, cx);
         handle.register(registration, window, cx);
         hitbox
     }
