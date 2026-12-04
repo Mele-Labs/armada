@@ -1776,11 +1776,12 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
   color: var(--fg-muted);
   font-size: var(--text-xs);
 }
-/* A sealed page scrolls inside its own frame, as tall as the screen under the band. */
+/* A sealed page scrolls inside its own frame, which ends at the screen's foot: the band's one row and For line, and the
+   part's revision row, answers and padding, take five title bars. */
 .pk-art__page {
   display: block;
   width: 100%;
-  height: calc(100dvh - var(--h-title-bar) * 3);
+  height: calc(100dvh - env(safe-area-inset-top) - var(--h-title-bar) * 5);
   min-height: calc(var(--space-12) * 6);
   border: var(--border-width) solid var(--border-subtle);
   border-radius: var(--radius-sm);

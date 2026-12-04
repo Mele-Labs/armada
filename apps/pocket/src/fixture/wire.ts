@@ -3109,8 +3109,19 @@ export function artifactsJob(now: number): {
         state: "asking",
         item: `document:${TABLE}`,
         for_line: {
-          text: "Lists every slot colour and the token that names it.",
-          links: [],
+          text: "Lists every slot colour and the token that names it, so the pool band and the Cockpit read the same five.",
+          links: [
+            {
+              kind: "pull_request",
+              label: "#4310",
+              target: "#4310",
+            },
+            {
+              kind: "link",
+              label: "Colour tokens",
+              target: "https://example.com/tokens",
+            },
+          ],
         },
       },
       {

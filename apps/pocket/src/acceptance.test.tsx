@@ -2876,6 +2876,45 @@ describe("a Job's artifacts on the phone", {
       await vi.waitFor(() => expect(host.querySelector(".pk-reader__body table")).toBeTruthy());
     };
 
+    it("holds its kind, title, state, revision, contents and close in one row, then what it is for on one line a tap unfolds, its links only in the contents", async () => {
+      await read();
+      const head = host.querySelector<HTMLElement>(".pk-reader__head")!;
+      const row = head.querySelector<HTMLElement>(".pk-reader__top")!;
+      expect(row.querySelector(".pk-bc__tile")).toBeTruthy();
+      expect(row.querySelector("h1")?.textContent).toBe("Slot colour table");
+      expect(row.querySelector(".pk-bc__chip")?.textContent).toBe("Asking");
+      expect(
+        Array.from(row.querySelectorAll("button")).map(
+          (one) => one.getAttribute("aria-label") ?? one.textContent?.trim(),
+        ),
+      ).toEqual(
+        expect.arrayContaining([
+          "Revision 2",
+          "Contents",
+          "Back to the Job",
+        ]),
+      );
+      expect(head.querySelector(".pk-bc__link")).toBeNull();
+      expect(head.textContent).not.toContain("#4310");
+      const line = head.querySelector<HTMLButtonElement>("button.pk-reader__for")!;
+      expect(line.textContent).toBe(
+        "For: Lists every slot colour and the token that names it, so the pool band and the Cockpit read the same five.",
+      );
+      expect(line.getAttribute("aria-expanded")).toBe("false");
+      await press(line);
+      expect(line.getAttribute("aria-expanded")).toBe("true");
+      await press(line);
+      expect(line.getAttribute("aria-expanded")).toBe("false");
+      await press(button("Contents"));
+      const link = Array.from(document.body.querySelectorAll('[role="menuitem"]')).find(
+        (one) => one.textContent?.trim() === "Colour tokens",
+      );
+      const opened = vi.spyOn(window, "open").mockReturnValue(null);
+      await press(link);
+      expect(opened).toHaveBeenCalledWith("https://example.com/tokens", "_blank", "noopener");
+      vi.restoreAllMocks();
+    });
+
     it("carries the state in its band, with Approve, Ask for changes and Dismiss while it asks", async () => {
       await read();
       const head = host.querySelector<HTMLElement>(".pk-reader__head")!;
@@ -2976,6 +3015,8 @@ describe("a Job's artifacts on the phone", {
         "Colours in use",
         "What changes",
         "Open",
+        "#4310",
+        "Colour tokens",
       ]);
       await press(
         Array.from(document.body.querySelectorAll('[role="menuitem"]')).find(
