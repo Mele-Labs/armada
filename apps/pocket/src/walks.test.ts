@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { walksJob } from "./fixture/wire";
+import { walksJob } from "./fixture/walks";
 import { sessionOfThread } from "./thread";
 import { askedOf, readOf, sameWalk, walkCardsOf, walkCarded } from "./walks";
 import type { WaitingItem, WalkBuild } from "./wire";

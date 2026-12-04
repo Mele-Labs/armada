@@ -21,9 +21,9 @@ import {
   mediaJob,
   partsJob,
   quizJob,
-  walksJob,
   type FixtureMac,
 } from "./src/fixture/wire";
+import { walksJob } from "./src/fixture/walks";
 
 const read = (request: IncomingMessage): Promise<string> =>
   new Promise((resolve, reject) => {

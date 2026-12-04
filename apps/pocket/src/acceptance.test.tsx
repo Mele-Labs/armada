@@ -32,10 +32,9 @@ import {
   partsJob,
   UAT_JOB,
   uatJob,
-  WALKS_JOB,
-  walksJob,
   type FixtureMac,
 } from "./fixture/wire";
+import { WALKS_JOB, walksJob } from "./fixture/walks";
 import { signedMessage } from "./signing";
 
 const STUDIO = "https://studio.tail0.ts.net";
