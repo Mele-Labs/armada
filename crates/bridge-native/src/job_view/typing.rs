@@ -103,7 +103,7 @@ impl JobView {
                 page.list.set_follow_mode(gpui::FollowMode::Tail);
             }
         }
-        self.arrive(&job, cx);
+        self.arrive(&job, false, cx);
         cx.notify();
     }
 
@@ -247,7 +247,9 @@ mod tests {
         assert!(!drawn(cx, Role::Article, &format!("Question: {PORT}")), "the new ask waits behind it");
         assert_eq!(typed(&view, cx).as_deref(), Some(WORDS), "the note keeps the keys and his words");
         send_pick(cx);
-        assert!(drawn(cx, Role::Article, &format!("Question: {PORT}")), "sent, the new ask comes to the front");
+        // His rule of 4 Dec: once the ask in front is answered the card moves to the next one, wherever Fleet put the new ask.
+        assert!(!drawn(cx, Role::Article, CARD), "sent, the card moves on");
+        assert!(view.read_with(cx, |view, cx| view.ask_queue(JOB, cx).iter().any(|one| one.item.name == PORT)), "and the new ask waits in the queue");
     }
 
     #[gpui::test]

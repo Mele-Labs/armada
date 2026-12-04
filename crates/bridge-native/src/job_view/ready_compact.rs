@@ -361,16 +361,16 @@ mod tests {
         assert!(drawn(cx, Role::ListItem, "Ready to try: Chip takes the stale colour, Looks good"), "the answered build stays one line");
     }
 
-    /// The list he opens stands in the card's place, never over it with the card stacked under, and lists no build the card
-    /// holds (3 Dec: the card stood under To review and Walks and pushed them up). Folded, the card comes back.
+    /// A list never stands over the card, in its place or beside it (his rule, 4 Dec): however the list is asked for, the card
+    /// holds the panel and lists no row.
     #[gpui::test]
-    fn the_open_list_stands_in_the_cards_place_and_folding_it_brings_the_card_back(cx: &mut gpui::TestAppContext) {
+    fn an_opened_list_never_stands_over_or_beside_the_card(cx: &mut gpui::TestAppContext) {
         let cards = |cx: &mut gpui::VisualTestContext| {
             let mut cards = drawn_like(cx, Role::Article, &format!("{CARD}: "));
             cards.dedup();
             cards.len()
         };
-        // A walk waits beside the build, so the list has a row of its own to open on.
+        // A walk waits beside the build, so the list would have a row of its own to open on.
         let wire = br#"{"id":"walk:armada://walk/docsIndex","text":"Walk the new index","since":"2026-11-09T14:20:00Z","source":"walk","act":{"kind":"walk","target":"armada://walk/docsIndex"}}"#;
         let walk = ipc::decode::<ipc::WaitingItem>("walk", wire).expect("a walk row decodes");
         // Under the label root, so the book holds only the last frame and a card that is gone reads as gone.
@@ -380,12 +380,218 @@ mod tests {
         assert_eq!(cards(cx), 1, "the card holds the build in front");
         view.update_in(cx, |view, window, cx| view.set_needs(true, None, window, cx));
         redraw(cx);
-        assert!(view.read_with(cx, |view, cx| view.needs_up("tool-edit", cx)), "the list is up");
-        assert_eq!(cards(cx), 0, "the card is not stacked under the open list");
-        assert!(drawn(cx, Role::Region, "To review"), "in the card's place the list holds every ask, the build among them");
-        view.update_in(cx, |view, window, cx| view.set_needs(false, None, window, cx));
+        assert!(!view.read_with(cx, |view, cx| view.needs_up("tool-edit", cx)), "no list is up");
+        assert_eq!(cards(cx), 1, "the card stands as it did");
+        assert!(!drawn(cx, Role::Region, "To review") && !drawn(cx, Role::Region, "Walks"), "and no list is drawn beside it");
+    }
+
+    /// One item at a time (his rules, 4 Dec): everything that waits on him is a dot of the one card, a walk as much as a build; the
+    /// card opens on the item he last had in front; and once he puts that one away the next takes its place.
+    #[gpui::test]
+    fn everything_that_waits_is_a_dot_of_the_card_which_keeps_his_place_and_moves_on(cx: &mut gpui::TestAppContext) {
+        let walk = |url: &str, text: &str| {
+            let wire = format!(r#"{{"id":"walk:{url}","text":"{text}","since":"2026-11-09T14:20:00Z","source":"walk","act":{{"kind":"walk","target":"{url}"}}}}"#);
+            ipc::decode::<ipc::WaitingItem>("walk", wire.as_bytes()).expect("a walk row decodes")
+        };
+        let (first, second) = (walk("armada://walk/docsIndex", "Walk the new index"), walk("armada://walk/blocks", "Walk the blocks"));
+        let (view, cx) = super::super::parts_fold::rooted_job(cx, "ready-to-try", "tool-edit", gpui::size(gpui::px(1400.), gpui::px(6000.)), |jobs| {
+            jobs.iter_mut().filter(|one| one.id.as_str() == "tool-edit").for_each(|one| one.waiting_for.extend([first.clone(), second.clone()]));
+        });
+        let ids = |view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, cx| view.ask_queue("tool-edit", cx).iter().map(|one| one.item.id.clone()).collect::<Vec<_>>());
+        let front = |view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, cx| view.front_ask(cx).map(|(_, item)| item));
+        let queue = ids(&view, cx);
+        for walk in ["walk:armada://walk/docsIndex", "walk:armada://walk/blocks"] {
+            assert!(queue.iter().any(|id| id == walk), "{walk} is one of the card's asks: {queue:?}");
+        }
+        assert!(drawn(cx, Role::Button, "Needs you: Walk the blocks") || drawn(cx, Role::Button, "Now: Needs you: Walk the blocks"), "and has its dot");
+        // No list is drawn, however it is asked for.
+        view.update_in(cx, |view, window, cx| view.set_needs(true, None, window, cx));
         redraw(cx);
-        assert_eq!(cards(cx), 1, "folded, the card is back");
+        assert!(!view.read_with(cx, |view, cx| view.needs_up("tool-edit", cx)) && !drawn(cx, Role::Region, "Walks"), "no list");
+        // He brings the first walk to the front, folds the band and opens it again: it is still in front.
+        view.update_in(cx, |view, window, cx| view.ask_to_front("walk:armada://walk/docsIndex", window, cx));
+        view.update_in(cx, |view, window, cx| view.fold_ask(true, window, cx));
+        view.update_in(cx, |view, window, cx| view.fold_ask(false, window, cx));
+        redraw(cx);
+        assert_eq!(front(&view, cx).as_deref(), Some("walk:armada://walk/docsIndex"), "the card opens on the item he last had in front");
+        assert!(drawn(cx, Role::Button, "Remove Walk the new index"), "drawn as its row, with its ×");
+        // He puts it away: the next one takes its place, not the first.
+        let next = queue[queue.iter().position(|id| id == "walk:armada://walk/docsIndex").expect("it is in the queue") + 1].clone();
+        view.update_in(cx, |view, window, cx| view.dismiss_row("walk:armada://walk/docsIndex", None, false, window, cx));
+        redraw(cx);
+        assert!(!ids(&view, cx).iter().any(|id| id == "walk:armada://walk/docsIndex"), "it is gone from the card");
+        assert_eq!(front(&view, cx), Some(next), "the card moves to the next item");
+    }
+
+    /// A restart is one more dot of the card (his word, 4 Dec): its words and its key stand in the card, the band keeps no key, and
+    /// the key works from inside the card, with its mark.
+    #[gpui::test]
+    fn a_restart_is_a_dot_of_the_card_with_its_key_inside_and_none_on_the_band(cx: &mut gpui::TestAppContext) {
+        let item = |wire: &str| ipc::decode::<ipc::WaitingItem>("waiting", wire.as_bytes()).expect("a waiting row decodes");
+        let question = item(r#"{"id":"agent-q","text":"Which branch first?","since":"2026-11-09T14:20:00Z","source":"agent","options":[{"label":"main"},{"label":"preview"}]}"#);
+        let restart = item(r#"{"id":"restart-preview","text":"Refresh the preview","since":"2026-11-09T14:21:00Z","source":"agent","act":{"kind":"run","target":"scripts/preview --restart"}}"#);
+        let (view, cx) = super::super::parts_fold::rooted_job(cx, "ready-to-try", "tool-edit", gpui::size(gpui::px(1400.), gpui::px(6000.)), |jobs| {
+            jobs.iter_mut().filter(|one| one.id.as_str() == "tool-edit").for_each(|one| one.waiting_for.extend([question.clone(), restart.clone()]));
+        });
+        let queue = view.read_with(cx, |view, cx| view.ask_queue("tool-edit", cx).iter().map(|one| one.item.id.clone()).collect::<Vec<_>>());
+        for id in ["agent-q", "restart-preview"] {
+            assert!(queue.iter().any(|one| one == id), "{id} is an ask of the card: {queue:?}");
+        }
+        let dot = |cx: &mut gpui::VisualTestContext, word: &str, name: &str| drawn(cx, Role::Button, &format!("{word}: {name}")) || drawn(cx, Role::Button, &format!("Now: {word}: {name}"));
+        assert!(dot(cx, "Question", "Which branch first?") && dot(cx, "Needs you", "Refresh the preview"), "the question and the restart each have a dot");
+        assert!(!drawn(cx, Role::Button, "Refresh preview"), "the band holds no restart key while the card holds it, and the question is in front");
+        // The restart comes to the front: its words and its key stand in the card.
+        view.update_in(cx, |view, window, cx| view.ask_to_front("restart-preview", window, cx));
+        redraw(cx);
+        assert!(drawn(cx, Role::Button, "Refresh preview"), "the key is inside the card");
+        // Folded, the band shows no key either: the item in front, the dots and Review all.
+        view.update_in(cx, |view, window, cx| view.fold_ask(true, window, cx));
+        redraw(cx);
+        assert!(!drawn(cx, Role::Button, "Refresh preview"), "the folded band holds no restart key");
+        view.update_in(cx, |view, window, cx| view.fold_ask(false, window, cx));
+        redraw(cx);
+        // The key works from inside the card: a Fleet that is not connected fails the press, and the key says so.
+        press(cx, Role::Button, "Refresh preview");
+        let mark = view.read_with(cx, |view, _| view.dock_of("tool-edit").and_then(|dock| dock.runs.get("scripts/preview --restart").cloned()));
+        assert!(matches!(mark, Some(super::super::dock::RunMark::Failed(_))), "the press reached the restart and its mark stands");
+        assert!(drawn(cx, Role::Button, "Refresh preview"), "the key stays in the card");
+    }
+
+    /// One card (his word, 4 Dec): with a build in front and a walk waiting beside it, the band's press and ⌥⌘Y fold the card to
+    /// the band and open it again. The list never stands over the card or in its place, whatever else the Job holds.
+    #[gpui::test]
+    fn the_band_and_its_key_fold_the_card_and_never_open_the_list_over_it(cx: &mut gpui::TestAppContext) {
+        let cards = |cx: &mut gpui::VisualTestContext| {
+            let mut cards = drawn_like(cx, Role::Article, &format!("{CARD}: "));
+            cards.dedup();
+            cards.len()
+        };
+        let wire = br#"{"id":"walk:armada://walk/docsIndex","text":"Walk the new index","since":"2026-11-09T14:20:00Z","source":"walk","act":{"kind":"walk","target":"armada://walk/docsIndex"}}"#;
+        let walk = ipc::decode::<ipc::WaitingItem>("walk", wire).expect("a walk row decodes");
+        let (view, cx) = super::super::parts_fold::rooted_job(cx, "ready-to-try", "tool-edit", gpui::size(gpui::px(1400.), gpui::px(6000.)), |jobs| {
+            jobs.iter_mut().filter(|one| one.id.as_str() == "tool-edit").for_each(|one| one.waiting_for.push(walk.clone()));
+        });
+        let state = |view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, cx| (view.needs_up("tool-edit", cx), view.ask_folded("tool-edit")));
+        let no_list = |cx: &mut gpui::VisualTestContext| !drawn(cx, Role::Region, "To review") && !drawn(cx, Role::Region, "Walks") && !drawn(cx, Role::Region, "Questions");
+        assert_eq!(cards(cx), 1, "the card holds the build in front");
+        assert!(view.read_with(cx, |view, cx| view.folds("tool-edit", cx)), "the Job holds a list as well: the walk");
+        for how in ["the band", "the key"] {
+            let fold = |view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext| {
+                if how == "the band" {
+                    press(cx, Role::Button, "Needs you");
+                } else {
+                    view.update_in(cx, |view, window, cx| view.toggle_needs(window, cx));
+                }
+                redraw(cx);
+            };
+            fold(&view, cx);
+            assert_eq!(state(&view, cx), (false, true), "{how} folds the card to the band");
+            assert_eq!(cards(cx), 0, "{how}: the card is folded");
+            assert!(no_list(cx), "{how}: no list is drawn in its place");
+            fold(&view, cx);
+            assert_eq!(state(&view, cx), (false, false), "{how} opens the card again");
+            assert_eq!(cards(cx), 1, "{how}: the card is back");
+            assert!(no_list(cx), "{how}: and the list is not drawn with it");
+        }
+        // A list asked for another way draws nothing, and the press still folds the card.
+        view.update_in(cx, |view, window, cx| view.set_needs(true, None, window, cx));
+        redraw(cx);
+        assert_eq!(state(&view, cx), (false, false), "the list stays down, the card open");
+        press(cx, Role::Button, "Needs you");
+        assert_eq!(state(&view, cx), (false, true), "and the press folds the card");
+        assert!(no_list(cx));
+    }
+
+    /// A stand-in Fleet that serves `older` to a read of the thread's page before the first, and an empty answer to any other.
+    fn serving_older(older: &ipc::JobThread) -> u16 {
+        use std::io::{BufRead, BufReader, Read, Write};
+        let page = ipc::encode(older).expect("the page encodes");
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let page = page.clone();
+                std::thread::spawn(move || {
+                    let mut reader = BufReader::new(stream.try_clone().expect("the stream"));
+                    let mut first = String::new();
+                    if reader.read_line(&mut first).is_err() {
+                        return;
+                    }
+                    let mut length = 0usize;
+                    let mut line = String::new();
+                    while reader.read_line(&mut line).is_ok_and(|read| read > 2) {
+                        if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                            length = value.trim().parse().unwrap_or(0);
+                        }
+                        line.clear();
+                    }
+                    let mut sent = vec![0u8; length];
+                    let _ = reader.read_exact(&mut sent);
+                    // A read the Job keeps asking again unless it is answered in shape is told so; any other is left empty.
+                    let session = first.split("session_id=").nth(1).and_then(|rest| rest.split(['&', ' ']).next()).unwrap_or("tool-edit").to_string();
+                    let answer = match first.split_whitespace().nth(1).unwrap_or_default().split('?').next().unwrap_or_default() {
+                        "/sessions/thread" if first.contains("before=") => page,
+                        "/watches" => format!(r#"{{"session_id":"{session}","watches":[]}}"#),
+                        "/sessions/graphs" => format!(r#"{{"session_id":"{session}","graphs":[],"feeds":[]}}"#),
+                        _ => "{}".to_string(),
+                    };
+                    let mut stream = stream;
+                    let _ = write!(stream, "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{answer}", answer.len());
+                });
+            }
+        });
+        port
+    }
+
+    /// Fleet serves a thread newest first, so a Job whose one open build lies beyond the first page has a Ready to try row and no
+    /// card to try among what Bridge holds. The press on the row opens nothing and shuts nothing meanwhile; the older page is read
+    /// at once, and the next press opens the review sheet on that build.
+    #[gpui::test]
+    fn a_build_beyond_the_first_page_is_read_and_the_row_then_opens_the_sheet_on_it(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::look::init(cx);
+        });
+        let jobs = crate::mock::jobs("ready-to-try").expect("the fixture decodes");
+        let threads = crate::mock::threads("ready-to-try").expect("the threads decode");
+        let mut first = threads.get("tool-edit").expect("the Job's thread").clone();
+        let asking = |item: &ThreadItem| matches!(item, ThreadItem::ReadyToTry(card) if matches!(card.state, ipc::ReadyState::Open | ipc::ReadyState::Later));
+        let (open, rest): (Vec<ThreadItem>, Vec<ThreadItem>) = first.items.drain(..).partition(|item| asking(item));
+        assert!(!open.is_empty(), "the fixture has a build to try");
+        first.items = rest;
+        first.older = Some("page-1".into());
+        let older = ipc::JobThread { session_id: first.session_id.clone(), head: first.head.clone(), items: open, older: None };
+        let fleet = cx.new(crate::fleet::FleetConnection::idle);
+        fleet.update(cx, |fleet, _| fleet.hold_threads([first]));
+        let list = cx.new(|cx| crate::jobs::JobsList::mock_over(&jobs, fleet.clone(), cx));
+        let (view, cx) = cx.add_window_view({
+            let list = list.clone();
+            move |window, cx| JobView::new(list, Some(threads), window, cx)
+        });
+        cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(6000.)));
+        list.update(cx, |list, cx| list.open("tool-edit".into(), cx));
+        redraw(cx);
+        let holds_build = |view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, cx| view.thread("tool-edit", cx).is_some_and(|held| held.items.iter().any(asking)));
+        assert!(!holds_build(&view, cx), "the first page holds no build to try");
+        // Not read yet (Fleet is not connected), the press opens nothing and leaves the band as it is.
+        view.update_in(cx, |view, window, cx| view.set_needs(true, None, window, cx));
+        let pressed = view.update_in(cx, |view, window, cx| view.open_named("try:tool-edit", window, cx));
+        assert!(!pressed && !view.read_with(cx, |view, _| view.review_open()), "nothing opens");
+        // The older page lands; the Job's row still stands, so the sheet opens on the build.
+        let port = serving_older(&older);
+        fleet.update(cx, |fleet, cx| fleet.connect_at(port, cx));
+        view.update(cx, |view, cx| view.sync(&"tool-edit".into(), cx));
+        for _ in 0..50 {
+            redraw(cx);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            if holds_build(&view, cx) {
+                break;
+            }
+        }
+        assert!(holds_build(&view, cx), "the older page is read, with no press");
+        view.update_in(cx, |view, window, cx| view.open_named("try:tool-edit", window, cx));
+        redraw(cx);
+        assert!(view.read_with(cx, |view, _| view.review_open()), "the review sheet opens on the build");
     }
 
     /// Looks good on the card approves the build in front once the preview holds it, and Ask for changes opens its note there.
