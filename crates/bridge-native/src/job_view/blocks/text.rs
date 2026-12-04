@@ -30,7 +30,12 @@ impl BlockPage {
                 let address = address.to_string();
                 me.update(cx, |this, cx| this.follow(&address, cx)).ok();
             });
-        let words = div().w_full().child(view);
+        // Its bounds and type, so a note finds the line its words are on.
+        let probe = self.gutter.words.get(key).cloned().map(|cell| {
+            cell.set((cell.get().0, look.length(size)));
+            gpui::canvas(move |bounds, _, _| cell.set((bounds, cell.get().1)), |_, _, _, _| {}).absolute().top_0().left_0().size_full()
+        });
+        let words = div().relative().w_full().child(view).children(probe);
         match shape.body_font() {
             Some(family) => words.font_family(family).into_any_element(),
             None => words.into_any_element(),

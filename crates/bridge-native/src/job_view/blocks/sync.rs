@@ -21,6 +21,48 @@ use crate::web::reader as ask;
 #[derive(Default)]
 pub(in crate::job_view) struct Held {
     pages: HashMap<String, (Entity<BlockPage>, Subscription)>,
+    /// What a card shows of a revision, by job, page and revision: its kind and its first prose.
+    previews: HashMap<String, Shown>,
+}
+
+/// A card's preview: coming, read, or not to be read.
+enum Shown {
+    Waiting,
+    Ready(Preview),
+    Refused,
+}
+
+/// What a card shows of a block document: its kind and its first prose, as plain words.
+#[derive(Clone)]
+pub(in crate::job_view) struct Preview {
+    kind: String,
+    words: String,
+}
+
+fn preview_key(job: &str, page: &str, revision: u32) -> String {
+    format!("{job}\u{1f}{page}\u{1f}{revision}")
+}
+
+/// Inline markdown as the words read: emphasis and code marks dropped, a link its words.
+fn plain(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find('[') {
+        out.push_str(&rest[..at]);
+        let after = &rest[at + 1..];
+        match after.find("](").and_then(|close| after[close..].find(')').map(|end| (close, close + end))) {
+            Some((close, end)) => {
+                out.push_str(&after[..close]);
+                rest = &after[end + 1..];
+            }
+            None => {
+                out.push('[');
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out.replace("**", "").replace('`', "").replace('*', "").split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn key_of(place: Place, job: &str, page: &str) -> String {
@@ -52,7 +94,9 @@ impl JobView {
         let mut wanted: Vec<(Place, SharedString, String, u32)> = Vec::new();
         if let Some(id) = self.shown.clone() {
             for tab in self.row_tab_list(&id).into_iter().filter(|tab| tab.kind == RowKind::Document && is_block_document(&tab.key)) {
-                if let Some(revision) = self.blocks_newest(&id, &tab.key, cx) {
+                // The revision the band's picker shows, else the newest.
+                let picked = self.reader_of(&id, &reader_id(RowKind::Document, &tab.key)).and_then(|held| held.viewing);
+                if let Some(revision) = picked.or_else(|| self.blocks_newest(&id, &tab.key, cx)) {
                     wanted.push((Place::Tab, id.clone(), tab.key, revision));
                 }
             }
@@ -80,10 +124,93 @@ impl JobView {
                 }
             }
         }
+        self.blocks_previews(window, cx);
         let open: Vec<Entity<BlockPage>> = self.block_pages.pages.values().map(|(page, _)| page.clone()).collect();
         for page in open {
             let world = self.blocks_world(&page, cx);
             page.update(cx, |page, cx| page.set_world(world, cx));
+        }
+    }
+
+    /// Every block document card in the shown Job's thread, and every one the review sheet holds, has its preview read
+    /// once.
+    fn blocks_previews(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let mut wanted: Vec<(String, String, u32)> = Vec::new();
+        if let Some(id) = self.shown.clone() {
+            let cards = self.thread(&id, cx).map(|held| held.items.iter().filter_map(|item| match item {
+                ipc::ThreadItem::Document(card) if is_block_document(&card.page) => Some((id.to_string(), card.page.clone(), card.revision)),
+                _ => None,
+            }).collect::<Vec<_>>()).unwrap_or_default();
+            wanted.extend(cards);
+        }
+        if let Some(item) = self.review_chosen().filter(|_| self.review_open()) {
+            wanted.extend(self.panel_pages_of(&item, cx).into_iter().filter(|(page, _, _)| is_block_document(page)).map(|(page, revision, _)| (item.job.clone(), page, revision)));
+        }
+        for (job, page, revision) in wanted {
+            let key = preview_key(&job, &page, revision);
+            if self.block_pages.previews.contains_key(&key) {
+                continue;
+            }
+            self.block_pages.previews.insert(key.clone(), Shown::Waiting);
+            let read = move |bytes: Result<Vec<u8>, String>| {
+                let document = ipc::decode::<BlockDocument>("BlockDocument", &bytes.ok()?).ok()?;
+                let words = document.every_block().into_iter().find_map(|block| match &block.body {
+                    BlockBody::Prose { text, .. } => Some(plain(text)),
+                    _ => None,
+                });
+                Some(Preview { kind: document.kind.trim().to_string(), words: words.unwrap_or_default() })
+            };
+            let keep = move |this: &mut JobView, preview: Option<Preview>, cx: &mut Context<JobView>| {
+                this.block_pages.previews.insert(key.clone(), preview.map_or(Shown::Refused, Shown::Ready));
+                cx.notify();
+            };
+            if self.fleet.is_none() {
+                let bytes = crate::mock::page_source(&page, revision, &[]).map(String::into_bytes);
+                let parsed = cx.background_executor().spawn(async move { read(bytes) });
+                cx.spawn(async move |this, cx| {
+                    let parsed = parsed.await;
+                    this.update(cx, |this, cx| keep(this, parsed, cx)).ok();
+                })
+                .detach();
+                continue;
+            }
+            let route = format!("/sessions/artifacts/page/source?session_id={}&artifact={}&revision={revision}", crate::job_view::wire::encoded(&job), crate::job_view::wire::encoded(&page));
+            self.get(
+                route,
+                window,
+                cx,
+                Box::new(move |_, answer, _, cx| {
+                    let parsed = cx.background_executor().spawn(async move { read(answer) });
+                    cx.spawn(async move |this, cx| {
+                        let parsed = parsed.await;
+                        this.update(cx, |this, cx| keep(this, parsed, cx)).ok();
+                    })
+                    .detach();
+                }),
+            );
+        }
+    }
+
+    /// A block document's card body: its kind, then its first prose clipped to three lines. Placeholder shapes while it
+    /// comes; None where it could not be read, or was never asked for.
+    pub(in crate::job_view) fn blocks_preview(&self, job: &str, page: &str, revision: u32, look: &Look) -> Option<AnyElement> {
+        let bar = |wide: f32| div().h(look.length(token::SPACE_3)).w(gpui::relative(wide)).rounded(look.length(token::RADIUS_SM)).bg(look.color(token::FG_DEFAULT).opacity(0.07));
+        let held = self.block_pages.previews.get(&preview_key(job, page, revision));
+        let body = div().w_full().flex().flex_col().gap(look.length(token::SPACE_1)).px(look.length(token::SPACE_4)).pb(look.length(token::SPACE_3));
+        match held? {
+            Shown::Ready(preview) => {
+                let kind = (!preview.kind.is_empty()).then(|| {
+                    let mut chars = preview.kind.chars();
+                    let raised: String = chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default();
+                    div().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_SUBTLE)).child(SharedString::from(raised))
+                });
+                let words = (!preview.words.is_empty()).then(|| {
+                    div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_MUTED)).line_clamp(3).child(SharedString::from(preview.words.clone()))
+                });
+                Some(body.children(kind).children(words).into_any_element())
+            }
+            Shown::Waiting => Some(body.child(bar(0.2)).child(bar(1.)).child(bar(0.7)).into_any_element()),
+            Shown::Refused => None,
         }
     }
 
@@ -252,7 +379,8 @@ impl JobView {
 
     /// A block document read in its Job's tab: the page at the whole width, its own contents, head and notes, and the
     /// margin's panel over it while one is open.
-    pub(in crate::job_view) fn blocks_body(&self, id: &SharedString, name: &str, held: &Reader, title: &str, look: &Look, cx: &Context<Self>) -> AnyElement {
+    #[allow(clippy::too_many_arguments)]
+    pub(in crate::job_view) fn blocks_body(&self, id: &SharedString, name: &str, held: &Reader, title: &str, head: AnyElement, foot: Option<AnyElement>, look: &Look, cx: &Context<Self>) -> AnyElement {
         let page = self.block_pages.get(Place::Tab, id, &held.key);
         let view = div().id(SharedString::from(format!("reader-blocks:{name}"))).relative().flex_1().min_h_0().min_w_0().flex().children(page.clone());
         let over = self.margin_over(id, name, held, look, cx);
@@ -279,14 +407,28 @@ impl JobView {
                                 page.update(cx, |page, cx| page.comment_on_selection(cx));
                             }
                         }
+                        // D, R and S are the band's, as on a page.
+                        key @ ("d" | "r" | "s") => {
+                            if let Some(act) = crate::job_view::reader_draw::key_of(key, false, false, true) {
+                                cx.stop_propagation();
+                                this.reader_key(&job, &reader, act, window, cx);
+                            }
+                        }
                         _ => {}
                     }
                 }))
-                .child(view.children(over.into_iter().flatten())),
+                .child(head)
+                .child(view.children(over.into_iter().flatten()))
+                .children(foot),
             Role::Region,
             format!("Reader: {title}"),
         )
         .into_any_element()
+    }
+
+    /// The review sheet's drawing of a block document, where it holds one.
+    pub(in crate::job_view) fn blocks_sheet_page(&self, job: &str, page: &str) -> Option<AnyElement> {
+        self.block_pages.get(Place::Sheet, job, page).map(|drawn| drawn.into_any_element())
     }
 
     /// A block document in the review sheet: the page filling the detail, and the margin's panel over it where the sheet

@@ -721,15 +721,19 @@ impl JobView {
         // The first screen: the page's own picture where one has come, shapes while it comes, nothing where it was refused.
         let width = self.first_screen_width(look);
         let want = PictureKey { job: job.to_string(), page: card.page.clone(), revision: card.revision, width, dark: look.tone() == crate::look::Tone::Dark };
-        // A document written as blocks has no web page to take a picture of: its band opens it.
-        let screen = (!here && !ipc::blocks::is_block_document(&card.page)).then(|| match self.picture_of(&want) {
+        // A document written as blocks has no web page to take a picture of: its kind and first words stand for it.
+        let screen = if ipc::blocks::is_block_document(&card.page) {
+            (!here).then(|| self.blocks_preview(&job, &card.page, card.revision, look))
+        } else {
+            (!here).then(|| match self.picture_of(&want) {
             Some(Picture::Ready(image, height)) => {
                 let (image, height) = (image.clone(), *height);
                 Some(well(look, height > f32::from(most(look)) - f32::from(look.length(token::SPACE_3)) * 2., gpui::img(image).w(px(width as f32)).h(px(height)).rounded(look.length(token::RADIUS_SM)).into_any_element()))
             }
             Some(Picture::Failed) => None,
             _ => Some(self.asking_picture(&want, well(look, true, shapes(look)), cx)),
-        });
+            })
+        };
         let (name, page_name, id) = (card.title.clone(), card.page.clone(), key.clone());
         let run: Do = {
             let (id, page_name) = (id.clone(), page_name.clone());

@@ -111,10 +111,6 @@ impl JobView {
         let (Some(held), Some(subject)) = (self.reader_of(id, &name), self.subject_of(id, tab.kind, &tab.key, cx)) else {
             return div().id("row-tab-body").track_focus(&self.row_focus).size_full().into_any_element();
         };
-        // A document written as blocks draws its own contents, head and notes (`blocks`).
-        if tab.kind == super::row_tabs::RowKind::Document && ipc::blocks::is_block_document(&tab.key) {
-            return self.blocks_body(id, &name, held, &subject.title, look, cx);
-        }
         let room = held.room();
         let editing = held.edit.is_some();
         let earlier = held.viewing.is_some_and(|at| at != subject.newest);
@@ -124,6 +120,10 @@ impl JobView {
         let sheet_on = sheet_item.as_ref().map(|item| item.id.clone());
         let pointer = sheet_item.map(|item| self.ask_pointer(&format!("reader:{}", item.id), &item, super::ask_line::Stands::Thread, look, cx));
         let (head, foot) = self.reader_head(id, &name, held, &subject, earlier, in_sheet, look, cx);
+        // A document written as blocks draws its own contents, head and notes under the band (`blocks`).
+        if tab.kind == super::row_tabs::RowKind::Document && ipc::blocks::is_block_document(&tab.key) {
+            return self.blocks_body(id, &name, held, &subject.title, head, foot, look, cx);
+        }
         let strip = (!room.rail()).then(|| self.reader_strip(id, &name, held, look, cx)).flatten();
         let rail = room.rail().then(|| self.reader_rail(id, &name, held, look, cx));
         let words = self.reader_words(id, &name, held, &subject, room, look, cx);
@@ -217,7 +217,8 @@ impl JobView {
         let last = subject.revisions.last();
         let yours = last.filter(|last| last.by == ArtifactBy::Owner && last.number == subject.newest && !editing).map(|last| format!("r{} is your edit", last.number));
         let picker = self.reader_picker(id, name, shown, look, cx);
-        let switch = (!subject.closed && !earlier && matches!(subject.form, ArtifactForm::Draft | ArtifactForm::Page)).then(|| self.reader_switch(id, name, editing, look, cx));
+        // A document written as blocks has no words to edit in place: the Job rewrites it.
+        let switch = (!subject.closed && !earlier && matches!(subject.form, ArtifactForm::Draft | ArtifactForm::Page) && !ipc::blocks::is_block_document(&held.key)).then(|| self.reader_switch(id, name, editing, look, cx));
         let (words, discard, save) = if editing { self.reader_edit_acts(id, name, held, look, cx) } else { (None, None, None) };
         // A page is answered in the review sheet alone, where its margin stands beside it while it asks: its tab answers nothing.
         let page_tab = held.kind == super::row_tabs::RowKind::Document;

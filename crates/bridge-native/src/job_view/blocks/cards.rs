@@ -1,5 +1,5 @@
-//! A Job's card and a pull request's: a glyph tile in the state's hue, the title, a chip with the state's word, a thin
-//! line of how far along it is and one muted line. Filled from Fleet while Fleet has it, so a press opens it in the
+//! A Job's card and a pull request's: a glyph tile in the state's hue, the title, a chip with the state's word, then for
+//! a Job a thin line of how far along it is, for a pull request its number under the title, and one muted line. Filled from Fleet while Fleet has it, so a press opens it in the
 //! app; from the snapshot the Job wrote where not, and then a press opens nothing.
 
 use std::rc::Rc;
@@ -37,15 +37,17 @@ impl BlockPage {
     pub(super) fn job_card(&self, id: &str, job: &str, snapshot: Option<&CardSnapshot>, shape: &Rc<Shape>, cx: &Context<Self>) -> AnyElement {
         let facts = self.world.jobs.get(job).cloned().or_else(|| snapshot.map(|one| snapshot_facts(one, false)));
         let opens = job.to_string();
-        self.card(id, "Job", facts, shape, move |cx| cx.emit(BlockEvent::OpenJob(opens.clone())), cx)
+        self.card(id, "Job", None, facts, shape, move |cx| cx.emit(BlockEvent::OpenJob(opens.clone())), cx)
     }
 
     pub(super) fn pull_card(&self, id: &str, number: u64, snapshot: Option<&CardSnapshot>, shape: &Rc<Shape>, cx: &Context<Self>) -> AnyElement {
         let facts = self.world.pulls.get(&number).cloned().or_else(|| snapshot.map(|one| snapshot_facts(one, true)));
-        self.card(id, "Pull request", facts, shape, move |cx| cx.emit(BlockEvent::OpenPull(number)), cx)
+        self.card(id, "Pull request", Some(number), facts, shape, move |cx| cx.emit(BlockEvent::OpenPull(number)), cx)
     }
 
-    fn card(&self, id: &str, kind: &'static str, facts: Option<CardFacts>, shape: &Rc<Shape>, open: impl Fn(&mut Context<Self>) + 'static, cx: &Context<Self>) -> AnyElement {
+    /// A card; `number` is a pull request's, which has no progress to draw.
+    #[allow(clippy::too_many_arguments)]
+    fn card(&self, id: &str, kind: &'static str, number: Option<u64>, facts: Option<CardFacts>, shape: &Rc<Shape>, open: impl Fn(&mut Context<Self>) + 'static, cx: &Context<Self>) -> AnyElement {
         let look = &shape.look;
         let Some(facts) = facts else {
             return div().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(format!("{kind} not found")).into_any_element();
@@ -67,7 +69,7 @@ impl BlockPage {
                 .tooltip(tip(facts.word.clone()))
                 .child(facts.word.clone())
         });
-        let track = div().w_full().h(look.length(token::SPACE_1)).rounded_full().bg(look.color(token::BG_SUNKEN)).overflow_hidden().children(facts.progress.map(|done| div().h_full().w(gpui::relative(done.clamp(0., 1.))).rounded_full().bg(ink)));
+        let track = number.is_none().then(|| div().w_full().h(look.length(token::SPACE_1)).rounded_full().bg(look.color(token::BG_SUNKEN)).overflow_hidden().children(facts.progress.map(|done| div().h_full().w(gpui::relative(done.clamp(0., 1.))).rounded_full().bg(ink))));
         let name = if facts.live { format!("Open {}", facts.title) } else { facts.title.clone() };
         let card = div()
             .id(SharedString::from(format!("blocks-card:{id}")))
@@ -90,15 +92,21 @@ impl BlockPage {
                         div()
                             .flex_1()
                             .min_w_0()
-                            .truncate()
-                            .text_size(look.length(token::TEXT_SM))
-                            .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
-                            .text_color(look.color(token::FG_DEFAULT))
-                            .child(SharedString::from(facts.title.clone())),
+                            .flex()
+                            .flex_col()
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_size(look.length(token::TEXT_SM))
+                                    .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+                                    .text_color(look.color(token::FG_DEFAULT))
+                                    .child(SharedString::from(facts.title.clone())),
+                            )
+                            .children(number.map(|number| div().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_SUBTLE)).child(SharedString::from(format!("#{number}"))))),
                     )
                     .children(chip),
             )
-            .child(track)
+            .children(track)
             .children(facts.line.clone().map(|line| div().truncate().text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::FG_SUBTLE)).child(SharedString::from(line))));
         let card = if facts.live {
             card.cursor_pointer().hover(|style| style.border_color(look.color(token::BORDER_DEFAULT)).bg(look.color(token::BG_HOVER))).tooltip(tip(format!("Open this {} in Armada", kind.to_lowercase()))).on_click(cx.listener(move |_, _, _, cx| open(cx)))

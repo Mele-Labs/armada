@@ -63,12 +63,15 @@ impl BlockPage {
             .children(strip)
             .child(
                 div()
+                    .relative()
                     .flex()
                     .flex_col()
                     .px(look.length(if room == Room::Narrow { token::SPACE_4 } else { token::SPACE_8 }))
                     .pt(look.length(token::SPACE_8))
                     .pb(look.length(token::SPACE_12) * 3.)
-                    .children(rows),
+                    .children(rows)
+                    .children((room != Room::Narrow).then(|| self.margin(shape, cx)).flatten())
+                    .child(self.margin_probe(cx)),
             )
             .into_any_element()
     }
@@ -81,16 +84,14 @@ impl BlockPage {
         let drawn = self.block(block, shape, room, width, cx);
         let ruled = shape.dividers && !matches!(block.body, BlockBody::Heading { .. });
         let drawn = if ruled { div().w_full().pt(above).border_t(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)).child(drawn).into_any_element() } else { drawn };
-        let notes = self.notes_of(block, shape, room, cx);
         match room {
             Room::Narrow => {
+                let notes = self.notes_of(block, shape, cx);
                 let under = (!notes.is_empty()).then(|| div().flex().flex_col().gap(look.length(token::SPACE_2)).pt(look.length(token::SPACE_3)).children(notes));
                 self.row(&id, div().flex().flex_col().child(drawn).children(under).into_any_element(), None, above, shape, room, None, cx)
             }
-            _ => {
-                let side = (!notes.is_empty()).then(|| div().flex().flex_col().gap(look.length(token::SPACE_2)).children(notes).into_any_element());
-                self.row(&id, drawn, side, above, shape, room, None, cx)
-            }
+            // Beside the words, the notes stand in the margin over the sheet.
+            _ => self.row(&id, drawn, None, above, shape, room, None, cx),
         }
     }
 

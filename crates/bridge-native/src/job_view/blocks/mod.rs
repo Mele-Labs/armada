@@ -138,6 +138,8 @@ pub(super) struct BlockPage {
     show_changes: bool,
     /// The thread whose note, line and words are lit.
     lit: Option<String>,
+    /// Where the notes' words and cards were laid out.
+    gutter: notes::Gutter,
     /// The marks each view was last given, so a view is told only when they move: its notify comes back here.
     painted: HashMap<String, Vec<(std::ops::Range<usize>, gpui::Hsla)>>,
     /// The take he chose on each takes block, before he sends it.
@@ -188,6 +190,7 @@ impl BlockPage {
             show_changes: false,
             lit: None,
             painted: HashMap::new(),
+            gutter: notes::Gutter::default(),
             picks: HashMap::new(),
             sent: HashMap::new(),
             sending: None,
@@ -242,6 +245,8 @@ impl BlockPage {
                 _ => {}
             }
         }
+        self.gutter.words = texts.keys().map(|key| (key.clone(), Rc::default())).collect();
+        self.gutter.cards.clear();
         self.texts = texts;
         self.painted.clear();
         self._watch.truncate(1);
@@ -505,9 +510,10 @@ impl Room {
 }
 
 impl Render for BlockPage {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let app = cx.look().clone();
         let shape = self.shape(&app);
+        self.measure(&shape, window, cx);
         let look = &shape.look;
         let frame = self.frame.clone();
         let me = cx.weak_entity();
