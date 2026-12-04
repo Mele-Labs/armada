@@ -423,7 +423,7 @@ impl JobView {
             // The first mate's own tabs, drawn by its view, which holds what it read for them.
             kind @ ("record" | "on_its_own") => {
                 let mate = self.list.read(cx).mate_view()?;
-                let body = mate.update(cx, |mate, cx| if kind == "record" { mate.record_tab(cx) } else { mate.own_tab(cx) });
+                let body = mate.update(cx, |mate, cx| if kind == "record" { mate.record_tab(cx) } else { mate.own_tab(window, cx) });
                 Some(scrolled(format!("pane-body:{}", tab.id), Some(body)))
             }
             super::graph_card::KIND => self.graphs_body(&id, tab, cx),

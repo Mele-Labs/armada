@@ -267,6 +267,9 @@ pub fn unit_in_words(unit: &str) -> &str {
 impl SettingsOverlay {
     /// How wide the page is drawn: the overlay's box, less its padding, the sidebar, and a mod's panel where one is open.
     pub(super) fn page_width(&self, look: &Look, window: &Window, cx: &App) -> Pixels {
+        if let Some(wide) = self.pane_wide {
+            return wide;
+        }
         let room = crate::room::of(window, cx);
         let boxed = room.size.width * 0.9;
         let gap = look.length(token::GAP_PANEL);

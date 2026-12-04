@@ -302,6 +302,10 @@ impl JobView {
         });
         // A first mate's ask is its own card: the question, the Jobs, its read and the answer rows (`mate_card`).
         let mate = now.from.is_none() && now.item.kind == Kind::Question && self.is_mate(id, cx);
+        // While the first mate talks plainly its item waits as one quiet line (`mate_talk`).
+        if mate && self.mate_aside(id, &now.item.id, cx) {
+            return Some(self.mate_aside_line(now, look, cx));
+        }
         let body = if mate { None } else { self.ask_body(id, now, room, look, cx) };
         let card = div()
             .id("one-ask")
