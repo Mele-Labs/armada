@@ -228,6 +228,7 @@ fn every_handle_names_an_entry_of_its_kind() {
     for key in [
         s::WORDS_CAN_ACT,
         s::DRAFT_PULL_REQUESTS,
+        s::CHECK_BAY,
         s::OPEN_GUIDES_FIRST_TIME,
         s::WORKFLOWS,
         s::DISPUTE_REVIEWS,
@@ -322,7 +323,7 @@ fn every_handle_names_an_entry_of_its_kind() {
             key.name()
         );
     }
-    let handles = 29 + 12 + 17 + 30 + 4 + 23 + 43 + s::prompt_keys().count();
+    let handles = 30 + 12 + 17 + 30 + 4 + 23 + 43 + s::prompt_keys().count();
     assert_eq!(
         entries().count(),
         handles,

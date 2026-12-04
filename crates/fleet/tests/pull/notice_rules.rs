@@ -203,6 +203,7 @@ async fn a_project_first_mate_is_told_none_of_a_jobs_notices_and_still_hears_wha
         Notice::BuildMoved,
         Notice::Claims,
         Notice::RedStreak,
+        Notice::CheckBay,
         Notice::WalkFailed,
     ];
     for notice in families {

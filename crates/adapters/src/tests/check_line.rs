@@ -1,6 +1,6 @@
 //! What the session gate runs in the background, refuses, or leaves alone. #2415.
 
-use crate::hosted_session::{check_line, CheckLine};
+use crate::hosted_session::{builds_in_place, check_line, CheckLine};
 
 #[test]
 fn a_check_beside_only_reads_runs_alone() {
@@ -36,5 +36,32 @@ fn a_line_with_no_check_or_one_it_cannot_read_is_left_alone() {
         "armada check test x > out.txt",
     ] {
         assert_eq!(check_line(none), CheckLine::NoCheck, "{none}");
+    }
+}
+
+/// What the Check bay does for every Job, refused in a slot while the bay is on.
+#[test]
+fn a_build_in_place_is_told_from_a_test_or_a_script() {
+    for builds in [
+        "cargo build --workspace",
+        "cargo check -p fleet --all-targets",
+        "cd /repo/.armada/slots/slot-5 && cargo clippy -- -D warnings 2>&1 | tail",
+        "CARGO_TARGET_DIR=/tmp/t cargo b",
+        "nice -n 10 cargo +stable check",
+        "cargo --manifest-path crates/bridge-native/Cargo.toml build",
+        "armada check build",
+        "./target/debug/armada check build",
+    ] {
+        assert!(builds_in_place(builds), "{builds}");
+    }
+    for leaves in [
+        "armada check test x",
+        "cargo xtask verify-docs",
+        "cargo run -p xtask",
+        "cargo nextest list",
+        "git commit -m 'cargo build is refused'",
+        "grep -rn 'cargo check' docs",
+    ] {
+        assert!(!builds_in_place(leaves), "{leaves}");
     }
 }

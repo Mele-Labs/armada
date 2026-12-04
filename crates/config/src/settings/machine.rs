@@ -13,6 +13,8 @@ pub const HARNESS_THINKING_SUMMARIES: Flag = Flag("harness.thinkingSummaries");
 
 pub const WORDS_CAN_ACT: Flag = Flag("features.onYourWordsCanAct");
 pub const DRAFT_PULL_REQUESTS: Flag = Flag("features.draftPullRequests");
+/// Whether Fleet checks each commit a Job pushes in the shared Check bay, and refuses a Job builds in its own slot.
+pub const CHECK_BAY: Flag = Flag("features.checkBay");
 pub const OPEN_GUIDES_FIRST_TIME: Flag = Flag("features.openGuidesFirstTime");
 pub const WORKFLOWS: Flag = Flag("features.workflows");
 pub const DISPUTE_REVIEWS: Flag = Flag("features.disputeReviews");
@@ -168,6 +170,18 @@ pub(super) const FEATURES: &[Entry] = &[
         shipped: Shipped::Boolean(false),
         applies: Applies::Live,
         row: Some("pull-request-mode-ready-draft"),
+        env: None,
+        tip: None,
+    },
+    Entry {
+        key: CHECK_BAY.0,
+        section: Section::Features,
+        title: "Check pushes in the Check bay",
+        description: "Each commit a Job pushes is checked once in a shared bay with a warm build, and a Job is refused builds in its own slot. Applies to repositories whose armada.yml names a check_bay.",
+        kind: Kind::Boolean,
+        shipped: Shipped::Boolean(false),
+        applies: Applies::Live,
+        row: Some("check-bay"),
         env: None,
         tip: None,
     },
