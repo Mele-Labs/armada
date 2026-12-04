@@ -132,16 +132,17 @@ pub(super) enum Skip {
 impl JobView {
     /// The round Fleet carries on the item `item` of Job `id`, ready to draw.
     pub(super) fn quiz_card(&self, id: &str, item: &str, cx: &gpui::App) -> Option<(QuizCard, Vec<ipc::AskedQuestion>)> {
-        let owner = self.quiz_owner(id, item, cx);
+        let owner = self.ask_owner(id, item, cx);
         let view = self.record(&owner, cx)?.waiting_for.iter().find(|one| one.id == item)?.quiz.as_ref()?;
         Some(QuizCard::of(view))
     }
 
-    /// The Job a round waits in: the Job below `id` whose row it is in `id`'s queue, else `id` itself. Its round is in that
-    /// Job's `waiting_for`, and it is that Job's session that answers it.
-    pub(super) fn quiz_owner(&self, id: &str, item: &str, cx: &gpui::App) -> String {
+    /// The Job an ask of `id`'s Needs you waits in: the Job below `id` whose row it is in `id`'s queue, else `id` itself. `item`
+    /// is the row's id, or the bare call of an `ask:` or `perm:` row. The Job that owns the ask is the one that settles it: its
+    /// round is in that Job's `waiting_for`, and Fleet finds the item to answer or remove under that Job only.
+    pub(super) fn ask_owner(&self, id: &str, item: &str, cx: &gpui::App) -> String {
         self.needs_of(id, cx)
-            .and_then(|view| view.sections.iter().flat_map(|section| &section.rows).find(|row| row.id == item))
+            .and_then(|view| view.sections.iter().flat_map(|section| &section.rows).find(|row| row.id == item || super::one_ask::call_of(&row.id) == Some(item)))
             .and_then(|row| row.from.as_ref())
             .map_or_else(|| id.to_string(), |from| from.session_id.as_str().to_string())
     }
@@ -541,7 +542,7 @@ impl JobView {
         if text.is_empty() {
             return;
         }
-        let owner = self.quiz_owner(id, key, cx);
+        let owner = self.ask_owner(id, key, cx);
         let body = ipc::encode(&ipc::DiscussQuizQuestion { session_id: ipc::SessionId::carried(owner), round: round.to_string(), question: question.to_string(), text }).map_err(|why| format!("{why:?}"));
         let said_key = format!("question:{key}");
         self.post_with(
@@ -606,7 +607,7 @@ mod tests {
                 row.from = Some(ipc::StartedFrom { session_id: ipc::SessionId::carried("mock-02"), title: "First mate".into() });
             }
             view.mock_needs.insert("mock-01".to_string(), joined);
-            (view.quiz_card("mock-02", key, cx).is_some(), view.quiz_card("mock-01", key, cx).map(|(_, questions)| questions.len()), view.quiz_owner("mock-01", key, cx))
+            (view.quiz_card("mock-02", key, cx).is_some(), view.quiz_card("mock-01", key, cx).map(|(_, questions)| questions.len()), view.ask_owner("mock-01", key, cx))
         });
         assert!(own, "the Job's own round still draws");
         assert_eq!(from_below, Some(3), "the starter draws the round of the Job below it");
@@ -668,11 +669,19 @@ mod tests {
 
     /// A stand-in Fleet that refuses every POST with `code`, and answers a read `{}`.
     fn refusing_fleet(code: &'static str) -> u16 {
+        recording_fleet(code).0
+    }
+
+    /// The same, and what it was asked: each POST's route and body, in order.
+    fn recording_fleet(code: &'static str) -> (u16, std::sync::Arc<std::sync::Mutex<Vec<(String, String)>>>) {
         use std::io::{BufRead, BufReader, Read, Write};
+        let posted = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let log = posted.clone();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
+                let log = log.clone();
                 std::thread::spawn(move || {
                     let mut reader = BufReader::new(stream.try_clone().expect("the stream"));
                     let mut first = String::new();
@@ -692,6 +701,7 @@ mod tests {
                     let route = first.split_whitespace().nth(1).unwrap_or_default().split('?').next().unwrap_or_default().to_string();
                     let session = first.split("session_id=").nth(1).and_then(|rest| rest.split(['&', ' ']).next()).unwrap_or("mock-02").to_string();
                     let (status, answer) = if first.starts_with("POST") {
+                        log.lock().expect("the log").push((route.clone(), String::from_utf8_lossy(&sent).to_string()));
                         let error = ipc::WireError::raised(code, "nothing is waiting under that item. It was settled already, or the job stopped waiting", ipc::RunId::carried("run"));
                         ("409 Conflict", ipc::encode(&error).expect("the error encodes"))
                     } else {
@@ -712,7 +722,7 @@ mod tests {
                 });
             }
         });
-        port
+        (port, posted)
     }
 
     /// Dismiss on the round of the open Job, against a Fleet that refuses it with `code`: whether the row is put away here.
@@ -742,6 +752,95 @@ mod tests {
     #[gpui::test]
     fn dismissing_a_round_another_refusal_keeps_its_row(cx: &mut TestAppContext) {
         assert!(!dismissed_against(cx, "fleet.some_other_refusal"));
+    }
+
+    /// A question the second Job asked stands in the first Job's Needs you as a row marked `from`. The first Job is on screen, a
+    /// stand-in Fleet refuses what is sent with `code`, and `act` is his press on the row. What the Fleet was sent, whether the
+    /// row is put away, and whether Fleet's words stand under it.
+    fn started_row_acted(
+        cx: &mut TestAppContext,
+        code: &'static str,
+        act: impl FnOnce(&mut JobView, &mut gpui::Window, &mut gpui::Context<JobView>) + 'static,
+    ) -> (Vec<(String, String)>, bool, bool) {
+        let (view, _list, fleet, cx) = starter_over_fleet(cx);
+        let wire = r#"{"session_id":"mock-01","sections":[{"kind":"questions","label":"Questions","rows":[{"id":"later-1","source":"agent","text":"Can your build move onto main now?","since":"2026-11-30T09:12:00Z","glyph":{"kind":"question","said":"Question"},"act":{"kind":"none"},"dismiss":"plain","from":{"session_id":"mock-02","title":"First mate"}}]}],"fold":true,"review_in_band":false,"glyphs":[]}"#;
+        let held: ipc::NeedsYou = ipc::decode("NeedsYou", wire.as_bytes()).expect("the view decodes");
+        let (port, posted) = recording_fleet(code);
+        fleet.update(cx, |fleet, cx| {
+            fleet.hold_needs("mock-01", held, crate::fleet::NeedsKey::default());
+            fleet.connect_at(port, cx);
+        });
+        redraw(cx);
+        view.update_in(cx, |view, window, cx| act(view, window, cx));
+        for _ in 0..50 {
+            cx.run_until_parked();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let (hidden, said) = view.read_with(cx, |view, _| {
+            let dock = &view.pages.get("mock-01").expect("the Job is open").dock;
+            (dock.hidden.contains("later-1"), dock.said.keys().any(|key| key.ends_with("later-1")))
+        });
+        let posted = posted.lock().expect("the log").clone();
+        (posted, hidden, said)
+    }
+
+    const NOT_HELD: &str = "fleet.session_waiting_unheld";
+
+    fn answered_by_deck(view: &mut JobView, window: &mut gpui::Window, cx: &mut gpui::Context<JobView>) {
+        view.deck_answer(&"mock-01".into(), "later-1", &Source::Waiting("later-1".into()), vec![("Can your build move onto main now?".into(), vec!["Later".into()])], window, cx);
+    }
+
+    fn answered_by_button(view: &mut JobView, window: &mut gpui::Window, cx: &mut gpui::Context<JobView>) {
+        view.answer_row("later-1", 0, window, cx);
+    }
+
+    fn removed_by_deck(view: &mut JobView, window: &mut gpui::Window, cx: &mut gpui::Context<JobView>) {
+        view.deck_skip(&"mock-01".into(), &Source::Waiting("later-1".into()), window, cx);
+    }
+
+    fn removed_by_row(view: &mut JobView, window: &mut gpui::Window, cx: &mut gpui::Context<JobView>) {
+        view.dismiss_row("later-1", None, false, window, cx);
+    }
+
+    /// An answer or a removal of a row a started Job asked goes under that Job, not under the Job he is looking at.
+    #[gpui::test]
+    fn a_started_jobs_waiting_row_is_answered_and_removed_under_that_job(cx: &mut TestAppContext) {
+        type Act = fn(&mut JobView, &mut gpui::Window, &mut gpui::Context<JobView>);
+        let acts: [(&str, &str, Act); 4] = [
+            ("answered by the deck", "/sessions/waiting/answer", answered_by_deck),
+            ("answered by a button", "/sessions/waiting/answer", answered_by_button),
+            ("removed by the deck", "/sessions/waiting/dismiss", removed_by_deck),
+            ("removed from the list", "/sessions/waiting/dismiss", removed_by_row),
+        ];
+        for (what, route, act) in acts {
+            let (posted, ..) = started_row_acted(cx, "fleet.some_other_refusal", act);
+            // Other acts of the Job's page go to Fleet too, so the one asked for is found by its route.
+            let (_, body) = posted.iter().find(|(sent_to, _)| sent_to == route).unwrap_or_else(|| panic!("{what}: {route} was not sent, only {:?}", posted.iter().map(|(route, _)| route).collect::<Vec<_>>()));
+            assert!(body.contains(r#""session_id":"mock-02""#), "{what}: sent under {body}");
+            assert!(!body.contains(r#""session_id":"mock-01""#), "{what}: sent under {body}");
+        }
+    }
+
+    /// Fleet finds nothing waiting under a started Job's row: it is no longer waiting anywhere, so it leaves his screen and no
+    /// red line stands under it.
+    #[gpui::test]
+    fn a_row_nothing_waits_under_any_more_is_put_away_when_answered_or_removed(cx: &mut TestAppContext) {
+        type Act = fn(&mut JobView, &mut gpui::Window, &mut gpui::Context<JobView>);
+        let acts: [(&str, Act); 4] = [("answered by the deck", answered_by_deck), ("answered by a button", answered_by_button), ("removed by the deck", removed_by_deck), ("removed from the list", removed_by_row)];
+        for (what, act) in acts {
+            let (_, hidden, said) = started_row_acted(cx, NOT_HELD, act);
+            assert!(hidden, "{what}: the row is gone");
+            assert!(!said, "{what}: no refusal is drawn");
+        }
+    }
+
+    /// Any other refusal keeps showing its words, and the row comes back for his next try.
+    #[gpui::test]
+    fn another_refusal_of_a_row_still_says_its_words(cx: &mut TestAppContext) {
+        let (_, hidden, said) = started_row_acted(cx, "fleet.some_other_refusal", answered_by_button);
+        assert!(!hidden && said, "put back with Fleet's words");
+        let (_, hidden, said) = started_row_acted(cx, "fleet.some_other_refusal", answered_by_deck);
+        assert!(!hidden && said, "the deck says Fleet's words");
     }
 
     /// A round of a quiz is in front: the second Job's, on the mock scenario that waits it there.

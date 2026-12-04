@@ -1760,21 +1760,29 @@ impl JobView {
         self.row_home(window, cx);
     }
 
-    /// Put a row away. It leaves the list at once; Fleet's refusal puts it back with its words.
+    /// The Job a row of the shown Job's Needs you waits in: a Job it started where the row is one of its asks, else the shown Job.
+    fn shown_ask_owner(&self, item: &str, cx: &gpui::App) -> String {
+        let shown = self.shown.clone().unwrap_or_default();
+        self.ask_owner(&shown, item, cx)
+    }
+
+    /// Put a row away. It leaves the list at once; Fleet's refusal puts it back with its words, except that nothing is waiting
+    /// under it any more, which leaves it away.
     pub(super) fn dismiss_row(&mut self, item: &str, reason: Option<String>, misread: bool, window: &mut Window, cx: &mut Context<Self>) {
         let reason = reason.map(|words| words.trim().to_string()).filter(|words| !words.is_empty());
-        let body = ipc::encode(&DismissWaiting { session_id: SessionId::carried(self.shown.clone().unwrap_or_default().to_string()), item_id: item.to_string(), reason, misread });
+        let body = ipc::encode(&DismissWaiting { session_id: SessionId::carried(self.shown_ask_owner(item, cx)), item_id: item.to_string(), reason, misread });
         self.settle_row(item, "/sessions/waiting/dismiss", body.map_err(|why| format!("{why:?}")), window, cx);
     }
 
     /// He did what a To do row asked: `done_waiting`, with his note if he gave one.
     pub(super) fn done_row(&mut self, item: &str, note: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
         let note = note.map(|words| words.trim().to_string()).filter(|words| !words.is_empty());
-        let body = ipc::encode(&DoneWaiting { session_id: SessionId::carried(self.shown.clone().unwrap_or_default().to_string()), item_id: item.to_string(), note });
+        let body = ipc::encode(&DoneWaiting { session_id: SessionId::carried(self.shown_ask_owner(item, cx)), item_id: item.to_string(), note });
         self.settle_row(item, "/sessions/waiting/done", body.map_err(|why| format!("{why:?}")), window, cx);
     }
 
-    /// The row goes now; a refusal takes that back and says Fleet's reason under it.
+    /// The row goes now; a refusal takes that back and says Fleet's reason under it. Fleet saying nothing waits under the row
+    /// (`SESSION_WAITING_UNHELD`) is no refusal of his: the row stays gone and nothing is said.
     pub(super) fn settle_row(&mut self, item: &str, route: &'static str, body: Result<String, String>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(job) = self.shown.clone() else { return };
         self.drop_row_box();
@@ -1801,6 +1809,10 @@ impl JobView {
             route,
             body,
             move |this, why, cx| {
+                if this.refused_unheld() {
+                    cx.notify();
+                    return;
+                }
                 if let Some(page) = this.pages.get_mut(&back) {
                     page.dock.hidden.remove(&item);
                     if let Some(call) = &call {
@@ -1965,7 +1977,7 @@ impl JobView {
     /// A button pressed: the option goes to Fleet as the whole pick and the row goes at once.
     pub(super) fn answer_row(&mut self, item: &str, at: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.shown.clone() else { return };
-        let body = ipc::encode(&AnswerWaiting { session_id: SessionId::carried(id.to_string()), item_id: item.to_string(), choice: u32::try_from(at).ok(), text: None, mode: None, fixed: None, extras: Default::default() });
+        let body = ipc::encode(&AnswerWaiting { session_id: SessionId::carried(self.ask_owner(&id, item, cx)), item_id: item.to_string(), choice: u32::try_from(at).ok(), text: None, mode: None, fixed: None, extras: Default::default() });
         self.settle_row(item, "/sessions/waiting/answer", body.map_err(|why| format!("{why:?}")), window, cx);
     }
 
@@ -1977,7 +1989,7 @@ impl JobView {
             return;
         }
         self.keep_words(&format!("waiting:{id}:{item}"), "", cx);
-        let body = ipc::encode(&AnswerWaiting { session_id: SessionId::carried(id.to_string()), item_id: item.to_string(), choice: None, text: Some(words), mode: None, fixed: None, extras });
+        let body = ipc::encode(&AnswerWaiting { session_id: SessionId::carried(self.ask_owner(&id, item, cx)), item_id: item.to_string(), choice: None, text: Some(words), mode: None, fixed: None, extras });
         self.settle_row(item, "/sessions/waiting/answer", body.map_err(|why| format!("{why:?}")), window, cx);
     }
 
@@ -2035,7 +2047,7 @@ impl JobView {
             dock.confirmed.insert(item.to_string());
             dock.said.remove(&format!("item:{item}"));
         }
-        let body = ipc::encode(&ConfirmWaiting { session_id: SessionId::carried(job.to_string()), item_id: item.to_string() }).map_err(|why| format!("{why:?}"));
+        let body = ipc::encode(&ConfirmWaiting { session_id: SessionId::carried(self.ask_owner(&job, item, cx)), item_id: item.to_string() }).map_err(|why| format!("{why:?}"));
         let (back, item) = (job.clone(), item.to_string());
         self.post_with(
             job,
