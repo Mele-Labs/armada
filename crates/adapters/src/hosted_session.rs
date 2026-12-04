@@ -852,6 +852,40 @@ fn sed_reads(segment: &str) -> bool {
         })
 }
 
+/// The quoted script of `python3 [-I -B ...] -c '<script>'`, or `None` for any other segment.
+fn python_script(segment: &str) -> Option<&str> {
+    let (program, mut rest) = segment.trim().split_once(char::is_whitespace)?;
+    if !matches!(program.rsplit('/').next(), Some("python" | "python3")) {
+        return None;
+    }
+    rest = rest.trim_start();
+    while let Some(flag) = ["-I ", "-B ", "-S ", "-E ", "-u "].iter().find(|flag| rest.starts_with(**flag)) {
+        rest = rest[flag.len()..].trim_start();
+    }
+    let script = rest.strip_prefix("-c")?.trim();
+    ["'", "\""].iter().find_map(|quote| script.strip_prefix(quote)?.strip_suffix(quote))
+}
+
+/// Whether a `python -c` script only reads. **An allowlist, not a scan for writes**: it imports
+/// only modules that touch no file, calls `open` with one argument, and names none of the ways
+/// out (`exec`, `eval`, `compile`, `getattr`, dunders, `write`).
+fn python_reads(script: &str) -> bool {
+    const SAFE: &[&str] = &["json", "re", "sys", "collections", "csv", "html", "textwrap", "tomllib", "itertools", "math"];
+    if ["write", "exec", "eval", "compile", "getattr", "__", "builtins", "input("].iter().any(|bad| script.contains(bad)) {
+        return false;
+    }
+    let imports = script.split(['\n', ';']).map(str::trim).all(|line| {
+        let modules: Vec<&str> = match (line.strip_prefix("import "), line.strip_prefix("from ")) {
+            (Some(rest), _) => rest.split(',').filter_map(|one| one.split_whitespace().next()).collect(),
+            (_, Some(rest)) => rest.split_whitespace().next().into_iter().collect(),
+            _ => Vec::new(),
+        };
+        modules.iter().all(|module| SAFE.contains(&module.split('.').next().unwrap_or("")))
+    });
+    let opens = script.split("open(").skip(1).all(|call| !call.split(')').next().unwrap_or("").contains(','));
+    imports && opens
+}
+
 /// One segment of a line.
 fn reads(segment: &str) -> bool {
     // A group's `(` `{` and `)` `}` run nothing of their own: `(cd x && ls)`.
@@ -878,6 +912,9 @@ fn reads(segment: &str) -> bool {
     }
     if segment.starts_with("sed ") {
         return sed_reads(segment);
+    }
+    if let Some(script) = python_script(segment) {
+        return python_reads(script);
     }
     let named = |read: &&str| {
         segment == *read
