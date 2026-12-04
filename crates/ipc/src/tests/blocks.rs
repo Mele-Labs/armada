@@ -293,3 +293,26 @@ fn a_code_block_may_offer_a_run_and_run_is_true_or_false() {
     let said = one_at(json!({ "title": "T", "kind": "findings", "blocks": [{ "type": "code", "text": "ls", "run": "yes" }] }), "blocks[0].run");
     assert!(said.contains("true or false"), "{said}");
 }
+
+/// A table's rows may carry ids, one a row, so a note and a row's buttons name the row across revisions: each shaped as a
+/// block's and unique with them.
+#[test]
+fn a_tables_rows_may_carry_ids_shaped_and_unique_as_a_blocks() {
+    let rows_named = |ids: Value| {
+        let mut sent = findings();
+        sent["blocks"][2]["row_ids"] = ids;
+        sent
+    };
+    let read = read_document(rows_named(json!(["q-cold", "q-warm"]))).unwrap_or_else(|said| panic!("{:?}", said.0));
+    assert!(matches!(&read.blocks[2].body, BlockBody::Table { row_ids, .. } if row_ids == &["q-cold", "q-warm"]));
+    assert!(!read.ids().contains(&String::from("q-cold")), "a row's id is not a block's");
+    let said = one_at(rows_named(json!(["q-cold"])), "blocks[2].row_ids");
+    assert!(said.contains("2 rows"), "{said}");
+    one_at(rows_named(json!(["q-cold", "Warm"])), "blocks[2].row_ids[1]");
+    let said = one_at(rows_named(json!(["lead", "q-warm"])), "blocks[2].row_ids[0]");
+    assert!(said.contains("`blocks[0]`"), "{said}");
+    one_at(rows_named(json!("q-cold")), "blocks[2].row_ids");
+    // A suggested edit on a note on a row is made in its table.
+    let edited = read.edited(Some("q-warm"), "warm", "warm", "hot").expect("edits in the table");
+    assert!(matches!(&edited.blocks[2].body, BlockBody::Table { rows, .. } if rows[1][0].text() == "hot"));
+}

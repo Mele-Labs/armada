@@ -1884,6 +1884,21 @@ Pocket's copy is generated.
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 **The event stream.** No new event: a draft row publishes `session.changed` as before.
 
+## A table's row ids, and a quiz's page written as blocks
+
+Since 4 Dec 2026. `crates/ipc/operations/quiz.toml` and `discuss_quiz_question.toml` are the contract; the page is `crates/fleet/src/session_host/quiz_page.rs`.
+**Additive only**: one optional field on the table block, which `write_document` takes too, and no operation, route, event kind or error.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `BlockBody::Table.row_ids` `{ type: table, columns, rows, row_ids? }` | Both | An id for each row, one a row, shaped and unique as a block's. A note on a row anchors on it as `MarginAnchor.block`, and the block reader draws Discuss on a row that has one |
+| `QuizView.page` | Fleet sends | The quiz's page, now a block document `quiz-<title slug>.json`, its Decisions rows `q-<id>`. A quiz whose page was HTML keeps it |
+| `DiscussQuizQuestion` (`POST /sessions/quiz/discuss`) | Bridge sends | Unchanged. The thread it opens anchors on the question's row, `block` `q-<id>`, the one Discuss on the page opens through `comment_margin` |
+
+**More like this on the page is the round's own toggle**, kept in Bridge until he sends the round with `answer_quiz_round`'s `more_like_this`, so nothing new crosses the wire for it.
+**Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+**The event stream.** No new event: each revision of the page publishes `session.changed` as a page's does.
+
 ## A thread read cut at a row: `get_job_thread`'s `upto`
 
 Since 12 Nov 2026. `docs/practices/protocol/a-jobs-thread-fleet-folds.md`.

@@ -97,7 +97,7 @@ pub fn block_markdown(body: &BlockBody) -> Option<String> {
             let fence = "`".repeat(longest_run(text, '`').max(2) + 1);
             format!("{fence}{}\n{text}\n{fence}", lang.as_deref().map(str::trim).unwrap_or_default())
         }
-        BlockBody::Table { columns, rows } => {
+        BlockBody::Table { columns, rows, .. } => {
             let line = |cells: Vec<String>| format!("| {} |", cells.join(" | "));
             let mut lines = vec![line(columns.iter().map(|column| cell_said(column.label())).collect())];
             lines.push(line(columns.iter().map(|column| String::from(if column.kind() == CellKind::Number { "---:" } else { "---" })).collect()));
@@ -443,7 +443,7 @@ fn table_at(lines: &[&str], start: usize) -> (BlockBody, usize) {
         rows.push(cells.into_iter().map(super::Cell::Text).collect());
         at += 1;
     }
-    (BlockBody::Table { columns, rows }, at)
+    (BlockBody::Table { columns, rows, row_ids: Vec::new() }, at)
 }
 
 fn prose_at(lines: &[&str], start: usize) -> (BlockBody, usize) {
