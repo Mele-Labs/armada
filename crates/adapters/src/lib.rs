@@ -146,6 +146,7 @@ mod rerunning;
 /// A scout's process: one ask, read tools only, inside one checkout.
 mod scouting;
 pub mod session_folders;
+pub mod project_skills;
 pub mod session_runs;
 /// Signing in with the forge's device flow.
 /// The shared home on GitHub, and a folder on this machine read and written.

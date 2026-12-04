@@ -104,17 +104,24 @@ impl Fleet {
         Some(self.held_across(&from, &to, call.operation, &words))
     }
 
-    /// `Admitting::call_resolved`.
+    /// `Admitting::call_resolved`: its own project named by its id, and its reads narrowed where it named nothing narrower.
     pub async fn operator_call_resolved(&self, caller: Caller, call: &Call) -> Option<Call> {
-        let prefix = "/projects/project/";
-        let rest = call.path.strip_prefix(prefix)?;
-        let end = rest.find(['/', '?']).unwrap_or(rest.len());
-        let named = &rest[..end];
         let (session, _) = self.session_placed(&caller)?;
         if !self.session_is_the_operator(&session) {
             return None;
         }
         let from = self.operator_project_of(&session).await?;
+        let named = self.own_project_by_id(&from, call);
+        let defaulted = self.first_mate_defaulted(named.as_ref().unwrap_or(call)).await;
+        defaulted.or(named)
+    }
+
+    /// `call` with its path naming `from`, the first mate's own project, by its id where it named it by its name.
+    fn own_project_by_id(&self, from: &str, call: &Call) -> Option<Call> {
+        let prefix = "/projects/project/";
+        let rest = call.path.strip_prefix(prefix)?;
+        let end = rest.find(['/', '?']).unwrap_or(rest.len());
+        let named = &rest[..end];
         if named == from {
             return None;
         }

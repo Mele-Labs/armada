@@ -13,6 +13,7 @@ internal! {
 mod brings;
 pub(crate) mod channel;
 mod contract;
+mod defaults;
 mod errands;
 mod gate;
 mod hearing;
@@ -23,6 +24,7 @@ mod notes;
 mod notes_across;
 mod reminders;
 mod session;
+pub mod skills;
 mod starts;
 mod record;
 mod undo;

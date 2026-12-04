@@ -3,9 +3,9 @@ ask_tool = "none"
 kind = "query"
 transport = "HTTP"
 agent_access = "Operator"
-description = "A repository's open issues as its tracker lists them, each with the Jobs holding it"
+description = "A repository's open issues as its tracker lists them, each with the Jobs holding it, narrowed by state, words to find and a limit"
 notes = """
-`GET /issues/:repository`, `repository` a manifest id, and `?refresh=true` to read the tracker again whatever is held. #91, `docs/concepts/tracker.md`. Answers `IssueList`: `manifest_id`, `fetched_at`, `issues` newest edit first, and `stale` where the read just tried failed and an older list is answered instead, in the tracker's words.
+`GET /issues/:repository`, `repository` a manifest id, and `?refresh=true` to read the tracker again whatever is held. `?state=` (`open` or `closed`), `?q=` (words found in an issue's reference, title, excerpt or a label, any case) and `?limit=` narrow what is answered and never what is held; `left_out` says how many more matched past `limit`, and is absent where none were. **A project's first mate gets `state=open` and `limit=30` where it names neither**, filled in at the door (`fleet::project_session::defaults`). #91, `docs/concepts/tracker.md`. Answers `IssueList`: `manifest_id`, `fetched_at`, `issues` newest edit first, and `stale` where the read just tried failed and an older list is answered instead, in the tracker's words.
 
 Each `TrackedIssue` carries `reference` (the tracker's own name for it as a person writes it: `#123` on the forge, `ABC-123` on Jira, drawn as it is), `title`, `url`, `labels`, `assignees`, `updated_at`, `excerpt` (the body's first 240 characters, whitespace folded), `linked_pull_request` where the tracker says a pull request closes it, `author` where the tracker says who opened it, `state` (`open` or `closed`), `fields` (`name` and `values`, the rest of what the tracker said of it under its own names), and `holders`, the ids of the Jobs holding it, read from the ledger's `issue` rows for whichever tracker it is on. A Job that gave it back is not listed.
 

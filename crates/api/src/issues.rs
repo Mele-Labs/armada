@@ -15,11 +15,18 @@ use crate::answers::{answer, refused, undecodable};
 use crate::autopilots as ap;
 use crate::served::Served;
 
-/// `?refresh=true` asks the tracker again whatever is held.
-#[derive(Deserialize)]
+/// `?refresh=true` asks the tracker again whatever is held. `state`, `q` and `limit` narrow what is answered, never
+/// what is held.
+#[derive(Default, Deserialize)]
 pub(crate) struct Refresh {
     #[serde(default)]
-    refresh: bool,
+    pub(crate) refresh: bool,
+    #[serde(default)]
+    pub(crate) state: Option<ipc::IssueState>,
+    #[serde(default)]
+    pub(crate) q: Option<String>,
+    #[serde(default)]
+    pub(crate) limit: Option<usize>,
 }
 
 pub(crate) async fn list_issues(
@@ -32,9 +39,27 @@ pub(crate) async fn list_issues(
         .list_issues(ManifestId::carried(repository), asked.refresh)
         .await
     {
-        Ok(list) => answer(StatusCode::OK, &list, served.run_id()),
+        Ok(list) => answer(StatusCode::OK, &narrowed(list, &asked), served.run_id()),
         Err(refusal) => refused(refusal),
     }
+}
+
+/// `list` with only the issues in `state` whose reference, title, excerpt or a label holds `q`, any case, and at most
+/// `limit` of them, saying how many more matched.
+pub(crate) fn narrowed(mut list: ipc::IssueList, asked: &Refresh) -> ipc::IssueList {
+    let words = asked.q.as_deref().map(str::trim).filter(|q| !q.is_empty()).map(str::to_lowercase);
+    list.issues.retain(|issue| {
+        let in_state = asked.state.is_none_or(|state| issue.state == state);
+        let found = words.as_deref().is_none_or(|words| {
+            [&issue.reference, &issue.title, &issue.excerpt].into_iter().chain(&issue.labels).any(|text| text.to_lowercase().contains(words))
+        });
+        in_state && found
+    });
+    if let Some(limit) = asked.limit.filter(|limit| *limit < list.issues.len()) {
+        list.left_out = u32::try_from(list.issues.len() - limit).ok();
+        list.issues.truncate(limit);
+    }
+    list
 }
 
 pub(crate) async fn get_issue(
