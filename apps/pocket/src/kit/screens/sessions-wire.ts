@@ -1288,6 +1288,16 @@ export function rowsOfThread(
             : {
                 ended: row.ended_at,
               }),
+          ...(row.build === undefined
+            ? {}
+            : {
+                build: row.build,
+              }),
+          ...(row.brief === undefined || row.brief.trim() === ""
+            ? {}
+            : {
+                brief: row.brief,
+              }),
         });
         break;
       case "started":

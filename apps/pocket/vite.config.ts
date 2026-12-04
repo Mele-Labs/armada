@@ -21,6 +21,7 @@ import {
   mediaJob,
   partsJob,
   quizJob,
+  walksJob,
   type FixtureMac,
 } from "./src/fixture/wire";
 
@@ -205,6 +206,10 @@ function fixtureGateway(): Plugin {
   const media = mediaJob(now);
   macs["studio"]!.live.unshift(media.listed);
   macs["studio"]!.threads[media.listed.id] = media.thread;
+  // The Job that showed walks in every state the thread's card draws.
+  const walks = walksJob(now);
+  macs["studio"]!.live.unshift(walks.listed);
+  macs["studio"]!.threads[walks.listed.id] = walks.thread;
   // The two Macs only the store lists: no Jobs, so a paired one opens on an empty list.
   for (const name of [
     "mini",

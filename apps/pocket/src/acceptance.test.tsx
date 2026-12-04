@@ -32,6 +32,8 @@ import {
   partsJob,
   UAT_JOB,
   uatJob,
+  WALKS_JOB,
+  walksJob,
   type FixtureMac,
 } from "./fixture/wire";
 import { signedMessage } from "./signing";
@@ -2105,6 +2107,117 @@ describe("a draft Job, and the acts on a Job", {
           },
         ]),
       );
+    });
+  });
+
+  describe("a walk's card in the thread", () => {
+    const W1 = `/jobs/${encodeURIComponent(STUDIO)}/${WALKS_JOB}`;
+    beforeEach(() => {
+      const studio = macs[STUDIO]!;
+      const walks = walksJob(NOW);
+      studio.live.unshift(walks.listed);
+      studio.needs.unshift(walks.listed);
+      studio.threads[WALKS_JOB] = walks.thread;
+    });
+    const walks = () => Array.from(host.querySelectorAll<HTMLElement>(".pk-walk"));
+    const walk = (name: string) => walks().find((one) => one.getAttribute("aria-label") === name);
+    const opened = async () => {
+      await open(W1);
+      await vi.waitFor(() => expect(walk("Walk: Needs you band, Ready")).toBeTruthy());
+    };
+
+    it("ends the thread with a card for each walk that waits, in its state, after his Changes asked where he sent them", async () => {
+      await opened();
+      expect(walks().map((one) => one.getAttribute("aria-label"))).toEqual([
+        "Walk: Needs you band, Changes asked",
+        "Walk: Toast pile, Changes asked",
+        "Walk: Needs you band, Ready",
+        "Walk: Job rail, Building",
+        "Walk: Waiting card, Changing",
+        "Walk: Account page, Building your changes",
+        "Walk: Side chat, Ready again",
+        "Walk: Pane split, No change",
+      ]);
+      const ready = walk("Walk: Needs you band, Ready")!;
+      expect(ready.querySelector(".pk-walk__kind")?.textContent).toBe("Walk");
+      expect(ready.querySelector(".pk-walk__read")?.getAttribute("data-read")).toBe("ready");
+      expect(ready.querySelector(".pk-walk__brief")?.textContent).toContain(
+        "one line at every width",
+      );
+      expect(ready.querySelector(".pk-walk__mac")?.textContent).toBe("Opens on the Mac");
+      expect(
+        walk("Walk: Side chat, Ready again")!.querySelector(".pk-walk__noted")?.textContent,
+      ).toBe("Holds your changes");
+      expect(
+        walk("Walk: Pane split, No change")!.querySelector(".pk-walk__noted")?.textContent,
+      ).toBe("The Job made no change since your notes");
+      expect(walk("Walk: Job rail, Building")!.querySelector(".pk-walk__turn")).toBeTruthy();
+    });
+
+    it("folds a walk the Job is changing for his notes to one line", async () => {
+      await opened();
+      for (const name of [
+        "Walk: Waiting card, Changing",
+        "Walk: Account page, Building your changes",
+      ]) {
+        expect(walk(name)!.querySelector(".pk-walk__fold")).toBeTruthy();
+        expect(walk(name)!.querySelector(".pk-walk__mac")).toBeNull();
+      }
+    });
+
+    it("folds his Changes asked to a line with his note", async () => {
+      await opened();
+      const asked = walk("Walk: Toast pile, Changes asked")!;
+      expect(asked.querySelector(".pk-walk__asked-chip")?.textContent).toBe("Changes asked");
+      expect(asked.querySelector(".pk-walk__asked-note")?.textContent).toBe(
+        "Stack the toasts from the bottom.",
+      );
+    });
+
+    it("keeps each showing a line where it was shown, and his Approve and Ship it under the walk's title", async () => {
+      await opened();
+      expect(
+        Array.from(host.querySelectorAll(".pk-walk-shown__title")).map((one) => one.textContent),
+      ).toEqual([
+        "Slot pool",
+        "Plan usage rings",
+        "Needs you band",
+        "Toast pile",
+        "Settings overlay",
+        "Job rail",
+        "Waiting card",
+        "Account page",
+        "Side chat",
+        "Pane split",
+        "Phone home page",
+        "Needs you band",
+      ]);
+      expect(
+        Array.from(host.querySelectorAll(".armada-session-did")).map((one) => [
+          one.querySelector(".armada-session-did__eyebrow")?.textContent,
+          one.querySelector(".armada-session-did__target")?.textContent,
+        ]),
+      ).toEqual([
+        [
+          "Approved",
+          "Slot pool",
+        ],
+        [
+          "Shipped",
+          "Plan usage rings",
+        ],
+      ]);
+    });
+
+    it("answers nothing on the phone, and stands for the line that says to open the walk on the Mac", async () => {
+      await opened();
+      for (const one of walks()) expect(one.querySelector("textarea, .pk-bc__act")).toBeNull();
+      expect(
+        Array.from(host.querySelectorAll(".pk-onmac__says")).map((one) => one.textContent),
+      ).toEqual([
+        "Phone home page",
+      ]);
+      expect(posted[STUDIO]).toEqual([]);
     });
   });
 
