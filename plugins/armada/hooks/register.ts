@@ -90,6 +90,9 @@ const WAIT_MS = 1500
 // How long Fleet is given to run a repository's pre-PR Checks: past it the pull request opens, unchecked. Fleet answers
 // within 270 s (`ANSWER_WITHIN` in `crates/fleet/src/session_host/pre_pr.rs`), so only a Fleet that is wedged runs this out.
 const PRE_PR_WAIT_MS = 5 * 60_000
+// How long a Fleet that cannot be reached is tried again before the Checks are given up as not run, and how often.
+const PRE_PR_REACH_MS = 30_000
+const PRE_PR_RETRY_MS = 2000
 // What a subagent's start waits for the Logbook: past it, the subagent starts with its prompt as it was.
 const LOGBOOK_WAIT_MS = 800
 // How long Fleet is given to say which feature pages a Job is owed: past it the agent is handed nothing, and Fleet is not asked again for SILENT_MS.
@@ -453,20 +456,30 @@ async function prePrRefusal($: Dollar): Promise<string | undefined> {
     return says
   }
   const unrun = (why: string): string => told(`The pre-PR checks could not run: ${why}. ${PRE_PR_AGAIN}`)
-  const port = await portOf($).catch(() => undefined)
-  if (port === undefined) return unrun('Fleet is not running on this Mac, so there was nothing to ask')
-  let asked: { ok: boolean; status: number; text: string } | 'slow'
-  try {
-    asked = await Promise.race([
-      $.http.fetch(`http://127.0.0.1:${port}/sessions/pre_pr`, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ session_id: id }),
-      }),
-      $.clock.sleep(PRE_PR_WAIT_MS).then(() => 'slow' as const),
-    ])
-  } catch (error) {
-    return unrun(`nothing answered on port ${port}, where Fleet says it listens (${String(error)})`)
+  // A Fleet that cannot be reached is tried again, its port read afresh each time: one that is starting or restarting is found.
+  let port: number | undefined
+  let asked: { ok: boolean; status: number; text: string } | 'slow' | undefined
+  let failure = ''
+  for (let tried = 0; asked === undefined; tried += 1) {
+    if (tried > 0) await $.clock.sleep(PRE_PR_RETRY_MS)
+    port = await portOf($).catch(() => undefined)
+    if (port !== undefined) {
+      try {
+        asked = await Promise.race([
+          $.http.fetch(`http://127.0.0.1:${port}/sessions/pre_pr`, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ session_id: id }),
+          }),
+          $.clock.sleep(PRE_PR_WAIT_MS).then(() => 'slow' as const),
+        ])
+      } catch (error) {
+        failure = `nothing answered on port ${port}, where Fleet says it listens (${String(error)})`
+      }
+    }
+    if (asked === undefined && (tried + 1) * PRE_PR_RETRY_MS >= PRE_PR_REACH_MS) {
+      return unrun(failure === '' ? 'Fleet is not running on this Mac, so there was nothing to ask' : failure)
+    }
   }
   if (asked === 'slow') {
     return unrun(`Fleet was still running them after ${PRE_PR_WAIT_MS / 60_000} minutes, and is answering nothing`)
