@@ -691,6 +691,12 @@ impl JobView {
         if self.artifacts.pictures.contains_key(&key) {
             return;
         }
+        // A document written as blocks has no web page to take a picture of, and Fleet refuses to seal one.
+        if ipc::blocks::is_block_document(&key.page) {
+            self.artifacts.pictures.insert(key, Picture::Failed);
+            cx.notify();
+            return;
+        }
         self.artifacts.pictures.insert(key.clone(), Picture::Asked);
         self.artifacts.waiting.push_back(key);
         self.make_pictures(window, cx);

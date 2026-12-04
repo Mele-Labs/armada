@@ -374,6 +374,7 @@ fn surface(served: Served) -> Router {
         )
         .route("/sessions/withdraw_sketch", post(crate::sessions::withdraw_sketch))
         .route("/sessions/withdraw_document", post(crate::sessions::withdraw_document))
+        .route("/sessions/documents/write", post(crate::sessions::write_document))
         .route("/sessions/margin/comment", post(crate::margins::comment_margin))
         .route("/sessions/margin/send_held", post(crate::margins::send_held_margin))
         .route("/sessions/margin/act", post(crate::margins::act_on_margin_thread))

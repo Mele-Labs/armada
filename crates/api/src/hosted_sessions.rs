@@ -972,11 +972,16 @@ pub(crate) async fn get_artifact_page_source(
     State(served): State<Served>,
     Query(which): Query<WhichPage>,
 ) -> Response {
+    // A block document's revisions are its JSON, which Bridge draws natively.
+    let kind = match ipc::blocks::is_block_document(which.artifact.trim()) {
+        true => "application/json",
+        false => "text/html; charset=utf-8",
+    };
     let asked = served.hosted_sessions().get_artifact_page_source(ipc::SessionId::carried(which.session_id), which.artifact, which.revision).await;
     match asked {
         Ok(html) => {
             let mut headers = HeaderMap::new();
-            headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8"));
+            headers.insert(header::CONTENT_TYPE, HeaderValue::from_static(kind));
             headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
             (StatusCode::OK, headers, html).into_response()
         }
