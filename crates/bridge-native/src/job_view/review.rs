@@ -44,6 +44,8 @@ pub(super) enum Kind {
     /// A build the Job offered to try, one item for each still asking: drawn as the Ready to try card draws it, with what he approved
     /// and what was built side by side, and answered there (`ready_card.rs`), so the sheet offers no Approve or Dismiss of its own.
     Build,
+    /// A round of a quiz: only the Needs you card holds it, one ask among the others (`deck_quiz::quiz_asks`). The sheet never does.
+    Quiz,
     /// A question the Job put with options and nothing to read: answered by an option, or in words.
     Question,
     /// What a pull request's review tools left after the Job's fix round, answered finding by finding (`leftovers_card.rs`).
@@ -582,6 +584,18 @@ fn note_key(job: &str, item: &str) -> String {
     format!("review:{job}:{item}:note")
 }
 
+/// Fleet's stock why for an ask the work waits on, which the owner took off every card on 3 Dec: it says nothing the ask
+/// does not. Fleet still sends it where the Job named no why of its own.
+const STOCK_WHY: &str = "The work waits on your answer";
+
+/// Fleet's stock why for a build to try, which he took off the same day: it repeats the Ready to try head over it.
+const STOCK_WHY_TRY: &str = "The work is ready to try";
+
+/// A row's why, or none where it is one of Fleet's stock lines.
+fn own_why(row: &WaitingItem) -> String {
+    if matches!(row.why.trim(), STOCK_WHY | STOCK_WHY_TRY) { String::new() } else { row.why.clone() }
+}
+
 impl JobView {
     pub(super) fn review(&self) -> Option<&ReviewState> {
         self.shown.as_ref().and_then(|id| self.pages.get(id)).map(|page| &page.review)
@@ -738,12 +752,12 @@ impl JobView {
 
     /// Each item's place on Fleet's list and why it stands there, in the order of `items`: 0 and no why where no row stands for it.
     fn fleet_places(&self, job: &str, items: &[Item], waiting: &[WaitingItem]) -> Vec<(u32, String)> {
-        items.iter().map(|item| self.standing_row(job, item, waiting).map_or((0, String::new()), |row| (row.order, row.why.clone()))).collect()
+        items.iter().map(|item| self.standing_row(job, item, waiting).map_or((0, String::new()), |row| (row.order, own_why(row)))).collect()
     }
 
     /// Where `item` stands among Job `job`'s open asks, and why, as Fleet put it.
     pub(super) fn fleet_place(&self, job: &str, item: &Item, cx: &gpui::App) -> (u32, String) {
-        self.record(job, cx).and_then(|record| self.standing_row(job, item, &record.waiting_for)).map_or((0, String::new()), |row| (row.order, row.why.clone()))
+        self.record(job, cx).and_then(|record| self.standing_row(job, item, &record.waiting_for)).map_or((0, String::new()), |row| (row.order, own_why(row)))
     }
 
     /// Each ask titled by its question, as the Job put it on his list: the waiting row's words, where one stands for the item.
@@ -1152,6 +1166,7 @@ impl JobView {
     /// What the sheet draws an ask as.
     pub(super) fn ask_of(&self, item: &Item) -> Ask {
         match item.kind {
+            Kind::Quiz => Ask::Question,
             Kind::Plan => Ask::Plan,
             Kind::Sketch => Ask::Drawing,
             Kind::Document => Ask::Page,
@@ -1240,6 +1255,8 @@ impl JobView {
                 self.review_approve(window, cx);
                 return;
             }
+            // A round of a quiz is never in the sheet: the Needs you card holds it.
+            Kind::Quiz => return,
         }
         self.review_after(&item.key(), window, cx);
     }
@@ -1309,6 +1326,7 @@ impl JobView {
                 self.send_back(item, &words, extras, window, cx);
                 return;
             }
+            Kind::Quiz => return,
         }
         self.keep_words(&note_key(&item.job, &item.id), "", cx);
         self.review_after(&key, window, cx);
@@ -1441,6 +1459,7 @@ impl JobView {
                 let body = dismiss_batch(&[&item]);
                 self.review_send(vec![item], Verdict::Dismissed, "/sessions/items/dismiss", ipc::encode(&body), window, cx);
             }
+            Kind::Quiz => {}
         }
     }
 
@@ -2615,6 +2634,7 @@ impl JobView {
         let job = item.job.as_str();
         let (Some(held), Some(page)) = (self.thread(job, cx), self.pages.get(job)) else { return self.review_skeleton(look) };
         match item.kind {
+            Kind::Quiz => self.review_skeleton(look),
             Kind::Artifact if ask == Ask::Takes => self.sheet_takes(item, look, cx).unwrap_or_else(|| self.review_parts(item, look, cx)),
             Kind::Artifact => self.review_parts(item, look, cx),
             Kind::Build => match self.build_card(item, cx) {

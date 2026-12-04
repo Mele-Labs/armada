@@ -331,9 +331,11 @@ impl JobView {
         if fleet.read(cx).held().needs_current(id, &key) {
             // A row put away that Fleet's view no longer holds is Fleet's now: it may come back, as a walk shown again does.
             let lapsed = self.thread(id, cx).and_then(|held| held.head.lapsed.as_ref().map(|lapsed| lapsed.id.clone()));
+            // A call he answered stays put away while the head still asks it.
+            let asked = self.thread(id, cx).and_then(|held| held.head.asked.as_ref().map(|ask| super::one_ask::call_key(&ask.call.call)));
             let held: Vec<String> = fleet.read(cx).held().needs.get(id.as_str()).into_iter().flat_map(|held| held.view.sections.iter().flat_map(|section| section.rows.iter().map(|row| row.id.clone()))).collect();
             if let Some(dock) = self.pages.get_mut(id).map(|page| &mut page.dock) {
-                dock.hidden.retain(|away| held.contains(away) || lapsed.as_ref() == Some(away));
+                dock.hidden.retain(|away| held.contains(away) || lapsed.as_ref() == Some(away) || asked.as_ref() == Some(away));
             }
             return;
         }
@@ -357,6 +359,12 @@ impl JobView {
         let held = self.thread(id, cx);
         let asked = held.and_then(|held| held.head.asked.as_ref());
         let carries = |row: &NeedsYouRow| asked.is_some_and(|ask| row.id == format!("ask:{}", ask.call.call) || row.id == format!("perm:{}", ask.call.call));
+        // While the list and the head disagree, half of an update come, a question of a call the head does not ask yet waits
+        // for the head, and a call the list no longer holds is not drawn again from the head.
+        let agree = self.asks_agree(id, cx);
+        let waits_for_head = |row: &NeedsYouRow| !agree && row.from.is_none() && row.id.starts_with("ask:") && super::one_ask::call_of(&row.id) != asked.map(|ask| ask.call.call.as_str());
+        let listed = |call: &str| self.record(id, cx).is_some_and(|record| record.waiting_for.iter().any(|one| super::one_ask::call_of(&one.id) == Some(call)));
+        let answered = |call: &str| hidden.is_some_and(|hidden| hidden.contains(&super::one_ask::call_key(call)));
         let mut carried = false;
         let mut groups: Vec<Group<'a>> = Vec::new();
         for section in self.needs_of(id, cx).map(|view| view.sections.as_slice()).unwrap_or_default() {
@@ -371,6 +379,7 @@ impl JobView {
                 .filter(|row| !is_todo(row))
                 // The lapsed questions' deck, from the thread's head, says them: a row each would repeat it.
                 .filter(|row| row.source != ipc::WaitingSource::LapsedAsk)
+                .filter(|row| !waits_for_head(row))
                 .filter_map(|row| match asked {
                     Some(ask) if carries(row) => (!std::mem::replace(&mut carried, true)).then_some(Thing::Ask(ask)),
                     _ => Some(Thing::Row(row)),
@@ -383,7 +392,11 @@ impl JobView {
         let mut head: Vec<Thing<'a>> = Vec::new();
         if let Some(held) = held {
             match (&held.head.asked, &held.head.lapsed) {
-                (Some(ask), _) if !carried => head.push(Thing::Ask(ask)),
+                (Some(ask), _) if !carried => {
+                    if !answered(&ask.call.call) && (agree || listed(&ask.call.call)) {
+                        head.push(Thing::Ask(ask));
+                    }
+                }
                 (None, Some(lapsed)) if self.dock_of(id).is_none_or(|dock| !dock.hidden.contains(&lapsed.id)) => head.push(Thing::Lapsed(lapsed)),
                 _ => {}
             }
@@ -431,7 +444,7 @@ impl JobView {
                 let items = self.card_sheet_items(id, &ask.call.call, cx);
                 // Once he has answered each question Fleet named, the card is gone, though its call has not ended yet.
                 let named: Vec<&str> = self.record(id, cx).map(|record| record.waiting_for.iter().filter(|one| super::ask_line::of_card(&one.id, &ask.call.call)).map(|one| one.id.as_str()).collect()).unwrap_or_default();
-                let answered = !named.is_empty() && self.dock_of(id).is_some_and(|dock| named.iter().all(|one| dock.hidden.contains(*one)));
+                let answered = self.dock_of(id).is_some_and(|dock| dock.hidden.contains(&super::one_ask::call_key(&ask.call.call)) || (!named.is_empty() && named.iter().all(|one| dock.hidden.contains(*one))));
                 if items.is_empty() && !answered {
                     vec![thing]
                 } else {
@@ -481,10 +494,9 @@ impl JobView {
                 }));
             }
         }
-        // Quizzes switched off: a round Fleet sent before the switch moved draws no card.
-        if !crate::switches::quizzes() {
-            things.retain(|thing| !matches!(thing, Thing::Row(row) if row.source == WaitingSource::Quiz));
-        }
+        // A round of a quiz is one ask of the card (`quiz_asks`), never a row here, so the panel draws no quiz beside the card. With
+        // quizzes switched off a round Fleet sent before the switch moved draws nowhere.
+        things.retain(|thing| !matches!(thing, Thing::Row(row) if row.source == WaitingSource::Quiz));
         (things, review)
     }
 
@@ -513,9 +525,9 @@ impl JobView {
         keys
     }
 
-    /// The thing the panel shows whole with nothing pressed: a lone question, or a lone round of a quiz.
+    /// The thing the panel shows whole with nothing pressed: a lone question.
     fn only_key(things: &[Thing], review: &[&NeedsYouRow]) -> Option<String> {
-        let only = things.len() == 1 && review.is_empty() && matches!(things[0], Thing::Ask(_) | Thing::Lapsed(_) | Thing::Row(NeedsYouRow { source: WaitingSource::Quiz, .. }));
+        let only = things.len() == 1 && review.is_empty() && matches!(things[0], Thing::Ask(_) | Thing::Lapsed(_));
         only.then(|| Self::thing_key(&things[0]))
     }
 
@@ -563,8 +575,6 @@ impl JobView {
                     Thing::Lapsed(lapsed) => Some(lapsed.id.clone()),
                     // An open card's question the sheet holds opens the panel once, as the card did.
                     Thing::Sheet(item) if item.kind == super::review::Kind::Question && item.id.starts_with("ask:") => Some(item.id.clone()),
-                    // A round of a quiz opens the panel once, as a question does.
-                    Thing::Row(row) if row.source == WaitingSource::Quiz => Some(row.id.clone()),
                     Thing::Row(_) | Thing::Sheet(_) => None,
                 })
                 .collect()
@@ -844,14 +854,16 @@ impl JobView {
             keys.mark("question:");
         }
         let panel = open.then(|| self.render_panel(id, &things, &review, room, look, cx));
+        // The ask in front stands whole under the band, inside the box's frame, so the thread above stays readable. A round of a
+        // quiz there sets its question's keys, so it is drawn before the sweep.
+        // One at a time: the list he opened stands in the card's place, and folding it brings the card back.
+        let card = if open { None } else { self.render_one_ask(id, room, cx) };
         if let Some(keys) = &keys {
             keys.sweep();
         }
         // The band heads the composer's frame. Open, it rises over the thread with the panel under it,
         // and the box below stays where it was.
         let slot = div().relative().flex_none().w_full().h(high);
-        // The ask in front stands whole under the band, inside the box's frame, so the thread above stays readable.
-        let card = self.render_one_ask(id, room, cx);
         let slot = match panel {
             Some(panel) => slot.child(
                 div()
@@ -1066,10 +1078,7 @@ impl JobView {
         // thread has a height it is half the window, a little under Classic's 55vh stand-in, which would cover the tab strip here.
         let thread = self.pages.get(id).map(|page| page.list.viewport_bounds().size.height).unwrap_or_default();
         let band = look.length(token::SPACE_6) + look.length(token::SPACE_1);
-        // A quiz card grows to fit its question, options, note and buttons: it may take the thread's whole height, with the composer below.
-        let quiz_open = matches!(detail.as_ref().and_then(|key| things.iter().find(|thing| &Self::thing_key(thing) == key)), Some(Thing::Row(row)) if row.source == WaitingSource::Quiz);
-        let share = if quiz_open { 1.0 } else { 0.95 };
-        let most = if thread > band { thread * share - band } else { room * 0.5 - band };
+        let most = if thread > band { thread * 0.95 - band } else { room * 0.5 - band };
         let scroll = self.dock_of(id).map(|dock| dock.scroll.clone()).unwrap_or_default();
         // A run just started from a row shows whole under it, from where it was last drawn.
         if let Some((command, left)) = self.dock_of(id).and_then(|dock| dock.reveal.clone()).filter(|(_, left)| left.get() > 0) {
@@ -1226,6 +1235,7 @@ impl JobView {
             Thing::Row(row) if super::needs_card::on_card(row) => (front.as_deref() == Some(row.id.as_str())).then(|| self.needs_card(id, row, true, look, cx)),
             _ => Some(self.thing_row(id, thing, look, cx)),
         };
+        // The open list stands in the card's place, so it holds every ask in Fleet's sections, the card's own among them.
         div()
             .flex()
             .flex_col()
@@ -1768,8 +1778,16 @@ impl JobView {
     pub(super) fn settle_row(&mut self, item: &str, route: &'static str, body: Result<String, String>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(job) = self.shown.clone() else { return };
         self.drop_row_box();
+        // The last question of a card answered, the call stays put away until the thread head drops it: the head comes after
+        // the list, and in between it would draw the card again.
+        let call = super::one_ask::call_of(item).filter(|call| {
+            let others = self.record(&job, cx).map(|record| record.waiting_for.iter().filter(|one| super::one_ask::call_of(&one.id) == Some(*call) && one.id != item).map(|one| one.id.clone()).collect::<Vec<_>>()).unwrap_or_default();
+            others.iter().all(|one| self.dock_of(&job).is_some_and(|dock| dock.hidden.contains(one)))
+        });
+        let call = call.map(super::one_ask::call_key);
         if let Some(dock) = self.dock_mut() {
             dock.hidden.insert(item.to_string());
+            dock.hidden.extend(call.clone());
             if dock.detail.as_deref() == Some(&format!("item:{item}")) {
                 dock.detail = None;
             }
@@ -1785,6 +1803,9 @@ impl JobView {
             move |this, why, cx| {
                 if let Some(page) = this.pages.get_mut(&back) {
                     page.dock.hidden.remove(&item);
+                    if let Some(call) = &call {
+                        page.dock.hidden.remove(call);
+                    }
                     page.dock.said.insert(format!("item:{item}"), why);
                 }
                 cx.notify();
@@ -2082,11 +2103,6 @@ impl JobView {
             Thing::Ask(ask) if ask.call.questions.is_empty() => self.permission(id, ask, look, cx),
             Thing::Ask(ask) => self.deck(id, &ask.call.call, &ask.call.questions, true, false, super::deck::Source::Call(ask.call.call.clone()), look, cx),
             Thing::Lapsed(lapsed) => self.deck(id, &lapsed.id, &lapsed.questions, true, false, super::deck::Source::Lapsed(lapsed.id.clone()), look, cx),
-            // A round of a quiz is a deck of its own: its questions, a note under each, and the round's end.
-            Thing::Row(row) if row.source == WaitingSource::Quiz => match self.quiz_card(id, &row.id, cx) {
-                Some((card, questions)) => self.deck(id, &row.id, &questions, true, false, super::deck::Source::Quiz(Rc::new(card)), look, cx),
-                None => Pinned::body(div().into_any_element()),
-            },
             // A Job's builds to try are never a question: its newest open build is drawn whole, with its own answers.
             Thing::Row(row) if row.source == WaitingSource::ReadyToTry => Pinned::body(self.ready_in_band(id, look, cx)),
             Thing::Row(row) if super::needs_card::on_card(row) => Pinned::body(self.needs_card(id, row, false, look, cx)),
