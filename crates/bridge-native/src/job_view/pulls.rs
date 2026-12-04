@@ -668,7 +668,7 @@ impl JobView {
             .children(act)
             .child(press.unwrap_or_else(|| div().flex_none().size(look.length(token::H_CONTROL_SM)).into_any_element()));
         let (job, key, pressed) = (id.to_string(), item.key.clone(), pull.clone());
-        let row = self.list_row(super::side_list::Tab::Pulls, item, on, Some(acts.into_any_element()), now, look).on_click(cx.listener(move |this, _, window, cx| {
+        let row = self.side_row(super::side_list::Tab::Pulls, item, on, Some(acts.into_any_element()), now, look).on_click(cx.listener(move |this, _, window, cx| {
             this.list_pressed(&job, super::side_list::Tab::Pulls, &key, window, cx);
             this.open_pull(pressed.clone(), window, cx);
         }));

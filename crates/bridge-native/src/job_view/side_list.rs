@@ -638,7 +638,7 @@ impl JobView {
 
     /// The row every list draws: the glyph in its tinted square, the number, the title, a mark where one applies, and the
     /// time in a column of one width down the list. `trail` stands after the time, at one width too where a tab has it.
-    pub(super) fn list_row(&self, tab: Tab, item: &Item, on: bool, trail: Option<AnyElement>, now: DateTime<Local>, look: &Look) -> gpui::Stateful<gpui::Div> {
+    pub(super) fn side_row(&self, tab: Tab, item: &Item, on: bool, trail: Option<AnyElement>, now: DateTime<Local>, look: &Look) -> gpui::Stateful<gpui::Div> {
         let key = &item.key;
         let tile_side = look.length(token::SPACE_6) + look.length(token::BORDER_WIDTH) * 2.;
         let hue = look.color(item.glyph.hue);

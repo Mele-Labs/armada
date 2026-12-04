@@ -258,7 +258,7 @@ impl JobView {
     fn issue_list_row(&self, id: &SharedString, row: &Item, item: &IssueItem, on: bool, now: chrono::DateTime<Local>, look: &Look, cx: &Context<Self>) -> AnyElement {
         let key = item.key();
         let (job, pressed, list_key) = (id.to_string(), item.clone(), row.key.clone());
-        let drawn = self.list_row(Tab::Issues, row, on, None, now, look).on_click(cx.listener(move |this, _, window, cx| {
+        let drawn = self.side_row(Tab::Issues, row, on, None, now, look).on_click(cx.listener(move |this, _, window, cx| {
             this.list_pressed(&job, Tab::Issues, &list_key, window, cx);
             this.open_issue(pressed.clone(), window, cx);
         }));
