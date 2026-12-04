@@ -816,6 +816,7 @@ export function Thread({
   const doneSince =
     read.thread.session.state === "live" ? read.thread.session.done_since : undefined;
   const doneSummary = doneSince === undefined ? undefined : read.thread.session.done_summary;
+  const doneSignOff = doneSince === undefined ? undefined : read.thread.session.done_sign_off;
   const planPending =
     approval !== undefined &&
     !approval.approved &&
@@ -1091,6 +1092,7 @@ export function Thread({
       {doneSince === undefined ? null : (
         <div className="pk-done" role="status">
           {doneSummary === undefined ? null : <p className="pk-done__says">{doneSummary}</p>}
+          {doneSignOff === undefined ? null : <p className="pk-done__sign-off">{doneSignOff}</p>}
           <Button
             variant="secondary"
             size="sm"

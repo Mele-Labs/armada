@@ -28,14 +28,20 @@ pub struct Focus {
 /// written against the list grouped by project, where each Job they press stands in view.
 const BY_STATE: [&str; 4] = ["jobs-screens", "native-snooze", "jobs-ended-glyph", "jobs-view"];
 
+/// The walks that ask him to judge what mocks look like, which draw them in the hidden web view and not as the fixture.
+const REAL_PAGES: [&str; 1] = ["needs-quiz-and-takes"];
+
 /// Why a walk on the sheet's screen has no screen: the sheet handed in no door to make it.
 const NO_SHEET: &str = "no Start-a-Job sheet is handed in";
 
 impl Stage {
     pub fn new(walk: &Walk, window: &mut Window, cx: &mut App) -> Result<Stage, String> {
         crate::terminal::shells::hold_walk(cx);
-        // A walk draws a mock page as the fixture picture: no web view is opened.
+        // A walk draws a mock page as the fixture picture: no web view is opened. One that asks him to judge mocks draws them.
         crate::scene::mock_view::hold_walk(cx);
+        if REAL_PAGES.contains(&walk.name) {
+            crate::scene::mock_view::hold_pages(cx);
+        }
         // A walk starts with nothing kept; what it forgets here is only in memory, never in the owner's file.
         crate::drafts::forget_all(cx);
         crate::pairing::begin_mock(walk.scenario, cx);
@@ -210,6 +216,9 @@ impl Stage {
                 }
                 if walk.name == crate::settings::walk::REVIEW_RULE {
                     over.update(cx, |over, cx| over.with_review_rule(cx));
+                }
+                if walk.name == crate::settings::walk::REVIEW_CHECKS {
+                    over.update(cx, |over, cx| over.with_review_checks(cx));
                 }
                 if walk.name == crate::settings::walk::JUDGE_RULES {
                     over.update(cx, |over, cx| over.with_judge_rules(cx));

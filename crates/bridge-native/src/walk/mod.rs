@@ -232,6 +232,9 @@ pub struct Walk {
     pub steps: &'static [Step],
 }
 
+/// The leftovers ask on the Needs you card, as `native-check-leftovers` aims at it.
+const CARD: &str = "Checks left: PR #212 \u{b7} Add invoice export";
+
 /// The screens a walk can play on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
@@ -546,8 +549,25 @@ pub static WALKS: &[Walk] = &[
             step("Next goes to the second question", Verb::Open("button", "Next"), "group", "How long does Fleet wait on an errand?"),
             step("The Job asks a question while the round is open; the round stays on the second question", Verb::Asked("quiz-job-asks"), "group", "How long does Fleet wait on an errand?"),
             step("The first question keeps its pick", Verb::Look, "button", "Verbs: Start a Job"),
-            step("The new question waits on the card over the box, and takes nothing from the round", Verb::Look, "article", "Question: Where does an errand's log go?"),
+            step("The new question waits behind the round as a dot in the band, and takes nothing from it", Verb::Look, "button", "Question: Where does an errand's log go?"),
             step("A pick goes on to the last question, as before", Verb::Open("radio", "Until it ends"), "group", "Who flips a switch?"),
+        ],
+    },
+    Walk {
+        name: "needs-quiz-and-takes",
+        title: "A quiz round and takes on one Job: one ask at a time, the takes side by side",
+        screen: Screen::Jobs,
+        scenario: "needs-quiz-and-takes",
+        steps: &[
+            step("A press on a Job opens it on its quiz round, alone in the card over the box", Verb::Press, "row", "Native Bridge foundation"),
+            step("The round stands at its full height: its band, the question in front and every option, readable", Verb::Look, "article", "Question: Quiz: Chat rows, round 1"),
+            step("Its options", Verb::Look, "radio", "The agent type"),
+            step("The band holds a dot for the round and one for the takes", Verb::Look, "list", "Asks"),
+            step("› brings the takes to the front in place of the round", Verb::PressOn("button", "Next ask"), "article", "Takes: Which mark reads best on a chat row?"),
+            step("The takes stand side by side, up to three across, each picture as wide as its column", Verb::Wheel("article", "Takes: Which mark reads best on a chat row?", 600), "radio", "Pick Emoji per Job"),
+            step("A press on a take selects it: an accent outline and tint, and nothing is sent", Verb::PressWithin("article", "Takes: Which mark reads best on a chat row?", "Pick Emoji per Job"), "radio", "Chosen: Emoji per Job"),
+            step("The eye draws it large: it zooms in place, and the takes either side are a press at its edges", Verb::PressWithin("article", "Takes: Which mark reads best on a chat row?", "See Emoji per Job larger"), "button", "Next take"),
+            step("Send pick sends it, and the round steps up again", Verb::PressWithin("article", "Takes: Which mark reads best on a chat row?", "Send pick"), "article", "Question: Quiz: Chat rows, round 1"),
         ],
     },
     Walk {
@@ -3282,6 +3302,48 @@ pub static WALKS: &[Walk] = &[
         ],
     },
     Walk {
+        name: "native-check-leftovers",
+        title: "What a pull request's review tools left after the Job's fix round, as an ask on the Needs you card",
+        screen: Screen::Jobs,
+        scenario: "check-leftovers",
+        steps: &[
+            step("A Job whose pull request's review tools left something: the Needs you card over the box asks its question first", Verb::Press, "row", "Native Bridge foundation"),
+            step("\u{203a} steps to the next ask: what the review tools left, with the pull request as its question", Verb::Open("button", "Next ask"), "article", CARD),
+            step("Under it, what the Job fixed and that the merge is held", Verb::Look, "status", "The Job fixed 3 findings. The merge is held."),
+            step("Each finding is one shut row: its dot, title, tool and weight, file, and Disputed where the Job disputes it", Verb::Look, "list", "Findings left"),
+            step("A press opens the blocking one: its detail, its lines at the head, and the Job's reason", Verb::Open("button", "Show Date filter built by string concatenation"), "group", "Lines 48 on"),
+            step("The Job's dispute stands under the lines, then the acts on it", Verb::Look, "listitem", "Date filter built by string concatenation, SQL safety Blocking, src/db/export.rs:48\u{2013}52"),
+            step("Its file opens the PR beside the Job on Files, landed on the finding's lines", Verb::Open("link", "src/db/export.rs:48\u{2013}52"), "group", "Lines 48 to 52 of src/db/export.rs"),
+            step("Esc puts the PR away", Verb::Key("escape"), "article", CARD),
+            step("Discuss's tooltip says what it does", Verb::Hover, "button", "Discuss, Date filter built by string concatenation"),
+            step("Discuss quotes the finding into the box, the caret under it", Verb::Open("button", "Discuss, Date filter built by string concatenation"), "textbox", "Message"),
+            step("A press on the row shuts it again", Verb::Open("button", "Hide Date filter built by string concatenation"), "button", "Show Date filter built by string concatenation"),
+            step("Checks past the cap wait, with the press that runs them", Verb::Look, "status", "Checks held at this PR's $4.00 cap"),
+            step("Its tooltip says how far they run", Verb::Hover, "button", "Run them"),
+            step("Run them starts the held checks", Verb::Gone, "button", "Run them"),
+            step("They go on until the next push", Verb::Look, "status", "Runs go on until the next push"),
+            step("\u{2039} steps back to the question, which still waits", Verb::Open("button", "Previous ask"), "article", "Question: Which date format does the export write?"),
+            step("Esc folds the card to its band, and the thread has its room", Verb::Key("escape"), "region", "Thread"),
+            step("In the thread, the checks card marks Risks blocking", Verb::Wheel("region", "Thread", -240), "group", "Risks, blocking"),
+            step("Its finding holds the merge, and the Job's dispute stands under it", Verb::Look, "listitem", "Retry loop has no cap in sync_orders, blocking, Disputed: sync_orders stops after five tries, in the caller."),
+        ],
+    },
+    Walk {
+        name: "native-check-ask",
+        title: "Ask me checks waiting on a pull request, as one ask on the Needs you card",
+        screen: Screen::Jobs,
+        scenario: "check-ask",
+        steps: &[
+            step("A Job whose pull request has Ask me checks: the Needs you card asks to run them", Verb::Press, "row", "Native Bridge foundation"),
+            step("The PR is the question, and a blocking check means the merge waits too", Verb::Look, "status", "These checks wait for your OK. The merge waits for your answer."),
+            step("Each check with its model and files, and Blocking where it blocks, every one ticked", Verb::Look, "list", "Checks to run"),
+            step("Run says how many it runs", Verb::Hover, "button", "Run 3"),
+            step("A press unticks Risks", Verb::Press, "checkbox", "Risks, Opus, All files"),
+            step("Run now says 2", Verb::Look, "button", "Run 2"),
+            step("Run 2 runs those two and skips Risks, and the ask goes", Verb::Gone, "button", "Run 2"),
+        ],
+    },
+    Walk {
         name: "native-handoff-card",
         title: "A Job past its context limit asks whether it carries on in a new Job",
         screen: Screen::Jobs,
@@ -3611,13 +3673,11 @@ pub static WALKS: &[Walk] = &[
             step("A walk that built is the row it always was: it waits on him, and one press opens it", Verb::Look, "button", "Strip marks, waits on you"),
             step("The walk's own bar holds Ship it, first, which lands the change without previewing it in the app", Verb::Hover, "button", "Ship it"),
             step("And Approve, which previews it in the app before landing it", Verb::Hover, "button", "Approve"),
-            step("The builds to try stand above the walk cards, one line each", Verb::WheelTo("region", "Thread", -300), "button", "Sketch boxes drawn as cards, Ready"),
-            press_on("A build waiting on him opens whole under the rows", "button", "Sketch boxes drawn as cards, Ready", "region", "Thread"),
-            step("Skip stands with its other answers", Verb::WheelTo("region", "Thread", -200), "button", "Skip"),
-            step("Skip lands it without trying it in his preview", Verb::Hover, "button", "Skip"),
+            step("The builds to try wait in the card over the box, one in front and a dot for each", Verb::Look, "button", "Now: Build to try: Sketch boxes drawn as cards"),
+            step("Skip stands with its other answers: Skip lands it without trying it in his preview", Verb::Hover, "button", "Skip"),
             press_on("Skip answers the build, and the next open build comes up", "button", "Skip", "region", "Thread"),
             step("The build he skipped is one line at its own time, and reads Skipped where an answered one reads Looks good", Verb::WheelTo("region", "Thread", -300), "listitem", "Ready to try: Sketch boxes drawn as cards, Skipped"),
-            step("Read a little up from it, and the whole line stands in view", Verb::Wheel("region", "Thread", -160), "listitem", "Ready to try: Sketch boxes drawn as cards, Skipped"),
+            step("The whole line stands in view", Verb::Lead("region", "Thread"), "listitem", "Ready to try: Sketch boxes drawn as cards, Skipped"),
         ],
     },
     Walk {
@@ -4099,6 +4159,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::Settings,
         scenario: "pr-checks",
         steps: crate::settings::walk::REVIEW_RULE_STEPS,
+    },
+    Walk {
+        name: crate::settings::walk::REVIEW_CHECKS,
+        title: "Review checks: chips, files, prompt and the cap per PR",
+        screen: Screen::Settings,
+        scenario: "pr-checks",
+        steps: crate::settings::walk::REVIEW_CHECKS_STEPS,
     },
     Walk {
         name: crate::settings::walk::JUDGE_RULES,

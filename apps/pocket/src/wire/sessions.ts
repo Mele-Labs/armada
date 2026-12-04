@@ -14,7 +14,7 @@ import type { JudgeReading } from "./judge";
 import type { InFlight } from "./lifecycles";
 import type { LiveWait } from "./live-waits";
 import type { LoadoutSummary } from "./loadout";
-import type { CheckLeftovers } from "./pr-checks";
+import type { CheckAsk, CheckLeftovers } from "./pr-checks";
 import type { PullRequestDraft } from "./pull-requests";
 import type { QuizView } from "./quiz";
 import type { RingBand } from "./ring-band";
@@ -473,7 +473,15 @@ export type WaitingSource =
    * `rule_on_dispute`, never with `answer_waiting`, and gone once nothing is left. Dismissing it is refused.
    * Listed only while the Job is live. Since 2 Dec 2026.
    */
-  | "check_leftovers";
+  | "check_leftovers"
+  /**
+   * Fleet: review checks set to Ask me matched a moment on one of the Job's pull requests and wait for the owner's
+   * OK before any runs. One a pull request, kept in the store and never the agent's: id
+   * `check_ask:<repository>#<number>`, text `Run <names> on #<number> <title>?`, a `message` act that opens the Job,
+   * and `check_ask` the ask. Answered with `run_asked_checks` and `skip_asked_checks`, never with `answer_waiting`.
+   * Dismissing it is refused. A blocking check waiting holds the merge. Listed only while the Job is live. Since 3 Dec 2026.
+   */
+  | "check_ask";
 
 /**
  * What a Session is doing, read from what happened and never from what the agent said. One answer,
@@ -623,6 +631,8 @@ export type WaitingItem = {
   quiz?: QuizView;
   /** On a `check_leftovers` item only: what the review tools left on the pull request. Absent otherwise. */
   check_leftovers?: CheckLeftovers;
+  /** On a `check_ask` item only: the Ask me checks waiting on the pull request. Absent otherwise. */
+  check_ask?: CheckAsk;
   /**
    * The project's first mate's reading of this ask, from `read_item`, beside the Job's own `read`, `about_jobs` and
    * `area`, which it never changes. Present only while the item is open. Absent where the first mate gave none.
@@ -926,6 +936,8 @@ export type SessionRecord = {
   done_since?: Instant;
   /** What the agent said the Job achieved, given with `all_done`. Stands and clears with `done_since`. */
   done_summary?: string;
+  /** The line the agent signed off with, given with `all_done`. Stands and clears with `done_since`. */
+  done_sign_off?: string;
   /**
    * A hosted Job's running summary of what it has done, one or two sentences a small model
    * rewrites when a turn ends and when a call goes to the person. Absent until one is written,

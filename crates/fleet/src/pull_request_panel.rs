@@ -538,6 +538,14 @@ impl PullRequestPanel for Fleet {
         self.check_cap_released(release).await
     }
 
+    async fn run_asked_checks(self: std::sync::Arc<Self>, run: ipc::RunAskedChecks) -> Result<ipc::CheckAskAnswered, Refusal> {
+        self.check_asks_run(run).await
+    }
+
+    async fn skip_asked_checks(self: std::sync::Arc<Self>, skip: ipc::SkipAskedChecks) -> Result<ipc::CheckAskAnswered, Refusal> {
+        self.check_asks_skipped(skip).await
+    }
+
     async fn get_review_runs(&self, manifest_id: ManifestId, number: u64) -> Result<ipc::ReviewRuns, Refusal> {
         self.review_runs_read(manifest_id, number).await
     }

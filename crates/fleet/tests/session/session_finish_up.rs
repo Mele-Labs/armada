@@ -127,7 +127,7 @@ async fn all_done_gives_back_a_merged_slot_and_its_branch_and_ends_in_one_call()
     };
     rig.fleet.store().lock().await.attach(&row, false).unwrap();
 
-    let record = rig.fleet.all_done(None, ipc::AllDone { session_id: Some(id.clone()), summary: None }).await.unwrap();
+    let record = rig.fleet.all_done(None, ipc::AllDone { session_id: Some(id.clone()), summary: None, sign_off: None }).await.unwrap();
 
     assert!(record.done_since.is_some(), "done is stamped");
     assert_eq!(rig.fleet.fake_vcs().slot_holders(&rig.root)[1], None, "the slot is given back");

@@ -18,7 +18,7 @@
 //! workflow has no scope yet.
 
 pub mod armada;
-mod ask;
+pub(crate) mod ask;
 mod bar;
 mod draft;
 mod in_place;

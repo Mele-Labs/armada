@@ -258,6 +258,7 @@ fn what_a_job_asks_waits_on_the_first_mate_unless_it_is_his_by_kind_by_time_by_w
         about_jobs: Vec::new(),
         area: None,
         check_leftovers: None,
+        check_ask: None,
         first_mate: None,
     };
     let now = Timestamp::from_rfc3339("2026-12-02T10:30:00.000Z");

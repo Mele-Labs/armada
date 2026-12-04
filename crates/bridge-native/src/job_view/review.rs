@@ -44,15 +44,21 @@ pub(super) enum Kind {
     /// A build the Job offered to try, one item for each still asking: drawn as the Ready to try card draws it, with what he approved
     /// and what was built side by side, and answered there (`ready_card.rs`), so the sheet offers no Approve or Dismiss of its own.
     Build,
+    /// A round of a quiz: only the Needs you card holds it, one ask among the others (`deck_quiz::quiz_asks`). The sheet never does.
+    Quiz,
     /// A question the Job put with options and nothing to read: answered by an option, or in words.
     Question,
+    /// What a pull request's review tools left after the Job's fix round, answered finding by finding (`leftovers_card.rs`).
+    Leftovers,
+    /// The Ask me checks waiting on one pull request, ticked and run or skipped together (`check_ask_card.rs`).
+    CheckAsk,
 }
 
 impl Kind {
     /// Whether the item is answered in its own detail, by its parts or its build's four answers, and never by the sheet's
     /// Approve, Ask for changes and Dismiss.
     pub(super) fn answers_inside(self) -> bool {
-        matches!(self, Kind::Artifact | Kind::Build)
+        matches!(self, Kind::Artifact | Kind::Build | Kind::Leftovers | Kind::CheckAsk)
     }
 }
 
@@ -68,6 +74,8 @@ pub(super) enum Ask {
     Draft,
     Question,
     Build,
+    Leftovers,
+    CheckAsk,
 }
 
 impl Ask {
@@ -82,6 +90,8 @@ impl Ask {
             Ask::Draft => ("file-text", "Draft", token::KIND_SETUP),
             Ask::Question => ("message-circle-question-mark", "Question", token::STATUS_REJECTED),
             Ask::Build => ("flask-conical", "Build to try", token::STATUS_COMPLETED_SUCCESS),
+            Ask::Leftovers => ("shield-alert", "Checks left", token::STATUS_COMPLETED_FAILED),
+            Ask::CheckAsk => ("list-checks", "Checks to run", token::STATUS_AWAITING_REVIEW),
         }
     }
 
@@ -91,6 +101,8 @@ impl Ask {
             Ask::Takes => "Pick one",
             Ask::Question => "Answer",
             Ask::Build => "Try it",
+            Ask::Leftovers => "Waive or send back each finding",
+            Ask::CheckAsk => "Run or skip",
             Ask::Plan | Ask::Drawing | Ask::Prototype | Ask::Page | Ask::Draft => "Approve",
         }
     }
@@ -436,6 +448,10 @@ pub(super) fn build(job: &str, waiting: &[WaitingItem], head: &ThreadHead, threa
                 WaitingSource::Agent | WaitingSource::AskCard | WaitingSource::LapsedAsk if !one.options.is_empty() && one.artifact.is_none() && !shows_more(one, head) => {
                     Some(item(Kind::Question, one.text.clone(), None, None, true))
                 }
+                // What a pull request's review tools left is one ask, answered finding by finding.
+                WaitingSource::CheckLeftovers if one.check_leftovers.is_some() => Some(item(Kind::Leftovers, one.text.clone(), None, None, false)),
+                // The Ask me checks on a pull request are one ask, named by the PR.
+                WaitingSource::CheckAsk => one.check_ask.as_ref().map(|card| item(Kind::CheckAsk, super::check_ask_card::head_said(card), None, None, false)),
                 // A Job's one Needs you row stands for each build still to try, which the loop after this one lists.
                 _ => None,
             }
@@ -566,6 +582,18 @@ pub(super) fn settle_rows(rows: &mut HashMap<String, Row>, outcomes: &[ItemOutco
 
 fn note_key(job: &str, item: &str) -> String {
     format!("review:{job}:{item}:note")
+}
+
+/// Fleet's stock why for an ask the work waits on, which the owner took off every card on 3 Dec: it says nothing the ask
+/// does not. Fleet still sends it where the Job named no why of its own.
+const STOCK_WHY: &str = "The work waits on your answer";
+
+/// Fleet's stock why for a build to try, which he took off the same day: it repeats the Ready to try head over it.
+const STOCK_WHY_TRY: &str = "The work is ready to try";
+
+/// A row's why, or none where it is one of Fleet's stock lines.
+fn own_why(row: &WaitingItem) -> String {
+    if matches!(row.why.trim(), STOCK_WHY | STOCK_WHY_TRY) { String::new() } else { row.why.clone() }
 }
 
 impl JobView {
@@ -724,12 +752,12 @@ impl JobView {
 
     /// Each item's place on Fleet's list and why it stands there, in the order of `items`: 0 and no why where no row stands for it.
     fn fleet_places(&self, job: &str, items: &[Item], waiting: &[WaitingItem]) -> Vec<(u32, String)> {
-        items.iter().map(|item| self.standing_row(job, item, waiting).map_or((0, String::new()), |row| (row.order, row.why.clone()))).collect()
+        items.iter().map(|item| self.standing_row(job, item, waiting).map_or((0, String::new()), |row| (row.order, own_why(row)))).collect()
     }
 
     /// Where `item` stands among Job `job`'s open asks, and why, as Fleet put it.
     pub(super) fn fleet_place(&self, job: &str, item: &Item, cx: &gpui::App) -> (u32, String) {
-        self.record(job, cx).and_then(|record| self.standing_row(job, item, &record.waiting_for)).map_or((0, String::new()), |row| (row.order, row.why.clone()))
+        self.record(job, cx).and_then(|record| self.standing_row(job, item, &record.waiting_for)).map_or((0, String::new()), |row| (row.order, own_why(row)))
     }
 
     /// Each ask titled by its question, as the Job put it on his list: the waiting row's words, where one stands for the item.
@@ -740,6 +768,8 @@ impl JobView {
         for item in items.iter_mut() {
             let row = match item.kind {
                 Kind::Build if builds != 1 => None,
+                // Named by its PR, not Fleet's sentence listing every check, which the rows under it say.
+                Kind::CheckAsk => None,
                 Kind::Build | Kind::Artifact => self.standing_row(job, item, waiting),
                 _ => waiting.iter().find(|one| one.id == item.id),
             };
@@ -1136,12 +1166,15 @@ impl JobView {
     /// What the sheet draws an ask as.
     pub(super) fn ask_of(&self, item: &Item) -> Ask {
         match item.kind {
+            Kind::Quiz => Ask::Question,
             Kind::Plan => Ask::Plan,
             Kind::Sketch => Ask::Drawing,
             Kind::Document => Ask::Page,
             Kind::Draft => Ask::Draft,
             Kind::Build => Ask::Build,
             Kind::Question => Ask::Question,
+            Kind::Leftovers => Ask::Leftovers,
+            Kind::CheckAsk => Ask::CheckAsk,
             Kind::Artifact => self.artifact_ask(item),
         }
     }
@@ -1172,6 +1205,8 @@ impl JobView {
             }
             Ask::Question => (if self.review_all_held(cx) { "Submit" } else { "Next" }.to_string(), self.review().is_some_and(|review| review.held.contains_key(&item.key()))),
             Ask::Build => ("Looks good".to_string(), self.build_card(item, cx).is_some_and(|card| super::ready_card::live(&card))),
+            // Each finding is answered in the body; the bar only steps on.
+            Ask::Leftovers | Ask::CheckAsk => ("Next".to_string(), true),
             _ => ("Approve".to_string(), !item.read && self.item_asks(item, cx)),
         }
     }
@@ -1181,6 +1216,7 @@ impl JobView {
     fn review_offers_second(&self, item: &Item, ask: Ask, cx: &gpui::App) -> bool {
         match ask {
             Ask::Takes | Ask::Question | Ask::Build => true,
+            Ask::Leftovers | Ask::CheckAsk => false,
             // An artifact's parts take his words as a send back of each part that still asks.
             _ if item.kind == Kind::Artifact => true,
             _ => item.send_back && !item.read && self.item_asks(item, cx),
@@ -1206,6 +1242,7 @@ impl JobView {
                 let Some(card) = self.build_card(&item, cx) else { return };
                 self.as_job(&item.job, |this| this.answer_ready(SHEET, &card, ipc::ReadyAnswer::LooksGood, window, cx));
             }
+            Kind::Leftovers | Kind::CheckAsk => {}
             Kind::Question => {
                 if self.review_all_held(cx) {
                     self.review_submit(window, cx);
@@ -1218,6 +1255,8 @@ impl JobView {
                 self.review_approve(window, cx);
                 return;
             }
+            // A round of a quiz is never in the sheet: the Needs you card holds it.
+            Kind::Quiz => return,
         }
         self.review_after(&item.key(), window, cx);
     }
@@ -1274,6 +1313,7 @@ impl JobView {
                 let Some(card) = self.build_card(&item, cx) else { return };
                 self.as_job(&item.job, |this| this.answer_ready(SHEET, &card, ipc::ReadyAnswer::NeedsRework { words }, window, cx));
             }
+            Kind::Leftovers | Kind::CheckAsk => return,
             Kind::Question => {
                 // His words are held with the answer, and stay in the box to change until Submit sends them.
                 if let Some(review) = self.review_mut() {
@@ -1286,6 +1326,7 @@ impl JobView {
                 self.send_back(item, &words, extras, window, cx);
                 return;
             }
+            Kind::Quiz => return,
         }
         self.keep_words(&note_key(&item.job, &item.id), "", cx);
         self.review_after(&key, window, cx);
@@ -1399,6 +1440,8 @@ impl JobView {
                 let body = ipc::encode(&ipc::DismissWaiting { session_id: SessionId::carried(item.job.clone()), item_id: waiting, reason: None, misread: false });
                 self.review_waiting(&item, Verdict::Dismissed, "/sessions/waiting/dismiss", body, window, cx);
             }
+            // What the review tools left is settled finding by finding, never dismissed whole.
+            Kind::Leftovers | Kind::CheckAsk => {}
             Kind::Question => {
                 if row.verdict.is_some() {
                     return;
@@ -1416,6 +1459,7 @@ impl JobView {
                 let body = dismiss_batch(&[&item]);
                 self.review_send(vec![item], Verdict::Dismissed, "/sessions/items/dismiss", ipc::encode(&body), window, cx);
             }
+            Kind::Quiz => {}
         }
     }
 
@@ -2590,6 +2634,7 @@ impl JobView {
         let job = item.job.as_str();
         let (Some(held), Some(page)) = (self.thread(job, cx), self.pages.get(job)) else { return self.review_skeleton(look) };
         match item.kind {
+            Kind::Quiz => self.review_skeleton(look),
             Kind::Artifact if ask == Ask::Takes => self.sheet_takes(item, look, cx).unwrap_or_else(|| self.review_parts(item, look, cx)),
             Kind::Artifact => self.review_parts(item, look, cx),
             Kind::Build => match self.build_card(item, cx) {
@@ -2597,6 +2642,8 @@ impl JobView {
                 None => self.review_skeleton(look),
             },
             Kind::Question => self.review_question(item, look, cx),
+            Kind::Leftovers => self.leftovers_answers(job, &item.id, look, cx).unwrap_or_else(|| self.review_skeleton(look)),
+            Kind::CheckAsk => self.check_ask_answers(job, &item.id, look, cx).unwrap_or_else(|| self.review_skeleton(look)),
             Kind::Plan => {
                 let card = held.head.plan.as_ref();
                 let record = self.record(job, cx);

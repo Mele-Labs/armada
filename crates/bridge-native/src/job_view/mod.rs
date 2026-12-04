@@ -38,6 +38,8 @@ mod draft_doc;
 mod dock;
 mod stuck_row;
 mod needs_card;
+mod leftovers_card;
+mod check_ask_card;
 mod done;
 mod goal_card;
 mod retro_pane;
@@ -127,7 +129,7 @@ pub(crate) mod sketch_pad;
 mod sketch_card;
 mod sketch_notes;
 mod sketch_read;
-mod subagent_read;
+pub(crate) mod subagent_read;
 mod zoom;
 mod zoomer;
 mod panes;
@@ -185,7 +187,7 @@ mod runs;
 pub(crate) mod talk;
 mod tool_icons;
 mod agent_mark;
-mod tune;
+pub(crate) mod tune;
 pub(crate) mod wire;
 mod waits_for;
 mod walk_card;
@@ -528,6 +530,9 @@ pub struct JobView {
     pane: Option<gpui::Pixels>,
     /// The height of the shown thread's list when it was last drawn: a pinned sketch is cut to it.
     pane_height: Option<gpui::Pixels>,
+    /// The window's height when it was last drawn: what a picture in the Needs you card is sized from, which the card's own
+    /// height cannot move, unlike the thread's.
+    window_height: gpui::Pixels,
     /// Which Jobs' maps are open under the header, and a mock scenario's maps.
     job_maps_state: job_map::MapState,
     /// How wide each sketch drawn inside a plan was last drawn, by its key: its drawing is sized to it.
@@ -608,6 +613,9 @@ pub struct JobView {
     sketch_reading: Option<sketch_read::Reading>,
     /// The zoom of the drawing the review panel's detail holds in place, and the scene key it draws under.
     detail_zoom: Option<reader_sheet::DetailZoom>,
+    /// Each Job's asks as the card last drew them while its list and thread head agreed, which it keeps drawing while one has
+    /// come and the other not (`one_ask::Agreed`).
+    agreed: RefCell<HashMap<String, one_ask::Agreed>>,
     /// Where the keys were when a press asked to read an artifact, before anything it does moved them: the panel gives them back.
     review_from: Option<FocusHandle>,
     /// His notes on a sketch's parts, held until he sends them, by the sketch they are on (`sketch:<job>:<card>`).
@@ -813,6 +821,7 @@ impl JobView {
             switched: None,
             pane: None,
             pane_height: None,
+            window_height: gpui::px(0.),
             job_maps_state: job_map::MapState { open: if mock_on { job_map::fixture::open() } else { Default::default() }, mock: if mock_on { job_map::fixture::maps() } else { Vec::new() }, places: Default::default() },
             plan_columns: HashMap::new(),
             for_open: HashSet::new(),
@@ -854,6 +863,7 @@ impl JobView {
             pictures: pictures::Pictures::default(),
             sketch_reading: None,
             detail_zoom: None,
+            agreed: RefCell::new(HashMap::new()),
             review_from: None,
             sketch_notes: HashMap::new(),
             typing: None,
@@ -1497,6 +1507,7 @@ impl Render for JobView {
             self.pages.values().for_each(|page| page.list.remeasure());
             window.request_animation_frame();
         }
+        self.window_height = window.viewport_size().height;
         // A pinned sketch is cut to the thread's height, so a change of it measures the thread again.
         // The region's own height, not the list's: the call chip's room is padding inside the region, and a room that shrank
         // with the chip would cut the pin again, measure the list, and so show or hide the chip, every frame.

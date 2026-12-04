@@ -490,7 +490,6 @@ impl JobView {
             things.iter().find_map(|thing| match thing {
                 Thing::Ask(ask) if !ask.call.questions.is_empty() => Some((ask.call.call.clone(), ask.call.questions.clone(), false)),
                 Thing::Lapsed(lapsed) => Some((lapsed.id.clone(), lapsed.questions.clone(), false)),
-                Thing::Row(row) if row.source == ipc::WaitingSource::Quiz => self.quiz_card(&id, &row.id, cx).map(|(_, questions)| (row.id.clone(), questions, false)),
                 Thing::Row(row) if !super::dock::row_options(row).is_empty() && detail.as_deref() == Some(&format!("item:{}", row.id)) => Some((
                     row.id.clone(),
                     vec![AskedQuestion {
@@ -505,6 +504,13 @@ impl JobView {
             })
         };
         let Some((key, questions, no_other)) = found else { return };
+        self.deck_digit(&key, &questions, no_other, n, window, cx);
+    }
+
+    /// `n` on the deck under `key`: that option of the front question, Other one past the last, or a choice of a round's end.
+    pub(super) fn deck_digit(&mut self, key: &str, questions: &[AskedQuestion], no_other: bool, n: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(id) = self.shown.clone() else { return };
+        let key = key.to_string();
         let deck = self.deck_of(&id, &key, questions.len());
         let front = deck.front.min(questions.len().saturating_sub(1));
         let Some(question) = questions.get(front) else { return };

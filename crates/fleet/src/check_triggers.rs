@@ -27,9 +27,9 @@ pub struct ReviewRule {
 }
 
 impl ReviewRule {
-    /// The tools that run at `moment`.
+    /// The tools that run at `moment`. A tool switched off runs at none.
     pub fn at(&self, moment: ReviewTrigger) -> impl Iterator<Item = &ReviewToolPick> {
-        self.picks.iter().filter(move |pick| pick.on.contains(&moment))
+        self.picks.iter().filter(move |pick| !pick.off && pick.on.contains(&moment))
     }
 
     pub fn pick(&self, tool: &str) -> Option<&ReviewToolPick> {
@@ -134,6 +134,7 @@ impl Fleet {
             true => Vec::new(),
             false => self.tools_admitted(&id, &manifest, number, &picks).await.map_err(refused)?,
         };
+        let tools = self.check_asks_split(&id, &manifest, number, tools).await;
         let started = self.check_tools_started(&id, &manifest, number, &tools, false).await;
         Ok(ipc::ChecksStarted { number, head: started.set.map(|set| set.head), tools: started.tools, refused: started.refused })
     }
@@ -289,6 +290,7 @@ impl Fleet {
             .filter(|pick| on_workflow(pick) && scope_touched(pick, changed) && admits_features(pick, &slugs))
             .map(|pick| pick.id.as_str().to_string())
             .collect();
+        let tools = self.check_asks_split(job, manifest, number, tools).await;
         self.check_tools_started(job, manifest, number, &tools, false).await;
     }
 }

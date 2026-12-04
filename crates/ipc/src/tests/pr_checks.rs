@@ -115,6 +115,7 @@ fn the_leftovers_card_round_trips_and_an_unheld_merge_leaves_no_key() {
                 detail: "The export query builds its date filter by string concatenation.".into(),
                 mark: FindingMark::Disputed,
                 why: Some("The dates come from a typed date, never from user text.".into()),
+                lines: Some("let filter = format!(\"date >= '{from}'\");\nquery.push_str(&filter);".into()),
             },
             CheckLeftover {
                 id: "possible-bugs-2".into(),
@@ -125,14 +126,26 @@ fn the_leftovers_card_round_trips_and_an_unheld_merge_leaves_no_key() {
                 detail: "An empty list writes a header with no rows.".into(),
                 mark: FindingMark::SentBack,
                 why: None,
+                lines: None,
             },
         ],
         fixed: 3,
         merge_held: true,
         held_at_cap: true,
+        cap_cents: Some(400),
     };
     round_trips(&card);
-    let free = CheckLeftovers { merge_held: false, held_at_cap: false, findings: Vec::new(), ..card };
+    let free = CheckLeftovers { merge_held: false, held_at_cap: false, cap_cents: None, findings: Vec::new(), ..card };
     let spelled = encode(&free).expect("plain data");
-    assert!(!spelled.contains("merge_held") && !spelled.contains("held_at_cap") && !spelled.contains("null"), "{spelled}");
+    assert!(!spelled.contains("merge_held") && !spelled.contains("held_at_cap") && !spelled.contains("cap_cents") && !spelled.contains("null"), "{spelled}");
+}
+
+#[test]
+fn a_leftovers_card_from_before_lines_and_the_cap_reads() {
+    let old = br#"{"repository":"armada","number":212,"title":"Add invoice export","fixed":1,"held_at_cap":true,"findings":[{"id":"sql-1","tool":"SQL safety","title":"Concatenated filter","detail":"","mark":{"kind":"unmarked"},"place":{"path":"src/db/export.rs","side":"right","start":48,"end":52}}]}"#;
+    let card: CheckLeftovers = decode("an old card", old).expect("reads");
+    assert_eq!(card.cap_cents, None);
+    assert_eq!(card.findings[0].lines, None);
+    let spelled = encode(&card.findings[0]).expect("plain data");
+    assert!(!spelled.contains("lines"), "{spelled}");
 }

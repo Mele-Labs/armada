@@ -302,9 +302,75 @@ pub fn round_layout() -> JobArtifact {
     }
 }
 
+/// The `needs-quiz-and-takes` takes, on the Job whose quiz round is open beside them: three marks for a chat row, the Job's pick first.
+pub const CHAT_MARK_JOB: &str = "mock-02";
+pub const CHAT_MARK_ID: &str = "sketch:Chat row mark";
+
+/// Two chat rows as the HTML a `mock` node holds, each with the mark the take puts beside it and a short message.
+fn chat_rows(marks: [&str; 2], css: &str) -> String {
+    let rows = [("Fix the merge line", "The chip reads the last merge."), ("Quiet the notices", "Two clashes left to settle.")];
+    let html: String = marks.iter().zip(rows).map(|(mark, (who, text))| format!("<div class='row'>{mark}<div><div class='who'>{who}</div><div class='text'>{text}</div></div></div>")).collect();
+    let css = format!("body{{margin:0;font:14px -apple-system,sans-serif;background:#1d1b22;color:#ece9f2}}.row{{display:flex;gap:10px;align-items:center;padding:10px 14px}}.row+.row{{border-top:1px solid #2e2b36}}.who{{font-size:12px;color:#a39fb0}}.text{{font-size:14px}}{css}");
+    format!(r#"{{"nodes":[{{"id":"rows","kind":"mock","x":0,"y":0,"w":340,"html":"{html}","css":"{css}"}}],"edges":[]}}"#)
+}
+
+/// A small two by two signal flag, in each Job's own pair of colours. The page takes no `style` attribute, so each colour is
+/// a class of the sheet.
+fn flag_rows() -> String {
+    let flag = |one: &str, two: &str| format!("<span class='flag'><i class='{one}'></i><i class='{two}'></i><i class='{two}'></i><i class='{one}'></i></span>");
+    chat_rows(
+        [&flag("amber", "navy"), &flag("red", "white")],
+        ".flag{display:grid;grid-template-columns:9px 9px;grid-template-rows:9px 9px;flex:none}.flag i{display:block}.amber{background:#e0a526}.navy{background:#2b4fa8}.red{background:#d23c3c}.white{background:#f2f2f2}",
+    )
+}
+
+/// A tinted square with the agent type's glyph.
+fn glyph_rows() -> String {
+    let glyph = |kind: &str, mark: &str| format!("<span class='glyph {kind}'>{mark}</span>");
+    chat_rows(
+        [&glyph("writer", "&#9998;"), &glyph("judge", "&#9733;")],
+        ".glyph{flex:none;width:26px;height:26px;border-radius:6px;display:flex;align-items:center;justify-content:center;font-size:15px}.writer{background:#1f4a46;color:#5fd4c4}.judge{background:#3a2f52;color:#b79cf2}",
+    )
+}
+
+/// A round chip holding the Job's emoji.
+fn emoji_rows() -> String {
+    let chip = |mark: &str| format!("<span class='chip'>{mark}</span>");
+    chat_rows([&chip("&#128640;"), &chip("&#127807;")], ".chip{flex:none;width:28px;height:28px;border-radius:50%;background:#2e2b36;display:flex;align-items:center;justify-content:center;font-size:16px}")
+}
+
+/// The takes `needs-quiz-and-takes` asks: which mark a chat row carries beside its avatar.
+pub fn chat_mark() -> JobArtifact {
+    let takes = vec![
+        take("flag", "Signal flag per Job (Job's pick)", flag_rows()),
+        take("glyph", "Coloured glyph per agent type", glyph_rows()),
+        take("emoji", "Emoji per Job", emoji_rows()),
+    ];
+    let parts = vec![part("mark", PartContent::Takes { question: Some("Which mark reads best on a chat row?".into()), form: VoteForm::Pick, takes, parts: Vec::new() }, true, 0)];
+    let kept = |number| ArtifactRevision { number, at: Instant::carried("2026-11-30T09:14:00Z"), by: ArtifactBy::Agent, form: ArtifactForm::Draft };
+    JobArtifact {
+        id: CHAT_MARK_ID.into(),
+        title: "Chat row mark".into(),
+        form: ArtifactForm::Draft,
+        revisions: vec![kept(1)],
+        state: ArtifactState::Asking,
+        words: None,
+        item: Some("agent-chat-mark".into()),
+        in_plan: None,
+        archived: None,
+        for_line: Some(ArtifactFor { text: Some("Each row in the thread names who wrote it.".into()), links: Vec::new() }),
+        presses: Vec::new(),
+        votes: Vec::new(),
+        seen: None,
+        parts,
+    }
+}
+
 /// The Job whose artifacts of parts the mock serves: the review sheet's Job on `review-asks`, else the tool rows' Job.
 pub fn holder() -> &'static str {
-    if crate::mock::scenario_is("review-asks") || crate::mock::scenario_is("one-ask") {
+    if crate::mock::scenario_is("needs-quiz-and-takes") {
+        CHAT_MARK_JOB
+    } else if crate::mock::scenario_is("review-asks") || crate::mock::scenario_is("one-ask") {
         FEATURES_JOB
     } else {
         JOB
@@ -502,6 +568,9 @@ pub fn initial() -> Option<Vec<JobArtifact>> {
     }
     if crate::mock::scenario_is("one-ask") {
         return Some(vec![round_layout()]);
+    }
+    if crate::mock::scenario_is("needs-quiz-and-takes") {
+        return Some(vec![chat_mark()]);
     }
     if crate::mock::scenario_is("artifact-asides") {
         return Some(vec![asides()]);

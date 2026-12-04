@@ -223,6 +223,8 @@ The thread shows the set as one `pr_checks` row, replaced as a tool moves and as
 **One card in Needs you for each pull request, raised only when something is left after the re-run.**
 Left is each finding not cleared or waived, disputes and findings the Job never marked among them, and each tool that failed.
 The card names the pull request and what is left, puts the Job's dispute beside its finding, marks which findings hold the merge, and says in one line what the Job fixed.
+Each finding is one row that opens to its detail, up to 12 of its lines as the head holds them, the dispute and its acts.
+Its file opens the pull request's Files, and Discuss quotes it into the Job's message box.
 A pull request with nothing left raises no card.
 The pull request's tools pane shows each finding's mark, whether its tool is blocking, and a dispute with its reason.
 
@@ -243,23 +245,39 @@ The owner's decision of 2 Dec 2026 reverses the earlier rule that checks never h
 **A tool's `blocking` is set per project and defaults to false.** It is the tool's entry in the rule, so the same tool can block in one project and advise in another.
 
 **A spend cap holds the runs a rule starts.** The rule's `cap_cents` is the most one pull request's runs may cost, counted from the cost kept with each run.
-At the cap, the runs still to start wait and the set is `held_at_cap`, and the card asks him to let them go on.
+At the cap, the runs still to start wait and the set is `held_at_cap`, and the card says so with the cap and asks him to run them.
 Every run kept for the pull request counts, the ones he started by hand included.
 Letting them go on lasts until the next push: the held runs start, and so does anything the rule starts before the head moves.
+
+### Ask me
+
+**A check is set to start Auto or Ask me** (`ask: true` in the rule, owner, 3 Dec 2026).
+Where a moment of an Ask me check matches on a pull request, it does not run: Fleet raises one ask in Needs you for that pull request, listing each such check with its name, model, scope and whether it blocks.
+Another moment that matches, such as a push, adds its checks to the open ask, each once, and never raises a second.
+He ticks the checks to run: `run_asked_checks` starts those, counted toward the cap as any run, and skips the rest, and `skip_asked_checks` skips some or all.
+A blocking check waiting holds the merge and the Job's `all_done` (`SQL safety waits for your OK`) until it is run, when the usual blocking rules take over, or skipped.
+The ask comes before any run and is its own item, apart from the card of what a fix round left.
 
 ## Switching review tools on
 
 **No check runs in a project until the owner switches one on.** Armada carries no rule that runs review tools, so a project with none runs none.
 
 **The checks are in Settings › Pull requests › Review tools**, one row for each tool the project's repositories have.
-A row names the tool, where it came from and its model, and carries a switch, chips for its triggers (PR opened, Push, Job ready), Blocking or Advisory, and its scope, and Edit.
-A press on a chip switches it, Edit opens the tool's prompt and model in place, New check adds a tool, and a row switched off folds to one line.
+A row names the tool, where it came from and its model, and carries a switch, chips for its triggers (PR opened, Push, Job ready, Others' PRs), Blocking or Advisory, and its scope, and Edit.
+Others' PRs is `others`: the tool is offered on a pull request no Job opened, with Run review and Not now, and never runs by itself.
+`others` replaces the project's `review_on_new_pr`, which Fleet still reads so nothing is lost, and Bridge's next save of the rule moves it onto `others`.
+A press on a chip switches it, Edit opens the tool's prompt, model and files in place, and New check adds a tool.
+The Model field opens the composer's harness, model and effort panel, whose first row, Review model, leaves the file naming none.
+The Files field writes the rule's `only.paths` for the tool, and empty is all files.
+A row switched off keeps its chips, drawn quieter and pressed the same, so a check is set up before it runs.
 The foot holds the cap per pull request, in dollars, and says it is kept with the project.
 
-They edit one rule, *Review my PRs* (`review-my-prs`): the tools switched on, each with its `on`, `blocking` and narrowing, and the rule's `cap_cents`.
-The first switch on makes the rule, a switch off takes its tool out, and the last switch off takes the rule away.
-The scope chip says All files, or the paths the tool is narrowed to, and a press on it opens the rule in the Workflow editor.
-A tool's prompt and `model` stay in its own file ([Review tools](#review-tools)); the rule holds the rest.
+They edit one rule, *Review my PRs* (`review_my_prs`): its tools, each with its `on`, `blocking`, `ask` and narrowing, and the rule's `cap_cents`.
+A switch off keeps the tool in the rule with `off: true` and its settings, and Fleet never runs a tool that says `off`.
+The first switch on or chip pressed makes the rule, and it goes once no tool is on and no tool switched off has settings of its own.
+The scope chip says All files, or the paths the tool is narrowed to, and a press on it opens a box of globs split by commas, which Enter keeps and Esc puts away.
+The paths narrow every trigger: a tool runs only when the pull request changes one of them.
+A tool's prompt, `model`, `effort` and `harness` stay in its own file ([Review tools](#review-tools)); the rule holds the rest.
 
 **The rule is kept with the project, wherever the project is kept** ([Project](project.md)), as a piece within the project and saved at once through `save_lifecycle_piece`.
 **The Workflow editor shows the same rule**, as a rule whose Do field is *Run review tools*, with each tool a chip and a row under the sentence for what narrows it.
@@ -351,6 +369,8 @@ The server is stopped first, the bay released next and the row deleted last, so 
 **A review tool or explanation is one file: its kind, its name, its prompt and, optionally, its `model`.** What shape its answer takes is not the file's to say.
 A tool answers findings, the four explanations Armada carries answer the shape their id has, and any other explanation answers text.
 **`model` is a front matter key naming the model the tool runs on**, so a narrow, scoped tool can run on a cheaper one; a file without it runs on `models.review`.
+`effort` names how hard it thinks (`low`, `medium`, `high`, `xhigh` or `max`), and a file without it thinks at the model's own; a file naming another word is left out and named.
+`harness` names the harness it runs under, and Fleet runs one today, so a file naming another is refused when it is run.
 
 | Place | Whose | Wins over |
 |---|---|---|

@@ -16,12 +16,16 @@ pub struct ReviewToolPick {
     pub on: Vec<ReviewTrigger>,
     /// An open finding of it holds the merge.
     pub blocking: bool,
+    /// Kept with its settings but never run.
+    pub off: bool,
+    /// Ask me: where a moment of it matches, it waits for the owner's OK instead of running.
+    pub ask: bool,
 }
 
 impl ReviewToolPick {
-    /// A tool as a file that says only its id and narrowing reads: at `opened`, advisory.
+    /// A tool as a file that says only its id and narrowing reads: at `opened`, advisory, on.
     pub fn new(id: Words, only: Narrowing) -> ReviewToolPick {
-        ReviewToolPick { id, only, on: ReviewTrigger::when_unsaid(), blocking: false }
+        ReviewToolPick { id, only, on: ReviewTrigger::when_unsaid(), blocking: false, off: false, ask: false }
     }
 }
 
@@ -34,10 +38,12 @@ pub enum ReviewTrigger {
     Push,
     /// The Job said its pull request is ready.
     Ready,
+    /// A pull request no Job opened was seen: the tool is offered, never run by itself.
+    Others,
 }
 
 impl ReviewTrigger {
-    pub const ALL: [ReviewTrigger; 3] = [ReviewTrigger::Opened, ReviewTrigger::Push, ReviewTrigger::Ready];
+    pub const ALL: [ReviewTrigger; 4] = [ReviewTrigger::Opened, ReviewTrigger::Push, ReviewTrigger::Ready, ReviewTrigger::Others];
 
     /// What a tool with no `on` runs at, so a rule saved before triggers reads as it ran.
     pub fn when_unsaid() -> Vec<ReviewTrigger> {
@@ -49,6 +55,7 @@ impl ReviewTrigger {
             ReviewTrigger::Opened => "opened",
             ReviewTrigger::Push => "push",
             ReviewTrigger::Ready => "ready",
+            ReviewTrigger::Others => "others",
         }
     }
 

@@ -54,7 +54,7 @@ pub fn listing(id: &SessionId, items: Vec<WaitingInput>) -> SetWaitingFor {
 }
 
 pub fn done(id: &SessionId) -> AllDone {
-    AllDone { session_id: Some(id.clone()), summary: None }
+    AllDone { session_id: Some(id.clone()), summary: None, sign_off: None }
 }
 
 pub async fn shown(rig: &Rig, id: &SessionId, target: &str, detail: &[(&str, &str)]) {

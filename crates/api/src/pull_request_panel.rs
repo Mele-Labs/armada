@@ -238,6 +238,30 @@ pub(crate) async fn release_check_cap(State(served): State<Served>, body: Bytes)
     }
 }
 
+/// 422 `fleet.check_act_refused` for a repository that is not served or a pull request with no ask open.
+pub(crate) async fn run_asked_checks(State(served): State<Served>, body: Bytes) -> Response {
+    let run: ipc::RunAskedChecks = match ipc::decode_body("the asked review checks to run", &body) {
+        Ok(run) => run,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.pull_request_panel_shared().run_asked_checks(run).await {
+        Ok(answered) => answer(StatusCode::OK, &answered, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// 422 `fleet.check_act_refused` for a repository that is not served or a pull request with no ask open.
+pub(crate) async fn skip_asked_checks(State(served): State<Served>, body: Bytes) -> Response {
+    let skip: ipc::SkipAskedChecks = match ipc::decode_body("the asked review checks to skip", &body) {
+        Ok(skip) => skip,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.pull_request_panel_shared().skip_asked_checks(skip).await {
+        Ok(answered) => answer(StatusCode::OK, &answered, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 pub(crate) async fn get_review_runs(
     State(served): State<Served>,
     Path((repository, number)): Path<(String, u64)>,
