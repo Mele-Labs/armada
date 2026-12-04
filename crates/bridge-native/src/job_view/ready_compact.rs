@@ -388,6 +388,51 @@ mod tests {
         assert_eq!(cards(cx), 1, "folded, the card is back");
     }
 
+    /// One card (his word, 4 Dec): with a build in front and a walk waiting beside it, the band's press and ⌥⌘Y fold the card to
+    /// the band and open it again. The list never stands over the card or in its place, whatever else the Job holds.
+    #[gpui::test]
+    fn the_band_and_its_key_fold_the_card_and_never_open_the_list_over_it(cx: &mut gpui::TestAppContext) {
+        let cards = |cx: &mut gpui::VisualTestContext| {
+            let mut cards = drawn_like(cx, Role::Article, &format!("{CARD}: "));
+            cards.dedup();
+            cards.len()
+        };
+        let wire = br#"{"id":"walk:armada://walk/docsIndex","text":"Walk the new index","since":"2026-11-09T14:20:00Z","source":"walk","act":{"kind":"walk","target":"armada://walk/docsIndex"}}"#;
+        let walk = ipc::decode::<ipc::WaitingItem>("walk", wire).expect("a walk row decodes");
+        let (view, cx) = super::super::parts_fold::rooted_job(cx, "ready-to-try", "tool-edit", gpui::size(gpui::px(1400.), gpui::px(6000.)), |jobs| {
+            jobs.iter_mut().filter(|one| one.id.as_str() == "tool-edit").for_each(|one| one.waiting_for.push(walk.clone()));
+        });
+        let state = |view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, cx| (view.needs_up("tool-edit", cx), view.ask_folded("tool-edit")));
+        let no_list = |cx: &mut gpui::VisualTestContext| !drawn(cx, Role::Region, "To review") && !drawn(cx, Role::Region, "Walks") && !drawn(cx, Role::Region, "Questions");
+        assert_eq!(cards(cx), 1, "the card holds the build in front");
+        assert!(view.read_with(cx, |view, cx| view.folds("tool-edit", cx)), "the Job holds a list as well: the walk");
+        for how in ["the band", "the key"] {
+            let fold = |view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext| {
+                if how == "the band" {
+                    press(cx, Role::Button, "Needs you");
+                } else {
+                    view.update_in(cx, |view, window, cx| view.toggle_needs(window, cx));
+                }
+                redraw(cx);
+            };
+            fold(&view, cx);
+            assert_eq!(state(&view, cx), (false, true), "{how} folds the card to the band");
+            assert_eq!(cards(cx), 0, "{how}: the card is folded");
+            assert!(no_list(cx), "{how}: no list is drawn in its place");
+            fold(&view, cx);
+            assert_eq!(state(&view, cx), (false, false), "{how} opens the card again");
+            assert_eq!(cards(cx), 1, "{how}: the card is back");
+            assert!(no_list(cx), "{how}: and the list is not drawn with it");
+        }
+        // A list left open by another way is put away by the press, which brings the card back and folds nothing.
+        view.update_in(cx, |view, window, cx| view.set_needs(true, None, window, cx));
+        redraw(cx);
+        press(cx, Role::Button, "Needs you");
+        redraw(cx);
+        assert_eq!(state(&view, cx), (false, false), "the press shuts the list");
+        assert_eq!(cards(cx), 1, "and the card stands");
+    }
+
     /// Looks good on the card approves the build in front once the preview holds it, and Ask for changes opens its note there.
     #[gpui::test]
     fn looks_good_on_the_card_approves_the_build_in_front(cx: &mut gpui::TestAppContext) {

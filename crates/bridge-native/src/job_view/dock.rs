@@ -631,6 +631,10 @@ impl JobView {
         if self.review_open() {
             return;
         }
+        // One card: while it is in front the key folds it to the band and opens it again, whatever else the Job holds.
+        if self.press_card(&id, window, cx) {
+            return;
+        }
         // Pages to review alone have no list to open: the band's press opens the sheet (`NeedsYouPanel`).
         if !self.folds(&id, cx) {
             return;
@@ -721,6 +725,8 @@ impl JobView {
         let folds = self.folds(id, cx);
         // A band with nothing to list, a restart or pages to review alone, is never drawn open and has no fold.
         let open = self.needs_up(id, cx);
+        // The chevron says which way the press goes: down while the card stands open, up once it is folded to the band.
+        let chevron_open = if carded && !open { !self.ask_folded(id) } else { open };
         let hue = look.color(token::STEP_WAITING);
         let glyphs: Vec<AnyElement> = marks
             .into_iter()
@@ -764,7 +770,7 @@ impl JobView {
                 .children(folded_ask.map(|said| div().min_w_0().truncate().text_size(look.length(token::TEXT_XS)).child(said)))
                 .child(div().flex_1())
                 .when(folds && item.is_none(), |trigger| {
-                    trigger.child(glyph(look, if open { "chevron-down" } else { "chevron-up" }, Size::Small, look.color(token::FG_INVERSE)))
+                    trigger.child(glyph(look, if chevron_open { "chevron-down" } else { "chevron-up" }, Size::Small, look.color(token::FG_INVERSE)))
                 })
                 .on_click(cx.listener(|this, _, window, cx| this.press_needs_band(window, cx))),
             Role::Button,
@@ -904,6 +910,22 @@ impl JobView {
             .find_map(|row| row.from.as_ref().map(|from| (from.session_id.as_str().to_string(), row.id.clone())))
     }
 
+    /// The band's press while a card is in front: the card folds to the band, and a press on the folded band opens it again. The
+    /// list is never drawn over it or instead of it, so a list left open from elsewhere is put away first. False where no card
+    /// stands, and the press is the list's.
+    fn press_card(&mut self, id: &SharedString, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.ask_queue(id, cx).is_empty() {
+            return false;
+        }
+        if self.needs_up(id, cx) {
+            self.set_needs(false, None, window, cx);
+        } else {
+            let folded = self.ask_folded(id);
+            self.fold_ask(!folded, window, cx);
+        }
+        true
+    }
+
     /// A press on the band: it folds or opens the panel, or with nothing else to answer opens the sheet.
     fn press_needs_band(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.shown.clone() else { return };
@@ -916,10 +938,10 @@ impl JobView {
             }
         }
         let alone = !self.folds(&id, cx) && self.review_applies(&id, cx);
-        if !self.folds(&id, cx) && !self.ask_queue(&id, cx).is_empty() {
-            let folded = self.ask_folded(&id);
-            self.fold_ask(!folded, window, cx);
-        } else if alone {
+        if self.press_card(&id, window, cx) {
+            return;
+        }
+        if alone {
             self.review_press(window, cx);
         } else {
             let up = self.needs_up(&id, cx);
