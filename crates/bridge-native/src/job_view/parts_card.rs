@@ -18,7 +18,7 @@ use ipc::{AnswerPart, ArtifactPart, ArtifactState, DismissWaiting, JobArtifact, 
 
 use super::acts::{refusal, Answer, Mode};
 use super::artifacts_tab::{Picture, PictureKey};
-use super::band_card::{band, foot_box, frame, ghost, most, revision_said, shapes, well, Act, Do, Foot, Head, Stand};
+use super::band_card::{band, band_for_id, foot_box, frame, ghost, most, revision_said, shapes, well, Act, Do, Foot, Head, Stand};
 use super::reader_sheet::artifact_in;
 use super::review::{Ask, Item};
 use super::rows::{glyph, tip, Size};
@@ -979,6 +979,8 @@ impl JobView {
         let head = band(
             look,
             Head { key: id, title: &artifact.title, form: artifact.form, stand, words: artifact.words.as_deref(), revision, yours: None, for_line: artifact.for_line.as_ref(), named: None },
+            self.for_unfolded(&band_for_id(id)),
+            cx,
         );
         let ctx = Ctx {
             ix,

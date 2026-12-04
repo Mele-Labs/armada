@@ -6,7 +6,7 @@
 //! where it draws and where its acts sit changed. The pinned sketch and the review sheet keep their own.
 
 use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, Hsla, Rgba, Role, SharedString, Stateful, Window};
-use ipc::{AnswerSketch, ArtifactLink, ArtifactLinkKind, ArtifactRef, DismissWaiting, SessionId, SketchHow, ThreadSketch};
+use ipc::{AnswerSketch, ArtifactLinkKind, ArtifactRef, DismissWaiting, SessionId, SketchHow, ThreadSketch};
 
 use super::acts::{kbd, Answer, Mode};
 use super::cards::{drawn_against, quote, settled_of, shown_scene, Said};
@@ -194,38 +194,12 @@ pub(super) fn act(look: &Look, id: String, said: &'static str, kind: Kind, cap: 
 }
 
 /// The icon of one For link.
-fn link_icon(kind: ArtifactLinkKind) -> &'static str {
+pub(super) fn link_icon(kind: ArtifactLinkKind) -> &'static str {
     match kind {
         ArtifactLinkKind::PullRequest => "git-pull-request",
         ArtifactLinkKind::PlanStep | ArtifactLinkKind::Task => "circle-dot",
         ArtifactLinkKind::Link => "external-link",
     }
-}
-
-pub(super) fn link_chip(look: &Look, link: &ArtifactLink) -> AnyElement {
-    let ink = look.color(token::ACCENT);
-    labelled(
-        div()
-            .id(SharedString::from(format!("for-link:{}", link.target)))
-            // A long label gives way to the For sentence: the chip shrinks and cuts its label, never the card's edge.
-            .flex_shrink_1()
-            .min_w_0()
-            .max_w(gpui::relative(0.4))
-            .flex()
-            .items_center()
-            .gap(look.length(token::SPACE_1))
-            .px(look.length(token::SPACE_2))
-            .rounded(look.length(token::RADIUS_SM))
-            .bg(ink.opacity(0.12))
-            .text_size(look.length(token::TEXT_2XS))
-            .line_height(look.length(token::LEADING_2XS))
-            .text_color(ink)
-            .child(gpui::svg().path(icon_path(link_icon(link.kind))).flex_none().size(look.length(token::TEXT_2XS)).text_color(ink))
-            .child(div().min_w_0().truncate().child(SharedString::from(link.label.clone()))),
-        Role::Label,
-        link.label.clone(),
-    )
-    .into_any_element()
 }
 
 impl JobView {
@@ -467,10 +441,12 @@ impl JobView {
             .when(revisions >= 2, |row| row.child(self.revision_button(ix, &card.id, &card.title, revisions, picked, true, look, cx)))
             .child(chip);
         let against = card.against.as_deref().filter(|_| !shown_earlier);
-        let line = card.for_line.as_ref();
+        let line = super::band_card::for_sentence(card.for_line.as_ref());
         let under = line.is_some() || card.replaced || against.is_some();
         let muted = |text: String| div().flex_none().text_color(look.color(token::FG_SUBTLE)).child(text);
         let under = under.then(|| {
+            let key = super::band_card::band_for_id(&card.id);
+            let open = self.for_unfolded(&key);
             div()
                 .flex()
                 .flex_wrap()
@@ -479,24 +455,7 @@ impl JobView {
                 .text_size(look.length(token::TEXT_XS))
                 .line_height(look.length(token::LEADING_XS))
                 .text_color(look.color(token::FG_MUTED))
-                .children(line.map(|line| {
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .items_center()
-                        .gap(look.length(token::SPACE_2))
-                        .max_w_full()
-                        .child(
-                            div()
-                                .flex()
-                                .gap(look.length(token::SPACE_1))
-                                .min_w_0()
-                                .max_w_full()
-                                .child(div().flex_none().font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).text_color(look.color(token::FG_DEFAULT)).child("For:"))
-                                .children(line.text.clone().map(|text| div().flex_1().min_w_0().child(SharedString::from(text)))),
-                        )
-                        .children(line.links.iter().map(|link| link_chip(look, link)))
-                }))
+                .children(line.map(|text| div().flex_1().min_w_0().child(super::band_card::for_line(look, key, text, open, cx))))
                 .when(card.replaced, |row| row.child(muted("Replaced".to_string())))
                 .children(against.map(|against| muted(format!("Against {against}"))))
         });

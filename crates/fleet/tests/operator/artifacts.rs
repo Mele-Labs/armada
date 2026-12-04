@@ -7,9 +7,10 @@
 //! with no verdict, the Job told only where he did it; a restore lifts it; and a sketch the Job withdrew
 //! reads `withdrawn` where his Dismiss reads `dismissed`.** `crates/ipc/operations/archive_artifact.toml`.
 //!
-//! And for the For line: **a sketch, a draft and a page each say what they are for in one sentence with the
-//! agent's links, Fleet adds the task in progress, its plan step and each open pull request the Job holds,
-//! a sentence over 200 characters is refused, and a page's link that is not http(s) is dropped and named.**
+//! And for the For line: **a sketch, a draft and a page each say what they are for in one sentence, and keep
+//! at most 2 links: the Job's plan, then the pull requests, Fleet's held ones and the agent's, then the agent's
+//! issues; an agent's link to anything else is dropped, a sentence over 200 characters is refused, and a page's
+//! link that is not http(s) or not a pull request or an issue is dropped and named.**
 //!
 //! And for his Edit: **his Edit of a page's or a draft's words is the next revision, his, the page's file holds
 //! his bytes, the Job is sent each change, and an Approve says his text; an Edit of anything but words, of a
@@ -243,20 +244,21 @@ async fn holding_41(rig: &Rig, id: &SessionId) {
 }
 
 #[tokio::test]
-async fn a_sketch_shown_with_a_for_line_and_a_link_reads_both_then_the_pull_request_the_job_holds() {
+async fn a_sketch_shown_with_a_for_line_and_links_reads_the_pull_request_the_job_holds_then_the_issue_and_drops_the_rest() {
     let rig = rig_placing(None);
     let id = rig.start().await;
     holding_41(&rig, &id).await;
     let issue = ForLink { label: "Issue 7".into(), url: "https://example.com/issues/7".into() };
-    let shown = ShowSketch { for_line: Some(format!(" {FOR} ")), links: vec![issue], ..drawn(&id, "Request flow") };
+    let spec = ForLink { label: "Spec".into(), url: "https://example.com/spec".into() };
+    let shown = ShowSketch { for_line: Some(format!(" {FOR} ")), links: vec![spec, issue], ..drawn(&id, "Request flow") };
     rig.fleet.show_sketch(None, shown).await.unwrap();
 
     let artifacts = rig.fleet.get_job_artifacts(id.clone()).await.unwrap();
     let wanted = ArtifactFor {
         text: Some(FOR.into()),
         links: vec![
-            link(ArtifactLinkKind::Link, "Issue 7", "https://example.com/issues/7"),
             link(ArtifactLinkKind::PullRequest, "#41 Take drafts out", "#41"),
+            link(ArtifactLinkKind::Link, "Issue 7", "https://example.com/issues/7"),
         ],
     };
     assert_eq!(artifacts[0].for_line.as_ref(), Some(&wanted));
@@ -293,6 +295,13 @@ async fn a_for_line_over_200_characters_or_a_link_not_on_the_web_is_refused_and_
         panic!("a link that is not http(s) is refused");
     };
     assert!(refused.message.contains("links[0] `Spec` is `ftp://example.com/spec`"), "{}", refused.message);
+    let three = (7..10).map(|number| ForLink { label: format!("Issue {number}"), url: format!("https://example.com/issues/{number}") }).collect();
+    let Err(Refusal::Unacceptable(refused)) =
+        rig.fleet.propose_draft(None, ProposeDraft { links: three, ..proposed(&id, "Description for #41", "Words.") }).await
+    else {
+        panic!("a third link is refused");
+    };
+    assert!(refused.message.contains("`links` holds 3 and takes at most 2"), "{}", refused.message);
     assert!(rig.fleet.get_job_artifacts(id.clone()).await.unwrap().is_empty(), "nothing kept");
 
     rig.fleet.propose_draft(None, ProposeDraft { for_line: Some(FOR.into()), ..proposed(&id, "Description for #41", "Words.") }).await.unwrap();
@@ -315,6 +324,7 @@ async fn a_page_reads_its_for_meta_and_links_and_a_javascript_link_is_dropped_an
     let head = format!(
         r#"<title>Lease expiry</title><meta name="armada-for" content="{FOR}">
            <link rel="armada-for" href="https://example.com/issues/7" title="Issue 7">
+           <link rel="armada-for" href="https://example.com/spec" title="Spec">
            <link rel="armada-for" href="javascript:alert(1)" title="Run">"#
     );
     std::fs::write(&file, format!("<html><head>{head}</head><body><p>Findings.</p></body></html>")).unwrap();
@@ -341,26 +351,29 @@ async fn a_page_reads_its_for_meta_and_links_and_a_javascript_link_is_dropped_an
     eventually(|| async { told().await.is_some() }).await;
     let told = told().await.unwrap();
     assert!(told.contains("`Run` (javascript:alert(1))") && !told.contains("Issue 7"), "{told}");
+    assert!(told.contains("`Spec` (https://example.com/spec), which is not a pull request or an issue"), "{told}");
 }
 
 #[tokio::test]
-async fn a_job_working_a_task_of_its_plan_gets_the_task_and_its_plan_step_on_the_for_line() {
+async fn a_job_with_a_plan_gets_the_plan_then_its_pull_request_and_no_third_link_on_the_for_line() {
     let rig = rig_placing(None);
     let id = rig.start().await;
     fleet_support::document_answers::plan_recorded(&rig, &id).await;
-    let (group, task) = {
+    {
         let mut store = rig.fleet.store().lock().await;
         let mut plan = store.session_plan(id.as_str()).unwrap().expect("a plan");
         plan.groups[0].tasks[0].marked = Some("in_progress".into());
         store.keep_session_plan_progress(id.as_str(), &plan).unwrap();
-        (plan.groups[0].id.clone(), plan.groups[0].tasks[0].id.clone())
-    };
-    rig.fleet.show_sketch(None, drawn(&id, "Request flow")).await.unwrap();
+    }
+    holding_41(&rig, &id).await;
+    let issue = ForLink { label: "Issue 7".into(), url: "https://example.com/issues/7".into() };
+    rig.fleet.show_sketch(None, ShowSketch { links: vec![issue], ..drawn(&id, "Request flow") }).await.unwrap();
 
+    // The task in progress and its group are not on it, and the issue is past the second.
     let artifacts = rig.fleet.get_job_artifacts(id.clone()).await.unwrap();
     let wanted = ArtifactFor {
         text: None,
-        links: vec![link(ArtifactLinkKind::Task, "Add the table", &task), link(ArtifactLinkKind::PlanStep, "Store", &group)],
+        links: vec![link(ArtifactLinkKind::PlanStep, "Plan", "plan"), link(ArtifactLinkKind::PullRequest, "#41 Take drafts out", "#41")],
     };
     assert_eq!(artifacts[0].for_line, Some(wanted));
 }
