@@ -261,6 +261,15 @@ pub(super) fn arranged(tab: Tab, items: &[Item], chip: usize, query: &str, sort:
     }
 }
 
+/// The mark a row shows: no Asks you chip under the Asks you or Needs you heading, which says it already, and the
+/// chip back in Recent and A to Z, where there is no heading.
+pub(super) fn mark_shown(item: &Item, sort: Sort) -> Option<Mark> {
+    match (sort, item.group, item.mark) {
+        (Sort::State, 0, Some(Mark::Asks)) => None,
+        (_, _, mark) => mark,
+    }
+}
+
 /// The keys the cursor stops on, in the order drawn: headings and rows.
 pub(super) fn stops(lines: &[Line], items: &[Item]) -> Vec<String> {
     lines
@@ -505,7 +514,13 @@ impl JobView {
             .iter()
             .map(|line| match line {
                 Line::Head { group, folded } => self.list_head(id, tab, *group, *folded, cursor.as_deref() == Some(head_key(*group).as_str()), &spot.focus, look, cx),
-                Line::Row(at) => draw(&items[*at], cursor.as_deref() == Some(items[*at].key.as_str())),
+                Line::Row(at) => {
+                    let on = cursor.as_deref() == Some(items[*at].key.as_str());
+                    match mark_shown(&items[*at], held.sort) {
+                        shown if shown == items[*at].mark => draw(&items[*at], on),
+                        shown => draw(&Item { mark: shown, ..items[*at].clone() }, on),
+                    }
+                }
             })
             .collect();
         let (job, acted) = (id.to_string(), id.to_string());
@@ -849,6 +864,16 @@ mod tests {
         let named = arranged(Tab::Pulls, &items, 0, "", Sort::AtoZ, &held);
         assert_eq!(rows(&named, &items), ["a", "c", "d", "b"], "by title, whatever the case");
         assert!(recent.iter().chain(&named).all(|line| matches!(line, Line::Row(_))));
+    }
+
+    #[test]
+    fn the_asks_you_chip_stands_down_under_its_own_heading_and_returns_in_a_flat_list() {
+        let asking = Item { mark: Some(Mark::Asks), ..item("a", 0, 0, "Asking", "", None) };
+        let elsewhere = Item { mark: Some(Mark::Draft), ..item("b", 0, 0, "Draft", "", None) };
+        assert_eq!(mark_shown(&asking, Sort::State), None, "the heading says it");
+        assert_eq!(mark_shown(&asking, Sort::Recent), Some(Mark::Asks));
+        assert_eq!(mark_shown(&asking, Sort::AtoZ), Some(Mark::Asks));
+        assert_eq!(mark_shown(&elsewhere, Sort::State), Some(Mark::Draft), "every other mark stays");
     }
 
     #[test]
