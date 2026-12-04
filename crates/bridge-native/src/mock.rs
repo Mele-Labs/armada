@@ -1444,7 +1444,7 @@ fn band_sketches(thread: &mut JobThread) {
         text: Some("Which colour the chip takes once main is stale".to_string()),
         links: vec![
             ipc::ArtifactLink { kind: ipc::ArtifactLinkKind::PullRequest, label: "#3611".to_string(), target: "#3611".to_string() },
-            ipc::ArtifactLink { kind: ipc::ArtifactLinkKind::PlanStep, label: "Band sketch card".to_string(), target: "g1".to_string() },
+            ipc::ArtifactLink { kind: ipc::ArtifactLinkKind::PlanStep, label: "Plan".to_string(), target: "plan".to_string() },
         ],
     });
     let mut approved = card(&flow, "sk-band-approved", "Merge line flow", "2026-11-10T22:01:10Z");
