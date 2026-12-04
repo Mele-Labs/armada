@@ -16,6 +16,7 @@ mod card;
 mod cards;
 mod chart;
 mod controls;
+mod draft;
 mod find;
 mod header;
 mod layout;
@@ -35,6 +36,7 @@ use gpui_component::input::{InputEvent, InputState};
 use gpui_component::text::TextViewState;
 use ipc::blocks::{BlockBody, BlockDocument};
 
+pub(super) use draft::{as_written, typed_of, BlockSlice};
 pub(super) use sync::Held;
 use find::find_key;
 
@@ -43,13 +45,15 @@ use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look, Token};
 use theme::Shape;
 
-/// Where a block page is drawn: in its Job's tab, in the review sheet, or as the miniature on its card in the thread.
-/// Each has a page of its own, so no two share an element.
+/// Where a block page is drawn: in its Job's tab, in the review sheet, or as the miniature on its card in the thread; or a
+/// draft's blocks, whole on its card or a block at a time in the reader (`draft.rs`). Each has a page of its own, so no two
+/// share an element.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Place {
     Tab,
     Sheet,
     Card,
+    Draft,
 }
 
 /// How large a card's miniature draws the page.
@@ -367,10 +371,13 @@ impl BlockPage {
             return;
         }
         let mut marks: Vec<(std::ops::Range<usize>, gpui::Hsla)> = Vec::new();
-        for note in self.world.notes.iter().flatten().filter(|note| note.block == key) {
+        // A draft's notes are the reader's, each on one of its blocks: they mark the words of every block it holds, in his colour.
+        let drafted = self.place == Place::Draft;
+        for note in self.world.notes.iter().flatten().filter(|note| note.block == key || (drafted && key.split('-').next() == Some(note.block.as_str()))) {
             let Some(range) = super::reader::locate(&text, &note.quote) else { continue };
             let lit = self.lit.as_deref() == Some(note.thread.as_str());
-            marks.push((range, note_ink(&look, note.request).opacity(if lit { 0.4 } else { 0.2 })));
+            let ink = if drafted { look.color(token::YOU).opacity(0.28) } else { note_ink(&look, note.request).opacity(if lit { 0.4 } else { 0.2 }) };
+            marks.push((range, ink));
         }
         for (at, (_, range)) in self.matches.iter().enumerate().filter(|(_, (on, _))| on == key) {
             let current = at == self.at_match;
@@ -499,6 +506,10 @@ impl Render for BlockPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let app = cx.look().clone();
         let shape = self.shape(&app);
+        // A draft has no notes, head or scroll of its own: its card or the reader holds it.
+        if self.place == Place::Draft {
+            return self.drafted_column(&shape, cx);
+        }
         self.measure(&shape, window, cx);
         let look = &shape.look;
         let frame = self.frame.clone();

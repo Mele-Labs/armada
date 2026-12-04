@@ -19,6 +19,7 @@ use super::band_card::{band, band_for_id, foot_box, frame as band_frame, key_act
 use super::menus::teach_entries;
 use super::pop::NUMBERED;
 use super::rows::{glyph, mono, tip, Size};
+use super::sketch_card::{act, Kind};
 use super::{JobView, Page};
 use crate::dropdown::Entry;
 use crate::labels::labelled;
@@ -734,7 +735,7 @@ impl JobView {
             body = body.child(refusal(look, &key, why.clone()));
         }
         if open {
-            body = body.child(self.draft_footer(ix, &key, id, kind, mode, text, &title, target, headed, false, None, page, look, cx));
+            body = body.child(self.draft_footer(ix, &key, id, kind, mode, text, &title, target, headed, false, None, None, page, look, cx));
         } else if !headed {
             page.keys.set(&key, None);
         }
@@ -851,7 +852,9 @@ impl JobView {
         let screen = if editing {
             div().px(look.length(token::SPACE_4)).py(look.length(token::SPACE_3)).children(self.box_of(key, Mode::Edit, "Draft text", look, cx)).into_any_element()
         } else {
-            let prose = div().min_w_0().child(self.prose(format!("{key}:text"), &shown_text, look, cx)).into_any_element();
+            // Drawn as blocks once its page is held; its Markdown until then.
+            let drawn = self.draft_drawn(here, &job, id).unwrap_or_else(|| self.prose(format!("{key}:text"), &shown_text, look, cx));
+            let prose = div().min_w_0().child(drawn).into_any_element();
             // Words selected in an open draft take their own menu, Edit and Add note, in place of the selection bar.
             let prose = if open { self.block(page, key, prose, cx) } else { prose };
             well(look, shown_text.len() > 480 || shown_text.lines().count() > 8, prose)
@@ -860,14 +863,15 @@ impl JobView {
         // The Judge's press stands in the footer and what it found under it, inside the card.
         let judge = self.judge_on_card(ix, key, ipc::JudgeArtifact { kind: ipc::JudgeKind::Draft, id: id.to_string(), title: title.to_string() }, page, look, cx);
         let (judge_press, judge_notes) = judge.map_or((None, None), |judge| (Some(judge.press), judge.notes));
+        let copy = self.draft_copy_press(key, &shown_text, look, cx);
         let inner = if open {
-            self.draft_footer(ix, key, id, DraftKind::Draft, mode, text, title, target, headed, true, judge_press, page, look, cx)
+            self.draft_footer(ix, key, id, DraftKind::Draft, mode, text, title, target, headed, true, judge_press, Some(copy), page, look, cx)
         } else {
             if !headed {
                 page.keys.set(key, None);
             }
             let foot = Foot { ix, key: key.to_string(), asking: false, archivable: !archived, openable: !here, editable: false, commit: false, route: "/sessions/waiting/answer", run: run.clone() };
-            self.band_footer(&foot, judge_press.into_iter().collect(), page, look, cx)
+            self.band_footer(&foot, judge_press.into_iter().chain(std::iter::once(copy)).collect(), page, look, cx)
         };
         let inner = match (editing, page.cards.said.get(key)) {
             (true, Some(why)) => div().flex().flex_col().gap(look.length(token::SPACE_2)).child(refusal(look, key, why.clone())).child(inner).into_any_element(),
@@ -920,6 +924,25 @@ impl JobView {
         labelled(card, Role::Article, name).into_any_element()
     }
 
+    /// Copy: the draft's Markdown on the clipboard, the text the Job is handed on his OK.
+    fn draft_copy_press(&self, key: &str, markdown: &str, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let copied = self.draft_copied(key);
+        let said = if copied { "Copied" } else { "Copy" };
+        let (held, words) = (key.to_string(), markdown.to_string());
+        labelled(
+            act(look, format!("copy:{key}"), said, Kind::Ghost, "", true)
+                .tooltip(tip("Copy its Markdown"))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    // The press is the button's alone, never the card's.
+                    cx.stop_propagation();
+                    this.draft_copy(&held, &words, cx)
+                })),
+            Role::Button,
+            said,
+        )
+        .into_any_element()
+    }
+
     /// What each act on a draft's card does: the answers it has always sent, now for the Band footer and its keys.
     fn draft_run(&self, ix: usize, id: &str, key: &str, title: &str, text: &str) -> Do {
         let (id, key, title, text) = (id.to_string(), key.to_string(), title.to_string(), text.to_string());
@@ -964,6 +987,7 @@ impl JobView {
         headed: bool,
         banded: bool,
         judge: Option<AnyElement>,
+        copy: Option<AnyElement>,
         page: &Page,
         look: &Look,
         cx: &Context<Self>,
@@ -1074,7 +1098,7 @@ impl JobView {
                 .into_any_element()
             });
             let foot = Foot { ix, key: key.to_string(), asking: true, archivable: false, openable: ix != SHEET, editable: true, commit: false, route: "/sessions/waiting/answer", run: self.draft_run(ix, id, key, title, text) };
-            return self.band_footer(&foot, judge.into_iter().chain(to_page).collect(), page, look, cx);
+            return self.band_footer(&foot, judge.into_iter().chain(copy).chain(to_page).collect(), page, look, cx);
         }
         let key_s = key.to_string();
         let row = div().flex().flex_wrap().items_center().gap(look.length(token::SPACE_2));

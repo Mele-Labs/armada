@@ -23,6 +23,11 @@ pub(in crate::job_view) struct Held {
     pages: HashMap<String, (Entity<BlockPage>, Subscription)>,
     /// What a card shows of a revision, by job, page and revision: its kind and its first prose.
     previews: HashMap<String, Shown>,
+    /// Each draft drawn whole, on its card or in the review sheet (`draft.rs`).
+    pub(super) drafts: HashMap<String, (Entity<BlockPage>, Subscription)>,
+    /// The draft whose Copy reads Copied, for a moment.
+    pub(super) copied: Option<String>,
+    pub(super) _copying: Option<gpui::Task<()>>,
 }
 
 /// A card's preview: coming, read, or not to be read.
@@ -134,6 +139,7 @@ impl JobView {
         }
         self.blocks_previews(window, cx);
         self.blocks_worlds(cx);
+        self.drafts_sync(window, cx);
     }
 
     /// Each open page told what Fleet and the view hold besides it.

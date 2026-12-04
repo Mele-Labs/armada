@@ -1,0 +1,232 @@
+//! A draft (`propose_draft`) drawn as blocks: whole on its card in the thread and in the review sheet, and a block at a
+//! time in the reader, which keeps its notes, its Edit and what moved beside each of its own blocks. A draft the Job
+//! wrote as blocks draws them; one it sent as Markdown is read into the same seven types (`ipc::blocks::markdown`).
+//! Copy copies the Markdown, which is what the Job is handed on his OK.
+
+use std::time::Duration;
+
+use gpui::{div, prelude::*, AnyElement, Context, Entity, SharedString, Subscription, Window};
+use ipc::blocks::markdown::{blocks_of, DraftBlocks};
+use ipc::blocks::{Block, BlockDocument};
+use ipc::{DraftHow, SessionRow, ThreadItem};
+
+use super::theme::Shape;
+use super::{BlockEvent, BlockPage, Place, Read, Room};
+use crate::job_view::JobView;
+use crate::look::{token, ActiveLook as _};
+
+/// How long a draft's Copy reads Copied.
+const COPIED_FOR: Duration = Duration::from_millis(1500);
+
+/// The blocks a draft's row draws: the fixed words he approved with, else the blocks the Job wrote, else its Markdown read.
+pub(in crate::job_view) fn drawn_of(text: &str, blocks: Option<&DraftBlocks>, fixed: Option<&str>) -> Vec<Block> {
+    match (fixed, blocks) {
+        (Some(fixed), _) => blocks_of(fixed),
+        (None, Some(blocks)) => blocks.blocks(),
+        (None, None) => blocks_of(text),
+    }
+}
+
+/// A reader block's words as blocks, each id `<its block>-<n>`, so a note on `b3` marks the words of `b3-1`.
+pub(in crate::job_view) fn typed_of(block: &str, source: &str) -> Vec<Block> {
+    blocks_of(source).into_iter().enumerate().map(|(at, one)| Block { id: Some(format!("{block}-{}", at + 1)), ..one }).collect()
+}
+
+/// The reader's blocks as the Job wrote them, where its Markdown reads back as the same types in the same order: a
+/// callout keeps its tone and a table its status column. Else the blocks as read.
+pub(in crate::job_view) fn as_written(read: Vec<Block>, written: Option<Vec<Block>>) -> Vec<Block> {
+    let Some(written) = written else { return read };
+    let same = written.len() == read.len() && written.iter().zip(&read).all(|(one, two)| std::mem::discriminant(&one.body) == std::mem::discriminant(&two.body));
+    if !same {
+        return read;
+    }
+    read.into_iter().zip(written).map(|(read, written)| Block { id: read.id, ..written }).collect()
+}
+
+/// Where a draft is drawn whole: its card in the thread, or in the review sheet.
+fn draft_key(sheet: bool, job: &str, row: &str) -> String {
+    format!("{}\u{1f}{job}\u{1f}{row}", if sheet { "sheet" } else { "card" })
+}
+
+impl BlockPage {
+    /// A draft's blocks: drawn again only where they changed.
+    pub(in crate::job_view) fn drafted(&mut self, blocks: Vec<Block>, cx: &mut Context<Self>) {
+        if self.document().is_some_and(|held| held.blocks == blocks) {
+            return;
+        }
+        self.arrived(Ok(BlockDocument { title: String::new(), kind: String::from("draft"), theme: Default::default(), changes: Vec::new(), blocks }), cx);
+    }
+
+    /// A draft whole: its blocks one under another, with no head, notes or scroll of its own.
+    pub(super) fn drafted_column(&self, shape: &std::rc::Rc<Shape>, cx: &Context<Self>) -> AnyElement {
+        let Read::Ready(document) = &self.read else { return div().into_any_element() };
+        let look = &shape.look;
+        let width = self.frame.get().size.width;
+        let frame = self.frame.clone();
+        let probe = gpui::canvas(move |bounds, _, _| frame.set(bounds), |_, _, _, _| {}).absolute().top_0().left_0().size_full();
+        div()
+            .id(SharedString::from(format!("blocks:{}", self.page)))
+            .relative()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(look.length(token::SPACE_3))
+            .text_color(look.color(token::FG_DEFAULT))
+            .children(document.blocks.iter().map(|block| self.block(block, shape, Room::Wide, width, cx)))
+            .child(probe)
+            .into_any_element()
+    }
+
+    /// The blocks named, one under another: what the reader draws of one of its blocks.
+    fn slice(&self, ids: &[String], cx: &Context<Self>) -> AnyElement {
+        let Read::Ready(document) = &self.read else { return div().into_any_element() };
+        let app = cx.look().clone();
+        let shape = self.shape(&app);
+        let look = &shape.look;
+        let width = self.frame.get().size.width;
+        let blocks = document.blocks.iter().filter(|block| block.id.as_ref().is_some_and(|id| ids.contains(id)));
+        div().w_full().flex().flex_col().gap(look.length(token::SPACE_3)).children(blocks.map(|block| self.block(block, &shape, Room::Wide, width, cx))).into_any_element()
+    }
+
+    /// The words he selected in a block of the page, and the block's key.
+    pub(in crate::job_view) fn selected_words(&self, cx: &gpui::App) -> Option<(String, String)> {
+        self.texts.iter().find_map(|(key, state)| {
+            let words = state.read(cx).selected_text();
+            (!words.trim().is_empty()).then(|| (key.clone(), words.to_string()))
+        })
+    }
+
+    /// Every selection in the page let go.
+    pub(in crate::job_view) fn clear_selections(&mut self, cx: &mut Context<Self>) {
+        for state in self.texts.values() {
+            state.update(cx, |state, cx| state.clear_selection(cx));
+        }
+    }
+}
+
+/// One of the reader's blocks, drawn by its draft's page.
+pub(in crate::job_view) struct BlockSlice {
+    page: Entity<BlockPage>,
+    ids: Vec<String>,
+    _moved: Subscription,
+}
+
+impl BlockSlice {
+    pub(in crate::job_view) fn new(page: Entity<BlockPage>, ids: Vec<String>, cx: &mut Context<Self>) -> Self {
+        let moved = cx.observe(&page, |_, _, cx| cx.notify());
+        BlockSlice { page, ids, _moved: moved }
+    }
+}
+
+impl Render for BlockSlice {
+    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let ids = self.ids.clone();
+        self.page.update(cx, |page, cx| page.slice(&ids, cx))
+    }
+}
+
+impl JobView {
+    /// A page for a draft, whose links open where they point.
+    pub(in crate::job_view) fn draft_page(&mut self, job: &str, name: String, window: &mut Window, cx: &mut Context<Self>) -> (Entity<BlockPage>, Subscription) {
+        let made = cx.new(|cx| BlockPage::new(Place::Draft, SharedString::from(job.to_string()), name, 0, window, cx));
+        let carrying = cx.subscribe_in(&made, window, |_, _, event: &BlockEvent, _, cx| {
+            if let BlockEvent::Link(address) = event {
+                cx.open_url(address);
+            }
+        });
+        (made, carrying)
+    }
+
+    /// Each draft in the shown Job's thread, and the one the review sheet holds, drawn whole; one no longer there let go.
+    pub(super) fn drafts_sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let rows = |items: &[ThreadItem], only: Option<&str>| -> Vec<(String, Vec<Block>)> {
+            items
+                .iter()
+                .filter_map(|item| match item {
+                    ThreadItem::Row { row: SessionRow::Draft { id, text, blocks, settled, change: None, .. } } if only.is_none_or(|only| only == id) => {
+                        let fixed = settled.as_ref().filter(|settled| settled.how == DraftHow::Fixed).and_then(|settled| settled.words.as_deref());
+                        Some((id.clone(), drawn_of(text, blocks.as_ref(), fixed)))
+                    }
+                    _ => None,
+                })
+                .collect()
+        };
+        let mut wanted: Vec<(String, String, Vec<Block>)> = Vec::new();
+        if let Some(job) = self.shown.clone() {
+            let drafts = self.thread(&job, cx).map(|held| rows(&held.items, None)).unwrap_or_default();
+            wanted.extend(drafts.into_iter().map(|(row, blocks)| (draft_key(false, &job, &row), job.to_string(), blocks)));
+        }
+        if let Some(item) = self.review_chosen().filter(|item| self.review_open() && item.kind == crate::job_view::review::Kind::Draft) {
+            if let Some(row) = item.id.strip_prefix("draft:") {
+                let drafts = self.thread(&item.job, cx).map(|held| rows(&held.items, Some(row))).unwrap_or_default();
+                wanted.extend(drafts.into_iter().map(|(row, blocks)| (draft_key(true, &item.job, &row), item.job.clone(), blocks)));
+            }
+        }
+        let keys: Vec<&String> = wanted.iter().map(|(key, _, _)| key).collect();
+        self.block_pages.drafts.retain(|key, _| keys.contains(&key));
+        for (key, job, blocks) in wanted {
+            let page = match self.block_pages.drafts.get(&key) {
+                Some((page, _)) => page.clone(),
+                None => {
+                    let made = self.draft_page(&job, key.clone(), window, cx);
+                    let page = made.0.clone();
+                    self.block_pages.drafts.insert(key, made);
+                    page
+                }
+            };
+            page.update(cx, |page, cx| page.drafted(blocks, cx));
+        }
+    }
+
+    /// Draft `row` of Job `job` drawn whole, where its page is held.
+    pub(in crate::job_view) fn draft_drawn(&self, sheet: bool, job: &str, row: &str) -> Option<AnyElement> {
+        self.block_pages.drafts.get(&draft_key(sheet, job, row)).map(|(page, _)| page.clone().into_any_element())
+    }
+
+    /// Whether the Copy of the draft keyed `key` reads Copied.
+    pub(in crate::job_view) fn draft_copied(&self, key: &str) -> bool {
+        self.block_pages.copied.as_deref() == Some(key)
+    }
+
+    /// The draft's Markdown on the clipboard, and its Copy reading Copied for a moment.
+    pub(in crate::job_view) fn draft_copy(&mut self, key: &str, markdown: &str, cx: &mut Context<Self>) {
+        cx.write_to_clipboard(gpui::ClipboardItem::new_string(markdown.to_string()));
+        let held = key.to_string();
+        self.block_pages.copied = Some(held.clone());
+        self.block_pages._copying = Some(cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(COPIED_FOR).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.block_pages.copied.as_deref() == Some(held.as_str()) {
+                    this.block_pages.copied = None;
+                    cx.notify();
+                }
+            });
+        }));
+        cx.notify();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ipc::blocks::BlockBody;
+
+    #[test]
+    fn a_draft_draws_his_fixed_words_else_the_jobs_blocks_else_its_markdown_read() {
+        let written = DraftBlocks::of(&[Block { id: Some("lead".into()), span: None, row_span: None, surface: None, tone: None, body: BlockBody::Heading { text: "Summary".into(), level: 2 } }]);
+        assert_eq!(drawn_of("## Other", Some(&written), None)[0].id.as_deref(), Some("lead"));
+        assert_eq!(drawn_of("## Other", None, None)[0].body, BlockBody::Heading { text: "Other".into(), level: 2 });
+        assert_eq!(drawn_of("## Other", Some(&written), Some("- his"))[0].body, BlockBody::List { items: vec!["his".into()], ordered: false });
+    }
+
+    #[test]
+    fn a_reader_block_names_its_blocks_under_its_own_id_and_keeps_what_the_job_wrote_where_the_types_agree() {
+        let read = typed_of("b3", "> **Heads up** words\n\nAfter.");
+        assert_eq!(read.iter().filter_map(|one| one.id.clone()).collect::<Vec<_>>(), ["b3-1", "b3-2"]);
+        let toned = |body: BlockBody| Block { id: Some("x".into()), span: None, row_span: None, surface: None, tone: Some(ipc::blocks::Tone::Caution), body };
+        let written = vec![toned(BlockBody::Callout { text: "words".into(), title: Some("Heads up".into()) }), toned(BlockBody::Prose { text: "After.".into(), size: Default::default() })];
+        let kept = as_written(read.clone(), Some(written.clone()));
+        assert_eq!((kept[0].id.as_deref(), kept[0].tone), (Some("b3-1"), Some(ipc::blocks::Tone::Caution)), "the reader's id, the Job's tone");
+        assert_eq!(as_written(read.clone(), Some(written[..1].to_vec())), read, "a count that differs keeps the blocks as read");
+    }
+}

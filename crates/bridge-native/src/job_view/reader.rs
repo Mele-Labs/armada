@@ -16,7 +16,6 @@ use std::rc::Rc;
 
 use gpui::{AppContext as _, Bounds, Context, Entity, Pixels, ScrollHandle, SharedString, Subscription, Window};
 use gpui_component::input::{InputEvent, TextareaState};
-use gpui_component::text::TextViewState;
 use ipc::{AnswerItems, ArtifactForm, ItemAnswer, ItemHow, ItemNote, NoteOn, SessionId};
 use serde::{Deserialize, Serialize};
 
@@ -295,14 +294,11 @@ pub(super) struct NoteBox {
     _typing: Subscription,
 }
 
-/// A block of a draft, with the view its words are drawn through where it has any, and where it stood last frame.
+/// A block of a draft, drawn by the draft's page as the blocks its words read as, and where it stood last frame.
 pub(super) struct BlockView {
     pub block: Block,
-    pub state: Option<Entity<TextViewState>>,
+    pub slice: Entity<super::blocks::BlockSlice>,
     pub bounds: Rc<Cell<Bounds<Pixels>>>,
-    /// What the marks were last painted for: the rendered words and the quotes, so a repaint of the same is skipped.
-    pub stamp: Option<(String, Vec<String>)>,
-    _read: Option<Subscription>,
 }
 
 /// Edit on: a box for each block of a draft, and the blocks as they were; on a page, the page he types in.
@@ -341,6 +337,8 @@ pub(super) struct Reader {
     pub text: String,
     pub before: Option<String>,
     pub blocks: Vec<BlockView>,
+    /// The page that draws a draft's blocks, each of `blocks` a slice of it, and its links carried.
+    pub drawn: Option<(Entity<super::blocks::BlockPage>, Subscription)>,
     /// Which blocks moved since the revision he last opened.
     pub moved: Vec<bool>,
     pub notes: Vec<NoteBox>,
@@ -381,6 +379,7 @@ impl Reader {
             text: String::new(),
             before: None,
             blocks: Vec::new(),
+            drawn: None,
             moved: Vec::new(),
             notes: Vec::new(),
             notes_on: false,
@@ -516,19 +515,16 @@ impl JobView {
             self.reader_page_note(id, reader, true, window, cx);
             return;
         }
-        // The block that holds a selection says so itself.
-        let picked = held.blocks.iter().find_map(|one| {
-            let words = one.state.as_ref().map(|state| state.read(cx).selected_text()).unwrap_or_default();
-            (!words.trim().is_empty()).then(|| (words, one.block.id.clone()))
-        });
+        // The page says which of its blocks holds a selection; `b3-1` is one of the reader's block `b3`.
+        let page = held.drawn.as_ref().map(|(page, _)| page.clone());
+        let picked = page.as_ref().and_then(|page| page.read(cx).selected_words(cx)).map(|(key, words)| (words, key.split('-').next().unwrap_or_default().to_string()));
         // With nothing picked N is the switch of the margin.
         let Some((quote, block)) = picked else {
             self.reader_toggle_notes(id, reader, cx);
             return;
         };
-        let states: Vec<_> = self.reader_of(id, reader).map(|held| held.blocks.iter().filter_map(|one| one.state.clone()).collect()).unwrap_or_default();
-        for state in states {
-            state.update(cx, |state, cx| state.clear_selection(cx));
+        if let Some(page) = page {
+            page.update(cx, |page, cx| page.clear_selections(cx));
         }
         gpui_base::TextSelection::clear(window, cx);
         self.reader_add_note(id, reader, quote.trim().to_string(), block, window, cx);
@@ -889,8 +885,13 @@ impl JobView {
                 let earlier = self.reader_of(id, &name).is_some_and(|held| held.viewing.is_some_and(|at| at != subject.newest));
                 let text = if earlier { subject.before.as_deref().unwrap_or(newest) } else { newest };
                 let (stale, editing) = self.reader_of(id, &name).map_or((false, false), |held| (held.text != text || held.blocks.is_empty() && !text.is_empty(), held.edit.is_some()));
+                // The newest words are drawn as the blocks the Job wrote, where it wrote them so.
+                let written = subject.row.as_deref().filter(|_| !earlier).and_then(|row| self.thread(id, cx).and_then(|held| super::review::draft_row(&held.items, row))).and_then(|row| match row {
+                    ipc::SessionRow::Draft { blocks: Some(blocks), .. } => Some(blocks.blocks()),
+                    _ => None,
+                });
                 if stale && !editing {
-                    self.reader_blocks(id, &name, text, subject.before.clone(), window, cx);
+                    self.reader_blocks(id, &name, text, subject.before.clone(), written, window, cx);
                     if earlier {
                         if let Some(held) = self.reader_mut(id, &name) {
                             held.moved = vec![false; held.blocks.len()];
@@ -903,65 +904,48 @@ impl JobView {
         }
     }
 
-    /// A draft's words cut into blocks, each drawn through a view of its own so the words he marks can be painted.
-    fn reader_blocks(&mut self, id: &SharedString, name: &str, text: &str, before: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+    /// A draft's words cut into blocks, each drawn by one page of the draft as the blocks its words read as, so the words he
+    /// marks can be painted. `written` is the blocks the Job wrote, drawn in place of those read where they agree.
+    #[allow(clippy::too_many_arguments)]
+    fn reader_blocks(&mut self, id: &SharedString, name: &str, text: &str, before: Option<String>, written: Option<Vec<ipc::blocks::Block>>, window: &mut Window, cx: &mut Context<Self>) {
         let blocks = blocks_of(text);
+        let typed: Vec<Vec<ipc::blocks::Block>> = blocks.iter().map(|one| super::blocks::typed_of(&one.id, &one.source)).collect();
+        let counts: Vec<usize> = typed.iter().map(Vec::len).collect();
+        let all = super::blocks::as_written(typed.concat(), written);
+        let ids: Vec<String> = all.iter().filter_map(|one| one.id.clone()).collect();
+        let (page, carrying) = self.draft_page(id, format!("reader:{name}"), window, cx);
+        page.update(cx, |page, cx| page.drafted(all, cx));
         let mut views = Vec::new();
-        for block in blocks {
-            let (state, read) = match block.kind {
-                BlockKind::Heading(_) => (None, None),
-                _ => {
-                    let state = cx.new(|cx| TextViewState::markdown(&block.source, cx));
-                    let (wanted, id) = (name.to_string(), id.clone());
-                    let read = cx.observe(&state, move |this, _, cx| this.reader_paint(&id, &wanted, cx));
-                    (Some(state), Some(read))
-                }
-            };
-            views.push(BlockView { block, state, bounds: Rc::new(Cell::new(Bounds::default())), stamp: None, _read: read });
+        let mut at = 0;
+        for (block, count) in blocks.into_iter().zip(counts) {
+            let owned = ids.get(at..at + count).map(<[String]>::to_vec).unwrap_or_default();
+            at += count;
+            let slice = cx.new(|cx| super::blocks::BlockSlice::new(page.clone(), owned, cx));
+            views.push(BlockView { block, slice, bounds: Rc::new(Cell::new(Bounds::default())) });
         }
-        let _ = window;
         let Some(held) = self.reader_mut(id, name) else { return };
         held.moved = held.base.and(before.as_deref()).map_or_else(|| vec![false; views.len()], |before| moved_since(before, &views.iter().map(|one| one.block.clone()).collect::<Vec<_>>()));
         held.text = text.to_string();
         held.before = before;
         held.blocks = views;
+        held.drawn = Some((page, carrying));
+        self.reader_paint(id, name, cx);
         cx.notify();
     }
 
-    /// Paints the words each note marks, in his colour, where the view has read them.
+    /// The words each note marks, painted in his colour by the draft's page.
     pub(super) fn reader_paint(&mut self, id: &SharedString, name: &str, cx: &mut Context<Self>) {
-        use gpui_component::text::RangeHighlight;
-        let mark = {
-            use crate::look::ActiveLook;
-            cx.look().color(crate::look::token::YOU).opacity(0.28)
-        };
         let Some(held) = self.reader_of(id, name) else { return };
-        let notes: Vec<(String, String)> = held.notes.iter().map(|one| (one.block.clone(), one.quote.clone())).collect();
-        let current = held.on.and_then(|at| held.notes.get(at)).map(|one| (one.block.clone(), one.quote.clone()));
-        let work: Vec<(usize, Entity<TextViewState>, Vec<String>)> = held
-            .blocks
+        let Some(page) = held.drawn.as_ref().map(|(page, _)| page.clone()) else { return };
+        let notes = held
+            .notes
             .iter()
             .enumerate()
-            .filter_map(|(at, one)| one.state.clone().map(|state| (at, state, notes.iter().filter(|(block, quote)| *block == one.block.id && !quote.trim().is_empty()).map(|(_, quote)| quote.clone()).collect::<Vec<_>>())))
+            .filter(|(_, one)| !one.quote.trim().is_empty())
+            .map(|(at, one)| super::blocks::Note { thread: at.to_string(), block: one.block.clone(), quote: one.quote.clone(), request: false, said: String::new(), answer: None })
             .collect();
-        for (at, state, quotes) in work {
-            let rendered = state.read(cx).rendered_text();
-            let text = rendered.as_str().to_string();
-            let stamp = (text.clone(), quotes.clone());
-            if self.reader_of(id, name).and_then(|held| held.blocks.get(at)).is_some_and(|one| one.stamp.as_ref() == Some(&stamp)) {
-                continue;
-            }
-            let marks: Vec<RangeHighlight> = quotes.iter().filter_map(|quote| locate(&text, quote)).map(|range| RangeHighlight::new(range, mark)).collect();
-            if !text.is_empty() {
-                state.update(cx, |state, cx| {
-                    state.set_range_highlights(marks, cx).ok();
-                });
-                if let Some(one) = self.reader_mut(id, name).and_then(|held| held.blocks.get_mut(at)) {
-                    one.stamp = Some(stamp);
-                }
-            }
-        }
-        let _ = current;
+        let world = super::blocks::World { notes: Some(notes), ..Default::default() };
+        page.update(cx, |page, cx| page.set_world(world, cx));
     }
 
     /// He opened a revision: Fleet is told which, once for each, so it closes the Read item where it was the newest and decides
