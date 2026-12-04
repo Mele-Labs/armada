@@ -20,6 +20,7 @@ mod find;
 mod header;
 mod layout;
 mod notes;
+mod selectable;
 mod sync;
 mod table;
 mod takes;
@@ -139,6 +140,15 @@ pub(super) struct BlockPage {
     /// The words of each prose, callout, quote and take, by block id (a take's as `block/take`), each a view of its own
     /// so a selection and the marks on it are kept.
     texts: HashMap<String, Entity<TextViewState>>,
+    /// The words of each plain piece a note can be on, a table's cell or a code block's, by its key (`find::piece`), with
+    /// its place in reading order.
+    plain: HashMap<String, (u64, String)>,
+    /// This page's first place in the window's reading order, which its plain words count on from.
+    first_order: u64,
+    /// The key of every piece of words, a view's or plain, in reading order.
+    reading: Vec<String>,
+    /// Where each note's words stand: the key of the words they are in, and where in them.
+    placed: HashMap<String, (String, std::ops::Range<usize>)>,
     /// Each chart block's drawing, or why it has none.
     charts: HashMap<String, Result<Rc<Chart>, String>>,
     /// Where each block was laid out, in the window: a note stands level with its block, and a jump scrolls to it.
@@ -208,6 +218,10 @@ impl BlockPage {
             revision,
             read: Read::Waiting,
             texts: HashMap::new(),
+            plain: HashMap::new(),
+            first_order: selectable::first_order(),
+            reading: Vec::new(),
+            placed: HashMap::new(),
             charts: HashMap::new(),
             bounds: HashMap::from([(layout::COLUMN.to_string(), Rc::new(Cell::new(Bounds::default())))]),
             frame: Rc::new(Cell::new(Bounds::default())),
@@ -276,13 +290,15 @@ impl BlockPage {
                 _ => {}
             }
         }
-        self.gutter.words = texts.keys().map(|key| (key.clone(), Rc::default())).collect();
         self.gutter.cards.clear();
         self.texts = texts;
         self.painted.clear();
         self._watch.truncate(1);
         self._watch.extend(watch);
         self.read = Read::Ready(document);
+        self.plain = self.notable().into_iter().collect();
+        self.reading = self.pieces_order();
+        self.gutter.words = self.texts.keys().chain(self.plain.keys()).map(|key| (key.clone(), Rc::default())).collect();
         self.draw_charts(cx);
         self.paint(cx);
         cx.notify();
@@ -342,11 +358,14 @@ impl BlockPage {
     /// A text view moved, by a selection or a layout: its marks are laid again once its words are.
     fn text_moved(&mut self, state: &Entity<TextViewState>, cx: &mut Context<Self>) {
         let Some(key) = self.texts.iter().find(|(_, one)| *one == state).map(|(key, _)| key.clone()) else { return };
+        // Its words may have come only now, so the notes are placed again.
+        self.place_notes(cx);
         self.paint_one(&key, state, cx);
     }
 
-    /// Every view's marks laid again.
+    /// Every view's marks laid again, once each note is placed in the words it is on.
     fn paint(&mut self, cx: &mut Context<Self>) {
+        self.place_notes(cx);
         let all: Vec<(String, Entity<TextViewState>)> = self.texts.iter().map(|(key, state)| (key.clone(), state.clone())).collect();
         for (key, state) in all {
             self.paint_one(&key, &state, cx);
@@ -362,8 +381,8 @@ impl BlockPage {
             return;
         }
         let mut marks: Vec<(std::ops::Range<usize>, gpui::Hsla)> = Vec::new();
-        for note in self.world.notes.iter().flatten().filter(|note| note.block == key) {
-            let Some(range) = super::reader::locate(&text, &note.quote) else { continue };
+        for note in self.world.notes.iter().flatten() {
+            let Some((_, range)) = self.placed.get(&note.thread).filter(|(on, _)| on == key).cloned() else { continue };
             let lit = self.lit.as_deref() == Some(note.thread.as_str());
             marks.push((range, note_ink(&look, note.request).opacity(if lit { 0.4 } else { 0.2 })));
         }
@@ -382,6 +401,32 @@ impl BlockPage {
                 state.set_range_highlights(marks.into_iter().map(|(range, ink)| RangeHighlight::new(range, ink)).collect::<Vec<_>>(), cx).ok();
             }
         });
+    }
+
+    /// The words of the view or the plain piece kept under `key`.
+    fn words_of(&self, key: &str, cx: &gpui::App) -> Option<String> {
+        match self.texts.get(key) {
+            Some(state) => Some(state.read(cx).rendered_text().as_str().to_string()),
+            None => self.plain.get(key).map(|(_, words)| words.clone()),
+        }
+    }
+
+    /// Each note placed in the first words of its block, in reading order, that hold what it quotes: its prose, or a
+    /// cell of its table, its code, a take.
+    fn place_notes(&mut self, cx: &gpui::App) {
+        let mut placed = HashMap::new();
+        let order = &self.reading;
+        for note in self.world.notes.iter().flatten() {
+            let ours = |key: &&String| key.as_str() == note.block || key.strip_prefix(note.block.as_str()).is_some_and(|rest| rest.starts_with(['/', '#']));
+            for key in order.iter().filter(ours) {
+                let Some(words) = self.words_of(key, cx) else { continue };
+                if let Some(range) = super::reader::locate(&words, &note.quote) {
+                    placed.insert(note.thread.clone(), (key.clone(), range));
+                    break;
+                }
+            }
+        }
+        self.placed = placed;
     }
 
     /// The note of thread `thread` lit, or none.

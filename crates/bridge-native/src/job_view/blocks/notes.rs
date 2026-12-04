@@ -30,8 +30,8 @@ use crate::look::token;
 pub(super) struct Gutter {
     /// The sheet the rows stand on, in the window.
     pub sheet: Rc<Cell<Bounds<Pixels>>>,
-    /// Each text view's bounds in the window and the size of its type, by key.
-    pub words: HashMap<String, Rc<Cell<(Bounds<Pixels>, Pixels)>>>,
+    /// Each text view's and plain piece's bounds in the window, the size of its type and the height of its lines, by key.
+    pub words: HashMap<String, super::selectable::Laid>,
     /// Each note's card in the window, by thread.
     pub cards: HashMap<String, Rc<Cell<Bounds<Pixels>>>>,
     /// How far down its view each thread's words stand: the middle of the line they start on.
@@ -109,7 +109,7 @@ impl BlockPage {
         out
     }
 
-    /// Where each thread's words stand in their view: the view's text shaped again at its width, in its type.
+    /// Where each thread's words stand in their words: the text shaped again at its width, in its type.
     pub(super) fn measure(&mut self, shape: &Shape, window: &mut Window, cx: &gpui::App) {
         let look = &shape.look;
         let family = shape.body_font().or_else(|| look.font_stack(token::FONT_SANS).into_iter().next()).unwrap_or_default();
@@ -117,15 +117,12 @@ impl BlockPage {
         let mut levels = HashMap::new();
         for note in &notes {
             self.gutter.cards.entry(note.thread.clone()).or_default();
-            let (Some(state), Some(view)) = (self.texts.get(&note.block), self.gutter.words.get(&note.block)) else { continue };
-            let (bounds, size) = view.get();
+            let Some((key, range)) = self.placed.get(&note.thread).cloned() else { continue };
+            let (Some(text), Some(view)) = (self.words_of(&key, cx), self.gutter.words.get(&key)) else { continue };
+            let (bounds, size, line) = view.get();
             if bounds.size.width <= px(0.) || size <= px(0.) {
                 continue;
             }
-            let text = state.read(cx).rendered_text().as_str().to_string();
-            let Some(range) = super::super::reader::locate(&text, &note.quote) else { continue };
-            // The view sets its lines at 1.6 times its type.
-            let line = size * 1.6;
             let run = gpui::TextRun { len: text.len(), font: gpui::font(family.clone()), color: look.color(token::FG_DEFAULT), background_color: None, underline: None, strikethrough: None };
             let Ok(shaped) = window.text_system().shape_text(SharedString::from(text.clone()), size, &[run], Some(bounds.size.width), None) else { continue };
             let (mut top, mut start) = (px(0.), 0);
@@ -149,15 +146,25 @@ impl BlockPage {
     pub(super) fn released(&mut self, up: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(down) = self.down.take() else { return };
         let words = if gpui_base::TextSelection::has_selection(window, cx) { gpui_base::TextSelection::selected_text(window, cx) } else { String::new() };
-        let view = self.gutter.words.iter().map(|(key, cell)| (key, cell.get())).find(|(_, (bounds, _))| bounds.contains(&down));
-        let (Some((key, (bounds, size))), false) = (view, words.trim().is_empty()) else {
+        // The words the drag began in, else ended in, else the nearest on the line it began on: a drag may begin in a
+        // table cell's room either side of its words.
+        let laid: Vec<(&String, (Bounds<Pixels>, Pixels, Pixels))> = self.gutter.words.iter().map(|(key, cell)| (key, cell.get())).filter(|(_, (bounds, _, _))| bounds.size.width > px(0.)).collect();
+        let along = |bounds: &Bounds<Pixels>| if down.x < bounds.left() { bounds.left() - down.x } else { (down.x - bounds.right()).max(px(0.)) };
+        let view = laid
+            .iter()
+            .find(|(_, (bounds, _, _))| bounds.contains(&down))
+            .or_else(|| laid.iter().find(|(_, (bounds, _, _))| bounds.contains(&up)))
+            .or_else(|| laid.iter().filter(|(_, (bounds, _, _))| bounds.top() <= down.y && down.y <= bounds.bottom()).min_by(|a, b| along(&a.1 .0).partial_cmp(&along(&b.1 .0)).unwrap_or(std::cmp::Ordering::Equal)))
+            .copied();
+        let (Some((key, (bounds, size, _))), false) = (view, words.trim().is_empty()) else {
             if self.selected.take().is_some() {
                 self.gutter.picked = None;
                 cx.notify();
             }
             return;
         };
-        let block = key.split('/').next().unwrap_or_default().to_string();
+        // A take's words and a table's cells are kept under their block's id, which the note is on.
+        let block = key.split(['/', '#']).next().unwrap_or_default().to_string();
         let half = size * 0.8;
         let (top, bottom) = (down.y.min(up.y) - half, down.y.max(up.y) + half);
         // On one line the bar centres on the words; across lines, on the view.
@@ -204,7 +211,8 @@ impl BlockPage {
         // What stands in the gutter, by where its words stand.
         let mut wants: Vec<(Pixels, &Note)> = Vec::new();
         for note in self.world.notes.iter().flatten() {
-            let Some(top) = top_of(&note.block) else { continue };
+            let on = self.placed.get(&note.thread).map_or(note.block.as_str(), |(key, _)| key.as_str());
+            let Some(top) = top_of(on) else { continue };
             wants.push((top + self.gutter.levels.get(&note.thread).copied().unwrap_or(enter), note));
         }
         wants.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap_or(std::cmp::Ordering::Equal));
@@ -238,7 +246,7 @@ impl BlockPage {
     /// the notes stand where the words came to be.
     pub(super) fn margin_probe(&self, cx: &Context<Self>) -> AnyElement {
         let sheet = self.gutter.sheet.clone();
-        let cells: Vec<Rc<Cell<(Bounds<Pixels>, Pixels)>>> = self.gutter.words.values().cloned().collect();
+        let cells: Vec<super::selectable::Laid> = self.gutter.words.values().cloned().collect();
         let cards: Vec<Rc<Cell<Bounds<Pixels>>>> = self.gutter.cards.values().cloned().collect();
         let column = self.bounds.get(super::layout::COLUMN).cloned();
         let seen = self.gutter.seen.clone();

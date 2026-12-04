@@ -60,7 +60,11 @@ impl BlockPage {
                     .bg(if on { mixed(look, token::ACCENT, 0.07) } else { look.color(token::BG_RAISED) })
                     .cursor_pointer()
                     .when(!on, |tile| tile.hover(|style| style.border_color(look.color(token::BORDER_DEFAULT))))
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        // A drag that selected the take's words is no pick.
+                        if gpui_base::TextSelection::has_selection(window, cx) {
+                            return;
+                        }
                         this.picks.insert(block.clone(), take_id.clone());
                         this.said = None;
                         cx.notify();
