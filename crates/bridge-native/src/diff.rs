@@ -185,6 +185,19 @@ pub struct Slots {
     pub hues: Vec<Option<crate::syntax::Pieces>>,
     /// Lines a press elsewhere landed on, such as a review finding's range, tinted in the accent.
     pub marked: Option<Marked>,
+    /// Draw only the lines near the view, for a diff too long to build whole each frame.
+    pub lazy: Option<Lazy>,
+}
+
+/// The lines a lazy diff stands in at a time: each run of them is drawn whole or as a blank as high.
+pub const CHUNK: usize = 32;
+
+/// How a host draws a long diff in runs of [`CHUNK`] lines: `live` says whether run `n` is drawn, and `placed`
+/// hears where every run stood as the frame was laid out and which were drawn, so it can draw the next frame
+/// with the runs near the view, and ask for one where a blank came into it.
+pub struct Lazy {
+    pub live: Rc<dyn Fn(usize) -> bool>,
+    pub placed: Rc<dyn Fn(&[gpui::Bounds<gpui::Pixels>], &[bool], &mut Window, &mut App)>,
 }
 
 /// The lines a host marks, by their place in the file, the name the first of them carries, and what is told
@@ -206,117 +219,35 @@ pub fn lines(id: impl Into<SharedString>, lines: &[DiffLine], look: &Look) -> An
 /// on it (`.armada-diff__gutter`), so Tab reaches each one and Enter or Space presses it.
 pub fn lines_with(id: impl Into<SharedString>, lines: &[DiffLine], look: &Look, mut slots: Slots) -> AnyElement {
     let id: SharedString = id.into();
-    let accent = look.color(token::ACCENT);
-    let ring = look.color(token::ACCENT);
-    let collides = look.color(token::STATUS_AWAITING_REVIEW);
     let wrap = slots.wrap;
-    let rows: Vec<AnyElement> = lines
-        .iter()
-        .enumerate()
-        .map(|(at, line)| {
-            let (ground, ink) = match line.kind {
-                LineKind::Added => (Some(token::DIFF_ADD_BG), token::DIFF_ADD_FG),
-                LineKind::Removed => (Some(token::DIFF_DEL_BG), token::DIFF_DEL_FG),
-                LineKind::Hunk => (Some(token::BG_RAISED), token::FG_SUBTLE),
-                LineKind::Context => (None, token::DIFF_CONTEXT),
-            };
-            let picked = slots.picked == Some(at);
-            let group: SharedString = format!("{id}:line:{at}").into();
-            let gutter = slots.gutter.as_ref().filter(|_| line.kind != LineKind::Hunk).map(|gutter| {
-                let name = gutter.name.as_ref().map_or_else(|| gutter.label.to_string(), |name| name(at));
-                let (press, keyed) = (gutter.press.clone(), gutter.press.clone());
-                labelled(
-                    div()
-                        .id(ElementId::Name(format!("{id}:gutter:{at}").into()))
-                        .absolute()
-                        .left_0()
-                        .top_0()
-                        .w(look.length(token::SPACE_4))
-                        .h(look.length(token::LEADING_2XS))
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .rounded(look.length(token::RADIUS_SM))
-                        .border(look.length(token::BORDER_WIDTH))
-                        .border_color(gpui::transparent_black())
-                        .bg(accent)
-                        .cursor_pointer()
-                        .when(!picked, |button| button.opacity(0.).group_hover(group.clone(), |style| style.opacity(1.)))
-                        .focusable()
-                        .tab_stop(true)
-                        .focus_visible(move |style| style.opacity(1.).border_color(ring))
-                        .tooltip(tip(gutter.label.clone()))
-                        .child(glyph("message-square", px(12.), look.color(token::TEXT_ON_ACCENT)))
-                        .on_click(move |event, window, cx| {
-                            cx.stop_propagation();
-                            press(at, event.modifiers().shift, window, cx);
-                        })
-                        .on_key_down(move |event: &KeyDownEvent, window, cx| {
-                            if matches!(event.keystroke.key.as_str(), "enter" | "space") && !event.keystroke.modifiers.modified() {
-                                cx.stop_propagation();
-                                keyed(at, false, window, cx);
-                            }
-                        }),
-                    Role::Button,
-                    name,
-                )
-            });
-            let swords = line.collides.clone().map(|said| {
-                labelled(
-                    div()
-                        .id(ElementId::Name(format!("{id}:collides:{at}").into()))
-                        .absolute()
-                        .top_0()
-                        .bottom_0()
-                        .right(look.length(token::SPACE_2))
-                        .flex()
-                        .items_center()
-                        .tooltip(tip(said.clone()))
-                        .child(glyph("swords", px(12.), collides)),
-                    Role::Image,
-                    said,
-                )
-            });
-            let marked = slots.marked.as_ref().is_some_and(|marked| marked.lines.contains(&at));
-            let first_marked = slots.marked.as_ref().filter(|marked| marked.lines.first() == Some(&at));
-            let text = div()
-                .relative()
-                .px(look.length(token::SPACE_3))
-                .when(line.kind == LineKind::Hunk, |row| row.py(look.length(token::SPACE_1)))
-                .when(!wrap, |row| row.whitespace_nowrap())
-                .when_some(ground, |row, ground| row.bg(look.color(ground)))
-                .text_color(if line.collides.is_some() { collides } else { look.color(ink) })
-                .children((picked || marked).then(|| div().absolute().inset_0().bg(accent.opacity(0.16))))
-                .children(first_marked.map(|marked| {
-                    let drawn = marked.drawn.clone();
-                    gpui::canvas(move |bounds, window, _| drawn(bounds, window), |_, _, _, _| {}).absolute().inset_0()
-                }))
-                .children(picked.then(|| div().absolute().left_0().top_0().bottom_0().w(look.length(token::SPACE_1)).bg(accent)))
-                .when(line.collides.is_some(), |row| row.child(div().absolute().left_0().top_0().bottom_0().w(px(2.)).bg(collides)))
-                .child(code_of(line, slots.hues.get(at).cloned().flatten(), wrap, look))
-                .children(gutter)
-                .children(swords);
-            let under = slots.under.remove(&at).map(|under| {
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(look.length(token::SPACE_2))
-                    .my(look.length(token::SPACE_2))
-                    .mx(look.length(token::SPACE_3))
-                    .whitespace_normal()
-                    .font_family(look.font_stack(token::FONT_SANS).into_iter().next().unwrap_or_default())
-                    .text_size(look.length(token::TEXT_XS))
-                    .line_height(look.length(token::LEADING_XS))
-                    .text_color(look.color(token::FG_DEFAULT))
-                    .child(under)
-            });
-            let row = div().group(group).relative().flex().flex_col().child(text).children(under);
-            match first_marked {
-                Some(marked) => labelled(row.id(ElementId::Name(format!("{id}:marked").into())), Role::Group, marked.name.clone()).into_any_element(),
-                None => row.into_any_element(),
+    let column = div().flex().flex_col().min_w_full().when(wrap, |rows| rows.w_full());
+    let column = match slots.lazy.take() {
+        None => {
+            let rows: Vec<AnyElement> = lines.iter().enumerate().map(|(at, line)| row_of(&id, at, line, look, &mut slots)).collect();
+            column.children(rows)
+        }
+        Some(lazy) => {
+            // A blank stands as high as its rows would: each line one line high, a hunk's head padded above and below.
+            let (line_high, hunk_pad) = (look.length(token::LEADING_2XS), look.length(token::SPACE_1) * 2.);
+            let (mut chunks, mut drawn): (Vec<AnyElement>, Vec<bool>) = (Vec::new(), Vec::new());
+            for (n, part) in lines.chunks(CHUNK).enumerate() {
+                let first = n * CHUNK;
+                // What stands under a line, the picked line and the marked ones are drawn wherever they are.
+                let held = (first..first + part.len()).any(|at| slots.picked == Some(at) || slots.under.contains_key(&at) || slots.marked.as_ref().is_some_and(|marked| marked.lines.contains(&at)));
+                let live = held || (lazy.live)(n);
+                drawn.push(live);
+                chunks.push(if live {
+                    let rows: Vec<AnyElement> = part.iter().enumerate().map(|(ix, line)| row_of(&id, first + ix, line, look, &mut slots)).collect();
+                    div().flex().flex_col().children(rows).into_any_element()
+                } else {
+                    let hunks = part.iter().filter(|line| line.kind == LineKind::Hunk).count();
+                    div().h(line_high * part.len() as f32 + hunk_pad * hunks as f32).into_any_element()
+                });
             }
-        })
-        .collect();
+            let placed = lazy.placed;
+            column.children(chunks).on_children_prepainted(move |bounds, window, cx| placed(&bounds, &drawn, window, cx))
+        }
+    };
     div()
         .id(ElementId::Name(id.into()))
         .min_w_0()
@@ -325,8 +256,117 @@ pub fn lines_with(id: impl Into<SharedString>, lines: &[DiffLine], look: &Look, 
         .font_family(mono(look))
         .text_size(look.length(token::TEXT_2XS))
         .line_height(look.length(token::LEADING_2XS))
-        .child(div().flex().flex_col().min_w_full().when(wrap, |rows| rows.w_full()).children(rows))
+        .child(column)
         .into_any_element()
+}
+
+/// One line of a diff, with what the host put on it.
+fn row_of(id: &SharedString, at: usize, line: &DiffLine, look: &Look, slots: &mut Slots) -> AnyElement {
+    let accent = look.color(token::ACCENT);
+    let ring = look.color(token::ACCENT);
+    let collides = look.color(token::STATUS_AWAITING_REVIEW);
+    let wrap = slots.wrap;
+    let (ground, ink) = match line.kind {
+        LineKind::Added => (Some(token::DIFF_ADD_BG), token::DIFF_ADD_FG),
+        LineKind::Removed => (Some(token::DIFF_DEL_BG), token::DIFF_DEL_FG),
+        LineKind::Hunk => (Some(token::BG_RAISED), token::FG_SUBTLE),
+        LineKind::Context => (None, token::DIFF_CONTEXT),
+    };
+    let picked = slots.picked == Some(at);
+    let group: SharedString = format!("{id}:line:{at}").into();
+    let gutter = slots.gutter.as_ref().filter(|_| line.kind != LineKind::Hunk).map(|gutter| {
+        let name = gutter.name.as_ref().map_or_else(|| gutter.label.to_string(), |name| name(at));
+        let (press, keyed) = (gutter.press.clone(), gutter.press.clone());
+        labelled(
+            div()
+                .id(ElementId::Name(format!("{id}:gutter:{at}").into()))
+                .absolute()
+                .left_0()
+                .top_0()
+                .w(look.length(token::SPACE_4))
+                .h(look.length(token::LEADING_2XS))
+                .flex()
+                .items_center()
+                .justify_center()
+                .rounded(look.length(token::RADIUS_SM))
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(gpui::transparent_black())
+                .bg(accent)
+                .cursor_pointer()
+                .when(!picked, |button| button.opacity(0.).group_hover(group.clone(), |style| style.opacity(1.)))
+                .focusable()
+                .tab_stop(true)
+                .focus_visible(move |style| style.opacity(1.).border_color(ring))
+                .tooltip(tip(gutter.label.clone()))
+                .child(glyph("message-square", px(12.), look.color(token::TEXT_ON_ACCENT)))
+                .on_click(move |event, window, cx| {
+                    cx.stop_propagation();
+                    press(at, event.modifiers().shift, window, cx);
+                })
+                .on_key_down(move |event: &KeyDownEvent, window, cx| {
+                    if matches!(event.keystroke.key.as_str(), "enter" | "space") && !event.keystroke.modifiers.modified() {
+                        cx.stop_propagation();
+                        keyed(at, false, window, cx);
+                    }
+                }),
+            Role::Button,
+            name,
+        )
+    });
+    let swords = line.collides.clone().map(|said| {
+        labelled(
+            div()
+                .id(ElementId::Name(format!("{id}:collides:{at}").into()))
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .right(look.length(token::SPACE_2))
+                .flex()
+                .items_center()
+                .tooltip(tip(said.clone()))
+                .child(glyph("swords", px(12.), collides)),
+            Role::Image,
+            said,
+        )
+    });
+    let marked = slots.marked.as_ref().is_some_and(|marked| marked.lines.contains(&at));
+    let first_marked = slots.marked.as_ref().filter(|marked| marked.lines.first() == Some(&at));
+    let text = div()
+        .relative()
+        .px(look.length(token::SPACE_3))
+        .when(line.kind == LineKind::Hunk, |row| row.py(look.length(token::SPACE_1)))
+        .when(!wrap, |row| row.whitespace_nowrap())
+        .when_some(ground, |row, ground| row.bg(look.color(ground)))
+        .text_color(if line.collides.is_some() { collides } else { look.color(ink) })
+        .children((picked || marked).then(|| div().absolute().inset_0().bg(accent.opacity(0.16))))
+        .children(first_marked.map(|marked| {
+            let drawn = marked.drawn.clone();
+            gpui::canvas(move |bounds, window, _| drawn(bounds, window), |_, _, _, _| {}).absolute().inset_0()
+        }))
+        .children(picked.then(|| div().absolute().left_0().top_0().bottom_0().w(look.length(token::SPACE_1)).bg(accent)))
+        .when(line.collides.is_some(), |row| row.child(div().absolute().left_0().top_0().bottom_0().w(px(2.)).bg(collides)))
+        .child(code_of(line, slots.hues.get(at).cloned().flatten(), wrap, look))
+        .children(gutter)
+        .children(swords);
+    let under = slots.under.remove(&at).map(|under| {
+        div()
+            .flex()
+            .flex_col()
+            .gap(look.length(token::SPACE_2))
+            .my(look.length(token::SPACE_2))
+            .mx(look.length(token::SPACE_3))
+            .whitespace_normal()
+            .font_family(look.font_stack(token::FONT_SANS).into_iter().next().unwrap_or_default())
+            .text_size(look.length(token::TEXT_XS))
+            .line_height(look.length(token::LEADING_XS))
+            .text_color(look.color(token::FG_DEFAULT))
+            .child(under)
+    });
+    let row = div().group(group).relative().flex().flex_col().child(text).children(under);
+    match first_marked {
+        Some(marked) => labelled(row.id(ElementId::Name(format!("{id}:marked").into())), Role::Group, marked.name.clone()).into_any_element(),
+        None => row.into_any_element(),
+    }
 }
 
 /// A line's words: its sign in a column of its own when the code is coloured or wraps, so a wrapped

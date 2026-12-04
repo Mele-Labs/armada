@@ -3,8 +3,10 @@
 //! head. A judge note on a drawn line stands under that line, beside his own notes; one that names no
 //! line stands at the top, above every file.
 
+use std::rc::Rc;
+
 use chrono::Local;
-use gpui::{div, point, prelude::*, px, AnyElement, Context, FontWeight, KeyDownEvent, Pixels, Role, SharedString, Window};
+use gpui::{div, point, prelude::*, px, AnyElement, Bounds, Context, FontWeight, KeyDownEvent, Pixels, Role, SharedString, Window};
 use ipc::{JudgeKind, JudgeNote, PullRequestFile, PullRequestFileStatus, PullRequestFilePatches, PullRequestPage, PullReviewThread};
 
 use super::pr_panel::{diff_size, mark, stand_ins, PullPanel, Tone};
@@ -192,6 +194,29 @@ pub(super) struct Landing {
     pub start: u64,
     pub end: u64,
     pub due: std::rc::Rc<std::cell::Cell<bool>>,
+}
+
+/// One file's patch split into lines, kept while the patch is the same, so a frame does not split it again.
+pub(super) struct Parsed {
+    patch: Option<String>,
+    said: Option<String>,
+    pub drawn: Rc<diff::Drawn>,
+    pub places: Rc<Vec<Option<(u64, bool)>>>,
+}
+
+/// Where a file's runs of lines stood in the last frame, and the body's scroll then.
+pub(super) struct Placed {
+    scrolled: Pixels,
+    runs: Vec<Bounds<Pixels>>,
+}
+
+/// The rows drawn before a file's runs have been laid out once: about a tall window's worth.
+const FIRST_ROWS: usize = 96;
+
+/// Whether a run at `top`..`bottom` is near the view: within a view's height above or below it.
+fn near(view: Bounds<Pixels>, top: Pixels, bottom: Pixels) -> bool {
+    let reach = view.size.height;
+    bottom > view.top() - reach && top < view.bottom() + reach
 }
 
 /// The diff's rows that show lines `start` to `end` of the head.
@@ -436,6 +461,51 @@ impl JobView {
         Some(div().border_b(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)).child(diff::lines(format!("pull-thread-code:{}", thread.id), &lines, look)).into_any_element())
     }
 
+    /// A file's patch split into lines, the split kept while the patch is the same.
+    fn parsed_file(&self, key: &str, path: &str, one: Option<&ipc::PullRequestFilePatch>) -> (Rc<diff::Drawn>, Rc<Vec<Option<(u64, bool)>>>) {
+        let (patch, said) = (one.and_then(|one| one.patch.as_deref()), one.and_then(|one| one.said.as_deref()));
+        let at = format!("{key}\0{path}");
+        if let Some(kept) = self.panes.parsed.borrow().get(&at).filter(|kept| kept.patch.as_deref() == patch && kept.said.as_deref() == said) {
+            return (kept.drawn.clone(), kept.places.clone());
+        }
+        let drawn = diff::file_diff_of(path, patch, said);
+        let places = Rc::new(drawn.files.first().map(|file| diff::places(&file.lines)).unwrap_or_default());
+        let drawn = Rc::new(drawn);
+        self.panes.parsed.borrow_mut().insert(at, Parsed { patch: patch.map(str::to_string), said: said.map(str::to_string), drawn: drawn.clone(), places: places.clone() });
+        (drawn, places)
+    }
+
+    /// Which runs of a file's `rows` lines are drawn: those near the view as they stood last frame, moved by the
+    /// scroll since; before the file was laid out, the first rows of the tab while `first` lasts.
+    fn lazy_lines(panel: &PullPanel, path: &str, rows: usize, first: &std::cell::Cell<usize>) -> diff::Lazy {
+        let runs = rows.div_ceil(diff::CHUNK);
+        let (view, now) = (panel.scroll.bounds(), panel.scroll.offset().y);
+        let live: Vec<bool> = match panel.placed.borrow().get(path).filter(|placed| placed.runs.len() == runs) {
+            Some(placed) => placed.runs.iter().map(|run| near(view, run.top() + now - placed.scrolled, run.bottom() + now - placed.scrolled)).collect(),
+            None => (0..runs)
+                .map(|_| {
+                    let left = first.get();
+                    first.set(left.saturating_sub(diff::CHUNK));
+                    left > 0
+                })
+                .collect(),
+        };
+        let (store, scroll, key) = (panel.placed.clone(), panel.scroll.clone(), path.to_string());
+        diff::Lazy {
+            live: Rc::new(move |run| live.get(run).copied().unwrap_or(false)),
+            placed: Rc::new(move |runs, drawn, window, cx| {
+                let view = scroll.bounds();
+                // A blank that came near the view is drawn in the next frame.
+                let wanted = runs.iter().zip(drawn).any(|(run, drawn)| !drawn && near(view, run.top(), run.bottom()));
+                store.borrow_mut().insert(key.clone(), Placed { scrolled: scroll.offset().y, runs: runs.to_vec() });
+                if wanted {
+                    let view = window.current_view();
+                    window.defer(cx, move |_, cx| cx.notify(view));
+                }
+            }),
+        }
+    }
+
     /// A file pressed in the list: it is marked, and the body scrolls to its section.
     fn pull_file_pressed(&mut self, at: usize, path: String, cx: &mut Context<Self>) {
         if let Some(panel) = self.pull_panel_mut() {
@@ -465,7 +535,9 @@ impl JobView {
         let pinned: Vec<Pinned> = readings.iter().filter_map(|reading| Pinned::whole_job(super::acts::SHEET, &key, *reading)).collect();
         let top: Vec<AnyElement> = pinned.iter().filter_map(|at| self.notes_list(at, lineless(at, &page.files), "Notes from the judge".into(), job_page, look, cx)).collect();
         let now = Local::now();
-        let read = panel.shown_patches_key().and_then(|key| self.panes.patches.get(&key));
+        let read_key = panel.shown_patches_key();
+        let read = read_key.as_ref().and_then(|key| self.panes.patches.get(key));
+        let first_rows = std::cell::Cell::new(FIRST_ROWS);
         let sections: Vec<AnyElement> = page
             .files
             .iter()
@@ -501,10 +573,11 @@ impl JobView {
                     Some(Err(why)) => quiet(look, why),
                     Some(Ok(patches)) => {
                         let one = patches.files.iter().find(|one| one.path == file.path);
-                        let drawn = diff::file_diff_of(&file.path, one.and_then(|one| one.patch.as_deref()), one.and_then(|one| one.said.as_deref()));
+                        let (drawn, places) = self.parsed_file(read_key.as_deref().unwrap_or(""), &file.path, one);
                         match drawn.files.first() {
                             Some(lines) => {
-                                let mut slots = self.note_slots(panel, &file.path, &lines.lines, look, cx);
+                                let mut slots = self.note_slots(panel, &file.path, &drawn, &places, look, cx);
+                                slots.lazy = Some(Self::lazy_lines(panel, &file.path, lines.lines.len(), &first_rows));
                                 slots.marked = panel.land.as_ref().filter(|land| land.path == file.path).map(|land| {
                                     let (scroll, sections, due, above) = (panel.scroll.clone(), panel.sections.clone(), land.due.clone(), look.length(token::SPACE_3));
                                     let name = if land.end > land.start { format!("Lines {} to {} of {}", land.start, land.end, land.path) } else { format!("Line {} of {}", land.start, land.path) };
@@ -528,7 +601,9 @@ impl JobView {
                                         }),
                                     }
                                 });
-                                for (index, place) in diff::places(&lines.lines).into_iter().enumerate() {
+                                // Only a file a judge noted has lines to look for notes on.
+                                let noted = mine.iter().any(|(_, notes)| !notes.is_empty());
+                                for (index, place) in places.iter().copied().enumerate().filter(|_| noted) {
                                     let Some((line, false)) = place else { continue };
                                     drawn_lines.push(line);
                                     let judged: Vec<AnyElement> = mine

@@ -14,7 +14,7 @@ use super::pr_panel::{icon_button, small_button, PullPanel};
 use super::pulls::Pull;
 use super::rows::{glyph, tip, Size};
 use super::JobView;
-use crate::diff::{self, DiffLine, Gutter, Slots};
+use crate::diff::{Drawn, Gutter, Slots};
 use crate::dropdown::Entry;
 use crate::labels::labelled;
 use crate::look::{token, Look};
@@ -252,11 +252,10 @@ impl JobView {
 
     /// What one file's lines carry in Files: the gutter that starts a note, and under a line its notes and
     /// the open box (`useLineNotes`). None where the pull request has no repository to keep notes under.
-    pub(super) fn note_slots(&self, panel: &PullPanel, path: &str, lines: &[DiffLine], look: &Look, cx: &Context<Self>) -> Slots {
+    pub(super) fn note_slots(&self, panel: &PullPanel, path: &str, drawn: &Rc<Drawn>, places: &Rc<Vec<Option<(u64, bool)>>>, look: &Look, cx: &Context<Self>) -> Slots {
         if panel.pull.manifest.is_none() {
             return Slots::default();
         }
-        let places = diff::places(lines);
         let view = cx.entity().downgrade();
         let at_path = path.to_string();
         let press_places = places.clone();
@@ -266,8 +265,11 @@ impl JobView {
             let path = at_path.clone();
             let _ = view.update(cx, |this, cx| this.open_note_box(path, index, (line as u32, side), None, window, cx));
         });
-        let texts: Vec<String> = lines.iter().map(|line| line.text.trim().to_string()).collect();
-        let name: Rc<dyn Fn(usize) -> String> = Rc::new(move |index| format!("{LABEL} on {}", texts.get(index).map_or("this line", String::as_str)));
+        let named = drawn.clone();
+        let name: Rc<dyn Fn(usize) -> String> = Rc::new(move |index| {
+            let text = named.files.first().and_then(|file| file.lines.get(index)).map(|line| line.text.trim());
+            format!("{LABEL} on {}", text.unwrap_or("this line"))
+        });
         let mut slots = Slots { gutter: Some(Gutter { label: LABEL.into(), name: Some(name), press }), ..Slots::default() };
         let notes = self.pull_notes(panel);
         for (index, place) in places.iter().enumerate() {
@@ -546,6 +548,86 @@ mod tests {
 
     fn note(id: &str, path: &str, line: u32, side: NoteSide, body: &str) -> PullRequestNote {
         PullRequestNote { id: id.into(), repository: "a/b".into(), number: 7, path: path.into(), line, side, body: body.into(), status: NoteStatus::Open, sent_to: None, sent_title: None, sent_at: None, created_at: String::new() }
+    }
+
+    /// #2209 made large: sixty files of four hundred changed lines each, the pull request the owner
+    /// found slow, in the Files tab.
+    fn large_pull(cx: &mut gpui::TestAppContext) -> (Entity<JobView>, &mut gpui::VisualTestContext) {
+        use super::super::parts_fold::{redraw, rooted_job};
+        let (view, cx) = rooted_job(cx, "job-pulls", "mock-01", gpui::size(px(2400.), px(900.)), |_| {});
+        view.update_in(cx, |view, window, cx| {
+            let pull = view.pulls_of("mock-01", cx).into_iter().find(|pull| pull.number == 2209).expect("the Job holds #2209");
+            view.open_pull(pull, window, cx);
+        });
+        redraw(cx);
+        view.update_in(cx, |view, window, cx| {
+            let panel = view.pull_panel_mut().expect("the panel is open");
+            let key = panel.patches_key().expect("the pull request has a repository");
+            let manifest = ipc::ManifestId::carried(panel.pull.manifest.clone().unwrap_or_default());
+            let paths: Vec<String> = (0..60).map(|at| format!("src/large/file_{at:02}.rs")).collect();
+            if let Some(Ok(page)) = panel.page.as_mut() {
+                page.files = paths.iter().map(|path| ipc::PullRequestFile { path: path.clone(), additions: 200, deletions: 200, status: ipc::PullRequestFileStatus::Modified }).collect();
+                page.threads.clear();
+            }
+            let patch = |at: usize| {
+                let mut rows = vec!["@@ -1,200 +1,200 @@".to_string()];
+                rows.extend((0..200).map(|line| format!("-    let value_{at}_{line} = reading.take(\"{line}\").unwrap_or_default();")));
+                rows.extend((0..200).map(|line| format!("+    let value_{at}_{line} = reading.take(\"{line}\").unwrap_or_else(|| fallback({line}));")));
+                rows.join("\n")
+            };
+            let files = paths.iter().enumerate().map(|(at, path)| ipc::PullRequestFilePatch { manifest_id: manifest.clone(), number: 2209, path: path.clone(), patch: Some(patch(at)), said: None, blob: None }).collect();
+            view.panes.patches.insert(key.clone(), Ok(ipc::PullRequestFilePatches { files }));
+            view.panes.notes.insert(key, Vec::new());
+            view.pull_tab(super::super::pr_panel::PullTab::Files, window, cx);
+        });
+        redraw(cx);
+        (view, cx)
+    }
+
+    /// The gutters drawn in the last frame: one per changed line built.
+    fn gutters(cx: &mut gpui::VisualTestContext) -> usize {
+        super::super::parts_fold::drawn_like(cx, Role::Button, LABEL).len()
+    }
+
+    #[gpui::test]
+    fn a_large_pull_request_draws_the_lines_near_the_view_and_a_keystroke_rebuilds_no_more(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::redraw;
+        let (view, cx) = large_pull(cx);
+        let mut frames = Vec::new();
+        for _ in 0..3 {
+            frames.push(cx.update(|window, cx| {
+                window.refresh();
+                let start = std::time::Instant::now();
+                window.draw(cx).clear(cx);
+                start.elapsed()
+            }));
+        }
+        let drawn = gutters(cx);
+        view.update_in(cx, |view, window, cx| view.open_note_box("src/large/file_00.rs".into(), 1, (1, NoteSide::Left), None, window, cx));
+        redraw(cx);
+        let mut keys = Vec::new();
+        for letter in ["a", "b", "c"] {
+            let start = std::time::Instant::now();
+            cx.simulate_input(letter);
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+            keys.push(start.elapsed());
+        }
+        let typed_drawn = gutters(cx);
+        let typed = view.read_with(cx, |view, cx| view.pull_panel().and_then(|panel| panel.note_boxes.first()).map(|open| open.input.read(cx).value().to_string()));
+        let said = format!("{drawn} gutters drawn, {typed_drawn} while typing; a Files frame took {frames:?}; a keystroke with its frame took {keys:?}");
+        assert_eq!(typed.as_deref(), Some("abc"), "the keys reach the note box: {said}");
+        // 24,000 changed lines: a frame builds the ones near the view, typing included.
+        assert!(drawn < 1000 && typed_drawn < 1000, "only the lines near the view are drawn: {said}");
+        let file = |cx: &mut gpui::VisualTestContext, path: &str| cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), Role::Group, path).map(|one| one.bounds)).unwrap_or_else(|| panic!("{path} was not drawn"));
+        let last = "src/large/file_59.rs";
+        let far = file(cx, last);
+        let line = format!("{LABEL} on +    let value_59_199 = reading.take(\"199\").unwrap_or_else(|| fallback(199));");
+        assert!(!super::super::parts_fold::drawn(cx, Role::Button, &line), "the last file's lines are far from the view");
+        view.update(cx, |view, _| view.pull_panel().expect("the panel is open").scroll.set_offset(gpui::point(px(0.), px(-1_000_000.))));
+        redraw(cx);
+        assert!(super::super::parts_fold::drawn(cx, Role::Button, &line), "scrolled to the end, its last line is drawn");
+        let near = file(cx, last);
+        assert!((near.size.height - far.size.height).abs() < px(0.5), "a file stands as high blank as drawn, so nothing jumps: {far:?}, {near:?}");
     }
 
     #[test]

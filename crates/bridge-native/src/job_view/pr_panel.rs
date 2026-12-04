@@ -94,6 +94,8 @@ pub(super) struct PullPanel {
     /// The body's scroll, and the Files tab's sections, so a file pressed in the list is scrolled to.
     pub scroll: ScrollHandle,
     pub sections: ScrollHandle,
+    /// Where each file's runs of lines stood in Files' last frame, by path, so only those near the view are drawn.
+    pub placed: std::rc::Rc<std::cell::RefCell<std::collections::HashMap<String, super::pr_files::Placed>>>,
     /// The boxes notes are written in, each under its line: one for a new note and one per note being changed.
     pub note_boxes: Vec<super::pr_notes::NoteBox>,
     /// His notes a Job resolved are drawn too.
@@ -680,6 +682,7 @@ impl JobView {
             files_scroll: ScrollHandle::new(),
             scroll: ScrollHandle::new(),
             sections: ScrollHandle::new(),
+            placed: Default::default(),
             note_boxes: Vec::new(),
             notes_resolved: false,
             draft: pr_draft::DraftPane::default(),

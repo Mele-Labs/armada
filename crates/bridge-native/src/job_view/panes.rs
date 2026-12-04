@@ -39,6 +39,8 @@ pub(super) struct Panes {
     changes_from: HashMap<SharedString, String>,
     /// Each pull request's patches as Fleet answered, by `{manifest}#{number}`: kept while it is read again.
     pub(super) patches: HashMap<String, Result<PullRequestFilePatches, String>>,
+    /// Each pull request file's patch split into lines, by `{manifest}#{number}\0{path}`, kept while its patch is the same.
+    pub(super) parsed: std::cell::RefCell<HashMap<String, super::pr_files::Parsed>>,
     /// Each Job's branch against where it met the base, as Fleet answered, by the Job's id: kept while it is read again.
     branch_patches: HashMap<String, Result<ipc::SessionBranchPatch, String>>,
     /// The tests that reach each pull request's changed files, by `{manifest}#{number}`: None where the map holds no edge.
