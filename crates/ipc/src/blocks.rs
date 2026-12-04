@@ -473,3 +473,12 @@ impl BlockDocument {
         all
     }
 }
+
+/// What a block document's file name ends in. **A document is drawn as blocks where its path ends so**, and
+/// as a page where it ends in `.html` or `.md`: the artifact is a `Page` either way.
+pub const BLOCKS_SUFFIX: &str = ".json";
+
+/// Whether the document at `path`, a `Page` artifact's id, is written as blocks.
+pub fn is_block_document(path: &str) -> bool {
+    path.ends_with(BLOCKS_SUFFIX)
+}
