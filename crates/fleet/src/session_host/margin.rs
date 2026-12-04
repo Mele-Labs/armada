@@ -15,7 +15,7 @@ use store::{KeptMarginMessage, KeptMarginNote, KeptMarginThread, KeptPlan};
 use super::documents::{page_name, revisions_named, shown_page};
 use super::margin_plan::{group_title, line_named, opens_gone, spot_kept, waits_on_him, MARGIN_PLAN_LINE, RECORD_AGAIN};
 use super::margin_rounds::{state_of, state_word, thread_of, Round, RoundPage};
-use super::page_words::{edit_applied, passage_in};
+use super::block_documents::{edit_found, passage_found};
 use crate::daemon::Fleet;
 
 pub(super) const MARGIN_NO_PAGE: &str = "fleet.margin_no_page";
@@ -112,7 +112,7 @@ impl Fleet {
                     (None, None) => None,
                 };
                 let found = match (&page.newest, &page.plan, &spot) {
-                    (Some(newest), ..) => passage_in(&read_page(newest).await.unwrap_or_default(), &quote),
+                    (Some(newest), ..) => passage_found(&page.path, &read_page(newest).await.unwrap_or_default(), &quote),
                     (None, Some(plan), Some(spot)) => (!opens_gone(plan, spot, &quote)).then_some(None),
                     _ => None,
                 };
@@ -293,16 +293,19 @@ impl Fleet {
             .ok_or_else(|| self.hosted_refusal(MARGIN_BUSY, &format!("\"{}\" is being answered now", page.round.title)))?;
         let newest = page.newest.as_ref().ok_or_else(|| self.hosted_fault(MARGIN_UNKEPT, "the page's newest revision is not kept"))?;
         let html = read_page(newest).await.ok_or_else(|| self.hosted_fault(MARGIN_UNKEPT, "the page's newest revision could not be read"))?;
-        let edited = edit_applied(&html, &thread.quote, &suggestion.struck, &suggestion.added)
+        let blocks = ipc::blocks::is_block_document(&page.path);
+        let edited = edit_found(&page.path, &html, thread.block.as_deref(), &thread.quote, &suggestion.struck, &suggestion.added)
             .map_err(|why| self.hosted_refusal(MARGIN_NO_SUGGESTION, &format!("the edit no longer fits the page: {why}")))?;
         let revision = page.revisions as u32 + 1;
         let title = &page.round.title;
+        // A block document is in no checkout, so the Job builds on it with its next write.
+        let held = match blocks {
+            true => String::from("Build on it with write_document."),
+            false => format!("at {}. Build on it.", shown_page(&page.path)),
+        };
         let told = format!(
-            "He accepted your edit on thread {} of \"{title}\": \"{}\" now reads \"{}\". Revision {revision} holds it, at {}. Build on it.",
-            thread.id,
-            suggestion.struck,
-            suggestion.added,
-            shown_page(&page.path)
+            "He accepted your edit on thread {} of \"{title}\": \"{}\" now reads \"{}\". Revision {revision} holds it, {held}",
+            thread.id, suggestion.struck, suggestion.added
         );
         let said = format!("Accepted the change on \"{}\" in {title}", thread.quote);
         let round = Round { kind: MarginRoundKind::Accepted, said, told, threads: vec![thread.id.clone()], notes: Vec::new() };
@@ -319,12 +322,16 @@ impl Fleet {
         thread.suggestion = Some(suggestion);
         thread.state = state_word(MarginState::Answered).to_string();
         self.threads_kept(id, &[thread]).await?;
-        let kept = self
-            .page_rewritten(id, &page.path, page.written.clone(), &edited)
-            .await
-            .ok_or_else(|| self.hosted_fault(MARGIN_UNKEPT, "the job was told of his Accept, and the page could not be written"))?;
-        let home = self.page_home(id, &page.path);
-        let _ = self.page_kept(id, &home, page.written.as_deref(), &edited, &kept, false).await;
+        if blocks {
+            self.blocks_accepted(id, &page.path, &edited).await?;
+        } else {
+            let kept = self
+                .page_rewritten(id, &page.path, page.written.clone(), &edited)
+                .await
+                .ok_or_else(|| self.hosted_fault(MARGIN_UNKEPT, "the job was told of his Accept, and the page could not be written"))?;
+            let home = self.page_home(id, &page.path);
+            let _ = self.page_kept(id, &home, page.written.as_deref(), &edited, &kept, false).await;
+        }
         self.margins_moved(id).await;
         let _ = self.published_hosted(id).await;
         self.margin_threads_of(id, &page.round.name).await

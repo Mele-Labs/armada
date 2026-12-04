@@ -220,6 +220,9 @@ impl JobView {
     pub(super) fn review_page_stage(&self, item: &Item, cx: &Context<Self>) -> Option<AnyElement> {
         let alone = item.kind == Kind::Document || self.page_alone(item);
         let (page, revision, _) = self.panel_pages_of(item, cx).into_iter().next().filter(|_| alone)?;
+        if ipc::blocks::is_block_document(&page) {
+            return Some(self.blocks_sheet_stage(&item.job, &page, &item.key(), cx));
+        }
         let live = self.panel_page(&item.job, &page, revision, cx)?;
         let view = div().id(SharedString::from(format!("review-page:{}", item.key()))).relative().flex_1().min_w_0().min_h_0().child(div().absolute().inset_0().child(live));
         let job = SharedString::from(item.job.clone());

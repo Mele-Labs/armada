@@ -91,6 +91,7 @@ fn every_agent_body_reads_as_an_object_of_named_fields() {
         ("message_job", shape::of::<crate::MessageJob>()),
         ("withdraw_sketch", shape::of::<crate::WithdrawSketch>()),
         ("withdraw_window", shape::of::<crate::WithdrawWindow>()),
+        ("write_document", shape::of::<crate::WriteDocument>()),
         ("write_feature_sections", shape::of::<crate::WriteFeatureSections>()),
     ];
     for (operation, shape) in shapes {

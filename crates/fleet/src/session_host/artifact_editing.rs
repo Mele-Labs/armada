@@ -97,6 +97,10 @@ impl Fleet {
         if artifact.form == ArtifactForm::Sketch || artifact.id.starts_with(super::sketching::TARGET_PREFIX) {
             return Err(self.hosted_refusal(EDIT_NOT_WORDS, "a sketch takes notes, not edits"));
         }
+        // An Edit diffs a page's HTML, and a block document has none.
+        if ipc::blocks::is_block_document(&artifact.id) {
+            return Err(self.hosted_refusal(EDIT_NOT_WORDS, "a document written as blocks takes notes in the margin, not edits"));
+        }
         if artifact.archived.is_some() {
             return Err(self.hosted_refusal(EDIT_ARCHIVED, &format!("`{}` is archived. Restore it to edit it", artifact.title)));
         }

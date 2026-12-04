@@ -35,7 +35,7 @@ pub enum MarginState {
 pub struct MarginAnchor {
     /// The words he selected, as the page read then. **Kept when the passage is gone.**
     pub quote: String,
-    /// The `data-block` of the element the words are in, where it has one.
+    /// The `data-block` of the element the words are in, where it has one; on a document written as blocks, the block's id.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub block: Option<String>,
     /// The `h2` the passage is under in the newest revision that holds it. Absent above the first heading.
@@ -48,7 +48,7 @@ pub struct MarginAnchor {
 }
 
 /// The `document` a request and a thread name for the Job's plan card in place of a page's file name. A page's name
-/// always ends in `.html` or `.md`, so it is never this.
+/// always ends in `.html`, `.md` or, written as blocks, `.json`, so it is never this.
 pub const PLAN_DOCUMENT: &str = "plan";
 
 /// Which of the plan's lines a thread is on. Only the agent's own words take comments: Fleet's state, glyphs, counts and
