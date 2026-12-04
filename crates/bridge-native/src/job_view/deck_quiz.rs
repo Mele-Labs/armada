@@ -1070,6 +1070,42 @@ mod tests {
         assert!(posted.lock().expect("the log").iter().all(|(route, _)| route != "/sessions/window/open"), "a walk being built opens no window");
     }
 
+    /// Every act on a row a Job below raised is that Job's: a press brings it forward and does the act there, whatever the act is.
+    #[gpui::test]
+    fn every_act_on_a_started_jobs_row_acts_under_that_job(cx: &mut TestAppContext) {
+        let acts = [
+            r#"{"kind":"reply"}"#,
+            r#"{"kind":"message"}"#,
+            r#"{"kind":"answer","options":[],"other":true}"#,
+            r#"{"kind":"done","steps":["Open the Keychain"]}"#,
+            r#"{"kind":"open_sketch","title":"Lone layout"}"#,
+            r#"{"kind":"open_document","path":"docs/lone.md"}"#,
+            r#"{"kind":"open_plan"}"#,
+            r#"{"kind":"open_draft","row":"draft-1"}"#,
+            r#"{"kind":"run","command":"true"}"#,
+            r#"{"kind":"steps","steps":["Run it"],"command":"true"}"#,
+            r#"{"kind":"steps","steps":["Read it"]}"#,
+            r#"{"kind":"restart","label":"Refresh preview","build":"preview","adopt":false,"command":"restart-1"}"#,
+            r##"{"kind":"approve_pr","target":"#12"}"##,
+        ];
+        for act in acts {
+            let row = format!(
+                r#"{{"id":"row:below","source":"agent","text":"Something Block schema owes","since":"2026-12-04T09:00:00Z","glyph":{{"kind":"waiting","said":"Waiting"}},"act":{act},"dismiss":"plain","from":{{"session_id":"mock-02","title":"Block schema and the first six blocks"}}}}"#
+            );
+            let (view, _, cx) = alone_over_fleet(cx, "fleet.some_other_refusal", "commands", &row, &[]);
+            let (found, key) = view.read_with(cx, |view, cx| {
+                let wire = view.needs_of("mock-01", cx).and_then(|needs| needs.sections.iter().flat_map(|section| &section.rows).find(|one| one.id == "row:below").cloned());
+                (wire, "item:row:below".to_string())
+            });
+            let wire = found.unwrap_or_else(|| panic!("the row stands in the starter's Needs you for {act}"));
+            view.update_in(cx, |view, window, cx| view.press_row(&key, &wire.id, &wire.act, window, cx));
+            settle(cx);
+            assert_eq!(view.read_with(cx, |view, _| view.shown.as_ref().map(|job| job.to_string())).as_deref(), Some("mock-02"), "{act} acts under the Job that raised the row");
+            let marked = view.read_with(cx, |view, _| view.dock_of("mock-01").is_some_and(|dock| !dock.runs.is_empty()));
+            assert!(!marked, "{act} ran nothing under the starter");
+        }
+    }
+
     /// The same for a sketch to review that the Job's own thread holds no card for: it is a dot of the card, never a list's row.
     #[gpui::test]
     fn a_sketch_row_alone_is_the_card_and_never_a_list(cx: &mut TestAppContext) {

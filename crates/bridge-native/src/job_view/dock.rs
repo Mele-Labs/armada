@@ -1033,6 +1033,11 @@ impl JobView {
     /// The restart key: Fleet's build switch, pressed as the title bar's Refresh preview presses it
     /// (`sessions-wired.tsx` `switching`). Fleet answering that it began is the pass.
     fn restart(&mut self, command: String, build: BuildSource, adopt: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let owner = self.started_owner(|row| matches!(&row.act, NeedsYouAct::Restart { command: one, .. } if *one == command), cx);
+        if let Some(owner) = owner {
+            self.under_owner(&owner, window, cx, move |this, window, cx| this.restart(command, build, adopt, window, cx));
+            return;
+        }
         let Some(job) = self.shown.clone() else { return };
         // A plain preview refresh is the Refresh row's act, both Macs where another is paired.
         let (route, body) = match (build, adopt) {
@@ -1081,6 +1086,12 @@ impl JobView {
     /// the item off the list. A press while it runs, or once it passed, does nothing (`answers.ts:339-346`); a slash
     /// command goes to the Job as a reply (`answers.ts:523-532`).
     pub(super) fn run_item(&mut self, command: String, window: &mut Window, cx: &mut Context<Self>) {
+        // A command a Job below owes runs where that Job works, which is its own slot, never the shown Job's.
+        let owner = self.started_owner(|row| matches!(&row.act, NeedsYouAct::Run { command: one } | NeedsYouAct::Steps { command: Some(one), .. } if *one == command), cx);
+        if let Some(owner) = owner {
+            self.under_owner(&owner, window, cx, move |this, window, cx| this.run_item(command, window, cx));
+            return;
+        }
         let Some(job) = self.shown.clone() else { return };
         if self.dock_of(&job).and_then(|dock| dock.runs.get(&command)).is_some_and(|mark| matches!(mark, RunMark::Running | RunMark::Passed)) {
             return;
@@ -1247,8 +1258,35 @@ impl JobView {
         }
     }
 
-    /// What a press on a row does, as Fleet's `act` says.
+    /// The Job a row of the shown Job's Needs you comes from, where it is another Job's ask that a Job it started raised and `which`
+    /// names the row. Every act on such a row is that Job's, as the row says.
+    pub(super) fn started_owner(&self, which: impl Fn(&NeedsYouRow) -> bool, cx: &gpui::App) -> Option<String> {
+        let shown = self.shown.as_ref()?;
+        let view = self.needs_of(shown, cx)?;
+        view.sections.iter().flat_map(|section| &section.rows).filter(|row| which(row)).find_map(|row| row.from.as_ref()).map(|from| from.session_id.as_str().to_string()).filter(|owner| owner != shown.as_str())
+    }
+
+    /// Bring Job `owner` forward and do `then` there, once it is the one shown: its box, its sheet, its slot.
+    pub(super) fn under_owner(&mut self, owner: &str, window: &mut Window, cx: &mut Context<Self>, then: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static) {
+        self.open_job(owner.to_string(), cx);
+        let (this, owner) = (cx.entity(), owner.to_string());
+        window.defer(cx, move |window, cx| {
+            this.update(cx, |this, cx| {
+                if this.shown.as_deref() == Some(owner.as_str()) {
+                    then(this, window, cx);
+                }
+            });
+        });
+    }
+
+    /// What a press on a row does, as Fleet's `act` says. A row a Job below raised acts in that Job.
     pub(super) fn press_row(&mut self, key: &str, item: &str, act: &NeedsYouAct, window: &mut Window, cx: &mut Context<Self>) {
+        let own = !matches!(act, NeedsYouAct::OpenJob { .. } | NeedsYouAct::Walk { .. } | NeedsYouAct::None | NeedsYouAct::QueueStuck { .. });
+        if let Some(owner) = own.then(|| self.started_owner(|row| row.id == item, cx)).flatten() {
+            let (key, item, act) = (key.to_string(), item.to_string(), act.clone());
+            self.under_owner(&owner, window, cx, move |this, window, cx| this.press_row(&key, &item, &act, window, cx));
+            return;
+        }
         // In Look a sketch and a command open whole before anything is done to them; a walk starts at once.
         if crate::ways::looks() && super::look_dock::opens_whole(act) {
             self.set_needs(true, Some(key.to_string()), window, cx);
