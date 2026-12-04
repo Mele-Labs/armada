@@ -380,7 +380,7 @@ impl Fleet {
         if was.is_some_and(|commit| held.as_ref().map(|one| one.commit.as_str()) != Some(commit)) {
             return false;
         }
-        // His notes stay on the walk through its builds; only `walk_notes_reached` and a turn's end change them.
+        // His notes stay on the row, which holds the walk, until the Job shows it again on a new row.
         let mut build = build;
         if build.noted.is_none() {
             build.noted = held.and_then(|held| held.noted);
@@ -395,6 +395,10 @@ impl Fleet {
     /// Building at that one, and asked for. **Run where its turn ends and where each build ends**, so
     /// no Job has to ask for a walk to be built again after it commits. **Only the newest row of each
     /// address**: a walk shown again leaves its first row open, and withdrawing it ends only the newest.
+    ///
+    /// **A walk he sent notes on is held** (his ruling, 4 Dec 2026: "one walk when the job thinks I am
+    /// ready, not in pieces"): it stays on the commit he walked, however the branch moves, until the Job
+    /// calls show_window on it again, which writes a new row built from the commit then.
     ///
     /// **Where `turn_ended`, his notes on each walk stop reading as being changed**: the Job has done
     /// what it will with them, and a walk it did not change asks him again as it was. **Only a turn that began
@@ -422,6 +426,8 @@ impl Fleet {
         for url in open {
             let Some((SessionRow::Window { build: Some(held), .. }, _)) = self.walk_row_of(session, &url).await else { continue };
             let settled = held.noted.clone().filter(|noted| turn_ended && noted.changing && began.is_none_or(|began| began >= noted.at.as_str())).map(|noted| ipc::WalkNoted { changing: false, ..noted });
+            // Held: its own commit stands for the head, so a commit of the Job's never moves it.
+            let head = if held.noted.is_some() { held.commit.clone() } else { head.clone() };
             if held.commit == head {
                 if settled.is_some() {
                     let same = WalkBuild { noted: settled, ..held.clone() };
@@ -441,16 +447,39 @@ impl Fleet {
         }
     }
 
-    /// His notes on the walk at `url` reached the Job: the walk reads as being changed until the Job's turn ends.
+    /// His notes on the walk at `url` reached the Job: **the walk is held at the commit he walked** until
+    /// the Job shows it again. Where the branch moved while he walked, the row goes back to the build he
+    /// had open, built again where it is no longer kept, so an open from his history never plays a newer one.
     pub async fn walk_notes_reached(&self, session: &str, url: &str) {
         let Some((SessionRow::Window { build: Some(held), .. }, _)) = self.walk_row_of(session, url).await else { return };
-        let noted = ipc::WalkNoted { at: self.instant(), on: held.commit.clone(), changing: true };
+        let walked = self.native_walks().commit_of(session, url).unwrap_or_else(|| held.commit.clone());
+        let noted = ipc::WalkNoted { at: self.instant(), on: walked.clone(), changing: true };
         let commit = held.commit.clone();
-        self.walk_build_set(session, url, Some(&commit), WalkBuild { noted: Some(noted), ..held }).await;
+        if walked == commit {
+            self.walk_build_set(session, url, Some(&commit), WalkBuild { noted: Some(noted), ..held }).await;
+            return;
+        }
+        let Ok((place, _)) = self.walk_place(session).await else { return };
+        let building = WalkBuild { state: WalkBuildState::Building, commit: walked.clone(), at: self.instant(), why: None, shots: Vec::new(), noted: Some(noted) };
+        if self.walk_build_set(session, url, Some(&commit), building).await {
+            self.walk_builds().asked(Ask { session: session.to_string(), url: url.to_string(), commit: walked, place, answer: None });
+        }
     }
 
-    /// The walk's build is asked for again at the commit its slot stands on: its kept binary was pruned.
+    /// The walk's build is asked for again: its kept binary was pruned. At the commit its slot stands on,
+    /// or **at the commit it is held at** where he sent notes on it.
     pub async fn walk_rebuild_asked(&self, session: &str, url: &str) {
+        if let Some((SessionRow::Window { build: Some(held), .. }, _)) = self.walk_row_of(session, url).await {
+            if held.noted.is_some() {
+                let Ok((place, _)) = self.walk_place(session).await else { return };
+                let commit = held.commit.clone();
+                let building = WalkBuild { state: WalkBuildState::Building, commit: commit.clone(), at: self.instant(), why: None, shots: Vec::new(), noted: None };
+                if self.walk_build_set(session, url, Some(&commit), building).await {
+                    self.walk_builds().asked(Ask { session: session.to_string(), url: url.to_string(), commit, place, answer: None });
+                }
+                return;
+            }
+        }
         let (build, ask) = self.walk_build_wanted(session, url).await;
         if self.walk_build_set(session, url, None, build).await {
             if let Some(ask) = ask {

@@ -10,8 +10,8 @@
 //! chevron that opens the card again. His message draws that line where the thread keeps it, so it stays there as the Job shows the
 //! walk again, and the new card stands below it.
 //!
-//! **Where the walk stands is [`read_of`]**, one pure function: his notes, whether the Job is still changing the walk, and whether the
-//! Ready build holds what he asked for. The card, its row in Needs you and the chips all read it, so they never disagree.
+//! **Where the walk stands is [`read_of`]**, one pure function: a walk whose build carries his notes is held, at the build he walked, until the Job
+//! shows it again; any other stands as its build does. The card, its row in Needs you and the chips all read it, so they never disagree.
 //!
 //! **Keys.** Tab reaches the card. ← and → step the picture, Enter is Open walk, ↑ folds the card and ↓ opens it again; the same keys
 //! work from any button on it, and leave the keys typed in its Ask for changes box to the box. A press on the walk's row in Needs you brings the thread to the card and opens it.
@@ -39,33 +39,24 @@ use crate::card::press::{chip, kind_chip, press, pressed, Weight};
 /// Where a walk stands, as the card and its row say it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Read {
-    /// He sent notes and the Job's turn has not ended: nothing asks him yet.
-    Changing,
-    /// Fleet is building the walk again for his notes.
-    BuildingChanges,
+    /// His notes reached the Job: Fleet holds the walk at the build he walked until the Job shows it again.
+    Held,
     /// Fleet is building the walk from the Job's branch.
     Building,
-    /// Built again, from a commit other than the one he wrote his notes on.
-    ReadyAgain,
-    /// Built again, from the same commit he wrote his notes on.
-    NoChange,
     /// Built, and he has sent no notes on it.
     Ready,
     /// The build failed: the Job was told, and he was not.
     Failed,
 }
 
-/// Where a walk stands, from its build alone, in this order: the Job still changing it, a build under way, a failed one, then a built walk
-/// against the commit his notes were written on. A walk with no build, as a row written before builds, stands as Ready.
+/// Where a walk stands, from its build alone, in this order: held for his notes, a build under way, a failed one, then a built walk.
+/// A walk with no build, as a row written before builds, stands as Ready.
 pub(super) fn read_of(build: Option<&WalkBuild>) -> Read {
     let Some(build) = build else { return Read::Ready };
     match (build.state, build.noted.as_ref()) {
-        (_, Some(noted)) if noted.changing => Read::Changing,
-        (WalkBuildState::Building, Some(_)) => Read::BuildingChanges,
+        (_, Some(_)) => Read::Held,
         (WalkBuildState::Building, None) => Read::Building,
-        (WalkBuildState::Failed, _) => Read::Failed,
-        (WalkBuildState::Ready, Some(noted)) if noted.on != build.commit => Read::ReadyAgain,
-        (WalkBuildState::Ready, Some(_)) => Read::NoChange,
+        (WalkBuildState::Failed, None) => Read::Failed,
         (WalkBuildState::Ready, None) => Read::Ready,
     }
 }
@@ -74,11 +65,8 @@ impl Read {
     /// The state chip's word.
     pub(super) fn word(self) -> &'static str {
         match self {
-            Read::Changing => "Changing",
-            Read::BuildingChanges => "Building your changes",
+            Read::Held => "Changes asked",
             Read::Building => "Building",
-            Read::ReadyAgain => "Ready again",
-            Read::NoChange => "No change",
             Read::Ready => "Ready",
             Read::Failed => "Not ready",
         }
@@ -87,11 +75,8 @@ impl Read {
     /// What the chip's tooltip says.
     fn tip(self) -> &'static str {
         match self {
-            Read::Changing => "The Job is still changing the walk. Nothing waits on you yet",
-            Read::BuildingChanges => "Fleet is building the walk with the Job's changes",
+            Read::Held => "The Job has your notes. The walk comes back when the Job shows it again",
             Read::Building => "Fleet is building this walk from the Job's branch",
-            Read::ReadyAgain => "Built again from the Job's changes",
-            Read::NoChange => "Built again, and the walk is as it was when you wrote your notes",
             Read::Ready => "The walk is built and waits on you",
             Read::Failed => "The build failed and the Job was told",
         }
@@ -100,10 +85,9 @@ impl Read {
     /// The words of the walk's row in Needs you.
     pub(super) fn said(self) -> &'static str {
         match self {
-            Read::Changing => "The Job is changing it",
-            Read::BuildingChanges => "Building your changes",
+            Read::Held => "Changes asked",
             Read::Building => "Not ready to walk yet",
-            Read::ReadyAgain | Read::NoChange | Read::Ready => "Waiting for you to walk",
+            Read::Ready => "Waiting for you to walk",
             Read::Failed => "Not ready",
         }
     }
@@ -111,9 +95,7 @@ impl Read {
     /// The line under the head that says what his notes came to, where he sent notes.
     fn line(self, noted: Option<&ipc::WalkNoted>, now: DateTime<Local>) -> Option<String> {
         match self {
-            Read::Changing => noted.map(|noted| format!("The Job has your notes from {}", minute(noted.at.as_str(), now))),
-            Read::ReadyAgain => Some("Holds your changes".to_string()),
-            Read::NoChange => Some("The Job made no change since your notes".to_string()),
+            Read::Held => noted.map(|noted| format!("The Job has your notes from {}", minute(noted.at.as_str(), now))),
             _ => None,
         }
     }
@@ -121,22 +103,21 @@ impl Read {
     /// The chip's words and the fill under them.
     fn hue(self) -> (Token, Token) {
         match self {
-            Read::Changing | Read::Building | Read::BuildingChanges => (token::STATUS_RUNNING, token::STATUS_RUNNING_BG),
-            Read::ReadyAgain => (token::STATUS_COMPLETED_SUCCESS, token::STATUS_COMPLETED_SUCCESS_BG),
+            Read::Building => (token::STATUS_RUNNING, token::STATUS_RUNNING_BG),
             Read::Ready => (token::STATUS_AWAITING_REVIEW, token::STATUS_AWAITING_REVIEW_BG),
-            Read::NoChange => (token::FG_MUTED, token::BG_HOVER),
+            Read::Held => (token::FG_MUTED, token::BG_HOVER),
             Read::Failed => (token::FG_SUBTLE, token::BG_HOVER),
         }
     }
 
-    /// Whether the mark turns: Fleet or the Job is at work.
+    /// Whether the mark turns: Fleet is building the walk for him.
     fn works(self) -> bool {
-        matches!(self, Read::Changing | Read::BuildingChanges | Read::Building)
+        matches!(self, Read::Building)
     }
 
-    /// Whether Approve and Ship it take a press: a built walk, not one still being changed or built.
+    /// Whether Approve and Ship it take a press: a built walk he has sent no notes on.
     fn answers(self) -> bool {
-        matches!(self, Read::ReadyAgain | Read::NoChange | Read::Ready)
+        matches!(self, Read::Ready)
     }
 }
 
@@ -481,7 +462,7 @@ impl JobView {
             None => None,
         };
         // Once he has sent the Job words on the walk, or the Job is changing it for his notes, the card folds itself to its line.
-        let settled = sent.is_some() || matches!(read, Read::Changing | Read::BuildingChanges);
+        let settled = sent.is_some() || read == Read::Held;
         let folded = state.folded.contains(url) || (settled && !state.unfolded.contains(url));
         let spot = page.keys.spot(&card_key(url), cx);
         let may_answer = read.answers() && !walk.takes && sent.is_none() && asked.is_none();
@@ -650,29 +631,6 @@ impl JobView {
                 };
                 labelled(button.tooltip(tip(if by < 0 { "Previous step" } else { "Next step" })), Role::Button, said)
             };
-            let before = (read == Read::Changing).then(|| {
-                labelled(
-                    div()
-                        .id(SharedString::from(format!("walk-before:{key}")))
-                        .absolute()
-                        .top(look.length(token::SPACE_2))
-                        .left(look.length(token::SPACE_2))
-                        .flex()
-                        .items_center()
-                        .h(look.length(token::H_BADGE))
-                        .px(look.length(token::SPACE_2))
-                        .rounded_full()
-                        .bg(look.color(token::BG_RAISED))
-                        .border(look.length(token::BORDER_WIDTH))
-                        .border_color(look.color(token::BORDER_DEFAULT))
-                        .text_color(look.color(token::FG_MUTED))
-                        .text_size(look.length(token::TEXT_2XS))
-                        .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
-                        .child("Before your notes"),
-                    Role::Label,
-                    "Before your notes",
-                )
-            });
             let target = key.clone();
             let shown = div()
                 .id(SharedString::from(format!("walk-shown:{key}")))
@@ -688,7 +646,6 @@ impl JobView {
                 .border(look.length(token::BORDER_WIDTH))
                 .border_color(look.color(token::BORDER_SUBTLE))
                 .child(picture(shot, crate::walk::check::VIEW))
-                .children(before)
                 .child(side("previous", "chevron-left", -1, at > 0))
                 .child(side("next", "chevron-right", 1, at + 1 < shots.len()));
             let shown = labelled(shown, Role::Button, format!("Full size of {}", walk.title));
@@ -754,7 +711,7 @@ impl JobView {
 
         let open = {
             let target = key.clone();
-            let building = matches!(read, Read::Building | Read::BuildingChanges);
+            let building = read == Read::Building;
             let base = press(SharedString::from(format!("walk-open:{key}")), "Open walk".into(), Some("eye"), None, Weight::Plain, look).tooltip(tip(if building { "Opens once built" } else { "Opens the walk in its own window" }));
             let base = pressed(if building { base.opacity(0.6) } else { base }, cx, move |this, window, cx| this.open_walk(&target, false, window, cx));
             labelled(base, Role::Button, if building { format!("Open walk {}, opens once built", walk.title) } else { format!("Open walk {}", walk.title) }).into_any_element()
@@ -937,6 +894,25 @@ mod tests {
         assert_eq!(typed, NOTE, "a space typed in the box is a space in his note, and opens no picture");
         press_named(cx, Role::Button, "Send Strip marks");
         (view, cx)
+    }
+
+    /// A build carrying his notes is held, whatever its state or whether the Job is still changing it.
+    #[test]
+    fn a_build_with_his_notes_is_held_in_every_state() {
+        let build = |state: &str, changing: bool, noted: bool| {
+            let noted = if noted { format!(r#","noted":{{"at":"2026-11-15T14:02:00Z","on":"3f9c2ab","changing":{changing}}}"#) } else { String::new() };
+            let wire = format!(r#"{{"state":"{state}","commit":"1a2b3c4","at":"2026-11-15T14:26:00Z"{noted}}}"#);
+            ipc::decode::<WalkBuild>("walk build", wire.as_bytes()).expect("the build decodes")
+        };
+        for state in ["building", "ready", "failed"] {
+            for changing in [true, false] {
+                assert_eq!(read_of(Some(&build(state, changing, true))), Read::Held, "{state}, changing {changing}");
+            }
+        }
+        assert_eq!(read_of(Some(&build("ready", false, false))), Read::Ready);
+        assert_eq!(read_of(Some(&build("building", false, false))), Read::Building);
+        assert_eq!(read_of(Some(&build("failed", false, false))), Read::Failed);
+        assert!(!Read::Held.works() && !Read::Held.answers(), "a held walk turns nothing and answers nothing");
     }
 
     /// The arrow stands on the large picture: a press on it moves to the next step and leaves the picture where it is, so the

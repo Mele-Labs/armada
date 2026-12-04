@@ -117,13 +117,16 @@ A repository whose `walks:` declares no `shots` is not played, and its walks are
 A walk his own running build holds at the Job's commit is linked in as that commit's build, so it is played and not built.
 **A Ready build carries a picture of each step and its line**, those of the walk shown, so his card shows the walk before he opens it.
 They are paths on his Mac beside the kept build, gone when it is pruned, and none reaches the Job.
-**His notes on a walk stay on its build**, with the commit he wrote them on.
-From the moment they reach the Job until its turn ends, the walk reads as being changed and asks him nothing.
-After it, a Ready build of another commit holds his changes, and the same commit means the Job made none.
+**His notes on a walk hold it** (his ruling, 4 Dec 2026: "one walk when the job thinks I am ready, not in pieces").
+From the moment his notes or his Ask for changes reach the Job, the row keeps the commit he walked, leaves his Needs you and folds to Changes asked.
+A commit of the Job's does not build it again, and an Open from his history plays the build he walked.
+Where the branch moved while he walked, the row goes back to the build he had open.
+The Job reads beside his notes that the walk is held until it calls `show_window` on it again.
+That call is the Job's word that every note is in: it writes a new row, built from the commit then, which reaches him as Building and then Ready.
 It is Ready when the built app names the walk and each take in its `walks.list`, which for the native Bridge is `--list-walks`.
 A failed build is told to the Job in Fleet's own voice, with the last lines of the build or the walk it does not play, and is never his.
 A Job that holds no slot has no commit to build, and its row reads Failed.
-**A commit the Job makes afterwards is built again** where its turn ends and where a build ends, with no call from the Job, and the row goes back to Building.
+**A commit the Job makes afterwards is built again** where its turn ends and where a build ends, with no call from the Job, and the row goes back to Building, until his notes hold the walk.
 One press on the row opens the walk from the build that is Ready, and a newer commit's build replaces the app that is running.
 **Closing a native walk's window only puts it out of sight**: its app goes, the walk stays open, and his next Open brings it back, until his Approve, Ship it or notes end it.
 A row written before walks were built from a Job's branch carries no build and runs from the build he keeps.

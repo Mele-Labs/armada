@@ -68,6 +68,36 @@ pub fn take_pressed(text: &str) -> Option<(char, &str)> {
     named.rsplit_once(": ").map(|(name, _)| (letter, name))
 }
 
+/// What the walk card's Ask for changes sends, ahead of the address, a colon and his note: the
+/// card's own `ASKED` (`crates/bridge-native/src/job_view/walk_card.rs`), which must match it.
+const CHANGES_ASKED: &str = "Changes asked on the walk ";
+
+/// The walk an Ask for changes from its card names, or `None` where the text is anything else.
+pub fn changes_asked_address(text: &str) -> Option<&str> {
+    let (url, _) = text.strip_prefix(CHANGES_ASKED)?.split_once(":\n")?;
+    (!url.is_empty() && !url.contains(char::is_whitespace)).then_some(url)
+}
+
+/// What the Job reads beside his notes on a native walk: **the walk is held** until it shows it again.
+pub fn held_told(url: &str) -> String {
+    format!(
+        "Fleet holds {url} at the build he walked: it does not rebuild or ask him again as you commit. Call show_window on it again once every note is in, and it builds from your commit then and reaches him whole."
+    )
+}
+
+/// Whether the walk on `walk` is held for his notes: its newest row's build carries them. Held, it is
+/// off his Needs you until the Job shows it again, which writes a row with none.
+pub fn walk_held(rows: &[SessionRow], walk: &str) -> bool {
+    rows.iter()
+        .rev()
+        .find_map(|row| match row {
+            SessionRow::Window { url, variations, build, .. } if url == walk || variations.iter().any(|take| take.url == walk) => Some(build),
+            _ => None,
+        })
+        .and_then(Option::as_ref)
+        .is_some_and(|build| build.noted.is_some())
+}
+
 /// The address an Approve or a Ship it answers: either closes the walk.
 pub fn approved_address(text: &str) -> Option<&str> {
     walk_pressed(text).map(|(_, address)| address)

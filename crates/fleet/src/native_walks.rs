@@ -140,6 +140,9 @@ fn stop(mut one: Held) {
     let _ = one.child.start_kill();
 }
 
+/// What a walk started from a build Fleet made is marked with, ahead of the commit.
+const BUILT_COMMIT: &str = "commit:";
+
 struct Held {
     session: String,
     url: String,
@@ -203,6 +206,12 @@ impl NativeWalks {
     /// Every walk: Fleet is stopping.
     pub fn stopped_all(&self) {
         self.stopped_where(|_| true);
+    }
+
+    /// The commit of the build running for this Job and address, where it is one Fleet built: the walk he has open.
+    pub fn commit_of(&self, session: &str, url: &str) -> Option<String> {
+        let held = self.held.lock().expect("not poisoned");
+        held.iter().find(|one| one.session == session && one.url == url).and_then(|one| one.built.strip_prefix(BUILT_COMMIT)).map(str::to_string)
     }
 
     #[cfg(any(test, feature = "test-support"))]
@@ -269,7 +278,7 @@ impl Fleet {
                         return Err(self.hosted_refusal(NOT_BUILT, &format!("the build of {} is no longer kept, so {url} is building again", short(&build.commit))));
                     }
                     let directory = binary.parent().expect("inside its folder").to_path_buf();
-                    (binary, directory, format!("commit:{}", build.commit))
+                    (binary, directory, format!("{BUILT_COMMIT}{}", build.commit))
                 }
             },
         };

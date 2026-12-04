@@ -518,19 +518,23 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         work_repo_jobs(&mut sessions)?;
     }
     // The Job's native walks that Fleet is building or has built are owed him as they are shown, each with the artifact that
-    // names it; the one whose build failed is not, as Fleet raises no item for it. Three more Jobs hold a walk he sent notes on.
+    // names it; the one whose build failed is not, as Fleet raises no item for it. Three more Jobs hold a walk he sent notes on:
+    // each keeps its artifact and gets no item, since a held walk is off his list until the Job shows it again.
     if scenario == "walk-builds" {
         for (job, walks) in [
-            ("tool-edit", &[("Walk bar buttons", "walkBarButtons", "Walk the bar buttons"), ("Strip marks", "stripMarks", "Walk the strip marks")][..]),
-            ("tool-search", &[("Queue search", "queueSearch", "Walk the queue search")][..]),
-            ("tool-run", &[("Docs check", "docsCheck", "Walk the docs check")][..]),
-            ("tool-read", &[("Router map", "routerMap", "Walk the router map")][..]),
+            ("tool-edit", &[("Walk bar buttons", "walkBarButtons", "Walk the bar buttons", true), ("Strip marks", "stripMarks", "Walk the strip marks", true)][..]),
+            ("tool-search", &[("Queue search", "queueSearch", "Walk the queue search", false)][..]),
+            ("tool-run", &[("Docs check", "docsCheck", "Walk the docs check", false)][..]),
+            ("tool-read", &[("Router map", "routerMap", "Walk the router map", false)][..]),
         ] {
             let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == job) else { continue };
-            for (title, name, text) in walks {
+            for (title, name, text, owed) in walks {
                 let url = format!("armada://walk/{name}");
                 let artifact = format!(r#"{{"kind":"artifact","target":"{url}","state":"standing","detail":{{"form":"window","title":"{title}","brief":"{WALK_BRIEF}"}},"since":"2026-11-15T14:25:00Z","changed_at":"2026-11-15T14:25:00Z"}}"#);
                 one.attachments.push(ipc::decode::<ipc::Attachment>("walk artifact", artifact.as_bytes()).map_err(|why| why.to_string())?);
+                if !owed {
+                    continue;
+                }
                 let item = format!(r#"{{"id":"walk:{url}","text":"{text}","since":"2026-11-15T14:25:00Z","source":"walk","act":{{"kind":"walk","target":"{url}"}}}}"#);
                 one.waiting_for.push(ipc::decode::<ipc::WaitingItem>("walk item", item.as_bytes()).map_err(|why| why.to_string())?);
             }
@@ -1427,8 +1431,8 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         work_repo_cards(&mut all)?;
     }
     // The Job that showed three native walks built from its branch: one Fleet is still building, one built and waiting on him,
-    // and one whose build failed, so the Job was told and he was not. Three more hold a walk he sent notes on: one the Job is
-    // still changing, one built again with his changes, one being built again.
+    // and one whose build failed, so the Job was told and he was not. Three more hold a walk he sent notes on, and all three read
+    // Held until the Job shows the walk again: one mid-turn, one after the turn ended, one Building at its pinned commit.
     if scenario == "walk-builds" {
         let shots = walk_shots();
         let noted = |on: &str, changing: bool| {

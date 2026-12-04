@@ -6,11 +6,12 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use api::Sessions;
-use ipc::{SessionRow, ShowWindow, WalkBuildState, WalkStep, WindowClosed, WithdrawWindow};
+use api::{HostedSessions, Sessions};
+use ipc::{SessionId, SessionRow, ShowWindow, WalkBuildState, WalkStep, WindowClosed, WithdrawWindow};
 
 use fleet_support::session_gate::{in_its_slot, in_its_slot_fitted};
 use fleet_support::peer::Placing;
+use fleet_support::session_host::Rig;
 #[allow(unused_imports)]
 use fleet_support::native_walk::*;
 
@@ -555,39 +556,75 @@ async fn a_ready_walk_carries_a_picture_and_the_line_of_each_step_and_the_job_is
     assert!(told.iter().all(|text| !text.contains(".png") && !text.contains("The row reads Building")), "{told:?}");
 }
 
-/// He said on 30 Nov 2026 that after his notes a walk still read as needing him, with no way to tell whether the Job was
-/// still changing it or it was ready again.
+/// A walk's note as the walk bar sends it, on the walk at `URL`.
+fn walk_note(said: &str) -> ipc::SessionNote {
+    ipc::SessionNote { said: said.into(), address: URL.into(), note_id: None, place: ipc::NotePlace::default(), state: ipc::NoteState::default(), crop: None, job: Vec::new() }
+}
+
+async fn turn_ended(rig: &Rig, id: &SessionId) {
+    rig.fleet
+        .report_session(ipc::SessionReport { harness: adapters::HOSTED_HARNESS.into(), session_id: id.clone(), fact: ipc::SessionFact::TurnCompleted { said: None } })
+        .await
+        .expect("the turn ended");
+}
+
+/// He said on 4 Dec 2026: "I want one walk when the job thinks I am ready. Not in pieces." After his notes each of the
+/// Job's commits rebuilt the walk, and he opened a half-finished build from his list.
 #[tokio::test]
-async fn notes_on_a_walk_read_as_changing_until_the_turn_ends_and_a_build_of_a_new_commit_holds_them() {
+async fn his_ask_for_changes_holds_the_walk_at_the_build_he_walked_until_the_job_shows_it_again() {
     let (rig, id) = walking().await;
     let slot = PathBuf::from(adapter_traits::slot_path(&rig.root, 1));
     let first = build_of(&rig, &id, URL).await.expect("a build").commit;
-    let turn_ended = || async {
-        rig.fleet
-            .report_session(ipc::SessionReport { harness: adapters::HOSTED_HARNESS.into(), session_id: id.clone(), fact: ipc::SessionFact::TurnCompleted { said: None } })
-            .await
-            .expect("the turn ended");
-    };
+    assert!(waiting_ids(&rig, &id).await.contains(&format!("walk:{URL}")));
 
-    rig.fleet.walk_notes_reached(id.as_str(), URL).await;
-    let noted = build_of(&rig, &id, URL).await.and_then(|build| build.noted).expect("noted");
-    assert_eq!((noted.changing, noted.on.as_str()), (true, first.as_str()));
+    rig.send(&id, &format!("Changes asked on the walk {URL}:\n\nmake the rows taller")).await;
 
-    turn_ended().await;
-    let unchanged = build_of(&rig, &id, URL).await.expect("a build");
-    assert_eq!((unchanged.state, unchanged.commit.as_str()), (WalkBuildState::Ready, first.as_str()));
-    assert_eq!(unchanged.noted.map(|noted| (noted.changing, noted.on)), Some((false, first.clone())), "a turn with no commit changed nothing");
+    let held = build_of(&rig, &id, URL).await.expect("a build");
+    assert_eq!(held.noted.as_ref().map(|noted| noted.on.as_str()), Some(first.as_str()), "held at the build he walked");
+    assert!(!waiting_ids(&rig, &id).await.contains(&format!("walk:{URL}")), "off his list while held");
+    let sent = || rig.stand_in.process(1).sent.lock().unwrap().clone();
+    until(|| async { sent().iter().any(|line| line.contains("Call show_window on it again once every note is in")) }).await;
 
-    rig.fleet.walk_notes_reached(id.as_str(), URL).await;
     let moved = commit(&slot, "second");
-    turn_ended().await;
-    let building = build_of(&rig, &id, URL).await.expect("a build");
-    assert_eq!((building.state, building.noted.as_ref().map(|noted| noted.changing)), (WalkBuildState::Building, Some(false)));
+    turn_ended(&rig, &id).await;
+    built_all(&rig).await;
+    let still = build_of(&rig, &id, URL).await.expect("a build");
+    assert_eq!((still.state, still.commit.as_str()), (WalkBuildState::Ready, first.as_str()), "a commit does not rebuild a held walk");
+    assert!(!waiting_ids(&rig, &id).await.contains(&format!("walk:{URL}")), "nor puts it back on his list");
+    opened(&rig, &id, URL, 1).await;
+    assert!(std::fs::read_to_string(kept_at(&rig, &first).with_file_name("starts.txt")).is_ok_and(|text| !text.is_empty()), "an open from his history plays the build he walked");
+
+    rig.fleet.show_window(None, shown(&id, URL)).await.expect("shown again");
+
+    let released = build_of(&rig, &id, URL).await.expect("a build");
+    assert_eq!((released.state, released.commit.as_str(), released.noted.is_none()), (WalkBuildState::Building, moved.as_str(), true), "built from the commit at the call");
+    assert!(waiting_ids(&rig, &id).await.contains(&format!("walk:{URL}")), "it reaches him again, marked Building");
+    built_all(&rig).await;
+    assert_eq!(state_of(&rig, &id, URL).await, Some(WalkBuildState::Ready));
+}
+
+/// The branch moved while he walked: the row was built again from the newer commit, and his notes take it back to his.
+#[tokio::test]
+async fn notes_sent_from_a_walk_the_branch_moved_under_hold_it_at_the_build_he_had_open() {
+    let (rig, id) = walking().await;
+    let slot = PathBuf::from(adapter_traits::slot_path(&rig.root, 1));
+    let first = build_of(&rig, &id, URL).await.expect("a build").commit;
+    opened(&rig, &id, URL, 1).await;
+    let moved = commit(&slot, "second");
+    turn_ended(&rig, &id).await;
+    built_all(&rig).await;
+    assert_eq!(build_of(&rig, &id, URL).await.map(|build| build.commit), Some(moved.clone()), "unwalked commits still rebuild it");
+
+    std::sync::Arc::clone(&rig.fleet)
+        .send_session_notes(ipc::SendSessionNotes { session_id: id.clone(), notes: vec![walk_note("too wide"), walk_note("wrong colour")] })
+        .await
+        .expect("taken");
 
     built_all(&rig).await;
-    let ready = build_of(&rig, &id, URL).await.expect("a build");
-    assert_eq!((ready.state, ready.commit.as_str()), (WalkBuildState::Ready, moved.as_str()));
-    assert_eq!(ready.noted.map(|noted| noted.on), Some(first), "his notes stay through the build, on the commit he wrote them on");
+    let held = build_of(&rig, &id, URL).await.expect("a build");
+    assert_eq!((held.state, held.commit.as_str()), (WalkBuildState::Ready, first.as_str()), "{held:?}");
+    assert_eq!(held.noted.map(|noted| noted.on), Some(first));
+    assert!(!waiting_ids(&rig, &id).await.contains(&format!("walk:{URL}")));
 }
 
 /// What pruning leaves: an open walk's build and its Job's tree, and nothing once the walk ends.

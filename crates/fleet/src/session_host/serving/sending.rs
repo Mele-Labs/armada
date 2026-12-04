@@ -616,6 +616,15 @@ impl Fleet {
             None => super::super::annotating::window_notes_named(&sent),
             Some(_) => Vec::new(),
         };
+        // His Ask for changes on a native walk's card holds the walk, and the Job reads so beside his note.
+        let asked_walk = match super::super::walking::changes_asked_address(&sent.text) {
+            Some(url) if self.walk_row_of(&id, url).await.is_some() => Some(url.to_string()),
+            _ => None,
+        };
+        let instead = match &asked_walk {
+            Some(url) => Some(format!("{}\n\n{}", instead.unwrap_or_else(|| sent.text.clone()), super::super::walking::held_told(url))),
+            None => instead,
+        };
         // Read before the send: the clear below runs after it, and the agent has to be told.
         let standing = self.store().lock().await.done_since(&id).ok().flatten().is_some();
         let instead = if standing {
@@ -652,6 +661,9 @@ impl Fleet {
         }
         if noted.is_some() {
             self.window_noted(&id).await;
+        }
+        if let Some(url) = &asked_walk {
+            self.walk_notes_reached(&id, url).await;
         }
         self.window_notes_kept(&id, window_notes).await;
         // The person spoke, so the agent's word that nothing was left no longer stands.

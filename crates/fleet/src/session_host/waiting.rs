@@ -616,6 +616,8 @@ impl Fleet {
             .filter(|one| super::walking::walk_approval(&rows, &one.target).is_none())
             .filter(|one| !super::walking::replaced(&rows, &one.target))
             .filter(|one| super::walking::build_reaches_him(&rows, &one.target))
+            // Held for his notes: it waits again only once the Job shows it again.
+            .filter(|one| !super::walking::walk_held(&rows, &one.target))
             .map(|one| Window {
                 url: one.target.clone(),
                 title: one

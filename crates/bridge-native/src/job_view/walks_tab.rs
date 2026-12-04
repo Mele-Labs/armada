@@ -49,9 +49,12 @@ pub(super) struct Reads {
     pub(super) opens: bool,
 }
 
-/// How the row reads: a walk whose build failed says so and opens nothing; one still being built says so and a press brings
+/// How the row reads: a walk held for his notes says Changes asked; a walk whose build failed says so and opens nothing; one still being built says so and a press brings
 /// its tab forward; any other is as it stands.
 pub(super) fn reads(walk: &Walked, now: chrono::DateTime<Local>) -> Reads {
+    if walk.stand == Stand::Waits && walk.build.as_ref().is_some_and(|build| build.noted.is_some()) {
+        return Reads { mark: "pencil", hue: token::FG_MUTED, tooltip: "The Job has your notes. The walk comes back when the Job shows it again", said: "Changes asked".into(), said_hue: token::FG_MUTED, spins: false, opens: true };
+    }
     if walk.stand == Stand::Waits {
         match walk.build.as_ref().map(|build| build.state) {
             Some(WalkBuildState::Building) => {

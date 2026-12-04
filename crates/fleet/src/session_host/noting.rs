@@ -43,6 +43,8 @@ impl Fleet {
         let mut lines = told(&note, &found, note.crop.is_some().then_some((1, 1)));
         lines.extend(background(&note));
         let ahead = brief.map(|brief| format!("{brief}\n\n")).unwrap_or_default();
+        let held = self.walks_held_by(&id, vec![note.address.as_str()]).await;
+        lines.extend(held.iter().map(|url| super::walking::held_told(url)));
         // A blank line after his words, so the lines Fleet adds read as about the note, not as more of it.
         let instead = format!("{ahead}{text}\n\n{}", lines.join("\n"));
         let sent = SendSessionMessage {
@@ -56,6 +58,9 @@ impl Fleet {
         // A note taken in a window: the session will now change the page.
         if in_a_window(&note) {
             self.window_noted(&id).await;
+        }
+        for url in &held {
+            self.walk_notes_reached(&id, url).await;
         }
         self.notes_kept(&id, NoteShown::pinned(&note).into_iter().collect()).await;
         Ok(NoteSent { session, candidates: found.candidates })
@@ -94,7 +99,9 @@ impl Fleet {
             blocks.push(block);
             candidates.push(found.candidates);
         }
-        let instead = blocks.join("\n\n");
+        let addresses: Vec<&str> = notes.iter().map(|note| note.address.as_str()).collect();
+        let held = self.walks_held_by(&id, addresses).await;
+        let instead = blocks.into_iter().chain(held.iter().map(|url| super::walking::held_told(url))).collect::<Vec<_>>().join("\n\n");
         let sent = SendSessionMessage {
             session_id,
             text: said.join("\n"),
@@ -110,13 +117,22 @@ impl Fleet {
         if notes.iter().any(in_a_window) {
             self.window_noted(&id).await;
         }
-        let mut walks: Vec<&str> = notes.iter().map(|note| note.address.as_str()).collect();
-        walks.dedup();
-        for walk in walks {
-            self.walk_notes_reached(&id, walk).await;
+        for url in &held {
+            self.walk_notes_reached(&id, url).await;
         }
         self.notes_kept(&id, notes.iter().filter_map(NoteShown::pinned).collect()).await;
         Ok(NotesSent { session, candidates })
+    }
+
+    /// The native walks among `addresses` the Job has open with a build: his notes on them hold them.
+    async fn walks_held_by(&self, session: &str, addresses: Vec<&str>) -> Vec<String> {
+        let mut held: Vec<String> = Vec::new();
+        for address in addresses {
+            if !held.iter().any(|one| one == address) && self.walk_row_of(session, address).await.is_some() {
+                held.push(address.to_string());
+            }
+        }
+        held
     }
 
     /// The lines `note`'s screen was drawn from.

@@ -68,7 +68,7 @@ Decided 9 Nov 2026: partial walks made the owner do the comparing, and the rebui
 Decided 27 Nov 2026: approving a prototype meant trusting an agent to turn it into the app's look, and he wants to approve the exact look.
 
 It is a native walk shown with `show_window` on `armada://walk/<name>`, as *Native walks* below says.
-It opens in one press, and a branch that moves rebuilds by itself.
+It opens in one press, and a branch that moves rebuilds it by itself until he sends notes on it.
 The walk bar has two answers:
 
 | Answer | His words | What follows |
@@ -104,6 +104,18 @@ A Job plays its walks itself first, as its own check of a screen.
 | He picks a take | The bar's takes menu, or ⌥⌘T, swaps to that take's walk from its first step. Approve and each note name the take on screen |
 
 **The check never opens a window, and Fleet never starts a walk he did not open.**
+
+**His notes hold the walk until the Job shows it again.**
+Decided 4 Dec 2026: after his notes each of a Job's commits rebuilt the walk, and he opened a half-finished build from his list.
+His words: "I want one walk when the job thinks I am ready. Not in pieces."
+
+| When | What the walk does |
+|---|---|
+| Shown, not yet walked | A commit to the branch builds it again, as above |
+| He sends notes or asks for changes | Held: it leaves his Needs you, folds to Changes asked and keeps the build he walked. A commit does not build it again, and an Open from his history plays that build. The Job is told beside his notes |
+| The Job calls `show_window` on it again | Released: built from the commit at the call, it reaches him as Building, then Ready |
+
+Call `show_window` again only once every note is in: the call is the Job's word that the walk is ready, whole.
 
 **A walk talks to Fleet on three routes only**: the message that carries Approve, the note, and the window closed.
 It skips the protocol check, because a Job's branch may change the wire and its own walk must still reach his Fleet.
