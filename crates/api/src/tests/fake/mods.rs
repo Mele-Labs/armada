@@ -67,6 +67,10 @@ impl Mods for FakeDaemon {
         Ok(ipc::TrackerTokens::default())
     }
 
+    async fn remove_tracker_token(&self, _tracker: String) -> Result<ipc::TrackerTokens, Refusal> {
+        Ok(ipc::TrackerTokens::default())
+    }
+
     async fn try_tracker_mod(&self, asked: ipc::TryTrackerMod) -> Result<ipc::TrackerTry, Refusal> {
         Ok(ipc::TrackerTry {
             at: ipc::Instant::carried("2026-10-23T00:00:00.000Z"),

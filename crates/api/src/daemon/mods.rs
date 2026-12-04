@@ -51,6 +51,12 @@ pub trait Mods: Send + Sync + 'static {
     /// without reading the token.
     fn list_tracker_tokens(&self) -> impl Future<Output = Result<ipc::TrackerTokens, Refusal>> + Send;
 
+    /// `remove_tracker_token` — the token out of the item the tracker mod's `[credential]` reads, answered with the list
+    /// read again. Removing one that is not kept is not an error. [`Refusal::Unacceptable`]
+    /// (`fleet.tracker_token_refused`) for a tracker no mod is called, a mod whose credential Fleet cannot write, or a
+    /// keychain that will not let it go.
+    fn remove_tracker_token(&self, tracker: String) -> impl Future<Output = Result<ipc::TrackerTokens, Refusal>> + Send;
+
     /// `promote_mod` — a valid mod put into the repository by a Job of its own,
     /// which pushes its branch, opens its pull request and is told to see it merged.
     /// [`Refusal::IllegalMove`] where it cannot be: invalid, built in, no

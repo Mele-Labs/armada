@@ -240,6 +240,10 @@ impl Mods for Fleet {
         self.tracker_tokens_listed().await
     }
 
+    async fn remove_tracker_token(&self, tracker: String) -> Result<ipc::TrackerTokens, Refusal> {
+        self.tracker_token_removed(tracker).await
+    }
+
     async fn start_mod_session(self: Arc<Self>, start: ipc::StartModSession) -> Result<ipc::ModSessionStarted, Refusal> {
         self.mod_job_started(start).await
     }

@@ -1,7 +1,7 @@
 //! The mod operations, and the start of a Mod Job. `docs/concepts/mods.md`.
 
 use axum::body::Bytes;
-use axum::extract::{Query, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 use serde::Deserialize;
@@ -90,6 +90,14 @@ pub(crate) async fn save_tracker_token(State(served): State<Served>, body: Bytes
 
 pub(crate) async fn list_tracker_tokens(State(served): State<Served>) -> Response {
     match served.mods().list_tracker_tokens().await {
+        Ok(tokens) => answer(StatusCode::OK, &tokens, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// 200 with the list read again; 422 for a tracker whose token Fleet cannot remove.
+pub(crate) async fn remove_tracker_token(State(served): State<Served>, Path(tracker): Path<String>) -> Response {
+    match served.mods().remove_tracker_token(tracker).await {
         Ok(tokens) => answer(StatusCode::OK, &tokens, served.run_id()),
         Err(refusal) => refused(refusal),
     }

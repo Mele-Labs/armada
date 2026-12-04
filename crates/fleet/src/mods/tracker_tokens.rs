@@ -34,6 +34,21 @@ impl Fleet {
         )
     }
 
+    /// The keychain service the tracker mod `tracker`'s `[credential]` reads, or why Fleet cannot write it.
+    async fn service_of(&self, tracker: &str) -> Result<String, Refusal> {
+        let (mods, named) = (self.tracker_mods(), tracker.to_string());
+        let credential = tokio::task::spawn_blocking(move || mods.credential_of(&named))
+            .await
+            .map_err(|why| self.token_refused(tracker, format!("The tracker mod was not read: {why}")))?;
+        match credential.as_ref().and_then(|it| it.keychain_service()) {
+            Some(service) => Ok(service.to_string()),
+            None => Err(self.token_refused(tracker, match credential {
+                None => format!("No tracker mod called {tracker} reads a token"),
+                Some(_) => format!("The tracker mod {tracker} reads its token by a command other than the keychain's, so Fleet cannot keep it"),
+            })),
+        }
+    }
+
     /// `save_tracker_token`: the token into the item the mod reads, and the mod tried again with it, so a try that failed
     /// for want of it passes and the mod is used again.
     pub async fn tracker_token_saved(&self, save: SaveTrackerToken) -> Result<TrackerTokenSaved, Refusal> {
@@ -41,16 +56,7 @@ impl Fleet {
         if save.token.trim().is_empty() {
             return Err(self.token_refused(&tracker, "The token is blank".to_string()));
         }
-        let (mods, named) = (self.tracker_mods(), tracker.clone());
-        let credential = tokio::task::spawn_blocking(move || mods.credential_of(&named))
-            .await
-            .map_err(|why| self.token_refused(&tracker, format!("The tracker mod was not read: {why}")))?;
-        let Some(service) = credential.as_ref().and_then(|it| it.keychain_service()).map(str::to_string) else {
-            return Err(self.token_refused(&tracker, match credential {
-                None => format!("No tracker mod called {tracker} reads a token"),
-                Some(_) => format!("The tracker mod {tracker} reads its token by a command other than the keychain's, so Fleet cannot keep it"),
-            }));
-        };
+        let service = self.service_of(&tracker).await?;
         let token = Secret::new(save.token.trim().to_string());
         let tokens = Arc::clone(self.tracker_tokens());
         let kept = tokio::task::spawn_blocking(move || tokens.keep(&item(&service), token)).await;
@@ -78,5 +84,19 @@ impl Fleet {
         .await
         .map_err(|why| self.mod_fault(format!("the tracker mods were not read: {why}")))?;
         Ok(TrackerTokens { trackers })
+    }
+
+    /// `remove_tracker_token`: the item the mod reads goes from the keychain, and the list is read again. One that is not
+    /// kept is not an error.
+    pub async fn tracker_token_removed(&self, tracker: String) -> Result<TrackerTokens, Refusal> {
+        let tracker = tracker.trim().to_string();
+        let service = self.service_of(&tracker).await?;
+        let tokens = Arc::clone(self.tracker_tokens());
+        match tokio::task::spawn_blocking(move || tokens.forget(&item(&service))).await {
+            Ok(Ok(())) => {}
+            Ok(Err(why)) => return Err(self.token_refused(&tracker, why.said())),
+            Err(_) => return Err(self.token_refused(&tracker, "The keychain was not written".to_string())),
+        }
+        self.tracker_tokens_listed().await
     }
 }

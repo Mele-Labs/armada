@@ -1,0 +1,10 @@
+[operations.remove_tracker_token]
+kind = "command"
+transport = "HTTP"
+agent_access = "No"
+description = "Remove a tracker's API token from this Mac's keychain"
+notes = """
+`POST /mods/tracker_tokens/:tracker/remove`. `tracker` is the tracker mod's name. Deletes the keychain item the mod's `[credential]` reads, the one `save_tracker_token` writes, and answers `TrackerTokens { trackers }` read again. Removing one that is not kept is not an error. The mod then reads no token, and `list_ranked_issues` names it in `needs_token`. `docs/practices/protocol/projects.md`, *A tracker's token*.
+
+422 `fleet.tracker_token_refused` for a tracker no mod is called, a mod whose `[credential]` is not a keychain read Fleet can write, or a keychain that would not delete the item.
+"""

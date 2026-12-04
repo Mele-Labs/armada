@@ -133,3 +133,24 @@ async fn a_pasted_tracker_token_is_kept_in_the_item_its_mod_reads_and_listed_as_
     assert_eq!(keychain.values.lock().unwrap().get("//acme-token").map(String::as_str), Some("t0k-pasted"), "kept under the mod's service");
     assert!(row(&fleet.list_tracker_tokens().await.expect("listed")).kept);
 }
+
+#[tokio::test]
+async fn a_removed_tracker_token_leaves_the_keychain_and_the_list_says_none_is_kept() {
+    let home = TempDir::new();
+    a_keychain_tracker_mod(&home.path().join("mods"));
+    let keychain = Arc::new(Keychain::default());
+    let mut fittings = fittings(&home, FakeWorkProduct::changed(&[]));
+    fittings.tracker_tokens = keychain.clone();
+    let fleet = Fleet::assembled(fittings);
+    let kept = |listed: &ipc::TrackerTokens| listed.trackers.iter().find(|one| one.tracker == TOKENLESS).map(|one| one.kept);
+
+    fleet.save_tracker_token(SaveTrackerToken { tracker: TOKENLESS.to_string(), token: "t0k".to_string() }).await.expect("kept");
+    let removed = fleet.remove_tracker_token(TOKENLESS.to_string()).await.expect("removed");
+    assert_eq!(kept(&removed), Some(false), "the answer is the list read again");
+    assert!(keychain.accounts().is_empty(), "the item is gone");
+
+    let again = fleet.remove_tracker_token(TOKENLESS.to_string()).await.expect("one not kept is not an error");
+    assert_eq!(kept(&again), Some(false));
+    let unknown = fleet.remove_tracker_token("nosuchboard".to_string()).await.expect_err("refused");
+    assert_eq!(unknown.error().code, "fleet.tracker_token_refused");
+}

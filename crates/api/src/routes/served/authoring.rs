@@ -174,6 +174,11 @@ pub(super) const ROUTES: &[Route] = &[
         method: "GET",
         path: "/mods/tracker_tokens",
     },
+    Route {
+        operation: "remove_tracker_token",
+        method: "POST",
+        path: "/mods/tracker_tokens/:tracker/remove",
+    },
     // A Job on Armada's own repository, which the start finds by its name and no body names.
     Route {
         operation: "start_mod_session",
