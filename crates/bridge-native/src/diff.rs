@@ -4,10 +4,14 @@
 //!
 //! **The split is `drawn-patch.ts` ported as it is**, so both apps cut a long patch at the same line.
 
+use std::borrow::Cow;
+use std::cell::Cell;
 use std::collections::HashMap;
+use std::ops::RangeInclusive;
 use std::rc::Rc;
 
-use gpui::{div, prelude::*, px, AnyElement, App, ClipboardItem, ElementId, KeyDownEvent, Role, SharedString, Window};
+use gpui::{div, prelude::*, px, AnyElement, App, ClipboardItem, ElementId, KeyDownEvent, Pixels, Role, SharedString, Window};
+use ipc::{SettingValue, SettingsList};
 
 use crate::labels::labelled;
 use crate::look::{token, Look};
@@ -15,6 +19,96 @@ use crate::titlebar::parts::{glyph, tip};
 
 /// The most lines drawn; the forge holds the rest.
 pub const DRAWN_LINES: usize = 2000;
+
+/// How code in a diff is drawn, as Settings › Code sets it: its text size and each line's height in pixels, and the
+/// columns a tab takes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Code {
+    pub text_size: u32,
+    pub line_height: u32,
+    pub tab_width: u32,
+}
+
+impl Code {
+    pub fn text(self) -> Pixels {
+        px(self.text_size as f32)
+    }
+
+    /// A line never stands lower than its text.
+    pub fn line(self) -> Pixels {
+        px(self.line_height.max(self.text_size) as f32)
+    }
+}
+
+/// Each setting's key, the values it may hold, and what ships, as `crates/config` declares them.
+pub const TEXT_SIZE: (&str, RangeInclusive<u32>, u32) = ("code.textSize", 10..=18, 12);
+pub const LINE_HEIGHT: (&str, RangeInclusive<u32>, u32) = ("code.lineHeight", 14..=32, 20);
+pub const TAB_WIDTH: (&str, RangeInclusive<u32>, u32) = ("code.tabWidth", 1..=8, 4);
+
+/// What ships.
+pub const CODE_SHIPS: Code = Code { text_size: TEXT_SIZE.2, line_height: LINE_HEIGHT.2, tab_width: TAB_WIDTH.2 };
+
+thread_local! {
+    /// What Fleet's settings last said, read by every diff drawn on this thread.
+    static CODE: Cell<Code> = const { Cell::new(CODE_SHIPS) };
+}
+
+/// How code in a diff is drawn now.
+pub fn code() -> Code {
+    CODE.get()
+}
+
+/// Take Settings › Code from the list as it arrives, as `dials::set` does.
+pub fn set_code(list: &SettingsList) {
+    CODE.set(code_in(list));
+}
+
+/// Settings › Code in `list`: a key it lacks, or holds as another kind or outside its range, keeps what ships.
+pub fn code_in(list: &SettingsList) -> Code {
+    let number = |(key, range, ships): (&str, RangeInclusive<u32>, u32)| {
+        list.settings
+            .iter()
+            .find(|one| one.key == key)
+            .and_then(|one| match one.value {
+                SettingValue::Integer(n) => u32::try_from(n).ok(),
+                _ => None,
+            })
+            .filter(|n| range.contains(n))
+            .unwrap_or(ships)
+    };
+    Code { text_size: number(TEXT_SIZE), line_height: number(LINE_HEIGHT), tab_width: number(TAB_WIDTH) }
+}
+
+/// `text` with each tab out to its next stop, `width` columns apart and counted from after the line's sign, and where
+/// each byte of `text` begins in it. None where the line holds no tab.
+fn tabbed(text: &str, width: u32) -> Option<(String, Vec<usize>)> {
+    if !text.contains('\t') {
+        return None;
+    }
+    let width = width.max(1) as usize;
+    let sign = text.chars().next().map_or(0, char::len_utf8);
+    let mut out = String::with_capacity(text.len() + width * 4);
+    let mut at = vec![0; text.len() + 1];
+    let mut column = 0;
+    for (byte, one) in text.char_indices() {
+        at[byte] = out.len();
+        if one == '\t' && byte >= sign {
+            let room = width - column % width;
+            out.extend(std::iter::repeat_n(' ', room));
+            column += room;
+        } else {
+            out.push(one);
+            if byte >= sign {
+                column += 1;
+            }
+        }
+        for inner in byte + 1..byte + one.len_utf8() {
+            at[inner] = out.len();
+        }
+    }
+    at[text.len()] = out.len();
+    Some((out, at))
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum LineKind {
@@ -208,6 +302,8 @@ pub struct Slots {
     pub lazy: Option<Lazy>,
     /// What a search found in the lines, marked in them.
     pub found: Option<Found>,
+    /// How the code is drawn, where it is not as Settings › Code says: the setting's own preview.
+    pub code: Option<Code>,
 }
 
 /// A search's matches in a file's lines: each line's, as byte ranges of its text sign and all, the current
@@ -263,6 +359,7 @@ pub fn lines(id: impl Into<SharedString>, lines: &[DiffLine], look: &Look) -> An
 pub fn lines_with(id: impl Into<SharedString>, lines: &[DiffLine], look: &Look, mut slots: Slots) -> AnyElement {
     let id: SharedString = id.into();
     let wrap = slots.wrap;
+    let drawn_as = *slots.code.get_or_insert_with(code);
     let column = div().flex().flex_col().min_w_full().when(wrap, |rows| rows.w_full());
     let column = match slots.lazy.take() {
         None => {
@@ -271,7 +368,7 @@ pub fn lines_with(id: impl Into<SharedString>, lines: &[DiffLine], look: &Look, 
         }
         Some(lazy) => {
             // A blank stands as high as its rows would: each line one line high, a hunk's head padded above and below.
-            let (line_high, hunk_pad) = (look.length(token::LEADING_2XS), look.length(token::SPACE_1) * 2.);
+            let (line_high, hunk_pad) = (drawn_as.line(), look.length(token::SPACE_1) * 2.);
             let (mut chunks, mut drawn): (Vec<AnyElement>, Vec<bool>) = (Vec::new(), Vec::new());
             for (n, part) in lines.chunks(CHUNK).enumerate() {
                 let first = n * CHUNK;
@@ -302,8 +399,8 @@ pub fn lines_with(id: impl Into<SharedString>, lines: &[DiffLine], look: &Look, 
         .when(!wrap, |frame| frame.overflow_x_scroll())
         .bg(look.color(token::BG_BASE))
         .font_family(mono(look))
-        .text_size(look.length(token::TEXT_2XS))
-        .line_height(look.length(token::LEADING_2XS))
+        .text_size(drawn_as.text())
+        .line_height(drawn_as.line())
         .child(column)
         .into_any_element()
 }
@@ -321,6 +418,7 @@ fn row_of(id: &SharedString, at: usize, line: &DiffLine, look: &Look, slots: &mu
         LineKind::Context => (None, token::DIFF_CONTEXT),
     };
     let picked = slots.picked == Some(at);
+    let drawn_as = slots.code.unwrap_or_else(code);
     let group: SharedString = format!("{id}:line:{at}").into();
     let gutter = slots.gutter.as_ref().filter(|_| line.kind != LineKind::Hunk).map(|gutter| {
         let name = gutter.name.as_ref().map_or_else(|| gutter.label.to_string(), |name| name(at));
@@ -332,7 +430,7 @@ fn row_of(id: &SharedString, at: usize, line: &DiffLine, look: &Look, slots: &mu
                 .left_0()
                 .top_0()
                 .w(look.length(token::SPACE_4))
-                .h(look.length(token::LEADING_2XS))
+                .h(drawn_as.line())
                 .flex()
                 .items_center()
                 .justify_center()
@@ -396,7 +494,7 @@ fn row_of(id: &SharedString, at: usize, line: &DiffLine, look: &Look, slots: &mu
         .children(found_here.map(|drawn| gpui::canvas(move |bounds, window, _| drawn(bounds, window), |_, _, _, _| {}).absolute().inset_0()))
         .children(picked.then(|| div().absolute().left_0().top_0().bottom_0().w(look.length(token::SPACE_1)).bg(accent)))
         .when(line.collides.is_some(), |row| row.child(div().absolute().left_0().top_0().bottom_0().w(px(2.)).bg(collides)))
-        .child(code_of(line, slots.hues.get(at).cloned().flatten(), &found, wrap, look))
+        .child(code_of(line, slots.hues.get(at).cloned().flatten(), &found, wrap, drawn_as.tab_width, look))
         .children(gutter)
         .children(swords);
     let under = slots.under.remove(&at).map(|under| {
@@ -421,15 +519,27 @@ fn row_of(id: &SharedString, at: usize, line: &DiffLine, look: &Look, slots: &mu
 }
 
 /// A line's words: its sign in a column of its own when the code is coloured or wraps, so a wrapped
-/// line breaks in its code and never between the sign and the indent.
-fn code_of(line: &DiffLine, pieces: Option<crate::syntax::Pieces>, found: &[(std::ops::Range<usize>, gpui::HighlightStyle)], wrap: bool, look: &Look) -> gpui::Div {
+/// line breaks in its code and never between the sign and the indent. A tab goes out to its stop, `tab` columns apart.
+fn code_of(line: &DiffLine, pieces: Option<crate::syntax::Pieces>, found: &[(std::ops::Range<usize>, gpui::HighlightStyle)], wrap: bool, tab: u32, look: &Look) -> gpui::Div {
     // A colliding line keeps its one warning hue.
     let pieces = pieces.filter(|_| line.collides.is_none() && line.kind != LineKind::Hunk);
-    if line.kind == LineKind::Hunk || line.text.is_empty() || !(wrap || pieces.is_some() || !found.is_empty()) {
-        let text = div().relative().min_w_0();
-        return if found.is_empty() { text.child(SharedString::from(line.text.clone())) } else { text.child(gpui::StyledText::new(line.text.clone()).with_highlights(found.to_vec())) };
+    // Marks and hues are ranges of the line as written, so they move with the room the tabs take.
+    let (text, found, pieces): (Cow<str>, Cow<[(std::ops::Range<usize>, gpui::HighlightStyle)]>, _) = match tabbed(&line.text, tab).filter(|_| line.kind != LineKind::Hunk) {
+        None => (Cow::Borrowed(line.text.as_str()), Cow::Borrowed(found), pieces),
+        Some((text, at)) => {
+            let skip = line.text.chars().next().map_or(0, char::len_utf8);
+            let moved = |range: &std::ops::Range<usize>, by: usize| at[(range.start + by).min(line.text.len())] - by..at[(range.end + by).min(line.text.len())] - by;
+            let found: Vec<_> = found.iter().map(|(range, style)| (moved(range, 0), *style)).collect();
+            let pieces: Option<crate::syntax::Pieces> = pieces.map(|pieces| pieces.iter().map(|(range, hue)| (moved(range, skip), *hue)).collect());
+            (Cow::Owned(text), Cow::Owned(found), pieces)
+        }
+    };
+    let found: &[(std::ops::Range<usize>, gpui::HighlightStyle)] = &found;
+    if line.kind == LineKind::Hunk || text.is_empty() || !(wrap || pieces.is_some() || !found.is_empty()) {
+        let words = div().relative().min_w_0();
+        return if found.is_empty() { words.child(SharedString::from(text.into_owned())) } else { words.child(gpui::StyledText::new(text.into_owned()).with_highlights(found.to_vec())) };
     }
-    let (sign, code) = line.text.split_at(line.text.chars().next().map_or(0, char::len_utf8));
+    let (sign, code) = text.split_at(text.chars().next().map_or(0, char::len_utf8));
     // A search's marks are ranges of the whole line; the code's start where the sign ends.
     let skip = sign.len();
     let found: Vec<(std::ops::Range<usize>, gpui::HighlightStyle)> = found.iter().filter(|(range, _)| range.end > skip).map(|(range, style)| (range.start.max(skip) - skip..range.end - skip, *style)).collect();
@@ -667,6 +777,30 @@ pub fn unified(id: impl Into<SharedString>, drawn: &Drawn, look: &Look) -> AnyEl
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_tab_goes_out_to_its_next_stop_counted_after_the_sign_and_the_marks_move_with_it() {
+        assert_eq!(tabbed("+no tabs", 4), None);
+        let (text, at) = tabbed("+\tab\tc", 4).expect("the line holds tabs");
+        assert_eq!(text, "+    ab  c");
+        assert_eq!((at[2], at[4], at[5]), (5, 7, 9), "a, the second tab and c land past the room the tabs take");
+        assert_eq!(tabbed("-\tx", 2).map(|(text, _)| text), Some("-  x".to_string()));
+    }
+
+    #[test]
+    fn code_reads_each_figure_from_the_settings_and_keeps_what_ships_outside_the_range() {
+        let list = |pairs: &[(&str, i64)]| {
+            let settings: Vec<String> = pairs
+                .iter()
+                .map(|(key, n)| format!(r#"{{"key":"{key}","group":"Appearance","section":"Code","title":"","description":"","tip":null,"kind":{{"kind":"integer","min":0,"max":99,"unit":"px"}},"default":0,"value":{n},"saved":null,"applies":"live","pending_restart":false,"overridden_by_env":null}}"#))
+                .collect();
+            ipc::decode::<SettingsList>("settings", format!(r#"{{"path":"","refused":null,"settings":[{}]}}"#, settings.join(",")).as_bytes()).expect("a settings list")
+        };
+        assert_eq!(code_in(&list(&[])), CODE_SHIPS);
+        assert_eq!(code_in(&list(&[("code.textSize", 14), ("code.lineHeight", 24), ("code.tabWidth", 2)])), Code { text_size: 14, line_height: 24, tab_width: 2 });
+        assert_eq!(code_in(&list(&[("code.lineHeight", 99)])).line_height, 20, "outside the range, what ships");
+        assert_eq!(Code { text_size: 16, line_height: 14, tab_width: 4 }.line(), px(16.), "a line stands no lower than its text");
+    }
 
     #[test]
     fn a_forge_patch_is_named_by_the_written_header() {

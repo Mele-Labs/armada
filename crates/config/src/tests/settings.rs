@@ -184,6 +184,9 @@ fn every_handle_names_an_entry_of_its_kind() {
         s::AUTOPILOT_CALLS_PER_PASS,
         s::PRE_PR_TAIL_LINES,
         s::UI_SOUND_VOLUME,
+        s::CODE_TEXT_SIZE,
+        s::CODE_LINE_HEIGHT,
+        s::CODE_TAB_WIDTH,
         s::TOASTS_SHOWN,
         s::TOASTS_KEPT,
         s::WALK_BUILDS_KEPT,
@@ -324,7 +327,7 @@ fn every_handle_names_an_entry_of_its_kind() {
             key.name()
         );
     }
-    let handles = 31 + 12 + 17 + 30 + 4 + 23 + 43 + s::prompt_keys().count();
+    let handles = 31 + 12 + 17 + 30 + 4 + 23 + 46 + s::prompt_keys().count();
     assert_eq!(
         entries().count(),
         handles,
