@@ -63,6 +63,29 @@ fn added_text() -> String {
     text
 }
 
+/// How many files make #2214 large, each a few hundred lines changed.
+const LARGE: usize = 24;
+
+/// One of the files that make #2214 large.
+fn large_path(at: usize) -> String {
+    format!("crates/fleet/src/forge/answer_{at:02}.rs")
+}
+
+/// A large file's patch: 160 lines at the base, 180 at the head, every fourth line changed and twenty added at the end.
+fn large_patch(at: usize) -> String {
+    let mut rows = vec![format!("@@ -1,160 +1,180 @@ impl Answer{at:02} {{")];
+    for line in 0..160 {
+        if line % 4 == 0 {
+            rows.push(format!("-    let field_{at}_{line} = answer.get(\"field_{line}\").and_then(Value::as_str).unwrap_or_default();"));
+            rows.push(format!("+    let field_{at}_{line} = answer.get(\"field_{line}\").and_then(Value::as_str).map(str::trim).unwrap_or_default();"));
+        } else {
+            rows.push(format!("     let count_{at}_{line}: u64 = answer.get(\"count_{line}\").and_then(Value::as_u64).unwrap_or({line});"));
+        }
+    }
+    rows.extend((0..20).map(|line| format!("+    tracing::debug!(field = \"field_{at}_{line}\", \"read from the forge\");")));
+    rows.join("\n")
+}
+
 fn patch_of(path: &str, patch: Option<String>) -> PullRequestFilePatch {
     let said = patch.is_none().then(|| NO_PATCH.to_string());
     PullRequestFilePatch { manifest_id: ipc::ManifestId::carried("armada"), number: 2214, path: path.to_string(), patch, said, blob: None }
@@ -78,15 +101,19 @@ pub fn grown(key: &str, mut page: PullRequestPage) -> PullRequestPage {
     page.files.push(PullRequestFile { path: MARKDOWN.to_string(), additions: MARKDOWN_TEXT.lines().count() as u64, deletions: 0, status: PullRequestFileStatus::Added });
     page.files.push(PullRequestFile { path: PICTURE.to_string(), additions: 0, deletions: 0, status: PullRequestFileStatus::Modified });
     page.files.push(PullRequestFile { path: ADDED.to_string(), additions: lines, deletions: 0, status: PullRequestFileStatus::Added });
+    page.files.extend((0..LARGE).map(|at| PullRequestFile { path: large_path(at), additions: 60, deletions: 40, status: PullRequestFileStatus::Modified }));
     page
 }
 
-/// #2214's patches: none for the picture or the long added file.
+/// #2214's patches: none for the picture or the long added file, and the large files' after them.
 pub fn patches(key: &str) -> Option<PullRequestFilePatches> {
     (key == KEY).then(|| {
         let panel = "@@ -12,7 +12,9 @@ export function PullRequestPanel({ pull }: Props) {\n   const page = usePullRequestPage(pull);\n-  const ready = useReady(pull);\n+  const ready = useReady(pull, {\n+    readAgain: true,\n+  });\n   if (!page) {\n     return <Skeleton />;\n   }";
         let forge = "@@ -40,9 +40,12 @@ impl Forge {\n     /// The pull request's page, as the forge answers it.\n     pub fn page(&self, number: u64) -> Option<Page> {\n-        self.read(number)\n+        // An empty answer is read again before it is believed.\n+        let read = || self.read(number).filter(|page| !page.files.is_empty());\n+        crate::forge_reread::reread_0(|| read().map(|page| page.body))?;\n+        self.read(number)\n     }\n \n     fn read(&self, number: u64) -> Option<Page> {\n         let answer = self.client.get(&format!(\"pulls/{number}\")).ok()?;";
-        PullRequestFilePatches { files: vec![patch_of(PANEL, Some(panel.to_string())), patch_of(FORGE, Some(forge.to_string())), patch_of(MARKDOWN, Some(crate::diff::whole_patch(MARKDOWN_TEXT, true))), patch_of(PICTURE, None), patch_of(ADDED, None)] }
+        PullRequestFilePatches { files: vec![patch_of(PANEL, Some(panel.to_string())), patch_of(FORGE, Some(forge.to_string())), patch_of(MARKDOWN, Some(crate::diff::whole_patch(MARKDOWN_TEXT, true))), patch_of(PICTURE, None), patch_of(ADDED, None)]
+            .into_iter()
+            .chain((0..LARGE).map(|at| patch_of(&large_path(at), Some(large_patch(at)))))
+            .collect() }
     })
 }
 
