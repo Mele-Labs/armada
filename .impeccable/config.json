@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          ".armada/documents/**"
+        ],
+        "createdAt": "2026-12-04T16:49:13.801Z",
+        "reason": "owner asked to stop it, 4 Dec 2026: a document page takes its type sizes from armada-kit.css, which Bridge links and the scan does not read"
+      }
+    ]
+  }
+}
