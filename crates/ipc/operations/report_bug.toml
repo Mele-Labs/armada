@@ -3,7 +3,7 @@ ask_tool = "none"
 kind = "command"
 transport = "HTTP"
 agent_access = "Yes"
-description = "Report a fault in Armada itself: Fleet, Bridge, the mod or one of Armada's tools gave a wrong answer, broke, or did not do what it says. Give a one-line title, what went wrong, the steps, the exact error lines and the paths of any logs. Fleet keeps the report on this Mac for the owner and sends it nowhere. Not for a Fleet notice that was wrong (that is dispute_fleet), nor for a fault in the repository's own code. Then carry on with your work"
+description = "Report a fault in Armada itself: Fleet, Bridge, the mod or one of Armada's tools gave a wrong answer, broke, or did not do what it says. Give a one-line title, what went wrong, the steps, the exact error lines and the paths of any logs. Fleet keeps the report on this Mac for the owner and sends it nowhere. Not for a Fleet notice that was wrong (that is dispute_fleet), nor for a fault in the repository's own code. Then ask the person who fixes it: this job now, a new job now, or an issue filed for later"
 notes = """
 `POST /sessions/report_bug`, body `ReportBug`: `title` (one line), `what` (what went wrong), `steps` (a list of lines), `errors` (the exact error lines), `logs` (paths of log files), and an optional `session_id`. Answered with `BugReported`: `report_id`.
 

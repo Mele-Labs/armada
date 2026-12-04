@@ -917,6 +917,8 @@ jobs:
       # runs this before a pull request opens.
       - name: Test the native Bridge
         run: cargo nextest run --locked --manifest-path crates/bridge-native/Cargo.toml --lib
+      - name: Check the native Bridge builds with hot reload
+        run: cargo check --locked --manifest-path crates/bridge-native/Cargo.toml --features hot
       - name: Memory budget
         if: success() || failure()
         run: python3 .github/ci/memory_budget.py "$RUSTC_PEAK_LOG" .github/ci/memory-budgets.toml macos

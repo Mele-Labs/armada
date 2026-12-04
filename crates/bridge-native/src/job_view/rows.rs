@@ -289,6 +289,10 @@ impl JobView {
         let ix = ix - page.lead - page.before;
         let drawn = if ix < page.items {
             let Some(item) = held.items.get(ix) else { return nothing() };
+            // His talk with the first mate about an open item is drawn on that item's card (`mate_talk`).
+            if self.on_mate_card(&id, item, cx) {
+                return nothing();
+            }
             let last = ix + 1 == page.items;
             let asking = held.head.asked.is_some();
             // A finished run's last call ended when the item after it began.

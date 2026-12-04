@@ -25,6 +25,8 @@ pub(super) struct MateCard {
     chosen: Option<(String, usize)>,
     /// The key of the switch that turns the first mate on and off, beside its name.
     runs: FocusHandle,
+    /// The item he brought back while the first mate talks plainly (`mate_talk`), until he next writes.
+    pub(super) back: Option<String>,
 }
 
 impl MateCard {
@@ -35,7 +37,7 @@ impl MateCard {
             InputEvent::Change => cx.notify(),
             _ => {}
         });
-        (MateCard { field, chosen: None, runs: cx.focus_handle() }, sends)
+        (MateCard { field, chosen: None, runs: cx.focus_handle(), back: None }, sends)
     }
 }
 
@@ -79,13 +81,14 @@ impl JobView {
         self.record(job, cx).is_some_and(|record| record.operator)
     }
 
-    /// The item in front of the first mate's card, which a message he sends now is about (`on_screen`).
+    /// The item in front of the first mate's card, which a message he sends now is about (`on_screen`). None while it is set
+    /// aside for the plain conversation.
     pub(super) fn mate_on_screen(&self, job: &str, cx: &App) -> Option<String> {
         if !self.is_mate(job, cx) {
             return None;
         }
         let queue = self.ask_queue(job, cx);
-        queue.get(self.front_at(job, &queue)).map(|one| one.item.id.clone())
+        queue.get(self.front_at(job, &queue)).map(|one| one.item.id.clone()).filter(|item| !self.mate_aside(job, item, cx))
     }
 
     fn mate_item<'a>(&self, now: &Queued, cx: &'a App) -> Option<&'a WaitingItem> {
@@ -291,6 +294,7 @@ impl JobView {
             // The pixel first mate stands in the margin left of its pick.
             .child(labelled(div().id("mate-answers").mt(look.length(token::SPACE_1)).pl(look.length(token::SPACE_6)).flex().flex_col().gap(look.length(token::SPACE_1)).children(rows), Role::RadioGroup, "Answers"))
             .child(div().mt(look.length(token::SPACE_1)).pl(look.length(token::SPACE_6)).flex().items_center().gap(look.length(token::SPACE_3)).child(send).child(div().flex_1()).child(later))
+            .children(self.mate_talk(now.job(), &now.item.id, &look, cx))
             .into_any_element()
     }
 

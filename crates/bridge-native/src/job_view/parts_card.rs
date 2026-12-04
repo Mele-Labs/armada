@@ -1959,9 +1959,13 @@ impl JobView {
             Some(Picture::Failed) => None,
             _ => Some(self.asking_picture(&want, well(look, true, shapes(look)), cx)),
         };
-        let page = path.to_string();
+        // The page and the rest of its card are one press: both open where the card does.
+        let artifact = c.id.to_string();
         labelled(
-            div().id(SharedString::from(format!("page:{key}"))).w_full().cursor_pointer().children(screen).on_click(cx.listener(move |this, _, window, cx| this.open_document(&page, window, cx))),
+            div().id(SharedString::from(format!("page:{key}"))).w_full().cursor_pointer().children(screen).on_click(cx.listener(move |this, _, window, cx| {
+                cx.stop_propagation();
+                this.open_card(&artifact, window, cx);
+            })),
             Role::Button,
             format!("Open page {path}"),
         )
