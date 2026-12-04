@@ -42,6 +42,11 @@ pub(crate) fn run(argv: &[String], stdin: Option<&[u8]>) -> Result<Ran, String> 
 
 /// [`run`] with `env` set on the program, as a metric's cli call sets a token where a process list would not show it.
 pub(crate) fn run_with_env(argv: &[String], env: &[(String, String)], stdin: Option<&[u8]>) -> Result<Ran, String> {
+    run_within(argv, env, stdin, WITHIN)
+}
+
+/// [`run_with_env`] stopped after `within` in place of [`WITHIN`].
+pub(crate) fn run_within(argv: &[String], env: &[(String, String)], stdin: Option<&[u8]>, within: Duration) -> Result<Ran, String> {
     let program = argv.first().map(String::as_str).unwrap_or_default();
     let mut child = Command::new(program)
         .args(&argv[1..])
@@ -83,10 +88,10 @@ pub(crate) fn run_with_env(argv: &[String], env: &[(String, String)], stdin: Opt
             let _ = child.wait();
             return Err(format!("`{program}` said more than {MOST_OUTPUT} bytes"));
         }
-        if started.elapsed() > WITHIN {
+        if started.elapsed() > within {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(format!("`{program}` did not finish within {} seconds", WITHIN.as_secs()));
+            return Err(format!("`{program}` did not finish within {} seconds", within.as_secs()));
         }
         match child.try_wait() {
             Ok(Some(status)) => break status,

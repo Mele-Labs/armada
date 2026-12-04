@@ -9,11 +9,12 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use adapter_traits::{
-    IssueWrite, NotTracked, OpenIssue, Outgoing, QueryGuide, ReadIssue, RequestSender, Secret, Tracker, TrackerWrites,
+    IssueWrite, NotTracked, OpenIssue, Outgoing, QueryGuide, ReadIssue, RequestSender, Secret, TokenNeeded, Tracker, TrackerWrites,
 };
 
 use crate::HttpRequests;
 
+mod credential;
 mod file;
 mod mapping;
 mod mcp;
@@ -21,6 +22,7 @@ mod metric;
 mod running;
 mod writes;
 
+pub use credential::Credential;
 pub use file::{problems, read, TrackerFile, MOST_BYTES};
 pub use metric::{graph_recipe_problem, run_graph_recipe, run_metric};
 use file::{Call, Transport};
@@ -37,7 +39,28 @@ const SEARCHED: usize = 100;
 pub trait TaughtTrackers: Send + Sync {
     /// `None` where no mod is called `name`. The file where that mod is a tracker that is valid and
     /// passed a try of the file as it now stands; why it cannot be used where not.
-    fn taught(&self, name: &str) -> Option<Result<TrackerFile, String>>;
+    fn taught(&self, name: &str) -> Option<Result<TrackerFile, NotTaught>>;
+}
+
+/// Why a tracker mod cannot be used.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NotTaught {
+    pub said: String,
+    /// Where its last try failed only for a token this Mac's keychain lacks: what to make and where.
+    pub needs_token: Option<TokenNeeded>,
+}
+
+impl NotTaught {
+    pub fn said(said: impl Into<String>) -> NotTaught {
+        NotTaught { said: said.into(), needs_token: None }
+    }
+
+    fn doing(self, doing: &'static str) -> NotTracked {
+        match self.needs_token {
+            Some(needed) => NotTracked::tokenless(doing, self.said, needed),
+            None => NotTracked::of(doing, self.said),
+        }
+    }
 }
 
 /// A tracker read from its file.
@@ -61,7 +84,7 @@ impl TaughtTracker {
     /// The rows `call` answers with, filled from `fills`. **Every refusal is scrubbed of the
     /// credential**, which is read here, for this call, and dropped with it.
     fn rows(&self, call: &Call, asked: Fills<'_>, doing: &'static str) -> Result<Option<Vec<String>>, NotTracked> {
-        let credential = self.credential().map_err(|why| NotTracked::of(doing, why))?;
+        let credential = self.credential(doing)?;
         let fills = Fills { query: asked.query, reference: asked.reference, credential: credential.as_ref(), ..Fills::default() };
         let Some(answer) = self.answer(&call.transport, &fills, doing)? else { return Ok(None) };
         let jq = ["jq".to_string(), "-r".to_string(), mapping::program(&call.map)];
@@ -79,18 +102,16 @@ impl TaughtTracker {
         answer_of(transport, fills, doing, self.within)
     }
 
-    /// The secret the credential command prints, or `None` where the file names none.
-    fn credential(&self) -> Result<Option<Secret<String>>, String> {
-        let Some(argv) = &self.file.credential else { return Ok(None) };
-        let ran = running::run(argv, None).map_err(|why| format!("the credential was not read: {why}"))?;
-        if !ran.succeeded {
-            return Err(format!("the credential was not read: {}", failed_with(&ran)));
-        }
-        let secret = String::from_utf8(ran.stdout).map_err(|_| "the credential command printed something not UTF-8".to_string())?;
-        let secret = secret.trim_end_matches(['\n', '\r']).to_string();
-        match secret.is_empty() {
-            true => Err("the credential command printed nothing".to_string()),
-            false => Ok(Some(Secret::new(secret))),
+    /// The secret the credential command prints, or `None` where the file names none. **A token the keychain lacks is
+    /// `needs_token`**, so Bridge offers to keep one rather than reading the sentence.
+    fn credential(&self, doing: &'static str) -> Result<Option<Secret<String>>, NotTracked> {
+        let Some(credential) = &self.file.credential else { return Ok(None) };
+        match credential.read() {
+            Ok(secret) => Ok(Some(secret)),
+            Err(credential::Unread::Missing(said)) => {
+                Err(NotTracked::tokenless(doing, format!("the credential was not read: {said}"), credential.needed()))
+            }
+            Err(credential::Unread::Failed(said)) => Err(NotTracked::of(doing, format!("the credential was not read: {said}"))),
         }
     }
 
@@ -217,7 +238,7 @@ impl TrackerWrites for TaughtTracker {
             IssueWrite::Close { status } => (*status, None),
             IssueWrite::Assign { to } => (None, Some(*to)),
         };
-        let credential = self.credential().map_err(|why| NotTracked::of(doing, why))?;
+        let credential = self.credential(doing)?;
         let fills = Fills { reference: Some(reference), status, assignee, credential: credential.as_ref(), ..Fills::default() };
         match self.answer(transport, &fills, doing)? {
             Some(_) => Ok(()),
@@ -240,7 +261,7 @@ impl Taught {
     fn tracker(&self, doing: &'static str) -> Result<TaughtTracker, NotTracked> {
         match self.mods.taught(&self.name) {
             Some(Ok(file)) => Ok(TaughtTracker::over(file)),
-            Some(Err(why)) => Err(NotTracked::of(doing, why)),
+            Some(Err(not)) => Err(not.doing(doing)),
             None => Err(NotTracked::of(doing, self.unknown.clone())),
         }
     }
@@ -278,7 +299,7 @@ impl TrackerWrites for Taught {
     fn can(&self, write: &IssueWrite<'_>) -> Result<(), String> {
         match self.mods.taught(&self.name) {
             Some(Ok(file)) => TaughtTracker::over(file).can(write),
-            Some(Err(why)) => Err(why),
+            Some(Err(not)) => Err(not.said),
             None => Err(self.unknown.clone()),
         }
     }

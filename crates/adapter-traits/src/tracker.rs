@@ -168,6 +168,16 @@ pub struct NotTracked {
     /// The program that is installed but has nothing to work on here, where that is why: `bd`
     /// with no beads project. Bridge offers to set it up, so it too is a name.
     pub needs_setup: Option<String>,
+    /// The token this Mac does not hold, where that is why. Bridge offers a field to paste one, so
+    /// it is what to make and where, and not a sentence.
+    pub needs_token: Option<TokenNeeded>,
+}
+
+/// A tracker's token this Mac's keychain does not hold: what to make, and where it is made.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct TokenNeeded {
+    pub how: Option<String>,
+    pub url: Option<String>,
 }
 
 impl NotTracked {
@@ -177,6 +187,15 @@ impl NotTracked {
             said: said.into(),
             missing: None,
             needs_setup: None,
+            needs_token: None,
+        }
+    }
+
+    /// The tracker's token is not in this Mac's keychain.
+    pub fn tokenless(doing: &'static str, said: impl Into<String>, needed: TokenNeeded) -> NotTracked {
+        NotTracked {
+            needs_token: Some(needed),
+            ..NotTracked::of(doing, said)
         }
     }
 
@@ -195,6 +214,7 @@ impl NotTracked {
             said: format!("`{tool}` is not installed, or not on the PATH Fleet runs with"),
             missing: Some(tool.to_string()),
             needs_setup: None,
+            needs_token: None,
         }
     }
 }

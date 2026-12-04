@@ -8,6 +8,7 @@
 use adapter_traits::QueryGuide;
 use toml::{Table, Value};
 
+use super::credential::{self, Credential};
 use super::writes::{self, Writes};
 
 /// The most `tracker.toml` may weigh.
@@ -33,8 +34,7 @@ const PLACEHOLDERS: &[&str] = &[QUERY, REFERENCE, CREDENTIAL, STATUS, ASSIGNEE];
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TrackerFile {
     pub(crate) guide: QueryGuide,
-    /// A command whose standard output is the secret, run for each call and never kept.
-    pub(crate) credential: Option<Vec<String>>,
+    pub(crate) credential: Option<Credential>,
     pub(crate) search: Call,
     /// Absent is a search for the guide's `open`.
     pub(crate) list: Option<Call>,
@@ -74,6 +74,11 @@ impl TrackerFile {
     pub fn lists_apart(&self) -> bool {
         self.list.is_some()
     }
+
+    /// The token's command, and what to make and where, where the file names one.
+    pub fn credential(&self) -> Option<&Credential> {
+        self.credential.as_ref()
+    }
 }
 
 /// Everything wrong with `text`, none where it reads.
@@ -91,7 +96,7 @@ pub fn read(text: &str) -> Result<TrackerFile, Vec<String>> {
     let guide = section(&table, "guide", &mut problems).map(|it| guide_of(it, &mut problems));
     let credential = match table.get("credential") {
         None => None,
-        Some(Value::Table(it)) => credential_of(it, &mut problems),
+        Some(Value::Table(it)) => credential::read(it, &mut problems),
         Some(_) => {
             problems.push("`credential` must be a section, `[credential]`".to_string());
             None
@@ -169,16 +174,6 @@ fn reference_of(table: &Table, problems: &mut Vec<String>) -> Option<String> {
         }
         Ok(_) => Some(pattern),
     }
-}
-
-fn credential_of(table: &Table, problems: &mut Vec<String>) -> Option<Vec<String>> {
-    unknown_keys("credential", table, &["argv"], "a credential", problems);
-    let argv = argv_of("credential", table, "argv", problems)?;
-    if let Some(used) = argv.iter().find_map(|one| placeholders_in(one).into_iter().next()) {
-        problems.push(format!("`[credential]` uses `{{{used}}}`, which nothing fills before the credential is read"));
-        return None;
-    }
-    Some(argv)
 }
 
 /// One call section. `fills` is what the section's own act supplies, beside `{credential}`, and
@@ -424,7 +419,7 @@ pub(super) fn url_problem(url: &str) -> Option<String> {
     }
 }
 
-fn unknown_keys(name: &str, table: &Table, known: &[&str], what: &str, problems: &mut Vec<String>) {
+pub(crate) fn unknown_keys(name: &str, table: &Table, known: &[&str], what: &str, problems: &mut Vec<String>) {
     for key in table.keys().filter(|key| !known.contains(&key.as_str())) {
         problems.push(format!("`[{name}]` has `{key}`, which {what} does not take: {}", known.join(", ")));
     }
@@ -445,7 +440,7 @@ fn text_of(name: &str, table: &Table, key: &str, problems: &mut Vec<String>) -> 
 }
 
 /// The program and its arguments under `key`: `argv` for a command, `server` for an MCP server.
-fn argv_of(name: &str, table: &Table, key: &str, problems: &mut Vec<String>) -> Option<Vec<String>> {
+pub(crate) fn argv_of(name: &str, table: &Table, key: &str, problems: &mut Vec<String>) -> Option<Vec<String>> {
     let Some(value) = table.get(key) else {
         problems.push(format!("`[{name}]` has no `{key}`: the program and its arguments"));
         return None;

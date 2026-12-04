@@ -122,4 +122,17 @@ fn a_credential_command_that_fails_is_said_and_nothing_is_asked() {
     let tracker = TaughtTracker::over(taught_tracker::read(&http_file(&url, &failing)).expect("it reads"));
     let refused = tracker.open_issues("/repo").expect_err("no credential");
     assert_eq!(refused.said, "the credential was not read: The item could not be found.");
+    assert_eq!(refused.needs_token, None, "a command that is not the keychain's says nothing about a token to keep");
+}
+
+#[test]
+fn a_credential_command_that_hangs_is_stopped_in_seconds_and_not_in_the_thirty_bridge_waits() {
+    let dir = Scratch::new();
+    let hanging = script(&dir, "prompting", "sleep 60");
+    let (url, _server) = serve(Vec::new());
+    let tracker = TaughtTracker::over(taught_tracker::read(&http_file(&url, &hanging)).expect("it reads"));
+    let started = std::time::Instant::now();
+    let refused = tracker.open_issues("/repo").expect_err("no credential");
+    assert!(started.elapsed() < std::time::Duration::from_secs(10), "{:?}", started.elapsed());
+    assert!(refused.said.contains("did not finish within 5 seconds"), "{}", refused.said);
 }

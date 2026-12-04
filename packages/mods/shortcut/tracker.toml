@@ -17,6 +17,8 @@ fields = ["Status", "State", "Type", "Estimate"]
 
 [credential]
 argv = ["security", "find-generic-password", "-s", "shortcut-token", "-w"]
+how = "A Shortcut API token, made in Shortcut under Settings, API Tokens"
+url = "https://app.shortcut.com"
 
 # Status is the story's workflow state id, the number `[move]` writes back, so a word taught from a
 # ticket's row moves stories to that state. State is its category, for reading.

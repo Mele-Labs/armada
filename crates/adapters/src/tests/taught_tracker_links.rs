@@ -57,7 +57,7 @@ fn a_mod_with_no_links_section_links_nothing() {
 fn a_manifest_naming_the_mod_links_by_it() {
     struct Planted(TrackerFile);
     impl TaughtTrackers for Planted {
-        fn taught(&self, name: &str) -> Option<Result<TrackerFile, String>> {
+        fn taught(&self, name: &str) -> Option<Result<TrackerFile, crate::taught_tracker::NotTaught>> {
             (name == "linear").then(|| Ok(self.0.clone()))
         }
     }

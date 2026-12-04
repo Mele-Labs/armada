@@ -19,6 +19,11 @@ use std::process::{Command, Stdio};
 
 use adapter_traits::{RequestSecrets, Secret, SecretError, SecretRun, SecretVariable};
 
+mod tracker_tokens;
+pub use tracker_tokens::TRACKER_TOKEN_ACCOUNT;
+#[cfg(test)]
+pub(crate) use tracker_tokens::account_in;
+
 /// The Keychain's own tool.
 const SECURITY: &str = "/usr/bin/security";
 /// The service every item is kept under; the variable is its account.
@@ -53,6 +58,8 @@ pub struct KeychainSecrets {
     /// `None` is the person's default keychain. A test names a throwaway one.
     keychain: Option<PathBuf>,
     services: Services,
+    /// Tracker tokens, each in the item its mod's `[credential]` reads: `tracker_tokens`.
+    tracker: bool,
 }
 
 impl Services {
@@ -142,23 +149,34 @@ pub(crate) fn status_of(said: &str) -> String {
 impl KeychainSecrets {
     /// The person's default keychain.
     pub fn in_default_keychain() -> KeychainSecrets {
-        KeychainSecrets { keychain: None, services: REQUESTS }
+        KeychainSecrets { keychain: None, services: REQUESTS, tracker: false }
     }
 
     /// The keychain at `keychain`, for a test that must never touch the person's own.
     pub fn in_keychain(keychain: &Path) -> KeychainSecrets {
-        KeychainSecrets { keychain: Some(keychain.to_path_buf()), services: REQUESTS }
+        KeychainSecrets { keychain: Some(keychain.to_path_buf()), services: REQUESTS, tracker: false }
     }
 
     /// The metric tokens, in the person's default keychain: **one per tool**, its account the credential's name, which is
     /// the `name` of the [`SecretVariable`] and the rest of it is not read.
     pub fn metric_tokens_in_default_keychain() -> KeychainSecrets {
-        KeychainSecrets { keychain: None, services: METRIC_TOKENS }
+        KeychainSecrets { keychain: None, services: METRIC_TOKENS, tracker: false }
     }
 
     /// The metric tokens in the keychain at `keychain`, for a test.
     pub fn metric_tokens_in_keychain(keychain: &Path) -> KeychainSecrets {
-        KeychainSecrets { keychain: Some(keychain.to_path_buf()), services: METRIC_TOKENS }
+        KeychainSecrets { keychain: Some(keychain.to_path_buf()), services: METRIC_TOKENS, tracker: false }
+    }
+
+    /// Tracker mods' tokens, in the person's default keychain: **the [`SecretVariable`]'s `name` is the keychain service
+    /// the mod's `[credential]` reads**, and the rest of it is not read.
+    pub fn tracker_tokens_in_default_keychain() -> KeychainSecrets {
+        KeychainSecrets { keychain: None, services: REQUESTS, tracker: true }
+    }
+
+    /// Tracker mods' tokens in the keychain at `keychain`, for a test.
+    pub fn tracker_tokens_in_keychain(keychain: &Path) -> KeychainSecrets {
+        KeychainSecrets { keychain: Some(keychain.to_path_buf()), services: REQUESTS, tracker: true }
     }
 
     fn security(&self, verb: &str, (service, account): (&str, &str), reading: bool) -> Command {
@@ -241,6 +259,9 @@ fn without_newline(mut bytes: Vec<u8>) -> Vec<u8> {
 
 impl RequestSecrets for KeychainSecrets {
     fn read(&self, variable: &SecretVariable) -> Result<Option<Secret<String>>, SecretError> {
+        if self.tracker {
+            return tracker_tokens::read(self, variable);
+        }
         let account = self.services.account_of(variable);
         let Some(first) = self.found((self.services.item, &account), true)? else { return Ok(None) };
         let mut bytes = without_newline(first);
@@ -255,11 +276,17 @@ impl RequestSecrets for KeychainSecrets {
     }
 
     fn is_kept(&self, variable: &SecretVariable) -> Result<bool, SecretError> {
+        if self.tracker {
+            return tracker_tokens::is_kept(self, variable);
+        }
         // Without `-w` the item's attributes are printed and its value is not.
         Ok(self.found((self.services.item, &self.services.account_of(variable)), false)?.is_some())
     }
 
     fn keep(&self, variable: &SecretVariable, value: Secret<String>) -> Result<(), SecretError> {
+        if self.tracker {
+            return tracker_tokens::keep(self, variable, value);
+        }
         value_fits(value.expose())?;
         let account = self.services.account_of(variable);
         if account.contains(['\n', '\r']) {
@@ -288,6 +315,9 @@ impl RequestSecrets for KeychainSecrets {
     }
 
     fn forget(&self, variable: &SecretVariable) -> Result<(), SecretError> {
+        if self.tracker {
+            return tracker_tokens::forget(self, variable);
+        }
         let account = self.services.account_of(variable);
         let out = self
             .security("delete-generic-password", (self.services.item, &account), false)

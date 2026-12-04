@@ -8,7 +8,7 @@ use std::sync::Arc;
 use adapter_traits::{FromOutside, IssueField, LinkedPullRequestState, Tracker, TrackerChoice};
 
 use super::scratch::Scratch;
-use crate::taught_tracker::{self, TaughtTracker, TaughtTrackers, TrackerFile};
+use crate::taught_tracker::{self, NotTaught, TaughtTracker, TaughtTrackers, TrackerFile};
 use crate::tracker_providers::tracker_over;
 
 /// An executable script at `name` in `dir`.
@@ -195,10 +195,10 @@ struct Planted {
 }
 
 impl TaughtTrackers for Planted {
-    fn taught(&self, name: &str) -> Option<Result<TrackerFile, String>> {
+    fn taught(&self, name: &str) -> Option<Result<TrackerFile, NotTaught>> {
         match name {
             "linear" => Some(Ok(self.tried.clone())),
-            "draft" => Some(Err("the tracker mod `draft` has not passed a try since it was last edited".to_string())),
+            "draft" => Some(Err(NotTaught::said("the tracker mod `draft` has not passed a try since it was last edited"))),
             _ => None,
         }
     }
