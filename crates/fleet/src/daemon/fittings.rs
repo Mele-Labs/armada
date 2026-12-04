@@ -411,6 +411,7 @@ impl Fleet {
             base_moves: Default::default(),
             warm_builds: Default::default(),
             gate_runs: Default::default(),
+            check_bay: Default::default(),
             territory: Arc::default(),
             review_going: Mutex::new(std::collections::BTreeSet::new()),
             behind_told: Default::default(),

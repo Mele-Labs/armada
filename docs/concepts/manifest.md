@@ -907,6 +907,35 @@ when_base_moves:
   A save that changes it is reported as frozen, waiting for a restart.
 - **A Fleet starting runs it once**, at the first tip it reads, so a move made while it was down is not missed.
 
+## The Check bay
+
+**`check_bay:` names the Commands Fleet's Check bay runs, in order, on each commit a Job pushes.**
+The bay is one Fleet-held worktree per repository, so its build output stays warm and no Job builds the same commit in its own slot.
+A repository that names none has no Check bay.
+`../contracts/configuration.md`, *What the Check bay runs*.
+
+```yaml
+commands:
+  bay_check:
+    run: cargo check --workspace --all-targets --locked
+check_bay:
+  - bay_check
+```
+
+- **Only while `features.checkBay` is on.** The machine setting ships off, and a repository's list is read for nothing until it is turned on.
+- **A red run goes back to the Job that pushed**, with the file and line of each error.
+  A green one is told too, so a Job that builds nothing in its slot knows its commit compiles.
+  Each verdict says how long after the push it came, and Fleet's console keeps the wait and the whole time.
+- **On, a Job is refused builds in its own slot.**
+  `cargo build`, `check` and `clippy` and `armada check build` are refused with a sentence that names the bay; tests still run with `armada check test`.
+- **One car at a time per repository**, in `.armada/check-bay`, behind every Check a Drone waits on.
+  A newer push of a Job replaces its car still queued.
+- **The commit is checked as pushed**, not merged with the base: a train head to merge it onto comes later.
+- **Resolved as `setup.requires` is.** A name the Commands do not declare, a destructive one, a server and an empty list are refused at load.
+- **The root's to say.** A workspace's file that names it is refused, because the bay is the repository's.
+- **Read when Fleet starts**, as `commands` is.
+  A save that changes it is reported as frozen, waiting for a restart.
+
 ## Walks
 
 **`walks:` names how a repository's own app is built, listed, opened and pictured as a walk on mock data.**

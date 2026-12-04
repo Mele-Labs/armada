@@ -101,6 +101,7 @@ export const NOTICE_NAMES: Record<SessionNotice, string> = {
   secret_commands: "secret commands",
   uat_asks: "UAT asks",
   account_sign_in: "account sign-in",
+  check_bay: "Check bay",
 };
 
 /**

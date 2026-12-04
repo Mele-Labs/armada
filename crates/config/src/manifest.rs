@@ -12,7 +12,7 @@
 //! `merge_by`, [`merge_by`]; `pr_mode`, [`pr_mode`]; and
 //! `freeze`, [`freeze`]; `standing_rules`, [`standing`]; `ci_gate`, [`ci_gate`];
 //! `tracker`, [`tracker`]; `test_map`, [`test_map`]; `connectors`,
-//! [`connectors`]; `when_base_moves`, [`when_base_moves`]; `walks`, [`walks`]. Every other section
+//! [`connectors`]; `when_base_moves`, [`when_base_moves`]; `check_bay`, [`check_bay`]; `walks`, [`walks`]. Every other section
 //! the concept page describes is refused: permissions, secrets, skills, budget.
 //!
 //! **A key nothing reads is worse than a key that is not there.** A `budget:
@@ -30,6 +30,7 @@
 //! this file produces live in [`declared`], and a server in [`serving`].
 
 mod auto_release;
+mod check_bay;
 mod ci_gate;
 mod connectors;
 mod declared;
@@ -124,6 +125,8 @@ const TOP_LEVEL: &[&str] = &[
     "connectors",
     // What runs in the checkout once the base moves there: [`when_base_moves`].
     "when_base_moves",
+    // What Fleet's Check bay runs on each commit a Job pushes: [`check_bay`].
+    "check_bay",
     // How the app is built and pictured as a native walk: [`walks`].
     "walks",
 ];
@@ -242,6 +245,8 @@ pub struct Manifest {
     connectors: bool,
     /// See [`when_base_moves`]. Not live, for `commands`' reason.
     when_base_moves: Vec<Preparation>,
+    /// See [`check_bay`]. Not live, for `commands`' reason.
+    check_bay: Vec<Preparation>,
     /// See [`walks`]. Not live, for `connectors`' reason.
     walks: Option<Walks>,
     /// What Kit's copy of this file did to it, where one was read. See [`kit`].
@@ -697,6 +702,14 @@ fn read(path: &Path, root: &Value, placed: &Placed, out: &mut Vec<Refusal>) -> O
         placed.is_a_workspace(),
         out,
     );
+    let check_bay = check_bay::read(
+        &mut top,
+        &declares,
+        &commands,
+        &serves,
+        placed.is_a_workspace(),
+        out,
+    );
     let walks = walks::read(&mut top, placed.is_a_workspace(), out);
     // After `checks` for `setup.requires`' reason, one registry along: every
     // entry resolves against it, and a file's order is never something an
@@ -746,6 +759,7 @@ fn read(path: &Path, root: &Value, placed: &Placed, out: &mut Vec<Refusal>) -> O
         test_map_shared,
         connectors,
         when_base_moves,
+        check_bay,
         walks,
         kit: None,
         live: Cell::holding(InForce {

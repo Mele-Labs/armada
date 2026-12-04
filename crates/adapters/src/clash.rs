@@ -217,8 +217,9 @@ fn new_file(worktree: &Path, path: &str) -> Result<String, NotChecked> {
     }
 }
 
-/// Where `name` is written as a whole word under `under` in the worktree as it stands, tracked or
-/// not, as `path:line`, at most `limit`. **No match is an empty answer.**
+/// Where `name` is written as a whole word in code under `under` in the worktree as it stands,
+/// tracked or not, as `path:line`, at most `limit`. **A word inside a string literal or a comment is
+/// no read.** No match is an empty answer.
 pub fn named_in(worktree: &Path, name: &str, under: &[&str], limit: usize) -> Result<Vec<String>, NotChecked> {
     if name.is_empty() || name.starts_with('-') {
         return Err(NotChecked(format!("`{name}` is not a name")));
@@ -228,16 +229,134 @@ pub fn named_in(worktree: &Path, name: &str, under: &[&str], limit: usize) -> Re
     let ran = read_in(&worktree.to_string_lossy(), "git", &args)
         .map_err(|why| NotChecked(format!("git grep could not run: {why}")))?;
     match ran.status.code() {
-        Some(0 | 1) => Ok(String::from_utf8_lossy(&ran.stdout)
-            .lines()
-            .filter_map(|line| {
+        Some(0 | 1) => {
+            let mut code: Vec<(String, Vec<String>)> = Vec::new();
+            let mut found = Vec::new();
+            for line in String::from_utf8_lossy(&ran.stdout).lines() {
                 let mut parts = line.splitn(3, ':');
-                Some(format!("{}:{}", parts.next()?, parts.next()?))
-            })
-            .take(limit)
-            .collect()),
+                let (Some(path), Some(at)) = (parts.next(), parts.next()) else { continue };
+                let Ok(number) = at.parse::<usize>() else { continue };
+                if !code.iter().any(|(held, _)| held == path) {
+                    // A file that cannot be read keeps its grep lines: the text match stands.
+                    let lines = std::fs::read_to_string(worktree.join(path))
+                        .map(|text| code_lines(&text, path.ends_with(".rs")))
+                        .unwrap_or_default();
+                    code.push((path.to_string(), lines));
+                }
+                let lines = &code.iter().find(|(held, _)| held == path).expect("pushed above").1;
+                if lines.is_empty() || lines.get(number - 1).is_some_and(|code| has_word(code, name)) {
+                    found.push(format!("{path}:{number}"));
+                    if found.len() == limit {
+                        break;
+                    }
+                }
+            }
+            Ok(found)
+        }
         _ => Err(NotChecked(format!("git grep: {}", said(&ran)))),
     }
+}
+
+fn has_word(line: &str, name: &str) -> bool {
+    let word = |c: char| c.is_alphanumeric() || c == '_';
+    line.match_indices(name).any(|(at, hit)| {
+        !line[..at].chars().next_back().is_some_and(word) && !line[at + hit.len()..].chars().next().is_some_and(word)
+    })
+}
+
+/// The text with every string literal and comment blanked to spaces, line for line. `rust` reads
+/// raw strings and `'a` lifetimes; otherwise `'` and a backtick open a string, as in TypeScript.
+fn code_lines(text: &str, rust: bool) -> Vec<String> {
+    let chars: Vec<char> = text.chars().collect();
+    let mut out = String::with_capacity(text.len());
+    let blank = |c: char| if c == '\n' { '\n' } else { ' ' };
+    let mut i = 0;
+    while i < chars.len() {
+        let c = chars[i];
+        let next = chars.get(i + 1).copied();
+        if c == '/' && next == Some('/') {
+            while i < chars.len() && chars[i] != '\n' {
+                out.push(' ');
+                i += 1;
+            }
+        } else if c == '/' && next == Some('*') {
+            let mut depth = 0;
+            while i < chars.len() {
+                if chars[i] == '/' && chars.get(i + 1) == Some(&'*') {
+                    depth += 1;
+                    out.push_str("  ");
+                    i += 2;
+                } else if chars[i] == '*' && chars.get(i + 1) == Some(&'/') {
+                    depth -= 1;
+                    out.push_str("  ");
+                    i += 2;
+                    if depth == 0 || !rust {
+                        break;
+                    }
+                } else {
+                    out.push(blank(chars[i]));
+                    i += 1;
+                }
+            }
+        } else if rust && (c == 'r' || (c == 'b' && next == Some('r'))) && !out.ends_with(|p: char| p.is_alphanumeric() || p == '_') && {
+            let mut j = i + if c == 'b' { 2 } else { 1 };
+            while chars.get(j) == Some(&'#') {
+                j += 1;
+            }
+            chars.get(j) == Some(&'"')
+        } {
+            let mut j = i + if c == 'b' { 2 } else { 1 };
+            let mut hashes = 0;
+            while chars[j] == '#' {
+                hashes += 1;
+                j += 1;
+            }
+            j += 1;
+            let closing: Vec<char> = std::iter::once('"').chain(std::iter::repeat('#').take(hashes)).collect();
+            while j < chars.len() && chars[j..].len() >= closing.len() && chars[j..j + closing.len()] != closing[..] {
+                j += 1;
+            }
+            let end = (j + closing.len()).min(chars.len());
+            out.extend(chars[i..end].iter().map(|c| blank(*c)));
+            i = end;
+        } else if c == '"' || (c == '`' && !rust) || (c == '\'' && !rust) {
+            out.push(' ');
+            i += 1;
+            while i < chars.len() && chars[i] != c {
+                if chars[i] == '\\' && i + 1 < chars.len() {
+                    out.push(' ');
+                    i += 1;
+                }
+                out.push(blank(chars[i]));
+                i += 1;
+            }
+            if i < chars.len() {
+                out.push(' ');
+                i += 1;
+            }
+        } else if c == '\'' && rust {
+            // A char literal closes within a few chars; a lifetime does not.
+            let close = match (next, chars.get(i + 2)) {
+                (Some('\\'), _) => chars[i + 2..].iter().take(10).position(|c| *c == '\'').map(|n| i + 2 + n),
+                (Some(_), Some('\'')) => Some(i + 2),
+                _ => None,
+            };
+            match close {
+                Some(end) => {
+                    out.extend(chars[i..=end].iter().map(|_| ' '));
+                    i = end + 1;
+                }
+                None => {
+                    out.push(c);
+                    i += 1;
+                }
+            }
+        } else {
+            out.push(c);
+            i += 1;
+        }
+    }
+    out.lines().map(str::to_string).collect()
 }
 
 /// Whether the repository `worktree` is in holds this commit.
