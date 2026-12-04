@@ -278,6 +278,16 @@ pub trait Sessions: Send + Sync + 'static {
         withdraw: ipc::WithdrawDocument,
     ) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send;
 
+    /// `write_document` — a session writes a document as blocks, whole or as a patch by block id, kept as its next
+    /// revision. `caller` places a hosted session as `show_window`'s does. Answers with the ids alone, never the
+    /// document. [`Refusal::Unacceptable`] naming each problem's place, a patch with no document to change, or a call
+    /// that places no session.
+    fn write_document(
+        &self,
+        caller: Option<crate::Caller>,
+        write: ipc::WriteDocument,
+    ) -> impl Future<Output = Result<ipc::DocumentWritten, Refusal>> + Send;
+
     /// `show_sketch` — a session draws the person a diagram, kept on its ledger. `caller` places a
     /// hosted session as `show_window`'s does. Answers with the row. [`Refusal::Unacceptable`]
     /// with every rule the scene breaks, or for a call that places no session.

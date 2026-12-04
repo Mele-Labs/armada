@@ -1847,6 +1847,27 @@ The native Bridge reads it.
 The view is read, not pushed, so a Bridge that draws it reads it again on `session.changed`.
 The open risk below is neither better nor worse.
 
+## A document written as blocks: `write_document`, and a `.json` revision read as JSON
+
+Since 3 Dec 2026. The schema is `BlockDocument` in `crates/ipc/src/blocks.rs`; `crates/ipc/operations/write_document.toml` is the contract.
+**One new operation and its two types**, `WriteDocument` and `DocumentWritten`, and no field on an existing type: a block document is a `Page` artifact whose id ends in `.json`, kept on the row a page is kept on.
+The native Bridge reads `BlockDocument` off `ipc` and draws it. Pocket's copy is generated.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `write_document` (`POST /sessions/documents/write`, `agent_access = "Yes"`) | The agent sends | `WriteDocument` `{ name, document?, patch?, changes?, review?, session_id? }`, one of `document` and `patch`; answered with `DocumentWritten` `{ path, revision, ids }`, through the door too, never the document |
+| `get_artifact_page_source` | Bridge reads | A `.json` revision as kept, with `Content-Type: application/json`. A page's is HTML as before |
+| `get_artifact_page` | Bridge reads | Refuses a block document with 422 `fleet.page_is_blocks`: it has no HTML to seal |
+| `cast_page_vote` | Bridge sends | On a block document, each takes block of the kept revision is a `pick` vote, its block id the vote's id |
+| `save_artifact_edit` | Bridge sends | Refuses a block document with 422 `fleet.edit_not_words`: a suggested edit in the margin changes one block's words instead |
+
+**Refused with nothing kept**: `write_document` 422 `fleet.document_refused` naming each problem's place, such as `blocks[4].rows[2]` or `patch[2]`, at most twelve and a count of the rest; 422 `fleet.document_unknown` for a patch with no document of that name; 422 `fleet.document_unnamed` for a call that places no Job.
+
+**Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+**The event stream.** No new event: a revision kept publishes `session.changed` as a page's does, and a write that keeps nothing publishes nothing.
+The answer is ids alone, so a Job's write is small on the wire both ways.
+The open risk below is neither better nor worse.
+
 ## A thread read cut at a row: `get_job_thread`'s `upto`
 
 Since 12 Nov 2026. `docs/practices/protocol/a-jobs-thread-fleet-folds.md`.

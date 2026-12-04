@@ -295,7 +295,11 @@ impl Fleet {
             return Err(self.hosted_refusal(PAGE_VOTE_UNKNOWN, &format!("revision {revision} of `{title}` is not kept")));
         };
         let html = tokio::task::spawn_blocking(move || std::fs::read_to_string(file)).await.ok().and_then(Result::ok).unwrap_or_default();
-        let votes = votes_in(&html);
+        // A block document's takes blocks are its votes, each a pick.
+        let votes = match ipc::blocks::is_block_document(path) {
+            true => super::block_documents::block_votes(&html),
+            false => votes_in(&html),
+        };
         let named = named.trim();
         if let Some(vote) = votes.iter().find(|one| !named.is_empty() && one.id == named) {
             return Ok(vote.clone());
