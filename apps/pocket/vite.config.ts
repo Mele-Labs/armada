@@ -11,9 +11,12 @@ import tailwindcss from "@tailwindcss/vite";
 import { answer, type Posted } from "./src/fixture/gateway";
 import { pairing, STORE_AT } from "./src/fixture/store";
 import { PARTS_JOB, scoreArtifact, toReviewTry } from "./src/fixture/artifacts";
+import { blockSources } from "./src/fixture/blocks";
 import {
   ARTIFACTS_JOB,
   artifactsJob,
+  BLOCKS_JOB,
+  blocksJob,
   everyState,
   fixtureMacs,
   markedJobs,
@@ -190,6 +193,13 @@ function fixtureGateway(): Plugin {
     ],
     [ARTIFACTS_JOB]: showed.artifacts,
   };
+  // The Job that wrote documents as blocks, which the phone draws itself: `/jobs/studio/b4`.
+  const wrote = blocksJob(now);
+  macs["studio"]!.live.push(wrote.listed);
+  macs["studio"]!.needs.push(wrote.listed);
+  macs["studio"]!.threads[BLOCKS_JOB] = wrote.thread;
+  macs["studio"]!.artifacts[BLOCKS_JOB] = wrote.artifacts;
+  macs["studio"]!.blocks = blockSources();
   // A second Job ready to try, so To review shows its one Ready to try card with two Jobs in it.
   const second = toReviewTry(now);
   macs["studio"]!.threads["rv"]?.session.waiting_for?.unshift(second.item);

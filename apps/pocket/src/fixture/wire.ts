@@ -1,6 +1,7 @@
 // Two Macs' worth of what the Phone Gateway serves, for the fixture Gateway (`fixture/gateway.ts`) and the
 // acceptance test. Times are counted back from `now`, so the ages read the same whenever it is opened.
 
+import { CHECK_BAY, LAYOUT, WORKING } from "./blocks";
 import type {
   FleetAsk,
   JobArtifact,
@@ -68,6 +69,8 @@ export type FixtureMac = {
   >;
   /** What `/api/sessions/artifacts` serves, by session. */
   artifacts?: Record<string, JobArtifact[]>;
+  /** What `/api/sessions/artifacts/page/source` serves for a document of blocks: its revisions, oldest first, by path. */
+  blocks?: Record<string, unknown[]>;
   /**
    * How the drawing of a prototype's states stands, by `<session> <artifact> <part>`: each read takes the next answer,
    * and the last one stands. `/api/sessions/artifacts/prototype`.
@@ -3443,5 +3446,132 @@ export function lapsedJob(now: number): {
         ...after,
       ],
     },
+  };
+}
+
+export const BLOCKS_JOB = "b4";
+
+/** A Job that wrote three documents as blocks, the Check bay's asking to be approved: the phone draws each itself. */
+export function blocksJob(now: number): {
+  listed: PhoneSession;
+  thread: SessionThread;
+  artifacts: JobArtifact[];
+} {
+  const kept = (name: string, revision: number) =>
+    `/Users/user/.armada/kept/${BLOCKS_JOB}/${name}-r${String(revision)}.json`;
+  const revision = (number: number, minutes: number) => ({
+    number,
+    at: ago(now, minutes),
+    by: "agent" as const,
+    form: "page" as const,
+  });
+  const listed = phone({
+    id: BLOCKS_JOB,
+    title: "Write up the Check bay's first week",
+    repository: "armada",
+    kind: "hosted",
+    waiting: true,
+    working: false,
+    started_at: ago(now, 600),
+    waiting_since: ago(now, 6),
+    context_tokens: 90_000,
+    context_window: WINDOW,
+  });
+  const card = (
+    target: string,
+    title: string,
+    revisions: number,
+    minutes: number,
+    asked: boolean,
+  ): SessionRecord["attachments"][number] => ({
+    kind: "artifact",
+    target,
+    state: "standing",
+    detail: {
+      form: "document",
+      title,
+      revisions: JSON.stringify(
+        Array.from(
+          {
+            length: revisions,
+          },
+          (_, at) => kept(target.slice(target.lastIndexOf("/") + 1, -5), at + 1),
+        ),
+      ),
+      revision: String(revisions),
+      ...(asked
+        ? {
+            asked: "true",
+          }
+        : {}),
+      kept_at: ago(now, minutes),
+    },
+    since: ago(now, minutes + 30),
+    changed_at: ago(now, minutes),
+  });
+  const thread: SessionThread = {
+    session: record(now, BLOCKS_JOB, listed.title!, 600, {
+      attachments: [
+        card(WORKING, "A better way of working", 1, 90, false),
+        card(LAYOUT, "Phone layout", 1, 40, false),
+        card(CHECK_BAY, "Sample: a living document", 2, 6, true),
+      ],
+      waiting_for: [
+        {
+          id: `document:${CHECK_BAY}`,
+          text: "Sample: a living document",
+          since: ago(now, 6),
+          source: "document",
+          act: {
+            kind: "message" as const,
+            target: BLOCKS_JOB,
+          },
+        },
+      ],
+    }),
+    rows: [
+      message(`${BLOCKS_JOB}-1`, ago(now, 600), "you", "Write up the Check bay's first week."),
+      message(
+        `${BLOCKS_JOB}-2`,
+        ago(now, 6),
+        "agent",
+        "The findings are written, with a vote on the bays.",
+      ),
+    ],
+  };
+  return {
+    listed,
+    thread,
+    artifacts: [
+      {
+        id: CHECK_BAY,
+        title: "Sample: a living document",
+        form: "page",
+        revisions: [
+          revision(1, 120),
+          revision(2, 6),
+        ],
+        state: "asking",
+        item: `document:${CHECK_BAY}`,
+      },
+      {
+        id: WORKING,
+        title: "A better way of working",
+        form: "page",
+        revisions: [
+          revision(1, 90),
+        ],
+        state: "reading",
+      },
+      {
+        id: LAYOUT,
+        title: "Phone layout",
+        form: "page",
+        revisions: [
+          revision(1, 40),
+        ],
+        state: "reading",
+      },
+    ],
   };
 }

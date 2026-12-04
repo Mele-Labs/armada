@@ -20,9 +20,11 @@ import { go, jobPath } from "./router";
 import { documentOf, sessionOfThread } from "./thread";
 import { WithKeptStyles } from "./keptStyles";
 import { Trouble } from "./ui";
+import { isBlockDocument } from "./blocks";
+import { BlockDocumentView } from "./BlockDocument";
 
 /** What he wrote on each note, put as the words that go back: what he typed, then each note under the words it quotes. */
-const putNotes = (typed: string, notes: readonly Note[]): string =>
+export const putNotes = (typed: string, notes: readonly Pick<Note, "quote" | "text">[]): string =>
   [
     typed,
     ...notes
@@ -33,13 +35,13 @@ const putNotes = (typed: string, notes: readonly Note[]): string =>
     .join("\n\n");
 
 /** One note, under the paragraph it points at: the words it quotes, and his own. */
-function NoteCard({
+export function NoteCard({
   note,
   keep,
   onText,
   onDrop,
 }: {
-  note: Note;
+  note: Pick<Note, "id" | "quote" | "text">;
   keep: string;
   onText: (text: string) => void;
   onDrop: () => void;
@@ -61,23 +63,20 @@ function NoteCard({
   );
 }
 
-export function DocumentView({ origin, id, page }: { origin: string; id: string; page: string }) {
+/** Where a document stands and its answers, as the band reads them: the same for a page and a document of blocks. */
+export function useDocument(origin: string, id: string, page: string) {
   useFleet();
   useEffect(() => void start(), []);
   const machine = macOf(origin)?.machine;
   const [read, reread] = useJob(machine, id);
-  const [listed] = useArtifacts(machine, id);
+  const [listed, relist] = useArtifacts(machine, id);
   const session = read.thread === undefined ? undefined : sessionOfThread(read.thread);
   const doc = session === undefined ? undefined : documentOf(session, page);
   const artifact = listed.artifacts?.find((one) => one.id === page);
   const [picked, setPicked] = useState<number | undefined>(undefined);
   const [says, setSays] = useState("");
-  const [heads, setHeads] = useState<readonly Head[]>([]);
-  const [notes, setNotes] = useState<readonly Note[]>([]);
-  const [selected, setSelected] = useState<Pick<Note, "quote" | "block"> | undefined>(undefined);
   const count = doc?.revisions.length ?? 0;
   const shown = picked ?? count;
-  const text = usePageText(machine, id, doc?.revisions[shown - 1]);
   const title = doc?.title ?? page.slice(page.lastIndexOf("/") + 1);
   const keep = `pocket:${origin}:${id}:document:${page}`;
 
@@ -141,6 +140,50 @@ export function DocumentView({ origin, id, page }: { origin: string; id: string;
       machine,
     ).then((refused) => setSays(refused ?? ""));
   };
+  const readerProps = {
+    facts,
+    keep,
+    onBack: () => go(jobPath(origin, id)),
+    revisions,
+    shown,
+    onPick: (revision: number) => setPicked(revision === count ? undefined : revision),
+    says: says === "" ? undefined : says,
+  };
+  return {
+    machine,
+    read,
+    session,
+    doc,
+    artifact,
+    relist,
+    shown,
+    title,
+    keep,
+    answer,
+    dismiss,
+    readerProps,
+  };
+}
+
+/** A Job's document: a page drawn from its HTML, or one written as blocks, which the phone draws itself. */
+export function DocumentView({ origin, id, page }: { origin: string; id: string; page: string }) {
+  return isBlockDocument(page) ? (
+    <BlockDocumentView origin={origin} id={id} page={page} />
+  ) : (
+    <PageDocumentView origin={origin} id={id} page={page} />
+  );
+}
+
+function PageDocumentView({ origin, id, page }: { origin: string; id: string; page: string }) {
+  const { machine, read, doc, shown, title, keep, answer, dismiss, readerProps } = useDocument(
+    origin,
+    id,
+    page,
+  );
+  const [heads, setHeads] = useState<readonly Head[]>([]);
+  const [notes, setNotes] = useState<readonly Note[]>([]);
+  const [selected, setSelected] = useState<Pick<Note, "quote" | "block"> | undefined>(undefined);
+  const text = usePageText(machine, id, doc?.revisions[shown - 1]);
   const select = useCallback(
     (now: Pick<Note, "quote" | "block"> | undefined) => setSelected(now),
     [],
@@ -160,12 +203,7 @@ export function DocumentView({ origin, id, page }: { origin: string; id: string;
 
   return (
     <Reader
-      facts={facts}
-      keep={keep}
-      onBack={() => go(jobPath(origin, id))}
-      revisions={revisions}
-      shown={shown}
-      onPick={(revision) => setPicked(revision === count ? undefined : revision)}
+      {...readerProps}
       heads={heads}
       ready={notes.some((one) => one.text.trim() !== "")}
       {...(doc?.waits === true
@@ -183,7 +221,6 @@ export function DocumentView({ origin, id, page }: { origin: string; id: string;
             },
           }
         : {})}
-      says={says === "" ? undefined : says}
     >
       {text?.kind === "refused" ? <Trouble says={text.says} /> : null}
       {doc === undefined && read.thread !== undefined ? (
