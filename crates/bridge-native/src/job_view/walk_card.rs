@@ -640,7 +640,11 @@ impl JobView {
                     );
                 let button = if icon == "chevron-left" { button.left_0() } else { button.right_0() };
                 let button = if on {
-                    pressed(button.cursor_pointer().focusable().tab_stop(true).focus_visible(|style| style.border_color(look.color(token::ACCENT))), cx, move |this, _, cx| this.walk_move(&target, by, cx))
+                    // The arrow stands on the picture, whose own press opens it full size: a press on the arrow stops here.
+                    pressed(button.cursor_pointer().focusable().tab_stop(true).focus_visible(|style| style.border_color(look.color(token::ACCENT))), cx, move |this, _, cx| {
+                        cx.stop_propagation();
+                        this.walk_move(&target, by, cx);
+                    })
                 } else {
                     button.opacity(0.35)
                 };
@@ -933,6 +937,19 @@ mod tests {
         assert_eq!(typed, NOTE, "a space typed in the box is a space in his note, and opens no picture");
         press_named(cx, Role::Button, "Send Strip marks");
         (view, cx)
+    }
+
+    /// The arrow stands on the large picture: a press on it moves to the next step and leaves the picture where it is, so the
+    /// presses after it reach the card and not a full-size view laid over the window.
+    #[gpui::test]
+    fn the_next_step_arrow_moves_the_step_and_opens_no_full_size(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "walk-builds", "tool-edit", size(px(1440.), px(1400.)), |_| {});
+        cx.update(|window, cx| view.update(cx, |view, cx| view.go_to_walk(STRIP, window, cx)));
+        redraw(cx);
+        press_named(cx, Role::Button, "Next step of Strip marks");
+        assert!(drawn(cx, Role::Status, "Step 2 of 6: Press a Job that is building"), "the arrow moves to the next step");
+        let full = cx.update(|window, cx| crate::option_pictures::over(window, cx).is_some());
+        assert!(!full, "a press on the arrow opens no full-size view");
     }
 
     #[gpui::test]
