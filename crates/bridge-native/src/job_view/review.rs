@@ -2592,16 +2592,16 @@ impl JobView {
         let (key, version) = self.sheet_plan(item, cx)?;
         let page = self.pages.get(item.job.as_str())?;
         let record = self.record(&item.job, cx)?;
-        let (reading, earlier) = plan_readings(record, version);
-        Some(self.plan_answers(SHEET, &key, version, record.plan.as_ref(), reading, &earlier, false, page, look, |this: &mut JobView, window: &mut Window, cx: &mut Context<JobView>| this.review_approve(window, cx), super::plan::Suggests::Note, cx))
+        let (readings, earlier) = plan_readings(record, version);
+        Some(self.plan_answers(SHEET, &key, version, record.plan.as_ref(), &readings, &earlier, false, page, look, |this: &mut JobView, window: &mut Window, cx: &mut Context<JobView>| this.review_approve(window, cx), super::plan::Suggests::Note, cx))
     }
 
     /// The Judge's press at the bar's end, on a plan: its box opens over the bar, and Read the notes goes to them in the body.
     fn review_judge(&self, item: &Item, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let (key, version) = self.sheet_plan(item, cx)?;
         let page = self.pages.get(item.job.as_str())?;
-        let (reading, earlier) = plan_readings(self.record(&item.job, cx)?, version);
-        Some(self.judge_press(SHEET, &key, plan_artifact(version), reading, &earlier, page, look, cx))
+        let (readings, earlier) = plan_readings(self.record(&item.job, cx)?, version);
+        Some(self.judge_press(SHEET, &key, plan_artifact(version), &readings, &earlier, page, look, cx))
     }
 
     /// The body of the chosen ask, by kind: what its card shows, without its answers.
@@ -3268,10 +3268,21 @@ mod tests {
     const ON_A_GROUP: &str = "Finding: behind_by counts commits on a branch with no merge base as zero";
     const PUT_AWAY: &str = "Finding dismissed: A row refreshed mid-press shows the old colour";
 
+    /// Press the chip on the whole plan and on each group with a note: the sheet's plan, like the card's, holds its notes behind them.
+    fn open_chips(cx: &mut gpui::VisualTestContext) {
+        assert!(!super::super::parts_fold::drawn(cx, Role::Group, ON_A_GROUP), "the notes wait behind their chips");
+        for chip in ["1 note on the whole plan", "1 note on Chip reads the stale state", "1 note on Fleet reports how far behind"] {
+            let at = drawn_at(cx, Role::Button, chip).center();
+            cx.simulate_click(at, Modifiers::none());
+            super::super::parts_fold::redraw(cx);
+        }
+    }
+
     #[gpui::test]
     fn a_waiting_plan_in_the_sheet_carries_the_judges_notes_and_their_keys(cx: &mut gpui::TestAppContext) {
         use super::super::parts_fold::{drawn, redraw};
         let (_view, cx) = plan_sheet(cx, |_| {});
+        open_chips(cx);
         for note in [UNANCHORED, ON_A_TASK, ON_A_GROUP, PUT_AWAY] {
             assert!(drawn(cx, Role::Group, note), "the revised plan in the sheet draws {note}");
         }
@@ -3307,6 +3318,7 @@ mod tests {
             job.plan.as_mut().expect("mock-01 holds a plan").changes = None;
         });
         assert!(drawn(cx, Role::List, "Plan"), "an unrevised plan is the sheet's reading of the card's own track");
+        open_chips(cx);
         for note in [UNANCHORED, ON_A_TASK, ON_A_GROUP, PUT_AWAY] {
             assert!(drawn(cx, Role::Group, note), "the sheet's reading draws {note}");
         }

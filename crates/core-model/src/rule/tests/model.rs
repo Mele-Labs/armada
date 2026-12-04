@@ -49,6 +49,15 @@ fn a_review_request_names_somebody() {
 }
 
 #[test]
+fn a_judge_run_names_a_judge() {
+    let run = |judges: Vec<Words>| parts("judge", When::Job(JobEvent::PullRequestOpened), vec![Act::RunJudges { judges }]);
+    assert_eq!(Rule::declared(run(Vec::new())), Err(MalformedRule::NoJudges));
+    let named = Rule::declared(run(vec![words("system-design")])).expect("a rule");
+    assert_eq!(named.does()[0].kind(), ActKind::RunJudges);
+    assert_eq!(ActKind::RunJudges.as_wire(), "run_judges");
+}
+
+#[test]
 fn a_rule_naming_a_state_its_lifecycle_lacks_is_found_out_before_it_never_fires() {
     let (ticket, pull_request) = (tickets(), Lifecycle::pull_request());
     let mut typo = parts(
@@ -89,6 +98,7 @@ fn what_an_act_is_by_default_is_what_the_design_table_says() {
         (ActKind::RunCommand, Acts),
         (ActKind::RunAgent, Acts),
         (ActKind::RunReviewTools, Acts),
+        (ActKind::RunJudges, Acts),
     ];
     assert_eq!(table.map(|(kind, _)| kind), *ActKind::ALL, "a kind added to the table is a row here");
     for (kind, default) in table {

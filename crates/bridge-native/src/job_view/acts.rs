@@ -37,8 +37,8 @@ pub(super) enum Answer {
     SetAside,
     /// A plan approval in flight.
     Going,
-    /// A Judge asked for and not yet reading; it holds the id of the reading that stood when it was pressed.
-    Judging(Option<String>),
+    /// A Judge asked for and not yet reading: the judge type asked, and the id of its reading that stood when it was pressed.
+    Judging { judge: String, held: Option<String> },
     /// A pick on a handoff card.
     Handoff(ipc::HandoffPick),
     /// A Ready to try card put off: the time it comes back at, as it was sent.

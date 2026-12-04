@@ -35,6 +35,16 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/other_mac/thread",
     },
     Route {
+        operation: "share_first_mate_acts",
+        method: "GET",
+        path: "/other_mac/first_mate_acts",
+    },
+    Route {
+        operation: "undo_first_mate_act_from_mac",
+        method: "POST",
+        path: "/other_mac/first_mate_undo",
+    },
+    Route {
         operation: "share_job_session",
         method: "GET",
         path: "/other_mac/session",

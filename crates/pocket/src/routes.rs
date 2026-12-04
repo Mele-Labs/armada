@@ -122,6 +122,8 @@ pub fn router(gateway: Gateway) -> Router {
         .route("/api/mac/home_layout", get(mac_routes::read))
         .route("/api/mac/session", get(mac_routes::read))
         .route("/api/mac/thread", get(mac_routes::read))
+        .route("/api/mac/first_mate_acts", get(mac_routes::read))
+        .route("/api/mac/first_mate_undo", post(mac_routes::first_mate_undo))
         .route("/api/mac/conversation", get(mac_routes::read_naming_mac))
         .route("/api/mac/page", get(mac_routes::read))
         .route("/api/mac/artifacts", get(mac_routes::read))

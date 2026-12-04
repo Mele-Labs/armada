@@ -261,7 +261,7 @@ impl OtherMacs for Fleet {
 
     async fn share_projects(&self) -> Result<ipc::Projects, Refusal> {
         let own = api::Projects::list_projects(self).await?;
-        Ok(self.projects_for_other_mac(own).sent())
+        Ok(self.with_first_mates(self.projects_for_other_mac(own)).await.sent())
     }
 
     async fn job_for_phone(&self, job: &str) -> bool {
@@ -345,6 +345,16 @@ impl OtherMacs for Fleet {
             Event::SessionChanged(record) => Some(Event::SessionChanged(sent_on(record))),
             other => Some(other),
         }
+    }
+
+    async fn share_first_mate_acts(&self, project: String, since: Option<String>) -> Result<ipc::FirstMateActs, Refusal> {
+        self.first_mate_record_shared(&project)?;
+        self.first_mate_acts_listed(project, since).await
+    }
+
+    async fn undo_first_mate_act_from_mac(self: Arc<Self>, sent: ipc::FirstMateUndoFromMac) -> Result<ipc::FirstMateAct, Refusal> {
+        self.first_mate_record_shared(&sent.project)?;
+        self.first_mate_act_reversed(sent.project, sent.act, sent.undo).await
     }
 
     async fn share_job_thread(self: Arc<Self>, read: JobThreadRead) -> Result<JobThread, Refusal> {
@@ -569,6 +579,14 @@ impl OtherMacs for Fleet {
 
     async fn move_settled_from_mac(self: Arc<Self>, mac: String, settled: ipc::MoveSettled) -> Result<(), Refusal> {
         self.move_settled_from(mac, settled).await
+    }
+
+    async fn note_from_mac(self: Arc<Self>, mac: String, note: ipc::NoteFromMac) -> Result<ipc::NoteTaken, Refusal> {
+        self.note_from_mac_held(mac, note).await
+    }
+
+    async fn note_back_from_mac(self: Arc<Self>, mac: String, back: ipc::NoteBack) -> Result<(), Refusal> {
+        self.note_back_held(mac, back).await
     }
 
     async fn share_job_conversation(&self, mac: String, job: SessionId, from: u64) -> Result<Vec<u8>, Refusal> {

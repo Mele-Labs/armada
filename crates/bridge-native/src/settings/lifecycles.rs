@@ -116,6 +116,18 @@ impl SettingsOverlay {
         }
     }
 
+    /// Settings › Lifecycles with the rule `id` open as a sentence under its chip, at the level the Editing picker has. A rule that
+    /// applies to every Job of a project is drawn here, on no workflow.
+    pub(super) fn open_rule_in_lifecycles(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.picked = "kit:lifecycles";
+        self.read_lifecycles(window, cx);
+        if let Some(editor) = self.lifecycles_editor(cx) {
+            editor.update(cx, |editor, cx| editor.open_rule_when_read(id, cx));
+        }
+        window.focus(&self.side, cx);
+        cx.notify();
+    }
+
     /// The editor's stops: Add rule and Add lifecycle, then its bar and history where the draft has changes, then the canvas.
     pub(super) fn lifecycles_stops(&self, cx: &App) -> Vec<FocusHandle> {
         let mut stops = vec![self.lifecycles.add_rule.clone(), self.lifecycles.add.clone()];

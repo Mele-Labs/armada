@@ -14,6 +14,10 @@ use crate::daemon::Fleet;
 /// How much of what it said an act keeps.
 const WORDS: usize = 2000;
 
+/// Calls a first mate makes that change nothing, so are no act: its hook asking whether a tool call may run, which
+/// carries every read it makes, and joining a talk.
+const NOT_ACTS: &[&str] = &["ask_the_person", "join_talk"];
+
 /// What the store keeps for an act Fleet did, and for one it refused.
 pub(super) const DONE: &str = "done";
 const REFUSED: &str = "refused";
@@ -150,8 +154,14 @@ fn drafted(call: &Call, foreseen: Option<String>, settled: Option<Settled>, outc
                 })
                 .collect()
         }
-        _ => one(said("session_id"), body.to_string(), None),
+        _ => one(said("session_id"), plain_words(body, call.operation), None),
     }
+}
+
+/// What a call with no reading of its own says, in words: the first field a person would read, or the act's name. Never
+/// the call's raw body, which the Record would show him as JSON.
+fn plain_words(body: &str, operation: &str) -> String {
+    ["title", "text", "message", "why", "sentence", "for"].iter().find_map(|field| named_in(body, field)).unwrap_or_else(|| operation.replace('_', " "))
 }
 
 pub(super) fn act_of(kept: KeptFirstMateAct) -> FirstMateAct {
@@ -216,6 +226,9 @@ impl Fleet {
 
     /// `Admitting::first_mate_acted`: the acts of a first mate's call kept, one each. Nothing for a caller that is not one.
     pub async fn first_mate_act_kept(&self, caller: Caller, call: &Call, foreseen: Option<String>, outcome: Result<&[u8], &str>) {
+        if NOT_ACTS.contains(&call.operation) {
+            return;
+        }
         let Some((session, project)) = self.first_mate_placed(&caller).await else { return };
         let at = self.now().as_str().to_string();
         let settled = match call.operation {
@@ -246,8 +259,19 @@ impl Fleet {
         }
     }
 
-    /// `list_first_mate_acts`: the project's acts, the oldest first, those after `since` where it is given.
+    /// `list_first_mate_acts`: the project's acts, the oldest first, those after `since` where it is given. **On a copy of a
+    /// project his other Mac holds, read from that Mac through the link** each time, since the Record is kept where its
+    /// first mate runs; nothing is kept here.
     pub async fn first_mate_acts_listed(&self, project: String, since: Option<String>) -> Result<FirstMateActs, Refusal> {
+        if !self.project_own(&project) {
+            if let Some(mac) = self.copy_of_project(Some(&project)).await? {
+                let mut path = format!("/other_mac/first_mate_acts?project={}", ipc::door::encoded(&project));
+                if let Some(since) = &since {
+                    path.push_str(&format!("&since={}", ipc::door::encoded(since)));
+                }
+                return self.read_from_other_mac(&mac, &path, "a first mate's Record").await;
+            }
+        }
         let project = self.operator_project_known(&project).await?;
         let kept = self.store().lock().await.first_mate_acts(&project, since.as_deref()).map_err(|why| self.ledger_fault(why))?;
         Ok(FirstMateActs { acts: kept.into_iter().map(act_of).collect() })

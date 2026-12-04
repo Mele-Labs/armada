@@ -924,6 +924,16 @@ const SIZE = [
   },
 ]
 
+test('a project\'s first mate is refused AskUserQuestion and told to ask with a waiting_for item, so its turn is not parked', async ($, on) => {
+  const { questions } = world(on, { env: { ARMADA_SESSION: 'S1', ARMADA_OPERATOR: '1' } })
+  on('tool.call', { tool: 'AskUserQuestion' }, () => new Promise(() => undefined))
+  const out = await $.tool.call({ tool: 'AskUserQuestion', questions: SIZE })
+
+  expect(out.deny).toContain('waiting_for item with options')
+  expect(out.deny).toContain('end your turn')
+  expect(questions).toEqual([])
+})
+
 test('a terminal question answered in Bridge is the tool result, and the terminal prompt is dropped', async ($, on) => {
   const { questions } = world(on, {
     polls: [JSON.stringify({ outcome: 'answered', updated_input: { questions: SIZE, answers: { 'Which size?': 'L' } } })],

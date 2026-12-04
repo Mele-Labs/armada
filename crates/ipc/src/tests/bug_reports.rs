@@ -66,6 +66,7 @@ fn a_bug_report_the_first_mate_settled_sends_what_it_did_and_one_it_did_not_send
             outcome: NoteOutcome::Dropped { reason: "a repeat of b0".into() },
             at: "2026-12-03T01:00:00Z".into(),
             by: "mate".into(),
+            mac: None,
         }),
         ..report(None)
     };

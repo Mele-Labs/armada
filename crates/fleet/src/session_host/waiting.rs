@@ -1903,6 +1903,7 @@ impl Fleet {
         }
         if item.source == WaitingSource::Sketch {
             self.sketch_withdrawn_mark(&id, &item.id, false).await;
+            self.parts_dismissed(&id, &item.id).await?;
         }
         self.drop_answered(&id, &item.id, Some(&closed)).await
     }

@@ -13,7 +13,9 @@ export type PartState =
   /** A takes part, answered with a pick. */
   | "picked"
   /** The Job took its ask back, or archived the artifact while it still asked. */
-  | "withdrawn";
+  | "withdrawn"
+  /** He passed on it with no verdict. */
+  | "dismissed";
 
 /** One take of a takes part: a picture to choose. */
 export type PartTake = {

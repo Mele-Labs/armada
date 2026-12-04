@@ -200,6 +200,19 @@ impl EditorWire for SettingsWire {
         self.with(cx, move |this, cx| this.wire.review_tools_resolved(&manifest, cx))
     }
 
+    fn judge_types(&self, manifest: &str, cx: &mut App) -> Task<Result<Vec<ipc::JudgeType>, Refused>> {
+        let manifest = manifest.to_string();
+        self.with(cx, move |this, cx| {
+            let project = this.scope.project.as_ref().map(|(id, _)| id.clone());
+            this.wire.judge_types(&manifest, project.as_deref(), cx)
+        })
+    }
+
+    fn files(&self, manifest: &str, query: &str, cx: &mut App) -> Task<Result<ipc::FilesFound, Refused>> {
+        let (manifest, query) = (manifest.to_string(), query.to_string());
+        self.with(cx, move |this, cx| this.wire.files_found(&manifest, &query, cx))
+    }
+
     fn workflow_names(&self, cx: &mut App) -> Vec<(String, String)> {
         self.0.update(cx, |this, cx| this.wire.workflows(cx).unwrap_or_default().into_iter().map(|one| (one.id.as_str().to_string(), one.name)).collect()).unwrap_or_default()
     }

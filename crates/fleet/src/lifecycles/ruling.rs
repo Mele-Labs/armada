@@ -12,14 +12,21 @@
 //! between hearing and doing neither loses an act nor plans it twice. Doing it is [`super::acting`]'s.
 //!
 //! **A Job with no copy is never planned for**: the check is a row, and no file is read for it.
+//!
+//! **The files the Job's pull request changes are read from the forge only where a rule heard now asks**
+//! (a `changes` condition), before the store is held, and never on the Job's start, when it has no pull
+//! request. A Job whose pull request the forge will not answer for reads as changing nothing, so such a
+//! rule does not run.
 
 use core_model::rule::{JobEvent, Occurrence};
 use core_model::{InstanceRef, Moved, StepId, Standing};
+use fleet_lifecycles::ruling::asks_changed_files;
 use ipc::{SessionRecord, SessionState};
 use store::{KeptGate, KeptPlanGroup, KeptSeen, Store};
 
 use super::copying::copy_of;
 use super::holding::Transition;
+use super::pulling::{latest_of, pulls_held};
 pub use fleet_lifecycles::ruling::{facts_from, facts_of, gate_moments, plan_and_keep, stretch_after};
 use super::looking::{happened_between, same_look, Happened};
 use super::taking_on::{landed, opened_pull_request};
@@ -40,7 +47,7 @@ impl Fleet {
                 return;
             }
             let workflow = store.hosting(session).ok().flatten().and_then(|hosting| hosting.workflow);
-            let facts = facts_from(&KeptSeen::default(), workflow.as_deref());
+            let facts = facts_from(&KeptSeen::default(), workflow.as_deref(), None);
             let started = Occurrence::job(JobEvent::Started, "started");
             let built_in = self.built_in_lifecycles_in(Some(manifest), project.as_deref());
             plan_and_keep(&mut store, session, &started, &facts, &at, &writes, built_in).unwrap_or_default()
@@ -58,12 +65,13 @@ impl Fleet {
     /// Hand `seen` to the Job's rules, with the Job as the last look left it.
     pub async fn rules_heard(&self, session: &str, seen: &Occurrence) {
         let at = self.now().as_str().to_string();
+        let changed = self.changed_files_asked(session, std::slice::from_ref(seen)).await;
         let kept = {
             let mut store = self.store().lock().await;
             if !store.has_job_copy(session).unwrap_or(false) {
                 return;
             }
-            let Ok(facts) = facts_of(&store, session) else { return };
+            let Ok(facts) = facts_of(&store, session, changed) else { return };
             let writes = self.writes_for_job(&store, session);
             let built_in = self.built_in_lifecycles_of_job(&store, session);
             plan_and_keep(&mut store, session, seen, &facts, &at, &writes, built_in).unwrap_or_default()
@@ -78,22 +86,25 @@ impl Fleet {
         let at = self.now().as_str().to_string();
         let jobs = self.store().lock().await.live_job_copies().unwrap_or_default();
         for session in jobs {
+            let seen: Vec<Occurrence> = {
+                let store = self.store().lock().await;
+                let Some(copy) = copy_of(&store, &session, self.built_in_lifecycles_of_job(&store, &session)) else { continue };
+                let Ok(moves) = store.lifecycle_moves_of(&session) else { continue };
+                moves
+                    .into_iter()
+                    .filter_map(|one| {
+                        let found = copy.lifecycles.iter().find(|lifecycle| lifecycle.id().as_str() == one.lifecycle);
+                        let instance = found.and_then(|lifecycle| InstanceRef::of(lifecycle, &one.key).ok());
+                        let moved = Standing::from_wire(&one.from).zip(Standing::from_wire(&one.to));
+                        let (instance, (from, to)) = instance.zip(moved)?;
+                        Some(Occurrence::entered(instance, Moved { from, to }, &format!("{}#{}", one.at, one.id)))
+                    })
+                    .collect()
+            };
+            let changed = self.changed_files_asked(&session, &seen).await;
             let kept = {
                 let mut store = self.store().lock().await;
-                let Some(copy) = copy_of(&store, &session, self.built_in_lifecycles_of_job(&store, &session)) else { continue };
-                let (Ok(moves), Ok(facts)) = (store.lifecycle_moves_of(&session), facts_of(&store, &session)) else { continue };
-                let writes = self.writes_for_job(&store, &session);
-                let mut kept = Vec::new();
-                for one in moves {
-                    let found = copy.lifecycles.iter().find(|lifecycle| lifecycle.id().as_str() == one.lifecycle);
-                    let instance = found.and_then(|lifecycle| InstanceRef::of(lifecycle, &one.key).ok());
-                    let moved = Standing::from_wire(&one.from).zip(Standing::from_wire(&one.to));
-                    let Some((instance, (from, to))) = instance.zip(moved) else { continue };
-                    let seen = Occurrence::entered(instance, Moved { from, to }, &format!("{}#{}", one.at, one.id));
-                    let built_in = self.built_in_lifecycles_of_job(&store, &session);
-                    kept.extend(plan_and_keep(&mut store, &session, &seen, &facts, &at, &writes, built_in).unwrap_or_default());
-                }
-                kept
+                self.rules_planned(&mut store, &session, &seen, &at, changed)
             };
             self.rules_published(&session, &kept).await;
         }
@@ -118,6 +129,16 @@ impl Fleet {
             events: 0,
         };
         let at = self.now().as_str().to_string();
+        // What happened, for the forge to be read before the store is held; heard below from a fresh look.
+        let happened: Vec<Occurrence> = {
+            let store = self.store().lock().await;
+            if !store.has_job_copy(session).unwrap_or(false) {
+                return;
+            }
+            let before = store.job_seen(session).ok().flatten().unwrap_or_default();
+            happened_between(&before, &now).into_iter().map(|happened| Occurrence::job(job_event(happened), "")).collect()
+        };
+        let changed = self.changed_files_asked(session, &happened).await;
         let kept = {
             let mut store = self.store().lock().await;
             if !store.has_job_copy(session).unwrap_or(false) {
@@ -128,18 +149,14 @@ impl Fleet {
                 return;
             }
             // The step is read for an `if` and is never kept or compared: a look is kept without it.
-            let facts = facts_from(&KeptSeen { step, ..now.clone() }, record.workflow.as_deref());
+            let facts = facts_from(&KeptSeen { step, ..now.clone() }, record.workflow.as_deref(), changed);
             let writes = self.writes_for_job(&store, session);
             let mut kept = Vec::new();
             let mut counted = before.events;
             for happened in happened_between(&before, &now) {
                 counted += 1;
                 let stamp = format!("look-{counted}");
-                let seen = match happened {
-                    Happened::PullRequestOpened => Occurrence::job(JobEvent::PullRequestOpened, &stamp),
-                    Happened::Landed => Occurrence::job(JobEvent::Landed, &stamp),
-                    Happened::Ended => Occurrence::job(JobEvent::Ended, &stamp),
-                };
+                let seen = Occurrence::job(job_event(happened), &stamp);
                 let built_in = self.built_in_lifecycles_of_job(&store, session);
                 kept.extend(plan_and_keep(&mut store, session, &seen, &facts, &at, &writes, built_in).unwrap_or_default());
             }
@@ -157,14 +174,18 @@ impl Fleet {
     /// Each stamp names the row it came from, so a second hearing of one close plans nothing.
     pub async fn rules_gates_closed(&self, session: &str, closed: &[KeptGate]) {
         let at = self.now().as_str().to_string();
-        let kept = {
-            let mut store = self.store().lock().await;
+        let seen: Vec<Occurrence> = {
+            let store = self.store().lock().await;
             if !store.has_job_copy(session).unwrap_or(false) {
                 return;
             }
             let Some(plan) = store.session_plan(session).ok().flatten() else { return };
-            let seen: Vec<Occurrence> = closed.iter().flat_map(|row| gate_moments(&plan.groups, row)).collect();
-            self.rules_planned(&mut store, session, &seen, &at)
+            closed.iter().flat_map(|row| gate_moments(&plan.groups, row)).collect()
+        };
+        let changed = self.changed_files_asked(session, &seen).await;
+        let kept = {
+            let mut store = self.store().lock().await;
+            self.rules_planned(&mut store, session, &seen, &at, changed)
         };
         self.rules_published(session, &kept).await;
     }
@@ -172,22 +193,26 @@ impl Fleet {
     /// The first version of a plan was recorded: the first stretch starts.
     pub async fn rules_plan_first_recorded(&self, session: &str, groups: &[KeptPlanGroup]) {
         let at = self.now().as_str().to_string();
+        let seen: Vec<Occurrence> = stretch_after(groups, None)
+            .map(|group| Occurrence::step_started(StepId::new(&group.id), &format!("plan:first:{}", group.id)))
+            .collect();
+        let changed = self.changed_files_asked(session, &seen).await;
         let kept = {
             let mut store = self.store().lock().await;
             if !store.has_job_copy(session).unwrap_or(false) {
                 return;
             }
-            let seen: Vec<Occurrence> = stretch_after(groups, None)
-                .map(|group| Occurrence::step_started(StepId::new(&group.id), &format!("plan:first:{}", group.id)))
-                .collect();
-            self.rules_planned(&mut store, session, &seen, &at)
+            self.rules_planned(&mut store, session, &seen, &at, changed)
         };
         self.rules_published(session, &kept).await;
     }
 
     /// Hand each of `seen` to the Job's rules, in one hold of the store. The ids of the acts kept.
-    fn rules_planned(&self, store: &mut Store, session: &str, seen: &[Occurrence], at: &str) -> Vec<i64> {
-        let Ok(facts) = facts_of(store, session) else { return Vec::new() };
+    fn rules_planned(&self, store: &mut Store, session: &str, seen: &[Occurrence], at: &str, changed: Option<Vec<String>>) -> Vec<i64> {
+        if seen.is_empty() || !store.has_job_copy(session).unwrap_or(false) {
+            return Vec::new();
+        }
+        let Ok(facts) = facts_of(store, session, changed) else { return Vec::new() };
         let writes = self.writes_for_job(store, session);
         let mut kept = Vec::new();
         for one in seen {
@@ -195,6 +220,25 @@ impl Fleet {
             kept.extend(plan_and_keep(store, session, one, &facts, at, &writes, built_in).unwrap_or_default());
         }
         kept
+    }
+
+    /// The files the Job's pull request changes, where a rule heard at one of `seen` asks
+    /// ([`asks_changed_files`]). `None` where none asks, the Job holds no pull request, or the forge
+    /// would not say.
+    async fn changed_files_asked(&self, session: &str, seen: &[Occurrence]) -> Option<Vec<String>> {
+        if seen.is_empty() {
+            return None;
+        }
+        let (manifest, number) = {
+            let store = self.store().lock().await;
+            let copy = copy_of(&store, session, self.built_in_lifecycles_of_job(&store, session))?;
+            if !asks_changed_files(&copy.rules, seen) {
+                return None;
+            }
+            let manifest = store.session(session).ok().flatten()?.manifest_id?;
+            (manifest, latest_of(&pulls_held(&store, session).ok()?)?)
+        };
+        self.pull_request_files(&manifest, number).await.ok()
     }
 
     /// Draw the Job again where its rules kept something, so an Asks item reaches Bridge and the
@@ -205,5 +249,14 @@ impl Fleet {
             let _ = self.published_hosted(session).await;
             self.job_lifecycles_published(session).await;
         }
+    }
+}
+
+/// The rule moment a thing the Job did is.
+fn job_event(happened: Happened) -> JobEvent {
+    match happened {
+        Happened::PullRequestOpened => JobEvent::PullRequestOpened,
+        Happened::Landed => JobEvent::Landed,
+        Happened::Ended => JobEvent::Ended,
     }
 }

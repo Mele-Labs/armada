@@ -59,6 +59,11 @@ pub struct Project {
     /// project; what a copy refuses (its place, its store, a Job link) is `fleet.other_mac_project_held`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mac: Option<String>,
+    /// On a copy, the first mate's contract the Mac holding the project keeps for it, where one is saved: one contract
+    /// per project, the same on both Macs, read here from the copy. **Absent on this Mac's own projects**, whose
+    /// contract `get_first_mate` reads. Since 3 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_mate: Option<Box<crate::FirstMateContract>>,
 }
 
 /// A project's claims store as its file names it. `docs/contracts/central-store.md`, *A store per project*.
@@ -378,6 +383,9 @@ pub enum ProjectAct {
     /// the file is kept is only the holding Mac's to choose, and a copy refuses an edit that carries one.
     EditProject { project: String, edit: EditProject },
     DeleteProject { project: String },
+    /// The project's first mate contract, kept whole as `save_first_mate` keeps it, on the Mac whose first mate runs it.
+    /// **One contract per project**, so a save made on the copy is the one the home Mac's first mate reads. Since 3 Dec 2026.
+    SaveFirstMate { project: String, contract: Box<crate::FirstMateContract> },
 }
 
 /// `merge_projects`: two projects of one name, one this Mac's own and one a copy of another Mac's, made one. `kept`
