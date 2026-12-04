@@ -20,6 +20,11 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/pull_request_patches/:repository/:number",
     },
     Route {
+        operation: "get_pull_request_file_content",
+        method: "GET",
+        path: "/pull_request_file_contents/:repository/:number",
+    },
+    Route {
         operation: "get_pull_request_commit_patches",
         method: "GET",
         path: "/pull_request_commit_patches/:repository/:number/:commit",

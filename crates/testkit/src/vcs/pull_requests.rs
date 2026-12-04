@@ -4,7 +4,7 @@
 //! holding this fake exists.
 
 use adapter_traits::{
-    ComparedPatches, FilePatch, ListFailure, ListedPull, PatchedFile, PullRequestFacts, PullRequestPageFacts, PullRequestStanding, PullRequestWrite,
+    ComparedPatches, FileAt, FilePatch, FileSide, ListFailure, ListedPull, PatchedFile, PullRequestFacts, PullRequestPageFacts, PullRequestStanding, PullRequestWrite,
     Remark, ReviewList, ReviewListAsk, UnderReview,
 };
 
@@ -66,6 +66,8 @@ pub(super) struct PullRequests {
     pub(super) compares_asked: Vec<(String, String)>,
     /// What the forge answers for one commit's files, by the commit as asked. One not here is silent.
     pub(super) commit_patches: Vec<(String, Vec<PatchedFile>)>,
+    /// What the forge answers for one file whole, by path and side. One not here is silent.
+    pub(super) file_at: Vec<((String, FileSide), FileAt)>,
     /// The forge's reply to a write on a pull request.
     pub(super) written: Result<(), String>,
     /// What the forge answers for each review list. A list with no entry is silent.
@@ -103,6 +105,7 @@ impl Default for PullRequests {
             compared: Vec::new(),
             compares_asked: Vec::new(),
             commit_patches: Vec::new(),
+            file_at: Vec::new(),
             written: Ok(()),
             review_lists: Vec::new(),
             review_lists_together: None,
@@ -455,6 +458,19 @@ impl FakeVcs {
         let mut held = self.pull_requests.lock().expect("not poisoned");
         held.commit_patches.retain(|(named, _)| named != commit);
         held.commit_patches.push((commit.to_string(), files));
+    }
+
+    /// `Forge::pull_request_file_at`: answered as scripted for that path and side, else silent.
+    pub(super) fn file_at_read(&self, path: &str, side: FileSide) -> Option<FileAt> {
+        let held = self.pull_requests.lock().expect("not poisoned");
+        held.file_at.iter().find(|((named, at), _)| named == path && *at == side).map(|(_, answer)| answer.clone())
+    }
+
+    /// Say what the forge answers for a file whole at one side of a pull request.
+    pub fn now_pull_request_file_at(&self, path: &str, side: FileSide, answer: FileAt) {
+        let mut held = self.pull_requests.lock().expect("not poisoned");
+        held.file_at.retain(|((named, at), _)| !(named == path && *at == side));
+        held.file_at.push(((path.to_string(), side), answer));
     }
 
     /// Every compare asked of the forge, as base and head.

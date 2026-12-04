@@ -5,15 +5,16 @@
 //! nothing was written says so by counting what the fake was asked to write.
 
 use adapter_traits::{
-    CheckRow, CheckStanding, CommitLine, DiffSide as FactSide, FileChange, FilePatch, Mergeability, Omitted,
+    CheckRow, CheckStanding, CommitLine, DiffSide as FactSide, FileAt, FileChange, FilePatch, FileSide, Mergeability, Omitted,
     PageFile, PatchedFile, PullRequestPageFacts, PullRequestStanding, PullRequestWrite, ReviewComment, ReviewSaid,
     ReviewStanding, ReviewThreadFacts, Said, ThreadSaid,
 };
 use api::{PullRequestPanel, Refusal};
+use base64::Engine as _;
 use ipc::{
     DiffSide, ManifestId, PullRequestCheckState, PullRequestEntry, PullRequestFileStatus, PullRequestMergeable,
-    PullRequestReviewState, PullRequestVerdict, PullRequestWriteKind, PullReviewComment, ResolvePullThread,
-    SessionId, WritePullRequest,
+    PullRequestReviewState, PullRequestSide, PullRequestVerdict, PullRequestWriteKind, PullReviewComment,
+    RepositoryFile, ResolvePullThread, SessionId, WritePullRequest,
 };
 
 use fleet_support::pull_requesting::{
@@ -268,6 +269,114 @@ async fn a_forge_that_will_not_say_what_changed_on_a_pull_request_is_a_fault() {
     let fleet = a_fleet(&home);
     let (id, _) = manifest(&fleet);
     let refused = fleet.get_pull_request_patches(id, 12).await.unwrap_err();
+    assert_eq!(refused.status(), 500);
+    assert_eq!(code(&refused), "fleet.pull_request_unreadable");
+}
+
+/// A file whole at a side, as `get_pull_request_file_content` answers it.
+#[tokio::test]
+async fn a_file_at_its_head_is_text_with_the_type_its_name_gives() {
+    let home = fleet::test_support::tmp::TempDir::new();
+    let fleet = a_fleet(&home);
+    let (id, _) = manifest(&fleet);
+    let vcs = fleet.fake_vcs();
+    vcs.now_pull_request_file_at("docs/a.md", FileSide::Head, FileAt::Bytes(b"# a\n".to_vec()));
+    vcs.now_pull_request_file_at("src/a.rs", FileSide::Head, FileAt::Bytes(b"fn a() {}\n".to_vec()));
+    let markdown = fleet
+        .get_pull_request_file_content(id.clone(), 12, "docs/a.md".into(), PullRequestSide::Head)
+        .await
+        .expect("read");
+    assert_eq!(markdown, RepositoryFile::Text { text: "# a\n".into(), media_type: "text/markdown".into() });
+    let source = fleet
+        .get_pull_request_file_content(id, 12, "src/a.rs".into(), PullRequestSide::Head)
+        .await
+        .expect("read");
+    assert_eq!(source, RepositoryFile::Text { text: "fn a() {}\n".into(), media_type: "text/plain".into() });
+}
+
+#[tokio::test]
+async fn a_picture_is_its_bytes_in_base64_whatever_they_hold() {
+    let home = fleet::test_support::tmp::TempDir::new();
+    let fleet = a_fleet(&home);
+    let (id, _) = manifest(&fleet);
+    let bytes = vec![0x89, b'P', b'N', b'G', 0, 0xff, 0xfe];
+    fleet.fake_vcs().now_pull_request_file_at("logo.png", FileSide::Base, FileAt::Bytes(bytes.clone()));
+    let read = fleet
+        .get_pull_request_file_content(id, 12, "logo.png".into(), PullRequestSide::Base)
+        .await
+        .expect("read");
+    let expected = base64::engine::general_purpose::STANDARD.encode(bytes);
+    assert_eq!(read, RepositoryFile::Picture { bytes: expected, media_type: "image/png".into() });
+}
+
+#[tokio::test]
+async fn a_file_not_at_the_side_asked_is_unknown() {
+    let home = fleet::test_support::tmp::TempDir::new();
+    let fleet = a_fleet(&home);
+    let (id, _) = manifest(&fleet);
+    let vcs = fleet.fake_vcs();
+    vcs.now_pull_request_file_at("added.rs", FileSide::Base, FileAt::NoSuchFile);
+    vcs.now_pull_request_file_at("added.rs", FileSide::Head, FileAt::Bytes(b"x".to_vec()));
+    let refused = fleet
+        .get_pull_request_file_content(id.clone(), 12, "added.rs".into(), PullRequestSide::Base)
+        .await
+        .unwrap_err();
+    assert_eq!(refused.status(), 422);
+    assert_eq!(code(&refused), "fleet.pull_request_file_unknown");
+    // The same name at the other side is read: the side is asked for, not guessed.
+    fleet
+        .get_pull_request_file_content(id, 12, "added.rs".into(), PullRequestSide::Head)
+        .await
+        .expect("at the head it is there");
+}
+
+#[tokio::test]
+async fn a_file_that_is_neither_text_nor_a_picture_is_binary() {
+    let home = fleet::test_support::tmp::TempDir::new();
+    let fleet = a_fleet(&home);
+    let (id, _) = manifest(&fleet);
+    let vcs = fleet.fake_vcs();
+    vcs.now_pull_request_file_at("blob.bin", FileSide::Head, FileAt::Bytes(vec![b'a', 0, b'b']));
+    vcs.now_pull_request_file_at("latin.txt", FileSide::Head, FileAt::Bytes(vec![0xe9, b'a']));
+    for path in ["blob.bin", "latin.txt"] {
+        let refused = fleet
+            .get_pull_request_file_content(id.clone(), 12, path.into(), PullRequestSide::Head)
+            .await
+            .unwrap_err();
+        assert_eq!(refused.status(), 422, "{path}");
+        assert_eq!(code(&refused), "fleet.pull_request_file_binary", "{path}");
+    }
+}
+
+#[tokio::test]
+async fn a_file_over_eight_mebibytes_is_too_big() {
+    let home = fleet::test_support::tmp::TempDir::new();
+    let fleet = a_fleet(&home);
+    let (id, _) = manifest(&fleet);
+    let vcs = fleet.fake_vcs();
+    vcs.now_pull_request_file_at("big.txt", FileSide::Head, FileAt::Bytes(vec![b'a'; 8 * 1024 * 1024 + 1]));
+    vcs.now_pull_request_file_at("most.txt", FileSide::Head, FileAt::Bytes(vec![b'a'; 8 * 1024 * 1024]));
+    let refused = fleet
+        .get_pull_request_file_content(id.clone(), 12, "big.txt".into(), PullRequestSide::Head)
+        .await
+        .unwrap_err();
+    assert_eq!(refused.status(), 422);
+    assert_eq!(code(&refused), "fleet.pull_request_file_too_big");
+    fleet
+        .get_pull_request_file_content(id, 12, "most.txt".into(), PullRequestSide::Head)
+        .await
+        .expect("8 MiB is read");
+}
+
+#[tokio::test]
+async fn a_forge_that_will_not_give_a_file_is_a_fault() {
+    let home = fleet::test_support::tmp::TempDir::new();
+    let fleet = a_fleet(&home);
+    let (id, _) = manifest(&fleet);
+    let refused = fleet
+        .get_pull_request_file_content(id, 12, "a.rs".into(), PullRequestSide::Head)
+        .await
+        .unwrap_err();
     assert_eq!(refused.status(), 500);
     assert_eq!(code(&refused), "fleet.pull_request_unreadable");
 }

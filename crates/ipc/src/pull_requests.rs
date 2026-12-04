@@ -380,6 +380,22 @@ pub struct PullRequestFilePatches {
     pub files: Vec<PullRequestFilePatch>,
 }
 
+/// Which commit of a pull request a file is read at: its head, or the base its diff is against.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PullRequestSide {
+    Head,
+    Base,
+}
+
+/// `get_pull_request_file_content`'s query string: a file as the page's `files` names it, and the
+/// side it is read at. Answered with a `RepositoryFile`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PullRequestFileContentOf {
+    pub path: String,
+    pub side: PullRequestSide,
+}
+
 /// What the panel's comment box writes. `POST /pull_request_writes/:repository`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

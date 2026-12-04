@@ -152,6 +152,24 @@ pub enum FilePatch {
     NoSuchFile,
 }
 
+/// Which commit of a pull request a file is read at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum FileSide {
+    /// The pull request's head.
+    Head,
+    /// The base its diff is against.
+    Base,
+}
+
+/// What the forge holds for one file of a pull request at one side, whole.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FileAt {
+    /// The file's bytes as committed.
+    Bytes(Vec<u8>),
+    /// The forge has that commit and the file is not in it: an added file at the base, a removed one at the head.
+    NoSuchFile,
+}
+
 /// One file of a pull request as the forge lists it, with its patch.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PatchedFile {
