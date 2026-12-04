@@ -2681,9 +2681,12 @@ The protocol ID moves with `crates/ipc/src` and the operation files, and there i
 | --- | --- | --- |
 | `start_lessons_session` | Bridge writes, Fleet reads | The ids of the open items one Job takes, in the order its brief lists them. Answered with each item `agreed` and its `session_proposed` the one Job, and the brief sent as that Job's first message. Pressed again on items that stand with one Job, it answers with that Job and starts nothing |
 
+Added on the same day, before it landed: `LessonsSessionStarted.filed`, a list of `LessonFiled { lesson_id, issue, how }` with `FiledHow` `filed` or `added`, and `RetroItem.for_cleanup`. Where the items' repository keeps a cleanup queue the press files each there and starts no Job, and `session_id` and `brief` are empty.
+
 **Why.**
 The owner ruled that his retro items tick and one press gives them all to one Job, with Resolve alone kept for one item.
 `concepts/retro.md`, *Agree and disagree*.
+He then ruled that ticked items go to the project's Cleanup Job through beads where the repository keeps a queue.
 
 **Skew.**
 The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.

@@ -1,5 +1,6 @@
 //! The retro's items ticked and given to one Job, on `done-card`: the ticks, the bar at the pane's foot, Start one
-//! Job and what it started, and Resolve alone on one item.
+//! Job and what it started, and Resolve alone on one item. Then two items whose fixes land in Armada, whose
+//! repository keeps a cleanup queue: File for cleanup, and each item's issue.
 
 use super::{press_on, step, Step, Verb};
 
@@ -7,8 +8,10 @@ const STRANDED: &str = "Tick A stranded write names no slot";
 const SHOTS: &str = "Tick The walk's shots were not looked at";
 const WORDS_ALONE: &str = "Resolve alone: The row's words were asked for twice";
 const STARTED: &str = "Started Retro fixes for Snooze a Job until a pull request lands";
+const NOTICE: &str = "Tick A notice named a slot nobody held";
+const WRONG_SLOT: &str = "Tick The walk was built from the wrong slot";
 
-pub static STEPS: [Step; 14] = [
+pub static STEPS: [Step; 19] = [
     press_on("A Job that said it is done holds its retro on the done card", "row", "Snooze a Job until a pull request lands", "button", "Retro"),
     press_on("The retro opens beside the thread. Each of your items has a tick at its left", "button", "Retro", "checkbox", STRANDED),
     step("Items for future Jobs and the first mate have no tick, and keep their own acts", Verb::Look, "button", "Keep the line: The list reads its records through one cache"),
@@ -23,4 +26,9 @@ pub static STEPS: [Step; 14] = [
     press_on("Start one Job gives both to one Job. Each item says so, and the bar names the Job", "button", "Start one Job", "button", STARTED),
     press_on("Resolve alone starts a Job on one item now", "button", WORDS_ALONE, "button", "Started Say which slot a stranded write came from"),
     step("That item takes no tick now", Verb::Absent("checkbox", "Tick The row's words were asked for twice"), "list", "Retro items"),
+    step("Two items whose fixes land in Armada, which keeps a cleanup queue", Verb::Lead("list", "Retro items"), "checkbox", NOTICE),
+    press_on("Ticked, the press reads File for cleanup", "checkbox", NOTICE, "button", "File for cleanup"),
+    press_on("The second ticked, and the press is the same", "checkbox", WRONG_SLOT, "button", "File for cleanup"),
+    press_on("Each is filed for the Cleanup Job and wears its issue, and no Job starts", "button", "File for cleanup", "label", "armada-x1k3"),
+    step("One said the same as an open issue, so it was added to that issue", Verb::Hover, "label", "armada-c7q2"),
 ];

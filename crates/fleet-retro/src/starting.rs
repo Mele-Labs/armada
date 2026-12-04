@@ -12,9 +12,10 @@
 //! `open` to `agreed` in one conditional update, so two presses start one
 //! Session.
 
+use adapter_traits::{CleanupQueue, NotTracked, QueuedIssue};
 use api::Refusal;
 use core_model::{LandsIn, LessonState};
-use ipc::{Lesson, LessonSessionStarted, ManifestId, WireError};
+use ipc::{FiledHow, Lesson, LessonSessionStarted, ManifestId, WireError};
 
 use crate::session_agreeing::SESSION_NAMES_NO_REPOSITORY;
 use crate::RetroBook;
@@ -197,9 +198,21 @@ pub fn brief_of(line: &store::RetroLine, source: &str) -> String {
     brief
 }
 
+/// What the brief of a Job given ticked items ends with: their repository keeps no cleanup queue, which is why a Job
+/// has them, so it asks the owner first.
+pub const NO_CLEANUP_QUEUE: &str = "This repository has no cleanup queue, so a Job was started on these retro items. \
+Before you start, ask the owner whether to start one here, so a Cleanup Job works the items of later retros.";
+
 /// The first message for one Job given several items: each item's title, what happened, its fix and where it is
-/// from, numbered in the order asked. **One item is [`brief_of`]'s message**, word for word.
+/// from, numbered in the order asked, then [`NO_CLEANUP_QUEUE`]. **One item is [`brief_of`]'s message** with that line.
 pub fn brief_of_many(items: &[(&store::RetroLine, String)]) -> String {
+    let mut brief = listed(items);
+    brief.push_str("\n\n");
+    brief.push_str(NO_CLEANUP_QUEUE);
+    brief
+}
+
+fn listed(items: &[(&store::RetroLine, String)]) -> String {
     if let [(line, source)] = items {
         return brief_of(line, source);
     }
@@ -219,6 +232,66 @@ pub fn brief_of_many(items: &[(&store::RetroLine, String)]) -> String {
     brief
 }
 
+/// Words too common to say what an item is about.
+const COMMON: [&str; 16] =
+    ["that", "this", "with", "from", "were", "when", "then", "than", "have", "into", "only", "each", "does", "what", "before", "after"];
+
+/// An item's key words: its words of four letters or more, lower case, less the common ones.
+pub fn key_words(title: &str) -> Vec<String> {
+    let mut words: Vec<String> = Vec::new();
+    for word in title.split(|c: char| !c.is_alphanumeric()).map(str::to_lowercase) {
+        if word.chars().count() >= 4 && !COMMON.contains(&word.as_str()) && !words.contains(&word) {
+            words.push(word);
+        }
+    }
+    words
+}
+
+/// The open issue an item titled `title` is added to rather than filed anew. `same` is what a search for the title
+/// found and `near` what one for its longest key word found, best first.
+// An open issue titled the same, in any case, first; else `near`'s top hit, and only where its title holds half the
+// item's key words or more, and two at least.
+pub fn matching<'a>(title: &str, same: &'a [QueuedIssue], near: &'a [QueuedIssue]) -> Option<&'a QueuedIssue> {
+    let title = title.trim();
+    if let Some(exact) = same.iter().find(|one| one.title.trim().eq_ignore_ascii_case(title)) {
+        return Some(exact);
+    }
+    let keys = key_words(title);
+    let top = near.first()?;
+    let theirs = key_words(&top.title);
+    let shared = keys.iter().filter(|key| theirs.contains(key)).count();
+    (shared >= 2 && shared * 2 >= keys.len()).then_some(top)
+}
+
+/// The longest of an item's key words, the one a search for a near issue is made with.
+pub fn search_word(title: &str) -> Option<String> {
+    key_words(title).into_iter().fold(None, |best: Option<String>, word| match &best {
+        Some(held) if held.chars().count() >= word.chars().count() => best,
+        _ => Some(word),
+    })
+}
+
+/// The priority an item is filed at in the cleanup queue, 0 the highest.
+const CLEANUP_PRIORITY: u8 = 2;
+
+/// Put an item titled `title` with `body` in the cleanup queue at `root`: added to the open issue [`matching`] finds,
+/// as a comment, or filed as a new bug. The issue, and which. Blocking: `bd` runs.
+pub fn put_in_queue(queue: &dyn CleanupQueue, root: &str, title: &str, body: &str) -> Result<(String, FiledHow), NotTracked> {
+    let same = queue.open_matching(root, title)?;
+    let exact = matching(title, &same, &[]).is_some();
+    let near = match (exact, search_word(title)) {
+        (false, Some(word)) => queue.open_matching(root, &word)?,
+        _ => Vec::new(),
+    };
+    match matching(title, &same, &near) {
+        Some(found) => {
+            queue.comment(root, &found.reference, &format!("This came up again in a retro.\n\n{title}\n\n{body}"))?;
+            Ok((found.reference.clone(), FiledHow::Added))
+        }
+        None => Ok((queue.file_bug(root, title, body, CLEANUP_PRIORITY)?, FiledHow::Filed)),
+    }
+}
+
 /// The title and the body of the issue filed for an item: the brief's own words.
 pub fn issue_of(line: &store::RetroLine, source: &str) -> (String, String) {
     let title = line.title.clone().unwrap_or_else(|| line.said.clone());
@@ -228,4 +301,32 @@ pub fn issue_of(line: &store::RetroLine, source: &str) -> (String, String) {
     }
     body.push_str(&format!("\n\nIt is from the retro of {source}."));
     (title, body)
+}
+
+#[cfg(test)]
+mod tests {
+    use adapter_traits::QueuedIssue;
+
+    use super::{matching, search_word};
+
+    fn issue(reference: &str, title: &str) -> QueuedIssue {
+        QueuedIssue { reference: reference.to_string(), title: title.to_string() }
+    }
+
+    #[test]
+    fn an_item_matches_an_open_issue_titled_the_same_first() {
+        let same = [issue("a-1", "A stranded write names no slot for the Job"), issue("a-2", "a stranded write names no slot")];
+        assert_eq!(matching("A stranded write names no slot", &same, &[]).map(|one| one.reference.as_str()), Some("a-2"));
+    }
+
+    #[test]
+    fn the_top_near_hit_matches_only_where_it_shares_half_the_key_words_and_two_at_least() {
+        let title = "A stranded write names no slot";
+        assert_eq!(search_word(title).as_deref(), Some("stranded"));
+        let near = [issue("a-3", "Stranded Jobs are listed twice"), issue("a-4", "A stranded write names no slot")];
+        assert_eq!(matching(title, &[], &near), None, "the top hit shares one key word of four");
+        let near = [issue("a-5", "The stranded write names nothing"), issue("a-6", "x")];
+        assert_eq!(matching(title, &[], &near).map(|one| one.reference.as_str()), Some("a-5"), "stranded, write and names");
+        assert_eq!(matching("Stranded", &[], &[issue("a-7", "Stranded")]), None, "one key word is never two");
+    }
 }

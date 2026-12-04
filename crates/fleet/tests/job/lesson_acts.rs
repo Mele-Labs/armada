@@ -8,11 +8,11 @@ use api::{HostedSessions, Logbook, Refusal, Retros};
 use core_model::{LandsIn, LessonReader, Timestamp, Whose};
 use ipc::{LessonState, SessionId, SessionRecord};
 use store::{AttachmentState, Holder, KeptAttachment, RetroLine};
-use testkit::{FakeBeads, FakeBeadsRemote};
+use testkit::{FakeBeads, FakeBeadsRemote, FakeCleanupQueue, FakeTrackers};
 
 use fleet_retro::serving::session_lesson_id;
 use fleet_support::backlog::machine;
-use fleet_support::session_host::{rig_placing, Rig};
+use fleet_support::session_host::{rig_fitted, rig_placing, Rig};
 
 const SLOW: &str = "I will file the slow fixture load once this lands.";
 const FACT: &str = "Run the desktop tests with the desktop project named.";
@@ -203,6 +203,8 @@ async fn three_items_start_one_job_with_one_brief_and_a_second_press_starts_noth
     for (at, title) in ["1. Bare vitest ran every suite", "2. The slot was not named", "3. The brief was sent twice"].iter().enumerate() {
         assert!(started.brief.contains(title), "item {at} is in the brief: {}", started.brief);
     }
+    assert!(started.brief.ends_with(fleet_retro::starting::NO_CLEANUP_QUEUE), "no cleanup queue, so the Job asks first: {}", started.brief);
+    assert!(started.filed.is_empty());
     assert!(started.brief.contains(FACT) && started.brief.contains("The agent waited on the browser suite."), "{}", started.brief);
     let record = read(&rig, &SessionId::carried(started.session_id.clone())).await;
     assert_eq!(record.manifest_id, read(&rig, &job).await.manifest_id);
@@ -241,4 +243,43 @@ async fn items_in_two_repositories_or_one_not_open_are_refused_and_stay_open() {
     assert_eq!(code(none), (422, "fleet.lessons_none_named".to_string()));
     let alone = Arc::clone(&rig.fleet).start_lessons_session(vec![open]).await.expect("each was left open");
     assert_eq!(alone.lessons[0].state.as_wire(), "agreed");
+}
+
+/// His ticked items, where the repository keeps a cleanup queue: each filed there, or added to the open issue that
+/// says it already, and no Job.
+#[tokio::test]
+async fn with_a_cleanup_queue_ticked_items_are_filed_or_added_and_no_job_starts() {
+    let queue = Arc::new(FakeCleanupQueue::empty().holding("cleanup-0", "The slot was not named"));
+    let planted = Arc::clone(&queue);
+    let rig = rig_fitted(move |fittings| fittings.trackers = Arc::new(FakeTrackers::empty().with_cleanup(planted)));
+    let job = rig.start().await;
+    let mut lessons = Vec::new();
+    for title in ["Bare vitest ran every suite", "The slot was not named"] {
+        lessons.push(kept(&rig, &job, RetroLine { title: Some(title.to_string()), ..line(Some(LessonReader::Owner)) }).await);
+    }
+    let retro = rig.fleet.get_session_retro(job.as_str().to_string(), None).await.expect("read");
+    assert!(retro.items.iter().all(|item| item.for_cleanup), "each item says Start files it");
+    let before = jobs(&rig).await;
+
+    let filed = Arc::clone(&rig.fleet).start_lessons_session(lessons.clone()).await.expect("filed");
+    assert_eq!(jobs(&rig).await, before, "no Job");
+    assert!(filed.session_id.is_empty() && filed.brief.is_empty());
+    let how: Vec<(String, String, ipc::FiledHow)> = filed.filed.iter().map(|one| (one.lesson_id.clone(), one.issue.clone(), one.how)).collect();
+    assert_eq!(
+        how,
+        [
+            (lessons[0].clone(), "cleanup-1".to_string(), ipc::FiledHow::Filed),
+            (lessons[1].clone(), "cleanup-0".to_string(), ipc::FiledHow::Added),
+        ]
+    );
+    let bug = &queue.filed()[0];
+    assert_eq!((bug.title.as_str(), bug.priority), ("Bare vitest ran every suite", 2));
+    assert!(bug.body.contains("The agent waited on the browser suite.") && bug.body.contains(FACT), "{}", bug.body);
+    assert_eq!(queue.filed().len(), 1, "the matching item filed nothing new");
+    let (on, said) = &queue.comments()[0];
+    assert_eq!(on, "cleanup-0");
+    assert!(said.contains("The slot was not named") && said.contains("It is from the retro of"), "{said}");
+    for (lesson, issue) in filed.lessons.iter().zip(["cleanup-1", "cleanup-0"]) {
+        assert_eq!((lesson.state.as_wire(), lesson.issue_filed.as_deref(), lesson.session_proposed.as_deref()), ("agreed", Some(issue), None));
+    }
 }

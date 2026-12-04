@@ -3,12 +3,16 @@
 //! says what came of it in the same place.
 //!
 //! **His items tick, and one press gives every ticked one to one Job** (`start_lessons_session`), from the bar at the
-//! pane's foot. Resolve alone stays on each card, at the far right, for one item now.
+//! pane's foot. Where their repository keeps a cleanup queue, the same press files each there for the Cleanup Job
+//! and each says its issue. Resolve alone stays on each card, at the far right, for one item now.
 
 use std::collections::{HashMap, HashSet};
 
 use gpui::{div, prelude::*, AnyElement, Context, FocusHandle, FontWeight, Role, SharedString, Window};
-use ipc::{Lesson, LessonSessionStarted, LessonState, LessonsSessionStarted, Retro, RetroItem, RetroRecord, RetroState, StartLessonsSession};
+use ipc::{
+    FiledHow, Lesson, LessonFiled, LessonSessionStarted, LessonState, LessonsSessionStarted, Retro, RetroItem, RetroRecord, RetroState,
+    StartLessonsSession,
+};
 
 use super::acts::{button, refusal, Tone};
 use super::rows::{glyph, mono, tip, Size};
@@ -39,6 +43,8 @@ pub(super) struct RetroHeld {
     starting: bool,
     /// Why the foot bar's press was refused, or why its brief was not sent.
     together_said: Option<SharedString>,
+    /// The issue each item filed for cleanup is in now, by item, from the press's answer.
+    filed: HashMap<String, LessonFiled>,
 }
 
 impl RetroHeld {
@@ -60,6 +66,13 @@ impl RetroHeld {
     /// His open items ticked, in the retro's order.
     fn ticked_open(&self) -> Vec<String> {
         self.items().iter().filter(|item| self.ticked.contains(&item.id) && is_open(item) && reader_of(item) == Reader::You).map(|item| item.id.clone()).collect()
+    }
+
+    /// What the foot bar's press does: files for cleanup where every ticked item's repository keeps a queue.
+    fn sends(&self) -> Together {
+        let ticked = self.ticked_open();
+        let cleanup = !ticked.is_empty() && self.items().iter().filter(|item| ticked.contains(&item.id)).all(|item| item.for_cleanup);
+        if cleanup { Together::Cleanup } else { Together::OneJob }
     }
 
     /// Whether the foot bar is drawn: an item is ticked, or it names the Job its press started.
@@ -175,14 +188,14 @@ impl Act {
     }
 }
 
-/// What the foot bar's press does with the ticked items. **The seam for cleanup**: while the cleanup Job's switch is on,
-/// [`JobView::together_sends`] answers [`Together::Cleanup`], and the press files each ticked item for it instead.
+/// What the foot bar's press does with the ticked items, both by `start_lessons_session`: Fleet files them where
+/// their repository keeps a cleanup queue, which each item says in `for_cleanup`. **A repository with a `.beads` folder
+/// keeps one** until a project's own switch for cleanup exists.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Together {
-    /// One Job takes every ticked item (`start_lessons_session`).
+    /// One Job takes every ticked item.
     OneJob,
-    /// Each ticked item is filed as a cleanup issue in the tracker, for the cleanup Job.
-    #[allow(dead_code)] // Answered once the cleanup Job's switch exists.
+    /// Each ticked item is filed as a cleanup issue, for the Cleanup Job.
     Cleanup,
 }
 
@@ -190,15 +203,31 @@ impl Together {
     fn said(self) -> &'static str {
         match self {
             Together::OneJob => "Start one Job",
-            Together::Cleanup => "Send to cleanup",
+            Together::Cleanup => "File for cleanup",
         }
     }
 
     fn why(self) -> &'static str {
         match self {
             Together::OneJob => "Starts one Job on every ticked item",
-            Together::Cleanup => "Files each ticked item for the cleanup Job",
+            Together::Cleanup => "Each ticked item becomes a beads issue the Cleanup Job works",
         }
+    }
+
+    /// The failure toast's headline.
+    fn refused(self) -> &'static str {
+        match self {
+            Together::OneJob => Act::Resolve.refused(),
+            Together::Cleanup => "The items were not filed",
+        }
+    }
+}
+
+/// What an item's issue chip says on hover.
+fn filed_tip(filed: &LessonFiled) -> String {
+    match filed.how {
+        FiledHow::Filed => "Filed for the Cleanup Job".to_string(),
+        FiledHow::Added => format!("Added to {}", filed.issue),
     }
 }
 
@@ -386,11 +415,6 @@ impl JobView {
         cx.notify();
     }
 
-    /// What the foot bar's press does. **Cleanup's switch decides it once it exists**; until then one Job takes them.
-    fn together_sends(&self) -> Together {
-        Together::OneJob
-    }
-
     /// His item ticked or unticked, by its box, its card's head, or Space on the card. A tick after a press starts
     /// a new set, so the bar stops naming the Job that press started.
     pub(super) fn retro_tick(&mut self, job: &SharedString, item: &str, cx: &mut Context<Self>) {
@@ -426,20 +450,14 @@ impl JobView {
     }
 
     /// The foot bar's press, or ⌘↩: every ticked item to one Job, each then saying it was started as Resolve alone
-    /// says it. With cleanup on, each is filed for the cleanup Job instead.
+    /// says it. With cleanup on, each is filed for the Cleanup Job instead and wears its issue.
     pub(super) fn retro_together(&mut self, job: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
-        let sends = self.together_sends();
         let Some(held) = self.pages.get_mut(job).map(|page| &mut page.bands.goal.retro) else { return };
         let ids = held.ticked_open();
         if ids.is_empty() || held.starting {
             return;
         }
-        if sends == Together::Cleanup {
-            for id in ids {
-                self.retro_act(job, id, Act::File, window, cx);
-            }
-            return;
-        }
+        let sends = held.sends();
         held.starting = true;
         held.together_said = None;
         held.acting.extend(ids.iter().cloned());
@@ -454,7 +472,21 @@ impl JobView {
             match answer {
                 Err(why) => {
                     held.together_said = Some(why.clone().into());
-                    this.tell_failed(Act::Resolve.refused(), why, cx);
+                    // Those filed before a refusal stay filed, so each item is read again to say where it stands.
+                    if let (Together::Cleanup, Some(since)) = (sends, held.since.clone()) {
+                        this.read_retro(&job, since, cx);
+                    }
+                    this.tell_failed(sends.refused(), why, cx);
+                }
+                Ok(bytes) if bytes.is_empty() && sends == Together::Cleanup => {
+                    for filed in crate::mock::lessons_filed(&ids) {
+                        if let Some(one) = held.item_mut(&filed.lesson_id) {
+                            fold_mock(one, Act::File);
+                            one.issue_filed = Some(filed.issue.clone());
+                        }
+                        held.ticked.remove(&filed.lesson_id);
+                        held.filed.insert(filed.lesson_id.clone(), filed);
+                    }
                 }
                 Ok(bytes) => {
                     let started = if bytes.is_empty() {
@@ -473,6 +505,9 @@ impl JobView {
                                 }
                             }
                             held.together_said = started.send_failed.map(SharedString::from);
+                            for filed in started.filed {
+                                held.filed.insert(filed.lesson_id.clone(), filed);
+                            }
                             started.session_id
                         })
                     };
@@ -480,6 +515,8 @@ impl JobView {
                         held.ticked.remove(id);
                     }
                     match started {
+                        // Filed for cleanup: no Job, so the bar goes with the ticks.
+                        Some(started) if started.is_empty() => {}
                         Some(started) => held.together = Some(started),
                         // An answer that will not read: the retro is read again, so each item says where it stands.
                         None => {
@@ -535,7 +572,7 @@ impl JobView {
                 self.opens(started, "retro-together".into(), format!("Open {name}"), cx, row)
             }
             None => {
-                let sends = self.together_sends();
+                let sends = held.sends();
                 let job = job.clone();
                 labelled(
                     button(look, "retro-together", sends.said(), Tone::Primary, false, Some("\u{2318}\u{21a9}"), !held.starting)
@@ -599,6 +636,7 @@ impl JobView {
 
     fn retro_item(&self, job: &SharedString, retro: &Retro, item: &RetroItem, look: &Look, cx: &Context<Self>) -> AnyElement {
         let held = self.pages.get(job).map(|page| &page.bands.goal.retro);
+        let filed = held.and_then(|held| held.filed.get(&item.id));
         let title = title_of(item).to_string();
         let small = || div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS));
         let chips = div()
@@ -606,7 +644,14 @@ impl JobView {
             .flex_wrap()
             .gap(look.length(token::SPACE_1))
             .children(item.reopened.is_some().then(|| super::records::chip(look, token::STATUS_COMPLETED_FAILED, BACK_AGAIN)))
-            .child(reader_chip(look, reader_of(item), item.lands_in));
+            .child(reader_chip(look, reader_of(item), item.lands_in))
+            .children(filed.map(|filed| {
+                let chip = super::records::chip(look, token::STATUS_HANDED_IN, &filed.issue)
+                    .id(SharedString::from(format!("retro-filed:{}", item.id)))
+                    .font_family(mono(look))
+                    .tooltip(tip(filed_tip(filed)));
+                labelled(chip, Role::Label, filed.issue.clone())
+            }));
         let cites = item.evidence.iter().enumerate().map(|(at, cite)| {
             let row = small()
                 .id(SharedString::from(format!("retro-cite:{}:{at}", item.id)))
@@ -649,6 +694,9 @@ impl JobView {
                 )
             });
             Some(div().flex().flex_wrap().gap(look.length(token::SPACE_2)).children(acts.collect::<Vec<_>>()).into_any_element())
+        } else if filed.is_some() {
+            // Its issue chip says what came of it.
+            None
         } else {
             let kept = item.logbook_entry.is_some() || item.state.is_some_and(|state| state.as_wire() == "accepted");
             self.came_to(&item.id, "now", item.session_proposed.as_deref(), item.issue_filed.as_deref(), kept, look, cx)
@@ -691,7 +739,12 @@ impl JobView {
             labelled(
                 mark.child(glyph(look, if ticked { "square-check" } else { "square" }, Size::Small, ink))
                     .aria_toggled(if ticked { gpui::Toggled::True } else { gpui::Toggled::False })
-                    .tooltip(tip(if ticked { "Ticked for one Job" } else { "Tick for one Job" }))
+                    .tooltip(tip(match (ticked, item.for_cleanup) {
+                        (true, false) => "Ticked for one Job",
+                        (false, false) => "Tick for one Job",
+                        (true, true) => "Ticked for cleanup",
+                        (false, true) => "Tick for cleanup",
+                    }))
                     .when(tickable, |mark| mark.cursor_pointer().on_click(toggle())),
                 Role::CheckBox,
                 format!("Tick {title}"),
@@ -799,115 +852,5 @@ fn shape(look: &Look) -> gpui::Div {
 }
 
 #[cfg(test)]
-mod tests {
-    use gpui::{px, size, Role};
-    use ipc::StartLessonsSession;
-
-    use super::super::parts_fold::{drawn, redraw, rooted_job};
-    use super::super::wire::encoded;
-    use super::super::JobView;
-
-    const JOB: &str = "mock-42";
-    const STRANDED: &str = "A stranded write names no slot";
-    const WORDS: &str = "The row's words were asked for twice";
-    const SHOTS: &str = "The walk's shots were not looked at";
-    const BAR: &str = "Ticked items";
-    const STARTED: &str = "Started Retro fixes for Snooze a Job until a pull request lands";
-
-    /// `done-card`'s Job with its retro open beside the thread.
-    fn opened(cx: &mut gpui::TestAppContext) -> (gpui::Entity<JobView>, &mut gpui::VisualTestContext) {
-        let (view, cx) = rooted_job(cx, "done-card", JOB, size(px(1600.), px(1600.)), |_| {});
-        view.update_in(cx, |view, window, cx| view.open_retro(&JOB.into(), window, cx));
-        redraw(cx);
-        assert!(drawn(cx, Role::List, "Retro items"), "the retro is open");
-        (view, cx)
-    }
-
-    fn press(cx: &mut gpui::VisualTestContext, role: Role, name: &str) {
-        let at = cx
-            .update(|window, cx| cx.try_global::<crate::labels::LabelBook>().and_then(|book| book.find(window.window_handle().window_id(), role, name).map(|one| one.bounds)))
-            .unwrap_or_else(|| panic!("{name} is drawn"));
-        cx.simulate_click(at.center(), gpui::Modifiers::none());
-        redraw(cx);
-    }
-
-    fn keys(cx: &mut gpui::VisualTestContext, keys: &str) {
-        cx.simulate_keystrokes(keys);
-        redraw(cx);
-    }
-
-    /// What was posted to `/lessons/session`, each body read.
-    fn together(view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext) -> Vec<Vec<String>> {
-        view.read_with(cx, |view, _| {
-            view.mock_posted
-                .iter()
-                .filter(|(path, _)| path == "/lessons/session")
-                .map(|(_, body)| ipc::decode::<StartLessonsSession>("StartLessonsSession", body.as_bytes()).expect("a start_lessons_session body").lesson_ids)
-                .collect()
-        })
-    }
-
-    fn alone(view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext) -> Vec<String> {
-        view.read_with(cx, |view, _| view.mock_posted.iter().map(|(path, _)| path.clone()).filter(|path| path.ends_with("/session") && path != "/lessons/session").collect())
-    }
-
-    #[gpui::test]
-    fn a_tick_shows_the_bar_and_clear_hides_it(cx: &mut gpui::TestAppContext) {
-        let (_, cx) = opened(cx);
-        assert!(!drawn(cx, Role::Toolbar, BAR), "no bar while nothing is ticked");
-        assert!(!drawn(cx, Role::CheckBox, "Tick The list reads its records through one cache"), "an item for future Jobs has no tick");
-        assert!(drawn(cx, Role::Button, "Keep the line: The list reads its records through one cache"), "and keeps its own acts");
-        assert!(drawn(cx, Role::Button, &format!("File: {STRANDED}")) && drawn(cx, Role::Button, &format!("Resolve alone: {STRANDED}")));
-        assert!(!drawn(cx, Role::Button, &format!("Resolve now: {STRANDED}")), "Resolve now is gone");
-
-        press(cx, Role::CheckBox, &format!("Tick {STRANDED}"));
-        assert!(drawn(cx, Role::Toolbar, BAR) && drawn(cx, Role::Button, "Start one Job"));
-        press(cx, Role::Button, "Clear");
-        assert!(!drawn(cx, Role::Toolbar, BAR), "Clear unticks every item and the bar goes");
-    }
-
-    #[gpui::test]
-    fn start_one_job_posts_every_ticked_id_and_each_item_names_the_job(cx: &mut gpui::TestAppContext) {
-        let (view, cx) = opened(cx);
-        press(cx, Role::CheckBox, &format!("Tick {SHOTS}"));
-        press(cx, Role::CheckBox, &format!("Tick {STRANDED}"));
-        press(cx, Role::Button, "Start one Job");
-        assert_eq!(together(&view, cx), [vec!["mock-42:1:0".to_string(), "mock-42:1:4".to_string()]], "one post, every ticked id in the retro's order");
-        assert!(alone(&view, cx).is_empty(), "and no Job alone");
-        assert!(drawn(cx, Role::Button, STARTED), "each ticked item says the Job it was given");
-        assert!(!drawn(cx, Role::CheckBox, &format!("Tick {STRANDED}")), "and takes no tick now");
-        assert!(drawn(cx, Role::Toolbar, BAR) && drawn(cx, Role::Button, "Open Retro fixes for Snooze a Job until a pull request lands"), "the bar names the Job");
-        assert!(drawn(cx, Role::Button, &format!("Resolve alone: {WORDS}")), "the unticked item is still open");
-        press(cx, Role::CheckBox, &format!("Tick {WORDS}"));
-        assert!(drawn(cx, Role::Button, "Start one Job"), "a new tick starts a new set");
-    }
-
-    #[gpui::test]
-    fn resolve_alone_posts_one_item(cx: &mut gpui::TestAppContext) {
-        let (view, cx) = opened(cx);
-        press(cx, Role::CheckBox, &format!("Tick {STRANDED}"));
-        press(cx, Role::Button, &format!("Resolve alone: {WORDS}"));
-        assert_eq!(alone(&view, cx), [format!("/lessons/{}/session", encoded("mock-42:1:1"))]);
-        assert!(together(&view, cx).is_empty());
-        assert!(drawn(cx, Role::Toolbar, BAR), "the ticked item stays ticked");
-    }
-
-    #[gpui::test]
-    fn space_ticks_the_focused_card_cmd_return_presses_and_esc_clears_before_it_closes(cx: &mut gpui::TestAppContext) {
-        let (view, cx) = opened(cx);
-        view.update_in(cx, |view, window, cx| view.retro_key(&JOB.into(), true, window, cx));
-        keys(cx, "space");
-        assert!(drawn(cx, Role::Toolbar, BAR), "Space ticks the card with the keys");
-        keys(cx, "space");
-        assert!(!drawn(cx, Role::Toolbar, BAR), "and again unticks it");
-        keys(cx, "space");
-        keys(cx, "escape");
-        assert!(!drawn(cx, Role::Toolbar, BAR) && drawn(cx, Role::List, "Retro items"), "Esc clears the ticks and the retro stays");
-        keys(cx, "space");
-        keys(cx, "cmd-enter");
-        assert_eq!(together(&view, cx), [vec!["mock-42:1:0".to_string()]], "⌘↩ presses the bar");
-        keys(cx, "escape");
-        keys(cx, "escape");
-        assert!(!drawn(cx, Role::List, "Retro items"), "with nothing to clear, Esc closes the retro");
-    }
-}
+#[path = "retro_pane_tests.rs"]
+mod tests;

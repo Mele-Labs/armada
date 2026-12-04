@@ -111,6 +111,10 @@ pub struct RetroItem {
     /// The Logbook entry `keep_lesson` kept it as. State `accepted`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub logbook_entry: Option<String>,
+    /// The repository its fix is worked in keeps a cleanup queue, so `start_lessons_session` files it there for the
+    /// Cleanup Job and starts no Job. Absent where it keeps none. Since 4 Dec 2026.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub for_cleanup: bool,
 }
 
 /// The earlier item an item brings back, and the fix it was resolved with.

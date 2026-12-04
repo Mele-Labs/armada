@@ -2030,6 +2030,18 @@ pub const LESSON_JOB: &str = "mock-44";
 /// The one Job the retro's Start one Job starts in `done-card`.
 pub const LESSONS_JOB: &str = "mock-45";
 
+/// What the retro's File for cleanup puts each ticked item in, in `done-card`: the walk's last item is added to an
+/// open issue that says it already, and every other is filed as a new one.
+pub fn lessons_filed(ids: &[String]) -> Vec<ipc::LessonFiled> {
+    ids.iter()
+        .enumerate()
+        .map(|(at, id)| match id.as_str() {
+            "mock-42:1:6" => ipc::LessonFiled { lesson_id: id.clone(), issue: "armada-c7q2".into(), how: ipc::FiledHow::Added },
+            _ => ipc::LessonFiled { lesson_id: id.clone(), issue: format!("armada-x1k{}", at + 3), how: ipc::FiledHow::Filed },
+        })
+        .collect()
+}
+
 /// What `GET /sessions/{id}/retro` answers in the scenario last named: the written one of `done-card`.
 pub fn retro(job: &str) -> Option<Vec<u8>> {
     let named = SCENARIO.lock().ok()?;

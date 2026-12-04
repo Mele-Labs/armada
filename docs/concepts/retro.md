@@ -47,7 +47,7 @@ decision, 1 Dec 2026. The reader says what can be done with the item.
 
 | `reader` | Means | His acts |
 | --- | --- | --- |
-| `owner` | The fix is a change to Armada, to Kit or to the repository, or work the Job missed | File, Drop and Resolve alone, and a tick for Start one Job |
+| `owner` | The fix is a change to Armada, to Kit or to the repository, or work the Job missed | File, Drop and Resolve alone, and a tick for Start one Job or File for cleanup |
 | `future_jobs` | Later Jobs of the repository need to know something. `fix` is the line | Keep, which puts the line in the [Logbook](logbook.md), or Drop |
 | `first_mate` | How the first mate should start, brief or order his Jobs. `fix` is the line | Keep or Drop |
 
@@ -113,6 +113,7 @@ Every item starts `open`.
 | --- | --- |
 | Resolve alone | `start_lesson_session`: starts a Job and sends it the item, with no second approval |
 | Start one Job | `start_lessons_session`: starts one Job and sends it every ticked item |
+| File for cleanup | `start_lessons_session`, where the repository keeps a cleanup queue: files each ticked item there, and starts no Job |
 | File | `file_lesson`: files a beads issue |
 | Keep | `keep_lesson`: teaches the Logbook the line, by the road Teach takes, or accepts a `first_mate` item |
 | Drop | `disagree_lesson` |
@@ -157,9 +158,14 @@ must be `open` (`fleet.lessons_not_open`) and worked in one repository
 (`fleet.lessons_in_two_repositories`). The brief lists each item, numbered. Once
 the Job starts, each item names it as Resolve alone does, and the bar names it
 too. Resolve alone stays on each card, at the far right, so a Job is never started
-by the card's first press. While the cleanup Job's switch is on, the press is to
-read Send to cleanup and file each ticked item for it instead. That switch is not
-built yet.
+by the card's first press. **Where the items' repository keeps a cleanup queue,
+the press reads File for cleanup and starts no Job** (the owner's ruling, 4 Dec
+2026): each ticked item becomes a beads bug the project's Cleanup Job works, or a
+comment on an open issue that already says it, and each card then wears its issue
+as a chip, Filed for the Cleanup Job or Added to that issue. Until a project's own
+switch for cleanup exists, a repository whose main checkout has a `.beads` folder
+keeps a queue. Without one, the Job's brief ends by asking it to ask the owner
+whether to start one.
 
 **An item that is a Later item settles it**: filed with its issue, or dropped where
 it was dropped or a Job was started for it.
@@ -422,7 +428,7 @@ transcript, and a press answered with the last retro, which adds no row.
 | `file_lesson` | `POST /lessons/:lesson_id/file` | The `Lesson`, `agreed` with `issue_filed` |
 | `keep_lesson` | `POST /lessons/:lesson_id/keep` | The `Lesson`, `accepted`, with `logbook_entry` where the Logbook took it |
 | `start_lesson_session` | `POST /lessons/:lesson_id/session` | `{ lesson, session_id, brief }`: the item `agreed` with `session_proposed` set, the Job started, and the `brief` Fleet sent as its first message. No body. On your words |
-| `start_lessons_session` | `POST /lessons/session` | `{ lessons, session_id, brief }`: every item `agreed` with the one Job in `session_proposed`, and the `brief` listing them all. Body `{ lesson_ids }`. On your words |
+| `start_lessons_session` | `POST /lessons/session` | `{ lessons, session_id, brief }`: every item `agreed` with the one Job in `session_proposed`, and the `brief` listing them all. Where the repository keeps a cleanup queue, `{ lessons, filed }` instead: each item `agreed` with `issue_filed`, and no Job. Body `{ lesson_ids }`. On your words |
 | `review_lessons` | `POST /lessons/review` | `LessonReview`: the open items grouped, ordered and set aside, from one model call. Body `{ manifest_id? }` |
 | `ask_lesson` | `POST /lessons/:lesson_id/ask` | `{ answer }`, from one model call over the item and the record rows it cites. Body `{ question, history }` |
 

@@ -111,7 +111,7 @@ pub use pull_events::{
     PullEvents, PullEventsFailure, PullStreamAction, PullStreamEnd, PullStreamSignal, PullSubscription,
 };
 pub use pull_reading::{PullQueue, FollowedCheck, FollowedPull, FollowedPulls};
-pub use backlog::{Backlog, BeadState, CopyMark};
+pub use backlog::{Backlog, BeadState, CleanupQueue, CopyMark, QueuedIssue};
 pub use pull_request::{MergeState, PullRequestFacts, PullRequestStanding};
 pub use pull_request_detail::{
     CheckRow, CheckStanding, CommitLine, ComparedPatches, FileChange, FilePatch, Mergeability, Omitted, PageFile,

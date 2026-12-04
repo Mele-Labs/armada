@@ -9,16 +9,17 @@
 
 use std::sync::Arc;
 
+use adapter_traits::{CleanupQueue, NotTracked};
 use api::{HostedSessions, Logbook, Refusal, Retros};
 use core_model::{LandsIn, LessonReader, LessonState};
 use ipc::{
-    LaterHow, Lesson, LessonSessionStarted, Lessons, LessonsSessionStarted, LogbookKind, LogbookSection, ManifestId, Retro, RetroRecord, SendSessionMessage,
+    LaterHow, Lesson, LessonFiled, LessonSessionStarted, Lessons, LessonsSessionStarted, LogbookKind, LogbookSection, ManifestId, Retro, RetroRecord, SendSessionMessage,
     SessionId, SettleLater, StartSession, TeachLogbookEntry, TeachSource, WireError,
 };
 
 use fleet_retro::serving::parsed_session;
 use fleet_retro::session_missed::later_named;
-use fleet_retro::starting::{brief_of, brief_of_many, issue_of, source_of, Held, Item};
+use fleet_retro::starting::{brief_of, brief_of_many, issue_of, put_in_queue, source_of, Held, Item};
 use fleet_retro::{ARMADAS_OWN, LESSON_NAMES_NO_PLACE};
 use crate::daemon::Fleet;
 
@@ -249,26 +250,12 @@ impl Fleet {
             }
         }
         let Some(manifest) = manifest else { unreachable!("one item at least was named") };
-        let mut claimed = 0;
-        for (item, _) in &asked {
-            let took = book.claim_lesson_item(item).await;
-            if took.as_ref().is_ok_and(|took| *took) {
-                claimed += 1;
-                continue;
-            }
-            for (item, _) in &asked[..claimed] {
-                book.reopen_lesson_item(item).await;
-            }
-            took?;
-            // Somebody pressed first. Their answer stands where it is one Job for the set.
-            let mut again = Vec::new();
-            for (id, (item, _)) in ids.iter().zip(&asked) {
-                again.push(book.held_item(id, item).await?);
-            }
-            return match standing_together(again.iter()) {
-                Some(standing) => Ok(standing),
-                None => Err(self.not_all_open(again.iter().find(|held| held.state != LessonState::Open).unwrap_or(&again[0]))),
-            };
+        let root = self.served_named(Some(&manifest)).ok().map(|served| served.root().to_string());
+        if let Some((queue, root)) = root.and_then(|root| Some((self.trackers().cleanup_queue(&root)?, root))) {
+            return self.filed_for_cleanup(&ids, &asked, queue, root).await;
+        }
+        if let Some(standing) = self.claimed_every(&ids, &asked).await? {
+            return Ok(standing);
         }
         let one_retro = asked.iter().all(|(_, held)| held.lesson.session.id == asked[0].1.lesson.session.id);
         let title = match (asked.as_slice(), one_retro.then(|| asked[0].1.lesson.session.title.clone()).flatten()) {
@@ -329,7 +316,96 @@ impl Fleet {
                 book.keep_lesson_item_send_failed(item, why).await?;
             }
         }
-        Ok(LessonsSessionStarted { lessons, session_id: started, brief, send_failed })
+        Ok(LessonsSessionStarted { lessons, session_id: started, brief, send_failed, filed: Vec::new() })
+    }
+
+    /// Claim every item, or none: `Some` with the answer that stands where another press took one first.
+    async fn claimed_every(&self, ids: &[&str], asked: &[(Item, Held)]) -> Result<Option<LessonsSessionStarted>, Refusal> {
+        let book = self.retro_book();
+        for (claimed, (item, _)) in asked.iter().enumerate() {
+            let took = book.claim_lesson_item(item).await;
+            if took.as_ref().is_ok_and(|took| *took) {
+                continue;
+            }
+            for (item, _) in &asked[..claimed] {
+                book.reopen_lesson_item(item).await;
+            }
+            took?;
+            // Somebody pressed first. Their answer stands where it is one Job for the set.
+            let mut again = Vec::new();
+            for (id, (item, _)) in ids.iter().zip(asked) {
+                again.push(book.held_item(id, item).await?);
+            }
+            return match standing_together(again.iter()) {
+                Some(standing) => Ok(Some(standing)),
+                None => Err(self.not_all_open(again.iter().find(|held| held.state != LessonState::Open).unwrap_or(&again[0]))),
+            };
+        }
+        Ok(None)
+    }
+
+    /// The ticked items of a repository that keeps a cleanup queue: each filed there for the Cleanup Job, or added to
+    /// the open issue that already says it, and **no Job started**. Claimed as one Job's would be. A tracker that
+    /// refuses one stops there: those before it stay filed, and it and the rest are open again.
+    async fn filed_for_cleanup(
+        self: &Arc<Self>,
+        ids: &[&str],
+        asked: &[(Item, Held)],
+        queue: Arc<dyn CleanupQueue + Send + Sync>,
+        root: String,
+    ) -> Result<LessonsSessionStarted, Refusal> {
+        let book = self.retro_book();
+        if let Some(standing) = self.claimed_every(ids, asked).await? {
+            return Ok(standing);
+        }
+        let mut filed = Vec::new();
+        for (at, (id, (item, held))) in ids.iter().zip(asked).enumerate() {
+            let (title, body) = issue_of(&held.line, &source_of(&held.lesson));
+            let (queue, root) = (Arc::clone(&queue), root.clone());
+            let put = tokio::task::spawn_blocking(move || put_in_queue(queue.as_ref(), &root, &title, &body))
+                .await
+                .unwrap_or_else(|why| Err(NotTracked::of("filing a cleanup issue", why.to_string())));
+            let (issue, how) = match put {
+                Ok(put) => put,
+                Err(why) => {
+                    for (item, _) in &asked[at..] {
+                        book.reopen_lesson_item(item).await;
+                    }
+                    return Err(Refusal::Fault(WireError::raised(
+                        NOT_FILED,
+                        format!("{id} was not filed for cleanup, and the items after it were left open: {}", why.said),
+                        self.run_id(),
+                    )));
+                }
+            };
+            book.keep_lesson_item_issue(item, &issue).await?;
+            filed.push(LessonFiled { lesson_id: id.to_string(), issue, how });
+        }
+        let mut lessons = Vec::new();
+        for ((id, (item, _)), put) in ids.iter().zip(asked).zip(&filed) {
+            let lesson = book.held_item(id, item).await?.lesson;
+            self.later_answered(&lesson, LaterHow::Filed, Some(put.issue.clone()), None).await;
+            lessons.push(lesson);
+        }
+        Ok(LessonsSessionStarted { lessons, session_id: String::new(), brief: String::new(), send_failed: None, filed })
+    }
+
+    /// Mark each item whose fix is worked in a repository that keeps a cleanup queue, as Start then files it there.
+    /// `job_manifest` is the repository the retro's own Job worked in.
+    pub fn mark_for_cleanup(&self, items: &mut [ipc::RetroItem], job_manifest: Option<&str>) {
+        let keeps = |manifest: Option<ManifestId>| {
+            let root = manifest.and_then(|manifest| self.served_named(Some(&manifest)).ok()).map(|served| served.root().to_string());
+            root.is_some_and(|root| self.trackers().cleanup_queue(&root).is_some())
+        };
+        let job = keeps(job_manifest.filter(|id| !id.is_empty()).map(ManifestId::carried));
+        let armada = keeps(self.armadas_own());
+        for item in items {
+            item.for_cleanup = match item.lands_in.map(|place| place.as_wire()) {
+                Some("armada") => armada,
+                Some(_) => job,
+                None => false,
+            };
+        }
     }
 
     fn not_all_open(&self, held: &Held) -> Refusal {
@@ -498,5 +574,6 @@ fn standing_together<'a>(held: impl Iterator<Item = &'a Held>) -> Option<Lessons
         send_failed: held.iter().find_map(|one| one.send_failed.clone()),
         session_id,
         lessons: held.into_iter().map(|one| one.lesson.clone()).collect(),
+        filed: Vec::new(),
     })
 }
