@@ -1125,10 +1125,19 @@ export type Session = {
  * is meant: another Session, a pull request, a branch or an issue.
  */
 export type SessionTag = {
-  kind: "session" | "pull_request" | "branch" | "issue" | "report" | "terminal" | "feature";
+  kind:
+    | "session"
+    | "pull_request"
+    | "branch"
+    | "issue"
+    | "report"
+    | "terminal"
+    | "feature"
+    | "design"
+    | "artifact";
   id: string;
   title: string;
-  /** The forge's address of an issue or a pull request. */
+  /** The forge's address of an issue or a pull request, or a design component's file. */
   url?: string;
 };
 

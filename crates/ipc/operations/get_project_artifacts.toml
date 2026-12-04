@@ -1,0 +1,12 @@
+[operations.get_project_artifacts]
+kind = "query"
+transport = "HTTP"
+agent_access = "No"
+description = "Every live sketch, draft and page of a project's Jobs, newest first, for the message box's @ list"
+notes = """
+`GET /sessions/project_artifacts?project=`, answered with a list of `ProjectArtifact`: `job`, `job_title`, `id`, `form`, `title` and `at`, the newest revision's time, newest first.
+
+**Every Job started for the project, ended ones too**, read as `get_job_artifacts` reads each, with an archived artifact left out. A Job held from another Mac is left out, since its artifacts are on that Mac. A project with no Jobs, or one Fleet does not know, answers an empty list.
+
+A tag of one is `TagKind::Artifact` with `id` `<job>/<id>`. Since 3 Dec 2026.
+"""

@@ -186,6 +186,12 @@ pub(super) struct Catalog {
     /// Each project's features, by project id, as `@` offers them, and the projects asked for.
     pub features: HashMap<String, Vec<super::offer::Featured>>,
     pub features_asked: HashSet<String>,
+    /// The design catalogue's components and patterns, by the repository's id, as `@` offers them, and the repositories asked for.
+    pub design: HashMap<String, Vec<super::offer::Designed>>,
+    pub design_asked: HashSet<String>,
+    /// Each project's live sketches, drafts and pages across its Jobs, newest first, and the projects being read.
+    pub artifacts: HashMap<String, Vec<ipc::ProjectArtifact>>,
+    pub artifacts_asked: HashSet<String>,
     /// The last file search answered, and the query it answered.
     pub files: Option<(String, Vec<String>)>,
     /// The repository's files on mock data, narrowed as Fleet narrows them.
@@ -1523,9 +1529,10 @@ impl JobView {
                             .children(needs)
                             .children(self.render_look_row(id, look, cx))
                             .children(self.render_answering(id, look, cx))
-                            .children(self.render_offer(look, cx))
                             .children(self.render_quick(id, look, window, cx))
                             .children(self.render_tray(id, look, cx))
+                            // The @ list rises from just above the words, not from the frame's top, which the Needs you card can push far up.
+                            .children(self.render_offer(look, cx).map(|list| div().relative().w_full().h(gpui::px(0.)).child(list)))
                             .child(labelled(words, Role::TextInput, if self.answering_row(id, cx).is_some() { "Answer in words" } else { "Message" }))
                             .child(bar),
                         Role::Group,

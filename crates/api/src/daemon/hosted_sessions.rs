@@ -425,6 +425,20 @@ pub trait HostedSessions: Send + Sync + 'static {
         id: SessionId,
     ) -> impl Future<Output = Result<Vec<ipc::JobArtifact>, Refusal>> + Send;
 
+    /// `get_artifact`: one artifact of a Job in the asking Job's project, with what it holds. `caller` places the Job
+    /// asking as `archive_artifact`'s does. [`Refusal::Unacceptable`] for a Job in another project or in none.
+    fn get_artifact(
+        &self,
+        caller: Option<crate::Caller>,
+        asked: ipc::GetArtifact,
+    ) -> impl Future<Output = Result<ipc::ArtifactRead, Refusal>> + Send;
+
+    /// `get_project_artifacts`: every live artifact of a project's Jobs, newest first.
+    fn get_project_artifacts(
+        &self,
+        project: String,
+    ) -> impl Future<Output = Result<Vec<ipc::ProjectArtifact>, Refusal>> + Send;
+
     /// `archive_artifact`: the agent, or the person where `by` is `Owner`, folds away a stale artifact, taking
     /// one that waits on him off his list with no verdict. `caller` places a hosted session as `withdraw_sketch`'s
     /// does. Answers with the artifact. [`Refusal::Unacceptable`] for an id the Job does not hold, or one archived already.

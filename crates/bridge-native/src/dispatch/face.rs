@@ -227,6 +227,10 @@ pub enum Glyph {
     Bug,
     Terminal,
     Feature,
+    Design,
+    Sketch,
+    Draft,
+    Page,
 }
 
 impl Glyph {
@@ -239,6 +243,21 @@ impl Glyph {
             Glyph::Bug => "bug",
             Glyph::Terminal => "terminal",
             Glyph::Feature => "layers",
+            Glyph::Design => crate::job_view::offer::DESIGN_GLYPH,
+            Glyph::Sketch => crate::job_view::offer::form_look(ipc::ArtifactForm::Sketch).0,
+            Glyph::Draft => crate::job_view::offer::form_look(ipc::ArtifactForm::Draft).0,
+            Glyph::Page => crate::job_view::offer::form_look(ipc::ArtifactForm::Page).0,
+        }
+    }
+
+    /// The hue a design entry's or an artifact's glyph is drawn in; none draws muted.
+    pub fn hue(self) -> Option<crate::look::Token> {
+        match self {
+            Glyph::Design => Some(crate::job_view::offer::DESIGN_HUE),
+            Glyph::Sketch => Some(crate::job_view::offer::form_look(ipc::ArtifactForm::Sketch).1),
+            Glyph::Draft => Some(crate::job_view::offer::form_look(ipc::ArtifactForm::Draft).1),
+            Glyph::Page => Some(crate::job_view::offer::form_look(ipc::ArtifactForm::Page).1),
+            _ => None,
         }
     }
 }
@@ -254,6 +273,8 @@ pub struct Row {
     pub insert: SharedString,
     /// The slug of the feature the row is, which the sheet keeps to tag it when the request is sent.
     pub feature: Option<SharedString>,
+    /// The design entry or artifact the row is, which the sheet keeps to tag it when the request is sent.
+    pub tag: Option<ipc::SessionTag>,
 }
 
 /// Which menu is open, by its trigger.
@@ -290,14 +311,15 @@ impl Mentions {
     /// The menu's label (`DP/SessionMenu.tsx:353-358`).
     pub fn label(trigger: Trigger, query: &str) -> &'static str {
         match trigger {
-            Trigger::At if query.is_empty() => "Jobs and features",
-            Trigger::At => "Tag a Job, a feature or a file",
+            Trigger::At if query.is_empty() => "Jobs, features, design and artifacts",
+            Trigger::At => crate::job_view::offer::AT_LABEL,
             Trigger::Hash => "Tag an issue or pull request",
         }
     }
 
     /// `features` are those of the project the sheet's repository is in: a feature whose title, area or slug holds the query.
-    pub fn rows(&self, trigger: Trigger, query: &str, features: &[super::story::FeatureChoice]) -> Vec<Row> {
+    /// `design` is the repository's design catalogue and `artifacts` those of the project's Jobs, each read as the Job box reads them.
+    pub fn rows(&self, trigger: Trigger, query: &str, features: &[super::story::FeatureChoice], design: &[crate::job_view::offer::Designed], artifacts: &[ipc::ProjectArtifact]) -> Vec<Row> {
         let needle = query.to_lowercase();
         match trigger {
             Trigger::At => {
@@ -308,6 +330,7 @@ impl Mentions {
                     standing: None,
                     insert: format!("@{} ", one.title).into(),
                     feature: None,
+                    tag: None,
                 });
                 let featured = features
                     .iter()
@@ -321,6 +344,7 @@ impl Mentions {
                         standing: None,
                         insert: format!("@{} ", one.title).into(),
                         feature: Some(one.slug.clone()),
+                        tag: None,
                     });
                 let files = self
                     .files
@@ -335,8 +359,30 @@ impl Mentions {
                         standing: None,
                         insert: format!("@{path} ").into(),
                         feature: None,
+                        tag: None,
                     });
-                jobs.chain(featured).chain(files).collect()
+                // The design entries and the artifacts, as the Job box lists them, the artifact's Job at the row's right.
+                let tagged = crate::job_view::offer::at_rows(&[], &[], design, artifacts, Vec::new(), query).into_iter().filter_map(|row| {
+                    let crate::job_view::offer::Pick::Tag { kind, id, title, url } = row.pick else { return None };
+                    let glyph = match kind {
+                        ipc::TagKind::Artifact => match crate::job_view::offer::artifact_form(id.split_once('/').map_or("", |(_, id)| id)) {
+                            ipc::ArtifactForm::Sketch => Glyph::Sketch,
+                            ipc::ArtifactForm::Draft => Glyph::Draft,
+                            ipc::ArtifactForm::Page => Glyph::Page,
+                        },
+                        _ => Glyph::Design,
+                    };
+                    Some(Row {
+                        glyph,
+                        name: row.name.into(),
+                        says: Some(row.says.into()),
+                        standing: row.project.map(Into::into),
+                        insert: format!("@{title} ").into(),
+                        feature: None,
+                        tag: Some(ipc::SessionTag { kind, id, title, url }),
+                    })
+                });
+                jobs.chain(featured).chain(tagged).chain(files).collect()
             }
             Trigger::Hash => {
                 let numbered = !needle.is_empty() && needle.chars().all(|ch| ch.is_ascii_digit());
@@ -372,6 +418,7 @@ impl Mentions {
                         standing: one.standing.clone(),
                         insert: format!("{} {} ", one.reference, one.title).into(),
                         feature: None,
+                        tag: None,
                     })
                     .collect()
             }
@@ -456,7 +503,7 @@ mod tests {
             tickets: Vec::new(),
         };
         let features = [choice("Feature catalog", "Library", "feature-catalog", Choice::Feature), choice("Library", "", "library", Choice::Area)];
-        let rows = mentions.rows(Trigger::At, "", &features);
+        let rows = mentions.rows(Trigger::At, "", &features, &[], &[]);
         let listed: Vec<(Glyph, &str, Option<&str>)> = rows.iter().map(|row| (row.glyph, row.name.as_ref(), row.feature.as_deref())).collect();
         assert_eq!(listed, [(Glyph::Job, "Catalog the library", None), (Glyph::Feature, "Feature catalog", Some("feature-catalog"))], "Jobs, then the features, and no area or file");
         assert_eq!(rows[1].insert.as_ref(), "@Feature catalog ");
@@ -465,7 +512,7 @@ mod tests {
 
     #[test]
     fn the_at_menu_is_labelled_for_jobs_and_features_until_something_is_typed() {
-        assert_eq!(Mentions::label(Trigger::At, ""), "Jobs and features");
-        assert_eq!(Mentions::label(Trigger::At, "fe"), "Tag a Job, a feature or a file");
+        assert_eq!(Mentions::label(Trigger::At, ""), "Jobs, features, design and artifacts");
+        assert_eq!(Mentions::label(Trigger::At, "fe"), "Tag a Job, a feature, a design entry, an artifact or a file");
     }
 }

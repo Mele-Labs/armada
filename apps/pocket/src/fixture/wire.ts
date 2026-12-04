@@ -31,7 +31,12 @@ import { mateJobs, type Mates } from "./firstMate";
 import { bigMap, childMap, phoneMap } from "./jobMap";
 import { fleetAsksAt, RV_SKETCH, RV_SKETCH_TEXT, rvArtifacts } from "./review";
 
-import type { FeaturesBody, PhoneSession } from "../gateway";
+import type {
+  DesignCatalogueBody,
+  FeaturesBody,
+  PhoneSession,
+  ProjectArtifactsBody,
+} from "../gateway";
 
 export type FixtureMedia = {
   file: string;
@@ -79,11 +84,63 @@ export type FixtureMac = {
   repositories: string[];
   /** What `/api/features` serves, by project id. */
   features?: Record<string, FeaturesBody>;
+  /** What `/api/sessions/design_catalogue` serves, whatever the Job: its `area` takes the components or the patterns. */
+  design?: Required<DesignCatalogueBody>;
+  /** What `/api/sessions/project_artifacts` serves, by project id. */
+  projectArtifacts?: Record<string, ProjectArtifactsBody>;
   usage: PlanUsage;
   models: ModelChoices;
   /** The first mates' contracts, records and the rest, once `seedMates` gave the Mac its first mates. `firstMate.ts`. */
   mates?: Mates;
 };
+
+/** The design catalogue: six components, one past what `@` shows, and two patterns. */
+const ARMADA_DESIGN: Required<DesignCatalogueBody> = {
+  components: [
+    "Button",
+    "Badge",
+    "Select",
+    "Tooltip",
+    "Kbd",
+    "Pill",
+  ].map((name) => ({
+    name,
+    file: `apps/pocket/src/kit/components/primitives/${name}/${name}.tsx`,
+  })),
+  patterns: [
+    {
+      name: "Empty state",
+    },
+    {
+      name: "Settings row",
+    },
+  ],
+};
+
+/** The live artifacts of the Armada project's Jobs, newest first. */
+const ARMADA_ARTIFACTS: ProjectArtifactsBody = [
+  {
+    job: "a1",
+    job_title: "Slot pool layout",
+    id: "sketch:Slot layout",
+    form: "sketch",
+    title: "Slot layout",
+  },
+  {
+    job: "a3",
+    job_title: "Phone composer",
+    id: "draft:Send button",
+    form: "draft",
+    title: "Send button",
+  },
+  {
+    job: "a3",
+    job_title: "Phone composer",
+    id: ".armada/documents/composer.html",
+    form: "page",
+    title: "Composer at 390 px",
+  },
+];
 
 /** The Armada project's catalog, as `list_features` answers it: areas in their order, each with its features. */
 const ARMADA_FEATURES: FeaturesBody = {
@@ -2305,6 +2362,10 @@ ${Array.from(
       fleetAsks: fleetAsksAt(now),
       features: {
         armada: ARMADA_FEATURES,
+      },
+      design: ARMADA_DESIGN,
+      projectArtifacts: {
+        armada: ARMADA_ARTIFACTS,
       },
     },
     [origins.laptop]: {

@@ -869,6 +869,47 @@ pub fn repositories() -> Vec<ipc::RepositorySummary> {
         .repositories
 }
 
+/// The design catalogue of the walks' repositories, as `GET /sessions/design_catalogue` answers its components and its patterns.
+pub fn design_catalogue() -> (Vec<ipc::CatalogueComponent>, Vec<ipc::CataloguePattern>) {
+    let component = |name: &str, file: &str| ipc::CatalogueComponent { name: name.into(), file: file.into(), ..ipc::CatalogueComponent::default() };
+    let pattern = |name: &str| ipc::CataloguePattern { name: name.into(), note: None, html: String::new() };
+    (
+        vec![
+            component("JobCard", "packages/components/src/JobCard/JobCard.tsx"),
+            component("PullRequestCard", "packages/components/src/PullRequestCard/PullRequestCard.tsx"),
+            component("Kbd", "packages/components/src/Kbd/Kbd.tsx"),
+            component("Toast", "packages/components/src/Toast/Toast.tsx"),
+            component("StatusGlyph", "packages/components/src/StatusGlyph/StatusGlyph.tsx"),
+            component("Tooltip", "packages/components/src/Tooltip/Tooltip.tsx"),
+        ],
+        vec![pattern("Empty state"), pattern("Skeleton rows"), pattern("Toolbar with search")],
+    )
+}
+
+/// The live artifacts of a project's Jobs, newest first, as `GET /sessions/project_artifacts` answers them: Armada's two
+/// Jobs hold a sketch, a draft and a page each; any other project holds none.
+pub fn project_artifacts(project: &str) -> Vec<ipc::ProjectArtifact> {
+    if project != "armada" {
+        return Vec::new();
+    }
+    let one = |job: &str, job_title: &str, id: &str, form: ipc::ArtifactForm, title: &str, at: &str| ipc::ProjectArtifact {
+        job: ipc::SessionId::carried(job),
+        job_title: job_title.into(),
+        id: id.into(),
+        form,
+        title: title.into(),
+        at: ipc::Instant::carried(at),
+    };
+    let (merge, rows) = ("Fix the merge line freshness chip", "Move Bridge's thread rows into Fleet");
+    vec![
+        one("mock-01", merge, "sketch:Freshness chip states", ipc::ArtifactForm::Sketch, "Freshness chip states", "2026-11-15T14:20:00Z"),
+        one("mock-03", rows, "sketch:Thread row layout", ipc::ArtifactForm::Sketch, "Thread row layout", "2026-11-15T14:10:00Z"),
+        one("mock-01", merge, "draft:Description for #3391", ipc::ArtifactForm::Draft, "Description for #3391", "2026-11-15T13:55:00Z"),
+        one("mock-03", rows, ".armada/documents/thread-rows.html", ipc::ArtifactForm::Page, "Thread rows in Fleet", "2026-11-15T13:40:00Z"),
+        one("mock-01", merge, ".armada/documents/merge-line.html", ipc::ArtifactForm::Page, "Merge line design", "2026-11-15T13:20:00Z"),
+    ]
+}
+
 /// The folders of the walks' repositories, as `GET /repository_areas` would answer them: the New project
 /// sheet opens a repository on these.
 pub fn repository_areas() -> ipc::RepositoryAreas {

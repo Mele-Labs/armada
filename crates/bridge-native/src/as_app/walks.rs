@@ -135,3 +135,9 @@ fn a_walk_played_twice_draws_the_same_pictures() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+
+/// @ in a Job's box lists the design catalogue and the project's artifacts; a component and a sketch picked are chips.
+#[test]
+fn at_lists_the_design_catalogue_and_the_projects_artifacts() {
+    plays("native-at-design-artifacts");
+}
