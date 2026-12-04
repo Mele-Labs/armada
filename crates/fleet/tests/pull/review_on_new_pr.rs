@@ -154,3 +154,54 @@ async fn a_new_pull_request_is_a_row_of_to_review_whose_run_review_starts_the_ru
     let again = rig.fleet.fleet_ask_answered(AnswerFleetAsk { id: ask.row.id.clone(), choice: 0 }).await;
     assert!(again.is_err(), "a second pick finds nothing standing");
 }
+
+/// The project's rule sets `tools` (each a YAML tool) on: Kit's rules folder, which applies to every repository.
+fn rule_offering(rig: &Rig, tools: &str) {
+    let folder = Path::new(&rig.fleet.host().kit_home).join("rules");
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let rule = format!("version: 1\nrule_id: review_my_prs\nname: Review my PRs\nwhen: {{ job: pull_request_opened }}\ndo:\n  - run_review_tools:\n      tools:\n{tools}");
+    std::fs::write(folder.join("review_my_prs.yml"), rule).expect("a rule file");
+}
+
+#[tokio::test]
+async fn a_tool_on_others_is_offered_on_a_teammates_pull_request_and_runs_nothing_by_itself() {
+    let rig = rig_naming("", &["security", "style"]).await;
+    rule_offering(&rig, "        - { id: security, on: [others] }\n        - { id: style, on: [others], off: true }\n");
+    look(&rig, &[7]).await;
+    look(&rig, &[7, 8]).await;
+
+    let listed = rig.fleet.list_to_review(None).await.expect("listed").fleet;
+    assert_eq!(listed.len(), 1);
+    assert_eq!((listed[0].row.text.as_str(), listed[0].why.as_str()), ("New pull request #8", "Run review starts security on it."), "style is off");
+    assert!(rig.fleet.get_review_runs(rig.manifest.clone(), 8).await.expect("read").runs.is_empty(), "offered, never run by itself");
+}
+
+#[tokio::test]
+async fn a_pull_request_a_job_holds_is_offered_nothing() {
+    let rig = rig_naming("", &["security"]).await;
+    rule_offering(&rig, "        - { id: security, on: [others] }\n");
+    due(&rig, &[7]).await;
+    let now = rig.fleet.now().as_str().to_string();
+    let held = store::KeptAttachment {
+        holder: store::Holder::session("a-job"),
+        kind: "pr".into(),
+        manifest_id: rig.manifest.as_str().into(),
+        target: "8".into(),
+        state: store::AttachmentState::Standing,
+        detail: Default::default(),
+        since: now.clone(),
+        changed_at: now,
+    };
+    rig.fleet.store().lock().await.attach(&held, false).expect("kept");
+
+    assert_eq!(due(&rig, &[7, 8, 9]).await, [(9, tools(&["security"]))], "the Job's own 8 is not offered");
+}
+
+#[tokio::test]
+async fn the_rules_others_and_the_projects_review_on_new_pr_are_offered_together() {
+    let rig = rig_naming("style, security", &["security", "style"]).await;
+    rule_offering(&rig, "        - { id: security, on: [opened, others] }\n");
+    due(&rig, &[7]).await;
+
+    assert_eq!(due(&rig, &[7, 8]).await, [(8, tools(&["security", "style"]))], "each once, the rule's first");
+}

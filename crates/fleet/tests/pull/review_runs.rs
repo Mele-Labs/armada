@@ -457,6 +457,8 @@ fn save(scope: ReviewToolScope, name: &str, prompt: &str, overwrite: bool) -> Sa
         name: name.into(),
         prompt: prompt.into(),
         model: None,
+        effort: None,
+        harness: None,
         overwrite,
     }
 }

@@ -33,7 +33,6 @@ mod mods;
 mod prefs;
 pub mod overlay;
 mod project;
-mod review_offer;
 mod judge_rule;
 mod review_rule;
 pub mod screen;

@@ -243,6 +243,9 @@ pub enum ReviewTrigger {
     Push,
     /// The Job said its pull request is ready, with `ready_for_checks`.
     Ready,
+    /// Fleet saw a pull request no Job opened. The tool is offered on the owner's Needs you, never run by itself,
+    /// and holds nothing.
+    Others,
 }
 
 impl ReviewTrigger {
@@ -264,6 +267,13 @@ pub struct RuleReviewTool {
     /// An open finding of it holds the merge. Absent is advisory.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub blocking: bool,
+    /// Kept with its settings but never run. Absent runs it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub off: bool,
+    /// Ask me: where a moment of it matches, it waits on the pull request's `check_ask` for the owner's OK instead of
+    /// running. Absent starts it by itself (Auto).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub ask: bool,
 }
 
 /// Where a review tool applies: empty means always, any entry of one list matches, and every list

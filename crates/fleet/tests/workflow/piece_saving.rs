@@ -324,6 +324,59 @@ async fn review_tool_moments_blocking_and_the_cap_survive_a_save() {
     assert_eq!(wire::rule(&read).does, sent.does, "{written}");
 }
 
+/// A tool switched off in Bridge keeps its moments, blocking and narrowing through a save, and only an off tool says `off`.
+#[tokio::test]
+async fn a_tool_switched_off_keeps_its_settings_through_a_save() {
+    let rig = rig_placing(None);
+    let (_, piece) = rule_of(RUNS_REVIEW_TOOLS);
+    let LifecyclePiece::Rule { mut rule } = piece else { panic!("a rule") };
+    let ipc::RuleAct::RunReviewTools { tools, .. } = &mut rule.does[0].what else { panic!("run_review_tools") };
+    tools[1].on = vec![ipc::ReviewTrigger::Push];
+    tools[1].blocking = true;
+    tools[1].off = true;
+    let sent = rule.clone();
+    let saved = rig.fleet.lifecycle_piece_saved(saving(LifecyclePiece::Rule { rule }, false)).expect("saved");
+    let written = std::fs::read_to_string(&saved.file).expect("a file");
+    assert!(written.contains("- id: adversarial\n      on:\n      - push\n      blocking: true\n      off: true\n      only:\n"), "{written}");
+    assert_eq!(written.matches("off:").count(), 1, "a tool that runs writes no `off`: {written}");
+    let read = config::parse_rule(Path::new(&saved.file), &written).expect("reads");
+    assert_eq!(wire::rule(&read).does, sent.does, "{written}");
+}
+
+/// A tool set to Ask me writes `ask: true` and reads back the same; a tool on Auto writes no `ask`.
+#[tokio::test]
+async fn a_tool_set_to_ask_me_survives_a_save() {
+    let rig = rig_placing(None);
+    let (_, piece) = rule_of(RUNS_REVIEW_TOOLS);
+    let LifecyclePiece::Rule { mut rule } = piece else { panic!("a rule") };
+    let ipc::RuleAct::RunReviewTools { tools, .. } = &mut rule.does[0].what else { panic!("run_review_tools") };
+    tools[1].blocking = true;
+    tools[1].ask = true;
+    let sent = rule.clone();
+    let saved = rig.fleet.lifecycle_piece_saved(saving(LifecyclePiece::Rule { rule }, false)).expect("saved");
+    let written = std::fs::read_to_string(&saved.file).expect("a file");
+    assert!(written.contains("- id: adversarial\n      blocking: true\n      ask: true\n"), "{written}");
+    assert_eq!(written.matches("ask:").count(), 1, "a tool on Auto writes no `ask`: {written}");
+    let read = config::parse_rule(Path::new(&saved.file), &written).expect("reads");
+    assert_eq!(wire::rule(&read).does, sent.does, "{written}");
+}
+
+/// A tool offered on others' pull requests writes `others` and reads back the same.
+#[tokio::test]
+async fn a_tool_offered_on_others_pull_requests_survives_a_save() {
+    let rig = rig_placing(None);
+    let (_, piece) = rule_of(RUNS_REVIEW_TOOLS);
+    let LifecyclePiece::Rule { mut rule } = piece else { panic!("a rule") };
+    let ipc::RuleAct::RunReviewTools { tools, .. } = &mut rule.does[0].what else { panic!("run_review_tools") };
+    tools[0].on = vec![ipc::ReviewTrigger::Push, ipc::ReviewTrigger::Others];
+    let sent = rule.clone();
+    let saved = rig.fleet.lifecycle_piece_saved(saving(LifecyclePiece::Rule { rule }, false)).expect("saved");
+    let written = std::fs::read_to_string(&saved.file).expect("a file");
+    assert!(written.contains("- id: risks\n      on:\n      - push\n      - others\n"), "{written}");
+    let read = config::parse_rule(Path::new(&saved.file), &written).expect("reads");
+    assert_eq!(wire::rule(&read).does, sent.does, "{written}");
+}
+
 /// What a person opens reads as the keys the parsers take, in the order a hand-written file has them.
 #[tokio::test]
 async fn a_saved_file_is_plain_yaml_with_the_keys_a_person_would_write() {

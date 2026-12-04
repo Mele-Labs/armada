@@ -793,8 +793,9 @@ pub use review_change_sets::{
     PracticeVerdict,
 };
 pub use pr_checks::{
-    CheckFindingMarked, CheckLeftover, CheckLeftovers, ChecksStarted, FindingMark, MarkCheckFinding, PrCheckFinding, PrCheckTool,
-    PrCheckToolState, PrChecksState, ReadyForChecks, ReleaseCheckCap, RuleOnDispute, SendBackCheckFinding, WaiveCheckFinding,
+    AskedCheck, CheckAsk, CheckAskAnswered, CheckFindingMarked, CheckLeftover, CheckLeftovers, ChecksStarted, FindingMark,
+    MarkCheckFinding, PrCheckFinding, PrCheckTool, PrCheckToolState, PrChecksState, ReadyForChecks, ReleaseCheckCap, RuleOnDispute,
+    RunAskedChecks, SendBackCheckFinding, SkipAskedChecks, WaiveCheckFinding,
 };
 pub use pull_request_notes::{
     NoteSide, NoteStatus, PullRequestNote, PullRequestNotes, ResolvePullRequestNote, SavePullRequestNote,

@@ -232,6 +232,9 @@ pub struct Walk {
     pub steps: &'static [Step],
 }
 
+/// The leftovers ask on the Needs you card, as `native-check-leftovers` aims at it.
+const CARD: &str = "Checks left: PR #212 \u{b7} Add invoice export";
+
 /// The screens a walk can play on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Screen {
@@ -3282,6 +3285,48 @@ pub static WALKS: &[Walk] = &[
         ],
     },
     Walk {
+        name: "native-check-leftovers",
+        title: "What a pull request's review tools left after the Job's fix round, as an ask on the Needs you card",
+        screen: Screen::Jobs,
+        scenario: "check-leftovers",
+        steps: &[
+            step("A Job whose pull request's review tools left something: the Needs you card over the box asks its question first", Verb::Press, "row", "Native Bridge foundation"),
+            step("\u{203a} steps to the next ask: what the review tools left, with the pull request as its question", Verb::Open("button", "Next ask"), "article", CARD),
+            step("Under it, what the Job fixed and that the merge is held", Verb::Look, "status", "The Job fixed 3 findings. The merge is held."),
+            step("Each finding is one shut row: its dot, title, tool and weight, file, and Disputed where the Job disputes it", Verb::Look, "list", "Findings left"),
+            step("A press opens the blocking one: its detail, its lines at the head, and the Job's reason", Verb::Open("button", "Show Date filter built by string concatenation"), "group", "Lines 48 on"),
+            step("The Job's dispute stands under the lines, then the acts on it", Verb::Look, "listitem", "Date filter built by string concatenation, SQL safety Blocking, src/db/export.rs:48\u{2013}52"),
+            step("Its file opens the PR beside the Job on Files, landed on the finding's lines", Verb::Open("link", "src/db/export.rs:48\u{2013}52"), "group", "Lines 48 to 52 of src/db/export.rs"),
+            step("Esc puts the PR away", Verb::Key("escape"), "article", CARD),
+            step("Discuss's tooltip says what it does", Verb::Hover, "button", "Discuss, Date filter built by string concatenation"),
+            step("Discuss quotes the finding into the box, the caret under it", Verb::Open("button", "Discuss, Date filter built by string concatenation"), "textbox", "Message"),
+            step("A press on the row shuts it again", Verb::Open("button", "Hide Date filter built by string concatenation"), "button", "Show Date filter built by string concatenation"),
+            step("Checks past the cap wait, with the press that runs them", Verb::Look, "status", "Checks held at this PR's $4.00 cap"),
+            step("Its tooltip says how far they run", Verb::Hover, "button", "Run them"),
+            step("Run them starts the held checks", Verb::Gone, "button", "Run them"),
+            step("They go on until the next push", Verb::Look, "status", "Runs go on until the next push"),
+            step("\u{2039} steps back to the question, which still waits", Verb::Open("button", "Previous ask"), "article", "Question: Which date format does the export write?"),
+            step("Esc folds the card to its band, and the thread has its room", Verb::Key("escape"), "region", "Thread"),
+            step("In the thread, the checks card marks Risks blocking", Verb::Wheel("region", "Thread", -240), "group", "Risks, blocking"),
+            step("Its finding holds the merge, and the Job's dispute stands under it", Verb::Look, "listitem", "Retry loop has no cap in sync_orders, blocking, Disputed: sync_orders stops after five tries, in the caller."),
+        ],
+    },
+    Walk {
+        name: "native-check-ask",
+        title: "Ask me checks waiting on a pull request, as one ask on the Needs you card",
+        screen: Screen::Jobs,
+        scenario: "check-ask",
+        steps: &[
+            step("A Job whose pull request has Ask me checks: the Needs you card asks to run them", Verb::Press, "row", "Native Bridge foundation"),
+            step("The PR is the question, and a blocking check means the merge waits too", Verb::Look, "status", "These checks wait for your OK. The merge waits for your answer."),
+            step("Each check with its model and files, and Blocking where it blocks, every one ticked", Verb::Look, "list", "Checks to run"),
+            step("Run says how many it runs", Verb::Hover, "button", "Run 3"),
+            step("A press unticks Risks", Verb::Press, "checkbox", "Risks, Opus, All files"),
+            step("Run now says 2", Verb::Look, "button", "Run 2"),
+            step("Run 2 runs those two and skips Risks, and the ask goes", Verb::Gone, "button", "Run 2"),
+        ],
+    },
+    Walk {
         name: "native-handoff-card",
         title: "A Job past its context limit asks whether it carries on in a new Job",
         screen: Screen::Jobs,
@@ -4099,6 +4144,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::Settings,
         scenario: "pr-checks",
         steps: crate::settings::walk::REVIEW_RULE_STEPS,
+    },
+    Walk {
+        name: crate::settings::walk::REVIEW_CHECKS,
+        title: "Review checks: chips, files, prompt and the cap per PR",
+        screen: Screen::Settings,
+        scenario: "pr-checks",
+        steps: crate::settings::walk::REVIEW_CHECKS_STEPS,
     },
     Walk {
         name: crate::settings::walk::JUDGE_RULES,

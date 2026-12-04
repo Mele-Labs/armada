@@ -6,8 +6,9 @@
 //! on it. A newer approval of the same walk replaces the older pictures, and where none could be taken
 //! nothing is kept and the Job is told.
 //!
-//! **Before the Job's pull request opens, and on a push to one that is open**, each look the Job kept is
-//! set against the Job's head commit (`crate::approved_looks_checking`). A drift goes to the Job, never to him.
+//! **Before the Job's pull request opens, and on a push to one that is open**, each look the Job kept for
+//! that branch is set against its head commit (`crate::approved_looks_checking`). A drift goes to the Job,
+//! never to him.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -91,6 +92,25 @@ struct Taking {
     commit: String,
     binary: PathBuf,
     walks: config::Walks,
+    /// The Job's slot, where the branch the look was approved on is read.
+    slot: Option<PathBuf>,
+}
+
+/// The branch of `slot` that holds `commit`: the one it stands on where that holds it, else the one
+/// branch that does. **`None` where none or several do**: such a look is compared by its walk alone.
+pub fn branch_of(slot: &Path, commit: &str) -> Option<String> {
+    use crate::walk_builds::git;
+    if let Ok(current) = git(slot, &["symbolic-ref", "--short", "-q", "HEAD"]) {
+        if git(slot, &["merge-base", "--is-ancestor", commit, "HEAD"]).is_ok() {
+            return Some(current);
+        }
+    }
+    let holding = git(slot, &["branch", "--format=%(refname:short)", "--contains", commit]).ok()?;
+    let mut branches = holding.lines().filter(|line| !line.trim().is_empty());
+    match (branches.next(), branches.next()) {
+        (Some(one), None) => Some(one.trim().to_string()),
+        _ => None,
+    }
 }
 
 impl Fleet {
@@ -120,7 +140,12 @@ impl Fleet {
         let Some(walks) = self.walks_declared(&hosting.manifest_id).filter(|walks| walks.shots().is_some()) else { return };
         let home = self.host().home.clone();
         let binary = crate::walk_builds::binary_of(&home, &crate::walk_builds::key_of(&hosting.manifest_id), &build.commit, &walks);
-        let taking = Taking { session: session.to_string(), walk, url: address.to_string(), commit: build.commit, binary, walks };
+        let slot = self
+            .repositories()
+            .serving(&hosting.manifest_id)
+            .filter(|_| hosting.lease_slot.is_some())
+            .map(|served| PathBuf::from(Self::directory_of(&served, &hosting)));
+        let taking = Taking { session: session.to_string(), walk, url: address.to_string(), commit: build.commit, binary, walks, slot };
         let fleet = Arc::clone(self);
         tokio::spawn(async move { fleet.look_taken(taking).await });
     }
@@ -139,11 +164,19 @@ impl Fleet {
         });
         match made {
             Ok(()) => {
+                let branch = match taking.slot.clone() {
+                    Some(slot) => {
+                        let commit = taking.commit.clone();
+                        tokio::task::spawn_blocking(move || branch_of(&slot, &commit)).await.ok().flatten()
+                    }
+                    None => None,
+                };
                 let look = store::KeptLook {
                     session_id: taking.session.clone(),
                     walk: taking.walk.clone(),
                     url: taking.url.clone(),
                     commit: taking.commit.clone(),
+                    branch,
                     at: self.now().as_str().to_string(),
                     folder: folder.display().to_string(),
                 };

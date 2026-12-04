@@ -5,6 +5,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use adapter_traits::Effort;
 use api::{HostedSessions, PullRequestPanel};
 use ipc::{CheckLeftovers, PrChecksState, ReleaseCheckCap, ReviewRunKind, SessionId, SessionRow, StartReviewRun, WaitingSource};
 use testkit::FakeJudge;
@@ -44,6 +45,29 @@ async fn a_tool_runs_on_the_model_its_file_names_and_one_naming_none_on_the_revi
     settled(&fleet, &id).await;
 
     assert_eq!(judge.models(), ["a-better-model", "a-model"], "the tool's own model, then models.review");
+}
+
+#[tokio::test]
+async fn a_tool_runs_at_the_effort_its_file_names_and_one_naming_a_harness_fleet_does_not_run_is_refused() {
+    let home = TempDir::new();
+    let judge = Arc::new(FakeJudge::saying(NONE));
+    let fleet = a_fleet_judged_by(&home, Arc::clone(&judge));
+    let (id, root) = manifest(&fleet);
+    let folder = std::path::Path::new(&root).join(".armada/review-tools");
+    std::fs::create_dir_all(&folder).expect("a folder");
+    std::fs::write(folder.join("deep.md"), "---\nkind: tool\nname: Deep\neffort: high\nharness: a-harness\n---\nRead it closely.\n").expect("a tool");
+    std::fs::write(folder.join("deeper.md"), "---\nkind: tool\nname: Deeper\nmodel: a-better-model\neffort: max\n---\nRead it closer.\n").expect("a tool");
+    std::fs::write(folder.join("elsewhere.md"), "---\nkind: tool\nname: Elsewhere\nharness: another-harness\n---\nRead it.\n").expect("a tool");
+
+    Arc::clone(&fleet).start_review_run(id.clone(), a_run_of("deep")).await.expect("started");
+    settled(&fleet, &id).await;
+    Arc::clone(&fleet).start_review_run(id.clone(), a_run_of("deeper")).await.expect("started");
+    settled(&fleet, &id).await;
+    let refused = Arc::clone(&fleet).start_review_run(id.clone(), a_run_of("elsewhere")).await;
+
+    assert_eq!(judge.models(), ["a-model", "a-better-model"], "the review model, then the tool's own");
+    assert_eq!(judge.efforts(), [Some(Effort::High), Some(Effort::Max)]);
+    assert!(refused.is_err(), "Fleet runs one harness, and the file names another");
 }
 
 /// The thread's row of the set at `head`.

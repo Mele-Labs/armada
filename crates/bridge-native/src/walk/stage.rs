@@ -211,6 +211,9 @@ impl Stage {
                 if walk.name == crate::settings::walk::REVIEW_RULE {
                     over.update(cx, |over, cx| over.with_review_rule(cx));
                 }
+                if walk.name == crate::settings::walk::REVIEW_CHECKS {
+                    over.update(cx, |over, cx| over.with_review_checks(cx));
+                }
                 if walk.name == crate::settings::walk::JUDGE_RULES {
                     over.update(cx, |over, cx| over.with_judge_rules(cx));
                 }

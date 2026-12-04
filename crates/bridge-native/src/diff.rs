@@ -183,6 +183,16 @@ pub struct Slots {
     pub wrap: bool,
     /// Each line's coloured code, by its place in the file; a line with none is drawn plain.
     pub hues: Vec<Option<crate::syntax::Pieces>>,
+    /// Lines a press elsewhere landed on, such as a review finding's range, tinted in the accent.
+    pub marked: Option<Marked>,
+}
+
+/// The lines a host marks, by their place in the file, the name the first of them carries, and what is told
+/// where the first is drawn, so the host can bring it into view.
+pub struct Marked {
+    pub lines: Vec<usize>,
+    pub name: SharedString,
+    pub drawn: Rc<dyn Fn(gpui::Bounds<gpui::Pixels>, &mut Window)>,
 }
 
 /// A file's lines alone, with no path above them: what a pull request's Files section and a thread's
@@ -267,6 +277,8 @@ pub fn lines_with(id: impl Into<SharedString>, lines: &[DiffLine], look: &Look, 
                     said,
                 )
             });
+            let marked = slots.marked.as_ref().is_some_and(|marked| marked.lines.contains(&at));
+            let first_marked = slots.marked.as_ref().filter(|marked| marked.lines.first() == Some(&at));
             let text = div()
                 .relative()
                 .px(look.length(token::SPACE_3))
@@ -274,7 +286,11 @@ pub fn lines_with(id: impl Into<SharedString>, lines: &[DiffLine], look: &Look, 
                 .when(!wrap, |row| row.whitespace_nowrap())
                 .when_some(ground, |row, ground| row.bg(look.color(ground)))
                 .text_color(if line.collides.is_some() { collides } else { look.color(ink) })
-                .children(picked.then(|| div().absolute().inset_0().bg(accent.opacity(0.16))))
+                .children((picked || marked).then(|| div().absolute().inset_0().bg(accent.opacity(0.16))))
+                .children(first_marked.map(|marked| {
+                    let drawn = marked.drawn.clone();
+                    gpui::canvas(move |bounds, window, _| drawn(bounds, window), |_, _, _, _| {}).absolute().inset_0()
+                }))
                 .children(picked.then(|| div().absolute().left_0().top_0().bottom_0().w(look.length(token::SPACE_1)).bg(accent)))
                 .when(line.collides.is_some(), |row| row.child(div().absolute().left_0().top_0().bottom_0().w(px(2.)).bg(collides)))
                 .child(code_of(line, slots.hues.get(at).cloned().flatten(), wrap, look))
@@ -294,7 +310,11 @@ pub fn lines_with(id: impl Into<SharedString>, lines: &[DiffLine], look: &Look, 
                     .text_color(look.color(token::FG_DEFAULT))
                     .child(under)
             });
-            div().group(group).relative().flex().flex_col().child(text).children(under).into_any_element()
+            let row = div().group(group).relative().flex().flex_col().child(text).children(under);
+            match first_marked {
+                Some(marked) => labelled(row.id(ElementId::Name(format!("{id}:marked").into())), Role::Group, marked.name.clone()).into_any_element(),
+                None => row.into_any_element(),
+            }
         })
         .collect();
     div()

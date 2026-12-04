@@ -276,6 +276,10 @@ enum ReviewToolText<'a> {
         on: Option<&'a [ReviewTrigger]>,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         blocking: bool,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        off: bool,
+        #[serde(skip_serializing_if = "std::ops::Not::not")]
+        ask: bool,
         #[serde(skip_serializing_if = "Option::is_none")]
         only: Option<NarrowingText<'a>>,
     },
@@ -338,9 +342,9 @@ fn act_of(act: &RuleAct) -> ActText<'_> {
                             paths: &tool.only.paths,
                             features: &tool.only.features,
                         });
-                        match (on, tool.blocking, only) {
-                            (None, false, None) => ReviewToolText::Bare(&tool.id),
-                            (on, blocking, only) => ReviewToolText::Keyed { id: &tool.id, on, blocking, only },
+                        match (on, tool.blocking, tool.off, tool.ask, only) {
+                            (None, false, false, false, None) => ReviewToolText::Bare(&tool.id),
+                            (on, blocking, off, ask, only) => ReviewToolText::Keyed { id: &tool.id, on, blocking, off, ask, only },
                         }
                     })
                     .collect(),

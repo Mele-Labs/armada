@@ -23,7 +23,7 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use adapter_traits::{Ask, Heard, JudgeCall, ModelClient};
+use adapter_traits::{Ask, Effort, Heard, JudgeCall, ModelClient};
 
 /// A judge that answers whatever the test wrote.
 #[derive(Debug)]
@@ -37,6 +37,8 @@ pub struct FakeJudge {
     asked: Mutex<Vec<String>>,
     /// The model each question was put to, beside [`FakeJudge::asked`].
     models: Mutex<Vec<String>>,
+    /// The effort each question was put at, beside [`FakeJudge::asked`].
+    efforts: Mutex<Vec<Option<Effort>>>,
     /// The checkout each question's call could read, beside [`FakeJudge::asked`].
     directories: Mutex<Vec<Option<String>>>,
     /// How long the rendered program takes before it answers. Zero on every
@@ -65,6 +67,7 @@ impl FakeJudge {
             printed: None,
             asked: Mutex::new(Vec::new()),
             models: Mutex::new(Vec::new()),
+            efforts: Mutex::new(Vec::new()),
             directories: Mutex::new(Vec::new()),
             taking: Duration::ZERO,
             streaming: 0,
@@ -100,6 +103,7 @@ impl FakeJudge {
             printed: None,
             asked: Mutex::new(Vec::new()),
             models: Mutex::new(Vec::new()),
+            efforts: Mutex::new(Vec::new()),
             directories: Mutex::new(Vec::new()),
             taking: Duration::ZERO,
             streaming: 0,
@@ -118,6 +122,7 @@ impl FakeJudge {
             printed: None,
             asked: Mutex::new(Vec::new()),
             models: Mutex::new(Vec::new()),
+            efforts: Mutex::new(Vec::new()),
             directories: Mutex::new(Vec::new()),
             taking: Duration::ZERO,
             streaming: 0,
@@ -137,6 +142,7 @@ impl FakeJudge {
             printed: Some((stdout.to_string(), stderr.to_string())),
             asked: Mutex::new(Vec::new()),
             models: Mutex::new(Vec::new()),
+            efforts: Mutex::new(Vec::new()),
             directories: Mutex::new(Vec::new()),
             taking: Duration::ZERO,
             streaming: 0,
@@ -159,6 +165,7 @@ impl FakeJudge {
             printed: None,
             asked: Mutex::new(Vec::new()),
             models: Mutex::new(Vec::new()),
+            efforts: Mutex::new(Vec::new()),
             directories: Mutex::new(Vec::new()),
             taking: Duration::ZERO,
             streaming: 0,
@@ -229,6 +236,11 @@ impl FakeJudge {
         self.models.lock().expect("not poisoned").clone()
     }
 
+    /// The effort each question in [`FakeJudge::asked`] was put at, in order.
+    pub fn efforts(&self) -> Vec<Option<Effort>> {
+        self.efforts.lock().expect("not poisoned").clone()
+    }
+
     /// The checkout each call in [`FakeJudge::asked`] was given to read, in
     /// order, or `None` for a call that could read nothing.
     pub fn directories(&self) -> Vec<Option<String>> {
@@ -270,6 +282,10 @@ impl ModelClient for FakeJudge {
             .lock()
             .expect("not poisoned")
             .push(ask.model().as_str().to_string());
+        self.efforts
+            .lock()
+            .expect("not poisoned")
+            .push(ask.model().effort());
         self.directories
             .lock()
             .expect("not poisoned")
@@ -318,6 +334,10 @@ impl ModelClient for FakeJudge {
             .lock()
             .expect("not poisoned")
             .push(ask.model().as_str().to_string());
+        self.efforts
+            .lock()
+            .expect("not poisoned")
+            .push(ask.model().effort());
         self.directories
             .lock()
             .expect("not poisoned")
