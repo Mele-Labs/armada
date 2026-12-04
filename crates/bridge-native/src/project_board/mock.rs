@@ -16,8 +16,16 @@ use crate::look::token;
 const ARMADA: &str = "armada-main";
 const POCKET: &str = "pocket-web";
 
+/// The project the proposals walk opens on: a shop with a web front and an api, where Jobs have proposed changes to its board.
+pub const SHOP: (&str, &str) = ("shop", "Shop");
+const SHOP_WEB: &str = "shop-web";
+const SHOP_API: &str = "shop-api";
+
 /// The project `id`, with the repositories the mock gives it: the first has two, the others one.
 pub fn project(id: &str, name: &str) -> Project {
+    if id == SHOP.0 {
+        return Project { id: id.to_string(), name: name.to_string(), repositories: vec![Repository { id: SHOP_WEB.into(), name: "shop-web".into() }, Repository { id: SHOP_API.into(), name: "shop-api".into() }] };
+    }
     let repositories = if id == crate::features::mock::PROJECT {
         vec![Repository { id: ARMADA.into(), name: "armada".into() }]
     } else {
@@ -262,4 +270,100 @@ pub fn token_saved(read: &mut MetricReadings, id: &str) {
         one.answer = Some(MetricAnswer { rows: vec![row("Deploys", 31., None, None)], picture: None });
         one.read_at = Some(at(9, 2));
     }
+}
+
+// ---- what Jobs proposed, pinned and noted ------------------------------------------------------------------------------
+
+/// `minutes` ago, as Fleet writes an instant.
+fn ago(minutes: i64) -> Instant {
+    Instant::carried((chrono::Utc::now() - chrono::Duration::minutes(minutes)).to_rfc3339_opts(chrono::SecondsFormat::Secs, true))
+}
+
+fn proposal(id: &str, job: &str, title: &str, minutes: i64, question: &str, change: ipc::BoardChange) -> ipc::BoardProposal {
+    ipc::BoardProposal { id: id.into(), project: SHOP.0.into(), job: ipc::SessionId::carried(job.to_string()), job_title: title.into(), proposed_at: ago(minutes), question: question.into(), replaces: false, change }
+}
+
+/// The recipe a Job proposed for the Shop board.
+pub fn orders_recipe() -> ipc::MetricRecipe {
+    ipc::MetricRecipe {
+        id: "orders-per-hour".into(),
+        title: "Orders per hour".into(),
+        call: ipc::MetricCall::Http { method: "GET".into(), url: "http://localhost:4000/admin/orders/hourly".into(), headers: Vec::new(), body: None },
+        map: ".hours | map({label: .hour, value: .count})".into(),
+        every_secs: Some(300),
+        credential: None,
+    }
+}
+
+/// What Fleet holds for the project: on Shop, a panel and a pin two Jobs proposed. Every other project has none.
+pub fn proposals(project: &str) -> ipc::BoardProposals {
+    let proposals = if project == SHOP.0 {
+        let pin = ipc::PinnedCommand { id: "clear-cache".into(), title: "Clear the cache".into(), repository: SHOP_WEB.into(), run: "npm run cache:clear".into() };
+        vec![
+            proposal("proposal-orders", "mock-shop-1", "Add order metrics", 25, "Add the panel Orders per hour to the Shop board?", ipc::BoardChange::Metric { recipe: orders_recipe() }),
+            proposal("proposal-cache", "mock-shop-2", "Speed up the product page", 8, "Pin the command Clear the cache to the Shop board?", ipc::BoardChange::PinnedCommand { command: pin }),
+        ]
+    } else {
+        Vec::new()
+    };
+    ipc::BoardProposals { project: project.into(), proposals }
+}
+
+/// The commands pinned to the project: on Shop, one that asks before it runs and one he has run before.
+pub fn pinned(project: &str) -> ipc::PinnedCommands {
+    let pin = |id: &str, title: &str, repository: &str, run: &str, asks_first: bool| ipc::PinnedCommandShown {
+        command: ipc::PinnedCommand { id: id.into(), title: title.into(), repository: repository.into(), run: run.into() },
+        asks_first,
+    };
+    let commands = if project == SHOP.0 {
+        vec![pin("seed", "Seed the shop", SHOP_API, "npm run seed -- --products 50", true), pin("storybook", "Open the storybook", SHOP_WEB, "npm run storybook", false)]
+    } else {
+        Vec::new()
+    };
+    ipc::PinnedCommands { project: project.into(), commands }
+}
+
+/// The decisions the project waits on him for: on Shop, two open and one settled.
+pub fn decisions(project: &str) -> ipc::ProjectDecisions {
+    let decision = |id: &str, question: &str, noted_by: &str, minutes: i64, outcome: Option<&str>| ipc::ProjectDecision {
+        id: id.into(),
+        question: question.into(),
+        noted_by: noted_by.into(),
+        noted_at: ago(minutes),
+        outcome: outcome.map(str::to_string),
+        settled_by: outcome.map(|_| "you".to_string()),
+        settled_at: outcome.map(|_| ago(minutes / 2)),
+    };
+    let decisions = if project == SHOP.0 {
+        vec![
+            decision("refunds", "Which payment provider takes refunds?", "Refund flow", 120, None),
+            decision("guest-carts", "Do guest carts expire after a day or a week?", "Cart cleanup", 300, None),
+            decision("prices", "Are prices kept in cents?", "you", 2 * 1440, Some("Yes, integers in cents everywhere")),
+        ]
+    } else {
+        Vec::new()
+    };
+    ipc::ProjectDecisions { project: project.into(), decisions }
+}
+
+/// The outcomes Jobs proposed for open decisions: on Shop, one for the guest carts. Fleet does not send these yet.
+pub fn settles(project: &str) -> Vec<super::model::ProposedSettle> {
+    if project != SHOP.0 {
+        return Vec::new();
+    }
+    vec![super::model::ProposedSettle { id: "proposal-carts".into(), decision: "guest-carts".into(), job_title: "Cart cleanup".into(), outcome: "A week, then the cart is emptied".into() }]
+}
+
+/// The Shop repositories' own Checks and a Command, under its pinned commands.
+pub fn shop_checks() -> Vec<Item> {
+    let run = |manifest: &str, name: &str| Some(Button { glyph: "play", name: format!("Run {name}"), press: Press::Command { manifest: manifest.into(), name: name.into(), confirm: false } });
+    let check = |manifest: &str, repository: &str, name: &str| Item::new(format!("check-{manifest}-{name}"), "list-checks", token::SKETCH_GREY, "Check", name).meta(repository).tag("Check", token::SKETCH_GREY).buttons(vec![run(manifest, name)]);
+    vec![check(SHOP_WEB, "shop-web", "test"), check(SHOP_WEB, "shop-web", "lint"), check(SHOP_API, "shop-api", "test")]
+}
+
+/// The board Shop keeps: the preset with Open decisions under it.
+pub fn shop_layout() -> ipc::BoardLayout {
+    let mut layout = super::presets::preset(super::presets::Kind::Web);
+    layout.append_below(&[super::layout::BlockKind::Decisions]);
+    layout.to_wire(&[])
 }

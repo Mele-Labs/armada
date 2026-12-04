@@ -4,11 +4,11 @@
 //! moves are keys (`dashboard_move`, `dashboard_resize`).
 
 use gpui::{div, prelude::*, AnyElement, Context, DragMoveEvent, FontWeight, MouseButton, Role, SharedString, Window};
-use ipc::MetricState;
+use ipc::{BoardChange, BoardProposal, MetricState};
 
 use super::board::{Board, Ranking};
 use super::layout::{BlockKind, Placed, View};
-use super::metric;
+use super::{acts_view, metric};
 use super::model::{self, Button, Fill, Item, Project, Shown, Tile};
 use crate::generated::actions::ActionScope;
 use crate::grid::chrome::{self, Cells as Grid, Pressed};
@@ -31,6 +31,7 @@ fn hue_of(kind: BlockKind) -> Token {
         BlockKind::Issues => token::SKETCH_TEAL,
         BlockKind::Features => token::ASK_FEATURES,
         BlockKind::Checks => token::SKETCH_GREY,
+        BlockKind::Decisions => token::SKETCH_ORANGE,
         BlockKind::Metric(_) => token::SKETCH_BLUE,
     }
 }
@@ -44,6 +45,7 @@ pub(super) fn mark_of(kind: BlockKind) -> &'static str {
         BlockKind::Issues => "ticket",
         BlockKind::Features => "library",
         BlockKind::Checks => "list-checks",
+        BlockKind::Decisions => "scale",
         BlockKind::Metric(_) => "gauge",
     }
 }
@@ -124,22 +126,30 @@ impl Board {
 
     // ---- a block ----------------------------------------------------------------------------
 
-    fn block(&self, placed: &Placed, project: &Project, grid: Grid, look: &Look, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+    /// A block on the board. `proposal` is the Job's proposal that adds or changes it, drawn dashed with the Job's chip; where
+    /// `on_bar`, its Approve and Dismiss are on the bar over the board and not on the block.
+    fn block(&self, placed: &Placed, project: &Project, grid: Grid, proposal: Option<&BoardProposal>, on_bar: bool, look: &Look, window: &Window, cx: &mut Context<Self>) -> AnyElement {
         let kind = placed.kind;
         let metric = kind.metric_id().and_then(|id| self.reading(id));
+        let recipe = proposal.and_then(|one| match &one.change {
+            BoardChange::Metric { recipe } => Some(recipe),
+            _ => None,
+        });
         // A metric block of a recipe the project no longer keeps draws nothing, and the layout keeps it as it was saved.
-        if kind.metric_id().is_some() && metric.is_none() {
+        if kind.metric_id().is_some() && metric.is_none() && recipe.is_none() {
             return div().into_any_element();
         }
         let hue = hue_of(kind);
         let slug = kind.slug();
-        let title = self.title_of(kind);
+        let title = recipe.map_or_else(|| self.title_of(kind), |recipe| recipe.title.clone());
+        let proposed = proposal.map(model::proposed);
         let handle = self.handles.iter().find(|(one, _)| *one == kind).map(|(_, handle)| handle.clone());
         let fill = self.fill(kind, project, cx);
         let views = self.views_of(kind);
         let shown_view = metric.map_or(placed.view, |reading| metric::drawn_in(placed.view, reading));
         let broken = metric.is_some_and(|reading| matches!(reading.state, MetricState::Broken { .. }));
-        let switch = (views.len() > 1).then(|| {
+        // A panel only proposed is in no layout yet, so it has no view to change.
+        let switch = (views.len() > 1 && !(recipe.is_some() && metric.is_none())).then(|| {
             chrome::view_switch(&slug, &title, &views, shown_view, look, |view| -> Pressed {
                 let project = project.id.clone();
                 Box::new(cx.listener(move |this, _, _, cx| this.edit_layout(&project, |layout| layout.set_view(kind, view), cx)))
@@ -154,6 +164,11 @@ impl Board {
             .child(chrome::title_text(&title, look))
             .children(metric.map(|reading| self.metric_state(reading, look)))
             .child(div().flex_1())
+            .children(proposed.as_ref().map(|proposed| match on_bar {
+                true => acts_view::job_chip(&slug, &proposed.job, look.length(token::H_BADGE), look),
+                false => self.answer_controls(&slug, proposed, true, look.length(token::H_BADGE), look, cx),
+            }))
+            .children((kind == BlockKind::Decisions).then(|| self.settled_toggle(look, cx)).flatten())
             .children(rank)
             .children(switch)
             .children(hide);
@@ -162,9 +177,10 @@ impl Board {
             self.system.update(cx, |system, _| system.set_view(placed.view));
             div().flex_1().min_h_0().relative().child(div().absolute().size_full().child(self.system.clone())).into_any_element()
         } else {
-            match metric {
-                Some(reading) => self.metric_body(reading, shown_view, look, cx),
-                None => self.body(kind, placed.view, &fill, look, cx),
+            match (metric, recipe) {
+                (_, Some(recipe)) => self.proposed_metric_body(&slug, recipe, look),
+                (Some(reading), None) => self.metric_body(reading, shown_view, look, cx),
+                (None, None) => self.body(kind, placed.view, &fill, look, cx),
             }
         };
         // The System block grows over the board, and its frame is then set by the board's size and not by its cells.
@@ -178,10 +194,11 @@ impl Board {
         let over = overlay.is_some();
         let corner = editing.then(|| chrome::corner(&slug, &title, kind, look, cx.listener(|this, _, _, _| this.grab = None)));
         // A metric that cannot read wears the failed hue on its whole frame, as a hairline all round.
-        let edge = if broken { look.color(token::STATUS_COMPLETED_FAILED) } else if editing { look.color(token::BORDER_STRONG) } else { look.color(token::BORDER_DEFAULT) };
+        let edge = if proposal.is_some() { look.color(acts_view::PROPOSED_HUE) } else if broken { look.color(token::STATUS_COMPLETED_FAILED) } else if editing { look.color(token::BORDER_STRONG) } else { look.color(token::BORDER_DEFAULT) };
         let frame = chrome::frame(&slug, look, edge)
             .when(!over, |frame| grid.put(frame, placed))
             .when(over, |frame| frame.size_full())
+            .when(proposal.is_some(), |frame| frame.border_dashed())
             .when_some(handle.clone(), |frame, handle| frame.track_focus(&handle))
             .child(header)
             .child(body)
@@ -348,8 +365,8 @@ impl Board {
             .map(|(at, (heading, items))| {
                 let body = match view {
                     View::Cards => div().grid().grid_cols(2).gap(look.length(token::SPACE_2)).children(items.iter().map(|item| self.card(item, look, cx))).into_any_element(),
-                    View::Table => div().flex().flex_col().children(items.iter().enumerate().map(|(at, item)| self.line(item, true, at > 0, columns, look, cx))).into_any_element(),
-                    _ => div().flex().flex_col().children(items.iter().map(|item| self.line(item, false, false, columns, look, cx))).into_any_element(),
+                    View::Table => div().flex().flex_col().children(items.iter().enumerate().flat_map(|(at, item)| [Some(self.line(item, true, at > 0, columns, look, cx)), self.settle_row(&item.key, &item.title, look, cx)]).flatten()).into_any_element(),
+                    _ => div().flex().flex_col().gap(look.length(token::SPACE_1)).children(items.iter().flat_map(|item| [Some(self.line(item, false, false, columns, look, cx)), self.settle_row(&item.key, &item.title, look, cx)]).flatten()).into_any_element(),
                 };
                 let heading = heading.map(|words| {
                     labelled(
@@ -434,7 +451,7 @@ impl Board {
             .px(look.length(token::SPACE_1))
             .rounded(look.length(token::RADIUS_MD))
             .text_size(look.length(token::TEXT_XS))
-            .when(table && parted, |row| row.border_t(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)).rounded_none())
+            .when(table && parted && item.proposed.is_none(), |row| row.border_t(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)).rounded_none())
             .child(self.mark(item, look, cx))
             .child(match two {
                 true => div()
@@ -456,7 +473,12 @@ impl Board {
             .children(item.meta.as_ref().map(|meta| {
                 div().flex_none().when(table, |meta| meta.w(meta_w)).max_w(meta_w).truncate().text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::FG_SUBTLE)).child(SharedString::from(meta.clone()))
             }))
+            .children(item.proposed.as_ref().map(|proposed| self.answer_controls(&item.key, proposed, false, look.length(token::H_CONTROL_SM), look, cx)))
             .children(buttons);
+        let row = match item.proposed {
+            Some(_) => acts_view::dashed(row, look),
+            None => row,
+        };
         match &item.press {
             Some(press) => {
                 let press = press.clone();
@@ -661,6 +683,20 @@ impl Board {
             // A press inside the card is not a press on the scrim.
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .child(div().text_size(look.length(token::TEXT_BASE)).line_height(look.length(token::LEADING_BASE)).child(said.clone()))
+            .children(asking.line.clone().map(|line| {
+                labelled(
+                    div()
+                        .id("dashboard-confirm-line")
+                        .p(look.length(token::SPACE_2))
+                        .rounded(look.length(token::RADIUS_MD))
+                        .bg(look.color(token::BG_SUNKEN))
+                        .font_family(mono(look))
+                        .text_size(look.length(token::TEXT_XS))
+                        .child(SharedString::from(line.clone())),
+                    Role::Label,
+                    line,
+                )
+            }))
             .children(asking.repository.clone().map(|name| div().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(name))))
             .child(div().flex().gap(look.length(token::SPACE_2)).child(run_button).child(cancel_button));
         Some(
@@ -704,7 +740,9 @@ impl Render for Board {
         let root = div().id("dashboard").relative().key_context(ActionScope::ProjectBoard.key_context().unwrap_or_default()).track_focus(&self.root).on_action(cx.listener(Self::on_act)).size_full().font_family(sans(&look));
         let Some(project) = self.project(cx) else { return root.into_any_element() };
         let ready = self.layout_ready(&project.id);
-        let layout = self.layout(&project.id).clone();
+        let (layout, marked, moves) = self.proposed_board(&project.id);
+        let proposal_of = |kind: BlockKind| marked.iter().find(|(one, _)| *one == kind).map(|(_, proposal)| proposal);
+        let on_bar = moves.is_some();
         let gap = look.length(token::SPACE_3);
         let width = window.viewport_size().width - gap * 2.0;
         let grid = Grid::across(width, gap, look.length(token::H_ROW_UNIT) * 3.5);
@@ -713,9 +751,9 @@ impl Render for Board {
         // The System block, grown, is drawn over the board and not in its cells.
         let grown = self.system.read(cx).over_board();
         let in_grid = |placed: &&Placed| !(grown && placed.kind == BlockKind::System);
-        let over: Option<AnyElement> = layout.block(BlockKind::System).filter(|_| ready && grown).map(|placed| self.block(placed, &project, grid, &look, window, cx));
+        let over: Option<AnyElement> = layout.block(BlockKind::System).filter(|_| ready && grown).map(|placed| self.block(placed, &project, grid, None, false, &look, window, cx));
         let blocks: Vec<AnyElement> = if ready {
-            layout.blocks.iter().filter(in_grid).map(|placed| self.block(placed, &project, grid, &look, window, cx)).collect()
+            layout.blocks.iter().filter(in_grid).map(|placed| self.block(placed, &project, grid, proposal_of(placed.kind), on_bar, &look, window, cx)).collect()
         } else {
             layout.blocks.iter().map(|placed| chrome::skeleton(placed, grid, &look)).collect()
         };
@@ -728,7 +766,7 @@ impl Render for Board {
             .child(self.system.read(cx).measure_grid())
             .children(blocks);
         root.child(self.system.read(cx).measure_root())
-            .child(labelled(div().id("dashboard-scroll").size_full().overflow_y_scroll().px(gap).pb(gap).child(board), Role::Group, "Board"))
+            .child(labelled(div().id("dashboard-scroll").size_full().overflow_y_scroll().px(gap).pb(gap).children(moves.filter(|_| ready).map(|proposal| self.moves_bar(&proposal, &look, cx))).child(board), Role::Group, "Board"))
             .children(over)
             .children(self.confirm_card(&look, cx))
             .into_any_element()

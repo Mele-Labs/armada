@@ -5,6 +5,8 @@
 //! The header is the same on every tab: the box that asks the librarian, Edit, Members, Settings and Start.
 //! Members and Settings open the Settings tab.
 
+mod acts;
+mod acts_view;
 mod board;
 mod layout;
 mod metric;

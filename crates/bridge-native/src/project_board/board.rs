@@ -110,6 +110,10 @@ pub struct Asking {
     pub name: String,
     /// The repository it is in, said only where the project has more than one.
     pub repository: Option<String>,
+    /// A command pinned to the board, by its id: Run sends his yes to Fleet with it.
+    pub pinned: Option<String>,
+    /// The exact line it runs, shown in the confirm, where the board knows it.
+    pub line: Option<String>,
 }
 
 /// The tail of one server's output, under the Run block's rows.
@@ -191,6 +195,8 @@ pub struct Board {
     tasks: HashMap<&'static str, Task<()>>,
     ticker: Option<Task<()>>,
     metric_ticker: Option<Task<()>>,
+    /// What Jobs proposed, the pinned commands and the decisions (`acts.rs`).
+    pub(super) acts: super::acts::Acts,
     _subs: Vec<Subscription>,
 }
 
@@ -205,6 +211,16 @@ impl Board {
 
     pub fn mock(reviews: Option<Entity<ReviewsScreen>>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut this = Self::new(Source::Mock, reviews, window, cx);
+        this.fill_mock(cx);
+        this
+    }
+
+    /// A mock board on the Shop project, where Jobs have proposed a panel and a pin, and decisions wait on him.
+    pub fn mock_shop(reviews: Option<Entity<ReviewsScreen>>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let mut this = Self::new(Source::Mock, reviews, window, cx);
+        let (id, name) = mock::SHOP;
+        this.acts.mock_project = Some((id.to_string(), name.to_string()));
+        this.kept.insert(id.to_string(), mock::shop_layout());
         this.fill_mock(cx);
         this
     }
@@ -265,6 +281,7 @@ impl Board {
             tasks: HashMap::new(),
             ticker: None,
             metric_ticker: None,
+            acts: Default::default(),
             _subs: subs,
         }
     }
@@ -283,6 +300,9 @@ impl Board {
     pub fn project(&self, cx: &App) -> Option<Project> {
         match &self.source {
             Source::Mock => {
+                if let Some((id, name)) = &self.acts.mock_project {
+                    return Some(mock::project(id, name));
+                }
                 let chips = self.chips(cx);
                 let listed = |id: &String| chips.iter().any(|(one, _)| one == id);
                 let scoped = titlebar::live(cx).and_then(|bar| bar.read(cx).face.scoped_project().map(str::to_string));
@@ -630,7 +650,11 @@ impl Board {
         }
     }
 
-    fn port(&self, cx: &App) -> Option<u16> {
+    pub(super) fn window(&self) -> AnyWindowHandle {
+        self.window
+    }
+
+    pub(super) fn port(&self, cx: &App) -> Option<u16> {
         match &self.source {
             Source::Live(fleet) => fleet.read(cx).held().port(),
             Source::Mock => None,
@@ -647,6 +671,7 @@ impl Board {
         if self.entered && self.key(cx) != self.read_for {
             self.read_all(cx);
         }
+        self.follow_proposals(cx);
     }
 
     /// Every read the blocks draw from, for the project and checkout on screen.
@@ -667,6 +692,10 @@ impl Board {
             self.issues = None;
             self.metrics = None;
             self.token_fields.clear();
+            self.acts.proposals = None;
+            self.acts.pinned = None;
+            self.acts.decisions = None;
+            self.acts.settling = None;
         }
         if manifests_changed || project_changed {
             self.configs = None;
@@ -680,6 +709,7 @@ impl Board {
         self.read_runs(cx);
         self.read_configs(cx);
         self.read_issues(cx);
+        self.read_acts(cx);
         if let Some(reviews) = self.reviews.clone() {
             let window = self.window;
             cx.defer(move |cx| {
@@ -698,7 +728,7 @@ impl Board {
 
     /// Ask Fleet what each recipe of the project reads. Fleet fetches again only where a reading is stale, so asking is cheap; the
     /// answer replaces what is drawn, and a failed ask leaves the last reading on screen.
-    fn read_metrics(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn read_metrics(&mut self, cx: &mut Context<Self>) {
         if !self.entered || !self.front {
             return;
         }
@@ -732,12 +762,17 @@ impl Board {
     /// Each block of a recipe is a stop of the keys, and each recipe without a token has its field.
     fn readings_changed(&mut self, cx: &mut Context<Self>) {
         let kinds: Vec<BlockKind> = self.metrics.iter().flat_map(|read| &read.readings).map(|one| BlockKind::metric(&one.id)).collect();
+        self.focus_blocks(kinds, cx);
+        self.prepare_token_fields(cx);
+    }
+
+    /// Each of `kinds` is a stop of the keys.
+    pub(super) fn focus_blocks(&mut self, kinds: Vec<BlockKind>, cx: &mut Context<Self>) {
         for kind in kinds {
             if !self.handles.iter().any(|(held, _)| *held == kind) {
                 self.handles.push((kind, cx.focus_handle().tab_stop(true)));
             }
         }
-        self.prepare_token_fields(cx);
     }
 
     pub(super) fn reading(&self, id: &str) -> Option<&MetricReading> {
@@ -965,12 +1000,18 @@ impl Board {
         match kind {
             // The block draws itself, from the map it reads.
             BlockKind::System => Fill::Reading,
-            BlockKind::Needs => match &self.source {
-                Source::Mock => Fill::items(mock::needs()),
-                Source::Live(fleet) => {
-                    let held = fleet.read(cx).held();
-                    Fill::items(model::needs(project, &held.jobs, now))
-                }
+            BlockKind::Needs => {
+                let mut items = match &self.source {
+                    Source::Mock => mock::needs(),
+                    Source::Live(fleet) => model::needs(project, &fleet.read(cx).held().jobs, now),
+                };
+                let more = model::proposal_needs(self.acts.held(&project.id), &items, now);
+                items.extend(more);
+                Fill::items(items)
+            }
+            BlockKind::Decisions => match &self.acts.decisions {
+                Some(read) if read.project == project.id => Fill::items(model::decisions(&read.decisions, &self.acts.settles, self.acts.show_settled, now)),
+                _ => Fill::Reading,
             },
             BlockKind::Run => self.run_fill(project),
             BlockKind::Reviews => match &self.reviews {
@@ -999,7 +1040,22 @@ impl Board {
             },
             // A metric block draws from its reading (`view.rs`, `metric_body`); it has no rows of the kind the others do.
             BlockKind::Metric(_) => Fill::Reading,
-            BlockKind::Checks => match &self.source {
+            BlockKind::Checks => match self.checks_fill(project) {
+                Fill::Ready(mut shown) => {
+                    let pinned = self.acts.pinned.as_ref().filter(|read| read.project == project.id).map_or(&[][..], |read| &read.commands[..]);
+                    let mut items = model::pinned_rows(project, pinned, self.acts.held(&project.id));
+                    items.append(&mut shown.items);
+                    Fill::items(items)
+                }
+                other => other,
+            },
+        }
+    }
+
+    /// The repository's own Checks, Commands and Servers, under the pinned commands.
+    fn checks_fill(&self, project: &Project) -> Fill {
+        match &self.source {
+                Source::Mock if self.acts.mock_project.is_some() => Fill::items(mock::shop_checks()),
                 Source::Mock => Fill::items(mock::checks()),
                 Source::Live(_) => match &self.configs {
                     None => Fill::Reading,
@@ -1011,7 +1067,6 @@ impl Board {
                         }
                     }
                 },
-            },
         }
     }
 
@@ -1126,6 +1181,10 @@ impl Board {
             Press::Draft { manifest } => self.read_draft(manifest, cx),
             Press::Command { manifest, name, confirm: true } => self.ask_run(manifest, name, cx),
             Press::Command { manifest, name, confirm: false } => self.run_command(manifest, name, cx),
+            Press::Pinned { id, asks_first } => self.press_pinned(id, asks_first, cx),
+            Press::Approve(id) => self.answer_proposal(id, true, cx),
+            Press::Dismiss(id) => self.answer_proposal(id, false, cx),
+            Press::Settle(id) => self.open_settle(id, cx),
         }
     }
 
@@ -1133,7 +1192,12 @@ impl Board {
     fn ask_run(&mut self, manifest: String, name: String, cx: &mut Context<Self>) {
         let Some(project) = self.project(cx) else { return };
         let repository = (project.repositories.len() > 1).then(|| project.repository_name(&manifest).map(str::to_string)).flatten();
-        self.asking = Some(Asking { manifest, name, repository });
+        self.ask(Asking { manifest, name, repository, pinned: None, line: None }, cx);
+    }
+
+    /// The confirm over the board, the keys on Cancel.
+    pub(super) fn ask(&mut self, asking: Asking, cx: &mut Context<Self>) {
+        self.asking = Some(asking);
         let (window, cancel) = (self.window, self.cancel_stop.clone());
         cx.defer(move |cx| {
             let _ = window.update(cx, |_, window, cx| window.focus(&cancel, cx));
@@ -1145,7 +1209,10 @@ impl Board {
     pub fn confirm_run(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(asking) = self.asking.take() else { return };
         window.focus(&self.root, cx);
-        self.run_command(asking.manifest, asking.name, cx);
+        match asking.pinned {
+            Some(id) => self.run_pinned(id, true, cx),
+            None => self.run_command(asking.manifest, asking.name, cx),
+        }
         cx.notify();
     }
 
@@ -1290,6 +1357,7 @@ impl Board {
         self.apply_kept(&project.id, self.kept.get(&project.id).cloned(), cx);
         self.apply_preset(&project.id);
         self.follow_system(cx);
+        self.fill_mock_acts(&project.id, cx);
         cx.notify();
     }
 
@@ -1306,6 +1374,8 @@ impl Board {
             Press::RunStart { manifest, name } => Some(format!("/app_runs/start:{manifest}:{name}")),
             Press::RunStop { manifest, name } => Some(format!("/app_runs/stop:{manifest}:{name}")),
             Press::Command { manifest, name, .. } => Some(format!("command:{manifest}:{name}")),
+            Press::Pinned { id, .. } => Some(format!("pinned:{id}")),
+            Press::Approve(id) | Press::Dismiss(id) => Some(format!("proposal:{id}")),
             _ => None,
         }
     }

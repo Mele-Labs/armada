@@ -104,3 +104,45 @@ pub fn log_tail(port: u16, server: String, most: usize, cx: &App) -> Task<Result
         })
     })
 }
+
+/// `/projects/project/:id` and what follows it: the routes of a project's proposals, pinned commands and decisions.
+pub(super) fn project_path(project: &str, rest: &str) -> String {
+    format!("/projects/project/{}/{rest}", percent_encoded(project))
+}
+
+/// `/projects/project/:id/<what>/:item/<act>`, each id encoded.
+pub(super) fn item_path(project: &str, what: &str, item: &str, act: &str) -> String {
+    project_path(project, &format!("{what}/{}/{act}", percent_encoded(item)))
+}
+
+/// `GET /projects/project/:id/proposals`: every change a Job proposed to the board, held until he answers it.
+pub fn proposals(port: u16, project: &str, cx: &App) -> Task<Result<ipc::BoardProposals, Refused>> {
+    request(port, Ask::Get(project_path(project, "proposals")), "BoardProposals", cx)
+}
+
+/// `POST .../proposals/:proposal/approve` or `/dismiss`, by `act`: the proposals still held come back.
+pub fn answer_proposal(port: u16, project: &str, proposal: &str, act: &'static str, cx: &App) -> Task<Result<ipc::BoardProposals, Refused>> {
+    request(port, Ask::Post(item_path(project, "proposals", proposal, act), "{}".to_string()), "BoardProposals", cx)
+}
+
+/// `GET /projects/project/:id/pinned`: the pinned commands, each saying whether its next run asks him first.
+pub fn pinned(port: u16, project: &str, cx: &App) -> Task<Result<ipc::PinnedCommands, Refused>> {
+    request(port, Ask::Get(project_path(project, "pinned")), "PinnedCommands", cx)
+}
+
+/// `POST .../pinned/:command/run`. Fleet refuses one that asks first with `fleet.pinned_command_unconfirmed` until
+/// `confirmed` is his yes.
+pub fn run_pinned(port: u16, project: &str, command: &str, confirmed: bool, cx: &App) -> Task<Result<ipc::CheckoutRunUnderway, Refused>> {
+    request(port, Ask::Post(item_path(project, "pinned", command, "run"), body(&ipc::RunPinnedCommand { confirmed })), "CheckoutRunUnderway", cx)
+}
+
+/// `GET /projects/project/:id/decisions`: open and settled, in the order noted.
+pub fn decisions(port: u16, project: &str, cx: &App) -> Task<Result<ipc::ProjectDecisions, Refused>> {
+    request(port, Ask::Get(project_path(project, "decisions")), "ProjectDecisions", cx)
+}
+
+/// `POST .../decisions/:decision/settle` with his outcome.
+pub fn settle_decision(port: u16, project: &str, decision: &str, outcome: String, cx: &App) -> Task<Result<ipc::ProjectDecisions, Refused>> {
+    let settle = ipc::SettleDecision { session_id: None, decision: String::new(), outcome };
+    request(port, Ask::Post(item_path(project, "decisions", decision, "settle"), body(&settle)), "ProjectDecisions", cx)
+}
