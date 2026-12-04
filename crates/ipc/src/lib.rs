@@ -196,6 +196,8 @@ pub mod story_kinds;
 pub mod time_format;
 /// A graph a Job puts in its thread, as a subset of Vega-Lite, and the one reader of it.
 pub mod graph;
+/// A document written as blocks, which Bridge draws natively: `write_document`.
+pub mod blocks;
 /// A Job's live graphs: the acts that show, feed and withdraw one, and `list_graphs` and `graphs.changed`.
 mod graphs;
 /// How fast Bridge moves: the seconds one turn of the busy ring takes. `crates/ipc/src/motion.rs`.
