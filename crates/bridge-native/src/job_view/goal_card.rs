@@ -195,22 +195,32 @@ impl JobView {
         let target = self.is_target(DONE);
         let retro = self.retro_stands(id, cx);
         let summary = record.done_summary.clone().filter(|text| !text.is_empty());
+        let sign_off = record.done_sign_off.clone().filter(|text| !text.is_empty());
         let thumb = self.lead_thumb(id, look, cx);
-        let result = (thumb.is_some() || summary.is_some()).then(|| {
-            div().flex().items_start().gap(look.length(token::SPACE_3)).children(thumb).children(summary.map(|text| {
-                div()
-                    .id("done-summary")
-                    .flex_1()
-                    .min_w_0()
-                    .text_size(look.length(token::TEXT_SM))
-                    .line_height(look.length(token::LEADING_SM))
-                    .text_color(look.color(token::FG_MUTED))
-                    .line_clamp(2)
-                    .text_ellipsis()
-                    .tooltip(tip(text.clone()))
-                    .child(SharedString::from(text))
-            }))
+        let words = (summary.is_some() || sign_off.is_some()).then(|| {
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .gap(look.length(token::SPACE_1))
+                .text_size(look.length(token::TEXT_SM))
+                .line_height(look.length(token::LEADING_SM))
+                .children(summary.map(|text| {
+                    div()
+                        .id("done-summary")
+                        .text_color(look.color(token::FG_MUTED))
+                        .line_clamp(2)
+                        .text_ellipsis()
+                        .tooltip(tip(text.clone()))
+                        .child(SharedString::from(text))
+                }))
+                // The agent's own last word, a shade quieter than the summary. The Plex files ship no italic.
+                .children(sign_off.map(|text| {
+                    labelled(div().id("done-sign-off").text_color(look.color(token::FG_SUBTLE)).truncate().child(SharedString::from(text.clone())), Role::Label, text)
+                }))
         });
+        let result = (thumb.is_some() || words.is_some()).then(|| div().flex().items_start().gap(look.length(token::SPACE_3)).children(thumb).children(words));
         let open = claim.said.map(|said| said.open.as_slice()).unwrap_or_default();
         let chips: Vec<AnyElement> = open.iter().enumerate().map(|(at, fact)| open_chip(at, fact, look)).collect();
         let ends = self.ends_after(id, cx);
@@ -416,4 +426,36 @@ fn open_chip(at: usize, fact: &OpenFact, look: &Look) -> AnyElement {
         name,
     )
     .into_any_element()
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{px, size, Role};
+
+    use super::super::parts_fold::{drawn, rooted_job};
+    use super::QUESTION;
+
+    const LINE: &str = "Two rings, one number each, zero squinting.";
+
+    fn bounds(cx: &mut gpui::VisualTestContext, role: Role, name: &str) -> gpui::Bounds<gpui::Pixels> {
+        cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), role, name).map(|one| one.bounds))
+            .unwrap_or_else(|| panic!("{name} was not drawn"))
+    }
+
+    #[gpui::test]
+    fn the_done_card_ends_on_the_agents_sign_off_bare(cx: &mut gpui::TestAppContext) {
+        let (_, cx) = rooted_job(cx, "done-card", "mock-41", size(px(1440.), px(900.)), |_| {});
+        let card = bounds(cx, Role::Region, QUESTION);
+        let line = bounds(cx, Role::Label, LINE);
+        assert!(card.contains(&line.origin), "the line is on the done card, with no label or quotes around it");
+    }
+
+    #[gpui::test]
+    fn a_done_card_without_a_sign_off_draws_no_line(cx: &mut gpui::TestAppContext) {
+        let (_, cx) = rooted_job(cx, "done-card", "mock-41", size(px(1440.), px(900.)), |jobs| {
+            jobs.iter_mut().for_each(|job| job.done_sign_off = None);
+        });
+        assert!(drawn(cx, Role::Region, QUESTION), "the card stands");
+        assert!(!drawn(cx, Role::Label, LINE), "with no line where the agent gave none");
+    }
 }

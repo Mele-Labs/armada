@@ -248,6 +248,8 @@ If your change touches `crates/ipc`, the route table in
 | [A message asks for one of Armada's tools: `TagKind::Tool`](protocol/a-message-asks-for-one-of-armadas-tools.md) |
 | [A message tags a request: `TagKind::Request`](protocol/a-message-tags-a-request.md) |
 | [A message tags a feature: `TagKind::Feature`](protocol/a-message-tags-a-feature.md) |
+| [A message tags a design entry or an artifact: `TagKind::Design` and `TagKind::Artifact`](protocol/a-message-tags-a-design-entry-or-an-artifact.md) |
+| [A Job reads an artifact of its project: `get_artifact` and `get_project_artifacts`](protocol/a-job-reads-an-artifact-of-its-project.md) |
 | [A check of a feature's docs against its code: `check_docs`, `dismiss_doc_flag`, `start_doc_job` and `check` on `FeatureRead`](protocol/a-check-of-a-features-docs.md) |
 | [A project starts its library: `get_library_start` and `draft_module_features`](protocol/a-project-starts-its-library.md) |
 | [Areas and the catalog's rules: `change_area`, `reject_in_catalog`, `list_catalog_rules` and `drop_catalog_rule`](protocol/areas-and-catalog-rules.md) |
@@ -2566,3 +2568,22 @@ The IDs differ, so a Bridge and a Fleet either side of this change refuse one an
 **`read_item`'s answer is not additive**: it was the Job's `SessionRecord` and is now `ItemRead`.
 Its only reader is the first mate, through the door, which reads it as JSON; Bridge and Pocket never call it.
 An older reader of `list_issues` ignores `left_out`, and an older Fleet ignores the new query parameters and answers the whole list.
+
+## A pushed commit checked in the Check bay: notice `check_bay`
+
+Since 3 Dec 2026.
+`crates/ipc/src/notices.rs`, `crates/fleet/src/check_bay.rs`.
+**One notice word**: no operation, route, event kind, field or error.
+The protocol ID moves with `crates/ipc/src`, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| Notice `check_bay` (thread rows, `set_notice_mute`) | Fleet writes, Bridge and Pocket read | `Check bay passed at <sha>, <time> after the push.`, or `Check bay failed at <sha>, <time> after the push:` with one line `- <path>:<line>: <message>` for each error, ten at most and the rest counted, or the last lines of a command that named no error with a file and line |
+
+**Why.**
+While `features.checkBay` is on, a Job builds nothing in its own slot, so the bay's verdict is how it learns whether its commit compiles.
+`concepts/manifest.md`, *The Check bay*.
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+A thread row carries the word as text, so an older reader keeps the row; an older Fleet refuses `set_notice_mute` for the word.

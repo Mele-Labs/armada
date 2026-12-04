@@ -106,6 +106,10 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
 .pk-dock .armada-session-composer__bar .armada-select {
   field-sizing: content;
 }
+/* An `@` or `#` row is a thumb's height. */
+.pk-dock .armada-mention__row {
+  height: var(--h-title-bar);
+}
 /* The composer's Send is an accent square the height of the row, its arrow large enough to find with a thumb. Empty, it
    keeps the accent and dims, so the row reads the same before the first word. */
 .pk-dock .armada-session-composer__bar .armada-button[type="submit"] {
@@ -850,6 +854,13 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
 .pk-done__says {
   margin: 0;
   color: var(--fg-default);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+/* The agent's own last line, quieter than what it said it did. */
+.pk-done__sign-off {
+  margin: 0;
+  color: var(--fg-muted);
   font-size: var(--text-xs);
   line-height: var(--leading-xs);
 }

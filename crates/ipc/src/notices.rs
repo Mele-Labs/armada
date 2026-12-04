@@ -116,6 +116,8 @@ pub enum Notice {
     UatAsks,
     /// The person signed a test account in, or skipped it, when Fleet could not.
     AccountSignIn,
+    /// The Check bay checked a commit the Job pushed: it passed, or the errors it found, each with its file and line.
+    CheckBay,
 }
 
 impl Notice {
@@ -145,6 +147,7 @@ impl Notice {
                 | Notice::DeliveryChosen
                 | Notice::WireChanged
                 | Notice::ReviewChecks
+                | Notice::CheckBay
         )
     }
 
@@ -222,6 +225,7 @@ impl Notice {
             Notice::SecretCommands => "secret_commands",
             Notice::UatAsks => "uat_asks",
             Notice::AccountSignIn => "account_sign_in",
+            Notice::CheckBay => "check_bay",
         }
     }
 }

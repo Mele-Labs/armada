@@ -110,6 +110,10 @@ impl Fleet {
         if mode_of(&hosting.mode) == SessionMode::Plan {
             return GateAnswer::pass();
         }
+        // While the Check bay is on, its run is the one compile a change gets: none in a slot.
+        if let Some(answer) = self.bay_refused(&gate, &hosting.manifest_id) {
+            return answer;
+        }
         // Before the write rules: `armada` reads, so a lone check never reaches them.
         if let Some(answer) = in_the_background(&gate, mode_of(&hosting.mode)) {
             return answer;

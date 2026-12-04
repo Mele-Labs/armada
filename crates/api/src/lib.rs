@@ -58,6 +58,8 @@ mod fleetwide;
 /// **The third voice in the activity log.**
 mod following;
 mod hosted_sessions;
+/// `get_artifact` and `get_project_artifacts`: artifacts read across a project's Jobs.
+mod artifact_reads;
 mod importing;
 mod run_memory;
 mod notice_mutes;

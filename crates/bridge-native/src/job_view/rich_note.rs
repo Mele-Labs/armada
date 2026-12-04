@@ -19,7 +19,7 @@ use ipc::AnswerExtras;
 
 use super::composer::{attached, clipped_keyed, encoded_files, read_files, tray, words_area, Attached, Kept, KeptTag};
 use super::format::{draw, enter_in, sent_text};
-use super::offer::{at_rows, featured_of, mention_of, offer_list_at, put_pick, token_at, Featured, Offer, Row};
+use super::offer::{at_rows, featured_of, mention_of, offer_list_at, put_pick, read_artifacts, read_design, token_at, Designed, Featured, Offer, Row, AT_LABEL};
 use super::JobView;
 use crate::fleet::FleetConnection;
 use crate::look::ActiveLook;
@@ -34,6 +34,11 @@ pub(crate) struct Scope {
     /// The project the Job is in, by id.
     pub project: Option<String>,
     pub features: Vec<Featured>,
+    /// The Job the box is opened on, whose repository's design catalogue `@` offers.
+    pub job: Option<String>,
+    pub design: Vec<Designed>,
+    /// The live artifacts of the project's Jobs, newest first.
+    pub artifacts: Vec<ipc::ProjectArtifact>,
     /// The repository's files on mock data, narrowed as Fleet narrows them.
     pub mock_files: Vec<String>,
 }
@@ -55,6 +60,9 @@ pub(crate) struct RichNote {
     lookup: Option<Task<()>>,
     /// The project's features have been asked for.
     features_asked: bool,
+    /// The design catalogue has been asked for, and the project's artifacts are being read.
+    design_asked: bool,
+    artifacts_asked: bool,
     _typing: Subscription,
 }
 
@@ -82,7 +90,7 @@ impl RichNote {
                 this.refresh_offer(window, cx);
             }
         });
-        RichNote { input, name: name.into(), files: Vec::new(), next_key: 0, offer: None, scope, found: None, lookup: None, features_asked: false, _typing: typing }
+        RichNote { input, name: name.into(), files: Vec::new(), next_key: 0, offer: None, scope, found: None, lookup: None, features_asked: false, design_asked: false, artifacts_asked: false, _typing: typing }
     }
 
     pub fn input(&self) -> &Entity<TextareaState> {
@@ -152,15 +160,17 @@ impl RichNote {
         };
         self.want_files(&query, window, cx);
         self.want_features(window, cx);
+        self.want_design(window, cx);
+        self.want_artifacts(query.is_empty(), window, cx);
         let files = self.found.as_ref().filter(|(asked, _)| *asked == query).map(|(_, paths)| paths.clone());
         let loading = files.is_none();
         let stale = files.or_else(|| self.found.as_ref().map(|(_, paths)| paths.clone())).unwrap_or_default();
-        let rows: Vec<Row> = at_rows(&self.scope.jobs, &self.scope.features, stale, &query);
+        let rows: Vec<Row> = at_rows(&self.scope.jobs, &self.scope.features, &self.scope.design, &self.scope.artifacts, stale, &query);
         if rows.is_empty() && !loading {
             self.put_offer(None, cx);
             return;
         }
-        let label = "Tag a Job, a feature or a file";
+        let label = AT_LABEL;
         let current = self.offer.as_ref().map_or(0, |held| held.current.min(rows.len().saturating_sub(1)));
         self.put_offer(Some(Offer { label, rows, current, from, to: cursor, query, loading, within: None, held: super::offer::Held::default() }), cx);
     }
@@ -191,6 +201,52 @@ impl RichNote {
                     this.refresh_offer(window, cx);
                 }
                 Err(_) => this.features_asked = false,
+            });
+        })
+        .detach();
+    }
+
+    /// Read the design catalogue of the Job's repository once where the host held none. Mock data is the host's.
+    fn want_design(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(fleet), Some(job)) = (self.scope.fleet.clone(), self.scope.job.clone()) else { return };
+        if !self.scope.design.is_empty() || self.design_asked {
+            return;
+        }
+        let Some(port) = fleet.read(cx).held().port() else { return };
+        self.design_asked = true;
+        let asked = read_design(port, format!("session_id={}", super::wire::encoded(&job)), cx);
+        cx.spawn_in(window, async move |this, cx| {
+            let answer = asked.await;
+            let _ = this.update_in(cx, |this, window, cx| match answer {
+                Ok(design) => {
+                    this.scope.design = design;
+                    this.refresh_offer(window, cx);
+                }
+                Err(_) => this.design_asked = false,
+            });
+        })
+        .detach();
+    }
+
+    /// Read the live artifacts of the Job's project where the host held none, and again on a fresh `@`. Mock data is the host's.
+    fn want_artifacts(&mut self, fresh: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let (Some(fleet), Some(project)) = (self.scope.fleet.clone(), self.scope.project.clone()) else { return };
+        if (!self.scope.artifacts.is_empty() && !fresh) || self.artifacts_asked {
+            return;
+        }
+        let Some(port) = fleet.read(cx).held().port() else { return };
+        self.artifacts_asked = true;
+        let asked = read_artifacts(port, &project, cx);
+        cx.spawn_in(window, async move |this, cx| {
+            let answer = asked.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.artifacts_asked = false;
+                if let Ok(artifacts) = answer {
+                    this.scope.artifacts = artifacts;
+                    if this.offer.is_some() {
+                        this.refresh_offer(window, cx);
+                    }
+                }
             });
         })
         .detach();
@@ -390,7 +446,19 @@ impl JobView {
                 None => featured_of(project, &crate::features::mock::library_of(project)),
             })
             .unwrap_or_default();
-        Scope { fleet: self.fleet.clone(), manifest, jobs, project, features, mock_files: self.composer.catalog.mock_files.clone() }
+        // The design catalogue and the project's artifacts as the Job's box last read them; on mock data the walks' own.
+        let design = match self.fleet {
+            Some(_) => manifest.as_ref().and_then(|manifest| self.composer.catalog.design.get(manifest)).cloned().unwrap_or_default(),
+            None => super::offer::mock_design(),
+        };
+        let artifacts = project
+            .as_ref()
+            .map(|project| match self.fleet {
+                Some(_) => self.composer.catalog.artifacts.get(project).cloned().unwrap_or_default(),
+                None => crate::mock::project_artifacts(project),
+            })
+            .unwrap_or_default();
+        Scope { fleet: self.fleet.clone(), manifest, jobs, project, features, job: Some(id.to_string()), design, artifacts, mock_files: self.composer.catalog.mock_files.clone() }
     }
 }
 

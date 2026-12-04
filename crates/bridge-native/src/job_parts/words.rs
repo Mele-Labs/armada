@@ -115,6 +115,7 @@ pub(crate) fn disable_label(word: &str) -> Option<&'static str> {
         "secret_commands" => "Disable secret commands",
         "uat_asks" => "Disable UAT asks",
         "account_sign_in" => "Disable account sign-in",
+        "check_bay" => "Disable Check bay",
         _ => return None,
     })
 }

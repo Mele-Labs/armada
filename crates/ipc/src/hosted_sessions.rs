@@ -148,6 +148,14 @@ pub enum TagKind {
     /// A feature of a project's catalog. `id` is `<project id>/<slug>`, as `get_feature_brief` takes the two,
     /// `title` its title. An `id` with a slash that leaves either half empty adds nothing to the line.
     Feature,
+    /// A component or a pattern of the design catalogue (`get_design_catalogue`). `id` is `component/<name>` or
+    /// `pattern/<name>`, `title` its name, and `url` a component's `file` from the repository's root. An `id` that is
+    /// neither, or leaves the name empty, adds nothing to the line.
+    Design,
+    /// A sketch, draft or page of a Job in the messaged Job's project. `id` is `<job id>/<artifact id>`, split at the
+    /// first slash since a page's id is a path, `title` its title. Fleet reads its kind and its Job's title. An `id`
+    /// with no slash, or either half empty, adds nothing to the line.
+    Artifact,
 }
 
 /// Something a message names: another session, a pull request, an issue, a reported bug, a
@@ -159,7 +167,7 @@ pub struct SessionTag {
     /// A session's id, a pull request's or an issue's number, or a branch's name.
     pub id: String,
     pub title: String,
-    /// The forge's address for an issue or a pull request.
+    /// The forge's address for an issue or a pull request, or a design component's file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
 }

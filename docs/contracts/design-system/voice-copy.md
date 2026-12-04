@@ -45,6 +45,14 @@ contract. It may adjust length and formality. It may not override the
 principles, the lexicon or the status grammar. "Terse" and "explanatory"
 are legal Voice values. "Playful" is not.
 
+**The sign-off line is the one exception.** A Job's done card ends on
+one line its own agent writes, `all_done`'s `sign_off`. It may be witty,
+but it carries a fact from the work: "Two flickers fixed, zero ships
+sunk." Narration is not a sign-off: "This was a fascinating journey
+through the codebase." Fleet holds the line to at most 90 characters,
+with no line break, em or en dash or emoji. Everything else stays as
+this contract says. The owner's ruling, 3 Dec 2026.
+
 ## Principles
 
 **P1. Metaphor lives in proper nouns only.** Nautical vocabulary is

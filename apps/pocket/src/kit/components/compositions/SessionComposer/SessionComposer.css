@@ -143,6 +143,20 @@
   color: var(--fg-muted);
 }
 
+/* A design entry and an artifact's form wear the hue of the tool that drew them, as Bridge's `@` does. */
+.armada-session-composer__glyph[data-tag-look="design"] {
+  color: var(--ask-diagram);
+}
+.armada-session-composer__glyph[data-tag-look="sketch"] {
+  color: var(--ask-sketch);
+}
+.armada-session-composer__glyph[data-tag-look="draft"] {
+  color: var(--kind-setup);
+}
+.armada-session-composer__glyph[data-tag-look="page"] {
+  color: var(--ask-document);
+}
+
 .armada-session-composer__pick {
   position: relative;
   display: inline-flex;

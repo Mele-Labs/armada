@@ -6,6 +6,7 @@
 //! counts are gone and the list lives in `crate::manifest`.
 
 mod auto_release;
+mod check_bay;
 mod ci_gate;
 mod connectors;
 mod merge_by;
@@ -162,6 +163,7 @@ fn a_section_m1_does_not_read_hard_fails_and_names_what_it_does_read() {
             "test_map",
             "connectors",
             "when_base_moves",
+            "check_bay",
             "walks"
         ]
     );

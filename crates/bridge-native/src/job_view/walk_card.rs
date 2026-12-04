@@ -6,31 +6,35 @@
 //! he picks a take in its window. The pictures are the ones Fleet took by playing the walk headless once the build was Ready
 //! (`WalkBuild::shots`); with none, as while it builds, the card is its head, the Job's line and the foot.
 //!
+//! **Ask for changes** sends the Job his note and folds the card to one line: a pencil, Changes asked, his note, the time and a
+//! chevron that opens the card again. His message draws that line where the thread keeps it, so it stays there as the Job shows the
+//! walk again, and the new card stands below it.
+//!
 //! **Where the walk stands is [`read_of`]**, one pure function: his notes, whether the Job is still changing the walk, and whether the
 //! Ready build holds what he asked for. The card, its row in Needs you and the chips all read it, so they never disagree.
 //!
 //! **Keys.** Tab reaches the card. ← and → step the picture, Enter is Open walk, ↑ folds the card and ↓ opens it again; the same keys
-//! work from any button on it. A press on the walk's row in Needs you brings the thread to the card and opens it.
+//! work from any button on it, and leave the keys typed in its Ask for changes box to the box. A press on the walk's row in Needs you brings the thread to the card and opens it.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use chrono::{DateTime, Local};
-use gpui::{div, img, prelude::*, AnyElement, Context, FontWeight, KeyDownEvent, ObjectFit, Role, ScrollHandle, SharedString, Window};
-use ipc::{SessionRow, ThreadItem, WalkBuild, WalkBuildState, WalkShot};
+use gpui::{div, img, prelude::*, AnyElement, Context, Focusable, FontWeight, KeyDownEvent, ObjectFit, Role, ScrollHandle, SharedString, Window};
+use ipc::{SessionRow, SessionVoice, ThreadItem, WalkBuild, WalkBuildState, WalkShot};
 
 use super::acts::Mode;
 use super::dock::filled;
 use super::row_tabs::is_native;
 use super::rows::{glyph, tip, Size};
-use super::walks_tab::{spinning, walks_in, Stand, Walked};
+use super::walks_tab::{same_walk, spinning, walks_in, Stand, Walked};
 use super::{Extra, JobView, Page};
 use crate::labels::labelled;
 use crate::look::{token, Look, Token};
 use crate::card::card_frame;
 use crate::card::kind::WALK_KIND;
-use crate::card::press::{kind_chip, press, pressed, Weight};
+use crate::card::press::{chip, kind_chip, press, pressed, Weight};
 
 /// Where a walk stands, as the card and its row say it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,6 +147,54 @@ fn minute(at: &str, now: DateTime<Local>) -> String {
     crate::settings::time::stamp_of(then.with_timezone(&Local), ipc::time_format::TimeFormat { seconds: false, ..format }, now)
 }
 
+/// What Ask for changes sends the Job, which the thread keeps as his message: the walk's address, then his note.
+const ASKED: &str = "Changes asked on the walk ";
+
+fn asked_text(url: &str, note: &str) -> String {
+    format!("{ASKED}{url}:\n\n{note}")
+}
+
+/// The walk and his note, where his words are an Ask for changes sent from a walk's card.
+pub(super) fn asked_of(text: &str) -> Option<(&str, &str)> {
+    let (url, note) = text.strip_prefix(ASKED)?.split_once(":\n")?;
+    (!url.is_empty() && !url.contains(char::is_whitespace)).then(|| (url, note.trim()))
+}
+
+/// His Ask for changes on a walk: his note, and when he sent it.
+#[derive(Clone, Debug, PartialEq)]
+struct Asked {
+    note: String,
+    at: String,
+    /// The thread holds his message, which draws the line in its place.
+    kept: bool,
+}
+
+/// His Ask for changes on the walk at `url` since the walk was last shown: none once the Job shows it again.
+fn asked_since_shown<'a>(rows: impl Iterator<Item = &'a SessionRow>, url: &str) -> Option<Asked> {
+    let mut asked = None;
+    for row in rows {
+        match row {
+            SessionRow::Window { url: shown, .. } if same_walk(shown, url) => asked = None,
+            SessionRow::Message { at, from: SessionVoice::You, text, .. } => {
+                if let Some((_, note)) = asked_of(text).filter(|(on, _)| same_walk(on, url)) {
+                    asked = Some(Asked { note: note.to_string(), at: at.as_str().to_string(), kept: true });
+                }
+            }
+            _ => {}
+        }
+    }
+    asked
+}
+
+/// The row that last showed the walk at `url`.
+fn last_shown<'a>(rows: impl Iterator<Item = &'a SessionRow>, url: &str) -> Option<String> {
+    rows.filter_map(|row| match row {
+        SessionRow::Window { id, url: shown, .. } if same_walk(shown, url) => Some(id.clone()),
+        _ => None,
+    })
+    .last()
+}
+
 /// Every row a thread holds, in order, the calls' and a Fleet turn's among them, none copied.
 pub(super) fn rows_of(items: &[ThreadItem]) -> impl Iterator<Item = &SessionRow> + Clone {
     items.iter().flat_map(|item| match item {
@@ -159,14 +211,15 @@ fn stands(walk: &Walked) -> bool {
 }
 
 /// What the card of a walk draws, so a change in any of it measures the card again.
-fn signature(walk: &Walked) -> String {
+fn signature(walk: &Walked, asked: bool) -> String {
     let shots = walk.build.as_ref().map_or(0, |build| build.shots.len());
-    format!("{:?}|{shots}|{}|{}", read_of(walk.build.as_ref()), walk.brief.is_some(), walk.takes)
+    format!("{:?}|{shots}|{}|{}|{asked}", read_of(walk.build.as_ref()), walk.brief.is_some(), walk.takes)
 }
 
 /// The cards the thread ends in, one for each walk that stands, in the order they were shown.
 pub(super) fn cards(items: &[ThreadItem]) -> Vec<Extra> {
-    walks_in(rows_of(items)).into_iter().filter(stands).map(|walk| Extra::Walk(walk.url.clone(), signature(&walk))).collect()
+    let rows = rows_of(items);
+    walks_in(rows.clone()).into_iter().filter(stands).map(|walk| Extra::Walk(walk.url.clone(), signature(&walk, asked_since_shown(rows.clone(), &walk.url).is_some()))).collect()
 }
 
 /// What the cards remember, by the walk's address.
@@ -180,8 +233,18 @@ pub(super) struct State {
     unfolded: HashSet<String>,
     /// What he sent from the card, so it asks once.
     sent: HashMap<String, &'static str>,
+    /// His Ask for changes from the card, until the thread holds his message: the line stands for the card meanwhile.
+    asking: HashMap<String, Pending>,
     /// Each strip's scroll, so a step stays in view.
     strips: RefCell<HashMap<String, ScrollHandle>>,
+}
+
+/// An Ask for changes Fleet took and the thread does not hold yet: his note, when, and the row that showed the walk then, so a
+/// walk shown again since is not taken for the one he asked on.
+struct Pending {
+    note: String,
+    at: String,
+    shown: Option<String>,
 }
 
 /// The key the card's focus and Fleet's refusal are kept under.
@@ -283,11 +346,33 @@ impl JobView {
         crate::option_pictures::enlarge_files(&card_key(url), &ring, at, hue, window, cx);
     }
 
+    /// His Ask for changes on the walk at `url` since it was last shown: the thread's message, else the one Fleet took that the
+    /// thread does not hold yet.
+    fn walk_asked(&self, url: &str, page: &Page, cx: &gpui::App) -> Option<Asked> {
+        let held = self.thread(self.shown.as_deref()?, cx)?;
+        if let Some(asked) = asked_since_shown(rows_of(&held.items), url) {
+            return Some(asked);
+        }
+        let pending = page.cards.walks.asking.get(url)?;
+        (last_shown(rows_of(&held.items), url) == pending.shown).then(|| Asked { note: pending.note.clone(), at: pending.at.clone(), kept: false })
+    }
+
+    /// Whether his keys are in the card's Ask for changes box, so the card's own keys leave them to it.
+    fn walk_note_typing(&self, url: &str, window: &Window, cx: &gpui::App) -> bool {
+        self.shown
+            .as_ref()
+            .and_then(|job| self.pages.get(job))
+            .and_then(|page| page.cards.boxes.get(&format!("{}:{:?}", card_key(url), Mode::Note)))
+            .is_some_and(|area| area.read(cx).focus_handle(cx).contains_focused(window, cx))
+    }
+
     fn walk_fold(&mut self, url: &str, fold: bool, cx: &mut Context<Self>) {
+        let asked = self.shown.as_ref().and_then(|job| self.pages.get(job)).is_some_and(|page| self.walk_asked(url, page, cx).is_some());
         let Some(page) = self.shown.clone().and_then(|job| self.pages.get_mut(&job)) else { return };
         let changed = if fold {
-            page.cards.walks.unfolded.remove(url);
-            page.cards.walks.folded.insert(url.to_string())
+            let opened = page.cards.walks.unfolded.remove(url);
+            // A card he asked changes on folds back to his line, so the walk shown again opens whole.
+            if asked { opened } else { page.cards.walks.folded.insert(url.to_string()) }
         } else {
             page.cards.walks.unfolded.insert(url.to_string());
             page.cards.walks.folded.remove(url)
@@ -348,7 +433,7 @@ impl JobView {
         self.close_box(at, &card_key(url), cx);
     }
 
-    /// Send the Job what should change in the walk, as a message that names the walk, and fold the card.
+    /// Send the Job what should change in the walk, as a message that names the walk, and fold the card to his line.
     fn walk_ask_send(&mut self, url: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(job) = self.shown.clone() else { return };
         let key = card_key(url);
@@ -356,7 +441,8 @@ impl JobView {
         if words.is_empty() || self.pages.get(&job).is_some_and(|page| page.cards.walks.sent.contains_key(url)) {
             return;
         }
-        let text = format!("Changes asked on the walk {url}:\n\n{words}");
+        let text = asked_text(url, &words);
+        let shown = self.thread(&job, cx).and_then(|held| last_shown(rows_of(&held.items), url));
         if let Some(page) = self.pages.get_mut(&job) {
             page.cards.said.remove(&key);
         }
@@ -367,7 +453,10 @@ impl JobView {
                 this.close_box(at, &key, cx);
             }
             if let Some(page) = this.shown.clone().and_then(|job| this.pages.get_mut(&job)) {
-                page.cards.walks.sent.insert(held.clone(), "Changes");
+                let at = chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+                page.cards.walks.asking.insert(held.clone(), Pending { note: words, at, shown });
+                page.cards.walks.unfolded.remove(&held);
+                page.cards.walks.folded.remove(&held);
                 if let Some(at) = Self::walk_at(page, &held) {
                     page.remeasure(at);
                 }
@@ -384,11 +473,18 @@ impl JobView {
         let shots: &[WalkShot] = build.map_or(&[], |build| build.shots.as_slice());
         let state = &page.cards.walks;
         let sent = state.sent.get(url).copied();
+        // His Ask for changes folds the card to his line: the line his message draws in the thread, or the card's own until it comes.
+        let asked = self.walk_asked(url, page, cx);
+        let asked_line = match asked.as_ref().filter(|_| !state.unfolded.contains(url)) {
+            Some(asked) if asked.kept => return None,
+            Some(asked) => Some(asked.clone()),
+            None => None,
+        };
         // Once he has sent the Job words on the walk, or the Job is changing it for his notes, the card folds itself to its line.
         let settled = sent.is_some() || matches!(read, Read::Changing | Read::BuildingChanges);
         let folded = state.folded.contains(url) || (settled && !state.unfolded.contains(url));
         let spot = page.keys.spot(&card_key(url), cx);
-        let may_answer = read.answers() && !walk.takes && sent.is_none();
+        let may_answer = read.answers() && !walk.takes && sent.is_none() && asked.is_none();
         let key = url.to_string();
 
         let fold_button = {
@@ -435,7 +531,8 @@ impl JobView {
         let frame = card_frame(&card_key(url), look).track_focus(&spot.focus).on_key_down(cx.listener({
             let key = key.clone();
             move |this, event: &KeyDownEvent, window, cx| {
-                if event.keystroke.modifiers.modified() {
+                // Keys typed in the Ask for changes box are its words: a space there must not open the step full size.
+                if event.keystroke.modifiers.modified() || this.walk_note_typing(&key, window, cx) {
                     return;
                 }
                 match event.keystroke.key.as_str() {
@@ -452,11 +549,16 @@ impl JobView {
         }));
         let name = format!("Walk: {}, {}", walk.title, read.word());
 
+        if let Some(asked) = asked_line {
+            let line = self.asked_line(&key, url, &walk.title, &asked.note, &asked.at, true, look, now, cx);
+            return Some(labelled(frame.child(line), Role::Article, format!("Walk: {}, Changes asked", walk.title)).into_any_element());
+        }
+
         if folded {
             let first = shots.first().map(|shot| div().flex_none().w(look.length(token::SPACE_12) - look.length(token::SPACE_2)).h(look.length(token::SPACE_6) + look.length(token::SPACE_2)).rounded(look.length(token::RADIUS_SM)).overflow_hidden().bg(look.color(token::BG_SUNKEN)).child(picture(shot, crate::walk::check::SMALL)));
             let steps = (!shots.is_empty()).then(|| div().flex_none().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(format!("{} steps", shots.len()))));
             let ship = (!walk.takes && read.answers() && sent.is_none()).then(|| ship_it(url));
-            let sent_chip = sent.map(|said| div().flex_none().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(if said == "Changes" { "Sent back".to_string() } else { format!("{said} sent") })));
+            let sent_chip = sent.map(|said| div().flex_none().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(format!("{said} sent"))));
             let line = div()
                 .flex()
                 .items_center()
@@ -491,7 +593,10 @@ impl JobView {
             .child(fold_button);
         let brief = walk.brief.clone().map(|brief| div().px(look.length(token::SPACE_4)).pt(look.length(token::SPACE_3)).text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(brief)));
         let (ink, _) = read.hue();
-        let said = read.line(build.and_then(|build| build.noted.as_ref()), now).or_else(|| sent.map(|said| if said == "Changes" { "Sent back to the Job".to_string() } else { format!("{said} sent to the Job") }));
+        let said = read
+            .line(build.and_then(|build| build.noted.as_ref()), now)
+            .or_else(|| asked.as_ref().map(|asked| format!("Changes asked at {}", minute(&asked.at, now))))
+            .or_else(|| sent.map(|said| format!("{said} sent to the Job")));
         let said = said.map(|said| {
             labelled(
                 div().id(SharedString::from(format!("walk-line:{key}"))).px(look.length(token::SPACE_4)).pt(look.length(token::SPACE_2)).text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(ink)).child(SharedString::from(said.clone())),
@@ -535,7 +640,11 @@ impl JobView {
                     );
                 let button = if icon == "chevron-left" { button.left_0() } else { button.right_0() };
                 let button = if on {
-                    pressed(button.cursor_pointer().focusable().tab_stop(true).focus_visible(|style| style.border_color(look.color(token::ACCENT))), cx, move |this, _, cx| this.walk_move(&target, by, cx))
+                    // The arrow stands on the picture, whose own press opens it full size: a press on the arrow stops here.
+                    pressed(button.cursor_pointer().focusable().tab_stop(true).focus_visible(|style| style.border_color(look.color(token::ACCENT))), cx, move |this, _, cx| {
+                        cx.stop_propagation();
+                        this.walk_move(&target, by, cx);
+                    })
                 } else {
                     button.opacity(0.35)
                 };
@@ -704,6 +813,78 @@ impl JobView {
         Some(labelled(frame.child(head).children(brief).children(said).children(refused).children(view).children(note).child(foot), Role::Article, name).into_any_element())
     }
 
+    /// His Ask for changes as one line: the pencil, the Changes asked chip, his note cut to the line, the time, and where the walk's
+    /// card still stands, the chevron that opens it again.
+    #[allow(clippy::too_many_arguments)]
+    fn asked_line(&self, key: &str, url: &str, title: &str, note: &str, at: &str, opens: bool, look: &Look, now: DateTime<Local>, cx: &Context<Self>) -> gpui::Div {
+        let (ink, ground) = (look.color(token::STATUS_AWAITING_REVIEW), look.color(token::STATUS_AWAITING_REVIEW_BG));
+        let mark = labelled(div().id(SharedString::from(format!("walk-asked-mark:{key}"))).flex_none().flex().tooltip(tip("Changes asked")).child(glyph(look, "pencil", Size::Small, ink)), Role::Image, "Changes asked");
+        let note_said = note.lines().find(|line| !line.trim().is_empty()).unwrap_or_default().trim().to_string();
+        let words = labelled(
+            div()
+                .id(SharedString::from(format!("walk-asked-note:{key}")))
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .text_size(look.length(token::TEXT_SM))
+                .text_color(look.color(token::FG_DEFAULT))
+                .tooltip(tip(note.to_string()))
+                .child(SharedString::from(note_said)),
+            Role::Label,
+            note.to_string(),
+        );
+        let time = div().flex_none().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(minute(at, now)));
+        let open = opens.then(|| {
+            let target = url.to_string();
+            labelled(
+                pressed(
+                    div()
+                        .id(SharedString::from(format!("walk-asked-open:{key}")))
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .size(look.length(token::H_CONTROL_SM))
+                        .rounded(look.length(token::RADIUS_MD))
+                        .border(look.length(token::BORDER_WIDTH))
+                        .border_color(gpui::transparent_black())
+                        .cursor_pointer()
+                        .hover(|style| style.bg(look.color(token::BG_HOVER)))
+                        .focusable()
+                        .tab_stop(true)
+                        .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
+                        .tooltip(tip("Open the card"))
+                        .child(glyph(look, "chevron-down", Size::Small, look.color(token::FG_MUTED))),
+                    cx,
+                    move |this, window, cx| this.go_to_walk(&target, window, cx),
+                ),
+                Role::Button,
+                format!("Unfold {title}"),
+            )
+        });
+        div()
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_3))
+            .px(look.length(token::SPACE_4))
+            .py(look.length(token::SPACE_2))
+            .child(mark)
+            .child(chip("Changes asked", ink, ground, look))
+            .child(words)
+            .child(time)
+            .children(open)
+    }
+
+    /// His Ask for changes where the thread keeps it, as his line: it stays there once the Job shows the walk again, and the new
+    /// card stands below it.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn walk_asked_row(&self, id: &str, url: &str, note: &str, at: &ipc::Instant, look: &Look, now: DateTime<Local>, cx: &Context<Self>) -> AnyElement {
+        let title = self.walk_held(url, cx).map_or_else(|| "a walk".to_string(), |walk| walk.title);
+        let opens = self.shown.as_ref().is_some_and(|job| self.walk_card_stands(job, url));
+        let line = self.asked_line(id, url, &title, note, at.as_str(), opens, look, now, cx);
+        labelled(card_frame(&format!("walk-asked:{id}"), look).child(line), Role::Article, format!("Walk: {title}, Changes asked")).into_any_element()
+    }
+
     /// The walk's row in Needs you, which stands in for it where the thread holds its card: the Walk chip, where it stands in words,
     /// and the state chip. A press brings the thread to the card.
     pub(super) fn walk_needs_row(&self, url: &str, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
@@ -721,5 +902,99 @@ impl JobView {
             .child(state_chip(read, &format!("needs:{url}"), look))
             .on_click(cx.listener(move |this, _, window, cx| this.go_to_walk(&target, window, cx)));
         Some(labelled(row, Role::Button, format!("Go to walk {}, {}", walk.title, read.word())).into_any_element())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::parts_fold::{drawn, redraw, rooted_job};
+    use super::*;
+    use gpui::{px, size, Bounds, Modifiers, Pixels, VisualTestContext};
+
+    const STRIP: &str = "armada://walk/stripMarks";
+    const NOTE: &str = "make it bigger";
+
+    fn bounds(cx: &mut VisualTestContext, role: Role, name: &str) -> Bounds<Pixels> {
+        cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), role, name).map(|one| one.bounds))
+            .unwrap_or_else(|| panic!("{name} was not drawn"))
+    }
+
+    fn press_named(cx: &mut VisualTestContext, role: Role, name: &str) {
+        let at = bounds(cx, role, name).center();
+        cx.simulate_click(at, Modifiers::none());
+        redraw(cx);
+    }
+
+    /// The walk-builds Job with the Strip marks card in view, his note typed in its Ask for changes box key by key, and sent.
+    fn asked(cx: &mut gpui::TestAppContext) -> (gpui::Entity<JobView>, &mut VisualTestContext) {
+        let (view, cx) = rooted_job(cx, "walk-builds", "tool-edit", size(px(1440.), px(1400.)), |_| {});
+        cx.update(|window, cx| view.update(cx, |view, cx| view.go_to_walk(STRIP, window, cx)));
+        redraw(cx);
+        press_named(cx, Role::Button, "Ask for changes Strip marks");
+        cx.simulate_keystrokes("m a k e space i t space b i g g e r");
+        redraw(cx);
+        let typed = view.update(cx, |view, cx| view.typed_in(&card_key(STRIP), Mode::Note, cx));
+        assert_eq!(typed, NOTE, "a space typed in the box is a space in his note, and opens no picture");
+        press_named(cx, Role::Button, "Send Strip marks");
+        (view, cx)
+    }
+
+    /// The arrow stands on the large picture: a press on it moves to the next step and leaves the picture where it is, so the
+    /// presses after it reach the card and not a full-size view laid over the window.
+    #[gpui::test]
+    fn the_next_step_arrow_moves_the_step_and_opens_no_full_size(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "walk-builds", "tool-edit", size(px(1440.), px(1400.)), |_| {});
+        cx.update(|window, cx| view.update(cx, |view, cx| view.go_to_walk(STRIP, window, cx)));
+        redraw(cx);
+        press_named(cx, Role::Button, "Next step of Strip marks");
+        assert!(drawn(cx, Role::Status, "Step 2 of 6: Press a Job that is building"), "the arrow moves to the next step");
+        let full = cx.update(|window, cx| crate::option_pictures::over(window, cx).is_some());
+        assert!(!full, "a press on the arrow opens no full-size view");
+    }
+
+    #[gpui::test]
+    fn ask_for_changes_folds_the_card_to_the_changes_asked_line_holding_his_note(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = asked(cx);
+        let sent: Vec<String> = view.read_with(cx, |view, _| view.mock_posted.iter().filter(|(path, _)| path == "/sessions/message").map(|(_, body)| body.clone()).collect());
+        assert!(sent.iter().any(|body| body.contains("Changes asked on the walk armada://walk/stripMarks:") && body.contains(NOTE)), "the Job is sent his note on the walk: {sent:?}");
+        assert!(drawn(cx, Role::Article, "Walk: Strip marks, Changes asked"), "the card is one Changes asked line");
+        assert!(!drawn(cx, Role::Article, "Walk: Strip marks, Ready"), "and no longer the whole card");
+        assert!(drawn(cx, Role::Label, NOTE), "the line holds his note");
+        assert!(drawn(cx, Role::Image, "Changes asked"), "after the pencil");
+        press_named(cx, Role::Button, "Unfold Strip marks");
+        assert!(drawn(cx, Role::Article, "Walk: Strip marks, Ready"), "the chevron opens the card again");
+        assert!(drawn_status(cx, "Changes asked at"), "which says changes were asked");
+        press_named(cx, Role::Button, "Fold Strip marks");
+        assert!(drawn(cx, Role::Article, "Walk: Strip marks, Changes asked"), "and folds back to his line");
+    }
+
+    fn drawn_status(cx: &mut VisualTestContext, prefix: &str) -> bool {
+        !super::super::parts_fold::drawn_like(cx, Role::Status, prefix).is_empty()
+    }
+
+    #[gpui::test]
+    fn a_walk_shown_after_his_ask_leaves_his_line_and_draws_the_new_card_below_it(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = asked(cx);
+        // Fleet's thread takes his message, and the Job shows the walk again with its changes.
+        let message = format!(
+            r#"{{"kind":"row","row":{{"kind":"message","id":"m-asked","at":"2026-11-15T14:30:00Z","from":{{"kind":"you"}},"text":{}}}}}"#,
+            serde_json::to_string(&asked_text(STRIP, NOTE)).expect("the words encode")
+        );
+        let shown = r#"{"kind":"row","row":{"kind":"window","id":"win-wb-2-again","at":"2026-11-15T14:40:00Z","title":"Strip marks","url":"armada://walk/stripMarks","build":{"state":"ready","commit":"4d5e6f7","at":"2026-11-15T14:41:00Z"}}}"#;
+        view.update(cx, |view, cx| {
+            let thread = view.mock.get_mut("tool-edit").expect("the Job's thread");
+            for wire in [message.as_str(), shown] {
+                thread.items.push(ipc::decode::<ThreadItem>("row", wire.as_bytes()).expect("the row decodes"));
+                let at = thread.items.len() - 1;
+                thread.mark_dirty(at);
+            }
+            thread.version += 1;
+            cx.notify();
+        });
+        redraw(cx);
+        let line = bounds(cx, Role::Article, "Walk: Strip marks, Changes asked");
+        let card = bounds(cx, Role::Article, "Walk: Strip marks, Ready");
+        assert!(drawn(cx, Role::Label, NOTE), "his line stays, with his note");
+        assert!(card.origin.y >= line.origin.y + line.size.height, "the new card stands below his line: {line:?} {card:?}");
     }
 }

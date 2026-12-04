@@ -1,5 +1,5 @@
 //! Four things Fleet finds due for the person: a red main nobody is on, a disk under the hold floor, a new pull request
-//! his project names review tools for, and a repository in no project, each with the press that answers it. [`crate::fleet_asks`] asks each in
+//! his project offers review tools on, and a repository in no project, each with the press that answers it. [`crate::fleet_asks`] asks each in
 //! To review. `.armada/documents/first-mate.html`, *What goes first*.
 
 use std::path::{Path, PathBuf};
@@ -90,9 +90,9 @@ impl Fleet {
         Some(DiskDue { manifest: served.manifest().id().as_str().to_string(), text, droppable: !seen.next.is_empty() })
     }
 
-    /// Of what a look left open in `served`, each pull request not seen before whose project names a review tool the
-    /// repository defines. **Every number is kept seen, due or not**, so each is due once, and the item that asks it
-    /// later does not ask of the whole list.
+    /// Of what a look left open in `served`, each pull request not seen before that no Job holds, where a review tool the
+    /// repository defines is offered on others' pull requests. **Every number is kept seen, due or not**, so each is due
+    /// once, and the item that asks it later does not ask of the whole list.
     pub async fn reviews_due(&self, served: &Served, open: &[u64]) -> Vec<ReviewDue> {
         let manifest = served.manifest().id().as_str().to_string();
         let fresh = match self.store().lock().await.review_unseen(&manifest, open, &self.now()) {
@@ -102,6 +102,8 @@ impl Fleet {
                 return Vec::new();
             }
         };
+        let held = self.held_pulls(served).await;
+        let fresh: Vec<u64> = fresh.into_iter().filter(|number| !held.contains(number)).collect();
         if fresh.is_empty() {
             return Vec::new();
         }
@@ -112,9 +114,21 @@ impl Fleet {
         fresh.into_iter().map(|number| ReviewDue { manifest: manifest.clone(), number, tools: tools.clone() }).collect()
     }
 
-    /// The tools the projects holding this repository name, each once, in the order named.
+    /// The tools offered on others' pull requests in this repository, each once: each tool a rule that applies sets on
+    /// `others` and has not switched off, then each the projects holding it still name in `review_on_new_pr`, the
+    /// value the rule's `others` took the place of.
     fn review_tools_named(&self, manifest: &core_model::ManifestId) -> Vec<String> {
         let mut named: Vec<String> = Vec::new();
+        let rules = self.rules_applying_to(manifest).ok();
+        let picks = rules.iter().flat_map(|rules| rules.running()).flat_map(|rule| rule.does()).filter_map(|act| match act {
+            core_model::rule::Act::RunReviewTools { tools, .. } => Some(tools),
+            _ => None,
+        });
+        for pick in picks.flatten().filter(|pick| !pick.off && pick.on.contains(&core_model::rule::ReviewTrigger::Others)) {
+            if !named.iter().any(|one| one == pick.id.as_str()) {
+                named.push(pick.id.as_str().to_string());
+            }
+        }
         for project in self.projects_held().running().filter(|project| project.holds(manifest)) {
             for id in &project.values().review_on_new_pr {
                 if !named.contains(id) {

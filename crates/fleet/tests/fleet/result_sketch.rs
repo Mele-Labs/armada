@@ -24,7 +24,7 @@ fn sketch_items(record: &SessionRecord) -> Vec<&str> {
 }
 
 async fn done(rig: &Rig, id: &SessionId) -> SessionRecord {
-    rig.fleet.all_done(None, AllDone { session_id: Some(id.clone()), summary: Some("It shipped.".into()) }).await.expect("taken")
+    rig.fleet.all_done(None, AllDone { session_id: Some(id.clone()), summary: Some("It shipped.".into()), sign_off: None }).await.expect("taken")
 }
 
 /// A Job whose turn is running.

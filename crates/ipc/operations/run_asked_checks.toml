@@ -1,0 +1,16 @@
+[operations.run_asked_checks]
+kind = "command"
+transport = "HTTP"
+agent_access = "Bridge only"
+description = "Run the ticked review checks a pull request's ask holds for the owner's OK, and skip the rest"
+notes = """
+`POST /review_checks/run_asked`, body `RunAskedChecks`: `repository` and `number`, as `waive_check_finding` names them, and `tools`, the ids of the checks to run. **Every check of the ask not named is skipped in the same act**, so the ask is gone after it. Answered with `CheckAskAnswered`: the checks `started`, at the `head` they read, the ids `skipped`, and any `refused` with Fleet's reason, an id the ask did not hold among them.
+
+**What an ask is.** A review check whose rule sets it to Ask me (`RuleReviewTool.ask`) does not run where a moment of it matches on a pull request. It waits on the one ask that pull request raises in Needs you (`WaitingSource::CheckAsk`, `WaitingItem.check_ask`), and another moment that matches adds its checks to the same ask, each once. A blocking check waiting holds the merge and the Job's `all_done` (`fleet.merge_held_by_checks`, `fleet.done_held_by_checks`) until it is run or skipped.
+
+A run started here counts toward the rule's `cap_cents` as any run does, and past it is held at the cap.
+
+A 422 `fleet.check_act_refused` for a repository Fleet does not serve, or a pull request with no ask open. Nothing is kept.
+
+`agent_access` is Bridge only: whether to spend on them is his to say.
+"""

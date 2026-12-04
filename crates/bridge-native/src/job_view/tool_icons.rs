@@ -2,13 +2,11 @@
 //! in a 24-unit box, so its parts can move while the call runs. A finished call's icon stands still on
 //! its last frame. Web is the lucide globe, turning.
 
-use std::sync::OnceLock;
-use std::time::{Duration, Instant};
-
-use gpui::{canvas, div, point, prelude::*, px, svg, Animation, AnimationExt, AnyElement, Bounds, Hsla, PathBuilder, PathStyle, Pixels, Point, SharedString, StrokeOptions, Window};
+use gpui::{canvas, div, point, prelude::*, px, svg, AnyElement, Bounds, Hsla, PathBuilder, PathStyle, Pixels, Point, StrokeOptions, Window};
 use lyon::tessellation::{LineCap, LineJoin};
 
 use crate::assets::icon_path;
+use crate::parts::ticker::{moving, phase};
 
 /// What a call does, by the icon and rail colour it takes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -23,16 +21,8 @@ pub(super) enum Kind {
     Message,
     /// A tool the row has no kind for: a still wrench.
     Other,
-}
-
-/// Seconds on the one clock every running icon reads, so two rows of a kind move together.
-fn clock() -> f32 {
-    static START: OnceLock<Instant> = OnceLock::new();
-    START.get_or_init(Instant::now).elapsed().as_secs_f32()
-}
-
-fn phase(seconds: f32, period: f32) -> f32 {
-    (seconds % period) / period
+    /// No call runs and the agent thinks: a thought bubble whose three dots rise in turn.
+    Think,
 }
 
 /// Where `t` falls from `from` to `to`, held to 0..1.
@@ -262,26 +252,36 @@ fn paint(kind: Kind, at: Option<f32>, pen: &mut Pen<'_>) {
                 pen.arc((15.6, 2.2), 4.5, true, (15.6, 6.8), 1.5, alpha);
             }
         }
+        Kind::Think => {
+            pen.line(&rounded(3., 4., 18., 12., 4.), STROKE, true, 1.);
+            pen.line(&ellipse(6.5, 18.6, 1.3, 1.3), LINES, true, 1.);
+            pen.fill(&ellipse(3.6, 21.2, 0.8, 0.8), 1.);
+            let t = at.map(|seconds| phase(seconds, 1.4));
+            for (step, x) in [8., 12., 16.].into_iter().enumerate() {
+                // Each dot rises and settles over a third of the loop, one after the other.
+                let lift = t.map_or(0., |t| {
+                    let k = span(t, step as f32 * 0.2, step as f32 * 0.2 + 0.4);
+                    (k * std::f32::consts::PI).sin() * 1.6
+                });
+                pen.fill(&ellipse(x, 10. - lift, 1.3, 1.3), 1.);
+            }
+        }
         Kind::Web | Kind::Message | Kind::Other => {}
     }
 }
 
-/// The icon of `kind` in a `side` box, its glyph 22/24 of the box. `key` names its animation, and is
-/// unique to the row.
-pub(super) fn icon(kind: Kind, running: bool, key: SharedString, ink: Hsla, side: Pixels) -> AnyElement {
+/// The icon of `kind` in a `side` box, its glyph 22/24 of the box. While `running` it moves on the shared ticker, and
+/// only in the active window without reduced motion; otherwise it stands on its last frame.
+pub(super) fn icon(kind: Kind, running: bool, ink: Hsla, side: Pixels) -> AnyElement {
     let glyph = side * (22. / 24.);
     let frame = div().flex_none().flex().items_center().justify_center().size(side);
     match kind {
         Kind::Web => {
-            let globe = svg().path(icon_path("globe")).size(glyph).text_color(ink);
-            if !running {
-                return frame.child(globe).into_any_element();
-            }
-            frame
-                .child(globe.with_animation(key, Animation::new(Duration::from_secs(3)).repeat(), |globe, delta| {
-                    globe.with_transformation(gpui::Transformation::rotate(gpui::percentage(delta)))
-                }))
-                .into_any_element()
+            let globe = move |at: Option<f32>| {
+                let turn = at.map_or(0., |seconds| phase(seconds, 3.));
+                svg().path(icon_path("globe")).size(glyph).text_color(ink).with_transformation(gpui::Transformation::rotate(gpui::percentage(turn)))
+            };
+            frame.child(moving(running, globe)).into_any_element()
         }
         Kind::Message => frame.child(svg().path(icon_path("send")).size(glyph).text_color(ink)).into_any_element(),
         Kind::Other => frame.child(svg().path(icon_path("wrench")).size(glyph).text_color(ink)).into_any_element(),
@@ -298,13 +298,7 @@ pub(super) fn icon(kind: Kind, running: bool, key: SharedString, ink: Hsla, side
                 )
                 .size_full()
             };
-            if !running {
-                return frame.child(drawn(None)).into_any_element();
-            }
-            // The animation only asks for frames while the row is drawn; each frame reads the shared clock.
-            frame
-                .with_animation(key, Animation::new(Duration::from_secs(1)).repeat(), move |frame, _| frame.child(drawn(Some(clock()))))
-                .into_any_element()
+            frame.child(moving(running, drawn)).into_any_element()
         }
     }
 }

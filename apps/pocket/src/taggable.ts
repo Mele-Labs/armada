@@ -1,9 +1,14 @@
 // What `@` offers in a Job's message box: the Mac's other live Jobs, then the Job's project's features, each with its
-// area beside it. A picked one goes out in the message's `mentions`, which Fleet turns into a line for the agent.
+// area beside it, then the design catalogue's entries and the live artifacts of the project's Jobs. A picked one goes out in the message's `mentions`, which Fleet turns into a line for the agent.
 
 import { useEffect, useState } from "react";
 import { getJson } from "./client";
-import type { FeaturesBody, PhoneSession } from "./gateway";
+import type {
+  DesignCatalogueBody,
+  FeaturesBody,
+  PhoneSession,
+  ProjectArtifactsBody,
+} from "./gateway";
 import type { Machine } from "./machines";
 import type { ComposerTag } from "./kit/components/compositions/SessionComposer/InlineTag";
 import type { SessionTag } from "./wire";
@@ -50,6 +55,102 @@ export function useFeatureTags(machine: Machine, project: string | undefined): C
     let gone = false;
     getJson<FeaturesBody>(machine, `/api/features?project=${encodeURIComponent(project)}`).then(
       (read) => !gone && setTags(featureTags(read)),
+      () => undefined,
+    );
+    return () => {
+      gone = true;
+    };
+  }, [
+    machine.origin,
+    project,
+  ]);
+  return tags;
+}
+
+/** The catalogue's components, then its patterns, each tagged `<kind>/<name>` with its kind beside it. A component's file goes as its `url`. */
+export function designTags(
+  components: DesignCatalogueBody["components"],
+  patterns: DesignCatalogueBody["patterns"],
+): ComposerTag[] {
+  const named = new Set<string>();
+  return [
+    ...(components ?? []).flatMap((one) => {
+      if (named.has(one.name)) return [];
+      named.add(one.name);
+      return [
+        {
+          kind: "design" as const,
+          id: `component/${one.name}`,
+          title: one.name,
+          area: "component",
+          ...(one.file === ""
+            ? {}
+            : {
+                url: one.file,
+              }),
+        },
+      ];
+    }),
+    ...(patterns ?? []).map((one) => ({
+      kind: "design" as const,
+      id: `pattern/${one.name}`,
+      title: one.name,
+      area: "pattern",
+    })),
+  ];
+}
+
+/** The design catalogue `session` reads, its components then its patterns, read once per Job opened. Nothing where the Mac does not answer. */
+export function useDesignTags(machine: Machine, session: string): ComposerTag[] {
+  const [tags, setTags] = useState<ComposerTag[]>([]);
+  useEffect(() => {
+    setTags([]);
+    let gone = false;
+    const read = (area: string) =>
+      getJson<DesignCatalogueBody>(
+        machine,
+        `/api/sessions/design_catalogue?area=${area}&session_id=${encodeURIComponent(session)}`,
+      );
+    Promise.all([
+      read("components"),
+      read("patterns"),
+    ]).then(
+      ([components, patterns]) =>
+        !gone && setTags(designTags(components.components, patterns.patterns)),
+      () => undefined,
+    );
+    return () => {
+      gone = true;
+    };
+  }, [
+    machine.origin,
+    session,
+  ]);
+  return tags;
+}
+
+/** A project's live artifacts in Fleet's order, newest first, each tagged `<job id>/<artifact id>` with its form beside it and its Job's title at the end. */
+export const artifactTags = (artifacts: ProjectArtifactsBody): ComposerTag[] =>
+  artifacts.map((one) => ({
+    kind: "artifact" as const,
+    id: `${one.job}/${one.id}`,
+    title: one.title,
+    area: one.form,
+    job: one.job_title,
+  }));
+
+/** The live artifacts of `project`'s Jobs on this Mac, read once per Job opened. Nothing where the Job is in none, or the Mac does not answer. */
+export function useArtifactTags(machine: Machine, project: string | undefined): ComposerTag[] {
+  const [tags, setTags] = useState<ComposerTag[]>([]);
+  useEffect(() => {
+    setTags([]);
+    if (project === undefined) return;
+    let gone = false;
+    getJson<ProjectArtifactsBody>(
+      machine,
+      `/api/sessions/project_artifacts?project=${encodeURIComponent(project)}`,
+    ).then(
+      (read) => !gone && setTags(artifactTags(read)),
       () => undefined,
     );
     return () => {

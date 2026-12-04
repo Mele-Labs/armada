@@ -48,13 +48,17 @@ pub(super) enum Kind {
     Quiz,
     /// A question the Job put with options and nothing to read: answered by an option, or in words.
     Question,
+    /// What a pull request's review tools left after the Job's fix round, answered finding by finding (`leftovers_card.rs`).
+    Leftovers,
+    /// The Ask me checks waiting on one pull request, ticked and run or skipped together (`check_ask_card.rs`).
+    CheckAsk,
 }
 
 impl Kind {
     /// Whether the item is answered in its own detail, by its parts or its build's four answers, and never by the sheet's
     /// Approve, Ask for changes and Dismiss.
     pub(super) fn answers_inside(self) -> bool {
-        matches!(self, Kind::Artifact | Kind::Build)
+        matches!(self, Kind::Artifact | Kind::Build | Kind::Leftovers | Kind::CheckAsk)
     }
 }
 
@@ -70,6 +74,8 @@ pub(super) enum Ask {
     Draft,
     Question,
     Build,
+    Leftovers,
+    CheckAsk,
 }
 
 impl Ask {
@@ -84,6 +90,8 @@ impl Ask {
             Ask::Draft => ("file-text", "Draft", token::KIND_SETUP),
             Ask::Question => ("message-circle-question-mark", "Question", token::STATUS_REJECTED),
             Ask::Build => ("flask-conical", "Build to try", token::STATUS_COMPLETED_SUCCESS),
+            Ask::Leftovers => ("shield-alert", "Checks left", token::STATUS_COMPLETED_FAILED),
+            Ask::CheckAsk => ("list-checks", "Checks to run", token::STATUS_AWAITING_REVIEW),
         }
     }
 
@@ -93,6 +101,8 @@ impl Ask {
             Ask::Takes => "Pick one",
             Ask::Question => "Answer",
             Ask::Build => "Try it",
+            Ask::Leftovers => "Waive or send back each finding",
+            Ask::CheckAsk => "Run or skip",
             Ask::Plan | Ask::Drawing | Ask::Prototype | Ask::Page | Ask::Draft => "Approve",
         }
     }
@@ -438,6 +448,10 @@ pub(super) fn build(job: &str, waiting: &[WaitingItem], head: &ThreadHead, threa
                 WaitingSource::Agent | WaitingSource::AskCard | WaitingSource::LapsedAsk if !one.options.is_empty() && one.artifact.is_none() && !shows_more(one, head) => {
                     Some(item(Kind::Question, one.text.clone(), None, None, true))
                 }
+                // What a pull request's review tools left is one ask, answered finding by finding.
+                WaitingSource::CheckLeftovers if one.check_leftovers.is_some() => Some(item(Kind::Leftovers, one.text.clone(), None, None, false)),
+                // The Ask me checks on a pull request are one ask, named by the PR.
+                WaitingSource::CheckAsk => one.check_ask.as_ref().map(|card| item(Kind::CheckAsk, super::check_ask_card::head_said(card), None, None, false)),
                 // A Job's one Needs you row stands for each build still to try, which the loop after this one lists.
                 _ => None,
             }
@@ -754,6 +768,8 @@ impl JobView {
         for item in items.iter_mut() {
             let row = match item.kind {
                 Kind::Build if builds != 1 => None,
+                // Named by its PR, not Fleet's sentence listing every check, which the rows under it say.
+                Kind::CheckAsk => None,
                 Kind::Build | Kind::Artifact => self.standing_row(job, item, waiting),
                 _ => waiting.iter().find(|one| one.id == item.id),
             };
@@ -1157,6 +1173,8 @@ impl JobView {
             Kind::Draft => Ask::Draft,
             Kind::Build => Ask::Build,
             Kind::Question => Ask::Question,
+            Kind::Leftovers => Ask::Leftovers,
+            Kind::CheckAsk => Ask::CheckAsk,
             Kind::Artifact => self.artifact_ask(item),
         }
     }
@@ -1189,6 +1207,8 @@ impl JobView {
             }
             Ask::Question => (if self.review_all_held(cx) { "Submit" } else { "Next" }.to_string(), self.review().is_some_and(|review| review.held.contains_key(&item.key()))),
             Ask::Build => ("Looks good".to_string(), self.build_card(item, cx).is_some_and(|card| super::ready_card::live(&card))),
+            // Each finding is answered in the body; the bar only steps on.
+            Ask::Leftovers | Ask::CheckAsk => ("Next".to_string(), true),
             _ => ("Approve".to_string(), !item.read && self.item_asks(item, cx)),
         }
     }
@@ -1198,6 +1218,7 @@ impl JobView {
     fn review_offers_second(&self, item: &Item, ask: Ask, cx: &gpui::App) -> bool {
         match ask {
             Ask::Takes | Ask::Question | Ask::Build => true,
+            Ask::Leftovers | Ask::CheckAsk => false,
             // An artifact's parts take his words as a send back of each part that still asks.
             _ if item.kind == Kind::Artifact => true,
             _ => item.send_back && !item.read && self.item_asks(item, cx),
@@ -1223,6 +1244,7 @@ impl JobView {
                 let Some(card) = self.build_card(&item, cx) else { return };
                 self.as_job(&item.job, |this| this.answer_ready(SHEET, &card, ipc::ReadyAnswer::LooksGood, window, cx));
             }
+            Kind::Leftovers | Kind::CheckAsk => {}
             Kind::Question => {
                 if self.review_all_held(cx) {
                     self.review_submit(window, cx);
@@ -1293,6 +1315,7 @@ impl JobView {
                 let Some(card) = self.build_card(&item, cx) else { return };
                 self.as_job(&item.job, |this| this.answer_ready(SHEET, &card, ipc::ReadyAnswer::NeedsRework { words }, window, cx));
             }
+            Kind::Leftovers | Kind::CheckAsk => return,
             Kind::Question => {
                 // His words are held with the answer, and stay in the box to change until Submit sends them.
                 if let Some(review) = self.review_mut() {
@@ -1419,6 +1442,8 @@ impl JobView {
                 let body = ipc::encode(&ipc::DismissWaiting { session_id: SessionId::carried(item.job.clone()), item_id: waiting, reason: None, misread: false });
                 self.review_waiting(&item, Verdict::Dismissed, "/sessions/waiting/dismiss", body, window, cx);
             }
+            // What the review tools left is settled finding by finding, never dismissed whole.
+            Kind::Leftovers | Kind::CheckAsk => {}
             Kind::Question => {
                 if row.verdict.is_some() {
                     return;
@@ -2634,6 +2659,8 @@ impl JobView {
                 None => self.review_skeleton(look),
             },
             Kind::Question => self.review_question(item, look, cx),
+            Kind::Leftovers => self.leftovers_answers(job, &item.id, look, cx).unwrap_or_else(|| self.review_skeleton(look)),
+            Kind::CheckAsk => self.check_ask_answers(job, &item.id, look, cx).unwrap_or_else(|| self.review_skeleton(look)),
             Kind::Plan => {
                 let card = held.head.plan.as_ref();
                 let record = self.record(job, cx);

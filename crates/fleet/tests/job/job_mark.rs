@@ -285,7 +285,7 @@ async fn a_stopped_job_fleet_gave_up_on_reads_stopped_asks_and_needs_him() {
 async fn a_job_that_said_it_is_done_reads_done_in_done_and_does_not_need_him() {
     let rig = rig_placing(None);
     let id = replied(&rig, "It merged.").await;
-    rig.fleet.all_done(None, ipc::AllDone { session_id: Some(id.clone()), summary: None }).await.expect("done");
+    rig.fleet.all_done(None, ipc::AllDone { session_id: Some(id.clone()), summary: None, sign_off: None }).await.expect("done");
     assert_eq!(mark(&rig, &id).await, reads(JobState::Done, JobLamp::Done, JobGroup::Done));
 }
 

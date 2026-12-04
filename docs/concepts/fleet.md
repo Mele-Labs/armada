@@ -854,6 +854,23 @@ The item is `ready_to_try`, derived on every read: id and `artifact` `try:<sessi
 It goes once no card is open, each answered, withdrawn, replaced or held by a reminder, and it comes back when a reminder comes due.
 It is answered only on the cards: `answer_waiting` refuses it, dismissing it puts away only the cards open then, so a card offered later raises it again, and `answer_items` passes it by.
 
+### The train
+
+**While `features.train` is on, the offered branches are cars on one train, and Fleet builds the train by itself into a kept snapshot.**
+The setting ships off, and it does nothing unless the Check bay is on for the repository whose preview this Fleet builds (`manifest.md`, *The Check bay*).
+Nothing here swaps: the owner swaps onto the snapshot as he swaps onto any.
+
+- **A car boards at the commit the bay passed.** A push to an offered branch goes to the bay, and a pass moves the offer to that commit, keeping its `about`, `look`, `steps` and what it gave its card.
+  The preview check then checks it with the other offers on main, as an offer is checked.
+  A push that names no branch, or a branch the Job did not offer, boards nothing.
+- **A moved branch stays on the list at its last passed commit.** Off the train, the sweep drops an offer whose branch moved; on it, the offer waits for the bay's verdict on the new commit.
+  A red verdict leaves the car where it was, and the Job hears the errors from the bay.
+- **The train is built a couple of minutes after its cars last changed**, once per set of cars, while no check runs and no car is still being checked.
+  The cars are `Armada/preview-offered`, the file a Refresh reads, so the train holds what the running preview holds and what he picked as well.
+  Fleet starts `scripts/restart-build train` detached at utility priority, which runs `scripts/preview --restart --keep-only --train` and keeps its record in `Armada/snapshot.status`, as a snapshot of his picks does.
+  A build that cannot start while a restart, a snapshot or a swap is under way is asked for again on the next sweep.
+- **A red build leaves out the car its errors name and goes again**, as a preview's does, and `--train` writes `Armada/preview-broke`, so that car's Job is told the errors (*Telling jobs a preview did not build*).
+
 ### Restarting Fleet
 
 **Restarting Fleet is a `launchctl` call from Bridge, not an API command.** `restart_fleet` cannot be served by the process being restarted.

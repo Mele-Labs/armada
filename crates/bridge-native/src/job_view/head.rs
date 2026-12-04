@@ -13,7 +13,7 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    actions, div, point, prelude::*, svg, Anchor, Animation, AnimationExt, AnyElement, App, Bounds, ClickEvent,
+    actions, div, point, prelude::*, svg, Anchor, AnyElement, App, Bounds, ClickEvent,
     Context, DismissEvent, Entity, FocusHandle, Focusable, FontWeight, KeyBinding, KeyDownEvent, MouseButton,
     MouseDownEvent, Pixels, Point, Role, SharedString, Stateful, Subscription, Window,
 };
@@ -693,20 +693,15 @@ impl JobView {
         let spinner = match mark_of(self.record(id, cx), self.head.overlays.get(id.as_str())) {
             Some((_, _, hue, true)) => {
                 let look = cx.look();
-                let (ink, glyph, spin) = (look.color(hue), look.length(token::SPACE_4), look.duration(token::DURATION_SPIN));
+                let (ink, glyph, spin) = (look.color(hue), look.length(token::SPACE_4), look.duration(token::DURATION_SPIN).as_secs_f32().max(0.1));
                 Some(self.own_frames(
                     format!("head-working:{id}"),
                     move |_, _| {
-                        svg()
-                            .path(icon_path("loader-circle"))
-                            .size(glyph)
-                            .text_color(ink)
-                            .with_animation(
-                                "head-working",
-                                Animation::new(spin).repeat(),
-                                |mark, delta| mark.with_transformation(gpui::Transformation::rotate(gpui::percentage(delta))),
-                            )
-                            .into_any_element()
+                        crate::parts::ticker::moving(true, move |at| {
+                            let turn = at.map_or(0., |seconds| crate::parts::ticker::phase(seconds, spin));
+                            svg().path(icon_path("loader-circle")).size(glyph).text_color(ink).with_transformation(gpui::Transformation::rotate(gpui::percentage(turn)))
+                        })
+                        .into_any_element()
                     },
                     cx,
                 ))
@@ -815,6 +810,7 @@ impl JobView {
                 .border_r(look.length(token::BORDER_WIDTH))
                 .border_color(look.color(token::BORDER_GLASS))
                 .children(state)
+                .child(crate::job_parts::boat::boat(&look, id, &title, working, glyph))
                 .child(label)
                 .children(stop)
                 .child(more)

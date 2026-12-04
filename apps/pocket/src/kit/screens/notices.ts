@@ -51,6 +51,7 @@ export const NOTICES = [
   "secret_commands",
   "uat_asks",
   "account_sign_in",
+  "check_bay",
 ] as const;
 
 export type Notice = (typeof NOTICES)[number];

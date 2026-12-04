@@ -98,7 +98,8 @@ fn kind_of(source: WaitingSource, section: Section) -> Kind {
         | WaitingSource::UatWrite
         | WaitingSource::AccountSignIn
         | WaitingSource::FleetAsk
-        | WaitingSource::CheckLeftovers => match section {
+        | WaitingSource::CheckLeftovers
+        | WaitingSource::CheckAsk => match section {
             Section::Questions | Section::ToReview => Kind::Question,
             Section::ToDo => Kind::ToDo,
             Section::Walks => Kind::Walk,
@@ -133,6 +134,8 @@ fn answer_of(item: &WaitingItem, row: &NeedsYouRow, job: &str, cards: &[ToReview
         WaitingSource::PreviewOffer => Answer::Press,
         // Answered on its card, finding by finding.
         WaitingSource::CheckLeftovers => Answer::Press,
+        // Answered on its ask, with the checks he ticks.
+        WaitingSource::CheckAsk => Answer::Press,
         WaitingSource::AskCard
         | WaitingSource::LapsedAsk
         | WaitingSource::Permission

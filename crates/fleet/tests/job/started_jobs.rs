@@ -809,7 +809,7 @@ async fn a_parent_cannot_finish_up_while_a_job_below_it_runs_and_its_claim_names
     let refused = finish(&rig).await.expect_err("the child runs");
     assert_eq!(refused.error().code, fleet::lifecycles::ending::IN_FLIGHT);
     // Its claim is taken all the same, the child a row of it (owner, 1 Dec 2026).
-    rig.fleet.all_done(None, AllDone { session_id: Some(parent.clone()), summary: None }).await.expect("the claim is taken");
+    rig.fleet.all_done(None, AllDone { session_id: Some(parent.clone()), summary: None, sign_off: None }).await.expect("the claim is taken");
     let claim = fleet_support::done_claims::claim(&rig.fleet, &parent).await.expect("a claim");
     assert!(fleet_support::done_claims::rows(&claim, ipc::OpenFactKind::Job).iter().any(|row| row.starts_with("Child")), "{claim:?}");
 
@@ -919,7 +919,7 @@ async fn every_job_below_a_parent_that_has_not_ended_holds_its_finish_up_and_is_
         assert!(refused.error().message.contains(&format!("- {title} is ")), "{title} holds it: {}", refused.error().message);
     }
     // The parent's claim is taken, each Job below it a row.
-    rig.fleet.all_done(None, AllDone { session_id: Some(parent.clone()), summary: None }).await.expect("the claim is taken");
+    rig.fleet.all_done(None, AllDone { session_id: Some(parent.clone()), summary: None, sign_off: None }).await.expect("the claim is taken");
     let claim = fleet_support::done_claims::claim(&rig.fleet, &parent).await.expect("a claim");
     let jobs = fleet_support::done_claims::rows(&claim, ipc::OpenFactKind::Job);
     for title in ["Runner", "Queued", "Card", "Gate", "Waiting"] {
@@ -1250,6 +1250,7 @@ fn what_a_job_asks_waits_on_the_job_above_unless_he_wrote_the_words_it_answers_o
         about_jobs: Vec::new(),
         area: None,
         check_leftovers: None,
+        check_ask: None,
         first_mate: None,
     };
     let brief = ("2026-12-01T10:00:00.000Z".to_string(), false);

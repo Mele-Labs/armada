@@ -267,10 +267,13 @@ The lifeboat is untouched.
 
 ## Review on a new pull request
 
-A project's `values.review_on_new_pr` is a list of review tool ids, and it is the project's alone: a Kit file that names it is refused with `fleet.project_values_refused`.
-No list means nothing happens.
-When Fleet sees an open pull request in a project's repository that it has not seen before, from any author and draft or not, it asks `New pull request #N` with Run review and Not now, under the id `review:<manifest>:<number>`, as a row of To review's `fleet`: [Fleet's own asks in To review](fleet-asks-in-to-review.md).
+**A review tool of the project's rule set `on` `others` is offered on a new pull request**, and since 3 Dec 2026 that trigger replaces `values.review_on_new_pr`.
+Fleet still reads the value and offers the tools of both, each once, so nothing a project named is lost, and Bridge's next save of the project's review rule moves the value's tools onto `others` and clears it.
+`values.review_on_new_pr` is a list of review tool ids, and it is the project's alone: a Kit file that names it is refused with `fleet.project_values_refused`.
+A tool switched `off` is not offered, and with no tool on `others` and no list nothing happens.
+When Fleet sees an open pull request in a project's repository that it has not seen before and that no Job holds, from any author and draft or not, it asks `New pull request #N` with Run review and Not now, under the id `review:<manifest>:<number>`, as a row of To review's `fleet`: [Fleet's own asks in To review](fleet-asks-in-to-review.md).
 Run review starts one review run per tool through `start_review_run`, and Not now puts the row away for good.
+An offered tool never runs by itself and holds nothing.
 A tool is offered only when the repository defines it as a review tool, and the item is withdrawn when the pull request closes.
 The first look at a repository records what is open and offers none of it, so turning the setting on does not offer the backlog.
 Fleet keeps the numbers it has seen in the store table `review_offered`, so a restart offers nothing twice.

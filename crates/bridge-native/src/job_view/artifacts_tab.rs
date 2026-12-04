@@ -774,7 +774,8 @@ impl JobView {
         let (live, folded) = shelved(rows, &graphs, shelf);
         let sections = if shelf == Shelf::All { self.record(id, cx).map(|record| link_sections(&record.attachments)).unwrap_or_default() } else { Vec::new() };
         if live.is_empty() && folded.is_empty() && sections.is_empty() && tabs.len() < 2 {
-            return None;
+            // Read, and none: the message in a bottle, with no words.
+            return Some(crate::job_parts::empty_places::empty_place(look, crate::job_parts::empty_places::Scene::Bottle));
         }
         let now = Local::now();
         let cursor = self.artifacts.cursor.get(id.as_ref()).cloned();
@@ -1460,9 +1461,10 @@ mod tests {
         let at = |cx: &mut gpui::VisualTestContext, role: gpui::Role, name: &str| cx.update(|window, cx| super::super::head::drawn(window, cx, role, name));
         let heading = at(cx, gpui::Role::Heading, title).expect("the title is drawn");
         let back = at(cx, gpui::Role::Button, "Back").expect("Back is drawn");
-        let before = at(cx, gpui::Role::Button, "B \u{b7} Rail").expect("the take before is named by its own name");
-        assert!(heading.bottom() <= back.top() && heading.bottom() <= before.top(), "the title has its own line: {heading:?} over {back:?}");
-        assert!(before.right() <= back.left(), "the neighbour's column ends before Back: {before:?} {back:?}");
+        // The takes either side are arrows at the picture's edges, named by their tooltips.
+        let before = at(cx, gpui::Role::Button, "Previous take").expect("the arrow to the take before is drawn");
+        assert!(heading.right() <= back.left(), "the title ends before Back: {heading:?} {back:?}");
+        assert!(heading.bottom() <= before.top(), "the title stays over the picture and its arrows: {heading:?} {before:?}");
     }
 
     /// Every width the thread takes makes the page's first screen again, and each one painted held a GPU texture for the run:

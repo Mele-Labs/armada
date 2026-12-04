@@ -389,8 +389,9 @@ impl JobView {
             .filter(|one| one.kind == "subagent" && one.state == AttachmentState::Standing)
             .map(|one| {
                 let subagent = super::ledger::subagent_of(one);
-                let kind = subagent.agent_type.clone().map(|kind| div().flex_none().font_family(mono(look)).text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::FG_SUBTLE)).child(kind));
-                labelled(named(&format!("subagent:{}", one.target), beat(look, step_lead(look, &format!("subagent:{}", one.target), PlanTaskState::Working), words(look, subagent.task.clone(), token::FG_DEFAULT, false, false, false), kind.map(IntoElement::into_any_element), None)), Role::Group, subagent.task).into_any_element()
+                let key = format!("subagent:{}", one.target);
+                let kind = subagent.agent_type.as_deref().map(|kind| super::agent_mark::agent_mark(look, &key, kind));
+                labelled(named(&key, beat(look, step_lead(look, &key, PlanTaskState::Working), words(look, subagent.task.clone(), token::FG_DEFAULT, false, false, false), kind, None)), Role::Group, subagent.task).into_any_element()
             })
             .collect();
         (!rows.is_empty()).then(|| labelled(div().id("now-subagents").flex().flex_col().children(rows), Role::List, "Subagents").into_any_element())

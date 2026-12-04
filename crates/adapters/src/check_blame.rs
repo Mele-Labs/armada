@@ -208,3 +208,60 @@ fn folders(slot: &Path) -> Vec<String> {
     }
     out
 }
+
+/// One compile error a log names: rustc's `error` line and the `-->` under it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CompileError {
+    /// Relative to the checkout where it names a file there, and as written otherwise.
+    pub path: String,
+    pub line: Option<u32>,
+    /// The `error` line without its `error[E0308]: ` head.
+    pub message: String,
+}
+
+/// Every compile error `log` names, in order and each once, placed in `root`. **`run` is the command
+/// that wrote it**: one that builds a workspace of its own with `--manifest-path dir/Cargo.toml` writes
+/// its paths from `dir`, so they are read there first. A cargo summary such as `could not compile` is
+/// not an error of its own, and an error with no `-->` under it is not kept.
+pub fn compile_errors(log: &str, root: &Path, run: &str) -> Vec<CompileError> {
+    let from = manifest_dir(run);
+    let mut place = Placer::new(root);
+    let mut out: Vec<CompileError> = Vec::new();
+    let mut pending: Option<String> = None;
+    for raw in log.lines() {
+        let line = plain(raw);
+        let text = line.trim();
+        if let Some(rest) = text.strip_prefix("error") {
+            let message = rest.split_once(": ").map(|(_, said)| said.trim().to_string()).unwrap_or_default();
+            let summary = message.starts_with("could not compile") || message.starts_with("aborting due to");
+            pending = (!summary && !message.is_empty()).then_some(message);
+        } else if text.starts_with("warning") {
+            pending = None;
+        } else if let Some(rest) = text.strip_prefix("--> ") {
+            let (Some(message), Some(spot)) = (pending.take(), located(rest)) else { continue };
+            let under = from.as_ref().map(|dir| Spot { path: format!("{dir}/{}", spot.path), line: spot.line });
+            let placed = under.and_then(|one| place.of(one)).or_else(|| place.of(spot.clone())).unwrap_or(spot);
+            let error = CompileError { path: placed.path, line: placed.line, message };
+            if !out.contains(&error) {
+                out.push(error);
+            }
+        }
+    }
+    out
+}
+
+/// The folder `--manifest-path <dir>/Cargo.toml` names in `run`, where it names one below the checkout.
+fn manifest_dir(run: &str) -> Option<String> {
+    let mut words = run.split_whitespace();
+    let path = loop {
+        let word = words.next()?;
+        if let Some(path) = word.strip_prefix("--manifest-path=") {
+            break path.to_string();
+        }
+        if word == "--manifest-path" {
+            break words.next()?.to_string();
+        }
+    };
+    let dir = path.strip_suffix("Cargo.toml")?.trim_end_matches('/').trim_start_matches("./");
+    (!dir.is_empty() && !dir.starts_with('/')).then(|| dir.to_string())
+}

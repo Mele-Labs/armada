@@ -46,6 +46,7 @@ mod prototyping;
 pub(crate) mod prototype_pictures;
 mod artifacts;
 mod archiving;
+mod artifact_reading;
 mod answering_items;
 pub(crate) mod answers_kept;
 pub(crate) mod ask_cards;
@@ -175,6 +176,7 @@ internal! {
 mod terminal;
 pub(crate) mod uploads;
 pub(crate) mod waiting;
+pub(crate) mod sign_off;
 pub(crate) mod picture_keeping;
 mod picture_shown;
 mod ways_checking;

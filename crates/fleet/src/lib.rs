@@ -124,6 +124,10 @@ mod base_moves;
 /// The one warm build of the base per repository that every lease clones its build folders from.
 mod warm_builds;
 mod gate_checks;
+/// Each commit a Job pushes, compiled once in a warm worktree per repository while the bay is on.
+mod check_bay;
+/// The offered branches at the commits the Check bay passed, built together into a kept snapshot.
+mod train;
 mod gate_holding;
 mod gate_merges;
 /// How long a Check may run.
@@ -331,6 +335,8 @@ mod check_triggers;
 mod check_rounds;
 /// The spend cap on a pull request's review runs, and the owner letting held runs go on.
 mod check_caps;
+/// Review checks set to Ask me: the one ask a pull request raises, the owner's run and skip, and the hold.
+mod check_asks;
 /// Change sets, the overview and a practice check, in the run engine. `docs/concepts/pull-review.md`.
 mod review_change_sets;
 /// A change-set run's answer held to what it was told, and the diff's hunks it is told.

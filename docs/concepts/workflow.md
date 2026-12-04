@@ -198,13 +198,15 @@ The timeline enters each change as `session.copy`, naming what changed and who.
 It is one act in a rule's `do`, and `crates/core-model/src/rule/act.rs` lists the acts a rule has.
 [Pull review](pull-review.md), *Agent runs*, owns what Fleet does with the tools it started.
 
-A tool is a bare id, or `{ id, on, blocking, only }` with the keys it needs.
+A tool is a bare id, or `{ id, on, blocking, off, ask, only }` with the keys it needs.
 At least one tool is named.
 
 | Key | Holds | Default |
 |---|---|---|
-| `on` | A list of `opened`, `push`, `ready` | `opened` |
+| `on` | A list of `opened`, `push`, `ready`, `others`. `others` offers the tool on a pull request no Job opened and replaces the project's `review_on_new_pr`, which is still read so nothing is lost | `opened` |
 | `blocking` | `true` or `false` | `false` |
+| `off` | `true` keeps the tool and its settings in the rule and never runs it | `false` |
+| `ask` | `true` is Ask me: where a moment matches, the tool waits for the owner's OK on the pull request's ask instead of running ([Pull review](pull-review.md#ask-me)) | `false` |
 | `only` | The narrowing below | Always |
 
 **`cap_cents` is a key of the act, beside `tools`**: the most one pull request's runs may cost, in cents.
@@ -212,7 +214,7 @@ At least one tool is named.
 
 ```yaml
 version: 1
-rule_id: review-my-prs
+rule_id: review_my_prs
 name: Review my PRs
 when: { job: pull_request_opened }
 do:

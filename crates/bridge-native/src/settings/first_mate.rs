@@ -357,7 +357,7 @@ impl SettingsOverlay {
     }
 
     /// The page's stops, in the order it draws them, its fields among them.
-    pub(super) fn mate_stops(&self, cx: &gpui::App) -> Vec<FocusHandle> {
+    pub(crate) fn mate_stops(&self, cx: &gpui::App) -> Vec<FocusHandle> {
         let page = &self.mate;
         let key = |name: &str| page.keys.get(name).cloned();
         let field = |input: &Entity<InputState>| input.read(cx).focus_handle(cx);
@@ -401,7 +401,7 @@ impl SettingsOverlay {
     }
 
     /// Enter or Space on a press presses it.
-    pub(super) fn mate_key(&mut self, key: &Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub(crate) fn mate_key(&mut self, key: &Keystroke, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let mods = &key.modifiers;
         if mods.platform || mods.control || mods.alt {
             return false;
@@ -630,12 +630,38 @@ impl SettingsOverlay {
             return self.rows_page(entry, "Each project has its own first mate.".into(), false, Vec::new(), Vec::new(), look, window, cx);
         };
         let purpose = SharedString::from(format!("What {project}'s first mate brings you, and what it does on its own."));
-        let cards = match &self.mate.state {
+        let cards = self.mate_body(look, window, cx);
+        self.rows_page(entry, purpose, false, Vec::new(), cards, look, window, cx)
+    }
+
+    /// The page's cards: the contract, the refusal of its read, or bones before Fleet answers.
+    fn mate_body(&self, look: &Look, window: &Window, cx: &Context<Self>) -> Vec<AnyElement> {
+        match &self.mate.state {
             Some(Ok(contract)) => self.mate_cards(contract, look, window, cx),
             Some(Err(said)) => vec![labelled(refusal(look, said.clone()).id("mate-read-refused"), Role::Alert, said.clone()).into_any_element()],
             None => vec![self.row_bones(look, self.spread(look, window, cx))],
-        };
-        self.rows_page(entry, purpose, false, Vec::new(), cards, look, window, cx)
+        }
+    }
+
+    /// The page as the first mate's Does on its own pane draws it: the same cards, `wide` across, read from Fleet for
+    /// `project` as Settings reads them. He asked on 3 Dec 2026 why the pane was not the Settings page itself.
+    pub(crate) fn mate_in_pane(&mut self, project: &str, wide: Pixels, look: &Look, window: &mut Window, cx: &mut Context<Self>) -> Vec<AnyElement> {
+        self.pane_wide = Some(wide);
+        if self.scope.project.as_ref().map(|(id, _)| id.as_str()) != Some(project) {
+            self.scope.project = Some((project.to_string(), project.to_string()));
+        }
+        self.read_mate(window, cx);
+        self.mate_body(look, window, cx)
+    }
+
+    /// A contract kept from another place it is drawn, the switch beside its name or the other copy of this page, is
+    /// drawn here as Fleet answered it there.
+    pub(super) fn mate_kept_elsewhere(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(project) = self.mate.project.clone().filter(|_| !self.mate.saving) else { return };
+        let Some(kept) = cx.try_global::<crate::jobs::first_mate::MateContracts>().and_then(|all| all.0.get(&project)).cloned() else { return };
+        if self.mate.contract() != Some(&kept) {
+            self.mate_took(Ok(kept), window, cx);
+        }
     }
 
     fn mate_cards(&self, contract: &FirstMateContract, look: &Look, window: &Window, cx: &Context<Self>) -> Vec<AnyElement> {
@@ -1049,6 +1075,11 @@ impl SettingsOverlay {
     /// Whether the page's switch reads On; None before Fleet answered.
     pub(crate) fn mate_page_runs(&self) -> Option<bool> {
         self.mate.contract().map(|contract| contract.on)
+    }
+
+    /// The contract the page draws; None before Fleet answered.
+    pub(crate) fn mate_page_contract(&self) -> Option<FirstMateContract> {
+        self.mate.contract().cloned()
     }
 }
 

@@ -28,10 +28,24 @@ pub fn changed_between(dir: &Path, met: &str, sha: &str) -> Result<Vec<String>, 
     Ok(paths)
 }
 
+/// Where the Check bay's worktree stands, below the repository root. Apart from the gate's, so a
+/// bay run and a gate run never move one tree under each other. `docs/concepts/manifest.md`, *The Check bay*.
+const BAY: &str = ".armada/check-bay";
+
 /// The repository's gate-check worktree, made on first use and left at `sha`. `root` is the
 /// repository's own checkout.
 pub fn checked_out(root: &Path, sha: &str) -> Result<PathBuf, NotRead> {
-    let at = root.join(AT);
+    checked_out_at(root, AT, sha)
+}
+
+/// The repository's Check bay worktree, made on first use and left at `sha`. **Always the same path**,
+/// so its build output stays warm from one commit to the next.
+pub fn bay_checked_out(root: &Path, sha: &str) -> Result<PathBuf, NotRead> {
+    checked_out_at(root, BAY, sha)
+}
+
+fn checked_out_at(root: &Path, below: &str, sha: &str) -> Result<PathBuf, NotRead> {
+    let at = root.join(below);
     if !at.join(".git").exists() {
         // A folder left from a worktree git no longer lists would be refused.
         git(root, &["worktree", "prune"])?;

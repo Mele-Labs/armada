@@ -179,6 +179,8 @@ pub struct Fleet {
     /// The Checks that close a plan's `checks_green` gates, queued by repository. Never written down —
     /// `crate::gate_checks`.
     gate_runs: crate::gate_checks::GateRuns,
+    /// The cars waiting for the Check bay, queued by repository. Never written down — `crate::check_bay`.
+    check_bay: crate::check_bay::CheckBay,
     /// What each repository holds and what each slot's holder changed, kept a while. Never written
     /// down, for `sweeping`'s reason; an `Arc` because a read is spawned — `crate::territory`.
     territory: Arc<crate::territory::Territory>,

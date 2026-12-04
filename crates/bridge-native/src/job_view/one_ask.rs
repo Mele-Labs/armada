@@ -367,6 +367,10 @@ impl JobView {
         });
         // A first mate's ask is its own card: the question, the Jobs, its read and the answer rows (`mate_card`).
         let mate = now.from.is_none() && now.item.kind == Kind::Question && self.is_mate(id, cx);
+        // While the first mate talks plainly its item waits as one quiet line (`mate_talk`).
+        if mate && self.mate_aside(id, &now.item.id, cx) {
+            return Some(self.mate_aside_line(now, look, cx));
+        }
         let body = if mate { None } else { self.ask_body(id, now, room, look, cx) };
         // A round names itself and its question in its own band, so the card does not say them again.
         let quiz = now.item.kind == Kind::Quiz;
@@ -389,6 +393,7 @@ impl JobView {
             .flex_none()
             .max_h(room * 0.55)
             .overflow_y_scroll()
+            .when_some(self.dock_of(id).map(|dock| dock.ask_scroll.clone()), |card, scroll| card.track_scroll(&scroll))
             .flex()
             .flex_col()
             .gap(look.length(token::SPACE_3))
@@ -418,6 +423,8 @@ impl JobView {
         match item.kind {
             Kind::Quiz => self.quiz_in_card(id, &item.id, look, cx),
             Kind::Question => Some(self.option_buttons(now, look, cx)),
+            Kind::Leftovers => self.leftovers_answers(now.job(), &item.id, look, cx),
+            Kind::CheckAsk => self.check_ask_answers(now.job(), &item.id, look, cx),
             Kind::Artifact if now.from.is_none() => self.parts_inside(SHEET, artifact_in(item)?, Some(&item.name), page, look, cx),
             Kind::Build if now.from.is_none() => self.build_answers(item, look, cx),
             Kind::Plan if now.from.is_none() => {

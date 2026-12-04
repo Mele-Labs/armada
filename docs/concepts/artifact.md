@@ -166,6 +166,16 @@ A pick settles an open takes part `picked`.
 Its sketches are its parts, settled by the plan's one Approve, and none is also an item of its own.
 The Approve leaves a takes part open.
 
+## Tagged and read across a project
+
+**Rule.** An artifact can be tagged with `@` in a Job's message box, which lists each live artifact of the project's Jobs, newest first (`get_project_artifacts`).
+Fleet tells the agent which one, of which Job, and to read it with `get_artifact`.
+
+**Rule.** `get_artifact` reads one sketch, draft or page of any Job of the asking Job's own project, a page with the text of its newest revision.
+A Job in another project or in none is refused, and one in no project reads only its own artifacts.
+Reading changes nothing: the artifact's state, items and revisions stay as they were.
+The wire is `docs/practices/protocol/a-job-reads-an-artifact-of-its-project.md`.
+
 ## Drafts are keyed by title
 
 **Rule.** A draft proposed under an earlier draft's title is the next revision of that draft.
