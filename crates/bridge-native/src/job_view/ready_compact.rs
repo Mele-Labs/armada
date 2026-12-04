@@ -421,13 +421,105 @@ mod tests {
             assert_eq!(cards(cx), 1, "{how}: the card is back");
             assert!(no_list(cx), "{how}: and the list is not drawn with it");
         }
-        // A list left open by another way is put away by the press, which brings the card back and folds nothing.
+        // A list asked for another way draws nothing, and the press still folds the card.
         view.update_in(cx, |view, window, cx| view.set_needs(true, None, window, cx));
         redraw(cx);
+        assert_eq!(state(&view, cx), (false, false), "the list stays down, the card open");
         press(cx, Role::Button, "Needs you");
+        assert_eq!(state(&view, cx), (false, true), "and the press folds the card");
+        assert!(no_list(cx));
+    }
+
+    /// A stand-in Fleet that serves `older` to a read of the thread's page before the first, and an empty answer to any other.
+    fn serving_older(older: &ipc::JobThread) -> u16 {
+        use std::io::{BufRead, BufReader, Read, Write};
+        let page = ipc::encode(older).expect("the page encodes");
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let page = page.clone();
+                std::thread::spawn(move || {
+                    let mut reader = BufReader::new(stream.try_clone().expect("the stream"));
+                    let mut first = String::new();
+                    if reader.read_line(&mut first).is_err() {
+                        return;
+                    }
+                    let mut length = 0usize;
+                    let mut line = String::new();
+                    while reader.read_line(&mut line).is_ok_and(|read| read > 2) {
+                        if let Some(value) = line.to_ascii_lowercase().strip_prefix("content-length:") {
+                            length = value.trim().parse().unwrap_or(0);
+                        }
+                        line.clear();
+                    }
+                    let mut sent = vec![0u8; length];
+                    let _ = reader.read_exact(&mut sent);
+                    // A read the Job keeps asking again unless it is answered in shape is told so; any other is left empty.
+                    let session = first.split("session_id=").nth(1).and_then(|rest| rest.split(['&', ' ']).next()).unwrap_or("tool-edit").to_string();
+                    let answer = match first.split_whitespace().nth(1).unwrap_or_default().split('?').next().unwrap_or_default() {
+                        "/sessions/thread" if first.contains("before=") => page,
+                        "/watches" => format!(r#"{{"session_id":"{session}","watches":[]}}"#),
+                        "/sessions/graphs" => format!(r#"{{"session_id":"{session}","graphs":[],"feeds":[]}}"#),
+                        _ => "{}".to_string(),
+                    };
+                    let mut stream = stream;
+                    let _ = write!(stream, "HTTP/1.1 200 OK\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n{answer}", answer.len());
+                });
+            }
+        });
+        port
+    }
+
+    /// Fleet serves a thread newest first, so a Job whose one open build lies beyond the first page has a Ready to try row and no
+    /// card to try among what Bridge holds. The press on the row opens nothing and shuts nothing meanwhile; the older page is read
+    /// at once, and the next press opens the review sheet on that build.
+    #[gpui::test]
+    fn a_build_beyond_the_first_page_is_read_and_the_row_then_opens_the_sheet_on_it(cx: &mut gpui::TestAppContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::look::init(cx);
+        });
+        let jobs = crate::mock::jobs("ready-to-try").expect("the fixture decodes");
+        let threads = crate::mock::threads("ready-to-try").expect("the threads decode");
+        let mut first = threads.get("tool-edit").expect("the Job's thread").clone();
+        let asking = |item: &ThreadItem| matches!(item, ThreadItem::ReadyToTry(card) if matches!(card.state, ipc::ReadyState::Open | ipc::ReadyState::Later));
+        let (open, rest): (Vec<ThreadItem>, Vec<ThreadItem>) = first.items.drain(..).partition(|item| asking(item));
+        assert!(!open.is_empty(), "the fixture has a build to try");
+        first.items = rest;
+        first.older = Some("page-1".into());
+        let older = ipc::JobThread { session_id: first.session_id.clone(), head: first.head.clone(), items: open, older: None };
+        let fleet = cx.new(crate::fleet::FleetConnection::idle);
+        fleet.update(cx, |fleet, _| fleet.hold_threads([first]));
+        let list = cx.new(|cx| crate::jobs::JobsList::mock_over(&jobs, fleet.clone(), cx));
+        let (view, cx) = cx.add_window_view({
+            let list = list.clone();
+            move |window, cx| JobView::new(list, Some(threads), window, cx)
+        });
+        cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(6000.)));
+        list.update(cx, |list, cx| list.open("tool-edit".into(), cx));
         redraw(cx);
-        assert_eq!(state(&view, cx), (false, false), "the press shuts the list");
-        assert_eq!(cards(cx), 1, "and the card stands");
+        let holds_build = |view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, cx| view.thread("tool-edit", cx).is_some_and(|held| held.items.iter().any(asking)));
+        assert!(!holds_build(&view, cx), "the first page holds no build to try");
+        // Not read yet (Fleet is not connected), the press opens nothing and leaves the band as it is.
+        view.update_in(cx, |view, window, cx| view.set_needs(true, None, window, cx));
+        let pressed = view.update_in(cx, |view, window, cx| view.open_named("try:tool-edit", window, cx));
+        assert!(!pressed && !view.read_with(cx, |view, _| view.review_open()), "nothing opens");
+        // The older page lands; the Job's row still stands, so the sheet opens on the build.
+        let port = serving_older(&older);
+        fleet.update(cx, |fleet, cx| fleet.connect_at(port, cx));
+        view.update(cx, |view, cx| view.sync(&"tool-edit".into(), cx));
+        for _ in 0..50 {
+            redraw(cx);
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            if holds_build(&view, cx) {
+                break;
+            }
+        }
+        assert!(holds_build(&view, cx), "the older page is read, with no press");
+        view.update_in(cx, |view, window, cx| view.open_named("try:tool-edit", window, cx));
+        redraw(cx);
+        assert!(view.read_with(cx, |view, _| view.review_open()), "the review sheet opens on the build");
     }
 
     /// Looks good on the card approves the build in front once the preview holds it, and Ask for changes opens its note there.
