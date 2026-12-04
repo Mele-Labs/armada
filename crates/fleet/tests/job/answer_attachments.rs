@@ -117,6 +117,7 @@ async fn a_picture_and_a_tag_sent_with_ask_for_changes_on_a_part_reach_the_job_a
         take: None,
         words: Some("Change it.".into()),
         notes: Default::default(),
+        marks: Vec::new(),
         extras: extras(),
     };
     Arc::clone(&rig.fleet).answer_part(said).await.unwrap();

@@ -27,7 +27,7 @@ use crate::daemon::Fleet;
 use crate::places::Asking;
 
 /// The manifest's Check whose tests close the gate.
-const TEST_CHECK: &str = "test";
+pub(crate) const TEST_CHECK: &str = "test";
 
 /// What a Job's push asks: where its worktree is and the branch pushed.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -162,7 +162,7 @@ fn short(sha: &str) -> String {
 /// The `(member, name)` of each test the map says reaches the changed paths, for the Check `key`: a
 /// test-grain edge as it is, a file-grain edge read for the tests in the file, as `armada check`
 /// reads them. Blocking: it reads source.
-fn mapped_tests(answer: &TestsReaching, key: &str, root: &Path, dir: &str, narrowing: &Narrowing) -> Vec<(String, String)> {
+pub(crate) fn mapped_tests(answer: &TestsReaching, key: &str, root: &Path, dir: &str, narrowing: &Narrowing) -> Vec<(String, String)> {
     let mut found: Vec<(String, String)> = Vec::new();
     if !answer.holds_edges {
         return found;
@@ -302,7 +302,7 @@ impl Fleet {
     }
 
     /// `command` in `dir`, at the width the Check is given, behind a place the caller holds.
-    async fn gate_command_ran(&self, check: &config::Check, command: &str, dir: &Path) -> checks_runner::Attempt {
+    pub(crate) async fn gate_command_ran(&self, check: &config::Check, command: &str, dir: &Path) -> checks_runner::Attempt {
         let width = self.places_width().narrowed_to(check.width());
         let command = checks_runner::resolve_width(command, width);
         let mut env = vec![(checks_runner::HELD_ENV.to_string(), "1".to_string())];

@@ -52,10 +52,10 @@ A page may say what it is for in one line shown under its title. Put it in the
 
 The `content` is one sentence: what the page serves and what his answer
 changes. Fleet keeps the first 200 characters. Each `<link rel="armada-for">`
-links what it serves. Fleet keeps the first 5 whose `href` starts `http://` or
-`https://`, and tells you which it dropped. Fleet adds the task you have in
-progress, its plan step and the open pull requests you hold, so leave those
-out.
+links the pull request or issue it serves. Fleet keeps at most 2 links whose
+`href` starts `http://` or `https://` and is a pull request's or an issue's, and
+tells you which it dropped. Fleet adds your plan and the open pull requests you
+hold, and they come first, so leave those out.
 
 ## Which features it serves
 

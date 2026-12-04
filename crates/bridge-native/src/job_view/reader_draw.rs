@@ -13,14 +13,14 @@
 use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, Hsla, KeyDownEvent, Role, SharedString, Window};
 use gpui_component::input::{Enter, Textarea};
 use gpui_component::text::TextView;
-use ipc::{ArtifactBy, ArtifactForm, ItemHow};
+use ipc::{ArtifactBy, ArtifactForm, ArtifactLinkKind, ItemHow};
 
 use super::acts::{kbd, SHEET};
 use super::band_card::{state_chip, tile};
 use super::reader::{BlockKind, Reader, Room, Subject};
 use super::row_tabs::RowTab;
 use super::rows::{mono, tip};
-use super::sketch_card::{act, link_chip, mixed, Kind};
+use super::sketch_card::{act, link_icon, mixed, Kind};
 use super::JobView;
 use crate::dropdown::Entry;
 use crate::labels::labelled;
@@ -45,6 +45,8 @@ pub(super) fn revision_said(shown: u32) -> String {
 
 /// The revisions a menu can name: ids a menu entry may carry.
 const REVS: [&str; 24] = ["r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15", "r16", "r17", "r18", "r19", "r20", "r21", "r22", "r23", "r24"];
+/// The For line's links a menu can name: Fleet keeps at most two, and an older revision may carry a few more.
+const LINKS: [&str; 6] = ["l0", "l1", "l2", "l3", "l4", "l5"];
 const HEADS: [&str; 40] = [
     "h0", "h1", "h2", "h3", "h4", "h5", "h6", "h7", "h8", "h9", "h10", "h11", "h12", "h13", "h14", "h15", "h16", "h17", "h18", "h19", "h20", "h21", "h22", "h23", "h24", "h25", "h26", "h27", "h28", "h29", "h30", "h31",
     "h32", "h33", "h34", "h35", "h36", "h37", "h38", "h39",
@@ -203,7 +205,7 @@ impl JobView {
 
     /// The header band: where it stands fills it, and his colour fills it while he edits. Two lines that never wrap: the
     /// kind, the title, the revision and where it stands, with the answers at the right; then the For line cut to one
-    /// line, with what else is his to press at the right. The title gives way first.
+    /// line, a press unfolding it, with what else is his to press at the right. The title gives way first.
     #[allow(clippy::too_many_arguments)]
     ///
     /// In the focus view the acts leave the header for a bar pinned at the foot: the revision picker, the notes toggle and what
@@ -288,9 +290,16 @@ impl JobView {
         } else {
             None
         };
-        let line = subject.for_line.as_ref().filter(|line| line.text.as_deref().is_some_and(|text| !text.trim().is_empty()) || !line.links.is_empty());
-        let line = if editing { words } else { line.map(|line| self.reader_for_line(name, line, look)) };
+        let line = if editing {
+            words
+        } else {
+            let key = format!("reader-for:{name}");
+            let open = self.for_unfolded(&key);
+            super::band_card::for_sentence(subject.for_line.as_ref()).map(|text| super::band_card::for_line(look, key, text, open, cx))
+        };
         let notes = self.reader_notes_button(id, name, held.notes_on, look, cx);
+        // The For line's links stand behind one button, so the line reads as its sentence alone.
+        let links = subject.for_line.as_ref().map(|line| &line.links).filter(|links| !links.is_empty() && !editing).map(|links| self.reader_links_button(id, name, links, look, cx));
         // Share, last of the acts as Classic's head has it, with what a save came to before it.
         let share = (subject.form == ArtifactForm::Page && !editing).then(|| self.reader_share_button(id, name, look, cx));
         let shared = held.shared.clone().map(|said| {
@@ -310,6 +319,7 @@ impl JobView {
             .children(under_acts.0)
             .children(under_acts.1)
             .children(under_acts.2)
+            .children(links)
             .children(shared)
             .children(share);
         let foot = pinned.then(|| {
@@ -352,30 +362,50 @@ impl JobView {
         (head, foot)
     }
 
-    /// The For line on one line, cut with an ellipsis where it does not fit, its whole words in a tooltip.
-    fn reader_for_line(&self, name: &str, line: &ipc::ArtifactFor, look: &Look) -> AnyElement {
-        let text = line.text.clone().unwrap_or_default();
-        let whole = SharedString::from(text.clone());
-        div()
-            .flex()
-            .items_center()
-            .gap(look.length(token::SPACE_2))
-            .text_size(look.length(token::TEXT_XS))
-            .line_height(look.length(token::LEADING_XS))
-            .text_color(look.color(token::FG_MUTED))
-            .child(
-                div()
-                    .id(SharedString::from(format!("reader-for:{name}")))
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .gap(look.length(token::SPACE_1))
-                    .when(!text.trim().is_empty(), |one| one.tooltip(tip(whole.clone())))
-                    .child(div().flex_none().font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).text_color(look.color(token::FG_DEFAULT)).child("For:"))
-                    .child(div().flex_1().min_w_0().truncate().child(whole)),
-            )
-            .children(line.links.iter().map(|link| link_chip(look, link)))
-            .into_any_element()
+    /// The For line's links: a button over a menu of them, its tooltip naming them.
+    fn reader_links_button(&self, id: &SharedString, name: &str, links: &[ipc::ArtifactLink], look: &Look, cx: &Context<Self>) -> AnyElement {
+        let (job, name_c, held) = (id.clone(), name.to_string(), links.to_vec());
+        let said = format!("Links: {}", links.iter().map(|link| link.label.as_str()).collect::<Vec<_>>().join(", "));
+        labelled(
+            super::head::icon_button(look, "reader-links", "link", said.into(), false, false)
+                .id(SharedString::from(format!("reader-links:{name}")))
+                .on_click(cx.listener(move |this, _, window, cx| this.reader_links(&job, &name_c, &held, window.mouse_position(), window, cx))),
+            Role::Button,
+            "Links",
+        )
+        .into_any_element()
+    }
+
+    /// The links as a menu. An address opens in the browser, a pull request in its panel, a plan step on the Plan tab.
+    fn reader_links(&mut self, id: &SharedString, name: &str, links: &[ipc::ArtifactLink], at: gpui::Point<gpui::Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        if self.reader_of(id, name).is_none() {
+            return;
+        }
+        let entries: Vec<Entry> = links.iter().zip(LINKS.iter()).map(|(link, slot)| Entry::Act { id: slot, label: link.label.clone().into(), icon: Some(link_icon(link.kind)), danger: false }).collect();
+        let (job, held) = (id.clone(), links.to_vec());
+        let back = Some(self.row_focus.clone());
+        self.open_pop("Links", entries, at, false, back, move |this, picked, window, cx| {
+            let Some(link) = LINKS.iter().position(|slot| *slot == picked).and_then(|at| held.get(at)) else { return };
+            this.follow_link(&job, link, window, cx);
+        }, window, cx);
+    }
+
+    /// Where one For link goes. A pull request the Job no longer holds, and an address that is not the web's, go nowhere.
+    fn follow_link(&mut self, id: &SharedString, link: &ipc::ArtifactLink, window: &mut Window, cx: &mut Context<Self>) {
+        let web = link.target.starts_with("https://") || link.target.starts_with("http://");
+        match link.kind {
+            ArtifactLinkKind::PlanStep | ArtifactLinkKind::Task => self.add_tab("plan", window, cx),
+            ArtifactLinkKind::PullRequest => {
+                let number = link.target.trim_start_matches('#').parse::<u64>().ok();
+                match self.pulls_of(id, cx).into_iter().find(|pull| Some(pull.number) == number) {
+                    Some(pull) => self.open_pull(pull, window, cx),
+                    None if web => cx.open_url(&link.target),
+                    None => {}
+                }
+            }
+            ArtifactLinkKind::Link if web => cx.open_url(&link.target),
+            ArtifactLinkKind::Link => {}
+        }
     }
 
     /// The notes' margin on or off, as the registry gives a draft's head: the glyph shows what a press does. A page has no

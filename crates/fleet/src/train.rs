@@ -86,7 +86,8 @@ impl Fleet {
     }
 
     /// The bay passed `sha`, the head of `branch` that `job` pushed. Where the Job offered that branch, the offer
-    /// moves to `sha` with what the Job said of it, and its card with it, and the cars are checked again.
+    /// moves to `sha` with what the Job said of it, and its card with it, its tests are queued in the lane, and the
+    /// cars are checked again.
     pub async fn train_boarded(self: &Arc<Self>, job: &str, branch: Option<&str>, sha: &str) {
         let Some(branch) = branch else { return };
         if !self.train_on() {
@@ -105,15 +106,20 @@ impl Fleet {
             }
             let _ = store.keep_build_note_card(branch, sha, &card);
         }
+        self.lane_asked(job, branch, sha).await;
         self.preview_moved().await;
         self.ready_cards_moved(job).await;
         self.preview_check_wanted();
     }
 
-    /// The sweep's part: build the train where its cars have stood a couple of minutes and were not built yet.
-    /// **Not while a check runs or a car is still being checked**, since what is ready is not yet written.
+    /// The sweep's part: queue the cars the test lane has not seen, and build the train where its cars have stood a
+    /// couple of minutes and were not built yet. **Not while a check runs or a car is still being checked**, since what is ready is not yet written.
     pub async fn train_watched(self: &Arc<Self>) {
-        if !self.train_on() || !self.previewing().idle() {
+        if !self.train_on() {
+            return;
+        }
+        self.lane_filled().await;
+        if !self.previewing().idle() {
             return;
         }
         let checking = self.preview_listed(&*self.store().lock().await).iter().any(|offer| offer.state == crate::previewing::CHECKING);

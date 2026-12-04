@@ -102,6 +102,7 @@ impl Verdict {
     pub(super) fn of(stand: Stand, parts: &[ArtifactPart], words: Option<&str>) -> Self {
         let answered: Vec<&ArtifactPart> = parts.iter().filter(|part| part.asks && !matches!(part.state, PartState::Open | PartState::Withdrawn)).collect();
         let word = match answered.as_slice() {
+            [only] if only.state == PartState::Picked && stand == Stand::Approved && super::parts_card::is_scored(only) => "Marked".to_string(),
             [only] if only.state == PartState::Picked && stand == Stand::Approved => picked_take(only).map_or_else(|| stand.word().to_string(), |take| format!("Picked {take}")),
             _ => stand.word().to_string(),
         };

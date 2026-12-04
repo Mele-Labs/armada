@@ -44,6 +44,15 @@ pub fn bay_checked_out(root: &Path, sha: &str) -> Result<PathBuf, NotRead> {
     checked_out_at(root, BAY, sha)
 }
 
+/// Where the train's test lane's worktree stands, below the repository root. Apart from the bay's and the gate's,
+/// so a lane run never moves either tree. `docs/concepts/fleet.md`, *The train*.
+const LANE: &str = ".armada/test-lane";
+
+/// The repository's test lane worktree, made on first use and left at `sha`. Always the same path, as the bay's is.
+pub fn lane_checked_out(root: &Path, sha: &str) -> Result<PathBuf, NotRead> {
+    checked_out_at(root, LANE, sha)
+}
+
 fn checked_out_at(root: &Path, below: &str, sha: &str) -> Result<PathBuf, NotRead> {
     let at = root.join(below);
     if !at.join(".git").exists() {

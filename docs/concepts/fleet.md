@@ -870,6 +870,17 @@ Nothing here swaps: the owner swaps onto the snapshot as he swaps onto any.
   Fleet starts `scripts/restart-build train` detached at utility priority, which runs `scripts/preview --restart --keep-only --train` and keeps its record in `Armada/snapshot.status`, as a snapshot of his picks does.
   A build that cannot start while a restart, a snapshot or a swap is under way is asked for again on the next sweep.
 - **A red build leaves out the car its errors name and goes again**, as a preview's does, and `--train` writes `Armada/preview-broke`, so that car's Job is told the errors (*Telling jobs a preview did not build*).
+- **A car's tests run in their own lane, one car at a time.** A car is queued when it boards and when its Job offers it, and a newer tip of the same car replaces the one still queued.
+  The lane runs in its own warm worktree, `.armada/test-lane`, so it never moves the bay's tree or the gate's.
+  The tests are the ones the Job chose with `offer_preview`'s `tests`, else the ones the test map suggests for what the branch changed since main, as `armada check test --changed` reads them.
+  A car with no test chosen and none suggested passes.
+  The verdict, `waiting`, `running`, `passed` or `failed`, is kept on the build note of the car's (branch, tip), with the tests that failed and the suggested ones the Job left out, and its note and card carry it as `lane`.
+  The Job is told once a verdict at a tip: the tests that failed, and the suggested tests it left out.
+- **His Keep waits for the tests.** His Looks good on a car's Ready to try card is refused until the lane passed the car at that tip, and a car the lane has not seen is refused too.
+  Keep on a build he swapped onto passes over a branch whose tests have not passed at the tip the build holds: no approval is kept and its Job is not told to land.
+- **He switches a car off the train**, with `switch_off_car`, which a Job cannot call.
+  It takes the car off as its Job's `withdraw_preview` would: the offer goes, its open cards are withdrawn, and its tips are kept withdrawn, so the next build leaves it out.
+  Its Job is told, and offers the branch again to put it back.
 
 ### Restarting Fleet
 

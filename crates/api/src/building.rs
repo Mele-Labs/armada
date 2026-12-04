@@ -9,7 +9,9 @@ use axum::body::Bytes;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::Response;
-use ipc::{AnswerReadyToTry, ChangeFleetBuild, MarkBuildNoteLookedAt, PickFleetBuildJob, SendBuildNoteFeedback, SkipPreviewRefresh, TryReadyToTry, UpdateMac};
+use ipc::{
+    AnswerReadyToTry, ChangeFleetBuild, MarkBuildNoteLookedAt, PickFleetBuildJob, SendBuildNoteFeedback, SkipPreviewRefresh, SwitchOffCar, TryReadyToTry, UpdateMac,
+};
 
 use crate::answers::{answer, refused, undecodable};
 use crate::served::Served;
@@ -92,6 +94,19 @@ pub(crate) async fn answer_ready_to_try(State(served): State<Served>, body: Byte
     }
     match served.commands_shared().answer_ready_to_try(asked).await {
         Ok(card) => answer(StatusCode::OK, &card, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// His switch that takes a car off the train, so the next build leaves it out. The route is his alone, so no Job's call
+/// reaches this.
+pub(crate) async fn switch_off_car(State(served): State<Served>, body: Bytes) -> Response {
+    let asked: SwitchOffCar = match ipc::decode_body("a car to switch off the train", &body) {
+        Ok(asked) => asked,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.commands_shared().switch_off_car(asked).await {
+        Ok(switched) => answer(StatusCode::OK, &switched, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }

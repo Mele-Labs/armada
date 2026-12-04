@@ -505,6 +505,8 @@ const CHOICE_ONLY: readonly WaitingSource[] = [
 /** The sources answered beside the thread. The rest are answered from their own cards, or on the Mac. */
 const ASKS: readonly WaitingSource[] = [
   "agent",
+  // A question nobody answered in time, which Fleet reads from every row: the rows Pocket holds may not reach its ask.
+  "lapsed_ask",
   "watch_not_ours",
   "words_address",
   ...CHOICE_ONLY,

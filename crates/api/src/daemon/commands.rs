@@ -228,6 +228,14 @@ pub trait Commands: Send + Sync + 'static {
         asked: ipc::AnswerReadyToTry,
     ) -> impl Future<Output = Result<ipc::ThreadReadyToTry, Refusal>> + Send;
 
+    /// `switch_off_car` — he takes a car off the train: its offer withdrawn so the next build leaves it out, and its
+    /// Job told. **Not `&self`**: telling the Job takes the `Arc` it is hosted by. [`Refusal::NotFound`] where no car
+    /// of that branch is on the train.
+    fn switch_off_car(
+        self: Arc<Self>,
+        asked: ipc::SwitchOffCar,
+    ) -> impl Future<Output = Result<ipc::CarSwitchedOff, Refusal>> + Send;
+
     /// `try_ready_to_try` — his press of Try it on a card that runs in the Job's slot: its steps begin, in a task of
     /// Fleet's, and the answer is that they have. **Not `&self`**: the task holds the `Arc`.
     /// [`Refusal::NotFound`] where the thread holds no such card; [`Refusal::IllegalMove`] where it is not an open

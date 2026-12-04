@@ -538,6 +538,8 @@ pub struct JobView {
     job_maps_state: job_map::MapState,
     /// How wide each sketch drawn inside a plan was last drawn, by its key: its drawing is sized to it.
     plan_columns: HashMap<String, gpui::Pixels>,
+    /// The For lines pressed open to their whole sentence, by their element id (`band_card::for_line`).
+    for_open: HashSet<String>,
     /// The list's pick count last acted on: a new pick puts the keys in the box (his word, 10 Nov).
     picked: u64,
     /// Each Job's panes as an arrangement, the pane zoomed over the Job, and the steps back.
@@ -825,6 +827,7 @@ impl JobView {
             window_height: gpui::px(0.),
             job_maps_state: job_map::MapState { open: if mock_on { job_map::fixture::open() } else { Default::default() }, mock: if mock_on { job_map::fixture::maps() } else { Vec::new() }, places: Default::default() },
             plan_columns: HashMap::new(),
+            for_open: HashSet::new(),
             picked: 0,
             arranged: panes_place::Arranged::default(),
             tabs_menu: None,

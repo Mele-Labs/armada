@@ -2606,3 +2606,63 @@ While `features.checkBay` is on, a Job builds nothing in its own slot, so the ba
 **Skew.**
 The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 A thread row carries the word as text, so an older reader keeps the row; an older Fleet refuses `set_notice_mute` for the word.
+
+## The tests a car runs on the train: `OfferPreview.tests`
+
+Since 4 Dec 2026.
+`crates/ipc/src/preview.rs`, `crates/ipc/operations/offer_preview.toml`, `crates/fleet/src/session_host/preview_acts.rs`, `crates/store/migrations/20261204T0900Z-build_notes.lane.sql`.
+**One optional field and one error code**: `OfferPreview.tests`, and 422 `fleet.preview_tests_invalid`.
+The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `OfferPreview.tests` (`offer_preview`) | A Job writes, Fleet reads | The test names the train's test lane runs for the car, as `armada check test` takes them, at most 50. Absent on a first offer is the test map's suggestion, absent on a re-offer keeps the list chosen, and an empty list runs none |
+
+**Why.**
+The owner ruled that the test map suggests, the Job decides, and a dropped suggestion is noted on the car.
+`concepts/fleet.md`, *The train*.
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+An older Fleet ignores `tests`.
+
+## A car's test lane, and Looks good waits for it: `BuildNote.lane`, `ThreadReadyToTry.lane`, `fleet.ready_to_try_tests_not_passed`
+
+Since 4 Dec 2026.
+`crates/ipc/src/preview.rs`, `crates/ipc/operations/get_build_notes.toml`, `crates/ipc/operations/answer_ready_to_try.toml`, `crates/ipc/operations/keep_fleet_build.toml`, `crates/fleet/src/train_lane.rs`, `crates/fleet/src/build_noting.rs`, `crates/fleet/src/building.rs`.
+**Two optional fields, two types and one error code**: `BuildNote.lane` and `ThreadReadyToTry.lane`, each a `TrainLane` `{ state, failed?, dropped? }` with `LaneState`, and 409 `fleet.ready_to_try_tests_not_passed`.
+The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `BuildNote.lane` (`get_build_notes`, `build_notes.changed`), `ThreadReadyToTry.lane` (a Ready to try card in the thread) | Fleet writes, Bridge and Pocket read | Where the car stands in the test lane at the note's tip: `state` `waiting`, `running`, `passed` or `failed`, `failed` the tests that failed, `dropped` the suggested tests the Job left out. Absent while the train is off and on a card tried in the Job's slot. A tip the lane has not seen reads `waiting` |
+| `answer_ready_to_try` `looks_good` | Bridge writes, Fleet reads | Refused 409 `fleet.ready_to_try_tests_not_passed` while the train runs and the car's lane at that tip is not `passed`: `that card's tests have not run on the train`, `are waiting`, `are running`, or `failed on the train: <tests>`. Nothing changes |
+| `keep_fleet_build` | Bridge writes, Fleet reads | No new field: while the train runs, a branch whose lane at the tip the running build holds is not `passed` is passed over, with no approval kept and no Job told to land it |
+
+**Why.**
+The owner ruled that the tests have their own lane and gate Keep and landing.
+A later Job draws the lane on the card from `lane`.
+`concepts/fleet.md`, *The train*.
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+An older reader ignores `lane`.
+
+## A car switched off the train: `switch_off_car`
+
+Since 4 Dec 2026.
+`crates/ipc/src/preview.rs`, `crates/ipc/operations/switch_off_car.toml`, `crates/api/src/building.rs`, `crates/api/src/callers.rs`, `crates/fleet/src/session_host/preview_acts.rs`.
+**One operation, two types and one error code**: `switch_off_car` (`POST /fleet/build/train/switch_off`), `SwitchOffCar` and `CarSwitchedOff`, and 404 `fleet.train_car_unknown`.
+The protocol ID moves with `crates/ipc/src`, the operation files and the route table, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `switch_off_car` | Bridge writes, Fleet reads | `SwitchOffCar { branch }`, answered `CarSwitchedOff { branch, session_id }`. The offer is withdrawn as the Job's `withdraw_preview` withdraws it, its tips kept withdrawn so the next build leaves it out, and its Job told `The owner switched <branch> off the train, so the next build leaves it out.` 404 `fleet.train_car_unknown` where the train is off or no Job offers the branch. A Job's call is 403 `api.the_persons_own` |
+
+**Why.**
+The owner takes a car off the train without asking its Job to withdraw it.
+`concepts/fleet.md`, *The train*.
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+Nothing in Bridge calls it yet.

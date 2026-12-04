@@ -31,6 +31,7 @@ const CARD_UNKNOWN: &str = "fleet.ready_to_try_unknown";
 pub(crate) const CARD_SETTLED: &str = "fleet.ready_to_try_settled";
 const REMIND_PAST: &str = "fleet.ready_to_try_remind_past";
 const NOT_IN_BUILD: &str = "fleet.ready_not_in_build";
+const TESTS_NOT_PASSED: &str = "fleet.ready_to_try_tests_not_passed";
 
 /// What the Job is told when he says its offer looks good: land it.
 fn landing_text(note: &KeptBuildNote) -> String {
@@ -85,7 +86,7 @@ fn card_state(note: &KeptBuildNote, newest: bool, now: &str) -> ReadyState {
 /// `Ready to try`, since the oldest open card, opening the Job. It goes once no card is open. A card he dismissed
 /// the row for (`dismissed` holds its id) does not raise it, so a card offered later does.
 pub fn ready_items(notes: Vec<KeptBuildNote>, session: &str, now: &str, dismissed: &[String]) -> Option<ipc::WaitingItem> {
-    let since = cards_of(notes, &|_, _| false, now, &Slot::Preview)
+    let since = cards_of(notes, &|_, _| false, now, &Slot::Preview, false)
         .into_iter()
         .filter(|card| card.state == ReadyState::Open && !dismissed.contains(&card.id))
         .map(|card| card.at)
@@ -131,9 +132,9 @@ fn step_wire(step: store::KeptStep) -> PreviewStep {
     PreviewStep { say: step.say, act: step.act, run: step.run, open: step.open, server: step.server, request: step.request }
 }
 
-/// The Job's notes as its cards. `in_build` says whether the running build holds a branch at a tip, and `slot`
-/// where the Job tries them.
-fn cards_of(notes: Vec<KeptBuildNote>, in_build: &dyn Fn(&str, &str) -> bool, now: &str, slot: &Slot<'_>) -> Vec<ThreadReadyToTry> {
+/// The Job's notes as its cards. `in_build` says whether the running build holds a branch at a tip, `slot` where the
+/// Job tries them, and `train` whether the train runs, so each card carries its car's test lane.
+fn cards_of(notes: Vec<KeptBuildNote>, in_build: &dyn Fn(&str, &str) -> bool, now: &str, slot: &Slot<'_>, train: bool) -> Vec<ThreadReadyToTry> {
     let mut newest: BTreeMap<&str, (&str, &str)> = BTreeMap::new();
     for note in &notes {
         let at = (note.offered_at.as_str(), note.tip.as_str());
@@ -161,6 +162,7 @@ fn cards_of(notes: Vec<KeptBuildNote>, in_build: &dyn Fn(&str, &str) -> bool, no
                 verdict: verdict_read(note.verdict.as_deref()),
                 skipped: note.verdict.as_deref() == Some(SKIPPED_KEPT),
                 later_until: note.later_until.as_deref().filter(|_| state == ReadyState::Later).map(Instant::carried),
+                lane: train.then(|| crate::train_lane::lane_wire(note.lane.as_ref())),
                 state,
                 look: note.look,
                 steps: note.steps.into_iter().map(step_wire).collect(),
@@ -236,6 +238,7 @@ impl Fleet {
         let Some((commit, tips)) = self.preview_build() else {
             return BuildNotes { commit: None, notes: Vec::new() };
         };
+        let train = self.train_on();
         let store = self.store().lock().await;
         let mut kept: Vec<KeptBuildNote> = tips.iter().filter_map(|(branch, tip)| store.build_note_of(branch, tip).ok().flatten()).collect();
         kept.sort_by(|one, other| (&one.offered_at, &one.branch).cmp(&(&other.offered_at, &other.branch)));
@@ -249,6 +252,7 @@ impl Fleet {
                     session_id: SessionId::carried(one.session_id.as_str()),
                     looked_at: one.looked_at.is_some(),
                     verdict: verdict_read(one.verdict.as_deref()),
+                    lane: train.then(|| crate::train_lane::lane_wire(one.lane.as_ref())),
                     branch: one.branch,
                     tip: one.tip,
                     about: one.about,
@@ -298,9 +302,9 @@ impl Fleet {
         let in_build = |branch: &str, tip: &str| self.build_holds(build.as_ref(), branch, tip);
         if self.runs_in_slot(manifest.as_deref()) {
             let states = |branch: &str, tip: &str, count: usize| self.previewing().tries.states_of(session, branch, tip, count);
-            return cards_of(notes, &in_build, self.now().as_str(), &Slot::Own(&states));
+            return cards_of(notes, &in_build, self.now().as_str(), &Slot::Own(&states), false);
         }
-        cards_of(notes, &in_build, self.now().as_str(), &Slot::Preview)
+        cards_of(notes, &in_build, self.now().as_str(), &Slot::Preview, self.train_on())
     }
 
     /// Each Ready to try card in `items` of a Job held from another Mac, read against the build he runs here: that
@@ -412,6 +416,12 @@ impl Fleet {
                 let skipped = matches!(asked.answer, ReadyAnswer::Skip);
                 let note = self.store().lock().await.build_note_of(&asked.branch, &asked.tip).map_err(|why| self.ledger_fault(why))?;
                 let note = note.ok_or_else(|| self.card_unknown(&asked.branch, &asked.tip))?;
+                // On the train his Looks good keeps the car only once its tests passed at that tip.
+                if !skipped && !card.in_slot && self.train_on() {
+                    if let Some(why) = crate::train_lane::not_passed(note.lane.as_ref()) {
+                        return Err(Refusal::IllegalMove(WireError::raised(TESTS_NOT_PASSED, why, self.run_id())));
+                    }
+                }
                 self.store().lock().await.keep_build_note_looked_at(&asked.branch, &asked.tip, &at, Some(if skipped { SKIPPED_KEPT } else { verdict_kept(NoteVerdict::Good) })).map_err(|why| self.ledger_fault(why))?;
                 self.feature_library().looked_good(session, &asked.branch, &asked.tip, &note.about, &at, skipped).await;
                 // His looks-good is his Approve, as an item the Job raised asking for it is: it closes the Job's first

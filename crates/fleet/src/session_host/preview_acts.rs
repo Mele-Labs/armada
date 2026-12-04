@@ -6,7 +6,10 @@ use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use api::Refusal;
-use ipc::{OfferApproved, OfferPreview, PreviewOffered, PreviewState, PreviewStep, PreviewWithdrawn, WireError, WithdrawPreview, PICTURES_AT_MOST};
+use ipc::{
+    CarSwitchedOff, OfferApproved, OfferPreview, PreviewOffered, PreviewState, PreviewStep, PreviewWithdrawn, SessionId, SwitchOffCar, WireError, WithdrawPreview,
+    PICTURES_AT_MOST,
+};
 use store::{Holder, KeptApproved, KeptCard, KeptStep};
 
 use crate::daemon::Fleet;
@@ -50,6 +53,11 @@ const RUN_AT_MOST: usize = 500;
 const FEATURES_AT_MOST: usize = 12;
 const FEATURE_AT_MOST: usize = 80;
 const FEATURES_INVALID: &str = "fleet.preview_feature_invalid";
+/// The most tests a car names for the train's test lane, and the most a name is.
+const TESTS_AT_MOST: usize = 50;
+const TEST_AT_MOST: usize = 200;
+const TESTS_INVALID: &str = "fleet.preview_tests_invalid";
+const CAR_UNKNOWN: &str = "fleet.train_car_unknown";
 
 /// What a Job is told when it offers a branch with no `look`.
 fn look_wanted(branch: &str, in_slot: bool) -> String {
@@ -169,6 +177,13 @@ impl Fleet {
             // The round of a preview stop in the Job's plan, which the plan card counts.
             crate::plan_keeping::round_offered(&mut store, &id).map_err(|why| self.ledger_fault(why))?;
         }
+        // A car the lane has not seen, or whose tests the Job chose again, is queued for them.
+        if !in_slot {
+            let seen = self.store().lock().await.build_note_of(&held, &tip).ok().flatten().is_some_and(|note| note.lane.is_some());
+            if !seen || offer.tests.is_some() {
+                self.lane_asked(&id, &held, &tip).await;
+            }
+        }
         // An offer with nothing to look at leaves his preview note empty: the Job is asked for one.
         if look.is_none() {
             let _ = self.told_by_fleet(&id, &look_wanted(&held, in_slot), ipc::Notice::BuildMoved).await;
@@ -197,23 +212,7 @@ impl Fleet {
             true => None,
             false => self.preview_build().and_then(|(_, tips)| tips.get(&branch).cloned()),
         };
-        let removed = {
-            let mut store = self.store().lock().await;
-            let offered = store.preview_offered_of(&id, &branch).map_err(|why| self.ledger_fault(why))?;
-            // Its card says so: the note of the tip the offer stood at.
-            if let Some(offered) = &offered {
-                store.keep_build_note_withdrawn(&branch, &offered.tip, &at).map_err(|why| self.ledger_fault(why))?;
-            }
-            let removed = store.remove_preview_offered(&id, &branch).map_err(|why| self.ledger_fault(why))?;
-            // A branch whose offer already left the list still holds its open cards: they are taken back too.
-            let noted = store.keep_build_notes_withdrawn_of(&id, &branch, &at).map_err(|why| self.ledger_fault(why))?;
-            if removed || noted > 0 {
-                for tip in offered.iter().map(|one| one.tip.clone()).chain(held) {
-                    store.keep_preview_withdrawn(&branch, &tip, &at).map_err(|why| self.ledger_fault(why))?;
-                }
-            }
-            removed || noted > 0
-        };
+        let removed = self.offer_taken_back(&id, &branch, held, &at).await?;
         if !removed {
             return Err(Refusal::NotFound(WireError::raised(NOT_OFFERED, format!("{branch} is not on the preview list from this job"), self.run_id())));
         }
@@ -221,6 +220,50 @@ impl Fleet {
         self.ready_cards_moved(&id).await;
         self.preview_check_wanted();
         Ok(PreviewWithdrawn { branch })
+    }
+
+    /// Take the Job's offer of `branch` back: its card withdrawn, its open cards with it, and each tip it stood at,
+    /// with `held`, the one the running build holds it at, kept withdrawn so the next build leaves it out. Whether
+    /// there was an offer or a card to take.
+    async fn offer_taken_back(&self, id: &str, branch: &str, held: Option<String>, at: &str) -> Result<bool, Refusal> {
+        let mut store = self.store().lock().await;
+        let offered = store.preview_offered_of(id, branch).map_err(|why| self.ledger_fault(why))?;
+        // Its card says so: the note of the tip the offer stood at.
+        if let Some(offered) = &offered {
+            store.keep_build_note_withdrawn(branch, &offered.tip, at).map_err(|why| self.ledger_fault(why))?;
+        }
+        let removed = store.remove_preview_offered(id, branch).map_err(|why| self.ledger_fault(why))?;
+        // A branch whose offer already left the list still holds its open cards: they are taken back too.
+        let noted = store.keep_build_notes_withdrawn_of(id, branch, at).map_err(|why| self.ledger_fault(why))?;
+        if removed || noted > 0 {
+            for tip in offered.iter().map(|one| one.tip.clone()).chain(held) {
+                store.keep_preview_withdrawn(branch, &tip, at).map_err(|why| self.ledger_fault(why))?;
+            }
+        }
+        Ok(removed || noted > 0)
+    }
+
+    /// `switch_off_car`: the owner takes a car off the train, as its Job's `withdraw_preview` would, so the next build
+    /// leaves it out, and its Job is told.
+    pub async fn car_switched_off(self: &Arc<Self>, asked: SwitchOffCar) -> Result<CarSwitchedOff, Refusal> {
+        let branch = asked.branch.trim().to_string();
+        let offer = match self.train_on() {
+            true => self.store().lock().await.preview_offered_all().map_err(|why| self.ledger_fault(why))?.into_iter().find(|one| one.branch == branch),
+            false => None,
+        };
+        let Some(offer) = offer else {
+            return Err(Refusal::NotFound(WireError::raised(CAR_UNKNOWN, format!("{branch} is not on the train"), self.run_id())));
+        };
+        let at = self.now().as_str().to_string();
+        let held = self.preview_build().and_then(|(_, tips)| tips.get(&branch).cloned());
+        self.offer_taken_back(&offer.session_id, &branch, held, &at).await?;
+        self.lane_left(&branch);
+        self.preview_moved().await;
+        self.ready_cards_moved(&offer.session_id).await;
+        self.preview_check_wanted();
+        let said = format!("The owner switched {branch} off the train, so the next build leaves it out.");
+        let _ = self.told_by_fleet(&offer.session_id, &said, ipc::Notice::BuildMoved).await;
+        Ok(CarSwitchedOff { branch, session_id: SessionId::carried(offer.session_id.as_str()) })
     }
 
     /// The branch named, or the one branch the Job holds a slot on.
@@ -386,7 +429,11 @@ impl Fleet {
             Some(given) => self.preview_features(given)?,
             None => kept.features,
         };
-        Ok(KeptCard { approved, pictures, words, features })
+        let tests = match &offer.tests {
+            Some(given) => Some(self.preview_tests(given)?),
+            None => kept.tests,
+        };
+        Ok(KeptCard { approved, pictures, words, features, tests })
     }
 
     /// The artifact the Job names as the one he approved, as it reads now: refused where the Job holds none by
@@ -432,6 +479,23 @@ impl Fleet {
             return Err(self.hosted_refusal(FEATURES_INVALID, &format!("at most {FEATURES_AT_MOST} features: {} were given", slugs.len())));
         }
         Ok(slugs)
+    }
+
+    /// The tests the Job chose for its car, each a name as `armada check test` takes it, once.
+    fn preview_tests(&self, given: &[String]) -> Result<Vec<String>, Refusal> {
+        let mut names: Vec<String> = Vec::new();
+        for name in given.iter().map(|name| name.trim()) {
+            if name.is_empty() || name.chars().count() > TEST_AT_MOST || name.contains(char::is_whitespace) {
+                return Err(self.hosted_refusal(TESTS_INVALID, &format!("test names of at most {TEST_AT_MOST} characters with no space: `{name}` is not one")));
+            }
+            if !names.iter().any(|kept| kept == name) {
+                names.push(name.to_string());
+            }
+        }
+        if names.len() > TESTS_AT_MOST {
+            return Err(self.hosted_refusal(TESTS_INVALID, &format!("at most {TESTS_AT_MOST} tests: {} were given", names.len())));
+        }
+        Ok(names)
     }
 
     /// The pictures, each a picture file, resolved against the Job's checkout where relative.

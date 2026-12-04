@@ -30,6 +30,7 @@ fn offered(session: &str) -> OfferPreview {
         pictures: None,
         words: None,
         feature: None,
+        tests: None,
     }
 }
 
@@ -253,7 +254,7 @@ async fn skip_answers_the_card_closes_the_first_you_approved_gate_and_tells_the_
 }
 
 /// Two groups gated `you_approved` around one that is not, so the first open gate is told from the next.
-async fn planned_on_his_approve(rig: &Rig, session: &str) {
+pub(super) async fn planned_on_his_approve(rig: &Rig, session: &str) {
     let gated = |title: &str, gate| ipc::PlanGroupInput {
         gate,
         ..fleet_support::session_plan::group(None, title, "rust-engineer", &["crates/fleet"], &[(None, &format!("Do {title}"))])
@@ -264,7 +265,7 @@ async fn planned_on_his_approve(rig: &Rig, session: &str) {
     tokio::time::sleep(std::time::Duration::from_millis(5)).await;
 }
 
-async fn closed_gates(rig: &Rig, session: &str) -> Vec<Option<String>> {
+pub(super) async fn closed_gates(rig: &Rig, session: &str) -> Vec<Option<String>> {
     let record = Arc::clone(&rig.fleet).get_session(SessionId::carried(session)).await.expect("the Job").session;
     record.plan.expect("a plan").groups.iter().map(|group| group.gate_closed.as_ref().map(|one| one.fact.clone())).collect()
 }

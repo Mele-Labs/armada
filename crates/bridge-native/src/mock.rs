@@ -177,7 +177,7 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         // The same Jobs, with one handing off and one that took an earlier Job's place, that one ended behind it.
         "jobs-handoff" => include_bytes!("../fixtures/jobs-handoff.json"),
         // The same Jobs, with a question of four long options waiting on the first.
-        "needs-long" | "needs-quiz" | "needs-quiz-and-takes" => include_bytes!("../fixtures/jobs-many.json"),
+        "needs-long" | "needs-quiz" | "needs-quiz-and-takes" | "score-takes" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, with Try amber forked from the first at its message naming the tone rule.
         "history" => include_bytes!("../fixtures/jobs-history.json"),
         // The same Jobs, with Checkout page loads twice moved from sample-web to sample-api.
@@ -443,6 +443,14 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         if let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == crate::mock_parts::CHAT_MARK_JOB) {
             one.waiting_for.insert(0, round);
             one.waiting_for.insert(1, takes);
+        }
+    }
+    // A score vote among three sample documents waits on the second Job alone.
+    if scenario == "score-takes" {
+        let takes = format!(r#"{{"id":"agent-samples","text":"Which parts of each document stay?","since":"2026-12-03T09:10:00Z","source":"agent","artifact":"{}"}}"#, crate::mock_parts::SCORE_ID);
+        let takes = ipc::decode::<WaitingItem>("score item", takes.as_bytes()).map_err(|why| why.to_string())?;
+        if let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == crate::mock_parts::CHAT_MARK_JOB) {
+            one.waiting_for.insert(0, takes);
         }
     }
     if scenario == "option-pictures" {
@@ -1256,7 +1264,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "option-pictures" => include_bytes!("../fixtures/job-threads.json"),
         // The same threads, and the first Job's agent showing three commands to run.
         "run-commands" => include_bytes!("../fixtures/run-threads.json"),
-        "needs-long" | "needs-quiz" | "needs-quiz-and-takes" => include_bytes!("../fixtures/job-threads.json"),
+        "needs-long" | "needs-quiz" | "needs-quiz-and-takes" | "score-takes" => include_bytes!("../fixtures/job-threads.json"),
         // The same threads, and Quiet the write-clash notices holding the page it asks him to read.
         "job-tabs" | "job-web-walk" | "page-actions" | "page-scripts" => include_bytes!("../fixtures/tabs-threads.json"),
         // The panes' threads, with two walks ended, two commits and Fleet's acts on the first.
@@ -1674,7 +1682,7 @@ fn band_sketches(thread: &mut JobThread) {
         text: Some("Which colour the chip takes once main is stale".to_string()),
         links: vec![
             ipc::ArtifactLink { kind: ipc::ArtifactLinkKind::PullRequest, label: "#3611".to_string(), target: "#3611".to_string() },
-            ipc::ArtifactLink { kind: ipc::ArtifactLinkKind::PlanStep, label: "Band sketch card".to_string(), target: "g1".to_string() },
+            ipc::ArtifactLink { kind: ipc::ArtifactLinkKind::PlanStep, label: "Plan".to_string(), target: "plan".to_string() },
         ],
     });
     let mut approved = card(&flow, "sk-band-approved", "Merge line flow", "2026-11-10T22:01:10Z");

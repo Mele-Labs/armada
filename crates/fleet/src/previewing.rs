@@ -62,6 +62,8 @@ pub struct Previewing {
     pub(crate) tries: crate::try_running::Tries,
     /// When the train is next built: `crate::train`.
     pub train: crate::train::Train,
+    /// The cars waiting for the train's test lane: `crate::train_lane`.
+    pub lane: crate::train_lane::Lane,
 }
 
 impl Default for Previewing {
@@ -78,6 +80,7 @@ impl Default for Previewing {
             macs: crate::preview_macs::Macs::default(),
             tries: crate::try_running::Tries::default(),
             train: crate::train::Train::default(),
+            lane: crate::train_lane::Lane::default(),
         }
     }
 }

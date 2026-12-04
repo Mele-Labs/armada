@@ -93,6 +93,8 @@ pub enum Asking {
     GateChecked,
     /// A Job's pushed commit in the Check bay. The Job waits on its verdict as on a gate's: **beside it**.
     BayChecked,
+    /// A car's tests in the train's test lane. His Looks good waits on its verdict as a gate does: **beside it**.
+    TrainLane,
 }
 
 impl Asking {
@@ -100,7 +102,7 @@ impl Asking {
         match self {
             Asking::DronesRun => 0,
             Asking::Gate | Asking::FixDraft => 1,
-            Asking::Proof | Asking::GateChecked | Asking::BayChecked => 2,
+            Asking::Proof | Asking::GateChecked | Asking::BayChecked | Asking::TrainLane => 2,
             Asking::SeedWarmup | Asking::Recording | Asking::BaseMoved => 3,
         }
     }

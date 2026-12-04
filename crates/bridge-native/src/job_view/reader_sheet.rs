@@ -377,6 +377,12 @@ impl JobView {
     /// `tall`: a drawing part, or a take drawn large in the sheet or the Needs you card. None where nothing holds the zoomer.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn zoomed_in_place(&self, id: &str, held: &str, text: &str, room: Pixels, tall: Pixels, fit: Fit, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        self.zoomed_scored(id, held, text, room, tall, fit, None, look, cx)
+    }
+
+    /// The same, with a score vote's marks on the take's named parts.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn zoomed_scored(&self, id: &str, held: &str, text: &str, room: Pixels, tall: Pixels, fit: Fit, score: Option<std::rc::Rc<crate::scene::Score>>, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let detail = self.detail_zoom.as_ref()?;
         let raw: ipc::RawScene = ipc::decode("a drawing part's scene", text.as_bytes()).ok()?;
         let scene = crate::scene::read(held, &raw)?;
@@ -395,7 +401,10 @@ impl JobView {
             labelled(
                 zoomer::bind(div().id(SharedString::from(id.to_string())).relative().w_full().h(high).overflow_hidden(), cx, |_, _, _, _| {})
                     .child(zoom.probe())
-                    .child(div().absolute().inset_0().child(crate::scene::view(SharedString::from(held.to_string()), scene, fit, Clock::default(), lens)))
+                    .child(div().absolute().inset_0().child(match score {
+                        Some(score) => crate::scene::view_scored(SharedString::from(held.to_string()), scene, fit, lens, score).into_any_element(),
+                        None => crate::scene::view(SharedString::from(held.to_string()), scene, fit, Clock::default(), lens).into_any_element(),
+                    }))
                     .children(readout.map(|readout| zoomer::corner(look, readout, |this: &mut JobView, _, cx| zoomer::refit(this, cx), cx))),
                 gpui::Role::Group,
                 "Drawing",
