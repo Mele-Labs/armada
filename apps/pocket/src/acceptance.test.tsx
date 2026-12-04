@@ -25,6 +25,9 @@ import {
   artifactsJob,
   everyState,
   fixtureMacs,
+  LAPSED_JOB,
+  LAPSED_QUESTION,
+  lapsedJob,
   markedJobs,
   partsJob,
   UAT_JOB,
@@ -1984,6 +1987,42 @@ describe("a draft Job, and the acts on a Job", {
           {
             kind: "needs_rework",
             words: "The dots are too small.",
+          },
+        ]),
+      );
+    });
+  });
+
+  describe("a question that lapsed", () => {
+    const L1 = `/jobs/${encodeURIComponent(STUDIO)}/${LAPSED_JOB}`;
+    beforeEach(() => {
+      const studio = macs[STUDIO]!;
+      const lapsed = lapsedJob(NOW);
+      studio.live.unshift(lapsed.listed);
+      studio.needs.unshift(lapsed.listed);
+      studio.threads[LAPSED_JOB] = lapsed.thread;
+    });
+
+    it("stands on its Job's page as To review names it, though its ask is older than the rows read, and is answered there", async () => {
+      await open(L1);
+      await seeAll();
+      const asked = () => host.querySelector(`.pk-ask[aria-label="${LAPSED_QUESTION}"]`);
+      await vi.waitFor(() => expect(asked()).toBeTruthy());
+      await press(
+        Array.from(asked()!.querySelectorAll("button")).find(
+          (one) => one.textContent?.trim() === "Keychain",
+        ),
+      );
+      await vi.waitFor(() =>
+        expect(
+          posted[STUDIO]!.filter((one) => one.path === "/api/sessions/waiting/answer").map(
+            (one) => one.body,
+          ),
+        ).toEqual([
+          {
+            session_id: LAPSED_JOB,
+            item_id: `lapsed:${LAPSED_JOB}-ask#0`,
+            choice: 0,
           },
         ]),
       );

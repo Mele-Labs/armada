@@ -748,8 +748,11 @@ export function Thread({
                 }),
           }),
         );
+  // Where Fleet lists the questions that lapsed, they are its items, drawn as the other asks; the rows read here are only the newest.
   const lapsed =
-    session.lapsed === undefined || session.lapsed.id === skipped
+    session.lapsed === undefined ||
+    session.lapsed.id === skipped ||
+    (session.waitingFor ?? []).some((one) => one.source === "lapsed_ask")
       ? undefined
       : {
           id: session.lapsed.id,
