@@ -108,6 +108,8 @@ pub(super) struct PullPanel {
     pub placed: std::rc::Rc<std::cell::RefCell<std::collections::HashMap<String, super::pr_files::Placed>>>,
     /// The boxes notes are written in, each under its line: one for a new note and one per note being changed.
     pub note_boxes: Vec<super::pr_notes::NoteBox>,
+    /// The boxes at review threads' feet, one per thread being replied on or sent to the Job.
+    pub thread_boxes: Vec<super::pr_thread::ThreadBox>,
     /// His notes a Job resolved are drawn too.
     pub notes_resolved: bool,
     /// The list of his notes off the diff is open under the notes bar.
@@ -462,9 +464,13 @@ pub(super) fn ran_for(seconds: u64) -> String {
     }
 }
 
-/// Where a thread is: its file, and its line where it has one (`whereOfThread`).
+/// Where a thread is: its file, and its line or its range of lines where it has one (`whereOfThread`).
 pub(super) fn where_of(thread: &PullReviewThread) -> String {
-    thread.line.map_or_else(|| thread.path.clone(), |line| format!("{}:{line}", thread.path))
+    match (thread.start_line, thread.line) {
+        (Some(start), Some(line)) if start < line => format!("{}:{start}-{line}", thread.path),
+        (_, Some(line)) => format!("{}:{line}", thread.path),
+        (_, None) => thread.path.clone(),
+    }
 }
 
 /// The message Send to Job hands the Job about one comment (`evaluateMessage`).
@@ -778,6 +784,7 @@ impl JobView {
             sections: ScrollHandle::new(),
             placed: Default::default(),
             note_boxes: Vec::new(),
+            thread_boxes: Vec::new(),
             notes_resolved: false,
             notes_off_open: false,
             draft: pr_draft::DraftPane::default(),
@@ -967,7 +974,7 @@ impl JobView {
             return false;
         }
         let Some(panel) = self.pull_panel() else { return false };
-        if gpui::Focusable::focus_handle(panel.say.read(cx), cx).is_focused(window) || self.files_searching(window, cx) {
+        if gpui::Focusable::focus_handle(panel.say.read(cx), cx).is_focused(window) || self.files_searching(window, cx) || self.thread_box_focused(window, cx) {
             return false;
         }
         let at = PullTab::ALL.iter().position(|one| *one == panel.tab).unwrap_or(0) as isize;
@@ -1879,88 +1886,6 @@ impl JobView {
         .into_any_element()
     }
 
-    /// A thread on the diff: where it is, the lines it is about, then each comment (`ThreadEntry`). Under its
-    /// file's head on Files, the head says the line alone, as the path is right above it.
-    #[allow(clippy::too_many_arguments)]
-    pub(super) fn pull_thread(&self, panel: &PullPanel, pull: &Pull, thread: &PullReviewThread, in_file: bool, look: &Look, now: chrono::DateTime<Local>, cx: &Context<Self>) -> AnyElement {
-        let place = where_of(thread);
-        let said = if in_file { thread.line.map(|line| format!("Line {line}")).unwrap_or_default() } else { place.clone() };
-        let edge = if thread.resolved { look.color(token::FG_SUBTLE) } else { look.color(token::ACCENT) };
-        let head = div()
-            .flex()
-            .items_center()
-            .gap(look.length(token::SPACE_2))
-            .px(look.length(token::SPACE_3))
-            .py(look.length(token::SPACE_2))
-            .bg(look.color(token::BG_OVERLAY))
-            .border_b(look.length(token::BORDER_WIDTH))
-            .border_color(look.color(token::BORDER_SUBTLE))
-            .text_size(look.length(token::TEXT_XS))
-            .line_height(look.length(token::LEADING_XS))
-            .child(labelled(
-                div()
-                    .id(SharedString::from(format!("pull-thread-place:{}", thread.id)))
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .font_family(mono(look))
-                    .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
-                    .text_color(look.color(if thread.resolved { token::FG_MUTED } else { token::FG_DEFAULT }))
-                    .child(SharedString::from(said.clone())),
-                Role::Label,
-                said,
-            ))
-            .child(div().flex_none().w(look.length(token::SPACE_6)).flex().justify_end().children(thread.resolved.then(|| mark(look, format!("pull-thread-resolved:{}", thread.id), "check", "Resolved", Some(Tone::Success)))));
-        let excerpt = self.thread_excerpt(panel, thread, look);
-        let comments: Vec<AnyElement> = thread
-            .comments
-            .iter()
-            .enumerate()
-            .map(|(at, one)| {
-                // Send to Job hands a comment to the Job holding the pull request; one no Job holds has none.
-                let act = pull.held().then(|| self.evaluate_act(panel, pull, &one.id, &one.author, &one.body, Some(place.clone()), look, cx));
-                let head = card_head(look, None, Some(one.author.clone()), one.bot, age(&one.at, now), act);
-                let words = (!one.body.trim().is_empty())
-                    .then(|| div().min_w_0().px(look.length(token::SPACE_3)).pt(look.length(token::SPACE_1)).pb(look.length(token::SPACE_3)).child(self.pull_prose(format!("pull-thread:{}:{}", thread.id, one.id), &one.body, look, cx)));
-                labelled(
-                    div()
-                        .id(SharedString::from(format!("pull-thread-comment:{}", one.id)))
-                        .when(at > 0, |comment| comment.ml(look.length(token::SPACE_3)).border_l(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_DEFAULT)))
-                        .child(head)
-                        .children(words),
-                    Role::Article,
-                    one.author.clone(),
-                )
-                .into_any_element()
-            })
-            .collect();
-        labelled(
-            div()
-                .id(SharedString::from(format!("pull-thread:{}", thread.id)))
-                .flex()
-                .min_w_0()
-                .overflow_hidden()
-                .border(look.length(token::BORDER_WIDTH))
-                .border_color(look.color(token::BORDER_SUBTLE))
-                .rounded(look.length(token::RADIUS_MD))
-                .bg(look.color(token::BG_RAISED))
-                .child(div().flex_none().w(look.length(token::SPACE_1)).bg(edge))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .child(head)
-                        .children(excerpt)
-                        .child(labelled(div().id(SharedString::from(format!("pull-thread-comments:{}", thread.id))).flex().flex_col().children(comments), Role::List, format!("Comments on {place}"))),
-                ),
-            Role::Article,
-            format!("Thread on {place}"),
-        )
-        .into_any_element()
-    }
-
     /// The comment box at the panel's foot (`PullRequestComposer`): the box, Comment, Approve or Request
     /// changes, and the button that sends it. One row while it neither holds the keys nor words.
     fn pull_composer(&self, panel: &PullPanel, look: &Look, cx: &Context<Self>) -> AnyElement {
@@ -2353,7 +2278,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_thread_under_its_file_says_its_line_alone_and_on_comments_its_path_too(cx: &mut gpui::TestAppContext) {
+    fn a_thread_in_its_file_says_its_lines_alone_and_on_comments_names_its_file_too(cx: &mut gpui::TestAppContext) {
         use super::super::parts_fold::{drawn, redraw, rooted_job};
         let (view, cx) = rooted_job(cx, "job-pulls", "mock-01", gpui::size(px(2400.), px(2400.)), |_| {});
         view.update_in(cx, |view, window, cx| {
@@ -2362,13 +2287,15 @@ mod tests {
             view.pull_tab(PullTab::Files, window, cx);
         });
         redraw(cx);
-        assert!(drawn(cx, Role::Article, "Thread on crates/config/settings.toml:16"), "the thread stands under its file");
-        assert!(drawn(cx, Role::Label, "Line 16"), "its head says the line");
-        assert!(!drawn(cx, Role::Label, "crates/config/settings.toml:16"), "and not the path the file's head says right above it");
+        assert!(drawn(cx, Role::Article, "Thread on crates/config/settings.toml:16"), "the thread stands in its file");
+        assert!(drawn(cx, Role::Label, "Line 16"), "its first comment says the line");
+        assert!(drawn(cx, Role::Label, "Lines 18 to 20"), "and one on a range says the range");
+        assert!(!drawn(cx, Role::Label, "crates/config/settings.toml"), "and not the path the file's head says above it");
         assert!(!drawn(cx, Role::Label, "apps/desktop/src/main/forge.ts"), "one on the file as a whole says no path either");
         view.update_in(cx, |view, window, cx| view.pull_tab(PullTab::Comments, window, cx));
         redraw(cx);
-        assert!(drawn(cx, Role::Label, "crates/config/settings.toml:16"), "on Comments, away from its file, it says the path and line");
+        assert!(drawn(cx, Role::Label, "crates/config/settings.toml"), "on Comments, away from its file, it names the file");
+        assert!(drawn(cx, Role::Label, "Line 16"), "with its line on its first comment");
         assert!(drawn(cx, Role::Label, "apps/desktop/src/main/forge.ts"), "and the path of one on a whole file");
     }
 

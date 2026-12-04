@@ -304,6 +304,15 @@ pub struct Slots {
     pub found: Option<Found>,
     /// How the code is drawn, where it is not as Settings › Code says: the setting's own preview.
     pub code: Option<Code>,
+    /// Runs of lines a review thread is on, each outlined whole in the accent, by their places in the file.
+    pub outlined: Vec<Outline>,
+}
+
+/// A run of lines outlined as one: from `first` to `last`, by their places in the file, and the name the first carries.
+pub struct Outline {
+    pub first: usize,
+    pub last: usize,
+    pub name: SharedString,
 }
 
 /// A search's matches in a file's lines: each line's, as byte ranges of its text sign and all, the current
@@ -479,6 +488,21 @@ fn row_of(id: &SharedString, at: usize, line: &DiffLine, look: &Look, slots: &mu
     let first_marked = slots.marked.as_ref().filter(|marked| marked.lines.first() == Some(&at));
     let found = slots.found.as_ref().map(|found| found.marks(at)).unwrap_or_default();
     let found_here = slots.found.as_ref().filter(|found| found.current.is_some_and(|(line, _)| line == at)).map(|found| found.drawn.clone());
+    // A thread's lines are one box: a hairline round the run, its top on the first line and its foot on the last.
+    let outline = slots.outlined.iter().find(|run| (run.first..=run.last).contains(&at));
+    let outlined_from = outline.filter(|run| run.first == at).map(|run| run.name.clone());
+    let ring_box = outline.map(|run| {
+        let (edge, radius) = (look.length(token::BORDER_WIDTH), look.length(token::RADIUS_SM));
+        div()
+            .absolute()
+            .inset_0()
+            .bg(accent.opacity(0.07))
+            .border_color(accent)
+            .border_l(edge)
+            .border_r(edge)
+            .when(run.first == at, |ring| ring.border_t(edge).rounded_t(radius))
+            .when(run.last == at, |ring| ring.border_b(edge).rounded_b(radius))
+    });
     let text = div()
         .relative()
         .px(look.length(token::SPACE_3))
@@ -487,6 +511,7 @@ fn row_of(id: &SharedString, at: usize, line: &DiffLine, look: &Look, slots: &mu
         .when_some(ground, |row, ground| row.bg(look.color(ground)))
         .text_color(if line.collides.is_some() { collides } else { look.color(ink) })
         .children((picked || marked).then(|| div().absolute().inset_0().bg(accent.opacity(0.16))))
+        .children(ring_box)
         .children(first_marked.map(|marked| {
             let drawn = marked.drawn.clone();
             gpui::canvas(move |bounds, window, _| drawn(bounds, window), |_, _, _, _| {}).absolute().inset_0()
@@ -512,9 +537,10 @@ fn row_of(id: &SharedString, at: usize, line: &DiffLine, look: &Look, slots: &mu
             .child(under)
     });
     let row = div().group(group).relative().flex().flex_col().child(text).children(under);
-    match first_marked {
-        Some(marked) => labelled(row.id(ElementId::Name(format!("{id}:marked").into())), Role::Group, marked.name.clone()).into_any_element(),
-        None => row.into_any_element(),
+    match (first_marked, outlined_from) {
+        (Some(marked), _) => labelled(row.id(ElementId::Name(format!("{id}:marked").into())), Role::Group, marked.name.clone()).into_any_element(),
+        (None, Some(name)) => labelled(row.id(ElementId::Name(format!("{id}:outlined:{at}").into())), Role::Group, name).into_any_element(),
+        (None, None) => row.into_any_element(),
     }
 }
 

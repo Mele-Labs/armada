@@ -682,16 +682,13 @@ impl JobView {
                     .children(previewable.then(|| self.preview_switch(&file.path, at, previewing, look, cx)))
                     .child(diff_size(look, format!("pull-file-size:{at}"), file.additions, file.deletions));
                 let head = labelled(head, Role::Button, format!("{} {}", if shut { "Unfold" } else { "Fold" }, file.path));
-                let threads: Vec<AnyElement> = page
-                    .threads
-                    .iter()
-                    .filter(|thread| thread.path == file.path)
-                    .map(|thread| self.pull_thread(panel, &panel.pull, thread, true, look, now, cx))
-                    .collect();
                 let mine: Vec<(&Pinned, Vec<&JudgeNote>)> = pinned.iter().map(|at| (at, on_file(at, &file.path))).collect();
                 // A judge's note on a drawn line stands under it, after his own (`useDiffUnder`); one
                 // on a line the diff does not draw stays under the file's head.
                 let mut drawn_lines: Vec<u64> = Vec::new();
+                // A forge thread on a drawn line stands in the diff under the last line it is on, its lines
+                // outlined; one on a line the diff does not draw, or on the file, stays under the file's head.
+                let mut placed_threads: Vec<&str> = Vec::new();
                 // A folded file draws no lines, and spends none of the first rows on them.
                 let body: Option<AnyElement> = (!shut).then(|| match read {
                     _ if picture => self.pull_picture(read_key.as_deref().unwrap_or(""), file, at, look),
@@ -758,12 +755,31 @@ impl JobView {
                                     };
                                     slots.under.insert(index, stood);
                                 }
+                                for thread in page.threads.iter().filter(|thread| thread.path == file.path) {
+                                    let Some((first, last)) = super::pr_thread::rows_of(&places, thread) else { continue };
+                                    placed_threads.push(thread.id.as_str());
+                                    if let Some(said) = super::pr_thread::lines_said(thread) {
+                                        slots.outlined.push(diff::Outline { first, last, name: format!("{said} of {}", file.path).into() });
+                                    }
+                                    let card = div().ml(look.length(token::SPACE_8)).mr(look.length(token::SPACE_3)).my(look.length(token::SPACE_2)).child(self.pull_thread(panel, &panel.pull, thread, true, look, now, cx)).into_any_element();
+                                    let stood = match slots.under.remove(&last) {
+                                        Some(before) => div().flex().flex_col().child(before).child(card).into_any_element(),
+                                        None => card,
+                                    };
+                                    slots.under.insert(last, stood);
+                                }
                                 div().flex().flex_col().children(whole_said).children(drawn.cut.clone().map(|cut| quiet(look, &cut))).child(diff::lines_with(format!("pull-file-lines:{at}"), &lines.lines, look, slots)).into_any_element()
                             }
                             None => quiet(look, drawn.empty.as_deref().unwrap_or("")),
                         }
                     }
                 });
+                let threads: Vec<AnyElement> = page
+                    .threads
+                    .iter()
+                    .filter(|thread| thread.path == file.path && !placed_threads.contains(&thread.id.as_str()))
+                    .map(|thread| self.pull_thread(panel, &panel.pull, thread, true, look, now, cx))
+                    .collect();
                 let file_notes: Vec<AnyElement> = mine
                     .iter()
                     .filter_map(|(at_, notes)| {

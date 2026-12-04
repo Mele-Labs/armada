@@ -167,6 +167,28 @@
      ]
     },
     {
+     "id": "PRRT_3",
+     "path": "crates/config/settings.toml",
+     "start_line": 18,
+     "line": 20,
+     "side": "right",
+     "resolved": false,
+     "comments": [
+      {
+       "id": "PRRC_4",
+       "author": "omar",
+       "at": "2026-11-08T11:20:00Z",
+       "body": "Does the panel need a table of its own? `width` and `remember` read as plainly under `[links]`."
+      },
+      {
+       "id": "PRRC_5",
+       "author": "marta",
+       "at": "2026-11-08T11:24:00Z",
+       "body": "A table keeps the panel's keys together when a third one comes."
+      }
+     ]
+    },
+    {
      "id": "PRRT_2",
      "path": "apps/desktop/src/main/forge.ts",
      "side": "right",

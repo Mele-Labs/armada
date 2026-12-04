@@ -158,6 +158,7 @@ mod pr_notes;
 mod pr_panel;
 mod pr_review;
 mod pr_reviewers;
+mod pr_thread;
 mod pr_tools;
 mod pr_whole;
 mod report_brief;
