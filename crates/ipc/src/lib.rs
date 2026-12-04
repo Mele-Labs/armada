@@ -628,7 +628,7 @@ pub use issue_queries::{
 };
 pub use values_merging::VALUE_KEYS;
 pub use metrics::{
-    MetricAnswer, MetricCall, MetricCredential, MetricHeader, MetricPoint, MetricReading, MetricReadings, MetricRecipe, MetricRow, MetricSaved,
+    json_or_status_text, MetricAnswer, MetricCall, MetricCredential, MetricHeader, MetricPoint, MetricReading, MetricReadings, MetricRecipe, MetricRow, MetricSaved,
     MetricState, MetricValue, SaveMetricToken, TryMetric, METRIC_EVERY_SECS,
 };
 pub use graphs::{

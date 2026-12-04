@@ -108,6 +108,11 @@ impl TaughtTracker {
 /// What `transport` answers, filled from `fills`, an MCP exchange bounded by `within`. `None` is a 404 for a call that
 /// names an issue. **Every refusal is scrubbed of the credential.** A tracker's call and a metric's are run by this alone.
 fn answer_of(transport: &Transport, fills: &Fills<'_>, doing: &'static str, within: Duration) -> Result<Option<Vec<u8>>, NotTracked> {
+    answer_with(transport, fills, doing, within, false)
+}
+
+/// [`answer_of`], where `text_is_status` gives `jq` `{status, text}` for an http answer that is not JSON, as a metric's map is.
+fn answer_with(transport: &Transport, fills: &Fills<'_>, doing: &'static str, within: Duration, text_is_status: bool) -> Result<Option<Vec<u8>>, NotTracked> {
     let answer = match transport {
         Transport::Cli { argv, env } => {
             let filled: Vec<String> = argv.iter().map(|one| fills.fill(one, Escape::Plain)).collect();
@@ -138,7 +143,7 @@ fn answer_of(transport: &Transport, fills: &Fills<'_>, doing: &'static str, with
             if came.truncated {
                 return Err(NotTracked::of(doing, format!("the answer was larger than {} bytes", running::MOST_OUTPUT)));
             }
-            came.body
+            if text_is_status { ipc::json_or_status_text(came.status, came.body) } else { came.body }
         }
         Transport::Mcp { server, env, tool, arguments } => {
             let env: Vec<(String, String)> =

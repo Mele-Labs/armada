@@ -171,3 +171,20 @@ async fn a_job_notes_a_decision_and_he_settles_it_and_a_jobs_settle_waits_for_hi
     let written = std::fs::read_to_string(file(&rig.home, &project)).expect("its file");
     assert!(written.contains("Ship rank votes behind a flag?") && written.contains("opus"), "kept in the file beside its values: {written}");
 }
+
+#[tokio::test]
+async fn a_repository_the_project_does_not_hold_is_refused_naming_the_project_and_what_it_holds() {
+    let rig = rig(None);
+    let (project, job) = a_job_in_a_project(&rig).await;
+    let name = rig.fleet.list_projects().await.expect("listed").projects.into_iter().find(|one| one.id == project).expect("the project").name;
+
+    let board = rig.fleet.read_project_board(None, ReadProjectBoard { session_id: Some(job.clone()) }).await.expect("read");
+    assert_eq!(board.repositories, [rig.manifest.as_str()], "the board lists the repositories a pinned command may name");
+
+    let wrong = PinnedCommand { repository: "not-held".to_string(), ..command(&rig, "seed", "make seed") };
+    let refused = rig.fleet.propose_pinned_command(None, pin(&job, wrong)).await.expect_err("not held");
+    let said = refused.error().message.clone();
+    assert_eq!(code_of(refused), (422, "fleet.board_proposal_refused".to_string()));
+    let want = format!("Project {name} holds no repository not-held. It holds {}.", rig.manifest.as_str());
+    assert!(said.starts_with(&want), "the sentence names the project and its repositories: {said}");
+}

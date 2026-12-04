@@ -378,8 +378,11 @@ A call runs as a tracker mod's does, by the same code, with the same bounds of 3
 `{credential}` is filled into `env`, `arguments`, `headers` and `body`, and never into `argv`, `server` or `url`, which a process list or a log would show.
 A cli call takes `env` as an mcp call does, the variables set on the program, so a command line tool that reads its token from the environment can be called.
 A recipe that uses it names a credential.
+A call is tagged `transport`, `cli`, `http` or `mcp`.
 An HTTP call is a `GET` or a `POST`, to an `https://` address or to this machine.
-What `map` prints is read as one `MetricAnswer { rows, picture? }`, each row a `label`, a `value` that is a number or words, and optionally `unit`, `at` and `link`.
+What `map` prints is read as one `MetricAnswer { rows, picture? }`, or as a bare array of rows, each row a `label`, a `value` that is a number or words, and optionally `unit`, `at` and `link`.
+A map that prints neither shape is refused with a why that names both, `{rows: [{label, value, link?}]}` and `[{label, value, link?}]`.
+Where an HTTP call's body is not JSON, `map` is given `{"status": <HTTP status code>, "text": "<body as text>"}` instead.
 Rows that carry `at` are a series.
 `picture` is offered only where an answer gives one.
 
@@ -410,7 +413,7 @@ A Job in no project is refused 422 `fleet.job_in_no_project` with a sentence say
 
 | Act | Body | Answer |
 |---|---|---|
-| `read_project_board` | `GET /project_board?session_id=` | `JobProjectBoard`: the layout, metrics, pinned commands and decisions the file keeps, and this Job's proposals held |
+| `read_project_board` | `GET /project_board?session_id=` | `JobProjectBoard`: the repositories the project holds, the layout, metrics, pinned commands and decisions the file keeps, and this Job's proposals held |
 | `propose_project_board` | `{ layout, session_id? }` | `BoardProposal`, change `layout`, `applied` where it was written at once |
 | `try_project_metric` | `{ recipe, session_id? }` | `MetricReading`, nothing kept |
 | `propose_metric` | `{ recipe, session_id? }` | `BoardProposal`, change `metric`, held only where the recipe read |

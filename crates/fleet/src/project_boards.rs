@@ -94,6 +94,7 @@ impl api::ProjectBoards for Fleet {
         let look = &held.values().look;
         let kept = self.store().lock().await.board_proposals_of_session(&job).map_err(|why| self.ledger_fault(why))?;
         Ok(JobProjectBoard {
+            repositories: held.repositories().iter().map(|one| one.as_str().to_string()).collect(),
             layout: look.board.as_ref().map(crate::values::board_wire),
             metrics: look.metrics.iter().map(recipe_wire).collect(),
             pinned: look.pinned.iter().map(pinned_one).collect(),
@@ -137,7 +138,14 @@ impl api::ProjectBoards for Fleet {
         let Some(command) = read.first().map(pinned_one) else { return Err(self.proposal_refused("A pinned command is proposed with its id, title, repository and run.")) };
         let held = self.project_held(&placed.project).await?;
         if !held.repositories().iter().any(|one| one.as_str() == command.repository) {
-            return Err(self.proposal_refused(format!("Project {} holds no repository {}, so the command cannot run there.", placed.project, command.repository)));
+            let name = held.name().as_str();
+            let holds: Vec<&str> = held.repositories().iter().map(|one| one.as_str()).collect();
+            let holding = match holds.as_slice() {
+                [] => "It holds none.".to_string(),
+                [one] => format!("It holds {one}."),
+                [rest @ .., last] => format!("It holds {} and {last}.", rest.join(", ")),
+            };
+            return Err(self.proposal_refused(format!("Project {name} holds no repository {}. {holding}", command.repository)));
         }
         let replaces = held.values().look.pinned.iter().any(|one| one.id == command.id);
         self.board_change_as(&placed, may, BoardChange::PinnedCommand { command }, replaces).await

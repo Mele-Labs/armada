@@ -132,6 +132,9 @@ pub struct ReadProjectBoard {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JobProjectBoard {
     pub project: String,
+    /// The repositories the project holds, by the ids a pinned command's `repository` names.
+    #[serde(default)]
+    pub repositories: Vec<String>,
     /// Absent where the project saved none, and Bridge draws its preset.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub layout: Option<BoardLayout>,
