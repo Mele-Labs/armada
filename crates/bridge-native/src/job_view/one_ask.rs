@@ -617,7 +617,8 @@ impl JobView {
         .top_0()
         .left_0()
         .size_full();
-        let text = div().relative().flex_none().child(SharedString::from(words)).child(measure);
+        let drawn = self.draft_drawn("ask", job, item.strip_prefix("draft:").unwrap_or(item)).unwrap_or_else(|| SharedString::from(words).into_any_element());
+        let text = div().relative().flex_none().child(drawn).child(measure);
         let held = item.to_string();
         let toggle = Rc::new(move |this: &mut Self, _: &mut Window, cx: &mut Context<Self>| this.toggle_draft_body(&held, cx));
         let shown = div().flex().flex_col().when(!open, |shown| shown.max_h(folded).overflow_hidden()).child(text);
@@ -694,6 +695,9 @@ impl JobView {
             let foot = Foot { ix: SHEET, key: key.clone(), asking: true, archivable: false, openable: false, editable: false, commit: true, route: "/sessions/items/answer", run };
             self.note_under(&foot, true, page, look, cx)
         });
+        // A draft's Copy stands at the end of its answers: its Markdown, the text the Job is handed on his OK.
+        let copy = (item.kind == Kind::Draft).then(|| self.draft_markdown(&item.job, &item.id, cx)).flatten().map(|markdown| self.draft_copy_press(&format!("ask:{}", item.id), &markdown, look, cx));
+        let answers = div().flex().items_end().justify_between().gap(look.length(token::SPACE_2)).child(answers).children(copy);
         div().flex().flex_col().gap(look.length(token::SPACE_3)).child(answers).children(note).into_any_element()
     }
 
@@ -706,7 +710,7 @@ impl JobView {
     fn send_ask_note(&mut self, item: &Item, window: &mut Window, cx: &mut Context<Self>) {
         let key = ask_note_key(item);
         let words = self.typed_in(&key, Mode::Note, cx).trim().to_string();
-        if words.is_empty() {
+        if words.is_empty() && self.draft_item_notes(&item.job, &item.id).is_empty() {
             return;
         }
         let extras = self.extras_of(&key, Mode::Note, cx);

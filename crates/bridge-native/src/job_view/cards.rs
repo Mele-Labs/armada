@@ -858,7 +858,7 @@ impl JobView {
             div().px(look.length(token::SPACE_4)).py(look.length(token::SPACE_3)).children(self.box_of(key, Mode::Edit, "Draft text", look, cx)).into_any_element()
         } else {
             // Drawn as blocks once its page is held; its Markdown until then.
-            let drawn = (!here).then(|| self.draft_drawn(false, &job, id)).flatten().unwrap_or_else(|| self.prose(format!("{key}:text"), &shown_text, look, cx));
+            let drawn = (!here).then(|| self.draft_drawn("card", &job, id)).flatten().unwrap_or_else(|| self.prose(format!("{key}:text"), &shown_text, look, cx));
             let prose = div().min_w_0().child(drawn).into_any_element();
             // Words selected in an open draft take their own menu, Edit and Add note, in place of the selection bar.
             let prose = if open { self.block(page, key, prose, cx) } else { prose };
@@ -930,7 +930,7 @@ impl JobView {
     }
 
     /// Copy: the draft's Markdown on the clipboard, the text the Job is handed on his OK.
-    fn draft_copy_press(&self, key: &str, markdown: &str, look: &Look, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn draft_copy_press(&self, key: &str, markdown: &str, look: &Look, cx: &Context<Self>) -> AnyElement {
         let copied = self.draft_copied(key);
         let said = if copied { "Copied" } else { "Copy" };
         let (held, words) = (key.to_string(), markdown.to_string());

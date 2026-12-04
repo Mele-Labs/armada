@@ -51,6 +51,8 @@ impl BlockPage {
         }
         for (at, block) in rest.iter().enumerate() {
             let above = match &block.body {
+                // A draft's words start at the top of the sheet's detail, under its own head.
+                _ if at == 0 && self.place == super::Place::Noted => px(0.),
                 BlockBody::Heading { level: 2, .. } => shape.section(),
                 _ if at == 0 => shape.gap() + look.length(token::SPACE_4),
                 _ => shape.gap(),
@@ -96,7 +98,8 @@ impl BlockPage {
         let drawn = if ruled { div().w_full().pt(above).border_t(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)).child(drawn).into_any_element() } else { drawn };
         match room {
             Room::Narrow => {
-                let notes = self.notes_of(block, shape, cx);
+                let mut notes = self.notes_of(block, shape, cx);
+                notes.extend(self.writing_under(&super::notes::ids_in(block), shape));
                 let under = (!notes.is_empty()).then(|| div().flex().flex_col().gap(look.length(token::SPACE_2)).pt(look.length(token::SPACE_3)).children(notes));
                 self.row(&id, div().flex().flex_col().child(drawn).children(under).into_any_element(), None, above, shape, room, None, cx)
             }

@@ -88,7 +88,7 @@ impl BlockPage {
     pub(super) fn list(&self, id: &str, items: &[String], ordered: bool, shape: &Rc<Shape>, cx: &Context<Self>) -> AnyElement {
         let look = &shape.look;
         let line = look.length(token::TEXT_BASE) * 1.6;
-        let rows = items.iter().enumerate().map(|(at, _)| {
+        let rows = items.iter().enumerate().map(|(at, item)| {
             let mark = if ordered {
                 div()
                     .text_size(look.length(token::TEXT_BASE))
@@ -105,7 +105,11 @@ impl BlockPage {
                 .items_start()
                 .gap(look.length(token::SPACE_2))
                 .child(div().flex_none().w(look.length(if ordered { token::SPACE_6 } else { token::SPACE_3 })).flex().justify_end().child(mark))
-                .child(div().flex_1().min_w_0().child(self.words(&format!("{id}/{at}"), token::TEXT_BASE, token::FG_MUTED, shape, cx)))
+                .child(div().flex_1().min_w_0().child({
+                    let key = format!("{id}/{at}");
+                    let said = self.texts.get(&key).map(|state| said_of(state.read(cx).rendered_text().as_str())).unwrap_or_else(|| said_of(item));
+                    group(format!("blocks-item:{key}"), said, self.words(&key, token::TEXT_BASE, token::FG_MUTED, shape, cx))
+                }))
         });
         let said = items.first().map(|first| said_of(first.as_str())).unwrap_or_default();
         labelled(

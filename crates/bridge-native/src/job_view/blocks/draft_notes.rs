@@ -72,19 +72,39 @@ impl BlockPage {
         self.writing.as_ref().is_some_and(|writing| writing.area.read(cx).focus_handle(cx).contains_focused(window, cx))
     }
 
-    /// The box in the gutter, level with the words it is on, in the note's hue.
-    pub(super) fn writing_card(&self, shape: &Shape, gap: Pixels) -> Vec<AnyElement> {
+    /// The box in the gutter, level with the words it is on, its line back to them, in the note's hue.
+    pub(super) fn writing_card(&self, shape: &Shape, gap: Pixels, floor: Pixels) -> Vec<AnyElement> {
         let Some(writing) = self.writing.as_ref() else { return Vec::new() };
+        let look = &shape.look;
+        let ink = note_ink(look, writing.request);
+        let thick = look.length(token::BORDER_WIDTH) * 1.5;
+        let enter = look.length(token::SPACE_4);
+        // Under the notes already in the gutter where they reach past its words, a bent line back to them.
+        let top = writing.top.max(floor);
+        let (words, level) = (writing.top + enter, top + enter);
+        let bar = |left: Pixels, top: Pixels, wide: Pixels, tall: Pixels| div().absolute().left(left).top(top).w(wide).h(tall).bg(ink).into_any_element();
+        let mut drawn = if level == words {
+            vec![bar(-gap, words, gap, thick)]
+        } else {
+            vec![bar(-gap, words, gap / 2., thick), bar(-gap / 2., words, thick, level - words + thick), bar(-gap / 2., level, gap / 2., thick)]
+        };
+        drawn.push(div().absolute().top(top).left_0().w_full().child(self.writing_box(shape)).into_any_element());
+        drawn
+    }
+
+    /// The box under block `block` in a pane too narrow for the gutter, where the notes stand under their words.
+    pub(super) fn writing_under(&self, block: &[String], shape: &Shape) -> Option<AnyElement> {
+        self.writing.as_ref().filter(|writing| block.contains(&writing.block)).map(|_| self.writing_box(shape))
+    }
+
+    fn writing_box(&self, shape: &Shape) -> AnyElement {
+        let Some(writing) = self.writing.as_ref() else { return div().into_any_element() };
         let look = &shape.look;
         let ink = note_ink(look, writing.request);
         let (said, name) = if writing.request { ("Change", "What should change?") } else { ("Comment", "Comment") };
         let rule = look.length(token::BORDER_WIDTH);
-        let line = div().absolute().left(-gap).top(writing.top + look.length(token::SPACE_4)).w(gap).h(rule * 1.5).bg(ink);
-        let card = div()
+        div()
             .id(SharedString::from(format!("blocks-writing:{}", self.page)))
-            .absolute()
-            .top(writing.top)
-            .left_0()
             .w_full()
             .flex()
             .flex_col()
@@ -101,7 +121,7 @@ impl BlockPage {
                 div().id(SharedString::from(format!("blocks-writing-box:{}", self.page))).key_context(crate::keymap::TEXT_BOX).text_size(look.length(token::TEXT_XS)).child(Input::new(&writing.area).appearance(false)),
                 Role::TextInput,
                 name,
-            ));
-        vec![line.into_any_element(), card.into_any_element()]
+            ))
+            .into_any_element()
     }
 }

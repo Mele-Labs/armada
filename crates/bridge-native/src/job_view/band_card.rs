@@ -540,7 +540,7 @@ impl JobView {
     pub(super) fn note_under(&self, foot: &Foot, lead: bool, page: &Page, look: &Look, cx: &Context<Self>) -> AnyElement {
         let key = foot.key.as_str();
         // A draft's notes on its words go back with no words of their own.
-        let noted = self.shown.as_ref().is_some_and(|job| !self.draft_item_notes(job, key).is_empty());
+        let noted = self.shown.as_ref().is_some_and(|job| !self.draft_item_notes(job, key.strip_prefix("review:").unwrap_or(key)).is_empty());
         let blank = self.typed_in(key, Mode::Note, cx).trim().is_empty() && !noted;
         if foot.commit {
             let run = foot.run.clone();

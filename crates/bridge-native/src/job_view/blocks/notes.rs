@@ -43,7 +43,7 @@ pub(super) struct Gutter {
 }
 
 /// A block's id and the ids of every block it holds.
-fn ids_in(block: &Block) -> Vec<String> {
+pub(super) fn ids_in(block: &Block) -> Vec<String> {
     let mut all: Vec<String> = vec![super::key_of(block)];
     for child in block.children() {
         all.extend(ids_in(child));
@@ -231,7 +231,7 @@ impl BlockPage {
             drawn.push(div().absolute().left(-gap - dot / 2.).top(words - dot / 2. + thick / 2.).size(dot).rounded_full().bg(note_ink(look, note.request)).into_any_element());
             drawn.push(div().absolute().top(top).left_0().w_full().child(self.note_card(note, shape, cx)).into_any_element());
         }
-        drawn.extend(self.writing_card(shape, gap));
+        drawn.extend(self.writing_card(shape, gap, floor));
         Some(div().absolute().top_0().left(column.right() - sheet.left() + gap).w(super::layout::gutter_width(look)).children(drawn).into_any_element())
     }
 
