@@ -19,6 +19,7 @@ use super::JobView;
 use crate::labels::labelled;
 use crate::look::{token, Look};
 
+
 fn encoded<T: serde::Serialize>(body: &T) -> Result<String, String> {
     ipc::encode(body).map_err(|why| format!("{why:?}"))
 }
@@ -546,7 +547,8 @@ impl JobView {
     }
 
     pub(super) fn deck_answer(&mut self, id: &SharedString, key: &str, source: &Source, answers: Vec<(String, Vec<String>)>, window: &mut Window, cx: &mut Context<Self>) {
-        let session_id = SessionId::carried(id.to_string());
+        // The ask is answered in the Job that asked it, which is a Job below this one when it is in this one's queue.
+        let session_id = SessionId::carried(self.ask_owner(id, key, cx));
         // A question he skipped is still answered: Fleet refuses an answer that leaves one out.
         let skipped = self.dock_of(id).and_then(|dock| dock.decks.get(key)).map(|deck| deck.skipped.clone()).unwrap_or_default();
         let asked: Vec<String> = answers.iter().map(|(question, _)| question.clone()).collect();
@@ -614,7 +616,7 @@ impl JobView {
                     return;
                 };
                 // The round is answered in the Job that asked it, which is a Job below this one when it is in this one's queue.
-                let session_id = SessionId::carried(self.quiz_owner(id, key, cx));
+                let session_id = SessionId::carried(self.ask_owner(id, key, cx));
                 ("/sessions/quiz/answer", encoded(&ipc::AnswerQuizRound { session_id, round: card.round.clone(), answers: sent, end }))
             }
         };
@@ -629,16 +631,25 @@ impl JobView {
         }
         let said_key = format!("question:{key}");
         let release = key.to_string();
+        // Fleet's `SESSION_WAITING_UNHELD` on a call or a waiting row: it is no longer waiting anywhere, so the row goes.
+        let gone = self.rows_of_ask(id, key, source, cx);
+        let job = id.clone();
         self.post_with(
             id.clone(),
             route,
             body,
             move |this, why, cx| {
+                let unheld = this.refused_unheld() && !gone.is_empty();
+                if unheld {
+                    this.put_away(&job, gone);
+                }
                 if let Some(dock) = this.dock_mut() {
                     if let Some(deck) = dock.decks.get_mut(&release) {
                         deck.sending = false;
                     }
-                    dock.said.insert(said_key, why);
+                    if !unheld {
+                        dock.said.insert(said_key, why);
+                    }
                 }
                 cx.notify();
             },
@@ -648,11 +659,48 @@ impl JobView {
         cx.notify();
     }
 
+    /// Whether Fleet refused the act just posted because nothing waits under its item any more.
+    pub(super) fn refused_unheld(&self) -> bool {
+        self.refused.as_ref().and_then(|refusal| refusal.code.as_deref()) == Some("fleet.session_waiting_unheld")
+    }
+
+    /// Rows of Job `job`'s Needs you off his screen, with their card.
+    pub(super) fn put_away(&mut self, job: &SharedString, rows: Vec<String>) {
+        if let Some(page) = self.pages.get_mut(job) {
+            for row in &rows {
+                page.dock.said.remove(&format!("item:{row}"));
+            }
+            page.dock.hidden.extend(rows);
+        }
+    }
+
+    /// The refusal being handled says nothing is waiting under the item: its rows are gone from his screen.
+    pub(super) fn put_away_if_unheld(&mut self, job: &SharedString, rows: Vec<String>) {
+        if self.refused_unheld() {
+            self.put_away(job, rows);
+        }
+    }
+
+    /// What leaves his screen with the ask `key` of Job `id`'s card: a waiting row is its own id; a call is its key and every
+    /// `ask:` and `perm:` row of it. Nothing for a round or a lapsed question, which settle on their own.
+    fn rows_of_ask(&self, id: &str, key: &str, source: &Source, cx: &gpui::App) -> Vec<String> {
+        match source {
+            Source::Waiting(item) => vec![item.clone()],
+            Source::Call(call) => {
+                let rows = self.needs_of(id, cx).into_iter().flat_map(|view| view.sections.iter().flat_map(|section| &section.rows)).filter(|row| super::one_ask::call_of(&row.id) == Some(call.as_str())).map(|row| row.id.clone());
+                [key.to_string(), super::one_ask::call_key(call)].into_iter().chain(rows).collect()
+            }
+            Source::Quiz(_) | Source::Lapsed(_) => Vec::new(),
+        }
+    }
+
     pub(super) fn deck_skip(&mut self, id: &SharedString, source: &Source, window: &mut Window, cx: &mut Context<Self>) {
         match source {
             Source::Call(call) => {
-                let body = encoded(&AnswerSessionAsk { session_id: SessionId::carried(id.to_string()), call: call.clone(), answer: CallAnswer::Refuse, note: None, answers: Vec::new(), folder: None, kind: None });
-                self.post_with(id.clone(), "/sessions/ask/answer", body, |_, _, _| {}, window, cx);
+                let owner = self.ask_owner(id, call, cx);
+                let body = encoded(&AnswerSessionAsk { session_id: SessionId::carried(owner), call: call.clone(), answer: CallAnswer::Refuse, note: None, answers: Vec::new(), folder: None, kind: None });
+                let (gone, job) = (self.rows_of_ask(id, call, source, cx), id.clone());
+                self.post_with(id.clone(), "/sessions/ask/answer", body, move |this, _, _| this.put_away_if_unheld(&job, gone), window, cx);
             }
             Source::Lapsed(lapse) => {
                 if let Some(dock) = self.dock_mut() {
@@ -663,7 +711,7 @@ impl JobView {
             // Dismiss ends the quiz with nothing answered; Fleet tells the Job not to ask it again.
             Source::Quiz(card) => {
                 let item = format!("quiz:{}", card.round);
-                let owner = self.quiz_owner(id, &item, cx);
+                let owner = self.ask_owner(id, &item, cx);
                 let body = encoded(&DismissWaiting { session_id: SessionId::carried(owner), item_id: item.clone(), reason: None, misread: false });
                 let (job, row) = (id.clone(), item);
                 // A round already settled below is no longer waiting: Fleet refuses with that code and the row has nothing left to dismiss.
@@ -673,20 +721,18 @@ impl JobView {
                     body,
                     move |this, _, cx| {
                         // Fleet's `SESSION_WAITING_UNHELD`: the round was settled already.
-                        if this.refused.as_ref().and_then(|refusal| refusal.code.as_deref()) == Some("fleet.session_waiting_unheld") {
-                            if let Some(page) = this.pages.get_mut(&job) {
-                                page.dock.hidden.insert(row);
-                            }
-                            cx.notify();
-                        }
+                        this.put_away_if_unheld(&job, vec![row]);
+                        cx.notify();
                     },
                     window,
                     cx,
                 );
             }
             Source::Waiting(item) => {
-                let body = encoded(&DismissWaiting { session_id: SessionId::carried(id.to_string()), item_id: item.clone(), reason: None, misread: false });
-                self.post_with(id.clone(), "/sessions/waiting/dismiss", body, |_, _, _| {}, window, cx);
+                let owner = self.ask_owner(id, item, cx);
+                let body = encoded(&DismissWaiting { session_id: SessionId::carried(owner), item_id: item.clone(), reason: None, misread: false });
+                let (gone, job) = (vec![item.clone()], id.clone());
+                self.post_with(id.clone(), "/sessions/waiting/dismiss", body, move |this, _, _| this.put_away_if_unheld(&job, gone), window, cx);
             }
         }
         cx.notify();
