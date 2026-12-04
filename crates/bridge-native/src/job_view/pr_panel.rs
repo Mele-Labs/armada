@@ -1568,7 +1568,20 @@ impl JobView {
                     .flex()
                     .items_center()
                     .gap(look.length(token::SPACE_2))
-                    .child(div().min_w_0().text_size(look.length(token::TEXT_LG)).line_height(look.length(token::LEADING_LG)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child(SharedString::from(pull.title.clone())))
+                    // One line, cut with an ellipsis where it does not fit; the tooltip and the name hold it whole.
+                    .child(labelled(
+                        div()
+                            .id("pull-title")
+                            .min_w_0()
+                            .truncate()
+                            .text_size(look.length(token::TEXT_LG))
+                            .line_height(look.length(token::LEADING_LG))
+                            .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+                            .tooltip(tip(pull.title.clone()))
+                            .child(SharedString::from(pull.title.clone())),
+                        Role::Heading,
+                        pull.title.clone(),
+                    ))
                     .child(div().flex_none().font_family(mono(look)).text_size(look.length(token::TEXT_SM)).text_color(look.color(token::FG_MUTED)).child(number_said)),
             )
             .child(acts);
@@ -2197,6 +2210,31 @@ mod tests {
         let tabs = at(cx, Role::TabList, "Pull request");
         assert!(tabs.origin.y >= repository.bottom(), "then the tabs");
         assert!(!drawn(cx, Role::Image, "Place in the merge queue: 3"), "the place is said in words once, never drawn as a figure in the merge box");
+    }
+
+    #[gpui::test]
+    fn a_long_title_takes_one_line_cut_at_its_end_and_is_named_whole_and_the_act_keeps_its_size(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::{redraw, rooted_job};
+        const LONG: &str = "Open pull requests in Armada, from the merge line, the Pull Requests tab and a deep link, in a tab of their own beside the Job";
+        let (view, cx) = rooted_job(cx, "job-pulls", "mock-01", gpui::size(px(1100.), px(900.)), |jobs| {
+            let job = jobs.iter_mut().find(|job| job.id.as_str() == "mock-01").expect("mock-01 is in the fixture");
+            let row = job.attachments.iter_mut().find(|one| one.kind == "pr" && one.target == "2209").expect("mock-01 holds #2209");
+            row.detail.insert("title".into(), LONG.into());
+        });
+        view.update_in(cx, |view, window, cx| {
+            let pull = view.pulls_of("mock-01", cx).into_iter().find(|pull| pull.number == 2209).expect("the Job holds #2209");
+            view.open_pull(pull, window, cx);
+        });
+        redraw(cx);
+        let at = |cx: &mut gpui::VisualTestContext, role: Role, name: &str| {
+            cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), role, name).map(|one| one.bounds)).unwrap_or_else(|| panic!("{name} was not drawn"))
+        };
+        let line = cx.update(|_, cx| cx.look().length(token::LEADING_LG));
+        let title = at(cx, Role::Heading, LONG);
+        let act = at(cx, Role::Status, "3rd in merge queue");
+        assert!(title.size.height <= line + px(1.), "the title takes one line: {title:?}");
+        assert!(title.right() <= act.origin.x, "the title ends before its act: {title:?}, {act:?}");
+        assert!(act.size.height > at(cx, Role::Button, "Copy link").size.height, "the act keeps its size: {act:?}");
     }
 
     #[gpui::test]
