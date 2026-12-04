@@ -856,8 +856,9 @@ mod tests {
         assert!(!drawn(cx, Role::Status, "Not in your preview yet"), "nothing holds it off");
         assert!(!refresh_in(cx, &format!("{CARD}: {FULL}")), "nothing to refresh");
         assert_eq!(super::super::ready_card::built_label(&Preview::In).0, "Built \u{b7} in the preview");
+        press(cx, Role::Button, "More");
         for name in ["Show me how", "Skip", "Remind me"] {
-            assert!(drawn(cx, Role::Button, name), "{name} is on a build the preview holds");
+            assert!(drawn(cx, Role::MenuItem, name), "{name} is under More on a build the preview holds");
         }
     }
 
