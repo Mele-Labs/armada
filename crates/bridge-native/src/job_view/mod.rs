@@ -102,6 +102,7 @@ mod parts_reader;
 mod live_pill;
 mod page_graphs;
 mod page_sketches;
+mod blocks;
 mod reader;
 mod margin;
 mod reader_draw;
@@ -551,6 +552,8 @@ pub struct JobView {
     side_chats: HashMap<String, Entity<side_chat::SideChat>>,
     /// The tabs beside each Job's thread: a draft, a document or a walk.
     row_tabs: HashMap<SharedString, row_tabs::RowTabs>,
+    /// The documents written as blocks open in a tab or the review sheet, each drawn natively (`blocks`).
+    block_pages: blocks::Held,
     /// Each Job's Job browser pages, and the acts running on them.
     browsers: job_browser::Browsers,
     /// The body of the tab beside the thread in front, which takes the keys when it opens.
@@ -831,6 +834,7 @@ impl JobView {
             view_tabs: Default::default(),
             side_chats: HashMap::new(),
             row_tabs: HashMap::new(),
+            block_pages: Default::default(),
             browsers: Default::default(),
             row_focus: cx.focus_handle(),
             sheet: std::cell::Cell::new(gpui::Size::default()),
@@ -1122,6 +1126,7 @@ impl JobView {
     /// changed and from no earlier, so a tail does not cost a thread's worth of layout.
     fn sync(&mut self, id: &SharedString, cx: &mut Context<Self>) {
         self.want_needs(id, cx);
+        self.want_older_build(id, cx);
         self.want_looks(id, cx);
         self.want_retro(id, cx);
         self.want_watches(id, cx);
@@ -1301,7 +1306,9 @@ impl JobView {
             })
             .detach();
         }
-        self.arrive(id, cx);
+        // Older items read in are not a new ask: a fold he made holds through them.
+        self.arrive(id, added > 0 || added_earlier > 0, cx);
+        self.note_arrivals(id, cx);
         self.open_made(id, cx);
         self.find_thread_changed(id, cx);
     }

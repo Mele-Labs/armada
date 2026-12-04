@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 
 use std::rc::Rc;
 
-use gpui::{anchored, canvas, deferred, div, point, prelude::*, Anchor, AnyElement, Context, FocusHandle, Focusable as _, FontWeight, KeyDownEvent, Pixels, Role, SharedString, Subscription, Window};
+use gpui::{anchored, Animation, AnimationExt as _, canvas, deferred, div, point, prelude::*, Anchor, AnyElement, Context, FocusHandle, Focusable as _, FontWeight, KeyDownEvent, Pixels, Role, SharedString, Subscription, Window};
 use gpui_component::input::InputEvent;
 use gpui_component::text::TextView;
 use ipc::{
@@ -82,12 +82,22 @@ pub(super) struct DockState {
     pub look_row: Rc<std::cell::Cell<f32>>,
     /// The question on the card in front, stepped to; absent, or answered, it is the first (`needs_card.rs`).
     pub front: Option<String>,
-    /// The ask brought to the front of the Needs you card; absent, or answered, it is the first (`one_ask.rs`).
+    /// The ask brought to the front of the Needs you card; absent, it is the first (`one_ask.rs`). Answered or gone, the ask that
+    /// takes its place in the queue is.
     pub ask_front: Option<String>,
+    /// Where the ask in front stood in the queue when it was last drawn, which the next one takes when it goes.
+    pub ask_front_at: std::cell::Cell<usize>,
+    /// When the New chip was first drawn for the asks that came in while the band was folded: its entrance plays once from then,
+    /// and is not played again where the Job is left and come back to.
+    pub new_chip_at: std::cell::Cell<Option<std::time::Instant>>,
     /// What the panel would show whole, with nothing pressed, when Fleet last changed what waits: a second thing arriving keeps it open.
     pub showing: Option<String>,
     /// Whether Esc folded the Needs you card to its band.
     pub ask_folded: bool,
+    /// The asks that came in while the band stood folded, oldest first, by item id: the band marks them New until he opens the card.
+    pub new_since_fold: Vec<String>,
+    /// The ids the card held when the Job's asks were last read, so an ask not among them has just come in. Absent until read once.
+    pub asks_known: Option<HashSet<String>>,
     /// The draft whose whole body the card shows, by its ask's id.
     pub ask_body_open: Option<String>,
     /// How tall the draft's whole body was last drawn, so the card knows whether it is cut.
@@ -117,6 +127,17 @@ pub(super) struct RowBox {
     _enter: Subscription,
     /// Keeps what is typed in a Words box, which a Reason or a Note does not.
     _typing: Option<Subscription>,
+}
+
+/// How far the New chip's entrance swells past its size, once: 1.0 to 1.15 and back.
+const SWELL: f32 = 0.15;
+
+/// Which corners a restart key rounds: none, the band's top right, where it ends the band, or all four, as a key in the card.
+#[derive(Clone, Copy)]
+pub(super) enum Round {
+    None,
+    TopRight(Pixels),
+    All(Pixels),
 }
 
 /// Where a command pressed in the panel stands, as Electron's `RestartKey` marks it.
@@ -553,8 +574,9 @@ impl JobView {
         }
     }
 
-    /// A question that has not opened the panel yet opens it, once.
-    pub(super) fn arrive(&mut self, id: &SharedString, cx: &gpui::App) {
+    /// A question that has not opened the panel yet opens it, once. `older` says the thread changed by older items read in front of
+    /// it, which are never a new ask: their questions are marked seen and open nothing, so a fold he made holds.
+    pub(super) fn arrive(&mut self, id: &SharedString, older: bool, cx: &gpui::App) {
         // While he types, a new ask is not seen yet and opens no panel over him: it does once he stops (`typing.rs`).
         if self.typing_in(id) {
             return;
@@ -604,7 +626,7 @@ impl JobView {
             for key in keys {
                 new |= page.dock.seen.insert(key);
             }
-            if new && !carded {
+            if new && !carded && !older {
                 page.dock.open = Some(true);
             }
         }
@@ -631,6 +653,10 @@ impl JobView {
         if self.review_open() {
             return;
         }
+        // One card: while it is in front the key folds it to the band and opens it again, whatever else the Job holds.
+        if self.press_card(&id, window, cx) {
+            return;
+        }
         // Pages to review alone have no list to open: the band's press opens the sheet (`NeedsYouPanel`).
         if !self.folds(&id, cx) {
             return;
@@ -639,10 +665,11 @@ impl JobView {
         self.set_needs(!up, None, window, cx);
     }
 
-    /// Whether the panel is up over the thread now. With only pages to review it has nothing to list and
-    /// stays folded, as Electron's does, however it was left.
+    /// Whether the list is up over the thread now. With only pages to review it has nothing to list and
+    /// stays folded, as Electron's does, however it was left. **While a card is in front there is no list** (his rule, 4 Dec):
+    /// the panel is that one card with its dots, open or folded to the band, and nothing opens a list over or beside it.
     pub(super) fn needs_up(&self, id: &str, cx: &gpui::App) -> bool {
-        self.folds(id, cx) && self.dock_of(id).and_then(|dock| dock.open).unwrap_or(false)
+        self.folds(id, cx) && self.dock_of(id).and_then(|dock| dock.open).unwrap_or(false) && self.ask_queue(id, cx).is_empty()
     }
 
     /// The thread dims while the panel is up; a press on it, or a scroll of it, folds the panel so the
@@ -675,12 +702,13 @@ impl JobView {
         // A walk the thread draws a card for is no part of this band: its row in the column and the card say it.
         let walk_card = |row: &NeedsYouRow| matches!(&row.act, NeedsYouAct::Walk { url } if self.walk_card_stands(id, url));
         things.retain(|thing| !matches!(thing, Thing::Row(row) if walk_card(row)));
-        let restarts = self.restarts(id, cx);
         // The marks on the band's head are Fleet's, in its order; the question the thread's head holds that Fleet's
         // rows do not carry comes first.
         let view = self.needs_of(id, cx);
         // The card holds every ask: the band names them by its dots, not by Fleet's marks.
         let carded = !self.ask_queue(id, cx).is_empty();
+        // A restart is one of the card's items, with its key inside the card: the band keeps it only where no card stands.
+        let restarts = if carded { Vec::new() } else { self.restarts(id, cx) };
         let on_a_row = |call: &str| view.is_some_and(|view| view.sections.iter().flat_map(|section| &section.rows).any(|row| row.id == format!("ask:{call}") || row.id == format!("perm:{call}")));
         let marks: Vec<(&'static str, String)> = things
             .iter()
@@ -721,6 +749,8 @@ impl JobView {
         let folds = self.folds(id, cx);
         // A band with nothing to list, a restart or pages to review alone, is never drawn open and has no fold.
         let open = self.needs_up(id, cx);
+        // The chevron says which way the press goes: down while the card stands open, up once it is folded to the band.
+        let chevron_open = if carded { !self.ask_folded(id) } else { open };
         let hue = look.color(token::STEP_WAITING);
         let glyphs: Vec<AnyElement> = marks
             .into_iter()
@@ -734,6 +764,32 @@ impl JobView {
             })
             .collect();
         let folded_ask: Option<SharedString> = (carded && self.ask_folded(id)).then(|| self.front_ask_name(id, cx)).flatten();
+        // A new ask came in while the band was folded: a chip stands before the name, dark against the amber so it is seen.
+        let new_chip = (folded_ask.is_some() && self.dock_of(id).is_some_and(|dock| !dock.new_since_fold.is_empty())).then(|| {
+            let enter = look.duration(token::DURATION_ENTER);
+            // One welcome: it plays in the frames after the chip first appears and never again, where the band is drawn again or
+            // the Job is left and come back to. The band is drawn for the Job in front alone.
+            let dock = self.dock_of(id);
+            let began = dock.and_then(|dock| dock.new_chip_at.get()).unwrap_or_else(|| {
+                let now = std::time::Instant::now();
+                dock.inspect(|dock| dock.new_chip_at.set(Some(now)));
+                now
+            });
+            let welcome = began.elapsed() < enter;
+            let (pad, size) = (look.length(token::SPACE_2), look.length(token::TEXT_2XS));
+            let chip = div().rounded_full().bg(look.color(token::BG_BASE)).text_color(look.color(token::FG_INVERSE)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child("New");
+            // gpui draws no scaled box, so the chip grows by its words and its padding, 1.0 to 1.15 and back, as one swell.
+            let chip = if welcome {
+                chip.with_animation("needs-new-welcome", Animation::new(enter), move |chip, at| {
+                    let scale = 1. + SWELL * (at * std::f32::consts::PI).sin();
+                    chip.px(pad * scale).text_size(size * scale)
+                })
+                .into_any_element()
+            } else {
+                chip.px(pad).text_size(size).into_any_element()
+            };
+            labelled(div().id("needs-new").flex_none().child(chip), Role::Status, "New")
+        });
         // An open item of Look is headed by the band itself: Back, where it stands, and the way to its neighbours.
         let item = if open && crate::ways::looks() { self.look_place(id, cx) } else { None };
         let mut item_keys = item.map(|place| {
@@ -761,10 +817,11 @@ impl JobView {
                 .children(carded.then(|| self.ask_dots(id, look, cx)).flatten())
                 // Folded, the band still names the ask in front.
                 // Sized to its words, so the spacer after it takes only what is left and the name is cut only when it must be.
+                .children(new_chip)
                 .children(folded_ask.map(|said| div().min_w_0().truncate().text_size(look.length(token::TEXT_XS)).child(said)))
                 .child(div().flex_1())
                 .when(folds && item.is_none(), |trigger| {
-                    trigger.child(glyph(look, if open { "chevron-down" } else { "chevron-up" }, Size::Small, look.color(token::FG_INVERSE)))
+                    trigger.child(glyph(look, if chevron_open { "chevron-down" } else { "chevron-up" }, Size::Small, look.color(token::FG_INVERSE)))
                 })
                 .on_click(cx.listener(|this, _, window, cx| this.press_needs_band(window, cx))),
             Role::Button,
@@ -847,7 +904,7 @@ impl JobView {
             })
             .children(review_all)
             .children(restarts.into_iter().enumerate().map(|(at, (command, build, adopt, label))| {
-                self.restart_key(id, command, build, adopt, label, (Some(at) == last).then_some(corner - edge), look, cx)
+                self.restart_key(id, command, build, adopt, label, if Some(at) == last { Round::TopRight(corner - edge) } else { Round::None }, look, cx)
             }));
         let keys = self.pages.get(id).map(|page| page.keys.clone());
         if let Some(keys) = &keys {
@@ -904,6 +961,21 @@ impl JobView {
             .find_map(|row| row.from.as_ref().map(|from| (from.session_id.as_str().to_string(), row.id.clone())))
     }
 
+    /// The band's press while a card is in front: the card folds to the band, and a press on the folded band opens it again. The
+    /// list is never drawn over it or instead of it, and none is left waiting to appear when the card goes. False where no card
+    /// stands, and the press is the list's.
+    fn press_card(&mut self, id: &SharedString, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.ask_queue(id, cx).is_empty() {
+            return false;
+        }
+        if let Some(dock) = self.pages.get_mut(id).map(|page| &mut page.dock) {
+            dock.open = Some(false);
+        }
+        let folded = self.ask_folded(id);
+        self.fold_ask(!folded, window, cx);
+        true
+    }
+
     /// A press on the band: it folds or opens the panel, or with nothing else to answer opens the sheet.
     fn press_needs_band(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.shown.clone() else { return };
@@ -916,10 +988,10 @@ impl JobView {
             }
         }
         let alone = !self.folds(&id, cx) && self.review_applies(&id, cx);
-        if !self.folds(&id, cx) && !self.ask_queue(&id, cx).is_empty() {
-            let folded = self.ask_folded(&id);
-            self.fold_ask(!folded, window, cx);
-        } else if alone {
+        if self.press_card(&id, window, cx) {
+            return;
+        }
+        if alone {
             self.review_press(window, cx);
         } else {
             let up = self.needs_up(&id, cx);
@@ -931,7 +1003,7 @@ impl JobView {
     /// folded or open. Nothing starts it again while it runs or once it passed; a failure leaves it
     /// to press again.
     #[allow(clippy::too_many_arguments)]
-    fn restart_key(&self, id: &str, command: String, build: BuildSource, adopt: bool, label: SharedString, corner: Option<Pixels>, look: &Look, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn restart_key(&self, id: &str, command: String, build: BuildSource, adopt: bool, label: SharedString, round: Round, look: &Look, cx: &Context<Self>) -> AnyElement {
         let mark = self.dock_of(id).and_then(|dock| dock.runs.get(&command).cloned());
         // A preview rebuild under way, from this key or any other Refresh preview, holds the key at its stage until Fleet is back.
         let refreshing = if build == BuildSource::Preview { self.preview_refreshing(cx) } else { None };
@@ -957,7 +1029,11 @@ impl JobView {
                 .gap(look.length(token::SPACE_2))
                 .px(look.length(token::SPACE_3))
                 .bg(accent)
-                .when_some(corner, |key, corner| key.rounded_tr(corner))
+                .map(|key| match round {
+                    Round::None => key,
+                    Round::TopRight(corner) => key.rounded_tr(corner),
+                    Round::All(corner) => key.rounded(corner),
+                })
                 .text_size(look.length(token::TEXT_XS))
                 .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
                 .when(!held, move |key| key.cursor_pointer().hover(move |style| style.bg(hover)))
@@ -984,6 +1060,8 @@ impl JobView {
                 None => page.dock.runs.remove(command),
             };
         }
+        // A block document's Run reads the same mark.
+        self.blocks_worlds(cx);
         cx.notify();
     }
 
@@ -1760,21 +1838,29 @@ impl JobView {
         self.row_home(window, cx);
     }
 
-    /// Put a row away. It leaves the list at once; Fleet's refusal puts it back with its words.
+    /// The Job a row of the shown Job's Needs you waits in: a Job it started where the row is one of its asks, else the shown Job.
+    fn shown_ask_owner(&self, item: &str, cx: &gpui::App) -> String {
+        let shown = self.shown.clone().unwrap_or_default();
+        self.ask_owner(&shown, item, cx)
+    }
+
+    /// Put a row away. It leaves the list at once; Fleet's refusal puts it back with its words, except that nothing is waiting
+    /// under it any more, which leaves it away.
     pub(super) fn dismiss_row(&mut self, item: &str, reason: Option<String>, misread: bool, window: &mut Window, cx: &mut Context<Self>) {
         let reason = reason.map(|words| words.trim().to_string()).filter(|words| !words.is_empty());
-        let body = ipc::encode(&DismissWaiting { session_id: SessionId::carried(self.shown.clone().unwrap_or_default().to_string()), item_id: item.to_string(), reason, misread });
+        let body = ipc::encode(&DismissWaiting { session_id: SessionId::carried(self.shown_ask_owner(item, cx)), item_id: item.to_string(), reason, misread });
         self.settle_row(item, "/sessions/waiting/dismiss", body.map_err(|why| format!("{why:?}")), window, cx);
     }
 
     /// He did what a To do row asked: `done_waiting`, with his note if he gave one.
     pub(super) fn done_row(&mut self, item: &str, note: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
         let note = note.map(|words| words.trim().to_string()).filter(|words| !words.is_empty());
-        let body = ipc::encode(&DoneWaiting { session_id: SessionId::carried(self.shown.clone().unwrap_or_default().to_string()), item_id: item.to_string(), note });
+        let body = ipc::encode(&DoneWaiting { session_id: SessionId::carried(self.shown_ask_owner(item, cx)), item_id: item.to_string(), note });
         self.settle_row(item, "/sessions/waiting/done", body.map_err(|why| format!("{why:?}")), window, cx);
     }
 
-    /// The row goes now; a refusal takes that back and says Fleet's reason under it.
+    /// The row goes now; a refusal takes that back and says Fleet's reason under it. Fleet saying nothing waits under the row
+    /// (`SESSION_WAITING_UNHELD`) is no refusal of his: the row stays gone and nothing is said.
     pub(super) fn settle_row(&mut self, item: &str, route: &'static str, body: Result<String, String>, window: &mut Window, cx: &mut Context<Self>) {
         let Some(job) = self.shown.clone() else { return };
         self.drop_row_box();
@@ -1801,6 +1887,10 @@ impl JobView {
             route,
             body,
             move |this, why, cx| {
+                if this.refused_unheld() {
+                    cx.notify();
+                    return;
+                }
                 if let Some(page) = this.pages.get_mut(&back) {
                     page.dock.hidden.remove(&item);
                     if let Some(call) = &call {
@@ -1965,7 +2055,7 @@ impl JobView {
     /// A button pressed: the option goes to Fleet as the whole pick and the row goes at once.
     pub(super) fn answer_row(&mut self, item: &str, at: usize, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.shown.clone() else { return };
-        let body = ipc::encode(&AnswerWaiting { session_id: SessionId::carried(id.to_string()), item_id: item.to_string(), choice: u32::try_from(at).ok(), text: None, mode: None, fixed: None, extras: Default::default() });
+        let body = ipc::encode(&AnswerWaiting { session_id: SessionId::carried(self.ask_owner(&id, item, cx)), item_id: item.to_string(), choice: u32::try_from(at).ok(), text: None, mode: None, fixed: None, extras: Default::default() });
         self.settle_row(item, "/sessions/waiting/answer", body.map_err(|why| format!("{why:?}")), window, cx);
     }
 
@@ -1977,7 +2067,7 @@ impl JobView {
             return;
         }
         self.keep_words(&format!("waiting:{id}:{item}"), "", cx);
-        let body = ipc::encode(&AnswerWaiting { session_id: SessionId::carried(id.to_string()), item_id: item.to_string(), choice: None, text: Some(words), mode: None, fixed: None, extras });
+        let body = ipc::encode(&AnswerWaiting { session_id: SessionId::carried(self.ask_owner(&id, item, cx)), item_id: item.to_string(), choice: None, text: Some(words), mode: None, fixed: None, extras });
         self.settle_row(item, "/sessions/waiting/answer", body.map_err(|why| format!("{why:?}")), window, cx);
     }
 
@@ -2035,7 +2125,7 @@ impl JobView {
             dock.confirmed.insert(item.to_string());
             dock.said.remove(&format!("item:{item}"));
         }
-        let body = ipc::encode(&ConfirmWaiting { session_id: SessionId::carried(job.to_string()), item_id: item.to_string() }).map_err(|why| format!("{why:?}"));
+        let body = ipc::encode(&ConfirmWaiting { session_id: SessionId::carried(self.ask_owner(&job, item, cx)), item_id: item.to_string() }).map_err(|why| format!("{why:?}"));
         let (back, item) = (job.clone(), item.to_string());
         self.post_with(
             job,
@@ -2057,6 +2147,37 @@ impl JobView {
     /// Thumbs down: the sentence asked nothing. It leaves the list at once; a refusal puts it back.
     pub(super) fn misread_no(&mut self, item: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.dismiss_row(item, None, true, window, cx);
+    }
+
+    /// What an open thing draws: its head, its answers and its foot, each in the place the panel's item view and the card give it.
+    pub(super) fn thing_pinned(&self, id: &SharedString, thing: &Thing, look: &Look, cx: &Context<Self>) -> Pinned {
+        match thing {
+            Thing::Sheet(item) => Pinned::body(self.ask_pointer(&Self::thing_key(thing), item, super::ask_line::Stands::List, look, cx)),
+            Thing::Ask(ask) if ask.call.questions.is_empty() => self.permission(id, ask, look, cx),
+            Thing::Ask(ask) => self.deck(id, &ask.call.call, &ask.call.questions, true, false, super::deck::Source::Call(ask.call.call.clone()), look, cx),
+            Thing::Lapsed(lapsed) => self.deck(id, &lapsed.id, &lapsed.questions, true, false, super::deck::Source::Lapsed(lapsed.id.clone()), look, cx),
+            // A Job's builds to try are never a question: its newest open build is drawn whole, with its own answers.
+            Thing::Row(row) if row.source == WaitingSource::ReadyToTry => Pinned::body(self.ready_in_band(id, look, cx)),
+            Thing::Row(row) if super::needs_card::on_card(row) => Pinned::body(self.needs_card(id, row, false, look, cx)),
+            Thing::Row(row) if ways::answers_with_buttons() && !row_options(row).is_empty() => {
+                let keyed = self.keyed_row(id, cx).is_some_and(|(item, _)| item == row.id);
+                let ask = div().text_size(look.length(token::TEXT_BASE)).line_height(look.length(token::LEADING_BASE)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(row.text.clone()));
+                let buttons = div().flex().flex_col().gap(look.length(token::SPACE_3)).child(self.answer_buttons(row, keyed, look, cx)).children(self.row_box_under(id, &row.id, look, cx));
+                Pinned { stepper: None, head: Some(ask.into_any_element()), body: buttons.into_any_element(), foot: None }
+            }
+            Thing::Row(row) => {
+                let questions = vec![ipc::AskedQuestion {
+                    question: row.text.clone(),
+                    header: String::new(),
+                    multi_select: false,
+                    options: row_options(row)
+                        .iter()
+                        .map(|option| ipc::AskedChoice { label: option.label.clone(), description: option.description.clone().unwrap_or_default(), preview: String::new() })
+                        .collect(),
+                }];
+                self.deck_with(id, &row.id, &questions, row_options(row), false, true, super::deck::Source::Waiting(row.id.clone()), look, cx)
+            }
+        }
     }
 
     fn render_detail(&self, id: &SharedString, thing: &Thing, only: bool, look: &Look, cx: &Context<Self>) -> Pinned {
@@ -2098,33 +2219,7 @@ impl JobView {
             Role::Button,
             "Back",
         );
-        let body = match thing {
-            Thing::Sheet(item) => Pinned::body(self.ask_pointer(&Self::thing_key(thing), item, super::ask_line::Stands::List, look, cx)),
-            Thing::Ask(ask) if ask.call.questions.is_empty() => self.permission(id, ask, look, cx),
-            Thing::Ask(ask) => self.deck(id, &ask.call.call, &ask.call.questions, true, false, super::deck::Source::Call(ask.call.call.clone()), look, cx),
-            Thing::Lapsed(lapsed) => self.deck(id, &lapsed.id, &lapsed.questions, true, false, super::deck::Source::Lapsed(lapsed.id.clone()), look, cx),
-            // A Job's builds to try are never a question: its newest open build is drawn whole, with its own answers.
-            Thing::Row(row) if row.source == WaitingSource::ReadyToTry => Pinned::body(self.ready_in_band(id, look, cx)),
-            Thing::Row(row) if super::needs_card::on_card(row) => Pinned::body(self.needs_card(id, row, false, look, cx)),
-            Thing::Row(row) if ways::answers_with_buttons() && !row_options(row).is_empty() => {
-                let keyed = self.keyed_row(id, cx).is_some_and(|(item, _)| item == row.id);
-                let ask = div().text_size(look.length(token::TEXT_BASE)).line_height(look.length(token::LEADING_BASE)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(row.text.clone()));
-                let buttons = div().flex().flex_col().gap(look.length(token::SPACE_3)).child(self.answer_buttons(row, keyed, look, cx)).children(self.row_box_under(id, &row.id, look, cx));
-                Pinned { stepper: None, head: Some(ask.into_any_element()), body: buttons.into_any_element(), foot: None }
-            }
-            Thing::Row(row) => {
-                let questions = vec![ipc::AskedQuestion {
-                    question: row.text.clone(),
-                    header: String::new(),
-                    multi_select: false,
-                    options: row_options(row)
-                        .iter()
-                        .map(|option| ipc::AskedChoice { label: option.label.clone(), description: option.description.clone().unwrap_or_default(), preview: String::new() })
-                        .collect(),
-                }];
-                self.deck_with(id, &row.id, &questions, row_options(row), false, true, super::deck::Source::Waiting(row.id.clone()), look, cx)
-            }
-        };
+        let body = self.thing_pinned(id, thing, look, cx);
         let said = self.dock_of(id).and_then(|dock| dock.said.get(&Self::thing_key(thing)).cloned());
         // A sentence Fleet read from a reply carries its thumbs in the head too.
         let head_thumbs = match thing {
