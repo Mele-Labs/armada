@@ -260,14 +260,13 @@ pub(super) fn closed_pull(record: &ipc::SessionRecord, one: &ipc::Attachment, fr
 pub(super) struct PullFacts {
     pub at: Option<ipc::Instant>,
     pub body: Option<String>,
-    /// Claimed from no one's branch (`claim_pull_request`), rather than opened from the Job's own. Fleet marks no row so
-    /// yet, so every row reads as the Job's own.
+    /// The Job's own, as Fleet marks it: opened from its branch or its commit, or claimed (`claim_pull_request`).
     pub claimed: bool,
     /// An approval of it waits on him, or a description the Job proposed for it.
     pub asks: bool,
 }
 
-/// A pull request as the tab's row: under Needs you, Open, Merged or Closed; the chip Mine, or Others for one claimed;
+/// A pull request as the tab's row: under Needs you, Open, Merged or Closed; the chip Mine for the Job's own, else Others;
 /// its glyph in the hue of its Checks, or the accent once merged.
 pub(super) fn pull_item(pull: &Pull, facts: &PullFacts) -> super::side_list::Item {
     use super::side_list::{Glyph, Item, Mark};
@@ -293,7 +292,7 @@ pub(super) fn pull_item(pull: &Pull, facts: &PullFacts) -> super::side_list::Ite
     Item {
         key: format!("pr:{}", pull.number),
         group,
-        chip: if facts.claimed { 2 } else { 1 },
+        chip: if facts.claimed { 1 } else { 2 },
         title: pull.title.clone(),
         tooltip: body.map(|body| crate::job_parts::words::plain_of(&body)),
         text,
@@ -972,13 +971,13 @@ mod tests {
     fn a_pull_request_stands_under_needs_you_open_merged_or_closed_in_the_hue_of_its_checks() {
         let facts = |asks: bool, claimed: bool| PullFacts { at: None, body: Some("Reads **clashes**.".into()), claimed, asks };
         let open = pull(PullState::Open, PullChecks::Failed, false, false);
-        let item = pull_item(&open, &facts(true, false));
-        assert_eq!((item.group, item.chip, item.mark), (0, 1, Some(super::super::side_list::Mark::Asks)), "it waits on him: Needs you, and Mine");
+        let item = pull_item(&open, &facts(true, true));
+        assert_eq!((item.group, item.chip, item.mark), (0, 1, Some(super::super::side_list::Mark::Asks)), "it waits on him: Needs you, and the Job's own: Mine");
         assert_eq!(item.glyph.hue, token::STATUS_COMPLETED_FAILED);
         assert_eq!(item.tooltip.as_deref(), Some("Reads clashes."), "its description, as plain words");
         assert!(item.text.contains("clashes"), "Find reads the description");
-        let item = pull_item(&pull(PullState::Draft, PullChecks::Running, false, false), &facts(false, true));
-        assert_eq!((item.group, item.chip, item.mark, item.glyph.hue), (1, 2, Some(super::super::side_list::Mark::Draft), token::STATUS_RUNNING), "a draft is open, claimed reads Others");
+        let item = pull_item(&pull(PullState::Draft, PullChecks::Running, false, false), &facts(false, false));
+        assert_eq!((item.group, item.chip, item.mark, item.glyph.hue), (1, 2, Some(super::super::side_list::Mark::Draft), token::STATUS_RUNNING), "a draft is open, and one not the Job's own reads Others");
         let item = pull_item(&pull(PullState::Merged, PullChecks::Passed, false, false), &facts(true, false));
         assert_eq!((item.group, item.mark, item.glyph.hue), (2, None, token::ACCENT), "a merged one asks nothing");
         let item = pull_item(&pull(PullState::Closed, PullChecks::Passed, false, false), &facts(false, false));

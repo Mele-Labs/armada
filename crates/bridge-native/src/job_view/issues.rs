@@ -114,7 +114,12 @@ pub(super) fn issue_list_item(item: &IssueItem, facts: &IssueFacts, own: Option<
         } else {
             1
         },
-        chip: facts.priority.filter(|level| (1..=3).contains(level)).map_or(0, usize::from),
+        // P0, the tracker's most urgent, is let through by P1: the chips stop at P1 and the tag still says P0.
+        chip: match facts.priority {
+            Some(0 | 1) => 1,
+            Some(level @ (2 | 3)) => usize::from(level),
+            _ => 0,
+        },
         title: item.title.clone(),
         text: [body.clone(), item.status.clone()].into_iter().flatten().collect::<Vec<_>>().join("\n"),
         tooltip: body.map(|body| crate::job_parts::words::plain_of(&body)),
@@ -122,7 +127,7 @@ pub(super) fn issue_list_item(item: &IssueItem, facts: &IssueFacts, own: Option<
         glyph: Glyph { icon, hue: if item.closed { token::FG_MUTED } else { token::STATUS_AWAITING_REVIEW }, sunken: item.closed, said },
         name: format!("Issue {label} {}", item.title),
         number: Some(label),
-        mark: facts.priority.map(Mark::Priority),
+        mark: facts.priority.filter(|level| *level <= 3).map(Mark::Priority),
     }
 }
 
@@ -735,7 +740,9 @@ mod tests {
         let row = issue_list_item(&item("2259", Some("Done"), true), &facts(true, Some(3)), None, None);
         assert_eq!((row.group, row.chip, row.glyph.sunken), (2, 3, true), "closed stands under Closed, claimed or not");
         let row = issue_list_item(&open, &facts(false, Some(4)), None, None);
-        assert_eq!(row.chip, 0, "a priority past P3 has no chip");
+        assert_eq!((row.chip, row.mark), (0, None), "a priority past P3 has no chip and no tag");
+        let row = issue_list_item(&open, &facts(false, Some(0)), None, None);
+        assert_eq!((row.chip, row.mark), (1, Some(Mark::Priority(0))), "P0 is let through by P1 and tagged P0");
     }
 
     #[test]
@@ -751,6 +758,7 @@ mod tests {
         };
         assert_eq!(facts_of(&one(&[("priority", "2"), ("claimed", "true")])).priority, Some(2));
         assert_eq!(facts_of(&one(&[("priority", "P1")])).priority, Some(1));
+        assert_eq!(facts_of(&one(&[("priority", "P0")])).priority, Some(0), "beads' P0, as Fleet writes it");
         assert!(facts_of(&one(&[("claimed", "true")])).claimed);
         assert_eq!(facts_of(&one(&[])), IssueFacts { at: Some(ipc::Instant::carried("2026-12-04T10:00:00Z")), ..IssueFacts::default() });
     }

@@ -173,6 +173,7 @@
      "detail": {
       "title": "Open pull requests in Armada",
       "branch": "claude/pr-panel-redesign",
+      "claimed": "true",
       "address": "https://github.com/mele-labs/armada/pull/2209",
       "checks": "passed",
       "queued": "true",
@@ -188,6 +189,7 @@
      "detail": {
       "title": "Show the merge line in a Session",
       "branch": "feat/session-merge-line",
+      "claimed": "true",
       "address": "https://github.com/mele-labs/armada/pull/2210",
       "checks": "passed",
       "merge_state": "blocked"
@@ -202,6 +204,7 @@
      "detail": {
       "title": "Read write clashes from Fleet",
       "branch": "feat/write-clash-read",
+      "claimed": "true",
       "address": "https://github.com/mele-labs/armada/pull/2213",
       "checks": "failed",
       "failing": "test · bridge, verify-foundations",
@@ -217,6 +220,7 @@
      "detail": {
       "title": "Read the forge again when it answers empty",
       "branch": "fix/forge-read-again",
+      "claimed": "true",
       "address": "https://github.com/mele-labs/armada/pull/2214",
       "checks": "passed",
       "state": "draft"
@@ -244,6 +248,7 @@
      "detail": {
       "title": "Draw the freshness chip from the merge line",
       "branch": "fix/freshness-chip",
+      "claimed": "true",
       "address": "https://github.com/mele-labs/armada/pull/2201",
       "checks": "passed",
       "state": "merged",
@@ -259,6 +264,7 @@
      "detail": {
       "title": "Colour the chip by the branch's age",
       "branch": "try/chip-age",
+      "claimed": "true",
       "address": "https://github.com/mele-labs/armada/pull/2195",
       "checks": "passed",
       "state": "closed"
