@@ -205,7 +205,7 @@ impl JobView {
                     div().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_SUBTLE)).child(SharedString::from(raised))
                 });
                 let words = (!preview.words.is_empty()).then(|| {
-                    div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_MUTED)).line_clamp(3).child(SharedString::from(preview.words.clone()))
+                    div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_MUTED)).line_clamp(3).text_ellipsis().child(SharedString::from(preview.words.clone()))
                 });
                 Some(body.children(kind).children(words).into_any_element())
             }

@@ -239,6 +239,35 @@ impl JobView {
         let approve = asking.then(|| go(RAct::Approve, "Approve", "A", "Approve it as it stands, with your notes", Kind::Approve));
         // The answers keep their order, Discard and Save while he edits, then Ask for changes and Approve.
         let answers: Vec<AnyElement> = [discard, save, ask, approve].into_iter().flatten().collect();
+        // A document written as blocks carries its own title: the band keeps only its controls, on one slim row at the right.
+        if ipc::blocks::is_block_document(&held.key) {
+            let away = (!subject.asking && !subject.archived && !earlier && !editing).then(|| go(RAct::Archive, "Archive", "D", "Fold it away from your list", Kind::Ghost));
+            let shared = held.shared.clone().map(|said| {
+                labelled(
+                    div().id(SharedString::from(format!("reader-shared:{name}"))).flex_none().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(said.clone()),
+                    Role::Status,
+                    said,
+                )
+            });
+            let row = div()
+                .id(SharedString::from(format!("reader-band:{name}")))
+                .flex_none()
+                .flex()
+                .items_center()
+                .justify_end()
+                .gap(look.length(token::SPACE_2))
+                .px(look.length(token::SPACE_4))
+                .py(look.length(token::SPACE_2))
+                .bg(look.color(token::BG_BASE))
+                .border_b(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::BORDER_SUBTLE))
+                .child(picker)
+                .child(state_chip(look, format!("reader-state:{name}"), subject.stand, subject.words.as_deref(), None))
+                .children(away)
+                .children(shared)
+                .child(self.reader_share_button(id, name, look, cx));
+            return (labelled(row, Role::Toolbar, "Reader acts").into_any_element(), None);
+        }
         let (picker_at_top, picker_pinned) = if pinned { (None, Some(picker)) } else { (Some(picker), None) };
         let (answers_at_top, answers_pinned) = if pinned { (Vec::new(), answers) } else { (answers, Vec::new()) };
         let title = SharedString::from(subject.title.clone());
