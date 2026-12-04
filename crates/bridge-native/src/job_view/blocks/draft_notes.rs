@@ -68,6 +68,7 @@ impl BlockPage {
 
     /// The caret is in the note box: every key is the box's.
     pub(in crate::job_view) fn writing_focused(&self, window: &Window, cx: &gpui::App) -> bool {
+        use gpui::Focusable as _;
         self.writing.as_ref().is_some_and(|writing| writing.area.read(cx).focus_handle(cx).contains_focused(window, cx))
     }
 
