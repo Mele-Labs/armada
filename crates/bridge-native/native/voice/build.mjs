@@ -5,7 +5,8 @@
 // **An app of its own, not a bare binary**, because macOS asks for the microphone and speech recognition on behalf of
 // the process it holds responsible, and reads the reason it shows from that process's Info.plist. The helper makes
 // itself that process (`voice_run_disclaimed`), so the prompt is the same in development, where Bridge is started by
-// `node`, and packaged.
+// `node`. Packaged in `Armada.app/Contents/Helpers`, macOS asks in Armada's name and reads Armada's reasons, which
+// `scripts/native-app` writes.
 //
 // Off macOS, or with no Swift compiler, it says so and builds nothing: Talk then skips Apple and Whisper and uses macOS
 // Dictation. It builds nothing when the app is newer

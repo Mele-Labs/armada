@@ -701,7 +701,7 @@ mod tests {
         assert_eq!(first.kind, super::super::review::Kind::Build, "the Job's first ask is a build");
         assert!(drawn_like(cx, Role::Group, "Ready to try").is_empty(), "the thread draws no card for the builds");
         assert!(drawn(cx, Role::Article, &format!("{CARD}: {}", first.name)), "the card over the box holds it");
-        for answer in ["Show me how", "Skip", "Remind me"] {
+        for answer in ["Looks good", "Ask for changes", "More"] {
             assert!(drawn(cx, Role::Button, answer), "with its answer {answer}");
         }
     }
@@ -750,8 +750,12 @@ mod tests {
         let (view, cx) = on_screen(cx, "tool-edit", 2400.);
         bring(&view, FULL, cx);
         assert!(drawn(cx, Role::Toolbar, "Answers"));
-        for name in ["Show me how", "Skip", "Remind me"] {
+        for name in ["Looks good", "Ask for changes", "More"] {
             assert!(drawn(cx, Role::Button, name), "{name} is on the card");
+        }
+        press(cx, Role::Button, "More");
+        for name in ["Show me how", "Skip", "Remind me"] {
+            assert!(drawn(cx, Role::MenuItem, name), "{name} stands under More: {:?}", drawn_like(cx, Role::MenuItem, ""));
         }
     }
 
@@ -759,7 +763,8 @@ mod tests {
     fn skip_on_the_card_sends_it_and_the_build_reads_skipped(cx: &mut gpui::TestAppContext) {
         let (view, cx) = on_screen(cx, "tool-edit", 1400.);
         bring(&view, FULL, cx);
-        press(cx, Role::Button, "Skip");
+        press(cx, Role::Button, "More");
+        press(cx, Role::MenuItem, "Skip");
         view.read_with(cx, |view, _| assert!(matches!(view.mock_ready.last().map(|sent| &sent.answer), Some(ReadyAnswer::Skip))));
         assert!(drawn(cx, Role::ListItem, &format!("Ready to try: {FULL}, Skipped")), "the skipped build is one line that says so");
     }
@@ -793,7 +798,7 @@ mod tests {
         let said = view.read_with(cx, |view, _| view.pages.get(view.shown.as_ref().expect("shown")).and_then(|page| page.cards.said.get(&held.id).map(|why| why.to_string())));
         assert_eq!(said.as_deref(), Some("a time to remind him at that has not passed"));
         assert!(status_in(cx, "Refused", CARD), "the sentence stands on the card where he answered");
-        assert!(drawn(cx, Role::Article, &format!("{CARD}: {FULL}")) && drawn(cx, Role::Button, "Skip"), "the build stays on the card, still to answer");
+        assert!(drawn(cx, Role::Article, &format!("{CARD}: {FULL}")) && drawn(cx, Role::Button, "Looks good"), "the build stays on the card, still to answer");
     }
 
     #[gpui::test]
@@ -851,8 +856,9 @@ mod tests {
         assert!(!drawn(cx, Role::Status, "Not in your preview yet"), "nothing holds it off");
         assert!(!refresh_in(cx, &format!("{CARD}: {FULL}")), "nothing to refresh");
         assert_eq!(super::super::ready_card::built_label(&Preview::In).0, "Built \u{b7} in the preview");
+        press(cx, Role::Button, "More");
         for name in ["Show me how", "Skip", "Remind me"] {
-            assert!(drawn(cx, Role::Button, name), "{name} is on a build the preview holds");
+            assert!(drawn(cx, Role::MenuItem, name), "{name} is under More on a build the preview holds");
         }
     }
 

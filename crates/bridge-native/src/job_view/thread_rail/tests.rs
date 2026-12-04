@@ -427,3 +427,81 @@ fn a_press_on_an_item_that_is_not_an_ask_opens_the_story_on_its_row_unfolded(cx:
     cx.run_until_parked();
     assert_eq!(tab.read_with(cx, |tab, _| tab.unfolded.clone()).as_deref(), Some("built-3720"));
 }
+
+#[test]
+fn a_long_story_draws_at_most_the_bars_that_fit_with_the_newest_and_the_one_in_view_among_them() {
+    assert_eq!(model::bars_that_fit(140., 14.), 10);
+    assert_eq!(model::bars_that_fit(5000., 14.), model::MOST_BARS, "a tall thread still draws no more than the most");
+    assert_eq!(model::bars_that_fit(-20., 14.), 0);
+    assert_eq!(model::thinned(6, 10, Some(2)), [0, 1, 2, 3, 4, 5], "a Story that fits draws every bar");
+    for now in [None, Some(0), Some(37), Some(98), Some(199)] {
+        let drawn = model::thinned(200, 10, now);
+        assert_eq!(drawn.len(), 10, "at most the room, with {now:?} in view");
+        assert_eq!(drawn.last(), Some(&199), "the newest is drawn");
+        assert!(now.is_none_or(|now| drawn.contains(&now)), "the one in view is drawn: {drawn:?}");
+        assert!(drawn.windows(2).all(|pair| pair[0] < pair[1]), "in the Story's order: {drawn:?}");
+    }
+    assert_eq!(model::thinned(200, 10, None), [0, 22, 44, 66, 88, 111, 133, 155, 177, 199], "spread evenly");
+}
+
+/// The Job's Story as `count` asks, none of whose first words the thread holds, titled by their number.
+fn install_long_story(view: &Entity<JobView>, count: usize, cx: &mut VisualTestContext) {
+    let first = mock::held(JOB).asks.into_iter().next().expect("the Job has an ask");
+    let told: Vec<StoryAsk> = (0..count)
+        .map(|at| {
+            let mut ask = first.clone();
+            ask.ask_id = format!("long-{at}");
+            ask.title = format!("Long ask {at}");
+            ask.first_row = format!("note:long-{at}");
+            StoryAsk { ask, shown: Vec::new(), built: Vec::new(), handed: Vec::new(), replies: Vec::new(), open: true }
+        })
+        .collect();
+    let story = JobStory { session_id: SessionId::carried(JOB), asks: told, shown_otherwise: Vec::new(), lead: Vec::new(), features: Vec::new() };
+    let tab = view.update_in(cx, |view, window, cx| view.story_of(JOB, window, cx));
+    tab.update(cx, |tab, cx| {
+        tab.story = Load::Read(story);
+        tab.rebuild(cx);
+    });
+    cx.run_until_parked();
+    view.update(cx, |_, cx| cx.notify());
+}
+
+#[gpui::test]
+fn a_long_story_draws_no_more_bars_than_the_cap_and_none_past_the_threads_foot(cx: &mut TestAppContext) {
+    let (view, cx) = job(cx, 500.);
+    install_long_story(&view, 80, cx);
+    let thread = bounds(cx, Role::Region, "Thread").expect("the thread is drawn");
+    let bars: Vec<String> = crate::job_view::parts_fold::drawn_like(cx, Role::Button, "Long ask ");
+    assert!(!bars.is_empty() && bars.len() <= model::MOST_BARS, "{} bars: {bars:?}", bars.len());
+    for name in &bars {
+        let bar = bounds(cx, Role::Button, name).expect("the bar");
+        assert!(bar.bottom() <= thread.bottom(), "{name} stands inside the thread: {bar:?} in {thread:?}");
+    }
+    let newest = view.read_with(cx, |view, cx| view.rail_marks(&JOB.into(), cx).0.last().map(model::bar_name)).expect("a bar");
+    assert!(bars.contains(&newest), "the newest is drawn: {newest}");
+}
+
+#[gpui::test]
+fn a_wheel_over_the_open_list_moves_the_list_and_never_the_thread(cx: &mut TestAppContext) {
+    let (view, cx) = job(cx, 500.);
+    install_long_story(&view, 80, cx);
+    let rail = bounds(cx, Role::Region, NAME).expect("the rail is drawn").center();
+    cx.simulate_mouse_move(rail, None, Modifiers::none());
+    cx.run_until_parked();
+    let list = bounds(cx, Role::ListBox, NAME).expect("the list is open").center();
+    cx.simulate_mouse_move(list, None, Modifiers::none());
+    cx.run_until_parked();
+    let rows_at = |cx: &mut VisualTestContext| cx.update(|_, cx| cx.global::<Rail>().scroll.offset());
+    let thread_at = |cx: &mut VisualTestContext| view.read_with(cx, |view, _| view.pages.get(JOB).expect("drawn").list.logical_scroll_top());
+    let (before, rows_before) = (thread_at(cx), rows_at(cx));
+    // Down to the list's foot and on past it, then up past its top: the thread stays where it was the whole way.
+    for dy in [-400., -4000., 400., 4000., 400.] {
+        cx.simulate_event(gpui::ScrollEvent { position: list, delta: gpui::ScrollDelta::Pixels(gpui::point(px(0.), px(dy))), ..Default::default() });
+        cx.run_until_parked();
+        assert_eq!(thread_at(cx), before, "a wheel of {dy} over the list left the thread");
+        if dy == -400. {
+            assert!(rows_at(cx).y < rows_before.y, "the list itself moved: {:?} from {rows_before:?}", rows_at(cx));
+        }
+    }
+    assert!(drawn(cx, Role::ListBox, NAME), "the list is still open");
+}

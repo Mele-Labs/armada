@@ -44,7 +44,16 @@ typedef void (*log_set_fn)(void (*)(int, const char *, void *), void *);
 
 static void quiet(int level, const char *text, void *data) { (void)level; (void)text; (void)data; }
 
-char *voice_whisper(const char *library, const char *model, const float *samples, size_t count, const char **why) {
+struct voice_whisper {
+  struct whisper_context *ctx;
+  free_fn release;
+  full_defaults_fn full_defaults;
+  full_fn full;
+  segments_fn segments;
+  segment_text_fn segment_text;
+};
+
+struct voice_whisper *voice_whisper_open(const char *library, const char *model, const char **why) {
   void *lib = dlopen(library, RTLD_NOW | RTLD_LOCAL);
   if (lib == NULL) return (*why = "whisper_library_unloadable", NULL);
   context_defaults_fn context_defaults = (context_defaults_fn)dlsym(lib, "whisper_context_default_params_by_ref");
@@ -62,7 +71,23 @@ char *voice_whisper(const char *library, const char *model, const float *samples
 
   struct whisper_context *ctx = init(model, *context_defaults());
   if (ctx == NULL) return (*why = "whisper_model_unloadable", NULL);
-  struct whisper_full_params params = *full_defaults(0);
+  struct voice_whisper *whisper = calloc(1, sizeof *whisper);
+  whisper->ctx = ctx;
+  whisper->full_defaults = full_defaults;
+  whisper->full = full;
+  whisper->segments = segments;
+  whisper->segment_text = segment_text;
+  whisper->release = release;
+  return whisper;
+}
+
+void voice_whisper_close(struct voice_whisper *whisper) {
+  whisper->release(whisper->ctx);
+  free(whisper);
+}
+
+char *voice_whisper_text(struct voice_whisper *whisper, const float *samples, size_t count, const char **why) {
+  struct whisper_full_params params = *whisper->full_defaults(0);
   long cores = sysconf(_SC_NPROCESSORS_ONLN);
   params.n_threads = cores > 8 ? 8 : (int)(cores < 1 ? 1 : cores);
   params.language = "en";
@@ -71,15 +96,11 @@ char *voice_whisper(const char *library, const char *model, const float *samples
   params.print_realtime = false;
   params.print_timestamps = false;
   params.print_special = false;
-  if (full(ctx, params, samples, (int)count) != 0) {
-    release(ctx);
-    return (*why = "whisper_failed", NULL);
-  }
+  if (whisper->full(whisper->ctx, params, samples, (int)count) != 0) return (*why = "whisper_failed", NULL);
   size_t length = 0;
-  int n = segments(ctx);
-  for (int at = 0; at < n; at++) length += strlen(segment_text(ctx, at));
+  int n = whisper->segments(whisper->ctx);
+  for (int at = 0; at < n; at++) length += strlen(whisper->segment_text(whisper->ctx, at));
   char *text = calloc(length + 1, 1);
-  for (int at = 0; at < n; at++) strcat(text, segment_text(ctx, at));
-  release(ctx);
+  for (int at = 0; at < n; at++) strcat(text, whisper->segment_text(whisper->ctx, at));
   return text;
 }

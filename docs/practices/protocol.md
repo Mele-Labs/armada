@@ -2629,21 +2629,22 @@ The owner ruled that the test map suggests, the Job decides, and a dropped sugge
 The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 An older Fleet ignores `tests`.
 
-## A car's test lane, and Looks good waits for it: `BuildNote.lane`, `ThreadReadyToTry.lane`, `fleet.ready_to_try_tests_not_passed`
+## A car's test lane, and the landing waits for it: `BuildNote.lane`, `ThreadReadyToTry.lane`
 
 Since 4 Dec 2026.
 `crates/ipc/src/preview.rs`, `crates/ipc/operations/get_build_notes.toml`, `crates/ipc/operations/answer_ready_to_try.toml`, `crates/ipc/operations/keep_fleet_build.toml`, `crates/fleet/src/train_lane.rs`, `crates/fleet/src/build_noting.rs`, `crates/fleet/src/building.rs`.
-**Two optional fields, two types and one error code**: `BuildNote.lane` and `ThreadReadyToTry.lane`, each a `TrainLane` `{ state, failed?, dropped? }` with `LaneState`, and 409 `fleet.ready_to_try_tests_not_passed`.
+**Two optional fields and two types**: `BuildNote.lane` and `ThreadReadyToTry.lane`, each a `TrainLane` `{ state, failed?, dropped? }` with `LaneState`.
+An earlier cut of this change also refused `looks_good` with 409 `fleet.ready_to_try_tests_not_passed`; the owner ruled on 4 Dec 2026 that his approval is kept at once and only the landing waits, so the code is gone.
 The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
 
 | Where | Side | Carries |
 | --- | --- | --- |
 | `BuildNote.lane` (`get_build_notes`, `build_notes.changed`), `ThreadReadyToTry.lane` (a Ready to try card in the thread) | Fleet writes, Bridge and Pocket read | Where the car stands in the test lane at the note's tip: `state` `waiting`, `running`, `passed` or `failed`, `failed` the tests that failed, `dropped` the suggested tests the Job left out. Absent while the train is off and on a card tried in the Job's slot. A tip the lane has not seen reads `waiting` |
-| `answer_ready_to_try` `looks_good` | Bridge writes, Fleet reads | Refused 409 `fleet.ready_to_try_tests_not_passed` while the train runs and the car's lane at that tip is not `passed`: `that card's tests have not run on the train`, `are waiting`, `are running`, or `failed on the train: <tests>`. Nothing changes |
-| `keep_fleet_build` | Bridge writes, Fleet reads | No new field: while the train runs, a branch whose lane at the tip the running build holds is not `passed` is passed over, with no approval kept and no Job told to land it |
+| `answer_ready_to_try` `looks_good` | Bridge writes, Fleet reads | No refusal: his verdict and approval are kept at once. While the train runs and the car's lane at that tip is not `passed`, the Job is told it lands once the tests pass, and the lane's pass tells it to land |
+| `keep_fleet_build` | Bridge writes, Fleet reads | No new field: while the train runs, a branch whose lane at the tip the running build holds is not `passed` is kept all the same, with its note taking his `good` verdict, and its Job is told it lands once the tests pass |
 
 **Why.**
-The owner ruled that the tests have their own lane and gate Keep and landing.
+The owner ruled that the tests have their own lane and gate landing, not his approval.
 A later Job draws the lane on the card from `lane`.
 `concepts/fleet.md`, *The train*.
 
