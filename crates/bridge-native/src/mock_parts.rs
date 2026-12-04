@@ -366,9 +366,47 @@ pub fn chat_mark() -> JobArtifact {
     }
 }
 
+/// The `score-takes` vote, on the same Job: keep or drop each named part of three sample documents, shaped as a Job's sample
+/// blocks are. `cards` stands twice in the first take, and no take carries `code`.
+pub const SCORE_ID: &str = "sketch:Sample documents";
+
+/// A take's picture: one mock page of `html`, its parts named by `data-part`.
+fn sample(html: &str) -> String {
+    let css = "body{margin:0;padding:12px;font:14px sans-serif;background:#f6f5f2;color:#1c1b19}h1{margin:0 0 8px;font-size:16px}div{margin:6px 0;padding:8px;border:1px solid #d8d4ca;border-radius:6px;background:#fff}";
+    serde_json::json!({"nodes": [{"id": "page", "kind": "mock", "x": 0, "y": 0, "w": 420, "html": html, "css": css}], "edges": []}).to_string()
+}
+
+/// The score vote: three takes, each a page of three or four named parts.
+pub fn score_samples() -> JobArtifact {
+    let takes = vec![
+        take("review", "Design review", sample(r#"<h1 data-part="header">Design review</h1><div data-part="cards">Layout</div><div data-part="cards">Copy</div><div data-part="actions">Approve</div>"#)),
+        take("incident", "Incident", sample(r#"<h1 data-part="header">Incident</h1><div data-part="timeline">10:02 Alert</div><div data-part="callout">Root cause found</div>"#)),
+        take("weekly", "Weekly status", sample(r#"<h1 data-part="header">Weekly status</h1><div data-part="metrics">12 merged</div><div data-part="table">Owner, State</div><div data-part="actions">Share</div>"#)),
+    ];
+    let names = ["header", "cards", "timeline", "callout", "metrics", "table", "code", "actions"].map(str::to_string).to_vec();
+    let parts = vec![part("samples", PartContent::Takes { question: Some("Which parts of each document stay?".into()), form: VoteForm::Score, takes, parts: names }, true, 0)];
+    let kept = |number| ArtifactRevision { number, at: Instant::carried("2026-12-03T09:10:00Z"), by: ArtifactBy::Agent, form: ArtifactForm::Sketch };
+    JobArtifact {
+        id: SCORE_ID.into(),
+        title: "Sample documents".into(),
+        form: ArtifactForm::Sketch,
+        revisions: vec![kept(1)],
+        state: ArtifactState::Asking,
+        words: None,
+        item: Some("agent-samples".into()),
+        in_plan: None,
+        archived: None,
+        for_line: Some(ArtifactFor { text: Some("The blocks a document is built from.".into()), links: Vec::new() }),
+        presses: Vec::new(),
+        votes: Vec::new(),
+        seen: None,
+        parts,
+    }
+}
+
 /// The Job whose artifacts of parts the mock serves: the review sheet's Job on `review-asks`, else the tool rows' Job.
 pub fn holder() -> &'static str {
-    if crate::mock::scenario_is("needs-quiz-and-takes") {
+    if crate::mock::scenario_is("needs-quiz-and-takes") || crate::mock::scenario_is("score-takes") {
         CHAT_MARK_JOB
     } else if crate::mock::scenario_is("review-asks") || crate::mock::scenario_is("one-ask") {
         FEATURES_JOB
@@ -418,7 +456,17 @@ pub fn apply(artifact: &mut JobArtifact, said: &AnswerPart) -> Result<(), String
             "only a takes part is answered with a pick. Words, a drawing and a page are approved or sent back".into()
         });
     }
-    if let PartContent::Takes { takes, .. } = &part.content {
+    if let PartContent::Takes { form: VoteForm::Score, takes, parts, .. } = &part.content {
+        if said.take.is_some() {
+            return Err(format!("`{}` is a score vote, answered with `marks`, his keep or drop on its parts. `take` is for a pick vote", part.id));
+        }
+        if said.marks.is_empty() {
+            return Err("a score vote is answered with his keep or drop on one or more of its parts: `marks`".into());
+        }
+        if let Some(wrong) = said.marks.iter().find(|mark| !takes.iter().any(|one| one.id == mark.take) || !parts.contains(&mark.part)) {
+            return Err(format!("`{}` holds no take `{}` with a part `{}`", part.id, wrong.take, wrong.part));
+        }
+    } else if let PartContent::Takes { takes, .. } = &part.content {
         let Some(chosen) = said.take.as_deref() else { return Err("a pick names the take: `take`".into()) };
         if !takes.iter().any(|one| one.id == chosen) {
             return Err(format!("`{}` holds no take `{chosen}`. Takes it holds: {}", part.id, takes.iter().map(|one| one.id.as_str()).collect::<Vec<_>>().join(", ")));
@@ -430,6 +478,15 @@ pub fn apply(artifact: &mut JobArtifact, said: &AnswerPart) -> Result<(), String
         PartHow::Picked => PartState::Picked,
     };
     part.answer = Some(PartAnswer { words, take: said.take.clone(), notes: BTreeMap::new(), at: Some(at(40)) });
+    // Fleet keeps a score's marks as the artifact's vote, which Bridge draws back.
+    let cast = matches!(part.content, PartContent::Takes { form: VoteForm::Score, .. }).then(|| ipc::VoteCast {
+        revision: part.revision,
+        vote: part.id.clone(),
+        form: VoteForm::Score,
+        result: ipc::VoteResult::Score { marks: said.marks.clone(), notes: BTreeMap::new() },
+        at: at(40),
+    });
+    artifact.votes.extend(cast);
     artifact.state = state_of(&artifact.parts);
     artifact.item = (artifact.state == ArtifactState::Asking).then(|| artifact.id.clone());
     Ok(())
@@ -571,6 +628,9 @@ pub fn initial() -> Option<Vec<JobArtifact>> {
     }
     if crate::mock::scenario_is("needs-quiz-and-takes") {
         return Some(vec![chat_mark()]);
+    }
+    if crate::mock::scenario_is("score-takes") {
+        return Some(vec![score_samples()]);
     }
     if crate::mock::scenario_is("artifact-asides") {
         return Some(vec![asides()]);
