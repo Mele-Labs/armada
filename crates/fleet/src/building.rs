@@ -712,6 +712,37 @@ impl Building {
         Ok(FleetBuildSnapshotting { picked: branches })
     }
 
+    /// Start the train's build, `scripts/restart-build train`, detached at utility priority: the offered branches
+    /// kept as the snapshot, swapping nothing. Refused as [`Building::snapshot`] is, and while a swap is under way,
+    /// since a swap moves onto the snapshot this replaces.
+    pub fn train(&self, checkout: Option<&Path>, support: &Path, now: SystemTime) -> Result<(), NotSnapshotted> {
+        let Some(checkout) = checkout else {
+            return Err(NotSnapshotted::NotOffered(NotOffered::NoWrapper));
+        };
+        if let Some(Status::Running(build, _)) = status_in(support, now) {
+            return Err(NotSnapshotted::Restarting(build));
+        }
+        if matches!(snapshot_status_in(support, now), Some(SnapshotStatus::Running(_)))
+            || kept_builds::swap_status_in(support, now) == Some(RevertStatus::Running)
+        {
+            return Err(NotSnapshotted::Snapshotting);
+        }
+        let status = support.join(SNAPSHOT_STATUS);
+        std::fs::write(&status, "running\ntrain\n").map_err(|why| NotSnapshotted::NotStarted(why.to_string()))?;
+        let _ = std::fs::remove_file(support.join(kept_builds::SNAPSHOT));
+        let (program, args) = checks_runner::Priority::Low.command(
+            checkout.join(WRAPPER).to_string_lossy().into_owned(),
+            vec!["train".to_string()],
+            checkout,
+        );
+        let started = Detached::program(program).args(args).in_directory(checkout).outliving_fleet().ignoring_output();
+        if let Err(why) = started.spawn() {
+            let _ = std::fs::remove_file(&status);
+            return Err(NotSnapshotted::NotStarted(why.to_string()));
+        }
+        Ok(())
+    }
+
     /// Start the swap onto the snapshot, `builds/current/armada build swap`, detached and answer.
     /// **Run by the build running now**, since it settles the swap and swaps back from a Fleet that
     /// does not answer; the status is written first, as `revert` writes its own.

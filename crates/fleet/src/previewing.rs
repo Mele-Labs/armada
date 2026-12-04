@@ -37,7 +37,7 @@ const OFFERED: &str = "preview-offered";
 /// What every offer is merged onto and measured against.
 pub const MAIN: &str = "origin/main";
 
-const CHECKING: &str = "checking";
+pub(crate) const CHECKING: &str = "checking";
 pub(crate) const READY: &str = "ready";
 const FAILED: &str = "failed";
 
@@ -60,6 +60,8 @@ pub struct Previewing {
     pub macs: crate::preview_macs::Macs,
     /// Where each step of a card that runs in the Job's slot stands, from the press of Try it.
     pub(crate) tries: crate::try_running::Tries,
+    /// When the train is next built: `crate::train`.
+    pub train: crate::train::Train,
 }
 
 impl Default for Previewing {
@@ -75,6 +77,7 @@ impl Default for Previewing {
             reached: Mutex::new((String::new(), BTreeMap::new())),
             macs: crate::preview_macs::Macs::default(),
             tries: crate::try_running::Tries::default(),
+            train: crate::train::Train::default(),
         }
     }
 }
@@ -86,8 +89,7 @@ impl Previewing {
         *self.compiler.lock().expect("not poisoned") = compiler;
     }
 
-    /// No check is running or owed.
-    #[cfg(any(test, feature = "test-support"))]
+    /// No check is running or owed. The train builds only then.
     pub fn idle(&self) -> bool {
         !self.running.load(Ordering::SeqCst) && !self.again.load(Ordering::SeqCst)
     }
@@ -310,6 +312,7 @@ impl Fleet {
         let place = self.preview_place();
         let preview = place.as_ref().map(|(_, served)| served.manifest().id().as_str().to_string());
         let offers = self.store().lock().await.preview_offered_all().unwrap_or_default();
+        let train = self.train_on();
         let mut went = false;
         for offer in offers {
             let row = self.store().lock().await.session(&offer.session_id).ok().flatten();
@@ -333,6 +336,10 @@ impl Fleet {
             let gone = now.is_none();
             let moved_to = now.filter(|now| *now != offer.tip);
             if live && !merged && !gone && moved_to.is_none() {
+                continue;
+            }
+            // **On the train, a moved branch stays at the commit the bay last passed** until the bay passes the new one.
+            if live && !merged && !gone && !in_slot && train {
                 continue;
             }
             let removed = self.store().lock().await.remove_preview_offered(&offer.session_id, &offer.branch).unwrap_or(false);
@@ -360,6 +367,7 @@ impl Fleet {
         let _ = self.store().lock().await.keep_build_notes_withdrawn_without_offer(&at);
         // Before the early returns: a build holds notes whether or not an offer is left, and a Job ending is seen here.
         self.build_notes_moved().await;
+        self.train_watched().await;
         let Some((checkout, _)) = self.preview_place() else {
             return;
         };

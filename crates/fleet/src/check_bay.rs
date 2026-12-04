@@ -154,7 +154,7 @@ fn short(sha: &str) -> String {
 
 impl Fleet {
     /// Whether the bay is on for `repository`: the machine's setting is on and its Manifest names Commands.
-    fn bay_on(&self, repository: &str) -> bool {
+    pub(crate) fn bay_on(&self, repository: &str) -> bool {
         self.machine_settings().now().get(config::settings::CHECK_BAY)
             && self.repositories().serving(repository).is_some_and(|served| !served.manifest().check_bay().is_empty())
     }
@@ -259,6 +259,9 @@ impl Fleet {
             ("took_ms", FieldValue::Int(i64::try_from(took.as_millis()).unwrap_or(i64::MAX))),
         ]);
         let _ = self.told_by_fleet(&car.job, &bay_said(&short(&sha), took, &verdict), ipc::Notice::CheckBay).await;
+        if verdict == Verdict::Passed {
+            self.train_boarded(&car.job, car.branch.as_deref(), &sha).await;
+        }
     }
 
     /// Whether the Job is still open, so a verdict reaches someone.

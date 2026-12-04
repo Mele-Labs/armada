@@ -41,6 +41,14 @@ pub fn a_fleet_holding_bug(home: &TempDir, with_bug: bool) -> Fixture {
     Fleet::assembled(fittings)
 }
 
+/// A Fleet serving the repository `text` declares, with no workflow of its own.
+pub fn a_fleet_serving(home: &TempDir, text: &str) -> Fixture {
+    let mut fittings = fittings(home, FakeWorkProduct::changed(&["src/log.rs"]));
+    fittings.noticing = Noticing::every(Duration::ZERO);
+    fittings.starting().manifest = config::Manifest::parse(std::path::Path::new("armada.yml"), text).expect("parses");
+    Fleet::assembled(fittings)
+}
+
 pub async fn root(fleet: &Fixture) -> String {
     fleet.repositories().served()[0].root().to_string()
 }

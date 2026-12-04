@@ -126,6 +126,8 @@ mod warm_builds;
 mod gate_checks;
 /// Each commit a Job pushes, compiled once in a warm worktree per repository while the bay is on.
 mod check_bay;
+/// The offered branches at the commits the Check bay passed, built together into a kept snapshot.
+mod train;
 mod gate_holding;
 mod gate_merges;
 /// How long a Check may run.

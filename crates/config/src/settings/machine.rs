@@ -15,6 +15,8 @@ pub const WORDS_CAN_ACT: Flag = Flag("features.onYourWordsCanAct");
 pub const DRAFT_PULL_REQUESTS: Flag = Flag("features.draftPullRequests");
 /// Whether Fleet checks each commit a Job pushes in the shared Check bay, and refuses a Job builds in its own slot.
 pub const CHECK_BAY: Flag = Flag("features.checkBay");
+/// Whether the commits the Check bay passes on offered branches board the train, which Fleet builds into a kept snapshot.
+pub const TRAIN: Flag = Flag("features.train");
 pub const OPEN_GUIDES_FIRST_TIME: Flag = Flag("features.openGuidesFirstTime");
 pub const WORKFLOWS: Flag = Flag("features.workflows");
 pub const DISPUTE_REVIEWS: Flag = Flag("features.disputeReviews");
@@ -182,6 +184,18 @@ pub(super) const FEATURES: &[Entry] = &[
         shipped: Shipped::Boolean(false),
         applies: Applies::Live,
         row: Some("check-bay"),
+        env: None,
+        tip: None,
+    },
+    Entry {
+        key: TRAIN.0,
+        section: Section::Features,
+        title: "Board checked pushes onto the train",
+        description: "A push to an offered branch that passes the Check bay boards the train, and Fleet builds the train into a snapshot a couple of minutes after the last car boards. You swap onto it. Needs the Check bay on.",
+        kind: Kind::Boolean,
+        shipped: Shipped::Boolean(false),
+        applies: Applies::Live,
+        row: Some("train"),
         env: None,
         tip: None,
     },

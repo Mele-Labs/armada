@@ -493,6 +493,23 @@ Live: read when a push is seen and when a Job asks for a build.
 **The value lives in settings.json under `features.checkBay`** (live), `docs/concepts/machine.md`, *settings.json*.
 """
 
+[settings.train]
+name = "Board checked pushes onto the train"
+scope = "Machine"
+default = "false"
+lifetime = "Live"
+merge_strategy = "REPLACE"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "fleet"
+notes = """
+Whether a commit the Check bay passes on a branch a Job offered for the preview boards the train: the offer moves to that commit, keeping what the Job said of it. While it is on, an offered branch that moves stays on the preview list at its last passed commit until the bay rules on the new one. A couple of minutes after the set of cars last changed, Fleet builds the train, the offered branches merged on main, into a kept snapshot at utility priority, and swaps nothing: the owner swaps onto it. A round that fails leaves out the car its errors name, goes again, and tells that car's Job. It ships off, and does nothing while `features.checkBay` is off or the repository names no `check_bay:`.
+
+Live: read when the bay passes a commit and on each sweep of the preview offers.
+
+**The value lives in settings.json under `features.train`** (live), `docs/concepts/machine.md`, *settings.json*.
+"""
+
 [settings.workflows-switched-off]
 name = "Workflows switched off"
 scope = "Machine"
