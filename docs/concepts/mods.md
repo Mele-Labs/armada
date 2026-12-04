@@ -16,7 +16,8 @@ A month later you promote it, and a Job of its own opens a pull request that put
 > Why: a job that can write a file can make one, without a build and without touching Bridge's source.
 
 > **Rule.** Fleet stores and checks a mod, and Bridge is what applies a theme, a layout or a tweak.
-> Why: Fleet never draws, and a mod is a look, an arrangement, a pattern to link or a rule for a notice. A tracker mod and a plugin mod are the kinds Fleet runs itself, because Fleet is what reads a tracker, starts a Job and serves a document.
+> Why: Fleet never draws, and a mod is a look, an arrangement, a pattern to link or a rule for a notice.
+> A tracker mod and a plugin mod are the kinds Fleet runs itself, because Fleet is what reads a tracker, starts a Job and serves a document.
 
 > **Rule.** A broken mod is a row with `valid` false, and never a failure of Fleet's start or of `list_mods`.
 > Why: the folder is written by anything on the machine, so every read of it is bounded and every fault is that mod's own.
