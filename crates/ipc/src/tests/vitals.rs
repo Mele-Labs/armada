@@ -38,3 +38,13 @@ fn a_share_names_its_job_flat_beside_its_figures_and_fleet_and_other_apps_carry_
     let unread = encode(&VitalsReading { at_ms: 1, ..VitalsReading::default() }).expect("encodes");
     assert!(!unread.contains("by_job"), "{unread}");
 }
+
+#[test]
+fn the_time_a_count_took_and_its_skip_are_left_out_until_there_is_one_to_say() {
+    let unread = encode(&VitalsReading { at_ms: 1, ..VitalsReading::default() }).expect("encodes");
+    assert!(!unread.contains("by_job_ms") && !unread.contains("by_job_skipped"), "{unread}");
+    let skipped = VitalsReading { at_ms: 1, by_job_ms: Some(74), by_job_skipped: true, ..VitalsReading::default() };
+    let json = encode(&skipped).expect("encodes");
+    assert!(json.contains(r#""by_job_ms":74"#) && json.contains(r#""by_job_skipped":true"#), "{json}");
+    assert_eq!(decode::<VitalsReading>("VitalsReading", json.as_bytes()).expect("decodes"), skipped);
+}

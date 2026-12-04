@@ -737,6 +737,23 @@ pub struct ByJob {
     pub slots: Vec<Swatch>,
     pub legend: Vec<(String, Swatch)>,
     pub rows: Vec<ShareRow>,
+    /// Milliseconds the newest reading's count took, where Fleet timed it.
+    pub took_ms: Option<u32>,
+    /// The newest reading's count ran over Fleet's budget and was dropped: the rows and graph stand on the last reading
+    /// that was counted.
+    pub skipped: bool,
+}
+
+impl ByJob {
+    /// What the tile's header tooltip says of the newest reading, where it was counted and timed.
+    pub fn counted_said(&self) -> Option<String> {
+        self.took_ms.filter(|_| !self.skipped).map(|ms| format!("Counted in {ms} ms"))
+    }
+
+    /// The muted chip beside the header's name where the newest reading's count was dropped.
+    pub fn skipped_said(&self) -> Option<String> {
+        self.skipped.then(|| self.took_ms.map_or_else(|| "Skipped".to_string(), |ms| format!("Skipped: took {ms} ms")))
+    }
 }
 
 /// Who a share is, and what the tile calls it.
@@ -816,5 +833,13 @@ pub fn by_job(vitals: &Vitals, hues: &Hues) -> ByJob {
             ShareRow { key, name, swatch: swatch_of(&share.who, hues), percent: percent(share.cores), memory_gb: share.memory_gb, doing: share.doing.map(doing_said) }
         })
         .collect();
-    ByJob { graph, slots: order.iter().map(|(_, _, swatch, _)| *swatch).collect(), legend: names.into_iter().zip(order.iter().map(|(_, _, swatch, _)| *swatch)).collect(), rows }
+    let latest = vitals.readings.last();
+    ByJob {
+        graph,
+        slots: order.iter().map(|(_, _, swatch, _)| *swatch).collect(),
+        legend: names.into_iter().zip(order.iter().map(|(_, _, swatch, _)| *swatch)).collect(),
+        rows,
+        took_ms: latest.and_then(|one| one.by_job_ms),
+        skipped: latest.is_some_and(|one| one.by_job_skipped),
+    }
 }

@@ -249,6 +249,30 @@ impl VitalsScreen {
                 ))
                 .child(div().max_w(look.length(token::SPACE_12) * 8.).truncate().text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(face.sub.clone())))
         });
+        let title = div().flex_1().min_w_0().truncate().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_DEFAULT)).child(tile.title());
+        let counted = (tile == Tile::ByJob).then(|| self.by_job.counted_said()).flatten();
+        let title = match counted {
+            Some(said) => title.id("vitals-by-job-counted").tooltip(tip(said)).into_any_element(),
+            None => title.into_any_element(),
+        };
+        let skipped = (tile == Tile::ByJob).then(|| self.by_job.skipped_said()).flatten().map(|said| {
+            labelled(
+                div()
+                    .id("vitals-by-job-skipped")
+                    .flex_none()
+                    .px(look.length(token::SPACE_2))
+                    .py(look.length(token::SPACE_1) / 2.)
+                    .rounded_full()
+                    .bg(look.color(token::BG_OVERLAY))
+                    .text_size(look.length(token::TEXT_2XS))
+                    .line_height(look.length(token::LEADING_2XS))
+                    .text_color(look.color(token::FG_MUTED))
+                    .tooltip(tip("Over Fleet's time budget for the count. The rows are the last one counted"))
+                    .child(SharedString::from(said.clone())),
+                Role::Label,
+                said,
+            )
+        });
         div()
             .flex_none()
             .flex()
@@ -262,7 +286,8 @@ impl VitalsScreen {
             .border_b(look.length(token::BORDER_WIDTH))
             .border_color(look.color(token::BORDER_SUBTLE))
             .child(mark)
-            .child(div().flex_1().min_w_0().truncate().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_DEFAULT)).child(tile.title()))
+            .child(title)
+            .children(skipped)
             .children((tile == Tile::Disk).then(|| self.render_cleanup(look, window, cx)))
             .children(readings)
     }

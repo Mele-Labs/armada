@@ -29,6 +29,8 @@ fn full(at_ms: i64) -> KeptVitals {
             KeptShare { who: KeptWho::Fleet, cores: 1.1, memory_gb: 1.1, doing: None },
             KeptShare { who: KeptWho::OtherApps, cores: 0.3, memory_gb: 7.4, doing: None },
         ],
+        by_job_ms: Some(7),
+        by_job_skipped: false,
     }
 }
 
@@ -46,6 +48,17 @@ fn a_reading_comes_back_with_every_figure_and_one_past_a_day_is_dropped_as_the_n
     let kept = store.vitals_readings(0).expect("read");
     assert_eq!(kept, vec![unread, full(now)], "the reading a day older than the newest is gone, and a null stays a null");
     assert_eq!(store.vitals_readings(now).expect("read"), vec![full(now)]);
+}
+
+#[test]
+fn a_skipped_pass_comes_back_with_the_time_it_took_and_no_shares() {
+    let dir = TempDir::new();
+    let mut store = Store::open(&dir.db()).expect("opens");
+    let skipped = KeptVitals { by_job: Vec::new(), by_job_ms: Some(74), by_job_skipped: true, ..full(1_000) };
+    let unread = KeptVitals { by_job: Vec::new(), by_job_ms: None, ..full(2_000) };
+    store.keep_vitals_reading(&skipped).expect("kept");
+    store.keep_vitals_reading(&unread).expect("kept");
+    assert_eq!(store.vitals_readings(0).expect("read"), vec![skipped, unread], "the milliseconds and the skip are kept with the reading, and no time stays none");
 }
 
 #[test]

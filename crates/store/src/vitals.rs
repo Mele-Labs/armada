@@ -32,6 +32,10 @@ pub struct KeptVitals {
     pub compile_cores: Option<[f64; 4]>,
     /// The machine by whom it is used, as `ipc::VitalsReading::by_job` carries it.
     pub by_job: Vec<KeptShare>,
+    /// Whole milliseconds the pass that made `by_job` took. `None` where the process table would not read.
+    pub by_job_ms: Option<u32>,
+    /// The pass took longer than its budget, so `by_job` was left empty.
+    pub by_job_skipped: bool,
 }
 
 /// Whom a share is put to.
@@ -124,7 +128,7 @@ fn failed(doing: &'static str) -> impl Fn(rusqlite::Error) -> WriteError {
 
 const READING_COLUMNS: &str = "at_ms, load1, load5, load15, busy_cores, pressure, memory_used_gb, compressed_gb, swap_used_gb, swap_total_gb, \
      disk_free_gib, fleet_cpu_percent, check_slots_in_use, check_slots, checks_waiting, longest_wait_seconds, compiler_tokens_in_use, \
-     compiler_pool, drones_working, compile_armada_check, compile_fleet_build, compile_rust_analyzer, compile_bare_cargo, by_job";
+     compiler_pool, drones_working, compile_armada_check, compile_fleet_build, compile_rust_analyzer, compile_bare_cargo, by_job, by_job_ms, by_job_skipped";
 
 fn reading_of(row: &rusqlite::Row<'_>) -> rusqlite::Result<KeptVitals> {
     let whole = |n: Option<i64>| n.and_then(|n| u32::try_from(n).ok());
@@ -152,6 +156,8 @@ fn reading_of(row: &rusqlite::Row<'_>) -> rusqlite::Result<KeptVitals> {
             _ => None,
         },
         by_job: shares_read(&row.get::<_, String>(23)?),
+        by_job_ms: whole(row.get(24)?),
+        by_job_skipped: row.get::<_, i64>(25)? != 0,
     })
 }
 
@@ -185,7 +191,7 @@ impl Store {
         let tx = self.conn.transaction().map_err(failed(doing))?;
         let compile = reading.compile_cores.map_or([None; 4], |cores| cores.map(Some));
         tx.execute(
-            &format!("INSERT OR REPLACE INTO vitals_readings ({READING_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24)"),
+            &format!("INSERT OR REPLACE INTO vitals_readings ({READING_COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?23, ?24, ?25, ?26)"),
             params![
                 reading.at_ms,
                 reading.load[0],
@@ -211,6 +217,8 @@ impl Store {
                 compile[2],
                 compile[3],
                 shares_written(&reading.by_job),
+                reading.by_job_ms,
+                i64::from(reading.by_job_skipped),
             ],
         )
         .map_err(failed(doing))?;

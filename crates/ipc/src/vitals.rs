@@ -119,6 +119,13 @@ pub struct VitalsReading {
     /// Together they are every process `busy_cores` adds up. Empty where the process table would not read.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub by_job: Vec<VitalsShare>,
+    /// Whole milliseconds the per-Job pass took on this reading, from the process table to the shares. Absent where the
+    /// process table would not read, and on every reading kept before this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub by_job_ms: Option<u32>,
+    /// The pass took longer than Fleet's budget, so its result was dropped and `by_job` is empty.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_job_skipped: bool,
 }
 
 /// Whom a share of the machine is put to.

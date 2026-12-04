@@ -2247,7 +2247,7 @@ The protocol ID moves with `crates/ipc/src`, the operation files and the route t
 ## The machine by Job: `VitalsReading.by_job`
 
 Since 4 Dec 2026. `crates/ipc/src/vitals.rs`, `crates/fleet/src/vitals.rs`, `docs/concepts/vitals.md`, *By Job*.
-**Additive only**: one field on an existing type and the types it carries; no operation, route or event kind.
+**Additive only**: fields on an existing type and the types they carry; no operation, route or event kind.
 The protocol ID moves with `crates/ipc/src`, and there is no number to take.
 
 | Where | Side | Carries |
@@ -2256,6 +2256,9 @@ The protocol ID moves with `crates/ipc/src`, and there is no number to take.
 
 `VitalsShare.who` is a `VitalsWho`, tagged `who` and flat beside the figures: `job` with `session_id` and `title`, `fleet`, or `other_apps`.
 `doing` is a `VitalsDoing`: `cargo_check`, `cargo_build`, `tests`, `walk_build` or `agent`, absent while the Job is idle and for Fleet and other apps.
+`VitalsReading` also gains `by_job_ms`, absent where the process table would not read, and `by_job_skipped`, absent unless true (4 Dec 2026).
+`by_job_ms` is the whole milliseconds the per-Job pass took; `by_job_skipped` says it took longer than Fleet's 50 ms budget, so `by_job` is empty on that reading.
+The store keeps both with `by_job`, in the same migration.
 **Why.** An agent's own `cargo` read as bare cargo, so the page could not say which Job loads the Mac.
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 

@@ -24,6 +24,8 @@ pub(super) fn kept(reading: &VitalsReading) -> KeptVitals {
         drones_working: reading.drones_working,
         compile_cores: reading.compile_cores.map(|cores| [cores.armada_check, cores.fleet_build, cores.rust_analyzer, cores.bare_cargo]),
         by_job: reading.by_job.iter().map(share_kept).collect(),
+        by_job_ms: reading.by_job_ms,
+        by_job_skipped: reading.by_job_skipped,
     }
 }
 
@@ -85,6 +87,8 @@ pub(super) fn wire(kept: &KeptVitals) -> VitalsReading {
             bare_cargo,
         }),
         by_job: kept.by_job.iter().map(share_wire).collect(),
+        by_job_ms: kept.by_job_ms,
+        by_job_skipped: kept.by_job_skipped,
     }
 }
 

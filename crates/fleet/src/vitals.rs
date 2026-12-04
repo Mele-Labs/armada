@@ -55,6 +55,10 @@ const SPAN_UNKNOWN: &str = "fleet.vitals_span";
 /// The most changes `get_vitals` answers with.
 pub const CHANGES_SHOWN: usize = 200;
 
+/// The longest the per-Job pass may take on one reading, in milliseconds: the 5-second reading is not held up by a count
+/// of the machine that costs more than this, so a pass over it is dropped and the next reading tries again.
+pub const BY_JOB_BUDGET_MS: u64 = 50;
+
 /// A reading is never taken more often than this, whatever the setting says.
 const AT_MOST_EVERY: Duration = Duration::from_secs(1);
 
@@ -111,6 +115,8 @@ pub struct Taken {
     pub jobs: Vec<LiveJob>,
     /// The processes that name a Job, by pid: [`roots_of`].
     pub roots: HashMap<u32, Root>,
+    /// How long [`roots_of`] took, the first part of the per-Job pass. [`reading_of`] times the rest.
+    pub roots_took: Duration,
 }
 
 /// A live Job as a reading names it.
@@ -222,7 +228,14 @@ pub fn now_ms() -> i64 {
 /// The reading `taken` makes, against what the reading before saw, which it then replaces.
 pub fn reading_of(vitals: &Vitals, taken: Taken) -> VitalsReading {
     let compiles = taken.processes.as_ref().map(|table| table.compiles(taken.fleet_pid)).unwrap_or_default();
-    let by_job = taken.processes.as_ref().map(|table| shares_of(table, taken.fleet_pid, &taken.jobs, &taken.roots)).unwrap_or_default();
+    let (by_job, by_job_ms, by_job_skipped) = match &taken.processes {
+        Some(table) => {
+            let began = Instant::now();
+            let shares = shares_of(table, taken.fleet_pid, &taken.jobs, &taken.roots);
+            counted(shares, taken.roots_took + began.elapsed())
+        }
+        None => (Vec::new(), None, false),
+    };
     let fleet_cpu = taken.processes.as_ref().and_then(|table| table.cpu_of(taken.fleet_pid));
     let mut last = vitals.last();
     let since = last.as_ref().map(|before| taken.at.duration_since(before.at).as_secs_f64());
@@ -273,6 +286,19 @@ pub fn reading_of(vitals: &Vitals, taken: Taken) -> VitalsReading {
         drones_working: taken.drones,
         compile_cores,
         by_job,
+        by_job_ms,
+        by_job_skipped,
+    }
+}
+
+/// What a pass that took `took` leaves on the reading: its shares and the whole milliseconds it took, or, over
+/// [`BY_JOB_BUDGET_MS`], no shares and the skip. The pass is never cut off; only its result is dropped.
+fn counted(shares: Vec<VitalsShare>, took: Duration) -> (Vec<VitalsShare>, Option<u32>, bool) {
+    let ms = Some(u32::try_from(took.as_millis()).unwrap_or(u32::MAX));
+    if took > Duration::from_millis(BY_JOB_BUDGET_MS) {
+        (Vec::new(), ms, true)
+    } else {
+        (shares, ms, false)
     }
 }
 
@@ -343,7 +369,9 @@ impl Fleet {
             let fleet_pid = std::process::id();
             let processes = machine_vitals::processes();
             let mut rooted = rooted;
+            let began = Instant::now();
             let roots = processes.as_ref().map(|table| roots_of(table, fleet_pid, &jobs, &known, |pid| peers.environment(pid), &mut rooted)).unwrap_or_default();
+            let roots_took = began.elapsed();
             let taken = Taken {
                 at_ms: now_ms(),
                 at: Instant::now(),
@@ -358,6 +386,7 @@ impl Fleet {
                 fleet_pid,
                 jobs,
                 roots,
+                roots_took,
             };
             (taken, rooted)
         })
