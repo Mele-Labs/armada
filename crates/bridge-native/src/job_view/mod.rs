@@ -1122,6 +1122,7 @@ impl JobView {
     /// changed and from no earlier, so a tail does not cost a thread's worth of layout.
     fn sync(&mut self, id: &SharedString, cx: &mut Context<Self>) {
         self.want_needs(id, cx);
+        self.want_older_build(id, cx);
         self.want_looks(id, cx);
         self.want_retro(id, cx);
         self.want_watches(id, cx);
@@ -1301,7 +1302,9 @@ impl JobView {
             })
             .detach();
         }
-        self.arrive(id, cx);
+        // Older items read in are not a new ask: a fold he made holds through them.
+        self.arrive(id, added > 0 || added_earlier > 0, cx);
+        self.note_arrivals(id, cx);
         self.open_made(id, cx);
         self.find_thread_changed(id, cx);
     }
