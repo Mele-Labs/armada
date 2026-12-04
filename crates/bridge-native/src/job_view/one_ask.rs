@@ -502,11 +502,10 @@ impl JobView {
                 run(this, act, window, cx);
             }
         };
-        // Looks good waits, as the sheet's does, until the preview or his slot holds the build, and while the train runs until its
-        // tests pass; Ask for changes answers it either way.
-        let tests = card.lane.as_ref().and_then(super::ready_card::keep_waits).filter(|_| super::ready_card::live(&card));
-        let live = super::ready_card::live(&card) && tests.is_none();
-        let good = glyph_button(look, "ask-build-good".into(), "Looks good", "check", Press::Primary, true).tooltip(tip(if live { "It does what you asked: the Job lands it" } else { tests.unwrap_or(wait) }));
+        // Looks good waits, as the sheet's does, until the preview or his slot holds the build; Ask for changes answers it either
+        // way. While the train runs it counts at once, and the Job lands the build once its tests pass.
+        let live = super::ready_card::live(&card);
+        let good = glyph_button(look, "ask-build-good".into(), "Looks good", "check", Press::Primary, true).tooltip(tip(if live { super::ready_card::good_said(&card) } else { wait }));
         let good = if live { pressed(good, cx, run(super::band_card::Act::Approve)) } else { good.opacity(0.5).cursor_default() };
         // The answers stand in one row: where the Refresh keys lead it in a narrow thread, Ask for changes and More keep only their
         // glyphs, with their words in the tooltip and the name.
