@@ -17,6 +17,7 @@ pub(super) struct Reaching {
     pub(super) edges: Vec<Edge>,
     pub(super) links: Vec<SystemLink>,
     pub(super) routes: Vec<(usize, String)>,
+    pub(super) asks: Vec<(usize, String)>,
 }
 
 fn add(edges: &mut BTreeMap<(usize, Node, Option<String>), BTreeSet<String>>, file: &str, from: usize, to: Node, label: Option<String>) {
@@ -49,6 +50,7 @@ fn only_services(det: &Detected, parts: &BTreeSet<usize>) -> Vec<usize> {
 
 pub(super) fn reach(repo: &Repo, det: &Detected, pieces: &[super::model::Piece]) -> Reaching {
     let mut edges: BTreeMap<(usize, Node, Option<String>), BTreeSet<String>> = BTreeMap::new();
+    let mut asks: BTreeSet<(usize, String)> = BTreeSet::new();
     let piece_of = |path: &str| -> Option<usize> {
         pieces
             .iter()
@@ -99,9 +101,16 @@ pub(super) fn reach(repo: &Repo, det: &Detected, pieces: &[super::model::Piece])
         // A client naming a path a server declares.
         for literal in literals(&source.text) {
             let Some(path) = path_of(literal) else { continue };
-            if let Some(there) = served.get(&normal(path)) {
-                if let Some((to, route)) = there.iter().find(|(to, _)| pieces[*to].part != own_part) {
-                    add(&mut edges, &source.path, from, Node::Piece(*to), Some(route.clone()));
+            let key = normal(path);
+            match served.get(&key) {
+                Some(there) => {
+                    if let Some((to, route)) = there.iter().find(|(to, _)| pieces[*to].part != own_part) {
+                        add(&mut edges, &source.path, from, Node::Piece(*to), Some(route.clone()));
+                    }
+                }
+                // Another repository of the project may serve it.
+                None => {
+                    asks.insert((from, key));
                 }
             }
         }
@@ -170,7 +179,7 @@ pub(super) fn reach(repo: &Repo, det: &Detected, pieces: &[super::model::Piece])
 
     let edges: Vec<Edge> = edges.into_iter().map(|((from, to, label), files)| Edge { from, to, label, files: files.into_iter().collect() }).collect();
     let links = links_of(repo, det, pieces, &edges);
-    Reaching { edges, links, routes }
+    Reaching { edges, links, routes, asks: asks.into_iter().collect() }
 }
 
 /// Level one's links: the edges, folded to the parts they join, and what the modules' dependencies add.

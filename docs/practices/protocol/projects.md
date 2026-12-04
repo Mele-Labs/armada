@@ -306,6 +306,8 @@ A called part carries no files, only the link in `links` that reaches it, and `l
 A part is `person`, `entry`, `service`, `store`, `outside` or, on levels two and three, `piece`.
 A piece names the part it is in as `within`, and a piece of another part keeps that part's name there.
 A project that holds several repositories names the repository in `manifest_id`, and a part id that two repositories share is told apart as `id@manifest`.
+Every part but the people names it there, so Bridge frames each repository's parts together, and two stores of one name stay two.
+On level one, a route one repository names and only another declares links the part that names it to the part that serves it.
 
 Detection is table-driven and reads, never runs.
 The tables are `crates/fleet-system-map/src/known.toml`, so a vendor's name is data and not code.

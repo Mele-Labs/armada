@@ -8,7 +8,7 @@ use ipc::{PartOrigin, SystemMap, SystemPartKind};
 use store::KeptFeature;
 
 use fleet::test_support::tmp::TempDir;
-use fleet::system_map::{read_for_test, read_in_for_test};
+use fleet::system_map::{read_for_test, read_in_for_test, read_several_for_test};
 
 pub(super) fn write(root: &Path, path: &str, text: &str) {
     let file = root.join(path);
@@ -396,4 +396,33 @@ fn a_folder_with_code_and_no_manifest_of_its_own_is_a_part_of_the_package_that_h
     let found: Vec<(&str, &[String])> = map.parts.iter().map(|one| (one.id.as_str(), one.paths.as_slice())).collect();
     assert!(map.parts.iter().any(|one| one.paths == ["web/"] && one.kind == SystemPartKind::Entry), "the root package is read as the folder: {found:?}");
     assert!(map.parts.iter().all(|one| one.paths.iter().all(|path| path.starts_with("web/"))), "and nothing outside it: {found:?}");
+}
+
+/// One repository of a project of two: a FastAPI server over PostgreSQL, the one shaped like the other.
+fn a_server_over_postgres(root: &Path, route: &str, client: Option<&str>) {
+    write(root, "requirements.txt", "fastapi\n");
+    write(root, "docker-compose.yml", "services:\n  db:\n    image: postgres:16\n");
+    write(root, "backend/app/main.py", &format!("from fastapi import FastAPI\napp = FastAPI()\n\n@app.get(\"{route}\")\ndef one(): pass\n"));
+    if let Some(url) = client {
+        write(root, "backend/app/rates_client.py", &format!("\"\"\"Asks the rates service.\"\"\"\nimport requests\nURL = \"{url}\"\n"));
+    }
+}
+
+#[test]
+fn a_project_of_two_repositories_keeps_each_part_with_its_own_and_links_a_call_across() {
+    let (shop, rates) = (TempDir::new(), TempDir::new());
+    a_server_over_postgres(shop.path(), "/orders", Some("http://rates:8080/rates/latest"));
+    a_server_over_postgres(rates.path(), "/rates/latest", None);
+    let map = read_several_for_test(&[(shop.path(), "shop"), (rates.path(), "rates")]);
+    let found: Vec<(&str, Option<&str>)> = map.parts.iter().map(|one| (one.id.as_str(), one.manifest_id.as_ref().map(|id| id.as_str()))).collect();
+
+    let stores: Vec<(&str, Option<&str>)> = map.parts.iter().filter(|one| one.kind == SystemPartKind::Store).map(|one| (one.id.as_str(), one.manifest_id.as_ref().map(|id| id.as_str()))).collect();
+    assert_eq!(stores, [("store-postgresql@shop", Some("shop")), ("store-postgresql@rates", Some("rates"))], "each repository's PostgreSQL stays its own: {found:?}");
+    assert!(map.parts.iter().filter(|one| one.kind != SystemPartKind::Person).all(|one| one.manifest_id.is_some()), "every part names its repository: {found:?}");
+    assert!(part(&map, "people").manifest_id.is_none(), "whoever uses it is in none");
+
+    assert_eq!(linked(&map, "fastapi-backend@shop", "fastapi-backend@rates"), Some(Some("/rates/latest".to_string())), "a route one names and the other declares links them across: {:?}", map.links);
+    assert!(linked(&map, "fastapi-backend@rates", "fastapi-backend@shop").is_none(), "and only the way it is called");
+    assert!(linked(&map, "fastapi-backend@shop", "store-postgresql@shop").is_some() && linked(&map, "fastapi-backend@rates", "store-postgresql@rates").is_some(), "each server keeps its own store: {:?}", map.links);
+    assert!(linked(&map, "fastapi-backend@shop", "store-postgresql@rates").is_none(), "and never the other's");
 }

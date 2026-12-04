@@ -157,7 +157,7 @@ fn mapped(member: &Member) -> Arc<Mapped> {
             api.wire.name = format!("{service} API");
         }
     }
-    let map = Arc::new(Mapped { manifest: member.manifest.clone(), folders: member.folders.clone(), parts, pieces, edges: reach.edges, links: reach.links, files: repo.layout.files, kit, routes: reach.routes });
+    let map = Arc::new(Mapped { manifest: member.manifest.clone(), folders: member.folders.clone(), parts, pieces, edges: reach.edges, links: reach.links, files: repo.layout.files, kit, routes: reach.routes, asks: reach.asks });
     if !head.is_empty() {
         held().lock().unwrap_or_else(PoisonError::into_inner).insert(key, (head, Arc::clone(&map)));
     }
@@ -206,6 +206,13 @@ pub fn read_lit_for_test(root: &Path, manifest: &str, feature: &store::KeptFeatu
     let features = vec![feature.clone()];
     let filed = |_: &str, _: &str| false;
     Ground { project: "p", maps: &maps, features: &features, filed: &filed, additions: &[], librarian_at: None }.level_one_lit(feature)
+}
+
+/// Level one of a project of several checkouts, each `(root, manifest)`, for the tests.
+pub fn read_several_for_test(members: &[(&Path, &str)]) -> SystemMap {
+    let maps: Vec<Arc<Mapped>> = members.iter().map(|(root, manifest)| mapped(&Member { manifest: (*manifest).to_string(), root: root.to_path_buf(), folders: Vec::new(), kit: Vec::new() })).collect();
+    let filed = |_: &str, _: &str| false;
+    Ground { project: "p", maps: &maps, features: &[], filed: &filed, additions: &[], librarian_at: None }.level_one()
 }
 
 /// One level of the map of the checkout at `root`, for the tests: no store, no Fleet, features given.

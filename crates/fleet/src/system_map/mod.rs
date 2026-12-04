@@ -18,7 +18,7 @@ use ipc::{AnswerSystemAddition, SystemFolder, SystemMap, WireError};
 use crate::daemon::Fleet;
 
 #[cfg(any(test, feature = "test-support"))]
-pub use fleet_system_map::{read_for_test, read_in_for_test, read_lit_for_test};
+pub use fleet_system_map::{read_for_test, read_in_for_test, read_lit_for_test, read_several_for_test};
 
 const RUNNING: &str = "fleet.system_librarian_running";
 

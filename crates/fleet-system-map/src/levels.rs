@@ -155,6 +155,30 @@ impl Ground<'_> {
         self.maps[repo].parts.iter().any(|part| part.screen && part.wire.paths.iter().any(|prefix| holds(prefix, path)))
     }
 
+    /// Level one's links between repositories: a piece of one naming a route only another declares. As within one, a link of
+    /// several routes has no label.
+    fn links_across(&self) -> Vec<SystemLink> {
+        use std::collections::{BTreeMap, BTreeSet};
+        if !self.several() {
+            return Vec::new();
+        }
+        let mut served: BTreeMap<String, Vec<(usize, usize, &str)>> = BTreeMap::new();
+        for (repo, map) in self.maps.iter().enumerate() {
+            for (part, route) in &map.routes {
+                served.entry(crate::scanning::normal(route)).or_default().push((repo, *part, route));
+            }
+        }
+        let mut folded: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
+        for (repo, map) in self.maps.iter().enumerate() {
+            for (piece, key) in &map.asks {
+                for (there, part, route) in served.get(key).into_iter().flatten().filter(|(there, _, _)| *there != repo) {
+                    folded.entry((self.part_id(repo, map.pieces[*piece].part), self.part_id(*there, *part))).or_default().insert((*route).to_string());
+                }
+            }
+        }
+        folded.into_iter().map(|((from, to), routes)| SystemLink { label: (routes.len() == 1).then(|| routes.into_iter().next().unwrap_or_default()), from, to, step: None }).collect()
+    }
+
     /// Level one.
     pub(super) fn level_one(&self) -> SystemMap {
         let mut parts = vec![SystemPart {
@@ -184,6 +208,7 @@ impl Ground<'_> {
                 SystemLink { from: id_of(&link.from), to: id_of(&link.to), label: link.label.clone(), step: None }
             }));
         }
+        links.extend(self.links_across());
         for added in self.additions {
             let manifest = self.maps.iter().position(|map| map.manifest == added.manifest).unwrap_or(0);
             held.push((manifest, format!("added-{}", added.id), added.paths.clone()));

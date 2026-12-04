@@ -64,6 +64,8 @@ pub struct Mapped {
     pub kit: Vec<(usize, super::repo::KitServer)>,
     /// The routes the code serves, as declared, and the part each is in.
     pub routes: Vec<(usize, String)>,
+    /// The paths a piece names that no server of this repository declares, normalised: another repository's routes, maybe.
+    pub(super) asks: Vec<(usize, String)>,
 }
 
 impl Mapped {
