@@ -26,15 +26,20 @@ pub(crate) fn take_of_digit(key: &str, takes: usize) -> Option<usize> {
 /// A scene's JSON drawn to fill its width: it stands as tall as its canvas's own shape asks, up to `tall`, and is centred
 /// where that leaves room at the sides. `flat` draws it with square corners.
 pub(crate) fn scene_column(key: &str, text: &str, tall: gpui::Pixels, look: &Look, flat: bool) -> Option<AnyElement> {
-    scene_fitted(key, text, tall, look, flat, Fit::Column)
+    scene_fitted(key, text, tall, look, flat, Fit::Column, None)
 }
 
 /// As `scene_column`, with a mock drawn up to twice its own size so it fills its width: a take in the Needs you card.
 pub(crate) fn scene_filling(key: &str, text: &str, tall: gpui::Pixels, look: &Look) -> Option<AnyElement> {
-    scene_fitted(key, text, tall, look, false, Fit::Fill)
+    scene_fitted(key, text, tall, look, false, Fit::Fill, None)
 }
 
-fn scene_fitted(key: &str, text: &str, tall: gpui::Pixels, look: &Look, flat: bool, fit: Fit) -> Option<AnyElement> {
+/// A take of a score vote, filling (`fill`) or in its column, with his marks on its named parts.
+pub(crate) fn scene_scored(key: &str, text: &str, tall: gpui::Pixels, look: &Look, flat: bool, fill: bool, score: std::rc::Rc<crate::scene::Score>) -> Option<AnyElement> {
+    scene_fitted(key, text, tall, look, flat, if fill { Fit::Fill } else { Fit::Column }, Some(score))
+}
+
+fn scene_fitted(key: &str, text: &str, tall: gpui::Pixels, look: &Look, flat: bool, fit: Fit, score: Option<std::rc::Rc<crate::scene::Score>>) -> Option<AnyElement> {
     let raw: ipc::RawScene = ipc::decode("a part's scene", text.as_bytes()).ok()?;
     let scene = crate::scene::read(key, &raw)?;
     // The canvas's shape is known once it has been drawn; the frame before that draws at a plain 16 to 10 and draws again.
@@ -55,7 +60,10 @@ fn scene_fitted(key: &str, text: &str, tall: gpui::Pixels, look: &Look, flat: bo
                     .aspect_ratio(ratio)
                     .overflow_hidden()
                     .when(!flat, |picture| picture.rounded(look.length(token::RADIUS_MD)))
-                    .child(crate::scene::view(SharedString::from(key.to_string()), scene, fit, Clock::default(), Lens::default())),
+                    .child(match score {
+                        Some(score) => crate::scene::view_scored(SharedString::from(key.to_string()), scene, fit, Lens::default(), score).into_any_element(),
+                        None => crate::scene::view(SharedString::from(key.to_string()), scene, fit, Clock::default(), Lens::default()).into_any_element(),
+                    }),
             )
             .into_any_element(),
     )
@@ -71,8 +79,8 @@ pub(crate) struct Tile<'a> {
     pub whole: &'a str,
     /// Drawn after the title, such as the pick's mark, in its ink.
     pub mark: Option<(&'static str, Hsla)>,
-    /// At the head's start: a radio, or the key that picks it.
-    pub lead: AnyElement,
+    /// At the head's start: a radio, or the key that picks it. None where no take is picked.
+    pub lead: Option<AnyElement>,
     /// At the head's end, such as the way to see it larger.
     pub tail: Option<AnyElement>,
     /// The picture under the head.
@@ -94,7 +102,7 @@ pub(crate) fn take_tile(tile: Tile, look: &Look) -> Stateful<Div> {
         .gap(look.length(token::SPACE_2))
         .px(look.length(token::SPACE_3))
         .py(look.length(token::SPACE_2))
-        .child(lead)
+        .children(lead)
         .child(
             div()
                 .id(SharedString::from(format!("take-title:{key}:{at}")))

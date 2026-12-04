@@ -327,15 +327,15 @@
   gap: var(--space-2);
 }
 
-/* The reader: the band fills the head under the status bar, its title at text-xl, and the words follow. */
+/* The reader: the band fills the head under the status bar, one row of what it is and where it stands, then what it is for. */
 .pk-reader__head {
   --ink: var(--status-not-started);
   display: flex;
   flex: none;
   flex-direction: column;
   gap: var(--space-2);
-  padding: calc(env(safe-area-inset-top) + var(--space-2)) var(--space-3) var(--space-3)
-    var(--space-4);
+  padding: calc(env(safe-area-inset-top) + var(--space-1)) var(--space-2) var(--space-2)
+    var(--space-3);
   border-bottom: var(--border-width) solid color-mix(in srgb, var(--ink) 40%, transparent);
   background: color-mix(in srgb, var(--ink) 18%, var(--bg-raised));
 }
@@ -352,27 +352,63 @@
 .pk-reader__head[data-stand="dismissed"] {
   --ink: var(--status-killed);
 }
+/* The title gives way to everything else on the row, cut short at its end. */
 .pk-reader__top {
   display: flex;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   min-width: 0;
+}
+.pk-reader__top > * {
+  flex: none;
+}
+.pk-reader__top > .pk-reader__title {
+  flex: 1 1 0;
 }
 .pk-reader__title {
-  flex: 1;
   min-width: 0;
   margin: 0;
+  overflow: hidden;
   color: var(--fg-default);
-  font-size: var(--text-xl);
+  font-size: var(--text-base);
   font-weight: var(--weight-heading);
-  line-height: var(--leading-xl);
+  line-height: var(--leading-base);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* What it is for: one line cut short, the whole sentence once tapped. Its press reaches into the gap above and the padding below. */
+.pk-reader__for {
+  position: relative;
+  display: block;
+  min-width: 0;
+  padding: calc(var(--space-1) * 1.5) 0;
+  border: 0;
+  background: none;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+  text-align: start;
+  cursor: pointer;
+}
+.pk-reader__for-line {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pk-reader__for::before {
+  content: "";
+  position: absolute;
+  inset: calc(var(--space-2) * -1) 0;
+}
+.pk-reader__for[data-whole="true"] .pk-reader__for-line {
+  white-space: normal;
   overflow-wrap: anywhere;
 }
-.pk-reader__strip {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
+.pk-reader__for:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
 }
 .pk-reader__acts {
   display: flex;

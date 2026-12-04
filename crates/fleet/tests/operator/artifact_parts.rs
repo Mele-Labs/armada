@@ -41,6 +41,20 @@ fn takes(id: &SessionId, title: &str) -> AddPart {
     )
 }
 
+/// A `score` takes part `layout` whose takes `a` and `b` are each marked on `header` and `rail`.
+fn scored_takes(id: &SessionId, title: &str) -> AddPart {
+    added(
+        id,
+        &format!(
+            r#""title":"{title}","part":{{"id":"layout","kind":"takes","form":"score","parts":["header","rail"],"question":"Which parts of each layout stay?","takes":[{{"id":"a","title":"Left","scene":{TAKE_A}}},{{"id":"b","title":"Right","scene":{TAKE_B}}}]}}"#
+        ),
+    )
+}
+
+fn mark(take: &str, part: &str, keep: bool) -> ipc::VoteMark {
+    ipc::VoteMark { take: take.into(), part: part.into(), keep }
+}
+
 fn buttons(id: &SessionId, title: &str) -> AddPart {
     added(id, &format!(r#""title":"{title}","part":{{"id":"go","kind":"buttons","actions":[{{"id":"ship","act":"message","label":"Ship it","brief":"ship it"}}]}}"#))
 }
@@ -55,6 +69,7 @@ fn answer(id: &SessionId, artifact: &str, part: &str, drawn: &str, how: PartHow)
         take: None,
         words: (how == PartHow::SentBack).then(|| String::from("Change it.")),
         notes: Default::default(),
+        marks: Vec::new(),
         extras: Default::default(),
     }
 }
@@ -215,6 +230,67 @@ async fn takes_are_answered_by_one_pick_and_approve_of_the_whole_never_stands_in
     assert!(his_list(&rig, &id).await.is_empty(), "one pick settles it");
     let said = told(&rig.rows(&id).await);
     assert!(said.iter().any(|one| one.contains("layout") && one.contains("Right")), "the pick is told naming the part and the take: {said:?}");
+}
+
+#[tokio::test]
+async fn a_score_answer_keeps_his_marks_as_the_parts_vote_and_tells_the_job_what_each_take_keeps_and_drops() {
+    let rig = rig_placing(None);
+    let id = rig.start().await;
+    rig.fleet.add_part(None, scored_takes(&id, "Catalog")).await.unwrap();
+    let layout = artifacts(&rig, &id).await[0].parts[0].clone();
+
+    let mut scored = answer(&id, "sketch:Catalog", "layout", &layout.drawn, PartHow::Picked);
+    scored.marks = vec![mark("a", "header", true), mark("a", "rail", false), mark("b", "rail", true)];
+    let done = Arc::clone(&rig.fleet).answer_part(scored.clone()).await.unwrap();
+    assert_eq!((done.state, done.item.as_deref()), (ArtifactState::Approved, None));
+    assert_eq!(done.parts[0].state, PartState::Picked);
+    assert!(his_list(&rig, &id).await.is_empty(), "his marks settle it");
+
+    // Kept as the part's vote, so Bridge and Pocket draw his marks back.
+    let held = artifacts(&rig, &id).await;
+    let votes: Vec<(&str, &ipc::VoteResult)> = held[0].votes.iter().map(|cast| (cast.vote.as_str(), &cast.result)).collect();
+    assert_eq!(votes, [("layout", &ipc::VoteResult::Score { marks: scored.marks.clone(), notes: Default::default() })]);
+
+    let said = told(&rig.rows(&id).await);
+    let vote = said.iter().find(|one| one.contains("Which parts of each layout stay?")).unwrap_or_else(|| panic!("his marks are told: {said:?}"));
+    assert!(vote.contains("Left: keeps header; drops rail") && vote.contains("Right: keeps rail"), "each take's kept and dropped parts: {vote}");
+}
+
+#[tokio::test]
+async fn a_score_answer_marking_a_part_the_vote_does_not_name_is_refused_and_nothing_is_told() {
+    let rig = rig_placing(None);
+    let id = rig.start().await;
+    rig.fleet.add_part(None, scored_takes(&id, "Catalog")).await.unwrap();
+    let layout = artifacts(&rig, &id).await[0].parts[0].clone();
+    let before = told(&rig.rows(&id).await).len();
+
+    let mut scored = answer(&id, "sketch:Catalog", "layout", &layout.drawn, PartHow::Picked);
+    scored.marks = vec![mark("a", "header", true), mark("a", "footer", false)];
+    let unknown = refused(Arc::clone(&rig.fleet).answer_part(scored).await);
+    assert_eq!(unknown.code, "fleet.page_vote_takes");
+    assert!(unknown.message.contains("names no part `footer`") && unknown.message.contains("header, rail"), "it names the parts it holds: {}", unknown.message);
+
+    let mut none = answer(&id, "sketch:Catalog", "layout", &layout.drawn, PartHow::Picked);
+    none.marks = Vec::new();
+    assert_eq!(refused(Arc::clone(&rig.fleet).answer_part(none).await).code, "fleet.part_answer_empty", "a score answer with no marks says nothing");
+
+    assert_eq!(artifacts(&rig, &id).await[0].parts[0].state, PartState::Open, "still asking");
+    assert_eq!(told(&rig.rows(&id).await).len(), before, "nothing is sent");
+}
+
+#[tokio::test]
+async fn a_score_answer_on_a_pick_part_is_refused() {
+    let rig = rig_placing(None);
+    let id = rig.start().await;
+    rig.fleet.add_part(None, takes(&id, "Catalog")).await.unwrap();
+    let layout = artifacts(&rig, &id).await[0].parts[0].clone();
+
+    let mut scored = answer(&id, "sketch:Catalog", "layout", &layout.drawn, PartHow::Picked);
+    scored.marks = vec![mark("a", "header", true)];
+    let wrong = refused(Arc::clone(&rig.fleet).answer_part(scored).await);
+    assert_eq!(wrong.code, "fleet.part_how");
+    assert!(wrong.message.contains("is a pick vote") && wrong.message.contains("`take`"), "it says what a pick sends: {}", wrong.message);
+    assert_eq!(artifacts(&rig, &id).await[0].parts[0].state, PartState::Open);
 }
 
 #[tokio::test]

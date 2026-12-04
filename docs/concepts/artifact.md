@@ -114,7 +114,8 @@ Words and a drawing that only inform get nothing, and buttons act when pressed.
 **Rule.** Takes are a vote, never an Approve.
 A takes part is answered by a pick that names one of its takes, or by his Ask for changes with his words, which picks none of them and tells the Job what to change.
 An Approve on it is refused with a sentence saying to send a pick or ask for changes.
-A `rank` or `score` takes part is cast with `cast_page_vote`.
+A `score` takes part is answered by `picked` with his marks, a keep or a drop on each named part of each take, kept as the part's vote and told as a page's score is.
+A `rank` takes part is cast with `cast_page_vote`.
 
 **Rule.** **Takes stand alone**, with no explaining drawing beside them (the owner, 19 Nov 2026).
 An artifact that holds takes holds no drawing and no other part, and takes go on no artifact that holds one.
