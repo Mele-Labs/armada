@@ -1,6 +1,6 @@
-//! Talk: a press on the mic, or ⌥Space held in the box, listens, and each word heard joins the
-//! box. Nothing is sent by it. What a hearing is lives in `crate::voice`; this file is the button,
-//! its held key, and the card that says why a hearing stopped (`SessionComposer.tsx`, `Talk`).
+//! Talk: a press on the mic, or ⌥Space held in the box, listens, and what is heard shows in the
+//! box as he talks, read again as the recogniser settles. Nothing is sent by it. What a hearing
+//! is lives in `crate::voice`; this file is the button, its held key, and the card that says why a hearing stopped (`SessionComposer.tsx`, `Talk`).
 //! A Job's box and the New Job request both hear through it, each as a [`Hears`].
 
 use gpui::{div, prelude::*, svg, AnyElement, ClickEvent, Context, Div, Entity, Stateful, FontWeight, KeyDownEvent, KeyUpEvent, ModifiersChangedEvent, Role, SharedString, Task, Window};
@@ -57,8 +57,42 @@ pub(crate) trait Hears: Sized + 'static {
     fn talk_box(&self) -> Entity<TextareaState>;
     /// The engine and where it hears from, or none where the box has nothing to hear for.
     fn talk_source(&mut self, cx: &mut Context<Self>) -> Option<(Engine, Source)>;
-    /// Words heard, in order, to join the box's text.
-    fn heard_words(&mut self, words: Vec<String>, window: &mut Window, cx: &mut Context<Self>);
+    /// The box shows `transcript`, everything heard so far, in place of what `shown` put there last.
+    fn heard(&mut self, shown: &mut Shown, transcript: &str, window: &mut Window, cx: &mut Context<Self>);
+}
+
+/// What one hearing put in the box: the text it follows, and the words of the transcript shown after it.
+#[derive(Default)]
+pub(crate) struct Shown {
+    before: String,
+    /// The transcript's first words, which are part of `before`: those shown when he changed the box mid-hearing.
+    skip: usize,
+    /// How many words the last transcript had.
+    seen: usize,
+    tail: String,
+}
+
+impl Shown {
+    fn text(&self) -> String {
+        if self.tail.is_empty() {
+            self.before.clone()
+        } else {
+            voice::joined(&self.before, &self.tail)
+        }
+    }
+
+    /// The box's text, `now`, with `transcript` in place of the one shown last. What he typed before Talk, or
+    /// while it hears, stays as he left it, and only words past those already shown follow it.
+    pub(crate) fn show(&mut self, now: &str, transcript: &str) -> String {
+        if now != self.text() {
+            self.before = now.to_string();
+            self.skip = self.seen;
+        }
+        let words: Vec<&str> = transcript.split_whitespace().collect();
+        self.seen = words.len();
+        self.tail = words.get(self.skip..).map(|words| words.join(" ")).unwrap_or_default();
+        self.text()
+    }
 }
 
 /// The engine and source for a box: a mock box hears `script`, a live one the helper.
@@ -142,13 +176,14 @@ pub(crate) fn start<T: Hears>(this: &mut T, held: bool, window: &mut Window, cx:
     let heard = hearing.heard.clone();
     talk.hearing = Some(hearing);
     let task = cx.spawn_in(window, async move |this, cx| {
+        let mut shown = Shown::default();
         while let Ok(first) = heard.recv().await {
             let mut batch = vec![first];
             while let Ok(more) = heard.try_recv() {
                 batch.push(more);
             }
             let over = batch.iter().any(|one| matches!(one, Heard::End(_)));
-            if this.update_in(cx, |this, window, cx| heard_batch(this, mine, batch, window, cx)).is_err() || over {
+            if this.update_in(cx, |this, window, cx| heard_batch(this, mine, &mut shown, batch, window, cx)).is_err() || over {
                 break;
             }
         }
@@ -172,13 +207,13 @@ pub(crate) fn end<T: Hears>(this: &mut T, cx: &mut Context<T>) {
     cx.notify();
 }
 
-/// A batch from a hearing: its words join the box, folded into one redraw.
-fn heard_batch<T: Hears>(this: &mut T, mine: u64, batch: Vec<Heard>, window: &mut Window, cx: &mut Context<T>) {
-    let mut words = Vec::new();
+/// A batch from a hearing: its last transcript shows in the box, folded into one redraw.
+fn heard_batch<T: Hears>(this: &mut T, mine: u64, shown: &mut Shown, batch: Vec<Heard>, window: &mut Window, cx: &mut Context<T>) {
+    let mut transcript = None;
     for one in batch {
         let talk = this.talk();
         match one {
-            Heard::Word(word) => words.push(word),
+            Heard::Guess(text) | Heard::Said(text) => transcript = Some(text),
             // A hearing that ended on its own leaves the button; a stop he pressed already did, and a newer hearing is not this one's.
             Heard::End(why) if mine == talk.count => {
                 talk.hearing = None;
@@ -201,15 +236,10 @@ fn heard_batch<T: Hears>(this: &mut T, mine: u64, batch: Vec<Heard>, window: &mu
             Heard::Dictate => {}
         }
     }
-    if !words.is_empty() {
-        this.heard_words(words, window, cx);
+    if let Some(transcript) = transcript {
+        this.heard(shown, &transcript, window, cx);
     }
     cx.notify();
-}
-
-/// The words heard joined to `text`, as a box shows them.
-pub(crate) fn joined_all(text: String, words: &[String]) -> String {
-    words.iter().fold(text, |text, word| voice::joined(&text, word))
 }
 
 impl JobView {
@@ -239,9 +269,12 @@ impl Hears for JobView {
         Some((engine, source_for(engine, self.fleet.is_none(), script)))
     }
 
-    fn heard_words(&mut self, words: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
+    fn heard(&mut self, shown: &mut Shown, transcript: &str, window: &mut Window, cx: &mut Context<Self>) {
         let held = self.kept(cx);
-        self.set_words(Kept { text: joined_all(held.text, &words), tags: held.tags }, window, cx);
+        let text = shown.show(&held.text, transcript);
+        if text != held.text {
+            self.set_words(Kept { text, tags: held.tags }, window, cx);
+        }
     }
 }
 
@@ -412,4 +445,41 @@ fn marked(look: &Look, text: &'static str) -> impl IntoElement {
         line = line.child(if at % 2 == 1 { div().font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).child(part) } else { div().child(part) });
     }
     line
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_transcript_takes_the_place_of_the_last_and_what_he_typed_stays() {
+        let mut shown = Shown::default();
+        assert_eq!(shown.show("Note:", "check"), "Note: check");
+        assert_eq!(shown.show("Note: check", "Czech the"), "Note: Czech the", "the recogniser's rewrite replaces its guess");
+        assert_eq!(shown.show("Note: Czech the", "check the queue"), "Note: check the queue");
+        // He types while it hears: what he typed stays, and only words past those shown follow it.
+        assert_eq!(shown.show("Note: check the queue, then", "check the queue now"), "Note: check the queue, then now");
+        assert_eq!(shown.show("Note: check the queue, then now", "check the queue now."), "Note: check the queue, then now.");
+    }
+
+    #[gpui::test]
+    fn a_partial_transcript_shows_in_the_box_before_the_final_one(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = super::super::parts_fold::rooted_job(cx, "job-view", "mock-02", gpui::size(gpui::px(1400.), gpui::px(1200.)), |_| {});
+        let text = |cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, cx| view.kept(cx).text);
+        view.update_in(cx, |view, window, cx| view.set_words(Kept { text: "Note:".into(), tags: Vec::new() }, window, cx));
+        let mut shown = Shown::default();
+        let mut hear = |heard: Heard, cx: &mut gpui::VisualTestContext| {
+            view.update_in(cx, |view, window, cx| {
+                let mine = view.composer.talk.count;
+                heard_batch(view, mine, &mut shown, vec![heard], window, cx);
+            });
+            cx.run_until_parked();
+        };
+        hear(Heard::Guess("check the".into()), cx);
+        assert_eq!(text(cx), "Note: check the", "the partial shows while he talks, after what he typed");
+        hear(Heard::Guess("check the queue".into()), cx);
+        assert_eq!(text(cx), "Note: check the queue");
+        hear(Heard::Said("Check the queue.".into()), cx);
+        assert_eq!(text(cx), "Note: Check the queue.", "the final takes the partial's place");
+    }
 }
