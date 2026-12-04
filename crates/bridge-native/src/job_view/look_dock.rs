@@ -318,7 +318,7 @@ impl JobView {
             Kind::Pictures(options) => self.look_question(id, row, options, look, cx),
             Kind::Sketch => self.look_sketch(id, row, look, cx),
             Kind::Walk(url) => self.look_walk(id, row, url, look, cx),
-            Kind::Command { command, steps } => self.look_command(id, row, command, steps, look, cx),
+            Kind::Command { command, steps } => self.look_command(id, row, Some(command), steps, look, cx),
         };
         Some(page)
     }
@@ -467,45 +467,21 @@ impl JobView {
 
     // ---- A command ---------------------------------------------------------------------------------------------
 
-    /// The steps as chips joined by chevrons, the command in a mono well under them, and Run. A command meant for
-    /// another Mac has no Run: a chip names that Mac in its place.
-    fn look_command(&self, id: &SharedString, row: &NeedsYouRow, command: &str, steps: &[String], look: &Look, cx: &Context<Self>) -> AnyElement {
-        let mark = self.dock_of(id).and_then(|dock| dock.runs.get(command).cloned());
+    /// A command or a procedure whole, as the card draws it: its words with Run, Copy, Done and ×, the numbered steps with a command
+    /// in backticks as code, then the command in a mono well, and its run under it. A command meant for another Mac has no Run: a
+    /// chip names that Mac, and Copy stands in its place. A procedure with no command has the steps alone.
+    pub(super) fn look_command(&self, id: &SharedString, row: &NeedsYouRow, command: Option<&str>, steps: &[String], look: &Look, cx: &Context<Self>) -> AnyElement {
+        let mark = command.and_then(|command| self.dock_of(id).and_then(|dock| dock.runs.get(command).cloned()));
         let held = matches!(mark, Some(super::dock::RunMark::Running | super::dock::RunMark::Passed));
-        let last = steps.len().saturating_sub(1);
-        let chips = steps.iter().enumerate().flat_map(|(at, step)| {
-            let chip = labelled(
-                div()
-                    .id(SharedString::from(format!("look-step:{at}")))
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .h(look.length(token::H_CONTROL_SM))
-                    .px(look.length(token::SPACE_3))
-                    .rounded_full()
-                    .border(look.length(token::BORDER_WIDTH))
-                    .border_color(look.color(token::ACCENT).opacity(0.45))
-                    .bg(look.color(token::ACCENT_FAINT))
-                    .text_size(look.length(token::TEXT_XS))
-                    .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
-                    .text_color(look.color(token::FG_DEFAULT))
-                    .child(SharedString::from(step.clone())),
-                Role::ListItem,
-                format!("Step {}: {step}", at + 1),
-            )
-            .into_any_element();
-            let join = (at < last).then(|| div().flex_none().child(glyph(look, "chevron-right", Size::Small, look.color(token::FG_SUBTLE))).into_any_element());
-            std::iter::once(chip).chain(join)
-        });
-        let command_text = command.to_string();
-        let run_text = command.to_string();
         let macs = crate::pairing::macs(cx);
         let away = super::run_mac::elsewhere(macs, row.on.as_deref());
-        let on = away.as_deref().map(|name| {
+        let on = command.and(away.as_deref()).map(|name| {
             let hue = macs.iter().find(|one| one.name == name).map_or_else(|| look.color(token::FG_MUTED), |one| crate::settings::macs::colour_of(look, one.colour));
             crate::pairing::pill_capped(look, "look-run-on".into(), &format!("On {name}"), hue)
         });
-        let run = away.is_none().then(|| {
+        // Run runs it where the Job works; for a command meant for another Mac, Copy stands in its place.
+        let run = command.filter(|_| away.is_none()).map(|command| {
+            let run_text = command.to_string();
             labelled(
                 button(look, "look-run", "Run", Tone::Primary, false, None, !held).when(!held, |press| {
                     press.on_click(cx.listener(move |this, _, window, cx| this.run_item(run_text.clone(), window, cx)))
@@ -514,40 +490,34 @@ impl JobView {
                 "Run",
             )
         });
-        let copy_text = command.to_string();
-        let copy = labelled(
-            button(look, "look-copy", "Copy", Tone::Secondary, false, None, true)
-                .tooltip(tip("Copy the command, to run it on another Mac"))
-                .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(copy_text.clone()))),
-            Role::Button,
-            "Copy",
-        );
-        // He ran it himself, here or on another Mac: Done closes it, as a To do row's Done does.
+        let copy = command.map(|command| {
+            let copy_text = command.to_string();
+            labelled(
+                button(look, "look-copy", "Copy", Tone::Secondary, false, None, true)
+                    .tooltip(tip("Copy the command, to run it on another Mac"))
+                    .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(copy_text.clone()))),
+                Role::Button,
+                "Copy",
+            )
+        });
+        // He did it himself, here or on another Mac: Done closes it, as a To do row's Done does.
         let done = (row.source == ipc::WaitingSource::Agent).then(|| {
             let item = row.id.clone();
             labelled(
                 button(look, "look-done", "Done", Tone::Secondary, false, None, true)
-                    .tooltip(tip("You ran it: close this and tell the Job"))
+                    .tooltip(tip("You did it: close this and tell the Job"))
                     .on_click(cx.listener(move |this, _, window, cx| this.done_row(&item, None, window, cx))),
                 Role::Button,
                 "Done",
             )
         });
-        let well_text = command.to_string();
         let ran = mark.as_ref().map(|mark| {
             let (icon, said) = mark.look();
             div().id("look-run-mark").flex_none().tooltip(tip(said)).child(glyph(look, icon, Size::Small, look.color(token::FG_MUTED)))
         });
-        div()
-            .w_full()
-            .flex()
-            .flex_col()
-            .gap(look.length(token::SPACE_3))
-            .child(div().flex().items_center().gap(look.length(token::SPACE_3)).child(div().flex_1().min_w_0().child(self.look_title(&row.text, look))).children(ran).children(on).child(copy).children(done).children(run))
-            .children((!steps.is_empty()).then(|| {
-                labelled(div().id("look-steps").w_full().flex().flex_wrap().items_center().gap(look.length(token::SPACE_2)).children(chips), Role::List, "Steps")
-            }))
-            .child(labelled(
+        let well = command.map(|command| {
+            let well_text = command.to_string();
+            labelled(
                 div()
                     .id("look-command")
                     .w_full()
@@ -563,11 +533,33 @@ impl JobView {
                     .text_size(look.length(token::TEXT_XS))
                     .line_height(look.length(token::LEADING_XS))
                     .text_color(look.color(token::FG_DEFAULT))
-                    .child(SharedString::from(command_text)),
+                    .child(SharedString::from(command.to_string())),
                 Role::Group,
                 "Command",
-            ))
-            .children(crate::terminal::run::under_item(id, command, cx))
+            )
+        });
+        div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(look.length(token::SPACE_3))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(look.length(token::SPACE_3))
+                    .child(div().flex_1().min_w_0().child(self.look_title(&row.text, look)))
+                    .children(ran)
+                    .children(on)
+                    .children(copy)
+                    .children(done)
+                    .children(run)
+                    .children(self.away_button(row, look, cx)),
+            )
+            // The steps in order, a command in backticks as code, as the To do's steps are drawn.
+            .children((!steps.is_empty()).then(|| labelled(div().id("look-steps").w_full().child(self.step_lines(&row.id, steps, look)), Role::List, "Steps")))
+            .children(well)
+            .children(command.and_then(|command| crate::terminal::run::under_item(id, command, cx)))
             .into_any_element()
     }
 }

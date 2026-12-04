@@ -123,7 +123,8 @@ impl JobView {
         for (started, place) in crate::mock::asks_from_started(job) {
             let title = self.record(started, cx).and_then(|record| record.title.clone()).unwrap_or_else(|| "New Job".into());
             let asks = self.job_asks(started, None, cx).into_iter().filter(|item| !hidden.is_some_and(|hidden| hidden.contains(&item.id)));
-            queue.extend(asks.map(|item| (*place, Queued { item, from: Some((started.to_string(), title.clone())) })));
+            let asks: Vec<Item> = asks.filter(|item| !queue.iter().any(|(_, one)| one.item.job == item.job && one.item.id == item.id)).collect();
+            queue.extend(asks.into_iter().map(|item| (*place, Queued { item, from: Some((started.to_string(), title.clone())) })));
         }
         // An ask with no place stands last.
         queue.sort_by_key(|(place, one)| (if *place == 0 { u32::MAX } else { *place }, one.from.is_none()));
@@ -241,8 +242,19 @@ impl JobView {
                 }
                 _ => true,
             })
-            // A round, a plan, a drawing, a page, a draft and a build have asks of their own.
-            .filter(|row| !matches!(row.source, WaitingSource::Quiz | WaitingSource::Plan | WaitingSource::Sketch | WaitingSource::Document | WaitingSource::Draft | WaitingSource::ReadyToTry))
+            // A round has its own ask. A plan, a drawing, a page, a draft and a build of this Job have theirs where the sheet holds
+            // them; where it does not, and for a started Job's, the row is a dot of the card as any row is, and never a list's.
+            .filter(|row| row.source != WaitingSource::Quiz)
+            .filter(|row| {
+                let sheet = matches!(row.source, WaitingSource::Plan | WaitingSource::Sketch | WaitingSource::Document | WaitingSource::Draft | WaitingSource::ReadyToTry);
+                // Standing beside other asks, such a row is the sheet's, or already answered here while Fleet still lists it.
+                !(sheet
+                    && row.from.is_none()
+                    && (!held.is_empty()
+                        || self.sheet_item(job, &row.id, cx).is_some()
+                        || (row.source == WaitingSource::ReadyToTry && held.iter().any(|item| item.kind == Kind::Build))
+                        || (row.source == WaitingSource::Plan && held.iter().any(|item| item.kind == Kind::Plan))))
+            })
             // A walk the thread draws a card for is that card's.
             .filter(|row| !matches!(&row.act, NeedsYouAct::Walk { url } if self.walk_card_stands(job, url)))
             .filter(|row| !held.iter().any(|item| super::ask_line::same_item(&item.id, &row.id)))
@@ -254,7 +266,9 @@ impl JobView {
             .map(|row| {
                 let from = row.from.as_ref().map(|from| (from.session_id.as_str().to_string(), from.title.clone()));
                 let owner = from.as_ref().map_or_else(|| job.to_string(), |(owner, _)| owner.clone());
-                let item = Item { job: owner, id: row.id.clone(), kind: Kind::Row, name: row.text.clone(), since: row.since.as_str().to_string(), for_line: None, revision: None, send_back: false, read: false, artifact: None };
+                // A started Job's build to try is that Job's newest open build, read from its thread; until it is read, its row.
+                let build = (row.source == WaitingSource::ReadyToTry && from.is_some()).then(|| self.thread(&owner, cx).and_then(|held| super::review::builds_to_try(&owner, &held.items).pop())).flatten();
+                let item = build.unwrap_or_else(|| Item { job: owner, id: row.id.clone(), kind: Kind::Row, name: row.text.clone(), since: row.since.as_str().to_string(), for_line: None, revision: None, send_back: false, read: false, artifact: None });
                 Queued { item, from }
             })
             .collect();
@@ -291,14 +305,35 @@ impl JobView {
                     .into_any_element(),
             );
         }
+        // A command and a procedure are drawn whole, as are a row with no act at all: no row of the card is a bare title that a
+        // press cannot open.
+        let wire = self.needs_of(id, cx).and_then(|view| view.sections.iter().flat_map(|section| &section.rows).find(|one| one.id == *row));
+        match wire.map(|wire| (wire, &wire.act)) {
+            Some((wire, ipc::NeedsYouAct::Run { command })) => return Some(self.look_command(id, wire, Some(command), &[], look, cx)),
+            Some((wire, ipc::NeedsYouAct::Steps { steps, command })) => return Some(self.look_command(id, wire, command.as_deref(), steps, look, cx)),
+            Some((wire, ipc::NeedsYouAct::None)) if wire.source != ipc::WaitingSource::Handoff => {
+                let words = div().flex_1().min_w_0().text_size(look.length(token::TEXT_BASE)).line_height(look.length(token::LEADING_BASE)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(wire.text.clone()));
+                return Some(div().flex().items_start().gap(look.length(token::SPACE_3)).child(words).children(self.away_button(wire, look, cx)).into_any_element());
+            }
+            _ => {}
+        }
         let (things, _) = self.things(id, cx);
         let call = call_of(row);
-        let thing = things.iter().find(|thing| match thing {
+        let found = things.iter().find(|thing| match thing {
             super::dock::Thing::Row(one) => one.id == *row,
             super::dock::Thing::Ask(ask) => call == Some(ask.call.call.as_str()),
             super::dock::Thing::Lapsed(lapsed) => lapsed.id == *row,
             super::dock::Thing::Sheet(_) => false,
-        })?;
+        });
+        // A row of a page to review, which the card holds as it holds any row: as its line, and its press opens the sheet on it.
+        let own;
+        let thing = match found {
+            Some(thing) => thing,
+            None => {
+                own = self.needs_of(id, cx).and_then(|view| view.sections.iter().flat_map(|section| &section.rows).find(|one| one.id == *row)).map(super::dock::Thing::Row)?;
+                &own
+            }
+        };
         let answers = match thing {
             super::dock::Thing::Row(one) => one.source == ipc::WaitingSource::Handoff || super::needs_card::on_card(one) || !super::dock::row_options(one).is_empty(),
             _ => true,
@@ -577,7 +612,7 @@ impl JobView {
             Kind::Leftovers => self.leftovers_answers(now.job(), &item.id, look, cx),
             Kind::CheckAsk => self.check_ask_answers(now.job(), &item.id, look, cx),
             Kind::Artifact if now.from.is_none() => self.parts_inside(SHEET, artifact_in(item)?, Some(&item.name), page, look, cx),
-            Kind::Build if now.from.is_none() => self.build_answers(item, look, cx),
+            Kind::Build => self.build_answers(item, look, cx),
             Kind::Plan if now.from.is_none() => {
                 let record = self.record(id, cx)?;
                 let card = self.thread(id, cx).and_then(|held| held.head.plan.clone());

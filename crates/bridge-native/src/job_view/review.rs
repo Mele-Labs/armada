@@ -471,7 +471,7 @@ pub(super) fn build(job: &str, waiting: &[WaitingItem], head: &ThreadHead, threa
 }
 
 /// An item for each build of the Job still to answer, open or put off, each drawn as the Ready to try card draws it.
-fn builds_to_try(job: &str, thread: &[ThreadItem]) -> Vec<Item> {
+pub(super) fn builds_to_try(job: &str, thread: &[ThreadItem]) -> Vec<Item> {
     thread
         .iter()
         .filter_map(|one| match one {

@@ -573,7 +573,7 @@ mod tests {
     use gpui::{AppContext as _, Entity, Role, TestAppContext, VisualTestContext};
 
     use super::super::deck::Source;
-    use super::super::parts_fold::redraw;
+    use super::super::parts_fold::{drawn, redraw};
     use super::super::JobView;
 
     /// A Job on the mock scenario that waits a quiz round on it, with the round's card drawn.
@@ -857,6 +857,153 @@ mod tests {
         assert!(!hidden, "another refusal puts it back");
         let (_, hidden, said) = started_asking(cx, "fleet.session_waiting_unheld", "walk:armada://walk/docsIndex", walk, remove);
         assert!(hidden && !said, "nothing waits under it any more: it goes, and no refusal stands under it");
+    }
+
+    /// The first Job on screen over a Fleet that holds, for it, a Needs you of this one row, with nothing else waiting on it, and for
+    /// the second Job a thread holding `card`, a build to try. The stand-in Fleet refuses what is sent with `code`.
+    fn alone_over_fleet<'a>(cx: &'a mut TestAppContext, code: &'static str, section: &str, row: &str, card: Option<&str>) -> (Entity<JobView>, std::sync::Arc<std::sync::Mutex<Vec<(String, String)>>>, &'a mut VisualTestContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::look::init(cx);
+        });
+        let jobs = crate::mock::jobs("needs-quiz").expect("the fixture decodes");
+        let threads = crate::mock::threads("needs-quiz").expect("the threads decode");
+        let fleet = cx.new(crate::fleet::FleetConnection::idle);
+        let list = cx.new(|cx| crate::jobs::JobsList::mock_over(&jobs, fleet.clone(), cx));
+        // Drawn under the label root, so the book of what was drawn is cleared each frame and a test can ask that nothing is.
+        let (root, cx) = cx.add_window_view({
+            let (list, threads) = (list.clone(), threads.clone());
+            move |window, cx| super::super::parts_fold::Rooted::of(cx.new(|cx| JobView::new(list, Some(threads), window, cx)))
+        });
+        let view = root.read_with(cx, |root, _| root.view());
+        cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(900.)));
+        list.update(cx, |list, cx| list.open("mock-01".to_string().into(), cx));
+        redraw(cx);
+        let mut jobs = jobs;
+        jobs.iter_mut().filter(|one| one.id.as_str() == "mock-01").for_each(|one| one.waiting_for.clear());
+        list.update(cx, |list, cx| list.replace_records(jobs, cx));
+        let wire = format!(r#"{{"session_id":"mock-01","sections":[{{"kind":"{section}","label":"{section}","rows":[{row}]}}],"fold":true,"review_in_band":true,"glyphs":[]}}"#);
+        let held: ipc::NeedsYou = ipc::decode("NeedsYou", wire.as_bytes()).expect("the view decodes");
+        let (port, posted) = recording_fleet(code);
+        let below = card.map(|card| {
+            let mut thread = crate::mock::threads("needs-quiz").expect("the threads decode").get("mock-02").expect("the second Job's thread").clone();
+            thread.items = vec![ipc::decode::<ipc::ThreadItem>("item", card.as_bytes()).expect("the card decodes")];
+            thread.older = None;
+            thread
+        });
+        // The view is held as read for the Job's list as it stands now, so the card and the list tell one story.
+        let mut read_for = view.read_with(cx, |view, cx| {
+            let record = view.record("mock-01", cx).expect("the starter's record").clone();
+            view.needs_read_key("mock-01", &record, cx)
+        });
+        // A row of the Job below was read for that Job's own list too.
+        if row.contains(r#""from""#) {
+            let below = list.read_with(cx, |list, _| list.record("mock-02").expect("the Job below").waiting_for.clone());
+            read_for.below = vec![("mock-02".to_string(), below)];
+        }
+        fleet.update(cx, |fleet, cx| {
+            fleet.hold_needs("mock-01", held, read_for);
+            fleet.hold_threads(below);
+            fleet.connect_at(port, cx);
+        });
+        redraw(cx);
+        (view, posted, cx)
+    }
+
+    fn pressed(cx: &mut VisualTestContext, role: Role, name: &str) {
+        let at = cx
+            .update(|window, cx| cx.global::<crate::labels::LabelBook>().drawn(window.window_handle().window_id()).iter().rev().find(|one| one.role == role && one.name == name).map(|one| one.bounds.center()))
+            .unwrap_or_else(|| panic!("{name} is drawn"));
+        cx.simulate_click(at, gpui::Modifiers::none());
+        redraw(cx);
+    }
+
+    fn settle(cx: &mut VisualTestContext) {
+        for _ in 0..50 {
+            cx.run_until_parked();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+
+    /// A Job whose only wait is a Job it started offering a build to try: the Needs you card holds that build, no list is drawn, a
+    /// press on the folded band opens the card on it, and Looks good goes to Fleet under the Job that offered it.
+    #[gpui::test]
+    fn a_started_jobs_build_alone_is_the_card_and_looks_good_answers_under_that_job(cx: &mut TestAppContext) {
+        let row = r#"{"id":"try:mock-02","source":"ready_to_try","text":"Ready to try","since":"2026-12-04T09:00:00Z","glyph":{"kind":"waiting","said":"Ready to try"},"act":{"kind":"none"},"dismiss":"plain","from":{"session_id":"mock-02","title":"Block schema and the first six blocks"}}"#;
+        let card = r#"{"kind":"ready_to_try","id":"try:feature/blocks@t","at":"2026-12-04T09:00:00Z","offered_at":"2026-12-04T09:00:00Z","branch":"feature/blocks","tip":"t","about":"The first six blocks","in_build":true,"state":"open"}"#;
+        // Fleet finds nothing waiting under the row once the answer is posted, so the row stays gone.
+        let (view, posted, cx) = alone_over_fleet(cx, NOT_HELD, "to_review", row, Some(card));
+        let queue = view.read_with(cx, |view, cx| view.ask_queue("mock-01", cx).into_iter().map(|one| (one.item.kind, one.item.job, one.item.id)).collect::<Vec<_>>());
+        assert_eq!(queue, vec![(super::super::review::Kind::Build, "mock-02".to_string(), "try:feature/blocks@t".to_string())], "the one dot is the started Job's newest open build");
+        assert!(!drawn(cx, Role::Region, "To review") && !drawn(cx, Role::Region, "Questions"), "no list is drawn");
+        // Folded, the press on the band opens the card on that build.
+        view.update_in(cx, |view, window, cx| view.fold_ask(true, window, cx));
+        redraw(cx);
+        assert!(!drawn(cx, Role::Article, "Build to try: The first six blocks"), "folded, the card is gone");
+        pressed(cx, Role::Button, "Needs you");
+        assert!(drawn(cx, Role::Article, "Build to try: The first six blocks"), "the press opens the card on the build");
+        assert!(!drawn(cx, Role::Region, "To review"), "and no list with it");
+        for answer in ["Looks good", "Ask for changes", "Skip", "Remind me"] {
+            assert!(drawn(cx, Role::Button, answer), "{answer} is on the card");
+        }
+        pressed(cx, Role::Button, "Looks good");
+        settle(cx);
+        let posted = posted.lock().expect("the log").clone();
+        let (_, body) = posted.iter().find(|(route, _)| route == super::super::ready_card::ANSWER_READY).unwrap_or_else(|| panic!("the answer was not sent: {posted:?}"));
+        assert!(body.contains(r#""session_id":"mock-02""#) && !body.contains(r#""session_id":"mock-01""#), "sent under the Job that offered it: {body}");
+        assert!(view.read_with(cx, |view, cx| view.ask_queue("mock-01", cx).is_empty()), "the build leaves the card at once");
+    }
+
+    /// The same for a sketch to review that the Job's own thread holds no card for: it is a dot of the card, never a list's row.
+    #[gpui::test]
+    fn a_sketch_row_alone_is_the_card_and_never_a_list(cx: &mut TestAppContext) {
+        let row = r#"{"id":"sketch:Lone layout","source":"sketch","text":"Lone layout","since":"2026-12-04T09:00:00Z","glyph":{"kind":"sketch","said":"Sketch to review"},"act":{"kind":"open_sketch","title":"Lone layout"},"dismiss":"plain"}"#;
+        let (view, _, cx) = alone_over_fleet(cx, "fleet.some_other_refusal", "to_review", row, None);
+        let queue = view.read_with(cx, |view, cx| view.ask_queue("mock-01", cx).into_iter().map(|one| one.item.id).collect::<Vec<_>>());
+        assert_eq!(queue, vec!["sketch:Lone layout".to_string()], "the sketch is the card's one dot");
+        assert!(!drawn(cx, Role::Region, "To review"), "no list is drawn");
+        view.update_in(cx, |view, window, cx| view.fold_ask(true, window, cx));
+        redraw(cx);
+        pressed(cx, Role::Button, "Needs you");
+        assert!(drawn(cx, Role::Article, "Needs you: Lone layout"), "the press on the band opens the card on it");
+        assert!(!drawn(cx, Role::Region, "To review"), "and no list with it");
+    }
+
+    /// A row that asks him to do something with steps, as the card draws it: the words, the steps, the command and its keys.
+    const STEPS: &str = "Save your Shortcut API token in the Keychain so eDSCR's Issues can read Shortcut";
+
+    fn steps_row(command: Option<&str>) -> String {
+        let command = command.map_or(String::new(), |command| format!(r#","command":"{command}""#));
+        format!(
+            r#"{{"id":"steps-1","source":"agent","text":"{STEPS}","since":"2026-12-04T09:00:00Z","glyph":{{"kind":"steps","said":"Steps"}},"act":{{"kind":"steps","steps":["Open Keychain Access","Add a password named `shortcut-token`"]{command}}},"dismiss":"plain"}}"#
+        )
+    }
+
+    /// A row with steps and a command is drawn whole on the card: its words, its steps, its command, Run, Copy, Done and ×, and Run
+    /// runs the command where the Job works.
+    #[gpui::test]
+    fn a_steps_row_with_a_command_is_drawn_whole_in_the_card_and_its_run_key_runs_it(cx: &mut TestAppContext) {
+        let (view, _, cx) = alone_over_fleet(cx, "fleet.some_other_refusal", "commands", &steps_row(Some("true")), None);
+        assert!(drawn(cx, Role::Article, &format!("Needs you: {STEPS}")), "the row is the card's one ask");
+        assert!(drawn(cx, Role::List, "Steps") && drawn(cx, Role::Group, "Command"), "its steps and its command are drawn");
+        for key in ["Run".to_string(), "Copy".to_string(), "Done".to_string(), format!("Remove {STEPS}")] {
+            assert!(drawn(cx, Role::Button, &key), "{key} is on the card");
+        }
+        pressed(cx, Role::Button, "Run");
+        let mark = view.read_with(cx, |view, _| view.dock_of("mock-01").and_then(|dock| dock.runs.get("true").cloned()));
+        assert!(mark.is_some(), "the press ran the command, and its mark stands");
+    }
+
+    /// A row with steps and no command shows its steps, and a press on the card never folds it away.
+    #[gpui::test]
+    fn a_steps_row_without_a_command_shows_its_steps_and_a_press_folds_nothing(cx: &mut TestAppContext) {
+        let (view, _, cx) = alone_over_fleet(cx, "fleet.some_other_refusal", "commands", &steps_row(None), None);
+        assert!(drawn(cx, Role::List, "Steps"), "the steps are drawn");
+        assert!(!drawn(cx, Role::Group, "Command") && !drawn(cx, Role::Button, "Run"), "no command, so no Run");
+        assert!(drawn(cx, Role::Button, "Done") && drawn(cx, Role::Button, &format!("Remove {STEPS}")), "Done and × are the card's usual");
+        pressed(cx, Role::List, "Steps");
+        assert!(!view.read_with(cx, |view, _| view.ask_folded("mock-01")), "a press on the words folds nothing");
+        assert!(drawn(cx, Role::List, "Steps"), "the steps stay");
     }
 
     /// Any other refusal keeps showing its words, and the row comes back for his next try.

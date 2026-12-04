@@ -409,6 +409,12 @@ impl JobView {
     /// `SHEET` where the review overlay hosts it.
     pub(super) fn answer_ready(&mut self, ix: usize, card: &ThreadReadyToTry, answer: ReadyAnswer, window: &mut Window, cx: &mut Context<Self>) {
         let Some(job) = self.shown.clone() else { return };
+        // A build of a Job this one started is answered under that Job, which owns it.
+        let owner = self.build_owner(&job, &card.id, cx);
+        if owner != job {
+            self.answer_started_build(owner, &job, card, answer, window, cx);
+            return;
+        }
         let pressed = match &answer {
             ReadyAnswer::LooksGood => Answer::Approved,
             ReadyAnswer::Skip => Answer::Skipped,
@@ -434,6 +440,44 @@ impl JobView {
         if let Some(next) = advance.filter(|_| ix == super::acts::SHEET && self.review_open()) {
             self.review_at(&next, window, cx);
         }
+    }
+
+    /// The Job that owns build `card`: the shown Job where its thread holds it, else the Job whose thread does, a Job it started.
+    pub(super) fn build_owner(&self, shown: &SharedString, card: &str, cx: &App) -> SharedString {
+        let holds = |job: &str| self.thread(job, cx).is_some_and(|held| held.items.iter().any(|item| matches!(item, ThreadItem::ReadyToTry(one) if one.id == card)));
+        if holds(shown) {
+            return shown.clone();
+        }
+        let from: Vec<String> = self.needs_of(shown, cx).into_iter().flat_map(|view| view.sections.iter().flat_map(|section| &section.rows)).filter(|row| row.source == ipc::WaitingSource::ReadyToTry).filter_map(|row| row.from.as_ref().map(|from| from.session_id.as_str().to_string())).collect();
+        from.into_iter().find(|job| holds(job)).map_or_else(|| shown.clone(), SharedString::from)
+    }
+
+    /// His answer to a build of Job `owner`, which the shown Job `job` started: it goes to Fleet under `owner`, and the build's row
+    /// leaves the card at once; a refusal brings it back with Fleet's sentence, except that nothing waits under it any more.
+    fn answer_started_build(&mut self, owner: SharedString, job: &SharedString, card: &ThreadReadyToTry, answer: ReadyAnswer, window: &mut Window, cx: &mut Context<Self>) {
+        let rows: Vec<String> = self.needs_of(job, cx).into_iter().flat_map(|view| view.sections.iter().flat_map(|section| &section.rows)).filter(|row| row.source == ipc::WaitingSource::ReadyToTry && row.from.as_ref().is_some_and(|from| from.session_id.as_str() == owner.as_ref())).map(|row| row.id.clone()).collect();
+        let body = answer_body(&owner, card, answer);
+        self.put_away(job, rows.clone());
+        let (back, key) = (job.clone(), card.id.clone());
+        self.post_with(
+            owner,
+            ANSWER_READY,
+            body,
+            move |this, why, cx| {
+                if !this.refused_unheld() {
+                    if let Some(page) = this.pages.get_mut(&back) {
+                        for row in &rows {
+                            page.dock.hidden.remove(row);
+                        }
+                        page.cards.said.insert(key.clone(), why);
+                    }
+                }
+                cx.notify();
+            },
+            window,
+            cx,
+        );
+        cx.notify();
     }
 
     /// The head band: the state's chip, the Job, and the time at the right in mono. `key` names its parts, so a thread's band and
@@ -1043,10 +1087,55 @@ impl JobView {
         }
     }
 
+    /// The builds a started Job offers are drawn on this Job's card from that Job's thread: it is read where this Job has not read it,
+    /// and an older page of it where the page held has no open build, as the shown Job's own is (`want_older_build`).
+    pub(super) fn want_started_builds(&mut self, job: &SharedString, cx: &mut Context<Self>) {
+        if self.shown.as_ref() != Some(job) {
+            return;
+        }
+        let Some(fleet) = self.fleet.clone() else { return };
+        let started: Vec<String> = self
+            .needs_of(job, cx)
+            .into_iter()
+            .flat_map(|view| view.sections.iter().flat_map(|section| &section.rows))
+            .filter(|row| row.source == ipc::WaitingSource::ReadyToTry)
+            .filter_map(|row| row.from.as_ref().map(|from| from.session_id.as_str().to_string()))
+            .collect();
+        for child in started {
+            // Some(true): not read yet; Some(false): the page held has no open build and an older one exists.
+            let unread = match self.thread(&child, cx) {
+                None => Some(true),
+                Some(held) => (held.older.is_some() && !held.items.iter().any(|item| matches!(item, ThreadItem::ReadyToTry(card) if matches!(card.state, ReadyState::Open | ReadyState::Later)))).then_some(false),
+            };
+            match unread {
+                Some(true) => fleet.update(cx, |fleet, cx| fleet.read_thread(&child, false, cx)),
+                Some(false) => fleet.update(cx, |fleet, cx| fleet.read_older(&child, cx)),
+                None => {}
+            }
+        }
+    }
+
     /// A press on a Job's builds to try, on its Needs you row or its For you row: the review panel opens over the window with each build
     /// still to answer listed and one chosen: the build the press names, else the newest. A build already answered, and a Job with none
     /// still asking, go to the line in the thread as before, and so does a panel that could not open.
     pub(super) fn open_ready_review(&mut self, job: &str, id: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        // The row of a Job this one started names no card of this Job's thread: the sheet opens on that Job's newest open build.
+        let started = self.needs_of(job, cx).and_then(|view| {
+            view.sections.iter().flat_map(|section| &section.rows).find(|row| row.id == id && row.source == ipc::WaitingSource::ReadyToTry).and_then(|row| row.from.as_ref().map(|from| from.session_id.as_str().to_string()))
+        });
+        if let Some(child) = started {
+            let pick = self.thread(&child, cx).and_then(|held| super::review::builds_to_try(&child, &held.items).pop()).map(|item| item.id);
+            return match pick {
+                Some(pick) => {
+                    self.open_review_from(&child, &pick, window, cx);
+                    self.review_open()
+                }
+                None => {
+                    self.want_started_builds(&SharedString::from(job.to_string()), cx);
+                    false
+                }
+            };
+        }
         let pick = self.thread(job, cx).and_then(|held| {
             let mut asking = held.items.iter().rev().filter_map(|item| match item {
                 ThreadItem::ReadyToTry(card) if matches!(card.state, ReadyState::Open | ReadyState::Later) => Some(card.id.clone()),
