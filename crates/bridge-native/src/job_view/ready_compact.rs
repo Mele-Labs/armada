@@ -361,16 +361,16 @@ mod tests {
         assert!(drawn(cx, Role::ListItem, "Ready to try: Chip takes the stale colour, Looks good"), "the answered build stays one line");
     }
 
-    /// The list he opens stands in the card's place, never over it with the card stacked under, and lists no build the card
-    /// holds (3 Dec: the card stood under To review and Walks and pushed them up). Folded, the card comes back.
+    /// A list never stands over the card, in its place or beside it (his rule, 4 Dec): however the list is asked for, the card
+    /// holds the panel and lists no row.
     #[gpui::test]
-    fn the_open_list_stands_in_the_cards_place_and_folding_it_brings_the_card_back(cx: &mut gpui::TestAppContext) {
+    fn an_opened_list_never_stands_over_or_beside_the_card(cx: &mut gpui::TestAppContext) {
         let cards = |cx: &mut gpui::VisualTestContext| {
             let mut cards = drawn_like(cx, Role::Article, &format!("{CARD}: "));
             cards.dedup();
             cards.len()
         };
-        // A walk waits beside the build, so the list has a row of its own to open on.
+        // A walk waits beside the build, so the list would have a row of its own to open on.
         let wire = br#"{"id":"walk:armada://walk/docsIndex","text":"Walk the new index","since":"2026-11-09T14:20:00Z","source":"walk","act":{"kind":"walk","target":"armada://walk/docsIndex"}}"#;
         let walk = ipc::decode::<ipc::WaitingItem>("walk", wire).expect("a walk row decodes");
         // Under the label root, so the book holds only the last frame and a card that is gone reads as gone.
@@ -380,12 +380,9 @@ mod tests {
         assert_eq!(cards(cx), 1, "the card holds the build in front");
         view.update_in(cx, |view, window, cx| view.set_needs(true, None, window, cx));
         redraw(cx);
-        assert!(view.read_with(cx, |view, cx| view.needs_up("tool-edit", cx)), "the list is up");
-        assert_eq!(cards(cx), 0, "the card is not stacked under the open list");
-        assert!(drawn(cx, Role::Region, "To review"), "in the card's place the list holds every ask, the build among them");
-        view.update_in(cx, |view, window, cx| view.set_needs(false, None, window, cx));
-        redraw(cx);
-        assert_eq!(cards(cx), 1, "folded, the card is back");
+        assert!(!view.read_with(cx, |view, cx| view.needs_up("tool-edit", cx)), "no list is up");
+        assert_eq!(cards(cx), 1, "the card stands as it did");
+        assert!(!drawn(cx, Role::Region, "To review") && !drawn(cx, Role::Region, "Walks"), "and no list is drawn beside it");
     }
 
     /// One card (his word, 4 Dec): with a build in front and a walk waiting beside it, the band's press and ⌥⌘Y fold the card to

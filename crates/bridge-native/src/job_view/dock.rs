@@ -643,10 +643,11 @@ impl JobView {
         self.set_needs(!up, None, window, cx);
     }
 
-    /// Whether the panel is up over the thread now. With only pages to review it has nothing to list and
-    /// stays folded, as Electron's does, however it was left.
+    /// Whether the list is up over the thread now. With only pages to review it has nothing to list and
+    /// stays folded, as Electron's does, however it was left. **While a card is in front there is no list** (his rule, 4 Dec):
+    /// the panel is that one card with its dots, open or folded to the band, and nothing opens a list over or beside it.
     pub(super) fn needs_up(&self, id: &str, cx: &gpui::App) -> bool {
-        self.folds(id, cx) && self.dock_of(id).and_then(|dock| dock.open).unwrap_or(false)
+        self.folds(id, cx) && self.dock_of(id).and_then(|dock| dock.open).unwrap_or(false) && self.ask_queue(id, cx).is_empty()
     }
 
     /// The thread dims while the panel is up; a press on it, or a scroll of it, folds the panel so the
@@ -726,7 +727,7 @@ impl JobView {
         // A band with nothing to list, a restart or pages to review alone, is never drawn open and has no fold.
         let open = self.needs_up(id, cx);
         // The chevron says which way the press goes: down while the card stands open, up once it is folded to the band.
-        let chevron_open = if carded && !open { !self.ask_folded(id) } else { open };
+        let chevron_open = if carded { !self.ask_folded(id) } else { open };
         let hue = look.color(token::STEP_WAITING);
         let glyphs: Vec<AnyElement> = marks
             .into_iter()
@@ -911,18 +912,17 @@ impl JobView {
     }
 
     /// The band's press while a card is in front: the card folds to the band, and a press on the folded band opens it again. The
-    /// list is never drawn over it or instead of it, so a list left open from elsewhere is put away first. False where no card
+    /// list is never drawn over it or instead of it, and none is left waiting to appear when the card goes. False where no card
     /// stands, and the press is the list's.
     fn press_card(&mut self, id: &SharedString, window: &mut Window, cx: &mut Context<Self>) -> bool {
         if self.ask_queue(id, cx).is_empty() {
             return false;
         }
-        if self.needs_up(id, cx) {
-            self.set_needs(false, None, window, cx);
-        } else {
-            let folded = self.ask_folded(id);
-            self.fold_ask(!folded, window, cx);
+        if let Some(dock) = self.pages.get_mut(id).map(|page| &mut page.dock) {
+            dock.open = Some(false);
         }
+        let folded = self.ask_folded(id);
+        self.fold_ask(!folded, window, cx);
         true
     }
 
