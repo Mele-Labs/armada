@@ -164,6 +164,8 @@ pub(super) struct BlockPage {
     /// The page's own frame in the window, and the width it was laid out at.
     frame: Rc<Cell<Bounds<Pixels>>>,
     scroll: ScrollHandle,
+    /// A note just kept, scrolled into the view whole once its card is laid out.
+    reveal: Option<String>,
     pub world: World,
     show_changes: bool,
     /// The thread whose note, line and words are lit.
@@ -236,6 +238,7 @@ impl BlockPage {
             bounds: HashMap::from([(layout::COLUMN.to_string(), Rc::new(Cell::new(Bounds::default())))]),
             frame: Rc::new(Cell::new(Bounds::default())),
             scroll: ScrollHandle::new(),
+            reveal: None,
             world: World::default(),
             show_changes: false,
             lit: None,
@@ -336,6 +339,12 @@ impl BlockPage {
         }
         // A pick Fleet now lists is Fleet's to say.
         self.sent.retain(|block, take| world.votes.get(block) != Some(take));
+        // A note the page had none of before is one he just kept; the notes a page opens with are not.
+        if let (Some(was), Some(now)) = (&self.world.notes, &world.notes) {
+            if let Some(new) = now.iter().rev().find(|note| !was.iter().any(|one| one.thread == note.thread)) {
+                self.reveal = Some(new.thread.clone());
+            }
+        }
         self.world = world;
         self.paint(cx);
         cx.notify();
@@ -460,6 +469,24 @@ impl BlockPage {
         cx.notify();
     }
 
+    /// The note just kept, where its card runs past the view's foot: the page scrolled up so it is whole, its top kept in
+    /// sight. Its card is measured a frame after it is drawn, so this waits for that.
+    fn reveal_kept(&mut self, cx: &gpui::App) {
+        let Some(thread) = self.reveal.clone() else { return };
+        let Some(card) = self.gutter.cards.get(&thread).map(|cell| cell.get()) else { return };
+        if card.size.height <= px(0.) {
+            return;
+        }
+        self.reveal = None;
+        let view = self.scroll.bounds();
+        let room = cx.look().length(token::SPACE_4);
+        let over = (card.bottom() + room - view.bottom()).min(card.top() - view.top() - room);
+        if over > px(0.) && card.top() < view.bottom() {
+            let offset = self.scroll.offset();
+            self.scroll.set_offset(gpui::point(offset.x, offset.y - over));
+        }
+    }
+
     /// The page scrolled so block `block` stands at the top of the view.
     pub(super) fn go_to(&mut self, block: &str, cx: &mut Context<Self>) {
         let Some(bounds) = self.bounds.get(block).map(|cell| cell.get()) else { return };
@@ -565,6 +592,7 @@ impl Render for BlockPage {
             return self.drafted_column(&shape, cx);
         }
         self.measure(&shape, window, cx);
+        self.reveal_kept(cx);
         let look = &shape.look;
         let frame = self.frame.clone();
         let me = cx.weak_entity();

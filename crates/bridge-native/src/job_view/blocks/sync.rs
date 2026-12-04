@@ -662,6 +662,53 @@ mod tests {
         assert!((note.top() - cell.top()).abs() < px(24.), "level with the cell's words: {note:?} beside {cell:?}");
     }
 
+    /// A note held on words at the foot of the view ran past it, cut off until he scrolled: the page scrolls so it is
+    /// whole.
+    #[gpui::test]
+    fn a_note_held_on_words_at_the_foot_of_the_view_is_scrolled_into_it_whole(cx: &mut gpui::TestAppContext) {
+        let (view, cx, page) = in_the_sheet(cx);
+        page.update(cx, |page, cx| page.go_to(TABLE, cx));
+        redraw(cx);
+        // The first cell of a row the view's foot cuts off, scrolled to stand a line above the foot.
+        let (key, words) = page.update(cx, |page, cx| {
+            let foot = page.scroll.bounds().bottom();
+            let (key, cell) = (0..)
+                .map(|row| format!("{TABLE}#c{row}.0"))
+                .map_while(|key| page.gutter.words.get(&key).map(|laid| (key, laid.get().0)))
+                .find(|(_, cell)| cell.top() > foot - px(40.))
+                .expect("a row under the view's foot");
+            let offset = page.scroll.offset();
+            page.scroll.set_offset(point(offset.x, offset.y - (cell.top() - (foot - px(40.)))));
+            cx.notify();
+            let words = page.plain.get(&key).map(|(_, words)| words.clone()).unwrap_or_default();
+            (key, words)
+        });
+        redraw(cx);
+        redraw(cx);
+        let cell = page.read_with(cx, |page, _| page.gutter.words.get(&key).map(|laid| laid.get().0)).expect("the cell");
+        let foot = page.read_with(cx, |page, _| page.scroll.bounds().bottom());
+        assert!(cell.top() < foot && cell.top() > foot - px(80.), "the cell stands just above the foot: {cell:?} over {foot:?}");
+        let (from, to) = (point(cell.left() + px(1.), cell.center().y), point(cell.right() - px(1.), cell.center().y));
+        cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::default());
+        cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+        redraw(cx);
+        page.update(cx, |page, cx| page.comment_on_selection(cx));
+        redraw(cx);
+        let job = SharedString::from(JOB);
+        let name = reader_id(RowKind::Document, PAGE);
+        view.update_in(cx, |view, window, cx| {
+            let area = view.reader_of(JOB, &name).and_then(|held| held.margin.new.as_ref()).map(|new| new.area.clone()).expect("the comment opened");
+            area.update(cx, |area, cx| area.set_value("Say which round settled this", window, cx));
+            view.margin_send_new(&job, &name, true, window, cx);
+        });
+        for _ in 0..4 {
+            redraw(cx);
+        }
+        let note = bounds_of(cx, Role::Button, &format!("Note on \u{201c}{}\u{201d}", words.trim()));
+        assert!(note.bottom() <= foot, "the note is whole in the view: {note:?} over a foot at {foot:?}");
+    }
+
     /// He drags; he does not double press. A drag that started in a cell's padding selected words from the cells before
     /// it, so a drag from anywhere in a cell has to start on its words.
     #[gpui::test]
@@ -680,6 +727,33 @@ mod tests {
         redraw(cx);
         let selected = page.read_with(cx, |page, _| page.selected.clone());
         assert_eq!(selected, Some((TABLE.to_string(), words)), "the drag selects the cell's words and no others");
+    }
+
+    /// The chart's readout stood over Comment and Request change once he pressed the chart: while the bar stands, no
+    /// chart reads out under the pointer.
+    #[gpui::test]
+    fn the_charts_readout_hides_while_the_bar_stands_over_it(cx: &mut gpui::TestAppContext) {
+        const WROTE: &str = "findings-job";
+        const SAMPLE: &str = "check-bay.json";
+        let (view, cx) = rooted_job(cx, "blocks-document", WROTE, size(px(2400.), px(1200.)), |_| {});
+        view.update_in(cx, |view, window, cx| view.open_document(SAMPLE, window, cx));
+        redraw(cx);
+        redraw(cx);
+        redraw(cx);
+        let page = view.read_with(cx, |view, _| view.block_pages.get(Place::Tab, WROTE, SAMPLE)).expect("the tab draws the page from its blocks");
+        page.update(cx, |page, cx| page.go_to("queue-chart", cx));
+        redraw(cx);
+        let chart = bounds_of(cx, Role::Image, "Chart");
+        let (left, right) = (point(chart.center().x - px(80.), chart.center().y), point(chart.center().x + px(80.), chart.center().y));
+        cx.simulate_mouse_move(left, None, Modifiers::default());
+        redraw(cx);
+        assert!(drawn(cx, Role::Tooltip, "Chart readout"), "the pointer reads the chart out");
+        cx.simulate_click(chart.center(), Modifiers::default());
+        redraw(cx);
+        assert!(drawn(cx, Role::Toolbar, "Selected chart"), "the bar stands over it");
+        cx.simulate_mouse_move(right, None, Modifiers::default());
+        redraw(cx);
+        assert!(!drawn(cx, Role::Tooltip, "Chart readout"), "and nothing reads out over the bar");
     }
 
     /// He asked for notes on rich sections, and a chart is one: a press on a chart takes it whole, and the note on it
