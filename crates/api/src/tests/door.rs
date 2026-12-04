@@ -449,3 +449,12 @@ async fn the_messages_armada_job_sends_are_the_ones_the_door_answers() {
         Outcome::Done(said) => panic!("{said}"),
     }
 }
+
+#[test]
+fn the_features_of_a_path_tool_takes_the_path() {
+    let shape = offered()
+        .into_iter()
+        .find(|shape| shape.operation == "get_features_of_path")
+        .expect("the feature library's path read is offered");
+    assert_eq!(shape.query, ["path", "project", "manifest_id"]);
+}

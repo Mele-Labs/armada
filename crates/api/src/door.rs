@@ -63,6 +63,7 @@ const QUERIES: &[(&str, &[&str])] = &[
     ),
     ("get_request_run", &["repository", "session_id", "id"]),
     ("get_style_sources", &["path", "session_id"]),
+    ("get_features_of_path", &["path", "project", "manifest_id"]),
     ("get_design_catalogue", &["area", "match", "repository", "session_id"]),
     ("get_artifact", &["job", "artifact", "session_id"]),
     ("get_debug_report", &["root"]),
