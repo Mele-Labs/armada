@@ -3879,10 +3879,10 @@ impl JobsList {
                     )
                 }))
         });
-        // The chevron column is on every row, so titles line up down the list; only a parent draws its chevron.
+        // Only a parent has the chevron column: an empty one on every other row pushed the boat and title in (his pick, 4 Dec).
         let column = look.length(token::SPACE_4);
         let chevron = match row.kids.as_ref().map(|kids| kids.folded) {
-            Some(folded) => {
+            Some(folded) => Some({
                 let (name, said) = if folded { ("Unfold sub-Jobs", "Unfold sub-Jobs. \u{2325} unfolds every parent") } else { ("Fold sub-Jobs", "Fold sub-Jobs. \u{2325} folds every parent") };
                 let id = row.id.clone();
                 labelled(
@@ -3912,8 +3912,8 @@ impl JobsList {
                     format!("{name} of {}", row.title),
                 )
                 .into_any_element()
-            }
-            None => div().flex_none().w(column).into_any_element(),
+            }),
+            None => None,
         };
         // The earlier Job's mark stands in the state's slot, beside the state, as the ring does on the
         // Job it replaced: one row never carries both.
@@ -4137,7 +4137,7 @@ impl JobsList {
                     .items_center()
                     .gap(look.length(token::SPACE_2))
                     .h(line)
-                    .child(chevron)
+                    .children(chevron)
                     .children(lead_glyph)
                     .children(linked.clone().map(|said| {
                         div()
