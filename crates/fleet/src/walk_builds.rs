@@ -177,7 +177,7 @@ impl WalkBuilds {
 }
 
 /// `git <args>` in `at`, at utility priority; its trimmed output, or what it said where it failed.
-fn git(at: &Path, args: &[&str]) -> Result<String, String> {
+pub(crate) fn git(at: &Path, args: &[&str]) -> Result<String, String> {
     let done = checks_runner::Priority::Low
         .spawning("git")
         .args(args)
