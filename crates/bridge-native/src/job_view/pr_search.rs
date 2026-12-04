@@ -190,6 +190,8 @@ impl JobView {
         let Some(panel) = self.pull_panel_mut() else { return };
         if let Some(hit) = panel.search.at.and_then(|at| panel.search.hits.get(at)).cloned() {
             panel.land = None;
+            // A match in a folded file opens it.
+            panel.shut.remove(&hit.path);
             panel.current = Some(hit.path.clone());
             match hit.line {
                 Some(_) => panel.search.due.set(true),
@@ -212,6 +214,10 @@ impl JobView {
             return false;
         }
         let input = panel.search.input.clone();
+        // Where the list stands over the files, its head scrolls with them, so the body goes back to its top.
+        if panel.tab == PullTab::Files && !panel.list_beside.get() {
+            panel.scroll.set_offset(point(panel.scroll.offset().x, px(0.)));
+        }
         if panel.tab != PullTab::Files {
             self.pull_tab(PullTab::Files, window, cx);
         }
@@ -234,7 +240,7 @@ impl JobView {
         true
     }
 
-    /// The search over Files, pinned under the strip: the field with the count in it, then the previous and next
+    /// The search over Files, in the file list's head: the field with the count in it, then the previous and next
     /// match and, while words are typed, their clearing.
     pub(super) fn files_search_bar(&self, panel: &PullPanel, look: &Look, cx: &Context<Self>) -> AnyElement {
         let search = &panel.search;
@@ -300,11 +306,6 @@ impl JobView {
                 .flex()
                 .items_center()
                 .gap(look.length(token::SPACE_1))
-                .px(look.length(token::SPACE_6))
-                .py(look.length(token::SPACE_2))
-                .bg(look.color(token::BG_RAISED))
-                .border_b(look.length(token::BORDER_WIDTH))
-                .border_color(look.color(token::BORDER_DEFAULT))
                 // Enter steps through the matches before the field reads it.
                 .capture_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| {
                     let key = &event.keystroke;

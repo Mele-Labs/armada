@@ -9,6 +9,7 @@ use chrono::Local;
 use gpui::{div, point, prelude::*, px, AnyElement, Bounds, Context, FontWeight, KeyDownEvent, Pixels, Role, SharedString, Window};
 use ipc::{JudgeKind, JudgeNote, PullRequestFile, PullRequestFileStatus, PullRequestFilePatches, PullRequestPage, PullReviewThread};
 
+use super::head::icon_button;
 use super::pr_panel::{diff_size, mark, stand_ins, PullPanel, Tone};
 use super::rows::{glyph, mono, tip, Size};
 use super::judge::Pinned;
@@ -542,6 +543,7 @@ impl JobView {
     fn pull_file_pressed(&mut self, at: usize, path: String, cx: &mut Context<Self>) {
         if let Some(panel) = self.pull_panel_mut() {
             panel.land = None;
+            panel.shut.remove(&path);
             panel.current = Some(path);
             if let Some(item) = panel.sections.bounds_for_item(at) {
                 let body = panel.scroll.bounds();
@@ -551,6 +553,60 @@ impl JobView {
             }
         }
         cx.notify();
+    }
+
+    /// A file folded to its head, or opened again: `shut` folds it, `Some(false)` opens it and None turns it over.
+    pub(super) fn fold_pull_file(&mut self, path: &str, shut: Option<bool>, cx: &mut Context<Self>) {
+        let Some(panel) = self.pull_panel_mut() else { return };
+        if shut.unwrap_or(!panel.shut.contains(path)) {
+            panel.shut.insert(path.to_string());
+        } else {
+            panel.shut.remove(path);
+        }
+        cx.notify();
+    }
+
+    /// Fold all or Unfold all, from the file list's head.
+    pub(super) fn fold_pull_files(&mut self, shut: bool, cx: &mut Context<Self>) {
+        let Some(panel) = self.pull_panel_mut() else { return };
+        let all: std::collections::HashSet<String> = if shut { panel.files_page().map(|page| page.files.iter().map(|file| file.path.clone()).collect()).unwrap_or_default() } else { Default::default() };
+        panel.shut = all;
+        cx.notify();
+    }
+
+    /// The file list's head: its name with Fold all and Unfold all, then the search over the files.
+    fn files_list_head(&self, panel: &PullPanel, page: &PullRequestPage, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let all_shut = page.files.iter().all(|file| panel.shut.contains(&file.path));
+        let none_shut = !page.files.iter().any(|file| panel.shut.contains(&file.path));
+        let fold = labelled(
+            icon_button(look, "pull-files-fold-all", "chevrons-down-up", "Fold all files".into(), false, all_shut).when(!all_shut, |button| button.on_click(cx.listener(|this, _, _, cx| this.fold_pull_files(true, cx)))),
+            Role::Button,
+            "Fold all files",
+        );
+        let unfold = labelled(
+            icon_button(look, "pull-files-unfold-all", "chevrons-up-down", "Unfold all files".into(), false, none_shut).when(!none_shut, |button| button.on_click(cx.listener(|this, _, _, cx| this.fold_pull_files(false, cx)))),
+            Role::Button,
+            "Unfold all files",
+        );
+        let title = div()
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_1))
+            .child(div().flex_1().min_w_0().text_size(look.length(token::TEXT_SM)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child("Files"))
+            .child(fold)
+            .child(unfold);
+        div()
+            .flex_none()
+            .flex()
+            .flex_col()
+            .gap(look.length(token::SPACE_2))
+            .px(look.length(token::SPACE_3))
+            .py(look.length(token::SPACE_2))
+            .border_b(look.length(token::BORDER_WIDTH))
+            .border_color(look.color(token::BORDER_DEFAULT))
+            .child(title)
+            .child(self.files_search_bar(panel, look, cx))
+            .into_any_element()
     }
 
     /// Files: the judge's notes that name no line, then each file's section. No files, nothing drawn.
@@ -582,7 +638,12 @@ impl JobView {
                 let picture = whole_pull && super::pr_whole::picture_format(&file.path).is_some();
                 let previewable = whole_pull && file.status != PullRequestFileStatus::Removed && super::pr_whole::is_markdown(&file.path);
                 let previewing = previewable && panel.previews.contains(&file.path);
+                // A file folds to its head: a press on the head, or ← and → while it holds the keys.
+                let shut = panel.shut.contains(&file.path);
+                let (pressed, keyed) = (file.path.clone(), file.path.clone());
+                let (hover, lit) = (look.color(token::BG_HOVER), look.color(token::ACCENT).opacity(0.14));
                 let head = div()
+                    .id(SharedString::from(format!("pull-file-head:{at}")))
                     .flex()
                     .items_center()
                     .gap(look.length(token::SPACE_2))
@@ -590,8 +651,28 @@ impl JobView {
                     .px(look.length(token::SPACE_3))
                     .py(look.length(token::SPACE_2))
                     .bg(look.color(token::BG_RAISED))
-                    .border_b(look.length(token::BORDER_WIDTH))
-                    .border_color(look.color(token::BORDER_SUBTLE))
+                    .when(!shut, |head| head.border_b(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)))
+                    .cursor_pointer()
+                    .hover(move |style| style.bg(hover))
+                    .focusable()
+                    .tab_stop(true)
+                    .focus_visible(move |style| style.bg(lit))
+                    .tooltip(tip(if shut { "Unfold the file" } else { "Fold the file" }))
+                    .on_click(cx.listener(move |this, _, _, cx| this.fold_pull_file(&pressed, None, cx)))
+                    .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
+                        if event.keystroke.modifiers.modified() {
+                            return;
+                        }
+                        let shut = match event.keystroke.key.as_str() {
+                            "left" => Some(true),
+                            "right" => Some(false),
+                            "enter" | "space" => None,
+                            _ => return,
+                        };
+                        cx.stop_propagation();
+                        this.fold_pull_file(&keyed, shut, cx);
+                    }))
+                    .child(div().flex_none().flex().items_center().child(glyph(look, if shut { "chevron-right" } else { "chevron-down" }, Size::Small, look.color(token::FG_SUBTLE))))
                     .child(mark(look, format!("pull-file-status:{at}"), icon, said, tone))
                     .child(div().flex_1().min_w_0().truncate().font_family(mono(look)).text_size(look.length(token::TEXT_XS)).font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).child({
                         // A search's matches in the path are marked in it.
@@ -600,6 +681,7 @@ impl JobView {
                     }))
                     .children(previewable.then(|| self.preview_switch(&file.path, at, previewing, look, cx)))
                     .child(diff_size(look, format!("pull-file-size:{at}"), file.additions, file.deletions));
+                let head = labelled(head, Role::Button, format!("{} {}", if shut { "Unfold" } else { "Fold" }, file.path));
                 let threads: Vec<AnyElement> = page
                     .threads
                     .iter()
@@ -610,7 +692,8 @@ impl JobView {
                 // A judge's note on a drawn line stands under it, after his own (`useDiffUnder`); one
                 // on a line the diff does not draw stays under the file's head.
                 let mut drawn_lines: Vec<u64> = Vec::new();
-                let body: AnyElement = match read {
+                // A folded file draws no lines, and spends none of the first rows on them.
+                let body: Option<AnyElement> = (!shut).then(|| match read {
                     _ if picture => self.pull_picture(read_key.as_deref().unwrap_or(""), file, at, look),
                     _ if previewing => self.pull_preview(read_key.as_deref().unwrap_or(""), &file.path, at, look, cx),
                     None => div().p(look.length(token::SPACE_3)).child(stand_ins(look, &format!("pull-file-reading:{at}"), &[0.9, 0.7, 0.8])).into_any_element(),
@@ -680,7 +763,7 @@ impl JobView {
                             None => quiet(look, drawn.empty.as_deref().unwrap_or("")),
                         }
                     }
-                };
+                });
                 let file_notes: Vec<AnyElement> = mine
                     .iter()
                     .filter_map(|(at_, notes)| {
@@ -688,7 +771,7 @@ impl JobView {
                         self.notes_list(at_, unplaced, format!("Notes from the judge on {}", file.path), job_page, look, cx)
                     })
                     .collect();
-                let under = (!file_notes.is_empty() || !threads.is_empty())
+                let under = (!shut && (!file_notes.is_empty() || !threads.is_empty()))
                     .then(|| div().flex().flex_col().gap(look.length(token::SPACE_2)).p(look.length(token::SPACE_2)).border_b(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)).children(file_notes).children(threads));
                 labelled(
                     div()
@@ -702,7 +785,7 @@ impl JobView {
                         .border_color(if current { look.color(token::ACCENT) } else { look.color(token::BORDER_SUBTLE) })
                         .child(head)
                         .children(under)
-                        .child(body),
+                        .children(body),
                     Role::Group,
                     file.path.clone(),
                 )
@@ -714,11 +797,14 @@ impl JobView {
             let paths: Vec<&str> = page.files.iter().map(|file| file.path.as_str()).collect();
             let mut rows: Vec<AnyElement> = Vec::new();
             self.file_rows(panel, page, &tree_kept(&paths, &|at| panel.search.lists(paths[at])), 0, "", look, cx, &mut rows);
-            labelled(
-                self.files_keyed(div().id("pull-file-tree").track_focus(&panel.files_focus), cx).flex().flex_col().p(look.length(token::SPACE_1)).rounded(look.length(token::RADIUS_MD)).border(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)).children(rows),
-                Role::Tree,
-                "Files",
-            )
+            div()
+                .flex()
+                .flex_col()
+                .rounded(look.length(token::RADIUS_MD))
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::BORDER_SUBTLE))
+                .child(self.files_list_head(panel, page, look, cx))
+                .child(labelled(self.files_keyed(div().id("pull-file-tree").track_focus(&panel.files_focus), cx).flex().flex_col().p(look.length(token::SPACE_1)).children(rows), Role::Tree, "Files"))
         });
         Some(
             div()
@@ -752,17 +838,7 @@ impl JobView {
                 .border_color(look.color(token::BORDER_DEFAULT))
                 .bg(look.color(token::BG_OVERLAY))
                 .shadow(look.shadows(token::SHADOW_OVERLAY))
-                .child(
-                    div()
-                        .flex_none()
-                        .px(look.length(token::SPACE_4))
-                        .py(look.length(token::SPACE_3))
-                        .border_b(look.length(token::BORDER_WIDTH))
-                        .border_color(look.color(token::BORDER_DEFAULT))
-                        .text_size(look.length(token::TEXT_SM))
-                        .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
-                        .child("Files"),
-                )
+                .child(self.files_list_head(panel, page, look, cx))
                 .child(labelled(self.files_keyed(div().id("pull-file-tree").track_focus(&panel.files_focus), cx).track_scroll(&panel.files_scroll).flex_1().min_h_0().overflow_y_scroll().p(look.length(token::SPACE_2)).flex().flex_col().children(rows), Role::Tree, "Files")),
             Role::Complementary,
             "Files",
@@ -1078,6 +1154,12 @@ mod tests {
         });
         let focused = view.update_in(cx, |view, window, cx| gpui::Focusable::focus_handle(view.pull_panel().expect("open").search.input.read(cx), cx).is_focused(window));
         assert!(focused, "⌘F in the panel puts the keys in its search");
+        let bounds = |cx: &mut gpui::VisualTestContext, role: Role, name: &str| {
+            cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), role, name).map(|one| one.bounds)).unwrap_or_else(|| panic!("{name} was not drawn"))
+        };
+        let (field, list) = (bounds(cx, Role::SearchInput, "Search files"), bounds(cx, Role::Complementary, "Files"));
+        assert!(field.origin.x >= list.origin.x && field.right() <= list.right() && field.bottom() <= list.bottom(), "the search stands in the file list's head: {field:?} in {list:?}");
+        assert!(field.bottom() <= bounds(cx, Role::Tree, "Files").origin.y, "above the files it lists");
         cx.simulate_input("reread");
         redraw(cx);
         // forge.rs's lines hold two, the Markdown file's path and a line one each, the added file's path one and its lines forty.
@@ -1094,6 +1176,45 @@ mod tests {
         redraw(cx);
         assert!(drawn(cx, Role::TreeItem, PANEL), "Esc clears the search and the list holds every file again");
         assert!(drawn(cx, Role::Region, "Pull request #2214"), "and the panel stays open");
+    }
+
+    #[gpui::test]
+    fn a_file_folds_to_its_head_and_a_press_in_the_list_or_unfold_all_opens_it(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::{drawn, drawn_like, redraw, rooted_job};
+        use super::super::pr_panel::PullTab;
+        const SETTINGS: &str = "crates/config/settings.toml";
+        const FORGE: &str = "apps/desktop/src/main/forge.ts";
+        let (view, cx) = rooted_job(cx, "job-pulls", "mock-01", gpui::size(px(2400.), px(2400.)), |_| {});
+        view.update_in(cx, |view, window, cx| {
+            let pull = view.pulls_of("mock-01", cx).into_iter().find(|pull| pull.number == 2209).expect("the Job holds #2209");
+            view.open_pull(pull, window, cx);
+            view.pull_tab(PullTab::Files, window, cx);
+        });
+        redraw(cx);
+        let lines = |cx: &mut gpui::VisualTestContext| drawn_like(cx, Role::Button, "Note for the job on ").len();
+        assert!(lines(cx) > 0, "open, the files draw their lines");
+        assert!(drawn(cx, Role::Article, "Thread on crates/config/settings.toml:16"), "and the threads under their heads");
+        view.update_in(cx, |view, _, cx| view.fold_pull_file(SETTINGS, None, cx));
+        redraw(cx);
+        assert!(drawn(cx, Role::Button, &format!("Unfold {SETTINGS}")), "its head stays, and offers to open it");
+        assert!(drawn(cx, Role::Group, SETTINGS), "the file keeps its section");
+        assert!(!drawn(cx, Role::Article, "Thread on crates/config/settings.toml:16"), "folded, it draws nothing under its head");
+        assert!(drawn(cx, Role::Button, &format!("Fold {FORGE}")), "the other files stay open");
+        view.update_in(cx, |view, _, cx| view.fold_pull_file(SETTINGS, None, cx));
+        redraw(cx);
+        assert!(drawn(cx, Role::Article, "Thread on crates/config/settings.toml:16"), "a second press opens it");
+        view.update_in(cx, |view, _, cx| view.fold_pull_files(true, cx));
+        redraw(cx);
+        assert_eq!(lines(cx), 0, "Fold all leaves no file's lines drawn");
+        assert!(drawn(cx, Role::Button, &format!("Unfold {FORGE}")) && drawn(cx, Role::Button, &format!("Unfold {SETTINGS}")));
+        let at = view.read_with(cx, |view, _| view.pull_panel().and_then(|panel| panel.page()).and_then(|page| page.files.iter().position(|file| file.path == SETTINGS)).expect("#2209 changes settings.toml"));
+        view.update_in(cx, |view, _, cx| view.pull_file_pressed(at, SETTINGS.to_string(), cx));
+        redraw(cx);
+        assert!(drawn(cx, Role::Article, "Thread on crates/config/settings.toml:16"), "a press in the list opens a folded file");
+        assert!(drawn(cx, Role::Button, &format!("Unfold {FORGE}")), "and leaves the rest folded");
+        view.update_in(cx, |view, _, cx| view.fold_pull_files(false, cx));
+        redraw(cx);
+        assert!(drawn(cx, Role::Button, &format!("Fold {FORGE}")) && lines(cx) > 0, "Unfold all opens every file");
     }
 
     #[test]

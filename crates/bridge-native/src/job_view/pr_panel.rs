@@ -87,6 +87,10 @@ pub(super) struct PullPanel {
     pub files_focus: gpui::FocusHandle,
     pub files_at: Option<super::pr_files::FileNav>,
     pub folded: HashSet<String>,
+    /// The files folded to their heads on Files, by path, kept while the panel is open.
+    pub shut: HashSet<String>,
+    /// Whether the file list stood beside the files when last drawn, rather than over them in the body.
+    pub list_beside: std::cell::Cell<bool>,
     /// Whether the file list held the focus as the panel was drawn, so its current row is ringed.
     pub files_focused: std::cell::Cell<bool>,
     /// The floating list's scroll, so a row the keys reach is scrolled to.
@@ -694,6 +698,8 @@ impl JobView {
             files_focus: cx.focus_handle().tab_stop(true),
             files_at: None,
             folded: HashSet::new(),
+            shut: HashSet::new(),
+            list_beside: std::cell::Cell::new(false),
             files_focused: std::cell::Cell::new(false),
             files_scroll: ScrollHandle::new(),
             scroll: ScrollHandle::new(),
@@ -1144,6 +1150,7 @@ impl JobView {
         let wide = look.length(token::W_DIALOG_WIDE);
         let aside_w = px(336.);
         let files_beside = panel.tab == PullTab::Files && panel.files_page().is_some_and(|page| !page.files.is_empty()) && width >= wide + aside_w + margin;
+        panel.list_beside.set(files_beside);
         let (head, body) = self.pull_body(panel, &pull, panel.tab == PullTab::Overview, !files_beside, look, cx);
         let foot = self.pull_composer(panel, look, cx);
         let standing = self.pull_standing(panel, &pull, look, cx);
@@ -1182,7 +1189,6 @@ impl JobView {
                 .children(first)
                 .child(head)
                 .child(standing)
-                .children((panel.tab == PullTab::Files).then(|| self.files_search_bar(panel, look, cx)))
                 .child(under),
             Role::Region,
             title,
