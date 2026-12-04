@@ -796,7 +796,6 @@ mod tests {
         (posted, hidden, said)
     }
 
-    const NOT_HELD: &str = "fleet.session_waiting_unheld";
 
     fn answered_by_deck(view: &mut JobView, window: &mut gpui::Window, cx: &mut gpui::Context<JobView>) {
         view.deck_answer(&"mock-01".into(), "later-1", &Source::Waiting("later-1".into()), vec![("Can your build move onto main now?".into(), vec!["Later".into()])], window, cx);
@@ -840,7 +839,7 @@ mod tests {
         type Act = fn(&mut JobView, &mut gpui::Window, &mut gpui::Context<JobView>);
         let acts: [(&str, Act); 4] = [("answered by the deck", answered_by_deck), ("answered by a button", answered_by_button), ("removed by the deck", removed_by_deck), ("removed from the list", removed_by_row)];
         for (what, act) in acts {
-            let (_, hidden, said) = started_row_acted(cx, NOT_HELD, act);
+            let (_, hidden, said) = started_row_acted(cx, "fleet.session_waiting_unheld", act);
             assert!(hidden, "{what}: the row is gone");
             assert!(!said, "{what}: no refusal is drawn");
         }
@@ -856,7 +855,7 @@ mod tests {
         let (_, body) = posted.iter().find(|(route, _)| route == "/sessions/waiting/dismiss").expect("the removal was sent");
         assert!(body.contains(r#""session_id":"mock-02""#), "sent under the Job that showed it: {body}");
         assert!(!hidden, "another refusal puts it back");
-        let (_, hidden, said) = started_asking(cx, NOT_HELD, "walk:armada://walk/docsIndex", walk, remove);
+        let (_, hidden, said) = started_asking(cx, "fleet.session_waiting_unheld", "walk:armada://walk/docsIndex", walk, remove);
         assert!(hidden && !said, "nothing waits under it any more: it goes, and no refusal stands under it");
     }
 
