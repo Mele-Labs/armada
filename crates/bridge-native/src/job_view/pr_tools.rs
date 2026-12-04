@@ -684,7 +684,7 @@ impl JobView {
         let mut latest: Vec<&ReviewRun> = tools.runs.as_deref().map(latest_runs).unwrap_or_default().into_values().filter(|run| shown(&run.name)).collect();
         // In the rail's order, so a live row and a tie in severity keep their tool's place.
         let order = |run: &ReviewRun| tools.listed().iter().position(|one| one.id == run.name).unwrap_or(usize::MAX);
-        latest.sort_by_key(|run| (order(run), run.name.clone()));
+        latest.sort_by_key(|run| (order(*run), run.name.clone()));
         let said: Vec<AnyElement> = [tools.runs_said.as_ref(), tools.said.as_ref()]
             .into_iter()
             .flatten()
@@ -711,7 +711,7 @@ impl JobView {
         let mut found: Vec<(&ReviewRun, usize, &ReviewFinding)> = latest
             .iter()
             .filter(|run| run.state == ReviewRunState::Done)
-            .flat_map(|run| findings_of(run).unwrap_or_default().iter().enumerate().map(move |(at, finding)| (*run, at, finding)))
+            .flat_map(|run| findings_of(*run).unwrap_or_default().iter().enumerate().map(move |(at, finding)| (*run, at, finding)))
             .collect();
         found.sort_by_key(|(_, _, finding)| severity_rank(finding.severity));
         let cards: Vec<AnyElement> = found
