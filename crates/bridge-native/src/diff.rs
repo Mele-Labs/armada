@@ -1,5 +1,6 @@
 //! A unified diff, as Electron's `UnifiedDiff` draws it: one box per file under its path, each line
-//! a `+`, `-`, context or hunk row in mono, no line numbers and no wrap. A Job's Changes pane draws
+//! a `+`, `-`, context or hunk row in mono, no wrap, and line numbers only where the host asks
+//! (a pull request's Files). A Job's Changes pane draws
 //! it now; the thread's diffs and Reviews take the same one later.
 //!
 //! **The split is `drawn-patch.ts` ported as it is**, so both apps cut a long patch at the same line.
@@ -306,6 +307,54 @@ pub struct Slots {
     pub code: Option<Code>,
     /// Runs of lines a review thread is on, each outlined whole in the accent, by their places in the file.
     pub outlined: Vec<Outline>,
+    /// Each line's numbers from [`numbers`], drawn in two columns before the sign; none, no columns.
+    pub numbers: Vec<(Option<u64>, Option<u64>)>,
+}
+
+/// One figure of a monospaced face, as a share of its size.
+const FIGURE: f32 = 0.6;
+
+/// Each line's number in the file as it was and as it is, by its place in the file: an added line has no
+/// old number, a removed one no new number, and a hunk's head and git's `\` lines neither.
+pub fn numbers(lines: &[DiffLine]) -> Vec<(Option<u64>, Option<u64>)> {
+    let (mut old, mut new) = (0u64, 0u64);
+    lines
+        .iter()
+        .map(|line| match line.kind {
+            LineKind::Hunk => {
+                if let Some((from, to)) = hunk_starts(&line.text) {
+                    (old, new) = (from, to);
+                }
+                (None, None)
+            }
+            LineKind::Context if line.text.starts_with('\\') => (None, None),
+            LineKind::Removed => {
+                old += 1;
+                (Some(old), None)
+            }
+            LineKind::Added => {
+                new += 1;
+                (None, Some(new))
+            }
+            LineKind::Context => {
+                old += 1;
+                new += 1;
+                (Some(old), Some(new))
+            }
+        })
+        .collect()
+}
+
+/// One number column: as wide as the file's largest number, with room either side.
+fn number_width(numbers: &[(Option<u64>, Option<u64>)], drawn_as: Code, look: &Look) -> Pixels {
+    let most = numbers.iter().flat_map(|(old, new)| [*old, *new]).flatten().max().unwrap_or(0);
+    let figures = most.max(1).ilog10() + 1;
+    drawn_as.text() * (FIGURE * figures as f32) + look.length(token::SPACE_2) * 2.
+}
+
+/// How far what stands under a line starts in from its own margin to stand past both number columns.
+pub fn past_numbers(numbers: &[(Option<u64>, Option<u64>)], look: &Look) -> Pixels {
+    (number_width(numbers, code(), look) * 2. - look.length(token::SPACE_3)).max(px(0.))
 }
 
 /// A run of lines outlined as one: from `first` to `last`, by their places in the file, and the name the first carries.
@@ -369,10 +418,11 @@ pub fn lines_with(id: impl Into<SharedString>, lines: &[DiffLine], look: &Look, 
     let id: SharedString = id.into();
     let wrap = slots.wrap;
     let drawn_as = *slots.code.get_or_insert_with(code);
+    let columns = (!slots.numbers.is_empty()).then(|| number_width(&slots.numbers, drawn_as, look));
     let column = div().flex().flex_col().min_w_full().when(wrap, |rows| rows.w_full());
     let column = match slots.lazy.take() {
         None => {
-            let rows: Vec<AnyElement> = lines.iter().enumerate().map(|(at, line)| row_of(&id, at, line, look, &mut slots)).collect();
+            let rows: Vec<AnyElement> = lines.iter().enumerate().map(|(at, line)| row_of(&id, at, line, columns, look, &mut slots)).collect();
             column.children(rows)
         }
         Some(lazy) => {
@@ -391,7 +441,7 @@ pub fn lines_with(id: impl Into<SharedString>, lines: &[DiffLine], look: &Look, 
                 let live = held || (lazy.live)(n);
                 drawn.push(live);
                 chunks.push(if live {
-                    let rows: Vec<AnyElement> = part.iter().enumerate().map(|(ix, line)| row_of(&id, first + ix, line, look, &mut slots)).collect();
+                    let rows: Vec<AnyElement> = part.iter().enumerate().map(|(ix, line)| row_of(&id, first + ix, line, columns, look, &mut slots)).collect();
                     div().flex().flex_col().children(rows).into_any_element()
                 } else {
                     let hunks = part.iter().filter(|line| line.kind == LineKind::Hunk).count();
@@ -415,7 +465,7 @@ pub fn lines_with(id: impl Into<SharedString>, lines: &[DiffLine], look: &Look, 
 }
 
 /// One line of a diff, with what the host put on it.
-fn row_of(id: &SharedString, at: usize, line: &DiffLine, look: &Look, slots: &mut Slots) -> AnyElement {
+fn row_of(id: &SharedString, at: usize, line: &DiffLine, columns: Option<Pixels>, look: &Look, slots: &mut Slots) -> AnyElement {
     let accent = look.color(token::ACCENT);
     let ring = look.color(token::ACCENT);
     let collides = look.color(token::STATUS_AWAITING_REVIEW);
@@ -503,12 +553,14 @@ fn row_of(id: &SharedString, at: usize, line: &DiffLine, look: &Look, slots: &mu
             .when(run.first == at, |ring| ring.border_t(edge).rounded_t(radius))
             .when(run.last == at, |ring| ring.border_b(edge).rounded_b(radius))
     });
+    // With number columns the ground and a thread's box take the whole row, the numbers in it.
+    let (ring_box, ring_row) = if columns.is_some() { (None, ring_box) } else { (ring_box, None) };
     let text = div()
         .relative()
         .px(look.length(token::SPACE_3))
         .when(line.kind == LineKind::Hunk, |row| row.py(look.length(token::SPACE_1)))
         .when(!wrap, |row| row.whitespace_nowrap())
-        .when_some(ground, |row, ground| row.bg(look.color(ground)))
+        .when_some(ground.filter(|_| columns.is_none()), |row, ground| row.bg(look.color(ground)))
         .text_color(if line.collides.is_some() { collides } else { look.color(ink) })
         .children((picked || marked).then(|| div().absolute().inset_0().bg(accent.opacity(0.16))))
         .children(ring_box)
@@ -536,6 +588,23 @@ fn row_of(id: &SharedString, at: usize, line: &DiffLine, look: &Look, slots: &mu
             .text_color(look.color(token::FG_DEFAULT))
             .child(under)
     });
+    let text = match columns {
+        None => text,
+        Some(width) => {
+            let (old, new) = slots.numbers.get(at).copied().unwrap_or_default();
+            let figures = look.color(if outline.is_some() { token::FG_DEFAULT } else { token::FG_SUBTLE });
+            let column = |number: Option<u64>| div().flex_none().w(width).px(look.length(token::SPACE_2)).flex().justify_end().text_color(figures).children(number.map(|number| SharedString::from(number.to_string())));
+            div()
+                .relative()
+                .flex()
+                .when(!wrap, |row| row.whitespace_nowrap())
+                .when_some(ground, |row, ground| row.bg(look.color(ground)))
+                .children(ring_row)
+                .child(column(old))
+                .child(column(new))
+                .child(text.flex_1().when(wrap, |text| text.min_w_0()))
+        }
+    };
     let row = div().group(group).relative().flex().flex_col().child(text).children(under);
     match (first_marked, outlined_from) {
         (Some(marked), _) => labelled(row.id(ElementId::Name(format!("{id}:marked").into())), Role::Group, marked.name.clone()).into_any_element(),
@@ -836,6 +905,16 @@ mod tests {
         let kinds: Vec<_> = drawn.files[0].lines.iter().map(|line| line.kind).collect();
         assert_eq!(kinds, vec![LineKind::Hunk, LineKind::Removed, LineKind::Added, LineKind::Context]);
         assert_eq!(drawn.cut, None);
+    }
+
+    #[test]
+    fn each_line_is_numbered_on_the_side_it_stands_on_and_a_column_fits_the_largest() {
+        let file = file_diff_of("a.rs", Some("@@ -8,3 +8,3 @@\n a\n-b\n+c\n d\n\\ No newline at end of file"), None);
+        let lines = &file.files[0].lines;
+        assert_eq!(numbers(lines), vec![(None, None), (Some(8), Some(8)), (Some(9), None), (None, Some(9)), (Some(10), Some(10)), (None, None)], "an added line has no old number, a removed one no new one");
+        let look = Look::dark();
+        let two = number_width(&[(Some(10), None)], CODE_SHIPS, &look);
+        assert!(number_width(&[(Some(9), None)], CODE_SHIPS, &look) < two && two < number_width(&[(None, Some(100))], CODE_SHIPS, &look), "a column is as wide as the file's largest number");
     }
 
     #[test]

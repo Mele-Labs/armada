@@ -710,6 +710,9 @@ impl JobView {
                                 slots.hues = hues.as_deref().cloned().unwrap_or_default();
                                 slots.lazy = Some(Self::lazy_lines(panel, &file.path, lines.lines.len(), &first_rows));
                                 slots.found = panel.search.found(&file.path, &panel.scroll, look);
+                                // The old and new numbers stand in two columns before each line's sign.
+                                slots.numbers = diff::numbers(&lines.lines);
+                                let inset = diff::past_numbers(&slots.numbers, look);
                                 slots.marked = panel.land.as_ref().filter(|land| land.path == file.path).map(|land| {
                                     let (scroll, sections, due, above) = (panel.scroll.clone(), panel.sections.clone(), land.due.clone(), look.length(token::SPACE_3));
                                     let name = if land.end > land.start { format!("Lines {} to {} of {}", land.start, land.end, land.path) } else { format!("Line {} of {}", land.start, land.path) };
@@ -761,7 +764,7 @@ impl JobView {
                                     if let Some(said) = super::pr_thread::lines_said(thread) {
                                         slots.outlined.push(diff::Outline { first, last, name: format!("{said} of {}", file.path).into() });
                                     }
-                                    let card = div().ml(look.length(token::SPACE_8)).mr(look.length(token::SPACE_3)).my(look.length(token::SPACE_2)).child(self.pull_thread(panel, &panel.pull, thread, true, look, now, cx)).into_any_element();
+                                    let card = div().ml(inset).mr(look.length(token::SPACE_3)).my(look.length(token::SPACE_2)).child(self.pull_thread(panel, &panel.pull, thread, true, look, now, cx)).into_any_element();
                                     let stood = match slots.under.remove(&last) {
                                         Some(before) => div().flex().flex_col().child(before).child(card).into_any_element(),
                                         None => card,

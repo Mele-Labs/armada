@@ -539,6 +539,17 @@ mod tests {
     }
 
     #[gpui::test]
+    fn a_threads_card_starts_where_the_two_number_columns_end(cx: &mut gpui::TestAppContext) {
+        use crate::look::{token, ActiveLook};
+        let (_view, cx) = files_of_2209(cx);
+        let ring = bounds(cx, Role::Group, "Lines 18 to 20 of crates/config/settings.toml");
+        let card = bounds(cx, Role::Article, RANGE);
+        // settings.toml's largest number is 20, so each column holds two figures.
+        let columns = cx.update(|_, cx| crate::diff::past_numbers(&[(None, Some(20))], cx.look()) + cx.look().length(token::SPACE_3));
+        assert!((card.origin.x - ring.origin.x - columns).abs() < gpui::px(1.), "the card lines up past both columns: {card:?}, {ring:?}, {columns:?}");
+    }
+
+    #[gpui::test]
     fn the_box_at_a_threads_foot_switches_between_reply_and_send_to_job_and_cancel_keeps_its_words(cx: &mut gpui::TestAppContext) {
         use super::super::parts_fold::{drawn, redraw};
         let (view, cx) = files_of_2209(cx);
