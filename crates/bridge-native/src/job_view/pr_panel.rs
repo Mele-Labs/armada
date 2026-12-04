@@ -89,6 +89,8 @@ pub(super) struct PullPanel {
     pub files_scroll: ScrollHandle,
     /// The file the list last pressed, marked current.
     pub current: Option<String>,
+    /// The file and lines a press elsewhere opened the panel at, marked in Files and scrolled to once drawn.
+    pub land: Option<super::pr_files::Landing>,
     /// The body's scroll, and the Files tab's sections, so a file pressed in the list is scrolled to.
     pub scroll: ScrollHandle,
     pub sections: ScrollHandle,
@@ -669,6 +671,7 @@ impl JobView {
             evaluated: HashSet::new(),
             copied: false,
             current: None,
+            land: None,
             reach_open: HashSet::new(),
             files_focus: cx.focus_handle().tab_stop(true),
             files_at: None,

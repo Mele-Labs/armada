@@ -253,6 +253,14 @@ impl PullRequestPanel for FakeDaemon {
         Ok(ipc::ChecksStarted { number: release.number, head: None, tools: Vec::new(), refused: Vec::new() })
     }
 
+    async fn run_asked_checks(self: std::sync::Arc<Self>, run: ipc::RunAskedChecks) -> Result<ipc::CheckAskAnswered, Refusal> {
+        Ok(ipc::CheckAskAnswered { number: run.number, head: None, started: Vec::new(), skipped: Vec::new(), refused: Vec::new() })
+    }
+
+    async fn skip_asked_checks(self: std::sync::Arc<Self>, skip: ipc::SkipAskedChecks) -> Result<ipc::CheckAskAnswered, Refusal> {
+        Ok(ipc::CheckAskAnswered { number: skip.number, head: None, started: Vec::new(), skipped: Vec::new(), refused: Vec::new() })
+    }
+
     async fn get_review_runs(&self, _manifest_id: ManifestId, _number: u64) -> Result<ipc::ReviewRuns, Refusal> {
         Ok(ipc::ReviewRuns { runs: Vec::new() })
     }

@@ -95,6 +95,37 @@ async fn a_round_that_leaves_nothing_raises_no_card_and_a_tool_that_failed_to_ru
     assert!(card.findings[0].detail.starts_with("the answer was refused"), "{:?}", card.findings[0].detail);
 }
 
+fn git(root: &str, args: &[&str]) -> String {
+    let done = std::process::Command::new("git")
+        .args(["-c", "user.name=armada", "-c", "user.email=armada@example.invalid"])
+        .args(args)
+        .current_dir(root)
+        .output()
+        .expect("git runs");
+    assert!(done.status.success(), "{args:?}: {}", String::from_utf8_lossy(&done.stderr));
+    String::from_utf8_lossy(&done.stdout).trim().to_string()
+}
+
+#[tokio::test]
+async fn the_card_carries_the_lines_each_finding_names_at_the_head_its_tool_read() {
+    let rig = rig_reading(FakeJudge::answering(&[("alpha problems", FINDINGS)]), &["a.rs", "b.rs"], &["alpha", "beta"]);
+    git(&rig.root, &["init", "--quiet"]);
+    std::fs::write(std::path::Path::new(&rig.root).join("a.rs"), "let x = 2;\nlet y = x + 1;\nlet z = 3;\n").expect("a file");
+    git(&rig.root, &["add", "a.rs"]);
+    git(&rig.root, &["commit", "--quiet", "-m", "a"]);
+    let head = git(&rig.root, &["rev-parse", "HEAD"]);
+    // The pull request's page and the review bay both stand at that commit, so the set is kept at it.
+    rig.fleet.fake_vcs().now_pull_request_page(Some(adapter_traits::PullRequestPageFacts { head: Some(head.clone()), ..crate::pull_request_panel::a_page() }));
+    rig.fleet.fake_vcs().reading_pull_requests_at(&head);
+    let job = through_a_rule(&rig, ALPHA).await;
+    until_told(&rig, &job).await;
+    ended(&rig).await;
+    Arc::clone(&rig.fleet).mark_check_finding(None, mark(&job, "alpha-1", None, true, None)).await.expect("marked");
+
+    let card = until_card(&rig, &job).await;
+    assert_eq!(card.findings[0].lines.as_deref(), Some("let x = 2;\nlet y = x + 1;"), "lines 1 to 2 of a.rs at the head");
+}
+
 #[tokio::test]
 async fn a_waive_keeps_the_owners_reason_and_takes_the_card_down_when_nothing_is_left() {
     let (rig, job) = told_round(FakeJudge::answering(&[("alpha problems", FINDINGS)]), ALPHA).await;

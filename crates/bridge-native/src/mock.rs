@@ -166,6 +166,10 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         "delivery-line" => include_bytes!("../fixtures/jobs-delivery-line.json"),
         // The same Jobs, the second with the review tools a rule ran on its pull request, drawn in its thread.
         "pr-checks" => include_bytes!("../fixtures/jobs-delivery-line.json"),
+        // The same Jobs, the second holding the card of what its pull request's review tools left (`leftovers_job`).
+        "check-leftovers" => include_bytes!("../fixtures/jobs-delivery-line.json"),
+        // The same Jobs, the second waiting on the Ask me checks of its pull request (`check_ask_job`).
+        "check-ask" => include_bytes!("../fixtures/jobs-delivery-line.json"),
         // The same Jobs, with a Side Job just started: Fleet's title for it, nothing in its thread.
         "side-job" => include_bytes!("../fixtures/side-jobs.json"),
         // The same Jobs, with a question whose options carry stills waiting on the first.
@@ -362,6 +366,12 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     }
     if scenario == "job-waits" {
         waiting_jobs(&mut sessions)?;
+    }
+    if scenario == "check-leftovers" {
+        leftovers_job(&mut sessions);
+    }
+    if scenario == "check-ask" {
+        check_ask_job(&mut sessions);
     }
     if matches!(scenario, "project-filter" | "first-mate" | "leads") {
         sessions.retain(|one| one.id.as_str() != SIDE_JOB);
@@ -690,10 +700,160 @@ fn card_items(scenario: &str, sessions: &mut [SessionRecord]) {
                 about_jobs: Vec::new(),
                 area: None,
                 check_leftovers: None,
+                check_ask: None,
                 first_mate: None,
             });
         }
     }
+}
+
+/// Native Bridge foundation's pull request with three Ask me checks waiting for his OK, one blocking, so the merge waits.
+fn check_ask_job(sessions: &mut [SessionRecord]) {
+    let check = |id: &str, name: &str, model: &str, paths: &[&str], blocking: bool| ipc::AskedCheck {
+        id: id.into(),
+        name: name.into(),
+        model: model.into(),
+        scope: ipc::RuleNarrowing { paths: paths.iter().map(|one| one.to_string()).collect(), ..ipc::RuleNarrowing::default() },
+        blocking,
+    };
+    let card = ipc::CheckAsk {
+        repository: "armada".into(),
+        number: 212,
+        title: "Add invoice export".into(),
+        checks: vec![
+            check("sql-safety", "SQL safety", "sonnet", &["src/db/**"], true),
+            check("api-breaking-changes", "API breaking changes", "opus", &["api/**"], false),
+            check("risks", "Risks", "opus", &[], false),
+        ],
+        merge_held: true,
+    };
+    let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == "mock-02") else { return };
+    one.waiting_for.push(WaitingItem {
+        order: 0,
+        why: String::new(),
+        approves: false,
+        id: "check_ask:armada#212".into(),
+        text: "Run SQL safety, API breaking changes and Risks on #212 Add invoice export?".into(),
+        since: ipc::Instant::carried("2026-11-09T14:30:00Z"),
+        source: WaitingSource::CheckAsk,
+        act: None,
+        options: Vec::new(),
+        steps: Vec::new(),
+        place: None,
+        confirmed: false,
+        holders: Vec::new(),
+        creating_since: None,
+        create_refused: None,
+        artifact: None,
+        goal_met: None,
+        done: None,
+        quiz: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
+        check_leftovers: None,
+        check_ask: Some(card),
+        first_mate: None,
+    });
+}
+
+/// Native Bridge foundation's pull request after its fix round, as the design drew it: the Job fixed three, one blocking
+/// finding it disputes holds the merge, an advisory one it left, and runs past the cap wait.
+fn leftovers_job(sessions: &mut [SessionRecord]) {
+    let place = |path: &str, start: u64, end: u64| Some(ipc::ReviewPlace { path: path.into(), side: ipc::DiffSide::Right, start, end });
+    let card = ipc::CheckLeftovers {
+        repository: "armada".into(),
+        number: 212,
+        title: "Add invoice export".into(),
+        findings: vec![
+            ipc::CheckLeftover {
+                id: "sql-safety-1".into(),
+                tool: "SQL safety".into(),
+                blocking: true,
+                place: place("src/db/export.rs", 48, 52),
+                title: "Date filter built by string concatenation".into(),
+                detail: "The export query builds its date filter by string concatenation.".into(),
+                mark: ipc::FindingMark::Disputed,
+                why: Some("the dates come from a typed NaiveDate, never from user text.".into()),
+                lines: Some(
+                    "let mut query = String::from(\"SELECT * FROM invoices WHERE 1 = 1\");\nif let Some(from) = filter.from {\n    query.push_str(&format!(\" AND issued_on >= '{from}'\"));\n}\nlet rows = conn.query(&query, &[])?;"
+                        .into(),
+                ),
+            },
+            ipc::CheckLeftover {
+                id: "bugs-2".into(),
+                tool: "Possible bugs".into(),
+                blocking: false,
+                place: place("src/export/csv.rs", 110, 110),
+                title: "Empty invoice list writes a header alone".into(),
+                detail: "An empty invoice list writes a header with no rows, which the importer reads as an error.".into(),
+                mark: ipc::FindingMark::Unmarked,
+                why: None,
+                lines: Some("    writer.write_record(HEADER)?;".into()),
+            },
+        ],
+        fixed: 3,
+        merge_held: true,
+        held_at_cap: true,
+        cap_cents: Some(400),
+    };
+    let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == "mock-02") else { return };
+    // A question first, so the card steps to the leftovers with ‹ and ›.
+    let option = |label: &str, description: &str| ipc::WaitingOption { label: label.into(), description: Some(description.into()), picture: None };
+    one.waiting_for.push(WaitingItem {
+        order: 0,
+        why: String::new(),
+        approves: false,
+        id: "agent-export-dates".into(),
+        text: "Which date format does the export write?".into(),
+        since: ipc::Instant::carried("2026-11-09T14:10:00Z"),
+        source: WaitingSource::Agent,
+        act: Some(ipc::WaitingAct { kind: WaitingActKind::Message, target: "mock-02".into(), on: None }),
+        options: vec![option("ISO 8601 (Recommended)", "What the importer reads already."), option("Day, month, year", "What the invoices print. The importer needs a change.")],
+        steps: Vec::new(),
+        place: None,
+        confirmed: false,
+        holders: Vec::new(),
+        creating_since: None,
+        create_refused: None,
+        artifact: None,
+        goal_met: None,
+        done: None,
+        quiz: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
+        check_leftovers: None,
+        check_ask: None,
+        first_mate: None,
+    });
+    one.waiting_for.push(WaitingItem {
+        order: 0,
+        why: String::new(),
+        approves: false,
+        id: "check_leftovers:armada#212".into(),
+        text: "PR #212 \u{b7} Add invoice export".into(),
+        since: ipc::Instant::carried("2026-11-09T14:30:00Z"),
+        source: WaitingSource::CheckLeftovers,
+        act: None,
+        options: Vec::new(),
+        steps: Vec::new(),
+        place: None,
+        confirmed: false,
+        holders: Vec::new(),
+        creating_since: None,
+        create_refused: None,
+        artifact: None,
+        goal_met: None,
+        done: None,
+        quiz: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
+        check_leftovers: Some(card),
+        check_ask: None,
+        first_mate: None,
+    });
 }
 
 /// Where the first Job named its own order (`order_waiting`): its two questions first, each with its why.
@@ -1152,7 +1312,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         // Native Bridge foundation's thread, long, with one word in his message, a folded tool run, an agent message, folded reasoning and the last message.
         "thread-find" => include_bytes!("../fixtures/find-threads.json"),
         "delivery-line" => include_bytes!("../fixtures/delivery-line-threads.json"),
-        "pr-checks" => include_bytes!("../fixtures/pr-checks-threads.json"),
+        "pr-checks" | "check-leftovers" | "check-ask" => include_bytes!("../fixtures/pr-checks-threads.json"),
         "jobs-switching" => return switching_threads(),
         // The Audit Job's thread ending on a proposed workflow's draft.
         "workflow-card" => include_bytes!("../fixtures/workflow-card-threads.json"),
@@ -1160,6 +1320,21 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
     };
     let read = ipc::decode::<Threads>("job threads", bytes).map_err(|why| why.to_string())?;
     let mut all: HashMap<String, JobThread> = read.threads.into_iter().map(|thread| (thread.session_id.as_str().to_string(), thread)).collect();
+    // Risks is blocking on the rule, and the Job disputes its finding, as the leftovers card says.
+    if scenario == "check-leftovers" {
+        for item in all.get_mut("mock-02").map(|thread| thread.items.iter_mut()).into_iter().flatten() {
+            if let ipc::ThreadItem::Row { row: ipc::SessionRow::PrChecks { tools, .. } } = item {
+                for tool in tools.iter_mut().filter(|tool| tool.id == "risks") {
+                    tool.blocking = true;
+                    for finding in &mut tool.findings {
+                        finding.blocking = true;
+                        finding.mark = ipc::FindingMark::Disputed;
+                        finding.why = Some("sync_orders stops after five tries, in the caller.".into());
+                    }
+                }
+            }
+        }
+    }
     if scenario == "artifact-folds" {
         if let Some(thread) = all.get_mut(crate::mock_parts::JOB) {
             crate::mock_parts::extend_thread(thread);
@@ -1824,6 +1999,11 @@ fn panes_named() -> bool {
     SCENARIO.lock().is_ok_and(|named| matches!(named.as_str(), "job-panes" | "job-panes-more" | "job-pulls" | "job-issues" | "job-system" | "job-open" | "job-spine" | "job-workflow" | "job-lanes" | "job-lanes-marks"))
 }
 
+/// The leftovers card's scenario, whose PR #212 has a page and files of its own for its file press.
+fn leftovers_named() -> bool {
+    SCENARIO.lock().is_ok_and(|named| named.as_str() == "check-leftovers")
+}
+
 /// A pull request's files as `GET /pull_request_patches/:repository/:number` answers them, by
 /// `manifest#number`.
 pub fn patches(key: &str) -> Option<ipc::PullRequestFilePatches> {
@@ -1837,7 +2017,7 @@ pub fn patches(key: &str) -> Option<ipc::PullRequestFilePatches> {
     struct Pulls {
         pulls: Vec<One>,
     }
-    if !panes_named() {
+    if !panes_named() && !leftovers_named() {
         return None;
     }
     let pulls = ipc::decode::<Pulls>("pull request patches", include_bytes!("../fixtures/panes-patches.json"))
@@ -1898,7 +2078,7 @@ pub fn pull_page(key: &str) -> Option<ipc::PullRequestPage> {
     struct Pages {
         pulls: Vec<One>,
     }
-    if !panes_named() {
+    if !panes_named() && !leftovers_named() {
         return None;
     }
     let pages = ipc::decode::<Pages>("pull request pages", include_bytes!("../fixtures/pulls-pages.json")).unwrap_or_else(|why| panic!("the pull request pages fixture does not decode: {why}"));

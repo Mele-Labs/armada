@@ -219,6 +219,7 @@ fn item(id: String, text: &str, since: &str, source: WaitingSource) -> WaitingIt
         about_jobs: Vec::new(),
         area: None,
         check_leftovers: None,
+        check_ask: None,
         first_mate: None,
     }
 }

@@ -52,6 +52,8 @@ fn tool_of(def: &Def) -> ReviewTool {
         name: def.name.clone(),
         prompt: def.prompt.clone(),
         model: def.model.clone(),
+        effort: def.effort.clone(),
+        harness: def.harness.clone(),
         source: source_of(def.source),
         replaces: def.replaces.map(source_of),
         hides: def.hides.map(source_of),
@@ -133,7 +135,12 @@ impl Fleet {
             return Err(blank("a review tool needs a prompt"));
         }
         let kind = kind_of(save.kind);
-        let id = tools::fit(kind, &save.name, &save.prompt)
+        let tuning = tools::Tuning {
+            model: save.model.as_deref(),
+            effort: save.effort.as_deref(),
+            harness: save.harness.as_deref(),
+        };
+        let id = tools::fit(kind, &save.name, tuning, &save.prompt)
             .map_err(|said| Refusal::Unacceptable(self.pr_refusal(NOT_A_NAME, said)))?;
         let folder = self.review_tool_folder(save.scope, served.root());
         // The file that holds this id in this scope is the one replaced, whatever it is called.
@@ -150,7 +157,7 @@ impl Fleet {
         };
         std::fs::create_dir_all(&folder).map_err(unwritable)?;
         let staged = path.with_extension("md.writing");
-        std::fs::write(&staged, tools::file_of(kind, &save.name, save.model.as_deref(), &save.prompt))
+        std::fs::write(&staged, tools::file_of(kind, &save.name, tuning, &save.prompt))
             .and_then(|()| std::fs::rename(&staged, &path))
             .map_err(unwritable)?;
         Ok(self.review_tools_listed(served.root()))

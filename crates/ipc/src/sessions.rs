@@ -992,6 +992,12 @@ pub enum WaitingSource {
     /// `rule_on_dispute`, never with `answer_waiting`, and gone once nothing is left. Dismissing it is refused.
     /// Listed only while the Job is live. Since 2 Dec 2026.
     CheckLeftovers,
+    /// Fleet: review checks set to Ask me matched a moment on one of the Job's pull requests and wait for the owner's
+    /// OK before any runs. One a pull request, kept in the store and never the agent's: id
+    /// `check_ask:<repository>#<number>`, text `Run <names> on #<number> <title>?`, a `message` act that opens the Job,
+    /// and `check_ask` the ask. Answered with `run_asked_checks` and `skip_asked_checks`, never with `answer_waiting`.
+    /// Dismissing it is refused. A blocking check waiting holds the merge. Listed only while the Job is live. Since 3 Dec 2026.
+    CheckAsk,
 }
 
 /// What a Session is doing, read from what happened and never from what the agent said. One answer,
@@ -1160,6 +1166,9 @@ pub struct WaitingItem {
     /// On a `check_leftovers` item only: what the review tools left on the pull request. Absent otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub check_leftovers: Option<crate::CheckLeftovers>,
+    /// On a `check_ask` item only: the Ask me checks waiting on the pull request. Absent otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub check_ask: Option<crate::CheckAsk>,
     /// The project's first mate's reading of this ask, from `read_item`, beside the Job's own `read`, `about_jobs` and
     /// `area`, which it never changes. Present only while the item is open. Absent where the first mate gave none.
     #[serde(default, skip_serializing_if = "Option::is_none")]

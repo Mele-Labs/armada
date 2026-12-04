@@ -331,6 +331,8 @@ mod check_triggers;
 mod check_rounds;
 /// The spend cap on a pull request's review runs, and the owner letting held runs go on.
 mod check_caps;
+/// Review checks set to Ask me: the one ask a pull request raises, the owner's run and skip, and the hold.
+mod check_asks;
 /// Change sets, the overview and a practice check, in the run engine. `docs/concepts/pull-review.md`.
 mod review_change_sets;
 /// A change-set run's answer held to what it was told, and the diff's hunks it is told.

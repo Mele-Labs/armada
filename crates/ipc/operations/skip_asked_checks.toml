@@ -1,0 +1,12 @@
+[operations.skip_asked_checks]
+kind = "command"
+transport = "HTTP"
+agent_access = "Bridge only"
+description = "Skip review checks a pull request's ask holds for the owner's OK"
+notes = """
+`POST /review_checks/skip_asked`, body `SkipAskedChecks`: `repository` and `number`, as `waive_check_finding` names them, and `tools`, the ids of the checks to skip. **Absent skips every one.** The ask shrinks to what is left, or goes once nothing is. A skipped blocking check holds the merge no longer. Answered with `CheckAskAnswered`: the ids `skipped`, and any `refused`, an id the ask did not hold.
+
+A 422 `fleet.check_act_refused` for a repository Fleet does not serve, or a pull request with no ask open. Nothing is kept.
+
+`agent_access` is Bridge only, as `run_asked_checks`.
+"""

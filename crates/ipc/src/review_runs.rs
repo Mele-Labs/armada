@@ -64,6 +64,12 @@ pub struct ReviewTool {
     /// The model the file's front matter names for its runs. Absent runs it on the project's review model.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// The effort the file names: `low`, `medium`, `high`, `xhigh` or `max`. Absent is the model's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
+    /// The harness the file names, in the harness's own name. Absent is the one Fleet runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harness: Option<String>,
     pub source: ReviewToolSource,
     /// The place a definition of the same id was replaced from, where this one replaced one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -104,6 +110,12 @@ pub struct SaveReviewTool {
     /// The model the file's front matter names. Absent or blank writes none, so it runs on the project's review model.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// The effort the file names. Absent or blank writes none, so it runs at the model's own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
+    /// The harness the file names. Absent or blank writes none, so it runs under the one Fleet runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harness: Option<String>,
     /// Replace the file already holding this id in `scope`. Without it that is a 422.
     #[serde(default)]
     pub overwrite: bool,

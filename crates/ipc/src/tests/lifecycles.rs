@@ -39,12 +39,14 @@ fn every_act() -> Vec<RuleAct> {
         RuleAct::RunDrone { prompt: "look".to_string() },
         RuleAct::RunReviewTools {
             tools: vec![
-                RuleReviewTool { id: "risks".to_string(), only: RuleNarrowing::default(), on: ReviewTrigger::when_unsaid(), blocking: false },
+                RuleReviewTool { id: "risks".to_string(), only: RuleNarrowing::default(), on: ReviewTrigger::when_unsaid(), blocking: false, off: false, ask: false },
                 RuleReviewTool {
                     id: "adversarial".to_string(),
                     only: RuleNarrowing { workflows: vec!["feature".to_string()], paths: vec!["src/billing/**".to_string()], features: vec!["billing".to_string()] },
                     on: vec![ReviewTrigger::Push, ReviewTrigger::Ready],
                     blocking: true,
+                    off: false,
+                    ask: false,
                 },
             ],
             cap_cents: Some(400),
@@ -343,8 +345,8 @@ fn a_review_tools_act_saved_before_triggers_reads_as_opened_advisory_and_uncappe
 fn a_review_tools_act_spells_its_triggers_blocking_and_cap() {
     let act = RuleAct::RunReviewTools {
         tools: vec![
-            RuleReviewTool { id: "sql".to_string(), only: RuleNarrowing::default(), on: vec![ReviewTrigger::Push, ReviewTrigger::Ready], blocking: true },
-            RuleReviewTool { id: "by-hand".to_string(), only: RuleNarrowing::default(), on: Vec::new(), blocking: false },
+            RuleReviewTool { id: "sql".to_string(), only: RuleNarrowing::default(), on: vec![ReviewTrigger::Push, ReviewTrigger::Ready], blocking: true, off: false, ask: false },
+            RuleReviewTool { id: "by-hand".to_string(), only: RuleNarrowing::default(), on: Vec::new(), blocking: false, off: false, ask: false },
         ],
         cap_cents: Some(400),
     };

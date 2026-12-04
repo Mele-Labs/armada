@@ -2,7 +2,7 @@
 
 use std::path::PathBuf;
 
-use crate::review_tools::{carried, file_of, fit, id_of, resolve, Def, ToolKind, ToolSource, Written};
+use crate::review_tools::{carried, file_of, fit, id_of, resolve, Def, ToolKind, ToolSource, Tuning, Written};
 
 fn file(kind: &str, name: &str, prompt: &str) -> String {
     format!("---\nkind: {kind}\nname: {name}\n---\n{prompt}\n")
@@ -114,14 +114,15 @@ fn two_files_of_one_id_in_one_place_are_both_left_out() {
 
 #[test]
 fn a_save_is_checked_before_it_is_written() {
-    assert_eq!(fit(ToolKind::Tool, "Money: leaks", "Look at refunds."), Ok("money-leaks".to_string()));
-    assert!(fit(ToolKind::Tool, "!!!", "x").is_err());
-    assert!(fit(ToolKind::Tool, "Name", "   ").is_err());
+    assert_eq!(fit(ToolKind::Tool, "Money: leaks", Tuning::default(), "Look at refunds."), Ok("money-leaks".to_string()));
+    assert!(fit(ToolKind::Tool, "!!!", Tuning::default(), "x").is_err());
+    assert!(fit(ToolKind::Tool, "Name", Tuning::default(), "   ").is_err());
+    assert!(fit(ToolKind::Tool, "Name", Tuning { effort: Some("hard"), ..Tuning::default() }, "x").is_err(), "an effort that is not one");
 }
 
 #[test]
 fn a_name_with_a_colon_or_a_quote_survives_the_round_trip() {
-    let text = file_of(ToolKind::Explanation, "Why: \"now\"", None, "Because.");
+    let text = file_of(ToolKind::Explanation, "Why: \"now\"", Tuning::default(), "Because.");
     let resolved = resolve([kit("w", text)]);
     let one = &resolved.defs[0];
     assert_eq!((one.name.as_str(), one.kind, one.prompt.as_str()), ("Why: \"now\"", ToolKind::Explanation, "Because."));
@@ -154,10 +155,10 @@ fn a_model_that_is_not_text_is_left_out_and_named() {
 
 #[test]
 fn a_saved_model_survives_the_round_trip_and_a_blank_one_writes_none() {
-    let text = file_of(ToolKind::Tool, "Scoped", Some("small-model: fast"), "Look.");
+    let text = file_of(ToolKind::Tool, "Scoped", Tuning { model: Some("small-model: fast"), ..Tuning::default() }, "Look.");
     let resolved = resolve([kit("s", text)]);
     assert_eq!(resolved.defs[0].model.as_deref(), Some("small-model: fast"));
-    let blank = file_of(ToolKind::Tool, "Scoped", Some("  "), "Look.");
+    let blank = file_of(ToolKind::Tool, "Scoped", Tuning { model: Some("  "), ..Tuning::default() }, "Look.");
     assert!(!blank.contains("model"), "{blank}");
     assert_eq!(resolve([kit("s", blank)]).defs[0].model, None);
 }
@@ -170,4 +171,32 @@ fn kits_copy_that_names_another_model_hides_the_repositorys() {
     ];
     let risks = resolve(all).defs.into_iter().find(|one| one.id == "risks").expect("risks");
     assert_eq!(risks.hides, Some(ToolSource::Repository));
+}
+
+#[test]
+fn a_saved_effort_and_harness_survive_the_round_trip() {
+    let tuning = Tuning { model: Some("opus"), effort: Some("high"), harness: Some("the-cli") };
+    let text = file_of(ToolKind::Tool, "Scoped", tuning, "Look.");
+    let resolved = resolve([kit("s", text)]);
+    assert!(resolved.left_out.is_empty(), "{:?}", resolved.left_out);
+    let one = &resolved.defs[0];
+    assert_eq!((one.model.as_deref(), one.effort.as_deref(), one.harness.as_deref()), (Some("opus"), Some("high"), Some("the-cli")));
+    let plain = file_of(ToolKind::Tool, "Scoped", Tuning { effort: Some(" "), ..Tuning::default() }, "Look.");
+    assert!(!plain.contains("effort") && !plain.contains("harness"), "{plain}");
+    let plain = &resolve([kit("s", plain)]).defs[0];
+    assert_eq!((plain.effort.as_deref(), plain.harness.as_deref()), (None, None), "absent is the review model's own");
+}
+
+#[test]
+fn an_effort_or_a_harness_that_is_not_one_is_left_out_and_named() {
+    let mut all = carried();
+    all.push(kit("risks", "---\nkind: tool\nname: Risks\neffort: hard\n---\nKit's risks.\n".to_string()));
+    all.push(repository("odd", "---\nkind: tool\nname: Odd\nharness: two words\n---\nbody\n".to_string()));
+    let resolved = resolve(all);
+    assert_eq!(found(&resolved.defs, "risks").source, ToolSource::Armada, "the next place answers");
+    assert!(resolved.get("odd").is_none());
+    let said: Vec<String> = resolved.left_out.iter().map(|one| one.said.clone()).collect();
+    assert_eq!(said.len(), 2, "{said:?}");
+    assert!(said.iter().any(|one| one.contains("/kit/risks.md") && one.contains("effort") && one.contains("hard")), "{said:?}");
+    assert!(said.iter().any(|one| one.contains("/odd.md") && one.contains("harness")), "{said:?}");
 }

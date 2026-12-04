@@ -144,6 +144,20 @@ pub trait PullRequestPanel: Send + Sync + 'static {
         release: ipc::ReleaseCheckCap,
     ) -> impl Future<Output = Result<ipc::ChecksStarted, Refusal>> + Send;
 
+    /// `run_asked_checks` — the ticked Ask me checks of a pull request's ask start now, and every other check of the
+    /// ask is skipped. [`Refusal::Unacceptable`] for a repository that is not served or a pull request with no ask open.
+    fn run_asked_checks(
+        self: std::sync::Arc<Self>,
+        run: ipc::RunAskedChecks,
+    ) -> impl Future<Output = Result<ipc::CheckAskAnswered, Refusal>> + Send;
+
+    /// `skip_asked_checks` — the Ask me checks named, or every one, are skipped, and the ask shrinks or goes.
+    /// [`Refusal::Unacceptable`] for a repository that is not served or a pull request with no ask open.
+    fn skip_asked_checks(
+        self: std::sync::Arc<Self>,
+        skip: ipc::SkipAskedChecks,
+    ) -> impl Future<Output = Result<ipc::CheckAskAnswered, Refusal>> + Send;
+
     /// `get_review_runs` — every run kept or going for a pull request, newest first.
     fn get_review_runs(
         &self,

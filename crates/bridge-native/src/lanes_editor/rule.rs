@@ -489,7 +489,7 @@ pub fn act_options(vocab: &Vocab, when: Option<&RuleWhen>) -> Vec<Opt> {
     out.push(opt("Run a skill", Next::Words { name: "Skill", make: Rc::new(|skill| Set::Act(RuleAct::RunSkill { skill })) }));
     out.push(opt("Run a Drone", Next::Words { name: "Prompt", make: Rc::new(|prompt| Set::Act(RuleAct::RunDrone { prompt })) }));
     if !vocab.review_tools.is_empty() {
-        let tools = vocab.review_tools.iter().map(|(id, name)| set(name.clone(), Set::Act(RuleAct::RunReviewTools { tools: vec![RuleReviewTool { id: id.clone(), only: RuleNarrowing::default(), on: ReviewTrigger::when_unsaid(), blocking: false }], cap_cents: None }))).collect();
+        let tools = vocab.review_tools.iter().map(|(id, name)| set(name.clone(), Set::Act(RuleAct::RunReviewTools { tools: vec![RuleReviewTool { id: id.clone(), only: RuleNarrowing::default(), on: ReviewTrigger::when_unsaid(), blocking: false, off: false, ask: false }], cap_cents: None }))).collect();
         out.push(opt("Run review tools", Next::More(tools)));
     }
     if !vocab.judges.is_empty() {
@@ -577,7 +577,7 @@ pub fn add_tool_options(vocab: &Vocab, picks: &[RuleReviewTool], cap_cents: Opti
         .filter(|(id, _)| !picks.iter().any(|one| one.id == *id))
         .map(|(id, name)| {
             let mut tools = picks.to_vec();
-            tools.push(RuleReviewTool { id: id.clone(), only: RuleNarrowing::default(), on: ReviewTrigger::when_unsaid(), blocking: false });
+            tools.push(RuleReviewTool { id: id.clone(), only: RuleNarrowing::default(), on: ReviewTrigger::when_unsaid(), blocking: false, off: false, ask: false });
             set(name.clone(), Set::Act(RuleAct::RunReviewTools { tools, cap_cents }))
         })
         .collect()
@@ -686,21 +686,6 @@ pub fn without_line(lines: &[String], at: usize) -> Vec<String> {
     out
 }
 
-/// How a rule's file list reads as the line under a judge's name: the first lines joined by `, `, an except line as
-/// `except <path>`, and `, …` where more follow.
-pub fn only_when_said(lines: &[String]) -> Option<String> {
-    const FIRST: usize = 3;
-    if lines.is_empty() {
-        return None;
-    }
-    let first: Vec<String> = lines.iter().take(FIRST).map(|line| match line.strip_prefix('!') {
-        Some(path) => format!("except {path}"),
-        None => line.clone(),
-    }).collect();
-    let more = if lines.len() > FIRST { ", \u{2026}" } else { "" };
-    Some(format!("Only when the PR changes {}{more}", first.join(", ")))
-}
-
 /// The file lines of a condition, where it is one that picks files.
 pub fn files_of(condition: &RuleCondition) -> Option<&[String]> {
     match condition {
@@ -737,13 +722,6 @@ mod tests {
     }
 
     #[test]
-    fn the_line_under_a_judge_joins_the_first_lines_and_says_except_for_an_exception() {
-        assert_eq!(only_when_said(&[]), None);
-        assert_eq!(only_when_said(&["db/migrations/".into()]).as_deref(), Some("Only when the PR changes db/migrations/"));
-        assert_eq!(only_when_said(&["db/".into(), "!db/seeds.sql".into()]).as_deref(), Some("Only when the PR changes db/, except db/seeds.sql"));
-    }
-
-    #[test]
     fn run_judges_lists_the_judge_types_and_the_act_says_each_by_name() {
         let options = act_options(&vocab(), None);
         let run = options.iter().find(|one| one.label == "Run judges").expect("Run judges is offered");
@@ -773,7 +751,7 @@ mod tests {
 
     #[test]
     fn a_review_tool_s_files_narrowing_opens_the_picker_and_not_a_words_box() {
-        let picks = vec![RuleReviewTool { id: "risks".into(), only: RuleNarrowing::default(), on: ReviewTrigger::when_unsaid(), blocking: false }];
+        let picks = vec![RuleReviewTool { id: "risks".into(), only: RuleNarrowing::default(), on: ReviewTrigger::when_unsaid(), blocking: false, off: false, ask: false }];
         let options = add_narrowing_options(&vocab(), &picks, None, 0);
         assert!(matches!(options.iter().find(|one| one.label == "Files").map(|one| &one.next), Some(Next::Files)));
     }

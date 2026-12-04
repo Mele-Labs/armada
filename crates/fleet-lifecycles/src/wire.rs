@@ -217,6 +217,8 @@ fn act(act: &Act) -> ipc::RuleAct {
                     },
                     on: tool.on.iter().map(|on| trigger(*on)).collect(),
                     blocking: tool.blocking,
+                    off: tool.off,
+                    ask: tool.ask,
                 })
                 .collect(),
             cap_cents: *cap_cents,
@@ -230,6 +232,7 @@ fn trigger(on: ReviewTrigger) -> ipc::ReviewTrigger {
         ReviewTrigger::Opened => ipc::ReviewTrigger::Opened,
         ReviewTrigger::Push => ipc::ReviewTrigger::Push,
         ReviewTrigger::Ready => ipc::ReviewTrigger::Ready,
+        ReviewTrigger::Others => ipc::ReviewTrigger::Others,
     }
 }
 

@@ -66,6 +66,7 @@ pub fn task_done_item(asked: &KeptAsked) -> WaitingItem {
         about_jobs: Vec::new(),
         area: None,
         check_leftovers: None,
+        check_ask: None,
         first_mate: None,
     }
 }

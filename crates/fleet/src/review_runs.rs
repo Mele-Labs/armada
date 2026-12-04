@@ -303,6 +303,8 @@ struct Plan {
     sets: Option<crate::review_change_sets::SetsAsked>,
     /// The model a tool's front matter names. Absent runs it on `models.review`.
     model: Option<String>,
+    /// The effort a tool's front matter names. Absent thinks at the model's own.
+    effort: Option<String>,
 }
 
 impl Fleet {
@@ -367,7 +369,7 @@ impl Fleet {
         let served = self.served_for_review(&manifest_id)?;
         let unacceptable = |code: &'static str, said: String| Refusal::Unacceptable(self.pr_refusal(code, said));
         // What is asked, as a key and a label, before anything is read or spent.
-        let mut model = None;
+        let (mut model, mut effort) = (None, None);
         let (name, label, asking, shape) = match start.kind {
             ReviewRunKind::Ask => {
                 let question = start.name.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -426,7 +428,16 @@ impl Fleet {
                         format!("no {} is defined as `{}`", kind_word(kind), start.name),
                     ));
                 };
+                // A harness is one Fleet runs; there is one today, so a file naming another cannot run.
+                let harnesses = &self.models().harnesses;
+                if let Some(harness) = def.harness.as_ref().filter(|harness| !harnesses.is_empty() && !harnesses.contains(harness)) {
+                    return Err(unacceptable(
+                        UNKNOWN_TOOL,
+                        format!("`{}` names the harness `{harness}`, and Fleet runs {}", def.id, harnesses.join(", ")),
+                    ));
+                }
                 model = def.model.clone().filter(|named| !named.trim().is_empty());
+                effort = def.effort.clone();
                 (def.id.clone(), def.id.clone(), def.prompt.clone(), shape_of(kind, &def.id))
             }
         };
@@ -574,6 +585,7 @@ impl Fleet {
             diff,
             sets,
             model,
+            effort,
         };
         let fleet = Arc::clone(&self);
         let started = run.clone();
@@ -680,9 +692,13 @@ impl Fleet {
                 None => None,
             };
             let prompt = brief(plan, run, &diff.patch, &diff.files, before.as_deref(), told.as_ref());
-            let model = match &plan.model {
-                Some(named) => adapter_traits::Model::named(named).map_err(|why| spent(format!("the tool's model `{named}` is not one: {why:?}")))?,
-                None => reviewing.model.clone(),
+            let thinking = plan.effort.as_deref().and_then(crate::tuning::effort_of);
+            let model = match (&plan.model, thinking) {
+                (Some(named), _) => adapter_traits::Model::named_at(named, thinking)
+                    .map_err(|why| spent(format!("the tool's model `{named}` is not one: {why:?}")))?,
+                (None, Some(_)) => adapter_traits::Model::named_at(reviewing.model.as_str(), thinking)
+                    .map_err(|why| spent(format!("the review model is not one: {why:?}")))?,
+                (None, None) => reviewing.model.clone(),
             };
             let ask = Ask::put(model, &prompt, reviewing.environment.clone())
                 .and_then(|ask| Ok(ask.reading(Reading::checkout(&path, READ_TURNS)?)))
