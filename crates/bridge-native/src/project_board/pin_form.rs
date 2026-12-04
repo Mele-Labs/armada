@@ -12,8 +12,8 @@ use crate::look::{token, Look};
 use crate::settings::view::ring_colour;
 use crate::titlebar::parts::{glyph, mono, tip};
 
-/// How wide a select is in the form, so the selects of two pins sit in one column.
-const SELECT_UNITS: f32 = 7.;
+/// How wide a select is in the form, in `SPACE_12`s, so the selects of two pins sit in one column.
+const SELECT_UNITS: f32 = 2.;
 
 impl Board {
     /// The form under the pin whose row is `key`, while it is open.
@@ -118,7 +118,7 @@ impl Board {
         let trigger = div()
             .id(SharedString::from(format!("{key}-choice-{at}")))
             .flex_none()
-            .w(look.length(token::SPACE_12) * SELECT_UNITS / 3.)
+            .w(look.length(token::SPACE_12) * SELECT_UNITS)
             .h(height)
             .px(look.length(token::SPACE_2))
             .flex()
@@ -129,7 +129,8 @@ impl Board {
             .border(look.length(token::BORDER_WIDTH))
             .border_color(look.color(token::BORDER_STRONG))
             .bg(look.color(token::BG_SUNKEN))
-            .text_size(look.length(token::TEXT_XS))
+            // The size the field beside it types in, so a value reads the same in either.
+            .text_size(look.length(token::TEXT_SM))
             .font_family(mono(look))
             .cursor_pointer()
             .focusable()

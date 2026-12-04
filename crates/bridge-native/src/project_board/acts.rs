@@ -436,7 +436,7 @@ impl Board {
                 continue;
             }
             let keep = format!("project-pin:{}:{id}:{}", project.id, input.name);
-            let state = cx.new(|cx| InputState::new(window, cx).placeholder(input.label.clone()));
+            let state = cx.new(|cx| InputState::new(window, cx));
             if let Some(shown) = crate::drafts::kept(&keep, cx).or_else(|| input.default.clone()) {
                 state.update(cx, |state, cx| state.set_value(shown, window, cx));
             }
