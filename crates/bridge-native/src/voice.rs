@@ -35,7 +35,7 @@ impl Engine {
     }
 
     /// How long a released helper has to say its last word before it is killed. Apple's final
-    /// transcript follows in well under a second; Whisper transcribes everything after the
+    /// transcript follows in well under a second; Whisper reads everything once more after the
     /// release, up to five minutes of speech.
     fn grace(self) -> Duration {
         match self {
@@ -610,11 +610,11 @@ mod tests {
         assert_eq!(Why::of("anything else"), Why::HelperFailed);
     }
 
-    /// Armada Voice's `listen` as a script: one partial, then the final once stdin closes.
-    fn helper_saying(partial: &str, last: &str) -> PathBuf {
+    /// Armada Voice as a script: a partial naming the command it was run with, then the final once stdin closes.
+    fn helper_saying(name: &str, last: &str) -> PathBuf {
         use std::os::unix::fs::PermissionsExt;
-        let path = std::env::temp_dir().join(format!("armada-voice-{}-{}", std::process::id(), partial.len()));
-        let body = format!("#!/bin/sh\necho '{{\"kind\":\"ready\"}}'\necho '{{\"kind\":\"partial\",\"text\":\"{partial}\"}}'\nwhile read line; do :; done\necho '{{\"kind\":\"final\",\"text\":\"{last}\"}}'\n");
+        let path = std::env::temp_dir().join(format!("armada-voice-{}-{name}", std::process::id()));
+        let body = format!("#!/bin/sh\necho '{{\"kind\":\"ready\"}}'\necho \"{{\\\"kind\\\":\\\"partial\\\",\\\"text\\\":\\\"$1 heard\\\"}}\"\nwhile read line; do :; done\necho '{{\"kind\":\"final\",\"text\":\"{last}\"}}'\n");
         std::fs::write(&path, body).expect("the script is written");
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).expect("the script runs");
         path
@@ -634,14 +634,65 @@ mod tests {
 
     #[test]
     fn a_partial_transcript_is_heard_while_he_talks_and_the_final_after_the_release() {
-        let helper = helper_saying("check the", "check the queue");
-        let hearing = hear(Engine::Apple, Source { helper: Some(helper.clone()), whisper: None, script: None });
-        // One partial, which no second one has agreed with, comes before the release.
-        assert_eq!(next_heard(&hearing), Some(Heard::Guess("check the".into())), "a partial is heard before he lets go");
-        hearing.release();
-        assert_eq!(next_heard(&hearing), Some(Heard::Said("check the queue".into())));
-        assert_eq!(next_heard(&hearing), Some(Heard::End(None)));
-        let _ = std::fs::remove_file(helper);
+        // Apple's recogniser runs as `listen`, Whisper as `whisper <library> <model>`; each one's partial is heard while held.
+        for (engine, command) in [(Engine::Apple, "listen"), (Engine::Whisper, "whisper")] {
+            let helper = helper_saying(command, "check the queue");
+            let whisper = Some(("library".to_string(), "model".to_string()));
+            let hearing = hear(engine, Source { helper: Some(helper.clone()), whisper, script: None });
+            assert_eq!(next_heard(&hearing), Some(Heard::Guess(format!("{command} heard"))), "{engine:?}'s partial is heard before he lets go");
+            hearing.release();
+            assert_eq!(next_heard(&hearing), Some(Heard::Said("check the queue".into())));
+            assert_eq!(next_heard(&hearing), Some(Heard::End(None)));
+            let _ = std::fs::remove_file(helper);
+        }
+    }
+
+    /// Armada Voice's Whisper on a recording of a sentence, where this Mac has the helper built and Whisper installed:
+    /// partials come while the key is held, and the final after the release reads the whole sentence. A Mac without
+    /// either has nothing to run it on, and says so.
+    #[test]
+    fn whisper_on_a_recording_gives_partials_while_held_and_the_whole_sentence_after() {
+        use std::sync::mpsc;
+        let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+        let helper = root.join("native/voice/build/Armada Voice.app/Contents/MacOS/armada-voice");
+        let Some((library, model)) = crate::whisper::paths().filter(|_| helper.is_file()) else {
+            eprintln!("not run: needs Armada Voice built (node crates/bridge-native/native/voice/build.mjs) and Whisper installed");
+            return;
+        };
+        let mut child = Command::new(&helper)
+            .args(["whisper", &library, &model])
+            .arg(root.join("fixtures/talk-whisper.wav"))
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("the helper starts");
+        let stdout = child.stdout.take().expect("its stdout");
+        let (send, lines) = mpsc::channel();
+        std::thread::spawn(move || BufReader::new(stdout).lines().map_while(Result::ok).for_each(|line| drop(send.send(line))));
+        let started = std::time::Instant::now();
+        let mut heard = Vec::new();
+        // Held while the recording plays, three and a third seconds, and a little after.
+        while started.elapsed() < Duration::from_millis(4500) {
+            if let Ok(line) = lines.recv_timeout(Duration::from_millis(100)) {
+                heard.extend(read_helper_line(&line));
+            }
+        }
+        let held = heard.iter().filter(|line| matches!(line, HelperLine::Partial(_))).count();
+        drop(child.stdin.take());
+        while let Ok(line) = lines.recv_timeout(Duration::from_secs(10)) {
+            heard.extend(read_helper_line(&line));
+            if matches!(heard.last(), Some(HelperLine::Final(_))) {
+                break;
+            }
+        }
+        let _ = child.wait();
+        assert!(held >= 1, "a partial came while held: {heard:?}");
+        let last = match heard.last() {
+            Some(HelperLine::Final(text)) => text.to_lowercase(),
+            _ => panic!("the final came last: {heard:?}"),
+        };
+        assert!(last.contains("check the queue") && last.contains("build"), "the final reads the whole sentence: {last}");
     }
 
     #[test]
