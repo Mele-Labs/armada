@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 
 use std::rc::Rc;
 
-use gpui::{anchored, canvas, deferred, div, point, prelude::*, Anchor, AnyElement, Context, FocusHandle, Focusable as _, FontWeight, KeyDownEvent, Pixels, Role, SharedString, Subscription, Window};
+use gpui::{anchored, Animation, AnimationExt as _, canvas, deferred, div, point, prelude::*, Anchor, AnyElement, Context, FocusHandle, Focusable as _, FontWeight, KeyDownEvent, Pixels, Role, SharedString, Subscription, Window};
 use gpui_component::input::InputEvent;
 use gpui_component::text::TextView;
 use ipc::{
@@ -87,6 +87,9 @@ pub(super) struct DockState {
     pub ask_front: Option<String>,
     /// Where the ask in front stood in the queue when it was last drawn, which the next one takes when it goes.
     pub ask_front_at: std::cell::Cell<usize>,
+    /// When the New chip was first drawn for the asks that came in while the band was folded: its entrance plays once from then,
+    /// and is not played again where the Job is left and come back to.
+    pub new_chip_at: std::cell::Cell<Option<std::time::Instant>>,
     /// What the panel would show whole, with nothing pressed, when Fleet last changed what waits: a second thing arriving keeps it open.
     pub showing: Option<String>,
     /// Whether Esc folded the Needs you card to its band.
@@ -125,6 +128,9 @@ pub(super) struct RowBox {
     /// Keeps what is typed in a Words box, which a Reason or a Note does not.
     _typing: Option<Subscription>,
 }
+
+/// How far the New chip's entrance swells past its size, once: 1.0 to 1.15 and back.
+const SWELL: f32 = 0.15;
 
 /// Which corners a restart key rounds: none, the band's top right, where it ends the band, or all four, as a key in the card.
 #[derive(Clone, Copy)]
@@ -760,20 +766,29 @@ impl JobView {
         let folded_ask: Option<SharedString> = (carded && self.ask_folded(id)).then(|| self.front_ask_name(id, cx)).flatten();
         // A new ask came in while the band was folded: a chip stands before the name, dark against the amber so it is seen.
         let new_chip = (folded_ask.is_some() && self.dock_of(id).is_some_and(|dock| !dock.new_since_fold.is_empty())).then(|| {
-            labelled(
-                div()
-                    .id("needs-new")
-                    .flex_none()
-                    .px(look.length(token::SPACE_2))
-                    .rounded_full()
-                    .bg(look.color(token::BG_BASE))
-                    .text_color(look.color(token::FG_INVERSE))
-                    .text_size(look.length(token::TEXT_2XS))
-                    .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
-                    .child("New"),
-                Role::Status,
-                "New",
-            )
+            let enter = look.duration(token::DURATION_ENTER);
+            // One welcome: it plays in the frames after the chip first appears and never again, where the band is drawn again or
+            // the Job is left and come back to. The band is drawn for the Job in front alone.
+            let dock = self.dock_of(id);
+            let began = dock.and_then(|dock| dock.new_chip_at.get()).unwrap_or_else(|| {
+                let now = std::time::Instant::now();
+                dock.inspect(|dock| dock.new_chip_at.set(Some(now)));
+                now
+            });
+            let welcome = began.elapsed() < enter;
+            let (pad, size) = (look.length(token::SPACE_2), look.length(token::TEXT_2XS));
+            let chip = div().rounded_full().bg(look.color(token::BG_BASE)).text_color(look.color(token::FG_INVERSE)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child("New");
+            // gpui draws no scaled box, so the chip grows by its words and its padding, 1.0 to 1.15 and back, as one swell.
+            let chip = if welcome {
+                chip.with_animation("needs-new-welcome", Animation::new(enter), move |chip, at| {
+                    let scale = 1. + SWELL * (at * std::f32::consts::PI).sin();
+                    chip.px(pad * scale).text_size(size * scale)
+                })
+                .into_any_element()
+            } else {
+                chip.px(pad).text_size(size).into_any_element()
+            };
+            labelled(div().id("needs-new").flex_none().child(chip), Role::Status, "New")
         });
         // An open item of Look is headed by the band itself: Back, where it stands, and the way to its neighbours.
         let item = if open && crate::ways::looks() { self.look_place(id, cx) } else { None };

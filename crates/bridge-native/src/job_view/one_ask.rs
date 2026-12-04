@@ -161,6 +161,7 @@ impl JobView {
             dock.ask_front = Some(held.item.id);
             dock.ask_folded = false;
             dock.new_since_fold.clear();
+            dock.new_chip_at.set(None);
         }
         window.focus(&self.dock_focus, cx);
         cx.notify();
@@ -187,6 +188,7 @@ impl JobView {
             dock.ask_folded = folded;
             if !folded {
                 dock.new_since_fold.clear();
+                dock.new_chip_at.set(None);
             }
         }
         if folded {
@@ -210,6 +212,9 @@ impl JobView {
             dock.new_since_fold.extend(arrived);
         }
         dock.new_since_fold.retain(|id| ids.contains(id));
+        if dock.new_since_fold.is_empty() {
+            dock.new_chip_at.set(None);
+        }
         dock.asks_known = Some(ids.into_iter().collect());
     }
 

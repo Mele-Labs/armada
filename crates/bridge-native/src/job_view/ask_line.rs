@@ -443,9 +443,16 @@ mod tests {
         assert_eq!(new, Some(vec!["agent-2".to_string()]), "the arrival is marked");
         assert_eq!(name.as_deref(), Some(arrived.as_str()), "the band names the new ask");
         assert!(drawn(cx, Role::Status, "New"), "and holds the New chip");
+        // Its entrance is stamped once, at the first frame the chip is drawn, and a later frame leaves the stamp where it was.
+        let stamp = |view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, _| view.dock_of("mock-01").and_then(|dock| dock.new_chip_at.get()));
+        let first = stamp(&view, cx);
+        assert!(first.is_some(), "the chip's entrance began when it first appeared");
+        redraw(cx);
+        assert_eq!(stamp(&view, cx), first, "and is not begun again by a later frame");
         view.update_in(cx, |view, window, cx| view.fold_ask(false, window, cx));
         redraw(cx);
         assert!(!drawn(cx, Role::Status, "New"), "opening the card clears it");
+        assert_eq!(stamp(&view, cx), None, "and the next chip welcomes afresh");
         assert_eq!(view.read_with(cx, |view, _| view.dock_of("mock-01").map(|dock| dock.new_since_fold.len())), Some(0));
     }
 
