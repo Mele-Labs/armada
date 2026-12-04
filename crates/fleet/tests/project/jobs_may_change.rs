@@ -1,14 +1,16 @@
 //! What a project lets its Jobs change on its board, written before the code: **each kind is `ask`, `add` or `off`;
 //! `ask` holds the change for his Approve, `add` writes it at once and says so, `off` refuses it with the setting named
 //! and where he changes it. A project that says nothing asks for every kind but noting a decision, which goes on at
-//! once.** `docs/practices/protocol/projects.md`, *What a Job proposes*.
+//! once.** A decision settled drops every proposal still held for it, and each Job that held one is told.
+//! `docs/practices/protocol/projects.md`, *What a Job proposes*.
 
 use std::sync::Arc;
 
 use api::{ProjectBoards, Projects};
 use ipc::{BoardBlock, BoardLayout, JobsMay, JobsMayChangeSet, NoteDecision, ProposeProjectBoard, ReadProjectBoard, ResolvedJobsMayChange, SessionId, SettleDecision};
 
-use fleet_support::agent_starts::{rig, Rig};
+use fleet_support::agent_starts::{eventually_told, rig, Rig};
+use fleet_support::feature_library::an_agent_for;
 use fleet_support::projects::code_of;
 use fleet_support::projects_kept::file;
 
@@ -120,7 +122,7 @@ async fn noting_goes_on_at_once_and_a_jobs_settle_waits_for_approve() {
     assert!(proposal_items(&rig, &job).await.is_empty());
 
     let settle = SettleDecision { session_id: Some(job.clone()), decision: open.clone(), outcome: "No.".to_string() };
-    let held = rig.fleet.settle_decision(None, settle.clone()).await.expect("held");
+    let held = Arc::clone(&rig.fleet).settle_decision(None, settle.clone()).await.expect("held");
     let proposal = held.proposal.expect("held as a proposal");
     assert!(held.decisions.iter().all(|one| one.outcome.is_none()), "open until he approves");
     assert_eq!(proposal.question, "Settle the decision Keep the old page? as No.?");
@@ -137,6 +139,42 @@ async fn noting_goes_on_at_once_and_a_jobs_settle_waits_for_approve() {
     let kept = rig.fleet.list_project_decisions(project.clone()).await.expect("listed").decisions;
     let noted = kept.iter().find(|one| one.question == "Move the cart?").expect("noted on Approve");
     assert_eq!(noted.noted_by, "Add rank votes");
-    let refused = rig.fleet.settle_decision(None, SettleDecision { decision: noted.id.clone(), ..settle }).await.expect_err("not allowed");
+    let refused = Arc::clone(&rig.fleet).settle_decision(None, SettleDecision { decision: noted.id.clone(), ..settle }).await.expect_err("not allowed");
     assert!(refused.error().message.contains("Settling an open decision is Not allowed"));
+}
+
+#[tokio::test]
+async fn a_settled_decision_drops_every_settle_still_held_for_it_and_tells_each_job() {
+    let rig = rig(None);
+    let (project, first) = a_job_in_a_project(&rig).await;
+    let second = an_agent_for(&rig, &project).await;
+    let open = |question: &str| {
+        let fleet = Arc::clone(&rig.fleet);
+        let note = NoteDecision { session_id: Some(first.clone()), question: question.to_string() };
+        async move { fleet.note_decision(None, note).await.expect("noted").decisions.into_iter().find(|one| one.outcome.is_none()).expect("open").id }
+    };
+    let propose = |job: &SessionId, decision: &str, outcome: &str| {
+        let fleet = Arc::clone(&rig.fleet);
+        let settle = SettleDecision { session_id: Some(job.clone()), decision: decision.to_string(), outcome: outcome.to_string() };
+        async move { fleet.settle_decision(None, settle).await.expect("held").proposal.expect("a proposal") }
+    };
+
+    let carts = open("Keep the old page?").await;
+    propose(&first, &carts, "No.").await;
+    let approved = propose(&second, &carts, "Yes.").await;
+    assert_eq!(rig.fleet.list_board_proposals(project.clone()).await.expect("listed").proposals.len(), 2);
+    Arc::clone(&rig.fleet).approve_board_proposal(project.clone(), approved.id).await.expect("approved");
+    assert!(rig.fleet.list_board_proposals(project.clone()).await.expect("listed").proposals.is_empty(), "the other settle is dropped");
+    assert!(proposal_items(&rig, &first).await.is_empty(), "nothing stale in Needs you");
+    let said = format!("the decision Keep the old page? on project {project} was settled as Yes. by Add rank votes before the owner answered your proposal of settling the decision {carts} as No.");
+    eventually_told(&rig, &said, 1).await;
+
+    let prices = open("Are prices kept in cents?").await;
+    propose(&first, &prices, "Yes.").await;
+    propose(&second, &prices, "No.").await;
+    let settle = SettleDecision { outcome: "Yes, in cents.".to_string(), ..SettleDecision::default() };
+    Arc::clone(&rig.fleet).settle_project_decision(project.clone(), prices, settle).await.expect("settled");
+    assert!(rig.fleet.list_board_proposals(project.clone()).await.expect("listed").proposals.is_empty(), "his settle drops both");
+    assert!(proposal_items(&rig, &first).await.is_empty() && proposal_items(&rig, &second).await.is_empty());
+    eventually_told(&rig, "was settled as Yes, in cents. by you before the owner answered your proposal", 1).await;
 }

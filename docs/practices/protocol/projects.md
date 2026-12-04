@@ -447,7 +447,7 @@ Bridge draws the proposal dashed on the board with `job_title`.
 
 Approve writes the change into the project's file as `edit_project` writes values, so every other value the file keeps stays and `projects.changed` is published.
 A layout replaces `look.board`, a recipe is kept as `save_metric` keeps one, a pinned command is added or replaces the one of its id, a noted decision is added, and a settle settles its decision with `settled_by` the Job's title.
-A settle whose decision he settled first is refused 409 `fleet.decision_settled`, and the proposal stays held until he dismisses it.
+**Once a decision is settled, by him, by a Job its project lets add, or by an approved proposal, every proposal still held to note or settle it is dropped**, and each Job that held one is told the decision was settled already.
 Dismiss drops the proposal and writes nothing.
 Answering the item in Needs you is the same act, and dismissing the item is Dismiss.
 The Job is told in its thread either way.

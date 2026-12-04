@@ -40,6 +40,16 @@ macro_rules! job_act {
             answered(&served, result)
         }
     };
+    ($name:ident, $what:literal, $call:ident, shared) => {
+        pub(crate) async fn $name(State(served): State<Served>, body: Bytes) -> Response {
+            let asked = match decoded(&served, $what, &body) {
+                Ok(asked) => asked,
+                Err(response) => return response,
+            };
+            let result = served.project_boards_shared().$call(crate::acting::asking(), asked).await;
+            answered(&served, result)
+        }
+    };
 }
 
 job_act!(propose_project_board, "a board layout to propose", propose_project_board);
@@ -47,7 +57,7 @@ job_act!(try_project_metric, "a metric recipe to try", try_project_metric);
 job_act!(propose_metric, "a metric recipe to propose", propose_metric);
 job_act!(propose_pinned_command, "a pinned command to propose", propose_pinned_command);
 job_act!(note_decision, "a decision to note", note_decision);
-job_act!(settle_decision, "a decision to settle", settle_decision);
+job_act!(settle_decision, "a decision to settle", settle_decision, shared);
 
 /// Read with its `session_id` in the query, where the connection places no Job.
 pub(crate) async fn read_project_board(State(served): State<Served>, Query(read): Query<ipc::ReadProjectBoard>) -> Response {
@@ -113,6 +123,6 @@ pub(crate) async fn settle_project_decision(State(served): State<Served>, Path((
         Ok(settle) => settle,
         Err(response) => return response,
     };
-    let result = served.project_boards().settle_project_decision(project, decision, settle).await;
+    let result = served.project_boards_shared().settle_project_decision(project, decision, settle).await;
     answered(&served, result)
 }

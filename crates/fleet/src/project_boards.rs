@@ -74,6 +74,13 @@ impl Fleet {
         self.decisions_kept(project).await
     }
 
+    /// `decision` settled directly, by him or by a Job its project lets add, and every proposal held for it dropped.
+    async fn decision_settled_now(self: &Arc<Self>, project: &str, decision: &str, outcome: &str, by: &str) -> Result<ProjectDecisions, Refusal> {
+        self.decision_settled(project, decision, outcome, by).await?;
+        self.decision_proposals_dropped(project, decision).await;
+        self.decisions_kept(project).await
+    }
+
     /// The recipe as Fleet would keep it, or the refusal `save_metric` gives.
     fn recipe_checked(&self, recipe: &ipc::MetricRecipe) -> Result<(), Refusal> {
         self.metrics_read(Some(std::slice::from_ref(recipe))).map(drop)
@@ -156,11 +163,11 @@ impl api::ProjectBoards for Fleet {
         Ok(ProjectDecisions { proposal: (!proposal.applied).then_some(proposal), ..self.decisions_kept(&placed.project).await? })
     }
 
-    async fn settle_decision(&self, caller: Option<api::Caller>, settle: SettleDecision) -> Result<ProjectDecisions, Refusal> {
+    async fn settle_decision(self: Arc<Self>, caller: Option<api::Caller>, settle: SettleDecision) -> Result<ProjectDecisions, Refusal> {
         let placed = self.board_placed(caller, settle.session_id.as_ref()).await?;
         let may = self.board_act_allowed(&placed.project, BoardAct::Settling).await?;
         if may == JobsMay::Add {
-            return self.decision_settled(&placed.project, &settle.decision, &settle.outcome, &placed.title).await;
+            return self.decision_settled_now(&placed.project, &settle.decision, &settle.outcome, &placed.title).await;
         }
         let (decision, outcome) = self.decision_open(&placed.project, &settle.decision, &settle.outcome).await?;
         let proposal = self.board_change_held(&placed, BoardChange::Settle { decision, outcome }, false).await?;
@@ -214,7 +221,7 @@ impl api::ProjectBoards for Fleet {
         self.decisions_kept(&project).await
     }
 
-    async fn settle_project_decision(&self, project: String, decision: String, settle: SettleDecision) -> Result<ProjectDecisions, Refusal> {
-        self.decision_settled(&project, &decision, &settle.outcome, YOU).await
+    async fn settle_project_decision(self: Arc<Self>, project: String, decision: String, settle: SettleDecision) -> Result<ProjectDecisions, Refusal> {
+        self.decision_settled_now(&project, &decision, &settle.outcome, YOU).await
     }
 }

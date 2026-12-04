@@ -46,7 +46,7 @@ impl ProjectBoards for FakeDaemon {
         Err(in_no_project())
     }
 
-    async fn settle_decision(&self, _caller: Option<Caller>, _settle: SettleDecision) -> Result<ProjectDecisions, Refusal> {
+    async fn settle_decision(self: Arc<Self>, _caller: Option<Caller>, _settle: SettleDecision) -> Result<ProjectDecisions, Refusal> {
         Err(in_no_project())
     }
 
@@ -74,7 +74,7 @@ impl ProjectBoards for FakeDaemon {
         Ok(ProjectDecisions { project, decisions: Vec::new(), proposal: None })
     }
 
-    async fn settle_project_decision(&self, _project: String, decision: String, _settle: SettleDecision) -> Result<ProjectDecisions, Refusal> {
+    async fn settle_project_decision(self: Arc<Self>, _project: String, decision: String, _settle: SettleDecision) -> Result<ProjectDecisions, Refusal> {
         Err(Refusal::IllegalMove(WireError::raised("fleet.decision_settled", format!("The decision {decision} is settled already."), run_id())))
     }
 }

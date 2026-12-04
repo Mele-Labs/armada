@@ -383,6 +383,8 @@ Dismiss drops it.
 The Job is told in its thread either way.
 Add straight away writes it at once and tells the Job so.
 Not allowed refuses it with a sentence naming the setting and where he changes it.
+The native Bridge draws each held proposal on the board, dashed with the Job's name, and lists it in the Needs you block.
+Once a decision is settled, every proposal still held for it is dropped and the Job is told.
 
 A pinned command is kept in the project's file, never in a repository's `armada.yml`.
 It asks him before its first run, and again whenever a Job changes it; after that, one press runs it.
@@ -420,6 +422,5 @@ The palette's rows and the keys on the tab are in [Keyboard and command palette]
 | The switch in the native Bridge | The native Bridge |
 | A Job on one Mac linked to a task on the other | Acts across Macs, a later stage of two Macs as one Armada |
 | Sharing a project with teammates | Not built. A project's file is on this Mac, in a synced folder or in the cloud its owner chose |
-| A Job's proposals, pinned commands and decisions drawn on the board | Bridge's half, a later Job. Fleet, the wire and the Job acts hold and apply them now |
 | The System, Docs and Errors blocks | Each is a later Job. Block kinds are plain text, so they add without a wire break |
 | The librarian choosing the preset | A later Job. The preset follows the manifest kinds alone |

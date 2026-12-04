@@ -66,15 +66,29 @@ fn question_of(change: &BoardChange, project: &str, replaces: bool, decisions: &
     }
 }
 
-/// What the Job is told of his answer.
-pub fn answered_words(proposal: &BoardProposal, approved: bool) -> String {
-    let what = match &proposal.change {
+/// What a proposal changes, in the words the Job is told it by.
+fn change_what(change: &BoardChange) -> String {
+    match change {
         BoardChange::Layout { .. } => "the layout".to_string(),
         BoardChange::Metric { recipe } => format!("the metric {}", recipe.id),
         BoardChange::PinnedCommand { command } => format!("the pinned command {}", command.id),
         BoardChange::Note { decision } => format!("the open decision {}", decision.question),
         BoardChange::Settle { decision, outcome } => format!("settling the decision {decision} as {outcome}"),
-    };
+    }
+}
+
+/// Whether `change` is about the decision `id`.
+fn about_decision(change: &BoardChange, id: &str) -> bool {
+    match change {
+        BoardChange::Note { decision } => decision.id == id,
+        BoardChange::Settle { decision, .. } => decision == id,
+        _ => false,
+    }
+}
+
+/// What the Job is told of his answer.
+pub fn answered_words(proposal: &BoardProposal, approved: bool) -> String {
+    let what = change_what(&proposal.change);
     match approved {
         true => format!("Fleet: the owner approved your proposal of {what} for project {}. The project's file holds it now.", proposal.project),
         false => format!("Fleet: the owner dismissed your proposal of {what} for project {}. Nothing of it was kept.", proposal.project),
@@ -232,9 +246,40 @@ impl Fleet {
         }
         let words = answered_words(&proposal, approved);
         let _ = self.told_by_fleet(&kept.session_id, &words, ipc::Notice::BoardProposal).await;
+        if let (true, BoardChange::Settle { decision, .. }) = (approved, &proposal.change) {
+            self.decision_proposals_dropped(project, decision).await;
+        }
         self.board_proposals_published(project).await;
         let _ = self.published_hosted(&kept.session_id).await;
         self.board_proposals_held(project).await
+    }
+
+    /// Once `decision` is settled, **every proposal still held to note or settle it is dropped**, so nothing stale waits
+    /// in Needs you, and each Job that held one is told it was settled already.
+    pub(crate) async fn decision_proposals_dropped(self: &Arc<Self>, project: &str, decision: &str) {
+        let Ok(kept) = self.store().lock().await.board_proposals_of_project(project) else { return };
+        let settled = self.project_held(project).await.ok().and_then(|held| held.values().look.decisions.iter().find(|one| one.id == decision).cloned());
+        let (question, outcome, by) = match &settled {
+            Some(one) => (one.question.clone(), one.outcome.clone().unwrap_or_default(), one.settled_by.clone().unwrap_or_default()),
+            None => (decision.to_string(), String::new(), String::new()),
+        };
+        let mut dropped = false;
+        for one in kept {
+            let Some(proposal) = proposal_of(&one).filter(|proposal| about_decision(&proposal.change, decision)) else { continue };
+            if !matches!(self.store().lock().await.take_board_proposal(&one.id), Ok(Some(_))) {
+                continue;
+            }
+            dropped = true;
+            let words = format!(
+                "Fleet: the decision {question} on project {project} was settled as {outcome} by {by} before the owner answered your proposal of {}. Your proposal was dropped.",
+                change_what(&proposal.change)
+            );
+            let _ = self.told_by_fleet(&one.session_id, &words, ipc::Notice::BoardProposal).await;
+            let _ = self.published_hosted(&one.session_id).await;
+        }
+        if dropped {
+            self.board_proposals_published(project).await;
+        }
     }
 
     /// The change written into the project's file, everything else it holds kept. `by` is the Job's title, which a

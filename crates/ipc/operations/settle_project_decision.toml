@@ -4,7 +4,7 @@ transport = "HTTP"
 agent_access = "No"
 description = "Settle one of a project's decisions with his outcome"
 notes = """
-`POST /projects/project/:project/decisions/:decision/settle`, body `SettleDecision { outcome }`. Keeps `outcome`, `settled_by` `you` and `settled_at` on the decision in the project's file, and `projects.changed` publishes it. Answers `ProjectDecisions`. `docs/practices/protocol/projects.md`, *Open decisions*.
+`POST /projects/project/:project/decisions/:decision/settle`, body `SettleDecision { outcome }`. Keeps `outcome`, `settled_by` `you` and `settled_at` on the decision in the project's file, and `projects.changed` publishes it. Every proposal a Job still holds to settle it is dropped, and that Job is told it was settled already. Answers `ProjectDecisions`. `docs/practices/protocol/projects.md`, *Open decisions*.
 
 404 `fleet.no_such_project`, `fleet.no_such_decision`. 409 `fleet.decision_settled` for one settled already. 422 `fleet.decision_refused` for a blank outcome.
 """

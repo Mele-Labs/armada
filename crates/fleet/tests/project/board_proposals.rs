@@ -148,16 +148,16 @@ async fn a_job_notes_a_decision_and_he_settles_it_and_a_jobs_settle_waits_for_hi
     assert_eq!((decision.noted_by.as_str(), decision.outcome.as_deref()), ("Add rank votes", None), "open, by the Job's title");
 
     let settle = SettleDecision { outcome: "Behind a flag until the UAT round passes.".to_string(), ..SettleDecision::default() };
-    let settled = rig.fleet.settle_project_decision(project.clone(), decision.id.clone(), settle.clone()).await.expect("settled");
+    let settled = Arc::clone(&rig.fleet).settle_project_decision(project.clone(), decision.id.clone(), settle.clone()).await.expect("settled");
     let one = settled.decisions.first().expect("kept");
     assert_eq!((one.outcome.as_deref(), one.settled_by.as_deref()), (Some("Behind a flag until the UAT round passes."), Some("you")));
-    let refused = rig.fleet.settle_project_decision(project.clone(), decision.id.clone(), settle).await.expect_err("settled already");
+    let refused = Arc::clone(&rig.fleet).settle_project_decision(project.clone(), decision.id.clone(), settle).await.expect_err("settled already");
     assert_eq!(code_of(refused), (409, "fleet.decision_settled".to_string()));
 
     let second = rig.fleet.note_decision(None, NoteDecision { session_id: Some(job.clone()), question: "Keep the old page?".to_string() }).await.expect("noted");
     let open = second.decisions.iter().find(|one| one.outcome.is_none()).expect("open").id.clone();
     let by_job = SettleDecision { session_id: Some(job.clone()), decision: open.clone(), outcome: "No.".to_string() };
-    let held = rig.fleet.settle_decision(None, by_job).await.expect("held for his Approve");
+    let held = Arc::clone(&rig.fleet).settle_decision(None, by_job).await.expect("held for his Approve");
     assert!(held.decisions.iter().any(|one| one.id == open && one.outcome.is_none()), "open until he approves");
     let proposal = held.proposal.expect("what it is held as");
     assert_eq!(proposal.change, BoardChange::Settle { decision: open.clone(), outcome: "No.".to_string() });

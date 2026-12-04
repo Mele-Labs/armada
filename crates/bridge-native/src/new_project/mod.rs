@@ -1337,9 +1337,17 @@ fn edit_values(original: Option<ipc::ValuesSet>, set: Option<ipc::ValuesSet>) ->
     let mut set = set.unwrap_or_default();
     let Some(original) = original else { return set };
     set.workflows_off = original.workflows_off;
-    // The board's layout is the project's own, kept in its look: the sheet has no control for it, and an edit replaces the whole block.
-    if let Some(board) = original.look.and_then(|look| look.board) {
-        set.look.get_or_insert_with(Default::default).board = Some(board);
+    // The board's layout, metrics, pinned commands and decisions are the project's own, kept in its look: the sheet has no
+    // control for them, and an edit replaces the whole block.
+    if let Some(kept) = original.look {
+        let look = set.look.get_or_insert_with(Default::default);
+        look.board = kept.board;
+        look.metrics = kept.metrics;
+        look.pinned = kept.pinned;
+        look.decisions = kept.decisions;
+        if *look == ipc::LookSet::default() {
+            set.look = None;
+        }
     }
     if let (Some(kept), Some(now)) = (original.tracker, set.tracker.as_mut()) {
         for (key, word) in kept {
@@ -1450,6 +1458,19 @@ fn create_body(name: String, members: Vec<ProjectMember>, place: Option<ProjectP
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_edit_keeps_the_metrics_pinned_commands_and_decisions_the_project_kept() {
+        let recipe = ipc::MetricRecipe { id: "orders".into(), title: "Orders".into(), call: ipc::MetricCall::Cli { argv: vec!["true".into()], env: Default::default() }, map: ".".into(), every_secs: None, credential: None };
+        let pin = ipc::PinnedCommand { id: "seed".into(), title: "Seed the shop".into(), repository: "shop-api".into(), run: "npm run seed".into() };
+        let decision = ipc::ProjectDecision { id: "refunds".into(), question: "Which provider takes refunds?".into(), noted_by: "Refund flow".into(), noted_at: ipc::Instant::carried("2026-12-01T10:00:00Z".to_string()), outcome: None, settled_by: None, settled_at: None };
+        let kept = ipc::LookSet { metrics: Some(vec![recipe]), pinned: Some(vec![pin]), decisions: Some(vec![decision]), ..ipc::LookSet::default() };
+        let original = ipc::ValuesSet { look: Some(ipc::LookSet { density: Some("roomy".into()), ..kept.clone() }), ..ipc::ValuesSet::default() };
+        let own = ipc::ValuesSet { look: Some(ipc::LookSet { theme: Some("night".into()), ..ipc::LookSet::default() }), ..ipc::ValuesSet::default() };
+        let sent = edit_values(Some(original.clone()), Some(own)).look.expect("a look");
+        assert_eq!(sent, ipc::LookSet { theme: Some("night".into()), ..kept.clone() }, "the sheet's look, with what the board keeps beside it");
+        assert_eq!(edit_values(Some(original), None).look, Some(kept), "kept where the sheet names no look");
+    }
 
     #[test]
     fn an_edit_sends_back_the_board_the_project_kept_in_its_look() {

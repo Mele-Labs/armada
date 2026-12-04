@@ -38,7 +38,7 @@ pub trait ProjectBoards: Send + Sync + 'static {
     fn note_decision(&self, caller: Option<crate::Caller>, note: NoteDecision) -> impl Future<Output = Result<ProjectDecisions, Refusal>> + Send;
 
     /// `settle_decision` — the Job's outcome of one of its project's decisions.
-    fn settle_decision(&self, caller: Option<crate::Caller>, settle: SettleDecision) -> impl Future<Output = Result<ProjectDecisions, Refusal>> + Send;
+    fn settle_decision(self: Arc<Self>, caller: Option<crate::Caller>, settle: SettleDecision) -> impl Future<Output = Result<ProjectDecisions, Refusal>> + Send;
 
     /// `list_board_proposals` — every proposal held for the project, the oldest first.
     fn list_board_proposals(&self, project: String) -> impl Future<Output = Result<BoardProposals, Refusal>> + Send;
@@ -60,5 +60,5 @@ pub trait ProjectBoards: Send + Sync + 'static {
     fn list_project_decisions(&self, project: String) -> impl Future<Output = Result<ProjectDecisions, Refusal>> + Send;
 
     /// `settle_project_decision` — his outcome of one of the project's decisions.
-    fn settle_project_decision(&self, project: String, decision: String, settle: SettleDecision) -> impl Future<Output = Result<ProjectDecisions, Refusal>> + Send;
+    fn settle_project_decision(self: Arc<Self>, project: String, decision: String, settle: SettleDecision) -> impl Future<Output = Result<ProjectDecisions, Refusal>> + Send;
 }
