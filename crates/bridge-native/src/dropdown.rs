@@ -193,6 +193,12 @@ impl Dropdown {
         self
     }
 
+    /// A tooltip for each item named, said while it can be picked as well as while it is off.
+    pub fn tips(mut self, tips: Vec<(&'static str, SharedString)>) -> Self {
+        self.tips = tips;
+        self
+    }
+
     /// Esc answers `id` as a picked entry, then shuts: the step of a picker that goes back to the one before.
     pub fn back_on_escape(mut self, id: &'static str) -> Self {
         self.back = Some(id);

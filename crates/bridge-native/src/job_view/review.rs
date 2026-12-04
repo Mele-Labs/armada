@@ -2920,6 +2920,8 @@ impl JobView {
                 .flex_col()
                 .gap(look.length(token::SPACE_4))
                 .children(state)
+                // While the train runs, where the car stands and where its tests stand, which say why Looks good waits.
+                .children(card.lane.as_ref().map(|lane| block(vec![heading("Train").into_any_element(), self.ready_car(SHEET, card, lane, &preview, look, cx).into_any_element()])))
                 .child(block(how))
                 .child(block(vec![heading("What it holds").into_any_element(), holds.into_any_element()])),
             Role::Group,
