@@ -275,3 +275,12 @@ fn a_suggested_edit_reads_in_the_block_the_thread_is_on() {
     assert!(matches!(&edited.blocks[3].children()[0].body, BlockBody::Callout { text, .. } if text == "Not measured from push to screen."));
     assert!(read.edited(Some("lead"), "x", "end to end", "y").is_err(), "the lead does not hold the words");
 }
+
+/// The design page rewritten as blocks, the first real document: it must read as written.
+#[test]
+fn the_design_page_rewritten_as_blocks_reads() {
+    let sent: Value = serde_json::from_str(include_str!("../../../bridge-native/fixtures/blocks-better-way-of-working.json"))
+        .expect("the fixture is JSON");
+    let read = read_document(sent).unwrap_or_else(|said| panic!("{:?}", said.0));
+    assert_eq!(read.title, "A better way of working in Armada");
+}
