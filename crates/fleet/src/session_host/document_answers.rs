@@ -352,7 +352,7 @@ impl Fleet {
 mod tests {
     #[test]
     fn a_block_document_sent_back_is_changed_through_the_act_by_name() {
-        let told = super::sent_back("Bay", "2", "Shorter", "/Users/x/documents/j/.armada/documents/check-bay.json");
+        let told = super::sent_back("Bay", "2", "Shorter", "/Users/user/documents/j/.armada/documents/check-bay.json");
         assert!(told.ends_with("Change it with write_document, name check-bay."), "{told}");
         let page = super::sent_back("Bay", "2", "Shorter", ".armada/documents/check-bay.html");
         assert!(page.ends_with("Revise the page at .armada/documents/check-bay.html and write it again."), "{page}");
