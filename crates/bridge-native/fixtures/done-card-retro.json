@@ -40,6 +40,20 @@
    "reader": "owner"
   },
   {
+   "id": "mock-42:1:4",
+   "who": "agent",
+   "title": "The walk's shots were not looked at",
+   "what": "The agent showed a walk before it read the shots the check took.",
+   "fix": "Read the walk's shots before showing it.",
+   "statement": "The agent showed a walk before it read the shots the check took.",
+   "evidence": [
+    "correction:1"
+   ],
+   "lands_in": "kit",
+   "state": "open",
+   "reader": "owner"
+  },
+  {
    "id": "mock-42:1:2",
    "who": "agent",
    "title": "The list reads its records through one cache",

@@ -197,6 +197,28 @@ pub fn brief_of(line: &store::RetroLine, source: &str) -> String {
     brief
 }
 
+/// The first message for one Job given several items: each item's title, what happened, its fix and where it is
+/// from, numbered in the order asked. **One item is [`brief_of`]'s message**, word for word.
+pub fn brief_of_many(items: &[(&store::RetroLine, String)]) -> String {
+    if let [(line, source)] = items {
+        return brief_of(line, source);
+    }
+    let mut brief = String::from("These came up in a retro. Please resolve them together, in this one Job.");
+    for (at, (line, source)) in items.iter().enumerate() {
+        let title = line.title.as_deref().unwrap_or(&line.said);
+        let what = line.what.as_deref().unwrap_or(&line.said);
+        brief.push_str(&format!("\n\n{}. {title}\n{what}", at + 1));
+        if let Some(fix) = &line.fix {
+            brief.push_str(&format!("\nPlease change this: {fix}"));
+        }
+        if line.lands_in == Some(LandsIn::Kit) {
+            brief.push_str("\nThe fix is in Kit, the tools an agent is given.");
+        }
+        brief.push_str(&format!("\nIt is from the retro of {source}."));
+    }
+    brief
+}
+
 /// The title and the body of the issue filed for an item: the brief's own words.
 pub fn issue_of(line: &store::RetroLine, source: &str) -> (String, String) {
     let title = line.title.clone().unwrap_or_else(|| line.said.clone());

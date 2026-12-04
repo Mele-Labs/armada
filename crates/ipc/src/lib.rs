@@ -815,7 +815,7 @@ pub use retro::{
     RecordTime, ReopenedLesson, Retro, RetroAnswered, RetroChange, RetroChangeAnswered, RetroItem, RetroRecord,
     RetroSession, RetroState, RetroWritten,
 };
-pub use retro_session::LessonSessionStarted;
+pub use retro_session::{LessonSessionStarted, LessonsSessionStarted, StartLessonsSession};
 pub use retro_review::{
     AskLessonAnswer, AskRole, AskTurn, LessonAsk, LessonReview, ReviewEntry, ReviewLessons,
     SetAside,

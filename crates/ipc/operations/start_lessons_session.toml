@@ -1,0 +1,21 @@
+[operations.start_lessons_session]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "On your words"
+description = "Agree with several retro items at once by starting one Job on their repository and sending it every item as its first message"
+notes = """
+Since 4 Dec 2026. `POST /lessons/session`, body `StartLessonsSession`: `lesson_ids`, the items in the order the brief lists them. An id named twice counts once. Answers `LessonsSessionStarted`: `lessons` in the order asked, `session_id`, `brief` and `send_failed?`.
+
+**`start_lesson_session`'s rules, held for the set.** Each item's repository is worked out as that operation works it out (`manifest`, `armada` or `kit`), with the same refusals for one item: 404 `fleet.no_such_lesson`, 422 `fleet.lesson_names_no_place`, `fleet.lesson_armada_not_served` and `fleet.lesson_session_names_no_repository`. **Every item must be open and in one repository**: an item that is not `open` is a 422 `fleet.lessons_not_open` naming it, items whose fixes are worked in two repositories a 422 `fleet.lessons_in_two_repositories`, and an empty `lesson_ids` a 422 `fleet.lessons_none_named`. All of it is settled before anything is claimed, so a refusal leaves every item as it was.
+
+**The Job is started as `start_session` starts one**: hosted, in `auto` mode on the machine's Job model. It is titled with the item's title where there is one item; with several from one Job's retro, `Retro fixes for <that Job's title>`; otherwise with the first item's title. Fleet then **sends the brief as its first message at once**, by the road a person's first message takes. `brief` lists each item, numbered: its title, what happened, the fix, a line where the fix is in Kit, and the Job whose retro it is from. With one item it is `start_lesson_session`'s brief word for word.
+
+**Pressing twice starts one Job and sends one message.** Moving each item off `open` to `agreed` is the claim, and every item is claimed or none is: where another press took one first, the items this press took are opened again. Items that all stand with one and the same Job answer 200 with that Job and `brief` rebuilt, and start and send nothing. `start_lesson_session` on one of them answers with the same Job. A Job that could not be started leaves every item open.
+
+**An item that is a Later item settles it** as dropped, naming the Job started.
+
+**A first message that is refused** cannot be taken back, since the Job exists. The answer is still 200: every item stays `agreed` with `session_proposed` set, and `send_failed` holds Fleet's words for why, kept with each item.
+
+**A person's act.** `agent_access` is `On your words`.
+"""
