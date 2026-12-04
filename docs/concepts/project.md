@@ -368,6 +368,24 @@ Run and Start both act on the checkout it names.
 Run and Cancel are asked over the board, the keys are on Cancel, and nothing runs until Run.
 Any other Command runs on a press ([Manifest](manifest.md), *Commands*).
 
+### What a Job proposes
+
+> **Rule.** A Job may propose changes to its own project's board, and nothing changes until he approves.
+> Why: the board is his, and a Job sees only the project its session stands in.
+
+A Job proposes a layout, a metric recipe that reads, or a command pinned to the Checks block.
+Each proposal is drawn dashed with the Job's name and listed in his Needs you with Approve and Dismiss.
+Approve writes it into the project's file and keeps every other value there.
+Dismiss drops it.
+The Job is told in its thread either way.
+
+A pinned command is kept in the project's file, never in a repository's `armada.yml`.
+It asks him before its first run, and again whenever a Job changes it; after that, one press runs it.
+
+Open decisions are questions the project waits on him for, kept in the project for him alone.
+A Job notes one, and he or a Job settles it with an outcome.
+A Job in no project has no board, and its acts are refused with a sentence saying so ([Projects](../practices/protocol/projects.md), *What a Job proposes*).
+
 **The Dashboard is the native Bridge's alone.**
 Classic is unchanged.
 
@@ -397,5 +415,6 @@ The palette's rows and the keys on the tab are in [Keyboard and command palette]
 | The switch in the native Bridge | The native Bridge |
 | A Job on one Mac linked to a task on the other | Acts across Macs, a later stage of two Macs as one Armada |
 | Sharing a project with teammates | Not built. A project's file is on this Mac, in a synced folder or in the cloud its owner chose |
+| A Job's proposals, pinned commands and decisions drawn on the board | Bridge's half, a later Job. Fleet, the wire and the Job acts hold and apply them now |
 | The System, Docs and Errors blocks | Each is a later Job. Block kinds are plain text, so they add without a wire break |
 | The librarian choosing the preset | A later Job. The preset follows the manifest kinds alone |
