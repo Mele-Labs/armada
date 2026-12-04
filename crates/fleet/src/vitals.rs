@@ -166,6 +166,11 @@ pub fn roots_of(
     roots
 }
 
+/// To three places: a share is kept as JSON, and a figure this short reads back from it exactly.
+fn thousandths(figure: f64) -> f64 {
+    (figure * 1000.).round() / 1000.
+}
+
 /// The hash a Job's terminal keepers name their sockets by: `crate::terminal_keeping::Files::of`.
 fn terminal_hash(job: &str) -> String {
     let files = crate::terminal_keeping::Files::of(std::path::Path::new(""), job, 0);
@@ -177,7 +182,7 @@ pub fn shares_of(table: &Processes, fleet: u32, jobs: &[LiveJob], roots: &HashMa
     let uses = table.uses(fleet, roots);
     let mut shares: Vec<VitalsShare> = Vec::new();
     for (owner, used) in &uses {
-        let memory_gb = used.resident as f64 / GB;
+        let (cores, memory_gb) = (thousandths(used.cores), thousandths(used.resident as f64 / GB));
         let share = match owner {
             Owner::Job(id) => {
                 let job = jobs.iter().find(|job| job.id == *id);
@@ -189,10 +194,10 @@ pub fn shares_of(table: &Processes, fleet: u32, jobs: &[LiveJob], roots: &HashMa
                     None => job.is_some_and(|job| job.working).then_some(VitalsDoing::Agent),
                 };
                 let title = job.map_or_else(|| id.clone(), |job| job.title.clone());
-                VitalsShare { who: VitalsWho::Job { session_id: id.clone(), title }, cores: used.cores, memory_gb, doing }
+                VitalsShare { who: VitalsWho::Job { session_id: id.clone(), title }, cores, memory_gb, doing }
             }
-            Owner::Fleet => VitalsShare { who: VitalsWho::Fleet, cores: used.cores, memory_gb, doing: None },
-            Owner::Other => VitalsShare { who: VitalsWho::OtherApps, cores: used.cores, memory_gb, doing: None },
+            Owner::Fleet => VitalsShare { who: VitalsWho::Fleet, cores, memory_gb, doing: None },
+            Owner::Other => VitalsShare { who: VitalsWho::OtherApps, cores, memory_gb, doing: None },
         };
         shares.push(share);
     }

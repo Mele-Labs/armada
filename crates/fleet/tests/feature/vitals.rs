@@ -213,8 +213,8 @@ async fn a_reading_puts_every_process_to_its_job_fleet_or_other_apps_busiest_job
         "busiest Job first, its work by the cargo above its compiler, then Fleet and every other app"
     );
     let total: f64 = read.by_job.iter().map(|share| share.cores).sum();
-    assert!(read.busy_cores.is_some_and(|busy| (busy - total).abs() < 1e-9), "they add up to the machine");
-    assert!((read.by_job[0].memory_gb - (2048. + 500_000. + 8192. + 1_000_000.) * 1024. / 1e9).abs() < 1e-9);
+    assert!(read.busy_cores.is_some_and(|busy| (busy - total).abs() < 0.005), "they add up to the machine, each to three places");
+    assert_eq!(read.by_job[0].memory_gb, 1.546, "its resident memory, in GB to three places");
 
     let answer = fleet.get_vitals(Some("15m".into())).await.expect("read");
     assert_eq!(answer.readings.last().map(|one| one.by_job.clone()), Some(read.by_job.clone()), "kept in the store, so the graph has history");
