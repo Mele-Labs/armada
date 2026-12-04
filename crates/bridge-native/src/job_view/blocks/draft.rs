@@ -1,7 +1,7 @@
 //! A draft (`propose_draft`) drawn as blocks: whole on its card in the thread and in the review sheet, and a block at a
 //! time in the reader, which keeps its notes, its Edit and what moved beside each of its own blocks. A draft the Job
-//! wrote as blocks draws them; one it sent as Markdown is read into the same seven types (`ipc::blocks::markdown`).
-//! Copy copies the Markdown, which is what the Job is handed on his OK.
+//! wrote as blocks draws them; one it sent as Markdown is one markdown block, drawn as the blocks it reads as
+//! (`ipc::blocks::markdown`). Copy copies the Markdown, which is what the Job is handed on his OK.
 
 use std::time::Duration;
 
@@ -18,13 +18,19 @@ use crate::look::{token, ActiveLook as _};
 /// How long a draft's Copy reads Copied.
 const COPIED_FOR: Duration = Duration::from_millis(1500);
 
-/// The blocks a draft's row draws: the fixed words he approved with, else the blocks the Job wrote, else its Markdown read.
+/// The blocks a draft's row draws: the fixed words he approved with, else the blocks the Job wrote, else the text it sent.
+/// Words sent as text are one markdown block holding them as sent, so Copy and his Approve hand back the same bytes.
 pub(in crate::job_view) fn drawn_of(text: &str, blocks: Option<&DraftBlocks>, fixed: Option<&str>) -> Vec<Block> {
     match (fixed, blocks) {
-        (Some(fixed), _) => blocks_of(fixed),
+        (Some(fixed), _) => as_markdown(fixed),
         (None, Some(blocks)) => blocks.blocks(),
-        (None, None) => blocks_of(text),
+        (None, None) => as_markdown(text),
     }
+}
+
+/// Words sent as text, as one markdown block, `b1` as Fleet names a block written without an id.
+fn as_markdown(text: &str) -> Vec<Block> {
+    vec![Block { id: Some("b1".into()), span: None, row_span: None, surface: None, tone: None, body: ipc::blocks::BlockBody::Markdown { text: text.to_string() } }]
 }
 
 /// A reader block's words as blocks, each id `<its block>-<n>`, so a note on `b3` marks the words of `b3-1`.
@@ -132,9 +138,9 @@ impl JobView {
         let made = cx.new(|cx| BlockPage::new(place, SharedString::from(job.to_string()), name.clone(), 0, window, cx));
         let carrying = cx.subscribe_in(&made, window, move |this, page, event: &BlockEvent, _, cx| match event {
             BlockEvent::Link(address) => cx.open_url(address),
-            BlockEvent::Noted { block, quote, text, request } => {
+            BlockEvent::Noted { block, quote, text, request, on } => {
                 let notes = this.block_pages.draft_notes.entry(name.clone()).or_default();
-                notes.push(Note { thread: format!("note-{}", notes.len() + 1), block: block.clone(), quote: quote.clone(), request: *request, said: text.clone(), answer: None });
+                notes.push(Note { thread: format!("note-{}", notes.len() + 1), block: block.clone(), quote: quote.clone(), request: *request, said: text.clone(), answer: None, on: on.clone() });
                 let world = World { notes: Some(notes.clone()), ..Default::default() };
                 page.update(cx, |page, cx| page.set_world(world, cx));
                 cx.notify();
@@ -162,7 +168,7 @@ impl JobView {
         if let Some(job) = self.shown.clone() {
             let drafts = self.thread(&job, cx).map(|held| rows(&held.items, None)).unwrap_or_default();
             for (row, title, blocks) in drafts {
-                wanted.push((draft_key("ask", &job, &row), job.to_string(), Place::Draft, title.clone(), blocks.clone()));
+                wanted.push((draft_key("ask", &job, &row), job.to_string(), Place::Preview, title.clone(), blocks.clone()));
                 wanted.push((draft_key("card", &job, &row), job.to_string(), Place::Draft, title, blocks));
             }
         }
@@ -283,14 +289,65 @@ impl JobView {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::{point, px, size, Modifiers, MouseButton, Role};
     use ipc::blocks::BlockBody;
+
+    use crate::job_view::parts_fold::{redraw, rooted_job};
 
     #[test]
     fn a_draft_draws_his_fixed_words_else_the_jobs_blocks_else_its_markdown_read() {
         let written = DraftBlocks::of(&[Block { id: Some("lead".into()), span: None, row_span: None, surface: None, tone: None, body: BlockBody::Heading { text: "Summary".into(), level: 2 } }]);
         assert_eq!(drawn_of("## Other", Some(&written), None)[0].id.as_deref(), Some("lead"));
-        assert_eq!(drawn_of("## Other", None, None)[0].body, BlockBody::Heading { text: "Other".into(), level: 2 });
-        assert_eq!(drawn_of("## Other", Some(&written), Some("- his"))[0].body, BlockBody::List { items: vec!["his".into()], ordered: false });
+        assert_eq!(drawn_of("## Other", None, None)[0].body, BlockBody::Markdown { text: "## Other".into() });
+        assert_eq!(drawn_of("## Other", Some(&written), Some("- his"))[0].body, BlockBody::Markdown { text: "- his".into() });
+    }
+
+    /// A draft sent as text is one markdown block holding it as sent, so what Copy copies and his Approve hands back is
+    /// the text the Job wrote, byte for byte, however it wrote its bullets and tables.
+    #[test]
+    fn a_draft_sent_as_text_round_trips_byte_for_byte() {
+        const SENT: &str = "## Summary\n\n* a star bullet\n*  two spaces after it\n\n|A|B|\n|-|-:|\n|x|1|\n\nA line with a hard break  \nand the next.\n";
+        let drawn = drawn_of(SENT, None, None);
+        assert_eq!(drawn.len(), 1, "one block: {drawn:?}");
+        assert_eq!(ipc::blocks::markdown::markdown_of(&drawn), SENT);
+    }
+
+    /// Words in a cell of a table the draft's Markdown holds take a note, as a typed table's do, and the note names the
+    /// markdown block and the cell's words.
+    #[gpui::test]
+    fn a_markdown_blocks_table_cell_takes_a_note(cx: &mut gpui::TestAppContext) {
+        const JOB: &str = "draft-job";
+        const ITEM: &str = "draft:dra-1";
+        let (view, cx) = rooted_job(cx, "blocks-draft", JOB, size(px(2400.), px(1200.)), |_| {});
+        view.update_in(cx, |view, window, cx| view.review_all(window, cx));
+        redraw(cx);
+        redraw(cx);
+        let page = view.read_with(cx, |view, _| view.block_pages.drafts.get(&draft_key("sheet", JOB, "dra-1")).map(|(page, _)| page.clone())).expect("the sheet draws the draft");
+        // The first cell of its Checks table.
+        let (key, cell) = page
+            .read_with(cx, |page, _| page.gutter.words.iter().filter(|(key, _)| key.ends_with("#c0.0")).map(|(key, laid)| (key.clone(), laid.get().0)).next())
+            .expect("the table's cells take notes");
+        assert!(cell.size.width > px(0.), "and were laid out: {cell:?}");
+        let words = page.read_with(cx, |page, _| page.plain.get(&key).map(|(_, words)| words.clone())).expect("the cell's words");
+        let (from, to) = (point(cell.left() + px(1.), cell.center().y), point(cell.right() - px(1.), cell.center().y));
+        cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::default());
+        cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+        redraw(cx);
+        assert_eq!(page.read_with(cx, |page, _| page.selected.clone()), Some(("b1".to_string(), words.clone())), "the words are on the markdown block");
+        let comment = cx
+            .update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), Role::Button, "Comment").map(|one| one.bounds.center()))
+            .expect("Comment stands over the words");
+        cx.simulate_click(comment, Modifiers::none());
+        redraw(cx);
+        cx.simulate_input("Say what it waits on");
+        cx.simulate_keystrokes("enter");
+        redraw(cx);
+        let notes = view.read_with(cx, |view, _| view.draft_item_notes(JOB, ITEM));
+        let on: Vec<(String, String, String)> = notes.into_iter().map(|note| (note.text, note.on.as_ref().map(|on| on.block.clone()).unwrap_or_default(), note.on.map(|on| on.quote).unwrap_or_default())).collect();
+        assert_eq!(on, [("Say what it waits on".to_string(), "b1".to_string(), words.trim().to_string())], "Ask for changes sends it on the block and the cell's words");
+        let placed = page.read_with(cx, |page, _| page.placed.values().map(|(on, _)| on.clone()).collect::<Vec<_>>());
+        assert_eq!(placed, [key], "the note stands on the cell");
     }
 
     #[test]

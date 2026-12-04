@@ -162,6 +162,7 @@ impl BlockPage {
             let sheet = self.gutter.sheet.get().origin;
             self.gutter.picked = Some(Bounds { origin: at.origin - sheet, size: gpui::size(at.size.width, px(0.)) });
             self.selected = Some((block.clone(), String::new()));
+            self.selected_in = None;
             cx.notify();
             return;
         }
@@ -181,6 +182,7 @@ impl BlockPage {
         let sheet = self.gutter.sheet.get().origin;
         self.gutter.picked = Some(Bounds::from_corners(gpui::point(left, top) - sheet, gpui::point(right, bottom) - sheet));
         self.selected = Some((block, words));
+        self.selected_in = Some(key.clone());
         cx.notify();
     }
 

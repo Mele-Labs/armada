@@ -60,7 +60,7 @@ impl BlockPage {
     fn pieces(&self) -> Vec<(String, Words)> {
         let Some(document) = self.document().cloned() else { return Vec::new() };
         let mut out = vec![(TITLE.to_string(), Words::Plain(document.title.clone()))];
-        for block in document.every_block() {
+        for block in self.every() {
             let key = key_of(block);
             let plain = |what: &str, words: &str| (piece(&key, what), Words::Plain(words.to_string()));
             match &block.body {
@@ -103,7 +103,8 @@ impl BlockPage {
                         out.extend(facts.line.as_deref().map(|line| plain("cl", line)));
                     }
                 }
-                BlockBody::Chart { .. } | BlockBody::Grid { .. } | BlockBody::Stack { .. } => {}
+                // A markdown block's words are those of the blocks it reads as, which follow it.
+                BlockBody::Chart { .. } | BlockBody::Grid { .. } | BlockBody::Stack { .. } | BlockBody::Markdown { .. } => {}
             }
         }
         out

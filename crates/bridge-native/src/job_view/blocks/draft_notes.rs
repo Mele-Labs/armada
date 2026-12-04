@@ -14,6 +14,8 @@ use crate::look::token;
 /// The note he is writing: on which words, whether it asks for a change, and where its box stands in the sheet.
 pub(super) struct Writing {
     block: String,
+    /// The key of the words he selected.
+    on: Option<String>,
     quote: String,
     request: bool,
     top: Pixels,
@@ -41,7 +43,7 @@ impl BlockPage {
             _ => {}
         });
         area.update(cx, |area, cx| area.focus(window, cx));
-        self.writing = Some(Writing { block, quote, request, top, area, _typed: typed });
+        self.writing = Some(Writing { block, on: self.selected_in.clone(), quote, request, top, area, _typed: typed });
         cx.notify();
     }
 
@@ -51,7 +53,7 @@ impl BlockPage {
         let text = writing.area.read(cx).value().trim().to_string();
         crate::drafts::keep(&kept_key(&self.page), "", cx);
         if !text.is_empty() {
-            cx.emit(BlockEvent::Noted { block: writing.block, quote: writing.quote, text, request: writing.request });
+            cx.emit(BlockEvent::Noted { block: writing.block, quote: writing.quote, text, request: writing.request, on: writing.on });
         }
         cx.notify();
     }

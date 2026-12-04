@@ -1,8 +1,8 @@
 //! A draft's two forms: the blocks Bridge draws, and their Markdown, which Copy copies and the Job is handed on his OK.
 //!
-//! **Seven types have a Markdown form**: prose, heading, list, code, table, callout and quote, and a draft holds only
-//! these. Markdown a Job still sends as text is read into the same seven, a subset of CommonMark with GFM's tables, and
-//! whatever else it holds stays prose, so no word is lost.
+//! **Eight types have a Markdown form**: prose, heading, list, code, table, callout, quote and markdown, and a draft holds
+//! only these. A markdown block is its Markdown as written, and is drawn read into the other seven, a subset of CommonMark
+//! with GFM's tables, whatever else it holds staying prose, so no word is lost. A draft sent as text is one markdown block.
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use super::{read_document, Block, BlockBody, CellKind, Column, ColumnShape, DocumentProblems, RawJson};
 
 /// The types a draft may hold, in the order a refusal names them.
-pub const MARKDOWN_TYPES: [&str; 7] = ["prose", "heading", "list", "code", "table", "callout", "quote"];
+pub const MARKDOWN_TYPES: [&str; 8] = ["prose", "heading", "list", "code", "table", "callout", "quote", "markdown"];
 
 /// A draft's blocks as its row keeps them: each block's JSON as Fleet read it, so the wire carries them as written and
 /// Pocket's copy reads them as JSON.
@@ -40,6 +40,7 @@ pub fn has_markdown(body: &BlockBody) -> bool {
             | BlockBody::Table { .. }
             | BlockBody::Callout { .. }
             | BlockBody::Quote { .. }
+            | BlockBody::Markdown { .. }
     )
 }
 
@@ -82,6 +83,8 @@ pub fn markdown_of(blocks: &[Block]) -> String {
 pub fn block_markdown(body: &BlockBody) -> Option<String> {
     let said = match body {
         BlockBody::Prose { text, .. } => text.trim_matches('\n').to_string(),
+        // As written, byte for byte: a draft sent as text is one of these, and Copy and his Approve hand back its text.
+        BlockBody::Markdown { text } => text.clone(),
         BlockBody::Heading { text, level } => format!("{} {}", "#".repeat(usize::from((*level).clamp(1, 6))), squeezed(text)),
         BlockBody::List { items, ordered } => items
             .iter()

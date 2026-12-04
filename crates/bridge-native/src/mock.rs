@@ -2922,7 +2922,7 @@ mod tests {
             _ => None,
         });
         let (text, blocks) = kept.expect("a draft written as blocks");
-        assert_eq!((blocks.len(), ipc::blocks::markdown::markdown_of(&blocks)), (6, text));
+        assert_eq!((blocks.len(), ipc::blocks::markdown::markdown_of(&blocks)), (2, text));
         assert_eq!(super::jobs("handoff-card").expect("decodes").len(), 2);
         assert_eq!(super::threads("handoff-card").expect("decodes").len(), 2);
         assert!(super::jobs("job-tabs").expect("decodes").len() > 10);

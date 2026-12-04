@@ -20,7 +20,7 @@ pub const MOST_CHANGE_CHARS: usize = 200;
 const TOP_FIELDS: [&str; 5] = ["title", "kind", "theme", "changes", "blocks"];
 const THEME_FIELDS: [&str; 8] = ["mode", "neutrals", "accent", "display", "body", "density", "radius", "dividers"];
 const COMMON_FIELDS: [&str; 6] = ["id", "type", "span", "row_span", "surface", "tone"];
-const TYPES: [&str; 13] = ["prose", "heading", "list", "callout", "quote", "code", "table", "chart", "takes", "pr", "job", "grid", "stack"];
+const TYPES: [&str; 14] = ["prose", "heading", "list", "markdown", "callout", "quote", "code", "table", "chart", "takes", "pr", "job", "grid", "stack"];
 const SURFACES: [&str; 4] = ["flat", "card", "sunken", "tint"];
 const TONES: [&str; 6] = ["neutral", "accent", "info", "success", "caution", "danger"];
 const GAPS: [&str; 3] = ["sm", "md", "lg"];
@@ -183,6 +183,7 @@ impl Walk {
                 self.whole(fields.get("level"), &format!("{here}.level"), 1, 4, "a heading's level is 1 to 4");
             }
             "list" => self.list(fields, here),
+            "markdown" => self.text(fields.get("text"), &format!("{here}.text"), true, true),
             "callout" | "quote" | "code" => {
                 self.text(fields.get("text"), &format!("{here}.text"), true, false);
                 for optional in ["title", "cite", "lang"].iter().filter(|name| own.contains(*name)) {
@@ -517,6 +518,7 @@ fn own_fields(kind: &str) -> &'static [&'static str] {
         "prose" => &["text", "size"],
         "heading" => &["text", "level"],
         "list" => &["items", "ordered"],
+        "markdown" => &["text"],
         "callout" => &["text", "title"],
         "quote" => &["text", "cite"],
         "code" => &["text", "lang", "run"],

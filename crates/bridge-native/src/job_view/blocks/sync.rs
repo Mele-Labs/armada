@@ -532,6 +532,7 @@ fn notes_of(reader: &Reader) -> Vec<Note> {
                 request: one.state == ipc::MarginState::Held || one.messages.iter().any(|said| said.held),
                 said: first.map(|said| said.text.clone()).unwrap_or_default(),
                 answer,
+                on: None,
             }
         })
         .collect()

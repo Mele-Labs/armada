@@ -48,19 +48,23 @@ use crate::look::{token, ActiveLook, Look, Token};
 use theme::Shape;
 
 /// Where a block page is drawn: in its Job's tab, in the review sheet, or as the miniature on its card in the thread; or a
-/// draft's blocks, whole on its card or a block at a time in the reader (`draft.rs`), or whole in the review sheet with
-/// his notes beside them (`draft_notes.rs`). Each has a page of its own, so no two share an element.
+/// draft's blocks, whole on its card or a block at a time in the reader (`draft.rs`), denser on the Needs you card
+/// (`Preview`), or whole in the review sheet with his notes beside them (`draft_notes.rs`). Each has a page of its own, so
+/// no two share an element.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Place {
     Tab,
     Sheet,
     Card,
     Draft,
+    Preview,
     Noted,
 }
 
 /// How large a card's miniature draws the page.
 const MINIATURE: f32 = 0.72;
+/// How large the Needs you card's draft draws its words: denser than the thread's card, still read at a glance.
+const PREVIEW: f32 = 0.75;
 
 /// The page as read from Fleet.
 enum Read {
@@ -87,8 +91,8 @@ pub(super) enum BlockEvent {
     Link(String),
     /// Run on a code block the Job offers to run: the command, run on his Mac as a thread's run is.
     Run(String),
-    /// A note kept on a draft's words, to go with his Ask for changes.
-    Noted { block: String, quote: String, text: String, request: bool },
+    /// A note kept on a draft's words, to go with his Ask for changes. `on` is the key of the words he selected them in.
+    Noted { block: String, quote: String, text: String, request: bool, on: Option<String> },
 }
 
 /// One margin thread as a note shows it.
@@ -103,6 +107,9 @@ pub(super) struct Note {
     pub said: String,
     /// The agent's newest answer, where it has one.
     pub answer: Option<String>,
+    /// The key of the words he selected them in, where this page knows it: a markdown block's words may stand twice in it,
+    /// in its code and in a cell of its table, and the note stands on those he selected.
+    pub on: Option<String>,
 }
 
 /// What a Job or pull request card draws, from Fleet where Fleet has it, else from the snapshot.
@@ -148,6 +155,9 @@ pub(super) struct BlockPage {
     /// The words of each prose, callout, quote and take, by block id (a take's as `block/take`), each a view of its own
     /// so a selection and the marks on it are kept.
     texts: HashMap<String, Entity<TextViewState>>,
+    /// Each markdown block's Markdown read into the blocks it draws as, by its key, each read block keyed `<its key>/<n>`:
+    /// a note on its words names the markdown block, as one on a table's cell names the table.
+    marked: HashMap<String, Vec<ipc::blocks::Block>>,
     /// The words of each plain piece a note can be on, a table's cell or a code block's, by its key (`find::piece`), with
     /// its place in reading order.
     plain: HashMap<String, (u64, String)>,
@@ -184,6 +194,8 @@ pub(super) struct BlockPage {
     said: Option<SharedString>,
     /// Words he selected, and the block they are in.
     selected: Option<(String, String)>,
+    /// The key of the words he last selected in, a cell's or a list item's, for the note he takes on them.
+    selected_in: Option<String>,
     /// Where the pointer went down, while a drag may be selecting words.
     down: Option<gpui::Point<Pixels>>,
     search: Entity<InputState>,
@@ -230,6 +242,7 @@ impl BlockPage {
             revision,
             read: Read::Waiting,
             texts: HashMap::new(),
+            marked: HashMap::new(),
             plain: HashMap::new(),
             first_order: selectable::first_order(),
             reading: Vec::new(),
@@ -249,6 +262,7 @@ impl BlockPage {
             sending: None,
             said: None,
             selected: None,
+            selected_in: None,
             down: None,
             search,
             query: String::new(),
@@ -284,7 +298,8 @@ impl BlockPage {
         };
         let mut texts = HashMap::new();
         let mut watch = Vec::new();
-        for block in document.every_block() {
+        let marked = marked_of(&document);
+        for block in with_marked(&document, &marked) {
             let id = key_of(block);
             self.bounds.entry(id.clone()).or_insert_with(|| Rc::new(Cell::new(Bounds::default())));
             let mut words = |key: String, source: &str| {
@@ -311,6 +326,7 @@ impl BlockPage {
         }
         self.gutter.cards.clear();
         self.texts = texts;
+        self.marked = marked;
         self.painted.clear();
         self._watch.truncate(1);
         self._watch.extend(watch);
@@ -372,8 +388,10 @@ impl BlockPage {
         }
         let theme = self.document().map(|document| document.theme.clone()).unwrap_or_default();
         let mut shape = Shape::of(&theme, app);
-        if self.place == Place::Card {
-            shape.look = shape.look.scaled(MINIATURE);
+        match self.place {
+            Place::Card => shape.look = shape.look.scaled(MINIATURE),
+            Place::Preview => shape.look = shape.look.scaled(PREVIEW),
+            _ => {}
         }
         let shape = Rc::new(shape);
         *held = Some((app.clone(), shape.clone()));
@@ -448,7 +466,9 @@ impl BlockPage {
         for note in self.world.notes.iter().flatten() {
             // The reader's draft cuts each of its blocks into blocks of its own, `b3-1` and on, which the note on `b3` is on.
             let ours = |key: &&String| key.as_str() == note.block || key.strip_prefix(note.block.as_str()).is_some_and(|rest| rest.starts_with(['/', '#']) || drafted && rest.starts_with('-'));
-            for key in order.iter().filter(ours) {
+            // The words he selected them in first, then the block's others in reading order.
+            let first = note.on.iter().filter(|key| order.contains(key));
+            for key in first.chain(order.iter().filter(ours)) {
                 let Some(words) = self.words_of(key, cx) else { continue };
                 if let Some(range) = super::reader::locate(&words, &note.quote) {
                     placed.insert(note.thread.clone(), (key.clone(), range));
@@ -498,11 +518,14 @@ impl BlockPage {
         cx.notify();
     }
 
+    /// Every block, a layout block before what it holds and a markdown block before the blocks its Markdown reads as.
+    pub(super) fn every(&self) -> Vec<&ipc::blocks::Block> {
+        self.document().map(|document| with_marked(document, &self.marked)).unwrap_or_default()
+    }
+
     /// The level-2 headings, by id and words: the contents.
     fn heads(&self) -> Vec<(String, String)> {
-        let Some(document) = self.document() else { return Vec::new() };
-        document
-            .every_block()
+        self.every()
             .into_iter()
             .filter_map(|block| match &block.body {
                 BlockBody::Heading { text, level: 2 } => Some((key_of(block), text.clone())),
@@ -537,9 +560,8 @@ impl BlockPage {
 
     /// The section a block stands under, by its heading's words.
     fn section_of(&self, block: &str) -> String {
-        let Some(document) = self.document() else { return String::new() };
         let mut section = String::new();
-        for one in document.every_block() {
+        for one in self.every() {
             if let BlockBody::Heading { text, level: 2 } = &one.body {
                 section = text.clone();
             }
@@ -555,6 +577,34 @@ impl BlockPage {
 /// page is held. Its words, bounds and marks are kept under it.
 pub(super) fn key_of(block: &ipc::blocks::Block) -> String {
     block.id.clone().unwrap_or_else(|| format!("~b{:x}", block as *const ipc::blocks::Block as usize))
+}
+
+/// Each markdown block's Markdown read into blocks, by the block's key, each read block keyed `<its key>/<n>`.
+fn marked_of(document: &BlockDocument) -> HashMap<String, Vec<ipc::blocks::Block>> {
+    document
+        .every_block()
+        .into_iter()
+        .filter_map(|block| match &block.body {
+            BlockBody::Markdown { text } => {
+                let key = key_of(block);
+                let read = ipc::blocks::markdown::blocks_of(text).into_iter().enumerate().map(|(at, one)| ipc::blocks::Block { id: Some(format!("{key}/{}", at + 1)), ..one }).collect();
+                Some((key, read))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+/// The document's every block with each markdown block's read blocks after it, in reading order.
+fn with_marked<'a>(document: &'a BlockDocument, marked: &'a HashMap<String, Vec<ipc::blocks::Block>>) -> Vec<&'a ipc::blocks::Block> {
+    let mut all = Vec::new();
+    for block in document.every_block() {
+        all.push(block);
+        if let Some(read) = marked.get(&key_of(block)) {
+            all.extend(read.iter());
+        }
+    }
+    all
 }
 
 /// A note's hue: his requests in the review hue, comments in the accent.
@@ -588,7 +638,7 @@ impl Render for BlockPage {
         let app = cx.look().clone();
         let shape = self.shape(&app);
         // A draft has no notes, head or scroll of its own: its card or the reader holds it.
-        if self.place == Place::Draft {
+        if matches!(self.place, Place::Draft | Place::Preview) {
             return self.drafted_column(&shape, cx);
         }
         self.measure(&shape, window, cx);

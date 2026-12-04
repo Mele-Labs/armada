@@ -1871,14 +1871,15 @@ The open risk below is neither better nor worse.
 ## A draft written as blocks: `propose_draft`'s `blocks`, and a `list` block
 
 Since 4 Dec 2026. `crates/ipc/operations/propose_draft.toml` is the contract; the two forms are `crates/ipc/src/blocks/markdown.rs`.
-**Additive only**: one optional field on the call, one on the draft row, and one block type, `list`, which `write_document` takes too.
+**Additive only**: one optional field on the call, one on the draft row, and two block types, `list` and `markdown`, which `write_document` takes too.
 Pocket's copy is generated.
 
 | Where | Side | Carries |
 | --- | --- | --- |
-| `ProposeDraft.blocks` (`POST /sessions/draft`) | The agent sends | The draft as blocks, one of this and `text`: prose, heading, list, code, table, callout and quote only. Any other is refused 422 `fleet.draft_refused` naming its id |
+| `ProposeDraft.blocks` (`POST /sessions/draft`) | The agent sends | The draft as blocks, one of this and `text`: prose, heading, list, markdown, code, table, callout and quote only. Any other is refused 422 `fleet.draft_refused` naming its id |
 | `SessionRow::Draft.blocks` | Fleet sends | The blocks as the Job wrote them, `text` being their Markdown. Absent for a draft sent as text, and once his Edit replaced the words |
 | `BlockBody::List` `{ type: list, items, ordered? }` | Both | Items one under another, each inline markdown |
+| `BlockBody::Markdown` `{ type: markdown, text }` | Both | Markdown with GFM's tables, kept as written and drawn as the blocks `ipc::blocks::markdown::blocks_of` reads it as. A note on its words, a table cell's or a list item's too, names this block. Refused without `text`. Bridge draws a draft sent as text as one of these, `b1`, holding the text byte for byte |
 
 **The text is the Markdown.** `before`, the revisions, a pull request's link and his Approve are all on `text`, so a Job handed its draft back reads Markdown either way.
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
