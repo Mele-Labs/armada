@@ -1535,6 +1535,7 @@ export function fixtureMacs(
     session: record(now, "e1", finished.title!, 150, {
       done_since: ago(now, 9),
       done_summary: finished.done_summary!,
+      done_sign_off: "Four slots, no stragglers.",
       usage: {
         context_tokens: 71_000,
         context_window: WINDOW,

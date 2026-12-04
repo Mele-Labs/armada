@@ -936,6 +936,8 @@ export type SessionRecord = {
   done_since?: Instant;
   /** What the agent said the Job achieved, given with `all_done`. Stands and clears with `done_since`. */
   done_summary?: string;
+  /** The line the agent signed off with, given with `all_done`. Stands and clears with `done_since`. */
+  done_sign_off?: string;
   /**
    * A hosted Job's running summary of what it has done, one or two sentences a small model
    * rewrites when a turn ends and when a call goes to the person. Absent until one is written,

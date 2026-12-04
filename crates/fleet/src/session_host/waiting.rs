@@ -148,6 +148,8 @@ pub struct WaitingReads {
     pub done: Option<String>,
     /// What the agent said the Job achieved, with the done.
     pub done_summary: Option<String>,
+    /// The line the agent signed off with, with the done.
+    pub done_sign_off: Option<String>,
     /// The running summary of what the Job has done.
     pub so_far: Option<String>,
     /// How the last turn ended while nothing has followed it: when, and the end of what the agent said.
@@ -258,6 +260,7 @@ pub fn waiting_reads(
         closed: store.closed_waiting(&session.id)?,
         done: store.done_since(&session.id)?,
         done_summary: store.done_summary(&session.id)?,
+        done_sign_off: store.done_sign_off(&session.id)?,
         so_far: store.so_far(&session.id)?,
         turn_end: store.turn_end(&session.id)?,
         carded: store.turn_end_carded(&session.id)?,
@@ -560,7 +563,7 @@ impl Fleet {
         session: &KeptSession,
         attachments: &[ipc::Attachment],
     ) -> Waited {
-        let WaitingReads { kept, rows, dismissed, closed: _, done, done_summary: _, so_far: _, turn_end, carded, tell, plan, misreads, confirmed, word_asks, calls, start_held, paused, checks_running, asked_tasks, not_ours, ready_changes, held_children, rule_acts, secret_commands, uat_asks, sign_in_asks, quiz_rounds, quiz_threads, job_asks, clashes, ready, offered, order, goal, check_cards, check_asks } = reads;
+        let WaitingReads { kept, rows, dismissed, closed: _, done, done_summary: _, done_sign_off: _, so_far: _, turn_end, carded, tell, plan, misreads, confirmed, word_asks, calls, start_held, paused, checks_running, asked_tasks, not_ours, ready_changes, held_children, rule_acts, secret_commands, uat_asks, sign_in_asks, quiz_rounds, quiz_threads, job_asks, clashes, ready, offered, order, goal, check_cards, check_asks } = reads;
         let (asked, picked) = self.card_and_picks(&session.id);
         let rows: Vec<SessionRow> = rows
             .iter()
@@ -1200,6 +1203,11 @@ impl Fleet {
         done: AllDone,
     ) -> Result<SessionRecord, Refusal> {
         let id = self.waiting_session(caller, done.session_id.as_ref())?;
+        // A sign-off that breaks a rule refuses the call before anything is given back, so the agent writes it again.
+        let sign_off = done.sign_off.as_deref().map(str::trim).filter(|line| !line.is_empty());
+        if let Some(why) = sign_off.and_then(super::sign_off::broken) {
+            return Err(self.hosted_refusal(super::sign_off::SIGN_OFF_REFUSED, &format!("all_done refused. {why}")));
+        }
         self.done_not_held(&id).await?;
         let now = self.clock().now().as_str().to_string();
         {
@@ -1242,6 +1250,9 @@ impl Fleet {
             store
                 .keep_done(&id, &now, summary)
                 .map_err(|why| self.ledger_fault(why))?;
+            if let Some(line) = sign_off {
+                store.keep_done_sign_off(&id, line).map_err(|why| self.ledger_fault(why))?;
+            }
             // A new claim asks for its retro, written once its turn ends (`crate::done_claims`).
             if claimed {
                 store.keep_done_retro(&id, &now, ipc::ClaimRetro::Pending.word()).map_err(|why| self.ledger_fault(why))?;

@@ -125,6 +125,7 @@ fn long_lived() -> SessionRecord {
         ],
         done_since: Some(at()),
         done_summary: None,
+        done_sign_off: None,
         so_far: None,
         standing: None,
         held_until: None,

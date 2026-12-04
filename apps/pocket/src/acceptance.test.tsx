@@ -929,6 +929,14 @@ describe("the phone draws as Bridge does", {
     expect(window.location.pathname).toBe("/jobs");
   });
 
+  it("ends a done Job's card on the line its agent signed off with", async () => {
+    await open(`/jobs/${encodeURIComponent(STUDIO)}/e1`);
+    await vi.waitFor(() => expect(host.querySelector(".pk-done__says")).not.toBeNull());
+    expect(host.querySelector(".pk-done__sign-off")!.textContent).toBe(
+      "Four slots, no stragglers.",
+    );
+  });
+
   it("opens a Job with Bridge's composer under its thread", async () => {
     await open(`/jobs/${encodeURIComponent(STUDIO)}/a1`);
     await vi.waitFor(() => expect(text()).toContain("The pool holds eight slots"));

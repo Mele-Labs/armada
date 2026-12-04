@@ -99,7 +99,7 @@ async fn a_blocking_asked_check_holds_the_merge_and_all_done_until_it_is_answere
     let refused = Arc::clone(&rig.fleet).merge_pull_request_by_number(rig.manifest.clone(), 12).await.expect_err("held");
     assert_eq!(code(&refused), "fleet.merge_held_by_checks");
     assert!(refused.error().message.contains("#12 is held: alpha waits for your OK"), "{}", refused.error().message);
-    let done = rig.fleet.all_done(None, AllDone { session_id: Some(job.clone()), summary: None }).await.expect_err("held");
+    let done = rig.fleet.all_done(None, AllDone { session_id: Some(job.clone()), summary: None, sign_off: None }).await.expect_err("held");
     assert_eq!(code(&done), "fleet.done_held_by_checks");
     assert!(done.error().message.contains("alpha waits for your OK"), "{}", done.error().message);
     assert_eq!(rig.fleet.fake_vcs().times_asked_to_merge(), 0);
