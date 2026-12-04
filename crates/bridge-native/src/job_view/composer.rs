@@ -1527,9 +1527,10 @@ impl JobView {
                             .children(needs)
                             .children(self.render_look_row(id, look, cx))
                             .children(self.render_answering(id, look, cx))
-                            .children(self.render_offer(look, cx))
                             .children(self.render_quick(id, look, window, cx))
                             .children(self.render_tray(id, look, cx))
+                            // The @ list rises from just above the words, not from the frame's top, which the Needs you card can push far up.
+                            .children(self.render_offer(look, cx).map(|list| div().relative().w_full().h(gpui::px(0.)).child(list)))
                             .child(labelled(words, Role::TextInput, if self.answering_row(id, cx).is_some() { "Answer in words" } else { "Message" }))
                             .child(bar),
                         Role::Group,
