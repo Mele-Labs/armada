@@ -302,6 +302,9 @@ impl HostedSessions for FakeDaemon {
     }
 
     async fn get_artifact_page_source(&self, _id: SessionId, artifact: String, _revision: Option<u32>) -> Result<String, Refusal> {
+        if ipc::blocks::is_block_document(&artifact) {
+            return Ok(String::from(r#"{"title":"Warm builds","kind":"findings","blocks":[]}"#));
+        }
         Err(Refusal::Unacceptable(ipc::WireError::raised("fleet.artifact_not_held", format!("no artifact `{artifact}`"), run_id())))
     }
 
