@@ -649,7 +649,7 @@ impl JobView {
     // ---- drawing -----------------------------------------------------------------------
 
     /// Job `id`'s tab for `key` of `kind` goes, as its × takes it.
-    fn close_row_tab(&mut self, id: &SharedString, kind: RowKind, key: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn close_row_tab(&mut self, id: &SharedString, kind: RowKind, key: &str, window: &mut Window, cx: &mut Context<Self>) {
         let kind_name = super::panes_place::row_kind_name(kind);
         let tab = self.arrangement_of(id).and_then(|arrangement| super::pane_tree::panes_of(&arrangement.root).into_iter().flat_map(|pane| pane.tabs.iter()).find(|tab| tab.kind == kind_name && tab.row.as_deref() == Some(key)).map(|tab| tab.id.clone()));
         if let Some(tab) = tab {

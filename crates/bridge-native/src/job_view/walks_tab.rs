@@ -79,7 +79,7 @@ pub(super) fn reads(walk: &Walked, now: chrono::DateTime<Local>) -> Reads {
 }
 
 /// Whether two addresses are the one walk: the same address, or the same `walk` name on either.
-fn same_walk(one: &str, other: &str) -> bool {
+pub(super) fn same_walk(one: &str, other: &str) -> bool {
     one == other || walk_of(one).is_some_and(|name| walk_of(other) == Some(name))
 }
 

@@ -284,7 +284,7 @@ define_class!(
         }
 
         #[unsafe(method(webView:decidePolicyForNavigationAction:decisionHandler:))]
-        fn decide(&self, _: &WKWebView, action: &WKNavigationAction, handler: &DynBlock<dyn Fn(WKNavigationActionPolicy)>) {
+        fn decide(&self, view: &WKWebView, action: &WKNavigationAction, handler: &DynBlock<dyn Fn(WKNavigationActionPolicy)>) {
             // A sealed page is given its text once and goes nowhere after: a link, a redirect or a form is refused.
             // SAFETY: `action` is the live action WebKit passed this call, read on the main thread.
             let (kind, is_blank) = unsafe {
@@ -314,7 +314,14 @@ define_class!(
                 handler.call((answer,));
                 return;
             }
-            let allowed = !self.ivars().sealed || (kind == WKNavigationType::Other && is_blank);
+            // A contents link jumps to a place in the page it is on, which loads nothing.
+            // SAFETY: the live view and action WebKit passed this call, read on the main thread.
+            let jump = unsafe {
+                let loaded = view.URL().and_then(|url| url.absoluteString()).map(|text| text.to_string()).unwrap_or_default();
+                let wanted = action.request().URL().and_then(|url| url.absoluteString()).map(|text| text.to_string()).unwrap_or_default();
+                acts::same_page_jump(&loaded, &wanted)
+            };
+            let allowed = !self.ivars().sealed || (kind == WKNavigationType::Other && is_blank) || jump;
             handler.call((if allowed { WKNavigationActionPolicy::Allow } else { WKNavigationActionPolicy::Cancel },));
         }
 

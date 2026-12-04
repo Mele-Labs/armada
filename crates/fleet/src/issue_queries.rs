@@ -129,6 +129,7 @@ impl Fleet {
             fetched_at: Instant::carried(self.now().as_str()),
             issues: found.iter().map(|one| crate::tracking::tracked(one, &holders)).collect(),
             stale: None,
+            left_out: None,
         })
     }
 
