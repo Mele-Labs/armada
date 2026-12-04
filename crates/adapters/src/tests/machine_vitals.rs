@@ -47,7 +47,7 @@ fn a_compile_is_put_to_whoever_started_it_nearest_first_up_its_ancestry() {
 #[test]
 fn cores_by_who_started_it_are_cpu_spent_between_two_readings_over_the_time_between() {
     let before = Processes::read(LISTING).compiles(FLEET);
-    let later = LISTING.replace("   1:30.00 300.0 rustc ", "   1:40.00 300.0 rustc ").replace("   0:40.00 200.0 rustc ", "   0:45.00 200.0 rustc ");
+    let later = LISTING.replace("   1:30.00 300.0  10240 rustc ", "   1:40.00 300.0  10240 rustc ").replace("   0:40.00 200.0  10240 rustc ", "   0:45.00 200.0  10240 rustc ");
     let mut now = Processes::read(&later).compiles(FLEET);
     // A compile that started since counts whole.
     now.insert(999, (Starter::RustAnalyzer, 2.5));
