@@ -187,12 +187,13 @@ With no flags it opens on the Fleet this Mac runs.
   --fixtures-dir <dir>  with --shot-check, where the scene's fixtures are, the scene's own folder where left out
   --against <scene.html>  with --shot-check, draw this scene's states in the walk's place
   --list-walks        print the name of every walk this build plays, one a line, and exit
+  --train-window      in a hot build, the train's window beside the app: it takes no lock, keeps none of his files and is titled Armada train
   -h, --help          print this and exit
 ";
 
 /// The flags the command line reads that take a value, and those that stand alone.
 const VALUED: [&str; 17] = ["--system-shots", "--shot-check", "--fixtures-dir", "--out", "--against", "--prototype-shots", "--walk", "--job", "--url", "--fleet-port", "--shots", "--hold", "--pace", "--width", "--height", "--take", "--mock"];
-const BARE: [&str; 2] = ["--check", "--list-walks"];
+const BARE: [&str; 3] = ["--check", "--list-walks", "--train-window"];
 
 /// What the command line asked for.
 enum Mode {
@@ -440,8 +441,13 @@ pub fn run() -> ExitCode {
         };
     }
 
+    // The train's hot window, which Fleet serves with dx beside his app (`crates/fleet/src/hot_window.rs`): his own app
+    // keeps its lock, its files and its place, and only a hot build reads the flag.
+    let train = cfg!(feature = "hot") && args.iter().any(|arg| arg == "--train-window");
+    let his = matches!(mode, Mode::Live) && !train;
+
     // One live app at a time, whichever way it was opened. Held to the end of `main`; the OS frees it with the process.
-    let _instance = if matches!(mode, Mode::Live) {
+    let _instance = if his {
         match instance::claim(std::env::var_os("ARMADA_BRIDGE_QUIT_MARK").map(PathBuf::from)) {
             instance::Claim::Leave => return ExitCode::SUCCESS,
             instance::Claim::Instance(file) => file,
@@ -463,7 +469,7 @@ pub fn run() -> ExitCode {
     app.run(move |cx: &mut App| {
         init_app(cx);
         // Only the live app keeps what he typed across a restart: a walk, a mock and a test never read or write his file.
-        if matches!(mode, Mode::Live) {
+        if his {
             crash::install(cx);
             drafts::persist(drafts::file(), cx);
             build_notes::persist(build_notes::opened_file(), cx);
@@ -481,7 +487,7 @@ pub fn run() -> ExitCode {
         })
         .detach();
         // Only the live app opens where it was left; a walk, a mock and a test open centred.
-        let place = matches!(mode, Mode::Live).then(window_place::file).flatten();
+        let place = his.then(window_place::file).flatten();
         let bounds = window_place::opening(place.as_deref(), cx);
         let options = |title: String| WindowOptions {
             window_bounds: Some(bounds),
@@ -498,7 +504,7 @@ pub fn run() -> ExitCode {
             // Printed and gone before the app starts.
             Mode::Help | Mode::Walks | Mode::Prototype(_) | Mode::PrototypePictures { .. } | Mode::SystemShots(_) | Mode::ShotCheck(_) => Ok(()),
             Mode::Live => cx
-                .open_window(options("Armada".into()), |window, cx| {
+                .open_window(options(if train { "Armada train" } else { "Armada" }.into()), |window, cx| {
                     ui_sounds::allow();
                     let fleet = cx.new(FleetConnection::new);
                     job_view::follow_shells(&fleet, cx);

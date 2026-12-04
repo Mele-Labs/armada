@@ -881,6 +881,14 @@ Nothing here swaps: the owner swaps onto the snapshot as he swaps onto any.
 - **He switches a car off the train**, with `switch_off_car`, which a Job cannot call.
   It takes the car off as its Job's `withdraw_preview` would: the offer goes, its open cards are withdrawn, and its tips are kept withdrawn, so the next build leaves it out.
   Its Job is told, and offers the branch again to put it back.
+- **The hot window runs the train beside his app while `features.hotWindow` is on too.** That setting ships off as well.
+  Fleet keeps `.armada/train`, a worktree of the build checkout, at main with every ready car merged on, leaving out a car that conflicts, and runs `dx serve --hot-patch` of the native app there, detached at utility priority, writing to `Armada/hot-window.log`.
+  dx watches the tree, so a car that boards reaches the window as a patch, and a change dx cannot patch rebuilds it.
+  The window is a debug build passed `--train-window`: it takes no one-Bridge lock, keeps none of his files, and is titled Armada train.
+  His own app is not touched; he swaps onto the train's snapshot when he chooses.
+- **The `dx` is the one `features.hotWindowDx` names, else `dioxus-cli/bin/dx` in the support folder, never the one on `PATH`**, which on his Mac is deno's.
+  Fleet runs it only once `dx --version` answers as dioxus-cli 0.7, the series the native app's `dioxus-devtools` speaks.
+  Each new state, serving, no dioxus-cli or stopped with why, is said once on the console, and turning the setting off ends dx and the window with it.
 
 ### Restarting Fleet
 

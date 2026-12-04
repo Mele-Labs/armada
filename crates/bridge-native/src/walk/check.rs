@@ -119,6 +119,10 @@ pub fn play(walk: &'static Walk, takes: Vec<Take>, shots: Option<PathBuf>, hold:
             // An animation reads the wall clock, so a picture taken at once always catches its first frame.
             if let Some(ms) = hold {
                 std::thread::sleep(std::time::Duration::from_millis(ms));
+                // A patch dx sent during the hold changed the render code, and only `Application::run` refreshes the
+                // windows after one: without this the draw keeps every view as it was.
+                #[cfg(feature = "hot")]
+                cx.update(|cx| cx.refresh_windows());
                 cx.update_window(handle.into(), |_, window, cx| window.draw(cx).clear(cx)).map_err(|why| why.to_string())?;
             }
             let picture = cx.capture_screenshot(handle.into()).map_err(|why| why.to_string())?;

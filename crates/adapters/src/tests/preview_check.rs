@@ -204,3 +204,21 @@ fn a_compile_the_budget_stopped_is_not_kept_so_the_next_check_compiles_again() {
 
     assert_eq!(*compiler.asked.lock().expect("not poisoned"), 2);
 }
+
+#[test]
+fn the_train_tree_holds_every_tip_that_merges_and_leaves_out_the_one_that_conflicts() {
+    let repo = TempRepo::with_a_commit();
+    let base = repo.head_str();
+    let one = branch_with(&repo, &base, "armada/one", "crates/x/shared.rs", "one");
+    let clash = branch_with(&repo, &base, "armada/clash", "crates/x/shared.rs", "two");
+    let two = branch_with(&repo, &base, "armada/two", "crates/x/two.rs", "2");
+
+    let (tree, id) = crate::preview_check::train_tree_at(repo.root(), &base, &[one.clone(), clash.clone(), two.clone()]).expect("moved");
+
+    assert_eq!(std::fs::read_to_string(tree.join("crates/x/shared.rs")).expect("the first tip's file"), "one");
+    assert!(tree.join("crates/x/two.rs").is_file(), "the tip after the clash is on too");
+    let head = repo.git(&["-C", &tree.to_string_lossy(), "rev-parse", "HEAD"]);
+    let (_, again) = crate::preview_check::train_tree_at(repo.root(), &base, &[one, clash, two]).expect("moved again");
+    assert_eq!(again, id, "the same tips make the same tree");
+    assert_eq!(repo.git(&["-C", &tree.to_string_lossy(), "rev-parse", "HEAD"]), head, "a tree that holds them already is not checked out again");
+}

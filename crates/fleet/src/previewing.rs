@@ -64,6 +64,8 @@ pub struct Previewing {
     pub train: crate::train::Train,
     /// The cars waiting for the train's test lane: `crate::train_lane`.
     pub lane: crate::train_lane::Lane,
+    /// The `dx serve` of the train's hot window: `crate::hot_window`.
+    pub hot: crate::hot_window::HotWindow,
 }
 
 impl Default for Previewing {
@@ -81,6 +83,7 @@ impl Default for Previewing {
             tries: crate::try_running::Tries::default(),
             train: crate::train::Train::default(),
             lane: crate::train_lane::Lane::default(),
+            hot: crate::hot_window::HotWindow::default(),
         }
     }
 }
@@ -371,6 +374,7 @@ impl Fleet {
         // Before the early returns: a build holds notes whether or not an offer is left, and a Job ending is seen here.
         self.build_notes_moved().await;
         self.train_watched().await;
+        self.hot_window_watched().await;
         let Some((checkout, _)) = self.preview_place() else {
             return;
         };

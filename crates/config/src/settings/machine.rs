@@ -17,6 +17,10 @@ pub const DRAFT_PULL_REQUESTS: Flag = Flag("features.draftPullRequests");
 pub const CHECK_BAY: Flag = Flag("features.checkBay");
 /// Whether the commits the Check bay passes on offered branches board the train, which Fleet builds into a kept snapshot.
 pub const TRAIN: Flag = Flag("features.train");
+/// Whether Fleet runs the train in a second, hot-patched window beside the app: a debug Bridge built under dx.
+pub const HOT_WINDOW: Flag = Flag("features.hotWindow");
+/// Where dioxus-cli's `dx` is, which serves the hot window. Blank is `dioxus-cli/bin/dx` in Armada's support folder.
+pub const HOT_WINDOW_DX: Words = Words("features.hotWindowDx");
 pub const OPEN_GUIDES_FIRST_TIME: Flag = Flag("features.openGuidesFirstTime");
 pub const WORKFLOWS: Flag = Flag("features.workflows");
 pub const DISPUTE_REVIEWS: Flag = Flag("features.disputeReviews");
@@ -196,6 +200,30 @@ pub(super) const FEATURES: &[Entry] = &[
         shipped: Shipped::Boolean(false),
         applies: Applies::Live,
         row: Some("train"),
+        env: None,
+        tip: None,
+    },
+    Entry {
+        key: HOT_WINDOW.0,
+        section: Section::Features,
+        title: "Open the train in a hot window",
+        description: "A second window beside the app, a debug build of the train under dx serve --hot-patch, takes each car within seconds of it boarding. Your app is untouched until you swap onto the train's build. Needs the train on and dioxus-cli 0.7.",
+        kind: Kind::Boolean,
+        shipped: Shipped::Boolean(false),
+        applies: Applies::Live,
+        row: Some("hot-window"),
+        env: None,
+        tip: None,
+    },
+    Entry {
+        key: HOT_WINDOW_DX.0,
+        section: Section::Features,
+        title: "dx for the hot window",
+        description: "The path to dioxus-cli's dx, 0.7. Blank is dioxus-cli/bin/dx in Armada's support folder. The dx on PATH is not read.",
+        kind: Kind::Text,
+        shipped: Shipped::Text(""),
+        applies: Applies::Live,
+        row: Some("hot-window"),
         env: None,
         tip: None,
     },

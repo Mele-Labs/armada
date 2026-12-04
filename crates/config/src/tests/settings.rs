@@ -230,6 +230,7 @@ fn every_handle_names_an_entry_of_its_kind() {
         s::DRAFT_PULL_REQUESTS,
         s::CHECK_BAY,
         s::TRAIN,
+        s::HOT_WINDOW,
         s::OPEN_GUIDES_FIRST_TIME,
         s::WORKFLOWS,
         s::DISPUTE_REVIEWS,
@@ -279,6 +280,7 @@ fn every_handle_names_an_entry_of_its_kind() {
         s::EFFORT_PROPOSER,
         s::EDITOR_COMMAND,
         s::TERMINAL_APP,
+        s::HOT_WINDOW_DX,
         s::TERMINAL_COMMAND,
         s::OPEN_PULL_REQUESTS_IN,
         s::MACHINE_NAME,
@@ -324,7 +326,7 @@ fn every_handle_names_an_entry_of_its_kind() {
             key.name()
         );
     }
-    let handles = 31 + 12 + 17 + 30 + 4 + 23 + 43 + s::prompt_keys().count();
+    let handles = 33 + 12 + 17 + 30 + 4 + 23 + 43 + s::prompt_keys().count();
     assert_eq!(
         entries().count(),
         handles,

@@ -510,6 +510,42 @@ Live: read when the bay passes a commit, when a Job offers, when he answers a ca
 **The value lives in settings.json under `features.train`** (live), `docs/concepts/machine.md`, *settings.json*.
 """
 
+[settings.hot-window]
+name = "Open the train in a hot window"
+scope = "Machine"
+default = "false"
+lifetime = "Live"
+merge_strategy = "REPLACE"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "fleet"
+notes = """
+Whether Fleet runs the train in a second window beside the app: a debug build of the native Bridge, served by dioxus-cli's `dx serve --hot-patch` from `.armada/train`, a worktree Fleet keeps at the train's head. A car that boards moves that tree, and dx patches the window within seconds. The person's own app is untouched until he swaps onto the train's release build. The window skips the one-Bridge lock and says in its title that it is the train. It ships off, and does nothing while `features.train` is off.
+
+Fleet runs the `dx` that `features.hotWindowDx` names, never the one on `PATH`, and starts nothing where that `dx` is missing or is not dioxus-cli 0.7.
+
+Live: read on each sweep of the preview offers. Off stops the window.
+
+**The value lives in settings.json under `features.hotWindow`** (live), `docs/concepts/machine.md`, *settings.json*.
+"""
+
+[settings.hot-window-dx]
+name = "dx for the hot window"
+scope = "Machine"
+default = "blank"
+lifetime = "Live"
+merge_strategy = "REPLACE"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "fleet"
+notes = """
+The path to dioxus-cli's `dx`, version 0.7, which serves the hot window. Blank is `dioxus-cli/bin/dx` in Armada's support folder, where `cargo install --locked --root "$HOME/Library/Application Support/Armada/dioxus-cli" dioxus-cli@0.7.10` puts it. The `dx` on `PATH` is never read: on a Mac with deno, it is deno's.
+
+Live: read each time the hot window starts.
+
+**The value lives in settings.json under `features.hotWindowDx`** (live), `docs/concepts/machine.md`, *settings.json*.
+"""
+
 [settings.workflows-switched-off]
 name = "Workflows switched off"
 scope = "Machine"

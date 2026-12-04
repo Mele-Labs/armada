@@ -128,6 +128,8 @@ mod gate_checks;
 mod check_bay;
 /// The offered branches at the commits the Check bay passed, built together into a kept snapshot.
 mod train;
+/// The train served by dx in a second window that takes each car as it boards.
+mod hot_window;
 /// The train's test lane: each car's chosen tests, one car at a time, which his Looks good waits on.
 mod train_lane;
 mod gate_holding;

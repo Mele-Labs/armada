@@ -166,6 +166,28 @@ pub fn check(root: &Path, base: &str, tips: &[String], compiler: &dyn Compiler) 
     Ok(verdicts.into_iter().flatten().collect())
 }
 
+/// Where the train's tree stands, below the repository root: the hot window is served from it.
+pub const TRAIN_TREE: &str = ".armada/train";
+
+/// The train's tree, made on first use and moved to `tips` merged onto `base` in order, a tip that conflicts left
+/// out: where it is and the tree it holds. **Moved only where the tree differs**, so a watcher of its files sees
+/// only what a car changed.
+pub fn train_tree_at(root: &Path, base: &str, tips: &[String]) -> Result<(PathBuf, String), String> {
+    let tree = root.join(TRAIN_TREE);
+    prepare(root, &tree)?;
+    let mut together = git_out(&tree, &["rev-parse", &format!("{base}^{{commit}}")])?;
+    for tip in tips {
+        if let Ok(commit) = merged(&tree, &together, tip)? {
+            together = commit;
+        }
+    }
+    let wanted = git_out(&tree, &["rev-parse", &format!("{together}^{{tree}}")])?;
+    if git_out(&tree, &["rev-parse", "HEAD^{tree}"]).ok().as_deref() != Some(wanted.as_str()) {
+        git_out(&tree, &["checkout", "-q", "--detach", "--force", &together])?;
+    }
+    Ok((tree, wanted))
+}
+
 /// The commit `rev` names in `root`, in full, or `None` where there is none.
 pub fn commit_of(root: &Path, rev: &str) -> Option<String> {
     git_out(root, &["rev-parse", "--verify", "--quiet", &format!("{rev}^{{commit}}")]).ok().filter(|commit| !commit.is_empty())
