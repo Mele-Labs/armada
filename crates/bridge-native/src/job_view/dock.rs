@@ -107,6 +107,12 @@ pub(super) struct DockState {
 /// How many draws a run started from a row is kept in view for.
 pub(super) const REVEAL_DRAWS: u8 = 12;
 
+/// An act on a row a Job below raised, held until that Job's Needs you is.
+pub(super) struct OwnerAct {
+    owner: String,
+    then: Box<dyn FnOnce(&mut JobView, &mut Window, &mut Context<JobView>)>,
+}
+
 /// What a row's open box is for.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum RowBoxFor {
@@ -1266,17 +1272,55 @@ impl JobView {
         view.sections.iter().flat_map(|section| &section.rows).filter(|row| which(row)).find_map(|row| row.from.as_ref()).map(|from| from.session_id.as_str().to_string()).filter(|owner| owner != shown.as_str())
     }
 
-    /// Bring Job `owner` forward and do `then` there, once it is the one shown: its box, its sheet, its slot.
+    /// Bring Job `owner` forward and do `then` there, once it is the one shown and its Needs you is held: the row's box, sheet and
+    /// pulls are looked up in that view, and a press before it stood would do nothing. Where it is not held yet, the act waits for
+    /// the next update of Fleet that holds it, and goes if that Job is still shown.
     pub(super) fn under_owner(&mut self, owner: &str, window: &mut Window, cx: &mut Context<Self>, then: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static) {
         self.open_job(owner.to_string(), cx);
         let (this, owner) = (cx.entity(), owner.to_string());
         window.defer(cx, move |window, cx| {
             this.update(cx, |this, cx| {
-                if this.shown.as_deref() == Some(owner.as_str()) {
+                if this.shown.as_deref() != Some(owner.as_str()) {
+                    return;
+                }
+                // The owner's view is read as soon as it is the one shown, without waiting for the next sync.
+                this.want_needs(&SharedString::from(owner.clone()), cx);
+                if this.needs_of(&owner, cx).is_some() {
                     then(this, window, cx);
+                    return;
+                }
+                this.owner_acts.push(OwnerAct { owner, then: Box::new(then) });
+                if this.owner_wait.is_none() {
+                    if let Some(fleet) = this.fleet.clone() {
+                        this.owner_wait = Some(cx.observe_in(&fleet, window, |this, _, window, cx| this.run_owner_acts(window, cx)));
+                    }
                 }
             });
         });
+    }
+
+    /// The acts waiting on a Job's Needs you that Fleet holds now go, if that Job is still shown; one whose Job is not shown any more
+    /// is dropped. The watch goes with the last of them.
+    fn run_owner_acts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let waiting = std::mem::take(&mut self.owner_acts);
+        let mut kept = Vec::new();
+        for act in waiting {
+            if self.shown.as_deref() != Some(act.owner.as_str()) {
+                continue;
+            }
+            if self.needs_of(&act.owner, cx).is_some() {
+                (act.then)(self, window, cx);
+            } else {
+                // Asked for again: the record may have moved since the first read.
+                self.want_needs(&SharedString::from(act.owner.clone()), cx);
+                kept.push(act);
+            }
+        }
+        kept.append(&mut self.owner_acts);
+        self.owner_acts = kept;
+        if self.owner_acts.is_empty() {
+            self.owner_wait = None;
+        }
     }
 
     /// What a press on a row does, as Fleet's `act` says. A row a Job below raised acts in that Job.

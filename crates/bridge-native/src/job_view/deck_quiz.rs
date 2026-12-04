@@ -1106,6 +1106,65 @@ mod tests {
         }
     }
 
+    /// Fleet's Needs you for Job `job`, holding `row`, read for the Job as its record stands now.
+    fn hold_owner_view(view: &Entity<JobView>, cx: &mut VisualTestContext, job: &str, section: &str, row: &str) {
+        let wire = format!(r#"{{"session_id":"{job}","sections":[{{"kind":"{section}","label":"{section}","rows":[{row}]}}],"fold":true,"review_in_band":true,"glyphs":[]}}"#);
+        let held: ipc::NeedsYou = ipc::decode("NeedsYou", wire.as_bytes()).expect("the view decodes");
+        let (fleet, key) = view.read_with(cx, |view, cx| {
+            let record = view.record(job, cx).expect("the owner's record").clone();
+            (view.fleet.clone().expect("a Fleet"), view.needs_read_key(job, &record, cx))
+        });
+        fleet.update(cx, |fleet, cx| {
+            fleet.hold_needs(job, held, key);
+            cx.notify();
+        });
+        settle(cx);
+        redraw(cx);
+    }
+
+    fn below_row(act: &str) -> String {
+        format!(
+            r#"{{"id":"row:below","source":"agent","text":"Something Block schema owes","since":"2026-12-04T09:00:00Z","glyph":{{"kind":"waiting","said":"Waiting"}},"act":{act},"dismiss":"plain","from":{{"session_id":"mock-02","title":"Block schema and the first six blocks"}}}}"#
+        )
+    }
+
+    /// A first press on a started Job's Done row, before that Job's Needs you is held, does nothing yet: the Job comes forward, its view
+    /// is read, and the note box opens once Fleet holds the view.
+    #[gpui::test]
+    fn a_first_press_on_a_started_jobs_done_row_waits_for_that_jobs_needs_you_then_opens_its_note(cx: &mut TestAppContext) {
+        let act = r#"{"kind":"done","steps":["Open the Keychain"]}"#;
+        let (view, _, cx) = alone_over_fleet(cx, "fleet.some_other_refusal", "to_do", &below_row(act), &[]);
+        let wire = view.read_with(cx, |view, cx| view.needs_of("mock-01", cx).and_then(|needs| needs.sections.iter().flat_map(|section| &section.rows).find(|one| one.id == "row:below").cloned())).expect("the row");
+        view.update_in(cx, |view, window, cx| view.press_row("item:row:below", &wire.id, &wire.act, window, cx));
+        settle(cx);
+        assert_eq!(view.read_with(cx, |view, _| view.shown.as_ref().map(|job| job.to_string())).as_deref(), Some("mock-02"), "the press brings the Job forward");
+        assert!(view.read_with(cx, |view, cx| view.needs_of("mock-02", cx).is_none()), "its Needs you is not held yet");
+        let boxed = |view: &Entity<JobView>, cx: &mut VisualTestContext| view.read_with(cx, |view, _| view.dock_of("mock-02").is_some_and(|dock| dock.row_box.is_some()));
+        assert!(!boxed(&view, cx), "nothing is done against a view that is not there");
+        let held = below_row(act).replace(r#","from":{"session_id":"mock-02","title":"Block schema and the first six blocks"}"#, "");
+        hold_owner_view(&view, cx, "mock-02", "to_do", &held);
+        assert!(boxed(&view, cx), "once Fleet holds the view the press goes through: the note box is open");
+    }
+
+    /// The same for the acts that look the row up in the owner's view, a sketch among them: they run once, after the view is held.
+    #[gpui::test]
+    fn an_act_on_a_started_jobs_sketch_row_runs_once_that_jobs_needs_you_is_held(cx: &mut TestAppContext) {
+        let act = r#"{"kind":"open_sketch","title":"Lone layout"}"#;
+        let (view, _, cx) = alone_over_fleet(cx, "fleet.some_other_refusal", "to_review", &below_row(act), &[]);
+        let ran = std::rc::Rc::new(std::cell::RefCell::new(Vec::<bool>::new()));
+        let probe = ran.clone();
+        view.update_in(cx, |view, window, cx| {
+            view.under_owner("mock-02", window, cx, move |this, _, cx| probe.borrow_mut().push(this.needs_of("mock-02", cx).is_some()));
+        });
+        settle(cx);
+        assert!(ran.borrow().is_empty(), "it waits while the view is not held");
+        let held = below_row(act).replace(r#","from":{"session_id":"mock-02","title":"Block schema and the first six blocks"}"#, "");
+        hold_owner_view(&view, cx, "mock-02", "to_review", &held);
+        assert_eq!(*ran.borrow(), [true], "it ran once, with the view held");
+        hold_owner_view(&view, cx, "mock-02", "to_review", &held);
+        assert_eq!(ran.borrow().len(), 1, "and no second time");
+    }
+
     /// The same for a sketch to review that the Job's own thread holds no card for: it is a dot of the card, never a list's row.
     #[gpui::test]
     fn a_sketch_row_alone_is_the_card_and_never_a_list(cx: &mut TestAppContext) {

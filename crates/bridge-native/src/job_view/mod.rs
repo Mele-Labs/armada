@@ -484,6 +484,9 @@ pub struct JobView {
     mock: HashMap<String, HeldThread>,
     /// What the mock's Needs you says for each Job, as Fleet's view would: grouped from the record.
     mock_needs: HashMap<String, ipc::NeedsYou>,
+    /// Acts on a row a Job below raised, waiting for that Job's Needs you to be held, and the one watch of Fleet that runs them.
+    owner_acts: Vec<dock::OwnerAct>,
+    owner_wait: Option<Subscription>,
     /// The sends the mock keeps for a Mac asleep, as Fleet's `GET /queued` would answer.
     mock_queued: ipc::QueuedList,
     /// Which pull requests the Pull Requests pane draws: open, merged or closed.
@@ -795,6 +798,8 @@ impl JobView {
             mock,
             mate,
             mock_needs: HashMap::new(),
+            owner_acts: Vec::new(),
+            owner_wait: None,
             pull_filter: Default::default(),
             mock_queued: if mock_on { crate::mock::queued() } else { Default::default() },
             mock_ready: Vec::new(),
