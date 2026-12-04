@@ -171,7 +171,7 @@ fn readers_of(worktrees: &[PathBuf], base: &str, types: &[TypeChange], merged: O
         let mut at: Vec<String> = Vec::new();
         for (worktree, changed) in &reading {
             let under: Vec<&str> = changed.iter().map(String::as_str).collect();
-            for place in adapters::clash::named_in(worktree, &change.name, &under, PLACES).unwrap_or_default() {
+            for place in adapters::clash::named_in(worktree, &change.name, "ipc", &under, PLACES).unwrap_or_default() {
                 if !at.contains(&place) {
                     at.push(place);
                 }

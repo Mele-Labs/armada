@@ -610,6 +610,7 @@ It reads the pull request's patches from the forge when it enters the merge queu
 The changed types are the `pub struct`, `pub enum` and `pub type` items under `crates/ipc/src` with an added or removed line in their body; a patch under `crates/ipc/src/tests` and a changed comment are not the wire.
 Where the lines are fields or variants, the notice names them as added, removed or changed.
 A Job reads a type when a file its branch changes, against its merge base with main, under `crates/bridge-native`, `apps/pocket` or `classic-final:packages/protocol` names the type as a whole word.
+In a Rust file the word must be the wire's type: a path through `ipc::`, a `use ipc::{..}` or `use ipc::*` import, or an import through a `pub use ipc::..` re-export. `std::cell::Cell`, a local type of the same name, or another module's path is not a read.
 A file the branch did not change is not read, however many times it names the type.
 The notice gives at most three `path:line` for each type.
 **The pull request's own Jobs are not told.**
