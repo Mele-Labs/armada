@@ -3,13 +3,17 @@
 
 use ipc::{Instant, MarginAct, MarginAnchor, MarginMessage, MarginOn, MarginState, MarginThread, MarginThreads, MarginVoice, SessionId, SuggestionDecided, SuggestionHow};
 
-/// The threads the mock Fleet holds on page `page` of Job `job`: the quiet hours page's, and none on any other.
+/// The threads the mock Fleet holds on page `page` of Job `job`: the quiet hours page's and the block findings', and none on
+/// any other.
 pub fn threads(job: &str, page: &str) -> MarginThreads {
     let none = || MarginThreads { session_id: SessionId::carried(job), document: page.to_string(), threads: Vec::new() };
-    if crate::job_parts::words::page_file(page) != "quiet" {
-        return none();
-    }
-    match ipc::decode::<MarginThreads>("MarginThreads", include_bytes!("../fixtures/planning-quiet-margin.json")) {
+    let held: &[u8] = match crate::job_parts::words::page_file(page) {
+        "quiet" => include_bytes!("../fixtures/planning-quiet-margin.json"),
+        // The findings written as blocks: a request held on the lead's words, and a comment the agent answered.
+        "check-bay.json" => include_bytes!("../fixtures/blocks-margin.json"),
+        _ => return none(),
+    };
+    match ipc::decode::<MarginThreads>("MarginThreads", held) {
         Ok(mut read) => {
             read.session_id = SessionId::carried(job);
             read

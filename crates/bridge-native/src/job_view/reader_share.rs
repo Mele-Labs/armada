@@ -161,7 +161,9 @@ impl JobView {
                 None => row,
             })
         };
-        let mut entries = vec![Entry::Row(Row::new("html", "Save as web page")), Entry::Row(Row::new("pdf", "Save as PDF")), asks(Row::new("repo", "Add to the repo"))];
+        // A document in blocks has no page to save yet: Bridge draws it, Fleet seals no HTML for it.
+        let save = |row: Row| Entry::Row(if ipc::blocks::is_block_document(&shared.artifact) { row.off("Bridge does not save a block document as a file yet") } else { row });
+        let mut entries = vec![save(Row::new("html", "Save as web page")), save(Row::new("pdf", "Save as PDF")), asks(Row::new("repo", "Add to the repo"))];
         if !tools.is_empty() {
             entries.push(Entry::Rule);
             entries.extend(tools.iter().map(|(tool, _)| asks(Row::new(tool.id, format!("Export to {}", tool.tool)).keeps_open())));

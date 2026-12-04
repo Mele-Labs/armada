@@ -1060,6 +1060,8 @@ impl JobView {
                 None => page.dock.runs.remove(command),
             };
         }
+        // A block document's Run reads the same mark.
+        self.blocks_worlds(cx);
         cx.notify();
     }
 

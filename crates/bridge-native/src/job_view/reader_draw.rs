@@ -122,6 +122,10 @@ impl JobView {
         let sheet_on = sheet_item.as_ref().map(|item| item.id.clone());
         let pointer = sheet_item.map(|item| self.ask_pointer(&format!("reader:{}", item.id), &item, super::ask_line::Stands::Thread, look, cx));
         let (head, foot) = self.reader_head(id, &name, held, &subject, earlier, in_sheet, look, cx);
+        // A document written as blocks draws its own contents, head and notes under the band (`blocks`).
+        if tab.kind == super::row_tabs::RowKind::Document && ipc::blocks::is_block_document(&tab.key) {
+            return self.blocks_body(id, &name, held, &subject.title, head, foot, look, cx);
+        }
         let strip = (!room.rail()).then(|| self.reader_strip(id, &name, held, look, cx)).flatten();
         let rail = room.rail().then(|| self.reader_rail(id, &name, held, look, cx));
         let words = self.reader_words(id, &name, held, &subject, room, look, cx);
@@ -215,7 +219,8 @@ impl JobView {
         let last = subject.revisions.last();
         let yours = last.filter(|last| last.by == ArtifactBy::Owner && last.number == subject.newest && !editing).map(|last| format!("r{} is your edit", last.number));
         let picker = self.reader_picker(id, name, shown, look, cx);
-        let switch = (!subject.closed && !earlier && matches!(subject.form, ArtifactForm::Draft | ArtifactForm::Page)).then(|| self.reader_switch(id, name, editing, look, cx));
+        // A document written as blocks has no words to edit in place: the Job rewrites it.
+        let switch = (!subject.closed && !earlier && matches!(subject.form, ArtifactForm::Draft | ArtifactForm::Page) && !ipc::blocks::is_block_document(&held.key)).then(|| self.reader_switch(id, name, editing, look, cx));
         let (words, discard, save) = if editing { self.reader_edit_acts(id, name, held, look, cx) } else { (None, None, None) };
         // A page is answered in the review sheet alone, where its margin stands beside it while it asks: its tab answers nothing.
         let page_tab = held.kind == super::row_tabs::RowKind::Document;
@@ -236,6 +241,21 @@ impl JobView {
         let approve = asking.then(|| go(RAct::Approve, "Approve", "A", "Approve it as it stands, with your notes", Kind::Approve));
         // The answers keep their order, Discard and Save while he edits, then Ask for changes and Approve.
         let answers: Vec<AnyElement> = [discard, save, ask, approve].into_iter().flatten().collect();
+        // A document written as blocks carries its own title: the band keeps only its controls, on one slim row at the right.
+        if ipc::blocks::is_block_document(&held.key) {
+            let away = (!subject.asking && !subject.archived && !earlier && !editing).then(|| go(RAct::Archive, "Archive", "D", "Fold it away from your list", Kind::Ghost));
+            let shared = held.shared.clone().map(|said| {
+                labelled(
+                    div().id(SharedString::from(format!("reader-shared:{name}"))).flex_none().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(said.clone()),
+                    Role::Status,
+                    said,
+                )
+            });
+            // The state stands only where it says more than that he is reading it.
+            let chip = (subject.stand != super::band_card::Stand::Reading).then(|| state_chip(look, format!("reader-state:{name}"), subject.stand, subject.words.as_deref(), None));
+            let share = self.reader_share_button(id, name, look, cx);
+            return (self.blocks_controls(id, name, held, picker, chip, away, shared.map(IntoElement::into_any_element), share, look, cx), None);
+        }
         let (picker_at_top, picker_pinned) = if pinned { (None, Some(picker)) } else { (Some(picker), None) };
         let (answers_at_top, answers_pinned) = if pinned { (Vec::new(), answers) } else { (answers, Vec::new()) };
         let title = SharedString::from(subject.title.clone());
