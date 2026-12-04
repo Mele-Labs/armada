@@ -241,3 +241,20 @@ async fn a_start_through_the_door_is_a_plain_job_and_one_from_bridge_keeps_its_w
     assert_eq!(started[0].on_your_words, None, "the door's start is a plain Job");
     assert_eq!(started[1].on_your_words, Some(true), "Bridge's start keeps the flag");
 }
+
+/// Bridge reads a block document's revision as JSON, and draws it natively.
+#[tokio::test]
+async fn a_block_documents_source_is_served_as_json() {
+    let events = Broadcaster::new();
+    let app = router(Served::by(FakeDaemon::new(events.clone()), run_id(), events));
+    let request = Request::builder()
+        .method("GET")
+        .uri("/sessions/artifacts/page/source?session_id=s-1&artifact=%2Fr%2F.armada%2Fdocuments%2Fwarm.json&revision=1")
+        .body(Body::empty())
+        .expect("a well-formed request");
+    let response = app.oneshot(request).await.expect("an answer");
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers().get("content-type").and_then(|kind| kind.to_str().ok()), Some("application/json"));
+    let said = response.into_body().collect().await.expect("a body").to_bytes();
+    assert!(String::from_utf8_lossy(&said).starts_with(r#"{"title":"Warm builds""#));
+}

@@ -37,7 +37,15 @@ pub fn approved(title: &str, revision: &str, words: Option<&str>) -> String {
 }
 
 pub fn sent_back(title: &str, revision: &str, note: &str, path: &str) -> String {
-    format!("Sent back document: {title}, revision {revision}\n{note}\nRevise the page at {path} and write it again.")
+    // A block document has no file in the Job's checkout: it is changed through the act, by name.
+    let revise = match ipc::blocks::is_block_document(path) {
+        true => {
+            let name = path.rsplit('/').next().unwrap_or(path).trim_end_matches(ipc::blocks::BLOCKS_SUFFIX);
+            format!("Change it with write_document, name {name}.")
+        }
+        false => format!("Revise the page at {path} and write it again."),
+    };
+    format!("Sent back document: {title}, revision {revision}\n{note}\n{revise}")
 }
 
 pub fn is_document(detail: &BTreeMap<String, String>) -> bool {
@@ -337,5 +345,16 @@ impl Fleet {
             format!("revision {read} of `{title}` is not the newest: the job has revised the page since"),
             self.run_id(),
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_block_document_sent_back_is_changed_through_the_act_by_name() {
+        let told = super::sent_back("Bay", "2", "Shorter", "/Users/x/documents/j/.armada/documents/check-bay.json");
+        assert!(told.ends_with("Change it with write_document, name check-bay."), "{told}");
+        let page = super::sent_back("Bay", "2", "Shorter", ".armada/documents/check-bay.html");
+        assert!(page.ends_with("Revise the page at .armada/documents/check-bay.html and write it again."), "{page}");
     }
 }

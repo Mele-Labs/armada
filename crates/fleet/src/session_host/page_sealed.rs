@@ -23,6 +23,8 @@ use super::styling::applying::PAGE_STYLES_KEY;
 use crate::daemon::Fleet;
 
 pub(super) const ARTIFACT_REVISION_UNKNOWN: &str = "fleet.artifact_revision_unknown";
+/// `get_artifact_page` on a block document, which has no HTML to seal.
+const PAGE_IS_BLOCKS: &str = "fleet.page_is_blocks";
 
 /// The kit's script: plain JS, run with the nonce and nothing else.
 const KIT_SCRIPT: &str = include_str!("page_kit.js");
@@ -343,6 +345,10 @@ impl Fleet {
     async fn artifact_page_as(&self, id: &str, artifact: &str, revision: Option<u32>, host_kit: bool) -> Result<SealedPage, Refusal> {
         let id = id.trim();
         let (held, number, html) = self.page_revision(id, artifact, revision).await?;
+        if ipc::blocks::is_block_document(&held.id) {
+            let why = format!("`{}` is written as blocks, which Bridge draws natively. Read it with get_artifact_page_source", held.title);
+            return Err(self.hosted_refusal(PAGE_IS_BLOCKS, &why));
+        }
         let repo = self.repo_styles(id, &held, number).await;
         let (presses, votes) = {
             let store = self.store().lock().await;
