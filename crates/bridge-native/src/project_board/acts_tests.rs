@@ -1,6 +1,8 @@
 //! What a Job proposes for the Project tab, pinned commands and open decisions, on the mock project Shop: what is drawn, and
 //! what each press sends.
 
+use std::collections::BTreeMap;
+
 use gpui::{prelude::*, Entity, Role, TestAppContext, VisualTestContext};
 
 use super::acts::{with_layout, Sent};
@@ -53,11 +55,11 @@ fn a_pin_that_asks_first_shows_its_line_and_once_run_runs_on_one_press(cx: &mut 
     assert!(drawn(cx, Role::Label, "npm run seed -- --products 50"), "with the exact line it runs");
     assert!(sent(&board, cx).is_empty(), "nothing has run");
     press(cx, Role::Button, "Run");
-    assert_eq!(sent(&board, cx), [Sent::RunPinned { id: "seed".into(), confirmed: true }]);
+    assert_eq!(sent(&board, cx), [Sent::RunPinned { id: "seed".into(), confirmed: true, inputs: BTreeMap::new() }]);
     assert!(!drawn(cx, Role::Dialog, "Run Seed the shop?"));
     press(cx, Role::Button, "Run Seed the shop");
     assert!(!drawn(cx, Role::Dialog, "Run Seed the shop?"), "confirmed once, one press runs it");
-    assert_eq!(sent(&board, cx).last(), Some(&Sent::RunPinned { id: "seed".into(), confirmed: false }));
+    assert_eq!(sent(&board, cx).last(), Some(&Sent::RunPinned { id: "seed".into(), confirmed: false, inputs: BTreeMap::new() }));
 }
 
 #[gpui::test]
@@ -65,7 +67,73 @@ fn a_pin_that_does_not_ask_runs_on_the_press(cx: &mut TestAppContext) {
     let (board, cx) = shop(cx);
     press(cx, Role::Button, "Run Open the storybook");
     assert!(!drawn(cx, Role::Dialog, "Run Open the storybook?"));
-    assert_eq!(sent(&board, cx), [Sent::RunPinned { id: "storybook".into(), confirmed: false }]);
+    assert_eq!(sent(&board, cx), [Sent::RunPinned { id: "storybook".into(), confirmed: false, inputs: BTreeMap::new() }]);
+}
+
+fn values(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
+    pairs.iter().map(|(name, value)| (name.to_string(), value.to_string())).collect()
+}
+
+#[gpui::test]
+fn a_pin_with_inputs_opens_its_form_and_the_confirm_shows_the_line_with_his_values_and_where_it_runs(cx: &mut TestAppContext) {
+    let (board, cx) = shop(cx);
+    press(cx, Role::Button, "Run Deploy to QA");
+    assert!(drawn(cx, Role::Form, "Values for Deploy to QA"), "Run opens the form under the pin");
+    assert!(drawn(cx, Role::TextInput, "Branch of Deploy to QA"), "a field for an input with no choices");
+    assert!(drawn(cx, Role::ComboBox, "Variant of Deploy to QA"), "a select for one with choices, on its default");
+    assert!(!drawn(cx, Role::Dialog, "Run Deploy to QA?"));
+    press(cx, Role::Button, "Run Deploy to QA with these values");
+    assert!(drawn(cx, Role::Form, "Values for Deploy to QA"), "Run waits for a branch, which has no default");
+
+    cx.simulate_input("feature/cart-timer");
+    redraw(cx);
+    press(cx, Role::ComboBox, "Variant of Deploy to QA");
+    press(cx, Role::MenuItemCheckBox, "10");
+    press(cx, Role::Button, "Run Deploy to QA with these values");
+    assert!(!drawn(cx, Role::Form, "Values for Deploy to QA"), "sent, the form goes");
+    assert!(drawn(cx, Role::Dialog, "Run Deploy to QA?"), "its first run asks");
+    assert!(drawn(cx, Role::Label, "npm run deploy -- --variant 10"), "with the line his values make");
+    assert!(drawn(cx, Role::Label, "Runs in the copy of branch feature/cart-timer"), "and where it runs");
+    assert!(sent(&board, cx).is_empty(), "nothing has run");
+
+    press(cx, Role::Button, "Run");
+    assert_eq!(sent(&board, cx), [Sent::RunPinned { id: "deploy-qa".into(), confirmed: true, inputs: values(&[("branch", "feature/cart-timer"), ("variant", "10")]) }]);
+    press(cx, Role::Button, "Run Deploy to QA");
+    cx.simulate_input("feature/cart-timer");
+    redraw(cx);
+    press(cx, Role::Button, "Run Deploy to QA with these values");
+    assert!(!drawn(cx, Role::Dialog, "Run Deploy to QA?"), "confirmed once, the next run goes at once");
+    assert_eq!(sent(&board, cx).last(), Some(&Sent::RunPinned { id: "deploy-qa".into(), confirmed: false, inputs: values(&[("branch", "feature/cart-timer"), ("variant", "0")]) }));
+}
+
+#[gpui::test]
+fn a_pin_that_asks_every_run_shows_its_dry_run_before_each_run_and_cancel_sends_nothing(cx: &mut TestAppContext) {
+    let (board, cx) = shop(cx);
+    press(cx, Role::Button, "Run Pull scrubbed data");
+    assert!(drawn(cx, Role::ComboBox, "Environment of Pull scrubbed data"));
+    press(cx, Role::Button, "Run Pull scrubbed data with these values");
+    assert!(drawn(cx, Role::Dialog, "Run Pull scrubbed data?"), "it asks");
+    assert!(drawn(cx, Role::Label, "npm run data:copy -- --to qa-2"), "the line on the default");
+    assert!(drawn(cx, Role::Log, "Dry run of Pull scrubbed data"), "with what its dry run printed");
+    assert!(drawn(cx, Role::Image, "Exited with code 0"));
+    press(cx, Role::Button, "Cancel");
+    assert!(!drawn(cx, Role::Dialog, "Run Pull scrubbed data?"));
+    assert!(sent(&board, cx).is_empty(), "Cancel sends nothing");
+
+    for _ in 0..2 {
+        press(cx, Role::Button, "Run Pull scrubbed data");
+        press(cx, Role::Button, "Run Pull scrubbed data with these values");
+        assert!(drawn(cx, Role::Dialog, "Run Pull scrubbed data?"), "every run asks, after a yes too");
+        press(cx, Role::Button, "Run");
+    }
+    let run = Sent::RunPinned { id: "pull-data".into(), confirmed: true, inputs: values(&[("target", "qa-2")]) };
+    assert_eq!(sent(&board, cx), [run.clone(), run]);
+}
+
+#[test]
+fn the_mock_puts_a_value_in_as_one_shell_word_as_fleet_does() {
+    let line = super::mock::filled("deploy {branch} --variant {variant}", &values(&[("branch", "it's mine; rm -rf /"), ("variant", "10")]));
+    assert_eq!(line, r#"deploy 'it'"'"'s mine; rm -rf /' --variant 10"#);
 }
 
 #[gpui::test]

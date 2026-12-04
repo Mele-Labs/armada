@@ -334,18 +334,53 @@ pub fn proposals(project: &str) -> ipc::BoardProposals {
     ipc::BoardProposals { project: project.into(), proposals }
 }
 
-/// The commands pinned to the project: on Shop, one that asks before it runs and one he has run before.
+/// The commands pinned to the project: on Shop, one that asks before it runs, one he has run before, one that asks for a
+/// branch and a variant and runs in a copy of that branch, and one that asks before every run with its dry run.
 pub fn pinned(project: &str) -> ipc::PinnedCommands {
     let pin = |id: &str, title: &str, repository: &str, run: &str, asks_first: bool| ipc::PinnedCommandShown {
         command: ipc::PinnedCommand { id: id.into(), title: title.into(), repository: repository.into(), run: run.into(), ..ipc::PinnedCommand::default() },
         asks_first,
     };
+    let input = |name: &str, label: &str, choices: &[&str], default: Option<&str>| ipc::PinnedInput {
+        name: name.into(),
+        label: label.into(),
+        choices: choices.iter().map(|choice| choice.to_string()).collect(),
+        default: default.map(str::to_string),
+    };
     let commands = if project == SHOP.0 {
-        vec![pin("seed", "Seed the shop", SHOP_API, "npm run seed -- --products 50", true), pin("storybook", "Open the storybook", SHOP_WEB, "npm run storybook", false)]
+        let mut deploy = pin("deploy-qa", "Deploy to QA", SHOP_WEB, "npm run deploy -- --variant {variant}", true);
+        deploy.command.inputs = vec![input("branch", "Branch", &[], None), input("variant", "Variant", &["0", "10"], Some("0"))];
+        deploy.command.runs_in = Some(ipc::PinnedPlace::BranchCopy { branch_input: "branch".into() });
+        deploy.command.asks = Some(ipc::PinnedAsks::FirstRun);
+        let mut pull = pin("pull-data", "Pull scrubbed data", SHOP_API, "npm run data:copy -- --to {target}", true);
+        pull.command.inputs = vec![input("target", "Environment", &["qa-1", "qa-2", "qa-3"], Some("qa-2"))];
+        pull.command.asks = Some(ipc::PinnedAsks::EveryRun);
+        pull.command.dry_run = Some("npm run data:copy -- --to {target} --dry-run".into());
+        vec![pin("seed", "Seed the shop", SHOP_API, "npm run seed -- --products 50", true), pin("storybook", "Open the storybook", SHOP_WEB, "npm run storybook", false), deploy, pull]
     } else {
         Vec::new()
     };
     ipc::PinnedCommands { project: project.into(), commands }
+}
+
+/// `line` with each `{name}` in `values` put in as one shell word, as Fleet puts his values in.
+pub fn filled(line: &str, values: &BTreeMap<String, String>) -> String {
+    let quoted = |value: &str| {
+        let bare = !value.is_empty() && value.chars().all(|c| c.is_ascii_alphanumeric() || "@%+=:,./_-".contains(c));
+        if bare { value.to_string() } else { format!("'{}'", value.replace('\'', r#"'"'"'"#)) }
+    };
+    values.iter().fold(line.to_string(), |line, (name, value)| line.replace(&format!("{{{name}}}"), &quoted(value)))
+}
+
+/// What a pin's dry run prints in the mock: on Pull scrubbed data, the tables it would copy to the environment it names.
+pub fn dry_run(id: &str, line: &str) -> super::wire::DryRun {
+    let to = line.split_whitespace().skip_while(|word| *word != "--to").nth(1).unwrap_or("qa-2");
+    let printed = if id == "pull-data" {
+        format!("Reading the scrubbed snapshot of 3 Dec 2026\nWould replace on {to}:\n  products    5,210 rows\n  orders     48,977 rows\n  customers  12,404 rows, emails scrubbed\nWould leave on {to}: sessions, feature_flags\nNothing was written.\n")
+    } else {
+        format!("{line}\nNothing was written.\n")
+    };
+    super::wire::DryRun { printed, exit: Some(0), cut: false }
 }
 
 /// The decisions the project waits on him for: on Shop, two open and one settled.

@@ -1,26 +1,77 @@
 //! What Jobs proposed for the board, the commands pinned to it and the decisions the project waits on, as the board holds them,
 //! and what his presses on them send. Fleet holds each proposal until he answers it; the board draws what Fleet last said.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 
-use gpui::{App, AppContext as _, Context, Entity, Subscription, Task, Window};
+use gpui::{App, AppContext as _, Context, DismissEvent, Entity, Focusable as _, Subscription, Task, Window};
 use gpui_component::input::{InputEvent, InputState};
-use ipc::{BoardChange, BoardProposal, BoardProposals, PinnedCommands, ProjectDecisions};
+use ipc::{BoardChange, BoardProposal, BoardProposals, PinnedAsks, PinnedCommand, PinnedCommandShown, PinnedCommands, PinnedPlace, ProjectDecisions};
 
 use super::board::{Asking, Board, Source};
 use super::layout::{BlockKind, Layout};
+use super::wire::{PinAsks, PinRun};
 use super::{mock, wire};
+use crate::dropdown::{Dropdown, Entry, Picked};
 
-/// What Fleet refuses a run of a pinned command with until he confirms its line.
-const UNCONFIRMED: &str = "fleet.pinned_command_unconfirmed";
+/// The ids of a field's choices in its menu, by place: a pin offers no more.
+const CHOICES: [&str; 12] = ["pin-choice-0", "pin-choice-1", "pin-choice-2", "pin-choice-3", "pin-choice-4", "pin-choice-5", "pin-choice-6", "pin-choice-7", "pin-choice-8", "pin-choice-9", "pin-choice-10", "pin-choice-11"];
+
+/// What a field is called to a screen reader and a walk: `Variant of Deploy to QA`.
+pub(super) fn choice_name(input: &ipc::PinnedInput, title: &str) -> String {
+    format!("{} of {title}", input.label)
+}
 
 /// What a press here sent, as the mock keeps it so a test can read it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Sent {
     Approve(String),
     Dismiss(String),
-    RunPinned { id: String, confirmed: bool },
+    RunPinned { id: String, confirmed: bool, inputs: BTreeMap<String, String> },
     Settle { id: String, outcome: String },
+}
+
+/// The form under a pinned command that asks for values, open from its Run until it runs or he leaves it.
+pub(super) struct Filling {
+    pub id: String,
+    pub title: String,
+    pub fields: Vec<Field>,
+    /// The choices of one field, open over the board, by the field's place.
+    pub menu: Option<(usize, Entity<Dropdown>, Vec<Subscription>)>,
+}
+
+/// One input of the form: a field he types in, what he typed kept under `keep` until it is sent, or one of its choices.
+pub(super) struct Field {
+    pub input: ipc::PinnedInput,
+    pub value: Value,
+}
+
+pub(super) enum Value {
+    Typed { state: Entity<InputState>, keep: String, _sub: Subscription },
+    Chosen(String),
+}
+
+impl Field {
+    /// What it holds now, trimmed.
+    pub fn value(&self, cx: &App) -> String {
+        match &self.value {
+            Value::Typed { state, .. } => state.read(cx).value().trim().to_string(),
+            Value::Chosen(choice) => choice.clone(),
+        }
+    }
+}
+
+/// Whether a pin uses none of the parts a pin did not have at first, so Bridge asks with its line as it always did.
+pub(super) fn plain(command: &PinnedCommand) -> bool {
+    command.inputs.is_empty() && command.runs_in.is_none() && command.asks.is_none() && command.dry_run.is_none()
+}
+
+fn every_run(command: &PinnedCommand) -> bool {
+    command.asks == Some(PinnedAsks::EveryRun)
+}
+
+/// Each input's value as a run would take it: what he gave, else its default.
+fn with_defaults(command: &PinnedCommand, given: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    command.inputs.iter().filter_map(|input| given.get(&input.name).filter(|value| !value.is_empty()).or(input.default.as_ref()).map(|value| (input.name.clone(), value.clone()))).collect()
 }
 
 /// The field his outcome is typed in, under the decision it settles. What he types is kept under `keep` until it is sent.
@@ -38,6 +89,7 @@ pub(super) struct Acts {
     pub decisions: Option<ProjectDecisions>,
     pub show_settled: bool,
     pub settling: Option<Settling>,
+    pub filling: Option<Filling>,
     /// What the mock board was told to send.
     pub sent: Vec<Sent>,
     /// The project a mock board stands on, where it is not one the title bar offers.
@@ -265,52 +317,63 @@ impl Board {
 
     // ---- pinned commands ------------------------------------------------------------------------
 
-    /// Run on a pin: one that asks first opens the confirm with its line, one he confirmed runs at once.
+    fn pin(&self, id: &str) -> Option<&PinnedCommandShown> {
+        self.acts.pinned.iter().flat_map(|read| &read.commands).find(|one| one.command.id == id)
+    }
+
+    /// Run on a pin: one that asks for values opens its form, a plain one that asks first opens the confirm with its line,
+    /// and any other goes to Fleet, which runs it or answers with what the confirm shows.
     pub(super) fn press_pinned(&mut self, id: String, asks_first: bool, cx: &mut Context<Self>) {
-        if asks_first {
-            self.ask_pinned(&id, cx);
+        let Some(command) = self.pin(&id).map(|one| one.command.clone()) else { return };
+        if !command.inputs.is_empty() {
+            self.open_fill(id, cx);
+        } else if plain(&command) && asks_first {
+            self.ask_pinned(id, BTreeMap::new(), PinAsks { line: Some(command.run), dry_run: None }, cx);
         } else {
-            self.run_pinned(id, false, cx);
+            self.run_pinned(id, false, BTreeMap::new(), None, cx);
         }
     }
 
-    /// The confirm over the board, with the exact line the pin runs and where.
-    fn ask_pinned(&mut self, id: &str, cx: &mut Context<Self>) {
+    /// The confirm over the board, with the exact line the pin runs, where, and what its dry run printed.
+    fn ask_pinned(&mut self, id: String, inputs: BTreeMap<String, String>, asks: PinAsks, cx: &mut Context<Self>) {
         let Some(project) = self.project(cx) else { return };
-        let Some(pin) = self.acts.pinned.iter().flat_map(|read| &read.commands).find(|one| one.command.id == id).map(|one| one.command.clone()) else { return };
+        let Some(pin) = self.pin(&id).map(|one| one.command.clone()) else { return };
         let repository = project.repository_name(&pin.repository).map(str::to_string).or_else(|| Some(pin.repository.clone()));
-        self.ask(Asking { manifest: pin.repository, name: pin.title, repository, pinned: Some(pin.id), line: Some(pin.run) }, cx);
+        let place = match &pin.runs_in {
+            Some(PinnedPlace::BranchCopy { branch_input }) => with_defaults(&pin, &inputs).get(branch_input).map(|branch| format!("the copy of branch {branch}")),
+            _ => None,
+        };
+        let line = asks.line.or(Some(pin.run));
+        self.ask(Asking { manifest: pin.repository, name: pin.title, repository, pinned: Some(id), line, inputs, dry_run: asks.dry_run, place }, cx);
     }
 
-    /// A pinned command goes to Fleet. `confirmed` is his yes to the line he was shown.
-    pub(super) fn run_pinned(&mut self, id: String, confirmed: bool, cx: &mut Context<Self>) {
+    /// A pinned command goes to Fleet with his values. `confirmed` is his yes to `line`, the line he was shown.
+    pub(super) fn run_pinned(&mut self, id: String, confirmed: bool, inputs: BTreeMap<String, String>, line: Option<String>, cx: &mut Context<Self>) {
         let Some(project) = self.project(cx) else { return };
         let held = format!("pinned:{id}");
         let Some(port) = self.port(cx) else {
             if matches!(self.source, Source::Mock) {
-                self.acts.sent.push(Sent::RunPinned { id: id.clone(), confirmed });
-                if confirmed {
-                    self.confirmed_pin(&id);
-                }
-                cx.notify();
+                self.mock_run_pinned(id, confirmed, inputs, line, cx);
             }
             return;
         };
         if !self.acting.insert(held.clone()) {
             return;
         }
-        let task = wire::run_pinned(port, &project.id, &id, confirmed, cx);
+        let every = self.pin(&id).is_some_and(|one| every_run(&one.command));
+        let run = ipc::RunPinnedCommand { confirmed, inputs: inputs.clone(), line };
+        let task = wire::run_pinned(port, &project.id, &id, &run, cx);
         self.acts.tasks.insert("pinned-run", cx.spawn(async move |this, cx| {
             let answer = task.await;
             let _ = this.update(cx, |this, cx| {
                 this.acting.remove(&held);
                 match answer {
-                    Ok(_) if confirmed => this.confirmed_pin(&id),
-                    Ok(_) => {}
-                    // The line changed since he confirmed it: he is asked again, with the line as it is now.
-                    Err(why) if why.is(UNCONFIRMED) => {
+                    Ok(PinRun::Underway) if confirmed && !every => this.confirmed_pin(&id),
+                    Ok(PinRun::Underway) => {}
+                    // Fleet holds it for his yes: the confirm shows the line with his values in, as Fleet put them.
+                    Ok(PinRun::Asks(asks)) => {
                         this.read_pinned(cx);
-                        this.ask_pinned(&id, cx);
+                        this.ask_pinned(id, inputs, asks, cx);
                     }
                     Err(why) => why.tell("The command was not run", cx),
                 }
@@ -320,11 +383,162 @@ impl Board {
         cx.notify();
     }
 
-    /// He confirmed the line: the next press runs it.
+    /// The mock Fleet: a pin that asks, and has not had his yes to this line, answers with the line and its dry run.
+    fn mock_run_pinned(&mut self, id: String, confirmed: bool, inputs: BTreeMap<String, String>, line: Option<String>, cx: &mut Context<Self>) {
+        let Some(shown) = self.pin(&id).cloned() else { return };
+        let every = every_run(&shown.command);
+        if !plain(&shown.command) {
+            let values = with_defaults(&shown.command, &inputs);
+            let filled = mock::filled(&shown.command.run, &values);
+            let said_yes = confirmed && (!every || line.as_deref() == Some(filled.as_str()));
+            if (every || shown.asks_first) && !said_yes {
+                let dry_run = shown.command.dry_run.as_deref().map(|dry| mock::dry_run(&id, &mock::filled(dry, &values)));
+                self.ask_pinned(id, inputs, PinAsks { line: Some(filled), dry_run }, cx);
+                return;
+            }
+        }
+        self.acts.sent.push(Sent::RunPinned { id: id.clone(), confirmed, inputs });
+        if confirmed && !every {
+            self.confirmed_pin(&id);
+        }
+        cx.notify();
+    }
+
+    /// He confirmed the pin: the next press runs it.
     fn confirmed_pin(&mut self, id: &str) {
         if let Some(one) = self.acts.pinned.as_mut().and_then(|read| read.commands.iter_mut().find(|one| one.command.id == id)) {
             one.asks_first = false;
         }
+    }
+
+    /// Run on a pin that asks for values: its form opens under it, each field holding what he typed before or its default.
+    fn open_fill(&mut self, id: String, cx: &mut Context<Self>) {
+        let (window, this) = (self.window(), cx.weak_entity());
+        cx.defer(move |cx| {
+            let _ = window.update(cx, |_, window, cx| {
+                let _ = this.update(cx, |board, cx| board.fill_form(id, window, cx));
+            });
+        });
+    }
+
+    pub(super) fn fill_form(&mut self, id: String, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(project) = self.project(cx) else { return };
+        if self.acts.filling.as_ref().is_some_and(|one| one.id == id) {
+            self.focus_fill(false, window, cx);
+            return;
+        }
+        let Some(command) = self.pin(&id).map(|one| one.command.clone()) else { return };
+        let mut fields = Vec::new();
+        for input in command.inputs {
+            if !input.choices.is_empty() {
+                let chosen = input.default.clone().filter(|default| input.choices.contains(default)).unwrap_or_else(|| input.choices[0].clone());
+                fields.push(Field { input, value: Value::Chosen(chosen) });
+                continue;
+            }
+            let keep = format!("project-pin:{}:{id}:{}", project.id, input.name);
+            let state = cx.new(|cx| InputState::new(window, cx).placeholder(input.label.clone()));
+            if let Some(shown) = crate::drafts::kept(&keep, cx).or_else(|| input.default.clone()) {
+                state.update(cx, |state, cx| state.set_value(shown, window, cx));
+            }
+            let held = keep.clone();
+            let sub = cx.subscribe_in(&state, window, move |this, state, event: &InputEvent, window, cx| match event {
+                InputEvent::PressEnter { .. } => this.send_fill(window, cx),
+                InputEvent::Change => {
+                    let words = state.read(cx).value().to_string();
+                    crate::drafts::keep(&held, &words, cx);
+                    cx.notify();
+                }
+                _ => {}
+            });
+            fields.push(Field { input, value: Value::Typed { state, keep, _sub: sub } });
+        }
+        self.acts.filling = Some(Filling { id, title: command.title, fields, menu: None });
+        self.focus_fill(false, window, cx);
+        cx.notify();
+    }
+
+    /// The keys on the form's first field he types in, or with `empty`, the first that still needs a value.
+    fn focus_fill(&mut self, empty: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let first = self.acts.filling.iter().flat_map(|one| &one.fields).find_map(|field| match &field.value {
+            Value::Typed { state, .. } if !empty || (field.value(cx).is_empty() && field.input.default.is_none()) => Some(state.clone()),
+            _ => None,
+        });
+        if let Some(state) = first {
+            state.update(cx, |state, cx| state.focus(window, cx));
+        }
+    }
+
+    /// Whether every field holds a value or has a default to take, which is all Run asks of the form.
+    pub(super) fn fill_ready(&self, cx: &App) -> bool {
+        self.acts.filling.as_ref().is_some_and(|one| one.fields.iter().all(|field| !field.value(cx).is_empty() || field.input.default.is_some()))
+    }
+
+    /// Esc or Cancel: the form goes, and what he typed stays kept for the next time.
+    pub(super) fn cancel_fill(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.acts.filling.take().is_some() {
+            window.focus(&self.root, cx);
+            cx.notify();
+        }
+    }
+
+    /// Run in the form: his values go to Fleet, which runs the pin or answers with what the confirm shows. Pressed
+    /// before every field has a value, the keys go to the first that has none.
+    pub(super) fn send_fill(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.fill_ready(cx) {
+            self.focus_fill(true, window, cx);
+            return;
+        }
+        let Some(filling) = self.acts.filling.take() else { return };
+        let mut inputs = BTreeMap::new();
+        for field in &filling.fields {
+            let value = field.value(cx);
+            if !value.is_empty() {
+                inputs.insert(field.input.name.clone(), value);
+            }
+            if let Value::Typed { keep, .. } = &field.value {
+                crate::drafts::clear(keep, cx);
+            }
+        }
+        window.focus(&self.root, cx);
+        self.run_pinned(filling.id, false, inputs, None, cx);
+        cx.notify();
+    }
+
+    /// The choices of the form's field at `at`, as a menu under it, the one it holds ticked.
+    pub(super) fn open_choices(&mut self, at: usize, from_keys: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(filling) = self.acts.filling.as_ref() else { return };
+        let Some(field) = filling.fields.get(at) else { return };
+        let held = field.value(cx);
+        let name = choice_name(&field.input, &filling.title);
+        let place = crate::settings::view::bounds_of(window, cx, gpui::Role::ComboBox, &name).map(|bounds| bounds.bottom_left()).unwrap_or_default();
+        let entries: Vec<Entry> = field.input.choices.iter().zip(CHOICES).map(|(choice, id)| Entry::Choice { id, label: choice.clone().into(), on: *choice == held }).collect();
+        let menu = cx.new(|cx| Dropdown::new(name, entries, place, gpui::Anchor::TopLeft, from_keys, cx));
+        let picked = cx.subscribe_in(&menu, window, move |this, _, picked: &Picked, _, cx| {
+            let Picked::Entry { id, .. } = picked;
+            let Some(n) = CHOICES.iter().position(|one| one == id) else { return };
+            if let Some(field) = this.acts.filling.as_mut().and_then(|one| one.fields.get_mut(at)) {
+                if let Some(choice) = field.input.choices.get(n) {
+                    field.value = Value::Chosen(choice.clone());
+                }
+            }
+            cx.notify();
+        });
+        let back = window.focused(cx);
+        let shut = cx.subscribe_in(&menu, window, move |this, _, _: &DismissEvent, window, cx| {
+            if let Some(one) = this.acts.filling.as_mut() {
+                one.menu = None;
+            }
+            if let Some(back) = &back {
+                window.focus(back, cx);
+            }
+            cx.notify();
+        });
+        let keys = menu.read(cx).focus_handle(cx);
+        window.defer(cx, move |window, cx| window.focus(&keys, cx));
+        if let Some(one) = self.acts.filling.as_mut() {
+            one.menu = Some((at, menu, vec![picked, shut]));
+        }
+        cx.notify();
     }
 
     // ---- decisions ----------------------------------------------------------------------------
@@ -421,6 +635,7 @@ impl Board {
         self.acts.pinned = Some(mock::pinned(project));
         self.acts.decisions = Some(mock::decisions(project));
         self.acts.settling = None;
+        self.acts.filling = None;
         self.proposals_changed(cx);
     }
 }

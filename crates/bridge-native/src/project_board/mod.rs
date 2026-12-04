@@ -13,6 +13,7 @@ mod metric;
 mod metric_view;
 mod mock;
 mod model;
+mod pin_form;
 mod presets;
 pub mod system;
 #[cfg(test)]

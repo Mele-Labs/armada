@@ -130,10 +130,67 @@ pub fn pinned(port: u16, project: &str, cx: &App) -> Task<Result<ipc::PinnedComm
     request(port, Ask::Get(project_path(project, "pinned")), "PinnedCommands", cx)
 }
 
-/// `POST .../pinned/:command/run`. Fleet refuses one that asks first with `fleet.pinned_command_unconfirmed` until
-/// `confirmed` is his yes.
-pub fn run_pinned(port: u16, project: &str, command: &str, confirmed: bool, cx: &App) -> Task<Result<ipc::CheckoutRunUnderway, Refused>> {
-    request(port, Ask::Post(item_path(project, "pinned", command, "run"), body(&ipc::RunPinnedCommand { confirmed })), "CheckoutRunUnderway", cx)
+/// What Fleet refuses a run of a pinned command with until he confirms it.
+pub const UNCONFIRMED: &str = "fleet.pinned_command_unconfirmed";
+
+/// Fleet's answer to a run of a pinned command: underway, or held for his yes.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PinRun {
+    Underway,
+    Asks(PinAsks),
+}
+
+/// A run held for his yes: the line with his values in, and what its dry run printed where it has one.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PinAsks {
+    pub line: Option<String>,
+    pub dry_run: Option<DryRun>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DryRun {
+    pub printed: String,
+    /// Its exit code, where it exited with one.
+    pub exit: Option<i64>,
+    /// Longer than Fleet carries, so the start is shown.
+    pub cut: bool,
+}
+
+/// What a 409 `fleet.pinned_command_unconfirmed` carries in its fields.
+pub fn pin_asks(fields: &std::collections::BTreeMap<String, ipc::WireValue>) -> PinAsks {
+    let text = |key: &str| match fields.get(key) {
+        Some(ipc::WireValue::Str(text)) => Some(text.clone()),
+        _ => None,
+    };
+    let exit = match fields.get("dry_run_exit") {
+        Some(ipc::WireValue::Int(code)) => Some(*code),
+        _ => None,
+    };
+    let cut = matches!(fields.get("dry_run_cut"), Some(ipc::WireValue::Bool(true)));
+    PinAsks { line: text("line"), dry_run: text("dry_run").map(|printed| DryRun { printed, exit, cut }) }
+}
+
+/// `POST .../pinned/:command/run` with his values. **A run held for his yes is an answer here, not a failure**: its 409
+/// carries the line and the dry run the confirm shows, which [`request`] would drop.
+pub fn run_pinned(port: u16, project: &str, command: &str, run: &ipc::RunPinnedCommand, cx: &App) -> Task<Result<PinRun, Refused>> {
+    let route = item_path(project, "pinned", command, "run");
+    let sent = body(run);
+    cx.background_spawn(async move {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| Refused::said(why.to_string()))?;
+        let size = sent.len();
+        let (status, bytes) = runtime.block_on(crate::transport::post(port, &route, sent)).map_err(Refused::said)?;
+        if (200..300).contains(&status) {
+            return Ok(PinRun::Underway);
+        }
+        if let Ok(error) = ipc::decode::<ipc::WireError>("WireError", &bytes) {
+            if status == 409 && error.code == UNCONFIRMED {
+                return Ok(PinRun::Asks(pin_asks(&error.fields)));
+            }
+        }
+        let refusal = crate::refusal::Refusal::read("POST", route, status, &bytes).sent(size);
+        let said = refusal.said.clone().unwrap_or_else(|| format!("Fleet answered {status}"));
+        Err(Refused { key: None, said, code: refusal.code.clone(), refusal: Some(refusal) })
+    })
 }
 
 /// `GET /projects/project/:id/decisions`: open and settled, in the order noted.

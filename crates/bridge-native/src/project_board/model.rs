@@ -508,7 +508,13 @@ pub fn pinned_rows(project: &Project, pinned: &[PinnedCommandShown], proposals: 
         .iter()
         .map(|one| {
             let command = &one.command;
-            let said = if one.asks_first { "Pinned, asks before it runs" } else { "Pinned" };
+            let said = if command.asks == Some(ipc::PinnedAsks::EveryRun) {
+                "Pinned, asks before every run"
+            } else if one.asks_first {
+                "Pinned, asks before it runs"
+            } else {
+                "Pinned"
+            };
             let run = Button { glyph: "play", name: format!("Run {}", command.title), press: Press::Pinned { id: command.id.clone(), asks_first: one.asks_first } };
             Item::new(format!("pinned-{}", command.id), "pin", PINNED_HUE, said, command.title.clone())
                 .meta(format!("{}{}", of(&command.repository), command.run))

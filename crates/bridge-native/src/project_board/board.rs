@@ -114,6 +114,12 @@ pub struct Asking {
     pub pinned: Option<String>,
     /// The exact line it runs, shown in the confirm, where the board knows it.
     pub line: Option<String>,
+    /// The values he filled in for a pinned command's inputs, sent again with his yes.
+    pub inputs: std::collections::BTreeMap<String, String>,
+    /// What the pin's dry run printed with those values, shown above Run.
+    pub dry_run: Option<super::wire::DryRun>,
+    /// Where it runs, where that is not the main checkout: `the copy of branch x`.
+    pub place: Option<String>,
 }
 
 /// The tail of one server's output, under the Run block's rows.
@@ -1195,7 +1201,7 @@ impl Board {
     fn ask_run(&mut self, manifest: String, name: String, cx: &mut Context<Self>) {
         let Some(project) = self.project(cx) else { return };
         let repository = (project.repositories.len() > 1).then(|| project.repository_name(&manifest).map(str::to_string)).flatten();
-        self.ask(Asking { manifest, name, repository, pinned: None, line: None }, cx);
+        self.ask(Asking { manifest, name, repository, pinned: None, line: None, inputs: Default::default(), dry_run: None, place: None }, cx);
     }
 
     /// The confirm over the board, the keys on Cancel.
@@ -1213,7 +1219,7 @@ impl Board {
         let Some(asking) = self.asking.take() else { return };
         window.focus(&self.root, cx);
         match asking.pinned {
-            Some(id) => self.run_pinned(id, true, cx),
+            Some(id) => self.run_pinned(id, true, asking.inputs, asking.line, cx),
             None => self.run_command(asking.manifest, asking.name, cx),
         }
         cx.notify();

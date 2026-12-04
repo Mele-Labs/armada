@@ -8,7 +8,7 @@ use ipc::{BoardChange, BoardProposal, MetricState};
 
 use super::board::{Board, Ranking};
 use super::layout::{BlockKind, Placed, View};
-use super::{acts_view, metric};
+use super::{acts_view, metric, pin_form};
 use super::model::{self, Button, Fill, Item, Project, Shown, Tile};
 use crate::generated::actions::ActionScope;
 use crate::grid::chrome::{self, Cells as Grid, Pressed};
@@ -365,8 +365,8 @@ impl Board {
             .map(|(at, (heading, items))| {
                 let body = match view {
                     View::Cards => div().grid().grid_cols(2).gap(look.length(token::SPACE_2)).children(items.iter().map(|item| self.card(item, look, cx))).into_any_element(),
-                    View::Table => div().flex().flex_col().children(items.iter().enumerate().flat_map(|(at, item)| [Some(self.line(item, true, at > 0, columns, look, cx)), self.settle_row(&item.key, &item.title, look, cx)]).flatten()).into_any_element(),
-                    _ => div().flex().flex_col().gap(look.length(token::SPACE_1)).children(items.iter().flat_map(|item| [Some(self.line(item, false, false, columns, look, cx)), self.settle_row(&item.key, &item.title, look, cx)]).flatten()).into_any_element(),
+                    View::Table => div().flex().flex_col().children(items.iter().enumerate().flat_map(|(at, item)| [Some(self.line(item, true, at > 0, columns, look, cx)), self.settle_row(&item.key, &item.title, look, cx), self.fill_row(&item.key, look, cx)]).flatten()).into_any_element(),
+                    _ => div().flex().flex_col().gap(look.length(token::SPACE_1)).children(items.iter().flat_map(|item| [Some(self.line(item, false, false, columns, look, cx)), self.settle_row(&item.key, &item.title, look, cx), self.fill_row(&item.key, look, cx)]).flatten()).into_any_element(),
                 };
                 let heading = heading.map(|words| {
                     labelled(
@@ -655,11 +655,15 @@ impl Board {
         let asking = self.asking.as_ref()?;
         let said = SharedString::from(format!("Run {}?", asking.name));
         let (run, stay) = (self.run_stop.clone(), self.cancel_stop.clone());
+        let run_tip = match &asking.place {
+            Some(place) => format!("Run it in {place}"),
+            None => "Run it in the main checkout".to_string(),
+        };
         let run_button = labelled(
             Btn::new("dashboard-run", "Run", Weight::Primary)
                 .draw(look, cx)
                 .track_focus(&run)
-                .tooltip(tip("Run it in the main checkout"))
+                .tooltip(tip(run_tip))
                 .on_click(cx.listener(|this, _, window, cx| this.confirm_run(window, cx))),
             Role::Button,
             "Run",
@@ -698,6 +702,8 @@ impl Board {
                 )
             }))
             .children(asking.repository.clone().map(|name| div().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(name))))
+            .children(pin_form::place_line(asking, look))
+            .children(pin_form::dry_run_log(asking, look))
             .child(div().flex().gap(look.length(token::SPACE_2)).child(run_button).child(cancel_button));
         Some(
             div()
@@ -769,6 +775,7 @@ impl Render for Board {
             .child(labelled(div().id("dashboard-scroll").size_full().overflow_y_scroll().px(gap).pb(gap).children(moves.filter(|_| ready).map(|proposal| self.moves_bar(&proposal, &look, cx))).child(board), Role::Group, "Board"))
             .children(over)
             .children(self.confirm_card(&look, cx))
+            .children(self.choices_menu())
             .into_any_element()
     }
 }

@@ -58,6 +58,7 @@ pub fn role_named(word: &str) -> Option<Role> {
         "tree" => Role::Tree,
         "treeitem" => Role::TreeItem,
         "table" => Role::Table,
+        "log" => Role::Log,
         _ => return None,
     })
 }

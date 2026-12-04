@@ -18,6 +18,7 @@ pub mod cockpit;
 pub mod dispatch;
 pub mod feature_gallery;
 pub mod project_board;
+pub mod pin_inputs;
 pub mod first_mate;
 pub mod leads;
 pub mod fleet;
@@ -454,6 +455,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::ProjectBoard,
         scenario: "project-board-proposals",
         steps: &project_board::STEPS,
+    },
+    Walk {
+        name: "pin-inputs",
+        title: "Pinned commands that ask for values: a deploy to a copy of a branch, and a pull that shows its dry run",
+        screen: Screen::ProjectBoard,
+        scenario: "pin-inputs",
+        steps: &pin_inputs::STEPS,
     },
     Walk {
         name: "feature-gallery",
