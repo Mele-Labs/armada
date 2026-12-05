@@ -23,6 +23,7 @@ fn the_agents_items_come_first_and_fleets_own_follow_with_stable_ids() {
         url: "http://localhost:5173/".into(),
         title: "Findings".into(),
         since: "2026-10-09T00:02:00Z".into(),
+        building_since: None,
     }];
     let items = merged(vec![kept("a1", "run", "cargo test")], Some((&asked, &[][..])), &windows, &[], false);
     let ids: Vec<_> = items.iter().map(|one| one.id.as_str()).collect();
