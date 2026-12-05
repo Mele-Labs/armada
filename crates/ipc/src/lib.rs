@@ -536,7 +536,7 @@ pub use file_copies::{FileRead, FileSaved, JobWithEdit, SaveFile, StartJobWithEd
 pub use session_branch::SessionBranchPatch;
 pub use debug_report::DebugReport;
 pub use health::{
-    FleetHealth, ActionAuthority, DiskCleanup, DiskHealth, Probe, ReclaimPass, Unprobed,
+    FleetHealth, FleetBuild, ActionAuthority, DiskCleanup, DiskHealth, Probe, ReclaimPass, Unprobed,
 };
 pub use thought::{
     WordsSent, TellSession, ThoughtKind,
