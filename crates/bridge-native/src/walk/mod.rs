@@ -28,6 +28,8 @@ pub mod notes;
 pub mod project_filter;
 pub mod project_switch;
 pub mod blocks_document;
+pub mod blocks_draft;
+pub mod blocks_review;
 pub mod stage;
 pub mod stand_in;
 pub mod strip_marks;
@@ -2839,10 +2841,24 @@ pub static WALKS: &[Walk] = &[
     },
     Walk {
         name: "native-blocks-document",
-        title: "A document written as blocks, read natively: head, changes, notes, contents and takes",
+        title: "A document written as blocks, read natively: head, changes, notes, contents, takes and the design page",
         screen: Screen::Jobs,
         scenario: "blocks-document",
         steps: blocks_document::STEPS,
+    },
+    Walk {
+        name: "native-blocks-review",
+        title: "A block document in the review sheet: notes on a chart and a table cell, the note's thread, a pull request card and a document only to read",
+        screen: Screen::Jobs,
+        scenario: "blocks-document",
+        steps: blocks_review::STEPS,
+    },
+    Walk {
+        name: "native-blocks-draft",
+        title: "A draft on the Needs you card: its ask, its pull request and its Markdown drawn as blocks, copied, noted in the review sheet and sent back",
+        screen: Screen::Jobs,
+        scenario: "blocks-draft",
+        steps: blocks_draft::STEPS,
     },
     Walk {
         name: "toasts",
@@ -3015,14 +3031,10 @@ pub static WALKS: &[Walk] = &[
             step("Page up reads the drafts before it", Verb::Key("pageup"), "region", "Thread"),
             step("The draft it holds, with the words he can pick", Verb::WheelTo("region", "Thread", -120), "group", "Words draft:dra-034"),
             step("Words selected in a draft are picked", Verb::Select("group", "Words draft:dra-034"), "group", "Words draft:dra-034"),
-            step("Shift+F10 on them offers Edit and Add note", Verb::Key("shift-f10"), "menuitem", "Add note"),
+            step("Shift+F10 on them offers Add note", Verb::Key("shift-f10"), "menuitem", "Add note"),
             step("Add note opens the note box with the words quoted", Verb::Open("menuitem", "Add note"), "textbox", "What should change?"),
             step("Down to the draft's keys, into view", Verb::Wheel("region", "Thread", 150), "article", "Draft: Comment on #3290"),
             step("Cancel puts the note away", Verb::OpenIn("Draft: Comment on #3290", "Cancel"), "group", "Words draft:dra-034"),
-            step("Back up to the draft's keys", Verb::Wheel("region", "Thread", -150), "article", "Draft: Comment on #3290"),
-            step("Edit opens the draft's own words in a box", Verb::OpenIn("Draft: Comment on #3290", "Edit"), "textbox", "Draft text"),
-            step("The fix is typed", Verb::Type(" and says how far"), "textbox", "Draft text"),
-            step("⌘↩ in the box settles the draft with the person's words, as Approve with fixes does", Verb::Key("cmd-enter"), "status", "Approved with your fixes"),
             step("Page down reads the drafts after it", Verb::Key("pagedown"), "region", "Thread"),
             step("Down to the workflow draft", Verb::Wheel("region", "Thread", 400), "article", "Workflow: Workflow quick-fix"),
             step("A workflow draft is dismissed from its own row", Verb::OpenIn("Workflow: Workflow quick-fix", "Dismiss"), "status", "Dismissed"),
