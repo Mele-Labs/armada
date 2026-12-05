@@ -3,7 +3,7 @@
 //! they changed and the checks, from the page Fleet already read. `crate::since_looked` and the Reviews
 //! model carry the range; nothing here asks Fleet for more than the compare and one commit's files.
 
-use gpui::{div, prelude::*, AnyElement, Context, FontWeight, Role, SharedString, Window};
+use gpui::{div, prelude::*, px, relative, AnyElement, Context, FontWeight, Role, SharedString, Window};
 use ipc::{
     PullRequestCommit, PullRequestCompare, PullRequestEntry, PullRequestFilePatch, PullRequestPage,
     PullRequestVerdict,
@@ -506,11 +506,15 @@ impl JobView {
         };
         let checks = pull_checks(page, look, cx).map(|checks| section("Checks", checks));
         let column = div()
-            .id("pull-review")
+            .id("pull-review-read")
             .flex()
             .flex_col()
             .gap(look.length(token::SPACE_4))
-            .child(section("Review tools", self.pull_tools(panel, look, cx)))
+            // Beside the rail while both fit, under it once the pane is narrower.
+            .flex_grow(999.)
+            .flex_basis(px(0.))
+            .min_w(relative(0.6))
+            .children(self.pull_findings(panel, look, cx))
             .child(head)
             .children(heard.map(|heard| section("Heard since you looked", heard)))
             .children(commits.map(|commits| {
@@ -527,7 +531,20 @@ impl JobView {
             }))
             .children(range.map(|range| section("Files changed since you looked", range)))
             .children(checks);
-        Some(labelled(column, Role::List, "Review").into_any_element())
+        let rail = labelled(
+            self.pull_tools_rail(panel, look, cx).flex_grow(1.).flex_basis(look.length(token::W_RUN_COLUMN_MIN)),
+            Role::Region,
+            "Review tools",
+        );
+        let split = div()
+            .id("pull-review")
+            .flex()
+            .flex_wrap()
+            .items_start()
+            .gap(look.length(token::SPACE_4))
+            .child(rail)
+            .child(column);
+        Some(labelled(split, Role::List, "Review").into_any_element())
     }
 }
 
@@ -640,6 +657,7 @@ mod tests {
             id: "t1".into(),
             path: "src/page.rs".into(),
             line: Some(42),
+            start_line: None,
             side: ipc::DiffSide::Right,
             resolved: false,
             comments: vec![PullReviewThreadComment {

@@ -965,6 +965,10 @@ impl JobView {
             self.open_tools(window, cx);
             return;
         }
+        if (act.is("thread_find_next") || act.is("thread_find_previous")) && self.files_searching(window, cx) {
+            self.files_search_step(if act.is("thread_find_next") { 1 } else { -1 }, cx);
+            return;
+        }
         if (act.is("thread_find_next") || act.is("thread_find_previous")) && self.finding() {
             self.find_step(if act.is("thread_find_next") { 1 } else { -1 }, cx);
             return;

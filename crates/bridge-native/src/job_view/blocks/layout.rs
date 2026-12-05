@@ -141,6 +141,7 @@ impl BlockPage {
             BlockBody::Job { refers, snapshot } => self.job_card(&id, &refers.job, snapshot.as_ref(), shape, cx),
             BlockBody::Grid { cols, gap, blocks } => self.grid(*cols, *gap, blocks, shape, room, width, cx),
             BlockBody::Stack { direction, gap, align, blocks } => self.stack(*direction, *gap, *align, blocks, shape, room, width, cx),
+            BlockBody::Markdown { .. } => self.markdown(&id, shape, room, width, cx),
         };
         let drawn = match (block.surface, &block.body) {
             // A callout is its own tint; the rest sit on the surface they name.
@@ -221,6 +222,32 @@ impl BlockPage {
             Some(Align::Stretch) | None => base.items_stretch(),
         };
         base.children(children).into_any_element()
+    }
+
+    /// A markdown block: the blocks its Markdown reads as, spaced as typed blocks are where it stands, a section's heading
+    /// with a section's room above it.
+    fn markdown(&self, id: &str, shape: &Rc<Shape>, room: Room, width: Pixels, cx: &Context<Self>) -> AnyElement {
+        let look = &shape.look;
+        let drafted = matches!(self.place, super::Place::Draft | super::Place::Preview);
+        let read = self.marked.get(id).map(Vec::as_slice).unwrap_or_default();
+        let blocks = read.iter().enumerate().map(|(at, block)| {
+            let above = match &block.body {
+                _ if at == 0 => px(0.),
+                _ if drafted => look.length(token::SPACE_3),
+                BlockBody::Heading { level: 2, .. } => shape.section(),
+                _ => shape.gap(),
+            };
+            div().w_full().mt(above).child(self.block(block, shape, room, width, cx)).into_any_element()
+        });
+        let mut blocks: Vec<AnyElement> = blocks.collect();
+        // A paragraph he opened with ↩ stands where he made it, in prose's type, until he types in it.
+        if let Some((after, ghost)) = self.live_ghost(look, cx).filter(|_| self.live.as_ref().is_some_and(|live| live.block == id)) {
+            let at = after.min(blocks.len());
+            let above = if at == 0 { px(0.) } else { shape.gap() };
+            let words = div().w_full().mt(above).text_size(look.length(token::TEXT_BASE)).line_height(gpui::relative(1.6)).text_color(look.color(token::FG_MUTED)).child(ghost);
+            blocks.insert(at, labelled(words.id("blocks-ghost"), Role::Group, "New paragraph").into_any_element());
+        }
+        self.live_wrap(id, div().w_full().flex().flex_col().children(blocks).into_any_element(), cx)
     }
 
     /// The column's width as it was last laid out, or nothing before it was.

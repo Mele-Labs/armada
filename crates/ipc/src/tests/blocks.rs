@@ -316,3 +316,12 @@ fn a_tables_rows_may_carry_ids_shaped_and_unique_as_a_blocks() {
     let edited = read.edited(Some("q-warm"), "warm", "warm", "hot").expect("edits in the table");
     assert!(matches!(&edited.blocks[2].body, BlockBody::Table { rows, .. } if rows[1][0].text() == "hot"));
 }
+
+/// A markdown block is its Markdown, so one with no words in it is refused at its place.
+#[test]
+fn the_check_refuses_a_markdown_block_with_no_text() {
+    let markdown = |block: Value| json!({ "title": "T", "kind": "findings", "blocks": [block] });
+    one_at(markdown(json!({ "type": "markdown" })), "blocks[0].text");
+    one_at(markdown(json!({ "type": "markdown", "text": " \n" })), "blocks[0].text");
+    read_document(markdown(json!({ "type": "markdown", "text": "| A |\n| - |\n| x |" }))).expect("a markdown block with its text reads");
+}

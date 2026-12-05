@@ -2069,8 +2069,27 @@ pub fn lead_picture(job: &str) -> Option<Vec<u8>> {
     }
 }
 
-/// The Job an item's Resolve now starts in `done-card`.
+/// The Job an item's Resolve alone starts in `done-card`.
 pub const LESSON_JOB: &str = "mock-44";
+
+/// The one Job the retro's Start one Job starts in `done-card`.
+pub const LESSONS_JOB: &str = "mock-45";
+
+/// What the retro's File for cleanup puts each ticked item in, in `done-card`: the walk's last item is added to an
+/// open issue that says it already, and every other is filed as a new one.
+pub fn lessons_filed(ids: &[String]) -> Vec<ipc::LessonFiled> {
+    let landed = |id: &String, issue: String, how| ipc::LessonFiled { lesson_id: id.clone(), how, issue: Some(issue), why: None };
+    ids.iter()
+        .enumerate()
+        .map(|(at, id)| match id.as_str() {
+            "mock-42:1:6" => landed(id, "armada-c7q2".into(), ipc::FiledHow::Added),
+            _ => landed(id, format!("armada-x1k{}", at + 3), ipc::FiledHow::Filed),
+        })
+        .collect()
+}
+
+/// How long the mock's cleanup queue takes over each item, as `bd` takes seconds.
+pub const FILING_EACH: std::time::Duration = std::time::Duration::from_millis(2000);
 
 /// What `GET /sessions/{id}/retro` answers in the scenario last named: the written one of `done-card`.
 pub fn retro(job: &str) -> Option<Vec<u8>> {
@@ -2153,7 +2172,16 @@ pub fn patches(key: &str) -> Option<ipc::PullRequestFilePatches> {
     }
     let pulls = ipc::decode::<Pulls>("pull request patches", include_bytes!("../fixtures/panes-patches.json"))
         .unwrap_or_else(|why| panic!("the patches fixture does not decode: {why}"));
-    pulls.pulls.into_iter().find(|one| one.key == key).map(|one| one.patches)
+    pulls.pulls.into_iter().find(|one| one.key == key).map(|one| one.patches).or_else(|| crate::mock_pull_files::patches(key))
+}
+
+/// A file of a pull request whole at one side, as `GET /pull_request_file_contents/:repository/:number` answers it, by
+/// `manifest#number`: `None` where the mock holds nothing for that pull request.
+pub fn pull_file_content(key: &str, path: &str, side: ipc::PullRequestSide) -> Option<Result<ipc::RepositoryFile, String>> {
+    if !panes_named() {
+        return None;
+    }
+    crate::mock_pull_files::content(key, path, side)
 }
 
 /// A Job's branch as `GET /sessions/branch_patch?session_id=` answers it, by the Job's id.
@@ -2213,7 +2241,7 @@ pub fn pull_page(key: &str) -> Option<ipc::PullRequestPage> {
         return None;
     }
     let pages = ipc::decode::<Pages>("pull request pages", include_bytes!("../fixtures/pulls-pages.json")).unwrap_or_else(|why| panic!("the pull request pages fixture does not decode: {why}"));
-    pages.pulls.into_iter().find(|one| one.key == key).map(|one| one.page)
+    pages.pulls.into_iter().find(|one| one.key == key).map(|one| crate::mock_pull_files::grown(key, one.page))
 }
 
 /// The range since a person last looked, as `GET /pull_request_compares/:repository/:number` answers it, by
@@ -2964,7 +2992,7 @@ mod tests {
             _ => None,
         });
         let (text, blocks) = kept.expect("a draft written as blocks");
-        assert_eq!((blocks.len(), ipc::blocks::markdown::markdown_of(&blocks)), (6, text));
+        assert_eq!((blocks.len(), ipc::blocks::markdown::markdown_of(&blocks)), (2, text));
         assert_eq!(super::jobs("handoff-card").expect("decodes").len(), 2);
         assert_eq!(super::threads("handoff-card").expect("decodes").len(), 2);
         assert!(super::jobs("job-tabs").expect("decodes").len() > 10);

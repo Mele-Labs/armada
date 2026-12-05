@@ -219,7 +219,7 @@ impl JobView {
     /// talk over it and the held comments' bar under it, as its tab does.
     pub(super) fn review_page_stage(&self, item: &Item, cx: &Context<Self>) -> Option<AnyElement> {
         if item.kind == Kind::Draft {
-            return self.draft_sheet_stage(&item.job, &item.id);
+            return self.draft_sheet_stage(&item.job, &item.id, cx);
         }
         let alone = item.kind == Kind::Document || self.page_alone(item);
         let (page, revision, _) = self.panel_pages_of(item, cx).into_iter().next().filter(|_| alone)?;
@@ -823,33 +823,32 @@ mod tests {
     }
 
     #[gpui::test]
-    fn edit_on_a_draft_opens_its_words_in_the_bar_and_approves_them_with_his_fixes(cx: &mut gpui::TestAppContext) {
+    fn the_draft_s_card_offers_no_edit_since_reading_it_whole_reaches_its_words(cx: &mut gpui::TestAppContext) {
+        let row = r#"[{"id":"draft:dra-1","text":"Release note for 0.42","since":"2026-11-10T22:02:00Z","source":"draft"}]"#;
+        let (_view, cx) = rooted_job(cx, "drafts", "draft-job", size(px(1400.), px(900.)), |jobs| {
+            let held = ipc::decode::<Vec<ipc::WaitingItem>>("waiting", row.as_bytes()).expect("a waiting row");
+            jobs.iter_mut().find(|one| one.id.as_str() == "draft-job").expect("the job").waiting_for.extend(held);
+        });
+        redraw(cx);
+        // While it asks, its card stands in Needs you and the thread keeps one line for it.
+        assert!(drawn(cx, Role::Article, "Draft: Release note for 0.42"), "the draft's card stands");
+        assert!(drawn(cx, Role::Button, "Approve"), "it asks");
+        assert!(drawn(cx, Role::Button, "Read it whole"), "Read it whole reaches it where its words are edited");
+        assert!(!drawn(cx, Role::Button, "Edit"), "no Edit on the card");
+        assert!(!drawn(cx, Role::TextInput, "Draft text"), "and no box of its raw words");
+    }
+
+    #[gpui::test]
+    fn a_draft_bar_has_no_edit_box_since_its_words_are_edited_in_place(cx: &mut gpui::TestAppContext) {
         let (view, cx) = draft_opened(cx);
         assert_eq!(view.read_with(cx, |view, _| view.review_chosen().map(|item| item.kind)), Some(Kind::Draft));
-        let (edit, approve) = (bounds_of(cx, Role::Button, "Edit"), bounds_of(cx, Role::Button, "Approve"));
-        assert!(approve.right() <= edit.left(), "Edit stands after Approve in the bar");
-        assert!((edit.size.height - approve.size.height).abs() < px(1.) && (edit.center().y - approve.center().y).abs() < px(1.), "one height and one line: {edit:?} {approve:?}");
+        assert!(drawn(cx, Role::Button, "Approve"), "Approve stands in the bar");
+        assert!(!drawn(cx, Role::Button, "Edit"), "no Edit in the bar");
         assert!(!drawn(cx, Role::Button, "Discuss"), "no Discuss");
         cx.simulate_keystrokes("e");
         redraw(cx);
-        assert!(drawn(cx, Role::TextInput, "Draft text"), "E opens the draft's words in the bar");
-        let area = view.read_with(cx, |view, _| view.review().and_then(|review| review.edit.as_ref()).map(|(_, area)| area.clone())).expect("the box");
-        assert_eq!(area.read_with(cx, |area, _| area.value().to_string()), "Armada 0.42 draws each tool call on a row of its own.", "holding the draft as the Job wrote it");
-        cx.simulate_keystrokes("escape");
-        redraw(cx);
-        assert!(!drawn(cx, Role::TextInput, "Draft text"), "Esc shuts the box");
-        assert!(view.read_with(cx, |view, _| view.review_open()), "and leaves the sheet");
-        cx.simulate_keystrokes("e");
-        redraw(cx);
-        let area = view.read_with(cx, |view, _| view.review().and_then(|review| review.edit.as_ref()).map(|(_, area)| area.clone())).expect("the box again");
-        area.update_in(cx, |area, window, cx| area.set_value("Armada 0.42 draws each call on its own row.", window, cx));
-        redraw(cx);
-        cx.simulate_keystrokes("cmd-enter");
-        redraw(cx);
-        view.read_with(cx, |view, _| {
-            let answer = view.pages.get("draft-job").and_then(|page| page.cards.answers.get("draft:dra-1").cloned());
-            assert_eq!(answer, Some(super::super::acts::Answer::Fixed("Armada 0.42 draws each call on its own row.".into())), "approved with his words in place of the Job's");
-        });
+        assert!(!drawn(cx, Role::TextInput, "Draft text"), "E opens no box of the draft's words");
+        assert!(view.read_with(cx, |view, _| view.review_open()), "and leaves the sheet up");
     }
 
     #[test]

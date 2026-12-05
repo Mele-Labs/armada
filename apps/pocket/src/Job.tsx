@@ -80,6 +80,8 @@ import { BandCard, Well } from "./kit/components/compositions/BandCard/BandCard"
 import { DraftText } from "./kit/components/compositions/SessionThread/DraftRow";
 import { JobFamilyLine, JobMapLine } from "./JobMap";
 import { PageScreen } from "./PageBody";
+import { BlockScreen } from "./BlockDocument";
+import { isBlockDocument } from "./blocks";
 import { asks, ofParts, opensAsk, partsOf, useArtifacts } from "./artifacts";
 import { TryLine, useTryCards } from "./ReadyToTry";
 import {
@@ -1336,6 +1338,8 @@ export function Thread({
             }
             screenOf={(page, revision) => {
               const held = documentOf(session, page);
+              if (isBlockDocument(page))
+                return <BlockScreen machine={machine} id={id} page={page} revision={revision} />;
               return (
                 <PageScreen
                   machine={machine}

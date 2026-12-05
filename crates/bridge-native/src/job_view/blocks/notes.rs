@@ -200,7 +200,11 @@ impl BlockPage {
     /// A drag ended: the words the window holds selected, the text view it began in, and the lines it crossed, so the bar
     /// stands over them. A press that selected nothing lets the words go.
     pub(super) fn released(&mut self, up: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(down) = self.down.take() else { return };
+        let Some(down) = self.down.take() else {
+            // The press was in the draft's words he edits, which hold their own selection.
+            self.live_released(cx);
+            return;
+        };
         let words = if gpui_base::TextSelection::has_selection(window, cx) { gpui_base::TextSelection::selected_text(window, cx) } else { String::new() };
         // A press, not a drag, on a note's words opens its thread, as a press on the note does.
         let still = (up.x - down.x).abs() < px(4.) && (up.y - down.y).abs() < px(4.);
@@ -230,6 +234,7 @@ impl BlockPage {
             let sheet = self.gutter.sheet.get().origin;
             self.gutter.picked = Some(Bounds { origin: at.origin - sheet, size: gpui::size(at.size.width, px(0.)) });
             self.selected = Some((block.clone(), String::new()));
+            self.selected_in = None;
             cx.notify();
             return;
         }
@@ -249,6 +254,7 @@ impl BlockPage {
         let sheet = self.gutter.sheet.get().origin;
         self.gutter.picked = Some(Bounds::from_corners(gpui::point(left, top) - sheet, gpui::point(right, bottom) - sheet));
         self.selected = Some((block, words));
+        self.selected_in = Some(key.clone());
         cx.notify();
     }
 

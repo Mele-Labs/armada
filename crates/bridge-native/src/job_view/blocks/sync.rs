@@ -27,6 +27,8 @@ pub(in crate::job_view) struct Held {
     pub(super) drafts: HashMap<String, (Entity<BlockPage>, Subscription)>,
     /// His notes on each draft the review sheet showed, by the sheet's key for it, until Ask for changes sends them.
     pub(super) draft_notes: HashMap<String, Vec<super::Note>>,
+    /// His edits to each draft sent as text, by the sheet's key for it, until his answer sends them.
+    pub(super) draft_edits: HashMap<String, super::draft::HeldEdits>,
     /// The draft whose Copy reads Copied, for a moment.
     pub(super) copied: Option<String>,
     pub(super) _copying: Option<gpui::Task<()>>,
@@ -370,7 +372,7 @@ impl JobView {
             }
             BlockEvent::Run(command) => self.run_item(command.clone(), window, cx),
             // A document keeps its notes as margin threads: this is a draft's alone.
-            BlockEvent::Noted { .. } => {}
+            BlockEvent::Noted { .. } | BlockEvent::Edited { .. } | BlockEvent::EditLeft => {}
             BlockEvent::More { row } => self.quiz_more_pressed(page, row, window, cx),
             BlockEvent::Link(address) => {
                 if crate::job_parts::pulls::pull_address(address).is_some() {
@@ -566,6 +568,7 @@ fn notes_of(reader: &Reader) -> Vec<Note> {
                 request: one.state == ipc::MarginState::Held || one.messages.iter().any(|said| said.held),
                 said: first.map(|said| said.text.clone()).unwrap_or_default(),
                 answer,
+                on: None,
             }
         })
         .collect()
@@ -704,8 +707,9 @@ mod tests {
         assert!(!view.read_with(cx, |view, _| view.review_open()), "the sheet shuts");
         assert_eq!(view.read_with(cx, |view, _| view.pull_panel().map(|panel| panel.pull.number)), Some(4245), "the pull request opens");
         let front = view.read_with(cx, |view, _| {
+            let id = view.pull_panel().map(|panel| crate::job_view::pr_panel::pull_tab_id(&panel.pull)).expect("the pull request opens");
             let arrangement = view.arrangement_of(JOB).expect("the Job's panes");
-            crate::pane_tree::panes_of(&arrangement.root).into_iter().filter_map(crate::job_view::panes_place::front_of).any(|tab| tab.terminal.as_deref() == Some("panel:pull:4245"))
+            crate::pane_tree::panes_of(&arrangement.root).into_iter().filter_map(crate::job_view::panes_place::front_of).any(|tab| tab.terminal.as_deref() == Some(id.as_str()))
         });
         assert!(front, "its tab is in front of its pane");
         assert!(drawn(cx, Role::Region, "Pull request #4245"), "and drawn");

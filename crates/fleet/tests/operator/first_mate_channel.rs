@@ -342,6 +342,7 @@ async fn his_words_to_a_lead_are_told_to_its_first_mate() {
         started_at: "2026-12-03T10:00:00Z".to_string(),
         not_yet_at: None,
         ended_at: None,
+        release: None,
     };
     channel.rig.fleet.store().lock().await.put_sub_project(&sub).expect("kept");
     Arc::clone(&channel.rig.fleet).send_session_message_on_screen(said("Make the pay button blue"), None, None).await.expect("sent");

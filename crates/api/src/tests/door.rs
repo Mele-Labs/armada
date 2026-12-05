@@ -393,7 +393,7 @@ async fn read_only_refuses_every_command_and_still_reads() {
             WORDS,
             &calling(
                 row.operation,
-                r#"{"studio_id":"01STUDIO","pid":"1","task_id":"T1","drone_id":"01DRONE","lesson_id":"01LESSON-0","repository":"01REPO","number":"1","body":{}}"#,
+                r#"{"studio_id":"01STUDIO","pid":"1","task_id":"T1","drone_id":"01DRONE","lesson_id":"01LESSON-0","repository":"01REPO","number":"1","row":"R1","project":"01PROJECT","page":"P1","body":{}}"#,
             ),
         )
         .await;

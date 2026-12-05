@@ -155,11 +155,12 @@ impl Fleet {
         let kit = PathBuf::from(&self.host().kit_home);
         let harness = Arc::clone(self.harness());
         let taken = self.now();
+        let build = self.running_build();
         let read = tokio::task::spawn_blocking(move || {
             let home_dir = Path::new(&home);
             let copy = crate::runtime::mod_dir(&home);
             let harness_version = told.or_else(|| harness.version_within(&path, VERSION_WITHIN));
-            let install = adapters::debug_facts::install_of(&path, harness_version);
+            let install = adapters::debug_facts::install_of(&path, harness_version, build);
             let mod_facts = ModFacts {
                 copy_filled: adapters::agent_mod::is_populated(&copy),
                 copy_version: adapters::debug_facts::mod_copy_version(&copy),

@@ -403,6 +403,7 @@ impl Fleet {
         if !kept {
             return Err(settled(format!("round {} of \"{}\" is answered already", round.number, round.quiz)));
         }
+        self.ideas_shaped_by_quiz(&id).await;
         self.quiz_page_kept(&id, &round.quiz).await;
         self.published_hosted(&id).await
     }

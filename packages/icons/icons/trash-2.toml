@@ -40,3 +40,10 @@
   size = "16px"
   status = "Proposed"
   notes = "Proposed 29 Oct 2026 for the walk `workspaces-lanes`. Tooltip `Delete`. Somebody taking off what they put there. In the header toolbar it is set apart at the end of the row."
+
+[[icons.trash-2.usage]]
+  means = "Remove one of his notes on a pull request, on its row in the list the notes bar opens"
+  group = "Pull request"
+  size = "12px"
+  status = "Proposed"
+  notes = "Proposed 4 Dec 2026 for the walk `native-pr-tab-fixes`. The note is his own and the act is his, which is the row's claim. In a column every row keeps, at the row's trailing edge. Tooltip `Remove note`."

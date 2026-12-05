@@ -396,18 +396,16 @@ pub(super) enum Act {
     Dismiss,
     Archive,
     Open,
-    Edit,
     /// Land it without trying it, on a Ready to try card.
     Skip,
 }
 
-/// The act a key names on a card with nothing open in it. A and C answer and E edits only while it asks; D dismisses
-/// while it asks and archives where it does not; Enter opens.
-pub(super) fn key_act(key: &str, asking: bool, editable: bool, openable: bool) -> Option<Act> {
+/// The act a key names on a card with nothing open in it. A and C answer only while it asks; D dismisses while it asks
+/// and archives where it does not; Enter opens. A draft's words are edited where its page is read, so no key edits here.
+pub(super) fn key_act(key: &str, asking: bool, openable: bool) -> Option<Act> {
     match key {
         "a" if asking => Some(Act::Approve),
         "c" if asking => Some(Act::Ask),
-        "e" if asking && editable => Some(Act::Edit),
         "d" => Some(if asking { Act::Dismiss } else { Act::Archive }),
         "enter" if openable => Some(Act::Open),
         _ => None,
@@ -426,7 +424,6 @@ pub(super) struct Foot {
     /// Archive is offered where it does not ask, unless it is folded away already.
     pub archivable: bool,
     pub openable: bool,
-    pub editable: bool,
     /// Whether this footer's note box takes ⌘↵ itself; a card with a commit of its own says no.
     pub commit: bool,
     /// The route Fleet carries the answer on, for the row to dim where it does not run.
@@ -518,7 +515,6 @@ impl JobView {
         } else {
             row
         };
-        let edit = (foot.asking && foot.editable).then(|| ghost(look, foot, "edit", "Edit", "E", "Change its words before you answer", Act::Edit, cx));
         let away = if foot.asking {
             Some(ghost(look, foot, "dismiss", "Dismiss", "D", "Put it away with no answer", Act::Dismiss, cx))
         } else if foot.archivable {
@@ -527,7 +523,7 @@ impl JobView {
             None
         };
         let open = foot.openable.then(|| ghost(look, foot, "open", "Open", "\u{21b5}", "Read it on its own", Act::Open, cx));
-        let row = row.child(group().flex_shrink_1().flex_wrap().min_w_0().ml_auto().justify_end().children(extras).children(edit).children(away).children(open));
+        let row = row.child(group().flex_shrink_1().flex_wrap().min_w_0().ml_auto().justify_end().children(extras).children(away).children(open));
         column.child(super::acts::gated(row.id(SharedString::from(format!("answers:{key}"))), self.off_shown_to(foot.route, cx))).into_any_element()
     }
 
@@ -719,7 +715,7 @@ impl JobView {
                     return;
                 }
                 let key = if event.keystroke.key == "space" { "enter" } else { event.keystroke.key.as_str() };
-                if let Some(act) = key_act(key, false, false, openable) {
+                if let Some(act) = key_act(key, false, openable) {
                     cx.stop_propagation();
                     keys(this, act, window, cx);
                 }
@@ -798,11 +794,11 @@ impl JobView {
                     }
                     Act::Archive => this.archive_card(ix, &id, &page_name, window, cx),
                     Act::Open => this.open_document(&page_name, window, cx),
-                    Act::Edit | Act::Skip => {}
+                    Act::Skip => {}
                 }
             })
         };
-        let foot = Foot { ix, key: key.clone(), asking, archivable: !archived, openable: !here, editable: false, commit: true, route: "/sessions/document/answer", run: run.clone() };
+        let foot = Foot { ix, key: key.clone(), asking, archivable: !archived, openable: !here, commit: true, route: "/sessions/document/answer", run: run.clone() };
         let words = settled.as_ref().and_then(|(said, words)| (*said == Said::SentBack).then_some(words.as_deref()).flatten());
         // A card with a verdict is one line, in the thread and in the page's own tab alike.
         if matches!(stand, Stand::Approved | Stand::SentBack | Stand::Withdrawn | Stand::Dismissed) {
@@ -837,7 +833,7 @@ impl JobView {
                 if noting {
                     return;
                 }
-                if let Some(act) = key_act(event.keystroke.key.as_str(), asking, false, !here) {
+                if let Some(act) = key_act(event.keystroke.key.as_str(), asking, !here) {
                     cx.stop_propagation();
                     keys(this, act, window, cx);
                 }
@@ -882,14 +878,14 @@ mod tests {
 
     #[test]
     fn a_key_answers_only_while_the_card_asks_and_d_archives_where_it_does_not() {
-        assert_eq!(key_act("a", true, false, true), Some(Act::Approve));
-        assert_eq!(key_act("c", true, false, true), Some(Act::Ask));
-        assert_eq!(key_act("d", true, false, true), Some(Act::Dismiss));
-        assert_eq!(key_act("a", false, false, true), None);
-        assert_eq!(key_act("c", false, false, true), None);
-        assert_eq!(key_act("d", false, false, true), Some(Act::Archive));
-        assert_eq!(key_act("enter", false, false, true), Some(Act::Open));
-        assert_eq!(key_act("enter", true, false, false), None, "a card in its own tab has nothing to open");
+        assert_eq!(key_act("a", true, true), Some(Act::Approve));
+        assert_eq!(key_act("c", true, true), Some(Act::Ask));
+        assert_eq!(key_act("d", true, true), Some(Act::Dismiss));
+        assert_eq!(key_act("a", false, true), None);
+        assert_eq!(key_act("c", false, true), None);
+        assert_eq!(key_act("d", false, true), Some(Act::Archive));
+        assert_eq!(key_act("enter", false, true), Some(Act::Open));
+        assert_eq!(key_act("enter", true, false), None, "a card in its own tab has nothing to open");
     }
 
     #[test]
@@ -897,9 +893,9 @@ mod tests {
         use super::super::acts::SHEET;
         for asking in [true, false] {
             assert!(openable(0) && openable(7), "a card in the thread opens its page");
-            assert_eq!(key_act("enter", asking, false, openable(3)), Some(Act::Open), "Enter opens it, asking or not");
+            assert_eq!(key_act("enter", asking, openable(3)), Some(Act::Open), "Enter opens it, asking or not");
             assert!(!openable(SHEET), "the page is open already in its own tab");
-            assert_eq!(key_act("enter", asking, false, openable(SHEET)), None);
+            assert_eq!(key_act("enter", asking, openable(SHEET)), None);
         }
     }
 
@@ -949,10 +945,9 @@ mod tests {
     }
 
     #[test]
-    fn edit_has_its_key_only_where_the_card_can_be_edited_and_asks() {
-        assert_eq!(key_act("e", true, true, true), Some(Act::Edit));
-        assert_eq!(key_act("e", true, false, true), None);
-        assert_eq!(key_act("e", false, true, true), None);
+    fn e_edits_no_card() {
+        assert_eq!(key_act("e", true, true), None, "a draft's words are edited where Open shows its page");
+        assert_eq!(key_act("e", false, true), None);
     }
 
     #[test]

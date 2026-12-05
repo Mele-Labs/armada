@@ -943,7 +943,7 @@ impl JobView {
             .iter()
             .enumerate()
             .filter(|(_, one)| !one.quote.trim().is_empty())
-            .map(|(at, one)| super::blocks::Note { thread: at.to_string(), block: one.block.clone(), quote: one.quote.clone(), request: false, said: String::new(), answer: None })
+            .map(|(at, one)| super::blocks::Note { thread: at.to_string(), block: one.block.clone(), quote: one.quote.clone(), request: false, said: String::new(), answer: None, on: None })
             .collect();
         let world = super::blocks::World { notes: Some(notes), ..Default::default() };
         page.update(cx, |page, cx| page.set_world(world, cx));

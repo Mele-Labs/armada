@@ -469,6 +469,7 @@ impl Fleet {
                     ))
                 })?;
             retro.items = answers.into_iter().map(item_of).collect();
+            self.mark_for_cleanup(&mut retro.items, session.manifest_id.as_deref());
         }
         Ok(retro)
     }

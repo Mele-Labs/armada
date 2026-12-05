@@ -928,6 +928,79 @@ impl JobView {
         div().flex().flex_col().child(frame).children(under).into_any_element()
     }
 
+    /// A pull request as one line of the Needs you card's draft: the right panel's row without its frame or edge, its lead
+    /// glyph, its number in its hue before its title, its Checks and its branch. A press opens it.
+    pub(super) fn pull_line_row(&self, pull: &Pull, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let number = pull.number;
+        let key = format!("draft-pull:{number}");
+        let hue = look.color(frame_hue(pull));
+        let (lead, lead_said, lead_hue) = match pull.state {
+            PullState::Merged => ("git-merge", "Merged", token::STEP_ADVANCED),
+            PullState::Closed => ("git-pull-request-closed", "Closed", token::STATUS_NOT_STARTED),
+            PullState::Draft => ("git-pull-request", "Draft", token::STATUS_NOT_STARTED),
+            PullState::Open => ("git-pull-request", "Open pull request", token::STEP_RUNNING),
+        };
+        let lead = div().id(SharedString::from(format!("{key}:glyph"))).flex_none().flex().tooltip(tip(lead_said)).child(glyph(look, lead, Size::Large, look.color(lead_hue)));
+        let said = format!("#{number} {}", pull.title);
+        let title = div()
+            .id(SharedString::from(format!("{key}:title")))
+            .flex_1()
+            .min_w_0()
+            .truncate()
+            .tooltip(tip(said.clone()))
+            .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
+            .child(gpui::StyledText::new(said.clone()).with_highlights([(
+                0..format!("#{number}").len(),
+                gpui::HighlightStyle { color: Some(hue), font_weight: Some(FontWeight(look.number(token::WEIGHT_HEADING))), ..Default::default() },
+            )]));
+        let (check_icon, check_word, check_hue) = match pull.checks {
+            PullChecks::Passed => ("circle-check", "Passed", token::STEP_ADVANCED),
+            PullChecks::Running => ("loader-circle", "Running", token::STEP_RUNNING),
+            PullChecks::Failed => ("circle-x", "Failed", token::STEP_FAILED),
+        };
+        let checks = div().flex_none().text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).child(fact(look, format!("{key}:checks"), check_icon, checks_said(pull), check_word, check_hue));
+        let branch = (!pull.branch.is_empty()).then(|| {
+            div()
+                .id(SharedString::from(format!("{key}:branch")))
+                .flex_none()
+                .max_w(look.length(token::SPACE_12) * 4.)
+                .truncate()
+                .px(look.length(token::SPACE_1))
+                .rounded(look.length(token::RADIUS_SM))
+                .bg(look.color(token::FG_DEFAULT).opacity(0.08))
+                .font_family(mono(look))
+                .text_size(look.length(token::TEXT_2XS))
+                .line_height(look.length(token::LEADING_2XS))
+                .text_color(look.color(token::FG_MUTED))
+                .tooltip(tip(format!("{} into {}", pull.branch, pull.base.clone().unwrap_or_else(|| "main".into()))))
+                .child(SharedString::from(pull.branch.clone()))
+        });
+        let pressed = pull.clone();
+        let row = div()
+            .id(SharedString::from(key))
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .px(look.length(token::SPACE_3))
+            .py(look.length(token::SPACE_2))
+            .border_t(look.length(token::BORDER_WIDTH))
+            .border_color(look.color(token::BORDER_SUBTLE))
+            .text_size(look.length(token::TEXT_XS))
+            .line_height(look.length(token::LEADING_XS))
+            .text_color(look.color(token::FG_DEFAULT))
+            .cursor_pointer()
+            .hover(|style| style.bg(look.color(token::BG_HOVER)))
+            .on_click(cx.listener(move |this, _, window, cx| {
+                cx.stop_propagation();
+                this.open_pull(pressed.clone(), window, cx)
+            }))
+            .child(lead)
+            .child(title)
+            .child(checks)
+            .children(branch);
+        labelled(row, Role::Button, format!("Pull request {said}")).into_any_element()
+    }
+
     /// The icon button that moves it on, pending while Fleet takes it and every act held meanwhile.
     fn pull_act_button(&self, pull: &Pull, key: &str, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let (act, icon, name, said) = act_of(pull)?;

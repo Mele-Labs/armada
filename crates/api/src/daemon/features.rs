@@ -239,6 +239,15 @@ pub trait Features: Send + Sync + 'static {
     /// (`fleet.no_such_sub_project`).
     fn ungroup_sub_project(&self, ungroup: ipc::UngroupSubProject) -> impl Future<Output = Result<(), Refusal>> + Send;
 
+    /// `set_sub_project_release` — the date the sub project is meant to release, or none; answers the sub projects of its project as
+    /// `list_sub_projects` does. [`Refusal::Unacceptable`] for a date that is not `YYYY-MM-DD` (`fleet.release_not_a_date`),
+    /// [`Refusal::NotFound`] for an unknown id (`fleet.no_such_sub_project`).
+    fn set_sub_project_release(
+        self: std::sync::Arc<Self>,
+        id: String,
+        set: ipc::SetSubProjectRelease,
+    ) -> impl Future<Output = Result<ipc::SubProjects, Refusal>> + Send;
+
     /// `seed_features` — the project's first areas and features from the seed Fleet carries, on the Operator's word.
     /// [`Refusal::Unacceptable`] for a caller that is not the Operator's session (`fleet.not_the_operator`) or a project none
     /// of whose repositories holds the seed's marker (`fleet.seed_not_for_project`) or a feature another repository's code

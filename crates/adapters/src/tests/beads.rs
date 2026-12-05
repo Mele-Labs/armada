@@ -10,7 +10,7 @@ use std::path::Path;
 use std::process::{ExitStatus, Output};
 use std::sync::Mutex;
 
-use adapter_traits::{Backlog, BeadState, TicketState, Tracker, TrackerChoice, Trackers};
+use adapter_traits::{Backlog, BeadState, CleanupQueue, QueuedIssue, TicketState, Tracker, TrackerChoice, Trackers};
 
 use crate::beads_tracker::{main_checkout, mark_of, BeadsTracker};
 use crate::jira_tracker::{Process, Run};
@@ -211,6 +211,35 @@ fn an_issue_is_filed_as_a_task_with_its_body_and_answers_the_id_bd_printed() {
         bd.calls()[0],
         ["-C", "/repo", "create", "--title", "List the shortcuts", "--description", "Kept for later by a Job", "--type", "task", "--silent"]
     );
+}
+
+#[test]
+fn the_cleanup_queue_searches_open_titles_files_a_bug_and_adds_a_comment_after_a_double_dash() {
+    let bd = Bd::saying(&[(0, QUERIED, ""), (0, "armada-7bq\n", ""), (0, "", "")]);
+    let queue = BeadsTracker::with_runner(&bd);
+
+    let found = queue.open_matching("/repo", "Sync the backlog").expect("searched");
+    assert_eq!(found[0], QueuedIssue { reference: "armada-3fz".into(), title: "Sync the backlog".into() });
+    assert_eq!(queue.file_bug("/repo", "A slot was not named", "What happened", 2).expect("filed"), "armada-7bq");
+    queue.comment("/repo", "armada-3fz", "-- came up again").expect("added");
+    assert!(queue.comment("/repo", "--all", "x").is_err(), "a flag is no issue id");
+
+    let calls = bd.calls();
+    assert_eq!(calls[0], ["-C", "/repo", "--readonly", "search", "Sync the backlog", "--status", "open", "-n", "10", "--json"]);
+    assert_eq!(
+        calls[1],
+        ["-C", "/repo", "create", "--title", "A slot was not named", "--description", "What happened", "--type", "bug", "--priority", "2", "--silent"]
+    );
+    assert_eq!(calls[2], ["-C", "/repo", "comments", "add", "armada-3fz", "--", "-- came up again"]);
+}
+
+#[test]
+fn a_repository_keeps_a_cleanup_queue_where_its_main_checkout_has_a_beads_folder() {
+    let (main, slot) = checkouts("cleanup");
+    let trackers = TrackersByProvider;
+    assert!(trackers.cleanup_queue(&slot.display().to_string()).is_none(), "no folder, no queue");
+    std::fs::create_dir_all(main.join(".beads")).expect("made");
+    assert!(trackers.cleanup_queue(&slot.display().to_string()).is_some(), "a slot reads its main checkout's");
 }
 
 #[test]

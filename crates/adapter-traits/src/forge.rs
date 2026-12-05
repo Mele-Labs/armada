@@ -371,6 +371,21 @@ pub trait Forge {
         None
     }
 
+    /// One file of a pull request whole, at its head or at the base its diff is against.
+    /// **`None` is the forge's silence**, for [`landed`](crate::Delivery::landed)'s reason, and a
+    /// forge with no call for it is silent by default. A file not in that commit is
+    /// [`crate::FileAt::NoSuchFile`], which is an answer.
+    fn pull_request_file_at(
+        &self,
+        in_repo: &str,
+        pull_request: &str,
+        path: &str,
+        side: crate::FileSide,
+    ) -> Option<crate::FileAt> {
+        let _ = (in_repo, pull_request, path, side);
+        None
+    }
+
     /// Every comment on a pull request, in no order: the conversation's, each review's body and
     /// every comment on the diff, **one forge call**. `None` is the forge's silence, for
     /// [`landed`](crate::Delivery::landed)'s reason; no comments is `Some(vec![])`.

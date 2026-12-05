@@ -586,6 +586,7 @@ impl Held {
             _ => 100.0,
         });
         crate::dials::set(list);
+        crate::diff::set_code(list);
         crate::switches::set(list);
         self.workflows_off = value("features.workflows") == Some(&SettingValue::Bool(false));
         self.open_group = value("bridge.openGroup") != Some(&SettingValue::Bool(false));

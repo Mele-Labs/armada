@@ -143,6 +143,39 @@ async fn a_page_is_refused_on_every_path_this_listener_carries() {
     assert_eq!(watching.status, StatusCode::FORBIDDEN, "one Job's turns");
 }
 
+/// **A file in any copy is Bridge's alone.** Reading one reaches every file
+/// on this Mac and saving one writes his checkout, so neither a page nor the
+/// phone reaches them: a page is refused over the whole listener, and the
+/// phone's Gateway is answered as though the routes were not there.
+#[tokio::test]
+async fn neither_a_page_nor_the_phone_reaches_a_file_in_any_copy() {
+    let app = wired();
+    let routes = [
+        ("GET", "/files/read?path=%2Fetc%2Fhosts"),
+        ("POST", "/files/save"),
+        ("POST", "/files/start_job"),
+    ];
+
+    for (method, path) in routes {
+        let page = answered(&app, asked(method, path, true)).await;
+        assert_eq!(page.status, StatusCode::FORBIDDEN, "{method} {path} answered a page");
+
+        // Bridge reaches the route, so the phone's 404 below is the Gateway's ruling and not a missing route.
+        let bridge = answered(&app, asked(method, path, false)).await;
+        assert_ne!(bridge.status, StatusCode::NOT_FOUND, "{method} {path} is not routed: {}", bridge.body);
+
+        let phone = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(crate::CALLER_HEADER, crate::PHONE)
+            .header("content-type", "application/json")
+            .body(Body::from("{}"))
+            .expect("a well-formed request");
+        let phone = answered(&app, phone).await;
+        assert_eq!(phone.status, StatusCode::NOT_FOUND, "{method} {path} answered the phone: {}", phone.body);
+    }
+}
+
 /// **A Fleet that refuses Bridge is worse than the defect.** Nothing that
 /// reaches Fleet on purpose sends an `Origin`: Bridge's main process sets a
 /// content type and nothing else, the `armada` CLI writes its own request head
@@ -170,6 +203,17 @@ async fn a_caller_that_sends_no_origin_is_answered_as_before() {
         json.contains("resync"),
         "the event stream still opens with current state: {json}"
     );
+}
+
+/// A Job asks `get_health` which build answered: the commit, when it started and the age of its binary.
+#[tokio::test]
+async fn health_names_the_build_that_answered() {
+    let app = wired();
+    let health = answered(&app, asked("GET", "/health", false)).await;
+    assert_eq!(health.status, StatusCode::OK, "{}", health.body);
+    assert!(health.body.contains(r#""commit":"0123456789abcdef0123456789abcdef01234567""#), "{}", health.body);
+    assert!(health.body.contains(r#""started_at":"2026-12-05T10:00:00.000Z""#), "{}", health.body);
+    assert!(health.body.contains(r#""binary_built_at":"2026-12-05T09:00:00.000Z""#), "{}", health.body);
 }
 
 /// The door re-dispatches every tool call into the same surface. It carries no
