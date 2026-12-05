@@ -289,6 +289,9 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         // The same Jobs, the first working five issues, one a tracker's ticket and one a #7 that sample-web has too,
         // started by one Job, starting two, one in sample-web, and forked from another.
         "job-issues" => include_bytes!("../fixtures/jobs-issues.json"),
+        // The box's Jobs, the first holding pull requests of every group, issues of its own and claimed, and its artifacts:
+        // the side pane's lists in their shared layout.
+        "side-lists" => include_bytes!("../fixtures/jobs-side-lists.json"),
         // The box's Jobs, the first holding four bays, two stranded, and clashing with the second and main.
         "job-system" => include_bytes!("../fixtures/jobs-panes.json"),
         // The tour's Jobs, for the walk that switches among them.
@@ -1286,7 +1289,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "history" => include_bytes!("../fixtures/history-threads.json"),
         "thread-moved" => include_bytes!("../fixtures/moved-threads.json"),
         // The thread the box was walked against: no question or plan waiting, so the quick bar draws.
-        "job-view-composer" | "owner-fixes" | "job-panes" | "job-waits" | "job-pulls" | "job-issues" | "job-system" | "claim-waits" | "slot-wait" | "side-chat" => include_bytes!("../fixtures/composer-threads.json"),
+        "job-view-composer" | "owner-fixes" | "job-panes" | "job-waits" | "job-pulls" | "job-issues" | "side-lists" | "job-system" | "claim-waits" | "slot-wait" | "side-chat" => include_bytes!("../fixtures/composer-threads.json"),
         // The first Job's thread with a run of Bash calls, two of them commits, and the Audit Job's quiet one.
         "job-panes-more" => include_bytes!("../fixtures/panes-more-threads.json"),
         // The box's threads, with Audit the docs index ending on a message that names a Job, holds a block and an address.
@@ -2101,7 +2104,7 @@ fn call_rows_named() -> bool {
 
 /// The scenario last named is the panes' own: their reads answer only there.
 fn panes_named() -> bool {
-    SCENARIO.lock().is_ok_and(|named| matches!(named.as_str(), "job-panes" | "job-panes-more" | "job-pulls" | "job-issues" | "job-system" | "job-open" | "job-spine" | "job-workflow" | "job-lanes" | "job-lanes-marks"))
+    SCENARIO.lock().is_ok_and(|named| matches!(named.as_str(), "job-panes" | "job-panes-more" | "job-pulls" | "job-issues" | "side-lists" | "job-system" | "job-open" | "job-spine" | "job-workflow" | "job-lanes" | "job-lanes-marks"))
 }
 
 /// The leftovers card's scenario, whose PR #212 has a page and files of its own for its file press.
