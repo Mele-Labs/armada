@@ -466,7 +466,7 @@ pub fn run() -> ExitCode {
     });
     app.run(move |cx: &mut App| {
         init_app(cx);
-        // The finder and the viewer read the mock's files until Fleet answers them.
+        // The finder and the viewer read the mock's files in every window but the live app's, where Fleet answers them.
         if !matches!(mode, Mode::Live) {
             file_view::use_mock(cx);
         }
@@ -512,6 +512,7 @@ pub fn run() -> ExitCode {
                     job_view::follow_shells(&fleet, cx);
                     terminal::shells::hold_live(&fleet, cx);
                     hiding::hold_live(&fleet, cx);
+                    file_view::use_fleet(&fleet, cx);
                     titlebar::offer_crash(&fleet, cx);
                     scene::mock_view::hold_live(&fleet, cx);
                     let look = cx.new(|cx| LookController::new(&fleet, window, cx));

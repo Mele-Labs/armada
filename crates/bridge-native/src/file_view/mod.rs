@@ -5,6 +5,7 @@
 pub mod files;
 mod colour;
 mod finder;
+mod fleet;
 mod viewer;
 
 use std::sync::Arc;
@@ -44,9 +45,14 @@ struct InFront(Option<String>);
 
 impl Global for InFront {}
 
-/// The mock answers the finder and the viewer: every window but the live app's, which has no answerer until Fleet's lands.
+/// The mock answers the finder and the viewer in every window but the live app's.
 pub fn use_mock(cx: &mut App) {
     cx.set_global(files::Source(Arc::new(crate::mock::files::MockFiles::default())));
+}
+
+/// Fleet answers the finder and the viewer in the live app.
+pub fn use_fleet(fleet: &Entity<crate::fleet::FleetConnection>, cx: &mut App) {
+    fleet::install(fleet, cx);
 }
 
 /// ⌘P and ⌘O from any focus, a text box's included, as `history::bind` takes ⌘[.
@@ -111,12 +117,12 @@ pub fn open(root: Root, path: &str, lines: Option<(u32, u32)>, placement: Placem
         }
         Placement::Tab(job) => {
             let view = JobView::live(cx)?;
-            // Opened from inside a Job, the copy shown first is that Job's own, where the file is in its repository.
-            let theirs = match &place.root {
-                Root::Repository(repository) => files::source(cx).copies(repository).iter().any(|one| one.copy == Copy::Job(job.clone())),
-                Root::Mac => false,
+            // Opened from inside a Job, the copy shown first is that Job's own; the viewer reads the checkout where the
+            // Job holds no copy of the file's repository, as it learns off the main thread.
+            let copy = match &place.root {
+                Root::Repository(_) => Copy::Job(job.clone()),
+                Root::Mac => Copy::Checkout,
             };
-            let copy = if theirs { Copy::Job(job.clone()) } else { Copy::Checkout };
             let id = format!("file:{}:{}", root_key(&place.root), place.path);
             let title = gpui::SharedString::from(name_of(&place.path).to_string());
             let viewer = cx.new(|cx| Viewer::new(place, lines, copy, viewer::Hosted::Tab, None, window, cx));

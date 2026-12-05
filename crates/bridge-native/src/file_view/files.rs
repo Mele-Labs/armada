@@ -1,5 +1,5 @@
-//! What the finder and the viewer ask of the files: the operations, and the global that answers them. Only the mock
-//! answers them yet (`mock::files`); Fleet's answer takes its place behind the same trait.
+//! What the finder and the viewer ask of the files: the operations, and the global that answers them. Fleet answers
+//! them in the live app (`fleet.rs`), and the mock in a walk (`mock::files`).
 
 use std::sync::Arc;
 
@@ -63,6 +63,8 @@ pub enum Saved {
     Kept { stamp: u64, told: bool },
     /// The copy changed since it was read, so nothing was written.
     Stale,
+    /// Nothing was written, for another reason: Fleet's words, or why it could not be asked.
+    Failed(String),
 }
 
 /// The operations, answered off the main thread.
@@ -75,8 +77,9 @@ pub trait Files: Send + Sync {
     fn copies(&self, repository: &str) -> Vec<CopyChoice>;
     fn read(&self, place: &Place, copy: &Copy) -> Option<Read>;
     fn save(&self, place: &Place, copy: &Copy, text: &str, stamp: u64) -> Saved;
-    /// A new Job that starts from `text` in place of the checkout's file; the checkout is put back. The Job's title.
-    fn start_job(&self, place: &Place, text: &str) -> SharedString;
+    /// A new Job that starts from the edit saved to the checkout's file; the checkout is put back. The Job's title, or
+    /// why none started.
+    fn start_job(&self, place: &Place) -> Result<SharedString, String>;
 }
 
 /// The answerer in force.

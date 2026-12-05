@@ -177,23 +177,32 @@ impl Viewer {
         self._edits = None;
         self._marks = None;
         let source = files::source(cx);
-        let (place, copy, repository) = (self.place.clone(), self.copy.clone(), self.repository().map(str::to_string));
-        let draft = self.drafts.get(&self.copy).cloned();
+        let (place, wanted, repository) = (self.place.clone(), self.copy.clone(), self.repository().map(str::to_string));
+        let drafts = self.drafts.clone();
         self._work = cx.spawn_in(window, async move |this, cx| {
-            let (read, copies, reading) = cx
+            let (copy, read, copies, reading) = cx
                 .background_executor()
                 .spawn(async move {
-                    let read = source.read(&place, &copy);
                     let copies = repository.map(|repository| source.copies(&repository)).unwrap_or_default();
-                    let reading = match (&read, &draft) {
+                    // A Job's copy not on offer, as a Job with none of this repository's or one that ended, shows the checkout.
+                    let copy = match wanted {
+                        Copy::Job(_) if !copies.iter().any(|one| one.copy == wanted) => Copy::Checkout,
+                        wanted => wanted,
+                    };
+                    let read = source.read(&place, &copy);
+                    let draft = drafts.get(&copy);
+                    let reading = match (&read, draft) {
                         (Some(Read { body: Body::Text(_), .. }), Some(draft)) => colour::read(&place.path, draft),
                         (Some(Read { body: Body::Text(text), .. }), None) => colour::read(&place.path, text),
                         _ => None,
                     };
-                    (read, copies, reading)
+                    (copy, read, copies, reading)
                 })
                 .await;
-            let _ = this.update_in(cx, |this, window, cx| this.loaded(read, copies, reading, had_keys, window, cx));
+            let _ = this.update_in(cx, |this, window, cx| {
+                this.copy = copy;
+                this.loaded(read, copies, reading, had_keys, window, cx)
+            });
         });
         cx.notify();
     }
@@ -287,6 +296,8 @@ impl Viewer {
     /// The copy switch's name, as its face reads.
     fn switch_name(&self) -> SharedString {
         match self.choice() {
+            // Fleet serves no branch for his checkout yet, so it is named alone.
+            Some(choice) if choice.branch.is_empty() => Self::label_of(choice),
             Some(choice) => format!("{}, {}", Self::label_of(choice), choice.branch).into(),
             None => "Your checkout".into(),
         }
@@ -365,6 +376,7 @@ impl Viewer {
                         });
                     }
                     Saved::Stale => this.notice = Some(Notice::Stale),
+                    Saved::Failed(why) => crate::toasts::tell(format!("The file was not saved: {why}"), cx),
                 }
                 cx.notify();
             });
@@ -379,21 +391,44 @@ impl Viewer {
         self.load(window, cx);
     }
 
-    /// Hand the checkout's edit to a new Job, and put the checkout back as it was.
+    /// Hand the checkout's edit to a new Job, and put the checkout back as it was. The edit is saved first, guarded as
+    /// ⌘S is, since the Job starts from what the checkout's file holds.
     fn start_job(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.copy != Copy::Checkout || !self.edited {
             return;
         }
         let Some(text) = self.text_now(cx) else { return };
         let source = files::source(cx);
-        let place = self.place.clone();
+        let (place, stamp) = (self.place.clone(), self.stamp);
         self._work = cx.spawn_in(window, async move |this, cx| {
-            let title = cx.background_executor().spawn(async move { source.start_job(&place, &text) }).await;
-            let _ = this.update_in(cx, |this, window, cx| {
-                this.drafts.remove(&Copy::Checkout);
-                window.focus(&this.focus, cx);
-                this.load(window, cx);
-                this.notice = Some(Notice::Started(title));
+            let started = cx
+                .background_executor()
+                .spawn(async move {
+                    let saved = source.save(&place, &Copy::Checkout, &text, stamp);
+                    let started = matches!(saved, Saved::Kept { .. }).then(|| source.start_job(&place));
+                    (saved, started)
+                })
+                .await;
+            let _ = this.update_in(cx, |this, window, cx| match started {
+                (_, Some(Ok(title))) => {
+                    this.drafts.remove(&Copy::Checkout);
+                    window.focus(&this.focus, cx);
+                    this.load(window, cx);
+                    this.notice = Some(Notice::Started(title));
+                }
+                // The edit is on disk now, so the checkout is read again: it shows as saved, and no Job holds it.
+                (_, Some(Err(why))) => {
+                    this.drafts.remove(&Copy::Checkout);
+                    window.focus(&this.focus, cx);
+                    this.load(window, cx);
+                    crate::toasts::tell(format!("No Job was started: {why}"), cx);
+                }
+                (Saved::Stale, None) => {
+                    this.notice = Some(Notice::Stale);
+                    cx.notify();
+                }
+                (Saved::Failed(why), None) => crate::toasts::tell(format!("The file was not saved: {why}"), cx),
+                (Saved::Kept { .. }, None) => {}
             });
         });
     }

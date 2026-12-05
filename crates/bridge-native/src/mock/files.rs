@@ -187,11 +187,11 @@ impl Files for MockFiles {
         Saved::Kept { stamp: now + 1, told: matches!(copy, Copy::Job(_)) }
     }
 
-    fn start_job(&self, place: &Place, _text: &str) -> SharedString {
+    fn start_job(&self, place: &Place) -> Result<SharedString, String> {
         if let Ok(mut edits) = self.edits.lock() {
             edits.remove(&(place.clone(), Copy::Checkout));
         }
         let name = place.path.rsplit('/').next().unwrap_or(&place.path);
-        format!("Edit {name}").into()
+        Ok(format!("Edit {name}").into())
     }
 }
