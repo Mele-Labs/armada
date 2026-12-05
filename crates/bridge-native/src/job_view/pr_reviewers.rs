@@ -2,7 +2,7 @@
 //! approved and the teams asked, then Approved. Each row holds its reviewers in a card per team, in that
 //! team's own colour, and the people on no team after the cards.
 
-use gpui::{div, prelude::*, AnyElement, Context, FontWeight, Hsla, Role, SharedString};
+use gpui::{div, prelude::*, AnyElement, Context, FontWeight, Hsla, Pixels, Role, SharedString};
 use ipc::{PullRequestReviewer, PullRequestReviewerKind, PullRequestVerdict};
 
 use super::rows::{glyph, tip, Size};
@@ -88,6 +88,24 @@ pub(super) fn initials(login: &str) -> String {
     let first = parts.next().and_then(|part| part.chars().next());
     let second = parts.next().and_then(|part| part.chars().next()).or_else(|| login.chars().nth(1));
     first.into_iter().chain(second).flat_map(char::to_uppercase).collect()
+}
+
+/// A person's round mark: their initials, semibold and a little under half the circle's width, so they sit
+/// inside it with room round them. The pill's and a comment card's differ only in the circle's size.
+pub(super) fn avatar(look: &Look, size: Pixels, login: &str) -> gpui::Div {
+    div()
+        .flex_none()
+        .size(size)
+        .rounded_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(look.color(token::FG_DEFAULT).opacity(0.12))
+        .text_size(size * 0.45)
+        .line_height(size)
+        .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+        .text_color(look.color(token::FG_MUTED))
+        .child(SharedString::from(initials(login)))
 }
 
 impl JobView {
@@ -217,18 +235,7 @@ impl JobView {
         let (icon, said, hue, filled) = stand_of(one.verdict);
         let hue = look.color(hue);
         let login = SharedString::from(one.login.clone());
-        let initials = div()
-            .flex_none()
-            .size(look.length(token::LEADING_XS))
-            .rounded_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .bg(look.color(token::FG_DEFAULT).opacity(0.12))
-            .text_size(look.length(token::TEXT_2XS))
-            .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
-            .text_color(look.color(token::FG_MUTED))
-            .child(SharedString::from(initials(&one.login)));
+        let initials = avatar(look, look.length(token::LEADING_XS), &one.login);
         let state = labelled(div().id(SharedString::from(format!("{row}:verdict:{}", one.login))).flex_none().tooltip(tip(said)).child(glyph(look, icon, Size::Small, hue)), Role::Image, said);
         let lit = look.color(token::BG_HOVER);
         let pill = div()

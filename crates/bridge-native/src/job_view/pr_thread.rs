@@ -273,18 +273,7 @@ impl JobView {
             .iter()
             .enumerate()
             .map(|(at, one)| {
-                let avatar = div()
-                    .flex_none()
-                    .size(look.length(token::H_CONTROL_SM))
-                    .rounded_full()
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .bg(look.color(token::FG_DEFAULT).opacity(0.12))
-                    .text_size(look.length(token::TEXT_2XS))
-                    .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
-                    .text_color(look.color(token::FG_MUTED))
-                    .child(SharedString::from(super::pr_reviewers::initials(&one.author)));
+                let avatar = super::pr_reviewers::avatar(look, look.length(token::H_CONTROL_SM), &one.author);
                 let chip = (at == 0).then(|| lines.clone()).flatten().map(|said| {
                     labelled(
                         div()
