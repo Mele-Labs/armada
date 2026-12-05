@@ -60,6 +60,9 @@ pub struct Host {
     /// names it for a Drone, the Judge and a hosted Job alike rather than leaving
     /// it on whatever `PATH` happens to hold. `#943`.
     pub agent_binary: String,
+    /// The Codex CLI hosted Jobs run on in place of the agent CLI, where `harness.agent` chose it.
+    /// Drones, the Judge and the scout stay on `agent_binary`.
+    pub codex_binary: Option<String>,
     /// The loopback port Fleet is listening on.
     ///
     /// **Held because a connection to it is what names a Session** — see
