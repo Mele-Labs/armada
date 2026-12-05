@@ -637,6 +637,9 @@ pub struct State {
     /// When the turn running now began, by Fleet's clock, for the timeline's account of how long it
     /// took. Set when the process says a turn started and taken when one ends.
     pub turn_began: Option<String>,
+    /// The `turn_began` of the turn Send now wrote an interrupt to, so a second press before it ends
+    /// does not cut off the turn his message starts. In memory.
+    pub interrupted: Option<String>,
     /// The last thing the agent said to the person in the turn running now, so the turn's end can say
     /// how it ended. Cleared when a turn starts. In memory.
     pub said: Option<String>,
@@ -770,6 +773,7 @@ impl State {
             cut_off: Vec::new(),
             reattached_busy: false,
             turn_began: None,
+            interrupted: None,
             said: None,
             carded: false,
             pages: HashMap::new(),

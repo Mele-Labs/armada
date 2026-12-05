@@ -44,6 +44,8 @@ async fn send_now_interrupts_the_turn_his_message_is_queued_behind_and_keeps_the
     assert!(message < interrupt, "his words wait on the input, and the interrupt frees the turn for them");
     assert_eq!(interrupts(&rig), 1);
     assert!(!rig.stand_in.process(0).ended.load(Ordering::SeqCst), "an interrupt, not a stop");
+    send_now(&rig, &id).await;
+    assert_eq!(interrupts(&rig), 1, "a second press before the turn ends would cut off the turn his message starts");
 
     // The cut-off turn ends as any turn ends, and his message is the next one.
     rig.stand_in.finishes(0, "Stopped there.");

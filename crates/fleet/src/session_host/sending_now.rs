@@ -35,16 +35,19 @@ impl Fleet {
                 if let Some(process) = state.process.clone() {
                     process.send(adapters::interrupt_request(&self.hosts().next_control()));
                 }
+                state.interrupted = state.turn_began.clone();
             }
         }
         self.published_hosted(&id).await
     }
 }
 
-/// A turn has begun and a message of his is held behind it. Otherwise his message went as a plain send.
+/// A turn has begun, no interrupt was written to it yet, and a message of his is held behind it.
+/// Otherwise his message went as a plain send.
 fn cut_off_due(state: &State) -> bool {
     state.process.is_some()
         && matches!(state.turn, SessionTurn::Working { .. })
         && state.turn_began.is_some()
+        && state.interrupted != state.turn_began
         && state.call_rows.holds_his_words()
 }
