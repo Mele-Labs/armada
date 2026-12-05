@@ -174,8 +174,9 @@ impl Fleet {
         Ok(resolved_text)
     }
 
-    /// `get_shown_file`: the file at `path`, only where this session showed it or kept it as a revision
-    /// of its document. The page in the worktree is never read: another Job's slot may hold it by then.
+    /// `get_shown_file`: the file at `path`, only where this session showed it, kept it as a revision
+    /// of its document, or a build of one of its walks took it as a step's picture. The page in the
+    /// worktree is never read: another Job's slot may hold it by then.
     pub async fn shown_file_read(&self, id: &str, path: &str) -> Result<ShownFile, Refusal> {
         let not_found = |code: &'static str, why: String| Refusal::NotFound(WireError::raised(code, why, self.run_id()));
         let showed = {
@@ -192,7 +193,11 @@ impl Fleet {
             })
         };
         let kept_picture = super::picture_keeping::lies_under(&self.pictures_of(id), std::path::Path::new(path));
-        if !showed && !kept_picture {
+        // A step picture of one of the Job's walk builds, which the phone's walk card draws: that exact path, and nothing beside it.
+        let walk_shot = !showed && !kept_picture && self.rows_of(id).await?.iter().any(|row| {
+            matches!(row, ipc::SessionRow::Window { build: Some(build), .. } if build.shots.iter().any(|shot| shot.picture == path))
+        });
+        if !showed && !kept_picture && !walk_shot {
             return Err(not_found(SHOWN_NOT_SHOWN, format!("job {id} did not show {path}")));
         }
         let gone = |_| not_found(SHOWN_GONE, format!("{path} is no longer there"));

@@ -251,9 +251,9 @@ const usageAt = (now: number, minutes: number, five: number, week: number): Plan
   ],
 });
 
-const WINDOW = 400_000;
+export const WINDOW = 400_000;
 
-const ago = (now: number, minutes: number) => new Date(now - minutes * 60_000).toISOString();
+export const ago = (now: number, minutes: number) => new Date(now - minutes * 60_000).toISOString();
 
 const KEPT_HASH = "0123456789abcdef0123456789abcdef";
 const KEPT_STYLES: KeptStyles = {
@@ -329,7 +329,7 @@ const SKETCH_CALL_SCENE = {
 /** The harness every fixture Job runs on, named once. */
 export const HARNESS = "claude";
 
-function record(
+export function record(
   now: number,
   id: string,
   title: string,
@@ -367,7 +367,12 @@ function record(
   };
 }
 
-const message = (id: string, at: string, from: "you" | "agent", text: string): SessionRow => ({
+export const message = (
+  id: string,
+  at: string,
+  from: "you" | "agent",
+  text: string,
+): SessionRow => ({
   kind: "message",
   id,
   at,
@@ -384,7 +389,7 @@ const tool = (id: string, at: string, text: string): SessionRow => ({
 });
 
 /** A Job as the Gateway lists it; `held` defaults to false. */
-const phone = (
+export const phone = (
   session: Omit<PhoneSession, "held"> & {
     held?: boolean;
   },

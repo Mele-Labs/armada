@@ -33,6 +33,12 @@ fn a_question_mid_quiz_leaves_the_round_where_he_was() {
     plays("quiz-keeps-its-place");
 }
 
+/// ⌘-click and ⌘ with a number pick more than one option on a one-pick question, and Other types in its own row.
+#[test]
+fn command_picks_add_options_to_a_quiz_question() {
+    plays("quiz-multi-pick");
+}
+
 /// A Job whose only wait is its plan: the band has no fold and opens no empty panel, and a press on it
 /// opens the plan to review.
 #[test]
@@ -45,6 +51,13 @@ fn needs_you_with_only_a_plan_opens_the_plan() {
 #[test]
 fn a_question_in_needs_you_is_one_line_and_the_sheet_answers_it() {
     plays("native-ways-buttons");
+}
+
+/// A started Job's question, the Job's own and a handoff stand on the Needs you card in one look, each titled by its question
+/// with no card inside the card, and a number answers the started Job's under that Job.
+#[test]
+fn every_question_on_the_needs_you_card_has_one_look() {
+    plays("needs-you-flat");
 }
 
 /// Switching between Jobs, a thread of six hundred items among them, with its scroll and its box's words
@@ -147,4 +160,11 @@ fn a_walk_played_twice_draws_the_same_pictures() {
 #[test]
 fn at_lists_the_design_catalogue_and_the_projects_artifacts() {
     plays("native-at-design-artifacts");
+}
+
+/// A Job's Artifacts, Pull requests and Issues tabs in one layout: groups by their states, a chip on, the sort menu, Find
+/// with words in it, a folded Closed opened, and a heading folded from the keys.
+#[test]
+fn the_side_pane_lists_play_through_their_three_tabs() {
+    plays("side-pane-lists");
 }

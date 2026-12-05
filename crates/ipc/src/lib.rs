@@ -308,6 +308,7 @@ mod session_summary;
 mod run_memory;
 mod logbook;
 mod teaching;
+mod standing_rules;
 mod taught_mods;
 mod notices;
 mod session_import;
@@ -767,6 +768,7 @@ pub use teaching::{
     TeachingSource, TeachingSourceKind, TeachingWords, TweakChange, WordRule, WordRules,
 };
 pub use taught_mods::{AddressFound, CommandsFile, Condition, Does, FleetFile, FleetRule, Instead, PaletteCommand, RuleScope, WordsAddress, WordsFile};
+pub use standing_rules::{AddStandingRule, RetireStandingRule, StandingRuleView, StandingRules};
 pub use notices::{Notice, NoticeScope, SetNoticeMute};
 pub use run_memory::{
     DropRunFact, RememberedRun, RunCloud, RunFactState, RunMemory, RunMemoryPlace, RunPlace, RunWorkspace, SetRunMemoryPlace,
@@ -1077,4 +1079,4 @@ mod look_checks;
 pub use look_checks::{LookReport, LookStep};
 /// The Vitals page: the machine read on a timer, the limits that hold it, and every change made to one.
 mod vitals;
-pub use vitals::{ChangeLimit, LimitChangedBy, CompileCores, LimitChange, LimitChanged, Vitals, VitalsChanged, VitalsGate, VitalsReading, VitalsShort, VitalsSpan};
+pub use vitals::{ChangeLimit, LimitChangedBy, CompileCores, LimitChange, LimitChanged, Vitals, VitalsChanged, VitalsDoing, VitalsGate, VitalsReading, VitalsShare, VitalsShort, VitalsSpan, VitalsWho};

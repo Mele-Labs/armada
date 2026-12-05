@@ -617,6 +617,17 @@ The notice gives at most three `path:line` for each type.
 A Job told at the queue is told in one line at the merge; a Job the queue did not reach is told in full at the merge.
 The notice kind is `wire_changed`, and a person mutes it as any other.
 
+### Standing rules
+
+**A standing rule is a sentence the person or a Job wants every Job to follow, and Fleet keeps it in its own store.**
+`add_standing_rule` keeps one, `retire_standing_rule` ends it, and `list_standing_rules` reads the active ones.
+Fleet tells each live Job each rule once, on its next turn, as a notice of kind `standing_rule`.
+**A rule is told once for each (rule, Job)**, kept in the store beside the pull request notices.
+Every new Job is given the active list as it starts, and is not told again the rules that list held.
+A retired rule is never told.
+Nothing is built and no message is sent per Job.
+The first rule held is that a Job searches beads before it reports a fault, attaches or files, and never asks who fixes it.
+
 ### Watches
 
 **A watch is a command Fleet runs for a Job, so no agent has to poll.** It is for what a pull request's reading cannot see: a deploy, an environment, a pipeline another branch's push starts.
@@ -876,8 +887,12 @@ Nothing here swaps: the owner swaps onto the snapshot as he swaps onto any.
   A car with no test chosen and none suggested passes.
   The verdict, `waiting`, `running`, `passed` or `failed`, is kept on the build note of the car's (branch, tip), with the tests that failed and the suggested ones the Job left out, and its note and card carry it as `lane`.
   The Job is told once a verdict at a tip: the tests that failed, and the suggested tests it left out.
-- **His Keep waits for the tests.** His Looks good on a car's Ready to try card is refused until the lane passed the car at that tip, and a car the lane has not seen is refused too.
-  Keep on a build he swapped onto passes over a branch whose tests have not passed at the tip the build holds: no approval is kept and its Job is not told to land.
+- **His approval does not wait for the tests, the landing does.**
+  His Looks good on a car's Ready to try card is kept at once, and closes the Job's `you_approved` gate, whether or not the lane has passed the car at that tip.
+  The Job lands only once the lane passed the car at that tip.
+  Where it had not, the Job is told he approved the look and it lands once its tests pass, and is told to land when the lane passes the car.
+  A failed lane tells it nothing to land.
+  Keep on a build he swapped onto does the same for a branch whose tests have not passed at the tip the build holds: its approval is kept and its note takes his verdict.
 - **He switches a car off the train**, with `switch_off_car`, which a Job cannot call.
   It takes the car off as its Job's `withdraw_preview` would: the offer goes, its open cards are withdrawn, and its tips are kept withdrawn, so the next build leaves it out.
   Its Job is told, and offers the branch again to put it back.
