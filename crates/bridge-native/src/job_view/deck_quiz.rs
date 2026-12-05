@@ -174,9 +174,9 @@ impl JobView {
 
     /// A number pressed on the card while a round is in front: that option of the question in front, Other one past the last,
     /// or a choice of the round's end.
-    pub(super) fn quiz_digit(&mut self, id: &str, item: &str, n: usize, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub(super) fn quiz_digit(&mut self, id: &str, item: &str, n: usize, add: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some((_, questions)) = self.quiz_card(id, item, cx) else { return false };
-        self.deck_digit(item, &questions, false, n, window, cx);
+        self.deck_digit(item, &questions, false, n, add, window, cx);
         true
     }
 

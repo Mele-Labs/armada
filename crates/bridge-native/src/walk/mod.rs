@@ -540,6 +540,19 @@ pub static WALKS: &[Walk] = &[
         ],
     },
     Walk {
+        name: "quiz-multi-pick",
+        title: "⌘ and a press, or ⌘ and a number, picks more than one option on any quiz question",
+        screen: Screen::Jobs,
+        scenario: "needs-quiz",
+        steps: &[
+            step("A press on a Job opens it on its quiz round", Verb::Press, "row", "Native Bridge foundation"),
+            step("Next goes to the second question, which takes one pick", Verb::Open("button", "Next"), "radio", "Until it ends"),
+            step("⌘ and a press picks the option and stays on the question", Verb::CmdPress, "radio", "Until it ends"),
+            step("⌘ and 2 picks the second option too, both are drawn as boxes, and the question stays in front", Verb::Key("cmd-2"), "checkbox", "Ten minutes, then ask"),
+            step("A plain press picks that one alone and goes on to the last question, as before", Verb::Open("checkbox", "Ten minutes, then ask"), "group", "Who flips a switch?"),
+        ],
+    },
+    Walk {
         name: "quiz-keeps-its-place",
         title: "A question the Job asks mid-round leaves the quiz where he was",
         screen: Screen::Jobs,

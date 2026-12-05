@@ -937,6 +937,8 @@ impl JobView {
         let Some(now) = queue.get(self.front_at(&id, &queue)).cloned() else { return };
         let key = event.keystroke.key.as_str();
         let plain = !event.keystroke.modifiers.modified();
+        let mods = event.keystroke.modifiers;
+        let cmd_only = mods.platform && !mods.shift && !mods.alt && !mods.control;
         if now.item.kind == Kind::Artifact {
             if let Some(artifact) = artifact_in(&now.item).map(str::to_string) {
                 let large = self.pages.get(&id).is_some_and(|page| page.cards.parts.any_large());
@@ -958,7 +960,13 @@ impl JobView {
             }
             // A number picks an option of the round's question in front, unless it is typed in the round's note or Other.
             digit if plain && now.item.kind == Kind::Quiz && self.dock_focus.is_focused(window) && digit.len() == 1 && digit.chars().all(|c| c.is_ascii_digit()) && digit != "0" => {
-                if self.quiz_digit(&id, &now.item.id, digit.parse::<usize>().unwrap_or(0), window, cx) {
+                if self.quiz_digit(&id, &now.item.id, digit.parse::<usize>().unwrap_or(0), false, window, cx) {
+                    cx.stop_propagation();
+                }
+            }
+            // ⌘ and a number adds that option to the question's picks; with no round in front it goes on to the tabs.
+            digit if cmd_only && now.item.kind == Kind::Quiz && self.dock_focus.is_focused(window) && digit.len() == 1 && digit.chars().all(|c| c.is_ascii_digit()) && digit != "0" => {
+                if self.quiz_digit(&id, &now.item.id, digit.parse::<usize>().unwrap_or(0), true, window, cx) {
                     cx.stop_propagation();
                 }
             }

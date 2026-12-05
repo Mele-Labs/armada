@@ -1174,13 +1174,21 @@ impl JobView {
                 }
                 cx.stop_propagation();
             }
-            key if !typing && key.len() == 1 && key.chars().all(|c| c.is_ascii_digit()) && !event.keystroke.modifiers.alt => {
+            key if !typing && key.len() == 1 && key.chars().all(|c| c.is_ascii_digit()) && !event.keystroke.modifiers.alt && !(event.keystroke.modifiers.platform && (event.keystroke.modifiers.shift || event.keystroke.modifiers.control)) => {
                 let n = key.parse::<usize>().unwrap_or(0);
                 if n >= 1 {
-                    if !(crate::ways::looks() && self.look_digit(n, window, cx)) {
-                        self.pick_digit(n, window, cx);
+                    // ⌘ and a number adds to a question's picks when a question is in front, and goes on to the tabs when none is.
+                    let add = event.keystroke.modifiers.platform;
+                    if add {
+                        if self.pick_digit(n, true, window, cx) {
+                            cx.stop_propagation();
+                        }
+                    } else {
+                        if !(crate::ways::looks() && self.look_digit(n, window, cx)) {
+                            self.pick_digit(n, false, window, cx);
+                        }
+                        cx.stop_propagation();
                     }
-                    cx.stop_propagation();
                 }
             }
             _ => {}

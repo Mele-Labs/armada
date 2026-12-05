@@ -159,7 +159,9 @@ impl JobView {
         let settled: Vec<bool> = (0..total).map(|at| deck.skipped[at] || !answers[at].1.is_empty()).collect();
         let all_settled = settled.iter().all(|one| *one);
         let here_settled = settled[front];
-        let multi = question.multi_select;
+        let asked_multi = question.multi_select;
+        // A question holding two picks draws its boxes as a several-pick question does, whatever it was asked as.
+        let multi = asked_multi || deck.picked[front].len() >= 2;
         let role = if multi { Role::CheckBox } else { Role::RadioButton };
         let page = self.pages.get(id);
         let looking = deck.hover.or(deck.focused).filter(|(at, _)| *at == front).map(|(_, n)| n);
@@ -213,7 +215,14 @@ impl JobView {
             let row_key = format!("answer:{key}:{front}:{n}");
             let mut row = self
                 .choice_row(row_key.clone(), n + 1, &option.label, if folded { "" } else { &option.description }, deck.picked[front].contains(&n), multi, None, look)
-                .on_click(cx.listener(move |this, _, window, cx| this.deck_pick(&deck_key, front, total, n, multi, window, cx)));
+                .tooltip(tip("Hold \u{2318} to pick more than one, by click or by number".into()))
+                .on_click(cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
+                    if event.modifiers().platform {
+                        this.deck_toggle(&deck_key, front, total, n, window, cx)
+                    } else {
+                        this.deck_pick(&deck_key, front, total, n, asked_multi, window, cx)
+                    }
+                }));
             // An option with a preview shows it while the pointer or the keys are on it, as Electron's.
             if let (false, Some(page)) = (option.preview.is_empty(), page) {
                 let spot = page.keys.spot(&row_key, cx);
@@ -251,7 +260,13 @@ impl JobView {
         let stills_of = stills;
         let stills = crate::option_pictures::stills(key, stills_of, deck.picked[front].first().copied(), self.port(cx), hue, look, &|n| {
             let deck_key = key.to_string();
-            Box::new(cx.listener(move |this, _, window, cx| this.deck_pick(&deck_key, front, total, n, multi, window, cx)))
+            Box::new(cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
+                if event.modifiers().platform {
+                    this.deck_toggle(&deck_key, front, total, n, window, cx)
+                } else {
+                    this.deck_pick(&deck_key, front, total, n, asked_multi, window, cx)
+                }
+            }))
         }, cx);
         // A pictured option is its card above; only options in words are rows.
         let pictured = |n: usize| stills_of.get(n).is_some_and(|option| option.picture.is_some());
@@ -412,12 +427,7 @@ impl JobView {
         deck.skipped[front] = false;
         deck.talking = None;
         if multi {
-            match deck.picked[front].iter().position(|one| *one == n) {
-                Some(at) => {
-                    deck.picked[front].remove(at);
-                }
-                None => deck.picked[front].push(n),
-            }
+            Self::flip_pick(&mut deck, front, n);
         } else {
             deck.picked[front] = vec![n];
             deck.other[front] = false;
@@ -431,6 +441,32 @@ impl JobView {
         self.aim(&format!("question:{key}"));
         window.focus(&self.dock_focus, cx);
         cx.notify();
+    }
+
+    /// ⌘ and a press, or ⌘ and a number: the option joins the picks of that question, or leaves them, on any question,
+    /// and the question stays in front.
+    pub(super) fn deck_toggle(&mut self, key: &str, front: usize, total: usize, n: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(id) = self.shown.clone() else { return };
+        let mut deck = self.deck_of(&id, key, total);
+        deck.skipped[front] = false;
+        deck.talking = None;
+        deck.front = front;
+        Self::flip_pick(&mut deck, front, n);
+        if let Some(dock) = self.dock_mut() {
+            dock.decks.insert(key.to_string(), deck);
+        }
+        self.aim(&format!("question:{key}"));
+        window.focus(&self.dock_focus, cx);
+        cx.notify();
+    }
+
+    fn flip_pick(deck: &mut Deck, front: usize, n: usize) {
+        match deck.picked[front].iter().position(|one| *one == n) {
+            Some(at) => {
+                deck.picked[front].remove(at);
+            }
+            None => deck.picked[front].push(n),
+        }
     }
 
     pub(super) fn deck_other(&mut self, key: &str, front: usize, total: usize, multi: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -471,19 +507,21 @@ impl JobView {
     }
 
     /// `1` to `9` pick that option of the front question, or Other one past the last.
-    pub(super) fn pick_digit(&mut self, n: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(id) = self.shown.clone() else { return };
+    pub(super) fn pick_digit(&mut self, n: usize, add: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(id) = self.shown.clone() else { return false };
         // A handoff card answers its option whichever way he answers questions.
         if let Some(row) = self.keyed_handoff(&id, cx) {
-            self.answer_handoff(&row, n - 1, super::handoff::Place::Needs, window, cx);
-            return;
+            if !add {
+                self.answer_handoff(&row, n - 1, super::handoff::Place::Needs, window, cx);
+            }
+            return !add;
         }
         // With buttons, a number presses that option of the question the keys are on, and answers it.
         if let Some((item, count)) = self.keyed_row(&id, cx) {
-            if (1..=count).contains(&n) {
+            if !add && (1..=count).contains(&n) {
                 self.answer_row(&item, n - 1, window, cx);
             }
-            return;
+            return !add;
         }
         let found = {
             let (things, _) = self.things(&id, cx);
@@ -504,12 +542,13 @@ impl JobView {
                 _ => None,
             })
         };
-        let Some((key, questions, no_other)) = found else { return };
-        self.deck_digit(&key, &questions, no_other, n, window, cx);
+        let Some((key, questions, no_other)) = found else { return !add };
+        self.deck_digit(&key, &questions, no_other, n, add, window, cx);
+        true
     }
 
     /// `n` on the deck under `key`: that option of the front question, Other one past the last, or a choice of a round's end.
-    pub(super) fn deck_digit(&mut self, key: &str, questions: &[AskedQuestion], no_other: bool, n: usize, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn deck_digit(&mut self, key: &str, questions: &[AskedQuestion], no_other: bool, n: usize, add: bool, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.shown.clone() else { return };
         let key = key.to_string();
         let deck = self.deck_of(&id, &key, questions.len());
@@ -517,12 +556,17 @@ impl JobView {
         let Some(question) = questions.get(front) else { return };
         // The round-end step of a quiz has the three options, keep going, wrap up and Other, in that order.
         if deck.ending {
-            if n <= 3 {
+            if n <= 3 && !add {
                 self.deck_end_pick(&key, n - 1, window, cx);
             }
             return;
         }
-        if n <= question.options.len() {
+        if add {
+            // ⌘ and a number adds an option to the picks; Other has no number to add.
+            if n <= question.options.len() {
+                self.deck_toggle(&key, front, questions.len(), n - 1, window, cx);
+            }
+        } else if n <= question.options.len() {
             self.deck_pick(&key, front, questions.len(), n - 1, question.multi_select, window, cx);
         } else if n == question.options.len() + 1 && !no_other {
             self.deck_other(&key, front, questions.len(), question.multi_select, window, cx);
