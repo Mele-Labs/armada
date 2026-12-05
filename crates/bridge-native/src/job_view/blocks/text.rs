@@ -19,6 +19,12 @@ impl BlockPage {
     /// The words of a text view in the document's type, selectable, a link to `#id` scrolling to that block.
     pub(super) fn words(&self, key: &str, size: Token, ink: Token, shape: &Rc<Shape>, cx: &Context<Self>) -> AnyElement {
         let look = &shape.look;
+        if let Some(field) = self.edit_field(key, Some(size), look) {
+            return match shape.body_font() {
+                Some(family) => div().w_full().font_family(family).child(field).into_any_element(),
+                None => field,
+            };
+        }
         let Some(state) = self.texts.get(key) else { return div().into_any_element() };
         let me = cx.weak_entity();
         let view = TextView::new(state)

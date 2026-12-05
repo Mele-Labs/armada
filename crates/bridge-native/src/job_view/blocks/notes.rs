@@ -321,6 +321,15 @@ impl BlockPage {
                     .child(label)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
+                        if label == "Edit" {
+                            this.selected = None;
+                            this.gutter.picked = None;
+                            gpui_base::TextSelection::clear(window, cx);
+                            if let Some(key) = this.selected_in.clone() {
+                                this.edit_words(key, quote.clone(), window, cx);
+                            }
+                            return;
+                        }
                         // On a draft the note is written beside the words and goes with his Ask for changes.
                         if this.place == super::Place::Noted {
                             this.selected = None;
@@ -355,7 +364,11 @@ impl BlockPage {
                 .shadow(look.shadows(token::SHADOW_OVERLAY))
                 .child(press("Comment", if whole { "Comment on the chart" } else { "Comment on the words you selected" }, "message-square"))
                 .child(div().w(look.length(token::BORDER_WIDTH)).h(look.length(token::SPACE_4)).bg(look.color(token::BORDER_SUBTLE)))
-                .child(press("Request change", if whole { "Ask the Job to change the chart" } else { "Ask the Job to change the words you selected" }, "pencil")),
+                .child(press("Request change", if whole { "Ask the Job to change the chart" } else { "Ask the Job to change the words you selected" }, "pencil"))
+                // A draft's words he may change himself, in place.
+                .when(!whole && self.selected_in.as_deref().is_some_and(|key| self.editable(key)), |bar| {
+                    bar.child(div().w(look.length(token::BORDER_WIDTH)).h(look.length(token::SPACE_4)).bg(look.color(token::BORDER_SUBTLE))).child(press("Edit", "Change the words you selected, in place", "square-pen"))
+                }),
             Role::Toolbar,
             if whole { "Selected chart" } else { "Selected words" },
         )

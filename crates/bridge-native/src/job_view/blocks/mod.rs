@@ -17,6 +17,7 @@ mod cards;
 mod chart;
 mod controls;
 mod draft;
+mod draft_edit;
 mod draft_notes;
 mod find;
 mod header;
@@ -93,6 +94,8 @@ pub(super) enum BlockEvent {
     Run(String),
     /// A note kept on a draft's words, to go with his Ask for changes. `on` is the key of the words he selected them in.
     Noted { block: String, quote: String, text: String, request: bool, on: Option<String> },
+    /// An edit kept on a draft's words: the draft's whole text with it, the key of the piece and the words it now holds.
+    Edited { text: String, on: String, words: String },
 }
 
 /// One margin thread as a note shows it.
@@ -209,6 +212,8 @@ pub(super) struct BlockPage {
     shape: RefCell<Option<(Look, Rc<Shape>)>>,
     /// The note he is writing on a draft's words.
     writing: Option<draft_notes::Writing>,
+    /// The piece of a draft's words he is changing in place.
+    editing: Option<draft_edit::Editing>,
     /// The code block whose Copy reads Copied, for a moment.
     copied: Option<String>,
     _copied: Option<gpui::Task<()>>,
@@ -271,6 +276,7 @@ impl BlockPage {
             at_match: 0,
             shape: RefCell::new(None),
             writing: None,
+            editing: None,
             copied: None,
             _copied: None,
             book: None,
@@ -325,6 +331,8 @@ impl BlockPage {
             }
         }
         self.gutter.cards.clear();
+        // A field open on the words that were is on text no longer held.
+        self.editing = None;
         self.texts = texts;
         self.marked = marked;
         self.painted.clear();

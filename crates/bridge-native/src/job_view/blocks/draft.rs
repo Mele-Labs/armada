@@ -136,7 +136,7 @@ impl JobView {
     /// A page for a draft, whose links open where they point and whose notes are kept under `name` for his Ask for changes.
     pub(in crate::job_view) fn draft_page(&mut self, job: &str, name: String, place: Place, window: &mut Window, cx: &mut Context<Self>) -> (Entity<BlockPage>, Subscription) {
         let made = cx.new(|cx| BlockPage::new(place, SharedString::from(job.to_string()), name.clone(), 0, window, cx));
-        let carrying = cx.subscribe_in(&made, window, move |this, page, event: &BlockEvent, _, cx| match event {
+        let carrying = cx.subscribe_in(&made, window, move |this, page, event: &BlockEvent, window, cx| match event {
             BlockEvent::Link(address) => cx.open_url(address),
             BlockEvent::Noted { block, quote, text, request, on } => {
                 let notes = this.block_pages.draft_notes.entry(name.clone()).or_default();
@@ -145,6 +145,7 @@ impl JobView {
                 page.update(cx, |page, cx| page.set_world(world, cx));
                 cx.notify();
             }
+            BlockEvent::Edited { text, on, words } => this.draft_edited(&name, text, on, words, window, cx),
             _ => {}
         });
         (made, carrying)
@@ -152,13 +153,16 @@ impl JobView {
 
     /// Each draft in the shown Job's thread, and the one the review sheet holds, drawn whole; one no longer there let go.
     pub(super) fn drafts_sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let rows = |items: &[ThreadItem], only: Option<&str>| -> Vec<(String, String, Vec<Block>)> {
+        let edits = &self.block_pages.draft_edits;
+        let rows = |job: &str, items: &[ThreadItem], only: Option<&str>| -> Vec<(String, String, Vec<Block>)> {
             items
                 .iter()
                 .filter_map(|item| match item {
                     ThreadItem::Row { row: SessionRow::Draft { id, title, text, blocks, settled, change: None, .. } } if only.is_none_or(|only| only == id) => {
                         let fixed = settled.as_ref().filter(|settled| settled.how == DraftHow::Fixed).and_then(|settled| settled.words.as_deref());
-                        Some((id.clone(), title.clone(), drawn_of(text, blocks.as_ref(), fixed)))
+                        // His edits, while the draft still asks and is the text they were made on.
+                        let edited = edits.get(&draft_key("sheet", job, id)).filter(|(was, _)| settled.is_none() && blocks.is_none() && was == text).map(|(_, now)| now.as_str());
+                        Some((id.clone(), title.clone(), drawn_of(text, blocks.as_ref(), fixed.or(edited))))
                     }
                     _ => None,
                 })
@@ -166,7 +170,7 @@ impl JobView {
         };
         let mut wanted: Vec<(String, String, Place, String, Vec<Block>)> = Vec::new();
         if let Some(job) = self.shown.clone() {
-            let drafts = self.thread(&job, cx).map(|held| rows(&held.items, None)).unwrap_or_default();
+            let drafts = self.thread(&job, cx).map(|held| rows(&job, &held.items, None)).unwrap_or_default();
             for (row, title, blocks) in drafts {
                 wanted.push((draft_key("ask", &job, &row), job.to_string(), Place::Preview, title.clone(), blocks.clone()));
                 wanted.push((draft_key("card", &job, &row), job.to_string(), Place::Draft, title, blocks));
@@ -174,7 +178,7 @@ impl JobView {
         }
         if let Some(item) = self.review_chosen().filter(|item| self.review_open() && item.kind == crate::job_view::review::Kind::Draft) {
             if let Some(row) = item.id.strip_prefix("draft:") {
-                let drafts = self.thread(&item.job, cx).map(|held| rows(&held.items, Some(row))).unwrap_or_default();
+                let drafts = self.thread(&item.job, cx).map(|held| rows(&item.job, &held.items, Some(row))).unwrap_or_default();
                 wanted.extend(drafts.into_iter().map(|(row, title, blocks)| (draft_key("sheet", &item.job, &row), item.job.clone(), Place::Noted, title, blocks)));
             }
         }
@@ -251,6 +255,56 @@ impl JobView {
     pub(in crate::job_view) fn draft_note_dropped(&mut self, cx: &mut Context<Self>) -> bool {
         let pages: Vec<Entity<BlockPage>> = self.block_pages.drafts.values().map(|(page, _)| page.clone()).collect();
         pages.into_iter().any(|page| page.update(cx, |page, cx| page.drop_note(cx)))
+    }
+
+    /// An edit kept on the sheet's draft `name`: the draft is drawn from the text with it, and a note on the words he
+    /// changed stays where the words he typed still hold what it quotes, and is let go where they do not.
+    #[allow(clippy::too_many_arguments)]
+    fn draft_edited(&mut self, name: &str, text: &str, on: &str, words: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let mut parts = name.split('\u{1f}').skip(1);
+        let (Some(job), Some(row)) = (parts.next(), parts.next()) else { return };
+        let Some(was) = self.draft_markdown(job, &format!("draft:{row}"), cx) else { return };
+        if text == was {
+            self.block_pages.draft_edits.remove(name);
+        } else {
+            self.block_pages.draft_edits.insert(name.to_string(), (was, text.to_string()));
+        }
+        if let Some(notes) = self.block_pages.draft_notes.get_mut(name) {
+            notes.retain(|note| note.on.as_deref() != Some(on) || crate::job_view::reader::locate(words, &note.quote).is_some());
+        }
+        self.drafts_sync(window, cx);
+        cx.notify();
+    }
+
+    /// The text of draft item `item` of Job `job` with his edits, where he made any to the text it holds now.
+    pub(in crate::job_view) fn draft_fixed_words(&self, job: &str, item: &str, cx: &gpui::App) -> Option<String> {
+        let row = item.strip_prefix("draft:")?;
+        let was = self.draft_markdown(job, item, cx)?;
+        self.block_pages.draft_edits.get(&draft_key("sheet", job, row)).filter(|(on, now)| *on == was && *now != was).map(|(_, now)| now.clone())
+    }
+
+    /// His edits to a draft went with his answer, or he answered it as the Job wrote it: they are let go.
+    pub(in crate::job_view) fn draft_edits_spent(&mut self, job: &str, item: &str) {
+        if let Some(row) = item.strip_prefix("draft:") {
+            self.block_pages.draft_edits.remove(&draft_key("sheet", job, row));
+        }
+    }
+
+    /// Esc while a draft's words are open to edit: the field shuts. False where none was open.
+    pub(in crate::job_view) fn draft_edit_dropped(&mut self, cx: &mut Context<Self>) -> bool {
+        let pages: Vec<Entity<BlockPage>> = self.block_pages.drafts.values().map(|(page, _)| page.clone()).collect();
+        pages.into_iter().any(|page| page.update(cx, |page, cx| page.drop_edit(cx)))
+    }
+
+    /// ⌘↵ while a draft's words are open to edit: the edit is kept, as ↵ keeps it. False where none was open.
+    pub(in crate::job_view) fn draft_edit_kept(&mut self, cx: &mut Context<Self>) -> bool {
+        let pages: Vec<Entity<BlockPage>> = self.block_pages.drafts.values().map(|(page, _)| page.clone()).collect();
+        pages.into_iter().any(|page| page.update(cx, |page, cx| page.keep_edit(cx)))
+    }
+
+    /// The caret is in the field on a draft's words: every key is the field's.
+    pub(in crate::job_view) fn draft_edit_typing(&self, window: &Window, cx: &gpui::App) -> bool {
+        self.block_pages.drafts.values().any(|(page, _)| page.read(cx).edit_focused(window, cx))
     }
 
     /// The caret is in a note box on the sheet's draft: every key is the box's.
@@ -348,6 +402,91 @@ mod tests {
         assert_eq!(on, [("Say what it waits on".to_string(), "b1".to_string(), words.trim().to_string())], "Ask for changes sends it on the block and the cell's words");
         let placed = page.read_with(cx, |page, _| page.placed.values().map(|(on, _)| on.clone()).collect::<Vec<_>>());
         assert_eq!(placed, [key], "the note stands on the cell");
+    }
+
+    /// The sheet's draft, with the words of the first cell of its Checks table selected by a drag across them.
+    fn cell_selected(cx: &mut gpui::TestAppContext) -> (gpui::Entity<JobView>, Entity<BlockPage>, String, &mut gpui::VisualTestContext) {
+        let (view, cx) = rooted_job(cx, "blocks-draft", "draft-job", size(px(2400.), px(1200.)), |_| {});
+        view.update_in(cx, |view, window, cx| view.review_all(window, cx));
+        redraw(cx);
+        redraw(cx);
+        let page = view.read_with(cx, |view, _| view.block_pages.drafts.get(&draft_key("sheet", "draft-job", "dra-1")).map(|(page, _)| page.clone())).expect("the sheet draws the draft");
+        let words = select_cell(&page, cx);
+        (view, page, words, cx)
+    }
+
+    fn select_cell(page: &Entity<BlockPage>, cx: &mut gpui::VisualTestContext) -> String {
+        let (key, cell) = page
+            .read_with(cx, |page, _| page.gutter.words.iter().filter(|(key, _)| key.ends_with("#c0.0")).map(|(key, laid)| (key.clone(), laid.get().0)).next())
+            .expect("the table's cells take words");
+        let words = page.read_with(cx, |page, _| page.plain.get(&key).map(|(_, words)| words.clone())).expect("the cell's words");
+        let (from, to) = (point(cell.left() + px(1.), cell.center().y), point(cell.right() - px(1.), cell.center().y));
+        cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
+        cx.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::default());
+        cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::default());
+        redraw(cx);
+        words
+    }
+
+    /// A press on a button of the bar over the words he selected: its Edit, not the sheet's own.
+    fn press_on_bar(cx: &mut gpui::VisualTestContext, name: &str) {
+        let at = cx
+            .update(|window, cx| {
+                let drawn = cx.global::<crate::labels::LabelBook>().drawn(window.window_handle().window_id()).to_vec();
+                let bar = drawn.iter().find(|one| one.role == Role::Toolbar && one.name == "Selected words")?.bounds;
+                drawn.iter().find(|one| one.role == Role::Button && one.name == name && bar.contains(&one.bounds.center())).map(|one| one.bounds.center())
+            })
+            .unwrap_or_else(|| panic!("{name} stands on the bar over the words"));
+        cx.simulate_click(at, Modifiers::none());
+        redraw(cx);
+    }
+
+    /// Edit on a cell's words opens a field holding them, and ↵ changes that cell of the draft's text and no other byte. A
+    /// note on the cell whose words the new ones still hold stays.
+    #[gpui::test]
+    fn edit_on_a_cells_words_changes_that_cell_of_the_draft_and_keeps_its_note(cx: &mut gpui::TestAppContext) {
+        const ITEM: &str = "draft:dra-1";
+        let (view, page, words, cx) = cell_selected(cx);
+        press_on_bar(cx, "Comment");
+        cx.simulate_input("Say what it waits on");
+        cx.simulate_keystrokes("enter");
+        redraw(cx);
+        select_cell(&page, cx);
+        press_on_bar(cx, "Edit");
+        assert!(cx.update(|window, cx| view.read(cx).draft_edit_typing(window, cx)), "the caret is in the field");
+        // The cell's words are selected in the field, so what he types takes their place.
+        let typed = format!("{words} tests");
+        cx.simulate_input(&typed);
+        cx.simulate_keystrokes("enter");
+        redraw(cx);
+        let was = view.read_with(cx, |view, cx| view.draft_markdown("draft-job", ITEM, cx)).expect("the Job's text");
+        let now = view.read_with(cx, |view, cx| view.draft_fixed_words("draft-job", ITEM, cx)).expect("the edit is held");
+        assert_eq!(now, was.replacen(&format!("| {words} |"), &format!("| {typed} |"), 1), "that cell changed and nothing else");
+        assert!(!cx.update(|window, cx| view.read(cx).draft_edit_typing(window, cx)), "the field shut");
+        let drawn = page.read_with(cx, |page, _| page.plain.values().any(|(_, one)| *one == typed));
+        assert!(drawn, "the sheet draws the cell's new words");
+        let notes = view.read_with(cx, |view, _| view.draft_item_notes("draft-job", ITEM));
+        assert_eq!(notes.len(), 1, "the note on the cell stays: its words are still in it");
+    }
+
+    /// Esc lets the field go with the draft as it was, and ⌘↵ in the field keeps the edit and never approves the draft.
+    #[gpui::test]
+    fn esc_lets_an_edit_go_and_cmd_enter_keeps_it_without_approving(cx: &mut gpui::TestAppContext) {
+        const ITEM: &str = "draft:dra-1";
+        let (view, page, words, cx) = cell_selected(cx);
+        press_on_bar(cx, "Edit");
+        cx.simulate_input("Dropped");
+        cx.simulate_keystrokes("escape");
+        redraw(cx);
+        assert_eq!(view.read_with(cx, |view, cx| view.draft_fixed_words("draft-job", ITEM, cx)), None, "Esc changed nothing");
+        assert!(view.read_with(cx, |view, _| view.review_open()), "and the sheet stays");
+        select_cell(&page, cx);
+        press_on_bar(cx, "Edit");
+        cx.simulate_input(&format!("{words} kept"));
+        cx.simulate_keystrokes("cmd-enter");
+        redraw(cx);
+        assert!(view.read_with(cx, |view, cx| view.draft_fixed_words("draft-job", ITEM, cx)).is_some_and(|now| now.contains(&format!("| {words} kept |"))), "⌘↵ kept the edit");
+        assert!(view.read_with(cx, |view, cx| view.job_asks("draft-job", None, cx).iter().any(|one| one.id == ITEM)), "and the draft still asks");
     }
 
     #[test]

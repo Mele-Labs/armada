@@ -1276,8 +1276,22 @@ impl JobView {
         if row.verdict.is_some() || item.read || item.kind.answers_inside() || item.kind == Kind::Question || !self.item_asks(&item, cx) {
             return;
         }
+        // A draft he edited in place is approved with his words, as Approve with fixes sends them.
+        if let Some(words) = (item.kind == Kind::Draft).then(|| self.draft_fixed_words(&item.job, &item.id, cx)).flatten() {
+            self.review_fix(&item, words, window, cx);
+            return;
+        }
         let body = answer_batch(&[&item], ItemHow::Approve, |_| String::new());
         self.review_send(vec![item], Verdict::Approved, "/sessions/items/answer", ipc::encode(&body), window, cx);
+    }
+
+    /// A draft approved with his words in place of the Job's: the bar's Approve with fixes, and Approve on a draft he edited
+    /// in place, here or on the Needs you card.
+    pub(super) fn review_fix(&mut self, item: &Item, words: String, window: &mut Window, cx: &mut Context<Self>) {
+        let body = fixed_body(&item.job, &item.id, words.clone());
+        self.draft_edits_spent(&item.job, &item.id);
+        self.sheet_settles(&item.job, &item.id, Some(super::acts::Answer::Fixed(words)), cx);
+        self.review_waiting(item, Verdict::Approved, "/sessions/waiting/answer", body, window, cx);
     }
 
     /// `C` and the bar's second button: the box opens in the bar, holding what was typed in it before.
@@ -1399,7 +1413,8 @@ impl JobView {
         let area = match held {
             Some(area) => area,
             None => {
-                let text = self.draft_text(&item, cx).unwrap_or_default();
+                // With the edits he made in place, where he made any.
+                let text = self.draft_fixed_words(&item.job, &item.id, cx).or_else(|| self.draft_text(&item, cx)).unwrap_or_default();
                 let area = cx.new(|cx| TextareaState::new(window, cx).auto_grow(4, 12));
                 area.update(cx, |area, cx| area.set_value(text, window, cx));
                 area
@@ -1432,13 +1447,13 @@ impl JobView {
             area.update(cx, |area, cx| area.focus(window, cx));
             return;
         }
+        // Words put back as the Job wrote them approve it as written, his edits in place let go.
         if Some(words.as_str()) == self.draft_text(&item, cx).as_deref() {
+            self.draft_edits_spent(&item.job, &item.id);
             self.review_approve(window, cx);
             return;
         }
-        let body = fixed_body(&item.job, &item.id, words.clone());
-        self.sheet_settles(&item.job, &item.id, Some(super::acts::Answer::Fixed(words)), cx);
-        self.review_waiting(&item, Verdict::Approved, "/sessions/waiting/answer", body, window, cx);
+        self.review_fix(&item, words, window, cx);
     }
 
     /// `D`: the chosen ask off his list, with no verdict. A build has no Dismiss: it is tried or sent back.
@@ -1780,7 +1795,10 @@ impl JobView {
         // ⌘↵ reaches the sheet as Send: in the bar's box or a margin box it sends his words, and anywhere else the ask's own
         // answer.
         if act.is("send_message") {
-            if self.review_editing(window, cx) {
+            // In the field on a draft's words ⌘↵ keeps the edit, and never approves.
+            if self.draft_edit_typing(window, cx) {
+                self.draft_edit_kept(cx);
+            } else if self.review_editing(window, cx) {
                 self.review_send_edit(window, cx);
             } else if self.review_noting(window, cx) {
                 self.review_send_changes(window, cx);
@@ -1798,7 +1816,7 @@ impl JobView {
 
     /// The registry's `review sheet` keys.
     fn review_sheet_act(&mut self, act: &crate::keymap::Act, window: &mut Window, cx: &mut Context<Self>) {
-        if self.review_noting(window, cx) || self.draft_note_typing(window, cx) {
+        if self.review_noting(window, cx) || self.draft_note_typing(window, cx) || self.draft_edit_typing(window, cx) {
             cx.propagate();
             return;
         }
@@ -1845,8 +1863,8 @@ impl JobView {
             // with its own focus, hears its Esc first.
             "escape" => {
                 // A list open over the bar's words goes first, then the panel over the page, then the Comment button over his
-                // selection, then the box, then the sheet.
-                if self.draft_note_dropped(cx) {
+                // selection, then the box, then the sheet. A field open on a draft's words, or a note box on them, shuts first.
+                if self.draft_edit_dropped(cx) || self.draft_note_dropped(cx) {
                 } else if self.review_note_offering(cx) {
                     if let Some(note) = self.review().and_then(|review| review.note.as_ref()).map(|held| held.note.clone()) {
                         note.update(cx, |note, cx| note.close_offer(cx));
@@ -1858,7 +1876,7 @@ impl JobView {
             }
             "tab" => self.review_tab(event.keystroke.modifiers.shift, window, cx),
             _ => {
-                let noting = self.review_noting(window, cx) || self.draft_note_typing(window, cx);
+                let noting = self.review_noting(window, cx) || self.draft_note_typing(window, cx) || self.draft_edit_typing(window, cx);
                 if !noting && self.margin_sheet_key(event, window, cx) {
                     cx.stop_propagation();
                     return;

@@ -891,7 +891,8 @@ impl JobView {
             let button = text_press(look, format!("first-changes:{}", item.id), "Ask for changes").tooltip(super::first_card::changes_tip(super::review::Ask::Draft, true).build());
             labelled(pressed(button, cx, move |this, window, cx| this.open_ask_note(&held, window, cx)), Role::Button, "Ask for changes")
         });
-        let copy = self.draft_markdown(now.job(), &item.id, cx).map(|markdown| {
+        // The words his Approve hands the Job: with his edits in place, where he made any.
+        let copy = self.draft_fixed_words(now.job(), &item.id, cx).or_else(|| self.draft_markdown(now.job(), &item.id, cx)).map(|markdown| {
             let key = format!("ask:{}", item.id);
             let said = if self.draft_copied(&key) { "Copied" } else { "Copy" };
             let held = key.clone();

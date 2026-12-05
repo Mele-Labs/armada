@@ -149,6 +149,9 @@ impl BlockPage {
 
     /// Marked words a press or a drag still lands on `reach` round them: a table cell's, its padding.
     pub(super) fn marked_within(&self, key: &str, words: &str, look: &Look, reach: gpui::Point<gpui::Pixels>) -> AnyElement {
+        if let Some(field) = self.edit_field(key, None, look) {
+            return field;
+        }
         let found = look.color(token::STATUS_AWAITING_REVIEW);
         let mut marks: Vec<(Range<usize>, Hsla)> = Vec::new();
         for note in self.world.notes.iter().flatten() {

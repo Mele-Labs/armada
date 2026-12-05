@@ -121,6 +121,11 @@ impl JobView {
 
     /// Approve on the first card: answered as the sheet's Approve answers it, and the next ask takes the card.
     pub(super) fn first_approve(&mut self, item: Item, window: &mut Window, cx: &mut Context<Self>) {
+        // A draft he edited in place is approved with his words, as the sheet's Approve sends them.
+        if let Some(words) = (item.kind == Kind::Draft).then(|| self.draft_fixed_words(&item.job, &item.id, cx)).flatten() {
+            self.review_fix(&item, words, window, cx);
+            return;
+        }
         let body = answer_batch(&[&item], ItemHow::Approve, |_| String::new());
         self.review_send(vec![item], Verdict::Approved, "/sessions/items/answer", ipc::encode(&body), window, cx);
     }
