@@ -40,7 +40,8 @@ The same Job proposing the same name again replaces its last, clears his ask for
 Another Job proposing that name is refused, since one name waits on one Job, and so is a name main's file already holds.
 
 The item, `component:<project>/<name>`, stands under the proposing Job's Needs you until he answers.
-It is answered on the component's page in the Design place, with `answer_component`, and never as a Needs you answer.
+Its row opens the component's page in the Design place, on the Project place's Design tab, where it is answered with `answer_component`, and never as a Needs you answer.
+The phone has no Design place, and its row opens the Job.
 
 | His answer | The Job is told | The proposal |
 |---|---|---|
