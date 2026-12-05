@@ -145,6 +145,7 @@ pub(super) fn read(mut face: Face, named: Option<&SharedString>) -> Face {
 /// The default the sheet's efforts and models start from, until Fleet has said its models.
 pub(super) fn tuning(models: Option<&ipc::ModelChoices>) -> Tuning {
     Tuning {
+        choices: models.cloned(),
         default_model: models.map(|read| read.session.clone().into()),
         models: models.map(|read| read.models.iter().map(|one| one.clone().into()).collect()).unwrap_or_default(),
         efforts: ["low", "medium", "high", "xhigh", "max"].iter().map(|one| one.to_string().into()).collect(),

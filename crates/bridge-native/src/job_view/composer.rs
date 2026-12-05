@@ -32,7 +32,7 @@ use super::keys;
 use super::format::{format_of, Format};
 use super::offer::{mention_of, Offer};
 use super::quick::Quick;
-use super::tune::{effort_meter, effort_place, trigger_name, TunePicker, Tuned};
+use super::tune::{agent_trigger, effort_meter, effort_place, models_of, InstallAsked, TunePicker, Tuned};
 use super::wire::Done;
 use super::{echoed, JobView, Page, Pending};
 use crate::assets::icon_path;
@@ -174,6 +174,8 @@ pub(super) struct JobBox {
     pub mode: Option<SessionMode>,
     pub model: Option<Option<String>>,
     pub effort: Option<Option<String>>,
+    /// The agent CLI picked for the next turn, where it differs from the Job's.
+    pub harness: Option<String>,
 }
 
 /// What the box has read from Fleet that is not about one Job.
@@ -1129,10 +1131,16 @@ impl JobView {
         (mode, model, effort)
     }
 
+    /// The agent CLI the next turn runs on: what was just picked, else the record's. `None` is the machine's own.
+    pub(super) fn harness_of(&self, id: &str, cx: &App) -> Option<String> {
+        let held = self.composer.boxes.get(id).and_then(|one| one.harness.clone());
+        held.or_else(|| self.record(id, cx).and_then(|job| job.hosted.as_ref()).and_then(|hosted| hosted.harness.clone()))
+    }
+
     pub(super) fn ask_tune(&mut self, id: SharedString, window: &mut Window, cx: &mut Context<Self>) {
         let (mode, model, effort) = self.tuning(&id, cx);
-        // No picker yet: the Job keeps the harness it has.
-        let harness = self.record(&id, cx).and_then(|job| job.hosted.as_ref()).and_then(|hosted| hosted.harness.clone());
+        // A tune names the harness it keeps: an absent one moves the Job back to the machine's own.
+        let harness = self.harness_of(&id, cx);
         let body = ipc::encode(&TuneSession { harness, session_id: Self::session_id(&id), model, effort, mode });
         let job = id.clone();
         let done: Done = Box::new(move |this, answer, _, cx| {
@@ -1144,7 +1152,7 @@ impl JobView {
                             cx.background_executor().timer(Duration::from_millis(2500)).await;
                             let _ = this.update(cx, |this, cx| {
                                 if let Some(one) = this.composer.boxes.get_mut(&job) {
-                                    (one.mode, one.model, one.effort) = (None, None, None);
+                                    (one.mode, one.model, one.effort, one.harness) = (None, None, None, None);
                                 }
                                 cx.notify();
                             });
@@ -1154,7 +1162,7 @@ impl JobView {
                 }
                 Err(why) => {
                     if let Some(one) = this.composer.boxes.get_mut(&job) {
-                        (one.mode, one.model, one.effort) = (None, None, None);
+                        (one.mode, one.model, one.effort, one.harness) = (None, None, None, None);
                     }
                     if let Some(page) = this.pages.get_mut(&job) {
                         page.refused = Some(why.into());
@@ -1214,17 +1222,36 @@ impl JobView {
         let (_, model, effort) = self.tuning(&id, cx);
         let models = self.composer.catalog.models.as_ref();
         let (offered, default) = (models.map(|models| models.offered.clone()), models.map(|models| models.session.clone()).unwrap_or_default());
+        let runs_on = models.map(|models| models.runs_on.clone()).unwrap_or_default();
+        let harness = self.harness_of(&id, cx);
         let back = window.focused(cx);
-        let picker = cx.new(|cx| TunePicker::new(offered, default, model, effort, at, cx));
+        let picker = cx.new(|cx| TunePicker::new(offered, default, model, effort, at, cx).with_harnesses(runs_on, harness));
         let tuned = cx.subscribe_in(&picker, window, move |this, _, tuned: &Tuned, window, cx| {
             if let Some(job) = this.shown.clone() {
                 let one = this.composer.box_of(&job);
                 one.model = Some(tuned.model.clone());
                 one.effort = Some(tuned.effort.clone());
+                one.harness = tuned.harness.clone();
                 this.ask_tune(job, window, cx);
             }
         });
-        self.open_popup(picker, back, vec![tuned], window, cx);
+        let install = cx.subscribe_in(&picker, window, |this, _, asked: &InstallAsked, window, cx| this.open_harness_setup(asked.harness.clone(), window, cx));
+        self.open_popup(picker, back, vec![tuned, install], window, cx);
+    }
+
+    /// The install and sign-in sheet for a harness this Mac has not installed, in place of the menu it was asked from.
+    pub(super) fn open_harness_setup(&mut self, harness: String, window: &mut Window, cx: &mut Context<Self>) {
+        let back = Some(self.composer.input.read(cx).focus_handle(cx));
+        let fleet = self.fleet.clone();
+        let sheet = cx.new(|cx| crate::harness_setup::HarnessSetupSheet::new(harness, fleet, window, cx));
+        // Set up on mock data: the menu finds the harness installed when it opens again.
+        let done = cx.subscribe_in(&sheet, window, |this, _, done: &crate::harness_setup::SetUp, _, cx| {
+            if let Some(one) = this.composer.catalog.models.as_mut().and_then(|models| models.runs_on.iter_mut().find(|one| one.name == done.harness)) {
+                one.installed = true;
+            }
+            cx.notify();
+        });
+        self.open_popup(sheet, back, vec![done], window, cx);
     }
 
     /// Show a menu or picker over the box, give it the keys, and give them back where they were when it shuts.
@@ -1253,7 +1280,9 @@ impl JobView {
         let (_, model, effort) = self.tuning(id, cx);
         let models = self.composer.catalog.models.as_ref();
         let default = models.map(|models| models.session.as_str()).unwrap_or_default();
-        trigger_name(models.map(|models| models.offered.as_slice()), default, model.as_deref(), effort.as_deref()).1.into()
+        let runs_on = models.map_or(&[][..], |models| models.runs_on.as_slice());
+        let harness = self.harness_of(id, cx);
+        agent_trigger(runs_on, harness.as_deref(), (models.map(|models| models.offered.as_slice()), default), model.as_deref(), effort.as_deref()).1.into()
     }
 
     // ---- drawing -------------------------------------------------------------------------
@@ -1396,8 +1425,11 @@ impl JobView {
         let models = self.composer.catalog.models.as_ref();
         let offered = models.map(|models| models.offered.as_slice());
         let default = models.map(|models| models.session.as_str()).unwrap_or_default();
-        let (shown, tune_said) = trigger_name(offered, default, model.as_deref(), effort.as_deref());
-        let (steps, lit) = effort_place(offered, default, model.as_deref(), effort.as_deref());
+        let runs_on = models.map_or(&[][..], |models| models.runs_on.as_slice());
+        let harness = self.harness_of(id, cx);
+        let (shown, tune_said) = agent_trigger(runs_on, harness.as_deref(), (offered, default), model.as_deref(), effort.as_deref());
+        let (offered, default) = models_of(runs_on, harness.as_deref(), (offered, default));
+        let (steps, lit) = effort_place(offered, &default, model.as_deref(), effort.as_deref());
         let meter = (steps > 0).then(|| effort_meter(look, steps, lit).into_any_element());
         let card = self.held_card(id, cx);
         // A held Job's Send reads Start, and works on an empty box where Fleet gave no first message.
@@ -1430,7 +1462,7 @@ impl JobView {
             "Permission mode",
         );
         let tune_button = labelled(
-            self.bar_button(look, "tune", None, shown.into(), off.clone().unwrap_or_else(|| "The model and effort the next turn runs on".into()), meter, narrow, off.is_some())
+            self.bar_button(look, "tune", None, shown.into(), off.clone().unwrap_or_else(|| "The agent, model and effort the next turn runs on".into()), meter, narrow, off.is_some())
                 .when(off.is_none(), |button| button.on_click(cx.listener(|this, _, window, cx| this.open_tune(window, cx)))),
             Role::Button,
             tune_said,

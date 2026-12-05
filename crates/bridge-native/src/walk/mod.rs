@@ -22,6 +22,7 @@ pub mod explain_button;
 pub mod feature_gallery;
 pub mod file_viewer;
 pub mod first_mate;
+pub mod harness_picker;
 pub mod leads;
 pub mod fleet;
 pub mod ideas_tab;
@@ -443,6 +444,13 @@ static EDGE: [Step; total(EDGE_PARTS)] = joined(EDGE_PARTS);
 
 /// Every walk this build can play, by name.
 pub static WALKS: &[Walk] = &[
+    Walk {
+        name: harness_picker::NAME,
+        title: "The agent a Job runs on: the composer's menu, installing and signing in Codex, a review run's agent, and Settings",
+        screen: Screen::Jobs,
+        scenario: "job-view-composer",
+        steps: harness_picker::STEPS,
+    },
     Walk {
         name: "first-mate",
         title: "First mate: its row, and the item it brings you",
@@ -3440,10 +3448,10 @@ pub static WALKS: &[Walk] = &[
             step("The permission mode is a menu", Verb::Press, "button", "Permission mode"),
             step("↓ to Ask, which asks before it edits or runs anything", Verb::Key("down"), "menu", "Permission mode"),
             step("Enter picks it, and the box says so at once", Verb::Key("enter"), "button", "Permission mode"),
-            step("The model and effort picker opens upward", Verb::Press, "button", "Model Sonnet 5.5, effort low"),
+            step("The model and effort picker opens upward", Verb::Press, "button", "Claude Code, model Sonnet 5.5, effort low"),
             step("The arrows move the model and slide the effort", Verb::Key("up"), "dialog", "Model and effort"),
             step("Right slides the effort up", Verb::Key("right"), "dialog", "Model and effort"),
-            step("Esc puts it away; the trigger names the pick", Verb::Key("escape"), "button", "Model Opus 5.5, effort medium"),
+            step("Esc puts it away; the trigger names the pick", Verb::Key("escape"), "button", "Claude Code, model Opus 5.5, effort medium"),
             step("The quick bar keeps lines he saved, pinned first", Verb::Look, "button", "Keep going"),
             step("A right press on a line opens its menu", Verb::RightPress("Keep going"), "menuitem", "Unpin"),
             step("Esc shuts it", Verb::Key("escape"), "button", "Keep going"),

@@ -4,13 +4,13 @@
 
 use super::{answer, press_on, step, Step, Verb};
 
-pub static STEPS: [Step; 54] = [
+pub static STEPS: [Step; 53] = [
     step("⌘N opens the sheet over the screen, and the keys are in the request", Verb::Key("cmd-n"), "dialog", "Dispatch"),
     step("The Job's glyph stands at the start of the line", Verb::Look, "img", "Job"),
-    step("The project is one picker at the start of the band; Model and Effort sit by the act and show their default", Verb::Look, "combobox", "Project"),
+    step("The project is one picker at the start of the band; the agent button sits by the act and shows the agent and model a Job runs on", Verb::Look, "combobox", "Project"),
     press_on("Its list holds his projects, each with its repository on a line under the name, then every repository under No project", "combobox", "Project", "menuitemcheckbox", "Storefront, sample-web"),
     step("Esc shuts the list", Verb::Key("escape"), "textbox", "Request"),
-    press_on("The Model list opens under it", "combobox", "Model", "menu", "Model"),
+    press_on("The agent menu opens under it: the agents on the left, the picked one's models and effort on the right", "combobox", "Claude Code, model Opus 5.5, effort auto", "menu", "Agent"),
     step("Esc shuts the list and the keys go back to the request", Verb::Key("escape"), "textbox", "Request"),
     step("Typing reads the repository: the mark turns to a spinner", Verb::Typed("Fix the flaky login test in sample-api"), "img", "Project, finding"),
     answer("Fleet found sample-api in the words: the picker names its project, Storefront, with sample-api beside it", "found", "combobox", "Project Storefront, sample-api"),
@@ -42,7 +42,7 @@ pub static STEPS: [Step; 54] = [
     step("Esc shuts it", Verb::Key("escape"), "combobox", "Project"),
     answer("A project removed since the window picked it: Fleet's refusal, in its own words, over the band", "refuse-member", "alert", "there is no project storefront"),
     step("Esc shuts the sheet", Verb::Key("escape"), "heading", "armada"),
-    // Tab: the request, its +, Attach, Draw sketch and Talk, the project, Model, Effort, Queue for later, Draft, Start, then the card under the sheet.
+    // Tab: the request, its +, Attach, Draw sketch and Talk, the project, the agent, Queue for later, Draft, Start, then the card under the sheet.
     step("The sheet again from rest, to walk the order Tab takes", Verb::Fresh, "heading", "armada"),
     step("⌘N opens the sheet, and the keys are in the request", Verb::Key("cmd-n"), "dialog", "Dispatch"),
     step("A request that names a repository", Verb::Typed("Fix the flaky login test in sample-api"), "img", "Project, finding"),
@@ -52,8 +52,7 @@ pub static STEPS: [Step; 54] = [
     step("Tab goes on to Draw sketch", Verb::Key("tab"), "button", "Draw sketch"),
     step("Tab goes on to Talk", Verb::Key("tab"), "button", "Talk"),
     step("Tab goes on to the project", Verb::Key("tab"), "combobox", "Project Storefront, sample-api"),
-    step("Tab goes on to Model", Verb::Key("tab"), "combobox", "Model"),
-    step("Tab goes on to Effort", Verb::Key("tab"), "combobox", "Effort"),
+    step("Tab goes on to the agent", Verb::Key("tab"), "combobox", "Claude Code, model Opus 5.5, effort auto"),
     step("Tab goes on to Queue for later", Verb::Key("tab"), "button", "Queue for later"),
     step("Tab goes on to Draft", Verb::Key("tab"), "button", "Draft"),
     step("Tab goes on to Start", Verb::Key("tab"), "button", "Start"),
