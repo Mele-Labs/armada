@@ -564,7 +564,7 @@ impl Render for TunePicker {
             });
             div()
                 .flex_none()
-                .w(look.length(token::SPACE_12) * 3.5)
+                .w(look.length(token::SPACE_12) * 4.5)
                 .flex()
                 .flex_col()
                 .pr(look.length(token::SPACE_1))
@@ -622,7 +622,7 @@ impl Render for TunePicker {
                     .occlude()
                     .when(!below, |panel| panel.mb(look.length(token::SPACE_2)))
                     .when(below, |panel| panel.mt(look.length(token::SPACE_1)))
-                    .w(look.length(token::SPACE_12) * if two { 9.5 } else if review { 7.5 } else { 6. })
+                    .w(look.length(token::SPACE_12) * if two { 10.5 } else if review { 7.5 } else { 6. })
                     .flex()
                     .when(!two, |panel| panel.flex_col())
                     .p(look.length(token::SPACE_1))
