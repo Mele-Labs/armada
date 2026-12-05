@@ -1,0 +1,600 @@
+//! A document a Job wrote as blocks (`ipc::blocks`), drawn here rather than in a web view: a page whose path ends in `.json`.
+//!
+//! | Part | Draws |
+//! |---|---|
+//! | Find | ⌘F's box in the reader's controls, each match marked and stepped through (`find.rs`) |
+//! | Header | The title, one quiet line, and what changed as one line with Show (`header.rs`) |
+//! | Blocks | Each block by its `type`, on its surface, in grids and stacks (`layout.rs` and a file a group) |
+//! | Notes | His requests at the top, then each margin thread level with its words, a line joining them (`notes.rs`) |
+//!
+//! The contents are a menu in the reader's controls (`sync.rs`). A narrow pane puts each note under its paragraph. The page is
+//! read from Fleet by the Job view (`sync.rs`), which hands it what Fleet holds besides: the threads, the votes, and the
+//! Jobs and pull requests its cards name.
+
+mod buttons;
+mod card;
+mod cards;
+mod chart;
+mod controls;
+mod find;
+mod header;
+mod layout;
+mod notes;
+mod sync;
+mod table;
+mod takes;
+mod text;
+mod theme;
+
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
+
+use gpui::{div, prelude::*, px, AnyElement, Bounds, Context, Entity, EventEmitter, Pixels, Role, ScrollHandle, SharedString, Subscription, Window};
+use gpui_component::input::{InputEvent, InputState};
+use gpui_component::text::TextViewState;
+use ipc::blocks::{BlockBody, BlockDocument};
+
+pub(super) use sync::Held;
+use find::find_key;
+
+use crate::graph::compile::Chart;
+use crate::labels::labelled;
+use crate::look::{token, ActiveLook, Look, Token};
+use theme::Shape;
+
+/// Where a block page is drawn: in its Job's tab, in the review sheet, or as the miniature on its card in the thread.
+/// Each has a page of its own, so no two share an element.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(super) enum Place {
+    Tab,
+    Sheet,
+    Card,
+}
+
+/// How large a card's miniature draws the page.
+const MINIATURE: f32 = 0.72;
+
+/// The page as read from Fleet.
+enum Read {
+    Waiting,
+    Ready(Rc<BlockDocument>),
+    Refused(SharedString),
+}
+
+/// What a press in the page asks of the Job view, which holds the wire and the margin.
+#[derive(Clone, Debug)]
+pub(super) enum BlockEvent {
+    /// Send pick on a takes block.
+    Vote { block: String, take: String },
+    /// Comment or Request change on words he selected, or Ask for changes on a takes block. `at` is where the words stand
+    /// in the page, so the comment opens under them.
+    Comment { quote: String, block: String, section: String, at: Option<Bounds<Pixels>> },
+    /// A note pressed: its thread opens.
+    Note { thread: String, at: Option<Bounds<Pixels>> },
+    /// His requests' Send.
+    SendHeld,
+    OpenJob(String),
+    OpenPull(u64),
+    /// A link to a place outside the document.
+    Link(String),
+    /// Run on a code block the Job offers to run: the command, run on his Mac as a thread's run is.
+    Run(String),
+}
+
+/// One margin thread as a note shows it.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct Note {
+    pub thread: String,
+    pub block: String,
+    pub quote: String,
+    /// Held to go with his other requests.
+    pub request: bool,
+    /// His first words on it.
+    pub said: String,
+    /// The agent's newest answer, where it has one.
+    pub answer: Option<String>,
+}
+
+/// What a Job or pull request card draws, from Fleet where Fleet has it, else from the snapshot.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) struct CardFacts {
+    pub title: String,
+    pub glyph: &'static str,
+    pub word: SharedString,
+    pub hue: Token,
+    /// How far along, 0 to 1, where Fleet says.
+    pub progress: Option<f32>,
+    pub line: Option<String>,
+    /// Fleet has it, so a press opens it.
+    pub live: bool,
+}
+
+/// What the Job view knows that the document does not: where it stands, its talk, its votes and what its cards name.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub(super) struct World {
+    pub project: Option<String>,
+    /// The day the newest revision was written, as `3 Dec`.
+    pub when: Option<String>,
+    /// The Job that writes it is still at work.
+    pub live: bool,
+    /// The open margin threads, oldest first. None where this place has no margin.
+    pub notes: Option<Vec<Note>>,
+    /// The newest pick cast on each takes block, by its id.
+    pub votes: HashMap<String, String>,
+    /// Each command run from the Job's view, by its words: its glyph and its words, as a thread's run reads.
+    pub runs: HashMap<String, (&'static str, SharedString)>,
+    pub jobs: HashMap<String, CardFacts>,
+    pub pulls: HashMap<u64, CardFacts>,
+}
+
+/// One block document, drawn natively. **Render only reads**: what it draws is worked out as the page arrives.
+pub(super) struct BlockPage {
+    pub place: Place,
+    pub job: SharedString,
+    pub page: String,
+    /// The revision wanted, the newest the thread names.
+    pub revision: u32,
+    read: Read,
+    /// The words of each prose, callout, quote and take, by block id (a take's as `block/take`), each a view of its own
+    /// so a selection and the marks on it are kept.
+    texts: HashMap<String, Entity<TextViewState>>,
+    /// Each chart block's drawing, or why it has none.
+    charts: HashMap<String, Result<Rc<Chart>, String>>,
+    /// Where each block was laid out, in the window: a note stands level with its block, and a jump scrolls to it.
+    bounds: HashMap<String, Rc<Cell<Bounds<Pixels>>>>,
+    /// The page's own frame in the window, and the width it was laid out at.
+    frame: Rc<Cell<Bounds<Pixels>>>,
+    scroll: ScrollHandle,
+    pub world: World,
+    show_changes: bool,
+    /// The thread whose note, line and words are lit.
+    lit: Option<String>,
+    /// Where the notes' words and cards were laid out.
+    gutter: notes::Gutter,
+    /// The marks each view was last given, so a view is told only when they move: its notify comes back here.
+    painted: HashMap<String, Vec<(std::ops::Range<usize>, gpui::Hsla)>>,
+    /// The take he chose on each takes block, before he sends it.
+    picks: HashMap<String, String>,
+    /// Picks sent from here that Fleet's list has not caught up with.
+    sent: HashMap<String, String>,
+    /// A takes block whose vote is on its way.
+    sending: Option<String>,
+    /// What Fleet said when it refused a vote.
+    said: Option<SharedString>,
+    /// Words he selected, and the block they are in.
+    selected: Option<(String, String)>,
+    /// Where the pointer went down, while a drag may be selecting words.
+    down: Option<gpui::Point<Pixels>>,
+    search: Entity<InputState>,
+    query: String,
+    /// Whether the find box is open.
+    pub finding: bool,
+    /// Every place the find box's words were found, in the page's order: a text view's key and the words' range in it.
+    matches: Vec<(String, std::ops::Range<usize>)>,
+    /// The match the page went to.
+    at_match: usize,
+    shape: RefCell<Option<(Look, Rc<Shape>)>>,
+    /// The code block whose Copy reads Copied, for a moment.
+    copied: Option<String>,
+    _copied: Option<gpui::Task<()>>,
+    /// Watches the Job's graphs while a chart names one of them.
+    book: Option<Subscription>,
+    _watch: Vec<Subscription>,
+}
+
+impl EventEmitter<BlockEvent> for BlockPage {}
+
+impl BlockPage {
+    pub(super) fn new(place: Place, job: SharedString, page: String, revision: u32, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Find"));
+        let typed = cx.subscribe_in(&search, window, |this: &mut BlockPage, search, event: &InputEvent, _, cx| match event {
+            // The box says it changed when its words did not, too: only new words find again, so a step is not undone.
+            InputEvent::Change => {
+                let query = search.read(cx).value().trim().to_string();
+                if query != this.query {
+                    this.query = query;
+                    crate::drafts::keep(&find_key(&this.job, &this.page), &this.query, cx);
+                    this.find(cx);
+                }
+            }
+            InputEvent::PressEnter { shift, .. } => this.find_step(if *shift { -1 } else { 1 }, cx),
+            _ => {}
+        });
+        BlockPage {
+            place,
+            job,
+            page,
+            revision,
+            read: Read::Waiting,
+            texts: HashMap::new(),
+            charts: HashMap::new(),
+            bounds: HashMap::from([(layout::COLUMN.to_string(), Rc::new(Cell::new(Bounds::default())))]),
+            frame: Rc::new(Cell::new(Bounds::default())),
+            scroll: ScrollHandle::new(),
+            world: World::default(),
+            show_changes: false,
+            lit: None,
+            painted: HashMap::new(),
+            gutter: notes::Gutter::default(),
+            picks: HashMap::new(),
+            sent: HashMap::new(),
+            sending: None,
+            said: None,
+            selected: None,
+            down: None,
+            search,
+            query: String::new(),
+            finding: false,
+            matches: Vec::new(),
+            at_match: 0,
+            shape: RefCell::new(None),
+            copied: None,
+            _copied: None,
+            book: None,
+            _watch: vec![typed],
+        }
+    }
+
+    /// The document, once it has come.
+    pub(super) fn document(&self) -> Option<&Rc<BlockDocument>> {
+        match &self.read {
+            Read::Ready(document) => Some(document),
+            _ => None,
+        }
+    }
+
+    /// Fleet's answer: the document, its words made into views and its charts drawn, or why it did not read.
+    pub(super) fn arrived(&mut self, read: Result<BlockDocument, String>, cx: &mut Context<Self>) {
+        let document = match read {
+            Ok(document) => Rc::new(document),
+            Err(why) => {
+                self.read = Read::Refused(why.into());
+                cx.notify();
+                return;
+            }
+        };
+        let mut texts = HashMap::new();
+        let mut watch = Vec::new();
+        for block in document.every_block() {
+            let id = key_of(block);
+            self.bounds.entry(id.clone()).or_insert_with(|| Rc::new(Cell::new(Bounds::default())));
+            let mut words = |key: String, source: &str| {
+                let state = cx.new(|cx| TextViewState::markdown(source, cx));
+                watch.push(cx.observe(&state, move |this: &mut BlockPage, state, cx| this.text_moved(&state, cx)));
+                texts.insert(key, state);
+            };
+            match &block.body {
+                BlockBody::Prose { text, .. } | BlockBody::Callout { text, .. } | BlockBody::Quote { text, .. } => words(id.clone(), text),
+                BlockBody::Takes { takes, .. } => {
+                    for take in takes {
+                        if let Some(text) = &take.text {
+                            words(format!("{id}/{}", take.id), text);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        self.gutter.words = texts.keys().map(|key| (key.clone(), Rc::default())).collect();
+        self.gutter.cards.clear();
+        self.texts = texts;
+        self.painted.clear();
+        self._watch.truncate(1);
+        self._watch.extend(watch);
+        self.read = Read::Ready(document);
+        self.draw_charts(cx);
+        self.paint(cx);
+        cx.notify();
+    }
+
+    /// A new revision is wanted: the words stand until it comes.
+    pub(super) fn newer(&mut self, revision: u32) -> bool {
+        if self.revision == revision {
+            return false;
+        }
+        self.revision = revision;
+        true
+    }
+
+    /// What Fleet holds besides the document moved: drawn again, the marks too.
+    pub(super) fn set_world(&mut self, world: World, cx: &mut Context<Self>) {
+        if self.world == world {
+            return;
+        }
+        // A pick Fleet now lists is Fleet's to say.
+        self.sent.retain(|block, take| world.votes.get(block) != Some(take));
+        self.world = world;
+        self.paint(cx);
+        cx.notify();
+    }
+
+    /// A vote went: the takes show it. A refusal keeps his pick and says why.
+    pub(super) fn voted(&mut self, block: &str, take: Result<String, String>, cx: &mut Context<Self>) {
+        self.sending = None;
+        match take {
+            Ok(take) => {
+                self.sent.insert(block.to_string(), take);
+                self.said = None;
+            }
+            Err(why) => self.said = Some(why.into()),
+        }
+        cx.notify();
+    }
+
+    /// The look the document is drawn in, worked out again only when the app's theme moves.
+    fn shape(&self, app: &Look) -> Rc<Shape> {
+        let mut held = self.shape.borrow_mut();
+        if let Some((seen, shape)) = held.as_ref().filter(|(seen, _)| seen == app) {
+            let _ = seen;
+            return shape.clone();
+        }
+        let theme = self.document().map(|document| document.theme.clone()).unwrap_or_default();
+        let mut shape = Shape::of(&theme, app);
+        if self.place == Place::Card {
+            shape.look = shape.look.scaled(MINIATURE);
+        }
+        let shape = Rc::new(shape);
+        *held = Some((app.clone(), shape.clone()));
+        shape
+    }
+
+    /// A text view moved, by a selection or a layout: its marks are laid again once its words are.
+    fn text_moved(&mut self, state: &Entity<TextViewState>, cx: &mut Context<Self>) {
+        let Some(key) = self.texts.iter().find(|(_, one)| *one == state).map(|(key, _)| key.clone()) else { return };
+        self.paint_one(&key, state, cx);
+    }
+
+    /// Every view's marks laid again.
+    fn paint(&mut self, cx: &mut Context<Self>) {
+        let all: Vec<(String, Entity<TextViewState>)> = self.texts.iter().map(|(key, state)| (key.clone(), state.clone())).collect();
+        for (key, state) in all {
+            self.paint_one(&key, &state, cx);
+        }
+    }
+
+    /// One view's marks: each note's words in its hue, lit while its note is, and what the search found.
+    fn paint_one(&mut self, key: &str, state: &Entity<TextViewState>, cx: &mut Context<Self>) {
+        use gpui_component::text::RangeHighlight;
+        let look = cx.look().clone();
+        let text = state.read(cx).rendered_text().as_str().to_string();
+        if text.is_empty() {
+            return;
+        }
+        let mut marks: Vec<(std::ops::Range<usize>, gpui::Hsla)> = Vec::new();
+        for note in self.world.notes.iter().flatten().filter(|note| note.block == key) {
+            let Some(range) = super::reader::locate(&text, &note.quote) else { continue };
+            let lit = self.lit.as_deref() == Some(note.thread.as_str());
+            marks.push((range, note_ink(&look, note.request).opacity(if lit { 0.4 } else { 0.2 })));
+        }
+        for (at, (_, range)) in self.matches.iter().enumerate().filter(|(_, (on, _))| on == key) {
+            let current = at == self.at_match;
+            marks.push((range.clone(), look.color(token::STATUS_AWAITING_REVIEW).opacity(if current { 0.75 } else { 0.3 })));
+        }
+        if self.painted.get(key).map_or(marks.is_empty(), |was| *was == marks) {
+            return;
+        }
+        self.painted.insert(key.to_string(), marks.clone());
+        state.update(cx, |state, cx| {
+            if marks.is_empty() {
+                state.clear_range_highlights(cx);
+            } else {
+                state.set_range_highlights(marks.into_iter().map(|(range, ink)| RangeHighlight::new(range, ink)).collect::<Vec<_>>(), cx).ok();
+            }
+        });
+    }
+
+    /// The note of thread `thread` lit, or none.
+    fn light(&mut self, thread: Option<String>, cx: &mut Context<Self>) {
+        if self.lit == thread {
+            return;
+        }
+        self.lit = thread;
+        self.paint(cx);
+        cx.notify();
+    }
+
+    /// The page scrolled so block `block` stands at the top of the view.
+    pub(super) fn go_to(&mut self, block: &str, cx: &mut Context<Self>) {
+        let Some(bounds) = self.bounds.get(block).map(|cell| cell.get()) else { return };
+        let view = self.scroll.bounds();
+        let offset = self.scroll.offset();
+        let into = bounds.top() - view.top() - offset.y;
+        let room = cx.look().length(token::SPACE_4);
+        self.scroll.set_offset(gpui::point(offset.x, -(into - room).max(px(0.))));
+        cx.notify();
+    }
+
+    /// The level-2 headings, by id and words: the contents.
+    fn heads(&self) -> Vec<(String, String)> {
+        let Some(document) = self.document() else { return Vec::new() };
+        document
+            .every_block()
+            .into_iter()
+            .filter_map(|block| match &block.body {
+                BlockBody::Heading { text, level: 2 } => Some((key_of(block), text.clone())),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The heading the words are at: the last whose top has reached the top of the view.
+    fn on_head(&self, heads: &[(String, String)], look: &Look) -> Option<String> {
+        let top = self.scroll.bounds().top() + look.length(token::SPACE_6);
+        let mut on = heads.first().map(|(id, _)| id.clone());
+        for (id, _) in heads {
+            if self.bounds.get(id).is_some_and(|bounds| bounds.get().top() <= top && bounds.get().size.height > px(0.)) {
+                on = Some(id.clone());
+            }
+        }
+        // At the foot of the page the last sections cannot reach the top: the last is marked there.
+        let (at, most) = (self.scroll.offset().y, self.scroll.max_offset().y);
+        if most > px(0.) && -at >= most - px(1.) {
+            on = heads.last().map(|(id, _)| id.clone()).or(on);
+        }
+        on
+    }
+
+    /// Where the words of block `block` stand, in the page's own frame.
+    fn spot(&self, block: &str) -> Option<Bounds<Pixels>> {
+        let bounds = self.bounds.get(block)?.get();
+        let frame = self.frame.get();
+        Some(Bounds { origin: bounds.origin - frame.origin, size: bounds.size })
+    }
+
+    /// The section a block stands under, by its heading's words.
+    fn section_of(&self, block: &str) -> String {
+        let Some(document) = self.document() else { return String::new() };
+        let mut section = String::new();
+        for one in document.every_block() {
+            if let BlockBody::Heading { text, level: 2 } = &one.body {
+                section = text.clone();
+            }
+            if key_of(one) == block {
+                break;
+            }
+        }
+        section
+    }
+}
+
+/// A block's key: its id, or for one the Job left unnamed, where it lies in the page held, which does not move while the
+/// page is held. Its words, bounds and marks are kept under it.
+pub(super) fn key_of(block: &ipc::blocks::Block) -> String {
+    block.id.clone().unwrap_or_else(|| format!("~b{:x}", block as *const ipc::blocks::Block as usize))
+}
+
+/// A note's hue: his requests in the review hue, comments in the accent.
+fn note_ink(look: &Look, request: bool) -> gpui::Hsla {
+    look.color(if request { token::STATUS_AWAITING_REVIEW } else { token::ACCENT })
+}
+
+/// How wide the pane is, as it decides what draws.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Room {
+    /// The words with the notes beside them.
+    Wide,
+    /// Each note under its paragraph.
+    Narrow,
+}
+
+impl Room {
+    fn of(width: Pixels, look: &Look) -> Room {
+        let column = look.length(token::SPACE_12) * 12.;
+        let gutter = look.length(token::SPACE_12) * 5.;
+        if width >= column + gutter + look.length(token::SPACE_8) * 3. {
+            Room::Wide
+        } else {
+            Room::Narrow
+        }
+    }
+}
+
+impl Render for BlockPage {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let app = cx.look().clone();
+        let shape = self.shape(&app);
+        self.measure(&shape, window, cx);
+        let look = &shape.look;
+        let frame = self.frame.clone();
+        let me = cx.weak_entity();
+        let probe = gpui::canvas(
+            move |bounds, _, cx| {
+                if (f32::from(frame.get().size.width) - f32::from(bounds.size.width)).abs() > 1. {
+                    let me = me.clone();
+                    cx.defer(move |cx| {
+                        me.update(cx, |_, cx| cx.notify()).ok();
+                    });
+                }
+                frame.set(bounds);
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full();
+        let width = self.frame.get().size.width;
+        let room = if width > px(0.) { Room::of(width, look) } else { Room::Wide };
+        let root = div()
+            .id(SharedString::from(format!("blocks:{}", self.page)))
+            .relative()
+            .size_full()
+            .flex()
+            .bg(look.color(token::BG_BASE))
+            .text_color(look.color(token::FG_DEFAULT))
+            .font_family(look.font_stack(token::FONT_SANS).into_iter().next().unwrap_or_default())
+            // The window holds the selection: where the drag began and ended says which words, and where the bar stands.
+            .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, event: &gpui::MouseDownEvent, _, _| this.down = Some(event.position)))
+            .on_mouse_up(gpui::MouseButton::Left, cx.listener(|this, event: &gpui::MouseUpEvent, window, cx| this.released(event.position, window, cx)))
+            .child(probe);
+        let document = match &self.read {
+            Read::Ready(document) => document.clone(),
+            Read::Waiting => return root.child(self.skeleton(look)).into_any_element(),
+            Read::Refused(why) => {
+                return root.child(div().p(look.length(token::SPACE_8)).child(super::acts::refusal(look, &format!("blocks:{}", self.page), why.clone()))).into_any_element();
+            }
+        };
+        if self.place == Place::Card {
+            return root.child(self.miniature(&document, &shape, cx)).into_any_element();
+        }
+        let column = self.column(&document, &shape, room, cx);
+        labelled(root.child(column), Role::Region, format!("Document: {}", document.title)).into_any_element()
+    }
+}
+
+impl BlockPage {
+    /// A card's miniature: the lead, then the first block that shows what the page is, a chart, a table, cards or
+    /// takes. The card clips it and takes its presses.
+    fn miniature(&self, document: &Rc<BlockDocument>, shape: &Rc<Shape>, cx: &Context<Self>) -> AnyElement {
+        let look = &shape.look;
+        let pad = look.length(token::SPACE_6);
+        let width = (self.frame.get().size.width - pad * 2.).max(px(0.));
+        let lead = document.blocks.iter().find(|block| matches!(block.body, BlockBody::Prose { .. }));
+        let rich = document.blocks.iter().find(|block| {
+            matches!(block.body, BlockBody::Chart { .. } | BlockBody::Table { .. } | BlockBody::Takes { .. } | BlockBody::Grid { .. } | BlockBody::Stack { .. } | BlockBody::Job { .. } | BlockBody::Pr { .. })
+        });
+        div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .gap(shape.gap() + look.length(token::SPACE_2))
+            .px(pad)
+            .pt(look.length(token::SPACE_4))
+            .children(lead.into_iter().chain(rich).map(|block| self.block(block, shape, Room::Wide, width, cx)))
+            .into_any_element()
+    }
+
+    /// The document's kind, as its card names it, once it has come.
+    pub(super) fn kind(&self) -> Option<String> {
+        let kind = self.document()?.kind.trim().to_string();
+        let mut chars = kind.chars();
+        chars.next().map(|first| first.to_uppercase().chain(chars).collect())
+    }
+
+    /// The shapes drawn while the page comes: a title, a line and three paragraphs.
+    fn skeleton(&self, look: &Look) -> AnyElement {
+        let bar = |wide: f32, tall: Pixels| div().h(tall).w(gpui::relative(wide)).rounded(look.length(token::RADIUS_SM)).bg(look.color(token::FG_DEFAULT).opacity(0.07));
+        labelled(
+            div()
+                .id(SharedString::from(format!("blocks-waiting:{}", self.page)))
+                .flex_1()
+                .flex()
+                .flex_col()
+                .gap(look.length(token::SPACE_4))
+                .max_w(look.length(token::SPACE_12) * 15.)
+                .mx_auto()
+                .px(look.length(token::SPACE_8))
+                .py(look.length(token::SPACE_12))
+                .child(bar(0.6, look.length(token::SPACE_8)))
+                .child(bar(0.3, look.length(token::SPACE_3)))
+                .child(bar(1., look.length(token::SPACE_3)))
+                .child(bar(0.9, look.length(token::SPACE_3)))
+                .child(bar(0.7, look.length(token::SPACE_3))),
+            Role::Status,
+            "Loading the document",
+        )
+        .into_any_element()
+    }
+}

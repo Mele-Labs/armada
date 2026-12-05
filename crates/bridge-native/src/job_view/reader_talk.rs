@@ -142,7 +142,7 @@ impl JobView {
 
     /// The panel over the page, under the passage it is on, and under the panel a layer over the whole page that closes it
     /// on a press and holds the page still as its picture meanwhile, as a live page cannot be drawn over.
-    fn margin_over(&self, id: &SharedString, name: &str, held: &Reader, look: &Look, cx: &Context<Self>) -> Option<Vec<AnyElement>> {
+    pub(super) fn margin_over(&self, id: &SharedString, name: &str, held: &Reader, look: &Look, cx: &Context<Self>) -> Option<Vec<AnyElement>> {
         let margin = &held.margin;
         let pop = margin.pop.as_ref()?;
         let (content, said): (AnyElement, &'static str) = match &pop.what {

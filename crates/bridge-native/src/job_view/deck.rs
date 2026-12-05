@@ -19,8 +19,6 @@ use super::JobView;
 use crate::labels::labelled;
 use crate::look::{token, Look};
 
-/// Fleet's `SESSION_WAITING_UNHELD`: nothing is waiting under the item, it was settled already or the Job stopped waiting.
-const UNHELD: &str = "fleet.session_waiting_unheld";
 
 fn encoded<T: serde::Serialize>(body: &T) -> Result<String, String> {
     ipc::encode(body).map_err(|why| format!("{why:?}"))
@@ -663,7 +661,7 @@ impl JobView {
 
     /// Whether Fleet refused the act just posted because nothing waits under its item any more.
     pub(super) fn refused_unheld(&self) -> bool {
-        self.refused.as_ref().and_then(|refusal| refusal.code.as_deref()) == Some(UNHELD)
+        self.refused.as_ref().and_then(|refusal| refusal.code.as_deref()) == Some("fleet.session_waiting_unheld")
     }
 
     /// Rows of Job `job`'s Needs you off his screen, with their card.

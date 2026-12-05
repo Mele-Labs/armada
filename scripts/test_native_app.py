@@ -101,6 +101,13 @@ class NativeApp(unittest.TestCase):
         for key in ("NSCameraUsageDescription", "NSMicrophoneUsageDescription", "NSLocationUsageDescription", "NSLocationWhenInUseUsageDescription"):
             self.assertTrue(info.get(key), key)
 
+    def test_the_plist_names_a_use_for_speech_recognition_so_talks_helper_can_ask(self):
+        # macOS asks for the helper in Contents/Helpers in this app's name, and ends it where this app names no reason.
+        app = self.make()
+        with open(os.path.join(app, "Contents", "Info.plist"), "rb") as f:
+            info = plistlib.load(f)
+        self.assertTrue(info.get("NSSpeechRecognitionUsageDescription"))
+
     def test_it_is_signed_and_the_signature_holds(self):
         app = self.make()
         verified = subprocess.run(["codesign", "--verify", "--deep", "--strict", app], capture_output=True, text=True)

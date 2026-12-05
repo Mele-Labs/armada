@@ -13,7 +13,7 @@ use super::documents::page_name;
 use super::margin::{read_page, MARGIN_EMPTY};
 use super::margin_plan::{edited, waits_on_him, MARGIN_PLAN_APPROVED, RECORD_AGAIN};
 use super::margin_rounds::{state_of, state_word, thread_of, RoundPage};
-use super::page_words::{edit_applied, passage_in};
+use super::block_documents::{edit_found, passage_found};
 use crate::daemon::Fleet;
 
 const MARGIN_UNNAMED: &str = "fleet.margin_unnamed";
@@ -53,7 +53,8 @@ impl Fleet {
                     Some(newest) => read_page(newest).await.unwrap_or_default(),
                     None => String::new(),
                 };
-                edit_applied(&html, &thread.quote, &said.struck, &said.added).map_err(|why| self.hosted_refusal(MARGIN_EDIT_UNFIT, &why))?;
+                edit_found(&page.path, &html, thread.block.as_deref(), &thread.quote, &said.struck, &said.added)
+                    .map_err(|why| self.hosted_refusal(MARGIN_EDIT_UNFIT, &why))?;
             }
         }
         thread.suggestion = Some(KeptMarginSuggestion {
@@ -102,7 +103,7 @@ impl Fleet {
         let moved: Vec<KeptMarginThread> = threads
             .into_iter()
             .filter_map(|mut thread| {
-                let found = passage_in(html, &thread.quote);
+                let found = passage_found(path, html, &thread.quote);
                 let (gone, section) = match found {
                     Some(section) => (false, section.or_else(|| thread.section.clone())),
                     None => (true, thread.section.clone()),
@@ -133,7 +134,7 @@ impl Fleet {
             .filter(|note| !note.text.trim().is_empty())
             .map(|note| {
                 let passage = note.on.as_ref().map(|on| on.quote.trim().to_string()).filter(|quote| !quote.is_empty());
-                let section = passage.as_deref().and_then(|quote| passage_in(&html, quote)).flatten();
+                let section = passage.as_deref().and_then(|quote| passage_found(&page.path, &html, quote)).flatten();
                 KeptMarginNote { thread: None, section, passage, note: note.text.trim().to_string() }
             })
             .collect();

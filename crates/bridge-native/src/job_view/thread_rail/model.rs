@@ -74,6 +74,34 @@ pub(crate) fn in_view(asks: &[(usize, usize)], top: usize) -> Option<usize> {
     asks.iter().filter(|(_, entry)| *entry <= top).max_by_key(|(_, entry)| *entry).map(|(bar, _)| *bar)
 }
 
+/// The most bars the rail draws, however long the Story and however tall the thread.
+pub(crate) const MOST_BARS: usize = 24;
+
+/// How many bars fit in `room` of the thread's height, each `pitch` tall, and never more than [`MOST_BARS`].
+pub(crate) fn bars_that_fit(room: f32, pitch: f32) -> usize {
+    if pitch <= 0. {
+        return MOST_BARS;
+    }
+    ((room / pitch).floor().max(0.) as usize).min(MOST_BARS)
+}
+
+/// Which of `len` bars are drawn where `room` fit, as indexes in the Story's order: every one where they fit, else spread
+/// evenly from the oldest to the newest, with the newest and the one in view always among them.
+pub(crate) fn thinned(len: usize, room: usize, now: Option<usize>) -> Vec<usize> {
+    let room = room.max(2);
+    if len <= room {
+        return (0..len).collect();
+    }
+    let mut picks: Vec<usize> = (0..room).map(|at| (at * (len - 1) + (room - 1) / 2) / (room - 1)).collect();
+    if let Some(now) = now.filter(|now| *now < len && !picks.contains(now)) {
+        // The pick nearest it gives way, but never the newest.
+        let near = picks[..room - 1].iter().enumerate().min_by_key(|(_, pick)| pick.abs_diff(now)).map(|(at, _)| at).unwrap_or(0);
+        picks[near] = now;
+        picks.sort_unstable();
+    }
+    picks
+}
+
 /// The line under a title in the list: what the row says and when.
 pub(crate) fn meta(bar: &Bar) -> String {
     [bar.item.says.as_str(), bar.item.when.as_str()].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(" · ")

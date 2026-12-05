@@ -1,23 +1,26 @@
-//! The Artifacts tab, in the Rows look the owner approved on 14 Nov 2026: each of the Job's own sketches, drafts and
-//! pages as one row, newest first, with the archived ones folded at the foot. Fleet's `get_job_artifacts` is the
+//! The Artifacts tab, in the layout every list of the side pane shares (`side_list.rs`, picked 4 Dec 2026): each of the
+//! Job's own sketches, drafts and pages as one row under where it stands, with the archived ones folded apart. Fleet's `get_job_artifacts` is the
 //! list; the cards in the thread read the same list for their revision, who made it and whether it is folded away,
 //! and a page's first screen (the card's well) is made here once, from the sealed page Fleet serves.
 //!
 //! The list is read again when the Job's thread, record or waiting items move, which is when Fleet says the Job
 //! changed. With no Fleet, as on mock data, it is built from the thread's own cards.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
 
-use chrono::{DateTime, Local};
-use gpui::{div, prelude::*, AnyElement, Context, FontWeight, RenderImage, Role, SharedString, Window};
+use chrono::Local;
+use gpui::{div, prelude::*, AnyElement, Context, RenderImage, Role, SharedString, Window};
 use ipc::{ArtifactArchived, ArtifactBy, ArtifactForm, ArtifactRef, ArtifactRevision, ArtifactState, DraftHow, Instant, JobArtifact, SessionId, SessionRow, SketchHow, ThreadItem};
 
-use super::band_card::{dot_chip, glyph_tile, kind_look, revision_chip, state_chip, tile, Stand};
+use super::band_card::{kind_look, Stand};
 use super::rows::tip;
+use super::side_list::{Glyph, Item, Mark, Tab};
+/// The cursor's step along a list, which the For you and Q&A tabs take from here.
+pub(super) use super::side_list::step;
 use super::JobView;
 use crate::labels::labelled;
-use crate::look::{token, Look};
+use crate::look::{token, Look, Token};
 
 /// What a page's first screen is: asked for, drawn at a height in points, or one Fleet or the web view would not give.
 pub(super) enum Picture {
@@ -54,13 +57,6 @@ pub(super) struct Artifacts {
     pictures: HashMap<PictureKey, Picture>,
     waiting: VecDeque<PictureKey>,
     making: usize,
-    /// The Jobs whose Archived fold is open.
-    unfolded: HashSet<String>,
-    /// The row J and K are on, by Job.
-    cursor: HashMap<String, String>,
-    /// The filter picked, by Job, and the Jobs whose keys are on the filters rather than the rows.
-    shelf: HashMap<String, Shelf>,
-    on_shelves: HashSet<String>,
     /// What the mock Fleet folded away or restored here, by Job and artifact, since it keeps nothing.
     folded_here: HashMap<(String, String), bool>,
     /// What the mock Fleet was told he opened and edited here, by Job and artifact, since it keeps nothing: the newest
@@ -170,48 +166,6 @@ pub(super) fn mock_artifacts(items: &[ThreadItem]) -> Vec<JobArtifact> {
     out
 }
 
-/// The list as the tab draws it: the ones not folded away, newest first, then the folded.
-pub(super) fn split(rows: &[JobArtifact]) -> (Vec<&JobArtifact>, Vec<&JobArtifact>) {
-    rows.iter().partition(|one| one.archived.is_none())
-}
-
-/// Which of Armada's own rows the tab shows: every kind, or one. Only a kind the Job holds has a filter, as on the Story tab.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) enum Shelf {
-    #[default]
-    All,
-    Sketches,
-    Drafts,
-    Pages,
-    Graphs,
-}
-
-impl Shelf {
-    const KINDS: [Shelf; 4] = [Shelf::Sketches, Shelf::Drafts, Shelf::Pages, Shelf::Graphs];
-
-    pub(super) fn word(self) -> &'static str {
-        match self {
-            Shelf::All => "All",
-            Shelf::Sketches => "Sketches",
-            Shelf::Drafts => "Drafts",
-            Shelf::Pages => "Pages",
-            Shelf::Graphs => "Graphs",
-        }
-    }
-
-    fn of(form: ArtifactForm) -> Shelf {
-        match form {
-            ArtifactForm::Sketch => Shelf::Sketches,
-            ArtifactForm::Draft => Shelf::Drafts,
-            ArtifactForm::Page => Shelf::Pages,
-        }
-    }
-
-    fn admits(self, kind: Shelf) -> bool {
-        self == Shelf::All || self == kind
-    }
-}
-
 /// One of the Job's graphs as the tab lists it: Fleet's card, and when the thread last showed it.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct GraphRow {
@@ -226,57 +180,6 @@ impl GraphRow {
     pub fn key(&self) -> String {
         format!("graph:{}", self.id)
     }
-}
-
-/// One of Armada's own rows: an artifact Fleet lists, or a graph.
-#[derive(Clone, Copy, Debug)]
-pub(super) enum Shown<'a> {
-    Artifact(&'a JobArtifact),
-    Graph(&'a GraphRow),
-}
-
-impl Shown<'_> {
-    pub(super) fn key(&self) -> String {
-        match self {
-            Shown::Artifact(one) => one.id.clone(),
-            Shown::Graph(graph) => graph.key(),
-        }
-    }
-
-    fn at(&self) -> Option<&Instant> {
-        match self {
-            Shown::Artifact(one) => one.revisions.last().map(|last| &last.at),
-            Shown::Graph(graph) => graph.at.as_ref(),
-        }
-    }
-
-    fn shelf(&self) -> Shelf {
-        match self {
-            Shown::Artifact(one) => Shelf::of(one.form),
-            Shown::Graph(_) => Shelf::Graphs,
-        }
-    }
-}
-
-/// The filters the tab offers: All, then each kind the Job holds, the archived counted.
-pub(super) fn shelves(rows: &[JobArtifact], graphs: &[GraphRow]) -> Vec<Shelf> {
-    let held = |shelf: Shelf| rows.iter().any(|one| Shelf::of(one.form) == shelf) || (shelf == Shelf::Graphs && !graphs.is_empty());
-    std::iter::once(Shelf::All).chain(Shelf::KINDS.into_iter().filter(|shelf| held(*shelf))).collect()
-}
-
-/// The filter as drawn: the one picked, or All where the Job no longer holds its kind.
-pub(super) fn held_shelf(picked: Shelf, shelves: &[Shelf]) -> Shelf {
-    if shelves.contains(&picked) { picked } else { Shelf::All }
-}
-
-/// The rows the filter lets through: the ones not folded away with the graphs among them, newest first by when each was
-/// last shown, then the folded, in Fleet's order.
-pub(super) fn shelved<'a>(rows: &'a [JobArtifact], graphs: &'a [GraphRow], shelf: Shelf) -> (Vec<Shown<'a>>, Vec<&'a JobArtifact>) {
-    let (live, folded) = split(rows);
-    let mut shown: Vec<Shown<'a>> = live.into_iter().map(Shown::Artifact).chain(graphs.iter().map(Shown::Graph)).filter(|one| shelf.admits(one.shelf())).collect();
-    // Stable, so rows shown at the same moment keep Fleet's order; one with no time goes last.
-    shown.sort_by(|a, b| b.at().cmp(&a.at()));
-    (shown, folded.into_iter().filter(|one| shelf.admits(Shelf::of(one.form))).collect())
 }
 
 /// One link the tab lists under Armada's own rows.
@@ -313,36 +216,112 @@ pub(super) fn link_sections(attachments: &[ipc::Attachment]) -> Vec<(&'static st
     [("Claude", claude), ("External", external), ("Links", plain)].into_iter().filter(|(_, rows)| !rows.is_empty()).collect()
 }
 
-/// A section's heading over its rows, as the Ledger heads a kind.
-fn section_heading(look: &Look, label: &'static str) -> AnyElement {
-    labelled(
-        div()
-            .id(SharedString::from(format!("artifacts-section:{label}")))
-            .px(look.length(token::SPACE_4))
-            .pt(look.length(token::SPACE_3))
-            .pb(look.length(token::SPACE_1))
-            .font_family(super::rows::mono(look))
-            .text_size(look.length(token::TEXT_2XS))
-            .line_height(look.length(token::LEADING_XS))
-            .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
-            .text_color(look.color(token::FG_SUBTLE))
-            .child(label),
-        Role::Heading,
-        label,
-    )
-    .into_any_element()
+/// The chip besides All that lets an artifact through.
+fn chip_of(form: ArtifactForm) -> usize {
+    match form {
+        ArtifactForm::Page => 1,
+        ArtifactForm::Sketch => 2,
+        ArtifactForm::Draft => 3,
+    }
 }
 
-/// The row after (`1`) or before (`-1`) the one the cursor is on, among `ids`; the first where it is on none.
-pub(super) fn step(ids: &[String], on: Option<&str>, by: i32) -> Option<String> {
-    let at = on.and_then(|on| ids.iter().position(|id| id == on));
-    let next = match (at, by) {
-        (None, _) => 0,
-        (Some(at), by) if by > 0 => (at + 1).min(ids.len().saturating_sub(1)),
-        (Some(at), _) => at.saturating_sub(1),
-    };
-    ids.get(next).cloned()
+/// The hue a kind's glyph wears in the list: a page the awaiting-review hue, a sketch the accent, a draft the running hue.
+fn kind_hue(form: ArtifactForm) -> Token {
+    match form {
+        ArtifactForm::Page => token::STATUS_AWAITING_REVIEW,
+        ArtifactForm::Sketch => token::ACCENT,
+        ArtifactForm::Draft => token::STATUS_RUNNING,
+    }
 }
+
+/// The tab's rows: each artifact under where it stands, the graphs among the ones to read, the archived apart, then the
+/// links under Claude, External and Links. Each group newest first.
+pub(super) fn artifact_items(rows: &[JobArtifact], graphs: &[GraphRow], links: Vec<(&'static str, Vec<LinkRow>)>) -> Vec<Item> {
+    let mut out: Vec<Item> = Vec::new();
+    for one in rows {
+        let (glyph, _, word) = kind_look(one.form);
+        let stand = Stand::of(one.state);
+        let group = match (one.archived.is_some(), one.state) {
+            (true, _) => 3,
+            (false, ArtifactState::Asking) => 0,
+            (false, ArtifactState::Approved) => 2,
+            (false, _) => 1,
+        };
+        let line = one.for_line.as_ref().and_then(|line| line.text.clone()).filter(|text| !text.trim().is_empty());
+        let text = [line.clone(), one.words.clone()].into_iter().flatten().collect::<Vec<_>>().join("\n");
+        out.push(Item {
+            key: one.id.clone(),
+            group,
+            chip: chip_of(one.form),
+            title: one.title.clone(),
+            tooltip: line.or_else(|| one.words.clone()),
+            card: None,
+            text,
+            at: one.revisions.last().map(|last| last.at.clone()),
+            glyph: Glyph { icon: glyph, hue: kind_hue(one.form), sunken: false, said: format!("{word}, {}", stand.word().to_lowercase()) },
+            number: None,
+            // An archived artifact asks nothing of him, whatever it stood at.
+            mark: match (group, one.state) {
+                (0, _) => Some(Mark::Asks),
+                (_, ArtifactState::Approved) => Some(Mark::Approved),
+                _ => None,
+            },
+            name: format!("Open {} {}", word.to_lowercase(), one.title),
+        });
+    }
+    for graph in graphs {
+        out.push(Item {
+            key: graph.key(),
+            group: 1,
+            chip: 0,
+            title: graph.title.clone(),
+            text: String::new(),
+            tooltip: None,
+            card: None,
+            at: graph.at.clone(),
+            glyph: Glyph { icon: "chart-line", hue: if graph.live { token::STATUS_RUNNING } else { token::STATUS_NOT_STARTED }, sunken: !graph.live, said: if graph.live { "Graph, live".into() } else { "Graph, ended".into() } },
+            number: None,
+            mark: None,
+            name: format!("Open graph {}", graph.title),
+        });
+    }
+    for (label, links) in links {
+        let group = match label {
+            "Claude" => 4,
+            "External" => 5,
+            _ => 6,
+        };
+        for link in links {
+            let title = super::ledger::link_title(&link.url);
+            let (icon, hue, said) = if link.claude {
+                ("sparkles", token::STATUS_HANDED_IN, "Claude artifact")
+            } else if link.site.is_some() {
+                ("external-link", token::TOOL_LOOK, "External artifact")
+            } else {
+                ("link", token::ACCENT, "Link")
+            };
+            let by = [link.site.clone(), Some(if link.by_you { "You" } else { "Agent" }.to_string())].into_iter().flatten().collect::<Vec<_>>().join(" \u{b7} ");
+            out.push(Item {
+                key: link.key(),
+                group,
+                chip: 0,
+                name: format!("Open {title}"),
+                title,
+                text: format!("{} {by}", link.url),
+                tooltip: Some(link.url.clone()),
+                card: None,
+                at: Some(link.since.clone()),
+                glyph: Glyph { icon, hue, sunken: false, said: format!("{said}, {by}") },
+                number: None,
+                mark: None,
+            });
+        }
+    }
+    // Stable, so a group keeps Fleet's order for rows of the same moment; one with no time goes last.
+    out.sort_by(|a, b| b.at.cmp(&a.at));
+    out
+}
+
 
 impl JobView {
     /// The artifact of Job `job` by its id, as Fleet last listed it.
@@ -691,6 +670,12 @@ impl JobView {
         if self.artifacts.pictures.contains_key(&key) {
             return;
         }
+        // A document written as blocks has no web page to take a picture of, and Fleet refuses to seal one.
+        if ipc::blocks::is_block_document(&key.page) {
+            self.artifacts.pictures.insert(key, Picture::Failed);
+            cx.notify();
+            return;
+        }
         self.artifacts.pictures.insert(key.clone(), Picture::Asked);
         self.artifacts.waiting.push_back(key);
         self.make_pictures(window, cx);
@@ -761,141 +746,33 @@ impl JobView {
 
     // ---- the tab -------------------------------------------------------------------------
 
-    /// The Artifacts tab: filters over Armada's own, one row each with the Job's graphs among them, newest first, with the
-    /// archived folded at the foot; then, under All, the Job's links as Claude artifacts, external ones and the rest. None
-    /// while the Job has none of any.
+    /// The Artifacts tab, in the lists' shared layout: Armada's own under Asks you, Reading and Approved, the graphs among
+    /// the ones to read, the archived folded apart, then the Job's links. The bottle while the Job has none of any.
     pub(super) fn pane_artifacts(&self, id: &SharedString, look: &Look, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
-        let page = self.pages.get(id)?;
+        self.pages.get(id)?;
         let Some(rows) = self.artifacts.read.get(id.as_ref()) else { return None };
         let Some(rows) = rows.rows.as_ref() else { return Some(self.artifact_shapes(look)) };
         let graphs = self.graph_rows(id, cx);
-        let tabs = shelves(rows, &graphs);
-        let shelf = held_shelf(self.artifacts.shelf.get(id.as_ref()).copied().unwrap_or_default(), &tabs);
-        let (live, folded) = shelved(rows, &graphs, shelf);
-        let sections = if shelf == Shelf::All { self.record(id, cx).map(|record| link_sections(&record.attachments)).unwrap_or_default() } else { Vec::new() };
-        if live.is_empty() && folded.is_empty() && sections.is_empty() && tabs.len() < 2 {
+        let links = self.record(id, cx).map(|record| link_sections(&record.attachments)).unwrap_or_default();
+        if rows.is_empty() && graphs.is_empty() && links.is_empty() {
             // Read, and none: the message in a bottle, with no words.
             return Some(crate::job_parts::empty_places::empty_place(look, crate::job_parts::empty_places::Scene::Bottle));
         }
+        let items = artifact_items(rows, &graphs, links);
         let now = Local::now();
-        let cursor = self.artifacts.cursor.get(id.as_ref()).cloned();
-        let open = self.artifacts.unfolded.contains(id.as_ref());
-        let spot = page.keys.spot("artifacts-tab", cx);
-        let ids: Vec<String> = live
-            .iter()
-            .map(Shown::key)
-            .chain(open.then(|| folded.iter().map(|one| one.id.clone())).into_iter().flatten())
-            .chain(sections.iter().flat_map(|(_, links)| links.iter().map(LinkRow::key)))
-            .collect();
-        let filters = (tabs.len() > 1).then(|| {
-            let ringed = self.artifacts.on_shelves.contains(id.as_ref()) && spot.focus.is_focused(window);
-            let drawn = tabs
-                .iter()
-                .map(|one| {
-                    let (job, one, focus) = (id.to_string(), *one, spot.focus.clone());
-                    let tab = super::story::view::filter_tab(look, SharedString::from(format!("artifacts-filter-{}", one.word())), one.word(), one == shelf, one == shelf && ringed).on_click(cx.listener(
-                        move |this, _, window, cx| {
-                            window.focus(&focus, cx);
-                            this.artifacts.on_shelves.insert(job.clone());
-                            this.artifacts.shelf.insert(job.clone(), one);
-                            cx.notify();
-                        },
-                    ));
-                    labelled(tab, Role::Tab, one.word()).into_any_element()
-                })
-                .collect();
-            super::story::view::filter_row(look, "artifacts-filters", "Artifacts filter", look.length(token::SPACE_4), drawn)
-        });
-        // Armada's own rows take a heading only where links stand under them.
-        let armada_heading = (!sections.is_empty() && !(live.is_empty() && folded.is_empty())).then(|| section_heading(look, "Armada"));
-        let links: Vec<AnyElement> = sections
-            .into_iter()
-            .flat_map(|(label, links)| {
-                std::iter::once(section_heading(look, label)).chain(links.into_iter().map(|link| {
-                    let on = cursor.as_deref() == Some(link.key().as_str());
-                    self.link_row(id, link, on, now, look, cx)
-                }))
-            })
-            .collect();
-        let (job, acted) = (id.to_string(), id.to_string());
-        let list = div()
-            .id("pane-artifacts")
-            .key_context(crate::generated::actions::ActionScope::Features.key_context().unwrap_or_default())
-            .track_focus(&spot.focus)
-            .flex()
-            .flex_col()
-            .on_action(cx.listener(move |this, act: &crate::keymap::Act, window, cx| this.artifacts_act(&acted, &ids, &tabs, act, window, cx)))
-            .on_key_down(cx.listener(move |this, event: &gpui::KeyDownEvent, window, cx| {
-                let modifiers = event.keystroke.modifiers;
-                match (event.keystroke.key.as_str(), modifiers.shift, modifiers.modified()) {
-                    ("r", true, true) => {
-                        let Some(on) = this.artifacts.cursor.get(&job).cloned() else { return };
-                        this.restore_artifact_row(&job, &on, window, cx);
-                    }
-                    // Escape gives the keys back to the rows, as on the Story tab.
-                    ("escape", false, false) if this.artifacts.on_shelves.remove(&job) => cx.notify(),
-                    _ => return,
-                }
-                cx.stop_propagation();
-            }))
-            .children(filters)
-            .children(armada_heading)
-            .children(live.iter().map(|one| {
-                let on = cursor.as_deref() == Some(one.key().as_str());
-                match one {
-                    Shown::Artifact(one) => self.artifact_row(id, one, on, false, now, look, cx),
-                    Shown::Graph(graph) => self.graph_row(id, graph, on, now, look, cx),
-                }
-            }))
-            .children((!folded.is_empty()).then(|| self.archived_fold(id, open, look, cx)))
-            .children(open.then(|| folded.iter().map(|one| self.artifact_row(id, one, cursor.as_deref() == Some(one.id.as_str()), true, now, look, cx)).collect::<Vec<_>>()).into_iter().flatten())
-            .children(links);
-        Some(labelled(list, Role::List, "Artifacts").into_any_element())
-    }
-
-    /// The registry's `features` acts, pressed in the tab: the Story tab's keys. Tab goes between the filters and the rows,
-    /// Left and Right pick a filter, and on the rows J, K and Enter move and open.
-    #[allow(clippy::too_many_arguments)]
-    fn artifacts_act(&mut self, job: &str, keyed: &[String], tabs: &[Shelf], act: &crate::keymap::Act, window: &mut Window, cx: &mut Context<Self>) {
-        let on_shelves = self.artifacts.on_shelves.contains(job);
-        match act.id {
-            "features_move" if on_shelves => {}
-            "features_move" => {
-                let on = self.artifacts.cursor.get(job).cloned();
-                let to = step(keyed, on.as_deref(), if act.slot % 2 == 0 { 1 } else { -1 });
-                if to.is_some() && to != on {
-                    crate::ui_sounds::moved();
-                }
-                self.artifacts_cursor(job, to, cx);
-            }
-            "features_open" if on_shelves => {}
-            "features_open" => {
-                let Some(on) = self.artifacts.cursor.get(job).cloned() else { return };
-                self.open_artifact_row(job, &on, window, cx);
-            }
-            "features_chip" if tabs.len() > 1 => {
-                let picked = held_shelf(self.artifacts.shelf.get(job).copied().unwrap_or_default(), tabs);
-                let at = tabs.iter().position(|one| *one == picked).unwrap_or(0) as isize;
-                let next = tabs[(at + if act.slot == 0 { -1 } else { 1 }).clamp(0, tabs.len() as isize - 1) as usize];
-                self.artifacts.on_shelves.insert(job.to_string());
-                if next != picked {
-                    self.artifacts.shelf.insert(job.to_string(), next);
-                    crate::ui_sounds::moved();
-                }
-                cx.notify();
-            }
-            "features_pane" => {
-                if !self.artifacts.on_shelves.remove(job) && tabs.len() > 1 {
-                    self.artifacts.on_shelves.insert(job.to_string());
-                }
-                cx.notify();
-            }
-            _ => cx.propagate(),
-        }
+        let draw = |item: &Item, on: bool| {
+            let (job, key) = (id.to_string(), item.key.clone());
+            let row = self.side_row(Tab::Artifacts, item, on, None, None, now, look).on_click(cx.listener(move |this, _, window, cx| {
+                this.list_pressed(&job, Tab::Artifacts, &key, window, cx);
+                this.open_artifact_row(&job, &key, window, cx);
+            }));
+            labelled(row, Role::Button, item.name.clone()).into_any_element()
+        };
+        self.side_list(id, Tab::Artifacts, &items, &draw, look, window, cx)
     }
 
     /// A row's key opened: a link in the browser, a graph at the top of the Graphs tab, an artifact where it is read.
-    fn open_artifact_row(&mut self, job: &str, key: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn open_artifact_row(&mut self, job: &str, key: &str, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(url) = key.strip_prefix("link:") {
             cx.open_url(url);
         } else if let Some(graph) = key.strip_prefix("graph:") {
@@ -903,168 +780,6 @@ impl JobView {
         } else {
             self.open_artifact(job, key, window, cx);
         }
-    }
-
-    /// The frame every row of the tab shares: its edge under it, and the pointer's or the keys' place on it.
-    fn row_frame(look: &Look, key: &str, on: bool) -> gpui::Stateful<gpui::Div> {
-        div()
-            .id(SharedString::from(format!("artifact-row:{key}")))
-            .flex()
-            .items_start()
-            .gap(look.length(token::SPACE_3))
-            .px(look.length(token::SPACE_4))
-            .py(look.length(token::SPACE_3))
-            .border_b(look.length(token::BORDER_WIDTH))
-            .border_color(look.color(token::BORDER_SUBTLE))
-            .cursor_pointer()
-            .when(on, |row| row.bg(look.color(token::BG_HOVER)))
-            .hover(|style| style.bg(look.color(token::BG_HOVER)))
-    }
-
-    /// A row's title, one line.
-    fn row_title(look: &Look, title: String) -> gpui::Div {
-        div()
-            .truncate()
-            .text_size(look.length(token::TEXT_XS))
-            .line_height(look.length(token::LEADING_XS))
-            .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
-            .text_color(look.color(token::FG_DEFAULT))
-            .child(SharedString::from(title))
-    }
-
-    /// One link: its kind's tile beside the address as the Ledger titles it, then where it points, who wrote it and when.
-    /// A press opens it in the browser.
-    fn link_row(&self, id: &SharedString, link: LinkRow, on: bool, now: DateTime<Local>, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let key = link.key();
-        let title = super::ledger::link_title(&link.url);
-        let (glyph, ink) = if link.claude {
-            ("sparkles", token::STATUS_HANDED_IN)
-        } else if link.site.is_some() {
-            ("external-link", token::TOOL_LOOK)
-        } else {
-            ("link", token::ACCENT)
-        };
-        let said = [link.site.clone(), Some(if link.by_you { "You" } else { "Agent" }.to_string())].into_iter().flatten().collect::<Vec<_>>().join(" \u{b7} ");
-        let meta = div()
-            .flex()
-            .items_center()
-            .gap(look.length(token::SPACE_2))
-            .text_size(look.length(token::TEXT_XS))
-            .line_height(look.length(token::LEADING_XS))
-            .text_color(look.color(token::FG_MUTED))
-            .child(SharedString::from(said))
-            .child(self.stamp(&link.since, look, now, true, cx));
-        let row = Self::row_frame(look, &key, on)
-            .tooltip(tip(link.url.clone()))
-            .child(glyph_tile(look, glyph, ink))
-            .child(div().flex_1().min_w_0().flex().flex_col().gap(look.length(token::SPACE_1)).child(Self::row_title(look, title.clone())).child(meta));
-        let (job, url) = (id.to_string(), link.url);
-        let row = row.on_click(cx.listener(move |this, _, _, cx| {
-            this.artifacts_cursor(&job, Some(format!("link:{url}")), cx);
-            cx.open_url(&url);
-        }));
-        labelled(row, Role::Button, format!("Open {title}")).into_any_element()
-    }
-
-    /// One graph: the chart's tile beside its title, then whether Fleet still reads it and when the thread last showed it.
-    /// A press opens the Graphs tab with the graph at its top.
-    fn graph_row(&self, id: &SharedString, graph: &GraphRow, on: bool, now: DateTime<Local>, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let key = graph.key();
-        let (ink, word, said) = if graph.live { (token::STATUS_RUNNING, "Live", "Live: Fleet is reading it") } else { (token::STATUS_NOT_STARTED, "Ended", "Fleet stopped reading it") };
-        let meta = div()
-            .flex()
-            .items_center()
-            .gap(look.length(token::SPACE_2))
-            .child(dot_chip(look, format!("artifact-state:{key}"), ink, word, said.to_string(), word))
-            .children(graph.at.as_ref().map(|at| self.stamp(at, look, now, true, cx)));
-        let row = Self::row_frame(look, &key, on)
-            .child(glyph_tile(look, "chart-line", token::KIND_DELIVERY))
-            .child(div().flex_1().min_w_0().flex().flex_col().gap(look.length(token::SPACE_1)).child(Self::row_title(look, graph.title.clone())).child(meta));
-        let (job, graph_id) = (id.to_string(), graph.id.clone());
-        let row = row.on_click(cx.listener(move |this, _, window, cx| {
-            this.artifacts_cursor(&job, Some(key.clone()), cx);
-            this.open_graph(&graph_id, window, cx);
-        }));
-        labelled(row, Role::Button, format!("Open graph {}", graph.title)).into_any_element()
-    }
-
-    fn artifacts_cursor(&mut self, job: &str, to: Option<String>, cx: &mut Context<Self>) {
-        if let Some(to) = to {
-            self.artifacts.cursor.insert(job.to_string(), to);
-            cx.notify();
-        }
-    }
-
-    /// One artifact: its kind's tile beside its title, what it is for, and a line of where it stands, its revision and
-    /// when it was kept. That line starts at the title's edge on every row, so the rows read down the list at any width.
-    #[allow(clippy::too_many_arguments)]
-    fn artifact_row(&self, id: &SharedString, one: &JobArtifact, on: bool, folded: bool, now: DateTime<Local>, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let (key, job) = (one.id.clone(), id.to_string());
-        let (_, _, word) = kind_look(one.form);
-        let last = one.revisions.last();
-        let number = last.map_or(1, |last| last.number);
-        let said = last.map_or_else(String::new, |last| super::band_card::revision_said(last.number, last.by, last.at.as_str()));
-        let line = one.for_line.as_ref().and_then(|line| line.text.clone()).filter(|text| !text.trim().is_empty());
-        let meta = div()
-            .flex()
-            .items_center()
-            .gap(look.length(token::SPACE_2))
-            .child(state_chip(look, format!("artifact-state:{key}"), Stand::of(one.state), one.words.as_deref(), None))
-            .child(revision_chip(look, format!("artifact-revision:{key}"), number, said))
-            .children(last.map(|last| self.stamp(&last.at, look, now, true, cx)));
-        let row = Self::row_frame(look, &key, on)
-            .when(folded, |row| row.opacity(0.5))
-            .child(tile(look, one.form))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap(look.length(token::SPACE_1))
-                    .child(Self::row_title(look, one.title.clone()))
-                    .children(line.map(|line| {
-                        div().truncate().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(line))
-                    }))
-                    .child(meta),
-            );
-        let pressed = (job, key.clone());
-        let row = row.on_click(cx.listener(move |this, _, window, cx| {
-            this.artifacts_cursor(&pressed.0, Some(pressed.1.clone()), cx);
-            this.open_artifact(&pressed.0, &pressed.1, window, cx);
-        }));
-        labelled(row, Role::Button, format!("Open {} {}", word.to_lowercase(), one.title)).into_any_element()
-    }
-
-    /// The fold over the archived rows: its word, with no count, and the key that restores the row the cursor is on.
-    fn archived_fold(&self, id: &SharedString, open: bool, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let job = id.to_string();
-        let row = div()
-            .id("artifacts-archived")
-            .flex()
-            .items_center()
-            .gap(look.length(token::SPACE_2))
-            .px(look.length(token::SPACE_4))
-            .py(look.length(token::SPACE_2))
-            .bg(look.color(token::BG_SUNKEN))
-            .border_b(look.length(token::BORDER_WIDTH))
-            .border_color(look.color(token::BORDER_DEFAULT))
-            .text_size(look.length(token::TEXT_XS))
-            .line_height(look.length(token::LEADING_XS))
-            .text_color(look.color(token::FG_MUTED))
-            .cursor_pointer()
-            .hover(|style| style.text_color(look.color(token::FG_DEFAULT)))
-            .child(gpui::svg().path(crate::assets::icon_path(if open { "chevron-down" } else { "chevron-right" })).flex_none().size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)))
-            .child("Archived")
-            .child(div().flex_1())
-            .children(open.then(|| div().flex().items_center().gap(look.length(token::SPACE_1)).child(super::acts::kbd(look, "\u{21e7}R")).child("restore")))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                if !this.artifacts.unfolded.remove(&job) {
-                    this.artifacts.unfolded.insert(job.clone());
-                }
-                cx.notify();
-            }));
-        labelled(row.tooltip(tip(if open { "Fold the archived away" } else { "Show the archived" })), Role::Button, "Archived").into_any_element()
     }
 
     /// The tab's shapes while Fleet has not answered.
@@ -1146,7 +861,7 @@ impl JobView {
     }
 
     /// ⇧R on an archived row lifts the archive (`restore_artifact`); the row is drawn restored at once.
-    fn restore_artifact_row(&mut self, job: &str, artifact: &str, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn restore_artifact_row(&mut self, job: &str, artifact: &str, window: &mut Window, cx: &mut Context<Self>) {
         if !self.artifact_of(job, artifact).is_some_and(|one| one.archived.is_some()) {
             return;
         }
@@ -1214,52 +929,32 @@ mod tests {
         assert_eq!(note.item, None, "nothing waits on him");
     }
 
-    #[test]
-    fn the_archived_fold_apart_and_keep_their_order() {
-        let mut rows = mock_artifacts(&items());
-        rows[1].archived = Some(ArtifactArchived { by: ArtifactBy::Owner, at: Instant::carried("2026-11-14T12:00:00Z") });
-        let (live, folded) = split(&rows);
-        assert_eq!(live.iter().map(|one| one.id.as_str()).collect::<Vec<_>>(), ["design", "draft:Comment"]);
-        assert_eq!(folded.iter().map(|one| one.id.as_str()).collect::<Vec<_>>(), ["draft:Release note"]);
-    }
-
     fn graph(id: &str, when: Option<&str>) -> GraphRow {
         GraphRow { id: id.into(), title: id.into(), live: true, at: when.map(|when| Instant::carried(format!("2026-11-14T{when}:00Z"))) }
     }
 
-    fn keys(shown: &[Shown]) -> Vec<String> {
-        shown.iter().map(Shown::key).collect()
-    }
-
     #[test]
-    fn a_filter_lets_through_only_its_kind_and_the_archived_fold_follows_it() {
+    fn artifacts_stand_under_asks_you_reading_and_approved_with_the_archived_apart_and_graphs_among_the_read() {
         let mut rows = mock_artifacts(&items());
-        rows[1].archived = Some(ArtifactArchived { by: ArtifactBy::Owner, at: Instant::carried("2026-11-14T12:00:00Z") });
-        let graphs = [graph("p99", Some("09:30"))];
-        assert_eq!(shelves(&rows, &graphs), [Shelf::All, Shelf::Drafts, Shelf::Pages, Shelf::Graphs], "All, then each kind the Job holds, the archived counted");
-        let (live, folded) = shelved(&rows, &graphs, Shelf::Drafts);
-        assert_eq!(keys(&live), ["draft:Comment"]);
-        assert_eq!(folded.iter().map(|one| one.id.as_str()).collect::<Vec<_>>(), ["draft:Release note"], "the fold holds the drafts only");
-        let (live, folded) = shelved(&rows, &graphs, Shelf::Graphs);
-        assert_eq!(keys(&live), ["graph:p99"]);
-        assert!(folded.is_empty(), "no graph is archived");
-    }
-
-    #[test]
-    fn a_filter_whose_kind_the_job_no_longer_holds_falls_back_to_all() {
-        let rows = mock_artifacts(&items());
-        let tabs = shelves(&rows, &[]);
-        assert_eq!(tabs, [Shelf::All, Shelf::Drafts, Shelf::Pages], "no sketch and no graph, so no filter for either");
-        assert_eq!(held_shelf(Shelf::Graphs, &tabs), Shelf::All);
-        assert_eq!(held_shelf(Shelf::Pages, &tabs), Shelf::Pages);
-    }
-
-    #[test]
-    fn graphs_sit_among_the_other_artifacts_newest_first_by_when_each_was_shown() {
-        let rows = mock_artifacts(&items());
-        let graphs = [graph("p99", Some("09:30")), graph("errors", Some("12:00")), graph("unshown", None)];
-        let (live, _) = shelved(&rows, &graphs, Shelf::All);
-        assert_eq!(keys(&live), ["graph:errors", "design", "draft:Release note", "graph:p99", "draft:Comment", "graph:unshown"], "a graph the thread never showed goes last");
+        rows.push(JobArtifact { id: "old".into(), title: "Old page".into(), archived: Some(ArtifactArchived { by: ArtifactBy::Owner, at: Instant::carried("2026-11-14T12:00:00Z") }), ..rows[0].clone() });
+        rows[0].state = ArtifactState::Reading;
+        let listed = artifact_items(&rows, &[graph("p99", Some("09:30"))], Vec::new());
+        let placed: Vec<(&str, usize, usize, Option<Mark>)> = listed.iter().map(|one| (one.key.as_str(), one.group, one.chip, one.mark)).collect();
+        assert_eq!(
+            placed,
+            [
+                ("design", 1, 1, None),
+                ("old", 3, 1, None),
+                ("draft:Release note", 2, 3, Some(Mark::Approved)),
+                ("graph:p99", 1, 0, None),
+                ("draft:Comment", 0, 3, Some(Mark::Asks)),
+            ],
+            "newest revision first; a page lets Pages through, a draft Drafts, a graph only All; the archived page asks nothing"
+        );
+        assert_eq!(listed[0].glyph.hue, token::STATUS_AWAITING_REVIEW, "a page wears the awaiting-review hue");
+        assert_eq!(listed[2].glyph.hue, token::STATUS_RUNNING, "a draft the running hue");
+        assert_eq!(listed[0].glyph.said, "Page, reading");
+        assert_eq!(listed[4].name, "Open draft Comment");
     }
 
     #[test]
@@ -1293,17 +988,6 @@ mod tests {
         assert_eq!(sections[1].1[1].site.as_deref(), Some("Figma"));
         assert!(sections[1].1[1].by_you);
         assert!(link_sections(&held[..1]).iter().all(|(label, _)| *label == "Links"));
-    }
-
-    #[test]
-    fn j_and_k_move_down_and_up_and_stop_at_the_ends() {
-        let ids: Vec<String> = ["a", "b", "c"].iter().map(|id| id.to_string()).collect();
-        assert_eq!(step(&ids, None, 1).as_deref(), Some("a"), "the first where none is on");
-        assert_eq!(step(&ids, Some("a"), 1).as_deref(), Some("b"));
-        assert_eq!(step(&ids, Some("c"), 1).as_deref(), Some("c"));
-        assert_eq!(step(&ids, Some("b"), -1).as_deref(), Some("a"));
-        assert_eq!(step(&ids, Some("a"), -1).as_deref(), Some("a"));
-        assert_eq!(step(&[], None, 1), None);
     }
 
     #[test]

@@ -74,6 +74,30 @@ pub fn asks_from_started(job: &str) -> &'static [(&'static str, u32)] {
     }
 }
 
+/// The Jobs Job `job` started whose Needs you rows join its own marked `from` that Job, as Fleet sends them since 1 Dec 2026.
+/// Fixture only: on `needs-you-flat` Documents written as blocks started Block schema and the first six blocks.
+pub fn rows_from_started(job: &str) -> &'static [&'static str] {
+    if scenario_is("needs-you-flat") && job == "mock-01" {
+        &["mock-02"]
+    } else {
+        &[]
+    }
+}
+
+/// Job `started`'s rows joined to `view`, each in the section Fleet gives it and marked as that Job's, titled `title`.
+pub fn join_started(view: &mut NeedsYou, started: &str, title: &str, items: &[WaitingItem], away: &dyn Fn(&str) -> bool) {
+    let from = ipc::StartedFrom { session_id: ipc::SessionId::carried(started), title: title.to_string() };
+    for mut section in needs_you(started, items, away).sections {
+        for row in &mut section.rows {
+            row.from = Some(from.clone());
+        }
+        match view.sections.iter_mut().find(|one| one.kind == section.kind) {
+            Some(one) => one.rows.append(&mut section.rows),
+            None => view.sections.push(section),
+        }
+    }
+}
+
 /// Whether the scenario last named is this one.
 pub fn scenario_is(name: &str) -> bool {
     SCENARIO.lock().is_ok_and(|named| named.as_str() == name)
@@ -196,6 +220,7 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         "review-asks" => include_bytes!("../fixtures/review-asks.json"),
         // Quiz tool for Jobs asking a plan, takes and a draft, and Quiz page in Pocket, a Job it started, a question.
         "one-ask" => include_bytes!("../fixtures/one-ask.json"),
+        "needs-you-flat" => include_bytes!("../fixtures/needs-you-flat.json"),
         // The same Jobs: the first owing a draft and two native walks, Audit the docs index a draft whose
         // row has gone, and Quiet the write-clash notices a page alone.
         // The web walk's scenario: these Jobs, the first owing one walk, of a local page.
@@ -264,7 +289,7 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         // Two Jobs for Listen: one that ends, one that asks.
         "ways-listen" => include_bytes!("../fixtures/listen-jobs.json"),
         // Five Jobs each running one kind of call after a finished one, and one whose run is over.
-        "tool-rows" | "artifact-parts" | "artifact-parts-answered" | "artifact-asides" | "artifact-folds" | "prototype" | "prototype-trouble" | "call-rows" | "sketch-card" | "sketch-approve" | "sketches-several" | "sketch-band" | "thread-jump" | "sketch-reader" | "sketch-share" | "sketch-changes" | "sketch-lines" | "subagent" | "ready-to-try" | "ready-second" | "ready-to-try-work-repo" | "walk-builds" | "sketch-shapes" => include_bytes!("../fixtures/jobs-tools.json"),
+        "tool-rows" | "artifact-parts" | "artifact-parts-answered" | "artifact-asides" | "artifact-folds" | "prototype" | "prototype-trouble" | "call-rows" | "sketch-card" | "sketch-approve" | "sketches-several" | "sketch-band" | "thread-jump" | "sketch-reader" | "sketch-share" | "sketch-changes" | "sketch-lines" | "subagent" | "ready-to-try" | "ready-second" | "ready-to-try-work-repo" | "train-car-card" | "walk-builds" | "sketch-shapes" => include_bytes!("../fixtures/jobs-tools.json"),
         // The tool-rows Jobs; two of them have a thread with the agent disputing a Fleet notice.
         "disputed-row" => include_bytes!("../fixtures/jobs-tools.json"),
         // One Job watching checkout-api after a deploy, its thread holding the live graphs.
@@ -273,6 +298,8 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         "thread-subagents" => include_bytes!("../fixtures/jobs-thread-subagents.json"),
         // One Job with an open draft and a workflow draft, near the thread's end.
         "drafts" | "reader" | "reader-sketches" => include_bytes!("../fixtures/jobs-drafts.json"),
+        // One Job holding findings written as blocks, and the three Jobs its cards name.
+        "blocks-document" => include_bytes!("../fixtures/jobs-blocks.json"),
         // One Job planning quiet hours with him on a page: talked in the page's margin, or beside its thread.
         "planning-margin" | "planning-today" => include_bytes!("../fixtures/jobs-planning.json"),
         // Two Jobs past their context limit: one asking whether it carries on in a new Job with a long brief,
@@ -287,6 +314,9 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         // The same Jobs, the first working five issues, one a tracker's ticket and one a #7 that sample-web has too,
         // started by one Job, starting two, one in sample-web, and forked from another.
         "job-issues" => include_bytes!("../fixtures/jobs-issues.json"),
+        // The box's Jobs, the first holding pull requests of every group, issues of its own and claimed, and its artifacts:
+        // the side pane's lists in their shared layout.
+        "side-lists" => include_bytes!("../fixtures/jobs-side-lists.json"),
         // The box's Jobs, the first holding four bays, two stranded, and clashing with the second and main.
         "job-system" => include_bytes!("../fixtures/jobs-panes.json"),
         // The tour's Jobs, for the walk that switches among them.
@@ -517,6 +547,10 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     if scenario == "ready-to-try-work-repo" {
         work_repo_jobs(&mut sessions)?;
     }
+    // Six Jobs each holding a build to try: five cars on the train, their tests at each stage, and one with the train off.
+    if scenario == "train-car-card" {
+        train_jobs(&mut sessions)?;
+    }
     // The Job's native walks that Fleet is building or has built are owed him as they are shown, each with the artifact that
     // names it; the one whose build failed is not, as Fleet raises no item for it. Three more Jobs hold a walk he sent notes on.
     if scenario == "walk-builds" {
@@ -594,6 +628,9 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     }
     if scenario == "one-ask" {
         review_asks_ages(&mut sessions, &ONE_ASK_AGES);
+    }
+    if scenario == "needs-you-flat" {
+        review_asks_ages(&mut sessions, &FLAT_AGES);
     }
     if scenario == "claim-waits" {
         claim_waits(&mut sessions)?;
@@ -918,6 +955,8 @@ const REVIEW_ASK_AGES: [(&str, i64); 7] =
 
 /// How long ago each `one-ask` ask was put, in minutes.
 const ONE_ASK_AGES: [(&str, i64); 5] = [("plan:1", 42), ("agent-rounds", 30), ("draft:dra-101", 22), ("agent-width", 12), ("try:mock-01", 3)];
+/// How long ago each ask of `needs-you-flat` was raised, in minutes: the started Job's question a minute ago.
+const FLAT_AGES: [(&str, i64); 3] = [("agent-margin", 1), ("agent-return", 6), ("handoff:ho-7", 14)];
 
 fn review_asks_ages(sessions: &mut [SessionRecord], ages: &[(&str, i64)]) {
     for one in sessions.iter_mut() {
@@ -1259,6 +1298,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "review-grouped" => include_bytes!("../fixtures/review-grouped-threads.json"),
         "review-asks" => include_bytes!("../fixtures/review-asks-threads.json"),
         "one-ask" => include_bytes!("../fixtures/one-ask-threads.json"),
+        "needs-you-flat" => include_bytes!("../fixtures/needs-you-flat-threads.json"),
         "option-pictures" => include_bytes!("../fixtures/job-threads.json"),
         // The same threads, and the first Job's agent showing three commands to run.
         "run-commands" => include_bytes!("../fixtures/run-threads.json"),
@@ -1280,7 +1320,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "history" => include_bytes!("../fixtures/history-threads.json"),
         "thread-moved" => include_bytes!("../fixtures/moved-threads.json"),
         // The thread the box was walked against: no question or plan waiting, so the quick bar draws.
-        "job-view-composer" | "owner-fixes" | "job-panes" | "job-waits" | "job-pulls" | "job-issues" | "job-system" | "claim-waits" | "slot-wait" | "side-chat" => include_bytes!("../fixtures/composer-threads.json"),
+        "job-view-composer" | "owner-fixes" | "job-panes" | "job-waits" | "job-pulls" | "job-issues" | "side-lists" | "job-system" | "claim-waits" | "slot-wait" | "side-chat" => include_bytes!("../fixtures/composer-threads.json"),
         // The first Job's thread with a run of Bash calls, two of them commits, and the Audit Job's quiet one.
         "job-panes-more" => include_bytes!("../fixtures/panes-more-threads.json"),
         // The box's threads, with Audit the docs index ending on a message that names a Job, holds a block and an address.
@@ -1296,7 +1336,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "ways-buttons" => include_bytes!("../fixtures/ways-buttons-threads.json"),
         "ways-look" => include_bytes!("../fixtures/ways-look-threads.json"),
         "ways-listen" => include_bytes!("../fixtures/listen-threads.json"),
-        "tool-rows" | "artifact-parts" | "artifact-parts-answered" | "artifact-asides" | "artifact-folds" | "prototype" | "prototype-trouble" | "ready-to-try-work-repo" => include_bytes!("../fixtures/tools-threads.json"),
+        "tool-rows" | "artifact-parts" | "artifact-parts-answered" | "artifact-asides" | "artifact-folds" | "prototype" | "prototype-trouble" | "ready-to-try-work-repo" | "train-car-card" => include_bytes!("../fixtures/tools-threads.json"),
         // The tool-rows threads, with the finished Job's retro being written and Search for the queue asking with previews.
         "call-rows" => include_bytes!("../fixtures/call-rows-threads.json"),
         "live-graphs" => include_bytes!("../fixtures/live-graphs-threads.json"),
@@ -1321,6 +1361,8 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "drafts" => include_bytes!("../fixtures/drafts-threads.json"),
         // One Job holding a long draft that replaced an earlier one, and a page, both put to him: what the reader reads.
         "reader" => include_bytes!("../fixtures/reader-threads.json"),
+        // The findings Job's thread: the document it wrote as blocks, at its fourth revision.
+        "blocks-document" => include_bytes!("../fixtures/blocks-threads.json"),
         "planning-margin" => include_bytes!("../fixtures/planning-margin-threads.json"),
         "planning-today" => include_bytes!("../fixtures/planning-today-threads.json"),
         // One Job holding a page whose own drawing and whose vote's takes each hold a sketch.
@@ -1426,6 +1468,9 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
     if scenario == "ready-to-try-work-repo" {
         work_repo_cards(&mut all)?;
     }
+    if scenario == "train-car-card" {
+        train_cards(&mut all)?;
+    }
     // The Job that showed three native walks built from its branch: one Fleet is still building, one built and waiting on him,
     // and one whose build failed, so the Job was told and he was not. Three more hold a walk he sent notes on: one the Job is
     // still changing, one built again with his changes, one being built again.
@@ -1524,6 +1569,59 @@ fn work_repo_cards(all: &mut HashMap<String, JobThread>) -> Result<(), String> {
         )?,
     );
     put("tool-agent", card("reviewer-brief", "The reviewer's brief names its files", r#""in_build":false,"look":"Open a reviewer's brief and read its files.","steps":[{"say":"Open the command palette","act":"command_palette"},{"say":"Look at the brief"}]"#)?);
+    Ok(())
+}
+
+/// The `train-car-card` scenario's Jobs, each with the title of its build and one build to try waiting on him.
+const TRAIN_JOBS: [(&str, &str); 6] = [
+    ("tool-edit", "Filter Jobs by repository"),
+    ("tool-search", "Match branch names in search"),
+    ("tool-run", "Name the stale page in the docs check"),
+    ("tool-read", "Draw every route on the router map"),
+    ("tool-done", "Name the files on review asks"),
+    ("tool-agent", "Brief a reviewer"),
+];
+
+/// The `train-car-card` scenario's Jobs: each asks him to try one build.
+fn train_jobs(sessions: &mut [SessionRecord]) -> Result<(), String> {
+    for (id, title) in TRAIN_JOBS {
+        let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == id) else { continue };
+        one.title = Some(title.to_string());
+        let card = format!("try:{id}");
+        let item = format!(r#"{{"id":"{card}","text":"Ready to try","since":"2026-12-04T14:02:00Z","source":"ready_to_try","artifact":"{card}","act":{{"kind":"message","target":"{id}"}}}}"#);
+        one.waiting_for.push(ipc::decode::<ipc::WaitingItem>("ready item", item.as_bytes()).map_err(|why| why.to_string())?);
+        one.mark = Some(ipc::JobMark { state: ipc::JobState::Working, lamp: ipc::JobLamp::Needs, group: ipc::JobGroup::Needs });
+    }
+    Ok(())
+}
+
+/// The builds of the `train-car-card` scenario: cars whose tests wait, run, passed and failed in the build he runs, one on the
+/// train that his build does not hold yet, and one with no lane, as a card reads while the train is off.
+fn train_cards(all: &mut HashMap<String, JobThread>) -> Result<(), String> {
+    let cards: [(&str, &str, &str, bool, &str); 6] = [
+        ("tool-edit", "jobs-by-repo", "The Jobs list filters by repository", true, r#","lane":{"state":"waiting"}"#),
+        ("tool-search", "search-branches", "Search matches a branch name as well as a title", true, r#","lane":{"state":"running"}"#),
+        ("tool-run", "docs-stale-page", "The docs check names the stale page", true, r#","lane":{"state":"passed"}"#),
+        (
+            "tool-read",
+            "router-every-route",
+            "The router map draws every route",
+            true,
+            r#","lane":{"state":"failed","failed":["router_map::draws_nested_routes","router_map::keeps_route_order","router_map::names_each_handler","router_map::marks_dead_routes","job_view::router_tab_scrolls"]}"#,
+        ),
+        ("tool-done", "review-ask-files", "Review asks name their files", false, r#","lane":{"state":"waiting"}"#),
+        ("tool-agent", "reviewer-brief", "The reviewer's brief names its files", true, ""),
+    ];
+    for (job, id, about, in_build, lane) in cards {
+        let tip = ready_tip(id);
+        let wire = format!(
+            r#"{{"kind":"ready_to_try","id":"try:armada/{id}@{tip}","at":"2026-12-04T14:02:00Z","offered_at":"2026-12-04T14:00:00Z","branch":"armada/{id}","tip":"{tip}","about":"{about}","state":"open","in_build":{in_build},"look":"Open the Job and look at what changed.","steps":[{{"say":"Open the command palette","act":"command_palette"}}]{lane}}}"#
+        );
+        let item = ipc::decode::<ipc::ThreadItem>("train card", wire.as_bytes()).map_err(|why| why.to_string())?;
+        if let Some(thread) = all.get_mut(job) {
+            thread.items.push(item);
+        }
+    }
     Ok(())
 }
 
@@ -1834,6 +1932,10 @@ pub fn page_source(page: &str, revision: u32, his: &[String]) -> Result<String, 
         ("design", 1) => Ok(include_str!("../fixtures/page-actions-source.html").replacen("Four branches are stale now.", "Three branches are stale now.", 1)),
         ("design", 2) => Ok(include_str!("../fixtures/page-actions-source.html").to_string()),
         ("marks", 1) => Ok(include_str!("../fixtures/page-sketches-source.html").to_string()),
+        // The findings written as blocks: every revision the mock keeps reads as the fourth.
+        ("check-bay.json", 1..=4) => Ok(include_str!("../fixtures/blocks-check-bay.json").to_string()),
+        // The design page written as blocks.
+        ("better-way-of-working.json", 1..=20) => Ok(include_str!("../fixtures/blocks-better-way-of-working.json").to_string()),
         _ => Err(format!("revision {revision} of `{page}` is not kept")),
     }
 }
@@ -2014,7 +2116,7 @@ fn call_rows_named() -> bool {
 
 /// The scenario last named is the panes' own: their reads answer only there.
 fn panes_named() -> bool {
-    SCENARIO.lock().is_ok_and(|named| matches!(named.as_str(), "job-panes" | "job-panes-more" | "job-pulls" | "job-issues" | "job-system" | "job-open" | "job-spine" | "job-workflow" | "job-lanes" | "job-lanes-marks"))
+    SCENARIO.lock().is_ok_and(|named| matches!(named.as_str(), "job-panes" | "job-panes-more" | "job-pulls" | "job-issues" | "side-lists" | "job-system" | "job-open" | "job-spine" | "job-workflow" | "job-lanes" | "job-lanes-marks"))
 }
 
 /// The leftovers card's scenario, whose PR #212 has a page and files of its own for its file press.

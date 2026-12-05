@@ -46,6 +46,11 @@ pub trait PeerOf: Send + Sync {
     fn carries(&self, _pid: u32, _key: &str, _value: &str) -> bool {
         false
     }
+
+    /// `pid`'s environment, each `key=value`. Empty where it cannot be said, as for [`carries`](Self::carries).
+    fn environment(&self, _pid: u32) -> Vec<String> {
+        Vec::new()
+    }
 }
 
 /// Whether `pid` runs a file under one of `directories`. **A daemon leaves its parent's tree**
