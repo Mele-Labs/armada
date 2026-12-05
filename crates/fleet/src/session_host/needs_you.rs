@@ -107,6 +107,7 @@ fn rule_of(source: WaitingSource) -> Rule {
         WaitingSource::FleetAsk => rule(Questions, Dismiss::None),
         WaitingSource::CheckLeftovers => rule(Questions, Dismiss::None),
         WaitingSource::CheckAsk => rule(Questions, Dismiss::None),
+        WaitingSource::Component => rule(Review, Dismiss::Plain),
     }
 }
 
@@ -239,6 +240,7 @@ fn glyph_of(item: &WaitingItem, act: &NeedsYouAct) -> NeedsYouGlyph {
     match item.source {
         WaitingSource::Plan => return glyph(Kind::Plan, "Plan"),
         WaitingSource::Sketch => return glyph(Kind::Sketch, "Sketch"),
+        WaitingSource::Component => return glyph(Kind::Sketch, "Component"),
         WaitingSource::Draft => return glyph(Kind::Draft, "Draft"),
         WaitingSource::Document => return glyph(Kind::Document, "Document"),
         WaitingSource::Done => return glyph(Kind::Done, "Done"),

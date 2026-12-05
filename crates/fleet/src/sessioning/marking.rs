@@ -74,7 +74,7 @@ fn state_of(record: &SessionRecord, thread: &Thread, read: bool) -> JobState {
     // round, an open card. Built work to look at, and a thing for him to do, leave the Job reading as it works.
     let holds_him = |one: &&ipc::WaitingItem| match one.source {
         WaitingSource::SlotChoice => one.creating_since.is_none(),
-        WaitingSource::Delivery | WaitingSource::Plan | WaitingSource::TaskDone | WaitingSource::Sketch | WaitingSource::Document => true,
+        WaitingSource::Delivery | WaitingSource::Plan | WaitingSource::TaskDone | WaitingSource::Sketch | WaitingSource::Component | WaitingSource::Document => true,
         WaitingSource::Agent | WaitingSource::Quiz => asks_him(one),
         WaitingSource::AskCard => !held_above,
         _ => false,

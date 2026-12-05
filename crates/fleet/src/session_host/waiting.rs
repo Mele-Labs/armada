@@ -1649,6 +1649,10 @@ impl Fleet {
                 SESSION_WAITING_EMPTY,
                 "review checks waiting for the owner's OK are run or skipped from their own ask",
             )),
+            WaitingSource::Component => Err(self.hosted_refusal(
+                SESSION_WAITING_EMPTY,
+                "a proposed component is approved, or sent changes, from its page in the Design place",
+            )),
             // The tab settles it as it was answered here; Fleet raised it for Bridge, so the agent is told nothing.
             WaitingSource::BrowserAsk => match said.choice {
                 Some(choice) => self.browser_ask_settled(&id, &item.id, Some(choice)).await,

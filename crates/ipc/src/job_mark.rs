@@ -128,6 +128,7 @@ pub fn owed_kind(item: &WaitingItem) -> OwedKind {
         | WaitingSource::AccountSignIn
         | WaitingSource::FleetAsk
         | WaitingSource::CheckLeftovers
-        | WaitingSource::CheckAsk => OwedKind::Needs,
+        | WaitingSource::CheckAsk
+        | WaitingSource::Component => OwedKind::Needs,
     }
 }
