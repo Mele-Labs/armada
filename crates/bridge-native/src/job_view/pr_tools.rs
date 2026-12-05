@@ -15,6 +15,7 @@ use ipc::{PullRequestFilePatches, ReviewFinding, ReviewResult, ReviewRun, Review
 use super::pr_panel::{icon_button, small_button, PullPanel, PullTab};
 use super::pulls::state_chip;
 use super::rows::{glyph, mono, tip, Size};
+use super::tune::{agent_trigger, InstallAsked, TunePicker, Tuned};
 use super::wire::encoded;
 use super::JobView;
 use crate::diff;
@@ -50,6 +51,11 @@ pub(super) struct Tools {
     pub said: Option<String>,
     /// The tool whose findings alone are shown, pressed on its row.
     pub only: Option<String>,
+    /// The agent and model the runs are asked on from here, none for the project's choice.
+    pub harness: Option<String>,
+    pub model: Option<String>,
+    /// The agent menu, or the install sheet it opened, over the panel.
+    pub tuner: Option<(gpui::AnyView, Vec<gpui::Subscription>)>,
     /// The second hand that redraws a going run's time, while one goes.
     ticking: Rc<Cell<bool>>,
     _tick: Option<Task<()>>,
@@ -400,7 +406,8 @@ impl JobView {
         if let Some(panel) = self.pull_panel_mut() {
             panel.tools.pressing.insert(tool.id.clone());
         }
-        let body = ipc::encode(&StartReviewRun { number, kind: ReviewRunKind::Tool, name: tool.id.clone(), again: true, place: None, finding: None, since: None, harness: None, model: None });
+        let (harness, model) = (panel.tools.harness.clone(), panel.tools.model.clone());
+        let body = ipc::encode(&StartReviewRun { number, kind: ReviewRunKind::Tool, name: tool.id.clone(), again: true, place: None, finding: None, since: None, harness, model });
         self.post(format!("/review_runs/{}", encoded(&manifest)), body, window, cx, self.tool_answered(number, tool.id));
         cx.notify();
     }
@@ -605,8 +612,129 @@ impl JobView {
                     .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
                     .child("Review tools"),
             )
+            .child(div().px(look.length(token::SPACE_3)).pb(look.length(token::SPACE_2)).child(self.review_agent_button(tools, look, cx)))
             .children(body)
             .child(div().px(look.length(token::SPACE_3)).pt(look.length(token::SPACE_2)).child(run))
+    }
+
+    /// What the review agent button says: its face, and its name.
+    fn review_agent_said(&self, tools: &Tools) -> (String, String) {
+        let shown = match &tools.harness {
+            None => "Project's choice".to_string(),
+            Some(harness) => {
+                let models = self.composer.catalog.models.as_ref();
+                let runs_on = models.map(|models| models.runs_on.as_slice()).unwrap_or_default();
+                let (offered, default) = (models.map(|models| models.offered.as_slice()), models.map_or("", |models| models.default.as_str()));
+                let (shown, _) = agent_trigger(runs_on, Some(harness), (offered, default), tools.model.as_deref(), None);
+                shown
+            }
+        };
+        (shown.clone(), format!("Review agent {shown}"))
+    }
+
+    /// The agent and model the runs from this rail are asked on, the project's until he picks another.
+    fn review_agent_button(&self, tools: &Tools, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let (shown, name) = self.review_agent_said(tools);
+        let picked = tools.harness.is_some();
+        let pick = labelled(
+            div()
+                .id("pull-tools-agent")
+                .flex_1()
+                .min_w_0()
+                .h(look.length(token::H_CONTROL_SM))
+                .px(look.length(token::SPACE_2))
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_2))
+                .rounded(look.length(token::RADIUS_MD))
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::BORDER_DEFAULT))
+                .bg(look.color(token::BG_SUNKEN))
+                .text_size(look.length(token::TEXT_XS))
+                .text_color(look.color(token::FG_DEFAULT))
+                .cursor_pointer()
+                .hover(|style| style.bg(look.color(token::BG_HOVER)))
+                .tooltip(tip("The agent and model these runs are asked on"))
+                .child(glyph(look, "bot", Size::Small, look.color(token::FG_MUTED)))
+                .child(div().flex_1().min_w_0().truncate().child(shown))
+                .child(glyph(look, "chevron-down", Size::Small, look.color(token::FG_MUTED)))
+                .on_click(cx.listener(|this, _, window, cx| this.open_review_agent(window, cx))),
+            Role::ComboBox,
+            name,
+        );
+        let back = picked.then(|| {
+            labelled(
+                icon_button(look, "pull-tools-agent-reset", "rotate-ccw", "Runs on the project's choice again".into())
+                    .on_click(cx.listener(|this, _, _, cx| {
+                        if let Some(panel) = this.pull_panel_mut() {
+                            panel.tools.harness = None;
+                            panel.tools.model = None;
+                        }
+                        cx.notify();
+                    })),
+                Role::Button,
+                "Use the project's choice",
+            )
+        });
+        div().flex().items_center().gap(look.length(token::SPACE_1)).child(pick).children(back).into_any_element()
+    }
+
+    /// The agent menu under the review agent button: the harnesses on the left, the picked one's models on the right.
+    pub(super) fn open_review_agent(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(panel) = self.pull_panel() else { return };
+        let (_, name) = self.review_agent_said(&panel.tools);
+        let (harness, model) = (panel.tools.harness.clone(), panel.tools.model.clone());
+        let Some(at) = super::head::drawn(window, cx, Role::ComboBox, &name).map(super::head::below_left) else { return };
+        let models = self.composer.catalog.models.as_ref();
+        let (offered, default) = (models.map(|models| models.offered.clone()), models.map(|models| models.default.clone()).unwrap_or_default());
+        let runs_on = models.map(|models| models.runs_on.clone()).unwrap_or_default();
+        let picker = cx.new(|cx| TunePicker::new(offered, default, model, None, at, cx).with_harnesses(runs_on, harness).below().without_effort().over(4));
+        let tuned = cx.subscribe_in(&picker, window, |this, _, tuned: &Tuned, _, cx| {
+            if let Some(panel) = this.pull_panel_mut() {
+                panel.tools.harness = tuned.harness.clone();
+                panel.tools.model = tuned.model.clone();
+            }
+            cx.notify();
+        });
+        let install = cx.subscribe_in(&picker, window, |this, _, asked: &InstallAsked, window, cx| this.open_review_setup(asked.harness.clone(), window, cx));
+        self.show_review_tuner(picker, vec![tuned, install], window, cx);
+    }
+
+    /// Install pressed in the review agent menu: the install and sign-in sheet stands in its place.
+    fn open_review_setup(&mut self, harness: String, window: &mut Window, cx: &mut Context<Self>) {
+        let fleet = self.fleet.clone();
+        let sheet = cx.new(|cx| crate::harness_setup::HarnessSetupSheet::new(harness, fleet, window, cx));
+        let done = cx.subscribe_in(&sheet, window, |this, _, done: &crate::harness_setup::SetUp, _, cx| {
+            if let Some(one) = this.composer.catalog.models.as_mut().and_then(|models| models.runs_on.iter_mut().find(|one| one.name == done.harness)) {
+                one.installed = true;
+            }
+            cx.notify();
+        });
+        self.show_review_tuner(sheet, vec![done], window, cx);
+    }
+
+    fn show_review_tuner<T: gpui::Render + gpui::EventEmitter<gpui::DismissEvent> + gpui::Focusable>(&mut self, view: gpui::Entity<T>, mut subs: Vec<gpui::Subscription>, window: &mut Window, cx: &mut Context<Self>) {
+        let back = window.focused(cx);
+        subs.push(cx.subscribe_in(&view, window, move |this, _, _: &gpui::DismissEvent, window, cx| {
+            if let Some(panel) = this.pull_panel_mut() {
+                panel.tools.tuner = None;
+            }
+            if let Some(back) = &back {
+                window.focus(back, cx);
+            }
+            cx.notify();
+        }));
+        let keys = gpui::Focusable::focus_handle(view.read(cx), cx);
+        window.defer(cx, move |window, cx| window.focus(&keys, cx));
+        if let Some(panel) = self.pull_panel_mut() {
+            panel.tools.tuner = Some((view.into(), subs));
+        }
+        cx.notify();
+    }
+
+    /// The review agent menu or install sheet, when one is open, for the Job's popups.
+    pub(super) fn review_tuner(&self) -> Option<AnyElement> {
+        self.pull_panel().and_then(|panel| panel.tools.tuner.as_ref()).map(|(view, _)| view.clone().into_any_element())
     }
 
     /// One tool's row: [box] [state] [name] [figure] [button], the columns kept where a row lacks one.

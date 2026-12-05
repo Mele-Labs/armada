@@ -53,6 +53,8 @@ pub(crate) struct TunePicker {
     viewing: Option<String>,
     /// Whether the keys are in the harness column.
     on_harnesses: bool,
+    /// Where what is picked takes no effort, as a review run does: the effort row is not drawn.
+    no_effort: bool,
 }
 
 /// Install pressed on a harness this Mac has not installed: the host opens the install and sign-in sheet.
@@ -105,7 +107,7 @@ pub(crate) fn effort_meter(look: &Look, steps: usize, lit: Option<usize>) -> imp
 
 impl TunePicker {
     pub fn new(models: Option<Vec<OfferedModel>>, default: String, model: Option<String>, effort: Option<String>, at: Point<Pixels>, cx: &mut Context<Self>) -> Self {
-        TunePicker { models, default, model, effort, at, focus: cx.focus_handle(), default_said: None, harnesses: Vec::new(), harness: None, anchor: Anchor::BottomLeft, priority: 1, runs_on: Vec::new(), viewing: None, on_harnesses: false }
+        TunePicker { models, default, model, effort, at, focus: cx.focus_handle(), default_said: None, harnesses: Vec::new(), harness: None, anchor: Anchor::BottomLeft, priority: 1, runs_on: Vec::new(), viewing: None, on_harnesses: false, no_effort: false }
     }
 
     /// The two columns: the harnesses on the left, the one picked first where none is, and its models on the right.
@@ -120,6 +122,12 @@ impl TunePicker {
     /// Stand under the trigger rather than over it, as the pull request panel's review tools open it.
     pub fn below(mut self) -> Self {
         self.anchor = Anchor::TopLeft;
+        self
+    }
+
+    /// Offer no effort, for a run that takes a harness and a model alone.
+    pub fn without_effort(mut self) -> Self {
+        self.no_effort = true;
         self
     }
 
@@ -223,6 +231,9 @@ impl TunePicker {
 
     /// The efforts the model picked takes, weakest first.
     fn steps(&self) -> Vec<String> {
+        if self.no_effort {
+            return Vec::new();
+        }
         let default = self.default_of();
         self.offered().map(|models| efforts_of(models, self.model.as_deref(), &default).to_vec()).unwrap_or_default()
     }
