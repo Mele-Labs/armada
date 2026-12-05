@@ -1259,6 +1259,34 @@ DECIDED 13 Oct 2026 (owner): 80 percent of the weekly window. Reaching it offers
 **The value lives in settings.json under `plan.downshiftAt`** (live), `docs/concepts/machine.md`, *Quota*.
 """
 
+[settings.plan-pace-share]
+name = "Plan weekly share"
+scope = "Machine"
+default = "100"
+lifetime = "Live"
+merge_strategy = "REPLACE"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "fleet, bridge"
+notes = """
+How much of the weekly plan window Armada may use, as a whole percent from 1 to 100. Ships at 100: the whole window. The pace is this share times the fraction of the week elapsed, read from the window's reset time, so at 60 percent the pace reaches 30 percent of the window by the middle of the week. Spend past the pace plus `plan-pace-margin` is ahead of pace, and Fleet then holds the turns it starts itself in the Jobs that are neither the prioritised one nor the one on screen (`docs/concepts/machine.md`, *Quota*). A turn a person starts is never held and a running turn is never cut. The weekly window alone: Fleet paces the week, and the five-hour window is the plan's own to enforce.
+
+Live: the next read of the window takes the change. **The value lives in settings.json under `plan.paceShare`** (live), `docs/concepts/machine.md`, *Quota*.
+"""
+
+[settings.plan-pace-margin]
+name = "Plan pace margin"
+scope = "Machine"
+default = "5"
+lifetime = "Live"
+merge_strategy = "REPLACE"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "fleet, bridge"
+notes = """
+How many points of the weekly window spend may run past the pace before it counts as ahead, a whole percent from 0 to 50. Ships at 5, so the plan's own rounding and one busy hour do not hold a Job. Live: the next read of the window takes the change. **The value lives in settings.json under `plan.paceMargin`** (live), `docs/concepts/machine.md`, *Quota*.
+"""
+
 [settings.plan-downshift-model]
 name = "Plan downshift model"
 scope = "Machine"

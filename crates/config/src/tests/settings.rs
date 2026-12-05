@@ -151,6 +151,8 @@ fn every_handle_names_an_entry_of_its_kind() {
         s::BRIDGE_RECONNECT_MS,
         s::RUN_LOG_DAYS,
         s::PLAN_DOWNSHIFT_AT,
+        s::PLAN_PACE_SHARE,
+        s::PLAN_PACE_MARGIN,
         s::CONTEXT_WATCH_KTOKENS,
         s::DISPUTE_READ_MINUTES,
         s::WATCHES_AT_ONCE,

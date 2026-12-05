@@ -1034,7 +1034,7 @@ pub use model_downshift::{
 pub use agent_sign_in::AgentSignIn;
 pub use harness_setup::{HarnessProxy, HarnessSetup, HarnessSetups, HarnessSignedIn, InstallHarness, SignInHarness};
 pub use plan_usage::{
-    HarnessMark, HarnessUsage, PlanSpend, PlanUsage, PlanWindow,
+    HarnessMark, HarnessUsage, PaceHeld, PlanPace, PlanSpend, PlanUsage, PlanWindow,
 };
 pub use for_you::{
     AddForYou, ForYou, ForYouAdded, ForYouBuild, ForYouBy, ForYouChanged, ForYouItem, ForYouKind, ForYouLanding, ForYouOpens, LineForYou,

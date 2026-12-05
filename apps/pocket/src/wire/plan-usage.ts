@@ -46,6 +46,42 @@ export type PlanUsage = {
   agent?: string;
   /** The glyph id for `agent`, which Bridge draws as it is handed. Empty where `agent` is. */
   agent_icon?: string;
+  /**
+   * How the agent CLI's weekly window stands against its pace, from Fleet. Absent while the
+   * window is unread or has no reset time. `docs/concepts/machine.md`, *Fleet paces the week*.
+   */
+  pace?: PlanPace;
+};
+
+/**
+ * The weekly window against the pace Fleet holds it to: `plan.paceShare` times the fraction of the
+ * week elapsed. **Fleet's, never a session's**: it is worked out on every read of the window and
+ * every tick, so a change of setting or the passing of time reaches Bridge.
+ */
+export type PlanPace = {
+  /** Where the pace sits on the window now, whole percent from 0 to 100. Bridge draws a tick there. */
+  pace_percent: number;
+  /** Spend is past the pace plus `plan.paceMargin`: Fleet holds what it starts in the lowest Jobs. */
+  ahead: boolean;
+  /**
+   * When the week is back on pace at the rate it has been spent, or the reset where that comes
+   * first. Absent while not ahead.
+   */
+  back_on_pace_at?: Instant;
+  /** `back_on_pace_at` is the window's reset, not the pace catching up. False while not ahead. */
+  at_reset?: boolean;
+};
+
+/**
+ * Why a Job's row says it is held for the week's pace: Fleet holds the notices it would start a turn
+ * with, and tells them when the week is back on pace or at the reset. A running turn and a turn a
+ * person starts are never held.
+ */
+export type PaceHeld = {
+  /** When they are told, at the rate the week has been spent. Absent where the reading names no time. */
+  resumes_at?: Instant;
+  /** `resumes_at` is the window's reset. */
+  at_reset?: boolean;
 };
 
 /** One harness's windows: a second agent CLI's plan, or a proxy's spend. */

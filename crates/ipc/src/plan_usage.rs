@@ -46,6 +46,41 @@ pub struct PlanUsage {
     /// The glyph id for `agent`, which Bridge draws as it is handed. Empty where `agent` is.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub agent_icon: String,
+    /// How the agent CLI's weekly window stands against its pace, from Fleet. Absent while the
+    /// window is unread or has no reset time. `docs/concepts/machine.md`, *Fleet paces the week*.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pace: Option<PlanPace>,
+}
+
+/// The weekly window against the pace Fleet holds it to: `plan.paceShare` times the fraction of the
+/// week elapsed. **Fleet's, never a session's**: it is worked out on every read of the window and
+/// every tick, so a change of setting or the passing of time reaches Bridge.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlanPace {
+    /// Where the pace sits on the window now, whole percent from 0 to 100. Bridge draws a tick there.
+    pub pace_percent: u32,
+    /// Spend is past the pace plus `plan.paceMargin`: Fleet holds what it starts in the lowest Jobs.
+    pub ahead: bool,
+    /// When the week is back on pace at the rate it has been spent, or the reset where that comes
+    /// first. Absent while not ahead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub back_on_pace_at: Option<Instant>,
+    /// `back_on_pace_at` is the window's reset, not the pace catching up. False while not ahead.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub at_reset: bool,
+}
+
+/// Why a Job's row says it is held for the week's pace: Fleet holds the notices it would start a turn
+/// with, and tells them when the week is back on pace or at the reset. A running turn and a turn a
+/// person starts are never held.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PaceHeld {
+    /// When they are told, at the rate the week has been spent. Absent where the reading names no time.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub resumes_at: Option<Instant>,
+    /// `resumes_at` is the window's reset.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub at_reset: bool,
 }
 
 /// One harness's windows: a second agent CLI's plan, or a proxy's spend.
@@ -134,5 +169,17 @@ mod tests {
         assert_eq!(read, usage);
         let bare = crate::encode(&PlanUsage::default()).expect("it writes");
         assert!(!bare.contains("agent"), "{bare}");
+    }
+
+    #[test]
+    fn the_pace_is_carried_when_set_and_a_reading_without_one_reads_as_before() {
+        let pace = PlanPace { pace_percent: 40, ahead: true, back_on_pace_at: Some(Instant::carried("2026-12-06T14:00:00Z")), at_reset: false };
+        let usage = PlanUsage { pace: Some(pace), ..Default::default() };
+        let written = crate::encode(&usage).expect("it writes");
+        assert!(written.contains(r#""pace_percent":40"#) && !written.contains("at_reset"), "{written}");
+        let read: PlanUsage = crate::decode("a reading", written.as_bytes()).expect("it reads");
+        assert_eq!(read, usage);
+        let bare = crate::encode(&PlanUsage::default()).expect("it writes");
+        assert!(!bare.contains("pace"), "{bare}");
     }
 }
