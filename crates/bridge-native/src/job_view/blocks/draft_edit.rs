@@ -2,8 +2,8 @@
 //! each paragraph, heading, list item, table cell and quote is drawn by a [`LivePiece`] in its own place and type. A press
 //! puts the caret in the words and typing changes them; there is no field and no Edit.
 //!
-//! Each change reads the page again from the new Markdown and goes up as [`BlockEvent::Edited`] with the whole text, which
-//! the Job view holds as his edits. Code, a callout's title and a quote's cite are drawn as they were, to read.
+//! Each change goes up as [`BlockEvent::Edited`] with the whole text, which the Job view holds as his edits. An edit inside
+//! one block reads that block alone again; any other reads the page again from the new Markdown. Code, a callout's title and a quote's cite are drawn as they were, to read.
 
 use std::collections::HashSet;
 use std::ops::Range;
@@ -12,13 +12,15 @@ use gpui::{prelude::*, AnyElement, App, Context, Entity, Hsla, Pixels, Point, Su
 use ipc::blocks::{BlockBody, BlockDocument};
 
 use super::live::markdown::GHOST;
-use super::live::{LiveEvent, LivePiece, LiveText};
+use super::live::{Caret, LiveEvent, LivePiece, LiveText};
 use super::{key_of, BlockEvent, BlockPage, Place};
 use crate::look::Look;
 
 /// The words he edits, and the markdown block they are.
 pub(super) struct Live {
     pub editor: Entity<LiveText>,
+    /// The caret, drawn over the page by a view of its own.
+    caret: Entity<Caret>,
     /// The markdown block's key: each piece's key on the page is `<block>/<its own key>`.
     pub block: String,
     /// The page's key of every piece the editor draws, so drawing knows them without reading the editor.
@@ -49,12 +51,14 @@ impl BlockPage {
             Some(live) if live.block == block => live.editor.update(cx, |editor, cx| editor.set_source(&text, cx)),
             _ => {
                 let editor = cx.new(|cx| LiveText::new(&text, cx));
+                let caret = cx.new(|cx| Caret::new(editor.clone(), cx));
                 let events = vec![
                     cx.subscribe(&editor, |this: &mut BlockPage, _, event: &LiveEvent, cx| this.live_event(event, cx)),
-                    // The caret and the selection are the editor's: the page draws them, so it draws again when they move.
+                    // The selection and the words composed are the editor's: the page draws them, so it draws again when
+                    // they move. The caret's blink is the caret's own and draws it alone.
                     cx.observe(&editor, |_, _, cx| cx.notify()),
                 ];
-                self.live = Some(Live { editor, block, keys: HashSet::new(), _events: events });
+                self.live = Some(Live { editor, caret, block, keys: HashSet::new(), _events: events });
             }
         }
         self.live_keys(cx);
@@ -71,7 +75,7 @@ impl BlockPage {
         match event {
             // Told after newer words were typed: the newer telling follows.
             LiveEvent::Changed { source, .. } if !self.live_holds(source, cx) => {}
-            LiveEvent::Changed { source, .. } => {
+            LiveEvent::Changed { source, touched, .. } => {
                 if self.selected_in.as_deref().is_some_and(|key| self.live_key(key).is_some()) {
                     self.selected = None;
                     self.gutter.picked = None;
@@ -84,12 +88,49 @@ impl BlockPage {
                     cx.notify();
                     return;
                 }
+                let one = match (&first.body, touched) {
+                    (BlockBody::Markdown { text }, Some((at, range))) => self.one_block(text, source, *at, range.clone()).map(|body| (*at, body)),
+                    _ => None,
+                };
                 first.body = BlockBody::Markdown { text: source.clone() };
-                self.arrived(Ok(document), cx);
+                match one {
+                    Some((at, body)) => self.one_block_arrived(document, at, body, cx),
+                    None => self.arrived(Ok(document), cx),
+                }
                 cx.emit(BlockEvent::Edited { text: source.clone() });
             }
             LiveEvent::Escaped => cx.emit(BlockEvent::EditLeft),
         }
+    }
+
+    /// Block `at` of the draft's Markdown read alone, where the edit from `was` to `now` stayed inside its `range` and
+    /// it reads as the same kind of block. None where the rest of the words moved too, and the page is read whole.
+    fn one_block(&self, was: &str, now: &str, at: usize, range: Range<usize>) -> Option<BlockBody> {
+        let words = now.get(range.clone())?;
+        let past = was.len().checked_sub(now.len() - range.end).filter(|past| *past >= range.start)?;
+        if was.get(..range.start)? != &now[..range.start] || was.get(past..)? != &now[range.end..] {
+            return None;
+        }
+        let mut read = ipc::blocks::markdown::blocks_of(words);
+        let held = self.marked.get(&self.live.as_ref()?.block)?.get(at)?;
+        (read.len() == 1 && std::mem::discriminant(&read[0].body) == std::mem::discriminant(&held.body)).then(|| read.remove(0).body)
+    }
+
+    /// One block of the draft's words changed: it alone is put in the page, and the page drawn again.
+    fn one_block_arrived(&mut self, document: BlockDocument, at: usize, body: BlockBody, cx: &mut Context<Self>) {
+        let block = self.live.as_ref().map(|live| live.block.clone()).unwrap_or_default();
+        if let Some(held) = self.marked.get_mut(&block).and_then(|read| read.get_mut(at)) {
+            held.body = body;
+        }
+        self.read = super::Read::Ready(std::rc::Rc::new(document));
+        self.plain = self.notable().into_iter().collect();
+        self.paint(cx);
+        cx.notify();
+    }
+
+    /// The caret over the draft's words, where the page has words he edits.
+    pub(super) fn live_caret(&self) -> Option<AnyElement> {
+        self.live.as_ref().map(|live| live.caret.clone().into_any_element())
     }
 
     /// The editor's own key of the piece the page keys `key`, where the editor draws it.

@@ -1,10 +1,11 @@
-//! One piece of [`LiveText`]'s words drawn: its marks without their markers, the selection, the caret, and the presses
-//! and drags that put the caret in it. The piece the caret is in takes what the keyboard and an input method type.
+//! One piece of [`LiveText`]'s words drawn: its marks without their markers, the selection, what an input method is
+//! composing, and the presses and drags that put the caret in it. The piece the caret is in takes what the keyboard and an
+//! input method type. The caret is drawn over the page by [`super::Caret`].
 
 use std::ops::Range;
 
 use gpui::{
-    point, size, App, Bounds, CursorStyle, DispatchPhase, Element, ElementId, ElementInputHandler, Entity, FontStyle, FontWeight, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId,
+    point, App, Bounds, CursorStyle, DispatchPhase, Element, ElementId, ElementInputHandler, Entity, FontStyle, FontWeight, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId,
     IntoElement, LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, SharedString, StrikethroughStyle, StyledText, TextLayout, TextRun, UnderlineStyle, Window,
 };
 
@@ -41,18 +42,47 @@ impl LivePiece {
     }
 }
 
-/// A run for each stretch of characters drawn alike.
-/// Where a selection starting at `index` begins: a character that opens a wrapped line is drawn at that line's start, not
-/// the end of the line before it, where the layout puts the index.
+/// Where the caret or a selection at `index` stands: before a character that opens a wrapped line, at that line's start,
+/// not the end of the line before it, where the layout puts the index. Before a line break it stays where it is.
 pub(super) fn start_of(layout: &TextLayout, text: &str, index: usize) -> Option<Point<Pixels>> {
     let at = layout.position_for_index(index)?;
-    let next = text.get(index..).and_then(|rest| rest.chars().next()).map(|one| index + one.len_utf8());
+    let next = text.get(index..).and_then(|rest| rest.chars().next()).filter(|one| *one != '\n').map(|one| index + one.len_utf8());
     match next.and_then(|next| layout.position_for_index(next)) {
         Some(after) if after.y > at.y => Some(point(layout.bounds().left(), after.y)),
         _ => Some(at),
     }
 }
 
+/// `runs` with a run of `len` bytes put in at byte `at`, drawn as the run it falls in and underlined: what an input
+/// method is composing.
+fn composed(runs: Vec<TextRun>, at: usize, len: usize, base: &TextRun, look: &Look) -> Vec<TextRun> {
+    let mut out = Vec::with_capacity(runs.len() + 2);
+    let mut start = 0;
+    let mut put = false;
+    for run in runs {
+        let end = start + run.len;
+        if !put && at <= end {
+            let (before, after) = (at - start, end - at);
+            if before > 0 {
+                out.push(TextRun { len: before, ..run.clone() });
+            }
+            put = true;
+            out.push(TextRun { len, underline: Some(UnderlineStyle { thickness: look.length(token::BORDER_WIDTH), color: Some(run.color), wavy: false }), ..run.clone() });
+            if after > 0 {
+                out.push(TextRun { len: after, ..run });
+            }
+        } else {
+            out.push(run);
+        }
+        start = end;
+    }
+    if !put {
+        out.push(TextRun { len, underline: Some(UnderlineStyle { thickness: look.length(token::BORDER_WIDTH), color: Some(base.color), wavy: false }), ..base.clone() });
+    }
+    out
+}
+
+/// A run for each stretch of characters drawn alike.
 fn runs(line: &Inline, base: &TextRun, look: &Look, highlights: &[(Range<usize>, Hsla)]) -> Vec<TextRun> {
     let mono = crate::job_view::rows::mono(look);
     let accent = look.color(token::ACCENT);
@@ -127,19 +157,26 @@ impl Element for LivePiece {
         let base = window.text_style().to_run(0);
         let editor = self.editor.read(cx);
         let mut line = editor.pieces().iter().find(|piece| piece.key == self.key).map(|piece| piece.line.clone()).unwrap_or_default();
+        let here = editor.pieces().get(editor.caret.piece).is_some_and(|piece| piece.key == self.key);
         // Spaces he typed at its end, which the Markdown holds only once words follow them.
-        let trailing = editor.pieces().get(editor.caret.piece).filter(|piece| piece.key == self.key).map(|_| editor.trailing.clone()).unwrap_or_default();
-        let styled = if line.text.is_empty() && trailing.is_empty() {
+        let trailing = if here { editor.trailing.clone() } else { String::new() };
+        let composing = editor.composing.clone().filter(|_| here).filter(|words| !words.is_empty());
+        let styled = if line.text.is_empty() && trailing.is_empty() && composing.is_none() {
             let mut run = base;
             run.len = EMPTY.len();
             StyledText::new(EMPTY).with_runs(vec![run])
         } else {
             let mut runs = runs(&line, &base, &self.look, &self.highlights);
+            let at = (editor.caret.at + trailing.len()).min(line.text.len() + trailing.len());
             if !trailing.is_empty() {
-                let mut run = base;
+                let mut run = base.clone();
                 run.len = trailing.len();
                 runs.push(run);
                 line.text.push_str(&trailing);
+            }
+            if let Some(words) = composing {
+                runs = composed(runs, at, words.len(), &base, &self.look);
+                line.text.insert_str(at, &words);
             }
             StyledText::new(line.text).with_runs(runs)
         };
@@ -164,16 +201,12 @@ impl Element for LivePiece {
     fn paint(&mut self, _: Option<&GlobalElementId>, _: Option<&InspectorElementId>, bounds: Bounds<Pixels>, _: &mut (), hitbox: &mut Hitbox, window: &mut Window, cx: &mut App) {
         let Some(styled) = self.styled.as_ref() else { return };
         let layout = styled.layout().clone();
-        let look = &self.look;
         let editor = self.editor.read(cx);
         let focused = editor.focus.is_focused(window);
         let here = editor.pieces().get(editor.caret.piece).is_some_and(|piece| piece.key == self.key);
         // The caret's piece's words, where it holds a selection to draw.
         let text = if here && editor.selected().is_some() { editor.pieces().get(editor.caret.piece).map(|piece| piece.line.text.clone()).unwrap_or_default() } else { String::new() };
-        let (selected, caret, marked, blink_on, focus) = (editor.selected(), editor.caret.at + editor.trailing.len(), editor.marked.clone(), editor.blink_on, editor.focus.clone());
-        if focused {
-            editor.seen.set(true);
-        }
+        let (selected, focus) = (editor.selected(), editor.focus.clone());
         let _ = layout.paint_background(window, cx);
         if focused && here {
             if let Some(range) = selected.clone() {
@@ -187,21 +220,6 @@ impl Element for LivePiece {
         }
         let _ = layout.paint_foreground(window, cx);
         if focused && here {
-            let line = layout.line_height();
-            let thin = look.length(token::BORDER_WIDTH);
-            if let Some(range) = marked.filter(|range| !range.is_empty()) {
-                if let (Some(start), Some(end)) = (layout.position_for_index(range.start), layout.position_for_index(range.end)) {
-                    for one in quads(start, end, layout.bounds(), line) {
-                        window.paint_quad(gpui::fill(Bounds::new(point(one.left(), one.bottom() - thin), size(one.size.width, thin)), look.color(token::FG_DEFAULT)));
-                    }
-                }
-            }
-            if blink_on && selected.is_none() {
-                if let Some(at) = layout.position_for_index(caret) {
-                    let wide = thin * 2.;
-                    window.paint_quad(gpui::fill(Bounds::new(point(at.x - wide / 2., at.y), size(wide, line)), look.color(token::ACCENT)));
-                }
-            }
             window.handle_input(&focus, ElementInputHandler::new(bounds, self.editor.clone()), cx);
         }
         window.set_cursor_style(CursorStyle::IBeam, hitbox);

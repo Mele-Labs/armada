@@ -10,18 +10,19 @@
 //! image goes to [`LiveText::on_image`]; a block made or taken is named in [`LiveEvent::Changed`]; the caret is read and
 //! set by block id; and undo takes back a split or a join as it does typing.
 
+mod caret;
 mod element;
 pub(in crate::job_view::blocks) mod inline;
 pub(in crate::job_view::blocks) mod markdown;
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ops::Range;
 use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    div, prelude::*, AnyElement, App, Bounds, ClipboardEntry, ClipboardItem, Context, Entity, EntityInputHandler, EventEmitter, FocusHandle, Pixels, Point, Role, SharedString, Task,
+    div, prelude::*, AnyElement, App, Bounds, ClipboardEntry, ClipboardItem, Context, Entity, EntityInputHandler, EventEmitter, FocusHandle, Pixels, Point, Role, SharedString,
     TextLayout, UTF16Selection, Window,
 };
 use gpui_base::actions::{SelectDown, SelectLeft, SelectRight, SelectUp};
@@ -31,6 +32,7 @@ use gpui_component::input::{
     SelectToNextWordEnd, SelectToPreviousWordStart, SelectToStart, SelectToStartOfLine, Undo,
 };
 
+pub(in crate::job_view::blocks) use caret::Caret;
 pub(in crate::job_view::blocks) use element::LivePiece;
 use inline::Marks;
 
@@ -88,6 +90,8 @@ pub(in crate::job_view::blocks) enum Op {
 pub(in crate::job_view::blocks) struct Done {
     pub caret: Spot,
     pub blocks: Vec<BlockChange>,
+    /// The edit stayed inside one block, read again alone: its place in the blocks and its source now.
+    pub touched: Option<(usize, Range<usize>)>,
 }
 
 /// A place in the words: a piece and a drawn offset in it.
@@ -109,6 +113,13 @@ pub(in crate::job_view::blocks) enum BlockChange {
 pub(in crate::job_view::blocks) struct Saved {
     pub source: String,
     pub ids: Vec<String>,
+}
+
+/// One step of undo: the text on the other side of it, and where the caret stood before the edit and after it.
+struct Step {
+    saved: Saved,
+    before: Spot,
+    after: Spot,
 }
 
 /// The text the editor edits, and how each edit is made on it.
@@ -135,6 +146,8 @@ pub(in crate::job_view::blocks) enum LiveEvent {
         source: String,
         #[cfg_attr(not(test), allow(dead_code))]
         blocks: Vec<BlockChange>,
+        /// The one block the edit stayed in, where it did: its place and its source now. The page reads that block alone.
+        touched: Option<(usize, Range<usize>)>,
     },
     /// Esc: the words let go of the keys.
     Escaped,
@@ -154,17 +167,12 @@ pub(in crate::job_view::blocks) struct LiveText {
     pending: Option<Marks>,
     /// Spaces typed at the end of the caret's piece, which the Markdown would drop: drawn, and written with the next words.
     trailing: String,
-    undo: Vec<(Saved, Spot)>,
-    redo: Vec<(Saved, Spot)>,
+    undo: Vec<Step>,
+    redo: Vec<Step>,
     /// The last edit was words typed, so the next joins its undo.
     typing: bool,
-    /// What an input method is composing, in the caret's piece.
-    marked: Option<Range<usize>>,
-    blink_on: bool,
-    blinking: bool,
-    _blink: Option<Task<()>>,
-    /// Whether the last frame drew the words holding the keys: the caret blinks only while they do.
-    seen: Rc<Cell<bool>>,
+    /// What an input method is composing, drawn at the caret and written only when it is done.
+    composing: Option<String>,
     /// Where ↑ and ↓ aim across lines of different length.
     goal_x: Option<Pixels>,
     /// Each piece's words as last laid out, by key.
@@ -190,11 +198,7 @@ impl LiveText {
             undo: Vec::new(),
             redo: Vec::new(),
             typing: false,
-            marked: None,
-            blink_on: true,
-            blinking: false,
-            _blink: None,
-            seen: Rc::new(Cell::new(false)),
+            composing: None,
             goal_x: None,
             laid: Rc::default(),
             dragging: false,
@@ -267,7 +271,6 @@ impl LiveText {
         let at = self.clamped(Spot { piece, at: offset });
         self.go(at, false);
         window.focus(&self.focus, cx);
-        self.restart_blink(cx);
         cx.notify();
         true
     }
@@ -330,56 +333,32 @@ impl LiveText {
         self.trailing.clear();
         self.typing = false;
         self.goal_x = None;
-        self.marked = None;
+        self.composing = None;
     }
 
     fn moved(&mut self, to: Spot, select: bool, cx: &mut Context<Self>) {
         self.go(to, select);
-        self.restart_blink(cx);
         cx.notify();
-    }
-
-    fn restart_blink(&mut self, cx: &mut Context<Self>) {
-        self.blink_on = true;
-        if self.blinking {
-            return;
-        }
-        self.blinking = true;
-        self._blink = Some(cx.spawn(async move |this, cx| loop {
-            cx.background_executor().timer(BLINK).await;
-            let going = this.update(cx, |this, cx| {
-                // Each frame that draws the caret's piece focused sets it again.
-                if !this.seen.replace(false) {
-                    this.blinking = false;
-                    this.blink_on = true;
-                    return false;
-                }
-                this.blink_on = !this.blink_on;
-                cx.notify();
-                true
-            });
-            if !matches!(going, Ok(true)) {
-                return;
-            }
-        }));
     }
 
     // -- edits --------------------------------------------------------------------------------------------------------
 
     /// An edit made as one step of undo. `coalesce` joins it to words typed just before.
     fn change(&mut self, coalesce: bool, cx: &mut Context<Self>, edit: impl FnOnce(&mut dyn Backend) -> Option<Done>) -> bool {
-        let before = (self.backend.saved(), self.caret);
+        let (saved, before) = (self.backend.saved(), self.caret);
         let Some(done) = edit(self.backend.as_mut()) else { return false };
-        if !(coalesce && self.typing) {
-            self.undo.push(before);
+        let after = self.clamped(done.caret);
+        match self.undo.last_mut() {
+            // Words typed join the step before: it ends where they do.
+            Some(step) if coalesce && self.typing => step.after = after,
+            _ => self.undo.push(Step { saved, before, after }),
         }
         self.redo.clear();
         self.typing = coalesce;
-        self.caret = self.clamped(done.caret);
+        self.caret = after;
         self.anchor = self.caret;
         self.goal_x = None;
-        cx.emit(LiveEvent::Changed { source: self.backend.source().to_string(), blocks: done.blocks });
-        self.restart_blink(cx);
+        cx.emit(LiveEvent::Changed { source: self.backend.source().to_string(), blocks: done.blocks, touched: done.touched });
         cx.notify();
         true
     }
@@ -391,7 +370,6 @@ impl LiveText {
         let at_end = over.is_none() && caret.at == self.len_of(caret.piece) && self.pieces().get(caret.piece).is_some_and(|piece| piece.kind != Kind::Ghost);
         if at_end && !words.is_empty() && words.chars().all(|one| one == ' ') {
             self.trailing.push_str(words);
-            self.restart_blink(cx);
             cx.notify();
             return true;
         }
@@ -402,14 +380,18 @@ impl LiveText {
         let typed = self.change(coalesce, cx, move |backend| {
             let mut blocks = Vec::new();
             let mut at = caret;
+            // Where every edit made stayed in one block, the last says where it stands now.
+            let mut steps = Vec::new();
             if let Some(range) = over {
                 let done = backend.edit(Op::Delete { piece: caret.piece, range })?;
                 at = done.caret;
                 blocks.extend(done.blocks);
+                steps.push(done.touched);
             }
             let before = backend.pieces().get(at.piece).map_or(0, |piece| if piece.kind == Kind::Ghost { 0 } else { piece.line.text.len() });
             let mut done = backend.edit(Op::Type { piece: at.piece, at: at.at, words })?;
             blocks.append(&mut done.blocks);
+            steps.push(done.touched.clone());
             if let Some(wanted) = pending {
                 let after = backend.pieces().get(done.caret.piece).map_or(0, |piece| piece.line.text.len());
                 let range = done.caret.at.saturating_sub(after.saturating_sub(before))..done.caret.at;
@@ -420,10 +402,13 @@ impl LiveText {
                     if low < high && has != wanted.has(mark) {
                         let mut toggled = backend.edit(Op::Toggle { piece: done.caret.piece, range: range.clone(), mark })?;
                         blocks.append(&mut toggled.blocks);
+                        steps.push(toggled.touched);
                     }
                 }
             }
-            Some(Done { caret: done.caret, blocks })
+            let block = steps.first().cloned().flatten().map(|(block, _)| block);
+            let one = steps.iter().all(|step| step.as_ref().map(|(at, _)| *at) == block);
+            Some(Done { caret: done.caret, blocks, touched: steps.pop().flatten().filter(|_| one) })
         });
         // The marks set stay for the words typed after, until the caret moves; a word begun with a space takes the
         // letters after it into its step.
@@ -448,16 +433,18 @@ impl LiveText {
         self.change(false, cx, move |backend| backend.edit(Op::Join { piece }))
     }
 
+    /// The caret goes back where it stood before the edit.
     fn undo_step(&mut self, cx: &mut Context<Self>) {
-        let Some((saved, caret)) = self.undo.pop() else { return };
-        self.redo.push((self.backend.saved(), self.caret));
-        self.restored(saved, caret, cx);
+        let Some(Step { saved, before, after }) = self.undo.pop() else { return };
+        self.redo.push(Step { saved: self.backend.saved(), before, after });
+        self.restored(saved, before, cx);
     }
 
+    /// The caret goes where the edit done again ends.
     fn redo_step(&mut self, cx: &mut Context<Self>) {
-        let Some((saved, caret)) = self.redo.pop() else { return };
-        self.undo.push((self.backend.saved(), self.caret));
-        self.restored(saved, caret, cx);
+        let Some(Step { saved, before, after }) = self.redo.pop() else { return };
+        self.undo.push(Step { saved: self.backend.saved(), before, after });
+        self.restored(saved, after, cx);
     }
 
     fn restored(&mut self, saved: Saved, caret: Spot, cx: &mut Context<Self>) {
@@ -466,8 +453,7 @@ impl LiveText {
         self.anchor = self.caret;
         self.typing = false;
         self.pending = None;
-        cx.emit(LiveEvent::Changed { source: self.backend.source().to_string(), blocks: Vec::new() });
-        self.restart_blink(cx);
+        cx.emit(LiveEvent::Changed { source: self.backend.source().to_string(), blocks: Vec::new(), touched: None });
         cx.notify();
     }
 
@@ -662,7 +648,6 @@ impl LiveText {
             _ => {}
         }
         self.dragging = clicks == 1;
-        self.restart_blink(cx);
         cx.notify();
     }
 
@@ -741,8 +726,7 @@ impl LiveText {
 
     fn on_backspace(&mut self, _: &Backspace, _: &mut Window, cx: &mut Context<Self>) {
         if self.trailing.pop().is_some() {
-            self.restart_blink(cx);
-            cx.notify();
+                cx.notify();
             return;
         }
         if let Some(range) = self.selected() {
@@ -983,7 +967,7 @@ impl LiveText {
     fn on_escape(&mut self, _: &Escape, window: &mut Window, cx: &mut Context<Self>) {
         self.anchor = self.caret;
         self.pending = None;
-        self.marked = None;
+        self.composing = None;
         window.blur(cx);
         cx.emit(LiveEvent::Escaped);
         cx.notify();
@@ -1012,6 +996,31 @@ impl LiveText {
         self.line(self.caret.piece).map_or("", |line| line.text.as_str())
     }
 
+    /// The caret's piece as drawn: its words, the spaces held at its end, and what an input method is composing at the
+    /// caret, with where that starts. The ranges an input method asks for are in it.
+    fn shown(&self) -> (String, usize) {
+        let mut text = format!("{}{}", self.caret_text(), self.trailing);
+        let at = (self.caret.at + self.trailing.len()).min(text.len());
+        if let Some(composing) = &self.composing {
+            text.insert_str(at, composing);
+        }
+        (text, at)
+    }
+
+    /// Where the caret is drawn in the window, and how tall: none while the words do not hold the keys or words are
+    /// selected. At a soft wrap it stands at the start of the next line.
+    pub(in crate::job_view::blocks) fn caret_drawn(&self, window: &Window) -> Option<(Point<Pixels>, Pixels)> {
+        if !self.focus.is_focused(window) || self.selected().is_some() {
+            return None;
+        }
+        let piece = self.pieces().get(self.caret.piece)?;
+        let laid = self.laid.borrow();
+        let layout = laid.get(&piece.key)?;
+        let (text, at) = self.shown();
+        let index = at + self.composing.as_ref().map_or(0, String::len);
+        Some((element::start_of(layout, &text, index)?, layout.line_height()))
+    }
+
     /// Where `/` or `@` typed at `spot` is drawn, in the window.
     fn bounds_at(&self, spot: Spot) -> Bounds<Pixels> {
         let Some(piece) = self.pieces().get(spot.piece) else { return Bounds::default() };
@@ -1019,6 +1028,14 @@ impl LiveText {
         let Some(layout) = laid.get(&piece.key) else { return Bounds::default() };
         let Some(at) = layout.position_for_index(spot.at.min(layout.len())) else { return Bounds::default() };
         Bounds::new(at, gpui::size(layout.line_height() * 0.5, layout.line_height()))
+    }
+
+    /// What an input method composed, written at the caret now it is done.
+    fn commit_composing(&mut self, cx: &mut Context<Self>) {
+        if let Some(words) = self.composing.take().filter(|words| !words.is_empty()) {
+            self.type_words(&words, None, cx);
+        }
+        cx.notify();
     }
 }
 
@@ -1041,41 +1058,50 @@ fn utf16_of(text: &str, byte: usize) -> usize {
     text[..byte].encode_utf16().count()
 }
 
-/// Words typed and composed, emoji and dictation among them, come through here into the caret's piece.
+/// Words typed and composed, emoji and dictation among them, come through here into the caret's piece. What an input
+/// method composes is held at the caret, drawn underlined, and written to the Markdown only once it is done.
 impl EntityInputHandler for LiveText {
     fn text_for_range(&mut self, range: Range<usize>, adjusted: &mut Option<Range<usize>>, _: &mut Window, _: &mut Context<Self>) -> Option<String> {
-        let text = self.caret_text();
-        let (start, end) = (byte_of(text, range.start), byte_of(text, range.end));
-        *adjusted = Some(utf16_of(text, start)..utf16_of(text, end));
+        let (text, _) = self.shown();
+        let (start, end) = (byte_of(&text, range.start), byte_of(&text, range.end));
+        *adjusted = Some(utf16_of(&text, start)..utf16_of(&text, end));
         Some(text[start..end].to_string())
     }
 
     fn selected_text_range(&mut self, _: bool, _: &mut Window, _: &mut Context<Self>) -> Option<UTF16Selection> {
-        let text = self.caret_text();
-        let range = self.selected().unwrap_or(self.caret.at..self.caret.at);
-        Some(UTF16Selection { range: utf16_of(text, range.start)..utf16_of(text, range.end), reversed: self.caret.at < self.anchor.at })
+        let (text, at) = self.shown();
+        let range = match &self.composing {
+            Some(composing) => at + composing.len()..at + composing.len(),
+            None => self.selected().unwrap_or(self.caret.at..self.caret.at),
+        };
+        Some(UTF16Selection { range: utf16_of(&text, range.start)..utf16_of(&text, range.end), reversed: self.caret.at < self.anchor.at })
     }
 
     fn marked_text_range(&self, _: &mut Window, _: &mut Context<Self>) -> Option<Range<usize>> {
-        let text = self.caret_text();
-        self.marked.as_ref().map(|range| utf16_of(text, range.start)..utf16_of(text, range.end))
+        let composing = self.composing.as_ref()?;
+        let (text, at) = self.shown();
+        Some(utf16_of(&text, at)..utf16_of(&text, at + composing.len()))
     }
 
     fn unmark_text(&mut self, _: &mut Window, cx: &mut Context<Self>) {
-        self.marked = None;
-        cx.notify();
+        self.commit_composing(cx);
     }
 
     fn replace_text_in_range(&mut self, range: Option<Range<usize>>, words: &str, window: &mut Window, cx: &mut Context<Self>) {
-        let over = self.marked.take().or_else(|| {
-            let text = self.caret_text();
-            range.map(|range| byte_of(text, range.start)..byte_of(text, range.end))
-        });
+        // Words that end a composition stand in for it; otherwise the range is in the piece's words.
+        let over = match self.composing.take() {
+            Some(_) => None,
+            None => {
+                let text = self.caret_text();
+                range.map(|range| byte_of(text, range.start)..byte_of(text, range.end))
+            }
+        };
         if words.is_empty() {
             if let Some(over) = over.filter(|over| !over.is_empty()) {
                 let piece = self.caret.piece;
                 self.change(false, cx, move |backend| backend.edit(Op::Delete { piece, range: over }));
             }
+            cx.notify();
             return;
         }
         if !self.type_words(words, over, cx) {
@@ -1093,29 +1119,26 @@ impl EntityInputHandler for LiveText {
     }
 
     fn replace_and_mark_text_in_range(&mut self, range: Option<Range<usize>>, words: &str, _: Option<Range<usize>>, _: &mut Window, cx: &mut Context<Self>) {
-        let over = self.marked.take().or_else(|| {
+        // A composition begun over words takes them out first; one going on replaces what it composed so far.
+        if self.composing.is_none() {
             let text = self.caret_text();
-            range.map(|range| byte_of(text, range.start)..byte_of(text, range.end))
-        });
-        if words.is_empty() {
-            if let Some(over) = over.filter(|over| !over.is_empty()) {
+            let over = self.selected().or_else(|| range.map(|range| byte_of(text, range.start)..byte_of(text, range.end))).filter(|over| !over.is_empty());
+            if let Some(over) = over {
                 let piece = self.caret.piece;
-                self.change(true, cx, move |backend| backend.edit(Op::Delete { piece, range: over }));
+                self.change(false, cx, move |backend| backend.edit(Op::Delete { piece, range: over }));
             }
-            return;
         }
-        // What is being composed is written as it goes, and marked so the next keystroke replaces it.
-        let before = self.len_of(self.caret.piece);
-        let gone = over.as_ref().map_or(0, |over| over.len());
-        if self.type_words(words, over, cx) {
-            let grown = self.len_of(self.caret.piece) + gone - before.min(self.len_of(self.caret.piece) + gone);
-            self.marked = Some(self.caret.at.saturating_sub(grown)..self.caret.at);
-        }
+        self.composing = (!words.is_empty()).then(|| words.to_string());
+        cx.notify();
     }
 
     fn bounds_for_range(&mut self, range: Range<usize>, _: Bounds<Pixels>, _: &mut Window, _: &mut Context<Self>) -> Option<Bounds<Pixels>> {
-        let at = byte_of(self.caret_text(), range.start);
-        Some(self.bounds_at(Spot { piece: self.caret.piece, at }))
+        let piece = self.pieces().get(self.caret.piece)?;
+        let laid = self.laid.borrow();
+        let layout = laid.get(&piece.key)?;
+        let (text, _) = self.shown();
+        let at = layout.position_for_index(byte_of(&text, range.start).min(layout.len()))?;
+        Some(Bounds::new(at, gpui::size(layout.line_height() * 0.5, layout.line_height())))
     }
 
     fn character_index_for_point(&mut self, point: Point<Pixels>, _: &mut Window, _: &mut Context<Self>) -> Option<usize> {
@@ -1123,7 +1146,7 @@ impl EntityInputHandler for LiveText {
         let laid = self.laid.borrow();
         let layout = laid.get(&piece.key)?;
         let at = layout.index_for_position(point).unwrap_or_else(|nearest| nearest);
-        Some(utf16_of(&piece.line.text, at))
+        Some(utf16_of(&self.shown().0, at))
     }
 }
 
@@ -1212,6 +1235,7 @@ mod tests {
                 assert_eq!(editor.caret, Spot { piece: 0, at: 3 });
                 editor.redo_step(cx);
                 assert_eq!(editor.source(), "One\n\n two");
+                assert_eq!(editor.caret, Spot { piece: 1, at: 0 }, "the caret stands where the split done again ends");
             });
         });
     }
@@ -1268,6 +1292,38 @@ mod tests {
                 editor.type_words("b", None, cx);
                 editor.type_words("old", None, cx);
                 assert_eq!(editor.source(), "Plain **bold**");
+            });
+        });
+    }
+
+    struct Host;
+
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+        }
+    }
+
+    /// What an input method composes is drawn at the caret and written to the Markdown only when it is done.
+    #[gpui::test]
+    fn composed_words_are_written_only_when_done(cx: &mut gpui::TestAppContext) {
+        let editor = edited(cx, "Ab");
+        let (_, cx) = cx.add_window_view(|_, _| Host);
+        cx.update(|window, cx| {
+            editor.update(cx, |editor, cx| {
+                editor.caret = Spot { piece: 0, at: 1 };
+                editor.anchor = editor.caret;
+                editor.replace_and_mark_text_in_range(None, "k", None, window, cx);
+                editor.replace_and_mark_text_in_range(None, "か", None, window, cx);
+                assert_eq!(editor.source(), "Ab", "nothing written while it composes");
+                assert_eq!(editor.marked_text_range(window, cx), Some(1..2));
+                assert_eq!(editor.shown().0, "Aかb");
+                editor.replace_text_in_range(None, "漢", window, cx);
+                assert_eq!(editor.source(), "A漢b");
+                assert_eq!(editor.marked_text_range(window, cx), None);
+                editor.replace_and_mark_text_in_range(None, "x", None, window, cx);
+                editor.unmark_text(window, cx);
+                assert_eq!(editor.source(), "A漢xb", "letting go of the composition writes it");
             });
         });
     }

@@ -10,7 +10,7 @@ use std::ops::Range;
 use ipc::blocks::markdown::blocks_of;
 use ipc::blocks::BlockBody;
 
-use super::inline::{self, escaped, written, Lead, Marks};
+use super::inline::{self, escaped, kept_spaces, written, Lead, Marks};
 use super::{Backend, BlockChange, Done, Kind, Op, Piece, Saved, Spot};
 
 pub(in crate::job_view::blocks) fn bodies(text: &str) -> Vec<BlockBody> {
@@ -389,7 +389,52 @@ impl Markdown {
             }
         }
         self.reread();
-        Done { caret: self.ghost_spot().unwrap_or_else(|| self.spot_of(caret, prefer)), blocks: changes }
+        Done { caret: self.ghost_spot().unwrap_or_else(|| self.spot_of(caret, prefer)), blocks: changes, touched: None }
+    }
+
+    /// The source changed inside block `block` alone, `delta` bytes longer: where it still reads as the same pieces, only
+    /// they are read again and the places after them moved. Else the whole text is, as [`Self::done`] reads it.
+    fn done_in(&mut self, block: usize, delta: isize, caret: usize, prefer: usize) -> Done {
+        if !self.reread_block(block, delta) {
+            return self.done(caret, prefer, block, false);
+        }
+        Done { caret: self.spot_of(caret, prefer), blocks: Vec::new(), touched: Some((block, self.blocks[block].clone())) }
+    }
+
+    /// Block `block` read again by itself, false where that would not read as the whole text does: blank lines set it
+    /// apart, and it is one block of the same pieces, each of the same kind. Nothing is changed where it is false.
+    fn reread_block(&mut self, block: usize, delta: isize) -> bool {
+        let Some(was) = self.blocks.get(block).cloned() else { return false };
+        let Some(end) = was.end.checked_add_signed(delta).filter(|end| *end >= was.start && *end <= self.source.len()) else { return false };
+        let (before, after) = (&self.source[..was.start], &self.source[end..]);
+        if self.ghost.is_some() || !(before.is_empty() || before.ends_with("\n\n")) || !(after.is_empty() || after.starts_with("\n\n")) {
+            return false;
+        }
+        let (blocks, read) = pieces_in(&self.source[was.start..end]);
+        let mine: Vec<usize> = (0..self.pieces.len()).filter(|piece| self.extra[*piece].block == block).collect();
+        let number = (block + 1).to_string();
+        let same = blocks.len() == 1
+            && read.len() == mine.len()
+            && read.iter().zip(&mine).all(|((key, kind, ..), piece)| {
+                let theirs = &self.pieces[*piece];
+                theirs.kind == *kind && key.strip_prefix('1').is_some_and(|rest| theirs.key.strip_prefix(number.as_str()) == Some(rest))
+            });
+        if !same {
+            return false;
+        }
+        for ((_, _, range, lead, extra), piece) in read.into_iter().zip(mine) {
+            let range = range.start + was.start..range.end + was.start;
+            self.pieces[piece].line = inline::read(&self.source, range, &lead);
+            self.extra[piece].lead = extra.lead;
+        }
+        for piece in (0..self.pieces.len()).filter(|piece| self.extra[*piece].block > block) {
+            self.pieces[piece].line.shift(delta);
+        }
+        self.blocks[block].end = end;
+        for later in &mut self.blocks[block + 1..] {
+            *later = later.start.saturating_add_signed(delta)..later.end.saturating_add_signed(delta);
+        }
+        true
     }
 
     fn ghost_spot(&self) -> Option<Spot> {
@@ -474,7 +519,7 @@ impl Markdown {
         let after = &self.source[at..];
         let lead = if !before.trim_end().is_empty() && !before.ends_with("\n\n") { if before.ends_with('\n') { "\n" } else { "\n\n" } } else { "" };
         let tail = if !after.trim_start().is_empty() && !after.starts_with("\n\n") { if after.starts_with('\n') { "\n" } else { "\n\n" } } else { "" };
-        let words = escaped(&words.replace(['\r', '\n'], " "), None, false);
+        let words = kept_spaces(&escaped(&words.replace(['\r', '\n'], " "), None, false));
         let blocks_before = self.blocks.iter().filter(|block| block.end <= at).count();
         self.splice(vec![(at..at, format!("{lead}{words}{tail}"))]);
         let caret = at + lead.len() + words.len();
@@ -516,6 +561,41 @@ impl Markdown {
             self.splice(vec![(start..end, String::new())]);
             (start, false)
         }
+    }
+
+    /// ↩ on an empty item in a list's middle: the item goes, and a paragraph is held open between the two halves. The
+    /// later half takes the other marker of its kind, or Markdown would read the two halves as one list again.
+    fn list_split(&mut self, piece: usize, items: &[usize]) -> Done {
+        let line = self.pieces[piece].line.clone();
+        let block = self.extra[piece].block;
+        let start = line_start(&self.source, line.src.start);
+        let indent = |text: &str, at: usize| {
+            let head = &text[line_start(text, at)..at];
+            head.len() - head.trim_start().len()
+        };
+        let depth = indent(&self.source, line.src.start);
+        let end = (line.src.end + 1).min(self.source.len());
+        let mut edits = vec![(start..end, "\n".to_string())];
+        for later in items.iter().filter(|later| **later > piece) {
+            let at = self.pieces[*later].line.src.start;
+            if indent(&self.source, at) != depth {
+                continue;
+            }
+            let head = line_start(&self.source, at) + depth;
+            let digits = self.source[head..].chars().take_while(char::is_ascii_digit).count();
+            let mark = head + digits;
+            let other = match self.source[mark..].chars().next() {
+                Some('-') => "*",
+                Some('*' | '+') => "-",
+                Some('.') => ")",
+                Some(')') => ".",
+                _ => continue,
+            };
+            edits.push((mark..mark + 1, other.to_string()));
+        }
+        self.splice(edits);
+        self.ghost = Some(start + 1);
+        self.done(start + 1, piece, block, false)
     }
 
     fn joinable(kind: &Kind) -> bool {
@@ -588,9 +668,20 @@ impl Backend for Markdown {
                 let code = index > 0 && line.chars[index - 1].marks.has(Marks::CODE) && line.atom_of(index - 1).is_none() && spot == line.chars[index - 1].src.end;
                 let one_line = kind.one_line();
                 let words = if one_line { words.replace(['\r', '\n'], " ") } else { words.replace("\r\n", "\n").replace('\r', "\n") };
-                let typed = words.split('\n').map(|part| if code { part.to_string() } else { escaped(part, before, kind == Kind::Cell) }).collect::<Vec<_>>().join(&format!("\n{}", extra.lead));
+                // A space typed where a line starts is kept: Markdown drops a bare one there.
+                let starts = index == 0 || before == Some('\n');
+                let typed = words
+                    .split('\n')
+                    .enumerate()
+                    .map(|(at, part)| match escaped(part, before, kind == Kind::Cell) {
+                        _ if code => part.to_string(),
+                        part if at > 0 || starts => kept_spaces(&part),
+                        part => part,
+                    })
+                    .collect::<Vec<_>>()
+                    .join(&format!("\n{}", extra.lead));
                 self.splice(vec![(spot..spot, typed.clone())]);
-                Some(self.done(spot + typed.len(), piece, extra.block, false))
+                Some(self.done_in(extra.block, typed.len() as isize, spot + typed.len(), piece))
             }
             Op::Delete { piece, range } => {
                 let line = self.pieces.get(piece)?.line.clone();
@@ -609,8 +700,9 @@ impl Backend for Markdown {
                     return Some(self.done(whole.start, piece, block, true));
                 }
                 let caret = gone.first().map_or(line.src.start, |first| first.start);
+                let delta = -(gone.iter().map(ExactSizeIterator::len).sum::<usize>() as isize);
                 self.splice(gone.into_iter().map(|range| (range, String::new())).collect());
-                Some(self.done(caret, piece, block, false))
+                Some(self.done_in(block, delta, caret, piece))
             }
             Op::Toggle { piece, range, mark } => {
                 let line = self.pieces.get(piece)?.line.clone();
@@ -628,8 +720,11 @@ impl Backend for Markdown {
                         *marks = if all { marks.without(mark) } else { marks.with(mark) };
                     }
                 }
-                self.splice(vec![(src, written(&chars, &extra.lead, cell))]);
-                let mut done = self.done(0, piece, extra.block, false);
+                let text = written(&chars, &extra.lead, cell);
+                let text = if region.start == 0 { kept_spaces(&text) } else { text };
+                let delta = text.len() as isize - src.len() as isize;
+                self.splice(vec![(src, text)]);
+                let mut done = self.done_in(extra.block, delta, 0, piece);
                 // The words are the same: the caret stays where it was.
                 done.caret = Spot { piece, at: range.end };
                 Some(done)
@@ -643,6 +738,10 @@ impl Backend for Markdown {
                     Kind::Ghost | Kind::Cell => None,
                     Kind::Quote => self.edit(Op::Break { piece, at }),
                     Kind::Item if line.text.is_empty() => {
+                        let items = self.items_in(block);
+                        if items.first() != Some(&piece) && items.last() != Some(&piece) {
+                            return Some(self.list_split(piece, &items));
+                        }
                         // ↩ on an empty item ends the list: a paragraph is held open under it.
                         let (at, whole) = self.item_gone(piece);
                         self.ghost = Some(at);
@@ -671,7 +770,7 @@ impl Backend for Markdown {
                 let extra = self.extra[piece].clone();
                 let words = format!("\n{}", extra.lead);
                 self.splice(vec![(spot..spot, words.clone())]);
-                Some(self.done(spot + words.len(), piece, extra.block, false))
+                Some(self.done_in(extra.block, words.len() as isize, spot + words.len(), piece))
             }
             Op::Join { piece } => {
                 let kind = self.pieces.get(piece)?.kind.clone();
@@ -683,7 +782,7 @@ impl Backend for Markdown {
                         self.reread();
                         let before = piece.checked_sub(1)?;
                         let end = self.pieces.get(before)?.line.text.len();
-                        Some(Done { caret: Spot { piece: before, at: end }, blocks: Vec::new() })
+                        Some(Done { caret: Spot { piece: before, at: end }, blocks: Vec::new(), touched: None })
                     }
                     Kind::Item if self.pieces[piece].line.text.is_empty() => {
                         let (at, whole) = self.item_gone(piece);
@@ -1003,5 +1102,62 @@ mod tests {
         let end = "See the job".len();
         markdown.edit(Op::Delete { piece: 0, range: end - 1..end }).expect("deleted");
         assert_eq!(markdown.source(), "See  now");
+    }
+
+    #[test]
+    fn return_on_an_empty_middle_item_splits_the_list_round_a_paragraph() {
+        let mut markdown = Markdown::new("- a\n- \n- c\n- d\n\nAfter");
+        let empty = piece(&markdown, "1/1");
+        let done = markdown.edit(Op::Split { piece: empty, at: 0 }).expect("split");
+        assert_eq!(markdown.source(), "- a\n\n* c\n* d\n\nAfter", "the later half takes the other bullet");
+        assert_eq!(markdown.pieces()[done.caret.piece].kind, Kind::Ghost, "a paragraph is held open between the halves");
+        assert_eq!(markdown.held_open_after(), Some(1));
+        assert_eq!(keys(&markdown), ["1/0", GHOST, "2/0", "2/1", "3"]);
+        markdown.edit(Op::Type { piece: done.caret.piece, at: 0, words: "Between".into() }).expect("typed");
+        assert_eq!(markdown.source(), "- a\n\nBetween\n\n* c\n* d\n\nAfter");
+
+        let mut numbered = Markdown::new("1. a\n2. \n3. c");
+        let empty = piece(&numbered, "1/1");
+        numbered.edit(Op::Split { piece: empty, at: 0 }).expect("split");
+        assert_eq!(numbered.source(), "1. a\n\n3) c");
+        assert_eq!(keys(&numbered), ["1/0", GHOST, "2/0"]);
+    }
+
+    #[test]
+    fn a_space_typed_where_a_piece_starts_is_kept() {
+        let mut markdown = Markdown::new("Words");
+        markdown.edit(Op::Type { piece: 0, at: 0, words: " ".into() }).expect("typed");
+        assert_eq!(markdown.source(), "&#32;Words", "a bare space there would be dropped");
+        assert_eq!(markdown.pieces()[0].line.text, " Words", "it is drawn as a space");
+        markdown.edit(Op::Delete { piece: 0, range: 0..1 }).expect("deleted");
+        assert_eq!(markdown.source(), "Words", "taken back whole");
+    }
+
+    #[test]
+    fn an_edit_inside_one_block_reads_it_alone_as_the_whole_text_would() {
+        let text = "# Title\n\nFirst **bold** words\n\n- one\n- two\n\n| a | b |\n| --- | --- |\n| c | d |\n\nLast";
+        let mut markdown = Markdown::new(text);
+        let at = piece(&markdown, "2");
+        let done = markdown.edit(Op::Type { piece: at, at: 5, words: " more".into() }).expect("typed");
+        assert_eq!(done.touched.as_ref().map(|(block, _)| *block), Some(1), "typing in a paragraph stays in it");
+        let item = piece(&markdown, "3/1");
+        markdown.edit(Op::Delete { piece: item, range: 0..1 }).expect("deleted");
+        let cell = piece(&markdown, "4#c0.1");
+        markdown.edit(Op::Type { piece: cell, at: 1, words: "x".into() }).expect("typed");
+        let last = piece(&markdown, "5");
+        markdown.edit(Op::Toggle { piece: last, range: 0..4, mark: Marks::BOLD }).expect("toggled");
+        let whole = Markdown::new(markdown.source());
+        assert_eq!(markdown.source(), "# Title\n\nFirst more **bold** words\n\n- one\n- wo\n\n| a | b |\n| --- | --- |\n| c | dx |\n\n**Last**");
+        assert_eq!(markdown.blocks, whole.blocks);
+        for (one, two) in markdown.pieces().iter().zip(whole.pieces()) {
+            assert_eq!((&one.key, &one.kind, &one.line), (&two.key, &two.kind, &two.line));
+        }
+        assert_eq!(markdown.pieces().len(), whole.pieces().len());
+
+        // Words that make the block two are read whole.
+        let mut markdown = Markdown::new("One two\n\nMore");
+        let done = markdown.edit(Op::Type { piece: 0, at: 4, words: "\n\n".into() }).expect("typed");
+        assert!(done.touched.is_none(), "the edit reached past its block");
+        assert_eq!(keys(&markdown), ["1", "2", "3"]);
     }
 }

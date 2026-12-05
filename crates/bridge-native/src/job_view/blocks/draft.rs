@@ -6,7 +6,7 @@
 
 use std::time::Duration;
 
-use gpui::{div, prelude::*, AnyElement, Context, Entity, SharedString, Subscription, Window};
+use gpui::{div, prelude::*, AnyElement, App, Context, Entity, SharedString, StyleRefinement, Subscription, Window};
 use ipc::blocks::markdown::{blocks_of, DraftBlocks};
 use ipc::blocks::{Block, BlockDocument};
 use ipc::{DraftHow, ItemNote, NoteOn, SessionRow, ThreadItem};
@@ -220,10 +220,15 @@ impl JobView {
     }
 
     /// The review sheet's draft, whole with his notes beside its words, filling the detail as a page does.
-    pub(in crate::job_view) fn draft_sheet_stage(&self, job: &str, item: &str) -> Option<AnyElement> {
+    /// The page is drawn from gpui's cache and the caret over it by a view of its own, so the caret's blink draws the caret
+    /// alone. A keystroke draws the page again: it tells the page it changed.
+    pub(in crate::job_view) fn draft_sheet_stage(&self, job: &str, item: &str, cx: &App) -> Option<AnyElement> {
         let row = item.strip_prefix("draft:")?;
         let (page, _) = self.block_pages.drafts.get(&draft_key("sheet", job, row))?;
-        Some(div().id(SharedString::from(format!("review-draft:{job}:{row}"))).relative().flex_1().min_w_0().min_h_0().flex().child(page.clone()).into_any_element())
+        let held = page.read(cx);
+        let drawn = crate::labels::kept(page.clone().cached(StyleRefinement::default().size_full()), held.kept.clone(), held.drawn.clone());
+        let caret = held.live_caret();
+        Some(div().id(SharedString::from(format!("review-draft:{job}:{row}"))).relative().flex_1().min_w_0().min_h_0().flex().child(drawn).children(caret).into_any_element())
     }
 
     /// His notes on a draft the sheet showed, as Ask for changes sends them: each on its words, in its block.
@@ -586,6 +591,21 @@ mod tests {
         cx.simulate_keystrokes("cmd-z");
         redraw(cx);
         assert_eq!(view.read_with(cx, |view, cx| view.draft_fixed_words("draft-job", ITEM, cx)), None, "⌘Z took the word back");
+    }
+
+    /// A letter typed in one block reads that block alone again: the page holds what reading the whole draft would.
+    #[gpui::test]
+    fn a_letter_typed_in_a_cell_reads_its_table_alone_as_the_whole_draft_would(cx: &mut gpui::TestAppContext) {
+        let (_view, page, words, cx) = cell_selected(cx);
+        caret_in_cell(&page, cx);
+        cx.simulate_input("x");
+        redraw(cx);
+        page.read_with(cx, |page, _| {
+            let document = page.document().expect("the draft");
+            assert!(matches!(&document.blocks[0].body, BlockBody::Markdown { text } if text.contains(&format!("| {words}x |"))), "the draft holds the letter");
+            assert_eq!(page.marked, crate::job_view::blocks::marked_of(document), "the table read alone is the table read whole");
+            assert_eq!(page.plain, page.notable().into_iter().collect::<std::collections::HashMap<_, _>>(), "and its plain words with it");
+        });
     }
 
     #[test]

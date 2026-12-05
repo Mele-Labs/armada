@@ -222,6 +222,10 @@ pub(super) struct BlockPage {
     _copied: Option<gpui::Task<()>>,
     /// Watches the Job's graphs while a chart names one of them.
     book: Option<Subscription>,
+    /// What the page wrote when last drawn whole, and one more each time it is: the review sheet draws it from gpui's
+    /// cache, so the caret's blink draws the caret alone (`labels::kept`).
+    kept: Rc<RefCell<crate::labels::KeptView>>,
+    drawn: Rc<Cell<u64>>,
     _watch: Vec<Subscription>,
 }
 
@@ -283,6 +287,8 @@ impl BlockPage {
             copied: None,
             _copied: None,
             book: None,
+            kept: Rc::default(),
+            drawn: Rc::default(),
             _watch: vec![typed],
         }
     }
@@ -656,6 +662,7 @@ impl Room {
 
 impl Render for BlockPage {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.drawn.set(self.drawn.get() + 1);
         let app = cx.look().clone();
         let shape = self.shape(&app);
         // A draft has no notes, head or scroll of its own: its card or the reader holds it.

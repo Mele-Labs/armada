@@ -200,6 +200,11 @@ fn run(source: &str, range: Range<usize>, marks: Marks, link: Option<usize>, lea
                 push(out, '\n', at..past, marks, link);
                 at = past;
             }
+            // A space kept at a line's start (`kept_spaces`).
+            '&' if source[at..end].starts_with(SPACE) => {
+                push(out, ' ', at..at + SPACE.len(), marks, link);
+                at += SPACE.len();
+            }
             '`' => {
                 let ticks = run_of(source, at, end, b'`');
                 match ticks_close(source, at + ticks, end, ticks).filter(|close| *close > at + ticks) {
@@ -279,6 +284,14 @@ fn run(source: &str, range: Range<usize>, marks: Marks, link: Option<usize>, lea
 }
 
 impl Inline {
+    /// The same words, their source moved `by` bytes: text before them grew or shrank.
+    pub fn shift(&mut self, by: isize) {
+        let moved = |range: &mut Range<usize>| *range = range.start.saturating_add_signed(by)..range.end.saturating_add_signed(by);
+        moved(&mut self.src);
+        self.chars.iter_mut().for_each(|one| moved(&mut one.src));
+        self.spans.iter_mut().for_each(|span| moved(&mut span.src));
+    }
+
     /// The character at drawn offset `at`: how many stand before it.
     pub fn index(&self, at: usize) -> usize {
         self.chars.partition_point(|one| one.at < at)
@@ -381,6 +394,16 @@ impl Inline {
     pub fn styled(&self, chars: Range<usize>) -> Vec<(char, Marks, Option<String>)> {
         self.chars[chars].iter().map(|one| (one.one, one.marks, one.link.and_then(|span| self.spans[span].url.clone()))).collect()
     }
+}
+
+/// A space written so Markdown keeps it where it would drop a bare one.
+const SPACE: &str = "&#32;";
+
+/// Markdown whose spaces at its start are kept: each written as `&#32;`. For words that start a line, where Markdown drops
+/// a bare space.
+pub fn kept_spaces(markdown: &str) -> String {
+    let bare = markdown.trim_start_matches(' ');
+    format!("{}{bare}", SPACE.repeat(markdown.len() - bare.len()))
 }
 
 /// Words typed as he sees them, made Markdown: a marker character escaped so it stays a character, a pipe too in a cell.

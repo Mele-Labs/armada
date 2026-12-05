@@ -244,8 +244,6 @@ pub(super) struct ReviewState {
     pub pages: HashMap<String, (Entity<super::page_tab::PageTab>, Subscription)>,
     /// The answer bar's box is open, for Ask for changes or Answer in words on the chosen ask.
     pub changing: bool,
-    /// The bar's Edit box on a draft, by the ask's key: the draft's words to fix before approving.
-    pub edit: Option<(String, Entity<TextareaState>)>,
     /// The answer held on each question, by key, until Submit posts them. They outlive the sheet's shutting for this Bridge run.
     pub held: HashMap<String, Held>,
     /// Submit is posting the held answers, one after another.
@@ -287,7 +285,6 @@ pub(super) struct Focuses {
     pub close: FocusHandle,
     pub cancel: FocusHandle,
     pub send: FocusHandle,
-    pub edit: FocusHandle,
 }
 
 impl Focuses {
@@ -303,7 +300,6 @@ impl Focuses {
             close: cx.focus_handle(),
             cancel: cx.focus_handle(),
             send: cx.focus_handle(),
-            edit: cx.focus_handle(),
         }
     }
 }
@@ -635,11 +631,6 @@ impl JobView {
     fn focused_card_box(&self, window: &Window, cx: &gpui::App) -> Option<String> {
         let page = self.shown.as_ref().and_then(|id| self.pages.get(id))?;
         page.cards.boxes.iter().find(|(_, area)| area.read(cx).focus_handle(cx).contains_focused(window, cx)).and_then(|(key, _)| key.rsplit_once(':').map(|(card, _)| card.to_string()))
-    }
-
-    /// The caret is in the bar's Edit box on a draft.
-    fn review_editing(&self, window: &Window, cx: &gpui::App) -> bool {
-        self.review().and_then(|review| review.edit.as_ref()).is_some_and(|(_, area)| area.read(cx).focus_handle(cx).contains_focused(window, cx))
     }
 
     fn review_noting(&self, window: &Window, cx: &gpui::App) -> bool {
@@ -1067,7 +1058,6 @@ impl JobView {
                 review.note = Some(NoteBox { key: key.to_string(), area, note, _typed: typed, _sized: sized });
                 // The box opens for one ask: another chosen starts with its bar shut.
                 review.changing = false;
-                review.edit = None;
             }
         }
         // A vote among takes starts on the Job's pick, so its answer is one press.
@@ -1395,74 +1385,6 @@ impl JobView {
         self.review_choose(&key_of(job, item), window, cx);
     }
 
-    /// The draft an ask stands for, as its row holds it: its words.
-    fn draft_text(&self, item: &Item, cx: &gpui::App) -> Option<String> {
-        let held = self.thread(&item.job, cx)?;
-        match draft_row(&held.items, item.id.strip_prefix("draft:").unwrap_or(&item.id)) {
-            Some(SessionRow::Draft { text, .. }) => Some(text.clone()),
-            _ => None,
-        }
-    }
-
-    /// Whether the bar offers Edit on the ask: a draft still asking, whose words he may fix before approving it.
-    fn review_offers_edit(&self, item: &Item, cx: &gpui::App) -> bool {
-        item.kind == Kind::Draft && !item.read && self.draft_text(item, cx).is_some()
-    }
-
-    /// `E` and the bar's Edit on a draft: the box opens in the bar holding the draft's words, to fix and approve.
-    fn review_open_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(item) = self.review_open_ask(cx) else { return };
-        if !self.review_offers_edit(&item, cx) {
-            return;
-        }
-        let key = item.key();
-        let held = self.review().and_then(|review| review.edit.as_ref()).filter(|(on, _)| *on == key).map(|(_, area)| area.clone());
-        let area = match held {
-            Some(area) => area,
-            None => {
-                // With the edits he made in place, where he made any.
-                let text = self.draft_fixed_words(&item.job, &item.id, cx).or_else(|| self.draft_text(&item, cx)).unwrap_or_default();
-                let area = cx.new(|cx| TextareaState::new(window, cx).auto_grow(4, 12));
-                area.update(cx, |area, cx| area.set_value(text, window, cx));
-                area
-            }
-        };
-        if let Some(review) = self.review_mut() {
-            review.changing = false;
-            review.edit = Some((key, area.clone()));
-        }
-        area.update(cx, |area, cx| area.focus(window, cx));
-        cx.notify();
-    }
-
-    /// Cancel, and Esc in the Edit box: the bar shuts and the draft stands as it was.
-    fn review_cancel_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(review) = self.review_mut() {
-            review.edit = None;
-        }
-        window.focus(&self.review_focus.list, cx);
-        cx.notify();
-    }
-
-    /// Approve with fixes, and ⌘↵ in the Edit box: the draft is approved with his words in place of the Job's, or as written
-    /// where he changed nothing.
-    fn review_send_edit(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(item) = self.review_open_ask(cx) else { return };
-        let Some(area) = self.review().and_then(|review| review.edit.as_ref()).filter(|(on, _)| *on == item.key()).map(|(_, area)| area.clone()) else { return };
-        let words = area.read(cx).value().to_string();
-        if words.trim().is_empty() {
-            area.update(cx, |area, cx| area.focus(window, cx));
-            return;
-        }
-        // Words put back as the Job wrote them approve it as written, his edits in place let go.
-        if Some(words.as_str()) == self.draft_text(&item, cx).as_deref() {
-            self.draft_edits_spent(&item.job, &item.id);
-            self.review_approve(window, cx);
-            return;
-        }
-        self.review_fix(&item, words, window, cx);
-    }
-
     /// `D`: the chosen ask off his list, with no verdict. A build has no Dismiss: it is tried or sent back.
     fn review_dismiss(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some((item, row)) = self.review_current() else { return };
@@ -1739,7 +1661,6 @@ impl JobView {
     fn review_after(&mut self, from: &str, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(review) = self.review_mut() {
             review.changing = false;
-            review.edit = None;
         }
         self.review_advance(Some(from), window, cx);
         if self.review_open() {
@@ -1805,8 +1726,6 @@ impl JobView {
             // In a note box on a draft's words ⌘↵ keeps the note and does not approve. In the draft's own words it approves.
             if self.draft_note_typing(window, cx) {
                 self.draft_note_kept(cx);
-            } else if self.review_editing(window, cx) {
-                self.review_send_edit(window, cx);
             } else if self.review_noting(window, cx) {
                 self.review_send_changes(window, cx);
             } else if let Some(key) = self.focused_card_box(window, cx) {
@@ -1836,7 +1755,6 @@ impl JobView {
         match act.id {
             "items_approve" => self.review_primary(window, cx),
             "items_ask_changes" => self.review_open_changes(window, cx),
-            "items_edit" => self.review_open_edit(window, cx),
             "items_dismiss" => self.review_dismiss(window, cx),
             // j, k, ↓, ↑ in the registry's order: the even slots move down.
             "items_move" => {
@@ -1904,10 +1822,6 @@ impl JobView {
     /// Esc in the bar's box or in a box of the chosen artifact's parts: the box shuts, and its words stay kept in it. False where
     /// he is in no box.
     fn review_close_box(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.review().is_some_and(|review| review.edit.is_some()) {
-            self.review_cancel_edit(window, cx);
-            return true;
-        }
         if self.review_noting(window, cx) || self.review().is_some_and(|review| review.changing) {
             self.review_cancel_changes(window, cx);
             return true;
@@ -1931,12 +1845,7 @@ impl JobView {
         if let Some(item) = self.review_open_ask(cx) {
             let ask = self.ask_of(&item);
             let changing = self.review().is_some_and(|review| review.changing);
-            let editing = self.review().and_then(|review| review.edit.as_ref()).map(|(_, area)| area.read(cx).focus_handle(cx));
-            if let Some(edit) = editing {
-                stops.push(edit);
-                stops.push(focus.cancel.clone());
-                stops.push(focus.send.clone());
-            } else if changing {
+            if changing {
                 if let Some(note) = self.review().and_then(|review| review.note.as_ref()) {
                     stops.push(note.area.read(cx).focus_handle(cx));
                 }
@@ -1944,9 +1853,6 @@ impl JobView {
                 stops.push(focus.send.clone());
             } else {
                 stops.push(focus.approve.clone());
-                if self.review_offers_edit(&item, cx) {
-                    stops.push(focus.edit.clone());
-                }
                 if self.review_offers_second(&item, ask, cx) {
                     stops.push(focus.changes.clone());
                 }
@@ -2047,9 +1953,6 @@ impl JobView {
         if ready {
             entries.push(Entry::Act { id: "approve", label: label.into(), icon: Some("check"), danger: false });
         }
-        if self.review_offers_edit(&item, cx) {
-            entries.push(Entry::Act { id: "edit", label: "Edit".into(), icon: Some("square-pen"), danger: false });
-        }
         if self.review_offers_second(&item, ask, cx) {
             entries.push(Entry::Act { id: "changes", label: ask.second().into(), icon: Some("pencil"), danger: false });
         }
@@ -2072,7 +1975,6 @@ impl JobView {
                 "how" => this.review_show_how(window, cx),
                 "skip" => this.review_skip(window, cx),
                 "remind" => this.review_remind(window, cx),
-                "edit" => this.review_open_edit(window, cx),
                 "dismiss" => this.review_dismiss(window, cx),
                 _ => {}
             },
@@ -2571,39 +2473,7 @@ impl JobView {
             .border_color(look.color(token::BORDER_SUBTLE))
             .bg(look.color(token::BG_OVERLAY));
         let row = div().flex().items_center().gap(look.length(token::SPACE_2));
-        let editing = review.edit.as_ref().filter(|(on, _)| *on == item.key()).map(|(_, area)| area.clone());
-        let bar = if let Some(area) = editing {
-            let empty = area.read(cx).value().trim().is_empty();
-            let field = labelled(
-                div()
-                    .id("review-edit")
-                    .key_context(crate::keymap::TEXT_BOX)
-                    // ⌘↩ approves with the fixes, taken before the text area puts a line break in.
-                    .capture_action(cx.listener(|this, action: &Enter, window, cx| {
-                        if action.secondary {
-                            cx.stop_propagation();
-                            this.review_send_edit(window, cx);
-                        }
-                    }))
-                    .w_full()
-                    .px(look.length(token::SPACE_3))
-                    .py(look.length(token::SPACE_2))
-                    .rounded(look.length(token::RADIUS_MD))
-                    .border(look.length(token::BORDER_WIDTH))
-                    .border_color(look.color(token::BORDER_STRONG))
-                    .bg(look.color(token::BG_RAISED))
-                    .text_size(look.length(token::TEXT_SM))
-                    .text_color(look.color(token::FG_DEFAULT))
-                    .child(gpui_component::input::Textarea::new(&area).appearance(false).aria_label("Draft text")),
-                Role::TextInput,
-                "Draft text",
-            );
-            bar.child(field).child(
-                row.child(div().flex_1())
-                    .child(self.review_button(look, "review-cancel", "Cancel".into(), Tone::Ghost, None, Some("Esc"), &focus.cancel, true, Self::review_cancel_edit, cx))
-                    .child(self.review_button(look, "review-send", "Approve with fixes".into(), Tone::Primary, Some("\u{2318}\u{21b5}"), None, &focus.send, !empty, Self::review_send_edit, cx)),
-            )
-        } else if changing {
+        let bar = if changing {
             let (area, note) = review.note.as_ref().map(|held| (held.area.clone(), held.note.clone()))?;
             // A draft's notes on its words are sent with no words of their own.
             let empty = area.read(cx).value().trim().is_empty() && (item.kind != Kind::Draft || self.draft_item_notes(&item.job, &item.id).is_empty());
@@ -2648,7 +2518,6 @@ impl JobView {
             let tried = build.as_ref().is_some_and(|card| card.in_build);
             bar.child(
                 row.child(self.review_button(look, "review-approve", label.into(), Tone::Primary, Some("\u{2318}\u{21b5}"), None, &focus.approve, ready, Self::review_primary, cx))
-                    .when(self.review_offers_edit(item, cx), |row| row.child(self.review_button(look, "review-edit-open", "Edit".into(), Tone::Secondary, None, Some("E"), &focus.edit, true, Self::review_open_edit, cx)))
                     .when(second, |row| row.child(self.review_button(look, "review-changes", ask.second().into(), Tone::Secondary, None, Some("C"), &focus.changes, true, Self::review_open_changes, cx)))
                     .when_some(build.as_ref(), |row, card| {
                         let shows = super::ready_card::Parts::of(card).first_go().is_some();
