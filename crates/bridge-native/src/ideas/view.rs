@@ -633,8 +633,9 @@ impl IdeasScreen {
         let hover = look.color(token::BG_HOVER);
         let column = div()
             .id(SharedString::from(format!("ideas-lane-{slug}")))
-            .flex_1()
-            .min_w(look.length(token::SPACE_8) * 5.)
+            // A fixed width, so the board scrolls sideways before a card is squeezed.
+            .flex_none()
+            .w(look.length(token::SPACE_8) * 9.)
             .h_full()
             .flex()
             .flex_col()
@@ -690,7 +691,7 @@ impl IdeasScreen {
             .children(sub.map(|name| div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(name))))
             .children((!chips.is_empty()).then(|| div().flex().flex_wrap().gap(look.length(token::SPACE_1)).children(chips.iter().enumerate().map(|(n, one)| chip(look, format!("ideas-card-chip-{}-{id}-{n}", card.ghost), one)))));
 
-        let small = |said: String| div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_SUBTLE)).truncate().child(SharedString::from(said));
+        let small = |said: String| div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_SUBTLE)).child(SharedString::from(said));
 
         if let Some((proposed, job)) = proposal {
             let confirm_id = id.clone();
@@ -710,9 +711,9 @@ impl IdeasScreen {
                 .flex_none()
                 .flex()
                 .items_center()
+                .flex_wrap()
                 .justify_between()
                 .gap(look.length(token::SPACE_2))
-                .h(look.length(token::H_CONTROL_SM))
                 .child(div().flex().items_center().h(look.length(token::H_BADGE)).children(idea.test.map(|test| test_chip(look, format!("ideas-test-{id}"), test))))
                 .child(labelled(sign, Role::Button, format!("Sign off, {}", idea.title)));
             body = body.child(foot);
