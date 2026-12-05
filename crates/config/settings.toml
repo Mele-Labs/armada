@@ -1791,7 +1791,7 @@ The client id of the OAuth app Armada signs in with. Blank leaves sign-in unavai
 [settings.token-compaction-window]
 name = "Compaction window"
 scope = "Machine"
-default = "250,000 tokens"
+default = "200,000 tokens"
 lifetime = "Live"
 merge_strategy = "REPLACE"
 peer_polarity = "n/a — single layer"
@@ -1799,6 +1799,8 @@ owner = "Fleet"
 read_by = "fleet"
 notes = """
 How many tokens a hosted Job's conversation reaches before the CLI compacts it. Smaller saves tokens on every later request; larger keeps more of the thread word for word. From 100,000 to 1,000,000, which is the range the CLI reads.
+
+**The CLI compacts about 33,000 tokens before the window**, so a thread peaks a little under it. Measured on one machine's Opus main threads: with the window at 200,000 no turn passed 172,543 tokens (5 Dec 2026), and the same threads earlier that day reached 368,521. **Ships at 200,000** so a Job stays inside the compaction window and does not re-read a 300,000-token context on every turn; the owner's own value, where he set one, stands.
 
 **The value lives in settings.json under `tokens.compactionWindow`** (live). Fleet hands it to each hosted Job it starts as `CLAUDE_CODE_AUTO_COMPACT_WINDOW`, so a change reaches the Jobs started after it and not a running one.
 """

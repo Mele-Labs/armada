@@ -27,7 +27,7 @@ pub(super) const TOKENS: &[Entry] = &[
         title: "Compaction window",
         description: "A Job's conversation is compacted once it reaches this many tokens. Smaller saves tokens on every later request, and larger keeps more of the thread word for word.",
         kind: Kind::Integer { min: 100_000, max: 1_000_000, unit: "tokens" },
-        shipped: Shipped::Integer(250_000),
+        shipped: Shipped::Integer(200_000),
         applies: Applies::Live,
         row: Some("token-compaction-window"),
         env: None,
@@ -105,7 +105,7 @@ pub(super) const TOKENS: &[Entry] = &[
         env: None,
         tip: None,
     },
-    // Not `tokens.compactionWindow`: that is where the CLI compacts a Job that is working, 250,000 by
+    // Not `tokens.compactionWindow`: that is where the CLI compacts a Job that is working, 200,000 by
     // default. This is the floor under which Fleet does not bother compacting a Job that waits on you,
     // because a cold start from so little costs less than the compaction would.
     Entry {
