@@ -369,3 +369,23 @@
   --sketch-red: var(--status-completed-failed);
   --sketch-grey: var(--status-not-started);
 }
+
+/* The stages of an idea, one hue each, drawn as a dot on a card and as a 12% tint on its column's header band. **Borrowed
+   from the status hues and not new ones**, as the sketch colours are, so each clears contrast in both themes. A stage
+   is not a Job's state, and no Job's badge takes one of these. */
+:root, [data-theme] {
+  --stage-idea: var(--status-not-started);
+  --stage-idea-bg: var(--status-not-started-bg);
+  --stage-shaping: var(--status-rejected);
+  --stage-shaping-bg: var(--status-rejected-bg);
+  --stage-planned: var(--status-ready);
+  --stage-planned-bg: var(--status-ready-bg);
+  --stage-building: var(--status-running);
+  --stage-building-bg: var(--status-running-bg);
+  --stage-landed: var(--status-handed-in);
+  --stage-landed-bg: var(--status-handed-in-bg);
+  --stage-in-your-build: var(--status-awaiting-review);
+  --stage-in-your-build-bg: var(--status-awaiting-review-bg);
+  --stage-done: var(--status-completed-success);
+  --stage-done-bg: var(--status-completed-success-bg);
+}

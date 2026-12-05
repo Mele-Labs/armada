@@ -97,6 +97,10 @@ pub const FORWARDED: &[(Method, &str)] = &[
     (Method::GET, "/api/projects/project/:project/first_mate/acts"),
     (Method::POST, "/api/projects/project/:project/first_mate/acts/:act/undo"),
     (Method::GET, "/api/projects/project/:project/first_mate/starts"),
+    // A project's ideas: the projects that carry them, an idea's page, and a new one added.
+    (Method::GET, "/api/projects"),
+    (Method::GET, "/api/projects/:project/pages/:page"),
+    (Method::POST, "/api/projects/tasks"),
     (Method::GET, "/api/first_mate/notes"),
     (Method::POST, "/api/sessions/waiting/later"),
 ];
