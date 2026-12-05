@@ -1,0 +1,10 @@
+[operations.get_idea_moves]
+kind = "query"
+transport = "HTTP"
+agent_access = "No"
+description = "An idea's whole record of moves, oldest first"
+notes = """
+`GET /projects/rows/:row/moves`. `docs/practices/protocol/projects.md`, *Ideas*. Answers `IdeaMoves`: `moves`, each `{ id, from, to, by, at, undone? }`, oldest first. The row carries only the newest, as `last_move`.
+
+A 404 `fleet.no_such_project_row` for a `row` there is none of.
+"""

@@ -270,23 +270,41 @@ pub fn pruned(bins: &Path, just: &str, kept: usize, held: &HashSet<String>) {
     }
 }
 
+/// The walks a row on `url` with `takes` plays: the walk shown, then each take's.
+pub fn walk_names(url: &str, takes: &[ipc::WindowTake]) -> Vec<String> {
+    std::iter::once(url).chain(takes.iter().map(|take| take.url.as_str())).filter_map(crate::native_walks::walk_name).map(str::to_string).collect()
+}
+
 impl Fleet {
     /// Where the Job's commit is and where its repository's builds are kept, or why it has none:
-    /// **committed work only**, so a Job that holds no slot has no commit of its own.
-    pub async fn walk_place(&self, session: &str) -> Result<(Place, String), String> {
+    /// **committed work only**, so a Job that holds no slot has no commit of its own. **The commit is
+    /// of the slot that holds the walk**: of the Job's slots, its first and then the rest, the first
+    /// whose HEAD names every one of `names`, else its first, whose build then says the walk is missing.
+    /// A Job held two slots on 4 Dec 2026 and its walk was built twice from the one without it.
+    pub async fn walk_place(&self, session: &str, names: &[String]) -> Result<(Place, String), String> {
         let (_, hosting) = self.session_and_hosting(session).await.map_err(|_| "Fleet hosts no such Job".to_string())?;
-        if hosting.lease_slot.is_none() {
+        let Some(lease) = hosting.lease_slot else {
             return Err("this Job holds no slot, so it has no commit of its own to build: write and commit its change in a slot first".to_string());
-        }
+        };
         let served = self
             .repositories()
             .serving(&hosting.manifest_id)
             .ok_or_else(|| "this Job's repository is not served, so there is nothing to build it from".to_string())?;
         let walks = served.manifest().walks().cloned().ok_or_else(|| NO_WALKS.to_string())?;
-        let slot = PathBuf::from(Self::directory_of(&served, &hosting));
-        let commit = tokio::task::spawn_blocking({
-            let slot = slot.clone();
-            move || head_of(&slot)
+        let first = PathBuf::from(Self::directory_of(&served, &hosting));
+        let others: Vec<PathBuf> = crate::slot_holders::slots_of(&served, session)
+            .into_iter()
+            .filter(|slot| *slot != lease)
+            .map(|slot| PathBuf::from(adapter_traits::slot_path(served.root(), slot)))
+            .collect();
+        let names = names.to_vec();
+        let (slot, commit) = tokio::task::spawn_blocking(move || {
+            let holds = |slot: &PathBuf| names.iter().all(|name| git(slot, &["grep", "-q", "-w", "-F", "-e", name, "HEAD"]).is_ok());
+            let slot = match others.is_empty() {
+                true => first,
+                false => std::iter::once(first.clone()).chain(others).find(holds).unwrap_or(first),
+            };
+            head_of(&slot).map(|commit| (slot, commit))
         })
         .await
         .map_err(|why| why.to_string())??;
@@ -313,8 +331,8 @@ impl Fleet {
 
     /// The build to write on a walk's row now, and the ask that makes it, **to queue once the row
     /// is out**: a build that ends before its row exists finds no walk wanting it.
-    pub async fn walk_build_wanted(&self, session: &str, url: &str) -> (WalkBuild, Option<Ask>) {
-        match self.walk_place(session).await {
+    pub async fn walk_build_wanted(&self, session: &str, url: &str, names: &[String]) -> (WalkBuild, Option<Ask>) {
+        match self.walk_place(session, names).await {
             Ok((place, commit)) => {
                 // His build is linked in as the build of `commit`, so the ask builds nothing and only plays the walk.
                 let his = self.walk_in_his_build(&place, &commit, url).await;
@@ -359,11 +377,7 @@ impl Fleet {
         let rows = self.rows_of(session).await.ok()?;
         let row = rows.into_iter().rev().find(|row| matches!(row, SessionRow::Window { url: shown, ended_at: None, build: Some(_), .. } if shown == url))?;
         let names = match &row {
-            SessionRow::Window { url, variations, .. } => std::iter::once(url.as_str())
-                .chain(variations.iter().map(|take| take.url.as_str()))
-                .filter_map(crate::native_walks::walk_name)
-                .map(str::to_string)
-                .collect(),
+            SessionRow::Window { url, variations, .. } => walk_names(url, variations),
             _ => Vec::new(),
         };
         Some((row, names))
@@ -391,7 +405,7 @@ impl Fleet {
         true
     }
 
-    /// Every open native walk of the Job whose build is not of the commit its slot stands on now is
+    /// Every open native walk of the Job whose build is not of the commit the slot holding it stands on now is
     /// Building at that one, and asked for. **Run where its turn ends and where each build ends**, so
     /// no Job has to ask for a walk to be built again after it commits. **Only the newest row of each
     /// address**: a walk shown again leaves its first row open, and withdrawing it ends only the newest.
@@ -418,9 +432,9 @@ impl Fleet {
         if open.is_empty() {
             return;
         }
-        let Ok((place, head)) = self.walk_place(session).await else { return };
         for url in open {
-            let Some((SessionRow::Window { build: Some(held), .. }, _)) = self.walk_row_of(session, &url).await else { continue };
+            let Some((SessionRow::Window { build: Some(held), .. }, names)) = self.walk_row_of(session, &url).await else { continue };
+            let Ok((place, head)) = self.walk_place(session, &names).await else { continue };
             let settled = held.noted.clone().filter(|noted| turn_ended && noted.changing && began.is_none_or(|began| began >= noted.at.as_str())).map(|noted| ipc::WalkNoted { changing: false, ..noted });
             if held.commit == head {
                 if settled.is_some() {
@@ -451,7 +465,8 @@ impl Fleet {
 
     /// The walk's build is asked for again at the commit its slot stands on: its kept binary was pruned.
     pub async fn walk_rebuild_asked(&self, session: &str, url: &str) {
-        let (build, ask) = self.walk_build_wanted(session, url).await;
+        let names = self.walk_row_of(session, url).await.map(|(_, names)| names).unwrap_or_default();
+        let (build, ask) = self.walk_build_wanted(session, url, &names).await;
         if self.walk_build_set(session, url, None, build).await {
             if let Some(ask) = ask {
                 self.walk_builds().asked(ask);

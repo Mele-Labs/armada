@@ -322,6 +322,16 @@ impl Forge for FakeVcs {
         self.commit_patches_read(commit)
     }
 
+    fn pull_request_file_at(
+        &self,
+        _in_repo: &str,
+        _pull_request: &str,
+        path: &str,
+        side: adapter_traits::FileSide,
+    ) -> Option<adapter_traits::FileAt> {
+        self.file_at_read(path, side)
+    }
+
     fn pull_request_comments(&self, _in_repo: &str, number: u64) -> Option<Vec<adapter_traits::PullComment>> {
         self.main_ci.comments(number)
     }

@@ -14,7 +14,8 @@ use fleet_support::session_host::Rig;
 
 /// What a build writes as the native Bridge: it plays `walks`. For `--shots` it writes one picture of
 /// fixed bytes and the name of the build's folder, and for `--against` it writes a report, drifted where
-/// the file `drift` is. Each `--against` is logged in `log`, so a test can see nothing ran.
+/// the file `drift` is, unless that file says `main` and the pictures are those of the approved look with main's
+/// changes in. Each `--against` is logged in `log`, so a test can see nothing ran.
 fn looking(drift: &Path, log: &Path) -> String {
     let (drift, log) = (drift.display(), log.display());
     format!(
@@ -26,7 +27,7 @@ fn looking(drift: &Path, log: &Path) -> String {
          if [ -n \"$shots\" ]; then mkdir -p \"$shots\"; printf 'PNG:%s' \"$(basename \"$(pwd -P)\")\" > \"$shots/step-01.png\"; fi\n\
          if [ -n \"$against\" ]; then\n\
            echo against >> {log}\n\
-           if [ -f {drift} ]; then\n\
+           if [ -f {drift} ] && ! {{ grep -q main {drift} && case \"$against\" in *.main) true;; *) false;; esac; }}; then\n\
              echo '{{\"walk\":\"sidebar\",\"steps\":[{{\"step\":1,\"file\":\"step-01.png\",\"drifted\":true,\"mean\":0.1,\"cells\":0.25,\"side_by_side\":\"step-01.side.png\",\"difference\":\"step-01.diff.png\"}}],\"drifted\":true}}' > \"$out/report.json\"\n\
              exit 1\n\
            fi\n\
@@ -198,9 +199,38 @@ async fn the_pre_pr_check_fails_where_a_step_drifted_naming_the_pictures_to_look
     assert!(!answered.passed);
     assert!(answered.says.contains("look:sidebar failed:"), "{}", answered.says);
     assert!(answered.says.contains("step 1 (step-01.png)"), "{}", answered.says);
-    assert!(answered.says.contains(".against/step-01.side.png"), "{}", answered.says);
-    assert!(answered.says.contains(".against/step-01.diff.png"), "{}", answered.says);
+    assert!(answered.says.contains("/step-01.side.png"), "{}", answered.says);
+    assert!(answered.says.contains("/step-01.diff.png"), "{}", answered.says);
     assert!(answered.says.contains("show the walk again"), "{}", answered.says);
+}
+
+/// **A change that came from main is not the branch's own.** Bug armada-9lv3: the look he approved is set
+/// against the walk at his commit with main's change merged in, so only what the branch changed can drift.
+#[tokio::test]
+async fn a_drift_that_main_explains_is_not_told_and_one_it_does_not_is() {
+    let it = looking_at_a_walk().await;
+    let approved = it.built_at(URL).await;
+    it.rig.send(&it.id, &format!("Shipped: {URL}")).await;
+    it.kept_at("sidebar", &approved).await;
+    let branch = git(&it.slot, &["symbolic-ref", "--short", "HEAD"]);
+    commit(&it.slot, "moved");
+    git(&it.slot, &["checkout", "--quiet", "--detach", &approved]);
+    let from_main = commit(&it.slot, "from-main");
+    for name in ["refs/heads/main", "refs/remotes/origin/main"] {
+        git(&it.slot, &["update-ref", name, &from_main]);
+    }
+    git(&it.slot, &["checkout", "--quiet", &branch]);
+    std::fs::write(&it.drift, "main").expect("drift");
+
+    let answered = it.pre_pr().await;
+
+    assert!(answered.passed, "{}", answered.says);
+    assert_eq!(it.compared(), 2, "drifted against his pictures, then set against them with main's change in");
+
+    std::fs::write(&it.drift, "own").expect("drift");
+    let answered = it.pre_pr().await;
+
+    assert!(!answered.passed, "a drift main does not explain is the branch's own");
 }
 
 #[tokio::test]
@@ -291,7 +321,7 @@ async fn a_push_that_drifted_is_told_to_the_job_with_the_pictures_and_one_that_d
     std::fs::write(&it.drift, "").expect("drift");
     let moved = commit(&it.slot, "moved");
     pushed(&it, &moved).await;
-    until(|| async { it.told().iter().any(|line| line.contains("#7 was pushed") && line.contains(".against/step-01.side.png")) }).await;
+    until(|| async { it.told().iter().any(|line| line.contains("#7 was pushed") && line.contains("/step-01.side.png")) }).await;
 }
 
 #[tokio::test]

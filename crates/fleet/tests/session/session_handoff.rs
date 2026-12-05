@@ -715,6 +715,7 @@ async fn a_lead_handed_on_leaves_its_sub_project_to_its_successor_and_is_told_it
         started_at: "2026-11-29T10:00:00Z".to_string(),
         not_yet_at: None,
         ended_at: None,
+        release: None,
     };
     rig.fleet.store().lock().await.put_sub_project(&sub).expect("kept");
 

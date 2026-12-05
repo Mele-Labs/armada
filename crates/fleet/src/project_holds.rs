@@ -6,16 +6,22 @@
 
 use api::Refusal;
 use ipc::{
-    Instant, TaskPullState, ProjectRowRef, SessionRecord, WaitingAct, WaitingActKind, WaitingItem, WaitingOption,
-    WaitingSource,
+    Instant, ManifestId, SessionId, StageFact, TaskPullState, ProjectRowRef, SessionRecord, WaitingAct, WaitingActKind, WaitingItem,
+    WaitingOption, WaitingSource,
 };
-use store::{KeptAsked, KeptProjects, KeptRowItem, SessionState, Store, LOOSE_PROJECT};
+use store::{KeptAsked, KeptMoveBy, KeptProjects, KeptRowItem, SessionState, Store, LOOSE_PROJECT};
 
 use crate::daemon::Fleet;
+use crate::project_ideas::{by_fact, by_person};
 use crate::session_host::NO_SUCH_SESSION;
 
 /// A Job to hold a task has ended. A 422.
 const JOB_ENDED: &str = "fleet.project_job_ended";
+
+/// The move Fleet makes on `fact`, at `at`.
+fn fact_by(fact: StageFact, at: &str) -> KeptMoveBy {
+    by_fact(&fact, at)
+}
 
 /// The ids of the subtasks of task `row`.
 pub fn subtasks_of<'k>(kept: &'k KeptProjects, row: &'k str) -> impl Iterator<Item = String> + 'k {
@@ -105,7 +111,8 @@ impl Fleet {
 
     /// `session` holds `tasks`, by row id, from now, and his projects are published.
     pub async fn project_tasks_held(&self, session: &str, tasks: &[String]) {
-        let held = self.store().lock().await.hold_project_tasks(session, tasks);
+        let by = fact_by(StageFact::JobStarted { session_id: SessionId::carried(session) }, self.now().as_str());
+        let held = self.store().lock().await.hold_project_tasks(session, tasks, &by);
         if let Err(why) = held {
             self.session_warned(session, "a job's project tasks were not held", format!("{why:?}"));
             return;
@@ -147,7 +154,8 @@ impl Fleet {
             let mut store = self.store().lock().await;
             let kept = store.session(session).map_err(|why| self.ledger_fault(why))?;
             let kept = kept.ok_or_else(|| self.settled_already())?;
-            let changed = store.settle_asked_project_tasks(session, project, done).map_err(|why| self.ledger_fault(why))?;
+            let by = by_person(self.now().as_str());
+            let changed = store.settle_asked_project_tasks(session, project, done, &by).map_err(|why| self.ledger_fault(why))?;
             if changed == 0 {
                 return Err(self.settled_already());
             }
@@ -161,8 +169,14 @@ impl Fleet {
     /// `session` said it is done, or its pull request merged: what it holds is asked about, and
     /// the Job and the projects are published. Nothing happens for a Job holding no task.
     pub async fn project_tasks_asked(&self, session: &str) {
+        self.project_tasks_asked_on(session, StageFact::JobFinished { session_id: SessionId::carried(session) }).await;
+    }
+
+    /// [`Fleet::project_tasks_asked`], the move kept as made on `fact`.
+    async fn project_tasks_asked_on(&self, session: &str, fact: StageFact) {
         let at = self.now().as_str().to_string();
-        match self.store().lock().await.ask_held_project_tasks(session, &at) {
+        let by = fact_by(fact, &at);
+        match self.store().lock().await.ask_held_project_tasks(session, &at, &by) {
             Ok(0) | Err(_) => return,
             Ok(_) => {}
         }
@@ -185,7 +199,7 @@ impl Fleet {
             .map(|row| row.holder.id)
             .collect();
         for session in holders {
-            self.project_tasks_asked(&session).await;
+            self.project_tasks_asked_on(&session, StageFact::Merged { number, manifest_id: ManifestId::carried(manifest.clone()) }).await;
         }
     }
 
@@ -196,7 +210,8 @@ impl Fleet {
     pub async fn tasks_asked_by_linked_pull(&self, manifest: &str, number: u64, title: &str) -> bool {
         self.tracking().pulls.keep(manifest, number, self.now(), (TaskPullState::Merged, title.to_string()));
         let at = self.now().as_str().to_string();
-        let asked = self.store().lock().await.ask_pulled_project_tasks(manifest, number, &at);
+        let by = fact_by(StageFact::Merged { number, manifest_id: ManifestId::carried(manifest) }, &at);
+        let asked = self.store().lock().await.ask_pulled_project_tasks(manifest, number, &at, &by);
         let Ok(asked) = asked else {
             return false;
         };
@@ -215,7 +230,8 @@ impl Fleet {
 
     /// `session` is over: what it held and did not finish is open again. What it asked about stays asked.
     pub async fn project_tasks_freed(&self, session: &str) {
-        match self.store().lock().await.free_held_project_tasks(session) {
+        let by = fact_by(StageFact::JobLetGo { session_id: SessionId::carried(session) }, self.now().as_str());
+        match self.store().lock().await.free_held_project_tasks(session, &by) {
             Ok(0) | Err(_) => return,
             Ok(_) => {}
         }

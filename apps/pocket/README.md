@@ -40,7 +40,15 @@ open a Job started and held on its start card, and a Fleet call to dismiss. A
 walk, and a question asked in one, are a line saying to open it on the Mac. A
 document opens at its own route as its newest revision, read by the page reader
 Bridge uses (`src/kit/screens/document-page.ts`), with a wide table
-scrolling inside its own box. The header's ⋯ menu holds Stop,
+scrolling inside its own box. A document written as blocks, a path ending
+`.json`, is read as the Job wrote it from `/api/sessions/artifacts/page/source`
+and drawn by the phone itself (`src/BlockDocument.tsx`,
+`src/kit/components/compositions/BlockPage/`), as the native Bridge draws it
+in a narrow pane: grids and stacks in one column, Send pick on takes, Copy on
+code, and his notes under their block sent with Ask for changes. A block the
+phone does not draw says in a line that it opens on the Mac. The fixture's Job
+`Write up the Check bay's first week` holds three, drawn from the native
+Bridge's own fixtures. The header's ⋯ menu holds Stop,
 Pause or Resume, Fork, model, effort and End job. In its message box and in
 Dispatch, Enter breaks the line and only the button sends. In a Job's message box `@` offers the Mac's other live Jobs, then the Job's project's features with each feature's area beside it (read from `/api/features?project=`), and a picked one is sent as a tag in the message's `mentions` (`src/taggable.ts`).
 

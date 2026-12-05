@@ -28,6 +28,9 @@ pub struct SubProject {
     /// When his Agree on the Goal met? card folded it away. Absent on an open one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ended_at: Option<Instant>,
+    /// The date he aims to release it, `YYYY-MM-DD`. Absent where he set none. **A sub project's page is kept by its id.**
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<String>,
 }
 
 /// `list_sub_projects`: the sub projects Fleet keeps, oldest first.
@@ -77,6 +80,14 @@ pub struct StartLead {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UngroupSubProject {
     pub id: String,
+}
+
+/// `set_sub_project_release`: the date to release the sub project, `YYYY-MM-DD`, or absent to clear it. A date that is not one
+/// is refused with `fleet.release_not_a_date`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SetSubProjectRelease {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<String>,
 }
 
 /// On a `goal_met` waiting item only: what the card shows beside its question.
