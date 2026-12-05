@@ -13,8 +13,12 @@ use super::rename;
 
 type R<T> = Result<T, String>;
 
+#[derive(Default)]
 pub struct Registry {
     pub items: Vec<Item>,
+    /// Each file's `use crate::<module>::<Name>` lines, as file to name to the module's file: which of two types of one
+    /// name a file means.
+    pub uses: BTreeMap<String, BTreeMap<String, String>>,
 }
 
 /// The definitions the generator has no use for a definition of: std and serde_json names it knows.
@@ -29,12 +33,16 @@ const BUILTINS: &[&str] = &[
 const WRITTEN_BY_HAND: &[(&str, &str)] = &[
     // `impl Serialize for PageMessages` in `artifact.rs`: `serialize_u8(1)`.
     ("PageMessages", "1"),
+    // `impl Serialize for Setting<T>` in `graph.rs`: the `T` when set, else `serialize_none`.
+    ("Setting", "T | null"),
 ];
 
 impl Registry {
-    /// The definition `name` means from inside `file`: one in that file first, then the only one there is.
+    /// The definition `name` means from inside `file`: one in that file first, then the one it `use`s, then the only one
+    /// there is.
     fn find(&self, name: &str, file: &str) -> R<Option<usize>> {
         let hits: Vec<usize> = (0..self.items.len()).filter(|&i| self.items[i].name == name).collect();
+        let used = self.uses.get(file).and_then(|names| names.get(name));
         match hits.len() {
             0 => Ok(None),
             1 => Ok(Some(hits[0])),
@@ -42,6 +50,7 @@ impl Registry {
                 .iter()
                 .copied()
                 .find(|&i| self.items[i].file == file)
+                .or_else(|| hits.iter().copied().find(|&i| Some(&self.items[i].file) == used))
                 .map(Some)
                 .ok_or_else(|| format!("`{name}` is defined in more than one file and `{file}` is not one of them")),
         }
@@ -168,13 +177,13 @@ struct Emitter<'a> {
 impl Emitter<'_> {
     fn item(&mut self, item: &Item) -> R<String> {
         let a = &item.attrs;
+        let generics = if item.generics.is_empty() { String::new() } else { format!("<{}>", item.generics.join(", ")) };
         if matches!(item.body, Body::Struct(_) | Body::Enum(_)) && !a.derives.iter().any(|d| d == "Serialize") {
             let Some((_, written)) = WRITTEN_BY_HAND.iter().find(|(n, _)| *n == item.name) else {
                 return Err("has no `Serialize` derive, so its wire shape is written by hand".to_string());
             };
-            return Ok(format!("{}export type {} = {written};", doc(&a.docs, ""), item.name));
+            return Ok(format!("{}export type {}{generics} = {written};", doc(&a.docs, ""), item.name));
         }
-        let generics = if item.generics.is_empty() { String::new() } else { format!("<{}>", item.generics.join(", ")) };
         let value = if let Some(into) = a.value("into") {
             let name = into.rsplit("::").next().unwrap_or(into);
             self.ty(&Ty::Path { name: name.to_string(), args: Vec::new(), json: false }, item)?
@@ -350,7 +359,7 @@ impl Emitter<'_> {
                     | "f32" | "f64" => "number".to_string(),
                     "Option" => format!("{} | null", arg(self, 0)?),
                     "Vec" | "VecDeque" | "BTreeSet" | "HashSet" => array(&arg(self, 0)?),
-                    "BTreeMap" | "HashMap" => format!("Record<string, {}>", arg(self, 1)?),
+                    "BTreeMap" | "HashMap" | "Map" => format!("Record<string, {}>", arg(self, 1)?),
                     "Box" | "Rc" | "Arc" | "Cow" => arg(self, 0)?,
                     "Value" => "unknown".to_string(),
                     other => return Err(format!("`{other}` is not defined in crates/ipc/src")),
