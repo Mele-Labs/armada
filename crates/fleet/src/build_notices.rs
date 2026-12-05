@@ -208,6 +208,8 @@ impl Fleet {
             return;
         }
         self.build_kept(&support, build, &commit).await;
+        let name = std::env::current_exe().ok().and_then(|exe| crate::runtime::kept_build_of(&exe, &support)).unwrap_or_else(|| commit.clone());
+        self.ideas_in_build(&commit, &name).await;
         if self.sweeping().lock().await.build_told.as_deref() == Some(commit.as_str()) {
             return;
         }

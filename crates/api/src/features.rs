@@ -4,7 +4,7 @@
 //! `project` is answered for the project that Job works in.
 
 use axum::body::Bytes;
-use axum::extract::{Query, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 
@@ -382,6 +382,17 @@ pub(crate) async fn ungroup_sub_project(State(served): State<Served>, body: Byte
     };
     match served.features().ungroup_sub_project(ungroup).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn set_sub_project_release(State(served): State<Served>, Path(id): Path<String>, body: Bytes) -> Response {
+    let set: ipc::SetSubProjectRelease = match ipc::decode_body("a sub project's release date", &body) {
+        Ok(set) => set,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.features_shared().set_sub_project_release(id, set).await {
+        Ok(listed) => answer(StatusCode::OK, &listed, served.run_id()),
         Err(refusal) => refused(refusal),
     }
 }

@@ -340,6 +340,7 @@ impl Fleet {
         let mut named_by: BTreeMap<Option<String>, Vec<ipc::IssueReference>> = BTreeMap::new();
         let working = BTreeMap::from([(PULL_REQUESTS.to_string(), target.clone())]);
         let mut changed = Vec::new();
+        let mut holding = Vec::new();
         {
             let mut store = self.store().lock().await;
             let Ok(rows) = store.attachments_at(PR, &target, Some(state.manifest_id.as_str()))
@@ -352,6 +353,7 @@ impl Fleet {
                         || (row.state == store::AttachmentState::Spent
                             && matches!(row.detail.get("state").map(String::as_str), Some("open" | "draft"))))
             }) {
+                holding.push(row.holder.id.clone());
                 // **One write for the detail and the state**: a row never reads merged in
                 // one and standing in the other.
                 let mut moved = matches!(store.follow(row, over, &dismissal_kept(detail.clone(), &row.detail), &now), Ok(true));
@@ -387,6 +389,9 @@ impl Fleet {
         }
         for record in changed {
             self.publish(ipc::Event::SessionChanged(record));
+        }
+        if matches!(state.state, PullRequestStanding::Open | PullRequestStanding::Draft) {
+            self.ideas_built_by_pull(&holding, &state.manifest_id, state.number).await;
         }
     }
 

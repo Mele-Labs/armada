@@ -1,0 +1,10 @@
+[operations.get_project_page]
+kind = "query"
+transport = "HTTP"
+agent_access = "No"
+description = "A project's page, its newest revision"
+notes = """
+`GET /projects/:project/pages/:page`. `docs/practices/protocol/projects.md`, *Pages*. Answers `ProjectPage`: `page`, a `ProjectPageRef`, and `document`, a `BlockDocument` as `blocks.rs` has it. An idea's page is the row's id and a sub project's page is the sub project's.
+
+A 404 `fleet.no_such_project` for a `project` he has none of, and a 404 `fleet.no_such_page` for a `page` it has none of.
+"""

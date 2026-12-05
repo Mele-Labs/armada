@@ -100,11 +100,19 @@ fn card_state(note: &KeptBuildNote, newest: bool, now: &str) -> ReadyState {
 
 /// The one item that waits on him while any of the Job's cards is open: id and artifact `try:<session>`, text
 /// `Ready to try`, since the oldest open card, opening the Job. It goes once no card is open. A card he dismissed
-/// the row for (`dismissed` holds its id) does not raise it, so a card offered later does.
-pub fn ready_items(notes: Vec<KeptBuildNote>, session: &str, now: &str, dismissed: &[String]) -> Option<ipc::WaitingItem> {
+/// the row for (`dismissed` holds its id) does not raise it, so a card offered later does. Nor does a card whose
+/// offer is still being checked or failed (`unready`, by branch and tip): he has nothing to try until it is Ready.
+pub fn ready_items(
+    notes: Vec<KeptBuildNote>,
+    session: &str,
+    now: &str,
+    dismissed: &[String],
+    unready: &[(String, String)],
+) -> Option<ipc::WaitingItem> {
     let since = cards_of(notes, &|_, _| false, now, &Slot::Preview, false)
         .into_iter()
         .filter(|card| card.state == ReadyState::Open && !dismissed.contains(&card.id))
+        .filter(|card| !unready.iter().any(|(branch, tip)| *branch == card.branch && *tip == card.tip))
         .map(|card| card.at)
         .min()?;
     let id = format!("try:{session}");

@@ -73,6 +73,7 @@ fn sub(id: &str, jobs: &[&str], features: &[&str]) -> KeptSubProject {
         started_at: "2026-11-01T00:00:00Z".into(),
         not_yet_at: None,
         ended_at: None,
+        release: None,
     }
 }
 

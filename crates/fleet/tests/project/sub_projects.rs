@@ -206,6 +206,7 @@ async fn a_sub_project_kept_without_an_orchestrator_gets_one_on_the_first_read_a
         started_at: rig.fleet.now().as_str().to_string(),
         not_yet_at: None,
         ended_at: None,
+        release: None,
     };
     rig.fleet.store().lock().await.put_sub_project(&old).expect("kept");
 

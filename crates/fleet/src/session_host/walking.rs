@@ -160,11 +160,24 @@ pub fn replaced(rows: &[SessionRow], walk: &str) -> bool {
 /// Building** (his ruling, 28 Nov 2026), and **one that did not build asks nothing**: the Job is told.
 /// A page, and a walk shown before walks were built from a Job's commit, carry no build.
 pub fn build_reaches_him(rows: &[SessionRow], walk: &str) -> bool {
-    let build = rows.iter().rev().find_map(|row| match row {
-        SessionRow::Window { url, variations, build, .. } if url == walk || variations.iter().any(|take| take.url == walk) => Some(build),
-        _ => None,
-    });
-    build.and_then(Option::as_ref).is_none_or(|build| build.state != ipc::WalkBuildState::Failed)
+    build_of(rows, walk).is_none_or(|build| build.state != ipc::WalkBuildState::Failed)
+}
+
+/// When the build of the window on `walk` began, while it is still building: its item stands on his list and
+/// asks nothing of him until the walk is built (his note, 4 Dec 2026: a Job read as asking when it was not).
+pub fn building_since(rows: &[SessionRow], walk: &str) -> Option<String> {
+    build_of(rows, walk).filter(|build| build.state == ipc::WalkBuildState::Building).map(|build| build.at.as_str().to_string())
+}
+
+/// The build on the newest row of the window on `walk`, page or take.
+fn build_of<'a>(rows: &'a [SessionRow], walk: &str) -> Option<&'a ipc::WalkBuild> {
+    rows.iter()
+        .rev()
+        .find_map(|row| match row {
+            SessionRow::Window { url, variations, build, .. } if url == walk || variations.iter().any(|take| take.url == walk) => Some(build),
+            _ => None,
+        })
+        .and_then(Option::as_ref)
 }
 
 /// The window on `walk`, page or take: the address it was shown on, from its newest row.
