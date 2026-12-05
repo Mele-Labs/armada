@@ -22,6 +22,7 @@ mod draft_notes;
 mod find;
 mod header;
 mod layout;
+mod live;
 mod notes;
 mod selectable;
 mod sync;
@@ -94,9 +95,10 @@ pub(super) enum BlockEvent {
     Run(String),
     /// A note kept on a draft's words, to go with his Ask for changes. `on` is the key of the words he selected them in.
     Noted { block: String, quote: String, text: String, request: bool, on: Option<String> },
-    /// An edit kept on a draft's words: the draft's whole text with it, the key of the piece, and the Markdown the piece
-    /// held and holds now.
-    Edited { text: String, on: String, was: String, words: String },
+    /// His words changed in the draft he edits in place: its whole text now.
+    Edited { text: String },
+    /// Esc in the draft's words: they let go of the keys.
+    EditLeft,
 }
 
 /// One margin thread as a note shows it.
@@ -213,8 +215,8 @@ pub(super) struct BlockPage {
     shape: RefCell<Option<(Look, Rc<Shape>)>>,
     /// The note he is writing on a draft's words.
     writing: Option<draft_notes::Writing>,
-    /// The piece of a draft's words he is changing in place.
-    editing: Option<draft_edit::Editing>,
+    /// The review sheet's draft sent as text, its words edited where they are drawn.
+    live: Option<draft_edit::Live>,
     /// The code block whose Copy reads Copied, for a moment.
     copied: Option<String>,
     _copied: Option<gpui::Task<()>>,
@@ -277,7 +279,7 @@ impl BlockPage {
             at_match: 0,
             shape: RefCell::new(None),
             writing: None,
-            editing: None,
+            live: None,
             copied: None,
             _copied: None,
             book: None,
@@ -306,9 +308,15 @@ impl BlockPage {
         let mut texts = HashMap::new();
         let mut watch = Vec::new();
         let marked = marked_of(&document);
+        self.go_live(&document, cx);
+        let under = self.live.as_ref().map(|live| format!("{}/", live.block));
         for block in with_marked(&document, &marked) {
             let id = key_of(block);
             self.bounds.entry(id.clone()).or_insert_with(|| Rc::new(Cell::new(Bounds::default())));
+            // The words he edits in place are the editor's.
+            if under.as_ref().is_some_and(|under| id.starts_with(under.as_str())) {
+                continue;
+            }
             let mut words = |key: String, source: &str| {
                 let state = cx.new(|cx| TextViewState::markdown(source, cx));
                 watch.push(cx.observe(&state, move |this: &mut BlockPage, state, cx| this.text_moved(&state, cx)));
@@ -332,8 +340,6 @@ impl BlockPage {
             }
         }
         self.gutter.cards.clear();
-        // A field open on the words that were is on text no longer held.
-        self.editing = None;
         self.texts = texts;
         self.marked = marked;
         self.painted.clear();
@@ -342,7 +348,10 @@ impl BlockPage {
         self.read = Read::Ready(document);
         self.plain = self.notable().into_iter().collect();
         self.reading = self.pieces_order();
-        self.gutter.words = self.texts.keys().chain(self.plain.keys()).map(|key| (key.clone(), Rc::default())).collect();
+        let live: Vec<String> = self.reading.iter().filter(|key| self.live_key(key).is_some()).cloned().collect();
+        // Where words were laid out is kept for those still here, so a note does not jump while he types.
+        let mut was = std::mem::take(&mut self.gutter.words);
+        self.gutter.words = self.texts.keys().chain(self.plain.keys()).chain(&live).map(|key| (key.clone(), was.remove(key).unwrap_or_default())).collect();
         self.draw_charts(cx);
         self.paint(cx);
         cx.notify();
@@ -460,6 +469,9 @@ impl BlockPage {
 
     /// The words of the view or the plain piece kept under `key`.
     fn words_of(&self, key: &str, cx: &gpui::App) -> Option<String> {
+        if let Some(words) = self.live_words(key, cx) {
+            return Some(words);
+        }
         match self.texts.get(key) {
             Some(state) => Some(state.read(cx).rendered_text().as_str().to_string()),
             None => self.plain.get(key).map(|(_, words)| words.clone()),
@@ -684,11 +696,13 @@ impl Render for BlockPage {
             // The window holds the selection: where the drag began and ended says which words, and where the bar stands.
             // A press starts a selection afresh. One whose release a button took never ended, and a drag after it
             // would select from where that press was.
-            .capture_any_mouse_down(|event, window, cx| {
+            // A press in the draft's words he edits is theirs and never reaches the page, so it leaves no place down.
+            .capture_any_mouse_down(cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
+                this.down = None;
                 if event.button == gpui::MouseButton::Left && event.click_count == 1 && !event.modifiers.shift {
                     gpui_base::TextSelection::clear(window, cx);
                 }
-            })
+            }))
             .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, event: &gpui::MouseDownEvent, _, _| this.down = Some(event.position)))
             .on_mouse_up(gpui::MouseButton::Left, cx.listener(|this, event: &gpui::MouseUpEvent, window, cx| this.released(event.position, window, cx)))
             .child(probe);

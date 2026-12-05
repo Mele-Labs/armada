@@ -2,11 +2,11 @@
 //! proposed description under a chip saying it replaces the current one, then the answers. The Job sent it as Markdown, so
 //! it is one markdown block, drawn as the blocks it reads as; Copy copies the text as sent. Read it whole opens the review
 //! sheet, where words selected in its prose, its list or a cell of its table take a Comment or a Request change, each kept
-//! level with its words, and Ask for changes sends them back. Edit on selected words opens the paragraph, cell or list item
-//! they are in as a field in its place: Return keeps the new words in the draft, Esc lets them go. The release note,
+//! level with its words. The words are edited where they are drawn, with no field: a press puts the caret at a character,
+//! typing goes in there, ⌘B makes words bold, ↩ splits a paragraph or adds a list item, Tab goes to the next cell and ⌘Z
+//! takes an edit back. Ask for changes sends each edit as a Change to note on the words it replaces. The release note,
 //! written as blocks, waits in the thread, where its card opens the text it replaces. The mock is
 //! `blocks-draft-threads.json`.
-
 use super::{press_on, step, Step, Verb};
 
 const JOB: &str = "Describe the block drafts change";
@@ -18,8 +18,8 @@ const PROSE: &str = "Drafts made with propose_draft are block documents. Bridge 
 const ITEM: &str = "A markdown block holds Markdown as written";
 const CELL: &str = "bridge-native";
 const EDITED_CELL: &str = "bridge-native tests";
-const SECOND_ITEM: &str = "A draft sent as text is one markdown block";
-const EDITED_ITEM: &str = "A draft sent as text is drawn as blocks";
+const FIRST_SENTENCE: &str = "Drafts made with propose_draft are block documents.";
+const NEW_ITEM: &str = "A cell keeps to one line";
 
 pub static STEPS: &[Step] = &[
     press_on("A Job that put a pull request description to him: it stands on the Needs you card", "row", JOB, "article", CARD),
@@ -43,22 +43,23 @@ pub static STEPS: &[Step] = &[
     step("A comment on the cell is typed", Verb::Typed("Say what it is waiting on"), "textbox", "Comment"),
     step("Enter keeps it beside the table, level with the cell's words", Verb::Key("enter"), "region", WORDS),
     step("Back up to the prose", Verb::Wheel("region", WORDS, -800), "group", PROSE),
-    step("Words selected in the prose bring Edit beside Comment and Request change", Verb::Select("group", PROSE), "toolbar", "Selected words"),
-    step("Edit turns the paragraph into a field in its place, holding its Markdown, the words still selected", Verb::PressWithin("toolbar", "Selected words", "Edit"), "textbox", "Edit"),
-    step("What he types takes the place of the words he selected", Verb::Typed("drawn in place"), "textbox", "Edit"),
-    step("Return keeps it: the paragraph reads the new words, every other block as it was", Verb::Key("enter"), "region", WORDS),
-    step("A cell of the table selected whole takes Edit too", Verb::SelectAll("cell", CELL), "toolbar", "Selected words"),
-    step("Edit opens the cell's words in a field the width of the cell", Verb::PressWithin("toolbar", "Selected words", "Edit"), "textbox", "Edit"),
-    step("New words for the cell", Verb::Typed(EDITED_CELL), "textbox", "Edit"),
-    step("Return keeps them: the cell reads them, and the note on it stays, its words still there", Verb::Key("enter"), "cell", EDITED_CELL),
-    step("A list item selected whole, then Edit", Verb::SelectAll("group", ITEM), "toolbar", "Selected words"),
-    step("The item opens in a field", Verb::PressWithin("toolbar", "Selected words", "Edit"), "textbox", "Edit"),
-    step("Words typed in it", Verb::Typed("Not kept"), "textbox", "Edit"),
-    step("Esc lets them go: the item reads as it did", Verb::Key("escape"), "group", ITEM),
-    step("The next list item selected whole, then Edit", Verb::SelectAll("group", SECOND_ITEM), "toolbar", "Selected words"),
-    step("It opens in a field", Verb::PressWithin("toolbar", "Selected words", "Edit"), "textbox", "Edit"),
-    step("New words for it", Verb::Typed(EDITED_ITEM), "textbox", "Edit"),
-    step("Return keeps them in the draft", Verb::Key("enter"), "group", EDITED_ITEM),
+    step("A press mid-sentence puts the caret at that character, a blinking line in the accent hue, with no field and no Edit", Verb::Press, "group", PROSE),
+    step("⌥← takes the caret to the start of the word", Verb::Key("alt-left"), "group", PROSE),
+    step("What he types goes in at the caret, and Copy stays bold with no stars drawn", Verb::Typed("system "), "group", PROSE),
+    step("Words selected by a drag bring Comment and Request change over them, as before", Verb::Select("group", PROSE), "toolbar", "Selected words"),
+    step("⌘B makes them bold: the Markdown gains its stars, drawn as bold type", Verb::Key("cmd-b"), "group", PROSE),
+    step("A press at the paragraph's start", Verb::PressStart("group", PROSE), "group", PROSE),
+    step("⌥→ takes the caret past the first sentence", Verb::Keys(&["alt-right", "alt-right", "alt-right", "alt-right", "alt-right", "alt-right", "alt-right", "alt-right", "right"]), "group", PROSE),
+    step("↩ splits the paragraph there: two paragraphs, the second starting at Bridge", Verb::Key("enter"), "group", FIRST_SENTENCE),
+    step("A press in a list item", Verb::Press, "group", ITEM),
+    step("At the item's end ↩ adds an item under it", Verb::Keys(&["cmd-right", "enter"]), "textbox", "Draft words"),
+    step("The new item's words", Verb::Typed(NEW_ITEM), "group", NEW_ITEM),
+    step("A press in a cell of the table puts the caret in it", Verb::Press, "cell", CELL),
+    step("⌘→ takes the caret to the cell's end", Verb::Key("cmd-right"), "cell", CELL),
+    step("Words typed in the cell, which stays one line", Verb::Typed(" tests"), "cell", EDITED_CELL),
+    step("Tab goes to the next cell", Verb::Key("tab"), "cell", "212"),
+    step("⌘Z takes the last edit back: the cell reads as it did", Verb::Key("cmd-z"), "cell", CELL),
+    step("⇧⌘Z puts it back", Verb::Key("shift-cmd-z"), "cell", EDITED_CELL),
     step("Ask for changes opens the box for words on the whole draft", Verb::Open("button", "Ask for changes"), "textbox", "Ask for changes"),
     step("Send sends the notes back, each edit as a Request change on its old words, and the sheet shuts", Verb::Open("button", "Send"), "region", "Thread"),
     step("In the thread the draft's card reads each note it sent: the edits arrive as Change to, on the words they replace", Verb::Look, "group", "Your words"),

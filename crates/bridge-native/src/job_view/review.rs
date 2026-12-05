@@ -1802,10 +1802,8 @@ impl JobView {
         // ⌘↵ reaches the sheet as Send: in the bar's box or a margin box it sends his words, and anywhere else the ask's own
         // answer.
         if act.is("send_message") {
-            // In the field on a draft's words ⌘↵ keeps the edit, and in a note box on them the note: neither approves.
-            if self.draft_edit_typing(window, cx) {
-                self.draft_edit_kept(cx);
-            } else if self.draft_note_typing(window, cx) {
+            // In a note box on a draft's words ⌘↵ keeps the note and does not approve. In the draft's own words it approves.
+            if self.draft_note_typing(window, cx) {
                 self.draft_note_kept(cx);
             } else if self.review_editing(window, cx) {
                 self.review_send_edit(window, cx);
@@ -1867,13 +1865,17 @@ impl JobView {
         if matches!(event.keystroke.key.as_str(), "escape" | "tab") && self.judge_box_focused(window, cx) {
             return;
         }
+        // In a draft's words Esc lets go of the keys and Tab goes to the next cell: the words hear their own.
+        if matches!(event.keystroke.key.as_str(), "escape" | "tab") && self.draft_edit_typing(window, cx) {
+            return;
+        }
         match event.keystroke.key.as_str() {
             // One Esc leaves from any depth, and the keys go back to what opened the sheet. The picture zoomer, drawn over it
             // with its own focus, hears its Esc first.
             "escape" => {
                 // A list open over the bar's words goes first, then the panel over the page, then the Comment button over his
-                // selection, then the box, then the sheet. A field open on a draft's words, or a note box on them, shuts first.
-                if self.draft_edit_dropped(cx) || self.draft_note_dropped(cx) {
+                // selection, then the box, then the sheet. A note box on a draft's words shuts first.
+                if self.draft_note_dropped(cx) {
                 } else if self.review_note_offering(cx) {
                     if let Some(note) = self.review().and_then(|review| review.note.as_ref()).map(|held| held.note.clone()) {
                         note.update(cx, |note, cx| note.close_offer(cx));

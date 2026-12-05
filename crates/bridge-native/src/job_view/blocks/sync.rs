@@ -356,7 +356,7 @@ impl JobView {
             }
             BlockEvent::Run(command) => self.run_item(command.clone(), window, cx),
             // A document keeps its notes as margin threads: this is a draft's alone.
-            BlockEvent::Noted { .. } | BlockEvent::Edited { .. } => {}
+            BlockEvent::Noted { .. } | BlockEvent::Edited { .. } | BlockEvent::EditLeft => {}
             BlockEvent::Link(address) => {
                 if crate::job_parts::pulls::pull_address(address).is_some() {
                     self.blocks_uncover(window, cx);

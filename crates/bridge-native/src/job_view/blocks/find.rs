@@ -122,9 +122,10 @@ impl BlockPage {
         let wanted = self.query.to_lowercase();
         if !wanted.is_empty() {
             for (key, words) in self.pieces() {
-                let text = match words {
-                    Words::Plain(text) => text,
-                    Words::View => match self.texts.get(&key) {
+                let text = match (self.live_words(&key, cx), words) {
+                    (Some(live), _) => live,
+                    (None, Words::Plain(text)) => text,
+                    (None, Words::View) => match self.texts.get(&key) {
                         Some(state) => state.read(cx).rendered_text().as_str().to_string(),
                         None => continue,
                     },
@@ -149,20 +150,11 @@ impl BlockPage {
 
     /// Marked words a press or a drag still lands on `reach` round them: a table cell's, its padding.
     pub(super) fn marked_within(&self, key: &str, words: &str, look: &Look, reach: gpui::Point<gpui::Pixels>) -> AnyElement {
-        if let Some(field) = self.edit_field(key, None, look) {
-            return field;
+        // The draft he edits draws its own words, the notes and matches on them.
+        if let Some(live) = self.live_piece(key, look, self.marks_of(key, usize::MAX, look), reach) {
+            return live;
         }
-        let found = look.color(token::STATUS_AWAITING_REVIEW);
-        let mut marks: Vec<(Range<usize>, Hsla)> = Vec::new();
-        for note in self.world.notes.iter().flatten() {
-            if let Some((_, range)) = self.placed.get(&note.thread).filter(|(on, range)| on == key && range.end <= words.len()) {
-                let lit = self.lit.as_deref() == Some(note.thread.as_str());
-                marks.push((range.clone(), super::note_ink(look, note.request).opacity(if lit { 0.4 } else { 0.2 })));
-            }
-        }
-        for (at, (_, range)) in self.matches.iter().enumerate().filter(|(_, (on, range))| on == key && range.end <= words.len()) {
-            marks.push((range.clone(), found.opacity(if at == self.at_match { 0.75 } else { 0.3 })));
-        }
+        let marks = self.marks_of(key, words.len(), look);
         let text = SharedString::from(words.to_string());
         let styled = StyledText::new(text.clone()).with_highlights(flat(marks));
         match self.gutter.words.get(key).filter(|_| self.plain.contains_key(key)) {
@@ -174,6 +166,22 @@ impl BlockPage {
         }
     }
 
+    /// The notes and the find's matches on the words kept under `key`, `len` long, each in its hue.
+    pub(super) fn marks_of(&self, key: &str, len: usize, look: &Look) -> Vec<(Range<usize>, Hsla)> {
+        let found = look.color(token::STATUS_AWAITING_REVIEW);
+        let mut marks: Vec<(Range<usize>, Hsla)> = Vec::new();
+        for note in self.world.notes.iter().flatten() {
+            if let Some((_, range)) = self.placed.get(&note.thread).filter(|(on, range)| on == key && range.end <= len) {
+                let lit = self.lit.as_deref() == Some(note.thread.as_str());
+                marks.push((range.clone(), super::note_ink(look, note.request).opacity(if lit { 0.4 } else { 0.2 })));
+            }
+        }
+        for (at, (_, range)) in self.matches.iter().enumerate().filter(|(_, (on, range))| on == key && range.end <= len) {
+            marks.push((range.clone(), found.opacity(if at == self.at_match { 0.75 } else { 0.3 })));
+        }
+        marks
+    }
+
     /// Each plain piece of words a note can be on, by its key, with its place in reading order and its words: all but
     /// the document's title and a card's line, which say what the card's Job or pull request is doing now.
     pub(super) fn notable(&self) -> Vec<(String, (u64, String))> {
@@ -181,7 +189,8 @@ impl BlockPage {
             .into_iter()
             .enumerate()
             .filter_map(|(at, (key, words))| match words {
-                Words::Plain(text) if key != TITLE && !key.ends_with("#cl") => Some((key, (at as u64, text))),
+                // The draft's words he edits are the editor's to select.
+                Words::Plain(text) if key != TITLE && !key.ends_with("#cl") && self.live_key(&key).is_none() => Some((key, (at as u64, text))),
                 _ => None,
             })
             .collect()

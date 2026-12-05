@@ -144,7 +144,11 @@ impl BlockPage {
     /// A drag ended: the words the window holds selected, the text view it began in, and the lines it crossed, so the bar
     /// stands over them. A press that selected nothing lets the words go.
     pub(super) fn released(&mut self, up: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(down) = self.down.take() else { return };
+        let Some(down) = self.down.take() else {
+            // The press was in the draft's words he edits, which hold their own selection.
+            self.live_released(cx);
+            return;
+        };
         let words = if gpui_base::TextSelection::has_selection(window, cx) { gpui_base::TextSelection::selected_text(window, cx) } else { String::new() };
         // The words the drag began in, else ended in, else the nearest on the line it began on: a drag may begin in a
         // table cell's room either side of its words.
@@ -321,15 +325,6 @@ impl BlockPage {
                     .child(label)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
-                        if label == "Edit" {
-                            this.selected = None;
-                            this.gutter.picked = None;
-                            gpui_base::TextSelection::clear(window, cx);
-                            if let Some(key) = this.selected_in.clone() {
-                                this.edit_words(key, quote.clone(), window, cx);
-                            }
-                            return;
-                        }
                         // On a draft the note is written beside the words and goes with his Ask for changes.
                         if this.place == super::Place::Noted {
                             this.selected = None;
@@ -364,11 +359,7 @@ impl BlockPage {
                 .shadow(look.shadows(token::SHADOW_OVERLAY))
                 .child(press("Comment", if whole { "Comment on the chart" } else { "Comment on the words you selected" }, "message-square"))
                 .child(div().w(look.length(token::BORDER_WIDTH)).h(look.length(token::SPACE_4)).bg(look.color(token::BORDER_SUBTLE)))
-                .child(press("Request change", if whole { "Ask the Job to change the chart" } else { "Ask the Job to change the words you selected" }, "pencil"))
-                // A draft's words he may change himself, in place.
-                .when(!whole && self.selected_in.as_deref().is_some_and(|key| self.editable(key)), |bar| {
-                    bar.child(div().w(look.length(token::BORDER_WIDTH)).h(look.length(token::SPACE_4)).bg(look.color(token::BORDER_SUBTLE))).child(press("Edit", "Change the words you selected, in place", "square-pen"))
-                }),
+                .child(press("Request change", if whole { "Ask the Job to change the chart" } else { "Ask the Job to change the words you selected" }, "pencil")),
             Role::Toolbar,
             if whole { "Selected chart" } else { "Selected words" },
         )

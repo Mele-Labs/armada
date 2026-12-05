@@ -237,9 +237,17 @@ impl BlockPage {
                 BlockBody::Heading { level: 2, .. } => shape.section(),
                 _ => shape.gap(),
             };
-            div().w_full().mt(above).child(self.block(block, shape, room, width, cx))
+            div().w_full().mt(above).child(self.block(block, shape, room, width, cx)).into_any_element()
         });
-        div().w_full().flex().flex_col().children(blocks).into_any_element()
+        let mut blocks: Vec<AnyElement> = blocks.collect();
+        // A paragraph he opened with ↩ stands where he made it, in prose's type, until he types in it.
+        if let Some((after, ghost)) = self.live_ghost(look, cx).filter(|_| self.live.as_ref().is_some_and(|live| live.block == id)) {
+            let at = after.min(blocks.len());
+            let above = if at == 0 { px(0.) } else { shape.gap() };
+            let words = div().w_full().mt(above).text_size(look.length(token::TEXT_BASE)).line_height(gpui::relative(1.6)).text_color(look.color(token::FG_MUTED)).child(ghost);
+            blocks.insert(at, labelled(words.id("blocks-ghost"), Role::Group, "New paragraph").into_any_element());
+        }
+        self.live_wrap(id, div().w_full().flex().flex_col().children(blocks).into_any_element(), cx)
     }
 
     /// The column's width as it was last laid out, or nothing before it was.

@@ -85,6 +85,7 @@ fn places(scope: ActionScope) -> &'static [&'static str] {
         ActionScope::Terminal => &["terminal"],
         ActionScope::Dispatch => &["dispatch"],
         ActionScope::ReviewSheet => &["review-sheet"],
+        ActionScope::BlockText => &["block-text"],
         ActionScope::Kit => &["kit"],
         ActionScope::Usage => &["usage"],
         ActionScope::Vitals => &["vitals"],

@@ -1,5 +1,6 @@
 //! A draft (`propose_draft`) drawn as blocks: whole on its card in the thread and in the review sheet, and a block at a
-//! time in the reader, which keeps its notes, its Edit and what moved beside each of its own blocks. A draft the Job
+//! time in the reader, which keeps its notes and what moved beside each of its own blocks. In the review sheet a draft
+//! sent as text is edited where it is drawn (`draft_edit.rs`). A draft the Job
 //! wrote as blocks draws them; one it sent as Markdown is one markdown block, drawn as the blocks it reads as
 //! (`ipc::blocks::markdown`). Copy copies the Markdown, which is what the Job is handed on his OK.
 
@@ -49,20 +50,11 @@ pub(in crate::job_view) fn as_written(read: Vec<Block>, written: Option<Vec<Bloc
     read.into_iter().zip(written).map(|(read, written)| Block { id: read.id, ..written }).collect()
 }
 
-/// His edits to a draft sent as text: the Job's text they were made on, the text with them, which the draft is drawn as
-/// and his Approve sends, and each piece he changed, which his Ask for changes sends as a note.
+/// His edits to a draft sent as text: the Job's text they were made on, and the text with them, which the draft is drawn
+/// as and his Approve sends. His Ask for changes sends each piece changed between the two as a note.
 pub(in crate::job_view) struct HeldEdits {
     was: String,
     now: String,
-    pieces: Vec<Changed>,
-}
-
-/// One piece he changed: its key, its markdown block, the Markdown it held in the Job's text and holds now.
-struct Changed {
-    on: String,
-    block: String,
-    old: String,
-    new: String,
 }
 
 /// What a draft sent back with notes reads in the thread: each note on its words, then his words on the whole.
@@ -170,7 +162,7 @@ impl JobView {
                 page.update(cx, |page, cx| page.set_world(world, cx));
                 cx.notify();
             }
-            BlockEvent::Edited { text, on, was, words } => this.draft_edited(&name, text, on, was, words, window, cx),
+            BlockEvent::Edited { text } => this.draft_edited(&name, text, window, cx),
             _ => {}
         });
         (made, carrying)
@@ -239,8 +231,13 @@ impl JobView {
         let Some(row) = item.strip_prefix("draft:") else { return Vec::new() };
         let key = draft_key("sheet", job, row);
         let notes = self.block_pages.draft_notes.get(&key).into_iter().flatten().map(|note| ItemNote { text: note.said.clone(), on: Some(NoteOn { quote: note.quote.clone(), block: note.block.clone() }), request: note.request });
-        // Each piece he edited goes as a Request change on its old words, so Ask for changes keeps his edits.
-        let edits = self.block_pages.draft_edits.get(&key).into_iter().flat_map(|held| &held.pieces).map(|piece| ItemNote { text: format!("Change to: {}", piece.new), on: Some(NoteOn { quote: piece.old.clone(), block: piece.block.clone() }), request: true });
+        // Each piece he edited goes as a Request change on its old words, so Ask for changes keeps his edits. A draft sent as
+        // text is one markdown block, which the notes on its words name.
+        let edits = self.block_pages.draft_edits.get(&key).into_iter().flat_map(|held| super::live::markdown::changes("b1", &held.was, &held.now)).map(|change| ItemNote {
+            text: format!("Change to: {}", change.new),
+            on: Some(NoteOn { quote: change.old, block: change.key.split(['/', '#']).next().unwrap_or_default().to_string() }),
+            request: true,
+        });
         notes.chain(edits).collect()
     }
 
@@ -288,30 +285,32 @@ impl JobView {
         pages.into_iter().any(|page| page.update(cx, |page, cx| page.drop_note(cx)))
     }
 
-    /// An edit kept on the sheet's draft `name`: the draft is drawn from the text with it, and a note on the words he
-    /// changed stays where the words he typed still hold what it quotes, and is let go where they do not.
-    #[allow(clippy::too_many_arguments)]
-    fn draft_edited(&mut self, name: &str, text: &str, on: &str, was: &str, words: &str, window: &mut Window, cx: &mut Context<Self>) {
+    /// His words changed on the sheet's draft `name`: the text is held as his edits, and each note on the draft stands on
+    /// the words that still hold what it quotes, or is let go where none do.
+    fn draft_edited(&mut self, name: &str, text: &str, window: &mut Window, cx: &mut Context<Self>) {
         let mut parts = name.split('\u{1f}').skip(1);
         let (Some(job), Some(row)) = (parts.next(), parts.next()) else { return };
         let Some(written) = self.draft_markdown(job, &format!("draft:{row}"), cx) else { return };
-        let held = self.block_pages.draft_edits.entry(name.to_string()).or_insert_with(|| HeldEdits { was: written.clone(), now: written.clone(), pieces: Vec::new() });
-        // Edits made on text the Job has since replaced are let go.
-        if held.was != written {
-            *held = HeldEdits { was: written.clone(), now: written.clone(), pieces: Vec::new() };
-        }
-        held.now = text.to_string();
-        // A piece changed again keeps the words the Job wrote as its old ones.
-        match held.pieces.iter_mut().find(|piece| piece.on == on && piece.new == was) {
-            Some(piece) => piece.new = words.to_string(),
-            None => held.pieces.push(Changed { on: on.to_string(), block: on.split(['/', '#']).next().unwrap_or_default().to_string(), old: was.to_string(), new: words.to_string() }),
-        }
-        held.pieces.retain(|piece| piece.old != piece.new);
-        if held.now == held.was {
+        if text == written {
             self.block_pages.draft_edits.remove(name);
+        } else {
+            self.block_pages.draft_edits.insert(name.to_string(), HeldEdits { was: written, now: text.to_string() });
         }
-        if let Some(notes) = self.block_pages.draft_notes.get_mut(name) {
-            notes.retain(|note| note.on.as_deref() != Some(on) || crate::job_view::reader::locate(words, &note.quote).is_some());
+        let page = self.block_pages.drafts.get(name).map(|(page, _)| page.clone());
+        if let (Some(page), Some(notes)) = (page, self.block_pages.draft_notes.get_mut(name)) {
+            let page = page.read(cx);
+            notes.retain_mut(|note| {
+                if note.quote.trim().is_empty() {
+                    return true;
+                }
+                match page.anchor_of(note.on.as_deref(), &note.quote, cx) {
+                    Some(on) => {
+                        note.on = Some(on);
+                        true
+                    }
+                    None => false,
+                }
+            });
         }
         self.drafts_sync(window, cx);
         cx.notify();
@@ -331,21 +330,9 @@ impl JobView {
         }
     }
 
-    /// Esc while a draft's words are open to edit: the field shuts. False where none was open.
-    pub(in crate::job_view) fn draft_edit_dropped(&mut self, cx: &mut Context<Self>) -> bool {
-        let pages: Vec<Entity<BlockPage>> = self.block_pages.drafts.values().map(|(page, _)| page.clone()).collect();
-        pages.into_iter().any(|page| page.update(cx, |page, cx| page.drop_edit(cx)))
-    }
-
-    /// ⌘↵ while a draft's words are open to edit: the edit is kept, as ↵ keeps it. False where none was open.
-    pub(in crate::job_view) fn draft_edit_kept(&mut self, cx: &mut Context<Self>) -> bool {
-        let pages: Vec<Entity<BlockPage>> = self.block_pages.drafts.values().map(|(page, _)| page.clone()).collect();
-        pages.into_iter().any(|page| page.update(cx, |page, cx| page.keep_edit(cx)))
-    }
-
-    /// The caret is in the field on a draft's words: every key is the field's.
+    /// The caret is in a draft's words: every key but ⌘↵ is theirs.
     pub(in crate::job_view) fn draft_edit_typing(&self, window: &Window, cx: &gpui::App) -> bool {
-        self.block_pages.drafts.values().any(|(page, _)| page.read(cx).edit_focused(window, cx))
+        self.block_pages.drafts.values().any(|(page, _)| page.read(cx).live_focused(window, cx))
     }
 
     /// ⌘↵ while the caret is in a note box on the sheet's draft: the note is kept, as ↵ keeps it. False where none was open.
@@ -429,7 +416,7 @@ mod tests {
             .read_with(cx, |page, _| page.gutter.words.iter().filter(|(key, _)| key.ends_with("#c0.0")).map(|(key, laid)| (key.clone(), laid.get().0)).next())
             .expect("the table's cells take notes");
         assert!(cell.size.width > px(0.), "and were laid out: {cell:?}");
-        let words = page.read_with(cx, |page, _| page.plain.get(&key).map(|(_, words)| words.clone())).expect("the cell's words");
+        let words = page.read_with(cx, |page, cx| page.words_of(&key, cx)).expect("the cell's words");
         let (from, to) = (point(cell.left() + px(1.), cell.center().y), point(cell.right() - px(1.), cell.center().y));
         cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
         cx.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::default());
@@ -466,7 +453,7 @@ mod tests {
         let (key, cell) = page
             .read_with(cx, |page, _| page.gutter.words.iter().filter(|(key, _)| key.ends_with("#c0.0")).map(|(key, laid)| (key.clone(), laid.get().0)).next())
             .expect("the table's cells take words");
-        let words = page.read_with(cx, |page, _| page.plain.get(&key).map(|(_, words)| words.clone())).expect("the cell's words");
+        let words = page.read_with(cx, |page, cx| page.words_of(&key, cx)).expect("the cell's words");
         let (from, to) = (point(cell.left() + px(1.), cell.center().y), point(cell.right() - px(1.), cell.center().y));
         cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::default());
         cx.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::default());
@@ -475,7 +462,7 @@ mod tests {
         words
     }
 
-    /// A press on a button of the bar over the words he selected: its Edit, not the sheet's own.
+    /// A press on a button of the bar over the words he selected, not the sheet's own.
     fn press_on_bar(cx: &mut gpui::VisualTestContext, name: &str) {
         let at = cx
             .update(|window, cx| {
@@ -488,30 +475,34 @@ mod tests {
         redraw(cx);
     }
 
-    /// Edit on a cell's words opens a field holding them, and ↵ changes that cell of the draft's text and no other byte. A
-    /// note on the cell whose words the new ones still hold stays, and the edit waits as a note for Ask for changes.
+    /// A press at the end of the first cell's words: the caret goes there, in the draft's words.
+    fn caret_in_cell(page: &Entity<BlockPage>, cx: &mut gpui::VisualTestContext) {
+        let cell = page.read_with(cx, |page, _| page.gutter.words.iter().find(|(key, _)| key.ends_with("#c0.0")).map(|(_, laid)| laid.get().0)).expect("the cell was laid out");
+        cx.simulate_click(point(cell.right() - px(1.), cell.center().y), Modifiers::none());
+        redraw(cx);
+    }
+
+    /// A press in a cell's words puts the caret there with no Edit, and typing changes that cell of the draft's text and
+    /// no other byte. A note on the cell whose words still hold what it quotes stays, and the edit waits as a note for
+    /// Ask for changes.
     #[gpui::test]
-    fn edit_on_a_cells_words_changes_that_cell_of_the_draft_and_keeps_its_note(cx: &mut gpui::TestAppContext) {
+    fn typing_in_a_cell_changes_that_cell_of_the_draft_and_keeps_its_note(cx: &mut gpui::TestAppContext) {
         const ITEM: &str = "draft:dra-1";
         let (view, page, words, cx) = cell_selected(cx);
         press_on_bar(cx, "Comment");
         cx.simulate_input("Say what it waits on");
         cx.simulate_keystrokes("enter");
         redraw(cx);
-        select_cell(&page, cx);
-        press_on_bar(cx, "Edit");
-        assert!(cx.update(|window, cx| view.read(cx).draft_edit_typing(window, cx)), "the caret is in the field");
-        // The cell's words are selected in the field, so what he types takes their place.
-        let typed = format!("{words} tests");
-        cx.simulate_input(&typed);
-        cx.simulate_keystrokes("enter");
+        caret_in_cell(&page, cx);
+        assert!(cx.update(|window, cx| view.read(cx).draft_edit_typing(window, cx)), "the caret is in the draft's words");
+        cx.simulate_input(" tests");
         redraw(cx);
+        let typed = format!("{words} tests");
         let was = view.read_with(cx, |view, cx| view.draft_markdown("draft-job", ITEM, cx)).expect("the Job's text");
         let now = view.read_with(cx, |view, cx| view.draft_fixed_words("draft-job", ITEM, cx)).expect("the edit is held");
         assert_eq!(now, was.replacen(&format!("| {words} |"), &format!("| {typed} |"), 1), "that cell changed and nothing else");
-        assert!(!cx.update(|window, cx| view.read(cx).draft_edit_typing(window, cx)), "the field shut");
-        let drawn = page.read_with(cx, |page, _| page.plain.values().any(|(_, one)| *one == typed));
-        assert!(drawn, "the sheet draws the cell's new words");
+        let drawn = page.read_with(cx, |page, cx| page.gutter.words.keys().filter(|key| key.ends_with("#c0.0")).filter_map(|key| page.words_of(key, cx)).collect::<Vec<_>>());
+        assert_eq!(drawn, [typed.clone()], "the sheet draws the cell's new words");
         let notes = view.read_with(cx, |view, _| view.draft_item_notes("draft-job", ITEM));
         let said: Vec<(String, String, String, bool)> = notes.into_iter().map(|note| (note.text, note.on.as_ref().map(|on| on.quote.clone()).unwrap_or_default(), note.on.map(|on| on.block).unwrap_or_default(), note.request)).collect();
         assert_eq!(
@@ -526,12 +517,11 @@ mod tests {
     #[gpui::test]
     fn ask_for_changes_sends_a_held_edit_as_a_note(cx: &mut gpui::TestAppContext) {
         const ITEM: &str = "draft:dra-1";
-        let (view, _page, words, cx) = cell_selected(cx);
-        press_on_bar(cx, "Edit");
-        let typed = format!("{words} tests");
-        cx.simulate_input(&typed);
-        cx.simulate_keystrokes("enter");
+        let (view, page, words, cx) = cell_selected(cx);
+        caret_in_cell(&page, cx);
+        cx.simulate_input(" tests");
         redraw(cx);
+        let typed = format!("{words} tests");
         view.update_in(cx, |view, window, cx| view.review_open_changes(window, cx));
         redraw(cx);
         // ⌘↵ in the box sends, with no words of his own: the edit is the note.
@@ -560,24 +550,42 @@ mod tests {
         assert!(view.read_with(cx, |view, _| view.review_open()), "with the sheet still on it");
     }
 
-    /// Esc lets the field go with the draft as it was, and ⌘↵ in the field keeps the edit and never approves the draft.
+    /// Esc lets go of the keys with the edit kept and the sheet up, and ⌘Z in the words takes the edit back.
     #[gpui::test]
-    fn esc_lets_an_edit_go_and_cmd_enter_keeps_it_without_approving(cx: &mut gpui::TestAppContext) {
+    fn esc_keeps_an_edit_and_undo_takes_it_back(cx: &mut gpui::TestAppContext) {
         const ITEM: &str = "draft:dra-1";
         let (view, page, words, cx) = cell_selected(cx);
-        press_on_bar(cx, "Edit");
-        cx.simulate_input("Dropped");
+        caret_in_cell(&page, cx);
+        cx.simulate_input(" kept");
         cx.simulate_keystrokes("escape");
         redraw(cx);
-        assert_eq!(view.read_with(cx, |view, cx| view.draft_fixed_words("draft-job", ITEM, cx)), None, "Esc changed nothing");
+        assert!(!cx.update(|window, cx| view.read(cx).draft_edit_typing(window, cx)), "Esc let go of the keys");
         assert!(view.read_with(cx, |view, _| view.review_open()), "and the sheet stays");
-        select_cell(&page, cx);
-        press_on_bar(cx, "Edit");
-        cx.simulate_input(&format!("{words} kept"));
-        cx.simulate_keystrokes("cmd-enter");
+        assert!(view.read_with(cx, |view, cx| view.draft_fixed_words("draft-job", ITEM, cx)).is_some_and(|now| now.contains(&format!("| {words} kept |"))), "the edit is held");
+        caret_in_cell(&page, cx);
+        cx.simulate_keystrokes("cmd-z");
         redraw(cx);
-        assert!(view.read_with(cx, |view, cx| view.draft_fixed_words("draft-job", ITEM, cx)).is_some_and(|now| now.contains(&format!("| {words} kept |"))), "⌘↵ kept the edit");
-        assert!(view.read_with(cx, |view, cx| view.job_asks("draft-job", None, cx).iter().any(|one| one.id == ITEM)), "and the draft still asks");
+        assert_eq!(view.read_with(cx, |view, cx| view.draft_fixed_words("draft-job", ITEM, cx)), None, "⌘Z took it back");
+    }
+
+    /// Letters typed faster than a frame are told to the sheet after the last of them: none puts the words back, and
+    /// ⌘Z still takes the word.
+    #[gpui::test]
+    fn letters_typed_within_one_frame_stay_and_undo_as_one_word(cx: &mut gpui::TestAppContext) {
+        const ITEM: &str = "draft:dra-1";
+        let (view, page, words, cx) = cell_selected(cx);
+        caret_in_cell(&page, cx);
+        cx.update(|window, cx| {
+            for one in " fast".chars() {
+                let key = if one == ' ' { "space".to_string() } else { one.to_string() };
+                window.dispatch_keystroke(gpui::Keystroke { modifiers: Modifiers::default(), key, key_char: Some(one.to_string()) }, cx);
+            }
+        });
+        redraw(cx);
+        assert!(view.read_with(cx, |view, cx| view.draft_fixed_words("draft-job", ITEM, cx)).is_some_and(|now| now.contains(&format!("| {words} fast |"))), "every letter stays");
+        cx.simulate_keystrokes("cmd-z");
+        redraw(cx);
+        assert_eq!(view.read_with(cx, |view, cx| view.draft_fixed_words("draft-job", ITEM, cx)), None, "⌘Z took the word back");
     }
 
     #[test]
