@@ -1223,6 +1223,8 @@ fn surface(served: Served) -> Router {
             "/sessions/:session_id/retro",
             get(crate::retros::get_session_retro).post(crate::retros::write_session_retro),
         )
+        .route("/sessions/:session_id/retro/worked_with", get(crate::retros::get_retro_worked_with))
+        .route("/sessions/:session_id/retro/worked_with/hand", post(crate::retros::hand_retro_worked_with))
         .route("/logbook", get(crate::logbook::get_logbook))
         .route("/logbook/entries", post(crate::logbook::teach_logbook_entry))
         .route("/logbook/entries/:entry_id/edit", post(crate::logbook::edit_logbook_entry))

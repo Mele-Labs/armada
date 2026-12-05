@@ -2081,7 +2081,8 @@ pub fn still(image: &str) -> Option<&'static [u8]> {
 }
 
 /// What `done-card`'s written retro says its Job worked with, and in `retro-worked-empty` the same Job having touched
-/// nothing catalogued. Fleet serves none yet, so a real Fleet answers 404 and the part is not drawn.
+/// nothing catalogued. The fixture reads as `ipc::WorkedWith`, the shape Fleet serves at
+/// `/sessions/{id}/retro/worked_with`.
 pub fn worked_with(job: &str) -> Option<Vec<u8>> {
     let named = SCENARIO.lock().ok()?;
     match (named.as_str(), job) {

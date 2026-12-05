@@ -21,7 +21,7 @@ use fleet_retro::live::Live;
 use fleet_retro::record::cites;
 use fleet_retro::serving::{item_of, session_lesson_id};
 use fleet_retro::session_missed::{add, later_lines, Missed};
-use fleet_retro::session_question::{question, Resolved};
+use fleet_retro::session_question::{question_with, Resolved};
 use fleet_retro::session_record::{assembled, has_news, SessionSources};
 use fleet_retro::session_writing::{note_asked, session_of};
 use super::session_files::transcripts_of;
@@ -140,7 +140,7 @@ impl Fleet {
         self.session_retro_view(&session, kept).await
     }
 
-    async fn session_and_last_retro(
+    pub(super) async fn session_and_last_retro(
         &self,
         id: &str,
     ) -> Result<(KeptSession, Option<KeptSessionRetro>), Refusal> {
@@ -181,7 +181,9 @@ impl Fleet {
         let explaining = self
             .writing_retros()
             .map_err(|_| failed("the call could not be put together on this machine"))?;
-        let question = question(&self.prompts(), &gathered.record, session.title.as_deref(), &resolved)
+        // A store that will not say what the Job worked with costs that part, never the retro.
+        let worked = fleet_retro::worked::listed(&*self.store().lock().await, &session.id, &gathered.thread).unwrap_or_default();
+        let question = question_with(&self.prompts(), &gathered.record, session.title.as_deref(), &resolved, &worked)
             .ok_or_else(|| failed("its record would not encode"))?;
         let ask = Ask::put(
             explaining.model.clone(),
@@ -212,6 +214,9 @@ impl Fleet {
                 &items,
                 &at,
             )
+            .map_err(|why| self.refusal(crate::adrift::Adrift::Writing(why)))?;
+        store
+            .keep_session_retro_worked(retro_id, &fleet_retro::worked::kept(&said, &worked))
             .map_err(|why| self.refusal(crate::adrift::Adrift::Writing(why)))?;
         Ok(KeptSessionRetro {
             retro_id,

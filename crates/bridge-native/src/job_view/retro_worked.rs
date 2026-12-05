@@ -2,13 +2,17 @@
 //! suggestion under each for its feature page, the house patterns or a doc, and the ticked ones handed to the same Job,
 //! which holds each until it lands. The owner's ruling, 4 Dec 2026.
 //!
-//! **A walk on fixtures, before Fleet serves it.** The shape below stands in for the view Fleet will send, and its
-//! route answers 404 on a real Fleet, so nothing is drawn there. Send to the Job asks nothing of Fleet yet.
+//! **Fleet serves it** (`get_retro_worked_with`): the entries are its record, each suggestion its retro's, and Send to
+//! the Job posts the ticked ones (`hand_retro_worked_with`), which go to the Job as one message of his and come back
+//! `handed`. On mock data the fixture stands in for the read and the send is taken at once.
 
 use std::collections::HashSet;
 
 use gpui::{div, prelude::*, AnyElement, Context, FontWeight, Role, SharedString, Toggled, Window};
-use serde::Deserialize;
+use ipc::{
+    HandWorked, WorkedEntry as Entry, WorkedKind as Kind, WorkedLands as Lands, WorkedOffer as Offer, WorkedSuggestion as Suggestion,
+    WorkedTouched as Touched, WorkedWith,
+};
 
 use super::acts::{button, Tone};
 use super::records::chip;
@@ -23,66 +27,6 @@ const TITLE: &str = "What it worked with";
 const HAND: &str = "Send to the Job";
 const NONE: &str = "No feature or design entry read or changed";
 const WITH_JOB: &str = "With this Job until it lands";
-
-/// What Fleet will answer: the entries the Job read or changed, each with its suggestion.
-#[derive(Deserialize)]
-struct WorkedWith {
-    entries: Vec<Entry>,
-}
-
-#[derive(Deserialize, Clone)]
-struct Entry {
-    id: String,
-    kind: Kind,
-    name: String,
-    touched: Touched,
-    /// How Fleet knows it: a handed page, a commit's `Feature:` line, a tag or a catalogue read.
-    how: String,
-    suggestion: Suggestion,
-}
-
-#[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-enum Kind {
-    Feature,
-    Design,
-}
-
-#[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-enum Touched {
-    Read,
-    Changed,
-}
-
-#[derive(Deserialize, Clone)]
-struct Suggestion {
-    id: String,
-    kind: Offer,
-    /// A feature section's name: Test, Runs, Observe, Debt or Glossary.
-    #[serde(default)]
-    section: Option<String>,
-    words: String,
-    /// A feature's slug, the patterns file, or a doc's path.
-    place: String,
-    lands: Lands,
-}
-
-#[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-enum Offer {
-    Section,
-    Pattern,
-    Doc,
-}
-
-/// Where the suggestion lands: Armada's feature catalog, or the repository's own files.
-#[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "snake_case")]
-enum Lands {
-    Armada,
-    Repository,
-}
 
 /// What the part holds for one Job.
 #[derive(Default)]
@@ -146,7 +90,10 @@ impl JobView {
                     _ => None,
                 };
                 if let Some(page) = this.pages.get_mut(&job) {
-                    page.bands.goal.worked.read = entries;
+                    let held = &mut page.bands.goal.worked;
+                    // What Fleet says was handed seeds the Job's marks, so they stand across a reopen.
+                    held.handed.extend(entries.iter().flatten().filter(|entry| entry.suggestion.handed).map(|entry| entry.suggestion.id.clone()));
+                    held.read = entries;
                     cx.notify();
                 }
             },
@@ -165,15 +112,31 @@ impl JobView {
         cx.notify();
     }
 
-    /// The ticked suggestions go to this Job, which holds each until it lands.
+    /// The ticked suggestions go to this Job, which holds each until it lands. Marked handed at once; a refusal puts
+    /// the ticks back and says why.
     fn worked_hand(&mut self, job: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
         let Some(page) = self.pages.get_mut(job) else { return };
         let held = &mut page.bands.goal.worked;
         let ticked: Vec<String> = held.ticked.drain().collect();
-        held.handed.extend(ticked);
+        held.handed.extend(ticked.iter().cloned());
         // Send to the Job waits again with nothing ticked and takes no keys, so they go back to the list.
         window.focus(&page.keys.spot(&format!("side-list:{}", Tab::Retro.id()), cx).focus, cx);
         cx.notify();
+        let body = ipc::encode(&HandWorked { suggestion_ids: ticked.clone() });
+        let back = job.clone();
+        let done: super::wire::Done = Box::new(move |this, answer, _, cx| {
+            let Err(why) = answer else { return };
+            if let Some(page) = this.pages.get_mut(&back) {
+                let held = &mut page.bands.goal.worked;
+                for id in ticked {
+                    held.handed.remove(&id);
+                    held.ticked.insert(id);
+                }
+            }
+            this.tell_failed("Send to the Job", why, cx);
+            cx.notify();
+        });
+        self.post(format!("/sessions/{}/retro/worked_with/hand", encoded(job)), body, window, cx, done);
     }
 
     /// The suggestion goes into the Job's box as a quote, the caret under it. The retro shares the thread's pane, so

@@ -9,7 +9,7 @@ use std::sync::Arc;
 use ipc::{
     AskLessonAnswer, Retro, LandsIn, Lesson, LessonAsk, LessonReview, LessonSessionStarted,
     LessonState,
-    Lessons, ManifestId,
+    Lessons, ManifestId, HandWorked, WorkedWith,
 };
 
 use crate::daemon::Refusal;
@@ -34,6 +34,21 @@ pub trait Retros: Send + Sync + 'static {
         self: Arc<Self>,
         session_id: String,
     ) -> impl Future<Output = Result<Retro, Refusal>> + Send;
+
+    /// `get_retro_worked_with`: the newest retro's *What it worked with* part, each entry with its suggestion.
+    /// Empty where no retro is written; [`Refusal::NotFound`] where no Session is `session_id`.
+    fn get_retro_worked_with(
+        &self,
+        session_id: String,
+    ) -> impl Future<Output = Result<WorkedWith, Refusal>> + Send;
+
+    /// `hand_retro_worked_with`: one message of the person's to the Session naming each update, kept handed.
+    /// [`Refusal::Unacceptable`] for no ids or one the newest retro does not hold.
+    fn hand_retro_worked_with(
+        self: Arc<Self>,
+        session_id: String,
+        hand: HandWorked,
+    ) -> impl Future<Output = Result<WorkedWith, Refusal>> + Send;
 
     /// `list_lessons` — up to `most` items in `state`, newest retro first, and
     /// `state` absent is `open`.

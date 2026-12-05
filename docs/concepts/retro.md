@@ -201,6 +201,34 @@ claim's retro.
 **His own part is said plainly**: a brief that did not say what was wanted, or a long
 wait on him, citing `brief:1`, the ask or `time:1`.
 
+## What it worked with
+
+**After the items, each feature and design entry the Job read or changed, with one update suggested for it.** The owner's ruling, 4 Dec 2026.
+He ticks the updates he wants and presses Send to the Job, and the same Job writes them before it lands.
+
+**The entries are Fleet's record, never the model's.**
+Each is listed once, at the first fact that names it:
+
+| Entry | Touched | From |
+| --- | --- | --- |
+| A feature | `changed` | A commit of the Job whose `Feature:` line names it, or a commit link filed under it |
+| A feature | `read` | Its page handed to the Job, when the brief named it or the Job read one of its files |
+| A feature | `read` | A doc or ticket the Job read, filed under it |
+| A design entry | `read` | A Design tag in one of his messages to the Job |
+
+**Fleet keeps no other record of the design catalogue in a Job.**
+`get_design_catalogue` is a cache that records no reader, and a write to a catalogue file is not filed against an entry, so a design entry is never `changed`.
+
+**The suggestions come from the retro call.**
+The list is handed to it as `worked_with`, and it answers `worked` beside `items`: at most one update per entry, a section of a feature's page (`test`, `runs`, `observe`, `debt` or `glossary`), the repository's house patterns, or a doc.
+It writes only what the record shows, and "unclear" is an allowed answer.
+An update naming an entry it was not handed is dropped, and so is one with no words, a dash, a section on a design entry, or a pattern or doc naming no file.
+**An entry with no update is not served.**
+The updates are kept with the retro, in `session_retro_worked`, so the part is the newest retro's.
+
+**Send to the Job is one message of his** naming each ticked update and where it goes, sent as any message he types is.
+Each is then kept handed, and Bridge marks it with the Job until it lands.
+
 ## The retro call
 
 **One model call per retro, on a model of its own.** It takes the Judge's client
@@ -404,6 +432,8 @@ transcript, and a press answered with the last retro, which adds no row.
 | `list_lessons` | `GET /lessons?manifest_id=&lands_in=&state=&most=` | Items across Jobs, newest retro first; `lands_in` absent is all three and `state` absent is `open` |
 | `get_session_retro` | `GET /sessions/:session_id/retro?n=` | A Job's retro, the one numbered `n` (the `r<n>` of an item's id) or the newest: the record as it stands, the retro's state and items. The wire's `job_id` holds the Job's id and `session` is present |
 | `write_session_retro` | `POST /sessions/:session_id/retro` | The same, once the retro is written |
+| `get_retro_worked_with` | `GET /sessions/:session_id/retro/worked_with` | `WorkedWith`: the newest retro's entries, each with its update and whether it was handed. `entries: []` where no retro is written |
+| `hand_retro_worked_with` | `POST /sessions/:session_id/retro/worked_with/hand` | The same, once the updates named are sent to the Job and kept handed. Body `{ suggestion_ids }`. The person's own |
 | `disagree_lesson` | `POST /lessons/:lesson_id/disagree` | The `Lesson`, `discarded` |
 | `file_lesson` | `POST /lessons/:lesson_id/file` | The `Lesson`, `agreed` with `issue_filed` |
 | `keep_lesson` | `POST /lessons/:lesson_id/keep` | The `Lesson`, `accepted`, with `logbook_entry` where the Logbook took it |
@@ -414,7 +444,7 @@ transcript, and a press answered with the last retro, which adds no row.
 The wire shapes are `crates/ipc/src/retro.rs`, and
 `docs/practices/protocol.md` *Protocol 23.12* has the change, *Protocol 23.15*
 `lands_in`, *Protocol 23.26* the parts and `state`, and *Protocol 23.74* the
-review. `start_lesson_session` and `disagree_lesson` are On your words: a person presses them in
+review, and *What a Job worked with* the part after the items. `start_lesson_session` and `disagree_lesson` are On your words: a person presses them in
 Bridge, and a Job on your words may when a person asks. `file_lesson` and `keep_lesson` are the
 person's press alone. On your words too are the two calls under *Reviewing*.
 

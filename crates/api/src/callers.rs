@@ -138,6 +138,7 @@ pub(crate) const THE_PERSONS_OWN: &[(&str, &str)] = &[
     ("answer_ready_to_try", "answers the notes of his preview build"),
     ("try_ready_to_try", "runs the steps of a Ready to try card"),
     ("switch_off_car", "switches a car off the train"),
+    ("hand_retro_worked_with", "hands a retro's updates to its Job"),
     ("start_sign_in", "signs this Mac in and out"),
     ("register_sign_in_app", "signs this Mac in and out"),
     ("sign_out", "signs this Mac in and out"),

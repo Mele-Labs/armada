@@ -27,6 +27,18 @@ impl Retros for FakeDaemon {
         Ok(self.session_retro(&session_id))
     }
 
+    async fn get_retro_worked_with(&self, _session_id: String) -> Result<ipc::WorkedWith, Refusal> {
+        Ok(ipc::WorkedWith { entries: Vec::new() })
+    }
+
+    async fn hand_retro_worked_with(
+        self: Arc<Self>,
+        _session_id: String,
+        _hand: ipc::HandWorked,
+    ) -> Result<ipc::WorkedWith, Refusal> {
+        Ok(ipc::WorkedWith { entries: Vec::new() })
+    }
+
     async fn list_lessons(
         &self,
         _manifest_id: Option<ManifestId>,

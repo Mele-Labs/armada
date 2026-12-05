@@ -238,6 +238,9 @@ pub struct RetroWritten {
     /// dropped.
     #[serde(deserialize_with = "readable")]
     pub items: Vec<RetroAnswered>,
+    /// One update for each entry of what the Job worked with, where the question handed it any. Absent is none.
+    #[serde(default, deserialize_with = "crate::retro_worked::readable", skip_serializing_if = "Vec::is_empty")]
+    pub worked: Vec<crate::WorkedAnswered>,
 }
 
 /// One item of a model's answer, or whatever it wrote in that place instead.
