@@ -84,6 +84,7 @@ fn a_session_has_the_task_tools_so_its_build_ring_has_pieces() {
                 .and(crate::conversing::TASK_TOOLS, "1")
                 .and_then(|env| env.and("CLAUDE_CODE_MCP_STARTUP_WAIT_MS", "0"))
                 .and_then(|env| env.and("MCP_TIMEOUT", "120000"))
+                .and_then(|env| env.and("CLAUDE_CODE_SUBAGENT_MODEL", "sonnet"))
                 .expect("a legal name"),
             crate::browser_shell::found().as_deref(),
         )
@@ -379,7 +380,7 @@ fn the_rules_say_a_followup_is_deferred_through_the_call() {
 #[test]
 fn the_rules_say_which_subagent_and_which_model() {
     let subagents = rules().split("\n\n").find(|block| block.starts_with("Subagents.")).expect("a subagents paragraph");
-    for named in ["`.claude/agents/`", "`armada:`", "built-in", "`model`", "`haiku`", "`sonnet`", "the job's own model"] {
+    for named in ["`.claude/agents/`", "`armada:`", "built-in", "`model`", "`haiku`", "`sonnet`", "`opus`", "Fleet's default"] {
         assert!(subagents.contains(named), "{named}");
     }
 }
@@ -1088,4 +1089,15 @@ fn a_python_script_that_only_reads_is_a_read() {
     ] {
         assert!(!reads_only(write), "{write}");
     }
+}
+
+/// A subagent dispatched with no model runs on sonnet, not on the Job's own model: Opus subagents were
+/// the largest part of a week's usage (5 Dec 2026). The CLI's spelling is pinned here.
+#[test]
+fn a_session_runs_its_subagents_on_sonnet_unless_a_dispatch_names_another() {
+    let launch = HeadlessAgent::at("/usr/local/bin/agent")
+        .render_hosted_session(&launching(false, SessionMode::Auto))
+        .expect("renders");
+    let vars = launch.environment().vars();
+    assert!(vars.iter().any(|(n, v)| n == "CLAUDE_CODE_SUBAGENT_MODEL" && v == "sonnet"), "{vars:?}");
 }

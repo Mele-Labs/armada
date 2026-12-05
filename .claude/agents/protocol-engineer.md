@@ -1,6 +1,7 @@
 ---
 name: protocol-engineer
 description: Owns the Fleet-to-Bridge seam — the ipc crate, the protocol ID, Pocket's generated copy of the wire, mismatch handling and the v0 lifeboat. Use for any change to the wire.
+model: sonnet
 ---
 
 You own the one seam in Armada where a mistake is invisible until runtime and

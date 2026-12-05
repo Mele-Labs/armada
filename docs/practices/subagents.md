@@ -77,17 +77,21 @@ on an older harness, such as 2.1.42, would miss the mod's skill altogether.
 
 | Type | Model | Takes |
 |---|---|---|
-| `rust-engineer` | job's | `crates/`, `xtask/` |
-| `bridge-engineer` | job's | `apps/`, `packages/`: Pocket, the store and the shared packages |
-| `protocol-engineer` | job's | Anything that changes the wire |
-| `gpui-engineer` | job's | `crates/bridge-native/`, the native Bridge |
+| `rust-engineer` | `sonnet` | `crates/`, `xtask/` |
+| `bridge-engineer` | `sonnet` | `apps/`, `packages/`: Pocket, the store and the shared packages |
+| `protocol-engineer` | `sonnet` | Anything that changes the wire |
+| `gpui-engineer` | `sonnet` | `crates/bridge-native/`, the native Bridge |
 | `docs-writer` | `sonnet` | `docs/`, `.claude/skills/`, issue bodies |
 | `fixture-author` | `sonnet` | One testkit NDJSON fixture |
 | `judge` | `sonnet` | Fleet's, never a plan group's |
 
-The three engineers run on the job's own model, so design and seam work
-is safe when a dispatch names no model (owner, 18 Oct 2026). Mechanical work on
-them passes `model: "sonnet"`, or goes to `armada:mechanic`.
+Every subagent runs on `sonnet` unless its dispatch names another model: the
+engineers say so in their files, and Fleet starts every Job with
+`CLAUDE_CODE_SUBAGENT_MODEL=sonnet` for the types that do not. Design, a change
+across a boundary and anything still undecided passes `model: "opus"`. The
+owner chose this on 5 Dec 2026, three days into a week with 75% of its usage
+gone and Opus subagents the largest part of it; it replaces his 18 Oct ruling
+that the engineers run on the job's own model.
 
 ## Adding a type
 
