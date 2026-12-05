@@ -349,8 +349,11 @@ fn edit_mode_draws_a_hide_control_on_each_block_and_it_takes_the_block_off(cx: &
     assert!(!drawn(cx, Role::Button, "Hide Needs you"), "no hide control until the board is edited");
     board.update(cx, |board, cx| board.toggle_edit(cx));
     redraw(cx);
+    let shown: Vec<BlockKind> = layout_of(&board, cx).blocks.iter().map(|one| one.kind).collect();
+    assert!(!shown.is_empty());
     for kind in BlockKind::ALL {
-        assert!(drawn(cx, Role::Button, &format!("Hide {}", kind.title())), "{} has a hide control", kind.title());
+        let on_board = shown.contains(&kind);
+        assert_eq!(drawn(cx, Role::Button, &format!("Hide {}", kind.title())), on_board, "{} has a hide control only while it is on the board", kind.title());
     }
     press(cx, Role::Button, "Hide Needs you");
     assert!(layout_of(&board, cx).block(BlockKind::Needs).is_none());
