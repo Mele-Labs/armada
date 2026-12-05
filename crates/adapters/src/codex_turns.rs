@@ -6,7 +6,7 @@
 //! detection see one process either way.
 //!
 //! What Codex has no answer for is left out rather than faked: no write gate (Fleet leases the slot
-//! before the first turn), no model picker, no pictures in a message. The spike page
+//! before the first turn), no pictures in a message. The spike page
 //! `codex-jobs-spike` holds what was read from the docs and not yet measured.
 
 use std::collections::HashSet;
@@ -98,6 +98,11 @@ pub fn render_codex(
         "--sandbox".into(),
         "danger-full-access".into(),
     ];
+    // Named by Fleet only where it is one of Codex's; none is Codex's own default.
+    if let Some(model) = hosted.model() {
+        args.push("--model".into());
+        args.push(model.as_str().into());
+    }
     for config in [
         format!("approval_policy={}", toml_string("never")),
         format!("developer_instructions={}", toml_string(&hosted.told())),

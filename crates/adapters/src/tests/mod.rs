@@ -37,6 +37,7 @@ mod cloning;
 mod commit;
 mod concurrently;
 mod conversing;
+mod codex_launch;
 mod delivery;
 mod edited;
 mod existing_setup;

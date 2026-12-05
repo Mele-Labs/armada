@@ -431,6 +431,10 @@ impl HostedLaunch {
     pub(crate) fn environment(&self) -> &Environment {
         &self.environment
     }
+
+    pub(crate) fn model(&self) -> Option<&Model> {
+        self.model.as_ref()
+    }
 }
 
 impl HeadlessAgent {

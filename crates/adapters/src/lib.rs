@@ -90,6 +90,9 @@ mod link_site;
 mod hosted_session;
 mod codex_turns;
 pub use codex_turns::{render_codex, run_turns, CODEX_HARNESS, CODEX_HARNESS_NAME, CODEX_ON_PATH, CODEX_TURNS};
+/// Which CLI a hosted Job runs on, chosen per Job.
+mod hosted_harness;
+pub use hosted_harness::{ask_codex_models, codex_models, HostedHarness, CODEX_MODELS};
 pub mod quiet_analyzer;
 mod operator_prompt;
 mod inline_comments;
