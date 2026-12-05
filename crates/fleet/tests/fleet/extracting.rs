@@ -129,6 +129,7 @@ fn between<'a>(extracted: Option<&'a dyn Fn(&str) -> Option<Extracted>>) -> Seen
         called: false,
         turn_end: Some((ENDED, TWO_ASKS)),
         spoke: None,
+        to_a_job: false,
         done: None,
         dismissed: &[],
         asks: &fleet::session_host::asks::asking_line,
