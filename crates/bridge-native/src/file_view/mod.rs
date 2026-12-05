@@ -121,7 +121,7 @@ pub fn open(root: Root, path: &str, lines: Option<(u32, u32)>, placement: Placem
             let title = gpui::SharedString::from(name_of(&place.path).to_string());
             let viewer = cx.new(|cx| Viewer::new(place, lines, copy, viewer::Hosted::Tab, None, window, cx));
             let tab = ViewTab { id, title, glyph: "file", view: viewer.clone().into(), menu: Vec::new(), closing: None, closed: None, renamed: None };
-            view.update(cx, |view, cx| view.open_view_tab_in(&job, ViewPane::Top, tab, true, cx));
+            view.update(cx, |view, cx| view.open_view_tab_in(&job, ViewPane::Thread, tab, true, cx));
             let keys = viewer.clone();
             window.defer(cx, move |window, cx| keys.update(cx, |viewer, cx| viewer.take_keys(window, cx)));
             Some(viewer)

@@ -21,6 +21,7 @@ use crate::keymap::Act;
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look};
 use crate::parts::button::{button, Kind};
+use crate::settings::rows::{segment, segment_track, Pick};
 use crate::titlebar::parts::tip;
 
 /// Where the viewer is drawn, which decides how it closes.
@@ -410,6 +411,12 @@ impl Viewer {
         cx.notify();
     }
 
+    fn show_rendered(&mut self, on: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.rendered.is_some() != on {
+            self.toggle_rendered(window, cx);
+        }
+    }
+
     fn on_act(&mut self, act: &Act, window: &mut Window, cx: &mut Context<Self>) {
         match act.id {
             "file_save" => self.save(window, cx),
@@ -492,12 +499,23 @@ impl Viewer {
                 self.switch_name(),
             )
         });
+        // Markdown reads as Text or Rendered, a segmented pair; ⇧⌘M goes to the other.
         let toggle = (self.markdown() && text).then(|| {
             let on = self.rendered.is_some();
-            let face = button(look, "file-rendered", if on { Kind::Primary } else { Kind::Secondary }, None, "Rendered", false)
-                .tooltip(tip(format!("{} ({})", if on { "Show the Markdown as text" } else { "Show the Markdown rendered" }, crate::keymap::shown("file_rendered"))))
-                .on_click(cx.listener(|this, _, window, cx| this.toggle_rendered(window, cx)));
-            labelled(face, if on { Role::Button } else { Role::Button }, "Rendered")
+            let key = crate::keymap::shown("file_rendered");
+            let mut track = segment_track(look, "file-rendered");
+            for (rendered, word, glyph, said) in [(false, "Text", "file-text", "Show the Markdown as text"), (true, "Rendered", "eye", "Show the Markdown rendered")] {
+                let picked = rendered == on;
+                let ink = look.color(if picked { token::FG_DEFAULT } else { token::FG_MUTED });
+                let face = div().flex().items_center().gap(look.length(token::SPACE_1)).child(crate::titlebar::parts::glyph(glyph, look.length(token::SPACE_3), ink)).child(word);
+                let one = segment(look, SharedString::from(format!("file-rendered-{word}")), SharedString::default(), if picked { Pick::Set } else { Pick::No }, false)
+                    .child(face)
+                    .aria_toggled(if picked { gpui::Toggled::True } else { gpui::Toggled::False })
+                    .tooltip(tip(format!("{said} ({key})")))
+                    .on_click(cx.listener(move |this, _, window, cx| this.show_rendered(rendered, window, cx)));
+                track = track.child(labelled(one, Role::RadioButton, word));
+            }
+            labelled(track, Role::RadioGroup, "Read as")
         });
         let start = (text && self.copy == Copy::Checkout && self.edited).then(|| {
             labelled(
