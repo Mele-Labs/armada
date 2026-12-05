@@ -40,6 +40,9 @@ pub struct Seen<'a> {
     pub turn_end: Option<(&'a str, &'a str)>,
     /// When the person last wrote to the Session.
     pub spoke: Option<&'a str>,
+    /// The last words to reach the Session before its turn ended were another Job's. What its reply asks is that
+    /// Job's to answer, not the person's.
+    pub to_a_job: bool,
     /// When the agent said nothing is left, if that still stands.
     pub done: Option<&'a str>,
     /// Items the person dismissed for good.
@@ -86,9 +89,10 @@ fn replied(seen: &Seen) -> bool {
 }
 
 /// When the reply ended and what it asks the person, if it asks: every ask where the sentence
-/// readers are in force, else the one sentence of [`Seen::asks`] as an answer.
+/// readers are in force, else the one sentence of [`Seen::asks`] as an answer. A reply to another
+/// Job's message asks him nothing.
 fn asking<'a>(seen: &Seen<'a>) -> Option<(&'a str, Vec<super::extracting::Ask>)> {
-    if !replied(seen) {
+    if !replied(seen) || seen.to_a_job {
         return None;
     }
     let (ended, said) = seen.turn_end?;

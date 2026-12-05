@@ -386,6 +386,7 @@ Each remaining sentence is read alone by two heads of the local language model, 
 The sentence the asks rules find is always the first ask, so nothing the rules caught is lost.
 Every ask is the item `replied:<turn ended>:<n>`, with `n` its place among the reply's asks, its text the sentence, and its `since` the instant the reply ended.
 None is raised when the agent listed its own `waiting_for` items that turn, or when `features.readRepliesForNeeds` is off.
+None is raised either when the last words to reach the Job before the turn ended were another Job's message: the reply answers that Job, and what it asks is that Job's to settle, so the Job reads `replied`.
 `dismiss_waiting` drops one ask by its id and leaves the others.
 
 An ask's act is read from its words:
