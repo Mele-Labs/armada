@@ -21,6 +21,7 @@ mod header;
 mod layout;
 mod notes;
 pub(crate) mod rank;
+mod selectable;
 mod sync;
 mod table;
 mod takes;
@@ -36,6 +37,7 @@ use gpui_component::input::{InputEvent, InputState};
 use gpui_component::text::TextViewState;
 use ipc::blocks::{BlockBody, BlockDocument};
 
+pub(super) use notes::{Talk, TalkCard};
 pub(super) use sync::Held;
 use find::find_key;
 
@@ -127,6 +129,15 @@ pub(super) struct World {
     pub runs: HashMap<String, (&'static str, SharedString)>,
     pub jobs: HashMap<String, CardFacts>,
     pub pulls: HashMap<u64, CardFacts>,
+    /// The talk open over this page, where this page holds it: its card stands open in the gutter.
+    pub open: Option<Open>,
+}
+
+/// What stands open in the gutter: a thread, or the comment he is writing.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum Open {
+    Thread(String),
+    New,
 }
 
 /// One block document, drawn natively. **Render only reads**: what it draws is worked out as the page arrives.
@@ -140,6 +151,15 @@ pub(super) struct BlockPage {
     /// The words of each prose, callout, quote and take, by block id (a take's as `block/take`), each a view of its own
     /// so a selection and the marks on it are kept.
     texts: HashMap<String, Entity<TextViewState>>,
+    /// The words of each plain piece a note can be on, a table's cell or a code block's, by its key (`find::piece`), with
+    /// its place in reading order.
+    plain: HashMap<String, (u64, String)>,
+    /// This page's first place in the window's reading order, which its plain words count on from.
+    first_order: u64,
+    /// The key of every piece of words, a view's or plain, in reading order.
+    reading: Vec<String>,
+    /// Where each note's words stand: the key of the words they are in, and where in them.
+    placed: HashMap<String, (String, std::ops::Range<usize>)>,
     /// Each chart block's drawing, or why it has none.
     charts: HashMap<String, Result<Rc<Chart>, String>>,
     /// Where each block was laid out, in the window: a note stands level with its block, and a jump scrolls to it.
@@ -147,6 +167,8 @@ pub(super) struct BlockPage {
     /// The page's own frame in the window, and the width it was laid out at.
     frame: Rc<Cell<Bounds<Pixels>>>,
     scroll: ScrollHandle,
+    /// A note just kept, scrolled into the view whole once its card is laid out.
+    reveal: Option<String>,
     pub world: World,
     show_changes: bool,
     /// The thread whose note, line and words are lit.
@@ -209,10 +231,15 @@ impl BlockPage {
             revision,
             read: Read::Waiting,
             texts: HashMap::new(),
+            plain: HashMap::new(),
+            first_order: selectable::first_order(),
+            reading: Vec::new(),
+            placed: HashMap::new(),
             charts: HashMap::new(),
             bounds: HashMap::from([(layout::COLUMN.to_string(), Rc::new(Cell::new(Bounds::default())))]),
             frame: Rc::new(Cell::new(Bounds::default())),
             scroll: ScrollHandle::new(),
+            reveal: None,
             world: World::default(),
             show_changes: false,
             lit: None,
@@ -277,13 +304,15 @@ impl BlockPage {
                 _ => {}
             }
         }
-        self.gutter.words = texts.keys().map(|key| (key.clone(), Rc::default())).collect();
         self.gutter.cards.clear();
         self.texts = texts;
         self.painted.clear();
         self._watch.truncate(1);
         self._watch.extend(watch);
         self.read = Read::Ready(document);
+        self.plain = self.notable().into_iter().collect();
+        self.reading = self.pieces_order();
+        self.gutter.words = self.texts.keys().chain(self.plain.keys()).map(|key| (key.clone(), Rc::default())).collect();
         self.draw_charts(cx);
         self.paint(cx);
         cx.notify();
@@ -305,6 +334,15 @@ impl BlockPage {
         }
         // A pick Fleet now lists is Fleet's to say.
         self.sent.retain(|block, take| world.votes.get(block) != Some(take));
+        // A note the page had none of before is one he just kept; the notes a page opens with are not.
+        if let (Some(was), Some(now)) = (&self.world.notes, &world.notes) {
+            if let Some(new) = now.iter().rev().find(|note| !was.iter().any(|one| one.thread == note.thread)) {
+                self.reveal = Some(new.thread.clone());
+            }
+        }
+        if self.world.open != world.open {
+            self.turned(world.open.clone(), cx);
+        }
         self.world = world;
         self.paint(cx);
         cx.notify();
@@ -343,11 +381,14 @@ impl BlockPage {
     /// A text view moved, by a selection or a layout: its marks are laid again once its words are.
     fn text_moved(&mut self, state: &Entity<TextViewState>, cx: &mut Context<Self>) {
         let Some(key) = self.texts.iter().find(|(_, one)| *one == state).map(|(key, _)| key.clone()) else { return };
+        // Its words may have come only now, so the notes are placed again.
+        self.place_notes(cx);
         self.paint_one(&key, state, cx);
     }
 
-    /// Every view's marks laid again.
+    /// Every view's marks laid again, once each note is placed in the words it is on.
     fn paint(&mut self, cx: &mut Context<Self>) {
+        self.place_notes(cx);
         let all: Vec<(String, Entity<TextViewState>)> = self.texts.iter().map(|(key, state)| (key.clone(), state.clone())).collect();
         for (key, state) in all {
             self.paint_one(&key, &state, cx);
@@ -363,8 +404,8 @@ impl BlockPage {
             return;
         }
         let mut marks: Vec<(std::ops::Range<usize>, gpui::Hsla)> = Vec::new();
-        for note in self.world.notes.iter().flatten().filter(|note| note.block == key) {
-            let Some(range) = super::reader::locate(&text, &note.quote) else { continue };
+        for note in self.world.notes.iter().flatten() {
+            let Some((_, range)) = self.placed.get(&note.thread).filter(|(on, _)| on == key).cloned() else { continue };
             let lit = self.lit.as_deref() == Some(note.thread.as_str());
             marks.push((range, note_ink(&look, note.request).opacity(if lit { 0.4 } else { 0.2 })));
         }
@@ -385,6 +426,32 @@ impl BlockPage {
         });
     }
 
+    /// The words of the view or the plain piece kept under `key`.
+    fn words_of(&self, key: &str, cx: &gpui::App) -> Option<String> {
+        match self.texts.get(key) {
+            Some(state) => Some(state.read(cx).rendered_text().as_str().to_string()),
+            None => self.plain.get(key).map(|(_, words)| words.clone()),
+        }
+    }
+
+    /// Each note placed in the first words of its block, in reading order, that hold what it quotes: its prose, or a
+    /// cell of its table, its code, a take.
+    fn place_notes(&mut self, cx: &gpui::App) {
+        let mut placed = HashMap::new();
+        let order = &self.reading;
+        for note in self.world.notes.iter().flatten() {
+            let ours = |key: &&String| key.as_str() == note.block || key.strip_prefix(note.block.as_str()).is_some_and(|rest| rest.starts_with(['/', '#']));
+            for key in order.iter().filter(ours) {
+                let Some(words) = self.words_of(key, cx) else { continue };
+                if let Some(range) = super::reader::locate(&words, &note.quote) {
+                    placed.insert(note.thread.clone(), (key.clone(), range));
+                    break;
+                }
+            }
+        }
+        self.placed = placed;
+    }
+
     /// The note of thread `thread` lit, or none.
     fn light(&mut self, thread: Option<String>, cx: &mut Context<Self>) {
         if self.lit == thread {
@@ -393,6 +460,24 @@ impl BlockPage {
         self.lit = thread;
         self.paint(cx);
         cx.notify();
+    }
+
+    /// The note just kept, where its card runs past the view's foot: the page scrolled up so it is whole, its top kept in
+    /// sight. Its card is measured a frame after it is drawn, so this waits for that.
+    fn reveal_kept(&mut self, cx: &gpui::App) {
+        let Some(thread) = self.reveal.clone() else { return };
+        let Some(card) = self.gutter.cards.get(&thread).map(|cell| cell.get()) else { return };
+        if card.size.height <= px(0.) {
+            return;
+        }
+        self.reveal = None;
+        let view = self.scroll.bounds();
+        let room = cx.look().length(token::SPACE_4);
+        let over = (card.bottom() + room - view.bottom()).min(card.top() - view.top() - room);
+        if over > px(0.) && card.top() < view.bottom() {
+            let offset = self.scroll.offset();
+            self.scroll.set_offset(gpui::point(offset.x, offset.y - over));
+        }
     }
 
     /// The page scrolled so block `block` stands at the top of the view.
@@ -508,6 +593,7 @@ impl Render for BlockPage {
         let app = cx.look().clone();
         let shape = self.shape(&app);
         self.measure(&shape, window, cx);
+        self.reveal_kept(cx);
         let look = &shape.look;
         let frame = self.frame.clone();
         let me = cx.weak_entity();
@@ -538,6 +624,13 @@ impl Render for BlockPage {
             .text_color(look.color(token::FG_DEFAULT))
             .font_family(look.font_stack(token::FONT_SANS).into_iter().next().unwrap_or_default())
             // The window holds the selection: where the drag began and ended says which words, and where the bar stands.
+            // A press starts a selection afresh. One whose release a button took never ended, and a drag after it
+            // would select from where that press was.
+            .capture_any_mouse_down(|event, window, cx| {
+                if event.button == gpui::MouseButton::Left && event.click_count == 1 && !event.modifiers.shift {
+                    gpui_base::TextSelection::clear(window, cx);
+                }
+            })
             .on_mouse_down(gpui::MouseButton::Left, cx.listener(|this, event: &gpui::MouseDownEvent, _, _| this.down = Some(event.position)))
             .on_mouse_up(gpui::MouseButton::Left, cx.listener(|this, event: &gpui::MouseUpEvent, window, cx| this.released(event.position, window, cx)))
             .child(probe);

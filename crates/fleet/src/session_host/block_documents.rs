@@ -153,12 +153,35 @@ impl Fleet {
     }
 }
 
-/// Where `quote` stands in `text`, a kept revision of the document at `path`, as [`passage_in`] answers for a page.
-pub(super) fn passage_found(path: &str, text: &str, quote: &str) -> Option<Option<String>> {
-    match is_block_document(path) {
-        true => read_kept(text.as_bytes()).ok()?.passage(quote),
-        false => passage_in(text, quote),
+/// Where `quote` stands in `text`, a kept revision of the document at `path`, as [`passage_in`] answers for a page. On a
+/// block document a note on a card or a chart, `block`, stands while the block does: a card's title is Fleet's, not the
+/// document's, and a chart has no words, so a note on the whole chart quotes none.
+pub(super) fn passage_found(path: &str, text: &str, block: Option<&str>, quote: &str) -> Option<Option<String>> {
+    if !is_block_document(path) {
+        return passage_in(text, quote);
     }
+    let document = read_kept(text.as_bytes()).ok()?;
+    document.passage(quote).or_else(|| block.and_then(|block| wordless_found(&document, block)))
+}
+
+/// The section a card or chart `block` of `document` comes under, as [`BlockDocument::passage`] names one: `None` where
+/// the document holds no such block.
+fn wordless_found(document: &BlockDocument, block: &str) -> Option<Option<String>> {
+    let mut section = None;
+    for one in document.every_block() {
+        if let BlockBody::Heading { text, level: 2 } = &one.body {
+            section = Some(text.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|text| !text.is_empty());
+        }
+        if one.id.as_deref() == Some(block) && matches!(one.body, BlockBody::Pr { .. } | BlockBody::Job { .. } | BlockBody::Chart { .. }) {
+            return Some(section);
+        }
+    }
+    None
+}
+
+/// Whether `block` is a chart of `text`, a kept revision of a block document: a note on a chart may quote nothing.
+pub(super) fn is_chart(text: &str, block: &str) -> bool {
+    read_kept(text.as_bytes()).is_ok_and(|document| document.every_block().into_iter().any(|one| one.id.as_deref() == Some(block) && matches!(one.body, BlockBody::Chart { .. })))
 }
 
 /// `text`, a kept revision of the document at `path`, with a suggested edit applied, as [`edit_applied`] does on a page:

@@ -43,7 +43,8 @@ pub fn comment(kept: &mut MarginThreads, on: &MarginOn, text: &str, hold: bool) 
     let thread = match on {
         MarginOn::Passage { anchor } => {
             let quote = anchor.quote.trim();
-            if quote.is_empty() {
+            // As Fleet: a note on a whole chart names its block and quotes nothing.
+            if quote.is_empty() && anchor.block.is_none() {
                 return Err("a comment is on words of the page: the quote is empty".into());
             }
             let id = format!("m{}", kept.threads.len() + 1);
