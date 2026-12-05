@@ -64,8 +64,11 @@ fn picked(record: &SessionRecord) -> Vec<ProposedField> {
     record.proposal.clone().map(|one| one.picked).unwrap_or_default()
 }
 
+/// What was written to the `process`th process, which is nothing until Fleet has started it: a start reads
+/// the plugins first, so a test that waits on this waits for the start too.
 fn sent(rig: &Rig, process: usize) -> Vec<String> {
-    rig.stand_in.process(process).sent.lock().unwrap().clone()
+    let started = rig.stand_in.started.lock().unwrap();
+    started.get(process).map(|one| one.2.sent.lock().unwrap().clone()).unwrap_or_default()
 }
 
 async fn entered(rig: &Rig) -> Vec<TimelineEvent> {

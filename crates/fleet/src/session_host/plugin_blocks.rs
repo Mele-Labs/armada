@@ -68,11 +68,18 @@ impl Fleet {
 
     /// Each plugin's server a Job in `project`, or in none, is started with, by the plugin's name: its project's that
     /// are on and valid, then the owner's own of every other name.
-    pub(crate) async fn plugin_servers(&self, project: Option<&str>) -> Vec<(String, Vec<String>)> {
-        let switches = self.mod_switches_read().await.unwrap_or_default();
-        let (mods, kit, project) = (self.mods_dir(), self.kit_folder(), project.map(str::to_string));
-        let plugins = tokio::task::spawn_blocking(move || plugin::applying(&mods, &kit, project.as_deref(), &switches)).await.unwrap_or_default();
-        plugins.into_iter().map(|one| (one.name, one.run)).collect()
+    /// Boxed here: built inline in `process_of`, its future sat in every sender's debug frame and put a test thread's
+    /// 2 MiB stack past its end.
+    pub(crate) fn plugin_servers<'a>(
+        &'a self,
+        project: Option<&'a str>,
+    ) -> std::pin::Pin<Box<impl std::future::Future<Output = Vec<(String, Vec<String>)>> + 'a>> {
+        Box::pin(async move {
+            let switches = self.mod_switches_read().await.unwrap_or_default();
+            let (mods, kit, project) = (self.mods_dir(), self.kit_folder(), project.map(str::to_string));
+            let plugins = tokio::task::spawn_blocking(move || plugin::applying(&mods, &kit, project.as_deref(), &switches)).await.unwrap_or_default();
+            plugins.into_iter().map(|one| (one.name, one.run)).collect()
+        })
     }
 }
 
