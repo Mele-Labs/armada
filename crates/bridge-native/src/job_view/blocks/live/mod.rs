@@ -1347,6 +1347,28 @@ mod tests {
         });
     }
 
+    /// `# ` typed in a blank doc keeps its space as an escape; ↩ trims it as the caret leaves for the paragraph held open,
+    /// and words typed there land past the heading. The walk `native-job-doc` panicked here: the trim left the held
+    /// paragraph where the longer source had ended.
+    #[gpui::test]
+    fn words_typed_under_a_new_heading_follow_its_trimmed_space(cx: &mut gpui::TestAppContext) {
+        let editor = edited(cx, "");
+        cx.update(|cx| {
+            editor.update(cx, |editor, cx| {
+                for one in "# Launch notes".chars() {
+                    editor.type_words(&one.to_string(), None, cx);
+                }
+                let caret = editor.caret;
+                editor.change(false, cx, move |backend| backend.edit(Op::Split { piece: caret.piece, at: caret.at }));
+                assert_eq!(editor.source(), "# Launch notes", "the kept space is trimmed as the caret leaves the heading");
+                for one in "Ship it".chars() {
+                    editor.type_words(&one.to_string(), None, cx);
+                }
+                assert_eq!(editor.source(), "# Launch notes\n\nShip it");
+            });
+        });
+    }
+
     /// ⌘B with nothing selected: the next words typed are bold, and typing goes on in bold.
     #[gpui::test]
     fn bold_set_before_typing_marks_the_words_typed(cx: &mut gpui::TestAppContext) {
