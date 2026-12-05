@@ -219,7 +219,7 @@ pub(super) fn link_sections(attachments: &[ipc::Attachment]) -> Vec<(&'static st
 /// The chip besides All that lets an artifact through.
 fn chip_of(form: ArtifactForm) -> usize {
     match form {
-        ArtifactForm::Page => 1,
+        ArtifactForm::Page | ArtifactForm::Doc => 1,
         ArtifactForm::Sketch => 2,
         ArtifactForm::Draft => 3,
     }
@@ -231,6 +231,7 @@ fn kind_hue(form: ArtifactForm) -> Token {
         ArtifactForm::Page => token::STATUS_AWAITING_REVIEW,
         ArtifactForm::Sketch => token::ACCENT,
         ArtifactForm::Draft => token::STATUS_RUNNING,
+        ArtifactForm::Doc => token::YOU,
     }
 }
 
@@ -816,6 +817,11 @@ impl JobView {
             return;
         }
         let Some(one) = self.artifact_of(job, artifact).cloned() else { return };
+        // His doc is his to write, never to review: it opens where he writes it.
+        if one.form == ArtifactForm::Doc {
+            self.doc_new(window, cx);
+            return;
+        }
         if !one.parts.is_empty() {
             self.open_artifact_tab(&one.id, window, cx);
             return;
@@ -830,6 +836,7 @@ impl JobView {
         }
         match one.form {
             ArtifactForm::Page => self.open_document(&one.id, window, cx),
+            ArtifactForm::Doc => {}
             ArtifactForm::Draft => {
                 let row = self.thread(job, cx).and_then(|held| {
                     held.items.iter().rev().find_map(|item| match item {

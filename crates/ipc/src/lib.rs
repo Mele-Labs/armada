@@ -570,7 +570,7 @@ pub use job_dispatch::{DispatchJob, DispatchKind, DispatchMessage, DispatchThen,
 pub use hosted_sessions::{
     AnswerExtras, AnswerSessionAsk, BeginSession, ChosenHold, CloseSession, DraftHow, DraftSettled, EditSessionMessage, HandoffPick, ForkFrom, GateAnswer, GateHold, HeldCommand,
     HoldKept, HoldMoved, HostedFacts, LinkedEvent, MessagesHeld, MoveSession,
-    ReleaseSessionHolds, RunSessionCommand, SendSessionMessage, SendSessionMessageBody, SentFile, SentSketch, SessionAskState,
+    ReleaseSessionHolds, RunSessionCommand, SendSessionMessage, SendSessionMessageBody, SentDoc, SentFile, SentSketch, SessionAskState,
     SessionGate, SessionHoldsReleased, SessionMode, SessionRow, SessionRowChanged, SessionSubagentChanged, SessionTag,
     SetSessionWorkflow, SkipSessionStep, JumpSessionStep, SessionSubagent, SessionThread, SessionWindow, SessionTurn, SessionUpload, ToolMessage, MessagePeer, ToolSubagent, ToolSubagentState,
     SessionVoice, SessionVoiceNamed, StartSession, StopSession, RetryHandoff, PauseSession, PrioritiseSession, JoinTalk, TALK_ITEM_UNKNOWN, ResumeSession, SnoozeSession, SessionPaused, StartAgain, MendSessionTools, StartFailed, SetSessionAutoLand, SetSessionProject, TagKind, TakeHeld, TerminalAsk,
@@ -886,8 +886,8 @@ pub use document_answer::{
     DOCUMENT_SETTLED_AT, DOCUMENT_WORDS, READ_ITEM_PREFIX,
 };
 pub use artifact::{
-    ArtifactArchived, ArtifactBy, ArtifactFor, ArtifactForm, ArtifactLink, ArtifactLinkKind, ArtifactRef, ArtifactRevision, ArtifactSeen, ArtifactState, CastPageVote, ForLink, HostToPage, JobArtifact, MarkArtifactSeen, PageAct, PageMessage, PageMessages, PagePress, PageToHost, PressDid, PressPageAction, SaveArtifactEdit, VoteCast, VoteForm, VoteMark, VoteResult,
-    ARTIFACT_FOR, ARTIFACT_WITHDRAWN_BY, MOST_FOR_CHARS, MOST_FOR_LINKS,
+    ArtifactArchived, ArtifactBy, ArtifactFor, ArtifactForm, ArtifactLink, ArtifactLinkKind, ArtifactRef, ArtifactRevision, ArtifactSeen, ArtifactState, CastPageVote, ForLink, HostToPage, JobArtifact, MarkArtifactSeen, PageAct, PageMessage, PageMessages, PagePress, PageToHost, PressDid, PressPageAction, SaveArtifactEdit, SaveJobDoc, VoteCast, VoteForm, VoteMark, VoteResult,
+    ARTIFACT_FOR, ARTIFACT_WITHDRAWN_BY, JOB_DOC, MOST_FOR_CHARS, MOST_FOR_LINKS,
 };
 pub use artifact_read::{ArtifactRead, GetArtifact, PageText, ProjectArtifact};
 pub use ask_answers::{AnswerHow, AnsweredAsk};

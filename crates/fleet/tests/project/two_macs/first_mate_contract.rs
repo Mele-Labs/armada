@@ -181,7 +181,7 @@ async fn a_message_sent_over_an_item_on_the_other_mac_names_that_item_to_the_hom
     .await;
 
     let message = SendSessionMessage { session_id: mate.clone(), text: "Pocket first".into(), attachments: Vec::new(), mentions: Vec::new(), sketches: Vec::new() };
-    let body = SendSessionMessageBody { message, aim: None, on_screen: Some("which".into()) };
+    let body = SendSessionMessageBody { message, aim: None, on_screen: Some("which".into()), doc: None };
     let (status, said) = post(&pair.work, "/sessions/message", encoded(&body)).await;
     assert!(status.is_success(), "{status}: {said}");
     until("Home's first mate is told which item he meant", || async {

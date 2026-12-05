@@ -1,0 +1,16 @@
+[operations.save_job_doc]
+kind = "command"
+transport = "HTTP"
+agent_access = "No"
+description = "Keep the words of his doc in a Job as he types them, as the Job's doc artifact"
+notes = """
+`POST /sessions/doc`, body `SaveJobDoc`: `session_id`, `title` (its first line, bare of `#`, blank while he has typed nothing) and `markdown`. Answered **200** with the doc's `JobArtifact`: id `doc`, form `doc`, state `reading`, every revision `by` `owner`, and one `words` part holding its Markdown.
+
+**A Job holds one doc.** Its words are a file in Fleet's attachments folder, written over on each save. Its ledger row is written when he starts it, when its title moves, and on each Share, so his typing adds no version to the Job's record and publishes nothing; `SessionChanged` is published when the row moves. Revision 1 is when he started it, and each later revision is a Share (`send_session_message` with a `doc`). `get_job_story` gives the doc one entry a revision.
+
+The Job reads none of it until he shares it. `save_artifact_edit` refuses the doc with 422 `fleet.edit_not_words`.
+
+Refused with 422 `fleet.session_unnamed` for a Job Fleet does not know; a 500 `fleet.doc_unkept` where its words or its row could not be written.
+
+`agent_access` is `No`: it is the person's doc.
+"""

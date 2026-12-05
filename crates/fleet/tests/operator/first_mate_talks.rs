@@ -96,7 +96,7 @@ async fn a_later_from_inside_a_job_is_refused_and_an_unknown_item_too() {
 async fn his_message_names_the_item_on_his_screen_to_the_first_mate_and_the_thread_keeps_his_words() {
     let (rig, mate, _) = a_first_mate().await;
     let sent = SendSessionMessage { session_id: SessionId::carried(&mate), text: "Why is this one first?".into(), attachments: Vec::new(), mentions: Vec::new(), sketches: Vec::new() };
-    Arc::clone(&rig.fleet).send_session_message_on_screen(sent, None, Some("merge".into())).await.expect("sent");
+    Arc::clone(&rig.fleet).send_session_message_on_screen(sent, None, Some("merge".into()), None).await.expect("sent");
 
     eventually(|| async { sent_to(&rig, &mate).iter().any(|line| line.contains("Why is this one first?")) }).await;
     let turn = sent_to(&rig, &mate).into_iter().find(|line| line.contains("Why is this one first?")).expect("the turn");

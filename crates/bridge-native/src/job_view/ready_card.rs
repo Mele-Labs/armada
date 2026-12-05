@@ -1156,7 +1156,7 @@ impl JobView {
                     _ => Some(self.asking_picture(&want, well(look, true, shapes(look)), cx)),
                 }
             }
-            ArtifactForm::Draft => None,
+            ArtifactForm::Draft | ArtifactForm::Doc => None,
         };
         // A draft, or one that cannot be drawn, stands as its kind's tile and its title.
         let body = drawn.unwrap_or_else(|| {

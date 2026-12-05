@@ -285,6 +285,7 @@ pub fn part_of(artifact: &JobArtifact, one: &store::KeptAttachment, draft_text: 
         ArtifactForm::Sketch => (PartContent::Drawing { scene: said("scene")? }, said(ipc::SKETCH_DRAWN).unwrap_or_default()),
         ArtifactForm::Draft => (PartContent::Words { text: draft_text?.to_string() }, said(super::drafting::DRAFT_ROW).unwrap_or_default()),
         ArtifactForm::Page => (PartContent::Page { path: one.target.clone() }, said(ipc::DOCUMENT_REVISION).unwrap_or_default()),
+        ArtifactForm::Doc => (PartContent::Words { text: draft_text.unwrap_or_default().to_string() }, artifact.revisions.len().to_string()),
     };
     let answered = matches!(state, PartState::Approved | PartState::SentBack);
     Some(ArtifactPart {
@@ -299,6 +300,7 @@ pub fn part_of(artifact: &JobArtifact, one: &store::KeptAttachment, draft_text: 
         question: match artifact.form {
             ArtifactForm::Sketch => said(super::sketching::SKETCH_QUESTION),
             ArtifactForm::Draft | ArtifactForm::Page => asks.then(|| fleet_question(&artifact.title)),
+            ArtifactForm::Doc => None,
         },
     })
 }

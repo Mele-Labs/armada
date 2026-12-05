@@ -5,7 +5,7 @@
 //! so the time is the one fact there is; what came before any of his asks stands in `shown_otherwise`.
 
 use api::Refusal;
-use ipc::{Ask, AskState, Instant, JobArtifact, JobStory, SessionId, SessionRow, SessionVoice, StoryAsk, StoryBuilt, StoryHanded, StoryReply, StoryShown};
+use ipc::{ArtifactForm, Ask, AskState, Instant, JobArtifact, JobStory, SessionId, SessionRow, SessionVoice, StoryAsk, StoryBuilt, StoryHanded, StoryReply, StoryShown};
 
 use crate::daemon::Fleet;
 
@@ -30,6 +30,20 @@ fn shown_of(artifact: &JobArtifact) -> StoryShown {
         votes: artifact.votes.clone(),
         presses: artifact.presses.clone(),
         shown_at: artifact.revisions.first().map(|one| one.at.clone()).unwrap_or_else(|| Instant::carried("")),
+        revision: None,
+    }
+}
+
+/// The entries an artifact makes: one, and **one a revision for his doc**, the first when he started it and each
+/// later one a Share, each under the ask he last spoke on before it.
+fn shown_each(artifact: &JobArtifact) -> Vec<StoryShown> {
+    match artifact.form {
+        ArtifactForm::Doc => artifact
+            .revisions
+            .iter()
+            .map(|one| StoryShown { shown_at: one.at.clone(), revision: Some(one.number), ..shown_of(artifact) })
+            .collect(),
+        _ => vec![shown_of(artifact)],
     }
 }
 
@@ -109,7 +123,7 @@ pub fn story_of(session: &SessionId, mut entries: Vec<Entry>, artifacts: &[JobAr
         .collect();
     let mut shown: Vec<Vec<StoryShown>> = entries.iter().map(|_| Vec::new()).collect();
     let mut otherwise = Vec::new();
-    let mut each: Vec<StoryShown> = artifacts.iter().map(shown_of).collect();
+    let mut each: Vec<StoryShown> = artifacts.iter().flat_map(shown_each).collect();
     each.sort_by(|a, b| a.shown_at.as_str().cmp(b.shown_at.as_str()));
     for one in each {
         let owner = spoke

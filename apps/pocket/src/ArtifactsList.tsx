@@ -25,6 +25,7 @@ const KIND_WORD: Record<Form, string> = {
   sketch: "sketch",
   draft: "draft",
   page: "page",
+  doc: "doc",
 };
 
 /** Where a row opens: the artifact's own screen where it holds parts, else its sketch or its document, else the screen that reads the draft. */

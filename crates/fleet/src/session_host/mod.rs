@@ -52,6 +52,7 @@ mod answering_items;
 pub(crate) mod answers_kept;
 pub(crate) mod ask_cards;
 mod artifact_editing;
+pub(crate) mod job_doc;
 pub(crate) mod page_measure;
 pub(crate) mod page_words;
 mod margin;

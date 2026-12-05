@@ -176,13 +176,15 @@ impl Fleet {
     /// `send_session_message`: a message to a Job. **A Mod Job that has none of his yet is sent the
     /// brief ahead of it**, as a start with words is, and an untitled one is retitled `Mod` and the
     /// first line of what he wrote. **His `aim` rides with that first message only**, a line between
-    /// the brief and his words; on any other message it is ignored. The thread keeps his words alone.
+    /// the brief and his words; on any other message it is ignored. The thread keeps his words alone, and `told`,
+    /// where there is one, is what the agent reads in their place: a Share's line with his doc.
     pub async fn mod_message_sent(
         self: Arc<Self>,
         terminal: Option<store::KeptSession>,
         sent: SendSessionMessage,
         aim: Option<ModAim>,
         ahead: Option<String>,
+        told: Option<String>,
     ) -> Result<SessionRecord, Refusal> {
         let words = sent.text.trim().to_string();
         let id = sent.session_id.as_str().to_string();
@@ -190,7 +192,7 @@ impl Fleet {
             true => self.brief_owed(&id, aim).await?,
             false => None,
         };
-        let Some((brief, untitled)) = owed else { return Box::pin(self.send_known_ahead(terminal, sent, ahead)).await };
+        let Some((brief, untitled)) = owed else { return Box::pin(self.send_known_added(terminal, sent, ahead, told)).await };
         if untitled {
             let title = format!("{UNTITLED} {}", cut_at_a_word(&words));
             let mut store = self.store().lock().await;
@@ -199,7 +201,7 @@ impl Fleet {
                 store.keep_session(&row).map_err(|why| self.ledger_fault(why))?;
             }
         }
-        let instead = format!("{brief}\n\n{words}");
+        let instead = format!("{brief}\n\n{}", told.unwrap_or(words));
         self.send_known_added(None, sent, ahead, Some(instead)).await
     }
 

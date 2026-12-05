@@ -183,6 +183,7 @@ impl JobView {
                     message: ipc::SendSessionMessage { session_id: ipc::SessionId::carried(pull.job.clone()), text: thread_message(pull.number, &read, &text), attachments: Vec::new(), mentions: Vec::new(), sketches: Vec::new() },
                     aim: None,
                     on_screen: None,
+                    doc: None,
                 }),
             ),
         };

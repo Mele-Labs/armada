@@ -94,6 +94,7 @@ fn form_word(form: ArtifactForm) -> &'static str {
         ArtifactForm::Sketch => "Sketch",
         ArtifactForm::Draft => "Draft",
         ArtifactForm::Page => "Document",
+        ArtifactForm::Doc => "Doc",
     }
 }
 

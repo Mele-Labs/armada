@@ -751,6 +751,10 @@ fn surface(served: Served) -> Router {
             post(crate::hosted_sessions::save_artifact_edit),
         )
         .route(
+            "/sessions/doc",
+            post(crate::hosted_sessions::save_job_doc),
+        )
+        .route(
             "/sessions/artifacts/press",
             post(crate::hosted_sessions::press_page_action),
         )

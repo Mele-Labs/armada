@@ -12,6 +12,7 @@ import {
   FileText,
   GitPullRequest,
   Layers,
+  NotebookPen,
   Pencil,
   Reply,
   ScrollText,
@@ -21,7 +22,7 @@ import { Tooltip } from "../../primitives/Tooltip/Tooltip";
 import { Textarea } from "../../primitives/Textarea/Textarea";
 import { forgetKept, readKept } from "../../keep";
 
-export type Form = "sketch" | "draft" | "page";
+export type Form = "sketch" | "draft" | "page" | "doc";
 
 /** Where an artifact stands, which colours its band and words its chip. */
 export type Stand = "asking" | "approved" | "sent_back" | "reading" | "withdrawn" | "dismissed";
@@ -67,7 +68,7 @@ export const STAND: Record<
   },
 };
 
-/** A kind's glyph and word: a sketch is a step's, a draft a setup's, a page a gate's. */
+/** A kind's glyph and word: a sketch is a step's, a draft a setup's, a page a gate's, and his doc his own. */
 export const FORM: Record<
   Form,
   {
@@ -86,6 +87,10 @@ export const FORM: Record<
   page: {
     glyph: ScrollText,
     said: "Page",
+  },
+  doc: {
+    glyph: NotebookPen,
+    said: "Doc",
   },
 };
 

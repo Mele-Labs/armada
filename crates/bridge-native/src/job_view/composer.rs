@@ -826,7 +826,7 @@ impl JobView {
                             let on_screen = this.mate_on_screen(&job, cx);
                             // What he writes next is for the first mate to sort again; an item he brought back stays only until then.
                             this.mate.back = None;
-                            let body = SendSessionMessageBody { message: SendSessionMessage { attachments: uploads, ..message }, aim: None, on_screen };
+                            let body = SendSessionMessageBody { message: SendSessionMessage { attachments: uploads, ..message }, aim: None, on_screen, doc: None };
                             let body = ipc::encode(&body);
                             if let (Ok(posted), Some(page)) = (&body, this.pages.get_mut(&job)) {
                                 if let Some(one) = page.pending.iter_mut().find(|one| one.key == key) {
@@ -841,7 +841,7 @@ impl JobView {
                 None => {
                     // A Job on a Mac asleep: the mock keeps the words, as Fleet does, and the Waits for card holds them.
                     let message = SendSessionMessage { session_id: Self::session_id(&id), text: text.clone(), attachments: Vec::new(), mentions: mentions.clone(), sketches: sketches.clone() };
-                    if ipc::encode(&SendSessionMessageBody { message, aim: None, on_screen: None }).is_ok_and(|body| self.mock_keep(&id, MESSAGE, &body, cx)) {
+                    if ipc::encode(&SendSessionMessageBody { message, aim: None, on_screen: None, doc: None }).is_ok_and(|body| self.mock_keep(&id, MESSAGE, &body, cx)) {
                         self.pin(&id);
                         cx.notify();
                         return;

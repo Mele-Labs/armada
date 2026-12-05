@@ -1091,6 +1091,7 @@ impl JobView {
             message: ipc::SendSessionMessage { session_id: ipc::SessionId::carried(job), text, attachments: Vec::new(), mentions: Vec::new(), sketches: Vec::new() },
             aim: None,
             on_screen: None,
+            doc: None,
         });
         self.post(
             "/sessions/message".into(),

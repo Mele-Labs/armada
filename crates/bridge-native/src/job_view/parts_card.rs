@@ -1220,7 +1220,7 @@ impl JobView {
         let kind = match artifact.form {
             ipc::ArtifactForm::Draft => ipc::JudgeKind::Draft,
             ipc::ArtifactForm::Sketch => ipc::JudgeKind::Sketch,
-            ipc::ArtifactForm::Page => ipc::JudgeKind::Doc,
+            ipc::ArtifactForm::Page | ipc::ArtifactForm::Doc => ipc::JudgeKind::Doc,
         };
         self.judge_on_card(ix, id, ipc::JudgeArtifact { kind, id: id.to_string(), title: artifact.title.clone() }, page, look, cx)
     }

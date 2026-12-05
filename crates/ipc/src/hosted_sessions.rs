@@ -228,6 +228,20 @@ pub struct SendSessionMessageBody {
     /// the words the agent reads, and the thread keeps his words alone. An id not on the list now adds nothing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_screen: Option<String>,
+    /// His doc, sent with a Share. The thread keeps `text`, his one line, and the agent reads that line, then the
+    /// doc's whole Markdown, then his open notes on it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub doc: Option<SentDoc>,
+}
+
+/// His doc as he shared it: `SendSessionMessageBody::doc`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SentDoc {
+    pub title: String,
+    pub markdown: String,
+    /// His open notes on its words, each naming the block it sits in.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub notes: Vec<crate::ItemNote>,
 }
 
 /// `edit_session_message`: new words for a message the person sent. **Only his own**, in a Job Fleet hosts.

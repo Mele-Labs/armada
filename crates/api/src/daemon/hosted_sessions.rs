@@ -122,12 +122,14 @@ pub trait HostedSessions: Send + Sync + 'static {
     }
 
     /// [`Self::send_session_message_aiming`] with the item of the Job's waiting list on his screen as he sent
-    /// (`SendSessionMessageBody::on_screen`). A host that reads no screen takes the message and leaves it.
+    /// (`SendSessionMessageBody::on_screen`), and his doc where it is a Share (`SendSessionMessageBody::doc`). A host
+    /// that reads no screen and keeps no doc takes the message and leaves them.
     fn send_session_message_on_screen(
         self: Arc<Self>,
         sent: SendSessionMessage,
         aim: Option<ipc::ModAim>,
         _on_screen: Option<String>,
+        _doc: Option<ipc::SentDoc>,
     ) -> impl Future<Output = Result<SessionRecord, Refusal>> + Send {
         self.send_session_message_aiming(sent, aim)
     }
@@ -463,6 +465,13 @@ pub trait HostedSessions: Send + Sync + 'static {
     fn save_artifact_edit(
         self: Arc<Self>,
         edit: ipc::SaveArtifactEdit,
+    ) -> impl Future<Output = Result<ipc::JobArtifact, Refusal>> + Send;
+
+    /// `save_job_doc`: the words of his doc in a Job, kept as he types them. Answers with the doc's artifact.
+    /// [`Refusal::Unacceptable`] for a Job Fleet does not know.
+    fn save_job_doc(
+        self: Arc<Self>,
+        saved: ipc::SaveJobDoc,
     ) -> impl Future<Output = Result<ipc::JobArtifact, Refusal>> + Send;
 
     /// `press_page_action`: his press of an action a page's kept revision declares, run as a message, a start or an

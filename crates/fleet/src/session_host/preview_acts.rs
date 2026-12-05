@@ -459,6 +459,7 @@ impl Fleet {
             ipc::ArtifactForm::Sketch => "sketch",
             ipc::ArtifactForm::Draft => "draft",
             ipc::ArtifactForm::Page => "page",
+            ipc::ArtifactForm::Doc => "doc",
         };
         Ok(KeptApproved { artifact: artifact.id, title: artifact.title, form: form.to_string(), revision, approved_at })
     }

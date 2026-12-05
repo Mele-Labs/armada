@@ -66,6 +66,11 @@ fn numbered_in_blocks(notes: &[ItemNote]) -> Vec<String> {
         .collect()
 }
 
+/// His notes on his doc, as a draft's are read: numbered, each on words naming its block.
+pub(super) fn notes_in_blocks(notes: &[ItemNote]) -> Option<String> {
+    as_words(&numbered_in_blocks(notes))
+}
+
 fn as_words(notes: &[String]) -> Option<String> {
     (!notes.is_empty()).then(|| notes.iter().enumerate().map(|(at, note)| format!("{}. {note}", at + 1)).collect::<Vec<_>>().join("\n"))
 }

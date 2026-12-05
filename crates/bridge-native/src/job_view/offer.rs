@@ -240,12 +240,14 @@ pub(crate) fn designed_of(components: &[ipc::CatalogueComponent], patterns: &[ip
 pub(crate) const DESIGN_GLYPH: &str = "pen-tool";
 pub(crate) const DESIGN_HUE: crate::look::Token = token::ASK_DIAGRAM;
 
-/// An artifact's form, read off its id: `sketch:<title>`, `draft:<title>`, else a page's path.
+/// An artifact's form, read off its id: `sketch:<title>`, `draft:<title>`, his doc's [`ipc::JOB_DOC`], else a page's path.
 pub(crate) fn artifact_form(id: &str) -> ipc::ArtifactForm {
     if id.starts_with("sketch:") {
         ipc::ArtifactForm::Sketch
     } else if id.starts_with("draft:") {
         ipc::ArtifactForm::Draft
+    } else if id == ipc::JOB_DOC {
+        ipc::ArtifactForm::Doc
     } else {
         ipc::ArtifactForm::Page
     }
@@ -257,6 +259,7 @@ pub(crate) fn form_look(form: ipc::ArtifactForm) -> (&'static str, crate::look::
         ipc::ArtifactForm::Sketch => ("layout-template", token::ASK_SKETCH, "sketch"),
         ipc::ArtifactForm::Draft => ("file-text", token::KIND_SETUP, "draft"),
         ipc::ArtifactForm::Page => ("scroll-text", token::ASK_DOCUMENT, "page"),
+        ipc::ArtifactForm::Doc => ("notebook-pen", token::YOU, "doc"),
     }
 }
 

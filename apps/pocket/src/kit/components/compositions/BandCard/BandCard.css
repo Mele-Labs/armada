@@ -95,6 +95,9 @@
 .pk-bc__tile[data-form="page"] {
   --kind: var(--kind-gate);
 }
+.pk-bc__tile[data-form="doc"] {
+  --kind: var(--you);
+}
 
 .pk-bc__chip,
 .pk-bc__yours {

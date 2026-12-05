@@ -1158,6 +1158,7 @@ impl JobView {
                 message: ipc::SendSessionMessage { session_id: SessionId::carried(fixer.clone()), text, attachments: Vec::new(), mentions: Vec::new(), sketches: Vec::new() },
                 aim: None,
                 on_screen: None,
+                doc: None,
             };
             let opened: Done = Box::new(move |this, answer, _, cx| {
                 if answer.is_ok() {

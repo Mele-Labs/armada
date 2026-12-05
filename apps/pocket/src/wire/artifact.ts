@@ -261,7 +261,9 @@ export type ArtifactForm =
   | "sketch"
   | "draft"
   /** A document: an HTML page under `.armada/documents/`. */
-  | "page";
+  | "page"
+  /** His doc: Markdown he types in the Job, which the Job reads when he shares it. Its one part is its words. */
+  | "doc";
 
 /** Who wrote a revision. */
 export type ArtifactBy =

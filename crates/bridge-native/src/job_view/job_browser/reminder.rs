@@ -99,6 +99,7 @@ impl JobView {
                 },
                 aim: None,
                 on_screen: None,
+                doc: None,
             };
             let done: super::super::wire::Done = Box::new(|_, _, _, _| {});
             self.post("/sessions/message".into(), ipc::encode(&body), window, cx, done);

@@ -193,7 +193,7 @@ impl LeadView {
             return;
         };
         let message = ipc::SendSessionMessage { session_id: ipc::SessionId::carried(self.id.to_string()), text: words, attachments: Vec::new(), mentions: Vec::new(), sketches: Vec::new() };
-        let Ok(body) = ipc::encode(&ipc::SendSessionMessageBody { message, aim: None, on_screen: None }) else { return };
+        let Ok(body) = ipc::encode(&ipc::SendSessionMessageBody { message, aim: None, on_screen: None, doc: None }) else { return };
         let sent = cx.background_executor().spawn(super::first_mate::post(port, "/sessions/message", body));
         cx.spawn(async move |this, cx| {
             let refused = sent.await.err();

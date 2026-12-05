@@ -77,7 +77,7 @@ pub(super) fn encoded<T: serde::Serialize>(value: &T) -> String {
 
 fn message(job: &SessionId, text: &str) -> SendSessionMessageBody {
     let message = SendSessionMessage { session_id: job.clone(), text: text.into(), attachments: Vec::new(), mentions: Vec::new(), sketches: Vec::new() };
-    SendSessionMessageBody { message, aim: None, on_screen: None }
+    SendSessionMessageBody { message, aim: None, on_screen: None, doc: None }
 }
 
 /// How many times the person's `text` is in `mac`'s thread of `job`.

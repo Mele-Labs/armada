@@ -302,6 +302,7 @@ impl Fleet {
             let form = match held.form {
                 _ if held.id.starts_with(super::sketching::TARGET_PREFIX) => "an artifact of parts",
                 ArtifactForm::Sketch => "a sketch",
+                ArtifactForm::Doc => "his doc",
                 _ => "a draft",
             };
             return Err(self.hosted_refusal(ARTIFACT_NOT_HELD, &format!("`{}` is {form}, and only a page is served", held.title)));

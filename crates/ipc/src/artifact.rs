@@ -355,6 +355,18 @@ pub struct SaveArtifactEdit {
     pub text: String,
 }
 
+/// `save_job_doc`: the words of his doc in a Job, as he typed them. `crates/ipc/operations/save_job_doc.toml`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SaveJobDoc {
+    pub session_id: SessionId,
+    /// Its first line, bare of `#`. Blank while he has typed nothing.
+    pub title: String,
+    pub markdown: String,
+}
+
+/// His doc's artifact id. A Job holds one.
+pub const JOB_DOC: &str = "doc";
+
 /// On a sketch or page's attachment: `agent` where the Job took it back with `withdraw_sketch` or
 /// `withdraw_document`, so it reads `withdrawn` and his Dismiss reads `dismissed`.
 pub const ARTIFACT_WITHDRAWN_BY: &str = "withdrawn_by";
@@ -377,6 +389,8 @@ pub enum ArtifactForm {
     Draft,
     /// A document: an HTML page under `.armada/documents/`.
     Page,
+    /// His doc: Markdown he types in the Job, which the Job reads when he shares it. Its one part is its words.
+    Doc,
 }
 
 /// Who wrote a revision.

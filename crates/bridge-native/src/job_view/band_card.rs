@@ -80,6 +80,7 @@ pub(super) fn kind_look(form: ArtifactForm) -> (&'static str, Token, &'static st
         ArtifactForm::Sketch => ("layers", token::KIND_STEP, "Sketch"),
         ArtifactForm::Draft => ("file-text", token::KIND_SETUP, "Draft"),
         ArtifactForm::Page => ("scroll-text", token::KIND_GATE, "Page"),
+        ArtifactForm::Doc => ("notebook-pen", token::YOU, "Doc"),
     }
 }
 

@@ -58,7 +58,7 @@ fn story_ask(ask: Ask, open: bool) -> StoryAsk {
 }
 
 fn shown(artifact: &str, title: &str, form: ArtifactForm, state: ArtifactState, said: Option<&str>, day: u32) -> StoryShown {
-    StoryShown { artifact: artifact.into(), title: title.into(), form, state, words: said.map(str::to_string), votes: Vec::new(), presses: Vec::new(), shown_at: at(day) }
+    StoryShown { artifact: artifact.into(), title: title.into(), form, state, words: said.map(str::to_string), votes: Vec::new(), presses: Vec::new(), shown_at: at(day), revision: None }
 }
 
 /// The story of `job`: every Job shows the same one.

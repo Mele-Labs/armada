@@ -73,6 +73,7 @@ impl WalkFleet {
             },
             aim: None,
             on_screen: None,
+            doc: None,
         };
         self.send("/sessions/message", &body)
     }

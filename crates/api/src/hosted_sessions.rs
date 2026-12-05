@@ -170,7 +170,7 @@ pub(crate) async fn send_session_message(
     if let Some(mac) = served.other_macs().mac_holding_job(sent.message.session_id.as_str()).await {
         return across(&served, mac, ipc::JobAct::Message(sent)).await;
     }
-    match served.hosted_sessions_shared().send_session_message_on_screen(sent.message, sent.aim, sent.on_screen).await {
+    match served.hosted_sessions_shared().send_session_message_on_screen(sent.message, sent.aim, sent.on_screen, sent.doc).await {
         Ok(record) => answer(StatusCode::ACCEPTED, &record, served.run_id()),
         Err(refusal) => refused(refusal),
     }
@@ -877,6 +877,18 @@ pub(crate) async fn save_artifact_edit(State(served): State<Served>, body: Bytes
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
     match served.hosted_sessions_shared().save_artifact_edit(edit).await {
+        Ok(artifact) => answer(StatusCode::OK, &artifact, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+/// His doc's words as he typed them. 200 with the doc's artifact; 422 for a Job Fleet does not know.
+pub(crate) async fn save_job_doc(State(served): State<Served>, body: Bytes) -> Response {
+    let saved: ipc::SaveJobDoc = match ipc::decode_body("his doc to save", &body) {
+        Ok(saved) => saved,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.hosted_sessions_shared().save_job_doc(saved).await {
         Ok(artifact) => answer(StatusCode::OK, &artifact, served.run_id()),
         Err(refusal) => refused(refusal),
     }

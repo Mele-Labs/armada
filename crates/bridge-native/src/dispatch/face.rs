@@ -231,6 +231,7 @@ pub enum Glyph {
     Sketch,
     Draft,
     Page,
+    Doc,
 }
 
 impl Glyph {
@@ -247,6 +248,7 @@ impl Glyph {
             Glyph::Sketch => crate::job_view::offer::form_look(ipc::ArtifactForm::Sketch).0,
             Glyph::Draft => crate::job_view::offer::form_look(ipc::ArtifactForm::Draft).0,
             Glyph::Page => crate::job_view::offer::form_look(ipc::ArtifactForm::Page).0,
+            Glyph::Doc => crate::job_view::offer::form_look(ipc::ArtifactForm::Doc).0,
         }
     }
 
@@ -257,6 +259,7 @@ impl Glyph {
             Glyph::Sketch => Some(crate::job_view::offer::form_look(ipc::ArtifactForm::Sketch).1),
             Glyph::Draft => Some(crate::job_view::offer::form_look(ipc::ArtifactForm::Draft).1),
             Glyph::Page => Some(crate::job_view::offer::form_look(ipc::ArtifactForm::Page).1),
+            Glyph::Doc => Some(crate::job_view::offer::form_look(ipc::ArtifactForm::Doc).1),
             _ => None,
         }
     }
@@ -369,6 +372,7 @@ impl Mentions {
                             ipc::ArtifactForm::Sketch => Glyph::Sketch,
                             ipc::ArtifactForm::Draft => Glyph::Draft,
                             ipc::ArtifactForm::Page => Glyph::Page,
+                            ipc::ArtifactForm::Doc => Glyph::Doc,
                         },
                         _ => Glyph::Design,
                     };

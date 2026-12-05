@@ -329,7 +329,7 @@ async fn his_words_to_a_lead_are_told_to_its_first_mate() {
         mentions: Vec::new(),
         sketches: Vec::new(),
     };
-    Arc::clone(&channel.rig.fleet).send_session_message_on_screen(said("Keep the old button"), None, None).await.expect("sent");
+    Arc::clone(&channel.rig.fleet).send_session_message_on_screen(said("Keep the old button"), None, None, None).await.expect("sent");
 
     let sub = store::KeptSubProject {
         id: "sub-checkout".to_string(),
@@ -345,7 +345,7 @@ async fn his_words_to_a_lead_are_told_to_its_first_mate() {
         release: None,
     };
     channel.rig.fleet.store().lock().await.put_sub_project(&sub).expect("kept");
-    Arc::clone(&channel.rig.fleet).send_session_message_on_screen(said("Make the pay button blue"), None, None).await.expect("sent");
+    Arc::clone(&channel.rig.fleet).send_session_message_on_screen(said("Make the pay button blue"), None, None, None).await.expect("sent");
 
     eventually(|| async { sent_to(&channel).iter().any(|one| one.contains("Make the pay button blue")) }).await;
     let told = sent_to(&channel).into_iter().find(|one| one.contains("Make the pay button blue")).expect("told");

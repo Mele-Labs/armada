@@ -201,7 +201,7 @@ impl HostedSessions for Fleet {
         sent: SendSessionMessage,
     ) -> Result<SessionRecord, Refusal> {
         let terminal = self.terminal_session(sent.session_id.as_str()).await?;
-        self.mod_message_sent(terminal, sent, None, None).await
+        self.mod_message_sent(terminal, sent, None, None, None).await
     }
 
     /// The route a client's message takes: the person writing to the Job is him in it.
@@ -212,21 +212,31 @@ impl HostedSessions for Fleet {
     ) -> Result<SessionRecord, Refusal> {
         let terminal = self.terminal_session(sent.session_id.as_str()).await?;
         self.visit_kept(sent.session_id.as_str()).await;
-        self.mod_message_sent(terminal, sent, aim, None).await
+        self.mod_message_sent(terminal, sent, aim, None, None).await
     }
 
     /// The route a client's message takes with the item on his screen: one line naming it goes ahead of his words.
+    /// **A Share carries his doc**: the agent reads his line, then the doc whole, and the thread keeps the line.
     async fn send_session_message_on_screen(
         self: Arc<Self>,
         sent: SendSessionMessage,
         aim: Option<ipc::ModAim>,
         on_screen: Option<String>,
+        doc: Option<ipc::SentDoc>,
     ) -> Result<SessionRecord, Refusal> {
         let terminal = self.terminal_session(sent.session_id.as_str()).await?;
         self.visit_kept(sent.session_id.as_str()).await;
         let ahead = self.on_screen_line(sent.session_id.as_str(), on_screen.as_deref()).await;
         let (lead, words) = (sent.session_id.as_str().to_string(), sent.text.clone());
-        let record = Arc::clone(&self).mod_message_sent(terminal, sent, aim, ahead).await?;
+        let told = doc.as_ref().map(|doc| super::job_doc::doc_told(words.trim(), doc));
+        let record = Arc::clone(&self).mod_message_sent(terminal, sent, aim, ahead, told).await?;
+        let record = match &doc {
+            Some(doc) => {
+                self.doc_shared(&lead, doc).await?;
+                self.published_hosted(&lead).await?
+            }
+            None => record,
+        };
         // His words to a lead reach its first mate too, so a clash with what he told it comes back to him.
         self.lead_words_told(&lead, &words).await;
         Ok(record)
@@ -570,6 +580,10 @@ impl HostedSessions for Fleet {
 
     async fn save_artifact_edit(self: Arc<Self>, edit: ipc::SaveArtifactEdit) -> Result<ipc::JobArtifact, Refusal> {
         self.artifact_edited(edit).await
+    }
+
+    async fn save_job_doc(self: Arc<Self>, saved: ipc::SaveJobDoc) -> Result<ipc::JobArtifact, Refusal> {
+        self.job_doc_saved(saved).await
     }
 
     async fn press_page_action(self: Arc<Self>, press: ipc::PressPageAction) -> Result<ipc::PagePress, Refusal> {

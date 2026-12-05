@@ -211,6 +211,10 @@ pub struct StoryShown {
     pub presses: Vec<PagePress>,
     /// When its first revision was kept: what puts it under the ask he last spoke on.
     pub shown_at: Instant,
+    /// His doc's revision this entry is: 1 when he started it, each later one a Share, kept when he shared it, which
+    /// is `shown_at`. Absent for every other artifact, which has one entry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub revision: Option<u32>,
 }
 
 /// A pull request that built an ask.

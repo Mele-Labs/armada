@@ -97,6 +97,9 @@ impl Fleet {
         if artifact.form == ArtifactForm::Sketch || artifact.id.starts_with(super::sketching::TARGET_PREFIX) {
             return Err(self.hosted_refusal(EDIT_NOT_WORDS, "a sketch takes notes, not edits"));
         }
+        if artifact.form == ArtifactForm::Doc {
+            return Err(self.hosted_refusal(EDIT_NOT_WORDS, "his doc is saved as he types it, with save_job_doc"));
+        }
         // An Edit diffs a page's HTML, and a block document has none.
         if ipc::blocks::is_block_document(&artifact.id) {
             return Err(self.hosted_refusal(EDIT_NOT_WORDS, "a document written as blocks takes notes in the margin, not edits"));

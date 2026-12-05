@@ -10,5 +10,7 @@ notes = """
 
 **`on_screen`** is the id of the item of the Job's waiting list on his screen as he sent. Fleet puts one line naming that item, its id and its text, ahead of the words the agent reads, so a project's first mate can sort the message into that item's talk or the plain conversation (`join_talk`); the thread keeps his words alone. An id that is not on the list now adds nothing.
 
+**`doc`** is his doc, sent with a Share: `title`, `markdown` and his open `notes` on it (`ItemNote`, each naming the block it sits in). The thread keeps `text`, his one line, `Shared the doc: <title>`. The agent reads that line, then the doc's whole Markdown, then `His notes on it:` and the notes numbered as a draft's are read. Fleet keeps the Markdown as the doc's words and adds a revision to the doc for the Share (`save_job_doc`).
+
 **A mention becomes one line Fleet adds** ahead of the message; the thread keeps only the person's words, with the mentions beside them. A message to a job whose process ended starts one with `--resume`. **A paused job is the exception**: the message is written to its thread and kept, and the job reads it when the person resumes it (`docs/concepts/session/pausing-a-job.md`).
 """

@@ -61,11 +61,18 @@ impl Fleet {
                 .collect(),
             false => BTreeMap::new(),
         };
+        let doc = match made.iter().any(|(form, _)| *form == ArtifactForm::Doc) {
+            true => tokio::fs::read_to_string(self.doc_file(id)).await.ok(),
+            false => None,
+        };
         let each: Vec<JobArtifact> = made
             .iter()
             .map(|(form, one)| {
                 let mut artifact = archived(*form, one, &versions, &dismissed, &drafts, &archives);
-                let text = drafts.get(one.detail.get(DRAFT_ROW).map(String::as_str).unwrap_or_default()).map(|(_, text)| text.as_str());
+                let text = match form {
+                    ArtifactForm::Doc => doc.as_deref(),
+                    _ => drafts.get(one.detail.get(DRAFT_ROW).map(String::as_str).unwrap_or_default()).map(|(_, text)| text.as_str()),
+                };
                 artifact.parts = super::artifact_parts::part_of(&artifact, one, text).into_iter().collect();
                 artifact
             })
@@ -126,6 +133,7 @@ fn form_of(one: &KeptAttachment) -> Option<ArtifactForm> {
         "sketch" => Some(ArtifactForm::Sketch),
         "document" => Some(ArtifactForm::Page),
         "draft" => Some(ArtifactForm::Draft),
+        super::job_doc::DOC_FORM => Some(ArtifactForm::Doc),
         _ => None,
     }
 }
@@ -195,6 +203,8 @@ fn artifact_of(
                 None => (ArtifactState::Reading, None, None),
             }
         }
+        // His own: nothing is put to him.
+        ArtifactForm::Doc => (ArtifactState::Reading, None, None),
         ArtifactForm::Draft => {
             let row = said(DRAFT_ROW).unwrap_or_default();
             let item = format!("{DRAFT_PREFIX}{row}");
@@ -236,7 +246,8 @@ fn revisions_of(form: ArtifactForm, one: &KeptAttachment, versions: &[KeptAttach
                 1 => one.since.clone(),
                 _ => mine.iter().find(|version| kept(&version.detail) >= number).map_or_else(|| one.changed_at.clone(), |version| version.at.clone()),
             };
-            ArtifactRevision { number: number as u32, at: Instant::carried(at), by: ArtifactBy::Agent, form }
+            let by = if form == ArtifactForm::Doc { ArtifactBy::Owner } else { ArtifactBy::Agent };
+            ArtifactRevision { number: number as u32, at: Instant::carried(at), by, form }
         })
         .collect()
 }
