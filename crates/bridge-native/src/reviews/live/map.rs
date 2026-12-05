@@ -253,6 +253,7 @@ pub fn answer_of(facts: &Facts, question: &str) -> Option<model::Answer> {
             (ReviewRunState::Done, Some(ReviewResult::Text { body })) => model::Answer::Written(body.clone()),
             (ReviewRunState::Failed, _) => model::Answer::Failed(run.failed.clone().unwrap_or_else(|| "The run ended without a result".into())),
             (ReviewRunState::Done, _) => model::Answer::Failed("The run ended without a result".into()),
+            (ReviewRunState::Stopped, _) => model::Answer::Failed("Stopped before it finished".into()),
         }),
         None => facts.refused.iter().find(|(kind, asked, _)| *kind == ReviewRunKind::Ask && words(asked) == question).map(|(_, _, why)| model::Answer::Failed(why.clone())),
     }
@@ -264,6 +265,8 @@ fn find_of(run: Option<&ReviewRun>, refused: Option<&str>) -> Find {
             ReviewRunState::Queued | ReviewRunState::Running => Find::Running,
             ReviewRunState::Failed => Find::Failed(run.failed.clone().unwrap_or_else(|| "The run ended without a result".into())),
             ReviewRunState::Done => Find::Done,
+            // Stopped by a press: nothing to show, and it runs again like one never run.
+            ReviewRunState::Stopped => Find::NotRun,
         },
         None => refused.map_or(Find::NotRun, |why| Find::Failed(why.to_string())),
     }
