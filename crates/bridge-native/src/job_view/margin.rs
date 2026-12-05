@@ -344,6 +344,7 @@ impl JobView {
         if first {
             self.margin_spot(id, name, cx);
         }
+        self.blocks_worlds(cx);
         cx.notify();
     }
 
@@ -376,6 +377,7 @@ impl JobView {
         self.margin_typed(id, name, &Typed::New, cx);
         self.margin_marks(id, name, cx);
         self.margin_spot(id, name, cx);
+        self.blocks_worlds(cx);
     }
 
     /// Esc in an empty comment, or its ×: it goes, and so does what was kept of it.
@@ -389,6 +391,7 @@ impl JobView {
         self.keep_words(&new_key(id, &page), "", cx);
         self.margin_leave(id, name, window, cx);
         self.margin_marks(id, name, cx);
+        self.blocks_worlds(cx);
         cx.notify();
     }
 
@@ -513,6 +516,7 @@ impl JobView {
                     }
                     self.keep_words(&new_key(id, &page), "", cx);
                     self.margin_leave(id, name, window, cx);
+                    self.blocks_worlds(cx);
                 }
                 Sent::Reply(thread) => {
                     let area = self.reader_of(id, name).and_then(|held| held.margin.replies.get(thread)).map(|(area, _)| area.clone());
@@ -577,6 +581,7 @@ impl JobView {
         held.margin.pop = Some(Popped { what: Pop::Thread(thread.to_string()), at: None });
         self.margin_marks(id, name, cx);
         self.margin_spot(id, name, cx);
+        self.blocks_worlds(cx);
         cx.notify();
     }
 
@@ -585,6 +590,7 @@ impl JobView {
         self.margin_toolbar_off(id, name, cx);
         let Some(held) = self.reader_mut(id, name) else { return };
         held.margin.pop = if held.margin.shows(&Pop::Resolved) { None } else { Some(Popped { what: Pop::Resolved, at: None }) };
+        self.blocks_worlds(cx);
         cx.notify();
     }
 
@@ -686,6 +692,7 @@ impl JobView {
         if typing {
             self.margin_leave(id, name, window, cx);
         }
+        self.blocks_worlds(cx);
         cx.notify();
         true
     }

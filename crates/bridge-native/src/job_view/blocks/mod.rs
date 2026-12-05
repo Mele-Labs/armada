@@ -36,6 +36,7 @@ use gpui_component::input::{InputEvent, InputState};
 use gpui_component::text::TextViewState;
 use ipc::blocks::{BlockBody, BlockDocument};
 
+pub(super) use notes::{Talk, TalkCard};
 pub(super) use sync::Held;
 use find::find_key;
 
@@ -127,6 +128,15 @@ pub(super) struct World {
     pub runs: HashMap<String, (&'static str, SharedString)>,
     pub jobs: HashMap<String, CardFacts>,
     pub pulls: HashMap<u64, CardFacts>,
+    /// The talk open over this page, where this page holds it: its card stands open in the gutter.
+    pub open: Option<Open>,
+}
+
+/// What stands open in the gutter: a thread, or the comment he is writing.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum Open {
+    Thread(String),
+    New,
 }
 
 /// One block document, drawn natively. **Render only reads**: what it draws is worked out as the page arrives.
@@ -328,6 +338,9 @@ impl BlockPage {
             if let Some(new) = now.iter().rev().find(|note| !was.iter().any(|one| one.thread == note.thread)) {
                 self.reveal = Some(new.thread.clone());
             }
+        }
+        if self.world.open != world.open {
+            self.turned(world.open.clone(), cx);
         }
         self.world = world;
         self.paint(cx);
