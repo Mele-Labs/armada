@@ -419,6 +419,7 @@ impl Fleet {
             behind_told: Default::default(),
             searched: Default::default(),
             project_files: Default::default(),
+            plugin_answers: Default::default(),
             notice_batches: Default::default(),
             usage_following: Default::default(),
             step_times: Default::default(),

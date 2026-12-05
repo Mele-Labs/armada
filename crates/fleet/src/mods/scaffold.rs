@@ -242,6 +242,7 @@ fn written(
     made_by: Option<&str>,
 ) -> Result<(), String> {
     let escape = |text: &str| text.replace('\\', "\\\\").replace('"', "\\\"");
+    let plugin_starter = super::plugin::starter(name);
     let (word, file, starter) = match kind {
         ModKind::Theme => ("theme", THEME, STARTER),
         ModKind::Layout => ("layout", LAYOUT, STARTER_LAYOUT),
@@ -252,6 +253,7 @@ fn written(
         ModKind::Commands => ("commands", COMMANDS, STARTER_COMMANDS),
         ModKind::Tab => ("tab", TAB, STARTER_TAB),
         ModKind::Instrument => ("instrument", INSTRUMENT, STARTER_INSTRUMENT),
+        ModKind::Plugin => ("plugin", super::plugin::FILE, plugin_starter.as_str()),
     };
     let mut toml = format!(
         "name = \"{name}\"\nkind = \"{word}\"\nversion = \"0.1.0\"\ndescription = \"{}\"\n",
