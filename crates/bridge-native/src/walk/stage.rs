@@ -583,7 +583,10 @@ pub fn perform(step: &Step, focus: &Focus, window: &mut Window, cx: &mut App) ->
                 .try_global::<LabelBook>()
                 .and_then(|book| book.drawn(window.window_handle().window_id()).iter().rev().find(|drawn| drawn.role == role && drawn.name == on).cloned())
                 .ok_or_else(|| Missed(format!("nothing named \"{on}\" to press in")))?;
-            let at = point(drawn.bounds.left() + px(12.), drawn.bounds.top() + px(12.));
+            let drawn = reveal(drawn, window, cx);
+            // A table cell's words start past its 12 point padding, so a press there aims a little further in.
+            let inset = if role == gpui::Role::Cell { px(16.) } else { px(12.) };
+            let at = point(drawn.bounds.left() + inset, drawn.bounds.top() + inset);
             window.dispatch_event(
                 PlatformInput::MouseDown(MouseDownEvent { button: MouseButton::Left, position: at, modifiers: Modifiers::default(), click_count: 1, first_mouse: false }),
                 cx,

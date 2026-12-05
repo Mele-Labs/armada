@@ -1174,4 +1174,9 @@ mod tests {
     fn the_pull_request_panes_walk_plays_to_its_end(cx: &mut TestAppContext) {
         plays(cx, "native-pr-panes");
     }
+
+    #[gpui::test]
+    fn the_block_review_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "native-blocks-review");
+    }
 }
