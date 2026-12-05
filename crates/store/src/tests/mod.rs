@@ -5,6 +5,7 @@
 
 mod corrupt;
 mod claims_told;
+mod standing_rules;
 mod job_clashes;
 mod check_sets;
 mod uat_rounds;

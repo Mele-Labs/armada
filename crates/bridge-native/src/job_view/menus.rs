@@ -186,7 +186,7 @@ mod tests {
 
     #[test]
     fn every_notice_word_is_read_and_has_a_name() {
-        for word in ["behind_base", "gate_hold", "pr_merged", "operator", "claims", "wire_changed", "red_streak", "review_checks", "secret_commands", "account_sign_in", "uat_asks", "check_bay"] {
+        for word in ["behind_base", "gate_hold", "pr_merged", "operator", "claims", "wire_changed", "red_streak", "review_checks", "secret_commands", "account_sign_in", "uat_asks", "check_bay", "standing_rule"] {
             assert!(notice_of(word).is_some(), "{word}");
             assert!(disable_label(word).is_some(), "{word}");
         }
