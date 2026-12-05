@@ -100,6 +100,8 @@ pub enum Judged {
     NotClaimed(String),
     /// The pull request's change reaches it: the Job is asked.
     Reaches,
+    /// The Job whose pull request it is holds the test's claim: the pull request is its own fix.
+    OwnFix,
 }
 
 fn short(commit: &str) -> &str {
@@ -134,6 +136,9 @@ pub fn judged_words(number: u64, base: &str, test: &str, judged: &Judged) -> Str
         Judged::NotClaimed(why) => format!("{test} looks flaky, and Fleet could not claim it, so no fix Job started. {why}"),
         Judged::Reaches => format!(
             "Your change reaches {test}. Fix it in this branch and push. If it is flaky instead, call `call_test_flaky` with the test and the log line that shows it, and Fleet claims it, starts the fix and queues #{number} again when that fix merges."
+        ),
+        Judged::OwnFix => format!(
+            "#{number} is this Job's fix for {test}, and the merge queue still fails it there. Nothing waits on another fix: make it pass in this branch and push."
         ),
     }
 }
@@ -213,6 +218,11 @@ impl Fleet {
 
     async fn test_judged(self: &Arc<Self>, served: &Served, number: u64, owners: &[String], test: &str, elsewhere: Option<u64>, log: &str) -> Judged {
         let manifest = served.manifest().id().as_str().to_string();
+        // First, because every judgement below skips `owners` as holders: the fixer's own pull
+        // request was told to wait on its own fix, and then that the fix had merged (#4338).
+        if self.owner_fixing(&manifest, test, owners).await {
+            return Judged::OwnFix;
+        }
         if let Some(commit) = self.red_failing(served.root(), test).await {
             self.waits_kept_for(&manifest, owners, test, number, Some(&commit)).await;
             return Judged::OnRed(commit);
@@ -298,6 +308,12 @@ impl Fleet {
         let configured: String = self.machine_settings().now().get(keys::MACHINE_NAME);
         let machine = this_machine(&configured);
         Holder::new(HolderKind::Session, &job, &machine, 0).map(|holder| Claimant::new(holder, "", &title))
+    }
+
+    /// Whether one of `owners` is the Job fixing `test`, by the row its claim keeps on its ledger.
+    async fn owner_fixing(&self, manifest: &str, test: &str, owners: &[String]) -> bool {
+        let rows = self.store().lock().await.standing_in_order(TEST, manifest, Some(test)).unwrap_or_default();
+        rows.iter().any(|row| owners.contains(&row.holder.id))
     }
 
     /// Who holds `test`'s claim, other than `owners`: this Mac's own fixer first, then the store.
@@ -603,6 +619,8 @@ mod tests {
         assert!(reaches.contains("call_test_flaky"), "{reaches}");
         let red = judged_words(12, "main", "tests::a", &Judged::OnRed("abcdef0123".into()));
         assert!(red.contains("at abcdef0"), "{red}");
+        let own = judged_words(12, "main", "tests::a", &Judged::OwnFix);
+        assert!(own.contains("#12 is this Job's fix") && !own.contains("queues"), "{own}");
     }
 
     fn waiting(pull: u64) -> JobRead {
