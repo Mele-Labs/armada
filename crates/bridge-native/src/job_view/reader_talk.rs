@@ -158,7 +158,7 @@ impl JobView {
             Pop::New => (self.margin_new_card(id, name, margin.new.as_ref()?, margin.busy, look, cx), "New comment"),
             Pop::Resolved => (self.margin_resolved_list(id, name, margin, look, cx), "Resolved threads"),
         };
-        let frame = self.reader_page(id, name).and_then(|tab| tab.read(cx).frame(cx));
+        let frame = self.reader_page(id, name).and_then(|tab| tab.read(cx).frame(cx)).or_else(|| self.blocks_frame(id, held, cx));
         let edge = look.length(token::SPACE_4);
         let wide = frame.map_or(look.length(token::W_DIALOG), |frame| look.length(token::W_DIALOG).min(frame.width - edge * 2.).max(px(0.)));
         let room = |frame: Option<gpui::Size<gpui::Pixels>>, top: gpui::Pixels| frame.map(|frame| (frame.height - top - edge).max(look.length(token::SPACE_12) * 4.));

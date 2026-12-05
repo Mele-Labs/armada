@@ -477,6 +477,13 @@ impl JobView {
         .into_any_element()
     }
 
+    /// The size of the block page a reader's margin panel floats over: the review sheet's where the sheet holds its talk,
+    /// else the Job tab's. None until it is laid out.
+    pub(in crate::job_view) fn blocks_frame(&self, job: &str, held: &Reader, cx: &gpui::App) -> Option<gpui::Size<Pixels>> {
+        let place = if self.sheet_margin_page(job, cx).as_deref() == Some(held.key.as_str()) { Place::Sheet } else { Place::Tab };
+        self.block_pages.get(place, job, &held.key).map(|page| page.read(cx).frame.get().size).filter(|size| size.height > gpui::px(0.))
+    }
+
     /// The review sheet's drawing of a block document, where it holds one.
     pub(in crate::job_view) fn blocks_sheet_page(&self, job: &str, page: &str) -> Option<AnyElement> {
         self.block_pages.get(Place::Sheet, job, page).map(|drawn| drawn.into_any_element())
@@ -700,6 +707,34 @@ mod tests {
         let cell = page.read_with(cx, |page, _| page.gutter.words.get(CELL).map(|laid| laid.get().0)).expect("the cell");
         assert!(note.left() > cell.right(), "the note stands in the gutter: {note:?} beside {cell:?}");
         assert!((note.top() - cell.top()).abs() < px(24.), "level with the cell's words: {note:?} beside {cell:?}");
+    }
+
+    /// His note of 4 Dec (armada-8d5t): a note on a table cell pressed in the review sheet opened its thread at the
+    /// sheet's foot. The note said where its whole table stands, not its words.
+    #[gpui::test]
+    fn a_note_on_a_table_cell_pressed_in_the_review_sheet_opens_its_thread_under_the_cell(cx: &mut gpui::TestAppContext) {
+        let (view, cx, page) = in_the_sheet(cx);
+        page.update(cx, |page, cx| page.go_to(TABLE, cx));
+        redraw(cx);
+        page.update(cx, |_, cx| cx.emit(BlockEvent::Comment { quote: "Documents".into(), block: TABLE.into(), section: "Decisions".into(), at: None }));
+        redraw(cx);
+        let job = SharedString::from(JOB);
+        let name = reader_id(RowKind::Document, PAGE);
+        view.update_in(cx, |view, window, cx| {
+            let area = view.reader_of(JOB, &name).and_then(|held| held.margin.new.as_ref()).map(|new| new.area.clone()).expect("the comment opened");
+            area.update(cx, |area, cx| area.set_value("Say which round settled this", window, cx));
+            view.margin_send_new(&job, &name, true, window, cx);
+        });
+        redraw(cx);
+        redraw(cx);
+        let note = bounds_of(cx, Role::Button, "Note on \u{201c}Documents\u{201d}");
+        cx.simulate_click(note.center(), Modifiers::default());
+        redraw(cx);
+        let panel = bounds_of(cx, Role::Dialog, "Comment thread");
+        let cell = page.read_with(cx, |page, _| page.gutter.words.get(CELL).map(|laid| laid.get().0)).expect("the cell");
+        let frame = page.read_with(cx, |page, _| page.frame.get());
+        assert!(panel.top() > cell.bottom() && panel.top() - cell.bottom() < px(24.), "the thread opens just under the cell's words: {panel:?} under {cell:?}");
+        assert!(panel.bottom() <= frame.bottom(), "and stays on the page: {panel:?} in {frame:?}");
     }
 
     /// A note held on words at the foot of the view ran past it, cut off until he scrolled: the page scrolls so it is

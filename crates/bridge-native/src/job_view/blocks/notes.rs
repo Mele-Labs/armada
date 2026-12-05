@@ -359,6 +359,16 @@ impl BlockPage {
         Some(Bounds { origin: picked.origin + sheet.origin - frame.origin, size: picked.size })
     }
 
+    /// Where the line a thread's words start on stands in the page's frame: a cell's, not its table's. Its block's
+    /// bounds until its words are laid out.
+    pub(super) fn note_spot(&self, thread: &str, block: &str) -> Option<Bounds<Pixels>> {
+        let laid = self.placed.get(thread).and_then(|(key, _)| self.gutter.words.get(key)).map(|cell| cell.get()).filter(|(bounds, _, _)| bounds.size.width > px(0.));
+        let Some((bounds, _, line)) = laid else { return self.spot(block) };
+        let level = self.gutter.levels.get(thread).copied().unwrap_or(line / 2.);
+        let top = bounds.top() + level - line / 2.;
+        Some(Bounds { origin: gpui::point(bounds.left(), top) - self.frame.get().origin, size: gpui::size(bounds.size.width, line) })
+    }
+
     /// One note's card: who said it and whether it is a request, the words it is on, what he said and the agent's answer.
     fn note_card(&self, note: &Note, shape: &Rc<Shape>, cx: &Context<Self>) -> AnyElement {
         let look = &shape.look;
@@ -414,7 +424,7 @@ impl BlockPage {
             .cursor_pointer()
             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.light(hovered.then(|| hover_thread.clone()), cx)))
             .on_click(cx.listener(move |this, _, _, cx| {
-                let at = this.spot(&block);
+                let at = this.note_spot(&thread, &block);
                 cx.emit(BlockEvent::Note { thread: thread.clone(), at });
             }))
             .tooltip(tip("Open the thread"))

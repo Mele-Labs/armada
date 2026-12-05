@@ -78,6 +78,8 @@ pub static STEPS: &[Step] = &[
     step("Comment opens the note box under them", Verb::PressOn("button", "Comment"), "textbox", "Comment"),
     step("He writes his note", Verb::Typed("Say which round settled this"), "textbox", "Comment"),
     step("Hold keeps it: the note stands level with the cell's words, its line across the gutter", Verb::PressOn("button", "Hold"), "button", "Note on \u{201c}Documents\u{201d}"),
+    step("A press on the note opens its thread under the cell's words", Verb::PressOn("button", "Note on \u{201c}Documents\u{201d}"), "dialog", "Comment thread"),
+    step("Esc shuts the thread", Verb::Key("escape"), "button", "Note on \u{201c}Documents\u{201d}"),
     step("The pull request cards further down", Verb::Lead("region", DESIGN_PAGE), "button", HOT),
     step("A press on a card shuts the sheet, its pull request's tab in front", Verb::Open("button", HOT), "region", "Pull request #4245"),
     step("The pull request's tab shuts", Verb::PressOn("button", "Close Pull request #4245"), "button", ALONE_ROW),
