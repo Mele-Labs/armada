@@ -1,8 +1,8 @@
-//! Who a pull request's review waits on, in the merge box under its chips: To talk to, everyone who has not
-//! approved and the teams asked, then Approved. Each row holds its reviewers in a card per team, in that
-//! team's own colour, and the people on no team after the cards.
+//! Who a pull request's review waits on, in the merge box under its chips: To talk to, a list with one row a
+//! team and its people beside it, the people on no team last; then Approved, one line of names. A team's colour
+//! is only its dot, so the state glyphs are the only other colour in it.
 
-use gpui::{div, prelude::*, AnyElement, Context, FontWeight, Hsla, Pixels, Role, SharedString};
+use gpui::{div, prelude::*, AnyElement, Context, FontWeight, Pixels, Role, SharedString};
 use ipc::{PullRequestReviewer, PullRequestReviewerKind, PullRequestVerdict};
 
 use super::rows::{glyph, tip, Size};
@@ -10,8 +10,8 @@ use super::JobView;
 use crate::labels::labelled;
 use crate::look::{token, Look, Token};
 
-/// The label column of the two rows, so their cards start in one line.
-const LABEL_W: f32 = 118.;
+/// The team column of To talk to, so every row's people start in one line.
+const TEAM_W: f32 = 190.;
 
 /// One card of a row: a team's people in it, or the people on no team where `team` is None.
 #[derive(Debug, PartialEq)]
@@ -72,13 +72,13 @@ pub(super) fn team_hues(reviewers: &[PullRequestReviewer]) -> Vec<(&str, Token)>
     teams.into_iter().enumerate().map(|(at, team)| (team, HUES[at % HUES.len()])).collect()
 }
 
-/// A reviewer's state as a glyph, its word and its hue, and whether its pill takes a fill of that hue.
-fn stand_of(verdict: Option<PullRequestVerdict>) -> (&'static str, &'static str, Token, bool) {
+/// A reviewer's state as a glyph, its word and its hue.
+fn stand_of(verdict: Option<PullRequestVerdict>) -> (&'static str, &'static str, Token) {
     match verdict {
-        None => ("clock", "Not reviewed", token::STATUS_AWAITING_REVIEW, true),
-        Some(PullRequestVerdict::ChangesRequested) => ("ban", "Changes asked", token::STATUS_COMPLETED_FAILED, true),
-        Some(PullRequestVerdict::Commented) => ("scroll-text", "Commented", token::FG_MUTED, false),
-        Some(PullRequestVerdict::Approved) => ("check", "Approved", token::FG_MUTED, false),
+        None => ("clock", "Not reviewed", token::STATUS_AWAITING_REVIEW),
+        Some(PullRequestVerdict::ChangesRequested) => ("ban", "Changes asked", token::STATUS_COMPLETED_FAILED),
+        Some(PullRequestVerdict::Commented) => ("scroll-text", "Commented", token::FG_MUTED),
+        Some(PullRequestVerdict::Approved) => ("check", "Approved", token::STATUS_COMPLETED_SUCCESS),
     }
 }
 
@@ -108,24 +108,24 @@ pub(super) fn avatar(look: &Look, size: Pixels, login: &str) -> gpui::Div {
         .child(SharedString::from(initials(login)))
 }
 
+/// A team's dot in its chart hue: the only place its colour is drawn.
+fn dot(look: &Look, team: &str, hues: &[(&str, Token)]) -> gpui::Div {
+    let hue = hues.iter().find(|(one, _)| *one == team).map_or(token::CHART_1, |(_, hue)| *hue);
+    div().flex_none().size(gpui::px(8.)).rounded_full().bg(look.color(hue))
+}
+
 impl JobView {
-    /// Reviewers (`PullRequestReviewers`) in the merge box: To talk to and Approved, each a labelled row of
-    /// team cards that wrap. A row with nobody in it is not drawn; nothing where the page names nobody.
+    /// Reviewers (`PullRequestReviewers`) in the merge box: To talk to, then Approved, each under its heading.
+    /// A section with nobody in it is not drawn; nothing where the page names nobody.
     pub(super) fn reviewer_rows(&self, reviewers: &[PullRequestReviewer], look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         if reviewers.is_empty() {
             return None;
         }
         let rows = rows_of(reviewers);
         let hues = team_hues(reviewers);
-        let row =|id: &'static str, said: &'static str, icon: &'static str, hue: Token, cards: &[Card]| -> Option<AnyElement> {
-            if cards.is_empty() {
-                return None;
-            }
+        let section = |id: &'static str, said: &'static str, icon: &'static str, hue: Token, body: AnyElement| {
             let hue = look.color(hue);
-            let label = div()
-                .flex_none()
-                .w(gpui::px(LABEL_W))
-                .h(look.length(token::H_CONTROL_SM))
+            let heading = div()
                 .flex()
                 .items_center()
                 .gap(look.length(token::SPACE_1))
@@ -134,130 +134,140 @@ impl JobView {
                 .text_color(hue)
                 .child(glyph(look, icon, Size::Small, hue))
                 .child(said);
-            let cards: Vec<AnyElement> = cards.iter().map(|card| self.team_card(id, card, &hues, look, cx)).collect();
-            Some(
-                labelled(
-                    div().id(id).flex().items_start().gap(look.length(token::SPACE_3)).min_w_0().child(label).child(div().flex_1().min_w_0().flex().flex_wrap().items_start().gap(look.length(token::SPACE_2)).children(cards)),
-                    Role::Group,
-                    said,
-                )
-                .into_any_element(),
-            )
+            labelled(div().id(id).flex().flex_col().gap(look.length(token::SPACE_1)).min_w_0().child(heading).child(body), Role::Group, said).into_any_element()
         };
-        let talk = row("pull-reviewers-talk", "To talk to", "clock", token::STATUS_AWAITING_REVIEW, &rows.talk);
-        let approved = row("pull-reviewers-approved", "Approved", "check", token::STATUS_COMPLETED_SUCCESS, &rows.approved);
-        Some(labelled(div().id("pull-reviewers").flex().flex_col().gap(look.length(token::SPACE_2)).min_w_0().children(talk).children(approved), Role::Region, "Reviewers").into_any_element())
+        let talk = (!rows.talk.is_empty()).then(|| {
+            let list = div()
+                .flex()
+                .flex_col()
+                .min_w_0()
+                .overflow_hidden()
+                .rounded(look.length(token::RADIUS_MD))
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::BORDER_SUBTLE))
+                .children(rows.talk.iter().enumerate().map(|(at, card)| self.team_row(at, card, &hues, look, cx)));
+            section("pull-reviewers-talk", "To talk to", "clock", token::STATUS_AWAITING_REVIEW, list.into_any_element())
+        });
+        let approved = (!rows.approved.is_empty()).then(|| {
+            let names: Vec<AnyElement> = rows
+                .approved
+                .iter()
+                .flat_map(|card| card.members.iter().map(move |one| (*one, card.team)))
+                .map(|(one, team)| {
+                    let tag = team.map(|team| {
+                        div()
+                            .id(SharedString::from(format!("pull-reviewers-approved:team:{}", one.login)))
+                            .flex_none()
+                            .flex()
+                            .items_center()
+                            .gap(look.length(token::SPACE_1))
+                            .text_size(look.length(token::TEXT_2XS))
+                            .text_color(look.color(token::FG_MUTED))
+                            .whitespace_nowrap()
+                            .tooltip(tip("Team"))
+                            .child(dot(look, team, &hues))
+                            .child(SharedString::from(team.to_string()))
+                    });
+                    div().flex_none().flex().items_center().gap(look.length(token::SPACE_1)).child(self.reviewer("pull-reviewers-approved", one, false, look, cx)).children(tag).into_any_element()
+                })
+                .collect();
+            let line = div().flex().flex_wrap().items_center().gap_x(look.length(token::SPACE_4)).gap_y(look.length(token::SPACE_1)).min_w_0().children(names);
+            section("pull-reviewers-approved", "Approved", "check", token::STATUS_COMPLETED_SUCCESS, line.into_any_element())
+        });
+        Some(labelled(div().id("pull-reviewers").flex().flex_col().gap(look.length(token::SPACE_3)).min_w_0().children(talk).children(approved), Role::Region, "Reviewers").into_any_element())
     }
 
-    /// One team's card: a band in the team's colour with its mark and name, then its people as pills. The
-    /// people on no team stand as pills with no card round them.
-    fn team_card(&self, row: &str, card: &Card, hues: &[(&str, Token)], look: &Look, cx: &Context<Self>) -> AnyElement {
-        let awaiting = look.color(token::STATUS_AWAITING_REVIEW);
-        let pills: Vec<AnyElement> = card.members.iter().map(|one| self.reviewer_pill(row, one, look, cx)).collect();
-        let nobody = card.nobody;
-        let asked_tag = card.asked.then(|| {
-            let said = if nobody { "Nobody picked it up" } else { "team asked" };
-            let tip_said = if nobody { "The team was asked, and none of its people has reviewed" } else { "The team was asked as a whole" };
-            labelled(
+    /// One row of To talk to: the team's dot and its name with the org dimmed, in a fixed column; then its
+    /// people, and whether the team was asked as a whole or nobody on it picked it up. The people on no team
+    /// stand in a row of their own, named No team.
+    fn team_row(&self, at: usize, card: &Card, hues: &[(&str, Token)], look: &Look, cx: &Context<Self>) -> AnyElement {
+        let row = "pull-reviewers-talk";
+        let muted = look.color(token::FG_MUTED);
+        let name = card.team.unwrap_or("No team");
+        let team = match card.team {
+            Some(team) => {
+                let (org, slug) = team.rsplit_once('/').map_or((None, team), |(org, slug)| (Some(org), slug));
                 div()
-                    .id(SharedString::from(format!("{row}:asked:{}", card.team.unwrap_or_default())))
-                    .flex_none()
+                    .id(SharedString::from(format!("{row}:name:{team}")))
                     .flex()
                     .items_center()
-                    .gap(look.length(token::SPACE_1))
-                    .h(look.length(token::H_CONTROL_SM))
-                    .px(look.length(token::SPACE_2))
-                    .rounded_full()
-                    .bg(look.color(token::STATUS_AWAITING_REVIEW_BG))
-                    .text_color(awaiting)
-                    .text_size(look.length(token::TEXT_XS))
+                    .gap(look.length(token::SPACE_2))
+                    .min_w_0()
                     .whitespace_nowrap()
-                    .tooltip(tip(tip_said))
-                    .child(glyph(look, "clock", Size::Small, awaiting))
-                    .child(said),
+                    .tooltip(tip("Team"))
+                    .child(dot(look, team, hues))
+                    .children(org.map(|org| div().flex_none().text_color(muted).child(SharedString::from(format!("{org}/")))))
+                    .child(div().min_w_0().truncate().font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child(SharedString::from(slug.to_string())))
+                    .into_any_element()
+            }
+            None => div().text_color(muted).child("No team").into_any_element(),
+        };
+        let asked = card.asked.then(|| {
+            let (said, tip_said, hue) = if card.nobody {
+                ("Nobody picked it up", "The team was asked, and none of its people has reviewed", token::STATUS_AWAITING_REVIEW)
+            } else {
+                ("team asked", "The team was asked as a whole", token::FG_MUTED)
+            };
+            labelled(
+                div().id(SharedString::from(format!("{row}:asked:{name}"))).flex_none().text_color(look.color(hue)).whitespace_nowrap().tooltip(tip(tip_said)).child(said),
                 Role::Status,
                 said,
             )
         });
-        let inside = div().flex().flex_wrap().items_center().gap(look.length(token::SPACE_1)).children(pills).children(asked_tag);
-        let Some(team) = card.team else {
-            return inside.into_any_element();
-        };
-        let hue: Hsla = look.color(hues.iter().find(|(one, _)| *one == team).map_or(token::CHART_1, |(_, hue)| *hue));
-        let raised = look.color(token::BG_RAISED);
-        let mark = div()
-            .flex_none()
-            .size(look.length(token::LEADING_XS))
-            .rounded(look.length(token::RADIUS_SM))
-            .bg(hue)
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(glyph(look, "users", Size::Small, look.color(token::TEXT_ON_ACCENT)));
-        let band = div()
-            .id(SharedString::from(format!("{row}:team:{team}")))
-            .flex()
-            .items_center()
-            .gap(look.length(token::SPACE_2))
-            .px(look.length(token::SPACE_2))
-            .py(look.length(token::SPACE_1))
-            .bg(raised.blend(hue.opacity(0.24)))
-            .text_size(look.length(token::TEXT_XS))
-            .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
-            .whitespace_nowrap()
+        let people = div()
+            .flex_1()
             .min_w_0()
-            .tooltip(tip("Team"))
-            .child(mark)
-            .child(div().min_w_0().truncate().child(SharedString::from(team.to_string())));
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_x(look.length(token::SPACE_3))
+            .gap_y(look.length(token::SPACE_1))
+            .children(card.members.iter().map(|one| self.reviewer(row, one, true, look, cx)))
+            .children(asked);
         labelled(
             div()
-                .id(SharedString::from(format!("{row}:card:{team}")))
-                .min_w_0()
-                .max_w_full()
+                .id(SharedString::from(format!("{row}:team:{name}")))
                 .flex()
-                .flex_col()
-                .overflow_hidden()
-                .rounded(look.length(token::RADIUS_MD))
-                .border(look.length(token::BORDER_WIDTH))
-                .border_color(hue)
-                .bg(raised.blend(hue.opacity(0.07)))
-                .child(band)
-                .child(inside.p(look.length(token::SPACE_2))),
+                .items_center()
+                .gap(look.length(token::SPACE_3))
+                .min_h(look.length(token::H_CONTROL_SM) + look.length(token::SPACE_2))
+                .px(look.length(token::SPACE_3))
+                .py(look.length(token::SPACE_1))
+                .text_size(look.length(token::TEXT_XS))
+                .when(at > 0, |row| row.border_t(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)))
+                .child(div().flex_none().w(gpui::px(TEAM_W)).min_w_0().overflow_hidden().child(team))
+                .child(people),
             Role::Group,
-            team.to_string(),
+            name.to_string(),
         )
         .into_any_element()
     }
 
-    /// A person as a pill: their initials in a round mark, their login, and their state's glyph, filled in that
-    /// state's hue where it waits on them. A press opens their profile where the forge gave one.
-    fn reviewer_pill(&self, row: &str, one: &PullRequestReviewer, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let (icon, said, hue, filled) = stand_of(one.verdict);
-        let hue = look.color(hue);
+    /// A person: their initials in a round mark and their login, then, where `state`, their state's glyph in its
+    /// hue. A press opens their profile where the forge gave one.
+    fn reviewer(&self, row: &str, one: &PullRequestReviewer, state: bool, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let (icon, said, hue) = stand_of(one.verdict);
         let login = SharedString::from(one.login.clone());
-        let initials = avatar(look, look.length(token::LEADING_XS), &one.login);
-        let state = labelled(div().id(SharedString::from(format!("{row}:verdict:{}", one.login))).flex_none().tooltip(tip(said)).child(glyph(look, icon, Size::Small, hue)), Role::Image, said);
+        let mark = state.then(|| labelled(div().id(SharedString::from(format!("{row}:verdict:{}", one.login))).flex_none().tooltip(tip(said)).child(glyph(look, icon, Size::Small, look.color(hue))), Role::Image, said));
         let lit = look.color(token::BG_HOVER);
-        let pill = div()
+        let person = div()
             .id(SharedString::from(format!("{row}:reviewer:{}", one.login)))
             .flex_none()
             .flex()
             .items_center()
             .gap(look.length(token::SPACE_1))
             .h(look.length(token::H_CONTROL_SM))
-            .pl(look.length(token::SPACE_1))
-            .pr(look.length(token::SPACE_2))
-            .rounded_full()
-            .when(filled, |pill| pill.bg(hue.opacity(0.14)).border(look.length(token::BORDER_WIDTH)).border_color(hue.opacity(0.4)))
+            .px(look.length(token::SPACE_1))
+            .rounded(look.length(token::RADIUS_SM))
             .text_size(look.length(token::TEXT_XS))
             .text_color(look.color(token::FG_DEFAULT))
             .whitespace_nowrap()
-            .child(initials)
+            .child(avatar(look, gpui::px(20.), &one.login))
             .child(login.clone())
-            .child(state)
-            .when_some(one.name.clone(), |pill, name| pill.tooltip(tip(name)))
-            .when_some(one.url.clone(), |pill, url| pill.cursor_pointer().hover(move |style| style.bg(lit)).on_click(cx.listener(move |_, _, _, cx| cx.open_url(&url))));
-        labelled(pill, Role::ListItem, login).into_any_element()
+            .children(mark)
+            .when_some(one.name.clone(), |person, name| person.tooltip(tip(name)))
+            .when_some(one.url.clone(), |person, url| person.cursor_pointer().hover(move |style| style.bg(lit)).on_click(cx.listener(move |_, _, _, cx| cx.open_url(&url))));
+        labelled(person, Role::ListItem, login).into_any_element()
     }
 }
 

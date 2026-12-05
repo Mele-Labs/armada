@@ -1546,7 +1546,7 @@ impl JobView {
         true
     }
 
-    /// Reviewers in the merge box, under its chips: To talk to and Approved, in team cards (`pr_reviewers`).
+    /// Reviewers in the merge box, under its chips: To talk to, a row a team, then Approved (`pr_reviewers`).
     fn pull_reviewers(&self, panel: &PullPanel, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         self.reviewer_rows(&panel.page()?.reviewers, look, cx)
     }
@@ -2341,7 +2341,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn reviewers_stand_in_the_merge_box_under_its_chips_in_team_cards_to_talk_to_then_approved_and_on_overview_alone(cx: &mut gpui::TestAppContext) {
+    fn reviewers_stand_in_the_merge_box_under_its_chips_a_row_a_team_to_talk_to_then_approved_and_on_overview_alone(cx: &mut gpui::TestAppContext) {
         use super::super::parts_fold::{drawn, redraw, rooted_job};
         let (view, cx) = rooted_job(cx, "job-pulls", "mock-01", gpui::size(px(2400.), px(900.)), |_| {});
         view.update_in(cx, |view, window, cx| {
@@ -2361,18 +2361,18 @@ mod tests {
         let (talk, approved) = (at(cx, Role::Group, "To talk to"), at(cx, Role::Group, "Approved"));
         assert!(approved.origin.y >= talk.bottom(), "To talk to, then Approved");
         let platform = at(cx, Role::Group, "team-platform");
-        assert!(inside(platform, talk), "the team's card stands in To talk to");
+        assert!(inside(platform, talk), "the team's row stands in To talk to");
         for who in ["ana-lopez", "bo"] {
-            assert!(inside(at(cx, Role::ListItem, who), platform), "{who}, not approved, stands in the team's card");
+            assert!(inside(at(cx, Role::ListItem, who), platform), "{who}, not approved, stands in the team's row");
         }
         assert!(inside(at(cx, Role::ListItem, "cyrus"), approved), "a member who approved stands under Approved");
-        assert!(drawn(cx, Role::Image, "Changes asked") && drawn(cx, Role::Image, "Not reviewed"), "each pill says its state as a glyph that names itself");
+        assert!(drawn(cx, Role::Image, "Changes asked") && drawn(cx, Role::Image, "Not reviewed"), "each person says their state as a glyph that names itself");
         let appsec = at(cx, Role::Group, "appsec-reviewers");
         let nobody = at(cx, Role::Status, "Nobody picked it up");
-        assert!(inside(nobody, appsec), "a team asked that nobody reviewed for says so in its card");
+        assert!(inside(nobody, appsec), "a team asked that nobody reviewed for says so in its row");
         assert!(inside(at(cx, Role::Status, "team asked"), platform), "a team asked as a whole says it beside its people");
         let jules = at(cx, Role::ListItem, "jules");
-        assert!(inside(jules, talk) && (jules.origin.x >= appsec.right() || jules.origin.y >= appsec.bottom()), "the people on no team come after the cards: {jules:?}, {appsec:?}");
+        assert!(inside(jules, talk) && (jules.origin.x >= appsec.right() || jules.origin.y >= appsec.bottom()), "the people on no team come after the teams: {jules:?}, {appsec:?}");
         for tab in [PullTab::Comments, PullTab::Checks, PullTab::Files, PullTab::Commits, PullTab::Review] {
             view.update_in(cx, |view, window, cx| view.pull_tab(tab, window, cx));
             redraw(cx);
