@@ -9,8 +9,8 @@ use std::future::Future;
 use std::sync::Arc;
 
 use ipc::{
-    EditProject, LinkProjectIssue, LinkTaskJob, LinkTaskPull, MoveProjectRow, MoveProjectTaskRepository, NewProject, NewProjectIssue,
-    NewProjectTask, ProjectTask, TickProjectTask,
+    EditProject, IdeaMoves, LinkIdea, LinkProjectIssue, LinkTaskJob, LinkTaskPull, MoveIdea, MoveProjectRow, MoveProjectTaskRepository, NewProject,
+    NewProjectIssue, NewProjectNote, NewProjectTask, ProjectPage, ProjectPageRef, ProjectTask, TickProjectTask, UndoIdeaMove, WriteProjectPage,
 };
 
 use crate::daemon::Refusal;
@@ -294,4 +294,42 @@ pub trait Projects: Send + Sync + 'static {
     /// `tick_project_task` — done, or open again. [`Refusal::Unacceptable`] for an issue row, whose
     /// state is the tracker's.
     fn tick_project_task(&self, row: String, tick: TickProjectTask) -> impl Future<Output = Result<ipc::Projects, Refusal>> + Send;
+
+    /// `move_idea` — an idea to a stage, as a move by him; it clears a stage a Job proposed. [`Refusal::NotFound`] for a row
+    /// nobody knows, [`Refusal::Unacceptable`] for an issue row.
+    fn move_idea(&self, row: String, to: MoveIdea) -> impl Future<Output = Result<ipc::Projects, Refusal>> + Send;
+
+    /// `confirm_idea_proposal` — the idea moves to the stage a Job proposed, as that Job's move. [`Refusal::Unacceptable`]
+    /// where none is proposed.
+    fn confirm_idea_proposal(&self, row: String) -> impl Future<Output = Result<ipc::Projects, Refusal>> + Send;
+
+    /// `undo_idea_move` — takes a move back; it stays in the record as undone. [`Refusal::NotFound`] for a move the idea has not.
+    fn undo_idea_move(&self, row: String, undo: UndoIdeaMove) -> impl Future<Output = Result<ipc::Projects, Refusal>> + Send;
+
+    /// `get_idea_moves` — the idea's whole record of moves, oldest first.
+    fn get_idea_moves(&self, row: String) -> impl Future<Output = Result<IdeaMoves, Refusal>> + Send;
+
+    /// `link_idea` — what an idea became: a feature, a design, a Job or a test case. One already linked changes nothing.
+    fn link_idea(&self, row: String, link: LinkIdea) -> impl Future<Output = Result<ipc::Projects, Refusal>> + Send;
+
+    /// `unlink_idea` — takes a link off an idea; one it did not have changes nothing.
+    fn unlink_idea(&self, row: String, link: LinkIdea) -> impl Future<Output = Result<ipc::Projects, Refusal>> + Send;
+
+    /// `get_project_page` — a page and its newest revision. [`Refusal::NotFound`] for a project or a page there is none of.
+    fn get_project_page(&self, project: String, page: String) -> impl Future<Output = Result<ProjectPage, Refusal>> + Send;
+
+    /// `write_project_page` — a page's title or document, on the revision the edit was made on. [`Refusal::IllegalMove`] for a
+    /// page that moved on, [`Refusal::Unacceptable`] for a document that breaks a rule.
+    fn write_project_page(
+        &self,
+        project: String,
+        page: String,
+        write: WriteProjectPage,
+    ) -> impl Future<Output = Result<ProjectPageRef, Refusal>> + Send;
+
+    /// `add_project_note` — an empty note page at the end of a project's pages.
+    fn add_project_note(&self, note: NewProjectNote) -> impl Future<Output = Result<ProjectPageRef, Refusal>> + Send;
+
+    /// `remove_project_page` — a note's or a sub project's page. [`Refusal::Unacceptable`] for an idea's, which goes with its row.
+    fn remove_project_page(&self, project: String, page: String) -> impl Future<Output = Result<ipc::Projects, Refusal>> + Send;
 }

@@ -196,6 +196,11 @@ impl Features for Fleet {
         self.feature_library().sub_project_ungrouped(ungroup).await
     }
 
+    async fn set_sub_project_release(self: std::sync::Arc<Self>, id: String, set: ipc::SetSubProjectRelease) -> Result<ipc::SubProjects, Refusal> {
+        let (project, ended) = self.feature_library().sub_project_released(&id, set).await?;
+        self.sub_projects_listed(Some(project), ended).await
+    }
+
     async fn seed_features(&self, caller: Option<api::Caller>, seed: SeedFeatures) -> Result<FeaturesSeeded, Refusal> {
         self.features_seeded(caller, seed).await
     }

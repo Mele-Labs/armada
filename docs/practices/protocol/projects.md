@@ -268,8 +268,8 @@ The lifeboat is untouched.
 ## Ideas
 
 **An idea is a task row, grown.** The owner chose on 4 Dec 2026 that a project's tasks become his ideas, so there is no second table and no new kind: `ProjectRow::Task` carries the idea's fields, all absent where a task has none of them, and a client that reads only the old ones reads the same row as before.
-Fleet's half is group 2 of the ideas work, and the wire is named first so Fleet's store is written against these types.
-Until it serves them, the thirteen operations below are listed in `xtask`'s `NOT_BUILT` and answer 404.
+Fleet keeps ideas in its store, and serves his acts on them.
+The two Job acts, `add_idea` and `propose_idea_stage`, are listed in `xtask`'s `NOT_BUILT` and answer 404 until Fleet serves them.
 
 | Field of the task row | Meaning |
 |---|---|
@@ -284,7 +284,7 @@ Until it serves them, the thirteen operations below are listed in `xtask`'s `NOT
 | `added_by` | The Job that added it from his words. Absent where he added it. |
 
 **A move says who made it.** `IdeaMove` is `{ id, from, to, by, at, undone? }`, and `by` is tagged by `kind`: `fleet { fact }`, `job { holder }` for a Job's move he confirmed, or `person`.
-A `StageFact` is what Fleet saw, tagged by `kind`: `quiz { session_id }`, `design { session_id }`, `plan_approved { session_id }`, `pull_opened { number, manifest_id }`, `merged { number, manifest_id }`, `in_build { build }` or `round_signed_off { round }`.
+A `StageFact` is what Fleet saw, tagged by `kind`: `quiz { session_id }`, `design { session_id }`, `plan_approved { session_id }`, `pull_opened { number, manifest_id }`, `merged { number, manifest_id }`, `in_build { build }`, `round_signed_off { round }`, `job_started { session_id }`, `job_finished { session_id }` or `job_let_go { session_id }`.
 **Every move can be undone**, and an undone move stays in the record as `undone`.
 **Undoing a move Fleet made holds the idea**: the same fact does not move it again, and only a later fact, or he, does.
 
@@ -307,7 +307,7 @@ A Job's acts are marked `agent_access = "No"` until Fleet serves them: the door 
 **A copy on his other Mac sends them to the Mac that holds the project.** `ProjectAct` gains `MoveIdea`, `ConfirmIdeaProposal`, `UndoIdeaMove`, `LinkIdea`, `UnlinkIdea`, `WriteProjectPage`, `AddProjectNote` and `RemoveProjectPage`.
 A sub project's release date stays on the Mac that keeps the sub project, and has no variant.
 The Job acts are not sent: a Job runs on the Mac that holds it.
-Until Fleet keeps ideas, a copy's act on one is refused with `fleet.ideas_not_kept`.
+**A read of a copy's moves or pages is refused with `fleet.other_mac_project_held`**, because the copy carries the list of pages and the newest move and nothing more.
 
 ## Pages
 
@@ -322,6 +322,8 @@ Until Fleet keeps ideas, a copy's act on one is refused with `fleet.ideas_not_ke
 Absent `base` writes over the newest, as a Job's write does.
 `add_project_note` takes `NewProjectNote { project, title }` and answers the `ProjectPageRef`.
 `remove_project_page` takes a note or a sub project page off, and refuses an idea's: the page goes with its row.
+A write that names a title for a sub project's page is refused with `fleet.page_title_not_settable`, and one whose document breaks a rule with `fleet.page_document_refused`.
+A write of a page on a copy is sent to the Mac that holds it, and answers a provisional `ProjectPageRef` until that Mac has.
 
 **A sub project gains a date.** `SubProject.release` is `YYYY-MM-DD`, absent where he set none.
 `set_sub_project_release` takes `SetSubProjectRelease { release? }` and clears it where absent.

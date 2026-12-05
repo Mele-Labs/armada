@@ -626,3 +626,85 @@ pub(crate) async fn unlink_task_pull(
     let result = served.projects().unlink_task_pull(row, link).await;
     answered(&served, result)
 }
+
+pub(crate) async fn move_idea(State(served): State<Served>, Path(row): Path<String>, body: Bytes) -> Response {
+    let to = match decoded(&served, "an idea's stage", &body) {
+        Ok(to) => to,
+        Err(response) => return response,
+    };
+    let result = served.projects().move_idea(row, to).await;
+    answered(&served, result)
+}
+
+pub(crate) async fn confirm_idea_proposal(State(served): State<Served>, Path(row): Path<String>) -> Response {
+    let result = served.projects().confirm_idea_proposal(row).await;
+    answered(&served, result)
+}
+
+pub(crate) async fn undo_idea_move(State(served): State<Served>, Path(row): Path<String>, body: Bytes) -> Response {
+    let undo = match decoded(&served, "a move to undo", &body) {
+        Ok(undo) => undo,
+        Err(response) => return response,
+    };
+    let result = served.projects().undo_idea_move(row, undo).await;
+    answered(&served, result)
+}
+
+pub(crate) async fn get_idea_moves(State(served): State<Served>, Path(row): Path<String>) -> Response {
+    match served.projects().get_idea_moves(row).await {
+        Ok(moves) => answer(StatusCode::OK, &moves, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn link_idea(State(served): State<Served>, Path(row): Path<String>, body: Bytes) -> Response {
+    let link = match decoded(&served, "an idea's link", &body) {
+        Ok(link) => link,
+        Err(response) => return response,
+    };
+    let result = served.projects().link_idea(row, link).await;
+    answered(&served, result)
+}
+
+pub(crate) async fn unlink_idea(State(served): State<Served>, Path(row): Path<String>, body: Bytes) -> Response {
+    let link = match decoded(&served, "an idea's link", &body) {
+        Ok(link) => link,
+        Err(response) => return response,
+    };
+    let result = served.projects().unlink_idea(row, link).await;
+    answered(&served, result)
+}
+
+pub(crate) async fn get_project_page(State(served): State<Served>, Path((project, page)): Path<(String, String)>) -> Response {
+    match served.projects().get_project_page(project, page).await {
+        Ok(page) => answer(StatusCode::OK, &page, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn write_project_page(State(served): State<Served>, Path((project, page)): Path<(String, String)>, body: Bytes) -> Response {
+    let write = match decoded(&served, "a project page's write", &body) {
+        Ok(write) => write,
+        Err(response) => return response,
+    };
+    match served.projects().write_project_page(project, page, write).await {
+        Ok(kept) => answer(StatusCode::OK, &kept, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn add_project_note(State(served): State<Served>, body: Bytes) -> Response {
+    let note = match decoded(&served, "a project note", &body) {
+        Ok(note) => note,
+        Err(response) => return response,
+    };
+    match served.projects().add_project_note(note).await {
+        Ok(kept) => answer(StatusCode::OK, &kept, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
+pub(crate) async fn remove_project_page(State(served): State<Served>, Path((project, page)): Path<(String, String)>) -> Response {
+    let result = served.projects().remove_project_page(project, page).await;
+    answered(&served, result)
+}

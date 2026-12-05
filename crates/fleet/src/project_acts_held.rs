@@ -12,9 +12,6 @@ use store::Edited;
 
 use crate::daemon::Fleet;
 
-/// What a copy's idea or page act is refused with until Fleet keeps them.
-const IDEAS_NOT_KEPT: &str = "fleet.ideas_not_kept";
-
 impl Fleet {
     /// `sent`, run here where its project is shared, and this Mac's shared projects as they are after.
     pub async fn project_act_run(&self, sent: ProjectActFromMac) -> Result<ipc::Projects, Refusal> {
@@ -40,15 +37,14 @@ impl Fleet {
             ProjectAct::EditProject { project, edit } => Projects::edit_project(self, project, edit).await,
             ProjectAct::DeleteProject { project } => Projects::delete_project(self, project).await,
             ProjectAct::SaveFirstMate { project, contract } => self.first_mate_saved_from_mac(project, *contract, sent.at).await,
-            // Ideas and pages are kept by the store's next piece of work; until then a copy's act on one is refused, by name.
-            ProjectAct::MoveIdea { .. }
-            | ProjectAct::ConfirmIdeaProposal { .. }
-            | ProjectAct::UndoIdeaMove { .. }
-            | ProjectAct::LinkIdea { .. }
-            | ProjectAct::UnlinkIdea { .. }
-            | ProjectAct::WriteProjectPage { .. }
-            | ProjectAct::AddProjectNote { .. }
-            | ProjectAct::RemoveProjectPage { .. } => Err(Refusal::Unacceptable(self.project_refusal(IDEAS_NOT_KEPT, "this Fleet does not keep ideas or pages yet"))),
+            ProjectAct::MoveIdea { row, to } => self.idea_move_run(row, to, edited).await,
+            ProjectAct::ConfirmIdeaProposal { row } => self.idea_confirm_run(row).await,
+            ProjectAct::UndoIdeaMove { row, undo } => self.idea_undo_run(row, undo).await,
+            ProjectAct::LinkIdea { row, link } => self.idea_link_run(row, link).await,
+            ProjectAct::UnlinkIdea { row, link } => self.idea_unlink_run(row, link).await,
+            ProjectAct::WriteProjectPage { project, page, write } => self.project_page_put(project, page, write, edited).await.map(|(projects, _)| projects),
+            ProjectAct::AddProjectNote { note, id } => self.project_note_put(note, id, edited).await.map(|(projects, _)| projects),
+            ProjectAct::RemoveProjectPage { project, page } => self.project_page_removed_here(project, page).await,
         }?;
         Ok(self.with_first_mates(self.projects_for_other_mac(answered)).await.sent())
     }

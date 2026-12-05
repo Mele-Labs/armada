@@ -345,8 +345,8 @@ impl Store {
         )
         .map_err(database(doing))?;
         Self::stage_written(&tx, id, from, to, by)?;
-        // His own move answers any proposal, whichever stage it named.
-        if by.kind == KeptMoveKind::Person {
+        // His own move answers any proposal, whichever stage it named, and his confirming one is the move it proposed.
+        if by.kind != KeptMoveKind::Fleet {
             tx.execute("DELETE FROM idea_proposals WHERE row_id = ?1", params![id]).map_err(database(doing))?;
         }
         tx.commit().map_err(database(doing))?;

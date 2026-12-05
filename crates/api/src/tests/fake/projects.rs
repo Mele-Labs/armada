@@ -2,8 +2,9 @@
 //! test reads what arrived. What Fleet keeps and reads is `fleet::projects`', against a real store.
 
 use ipc::{
-    EditProject, IssueState, LinkProjectIssue, LinkTaskJob, LinkTaskPull, ManifestId, MoveProjectRow, MoveProjectTaskRepository, NewProject, NewProjectIssue, NewProjectTask,
-    Project, ProjectMember, ProjectPlace, ProjectRow, ProjectTask, ProjectTaskState, RunPlace, TickProjectTask, WireError,
+    EditProject, IdeaMoves, IssueState, LinkIdea, LinkProjectIssue, LinkTaskJob, LinkTaskPull, ManifestId, MoveIdea, MoveProjectRow, MoveProjectTaskRepository, NewProject,
+    NewProjectIssue, NewProjectNote, NewProjectTask, Project, ProjectMember, ProjectPage, ProjectPageKind, ProjectPageRef, ProjectPlace, ProjectRow, ProjectTask,
+    ProjectTaskState, RunPlace, TickProjectTask, UndoIdeaMove, WireError, WriteProjectPage,
 };
 
 use std::sync::Arc;
@@ -84,6 +85,35 @@ fn held(project: &str) -> Result<(), Refusal> {
     match project {
         "nope" => Err(Refusal::NotFound(raised("fleet.no_such_project", "there is no project nope"))),
         _ => Ok(()),
+    }
+}
+
+/// `r2` is the fake's issue row and `nope` no row.
+fn idea_row(row: &str) -> Result<(), Refusal> {
+    match row {
+        "r2" => Err(Refusal::Unacceptable(raised("fleet.project_row_not_a_task", "an issue is not an idea"))),
+        "nope" => Err(Refusal::NotFound(raised("fleet.no_such_project_row", "there is no row nope"))),
+        _ => Ok(()),
+    }
+}
+
+/// Only the page `gone` is missing.
+fn page_held(page: &str) -> Result<(), Refusal> {
+    match page {
+        "gone" => Err(Refusal::NotFound(raised("fleet.no_such_page", "there is no page gone"))),
+        _ => Ok(()),
+    }
+}
+
+fn page_ref(id: &str, revision: u32) -> ProjectPageRef {
+    ProjectPageRef {
+        id: id.to_string(),
+        kind: ProjectPageKind::Note,
+        title: id.to_string(),
+        row: None,
+        sub_project: None,
+        revision,
+        edited_at: ipc::Instant::carried("2026-12-04T10:00:00.000Z"),
     }
 }
 
@@ -552,5 +582,85 @@ impl Projects for FakeDaemon {
             )));
         }
         Ok(echoed("p1", format!("tick_project_task {row} {}", tick.done)))
+    }
+
+    /// `r2` is the fake's issue row and `nope` no row, each refused as Fleet refuses it.
+    async fn move_idea(&self, row: String, to: MoveIdea) -> Result<ipc::Projects, Refusal> {
+        idea_row(&row)?;
+        Ok(echoed("p1", format!("move_idea {row} {:?}", to.stage)))
+    }
+
+    /// `r1` has nothing proposed.
+    async fn confirm_idea_proposal(&self, row: String) -> Result<ipc::Projects, Refusal> {
+        idea_row(&row)?;
+        if row == "r1" {
+            return Err(Refusal::Unacceptable(raised("fleet.idea_nothing_proposed", "no Job has proposed a stage")));
+        }
+        Ok(echoed("p1", format!("confirm_idea_proposal {row}")))
+    }
+
+    /// `m404` is a move the idea has not.
+    async fn undo_idea_move(&self, row: String, undo: UndoIdeaMove) -> Result<ipc::Projects, Refusal> {
+        idea_row(&row)?;
+        if undo.move_id == "m404" {
+            return Err(Refusal::NotFound(raised("fleet.no_such_idea_move", "the idea has no such move")));
+        }
+        Ok(echoed("p1", format!("undo_idea_move {row} {}", undo.move_id)))
+    }
+
+    async fn get_idea_moves(&self, row: String) -> Result<IdeaMoves, Refusal> {
+        idea_row(&row)?;
+        Ok(IdeaMoves { moves: Vec::new() })
+    }
+
+    async fn link_idea(&self, row: String, link: LinkIdea) -> Result<ipc::Projects, Refusal> {
+        idea_row(&row)?;
+        Ok(echoed("p1", format!("link_idea {row} {}", ipc::encode(&link.link).unwrap_or_default())))
+    }
+
+    async fn unlink_idea(&self, row: String, link: LinkIdea) -> Result<ipc::Projects, Refusal> {
+        idea_row(&row)?;
+        Ok(echoed("p1", format!("unlink_idea {row} {}", ipc::encode(&link.link).unwrap_or_default())))
+    }
+
+    async fn get_project_page(&self, project: String, page: String) -> Result<ProjectPage, Refusal> {
+        held(&project)?;
+        page_held(&page)?;
+        let document = ipc::blocks::BlockDocument {
+            title: page.clone(),
+            kind: "note".to_string(),
+            theme: Default::default(),
+            changes: Vec::new(),
+            blocks: Vec::new(),
+        };
+        Ok(ProjectPage { page: page_ref(&page, 1), document })
+    }
+
+    /// `old` is a page that moved on, so a save made on revision 1 is refused as Fleet refuses it.
+    async fn write_project_page(&self, project: String, page: String, write: WriteProjectPage) -> Result<ProjectPageRef, Refusal> {
+        held(&project)?;
+        page_held(&page)?;
+        if page == "old" && write.base.is_some_and(|base| base < 2) {
+            return Err(Refusal::IllegalMove(raised("fleet.page_moved_on", "the page is at revision 2")));
+        }
+        Ok(page_ref(&page, write.base.map_or(1, |base| base + 1)))
+    }
+
+    async fn add_project_note(&self, note: NewProjectNote) -> Result<ProjectPageRef, Refusal> {
+        held(&note.project)?;
+        if note.title.trim().is_empty() {
+            return Err(Refusal::Unacceptable(raised("fleet.project_blank", "a note needs a title")));
+        }
+        Ok(ProjectPageRef { title: note.title.trim().to_string(), ..page_ref("n1", 1) })
+    }
+
+    /// `idea` is an idea's page, which goes with its row.
+    async fn remove_project_page(&self, project: String, page: String) -> Result<ipc::Projects, Refusal> {
+        held(&project)?;
+        page_held(&page)?;
+        if page == "idea" {
+            return Err(Refusal::Unacceptable(raised("fleet.page_of_an_idea", "an idea's page goes with its row")));
+        }
+        Ok(echoed("p1", format!("remove_project_page {project} {page}")))
     }
 }

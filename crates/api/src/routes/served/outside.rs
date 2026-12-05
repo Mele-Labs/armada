@@ -424,6 +424,56 @@ pub(super) const ROUTES: &[Route] = &[
         method: "POST",
         path: "/projects/rows/:row/tick",
     },
+    Route {
+        operation: "move_idea",
+        method: "POST",
+        path: "/projects/rows/:row/stage",
+    },
+    Route {
+        operation: "confirm_idea_proposal",
+        method: "POST",
+        path: "/projects/rows/:row/stage/confirm",
+    },
+    Route {
+        operation: "get_idea_moves",
+        method: "GET",
+        path: "/projects/rows/:row/moves",
+    },
+    Route {
+        operation: "undo_idea_move",
+        method: "POST",
+        path: "/projects/rows/:row/moves/undo",
+    },
+    Route {
+        operation: "link_idea",
+        method: "POST",
+        path: "/projects/rows/:row/links",
+    },
+    Route {
+        operation: "unlink_idea",
+        method: "POST",
+        path: "/projects/rows/:row/links/remove",
+    },
+    Route {
+        operation: "add_project_note",
+        method: "POST",
+        path: "/projects/notes",
+    },
+    Route {
+        operation: "get_project_page",
+        method: "GET",
+        path: "/projects/:project/pages/:page",
+    },
+    Route {
+        operation: "write_project_page",
+        method: "POST",
+        path: "/projects/:project/pages/:page",
+    },
+    Route {
+        operation: "remove_project_page",
+        method: "POST",
+        path: "/projects/:project/pages/:page/remove",
+    },
     // Requests. A repository's two files, read on each call; a secret's value is the Keychain's.
     Route {
         operation: "send_request",

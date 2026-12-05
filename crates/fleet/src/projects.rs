@@ -17,7 +17,7 @@ use core_model::{Member, ScopeId, Timestamp, Ulid};
 use ipc::{
     EditProject, EditedTaskFields, IssueReference, IssueState, LinkProjectIssue, LinkTaskJob, LinkTaskPull, ManifestId, MoveProjectRow,
     MoveProjectTaskRepository, NewProject, NewProjectIssue, NewProjectTask, Project, ProjectHolder, ProjectLeftOut, ProjectMember,
-    ProjectAct, ProjectPlace, ProjectRow, ProjectTask, ProjectTaskState, RunPlace, TaskIssue, TaskPull, TaskPullState, TickProjectTask, WireError,
+    ProjectAct, ProjectPageRef, ProjectPlace, ProjectRow, ProjectTask, ProjectTaskState, RunPlace, TaskIssue, TaskPull, TaskPullState, TickProjectTask, WireError,
 };
 use store::{Edited, KeptHolder, KeptPlace, KeptProjectRow, KeptProjects, KeptRowItem, KeptTaskState, Store, LOOSE_PROJECT};
 
@@ -308,7 +308,7 @@ impl Fleet {
     }
 
     /// `row` where it is a task.
-    fn task_in(&self, kept: &KeptProjects, row: &str) -> Result<(), Refusal> {
+    pub(crate) fn task_in(&self, kept: &KeptProjects, row: &str) -> Result<(), Refusal> {
         match self.row_in(kept, row)?.1.item {
             KeptRowItem::Task { .. } => Ok(()),
             KeptRowItem::Issue { .. } => Err(self.not_a_task(row)),
@@ -327,7 +327,7 @@ impl Fleet {
         }
     }
 
-    fn not_a_task(&self, row: &str) -> Refusal {
+    pub(crate) fn not_a_task(&self, row: &str) -> Refusal {
         Refusal::Unacceptable(
             self.project_refusal(NOT_A_TASK, format!("row {row} is a linked issue, whose state and title are its tracker's")),
         )
@@ -487,15 +487,18 @@ impl Fleet {
         // **The file is the truth for a name and the members**, and the store's name is the last it saw,
         // shown where the file cannot be read, with no members.
         let held = self.projects_held_read().await;
-        let places: Vec<Option<KeptPlace>> = {
+        let (places, pages): (Vec<Option<KeptPlace>>, Vec<Vec<ProjectPageRef>>) = {
             let store = self.store().lock().await;
-            kept.projects.iter().map(|project| store.project_place(&project.id).ok().flatten()).collect()
+            kept.projects
+                .iter()
+                .map(|project| (store.project_place(&project.id).ok().flatten(), crate::project_pages::pages_on_the_wire(&store, &project.id)))
+                .unzip()
         };
         let projects = kept
             .projects
             .into_iter()
-            .zip(places)
-            .map(|(project, place)| {
+            .zip(places.into_iter().zip(pages))
+            .map(|(project, (place, pages))| {
                 let rows = wire(named.contains(&project.id).then_some(project.id.as_str()), project.rows);
                 let read = ScopeId::new(&project.id).ok().and_then(|scope| held.get(&scope));
                 let unread = match read {
@@ -517,7 +520,7 @@ impl Fleet {
                     store: read.and_then(|one| one.store()).map(crate::project_store::store_on_the_wire),
                     mac: None,
                     first_mate: None,
-                    pages: Vec::new(),
+                    pages,
                     id: project.id,
                     rows,
                 }
@@ -528,7 +531,7 @@ impl Fleet {
 
     /// `write` against the store, given his projects as they were; then the projects
     /// as they are, answered and published.
-    async fn projects_written<F>(&self, write: F) -> Result<ipc::Projects, Refusal>
+    pub(crate) async fn projects_written<F>(&self, write: F) -> Result<ipc::Projects, Refusal>
     where
         F: FnOnce(&mut Store, &KeptProjects) -> Result<(), Refusal> + Send,
     {
@@ -1230,5 +1233,45 @@ impl Projects for Fleet {
             return self.act_on_copy(&mac, ProjectAct::TickProjectTask { row, tick }).await;
         }
         self.tick_project_task_edited(row, tick, self.edited_now()).await
+    }
+
+    async fn move_idea(&self, row: String, to: ipc::MoveIdea) -> Result<ipc::Projects, Refusal> {
+        self.idea_moved(row, to).await
+    }
+
+    async fn confirm_idea_proposal(&self, row: String) -> Result<ipc::Projects, Refusal> {
+        self.idea_confirmed(row).await
+    }
+
+    async fn undo_idea_move(&self, row: String, undo: ipc::UndoIdeaMove) -> Result<ipc::Projects, Refusal> {
+        self.idea_move_undone(row, undo).await
+    }
+
+    async fn get_idea_moves(&self, row: String) -> Result<ipc::IdeaMoves, Refusal> {
+        self.idea_moves_read(row).await
+    }
+
+    async fn link_idea(&self, row: String, link: ipc::LinkIdea) -> Result<ipc::Projects, Refusal> {
+        self.idea_linked(row, link).await
+    }
+
+    async fn unlink_idea(&self, row: String, link: ipc::LinkIdea) -> Result<ipc::Projects, Refusal> {
+        self.idea_unlinked(row, link).await
+    }
+
+    async fn get_project_page(&self, project: String, page: String) -> Result<ipc::ProjectPage, Refusal> {
+        self.project_page_read(project, page).await
+    }
+
+    async fn write_project_page(&self, project: String, page: String, write: ipc::WriteProjectPage) -> Result<ProjectPageRef, Refusal> {
+        self.project_page_written(project, page, write).await
+    }
+
+    async fn add_project_note(&self, note: ipc::NewProjectNote) -> Result<ProjectPageRef, Refusal> {
+        self.project_note_added(note).await
+    }
+
+    async fn remove_project_page(&self, project: String, page: String) -> Result<ipc::Projects, Refusal> {
+        self.project_page_removed(project, page).await
     }
 }

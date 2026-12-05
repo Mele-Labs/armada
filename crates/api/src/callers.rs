@@ -118,6 +118,7 @@ pub(crate) const THE_PERSONS_OWN: &[(&str, &str)] = &[
     ("draft_module_features", "keeps the feature catalog"),
     ("start_sub_project", "groups his Jobs"),
     ("ungroup_sub_project", "groups his Jobs"),
+    ("set_sub_project_release", "groups his Jobs"),
     ("turn_into_orchestrator", "groups his Jobs"),
     ("start_autopilot", "runs the Autopilot"),
     ("stop_autopilot", "runs the Autopilot"),

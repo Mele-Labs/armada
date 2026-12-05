@@ -17,29 +17,18 @@ use crate::Report;
 
 use super::{operations, rows, served_rows, INVENTORY, SERVED_TABLE};
 
-/// Why the idea and page operations have no route yet: the wire names them first, so Fleet's store is written against
-/// one set of types. **Each row goes when Fleet serves the operation**, and the rule refuses it staying.
-const IDEAS_NOT_KEPT: &str = "the wire for ideas and project pages is named before Fleet's store keeps them; \
-     `docs/practices/protocol/projects.md`, *Ideas* and *Pages*";
+/// Why the Job acts on ideas have no route yet: the wire names them first. **Each row goes when Fleet serves the
+/// operation**, and the rule refuses it staying.
+const IDEAS_NOT_KEPT: &str = "the Job acts on ideas are named before Fleet serves them; \
+     `docs/practices/protocol/projects.md`, *Ideas*";
 
 /// An operation the inventory names, that nothing serves, and why not.
 ///
 /// **A reason per row.** It is refused once the operation gains a route, so
 /// the list shrinks on its own rather than outliving the decisions in it.
 const NOT_BUILT: &[(&str, &str)] = &[
-    ("move_idea", IDEAS_NOT_KEPT),
-    ("confirm_idea_proposal", IDEAS_NOT_KEPT),
     ("propose_idea_stage", IDEAS_NOT_KEPT),
-    ("undo_idea_move", IDEAS_NOT_KEPT),
-    ("get_idea_moves", IDEAS_NOT_KEPT),
-    ("link_idea", IDEAS_NOT_KEPT),
-    ("unlink_idea", IDEAS_NOT_KEPT),
     ("add_idea", IDEAS_NOT_KEPT),
-    ("get_project_page", IDEAS_NOT_KEPT),
-    ("write_project_page", IDEAS_NOT_KEPT),
-    ("add_project_note", IDEAS_NOT_KEPT),
-    ("remove_project_page", IDEAS_NOT_KEPT),
-    ("set_sub_project_release", IDEAS_NOT_KEPT),
     (
         "restart_fleet",
         "Restarting Fleet is Bridge's own `launchctl kickstart -k` (`crates/bridge-native/src/\

@@ -296,6 +296,10 @@ impl Features for FakeDaemon {
         Ok(())
     }
 
+    async fn set_sub_project_release(self: std::sync::Arc<Self>, _id: String, _set: ipc::SetSubProjectRelease) -> Result<ipc::SubProjects, Refusal> {
+        Ok(ipc::SubProjects { sub_projects: Vec::new() })
+    }
+
     async fn stop_librarian(&self, _caller: Option<crate::Caller>, stop: ipc::StopLibrarian) -> Result<ipc::LibrarianStopping, Refusal> {
         Ok(ipc::LibrarianStopping { project: stop.project, stopping: false })
     }

@@ -27,7 +27,7 @@ use crate::projects::{NOT_A_TASK, NO_SUCH_ROW, TOO_DEEP};
 /// A copy's project is changed in a way only the Mac that holds it may. A 409.
 pub const PROJECT_HELD: &str = "fleet.other_mac_project_held";
 /// A row id another Mac chose is not one this Fleet keeps rows under. A 422.
-const ROW_ID_UNREADABLE: &str = "fleet.project_row_id_unreadable";
+pub(crate) const ROW_ID_UNREADABLE: &str = "fleet.project_row_id_unreadable";
 
 /// What waits for a Mac, read back: a task edit of one of its project copies, or an act on one of its Jobs.
 struct Queued {
@@ -471,8 +471,11 @@ impl Fleet {
             | ProjectAct::GiveUp { .. }
             | ProjectAct::DeleteProject { .. }
             | ProjectAct::WriteProjectPage { .. }
-            | ProjectAct::AddProjectNote { .. }
             | ProjectAct::RemoveProjectPage { .. } => Ok(()),
+            ProjectAct::AddProjectNote { note, .. } => match note.title.trim().is_empty() {
+                true => Err(self.blank("a note needs a title")),
+                false => Ok(()),
+            },
         }
     }
 
@@ -568,7 +571,7 @@ impl Fleet {
                 Sent::Unreachable => {}
             }
         }
-        if let ProjectAct::AddProjectTask { id, .. } | ProjectAct::AddProjectSubtask { id, .. } = &mut act {
+        if let ProjectAct::AddProjectTask { id, .. } | ProjectAct::AddProjectSubtask { id, .. } | ProjectAct::AddProjectNote { id, .. } = &mut act {
             if id.is_none() {
                 *id = Some(self.minted());
             }
