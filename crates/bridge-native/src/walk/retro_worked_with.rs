@@ -1,15 +1,23 @@
 //! What it worked with, the retro's part after its items, on `done-card`: each feature and design entry with its
 //! suggestion, ticks, Talk it over, Send to the Job and the rows the Job then holds, and on `retro-worked-empty` a Job that
-//! touched nothing catalogued.
+//! touched nothing catalogued. Before it, the retro's items in the layout the side panes' lists share: a kind's chip, Find, and an
+//! item opened in place.
 
 use super::{part, press_on, step, Screen, Step, Verb};
 
 const JOB: &str = "Snooze a Job until a pull request lands";
 const PART: &str = "What it worked with";
 
-pub static STEPS: [Step; 19] = [
+pub static STEPS: [Step; 26] = [
     press_on("A Job that said it is done holds its retro on the done card", "row", JOB, "button", "Retro"),
     press_on("The retro opens as a tab beside the thread", "button", "Retro", "tab", "Job column: Retro"),
+    step("The items stand in the side panes' layout: Find and the Group menu, a chip for each kind, then the items under BACK AGAIN, YOU, FUTURE JOBS and FIRST MATE, one line each with its state at the right", Verb::Look, "list", "Retro"),
+    press_on("A kind's chip lets only its items through", "tab", "Future Jobs", "button", "The list reads its records through one cache"),
+    press_on("All again", "tab", "All", "list", "Retro"),
+    step("\u{2318}F puts the caret in Find", Verb::Key("cmd-f"), "searchbox", "Find in Retro"),
+    step("What is typed narrows the items to those whose title or words hold it", Verb::Typed("cache"), "button", "The list reads its records through one cache"),
+    step("Esc clears it and gives the keys back to the rows", Verb::Key("escape"), "button", "The review waited for the build"),
+    press_on("A press on an item opens it in place: its kind, its words, the fix, the rows of the record it cites and its acts", "button", "The review waited for the build", "group", "Details: The review waited for the build"),
     step("What it worked with comes after the items: each feature and design entry the Job read or changed", Verb::Lead("region", "Retro"), "region", PART),
     step("Each row carries its kind's glyph, and a chip says Read or Changed. The chip's tooltip says how Fleet knows", Verb::Hover, "label", "Changed: Snooze a Job"),
     step("Under each row, one suggestion: a feature section, a house pattern or a doc, its words, and where it lands", Verb::Look, "listitem", "Jobs list"),

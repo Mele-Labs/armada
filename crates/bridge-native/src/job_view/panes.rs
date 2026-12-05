@@ -339,6 +339,10 @@ impl JobView {
                 _ => {}
             }
         }
+        // The retro beside the thread lists its items in the same layout, so its Find box is made as it opens.
+        if let Some(job) = self.retro_panel() {
+            self.keep_list_find(&job, super::side_list::Tab::Retro, window, cx);
+        }
         // The System tab's 5 s read runs only while that tab is in front; this stops it otherwise.
         self.want_system(window, cx);
     }
@@ -1149,15 +1153,16 @@ impl JobView {
     pub(super) fn panel_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let key = event.keystroke.key.as_str();
         if key == "escape" {
+            // In the retro's Find box, or on its chips or Group menu, Esc is the list's before it closes the tab.
+            if self.retro_panel().is_some_and(|job| self.list_holds_escape(&job, super::side_list::Tab::Retro, window, cx)) {
+                return;
+            }
             self.close_panel(window, cx);
             cx.stop_propagation();
         } else if self.pull_panel().is_some() {
             if self.pull_panel_key(event, window, cx) {
                 cx.stop_propagation();
             }
-        } else if let Some(job) = self.retro_panel().filter(|_| matches!(key, "up" | "down") && !event.keystroke.modifiers.modified()) {
-            self.retro_key(&job, key == "down", window, cx);
-            cx.stop_propagation();
         } else if matches!(key, "[" | "]") && !event.keystroke.modifiers.modified() && self.issue_panel().is_some() {
             self.issue_panel_key(cx);
             cx.stop_propagation();
@@ -1204,7 +1209,7 @@ impl JobView {
             }
             Of::Watch(watch) => (format!("Watch {}", watch.name).into(), None, self.watch_body(watch, look, cx)),
             Of::Rule { job, rule } => (format!("Rule: {}", self.rule_label(job, rule, cx)).into(), None, self.rule_body(job, rule, look, cx)),
-            Of::Retro { job } => ("Retro".into(), None, self.retro_body(job, look, cx)),
+            Of::Retro { job } => ("Retro".into(), None, self.retro_body(job, look, window, cx)),
             Of::Mod { name, title, kind } => (title.clone().into(), None, self.mod_body(name, title, *kind, look, cx)),
         };
         let subtitle = subtitle.map(|path| {
