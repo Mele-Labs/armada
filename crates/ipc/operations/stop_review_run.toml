@@ -1,0 +1,16 @@
+[operations.stop_review_run]
+kind = "command"
+transport = "HTTP"
+agent_access = "Bridge only"
+description = "Stop a review run that is queued or running on one pull request, and give its bay back"
+notes = """
+`POST /review_stops/:repository`, `repository` a manifest id, body `StopReviewRun`: `number`, `kind` and `name`, as the run was started with. Answered with the `ReviewRun` as it ended.
+
+**A queued run stops waiting for a bay, and a running one's model call is ended**, its process with it. The run's own task gives the bay back and keeps the run `stopped`, with no result and no `failed`, then sends `review_run.changed`. Fleet waits up to five seconds for that, so the answer is the run as it ended.
+
+**A run that ended before the press is answered as it stands**, `done` or `failed`: a stop that loses the race to the end changes nothing. A run of each head is stopped, where two are going.
+
+A 422 `fleet.review_run_unknown` where no run of that kind and name was ever kept for the pull request, and a 422 for a repository Fleet does not serve.
+
+`agent_access` is `Bridge only`: the person presses Stop on the tool's row. A rule's run is stopped the same way.
+"""

@@ -89,6 +89,18 @@ async fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        Verb::CodexTurns { args } => match args.iter().position(|arg| arg == "--") {
+            Some(2) => {
+                let code = tokio::task::spawn_blocking(move || adapters::run_turns(&args[0], &args[1], &args[3..]))
+                    .await
+                    .unwrap_or(1);
+                ExitCode::from(u8::try_from(code).unwrap_or(1))
+            }
+            _ => {
+                eprintln!("usage: armada codex-turns <job> <thread file> -- <codex> <flags>");
+                ExitCode::FAILURE
+            }
+        },
         Verb::TerminalKeep { args } => {
             // Blocking threads and sleeps, so off the runtime's workers.
             match tokio::task::spawn_blocking(move || fleet::terminal_keeping::run(args)).await {

@@ -362,6 +362,12 @@ impl Markdown {
         let mut edits = edits;
         edits.sort_by_key(|(range, _)| std::cmp::Reverse(range.start));
         for (range, with) in edits {
+            // The paragraph held open moves with the words before it, as when a heading's kept space is trimmed.
+            self.ghost = self.ghost.map(|at| match at {
+                at if range.end <= at => at - range.len() + with.len(),
+                at if range.start < at => range.start,
+                at => at,
+            });
             self.source = replaced(&self.source, range, &with);
         }
     }

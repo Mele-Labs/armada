@@ -31,6 +31,12 @@ fn inherited_over(wire: &mut ipc::ResolvedValues, below: &ipc::ResolvedValues) {
     below_of(&mut wire.layout, &below.layout);
     below_of(&mut wire.theme, &below.theme);
     below_of(&mut wire.density, &below.density);
+    if let (Some(value), Some(below)) = (wire.preview.as_mut(), below.preview.as_ref()) {
+        below_of(value, below);
+    }
+    if let (Some(value), Some(below)) = (wire.versions.as_mut(), below.versions.as_ref()) {
+        below_of(value, below);
+    }
     if let (Some(value), Some(below)) = (wire.agent_starts.as_mut(), below.agent_starts.as_ref()) {
         below_of(value, below);
     }
