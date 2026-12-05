@@ -1,12 +1,12 @@
 //! `get_health`'s disk: additive, so a Fleet that does not send it still reads, and one with
 //! nothing to say of it leaves no key.
 
-use crate::{decode, encode, ActionAuthority, DiskHealth, FleetHealth, ReclaimPass};
+use crate::{decode, encode, ActionAuthority, DiskHealth, FleetBuild, FleetHealth, ReclaimPass};
 
 const GIB: u64 = 1024 * 1024 * 1024;
 
 fn health(disk: Option<DiskHealth>) -> FleetHealth {
-    FleetHealth { probes: Vec::new(), not_probed: Vec::new(), action_authority: ActionAuthority::Acting, workflows_left_out: false, disk }
+    FleetHealth { probes: Vec::new(), not_probed: Vec::new(), action_authority: ActionAuthority::Acting, workflows_left_out: false, disk, build: None }
 }
 
 #[test]
@@ -37,4 +37,15 @@ fn a_health_answer_without_a_disk_still_reads_and_writes_no_disk_key() {
     let read: FleetHealth = decode("health", older.as_bytes()).expect("an older Fleet's answer reads");
     assert_eq!(read.disk, None);
     assert_eq!(encode(&read).expect("health is plain data"), older);
+}
+
+#[test]
+fn a_build_round_trips_and_one_that_knows_no_commit_leaves_the_key_out() {
+    let build = FleetBuild { commit: Some("a".repeat(40)), started_at: "2026-12-05T10:00:00.000Z".into(), binary_built_at: Some("2026-12-05T09:00:00.000Z".into()) };
+    let sent = FleetHealth { build: Some(build), ..health(None) };
+    let json = encode(&sent).expect("health is plain data");
+    assert_eq!(decode::<FleetHealth>("health", json.as_bytes()).expect("it round-trips"), sent);
+    let unknown = FleetBuild { commit: None, started_at: "2026-12-05T10:00:00.000Z".into(), binary_built_at: None };
+    let json = encode(&FleetHealth { build: Some(unknown), ..health(None) }).expect("health is plain data");
+    assert!(json.contains(r#""build":{"started_at":"2026-12-05T10:00:00.000Z"}"#), "{json}");
 }
