@@ -13,7 +13,7 @@ use adapter_traits::{CleanupQueue, NotTracked};
 use api::{HostedSessions, Logbook, Refusal, Retros};
 use core_model::{LandsIn, LessonReader, LessonState};
 use ipc::{
-    LaterHow, Lesson, LessonFiled, LessonSessionStarted, Lessons, LessonsSessionStarted, LogbookKind, LogbookSection, ManifestId, Retro, RetroRecord, SendSessionMessage,
+    FiledHow, LaterHow, Lesson, LessonFiled, LessonSessionStarted, Lessons, LessonsSessionStarted, LogbookKind, LogbookSection, ManifestId, Retro, RetroRecord, SendSessionMessage,
     SessionId, SettleLater, StartSession, TeachLogbookEntry, TeachSource, WireError,
 };
 
@@ -344,9 +344,10 @@ impl Fleet {
         Ok(None)
     }
 
-    /// The ticked items of a repository that keeps a cleanup queue: each filed there for the Cleanup Job, or added to
-    /// the open issue that already says it, and **no Job started**. Claimed as one Job's would be. A tracker that
-    /// refuses one stops there: those before it stay filed, and it and the rest are open again.
+    /// The ticked items of a repository that keeps a cleanup queue, **answered at once**: each claimed as one Job's
+    /// would be and `filing`, then filed there for the Cleanup Job one by one, or added to the open issue that already
+    /// says it. No Job starts. Each one's `bd` runs for seconds, and Bridge reads where each stands by reading the
+    /// retro again.
     async fn filed_for_cleanup(
         self: &Arc<Self>,
         ids: &[&str],
@@ -358,40 +359,53 @@ impl Fleet {
         if let Some(standing) = self.claimed_every(ids, asked).await? {
             return Ok(standing);
         }
+        let mut lessons = Vec::new();
         let mut filed = Vec::new();
-        for (at, (id, (item, held))) in ids.iter().zip(asked).enumerate() {
-            let (title, body) = issue_of(&held.line, &source_of(&held.lesson));
+        let mut work = Vec::new();
+        for (id, (item, held)) in ids.iter().zip(asked) {
+            let filing = LessonFiled { lesson_id: id.to_string(), how: FiledHow::Filing, issue: None, why: None };
+            book.note_filing(filing.clone());
+            filed.push(filing);
+            lessons.push(book.held_item(id, item).await?.lesson);
+            work.push((id.to_string(), issue_of(&held.line, &source_of(&held.lesson))));
+        }
+        let fleet = Arc::clone(self);
+        tokio::spawn(async move { fleet.filed_one_by_one(work, queue, root).await });
+        Ok(LessonsSessionStarted { lessons, session_id: String::new(), brief: String::new(), send_failed: None, filed })
+    }
+
+    /// Put each item in the cleanup queue in turn, keeping where each lands. **One the tracker refuses is open
+    /// again with its reason, and the rest carry on.**
+    async fn filed_one_by_one(&self, work: Vec<(String, (String, String))>, queue: Arc<dyn CleanupQueue + Send + Sync>, root: String) {
+        let book = self.retro_book();
+        for (id, (title, body)) in work {
+            let Some((session, retro, ordinal)) = parsed_session(&id) else { continue };
+            let item = Item::Session(session, retro, ordinal);
             let (queue, root) = (Arc::clone(&queue), root.clone());
             let put = tokio::task::spawn_blocking(move || put_in_queue(queue.as_ref(), &root, &title, &body))
                 .await
                 .unwrap_or_else(|why| Err(NotTracked::of("filing a cleanup issue", why.to_string())));
-            let (issue, how) = match put {
-                Ok(put) => put,
-                Err(why) => {
-                    for (item, _) in &asked[at..] {
-                        book.reopen_lesson_item(item).await;
-                    }
-                    return Err(Refusal::Fault(WireError::raised(
-                        NOT_FILED,
-                        format!("{id} was not filed for cleanup, and the items after it were left open: {}", why.said),
-                        self.run_id(),
-                    )));
-                }
+            let landed = match put {
+                Ok((issue, how)) => book.keep_lesson_item_issue(&item, &issue).await.map(|()| (issue, how)).map_err(|refused| refused.error().message.clone()),
+                Err(why) => Err(why.said),
             };
-            book.keep_lesson_item_issue(item, &issue).await?;
-            filed.push(LessonFiled { lesson_id: id.to_string(), issue, how });
+            match landed {
+                Ok((issue, how)) => {
+                    book.note_filing(LessonFiled { lesson_id: id.clone(), how, issue: Some(issue.clone()), why: None });
+                    if let Ok(held) = book.held_item(&id, &item).await {
+                        self.later_answered(&held.lesson, LaterHow::Filed, Some(issue), None).await;
+                    }
+                }
+                Err(why) => {
+                    book.reopen_lesson_item(&item).await;
+                    book.note_filing(LessonFiled { lesson_id: id, how: FiledHow::Refused, issue: None, why: Some(why) });
+                }
+            }
         }
-        let mut lessons = Vec::new();
-        for ((id, (item, _)), put) in ids.iter().zip(asked).zip(&filed) {
-            let lesson = book.held_item(id, item).await?.lesson;
-            self.later_answered(&lesson, LaterHow::Filed, Some(put.issue.clone()), None).await;
-            lessons.push(lesson);
-        }
-        Ok(LessonsSessionStarted { lessons, session_id: String::new(), brief: String::new(), send_failed: None, filed })
     }
 
-    /// Mark each item whose fix is worked in a repository that keeps a cleanup queue, as Start then files it there.
-    /// `job_manifest` is the repository the retro's own Job worked in.
+    /// Mark each item whose fix is worked in a repository that keeps a cleanup queue, as Start then files it there,
+    /// and where one a press sent there stands. `job_manifest` is the repository the retro's own Job worked in.
     pub fn mark_for_cleanup(&self, items: &mut [ipc::RetroItem], job_manifest: Option<&str>) {
         let keeps = |manifest: Option<ManifestId>| {
             let root = manifest.and_then(|manifest| self.served_named(Some(&manifest)).ok()).map(|served| served.root().to_string());
@@ -405,6 +419,7 @@ impl Fleet {
                 Some(_) => job,
                 None => false,
             };
+            item.cleanup_filing = self.retro_book().filing_of(&item.id);
         }
     }
 

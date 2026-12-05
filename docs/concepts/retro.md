@@ -161,8 +161,11 @@ too. Resolve alone stays on each card, at the far right, so a Job is never start
 by the card's first press. **Where the items' repository keeps a cleanup queue,
 the press reads File for cleanup and starts no Job** (the owner's ruling, 4 Dec
 2026): each ticked item becomes a beads bug the project's Cleanup Job works, or a
-comment on an open issue that already says it, and each card then wears its issue
-as a chip, Filed for the Cleanup Job or Added to that issue. Until a project's own
+comment on an open issue that already says it. Fleet answers the press at once and
+files the items one by one after, a few seconds each, so the press reads Filing and
+each card says Filing until its issue lands as a chip, Filed for the Cleanup Job or
+Added to that issue. One beads refuses is open again with its reason, and the rest
+carry on. Until a project's own
 switch for cleanup exists, a repository whose main checkout has a `.beads` folder
 keeps a queue. Without one, the Job's brief ends by asking it to ask the owner
 whether to start one.

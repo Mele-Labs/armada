@@ -2033,14 +2033,18 @@ pub const LESSONS_JOB: &str = "mock-45";
 /// What the retro's File for cleanup puts each ticked item in, in `done-card`: the walk's last item is added to an
 /// open issue that says it already, and every other is filed as a new one.
 pub fn lessons_filed(ids: &[String]) -> Vec<ipc::LessonFiled> {
+    let landed = |id: &String, issue: String, how| ipc::LessonFiled { lesson_id: id.clone(), how, issue: Some(issue), why: None };
     ids.iter()
         .enumerate()
         .map(|(at, id)| match id.as_str() {
-            "mock-42:1:6" => ipc::LessonFiled { lesson_id: id.clone(), issue: "armada-c7q2".into(), how: ipc::FiledHow::Added },
-            _ => ipc::LessonFiled { lesson_id: id.clone(), issue: format!("armada-x1k{}", at + 3), how: ipc::FiledHow::Filed },
+            "mock-42:1:6" => landed(id, "armada-c7q2".into(), ipc::FiledHow::Added),
+            _ => landed(id, format!("armada-x1k{}", at + 3), ipc::FiledHow::Filed),
         })
         .collect()
 }
+
+/// How long the mock's cleanup queue takes over each item, as `bd` takes seconds.
+pub const FILING_EACH: std::time::Duration = std::time::Duration::from_millis(2000);
 
 /// What `GET /sessions/{id}/retro` answers in the scenario last named: the written one of `done-card`.
 pub fn retro(job: &str) -> Option<Vec<u8>> {

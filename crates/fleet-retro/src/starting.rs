@@ -236,39 +236,64 @@ fn listed(items: &[(&store::RetroLine, String)]) -> String {
 const COMMON: [&str; 16] =
     ["that", "this", "with", "from", "were", "when", "then", "than", "have", "into", "only", "each", "does", "what", "before", "after"];
 
-/// An item's key words: its words of four letters or more, lower case, less the common ones.
+/// How many of an item's key words a search for a near issue is made with.
+const SEARCHED_WORDS: usize = 3;
+
+/// A title's words, lower case, each with a plural `s` dropped, so `jobs` is `job`. **`_` joins a word**, so a code
+/// name such as `settle_clash` is one word and not two.
+fn words_of(title: &str) -> Vec<(String, String)> {
+    title
+        .split(|c: char| !(c.is_alphanumeric() || c == '_'))
+        .filter(|word| !word.is_empty())
+        .map(|word| {
+            let word = word.to_lowercase();
+            let one = match word.strip_suffix('s') {
+                Some(stem) if stem.chars().count() >= 3 && !stem.ends_with('s') => stem.to_string(),
+                _ => word.clone(),
+            };
+            (word, one)
+        })
+        .collect()
+}
+
+/// An item's key words: its words of four letters or more, less the common ones, each as [`words_of`] has it.
 pub fn key_words(title: &str) -> Vec<String> {
-    let mut words: Vec<String> = Vec::new();
-    for word in title.split(|c: char| !c.is_alphanumeric()).map(str::to_lowercase) {
-        if word.chars().count() >= 4 && !COMMON.contains(&word.as_str()) && !words.contains(&word) {
-            words.push(word);
+    let mut keys: Vec<String> = Vec::new();
+    for (word, one) in words_of(title) {
+        if word.chars().count() >= 4 && !COMMON.contains(&word.as_str()) && !keys.contains(&one) {
+            keys.push(one);
         }
     }
-    words
+    keys
 }
 
 /// The open issue an item titled `title` is added to rather than filed anew. `same` is what a search for the title
-/// found and `near` what one for its longest key word found, best first.
-// An open issue titled the same, in any case, first; else `near`'s top hit, and only where its title holds half the
-// item's key words or more, and two at least.
+/// found and `near` what the searches for its [`search_words`] found, best first.
+// An open issue titled the same, in any case, first; else the near hit whose title holds the most of the item's key
+// words, and only where that is half of them or more, and two at least.
 pub fn matching<'a>(title: &str, same: &'a [QueuedIssue], near: &'a [QueuedIssue]) -> Option<&'a QueuedIssue> {
     let title = title.trim();
     if let Some(exact) = same.iter().find(|one| one.title.trim().eq_ignore_ascii_case(title)) {
         return Some(exact);
     }
     let keys = key_words(title);
-    let top = near.first()?;
-    let theirs = key_words(&top.title);
-    let shared = keys.iter().filter(|key| theirs.contains(key)).count();
-    (shared >= 2 && shared * 2 >= keys.len()).then_some(top)
+    let shared = |hit: &QueuedIssue| {
+        let theirs: Vec<String> = words_of(&hit.title).into_iter().map(|(_, one)| one).collect();
+        keys.iter().filter(|key| theirs.contains(key)).count()
+    };
+    let (best, most) = near.iter().map(|hit| (hit, shared(hit))).fold(None, |held: Option<(&QueuedIssue, usize)>, (hit, count)| match held {
+        Some((_, most)) if most >= count => held,
+        _ => Some((hit, count)),
+    })?;
+    (most >= 2 && most * 2 >= keys.len()).then_some(best)
 }
 
-/// The longest of an item's key words, the one a search for a near issue is made with.
-pub fn search_word(title: &str) -> Option<String> {
-    key_words(title).into_iter().fold(None, |best: Option<String>, word| match &best {
-        Some(held) if held.chars().count() >= word.chars().count() => best,
-        _ => Some(word),
-    })
+/// The key words a search for a near issue is made with: code names first, then the longest, three at most.
+pub fn search_words(title: &str) -> Vec<String> {
+    let mut keys = key_words(title);
+    keys.sort_by_key(|word| (!word.contains('_'), std::cmp::Reverse(word.chars().count())));
+    keys.truncate(SEARCHED_WORDS);
+    keys
 }
 
 /// The priority an item is filed at in the cleanup queue, 0 the highest.
@@ -278,11 +303,16 @@ const CLEANUP_PRIORITY: u8 = 2;
 /// as a comment, or filed as a new bug. The issue, and which. Blocking: `bd` runs.
 pub fn put_in_queue(queue: &dyn CleanupQueue, root: &str, title: &str, body: &str) -> Result<(String, FiledHow), NotTracked> {
     let same = queue.open_matching(root, title)?;
-    let exact = matching(title, &same, &[]).is_some();
-    let near = match (exact, search_word(title)) {
-        (false, Some(word)) => queue.open_matching(root, &word)?,
-        _ => Vec::new(),
-    };
+    let mut near: Vec<QueuedIssue> = Vec::new();
+    if matching(title, &same, &[]).is_none() {
+        for word in search_words(title) {
+            for hit in queue.open_matching(root, &word)? {
+                if !near.iter().any(|held| held.reference == hit.reference) {
+                    near.push(hit);
+                }
+            }
+        }
+    }
     match matching(title, &same, &near) {
         Some(found) => {
             queue.comment(root, &found.reference, &format!("This came up again in a retro.\n\n{title}\n\n{body}"))?;
@@ -307,10 +337,14 @@ pub fn issue_of(line: &store::RetroLine, source: &str) -> (String, String) {
 mod tests {
     use adapter_traits::QueuedIssue;
 
-    use super::{matching, search_word};
+    use super::{matching, search_words};
 
     fn issue(reference: &str, title: &str) -> QueuedIssue {
         QueuedIssue { reference: reference.to_string(), title: title.to_string() }
+    }
+
+    fn matched<'a>(title: &str, near: &'a [QueuedIssue]) -> Option<&'a str> {
+        matching(title, &[], near).map(|one| one.reference.as_str())
     }
 
     #[test]
@@ -320,13 +354,33 @@ mod tests {
     }
 
     #[test]
-    fn the_top_near_hit_matches_only_where_it_shares_half_the_key_words_and_two_at_least() {
+    fn a_near_hit_matches_only_where_it_shares_half_the_key_words_and_two_at_least() {
         let title = "A stranded write names no slot";
-        assert_eq!(search_word(title).as_deref(), Some("stranded"));
-        let near = [issue("a-3", "Stranded Jobs are listed twice"), issue("a-4", "A stranded write names no slot")];
-        assert_eq!(matching(title, &[], &near), None, "the top hit shares one key word of four");
-        let near = [issue("a-5", "The stranded write names nothing"), issue("a-6", "x")];
-        assert_eq!(matching(title, &[], &near).map(|one| one.reference.as_str()), Some("a-5"), "stranded, write and names");
-        assert_eq!(matching("Stranded", &[], &[issue("a-7", "Stranded")]), None, "one key word is never two");
+        assert_eq!(matched(title, &[issue("a-3", "Stranded Jobs are listed twice")]), None, "one key word of four");
+        let near = [issue("a-3", "Stranded Jobs are listed twice"), issue("a-5", "The stranded write names nothing")];
+        assert_eq!(matched(title, &near), Some("a-5"), "the hit with the most, stranded, write and names, not the first");
+        assert_eq!(matched("Stranded", &[issue("a-7", "Stranded")]), None, "one key word is never two");
+    }
+
+    /// armada-urmj was filed beside armada-4f2m: `_` split `settle_clash` in two, so the search ran on `refuses`, whose
+    /// top hit was another issue, and `jobs` was not `Job`.
+    #[test]
+    fn a_code_name_is_one_word_searched_first_and_a_plural_matches_its_singular() {
+        let title = "settle_clash refuses jobs on the other Mac";
+        assert_eq!(search_words(title)[0], "settle_clash");
+        let near = [
+            issue("armada-8ybr", "armada job refuses every field of get_feature_brief and get_features_of_path"),
+            issue("armada-4f2m", "settle_clash refuses a Job on his other Mac that message_job reaches"),
+        ];
+        assert_eq!(matched(title, &near), Some("armada-4f2m"));
+    }
+
+    /// armada-kzs9 was filed beside armada-xjzu, which was open and which its own body names.
+    #[test]
+    fn a_notice_item_matches_the_open_issue_about_notices() {
+        let title = "Wire notice matched types by bare name";
+        assert!(search_words(title).contains(&"notice".to_string()), "{:?}", search_words(title));
+        let near = [issue("armada-xjzu", "Wire-change notices name files a Job's branch does not read")];
+        assert_eq!(matched(title, &near), Some("armada-xjzu"), "wire, notice and name");
     }
 }

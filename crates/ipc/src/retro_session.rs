@@ -31,41 +31,50 @@ pub struct StartLessonsSession {
 }
 
 /// One Session started for several retro items, and the first message Fleet sent it. Since 4 Dec 2026. **Where
-/// their repository keeps a cleanup queue, no Session**: each item is filed there, `filed` says how, and
-/// `session_id` and `brief` are empty.
+/// their repository keeps a cleanup queue, no Session**: Fleet answers at once with each item `filing` in `filed`, and
+/// files them one by one after; `session_id` and `brief` are then empty.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LessonsSessionStarted {
     /// The items as they now stand, in the order asked: each `agreed`, with `session_proposed` the one Session, or
-    /// with `issue_filed` the issue it was filed in or added to.
+    /// with nothing yet where it is being filed.
     pub lessons: Vec<Lesson>,
-    /// The Session that was started. Empty where the items were filed for cleanup.
+    /// The Session that was started. Empty where the items go to the cleanup queue.
     pub session_id: String,
-    /// The first message, listing every item, **as it was sent**. Empty where the items were filed for cleanup.
+    /// The first message, listing every item, **as it was sent**. Empty where the items go to the cleanup queue.
     pub brief: String,
     /// Why the brief was not sent, as on [`LessonSessionStarted::send_failed`]. Absent when sent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub send_failed: Option<String>,
-    /// What each item came to in the cleanup queue, in the order asked. Absent where a Session was started.
+    /// Each item going to the cleanup queue, in the order asked, every one `filing`. Absent where a Session was
+    /// started. Where each lands is on [`crate::RetroItem::cleanup_filing`], read again.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub filed: Vec<LessonFiled>,
 }
 
-/// One retro item put in the cleanup queue: the issue it is in now, and whether that issue is new.
+/// Where one retro item stands in the cleanup queue.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LessonFiled {
     /// [`Lesson::id`].
     pub lesson_id: String,
-    /// The issue, as the tracker names it.
-    pub issue: String,
     pub how: FiledHow,
+    /// The issue it is in, as the tracker names it, once `filed` or `added`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub issue: Option<String>,
+    /// Why the tracker did not take it, in its words, where `refused`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
 }
 
 /// How a retro item went into the cleanup queue.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FiledHow {
+    /// Claimed, and not in the queue yet.
+    Filing,
     /// A new bug was filed for it.
     Filed,
     /// An open issue already said the same, and the item was added to it as a comment.
     Added,
+    /// The tracker refused it, and the item is open again.
+    Refused,
 }

@@ -75,9 +75,34 @@ impl RetroHeld {
         if cleanup { Together::Cleanup } else { Together::OneJob }
     }
 
-    /// Whether the foot bar is drawn: an item is ticked, or it names the Job its press started.
+    /// Whether the foot bar is drawn: an item is ticked, it names the Job its press started, or an item is filing.
     fn bar_shown(&self) -> bool {
-        !self.ticked_open().is_empty() || self.together.is_some()
+        !self.ticked_open().is_empty() || self.together.is_some() || self.filing()
+    }
+
+    /// Whether an item the press sent to the cleanup queue is not in it yet.
+    fn filing(&self) -> bool {
+        self.filed.values().any(|one| one.how == FiledHow::Filing)
+    }
+
+    /// Where each item stands in the cleanup queue, as Fleet's read says: a refused one shows Fleet's reason and is
+    /// open again. Whether one is still filing.
+    fn filing_read(&mut self) -> bool {
+        let read: Vec<LessonFiled> = self.items().iter().filter_map(|item| item.cleanup_filing.clone()).collect();
+        for one in read {
+            match one.how {
+                FiledHow::Refused => {
+                    self.filed.remove(&one.lesson_id);
+                    if let Some(why) = one.why.clone() {
+                        self.said.insert(one.lesson_id.clone(), why.into());
+                    }
+                }
+                _ => {
+                    self.filed.insert(one.lesson_id.clone(), one);
+                }
+            }
+        }
+        self.filing()
     }
 
     fn item_mut(&mut self, item: &str) -> Option<&mut RetroItem> {
@@ -223,11 +248,14 @@ impl Together {
     }
 }
 
+/// How long the pane waits before reading the retro again while an item is filing.
+const FILING_READ: std::time::Duration = std::time::Duration::from_millis(1500);
+
 /// What an item's issue chip says on hover.
 fn filed_tip(filed: &LessonFiled) -> String {
-    match filed.how {
-        FiledHow::Filed => "Filed for the Cleanup Job".to_string(),
-        FiledHow::Added => format!("Added to {}", filed.issue),
+    match (filed.how, filed.issue.as_deref()) {
+        (FiledHow::Added, Some(issue)) => format!("Added to {issue}"),
+        _ => "Filed for the Cleanup Job".to_string(),
     }
 }
 
@@ -327,6 +355,9 @@ impl JobView {
                 // A read that failed leaves the one held where it is.
                 if read.is_ok() || !matches!(held.read, Some(Ok(_))) {
                     held.read = Some(read);
+                }
+                if held.filing_read() {
+                    this.read_filing_later(&job, cx);
                 }
                 cx.notify();
             },
@@ -439,7 +470,8 @@ impl JobView {
     /// Clear, or Esc: the ticks go and the bar with them. Says whether there was a bar to clear.
     pub(super) fn retro_clear(&mut self, job: &SharedString, cx: &mut Context<Self>) -> bool {
         let Some(held) = self.pages.get_mut(job).map(|page| &mut page.bands.goal.retro) else { return false };
-        if held.starting || !held.bar_shown() {
+        // Items filing are not his to clear: they land on their own.
+        if held.starting || (held.ticked_open().is_empty() && held.together.is_none()) {
             return false;
         }
         held.ticked.clear();
@@ -461,6 +493,13 @@ impl JobView {
         held.starting = true;
         held.together_said = None;
         held.acting.extend(ids.iter().cloned());
+        // Each row says Filing from the press, not from Fleet's answer: `bd` runs for seconds an item.
+        if sends == Together::Cleanup {
+            for id in &ids {
+                held.said.remove(id);
+                held.filed.insert(id.clone(), LessonFiled { lesson_id: id.clone(), how: FiledHow::Filing, issue: None, why: None });
+            }
+        }
         let body = ipc::encode(&StartLessonsSession { lesson_ids: ids.clone() });
         let job = job.clone();
         let done: super::wire::Done = Box::new(move |this, answer, _, cx| {
@@ -471,22 +510,21 @@ impl JobView {
             }
             match answer {
                 Err(why) => {
-                    held.together_said = Some(why.clone().into());
-                    // Those filed before a refusal stay filed, so each item is read again to say where it stands.
-                    if let (Together::Cleanup, Some(since)) = (sends, held.since.clone()) {
-                        this.read_retro(&job, since, cx);
+                    // Refused, so nothing was claimed: no row is filing.
+                    for id in &ids {
+                        held.filed.remove(id);
                     }
+                    held.together_said = Some(why.clone().into());
                     this.tell_failed(sends.refused(), why, cx);
                 }
                 Ok(bytes) if bytes.is_empty() && sends == Together::Cleanup => {
-                    for filed in crate::mock::lessons_filed(&ids) {
-                        if let Some(one) = held.item_mut(&filed.lesson_id) {
-                            fold_mock(one, Act::File);
-                            one.issue_filed = Some(filed.issue.clone());
+                    for id in &ids {
+                        if let Some(one) = held.item_mut(id) {
+                            one.state = LessonState::from_wire("agreed");
                         }
-                        held.ticked.remove(&filed.lesson_id);
-                        held.filed.insert(filed.lesson_id.clone(), filed);
+                        held.ticked.remove(id);
                     }
+                    this.land_mock_filing(&job, ids.clone(), cx);
                 }
                 Ok(bytes) => {
                     let started = if bytes.is_empty() {
@@ -515,8 +553,12 @@ impl JobView {
                         held.ticked.remove(id);
                     }
                     match started {
-                        // Filed for cleanup: no Job, so the bar goes with the ticks.
-                        Some(started) if started.is_empty() => {}
+                        // Sent to the cleanup queue: no Job, and the retro is read again until each item lands.
+                        Some(started) if started.is_empty() => {
+                            if held.filing() {
+                                this.read_filing_later(&job, cx);
+                            }
+                        }
                         Some(started) => held.together = Some(started),
                         // An answer that will not read: the retro is read again, so each item says where it stands.
                         None => {
@@ -533,12 +575,48 @@ impl JobView {
         cx.notify();
     }
 
-    /// The bar at the pane's foot: while items are ticked, the press and Clear; once pressed, the Job it started.
+    /// Read the retro again in a moment, while an item is still going to the cleanup queue.
+    fn read_filing_later(&mut self, job: &SharedString, cx: &mut Context<Self>) {
+        let Some(since) = self.pages.get(job).and_then(|page| page.bands.goal.retro.since.clone()) else { return };
+        let job = job.clone();
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(FILING_READ).await;
+            let _ = this.update(cx, |this, cx| this.read_retro(&job, since, cx));
+        })
+        .detach();
+    }
+
+    /// On mock data, which has no Fleet: each item lands in the queue in turn, as `bd` takes seconds over each.
+    fn land_mock_filing(&mut self, job: &SharedString, ids: Vec<String>, cx: &mut Context<Self>) {
+        let job = job.clone();
+        cx.spawn(async move |this, cx| {
+            for filed in crate::mock::lessons_filed(&ids) {
+                cx.background_executor().timer(crate::mock::FILING_EACH).await;
+                let landed = this.update(cx, |this, cx| {
+                    let Some(held) = this.pages.get_mut(&job).map(|page| &mut page.bands.goal.retro) else { return false };
+                    if let Some(one) = held.item_mut(&filed.lesson_id) {
+                        one.issue_filed = filed.issue.clone();
+                    }
+                    held.filed.insert(filed.lesson_id.clone(), filed);
+                    cx.notify();
+                    true
+                });
+                if !matches!(landed, Ok(true)) {
+                    return;
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// The bar at the pane's foot: while items are ticked, the press and Clear; once pressed, the Job it started, or
+    /// Filing while an item goes to the cleanup queue.
     fn retro_bar(&self, job: &SharedString, held: &RetroHeld, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         if !held.bar_shown() {
             return None;
         }
-        let clear = {
+        let filing = held.filing();
+        let clear = (!filing).then(|| {
             let job = job.clone();
             labelled(
                 button(look, "retro-clear", "Clear", Tone::Ghost, false, None, !held.starting)
@@ -554,8 +632,8 @@ impl JobView {
                 Role::Button,
                 "Clear",
             )
-        };
-        let lead = match held.together.as_deref().filter(|_| held.ticked_open().is_empty()) {
+        });
+        let lead = match held.together.as_deref().filter(|_| held.ticked_open().is_empty() && !filing) {
             // The Job the press started, named. Cleanup's switch joins it here once it exists.
             Some(started) => {
                 let name = self.record(started, cx).and_then(|job| job.title.clone()).unwrap_or_else(|| "Job started".to_string());
@@ -571,6 +649,15 @@ impl JobView {
                     .child(div().min_w_0().truncate().child(SharedString::from(name.clone())));
                 self.opens(started, "retro-together".into(), format!("Open {name}"), cx, row)
             }
+            // Working, so no press and no toast: each row says when its item lands.
+            None if filing => labelled(
+                button(look, "retro-together", "Filing", Tone::Primary, false, None, false)
+                    .child(super::walks_tab::spinning(glyph(look, "loader-circle", Size::Small, look.color(token::TEXT_ON_ACCENT)), "retro-filing", look))
+                    .tooltip(tip("Each ticked item is going to the cleanup queue")),
+                Role::Button,
+                "Filing",
+            )
+            .into_any_element(),
             None => {
                 let sends = held.sends();
                 let job = job.clone();
@@ -602,7 +689,7 @@ impl JobView {
             .bg(look.color(token::BG_RAISED))
             .text_size(look.length(token::TEXT_SM))
             .line_height(look.length(token::LEADING_SM))
-            .child(div().flex().items_center().gap(look.length(token::SPACE_2)).child(lead).child(clear))
+            .child(div().flex().items_center().gap(look.length(token::SPACE_2)).child(lead).children(clear))
             .children(held.together_said.clone().map(|why| refusal(look, "retro-together-said", why)));
         Some(labelled(bar, Role::Toolbar, "Ticked items").into_any_element())
     }
@@ -637,6 +724,7 @@ impl JobView {
     fn retro_item(&self, job: &SharedString, retro: &Retro, item: &RetroItem, look: &Look, cx: &Context<Self>) -> AnyElement {
         let held = self.pages.get(job).map(|page| &page.bands.goal.retro);
         let filed = held.and_then(|held| held.filed.get(&item.id));
+        let landed = filed.filter(|one| one.how != FiledHow::Filing && one.issue.is_some());
         let title = title_of(item).to_string();
         let small = || div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS));
         let chips = div()
@@ -645,12 +733,12 @@ impl JobView {
             .gap(look.length(token::SPACE_1))
             .children(item.reopened.is_some().then(|| super::records::chip(look, token::STATUS_COMPLETED_FAILED, BACK_AGAIN)))
             .child(reader_chip(look, reader_of(item), item.lands_in))
-            .children(filed.map(|filed| {
-                let chip = super::records::chip(look, token::STATUS_HANDED_IN, &filed.issue)
+            .children(landed.and_then(|filed| Some((filed, filed.issue.clone()?))).map(|(filed, issue)| {
+                let chip = super::records::chip(look, token::STATUS_HANDED_IN, &issue)
                     .id(SharedString::from(format!("retro-filed:{}", item.id)))
                     .font_family(mono(look))
                     .tooltip(tip(filed_tip(filed)));
-                labelled(chip, Role::Label, filed.issue.clone())
+                labelled(chip, Role::Label, issue)
             }));
         let cites = item.evidence.iter().enumerate().map(|(at, cite)| {
             let row = small()
@@ -694,7 +782,9 @@ impl JobView {
                 )
             });
             Some(div().flex().flex_wrap().gap(look.length(token::SPACE_2)).children(acts.collect::<Vec<_>>()).into_any_element())
-        } else if filed.is_some() {
+        } else if filed.is_some_and(|one| one.how == FiledHow::Filing) {
+            Some(filing_line(look, &item.id, &title))
+        } else if landed.is_some() {
             // Its issue chip says what came of it.
             None
         } else {
@@ -814,6 +904,25 @@ impl JobView {
         }
         kept.then(|| came_line(look, &key, "check", token::STATUS_COMPLETED_SUCCESS, "Kept"))
     }
+}
+
+/// An item on its way to the cleanup queue: a turning mark and Filing, until its chip lands.
+fn filing_line(look: &Look, item: &str, title: &str) -> AnyElement {
+    labelled(
+        div()
+            .id(SharedString::from(format!("retro-filing:{item}")))
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .text_size(look.length(token::TEXT_XS))
+            .line_height(look.length(token::LEADING_XS))
+            .text_color(look.color(token::FG_MUTED))
+            .child(super::walks_tab::spinning(glyph(look, "loader-circle", Size::Small, look.color(token::FG_MUTED)), &format!("retro-filing:{item}"), look))
+            .child("Filing"),
+        Role::Status,
+        format!("Filing {title}"),
+    )
+    .into_any_element()
 }
 
 fn came_line(look: &Look, key: &str, icon: &'static str, hue: crate::look::Token, said: &str) -> AnyElement {

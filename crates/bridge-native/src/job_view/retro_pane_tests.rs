@@ -125,22 +125,54 @@ fn the_press_reads_file_for_cleanup_while_every_ticked_item_has_a_cleanup_queue(
     assert!(drawn(cx, Role::Button, "File for cleanup"));
 }
 
+/// The mock's queue takes this long over each item.
+fn one_item_files(cx: &mut gpui::VisualTestContext) {
+    cx.executor().advance_clock(crate::mock::FILING_EACH);
+    cx.run_until_parked();
+    redraw(cx);
+}
+
 #[gpui::test]
-fn file_for_cleanup_posts_the_ticked_ids_and_each_item_wears_its_issue(cx: &mut gpui::TestAppContext) {
+fn file_for_cleanup_shows_filing_at_once_and_each_row_steps_to_its_issue(cx: &mut gpui::TestAppContext) {
     let (view, cx) = opened(cx);
     press(cx, Role::CheckBox, &format!("Tick {NOTICE}"));
     press(cx, Role::CheckBox, &format!("Tick {WRONG_SLOT}"));
     press(cx, Role::Button, "File for cleanup");
     assert_eq!(together(&view, cx), [vec!["mock-42:1:5".to_string(), "mock-42:1:6".to_string()]], "the same one post");
-    assert!(drawn(cx, Role::Label, "armada-x1k3") && drawn(cx, Role::Label, "armada-c7q2"), "each item wears its issue");
-    assert!(!drawn(cx, Role::Status, "Filed as armada-x1k3"), "the chip says it once");
-    assert!(!drawn(cx, Role::Toolbar, BAR), "no Job to name, so the bar goes");
+    assert!(drawn(cx, Role::Button, "Filing") && !drawn(cx, Role::Button, "Clear"), "the press says it is working");
+    assert!(drawn(cx, Role::Status, &format!("Filing {NOTICE}")) && drawn(cx, Role::Status, &format!("Filing {WRONG_SLOT}")));
     assert!(!drawn(cx, Role::CheckBox, &format!("Tick {NOTICE}")), "and the item takes no tick now");
+
+    one_item_files(cx);
+    assert!(drawn(cx, Role::Label, "armada-x1k3") && !drawn(cx, Role::Status, &format!("Filing {NOTICE}")), "the first lands");
+    assert!(drawn(cx, Role::Status, &format!("Filing {WRONG_SLOT}")) && drawn(cx, Role::Button, "Filing"), "the second is still filing");
+
+    one_item_files(cx);
+    assert!(drawn(cx, Role::Label, "armada-c7q2"), "each item wears its issue");
+    assert!(!drawn(cx, Role::Status, "Filed as armada-x1k3"), "the chip says it once");
+    assert!(!drawn(cx, Role::Toolbar, BAR), "no Job to name and nothing filing, so the bar goes");
+}
+
+#[test]
+fn a_read_that_says_refused_puts_fleets_reason_on_the_row_and_one_still_filing_reads_again() {
+    let mut retro = ipc::decode::<ipc::Retro>("Retro", include_bytes!("../../fixtures/done-card-retro.json")).expect("the fixture");
+    let filed = |id: &str, how, why: Option<&str>| ipc::LessonFiled { lesson_id: id.into(), how, issue: None, why: why.map(Into::into) };
+    for item in &mut retro.items {
+        item.cleanup_filing = match item.id.as_str() {
+            "mock-42:1:5" => Some(filed("mock-42:1:5", ipc::FiledHow::Refused, Some("bd: database is locked"))),
+            "mock-42:1:6" => Some(filed("mock-42:1:6", ipc::FiledHow::Filing, None)),
+            _ => None,
+        };
+    }
+    let mut held = super::RetroHeld { read: Some(Ok(retro)), ..Default::default() };
+    assert!(held.filing_read(), "one is still filing, so the retro is read again");
+    assert_eq!(held.said.get("mock-42:1:5").map(|why| why.to_string()).as_deref(), Some("bd: database is locked"));
+    assert!(!held.filed.contains_key("mock-42:1:5"), "the refused row is open again, with no Filing");
 }
 
 #[test]
 fn an_issue_chip_says_whether_the_item_was_filed_or_added() {
-    let filed = |how| ipc::LessonFiled { lesson_id: "mock-42:1:5".into(), issue: "armada-c7q2".into(), how };
+    let filed = |how| ipc::LessonFiled { lesson_id: "mock-42:1:5".into(), how, issue: Some("armada-c7q2".into()), why: None };
     assert_eq!(super::filed_tip(&filed(ipc::FiledHow::Filed)), "Filed for the Cleanup Job");
     assert_eq!(super::filed_tip(&filed(ipc::FiledHow::Added)), "Added to armada-c7q2");
 }

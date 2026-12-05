@@ -245,33 +245,71 @@ async fn items_in_two_repositories_or_one_not_open_are_refused_and_stay_open() {
     assert_eq!(alone.lessons[0].state.as_wire(), "agreed");
 }
 
-/// His ticked items, where the repository keeps a cleanup queue: each filed there, or added to the open issue that
-/// says it already, and no Job.
+/// The ids of `titles`, kept as the items of one retro of `job`, in order.
+async fn kept_together(rig: &Rig, job: &SessionId, titles: &[&str]) -> Vec<String> {
+    let lines: Vec<RetroLine> = titles.iter().map(|title| RetroLine { title: Some(title.to_string()), ..line(Some(LessonReader::Owner)) }).collect();
+    let mut store = rig.fleet.store().lock().await;
+    let retro = store.record_session_retro(job.as_str(), None, AT, "m", None, &lines, &Timestamp::from_rfc3339(AT)).expect("kept");
+    (0..titles.len()).map(|at| session_lesson_id(job.as_str(), retro, at)).collect()
+}
+
+/// Lets a held queue go however the test ends, so a failed assertion does not leave `bd` waiting forever.
+struct LetGo(Arc<FakeCleanupQueue>);
+
+impl Drop for LetGo {
+    fn drop(&mut self) {
+        self.0.release();
+    }
+}
+
+/// Where each item stands in the cleanup queue, as the retro reads now.
+async fn filing(rig: &Rig, job: &SessionId) -> Vec<Option<(ipc::FiledHow, Option<String>)>> {
+    let retro = rig.fleet.get_session_retro(job.as_str().to_string(), None).await.expect("read");
+    retro.items.iter().map(|item| item.cleanup_filing.as_ref().map(|one| (one.how, one.issue.clone()))).collect()
+}
+
+/// [`filing`] once no item is `filing`.
+async fn landed(rig: &Rig, job: &SessionId) -> Vec<Option<(ipc::FiledHow, Option<String>)>> {
+    for _ in 0..500 {
+        let now = filing(rig, job).await;
+        if !now.iter().flatten().any(|(how, _)| *how == ipc::FiledHow::Filing) {
+            return now;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("still filing: {:?}", filing(rig, job).await);
+}
+
+/// His ticked items, where the repository keeps a cleanup queue: the press is answered before `bd` is done, every
+/// item `filing`, and then each is filed there, or added to the open issue that says it already, and no Job starts.
 #[tokio::test]
-async fn with_a_cleanup_queue_ticked_items_are_filed_or_added_and_no_job_starts() {
+async fn with_a_cleanup_queue_the_press_answers_at_once_and_each_item_steps_from_filing_to_filed() {
     let queue = Arc::new(FakeCleanupQueue::empty().holding("cleanup-0", "The slot was not named"));
     let planted = Arc::clone(&queue);
     let rig = rig_fitted(move |fittings| fittings.trackers = Arc::new(FakeTrackers::empty().with_cleanup(planted)));
     let job = rig.start().await;
-    let mut lessons = Vec::new();
-    for title in ["Bare vitest ran every suite", "The slot was not named"] {
-        lessons.push(kept(&rig, &job, RetroLine { title: Some(title.to_string()), ..line(Some(LessonReader::Owner)) }).await);
-    }
+    let lessons = kept_together(&rig, &job, &["Bare vitest ran every suite", "The slot was not named"]).await;
     let retro = rig.fleet.get_session_retro(job.as_str().to_string(), None).await.expect("read");
     assert!(retro.items.iter().all(|item| item.for_cleanup), "each item says Start files it");
     let before = jobs(&rig).await;
 
-    let filed = Arc::clone(&rig.fleet).start_lessons_session(lessons.clone()).await.expect("filed");
+    queue.hold();
+    let _let_go = LetGo(Arc::clone(&queue));
+    let answered = Arc::clone(&rig.fleet).start_lessons_session(lessons.clone()).await.expect("answered");
+    assert!(queue.filed().is_empty() && queue.comments().is_empty(), "answered while bd is still running");
     assert_eq!(jobs(&rig).await, before, "no Job");
-    assert!(filed.session_id.is_empty() && filed.brief.is_empty());
-    let how: Vec<(String, String, ipc::FiledHow)> = filed.filed.iter().map(|one| (one.lesson_id.clone(), one.issue.clone(), one.how)).collect();
+    assert!(answered.session_id.is_empty() && answered.brief.is_empty());
+    assert!(answered.filed.iter().all(|one| one.how == ipc::FiledHow::Filing && one.issue.is_none()), "{:?}", answered.filed);
+    assert_eq!(answered.filed.iter().map(|one| one.lesson_id.clone()).collect::<Vec<_>>(), lessons);
+    assert!(answered.lessons.iter().all(|one| one.state.as_wire() == "agreed"), "claimed, so a second press takes none");
+    assert_eq!(filing(&rig, &job).await, [Some((ipc::FiledHow::Filing, None)), Some((ipc::FiledHow::Filing, None))]);
+
+    queue.release();
     assert_eq!(
-        how,
-        [
-            (lessons[0].clone(), "cleanup-1".to_string(), ipc::FiledHow::Filed),
-            (lessons[1].clone(), "cleanup-0".to_string(), ipc::FiledHow::Added),
-        ]
+        landed(&rig, &job).await,
+        [Some((ipc::FiledHow::Filed, Some("cleanup-1".to_string()))), Some((ipc::FiledHow::Added, Some("cleanup-0".to_string())))]
     );
+    assert_eq!(jobs(&rig).await, before, "still no Job");
     let bug = &queue.filed()[0];
     assert_eq!((bug.title.as_str(), bug.priority), ("Bare vitest ran every suite", 2));
     assert!(bug.body.contains("The agent waited on the browser suite.") && bug.body.contains(FACT), "{}", bug.body);
@@ -279,7 +317,26 @@ async fn with_a_cleanup_queue_ticked_items_are_filed_or_added_and_no_job_starts(
     let (on, said) = &queue.comments()[0];
     assert_eq!(on, "cleanup-0");
     assert!(said.contains("The slot was not named") && said.contains("It is from the retro of"), "{said}");
-    for (lesson, issue) in filed.lessons.iter().zip(["cleanup-1", "cleanup-0"]) {
-        assert_eq!((lesson.state.as_wire(), lesson.issue_filed.as_deref(), lesson.session_proposed.as_deref()), ("agreed", Some(issue), None));
+    let retro = rig.fleet.get_session_retro(job.as_str().to_string(), None).await.expect("read");
+    for (item, issue) in retro.items.iter().zip(["cleanup-1", "cleanup-0"]) {
+        assert_eq!((item.state.map(|state| state.as_wire()), item.issue_filed.as_deref()), (Some("agreed"), Some(issue)));
     }
+}
+
+/// One item the tracker refuses is open again with its reason, and the others are filed.
+#[tokio::test]
+async fn an_item_the_cleanup_queue_refuses_is_open_with_its_reason_and_the_rest_carry_on() {
+    let queue = Arc::new(FakeCleanupQueue::empty().refusing("The slot was not named"));
+    let planted = Arc::clone(&queue);
+    let rig = rig_fitted(move |fittings| fittings.trackers = Arc::new(FakeTrackers::empty().with_cleanup(planted)));
+    let job = rig.start().await;
+    let lessons = kept_together(&rig, &job, &["The slot was not named", "Bare vitest ran every suite"]).await;
+    Arc::clone(&rig.fleet).start_lessons_session(lessons).await.expect("answered");
+    let now = landed(&rig, &job).await;
+    assert_eq!(now[0].as_ref().map(|(how, _)| *how), Some(ipc::FiledHow::Refused));
+    assert_eq!(now[1], Some((ipc::FiledHow::Filed, Some("cleanup-1".to_string()))), "the next one carried on");
+    let retro = rig.fleet.get_session_retro(job.as_str().to_string(), None).await.expect("read");
+    assert_eq!(retro.items[0].state.map(|state| state.as_wire()), Some("open"));
+    let why = retro.items[0].cleanup_filing.as_ref().and_then(|one| one.why.clone()).unwrap_or_default();
+    assert!(why.contains("the fake bd refused it"), "{why}");
 }

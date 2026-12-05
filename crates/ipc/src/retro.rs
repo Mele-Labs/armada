@@ -115,6 +115,10 @@ pub struct RetroItem {
     /// Cleanup Job and starts no Job. Absent where it keeps none. Since 4 Dec 2026.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub for_cleanup: bool,
+    /// Where it stands in the cleanup queue since a press sent it there, while this Fleet runs. Absent before, and
+    /// after a restart. Since 4 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cleanup_filing: Option<crate::LessonFiled>,
 }
 
 /// The earlier item an item brings back, and the fix it was resolved with.
