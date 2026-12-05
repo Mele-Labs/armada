@@ -156,6 +156,8 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         "usage-week" | "usage-loading" | "usage-empty" | "usage-failed" | "usage-apply-failed" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, with the Vitals page on tonight's stall, and on a reading that has not come.
         "vitals-stall" | "vitals-loading" => include_bytes!("../fixtures/jobs-many.json"),
+        // The same Jobs, with the Design place on its fixture components (`design/mock.rs`).
+        "design-place" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, with Kit over the Mac link: rows in every mark and a clash, every row the same, and no Mac linked.
         "kit-sync" | "kit-in-step" | "kit-unlinked" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, for the thread find walk.

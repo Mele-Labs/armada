@@ -1,0 +1,180 @@
+//! What the Design place shows, worked out from its components: which cards stand in Asks you and which in the library,
+//! in the order the sort names and narrowed by the find box's words, and where the arrows take the keys across the grid.
+
+use crate::job_view::rank::Pose;
+
+/// How many cards stand across a row.
+pub const ACROSS: usize = 3;
+
+/// What sort of thing a component is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Kind {
+    Block,
+    Card,
+    Part,
+}
+
+impl Kind {
+    pub fn said(self) -> &'static str {
+        match self {
+            Kind::Block => "Block",
+            Kind::Card => "Card",
+            Kind::Part => "Part",
+        }
+    }
+}
+
+/// Where a component stands: proposed by a Job and waiting for his Approve, or in the library.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Standing {
+    Proposed { by: &'static str, ago: &'static str, changes_asked: bool },
+    Library,
+}
+
+/// A chip as a specimen draws it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ChipFace {
+    Merged,
+    Running,
+    Failed,
+}
+
+/// A button as a specimen draws it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ButtonFace {
+    Primary,
+    Secondary,
+    Off,
+}
+
+/// A component drawn live: the rank block, a block page on fixture data, a chip or a button.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Specimen {
+    /// The live rank block, which takes drags and keys.
+    RankLive,
+    /// The rank block in one pose, taking no press.
+    Rank(Pose),
+    /// The block document of this title in the fixture, drawn as its card's miniature.
+    Page(&'static str),
+    Chip(ChipFace),
+    Button(ButtonFace),
+}
+
+/// One state on a component's page: what it is called and what draws it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct State {
+    pub label: &'static str,
+    pub specimen: Specimen,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Component {
+    pub name: &'static str,
+    pub kind: Kind,
+    pub standing: Standing,
+    /// How long ago it was made or proposed, in minutes: the Recent sort's order.
+    pub minutes_ago: u32,
+    /// What its card in the grid draws.
+    pub face: Specimen,
+    pub states: Vec<State>,
+    pub used_in: &'static str,
+    pub code: &'static str,
+    pub tokens: &'static str,
+}
+
+impl Component {
+    pub fn proposed(&self) -> bool {
+        matches!(self.standing, Standing::Proposed { .. })
+    }
+
+    /// The line under the name on its page.
+    pub fn line(&self) -> String {
+        match &self.standing {
+            Standing::Proposed { by, ago, .. } => format!("{} \u{b7} proposed by {by}, {ago} ago \u{b7} not in the library yet", self.kind.said()),
+            Standing::Library => format!("{} \u{b7} in the library", self.kind.said()),
+        }
+    }
+
+    /// Whether the find box's words find it: in its name or its kind, in any case.
+    fn found_by(&self, words: &str) -> bool {
+        let words = words.trim().to_lowercase();
+        words.is_empty() || self.name.to_lowercase().contains(&words) || self.kind.said().to_lowercase().contains(&words)
+    }
+}
+
+/// The order the cards stand in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Sort {
+    Kind,
+    Recent,
+}
+
+impl Sort {
+    pub const ALL: [Sort; 2] = [Sort::Kind, Sort::Recent];
+
+    pub fn said(self) -> &'static str {
+        match self {
+            Sort::Kind => "Kind",
+            Sort::Recent => "Recent",
+        }
+    }
+
+    pub fn id(self) -> &'static str {
+        match self {
+            Sort::Kind => "design-sort-kind",
+            Sort::Recent => "design-sort-recent",
+        }
+    }
+}
+
+/// The place's two sections.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Section {
+    AsksYou,
+    Library,
+}
+
+impl Section {
+    pub fn said(self) -> &'static str {
+        match self {
+            Section::AsksYou => "Asks you",
+            Section::Library => "Blocks and cards",
+        }
+    }
+}
+
+/// The sections with cards to show, each with its components by their place in `all`, in the sort's order.
+pub fn shown(all: &[Component], words: &str, sort: Sort) -> Vec<(Section, Vec<usize>)> {
+    let mut sections = Vec::new();
+    for section in [Section::AsksYou, Section::Library] {
+        let mut at: Vec<usize> = (0..all.len()).filter(|one| all[*one].proposed() == (section == Section::AsksYou) && all[*one].found_by(words)).collect();
+        match sort {
+            Sort::Kind => at.sort_by_key(|one| (all[*one].kind, all[*one].name)),
+            Sort::Recent => at.sort_by_key(|one| all[*one].minutes_ago),
+        }
+        if !at.is_empty() {
+            sections.push((section, at));
+        }
+    }
+    sections
+}
+
+/// Where an arrow takes the keys from the card of component `from`: along the cards in order for left and right, a row up
+/// or down the same column for up and down, into the next section's nearest row. None where it goes nowhere.
+pub fn moved(sections: &[(Section, Vec<usize>)], from: usize, key: &str) -> Option<usize> {
+    let flat: Vec<usize> = sections.iter().flat_map(|(_, cards)| cards.iter().copied()).collect();
+    let at = flat.iter().position(|one| *one == from)?;
+    match key {
+        "left" => at.checked_sub(1).map(|to| flat[to]),
+        "right" => flat.get(at + 1).copied(),
+        "up" | "down" => {
+            // Each row of each section, top to bottom, as lists of cards.
+            let rows: Vec<&[usize]> = sections.iter().flat_map(|(_, cards)| cards.chunks(ACROSS)).collect();
+            let (row, column) = rows.iter().enumerate().find_map(|(row, cards)| cards.iter().position(|one| *one == from).map(|column| (row, column)))?;
+            let to = if key == "up" { row.checked_sub(1)? } else { row + 1 };
+            let cards = rows.get(to)?;
+            cards.get(column.min(cards.len() - 1)).copied()
+        }
+        _ => None,
+    }
+}

@@ -20,6 +20,7 @@ mod find;
 mod header;
 mod layout;
 mod notes;
+pub(crate) mod rank;
 mod sync;
 mod table;
 mod takes;
@@ -456,6 +457,18 @@ impl BlockPage {
         }
         section
     }
+}
+
+/// A document drawn as the miniature on its card, from a document on hand rather than read from Fleet: the Design place's
+/// cards draw each component this way, on fixture data. `page` names it, and no two drawn at once may share one.
+pub(crate) fn miniature(page: &str, document: BlockDocument, window: &mut Window, cx: &mut gpui::App) -> gpui::AnyView {
+    let page = page.to_string();
+    cx.new(|cx| {
+        let mut drawn = BlockPage::new(Place::Card, SharedString::from("design"), page, 1, window, cx);
+        drawn.arrived(Ok(document), cx);
+        drawn
+    })
+    .into()
 }
 
 /// A block's key: its id, or for one the Job left unnamed, where it lies in the page held, which does not move while the

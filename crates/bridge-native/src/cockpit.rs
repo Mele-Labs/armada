@@ -1,5 +1,5 @@
 //! The window's places in the title bar's strip: the Cockpit, which is the Jobs list with the home of blocks at its right until
-//! a Job is opened, then Project, Reviews and Kit, with Usage and Vitals reached by name. What the bar asks that is not a place
+//! a Job is opened, then Project, Reviews and Kit, with Usage, Vitals and Design reached by name. What the bar asks that is not a place
 //! goes on to the Jobs screen's sink.
 
 use std::rc::Rc;
@@ -29,6 +29,8 @@ pub enum Front {
     Usage,
     /// This Mac against its limits. No place in the strip: it is reached by name from the palette or `open_vitals`.
     Vitals,
+    /// The project's components, drawn live. No place in the strip: it is reached by name from the palette or `open_design`.
+    Design,
 }
 
 impl Front {
@@ -41,6 +43,7 @@ impl Front {
             Front::Features => "project",
             Front::Usage => "usage",
             Front::Vitals => "vitals",
+            Front::Design => "design",
         }
     }
 }
@@ -58,6 +61,8 @@ pub struct CockpitScreen {
     home: Option<Entity<crate::home::HomeScreen>>,
     usage: Option<Entity<crate::usage_page::UsageScreen>>,
     vitals: Option<Entity<crate::vitals::VitalsScreen>>,
+    /// The Design place, held only on the walks' fixtures until Fleet has the route.
+    design: Option<Entity<crate::design::DesignScreen>>,
     toasts: Entity<crate::toasts::Toasts>,
     /// The Fleet whose repositories a pasted pull request link is read against; the walks' own where none.
     fleet: Option<Entity<FleetConnection>>,
@@ -177,9 +182,11 @@ impl CockpitScreen {
         });
         let kit = cx.new(|cx| crate::kit::KitScreen::mock(window, cx));
         let features = cx.new(|cx| crate::project_board::ProjectScreen::mock(Some(reviews.clone()), window, cx));
+        let design = cx.new(|cx| crate::design::DesignScreen::mock(window, cx));
         let mut this = Self::new(jobs, Front::Jobs, Some(reviews), Some(kit), Some(features), None, window, cx);
         this.usage = Some(usage);
         this.vitals = Some(vitals);
+        this.design = Some(design);
         this.name_jobs(cx);
         this
     }
@@ -200,9 +207,11 @@ impl CockpitScreen {
         });
         let kit = cx.new(|cx| crate::kit::KitScreen::mock(window, cx));
         let features = cx.new(|cx| crate::project_board::ProjectScreen::mock_holding(Some(reviews.clone()), library, window, cx));
+        let design = cx.new(|cx| crate::design::DesignScreen::mock(window, cx));
         let mut this = Self::new(jobs, Front::Cockpit, Some(reviews), Some(kit), Some(features), None, window, cx);
         this.usage = Some(usage);
         this.vitals = Some(vitals);
+        this.design = Some(design);
         this.name_jobs(cx);
         this.make_home(None, window, cx);
         this
@@ -219,6 +228,13 @@ impl CockpitScreen {
     pub fn mock_vitals(jobs: Entity<JobsScreen>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mut this = Self::mock_reviews(jobs, window, cx);
         this.bring(Front::Vitals, window, cx);
+        this
+    }
+
+    /// As [`Self::mock_reviews`], with the Design place in front: `--mock design-place`.
+    pub fn mock_design(jobs: Entity<JobsScreen>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let mut this = Self::mock_reviews(jobs, window, cx);
+        this.bring(Front::Design, window, cx);
         this
     }
 
@@ -307,6 +323,7 @@ impl CockpitScreen {
                 Asked::Place("project") => Some(Front::Features),
                 Asked::Place("usage") => Some(Front::Usage),
                 Asked::Place("vitals") => Some(Front::Vitals),
+                Asked::Place("design") => Some(Front::Design),
                 _ => None,
             };
             match to {
@@ -343,7 +360,7 @@ impl CockpitScreen {
             }
         }));
         let scope = scope_of(cx);
-        let mut this = CockpitScreen { jobs, front, cockpit, within: cx.focus_handle(), reviews, kit, features, home: None, usage: None, vitals: None, toasts, fleet: fleet.cloned(), scope, _subs: subs };
+        let mut this = CockpitScreen { jobs, front, cockpit, within: cx.focus_handle(), reviews, kit, features, home: None, usage: None, vitals: None, design: None, toasts, fleet: fleet.cloned(), scope, _subs: subs };
         this.name_jobs(cx);
         this.show_places(cx);
         this
@@ -406,7 +423,7 @@ impl CockpitScreen {
     pub fn bring(&mut self, to: Front, window: &mut Window, cx: &mut Context<Self>) {
         // In the Cockpit the Jobs screen is the Cockpit.
         let to = if self.cockpit && to == Front::Jobs { Front::Cockpit } else { to };
-        if to == self.front || (to == Front::Reviews && self.reviews.is_none()) || (to == Front::Kit && self.kit.is_none()) || (to == Front::Features && self.features.is_none()) || (to == Front::Usage && self.usage.is_none()) || (to == Front::Vitals && self.vitals.is_none()) {
+        if to == self.front || (to == Front::Reviews && self.reviews.is_none()) || (to == Front::Kit && self.kit.is_none()) || (to == Front::Features && self.features.is_none()) || (to == Front::Usage && self.usage.is_none()) || (to == Front::Vitals && self.vitals.is_none()) || (to == Front::Design && self.design.is_none()) {
             return;
         }
         if self.front == Front::Reviews {
@@ -432,6 +449,11 @@ impl CockpitScreen {
         if self.front == Front::Vitals {
             if let Some(vitals) = &self.vitals {
                 vitals.update(cx, |vitals, cx| vitals.leave(cx));
+            }
+        }
+        if self.front == Front::Design {
+            if let Some(design) = &self.design {
+                design.update(cx, |design, cx| design.leave(cx));
             }
         }
         self.front = to;
@@ -477,6 +499,11 @@ impl CockpitScreen {
             Front::Vitals => {
                 if let Some(vitals) = &self.vitals {
                     vitals.update(cx, |vitals, cx| vitals.enter(window, cx));
+                }
+            }
+            Front::Design => {
+                if let Some(design) = &self.design {
+                    design.update(cx, |design, cx| design.enter(window, cx));
                 }
             }
         }
@@ -676,6 +703,11 @@ impl Render for CockpitScreen {
                 let title = crate::chrome::title_row(window, cx);
                 let vitals = self.vitals.clone().map(|vitals| vitals.into_any_element());
                 div().size_full().flex().flex_col().bg(cx.look().color(token::BG_BASE)).child(title).child(div().flex_1().min_h_0().children(vitals)).into_any_element()
+            }
+            Front::Design => {
+                let title = crate::chrome::title_row(window, cx);
+                let design = self.design.clone().map(|design| design.into_any_element());
+                div().size_full().flex().flex_col().bg(cx.look().color(token::BG_BASE)).child(title).child(div().flex_1().min_h_0().children(design)).into_any_element()
             }
         };
         // ⌘K and the bar's search open the Jobs screen's palette over whichever place is in front; the Jobs screen
