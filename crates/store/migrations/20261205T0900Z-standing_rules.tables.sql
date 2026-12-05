@@ -14,11 +14,3 @@ CREATE TABLE standing_rules_told (
     told_at    TEXT NOT NULL,
     PRIMARY KEY (rule_id, session_id)
 ) STRICT;
--- The first rule held: a fault found outside the brief goes to beads, and nobody is asked who fixes it.
-INSERT INTO standing_rules (id, text, added_by, added_at, retired_at) VALUES (
-    'standing-beads-first',
-    'Before you report a fault in Armada or in the repository, search beads (`bd search`), then comment on a match or file a new issue, then call `report_bug`. Never ask the person who fixes it.',
-    'person',
-    '2026-12-05T00:00:00Z',
-    NULL
-);
