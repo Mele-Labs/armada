@@ -102,6 +102,30 @@ pub fn explanation_again() -> String {
     EXPLAINED_AGAIN.to_string()
 }
 
+/// The Jobs Job `job` started whose Needs you rows join its own marked `from` that Job, as Fleet sends them since 1 Dec 2026.
+/// Fixture only: on `needs-you-flat` Documents written as blocks started Block schema and the first six blocks.
+pub fn rows_from_started(job: &str) -> &'static [&'static str] {
+    if scenario_is("needs-you-flat") && job == "mock-01" {
+        &["mock-02"]
+    } else {
+        &[]
+    }
+}
+
+/// Job `started`'s rows joined to `view`, each in the section Fleet gives it and marked as that Job's, titled `title`.
+pub fn join_started(view: &mut NeedsYou, started: &str, title: &str, items: &[WaitingItem], away: &dyn Fn(&str) -> bool) {
+    let from = ipc::StartedFrom { session_id: ipc::SessionId::carried(started), title: title.to_string() };
+    for mut section in needs_you(started, items, away).sections {
+        for row in &mut section.rows {
+            row.from = Some(from.clone());
+        }
+        match view.sections.iter_mut().find(|one| one.kind == section.kind) {
+            Some(one) => one.rows.append(&mut section.rows),
+            None => view.sections.push(section),
+        }
+    }
+}
+
 /// Whether the scenario last named is this one.
 pub fn scenario_is(name: &str) -> bool {
     SCENARIO.lock().is_ok_and(|named| named.as_str() == name)
@@ -224,6 +248,7 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         "review-asks" => include_bytes!("../fixtures/review-asks.json"),
         // Quiz tool for Jobs asking a plan, takes and a draft, and Quiz page in Pocket, a Job it started, a question.
         "one-ask" => include_bytes!("../fixtures/one-ask.json"),
+        "needs-you-flat" => include_bytes!("../fixtures/needs-you-flat.json"),
         // The same Jobs: the first owing a draft and two native walks, Audit the docs index a draft whose
         // row has gone, and Quiet the write-clash notices a page alone.
         // The web walk's scenario: these Jobs, the first owing one walk, of a local page.
@@ -317,6 +342,9 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         // The same Jobs, the first working five issues, one a tracker's ticket and one a #7 that sample-web has too,
         // started by one Job, starting two, one in sample-web, and forked from another.
         "job-issues" => include_bytes!("../fixtures/jobs-issues.json"),
+        // The box's Jobs, the first holding pull requests of every group, issues of its own and claimed, and its artifacts:
+        // the side pane's lists in their shared layout.
+        "side-lists" => include_bytes!("../fixtures/jobs-side-lists.json"),
         // The box's Jobs, the first holding four bays, two stranded, and clashing with the second and main.
         "job-system" => include_bytes!("../fixtures/jobs-panes.json"),
         // The tour's Jobs, for the walk that switches among them.
@@ -628,6 +656,9 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     }
     if scenario == "one-ask" {
         review_asks_ages(&mut sessions, &ONE_ASK_AGES);
+    }
+    if scenario == "needs-you-flat" {
+        review_asks_ages(&mut sessions, &FLAT_AGES);
     }
     if scenario == "claim-waits" {
         claim_waits(&mut sessions)?;
@@ -952,6 +983,8 @@ const REVIEW_ASK_AGES: [(&str, i64); 7] =
 
 /// How long ago each `one-ask` ask was put, in minutes.
 const ONE_ASK_AGES: [(&str, i64); 5] = [("plan:1", 42), ("agent-rounds", 30), ("draft:dra-101", 22), ("agent-width", 12), ("try:mock-01", 3)];
+/// How long ago each ask of `needs-you-flat` was raised, in minutes: the started Job's question a minute ago.
+const FLAT_AGES: [(&str, i64); 3] = [("agent-margin", 1), ("agent-return", 6), ("handoff:ho-7", 14)];
 
 fn review_asks_ages(sessions: &mut [SessionRecord], ages: &[(&str, i64)]) {
     for one in sessions.iter_mut() {
@@ -1293,6 +1326,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "review-grouped" => include_bytes!("../fixtures/review-grouped-threads.json"),
         "review-asks" => include_bytes!("../fixtures/review-asks-threads.json"),
         "one-ask" => include_bytes!("../fixtures/one-ask-threads.json"),
+        "needs-you-flat" => include_bytes!("../fixtures/needs-you-flat-threads.json"),
         "option-pictures" => include_bytes!("../fixtures/job-threads.json"),
         // The same threads, and the first Job's agent showing three commands to run.
         "run-commands" => include_bytes!("../fixtures/run-threads.json"),
@@ -1314,7 +1348,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "history" => include_bytes!("../fixtures/history-threads.json"),
         "thread-moved" => include_bytes!("../fixtures/moved-threads.json"),
         // The thread the box was walked against: no question or plan waiting, so the quick bar draws.
-        "job-view-composer" | "owner-fixes" | "job-panes" | "job-waits" | "job-pulls" | "job-issues" | "job-system" | "claim-waits" | "slot-wait" | "side-chat" => include_bytes!("../fixtures/composer-threads.json"),
+        "job-view-composer" | "owner-fixes" | "job-panes" | "job-waits" | "job-pulls" | "job-issues" | "side-lists" | "job-system" | "claim-waits" | "slot-wait" | "side-chat" => include_bytes!("../fixtures/composer-threads.json"),
         // The first Job's thread with a run of Bash calls, two of them commits, and the Audit Job's quiet one.
         "job-panes-more" => include_bytes!("../fixtures/panes-more-threads.json"),
         // The box's threads, with Audit the docs index ending on a message that names a Job, holds a block and an address.
@@ -2110,7 +2144,7 @@ fn call_rows_named() -> bool {
 
 /// The scenario last named is the panes' own: their reads answer only there.
 fn panes_named() -> bool {
-    SCENARIO.lock().is_ok_and(|named| matches!(named.as_str(), "job-panes" | "job-panes-more" | "job-pulls" | "job-issues" | "job-system" | "job-open" | "job-spine" | "job-workflow" | "job-lanes" | "job-lanes-marks"))
+    SCENARIO.lock().is_ok_and(|named| matches!(named.as_str(), "job-panes" | "job-panes-more" | "job-pulls" | "job-issues" | "side-lists" | "job-system" | "job-open" | "job-spine" | "job-workflow" | "job-lanes" | "job-lanes-marks"))
 }
 
 /// The leftovers card's scenario, whose PR #212 has a page and files of its own for its file press.

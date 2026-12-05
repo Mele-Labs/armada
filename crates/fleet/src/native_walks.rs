@@ -200,6 +200,12 @@ impl NativeWalks {
         self.stopped_where(|one| one.session == session);
     }
 
+    /// The pid of each walk still running, with its Job.
+    pub fn pids(&self) -> Vec<(u32, String)> {
+        let held = self.held.lock().expect("not poisoned");
+        held.iter().filter_map(|one| Some((one.child.id()?, one.session.clone()))).collect()
+    }
+
     /// Every walk: Fleet is stopping.
     pub fn stopped_all(&self) {
         self.stopped_where(|_| true);

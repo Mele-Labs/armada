@@ -27,6 +27,9 @@ use crate::base_moves::tail;
 use crate::daemon::Fleet;
 use crate::places::Asking;
 
+/// What a car's Commands carry: the Job whose push it checks, so the Vitals page puts its CPU to that Job.
+pub const JOB_ENV: &str = "ARMADA_CHECK_FOR";
+
 /// How many errors a red verdict lists before it counts the rest.
 const LISTED: usize = 10;
 
@@ -227,7 +230,7 @@ impl Fleet {
         let minutes = self.machine_settings().now().get(config::settings::WALK_BUILD_MINUTES);
         let budget = Duration::from_secs(60 * u64::try_from(minutes).unwrap_or(0));
         let width = self.places_width();
-        let mut env = vec![(checks_runner::HELD_ENV.to_string(), "1".to_string())];
+        let mut env = vec![(checks_runner::HELD_ENV.to_string(), "1".to_string()), (JOB_ENV.to_string(), car.job.clone())];
         env.extend(checks_runner::build_cap(width));
         let mut errors: Vec<CompileError> = Vec::new();
         let mut unplaced = None;
