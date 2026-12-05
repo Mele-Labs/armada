@@ -88,6 +88,8 @@ mod held_forge;
 mod link_site;
 /// A session Bridge hosts: a live process, resumed by id. Since 23.49.
 mod hosted_session;
+mod codex_turns;
+pub use codex_turns::{render_codex, run_turns, CODEX_HARNESS, CODEX_HARNESS_NAME, CODEX_ON_PATH, CODEX_TURNS};
 pub mod quiet_analyzer;
 mod operator_prompt;
 mod inline_comments;
