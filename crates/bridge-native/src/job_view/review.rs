@@ -467,7 +467,7 @@ pub(super) fn build(job: &str, waiting: &[WaitingItem], head: &ThreadHead, threa
 }
 
 /// An item for each build of the Job still to answer, open or put off, each drawn as the Ready to try card draws it.
-fn builds_to_try(job: &str, thread: &[ThreadItem]) -> Vec<Item> {
+pub(super) fn builds_to_try(job: &str, thread: &[ThreadItem]) -> Vec<Item> {
     thread
         .iter()
         .filter_map(|one| match one {
@@ -3474,5 +3474,28 @@ mod score_tests {
         let posts = view.read_with(cx, |view, _| view.mock_part_posts().to_vec());
         assert_eq!(posts.len(), 1);
         assert_eq!(posts[0].marks, [ipc::VoteMark { take: "weekly".into(), part: "metrics".into(), keep: true }]);
+    }
+
+    /// ← on the first take of a score vote in the sheet puts the last one large, and → on the last puts the first.
+    #[gpui::test]
+    fn the_arrows_wrap_round_the_takes_of_a_score_vote_in_the_sheet(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = super::super::parts_fold::rooted_job(cx, "score-takes", CHAT_MARK_JOB, gpui::size(px(1400.), px(900.)), |_| {});
+        view.update_in(cx, |view, window, cx| assert!(view.open_named(SCORE_ID, window, cx)));
+        super::super::parts_fold::redraw(cx);
+        let key = super::super::parts_card::part_key(SCORE_ID, "samples");
+        let large = |view: &Entity<JobView>, cx: &mut gpui::VisualTestContext| {
+            view.read_with(cx, |view, _| {
+                let (takes, _, chosen) = view.takes_of_key_in(CHAT_MARK_JOB, &key).expect("the vote");
+                let held = view.pages.get(CHAT_MARK_JOB).and_then(|page| page.cards.parts.large_of(&key));
+                super::super::parts_card::sheet_shown(&super::super::parts_card::sheet_order(&takes), held, chosen)
+            })
+        };
+        let first = large(&view, cx);
+        cx.simulate_keystrokes("left");
+        super::super::parts_fold::redraw(cx);
+        assert_eq!(large(&view, cx), 2, "← from the first take of three puts the last large (was {first})");
+        cx.simulate_keystrokes("right");
+        super::super::parts_fold::redraw(cx);
+        assert_eq!(large(&view, cx), first, "→ from the last wraps to the first");
     }
 }

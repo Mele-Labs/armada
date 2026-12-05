@@ -1641,17 +1641,39 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
   display: flex;
   gap: var(--space-2);
 }
-/* A score vote's take: Keep all and Drop all at its head, and its picture's named parts pressed to mark. */
+/* A score vote's take: Pick at its head, and its picture's named parts pressed to keep. The picked take is framed all the way round in the accent. */
 .pk-score .pk-art__take-head {
   flex-wrap: wrap;
 }
-.pk-score__all {
+.pk-score .pk-art__take {
+  padding: var(--space-2);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-md);
+}
+.pk-score .pk-art__take[data-picked="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.pk-score__ask {
+  margin: 0;
+  color: var(--fg-muted);
+}
+.pk-score__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: calc(var(--space-1) / 2) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--fg-inverse);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+}
+.pk-score__pick {
   display: flex;
-  gap: var(--space-2);
   margin-left: auto;
 }
 .pk-score .armada-button,
-.pk-score__untouched .armada-button,
 .pk-score__send .armada-button {
   min-height: var(--space-12);
 }
@@ -1672,7 +1694,7 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
   inset: 0;
   pointer-events: none;
 }
-/* A part's mark is a tint and a hairline all the way round in the run hue, with its glyph in a corner chip. The press reaches 48 where the part is drawn smaller. */
+/* A kept part is a tint and a hairline all the way round in the run hue, with a check in a corner chip. The press reaches 48 where the part is drawn smaller. */
 .pk-score__spot {
   position: absolute;
   padding: 0;
@@ -1698,10 +1720,6 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
   border-color: var(--run-passed);
   background: color-mix(in srgb, var(--run-passed) 18%, transparent);
 }
-.pk-score__spot[data-mark="drop"] {
-  border-color: var(--run-failed);
-  background: color-mix(in srgb, var(--run-failed) 18%, transparent);
-}
 .pk-score__glyph {
   position: absolute;
   top: calc(var(--space-1) * -1);
@@ -1713,17 +1731,6 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
 }
 .pk-score__spot[data-mark="keep"] .pk-score__glyph {
   background: var(--run-passed);
-}
-.pk-score__spot[data-mark="drop"] .pk-score__glyph {
-  background: var(--run-failed);
-}
-.pk-score__untouched {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  margin: 0;
-  color: var(--fg-muted);
 }
 .pk-art__said {
   margin: 0;
@@ -1863,7 +1870,7 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
   inset: 0;
   z-index: 50;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
   /* Without it the one column grows to a long take title, and the close button goes off the screen. */
   grid-template-columns: minmax(0, 1fr);
   padding-top: env(safe-area-inset-top);
@@ -1908,6 +1915,93 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
   object-fit: contain;
   pointer-events: none;
 }
+.pk-pictures__wait {
+  width: 100%;
+  height: 100%;
+  border-radius: var(--radius-lg);
+}
+/* A walk step's words, under its picture. */
+.pk-pictures__said {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-top: var(--border-width) solid var(--border-subtle);
+  background: var(--bg-raised);
+  color: var(--fg-default);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  overflow-wrap: anywhere;
+}
+
+/* A walk card's answers: Approve and Ask for changes at the card's foot, each a thumb's height, and the note box over them. */
+.pk-walk__answers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-top: var(--border-width) solid var(--border-subtle);
+}
+.pk-walk__note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.pk-walk__acts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.pk-walk__acts .armada-button {
+  height: auto;
+  min-height: var(--space-12);
+  padding-block: var(--space-2);
+  white-space: normal;
+}
+
+/* A walk card's step pictures: one row that scrolls across, each at its own aspect at one height, a skeleton while it is read. */
+.pk-walk-shots {
+  display: flex;
+  gap: var(--space-2);
+  overflow-x: auto;
+  padding: var(--space-3) var(--space-4) var(--space-1);
+  scroll-padding-inline: var(--space-4);
+  scroll-snap-type: x proximity;
+}
+.pk-walk-shots__item {
+  display: flex;
+  flex: none;
+  scroll-snap-align: start;
+}
+.pk-walk-shots__step {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: calc(var(--space-12) * 2);
+  padding: 0;
+  overflow: hidden;
+  border: var(--border-width) solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-sunken);
+}
+.pk-walk-shots__step:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+.pk-walk-shots__shot {
+  display: block;
+  width: auto;
+  height: 100%;
+  max-width: calc(var(--space-12) * 4);
+  object-fit: contain;
+}
+.pk-walk-shots__wait,
+.pk-walk-shots__none {
+  width: calc(var(--space-12) * 3);
+  height: 100%;
+}
+.pk-walk-shots__none {
+  background: var(--bg-hover);
+}
+
 .pk-pictures__foot {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -4087,4 +4181,16 @@ button.pk-map__row {
 }
 .pk-set-night > :not(.pk-seg) {
   flex: 0 0 6rem;
+}
+
+/* Ask for changes on takes: the note box takes the footer's width, its Send and Cancel under it. */
+.pk-art__send-back {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+}
+.pk-art__send-back-acts {
+  display: flex;
+  gap: var(--space-2);
 }

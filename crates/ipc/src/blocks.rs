@@ -621,6 +621,11 @@ impl BlockBody {
     fn words(&self) -> String {
         squeezed(&self.clone().words_mut().iter().map(|one| one.as_str()).collect::<Vec<_>>().join(" "))
     }
+
+    /// The words as the page draws them, with no inline Markdown in them: what he selects.
+    fn read_words(&self) -> String {
+        squeezed(&self.clone().words_mut().iter().map(|one| unmarked(one)).collect::<Vec<_>>().join(" "))
+    }
 }
 
 impl BlockDocument {
@@ -633,7 +638,7 @@ impl BlockDocument {
     /// Where `quote` stands, as a margin thread finds it: `None` where no block holds it, else the level-2 heading it
     /// comes under, where one does. A level-2 heading comes under itself.
     pub fn passage(&self, quote: &str) -> Option<Option<String>> {
-        let quote = squeezed(quote);
+        let quote = squeezed(&unmarked(quote));
         if quote.is_empty() {
             return None;
         }
@@ -642,7 +647,7 @@ impl BlockDocument {
             if let BlockBody::Heading { text, level: 2 } = &block.body {
                 section = Some(squeezed(text)).filter(|text| !text.is_empty());
             }
-            if block.body.words().contains(&quote) {
+            if block.body.read_words().contains(&quote) {
                 return Some(section);
             }
         }
@@ -693,6 +698,28 @@ fn block_mut<'a>(blocks: &'a mut [Block], id: &str) -> Option<&'a mut Block> {
 }
 
 /// Words with every run of white space one space, and none at either end.
+/// Inline Markdown as it reads: a link its words, and the marks of strong, emphasis and code dropped.
+fn unmarked(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find('[') {
+        out.push_str(&rest[..at]);
+        let after = &rest[at + 1..];
+        match after.find("](").and_then(|close| after[close..].find(')').map(|end| (close, close + end))) {
+            Some((close, end)) => {
+                out.push_str(&after[..close]);
+                rest = &after[end + 1..];
+            }
+            None => {
+                out.push('[');
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out.replace(['*', '`'], "")
+}
+
 fn squeezed(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }

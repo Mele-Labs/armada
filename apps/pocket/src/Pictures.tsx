@@ -6,6 +6,7 @@ import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } f
 import { Check, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { Button } from "./kit/components/primitives/Button/Button";
 import { SketchScene } from "./kit/components/compositions/SketchScene/SketchScene";
+import { Skeleton } from "./kit/components/primitives/Skeleton/Skeleton";
 import type { Scene } from "./kit/components/compositions/SketchScene/scene";
 
 import { IconButton } from "./ui";
@@ -14,11 +15,14 @@ import { IconButton } from "./ui";
 export type Picture = {
   id: string;
   title: string;
+  /** Words under the picture: a walk step's line. */
+  said?: string;
 } & (
   | {
       scene: Scene;
     }
   | {
+      /** Empty while the shot is still being read from the Mac. */
       src: string;
     }
 );
@@ -368,6 +372,8 @@ export function Pictures({
         >
           {"scene" in picture ? (
             <SketchScene key={picture.id} scene={picture.scene} title={picture.title} preview />
+          ) : picture.src === "" ? (
+            <Skeleton className="pk-pictures__wait" aria-hidden="true" />
           ) : (
             <img
               className="pk-pictures__shot"
@@ -378,6 +384,7 @@ export function Pictures({
           )}
         </div>
       </div>
+      {picture.said === undefined ? null : <p className="pk-pictures__said">{picture.said}</p>}
       {pictures.length < 2 && onPick === undefined ? null : (
         <footer className="pk-pictures__foot">
           <Button

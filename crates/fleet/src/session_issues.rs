@@ -47,6 +47,18 @@ pub const STATUS: &str = "status";
 /// Bridge draws a claimed issue as work in hand and any other as set aside.
 pub const CLAIMED: &str = "claimed";
 
+/// The detail key carrying the issue's priority as the tracker ranks it, `P0` the most urgent, where it ranks one:
+/// beads' `priority`, or a tracker field named Priority whose value is a `P` and a digit. Bridge tags and filters by it.
+pub const PRIORITY: &str = "priority";
+
+/// The priority `read` carries, as `P` and its digit: the first value of its field named Priority, read as `P1` or `1`.
+pub fn priority_of(read: &adapter_traits::ReadIssue) -> Option<String> {
+    let field = read.fields.iter().find(|field| field.name.trim().eq_ignore_ascii_case("priority"))?;
+    let said = field.values.first()?.as_written().trim().to_string();
+    let digits = said.strip_prefix(['P', 'p']).unwrap_or(&said);
+    (digits.len() == 1 && digits.chars().all(|one| one.is_ascii_digit())).then(|| format!("P{digits}"))
+}
+
 /// Stand `holder`'s row for `issue`, with `known` where the row says nothing yet. `true` where
 /// anything changed. **`pull_requests` only grows**: what `known` names is added to what the row
 /// names.
@@ -312,10 +324,12 @@ impl Fleet {
             self.lifecycle_ticket_seen(manifest_id, issue.as_str(), &read).await;
             self.assignees_seen(manifest_id.as_str(), issue.as_str(), read.assignees.iter().map(|one| one.as_written().trim().to_string()).collect());
             let status = tracker_word(&read);
+            let priority = priority_of(&read).unwrap_or_default();
             let fresh = [
                 ("title", read.title.as_written()),
                 ("state", if read.closed { "closed" } else { "open" }),
                 (STATUS, status.as_str()),
+                (PRIORITY, priority.as_str()),
                 ("address", read.url.as_written()),
             ];
             self.issue_follows(manifest_id.as_str(), &issue, &fresh).await;

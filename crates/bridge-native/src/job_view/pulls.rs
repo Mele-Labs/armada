@@ -26,36 +26,6 @@ pub(super) enum PullState {
     Closed,
 }
 
-/// The filter bar above the Pull Requests list: which of the pull requests it draws.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub(super) enum PullFilter {
-    #[default]
-    Open,
-    Merged,
-    Closed,
-}
-
-impl PullFilter {
-    const ALL: [PullFilter; 3] = [PullFilter::Open, PullFilter::Merged, PullFilter::Closed];
-
-    fn word(self) -> &'static str {
-        match self {
-            PullFilter::Open => "Open",
-            PullFilter::Merged => "Merged",
-            PullFilter::Closed => "Closed",
-        }
-    }
-
-    /// A draft is open until it merges or closes.
-    fn holds(self, state: PullState) -> bool {
-        match self {
-            PullFilter::Open => matches!(state, PullState::Open | PullState::Draft),
-            PullFilter::Merged => state == PullState::Merged,
-            PullFilter::Closed => state == PullState::Closed,
-        }
-    }
-}
-
 /// Its Checks, as the row's mark reads them (`checksOf`).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(super) enum PullChecks {
@@ -270,6 +240,141 @@ pub(super) fn pull_of(record: &ipc::SessionRecord, one: &ipc::Attachment, from: 
         stacked_on: None,
         merge: merge_named(detail("merge_state")),
     })
+}
+
+/// A pull request closed without merging: Fleet gives its row back with its state closed, and the Pull requests tab
+/// lists it under Closed. A row given back for any other reason is let go.
+pub(super) fn closed_pull(record: &ipc::SessionRecord, one: &ipc::Attachment, from: Option<String>) -> Option<Pull> {
+    if one.state != AttachmentState::GivenBack || one.detail.get("state").map(String::as_str) != Some("closed") {
+        return None;
+    }
+    let held = ipc::Attachment { state: AttachmentState::Standing, ..one.clone() };
+    let mut pull = pull_of(record, &held, from)?;
+    pull.state = PullState::Closed;
+    Some(pull)
+}
+
+/// What the Pull requests tab reads of a row besides the pull request: when it last changed, its description, and
+/// whether it waits on him.
+#[derive(Clone, Debug, Default)]
+pub(super) struct PullFacts {
+    pub at: Option<ipc::Instant>,
+    pub body: Option<String>,
+    /// The Job's own, as Fleet marks it: opened from its branch or its commit, or claimed (`claim_pull_request`).
+    pub claimed: bool,
+    /// An approval of it waits on him, or a description the Job proposed for it.
+    pub asks: bool,
+    /// The Job that holds it, with its mark.
+    pub job: Option<super::side_card::JobRef>,
+    /// What its page said, once the pointer has rested on its row.
+    pub read: Option<super::side_card::Read>,
+}
+
+/// A pull request as the tab's row: under Needs you, Open, Merged or Closed; the chip Mine for the Job's own, else Others;
+/// its glyph in the hue of its Checks, or the accent once merged.
+pub(super) fn pull_item(pull: &Pull, facts: &PullFacts) -> super::side_list::Item {
+    use super::side_list::{Glyph, Item, Mark};
+    let group = match pull.state {
+        _ if facts.asks && !pull.ended() => 0,
+        PullState::Open | PullState::Draft => 1,
+        PullState::Merged => 2,
+        PullState::Closed => 3,
+    };
+    let checks = |hue| match pull.checks {
+        PullChecks::Passed => token::STATUS_COMPLETED_SUCCESS,
+        PullChecks::Failed => token::STATUS_COMPLETED_FAILED,
+        PullChecks::Running => hue,
+    };
+    let glyph = match pull.state {
+        PullState::Merged => Glyph { icon: "git-merge", hue: token::ACCENT, sunken: false, said: "Merged".into() },
+        PullState::Closed => Glyph { icon: "git-pull-request-closed", hue: token::FG_MUTED, sunken: true, said: "Closed".into() },
+        PullState::Draft => Glyph { icon: "git-pull-request", hue: checks(token::STATUS_RUNNING), sunken: false, said: format!("Draft. {}", checks_said(pull)) },
+        PullState::Open => Glyph { icon: "git-pull-request", hue: checks(token::STATUS_RUNNING), sunken: false, said: format!("Open. {}", checks_said(pull)) },
+    };
+    let body = facts.body.clone().filter(|body| !body.trim().is_empty());
+    let text = [body.clone(), Some(pull.branch.clone()), pull.from.clone()].into_iter().flatten().collect::<Vec<_>>().join("\n");
+    Item {
+        key: format!("pr:{}", pull.number),
+        group,
+        chip: if facts.claimed { 1 } else { 2 },
+        title: pull.title.clone(),
+        tooltip: body.map(|body| crate::job_parts::words::plain_of(&body)),
+        card: Some(pull_card(pull, facts)),
+        text,
+        at: facts.at.clone(),
+        glyph,
+        number: Some(format!("#{}", pull.number)),
+        mark: if facts.asks && !pull.ended() {
+            Some(Mark::Asks)
+        } else if pull.state == PullState::Draft {
+            Some(Mark::Draft)
+        } else {
+            None
+        },
+        name: format!("Pull request #{} {}", pull.number, pull.title),
+    }
+}
+
+/// A pull request's card: its number and title; its state, Checks and review in chips; its branch, who opened it and when,
+/// the Job that holds it and the act that moves it on; and the start of its description.
+pub(super) fn pull_card(pull: &Pull, facts: &PullFacts) -> super::side_card::Card {
+    use super::side_card::{start_of, Card, Chip, Fact};
+    use ipc::PullRequestReviewState as Review;
+    let read = facts.read.as_ref();
+    let mut chips = vec![match pull.state {
+        PullState::Merged => Chip::new("git-merge", "Merged", token::ACCENT),
+        PullState::Closed => Chip::new("git-pull-request-closed", "Closed", token::FG_MUTED),
+        PullState::Draft => Chip::new("git-pull-request-draft", "Draft", token::STATUS_NOT_STARTED),
+        PullState::Open => Chip::new("git-pull-request", "Open", token::STATUS_RUNNING),
+    }];
+    if !pull.ended() {
+        chips.push(match pull.checks {
+            PullChecks::Passed => Chip::new("circle-check", "Checks passed", token::STATUS_COMPLETED_SUCCESS),
+            PullChecks::Running => Chip::new("loader-circle", "Checks running", token::STATUS_RUNNING),
+            PullChecks::Failed => Chip::new("circle-x", "Checks failed", token::STATUS_COMPLETED_FAILED),
+        });
+        if let Some((icon, _, word, hue)) = standing_of(pull).filter(|_| pull.state != PullState::Draft) {
+            chips.push(Chip::new(icon, word, hue));
+        }
+    }
+    if let Some(review) = read.and_then(|read| read.review) {
+        chips.push(match review {
+            Review::Approved => Chip::new("badge-check", "Review approved", token::STATUS_COMPLETED_SUCCESS),
+            Review::ChangesRequested => Chip::new("message-square-warning", "Changes requested", token::STATUS_COMPLETED_FAILED),
+            Review::Required => Chip::new("eye", "Review required", token::STATUS_AWAITING_REVIEW),
+            Review::None => Chip::new("eye-off", "No review", token::FG_MUTED),
+        });
+    }
+    let mut said = Vec::new();
+    if !pull.failing.is_empty() {
+        said.push(Fact::new("Failing", pull.failing.clone()).icon("circle-x", token::STATUS_COMPLETED_FAILED));
+    }
+    if !pull.branch.is_empty() {
+        let branch = match &pull.base {
+            Some(base) => format!("{} into {base}", pull.branch),
+            None => pull.branch.clone(),
+        };
+        said.push(Fact::new("Branch", branch).mono());
+    }
+    if let Some(opened) = read.and_then(|read| read.opened()) {
+        said.push(Fact::new("Opened", opened));
+    }
+    if let Some(job) = &facts.job {
+        said.push(job.fact());
+    }
+    if let Some((_, icon, name, _)) = act_of(pull) {
+        said.push(Fact::new("Next", name).icon(icon, token::ACCENT));
+    }
+    Card {
+        kind: "Pull request",
+        icon: "git-pull-request",
+        hue: token::FG_MUTED,
+        number: format!("#{}", pull.number),
+        title: pull.title.clone(),
+        chips,
+        facts: said,
+        body: facts.body.as_deref().or_else(|| read.and_then(|read| read.body.as_deref())).and_then(start_of),
+    }
 }
 
 /// Whether the held row says something about the pull request it did not when its page was read: its
@@ -571,32 +676,110 @@ impl JobView {
         true
     }
 
-    /// Pull Requests: a filter bar, then every row of the chosen state as the Ledger draws it. None, and nothing is drawn.
-    pub(super) fn pane_pulls(&self, id: &SharedString, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
-        let all = self.pulls_of(id, cx);
-        if all.is_empty() {
+    /// The Job's pull requests and those of each Job it started, the closed ones too, each with what its row reads besides.
+    pub(super) fn pulls_listed(&self, id: &str, cx: &gpui::App) -> Vec<(Pull, PullFacts)> {
+        let Some(job) = self.record(id, cx) else { return Vec::new() };
+        let mut holders = vec![(job, None)];
+        for one in job.attachments.iter().filter(|one| one.kind == "started_to") {
+            if let Some(child) = self.record(&one.target, cx) {
+                holders.push((child, Some(child.title.clone().unwrap_or_else(|| child.id.as_str().to_string()))));
+            }
+        }
+        let mut out = Vec::new();
+        for (holder, from) in holders {
+            for one in &holder.attachments {
+                let Some(pull) = pull_of(holder, one, from.clone()).or_else(|| closed_pull(holder, one, from.clone())) else { continue };
+                let number = pull.number.to_string();
+                let asks = holder.waiting_for.iter().any(|item| item.act.as_ref().is_some_and(|act| act.kind == ipc::WaitingActKind::ApprovePr && act.target.trim_start_matches('#') == number))
+                    || holder.pull_request_drafts.iter().any(|draft| draft.number == pull.number && pull.manifest.as_deref().is_none_or(|manifest| draft.manifest_id.as_str() == manifest));
+                let read = pull.manifest.as_deref().and_then(|manifest| self.card_read(&super::side_card::card_key_pull(manifest, pull.number)));
+                let facts = PullFacts {
+                    at: Some(one.changed_at.clone()),
+                    body: one.detail.get("body").cloned(),
+                    claimed: one.detail.get("claimed").is_some_and(|said| said == "true"),
+                    asks,
+                    job: Some(super::side_card::job_ref(holder)),
+                    read,
+                };
+                out.push((pull, facts));
+            }
+        }
+        // Newest first, as the other lists are.
+        out.sort_by(|a, b| b.1.at.cmp(&a.1.at));
+        out
+    }
+
+    /// Pull requests, in the lists' shared layout: Needs you, Open, Merged, then Closed folded. Each row opens its panel,
+    /// its menu on a right press, with its act and its Judge at the right. None, and nothing is drawn.
+    pub(super) fn pane_pulls(&self, id: &SharedString, look: &Look, window: &Window, cx: &Context<Self>) -> Option<AnyElement> {
+        let listed = self.pulls_listed(id, cx);
+        if listed.is_empty() {
             return None;
         }
-        let filter = self.pull_filter;
-        // The Artifacts tab's filter tabs, so the two read the same.
-        let tabs = PullFilter::ALL
-            .into_iter()
-            .map(|one| {
-                let tab = super::story::view::filter_tab(look, SharedString::from(format!("pulls-filter:{}", one.word())), one.word(), one == filter, false).on_click(cx.listener(move |this, _, _, cx| {
-                    this.pull_filter = one;
-                    cx.notify();
-                }));
-                labelled(tab, Role::Tab, one.word()).into_any_element()
-            })
-            .collect();
-        let bar = super::story::view::filter_row(look, "pulls-filter", "Pull request state", gpui::px(0.), tabs);
-        let lines: Vec<Line> = all.into_iter().filter(|pull| filter.holds(pull.state)).map(pull_line).collect();
-        let rows: AnyElement = if lines.is_empty() {
-            div().id("pulls-none").text_size(look.length(token::TEXT_SM)).text_color(look.color(token::FG_MUTED)).child(format!("No {} pull requests.", filter.word().to_lowercase())).into_any_element()
-        } else {
-            labelled(div().id("pane-pulls").flex().flex_col().children(self.ledger_rows(lines, "pull_request", look, cx)), Role::List, "Pull requests").into_any_element()
+        let items: Vec<super::side_list::Item> = listed.iter().map(|(pull, facts)| pull_item(pull, facts)).collect();
+        let now = chrono::Local::now();
+        let draw = |item: &super::side_list::Item, on: bool| {
+            let Some((pull, _)) = listed.iter().find(|(pull, _)| format!("pr:{}", pull.number) == item.key) else { return gpui::Empty.into_any_element() };
+            self.pull_list_row(id, item, pull, on, now, look, cx)
         };
-        Some(div().flex().flex_col().child(bar).child(rows).into_any_element())
+        self.side_list(id, super::side_list::Tab::Pulls, &items, &draw, look, window, cx)
+    }
+
+    /// One pull request's row: a press opens its panel, a right press its menu; its act and its Judge stand after the time,
+    /// in a column of one width, and what Fleet refused stands under it.
+    #[allow(clippy::too_many_arguments)]
+    fn pull_list_row(&self, id: &SharedString, item: &super::side_list::Item, pull: &Pull, on: bool, now: chrono::DateTime<chrono::Local>, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let line = pull_line(pull.clone());
+        let judged = self.row_judge(&line, "pull_request", look, cx);
+        let (press, under) = judged.map_or((None, None), |(press, under)| (Some(press), under));
+        let act = self.pull_act_button(pull, &line.key, look, cx);
+        let acts = div()
+            .flex_none()
+            .w(look.length(token::H_CONTROL_SM) * 2.)
+            .flex()
+            .items_center()
+            .justify_end()
+            .children(act)
+            .child(press.unwrap_or_else(|| div().flex_none().size(look.length(token::H_CONTROL_SM)).into_any_element()));
+        let (job, key, pressed) = (id.to_string(), item.key.clone(), pull.clone());
+        let live: super::side_list::Live = {
+            let (view, job, key) = (cx.entity(), id.to_string(), item.key.clone());
+            std::rc::Rc::new(move |cx: &gpui::App| {
+                let view = view.read(cx);
+                view.pulls_listed(&job, cx).into_iter().find(|(pull, _)| format!("pr:{}", pull.number) == key).map(|(pull, facts)| pull_card(&pull, &facts))
+            })
+        };
+        let hovered = pull.clone();
+        let row = self
+            .side_row(super::side_list::Tab::Pulls, item, on, Some(acts.into_any_element()), Some(live), now, look)
+            .on_hover(cx.listener(move |this, over: &bool, window, cx| {
+                if *over {
+                    this.card_of_pull(&hovered, window, cx);
+                }
+            }))
+            .on_click(cx.listener(move |this, _, window, cx| {
+            this.list_pressed(&job, super::side_list::Tab::Pulls, &key, window, cx);
+            this.open_pull(pressed.clone(), window, cx);
+        }));
+        let row = match self.pages.get(id) {
+            Some(page) => {
+                let spot = self.spot(page, &format!("pull-menu:{}", line.key), cx);
+                let held = pull.clone();
+                let entries = Rc::new(move || pull_menu(&held));
+                self.menu_on(row.track_focus(&spot.focus), &spot, format!("Pull request #{}", pull.number), spot.focus.clone(), entries, pull_pick(pull.clone()), cx)
+            }
+            None => row,
+        };
+        let row = labelled(row, Role::Button, item.name.clone()).into_any_element();
+        div().flex().flex_col().child(row).children(under).into_any_element()
+    }
+
+    /// A pull request's row opened from the keys, as a press opens it.
+    pub(super) fn open_pull_row(&mut self, job: &str, key: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(number) = key.strip_prefix("pr:").and_then(|number| number.parse::<u64>().ok()) else { return };
+        if let Some((pull, _)) = self.pulls_listed(job, cx).into_iter().find(|(pull, _)| pull.number == number) {
+            self.open_pull(pull, window, cx);
+        }
     }
 
     /// The row (`PullRow`): framed in its hue, its lead glyph says merged or open, its number in the hue
@@ -945,6 +1128,34 @@ mod tests {
 
     fn pull(state: PullState, checks: PullChecks, auto: bool, queued: bool) -> Pull {
         Pull { number: 7, title: String::new(), branch: String::new(), address: String::new(), state, checks, failing: String::new(), auto, queued, job: "j".into(), manifest: None, from: None, base: None, root_base: None, stacked_on: None, merge: ipc::PullRequestMergeState::Unknown }
+    }
+
+    #[test]
+    fn a_pull_request_stands_under_needs_you_open_merged_or_closed_in_the_hue_of_its_checks() {
+        let facts = |asks: bool, claimed: bool| PullFacts { at: None, body: Some("Reads **clashes**.".into()), claimed, asks, job: None, read: None };
+        let open = pull(PullState::Open, PullChecks::Failed, false, false);
+        let item = pull_item(&open, &facts(true, true));
+        assert_eq!((item.group, item.chip, item.mark), (0, 1, Some(super::super::side_list::Mark::Asks)), "it waits on him: Needs you, and the Job's own: Mine");
+        assert_eq!(item.glyph.hue, token::STATUS_COMPLETED_FAILED);
+        assert_eq!(item.tooltip.as_deref(), Some("Reads clashes."), "its description, as plain words");
+        assert!(item.text.contains("clashes"), "Find reads the description");
+        let item = pull_item(&pull(PullState::Draft, PullChecks::Running, false, false), &facts(false, false));
+        assert_eq!((item.group, item.chip, item.mark, item.glyph.hue), (1, 2, Some(super::super::side_list::Mark::Draft), token::STATUS_RUNNING), "a draft is open, and one not the Job's own reads Others");
+        let item = pull_item(&pull(PullState::Merged, PullChecks::Passed, false, false), &facts(true, false));
+        assert_eq!((item.group, item.mark, item.glyph.hue), (2, None, token::ACCENT), "a merged one asks nothing");
+        let item = pull_item(&pull(PullState::Closed, PullChecks::Passed, false, false), &facts(false, false));
+        assert_eq!((item.group, item.glyph.sunken), (3, true));
+        assert_eq!(pull_item(&pull(PullState::Open, PullChecks::Passed, false, false), &facts(false, false)).glyph.hue, token::STATUS_COMPLETED_SUCCESS);
+    }
+
+    #[test]
+    fn a_closed_pull_request_given_back_is_listed_closed_and_a_claim_given_back_is_not() {
+        let record: ipc::SessionRecord = ipc::decode("SessionList", include_bytes!("../../fixtures/jobs-side-lists.json")).map(|list: ipc::SessionList| list.sessions.into_iter().next().expect("a Job")).expect("the fixture decodes");
+        let closed = record.attachments.iter().find(|one| one.target == "2195").expect("#2195");
+        assert_eq!(closed_pull(&record, closed, None).map(|pull| pull.state), Some(PullState::Closed));
+        assert!(pull_of(&record, closed, None).is_none(), "the ledger's rows still let it go");
+        let released = ipc::Attachment { detail: [("state".to_string(), "open".to_string())].into(), ..closed.clone() };
+        assert!(closed_pull(&record, &released, None).is_none());
     }
 
     #[test]

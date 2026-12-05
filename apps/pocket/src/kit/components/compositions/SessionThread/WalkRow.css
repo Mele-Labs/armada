@@ -1,0 +1,212 @@
+/* A native walk in the thread, in native's looks (`walk_card.rs`): the Operator card's frame and head band, the Walk chip in the
+   accent, and a state chip whose fill says where the walk stands. */
+.pk-walk-row {
+  list-style: none;
+  min-width: 0;
+}
+
+.pk-walk {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  border: var(--border-width) solid var(--operator-edge);
+  border-radius: calc(var(--radius-lg) * 1.5);
+  background: var(--bg-raised);
+}
+
+.pk-walk__head,
+.pk-walk__fold {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  background: var(--operator-faint);
+}
+.pk-walk__head {
+  border-bottom: var(--border-width) solid var(--operator-edge);
+}
+.pk-walk__fold {
+  padding-block: var(--space-2);
+}
+
+.pk-walk__title {
+  flex: 1 1 8ch;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-default);
+  font-size: var(--text-lg);
+  font-weight: var(--weight-heading);
+  line-height: var(--leading-lg);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pk-walk__fold .pk-walk__title {
+  font-size: var(--text-base);
+  line-height: var(--leading-base);
+}
+
+.pk-walk__kind,
+.pk-walk__read,
+.pk-walk__answered,
+.pk-walk__asked-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  height: var(--h-badge);
+  padding: 0 var(--space-2);
+  border-radius: 9999px;
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-heading);
+  line-height: var(--leading-2xs);
+  white-space: nowrap;
+}
+.pk-walk__kind {
+  background: var(--accent-muted);
+  color: var(--accent-hover);
+}
+
+/* The state's ink and fill, native's `Read::hue`. */
+.pk-walk__read,
+.pk-walk__noted {
+  --ink: var(--status-awaiting-review);
+  --ground: var(--status-awaiting-review-bg);
+}
+:is(.pk-walk__read, .pk-walk__noted):is(
+  [data-read="changing"],
+  [data-read="building"],
+  [data-read="building_changes"]
+) {
+  --ink: var(--status-running);
+  --ground: var(--status-running-bg);
+}
+:is(.pk-walk__read, .pk-walk__noted)[data-read="ready_again"] {
+  --ink: var(--status-completed-success);
+  --ground: var(--status-completed-success-bg);
+}
+:is(.pk-walk__read, .pk-walk__noted)[data-read="no_change"] {
+  --ink: var(--fg-muted);
+  --ground: var(--bg-hover);
+}
+:is(.pk-walk__read, .pk-walk__noted)[data-read="failed"] {
+  --ink: var(--fg-subtle);
+  --ground: var(--bg-hover);
+}
+.pk-walk__read {
+  background: var(--ground);
+  color: var(--ink);
+}
+
+/* His Approve or Ship it, where the card folds to the line that says so. */
+.pk-walk__answered {
+  background: var(--status-completed-success-bg);
+  color: var(--status-completed-success);
+}
+
+.pk-walk__turn {
+  animation: pk-walk-turn var(--duration-spin) linear infinite;
+}
+@keyframes pk-walk-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pk-walk__turn {
+    animation: none;
+  }
+}
+
+.pk-walk__brief {
+  margin: 0;
+  padding: var(--space-3) var(--space-4) 0;
+  color: var(--fg-default);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  overflow-wrap: anywhere;
+}
+.pk-walk__noted {
+  margin: 0;
+  padding: var(--space-2) var(--space-4) 0;
+  color: var(--ink);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+
+/* Where the buttons stand on the Mac: the walk plays there alone. */
+.pk-walk__mac {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-3) 0 0;
+  padding: var(--space-3) var(--space-4);
+  border-top: var(--border-width) solid var(--border-subtle);
+  color: var(--fg-muted);
+  font-size: var(--text-xs);
+  line-height: var(--leading-xs);
+}
+/* With nothing between them, the head's own edge is the line over it. */
+.pk-walk__head + .pk-walk__mac {
+  margin-top: 0;
+  border-top: 0;
+}
+
+/* His Ask for changes, folded to one line: the pencil, the chip, his note and when. */
+.pk-walk__asked {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-width: 0;
+  padding: var(--space-2) var(--space-4);
+}
+.pk-walk__asked-mark {
+  flex: none;
+  color: var(--status-awaiting-review);
+}
+.pk-walk__asked-chip {
+  background: var(--status-awaiting-review-bg);
+  color: var(--status-awaiting-review);
+}
+.pk-walk__asked-note {
+  display: -webkit-box;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--fg-default);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  overflow-wrap: anywhere;
+}
+.pk-walk__at {
+  flex: none;
+  color: var(--fg-muted);
+  font-size: var(--text-xs);
+}
+
+/* Where the Job showed the walk: native's quiet row, its glyph and title. */
+.pk-walk-shown {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: var(--border-width) solid color-mix(in srgb, var(--fg-default) 7%, transparent);
+  border-radius: var(--radius-lg);
+  background: color-mix(in srgb, var(--fg-default) 4%, transparent);
+  color: var(--fg-muted);
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  list-style: none;
+}
+.pk-walk-shown__title {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--fg-default);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

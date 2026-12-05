@@ -813,7 +813,8 @@ impl JobView {
         match spot {
             Some(spot) => window.focus(&spot.focus, cx),
             None if open => window.focus(&self.review_focus.list, cx),
-            None => {}
+            // The Needs you card holds the keys of an artifact it draws, as it does for the rest of what it holds.
+            None => window.focus(&self.dock_focus, cx),
         }
     }
 

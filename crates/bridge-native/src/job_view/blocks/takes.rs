@@ -117,7 +117,7 @@ impl BlockPage {
         let ask = button(look, shape, format!("blocks-ask-takes:{id}"), "Ask for changes", Press::Quiet, true)
             .tooltip(tip("Ask the Job to change the takes"))
             .on_click(cx.listener(move |this, _, _, cx| {
-                let at = this.spot(&block);
+                let at = this.begin(this.spot(&block));
                 let section = this.section_of(&block);
                 cx.emit(BlockEvent::Comment { quote: asked.clone(), block: block.clone(), section, at });
             }));

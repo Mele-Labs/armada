@@ -139,3 +139,27 @@ async fn a_note_on_a_card_title_or_a_whole_chart_stands_while_its_block_does() {
     let after = fleet().get_margin_threads(ipc::GetMarginThreads { session_id: id.clone(), document: written.path.clone() }).await.expect("threads");
     assert!(after.threads.iter().all(|one| one.gone), "with their blocks gone, so are the notes: {:?}", after.threads);
 }
+
+const MARKED: &str = r#"{"title":"Warm builds","kind":"findings","blocks":[
+    {"type":"heading","text":"Numbers"},
+    {"id":"lead","type":"prose","text":"One **warm** build saves `time`, as [the runs](#runs) show."},
+    {"id":"runs","type":"table","columns":["Run","Note"],"rows":[["cold","Run *after* the `warm` one"]]}
+]}"#;
+
+/// armada-nh4z: he selects words as the page draws them, with no Markdown in them. A note on words that cross
+/// `**strong**`, `` `code` ``, `*emphasis*` or a link, in prose or a table cell, is on words the document holds.
+#[tokio::test]
+async fn a_note_on_words_across_inline_markdown_is_found() {
+    let rig = rig_placing(None);
+    let (id, _) = a_job(&rig).await;
+    let written = write(&rig, &id, &format!(r#""document":{MARKED}"#)).await.expect("written");
+    let fleet = || Arc::clone(&rig.fleet);
+
+    let prose = fleet().comment_margin(noted(&id, &written.path, "lead", "warm build saves time, as the runs show")).await.expect("a note on the prose");
+    let one = prose.threads.iter().find(|one| one.anchor.block.as_deref() == Some("lead")).expect("kept");
+    assert_eq!((one.gone, one.anchor.section.as_deref()), (false, Some("Numbers")), "the note on prose stands: {one:?}");
+
+    let cell = fleet().comment_margin(noted(&id, &written.path, "runs", "Run after the warm one")).await.expect("a note on the cell");
+    let one = cell.threads.iter().find(|one| one.anchor.block.as_deref() == Some("runs")).expect("kept");
+    assert!(!one.gone, "the note on the cell stands: {one:?}");
+}
