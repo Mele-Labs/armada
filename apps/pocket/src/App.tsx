@@ -10,6 +10,7 @@ import { DocumentView } from "./Document";
 import { Draft } from "./Draft";
 import { start, useFleet } from "./fleet";
 import { Home } from "./Home";
+import { IdeasView, IdeaView } from "./Ideas";
 import { ToReview } from "./ToReview";
 import { Job } from "./Job";
 import { LeadView } from "./Lead";
@@ -84,6 +85,23 @@ function Screen({ route }: { route: Route }) {
       );
     case "lead":
       return <LeadView key={`${route.origin} ${route.id}`} origin={route.origin} id={route.id} />;
+    case "ideas":
+      return (
+        <IdeasView
+          key={`${route.origin} ${route.project}`}
+          origin={route.origin}
+          project={route.project}
+        />
+      );
+    case "idea":
+      return (
+        <IdeaView
+          key={`${route.origin} ${route.project} ${route.row}`}
+          origin={route.origin}
+          project={route.project}
+          row={route.row}
+        />
+      );
   }
 }
 

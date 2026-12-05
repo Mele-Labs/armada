@@ -59,6 +59,9 @@ mod job_tokens;
 mod job_view;
 mod judge_chips;
 mod judge_types;
+// The Ideas tab is drawn by the Project place once its tab is wired in.
+#[allow(dead_code)]
+mod ideas;
 mod inspect;
 mod instance;
 mod jobs;
