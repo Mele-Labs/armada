@@ -94,7 +94,7 @@ pub struct Merged {
 }
 
 /// The newest `most` merge commits on the first-parent line of the checkout at `root` that touched any of `paths`,
-/// newest first. **Only GitHub's merges read**: a subject `Merge pull request #<n> from <owner>/<branch>`, its body's
+/// newest first. **Only the forge's merge-button commits read**: a subject `Merge pull request #<n> from <owner>/<branch>`, its body's
 /// first line the title. Anything else, or a checkout git cannot read, is left out.
 pub fn merges_touching(root: &Path, paths: &[String], most: usize) -> Vec<Merged> {
     if paths.is_empty() {
