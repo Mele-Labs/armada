@@ -77,6 +77,7 @@ const SCOPES: &[&str] = &[
     "features",
     "tokens",
     "api client",
+    "file viewer",
     "project board",
     "cockpit home",
     "vitals",

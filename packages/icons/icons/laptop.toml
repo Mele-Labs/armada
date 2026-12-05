@@ -39,3 +39,10 @@
   size = "16px"
   status = "Proposed"
   notes = "Proposed 28 Nov 2026 for the Vitals page, a mock the owner has not looked at yet; he may rule it out. Refused: `activity`, reserved to the Asker view, and `gauge`, which is never a load."
+
+[[icons.laptop.usage]]
+  means = "A file of this Mac, outside any repository, on its row of the file finder"
+  group = "File viewer"
+  size = "14px"
+  status = "Proposed"
+  notes = "Proposed 4 Dec 2026 for the native walk `file-viewer`, for the owner to rule on."

@@ -1,0 +1,32 @@
+# Paths
+export PATH="$HOME/.cargo/bin:$HOME/.local/bin:/opt/homebrew/bin:$PATH"
+export EDITOR="vim"
+export LANG="en_GB.UTF-8"
+
+# History
+HISTFILE="$HOME/.zsh_history"
+HISTSIZE=50000
+SAVEHIST=50000
+setopt share_history hist_ignore_dups hist_reduce_blanks
+
+# Completion
+autoload -Uz compinit && compinit
+zstyle ':completion:*' matcher-list 'm:{a-z}={A-Z}'
+
+# Prompt: the folder, then the branch where there is one
+autoload -Uz vcs_info
+precmd() { vcs_info }
+zstyle ':vcs_info:git:*' formats ' %b'
+setopt prompt_subst
+PROMPT='%F{blue}%1~%f%F{magenta}${vcs_info_msg_0_}%f %# '
+
+# Short names
+alias ll='ls -lah'
+alias gs='git status --short'
+alias gd='git diff'
+alias gl='git log --oneline --graph -20'
+
+# Jump to a project by name
+dev() {
+  cd "$HOME/Development/$1" || return
+}

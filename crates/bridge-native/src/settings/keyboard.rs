@@ -42,6 +42,7 @@ pub const GROUPS: &[(&str, &[ActionScope])] = &[
     ("Issues", &[ActionScope::Issues, ActionScope::Report]),
     ("Projects", &[ActionScope::Projects]),
     ("Studios", &[ActionScope::OpenStudio]),
+    ("File viewer", &[ActionScope::FileViewer]),
 ];
 
 /// What each slot of a many-key act does (`SLOT_NAMES`).
@@ -85,6 +86,7 @@ fn places(scope: ActionScope) -> &'static [&'static str] {
         ActionScope::Plan => &["plan"],
         ActionScope::Thread => &["thread"],
         ActionScope::Prototype => &["prototype"],
+        ActionScope::FileViewer => &["file-viewer"],
         ActionScope::Terminal => &["terminal"],
         ActionScope::Dispatch => &["dispatch"],
         ActionScope::ReviewSheet => &["review-sheet"],

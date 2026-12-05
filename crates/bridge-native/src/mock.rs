@@ -13,6 +13,8 @@ use ipc::{
 };
 use serde::Deserialize;
 
+pub mod files;
+
 /// The scenario the last [`jobs`] call named, which the message box reads its catalogue by.
 static SCENARIO: Mutex<String> = Mutex::new(String::new());
 
@@ -272,6 +274,8 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         // The same Jobs under his projects as `jobs-projects` has them, with the Side Job not started yet: ⌘T starts it, in the
         // project the title bar names (`started_side_job`).
         "project-filter" => include_bytes!("../fixtures/side-jobs.json"),
+        // The same Jobs, for the file viewer: the checkout page's Job holds its own copy of the cart.
+        "file-viewer" => include_bytes!("../fixtures/side-jobs.json"),
         // The same Jobs on Armada, with Armada's first mate holding two things for him (`first_mate_session`).
         "first-mate" | "leads" => include_bytes!("../fixtures/side-jobs.json"),
         // One Job with only its plan waiting on him, as Fleet served it.
@@ -407,7 +411,7 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     if scenario == "check-ask" {
         check_ask_job(&mut sessions);
     }
-    if matches!(scenario, "project-filter" | "first-mate" | "leads") {
+    if matches!(scenario, "project-filter" | "file-viewer" | "first-mate" | "leads") {
         sessions.retain(|one| one.id.as_str() != SIDE_JOB);
     }
     if matches!(scenario, "first-mate" | "leads") {
@@ -416,7 +420,7 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     if scenario == "leads" {
         sessions.push(lead_session()?);
     }
-    if matches!(scenario, "jobs-projects" | "project-filter" | "first-mate" | "leads") {
+    if matches!(scenario, "jobs-projects" | "project-filter" | "file-viewer" | "first-mate" | "leads") {
         let facts = |project: &str| {
             let raw = format!(r#"{{"turn":{{"state":"idle"}},"mode":"auto","running":false,"project":"{project}"}}"#);
             ipc::decode::<ipc::HostedFacts>("HostedFacts", raw.as_bytes()).map_err(|why| why.to_string())
@@ -1226,6 +1230,11 @@ pub fn threads(scenario: &str) -> Result<HashMap<String, JobThread>, String> {
             all.insert("plan-sm-todo".to_string(), thread);
         }
     }
+    // The checkout page's Job names the line it changed, which opens the file there.
+    if scenario == "file-viewer" {
+        let said = r#"{"session_id":"mock-07","head":{"trail":{"started":"2026-11-09T12:40:00Z"}},"items":[{"kind":"row","row":{"kind":"message","id":"fv-001","at":"2026-11-09T12:41:00Z","from":{"kind":"you"},"text":"The checkout page loads twice. Can you find why?"}},{"kind":"row","row":{"kind":"message","id":"fv-002","at":"2026-11-09T12:48:00Z","from":{"kind":"agent"},"text":"`src/checkout/cart.rs:43` calls `load_cart`, and the next line calls it again, so the page reads the cart twice. I took the second call out on this Job's branch."}}]}"#;
+        all.insert("mock-07".to_string(), ipc::decode::<JobThread>("file viewer thread", said.as_bytes()).map_err(|why| why.to_string())?);
+    }
     for job in jobs(scenario)? {
         let id = job.id.as_str();
         if all.contains_key(id) || refused(scenario, id).is_some() {
@@ -1298,7 +1307,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
     }
     let bytes: &[u8] = match scenario {
         "jobs-screens" | "jobs-pairing" | "jobs-other-mac" => return screens_threads(),
-        "job-view" | "job-for-you" | "job-questions" | "review-palette" | "side-job" | "new-project" | "project-filter" | "first-mate" | "leads" | "asks-answered" => include_bytes!("../fixtures/job-threads.json"),
+        "job-view" | "job-for-you" | "job-questions" | "review-palette" | "side-job" | "new-project" | "project-filter" | "file-viewer" | "first-mate" | "leads" | "asks-answered" => include_bytes!("../fixtures/job-threads.json"),
         "review-grouped" => include_bytes!("../fixtures/review-grouped-threads.json"),
         "review-asks" => include_bytes!("../fixtures/review-asks-threads.json"),
         "one-ask" => include_bytes!("../fixtures/one-ask-threads.json"),
