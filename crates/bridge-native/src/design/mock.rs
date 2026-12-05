@@ -7,9 +7,6 @@ use crate::job_view::rank::{Item, Pose};
 /// The scenario that opens the app on the Design place.
 pub const SCENARIO: &str = "design-place";
 
-/// Where this repository's pull requests are: a press on one under Changes opens its real page.
-pub const PULLS: &str = "https://github.com/Mele-Labs/armada/pull";
-
 /// The rank block's rows, in the order a Job wrote them.
 pub fn rank_items() -> Vec<Item> {
     ["Pull request panel", "Needs you band", "Design place", "Vitals by Job"].into_iter().map(Item::new).collect()

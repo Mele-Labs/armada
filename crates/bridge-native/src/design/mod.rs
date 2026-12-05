@@ -75,8 +75,6 @@ pub struct DesignScreen {
     file_stops: Vec<FocusHandle>,
     /// A stop for each pull request under Changes, in order.
     change_stops: Vec<FocusHandle>,
-    /// Where the project's pull requests are, a number after it naming one: none until Fleet says.
-    pulls: Option<String>,
     /// The folder of the repository its files are in, where Fleet has said which it is: none on the fixtures.
     root: Option<std::path::PathBuf>,
     /// The paths pressed on the fixtures, which open nothing there.
@@ -132,7 +130,6 @@ impl DesignScreen {
             used: (0..most).map(|_| cx.focus_handle().tab_stop(true)).collect(),
             file_stops: (0..most_files).map(|_| cx.focus_handle().tab_stop(true)).collect(),
             change_stops: (0..CHANGES_SHOWN).map(|_| cx.focus_handle().tab_stop(true)).collect(),
-            pulls: Some(mock::PULLS.to_string()),
             root: None,
             opened: Vec::new(),
             pages,
@@ -205,12 +202,10 @@ impl DesignScreen {
             .detach();
     }
 
-    /// A pull request under Changes pressed: its page on the forge opens in the browser.
+    /// A pull request under Changes pressed: its page opens in Reviews.
     pub(crate) fn open_change(&mut self, at: usize, cx: &mut Context<Self>) {
-        let Some(change) = self.open.and_then(|open| self.components[open].changes.get(at)) else { return };
-        if let Some(pulls) = &self.pulls {
-            cx.open_url(&format!("{pulls}/{}", change.number));
-        }
+        let Some(change) = self.open.and_then(|open| self.components[open].changes.get(at)).copied() else { return };
+        crate::cockpit::open_change(change, cx);
     }
 
     pub(crate) fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {

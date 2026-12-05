@@ -533,7 +533,7 @@ impl DesignScreen {
         Self::about_row(look, "Tokens", said, div().flex().flex_wrap().items_center().gap(look.length(token::SPACE_2)).min_h(look.length(token::H_ROW_ACTION)).children(chips), true)
     }
 
-    /// Changes: its latest pull requests, newest first, each with the Job that made it and when; a press opens it.
+    /// Changes: its latest pull requests, newest first, each with the Job that made it and when; a press opens it in Reviews.
     fn render_changes(&self, component: &Component, look: &Look, window: &Window, cx: &mut gpui::Context<Self>) -> AnyElement {
         let ring = ring_colour(look);
         let shown = &component.changes[..component.changes.len().min(super::CHANGES_SHOWN)];
@@ -554,7 +554,7 @@ impl DesignScreen {
                 .when_some(stop, |line, stop| line.track_focus(&stop))
                 .cursor_pointer()
                 .hover(|style| style.bg(look.color(token::BG_HOVER)))
-                .tooltip(tip(format!("Open pull request #{}", change.number)))
+                .tooltip(tip(format!("Open #{} in Reviews", change.number)))
                 .on_click(cx.listener(move |this, _, _, cx| this.open_change(at, cx)))
                 .text_size(look.length(token::TEXT_SM))
                 .child(glyph("git-merge", look.length(token::SPACE_4), look.color(token::STEP_ADVANCED)))

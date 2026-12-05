@@ -522,6 +522,18 @@ impl ReviewsScreen {
         self.open_asked(asked, window, cx);
     }
 
+    /// A merged pull request from a component's Changes on the Design place, opened as a press on its row opens it. On the
+    /// fixtures one the inbox does not list is drawn from what that place knows; the live screen has no read for it yet.
+    pub fn open_merged(&mut self, number: u64, title: &str, by: &str, ago: &'static str, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_live() {
+            return;
+        }
+        if mock::page(number).is_none() {
+            self.pages.entry(number).or_insert_with(|| mock::merged(number, title, by, ago));
+        }
+        self.press_row(number, window, cx);
+    }
+
     /// The pull request being opened or open, for a test.
     #[cfg(test)]
     pub fn showing(&self) -> Option<u64> {

@@ -1,7 +1,7 @@
 //! The `design-place` walk: the Project place's one-row header with its Design tab, Needs your review, a live miniature, the
 //! find box narrowing the cards, then Rank's page with its states, a row dragged and a row moved from the keys, Approve, a
 //! feature it is used in and back from that feature's page to Rank, and last Chip's page: five states in rows of three and
-//! About it, with a press on one of its files.
+//! About it, with a press on one of its files, then on one of its pull requests, which opens in Reviews.
 
 use crate::walk::{Step, Target, Verb};
 
@@ -29,7 +29,7 @@ pub static STEPS: [Step; 22] = [
     step("Esc goes back to the grid: Rank stands in the library with its check", Verb::Key("escape"), "img", "Rank: In the library"),
     step("Chip's page draws five states: three in a row, Queued and Held below, at the left", Verb::PressOn("button", "Chip"), "group", "Held"),
     step("About it: Tokens as chips, a colour with a swatch of its value, and its latest pull requests under Changes", Verb::Lead("region", "Design"), "link", "#4288 Chip takes a glyph before its word"),
-    step("A press on a pull request opens its page in the browser", Verb::PressOn("link", "#4288 Chip takes a glyph before its word"), "link", "#4288 Chip takes a glyph before its word"),
     step("Files lists each file with its path and what it holds, and a press opens it", Verb::Look, "link", "crates/bridge-native/src/parts/chip.rs"),
     step("A press on a file opens it with the app macOS names for it", Verb::PressOn("link", "crates/bridge-native/src/parts/chip.rs"), "link", "crates/bridge-native/src/parts/chip.rs"),
+    step("A press on a pull request under Changes opens its page in Reviews, marked merged", Verb::PressOn("link", "#4288 Chip takes a glyph before its word"), "heading", "#4288 Chip takes a glyph before its word"),
 ];

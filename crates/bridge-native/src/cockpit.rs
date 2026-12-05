@@ -659,6 +659,26 @@ pub fn open_findings(asked: ipc::ReviewAsked, cx: &mut App) {
     });
 }
 
+impl CockpitScreen {
+    /// A pull request under a component's Changes: Reviews in front, on its page.
+    pub fn open_change(&mut self, change: crate::design::model::Change, window: &mut Window, cx: &mut Context<Self>) {
+        self.bring(Front::Reviews, window, cx);
+        if let Some(reviews) = &self.reviews {
+            reviews.update(cx, |reviews, cx| reviews.open_merged(u64::from(change.number), change.title, change.job, change.ago, window, cx));
+        }
+    }
+}
+
+/// A press on a pull request on the Design place: [`CockpitScreen::open_change`] from outside the screen.
+pub fn open_change(change: crate::design::model::Change, cx: &mut App) {
+    let Some(Here(me, handle)) = cx.try_global::<Here>().map(|here| Here(here.0.clone(), here.1)) else { return };
+    cx.defer(move |cx| {
+        let _ = handle.update(cx, |_, window, cx| {
+            let _ = me.update(cx, |this, cx| this.open_change(change, window, cx));
+        });
+    });
+}
+
 /// A banner's press on a review asked of him: [`CockpitScreen::open_review`] from outside the screen.
 pub fn open_asked(asked: Option<ipc::ReviewAsked>, cx: &mut App) {
     let Some(Here(me, handle)) = cx.try_global::<Here>().map(|here| Here(here.0.clone(), here.1)) else { return };

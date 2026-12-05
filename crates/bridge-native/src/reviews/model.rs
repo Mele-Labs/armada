@@ -684,7 +684,7 @@ pub struct Page {
     /// Drawn from what his last visit kept, until the refresh brings the fresh page: its checks, the
     /// commits since he looked, replies to him and the summary wait in grey.
     pub kept: bool,
-    /// The refresh found it closed, or gone from the forge.
+    /// The refresh found it closed, or gone from the forge; or it was merged.
     pub ended: Option<Ended>,
     /// Who is asked to review, and who reviewed unasked, as the forge lists them.
     pub reviewers: Vec<PullRequestReviewer>,
@@ -699,6 +699,7 @@ pub enum PullState {
     Open,
     Draft,
     Closed,
+    Merged,
     Gone,
 }
 
@@ -707,6 +708,7 @@ impl PullState {
     pub fn of(draft: bool, ended: Option<Ended>) -> PullState {
         match (ended, draft) {
             (Some(Ended::Closed), _) => PullState::Closed,
+            (Some(Ended::Merged(_)), _) => PullState::Merged,
             (Some(Ended::Gone), _) => PullState::Gone,
             (None, true) => PullState::Draft,
             (None, false) => PullState::Open,
@@ -718,6 +720,7 @@ impl PullState {
             PullState::Open => "Open",
             PullState::Draft => "Draft",
             PullState::Closed => "Closed",
+            PullState::Merged => "Merged",
             PullState::Gone => "No longer on the forge",
         }
     }
@@ -727,6 +730,7 @@ impl PullState {
             PullState::Open => "git-pull-request",
             PullState::Draft => "git-pull-request-draft",
             PullState::Closed => "git-pull-request-closed",
+            PullState::Merged => "git-merge",
             PullState::Gone => "circle-slash",
         }
     }
@@ -832,12 +836,14 @@ pub enum Answer {
     Failed(String),
 }
 
-/// How a kept pull request ended before he came back to it.
+/// How a pull request ended: closed or gone before he came back to it, or merged.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ended {
     /// Fleet's view says so; the mock forge closes nothing.
     #[allow(dead_code)]
     Closed,
+    /// How long ago, as the Design place's Changes says it: `6d`.
+    Merged(&'static str),
     Gone,
 }
 
@@ -846,7 +852,16 @@ impl Ended {
     pub fn said(self) -> (&'static str, &'static str) {
         match self {
             Ended::Closed => ("git-pull-request-closed", "Closed"),
+            Ended::Merged(_) => ("git-merge", "Merged"),
             Ended::Gone => ("circle-slash", "No longer on the forge"),
+        }
+    }
+
+    /// The chip's tooltip, which says when a merged one was merged.
+    pub fn tip(self) -> String {
+        match self {
+            Ended::Merged(ago) => format!("Merged {ago} ago"),
+            ended => ended.said().1.to_string(),
         }
     }
 }
