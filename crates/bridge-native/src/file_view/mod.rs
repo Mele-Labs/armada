@@ -207,3 +207,34 @@ pub(crate) fn kind_of(path: &str) -> (&'static str, crate::look::Token) {
         _ => ("file", token::FG_MUTED),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{kind_of, name_of, parse_lines};
+
+    #[test]
+    fn file_view_parse_lines_reads_a_line_and_a_range() {
+        assert_eq!(parse_lines("src/cart.rs:12"), ("src/cart.rs", Some((12, 12))));
+        assert_eq!(parse_lines("src/cart.rs:12-20"), ("src/cart.rs", Some((12, 20))));
+        assert_eq!(parse_lines("src/cart.rs"), ("src/cart.rs", None));
+    }
+
+    #[test]
+    fn file_view_parse_lines_keeps_a_path_whose_lines_do_not_read() {
+        for typed in ["cart.rs:0", "cart.rs:20-12", "cart.rs:", "cart.rs:x", "cart.rs:3-"] {
+            assert_eq!(parse_lines(typed), (typed, None), "{typed}");
+        }
+        // A colon in a folder's name is not a line.
+        assert_eq!(parse_lines("a:b/cart.rs"), ("a:b/cart.rs", None));
+        assert_eq!(parse_lines("a:b/cart.rs:4"), ("a:b/cart.rs", Some((4, 4))));
+    }
+
+    #[test]
+    fn file_view_kind_of_names_pictures_markdown_and_code() {
+        assert_eq!(name_of("docs/a/README.md"), "README.md");
+        assert_eq!(kind_of("shots/one.PNG").0, "image");
+        assert_eq!(kind_of("docs/README.md").0, "file-text");
+        assert_eq!(kind_of("src/cart.rs").0, "file");
+        assert_eq!(kind_of("Makefile").0, "file");
+    }
+}
