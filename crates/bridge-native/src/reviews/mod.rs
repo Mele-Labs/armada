@@ -531,7 +531,11 @@ impl ReviewsScreen {
         if mock::page(number).is_none() {
             self.pages.entry(number).or_insert_with(|| mock::merged(number, title, by, ago));
         }
-        self.press_row(number, window, cx);
+        // Its page is already known, so it opens at once rather than waiting on the inbox's first read.
+        self.focused = Some(number);
+        self.waiting = None;
+        window.focus(&self.rows, cx);
+        self.show(number, window, cx);
     }
 
     /// The pull request being opened or open, for a test.
