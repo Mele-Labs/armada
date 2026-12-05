@@ -243,12 +243,23 @@ impl Fleet {
                 let (directory, resuming, resumed, served) = match served {
                     Ok(served) => {
                         // **A session that has run is leased its slot before its process starts**, so no
-                        // tool call of the first turn is the one that moves it.
+                        // tool call of the first turn is the one that moves it. A harness with no
+                        // write gate is leased before every start, and never starts without one.
                         let resuming = hosting.ran && self.has_a_conversation(id).await;
-                        let resumed = match resuming {
+                        let gateless = self.hosts().processes().leases_before_start();
+                        let resumed = match resuming || gateless {
                             true => self.leased_for_resume(&served, hosting).await,
                             false => hosting.clone(),
                         };
+                        if gateless
+                            && resumed.lease_slot.is_none()
+                            && mode_of(&resumed.mode) != SessionMode::Plan
+                            && !self.job_carries_no_code(id).await
+                        {
+                            return Err(String::from(
+                                "every slot is in use, and a Codex job starts only in a slot of its own",
+                            ));
+                        }
                         let directory = Self::directory_of(&served, &resumed);
                         (directory, resuming, resumed, Some(served))
                     }

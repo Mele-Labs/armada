@@ -122,6 +122,16 @@ export type ResolvedValues = {
    */
   jobs_at_once?: ResolvedValue;
   /**
+   * `true` or `false`: whether a Job offers its branch to try before it lands. Absent from what a Job froze, and
+   * from a Fleet's answer before the key existed.
+   */
+  preview?: ResolvedValue;
+  /**
+   * How many versions of one change a Job makes side by side: the number as text. Absent from what a Job froze,
+   * and from a Fleet's answer before the key existed.
+   */
+  versions?: ResolvedValue;
+  /**
    * `auto_land`, `open_pr`, `keep_local` or `ask`; the value is empty where no layer sets it. Absent from what a
    * Job froze before the key existed.
    */
