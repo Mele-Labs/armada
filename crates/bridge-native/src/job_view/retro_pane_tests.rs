@@ -58,7 +58,7 @@ fn alone(view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext) -> Vec<
 
 #[gpui::test]
 fn a_tick_shows_the_bar_and_clear_hides_it(cx: &mut gpui::TestAppContext) {
-    let (_, cx) = opened(cx);
+    let (view, cx) = opened(cx);
     assert!(!drawn(cx, Role::Toolbar, BAR), "no bar while nothing is ticked");
     assert!(!drawn(cx, Role::CheckBox, "Tick The list reads its records through one cache"), "an item for future Jobs has no tick");
     press(cx, Role::Button, "The list reads its records through one cache");
@@ -71,6 +71,10 @@ fn a_tick_shows_the_bar_and_clear_hides_it(cx: &mut gpui::TestAppContext) {
     assert!(drawn(cx, Role::Toolbar, BAR) && drawn(cx, Role::Button, "Start one Job"));
     press(cx, Role::Button, "Clear");
     assert!(!drawn(cx, Role::Toolbar, BAR), "Clear unticks every item and the bar goes");
+    let listed = view.update_in(cx, |view, window, cx| {
+        view.pages.get(JOB).is_some_and(|page| page.keys.spot(&format!("side-list:{}", super::super::side_list::Tab::Retro.id()), cx).focus.is_focused(window))
+    });
+    assert!(listed, "the press went with the bar, so the list has the keys");
 }
 
 #[gpui::test]

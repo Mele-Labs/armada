@@ -705,8 +705,13 @@ impl JobView {
                         press
                             .tab_index(0)
                             .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.retro_clear(&job, cx);
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                // The press goes with the bar, so it gives the keys back to the list.
+                                if this.retro_clear(&job, cx) {
+                                    if let Some(page) = this.pages.get(&job) {
+                                        window.focus(&page.keys.spot(&format!("side-list:{}", Tab::Retro.id()), cx).focus, cx);
+                                    }
+                                }
                             }))
                     }),
                 Role::Button,
