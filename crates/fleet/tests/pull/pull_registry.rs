@@ -111,3 +111,21 @@ async fn an_open_pull_request_the_pull_reading_did_not_list_is_claimed_by_its_nu
     let refused = claims(&a, "s-a", 78).await.expect_err("a closed one is not");
     assert!(format!("{refused:?}").contains("not an open pull request"), "{refused:?}");
 }
+
+/// What `s-a`'s row for `number` says under `key`.
+async fn said_of(machine: &Machine, number: u64, key: &str) -> Option<String> {
+    let store = machine.fleet.store().lock().await;
+    let rows = store.attachments_at("pr", &number.to_string(), None).expect("read");
+    rows.into_iter().find(|row| row.holder.id == "s-a").and_then(|row| row.detail.get(key).cloned())
+}
+
+/// A pull request the Job claims is marked its own, which Bridge lists under Mine.
+#[tokio::test]
+async fn a_claimed_pull_request_is_marked_the_job_s_own() {
+    let shared = FakeStore::new();
+    let a = machine("mac-a", &shared, true).await;
+    open(&a, &[30]);
+    a_session(&a, "s-a").await;
+    claims(&a, "s-a", 30).await.expect("claimed");
+    assert_eq!(said_of(&a, 30, "claimed").await.as_deref(), Some("true"));
+}

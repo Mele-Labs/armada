@@ -155,3 +155,10 @@ fn a_walk_played_twice_draws_the_same_pictures() {
 fn at_lists_the_design_catalogue_and_the_projects_artifacts() {
     plays("native-at-design-artifacts");
 }
+
+/// A Job's Artifacts, Pull requests and Issues tabs in one layout: groups by their states, a chip on, the sort menu, Find
+/// with words in it, a folded Closed opened, and a heading folded from the keys.
+#[test]
+fn the_side_pane_lists_play_through_their_three_tabs() {
+    plays("side-pane-lists");
+}
