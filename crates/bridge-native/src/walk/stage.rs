@@ -313,6 +313,13 @@ pub fn find(step: &Step, window: &Window, cx: &App) -> Result<Drawn, Missed> {
         })
 }
 
+/// Whether the caret, or words he selected, are drawn inside `aimed`: a step aimed at the words he works on, where the
+/// caret or the selection alone shows where.
+pub fn caret_in(aimed: &Drawn, window: &Window, cx: &App) -> bool {
+    let working = |drawn: &Drawn| drawn.role == gpui::Role::Caret || (drawn.role == gpui::Role::Mark && drawn.name == "Selection");
+    cx.try_global::<LabelBook>().is_some_and(|book| book.drawn(window.window_handle().window_id()).iter().any(|drawn| working(drawn) && aimed.bounds.contains(&drawn.bounds.center())))
+}
+
 /// Do what reaching `step` does. A press needs its target drawn first; a key goes to the screen.
 pub fn perform(step: &Step, focus: &Focus, window: &mut Window, cx: &mut App) -> Result<(), Missed> {
     match step.verb {
@@ -1172,5 +1179,53 @@ fn strike(keystroke: Keystroke, window: &mut Window, cx: &mut App) {
     window.dispatch_keystroke(keystroke.clone(), cx);
     if lifts {
         window.dispatch_event(PlatformInput::KeyUp(gpui::KeyUpEvent { keystroke }), cx);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{point, px, size, Bounds, Context, IntoElement, ParentElement, Render, Role, Styled, TestAppContext, Window};
+
+    use super::*;
+
+    /// Words he types in, with the caret drawn in them or beside them, or words selected there in its place.
+    struct Host {
+        caret_at: f32,
+        selected: bool,
+    }
+
+    impl Render for Host {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            let (caret_at, selected) = (self.caret_at, self.selected);
+            crate::labels::label_root(gpui::div().size_full().child(
+                gpui::canvas(
+                    |_, _, _| {},
+                    move |_, _, window, cx| {
+                        crate::labels::note(Role::TextInput, "Draft words", Bounds::new(point(px(10.), px(10.)), size(px(200.), px(40.))), None, window, cx);
+                        if selected {
+                            crate::labels::note(Role::Mark, "Selection", Bounds::new(point(px(caret_at), px(20.)), size(px(60.), px(16.))), None, window, cx);
+                        } else {
+                            crate::labels::note(Role::Caret, "Caret", Bounds::new(point(px(caret_at), px(20.)), size(px(2.), px(16.))), None, window, cx);
+                        }
+                    },
+                )
+                .size_full(),
+            ))
+        }
+    }
+
+    /// The walk draws no ring round the words the caret stands in, or words selected in them: they show where he works.
+    #[gpui::test]
+    fn the_caret_in_what_a_step_aims_at_is_found(cx: &mut TestAppContext) {
+        for (caret_at, selected, inside) in [(50., false, true), (400., false, false), (50., true, true), (400., true, false)] {
+            let (_, cx) = cx.add_window_view(|_, _| Host { caret_at, selected });
+            cx.run_until_parked();
+            cx.update(|window, cx| window.draw(cx).clear(cx));
+            let found = cx.update(|window, cx| {
+                let aimed = cx.global::<LabelBook>().drawn(window.window_handle().window_id()).iter().find(|one| one.role == Role::TextInput).cloned().expect("the words");
+                caret_in(&aimed, window, cx)
+            });
+            assert_eq!(found, inside, "caret at {caret_at}, selected {selected}");
+        }
     }
 }

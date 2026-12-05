@@ -113,7 +113,7 @@ pub fn model_choices(named: Option<String>) -> ipc::ModelChoices {
         models,
         default,
         session: HeadlessAgent::session_model().to_string(),
-        harnesses: vec![HeadlessAgent::harness_name().to_string()],
+        harnesses: vec![HeadlessAgent::harness_name().to_string(), adapters::CODEX_HARNESS_NAME.to_string()],
         offered: Vec::new(),
         read: ipc::ModelsRead::default(),
     }
@@ -141,6 +141,29 @@ impl fleet::models_read::ModelReader for AgentModels {
             })
             .collect())
     }
+}
+
+/// The Codex CLI on `path`, where `harness.agent` chose it and it is installed. A choice with
+/// nothing installed is said once and Jobs stay on the default agent, so a setting cannot stop
+/// Fleet from starting.
+pub fn codex_chosen(chosen: &str, path: &str) -> Option<String> {
+    if chosen != adapters::CODEX_HARNESS_NAME {
+        return None;
+    }
+    let found = path
+        .split(':')
+        .filter(|dir| !dir.is_empty())
+        .map(|dir| Path::new(dir).join(adapters::CODEX_ON_PATH))
+        .find(|at| executable(at));
+    if found.is_none() {
+        eprintln!(
+            "harness.agent names {}, but `{}` is not on the PATH, so Jobs run on {}",
+            adapters::CODEX_HARNESS_NAME,
+            adapters::CODEX_ON_PATH,
+            HeadlessAgent::harness_name()
+        );
+    }
+    found.map(|at| at.to_string_lossy().to_string())
 }
 
 /// Whether something runnable is there under that name.

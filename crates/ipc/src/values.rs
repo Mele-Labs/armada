@@ -43,6 +43,14 @@ pub struct ValuesSet {
     /// 422 `fleet.project_values_refused`. A Job that set its own number with `change_places` is read ahead of it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub jobs_at_once: Option<u8>,
+    /// Whether a Job offers its branch for the person to try in his build before it lands. Nothing reads it yet to
+    /// change how a Job runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<bool>,
+    /// How many versions of one change a Job makes side by side, a number from 1 to 6. Fleet refuses another,
+    /// 422 `fleet.project_values_refused`. Nothing reads it yet to change how a Job runs.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub versions: Option<u8>,
     /// How a Job in the project lands its work: `auto_land`, `open_pr`, `keep_local` or `ask`. Fleet refuses another
     /// word, 422 `fleet.project_values_refused`. Unset at every layer, the first answer to the delivery question
     /// is kept here.
@@ -85,10 +93,25 @@ pub struct LookSet {
     /// is none saved, and Bridge draws its preset. `get_project_board` and `save_project_board` read and change this alone.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub board: Option<crate::BoardLayout>,
+    /// The places the project's window draws and the page it opens on. **A project's own**, as the board is: absent is
+    /// none saved, and Bridge draws every place. Ids are Bridge's words, kept as written whether or not a build knows
+    /// them. Fleet refuses an empty id, 422 `fleet.project_values_refused`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub places: Option<PlacesSet>,
     /// The live metrics the project's dashboard reads, **a project's own** as the board is: absent is none kept.
     /// `save_metric` and `remove_metric` change this alone. `docs/practices/protocol/projects.md`, *Metrics*.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub metrics: Option<Vec<crate::MetricRecipe>>,
+}
+
+/// A project's places: `order` the ids of the places its window draws, in order (`[]` draws none), and `first` the id
+/// of the one it opens on, absent leaving that to Bridge.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlacesSet {
+    #[serde(default)]
+    pub order: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first: Option<String>,
 }
 
 /// The layer a value came from, from the furthest to the nearest: `default`, `machine`, `kit`,
@@ -215,6 +238,14 @@ pub struct ResolvedValues {
     /// before the key existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub jobs_at_once: Option<ResolvedValue>,
+    /// `true` or `false`: whether a Job offers its branch to try before it lands. Absent from what a Job froze, and
+    /// from a Fleet's answer before the key existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview: Option<ResolvedValue>,
+    /// How many versions of one change a Job makes side by side: the number as text. Absent from what a Job froze,
+    /// and from a Fleet's answer before the key existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub versions: Option<ResolvedValue>,
     /// `auto_land`, `open_pr`, `keep_local` or `ask`; the value is empty where no layer sets it. Absent from what a
     /// Job froze before the key existed.
     #[serde(default, skip_serializing_if = "Option::is_none")]

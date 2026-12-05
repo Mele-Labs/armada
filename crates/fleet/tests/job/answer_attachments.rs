@@ -141,7 +141,7 @@ async fn a_picture_and_a_tag_sent_with_a_batched_item_reach_the_job_and_stay_on_
         session_id: id.clone(),
         item: "tests".into(),
         how: ipc::ItemHow::SendBack,
-        notes: vec![ipc::ItemNote { text: "Match this picture.".into(), on: None }],
+        notes: vec![ipc::ItemNote { text: "Match this picture.".into(), on: None, request: false }],
         extras: extras(),
     };
     let settled = Arc::clone(&rig.fleet).answer_items(ipc::AnswerItems { items: vec![item] }, Vec::new()).await;

@@ -23,6 +23,15 @@ pub(in crate::job_view) struct Held {
     pages: HashMap<String, (Entity<BlockPage>, Subscription)>,
     /// What a card shows of a revision, by job, page and revision: its kind and its first prose.
     previews: HashMap<String, Shown>,
+    /// Each draft drawn whole, on its card or in the review sheet (`draft.rs`).
+    pub(super) drafts: HashMap<String, (Entity<BlockPage>, Subscription)>,
+    /// His notes on each draft the review sheet showed, by the sheet's key for it, until Ask for changes sends them.
+    pub(super) draft_notes: HashMap<String, Vec<super::Note>>,
+    /// His edits to each draft sent as text, by the sheet's key for it, until his answer sends them.
+    pub(super) draft_edits: HashMap<String, super::draft::HeldEdits>,
+    /// The draft whose Copy reads Copied, for a moment.
+    pub(super) copied: Option<String>,
+    pub(super) _copying: Option<gpui::Task<()>>,
 }
 
 /// A card's preview: coming, read, or not to be read.
@@ -134,6 +143,7 @@ impl JobView {
         }
         self.blocks_previews(window, cx);
         self.blocks_worlds(cx);
+        self.drafts_sync(window, cx);
     }
 
     /// Each open page told what Fleet and the view hold besides it.
@@ -360,6 +370,8 @@ impl JobView {
                 }
             }
             BlockEvent::Run(command) => self.run_item(command.clone(), window, cx),
+            // A document keeps its notes as margin threads: this is a draft's alone.
+            BlockEvent::Noted { .. } | BlockEvent::Edited { .. } | BlockEvent::EditLeft => {}
             BlockEvent::Link(address) => {
                 if crate::job_parts::pulls::pull_address(address).is_some() {
                     self.blocks_uncover(window, cx);
@@ -554,6 +566,7 @@ fn notes_of(reader: &Reader) -> Vec<Note> {
                 request: one.state == ipc::MarginState::Held || one.messages.iter().any(|said| said.held),
                 said: first.map(|said| said.text.clone()).unwrap_or_default(),
                 answer,
+                on: None,
             }
         })
         .collect()
