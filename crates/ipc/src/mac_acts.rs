@@ -74,6 +74,12 @@ pub enum JobAct {
     /// What the first mate on the sending Mac did with a note this Mac sent it, or that it stopped waiting there.
     /// Since 3 Dec 2026.
     NoteBack(NoteBack),
+    /// His Pause. Since 5 Dec 2026.
+    Pause(crate::PauseSession),
+    /// His Resume. Since 5 Dec 2026.
+    Resume(crate::ResumeSession),
+    /// His Snooze, or his Wake now, which has no `until`. Since 5 Dec 2026.
+    Snooze(crate::SnoozeSession),
 }
 
 /// A note crossing to the Mac whose first mate it waits on: what that first mate is told of it, and when it was made.
@@ -177,6 +183,9 @@ impl JobAct {
             JobAct::DocumentAnswer(one) => Some(&one.session_id),
             JobAct::Stop(one) => Some(&one.session_id),
             JobAct::Close(one) => Some(&one.session_id),
+            JobAct::Pause(one) => Some(&one.session_id),
+            JobAct::Resume(one) => Some(&one.session_id),
+            JobAct::Snooze(one) => Some(&one.session_id),
             JobAct::Merge { session_id, .. } => Some(session_id),
             JobAct::JobMessage(one) => Some(&one.to),
             JobAct::Move { session_id } => Some(session_id),
@@ -241,6 +250,9 @@ impl JobAct {
             JobAct::MarginAct(_) => "margin_act",
             JobAct::HoldNote(_) => "hold_note",
             JobAct::NoteBack(_) => "note_back",
+            JobAct::Pause(_) => "pause",
+            JobAct::Resume(_) => "resume",
+            JobAct::Snooze(_) => "snooze",
         }
     }
 }

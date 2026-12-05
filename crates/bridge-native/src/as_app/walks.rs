@@ -52,6 +52,12 @@ fn retro_items_ticked_go_to_one_job() {
     plays("retro-one-job");
 }
 
+/// A Job on Air offers Pause and Snooze from its row's menu, and Snooze for an hour moves it from All Jobs to Snoozed.
+#[test]
+fn a_job_on_another_mac_pauses_and_snoozes_from_its_row() {
+    plays("other-mac-quiet");
+}
+
 /// Two questions in Needs you, each one line that opens the review sheet on it, where a press or a number chooses and
 /// Next holds an answer and Submit sends them.
 #[test]

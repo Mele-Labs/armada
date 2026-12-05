@@ -688,6 +688,9 @@ pub(crate) async fn pause_session(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
+    if let Some(mac) = his_quiet_mac(&served, &asked.session_id).await {
+        return across(&served, mac, ipc::JobAct::Pause(asked)).await;
+    }
     match served.hosted_sessions().pause_session(asked).await {
         Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -702,6 +705,9 @@ pub(crate) async fn snooze_session(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
+    if let Some(mac) = his_quiet_mac(&served, &asked.session_id).await {
+        return across(&served, mac, ipc::JobAct::Snooze(asked)).await;
+    }
     match served.hosted_sessions_shared().snooze_session(asked).await {
         Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
         Err(refusal) => refused(refusal),
@@ -829,6 +835,12 @@ pub(crate) async fn held_artifact_mac(served: &Served, job: Option<&ipc::Session
         return None;
     }
     served.other_macs().mac_holding_job(job?.as_str()).await
+}
+
+/// The Mac that holds the Job a pause, resume or snooze names, where the act is the person's. **A first mate's call
+/// through the door is never passed on**, since the holder would run it as his and not as the first mate's own pause.
+async fn his_quiet_mac(served: &Served, job: &ipc::SessionId) -> Option<String> {
+    held_artifact_mac(served, Some(job)).await
 }
 
 /// The agent or the person archives a stale artifact. 200 with the artifact; 422 for an id the Job does not hold, one
@@ -1129,6 +1141,9 @@ pub(crate) async fn resume_session(
         Ok(asked) => asked,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
+    if let Some(mac) = his_quiet_mac(&served, &asked.session_id).await {
+        return across(&served, mac, ipc::JobAct::Resume(asked)).await;
+    }
     match served.hosted_sessions_shared().resume_session(asked).await {
         Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
         Err(refusal) => refused(refusal),

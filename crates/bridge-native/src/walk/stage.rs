@@ -26,7 +26,7 @@ pub struct Focus {
 
 /// The walks about the view button, which open the Jobs list grouped by state as a first start does. The rest were
 /// written against the list grouped by project, where each Job they press stands in view.
-const BY_STATE: [&str; 4] = ["jobs-screens", "native-snooze", "jobs-ended-glyph", "jobs-view"];
+const BY_STATE: [&str; 5] = ["jobs-screens", "native-snooze", "jobs-ended-glyph", "jobs-view", "other-mac-quiet"];
 
 /// The walks that ask him to judge what mocks look like, which draw them in the hidden web view and not as the fixture.
 const REAL_PAGES: [&str; 1] = ["needs-quiz-and-takes"];

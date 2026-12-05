@@ -27,6 +27,7 @@ pub mod job_waits;
 pub mod move_to_project;
 pub mod new_project;
 pub mod notes;
+pub mod other_mac_quiet;
 pub mod project_filter;
 pub mod project_switch;
 pub mod blocks_document;
@@ -451,6 +452,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::Jobs,
         scenario: "done-card",
         steps: &retro_one_job::STEPS,
+    },
+    Walk {
+        name: "other-mac-quiet",
+        title: "Pause and Snooze a Job that runs on the other Mac",
+        screen: Screen::App,
+        scenario: "jobs-pairing",
+        steps: &other_mac_quiet::STEPS,
     },
     Walk {
         name: "leads",
@@ -4526,7 +4534,7 @@ pub static WALKS: &[Walk] = &[
             pairing("Air wakes: the laptop stays as it was, and the row's card no longer says it sleeps", "air-awake", "img", "On Air"),
             press_on("A press opens a Job on Air: its thread reads as any other", "row", "Fix the merge line freshness chip", "textbox", "Message"),
             step("The head carries the same muted laptop with the Job's other marks", Verb::Look, "img", "On Air"),
-            step("A right press on a row of Air opens its menu: the acts are listed, off", Verb::RightPress("Fix the merge line freshness chip"), "menuitem", "Pause"),
+            step("A right press on a row of Air opens its menu: the acts Air alone takes are listed, off", Verb::RightPress("Fix the merge line freshness chip"), "menuitem", "Prioritise"),
             step("The tooltip is the same sentence", Verb::Hover, "menuitem", "Close"),
             step("Esc shuts it", Verb::Key("escape"), "row", "Fix the merge line freshness chip"),
             press_on("Quiet the write-clash notices is open on Air", "row", "Quiet the write-clash notices", "textbox", "Message"),
@@ -4556,8 +4564,8 @@ pub static WALKS: &[Walk] = &[
             step("Enter sends them. Air is asleep, so they wait in the card", Verb::Key("enter"), "row", "Message Use the amber hue for stale."),
             step("Stop on the agent's work is on", Verb::Hover, "button", "Stop"),
             press_on("Stop waits for Air in the same way", "button", "Stop", "row", "Stop"),
-            step("A right press on its row: Pause and the rest are acted on on Air alone, so they stay off", Verb::RightPress("Fix the merge line freshness chip"), "menuitem", "Pause"),
-            step("The tooltip says where the Job runs", Verb::Hover, "menuitem", "Pause"),
+            step("A right press on its row: Prioritise and the rest are acted on on Air alone, so they stay off", Verb::RightPress("Fix the merge line freshness chip"), "menuitem", "Prioritise"),
+            step("The tooltip says where the Job runs", Verb::Hover, "menuitem", "Prioritise"),
             step("Esc shuts it", Verb::Key("escape"), "row", "Fix the merge line freshness chip"),
         ],
     },
