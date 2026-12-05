@@ -148,13 +148,17 @@ impl Fleet {
 
     /// Start the session's process if none is running. A keeper a Fleet before
     /// this one started is reattached to rather than replaced.
-    pub async fn ensure_process(
-        self: &Arc<Self>,
-        id: &str,
-        hosting: &KeptHosting,
-    ) -> Result<(), String> {
-        let hosting = self.off_a_model_switched_off(id, hosting.clone()).await;
-        self.process_of(id, &hosting, true).await.map(|_| ())
+    /// Boxed here: built inline, its future (`process_of`'s) took a stack slot of its size in each sender's debug frame,
+    /// and grew with every start step added, until a test thread's 2 MiB stack ran out.
+    pub fn ensure_process<'a>(
+        self: &'a Arc<Self>,
+        id: &'a str,
+        hosting: &'a KeptHosting,
+    ) -> std::pin::Pin<Box<impl std::future::Future<Output = Result<(), String>> + 'a>> {
+        Box::pin(async move {
+            let hosting = self.off_a_model_switched_off(id, hosting.clone()).await;
+            self.process_of(id, &hosting, true).await.map(|_| ())
+        })
     }
 
     /// Reattach to every hosted session whose keeper still answers, at boot.
