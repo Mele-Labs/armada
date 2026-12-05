@@ -650,6 +650,9 @@ pub struct State {
     pub on_your_words: bool,
     /// The Operator's own session, set when its process is placed.
     pub operator: bool,
+    /// Its process reads words written mid-turn only as its next turn, so his rows stay queued until the
+    /// turn ends. Set when its process is placed.
+    pub words_wait_for_turn_end: bool,
     /// What its tool calls show it doing. In memory.
     pub activity: activity::Activity,
     /// Whether the proposer is reading the request it was dispatched with, and the turns that
@@ -772,6 +775,7 @@ impl State {
             pages: HashMap::new(),
             on_your_words: false,
             operator: false,
+            words_wait_for_turn_end: false,
             activity: activity::Activity::default(),
             proposal: proposing::ProposalState::default(),
             spawns: crate::file_touching::Spawns::default(),
