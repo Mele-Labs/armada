@@ -18,6 +18,7 @@ mod commanding;
 mod started_places;
 mod annotating;
 mod build_turns;
+mod harness_plan;
 mod note_resolving;
 mod check_marking;
 pub(crate) mod asking;
@@ -426,12 +427,14 @@ impl Hosts {
 
     /// Take the reading the store kept as the one held, where none is. What is held after, which is a
     /// fresher one where a session reported first.
-    pub fn plan_restored(&self, mut kept: ipc::PlanUsage) -> ipc::PlanUsage {
+    /// The other harnesses' kept rows fill only those signed in now that nothing has read yet.
+    pub fn plan_restored(&self, kept: ipc::PlanUsage) -> ipc::PlanUsage {
         let mut held = self.plan.lock().expect("the reading is not held across a panic");
-        if held.windows.is_empty() {
-            kept.windows = banded(kept.windows);
-            *held = kept;
+        if held.windows.is_empty() && !kept.windows.is_empty() {
+            held.windows = banded(kept.windows);
+            held.read_at = kept.read_at;
         }
+        harness_plan::restored(&mut held.harnesses, kept.harnesses);
         held.clone()
     }
 
@@ -447,10 +450,8 @@ impl Hosts {
         if !windows.is_empty() && held.windows == windows {
             return None;
         }
-        *held = ipc::PlanUsage {
-            windows,
-            read_at: Some(ipc::Instant::carried(at)),
-        };
+        held.windows = windows;
+        held.read_at = Some(ipc::Instant::carried(at));
         Some(held.clone())
     }
 

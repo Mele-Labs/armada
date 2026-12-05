@@ -34,4 +34,82 @@ pub struct PlanUsage {
     /// When Fleet took the reading. Absent while no session has reported.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub read_at: Option<Instant>,
+    /// Every harness besides the agent CLI that is signed in on this Mac, each with its own windows,
+    /// in the order Bridge draws them. **`windows` stay the agent CLI's**: empty here is that CLI
+    /// alone, as before 5 Dec 2026.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub harnesses: Vec<HarnessUsage>,
+}
+
+/// One harness's windows: a second agent CLI's plan, or a proxy's spend.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HarnessUsage {
+    /// As a person knows it, from the adapter, so Bridge names it without spelling it.
+    pub name: String,
+    /// Which mark and colour Bridge draws it in.
+    pub mark: HarnessMark,
+    /// The harness a running Job names in `SessionRecord.harness` whose turns spend these windows.
+    /// Empty where no Job's do now, as an account's while Jobs run through a proxy.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub jobs_on: String,
+    /// `five_hour` and `seven_day` for a plan, `spend_limit` for a proxy's budget. Banded by Fleet.
+    /// Empty until the harness is first read.
+    #[serde(default)]
+    pub windows: Vec<PlanWindow>,
+    /// A proxy's spend, beside its `spend_limit` window. Absent on a plan.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spend: Option<PlanSpend>,
+    /// When Fleet last read it. Absent until it has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_at: Option<Instant>,
+}
+
+/// Which of the harnesses besides the agent CLI a row is. A closed set, so Bridge draws each in its
+/// own mark and colour without naming whose it is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HarnessMark {
+    /// The second agent CLI a Job may run on, on its own account's plan.
+    SecondAgent,
+    /// The proxy that agent may run through instead, on a spend budget.
+    SpendProxy,
+}
+
+/// What a proxy's key has spent and may, in cents.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PlanSpend {
+    pub spent_cents: u64,
+    /// Absent where the key has no budget, when its `spend_limit` window is absent too.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub budget_cents: Option<u64>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_reading_without_harnesses_reads_and_writes_as_before() {
+        let before = r#"{"windows":[{"kind":"five_hour","percent_used":12,"band":"normal"}],"read_at":"2026-12-05T10:00:00Z"}"#;
+        let read: PlanUsage = crate::decode("a reading", before.as_bytes()).expect("it reads");
+        assert!(read.harnesses.is_empty());
+        assert_eq!(crate::encode(&read).expect("it writes"), before);
+    }
+
+    #[test]
+    fn a_proxys_row_carries_its_spend_beside_its_window() {
+        let row = HarnessUsage {
+            name: String::from("Proxy"),
+            mark: HarnessMark::SpendProxy,
+            jobs_on: String::from("second"),
+            windows: vec![PlanWindow { kind: "spend_limit".into(), percent_used: 28, resets_at: None, band: Default::default() }],
+            spend: Some(PlanSpend { spent_cents: 1_400, budget_cents: Some(5_000) }),
+            read_at: None,
+        };
+        let usage = PlanUsage { harnesses: vec![row], ..Default::default() };
+        let written = crate::encode(&usage).expect("it writes");
+        assert!(written.contains(r#""mark":"spend_proxy""#), "{written}");
+        let read: PlanUsage = crate::decode("a reading", written.as_bytes()).expect("it reads");
+        assert_eq!(read, usage);
+    }
 }

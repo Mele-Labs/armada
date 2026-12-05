@@ -113,11 +113,14 @@ impl Fleet {
             return self.hosts().plan_usage();
         };
         let now = self.now().epoch_millis();
-        usage.windows.retain(|window| {
+        let unreset = |window: &ipc::PlanWindow| {
             let reset = window.resets_at.as_ref().and_then(|at| at.to_domain().epoch_millis());
             !matches!((reset, now), (Some(reset), Some(now)) if reset <= now)
-        });
-        if usage.windows.is_empty() {
+        };
+        usage.windows.retain(unreset);
+        usage.harnesses.iter_mut().for_each(|row| row.windows.retain(unreset));
+        usage.harnesses.retain(|row| !row.windows.is_empty());
+        if usage.windows.is_empty() && usage.harnesses.is_empty() {
             return self.hosts().plan_usage();
         }
         self.hosts().plan_restored(usage)
