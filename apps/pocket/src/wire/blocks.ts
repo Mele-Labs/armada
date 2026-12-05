@@ -146,6 +146,11 @@ export type BlockBody =
       type: "table";
       columns: Column[];
       rows: Cell[][];
+      /**
+       * Each row's id, one a row in order, so a note on a row and a press on it name the row across revisions: shaped
+       * as a block's id and unique with them. A row with one takes Discuss. Absent, the rows have none.
+       */
+      row_ids?: string[];
     }
   /**
    * A chart: a Vega-Lite `spec` with its rows in `data.values`, or `graph`, a graph the Job showed

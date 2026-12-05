@@ -490,6 +490,8 @@ impl JobView {
         if let Some(dock) = self.dock_mut() {
             dock.decks.insert(key.to_string(), deck);
         }
+        // The quiz's page draws the same toggle on the question's row.
+        self.blocks_worlds(cx);
         self.aim(&format!("question:{key}"));
         cx.notify();
     }

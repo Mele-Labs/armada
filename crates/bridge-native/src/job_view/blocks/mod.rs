@@ -6,6 +6,7 @@
 //! | Header | The title, one quiet line, and what changed as one line with Show (`header.rs`) |
 //! | Blocks | Each block by its `type`, on its surface, in grids and stacks (`layout.rs` and a file a group) |
 //! | Notes | His requests at the top, then each margin thread level with its words, a line joining them (`notes.rs`) |
+//! | Quiz | On a quiz's page, More like this on a row is the open round's own toggle, or on an answered row a message to the Job (`quiz_rows.rs`) |
 //!
 //! The contents are a menu in the reader's controls (`sync.rs`). A narrow pane puts each note under its paragraph. The page is
 //! read from Fleet by the Job view (`sync.rs`), which hands it what Fleet holds besides: the threads, the votes, and the
@@ -24,6 +25,7 @@ mod header;
 mod layout;
 mod live;
 mod notes;
+mod quiz_rows;
 pub(crate) mod rank;
 mod selectable;
 mod sync;
@@ -101,6 +103,8 @@ pub(super) enum BlockEvent {
     Edited { text: String },
     /// Esc in the draft's words: they let go of the keys.
     EditLeft,
+    /// More like this on a table's row: on or off for its question in the open round, or a message to the Job for an answered one.
+    More { row: String },
 }
 
 /// One margin thread as a note shows it.
@@ -150,8 +154,19 @@ pub(super) struct World {
     pub runs: HashMap<String, (&'static str, SharedString)>,
     pub jobs: HashMap<String, CardFacts>,
     pub pulls: HashMap<u64, CardFacts>,
+    /// On a quiz's page, More like this on each row by its id: the open round's toggle, or an answered row's ask.
+    pub more: HashMap<String, More>,
     /// The talk open over this page, where this page holds it: its card stands open in the gutter.
     pub open: Option<Open>,
+}
+
+/// What More like this is on one row of a quiz's page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum More {
+    /// The question waits in the open round: on or off, and it goes with his round.
+    Round { on: bool },
+    /// The question is answered: it sends the Job a message, and reads sent once it has.
+    Answered { sent: bool },
 }
 
 /// What stands open in the gutter: a thread, or the comment he is writing.
@@ -593,6 +608,12 @@ impl BlockPage {
     }
 
     /// Where the words of block `block` stand, in the page's own frame.
+    /// Where a piece of words was laid out, in the page's frame. None until it is.
+    fn piece_spot(&self, key: &str) -> Option<Bounds<Pixels>> {
+        let bounds = self.gutter.words.get(key)?.get().0;
+        (bounds.size.width > px(0.)).then(|| Bounds { origin: bounds.origin - self.frame.get().origin, size: bounds.size })
+    }
+
     fn spot(&self, block: &str) -> Option<Bounds<Pixels>> {
         let bounds = self.bounds.get(block)?.get();
         let frame = self.frame.get();
@@ -606,7 +627,8 @@ impl BlockPage {
             if let BlockBody::Heading { text, level: 2 } = &one.body {
                 section = text.clone();
             }
-            if key_of(one) == block {
+            // A table's row stands where its table does.
+            if key_of(one) == block || matches!(&one.body, BlockBody::Table { row_ids, .. } if row_ids.iter().any(|row| row == block)) {
                 break;
             }
         }

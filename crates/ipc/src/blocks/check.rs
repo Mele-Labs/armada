@@ -205,25 +205,30 @@ impl Walk {
     }
 
     fn id(&mut self, id: Option<&Value>, here: &str) {
+        self.id_at(id, &format!("{here}.id"), here);
+    }
+
+    /// An id at `place`, a block's or a table row's, kept as held by `holder`.
+    fn id_at(&mut self, id: Option<&Value>, place: &str, holder: &str) {
         let id = match id {
             None => return,
             Some(Value::String(id)) => id,
             other => {
-                self.problems.push(format!("`{here}.id` is {}. It must be a string", seen(other)));
+                self.problems.push(format!("`{place}` is {}. It must be a string", seen(other)));
                 return;
             }
         };
         if !id_shaped(id) {
             self.problems.push(format!(
-                "`{here}.id` is {}. An id is 1 to {MOST_ID_CHARS} lower case letters, digits and dashes",
+                "`{place}` is {}. An id is 1 to {MOST_ID_CHARS} lower case letters, digits and dashes",
                 seen(Some(&Value::String(id.clone())))
             ));
         } else if RESERVED_IDS.contains(&id.as_str()) {
-            self.problems.push(format!("`{here}.id` `{id}` names a field of the document. Pick another"));
+            self.problems.push(format!("`{place}` `{id}` names a field of the document. Pick another"));
         } else if let Some(first) = self.ids.get(id) {
-            self.problems.push(format!("`{here}.id` `{id}` is taken by `{first}`. Ids are unique in the document"));
+            self.problems.push(format!("`{place}` `{id}` is taken by `{first}`. Ids are unique in the document"));
         } else {
-            self.ids.insert(id.clone(), here.to_string());
+            self.ids.insert(id.clone(), holder.to_string());
         }
     }
 
@@ -298,6 +303,19 @@ impl Walk {
         if rows.len() > MOST_TABLE_ROWS {
             self.problems.push(format!("`{here}.rows` holds {} and a table holds at most {MOST_TABLE_ROWS}", rows.len()));
             return;
+        }
+        match fields.get("row_ids") {
+            None => {}
+            Some(Value::Array(ids)) if ids.len() != rows.len() => {
+                self.problems.push(format!("`{here}.row_ids` holds {} and the table has {} rows. Give each row one id, or leave it out", ids.len(), rows.len()));
+            }
+            Some(Value::Array(ids)) => {
+                for (at, id) in ids.iter().enumerate() {
+                    let place = format!("{here}.row_ids[{at}]");
+                    self.id_at(Some(id), &place, &place);
+                }
+            }
+            other => self.problems.push(format!("`{here}.row_ids` is {}. It must be a list of ids, one a row", seen(other))),
         }
         for (at, row) in rows.iter().enumerate() {
             let place = format!("{here}.rows[{at}]");
@@ -553,7 +571,7 @@ fn own_fields(kind: &str) -> &'static [&'static str] {
         "callout" => &["text", "title"],
         "quote" => &["text", "cite"],
         "code" => &["text", "lang", "run"],
-        "table" => &["columns", "rows"],
+        "table" => &["columns", "rows", "row_ids"],
         "chart" => &["spec", "graph"],
         "takes" => &["question", "takes"],
         "pr" | "job" => &["ref", "snapshot"],

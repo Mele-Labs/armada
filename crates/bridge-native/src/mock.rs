@@ -308,6 +308,8 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         "blocks-draft" => include_bytes!("../fixtures/jobs-blocks-draft.json"),
         // One Job holding findings written as blocks, and the three Jobs its cards name.
         "blocks-document" => include_bytes!("../fixtures/jobs-blocks.json"),
+        // One Job whose quiz is in its second round: the round waits on him, and its page is written as blocks.
+        "quiz-blocks" => include_bytes!("../fixtures/jobs-quiz-blocks.json"),
         // One Job planning quiet hours with him on a page: talked in the page's margin, or beside its thread.
         "planning-margin" | "planning-today" => include_bytes!("../fixtures/jobs-planning.json"),
         // Two Jobs past their context limit: one asking whether it carries on in a new Job with a long brief,
@@ -1377,6 +1379,8 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "reader" => include_bytes!("../fixtures/reader-threads.json"),
         // The findings Job's thread: the document it wrote as blocks, at its fourth revision.
         "blocks-document" => include_bytes!("../fixtures/blocks-threads.json"),
+        // The quiz Job's thread: its page after two rounds, the second open.
+        "quiz-blocks" => include_bytes!("../fixtures/quiz-blocks-threads.json"),
         "planning-margin" => include_bytes!("../fixtures/planning-margin-threads.json"),
         "planning-today" => include_bytes!("../fixtures/planning-today-threads.json"),
         // One Job holding a page whose own drawing and whose vote's takes each hold a sketch.
@@ -1948,6 +1952,8 @@ pub fn page_source(page: &str, revision: u32, his: &[String]) -> Result<String, 
         ("marks", 1) => Ok(include_str!("../fixtures/page-sketches-source.html").to_string()),
         // The findings written as blocks: every revision the mock keeps reads as the fourth.
         ("check-bay.json", 1..=4) => Ok(include_str!("../fixtures/blocks-check-bay.json").to_string()),
+        // A quiz's page Fleet wrote as blocks: every revision the mock keeps reads as the third, its second round open.
+        ("quiz-first-mate.json", 1..=3) => Ok(include_str!("../fixtures/blocks-quiz-first-mate.json").to_string()),
         // The design page written as blocks.
         ("better-way-of-working.json", 1..=20) => Ok(include_str!("../fixtures/blocks-better-way-of-working.json").to_string()),
         // A block document only to read, named by its absolute path as Fleet names one.
