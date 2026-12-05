@@ -978,6 +978,33 @@ mod tests {
         assert!(view.read_with(cx, |view, cx| view.ask_queue("mock-01", cx).is_empty()), "the build leaves the card at once");
     }
 
+    /// A question a started Job asks stands on the card flat, as the card's own question: titled by its words and named Question,
+    /// its Job named once beside the time, with no second Needs you label and no card of its own inside. Its options answer under
+    /// that Job.
+    #[gpui::test]
+    fn a_started_jobs_question_is_the_cards_own_with_no_card_or_needs_you_inside(cx: &mut TestAppContext) {
+        const ASKS: &str = "On the Block documents page, what goes wrong when you click a comment thread in the margin?";
+        const FROM: &str = "From Block schema and the first six blocks";
+        let row = format!(
+            r#"{{"id":"agent-margin","source":"agent","text":"{ASKS}","since":"2026-12-04T09:00:00Z","glyph":{{"kind":"question","said":"Question"}},"act":{{"kind":"answer","options":[{{"label":"It opens under the wrong block"}},{{"label":"Nothing opens"}}],"other":true}},"dismiss":"reason","from":{{"session_id":"mock-02","title":"Block schema and the first six blocks"}}}}"#
+        );
+        let (_view, posted, cx) = alone_over_fleet(cx, "fleet.session_waiting_unheld", "questions", &row, &[]);
+        assert!(drawn(cx, Role::Article, &format!("Question: {ASKS}")), "the card is titled by the question and named Question");
+        assert!(!drawn(cx, Role::Label, "Needs you"), "no second Needs you inside the card");
+        assert!(!drawn(cx, Role::Article, ASKS), "no card of its own inside the card");
+        let named = cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().drawn(window.window_handle().window_id()).iter().filter(|one| one.name.contains("Block schema and the first six blocks")).count());
+        assert_eq!(named, 1, "the Job that asked is named once");
+        assert!(drawn(cx, Role::Label, FROM), "in the card's head");
+        for act in ["It opens under the wrong block", "Nothing opens", "Answer in words", "Remove"] {
+            assert!(drawn(cx, Role::Button, act), "{act} is on the card");
+        }
+        pressed(cx, Role::Button, "Nothing opens");
+        settle(cx);
+        let posted = posted.lock().expect("the log").clone();
+        let (_, body) = posted.iter().find(|(route, _)| route == "/sessions/waiting/answer").unwrap_or_else(|| panic!("the answer was not sent: {posted:?}"));
+        assert!(body.contains(r#""session_id":"mock-02""#) && body.contains(r#""choice":1"#), "sent under the Job that asked, with its pick: {body}");
+    }
+
     /// Two Jobs it started each raise a Ready to try: each is its own dot of the card, opening its own Job's build; the pane's Open
     /// list names each row by its Job, and a press on a row opens that Job's build. No "To review" list is drawn in the band.
     #[gpui::test]
