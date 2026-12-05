@@ -39,6 +39,12 @@ pub(super) struct Panes {
     changes_from: HashMap<SharedString, String>,
     /// Each pull request's patches as Fleet answered, by `{manifest}#{number}`: kept while it is read again.
     pub(super) patches: HashMap<String, Result<PullRequestFilePatches, String>>,
+    /// Each pull request file's patch split into lines, by `{manifest}#{number}\0{path}`, kept while its patch is the same.
+    pub(super) parsed: std::cell::RefCell<HashMap<String, super::pr_files::Parsed>>,
+    /// Each pull request file read whole, by `{manifest}#{number}\0{side}\0{path}` (`pr_whole`).
+    pub(super) contents: HashMap<String, super::pr_whole::Content>,
+    /// The reads of those still being made ready off the main thread, by the same key.
+    pub(super) reading: HashMap<String, Task<()>>,
     /// Each Job's branch against where it met the base, as Fleet answered, by the Job's id: kept while it is read again.
     branch_patches: HashMap<String, Result<ipc::SessionBranchPatch, String>>,
     /// The tests that reach each pull request's changed files, by `{manifest}#{number}`: None where the map holds no edge.
@@ -52,8 +58,13 @@ pub(super) struct Panes {
     /// Folders pressed open or shut, by `{job}\0{query}\0{path}`; a new search starts from the defaults.
     folders: HashMap<String, bool>,
     search: Option<Search>,
-    /// The file or Check panel over the Job, while one is open.
+    /// The file or Check panel over the Job, while one is open: one of these at a time.
     panel: Option<Panel>,
+    /// Each pull request open in a tab of its own, in the order opened.
+    pulls: Vec<Panel>,
+    /// The pull request the panel's acts work on, as `(job, tab id)`: the one last opened, brought forward, pressed
+    /// or focused in, or the one its tab is drawing.
+    pull_at: std::cell::RefCell<Option<PullAt>>,
     /// The Jobs whose Ledger lists every command it ran, not the first few.
     pub(super) commands_all: HashSet<SharedString>,
     /// Closed items pressed to reopen, as `{job}\0{item}`, until Fleet's record no longer holds them.
@@ -77,6 +88,9 @@ struct Search {
     _typed: Subscription,
 }
 
+/// Which pull request's tab: its Job and its tab id.
+pub(super) type PullAt = (SharedString, String);
+
 struct Panel {
     job: SharedString,
     /// The id of its view tab in the thread's pane, as `panel:check:{name}`.
@@ -86,6 +100,8 @@ struct Panel {
     /// The issue a pull request's panel was opened from, which its Back returns to (`useBack`).
     came_from: Option<super::issues::IssueItem>,
     of: Of,
+    /// A pull request's panel hears the keys going into it, which makes it the one its acts work on.
+    _focused: Option<Subscription>,
 }
 
 enum Of {
@@ -846,38 +862,162 @@ impl JobView {
     // ---- panels ------------------------------------------------------------------------------------
 
     fn open_panel(&mut self, of: Of, window: &mut Window, cx: &mut Context<Self>) {
+        if matches!(of, Of::Pull(_)) {
+            self.open_pull_tab(of, window, cx);
+            return;
+        }
         let Some(job) = self.shown.clone() else { return };
         let (tab_id, title, icon) = self.panel_tab_of(&of, &job, cx);
         // Every panel, the retro too, opens as a tab beside the thread (the owner's ruling, 4 Dec 2026).
         let pane = ViewPane::Thread;
         let focus = cx.focus_handle();
-        // A panel opened from another, as a pull request from an issue, gives the keys back where the first was opened from.
+        // A panel opened from another gives the keys back where the first was opened from.
         let open = self.panes.panel.take();
         let gone = open.as_ref().map(|open| (open.job.clone(), open.tab_id.clone()));
-        // Opened from a panel of another kind, the one it was on is the way back; from one of its own kind, that one's way back stands (`openInPanel`).
-        let came_from = match (open.as_ref().map(|open| &open.of), &of) {
-            (Some(Of::Issue(issue)), Of::Pull(_)) => Some(issue.item.clone()),
-            (Some(Of::Pull(_)), Of::Pull(_)) => open.as_ref().and_then(|open| open.came_from.clone()),
-            _ => None,
-        };
         let back = match open {
             Some(open) => open.back,
             None => window.focused(cx),
         };
         window.focus(&focus, cx);
-        self.panes.panel = Some(Panel { job: job.clone(), tab_id: tab_id.clone(), focus, back, came_from, of });
+        self.panes.panel = Some(Panel { job: job.clone(), tab_id: tab_id.clone(), focus, back, came_from: None, of, _focused: None });
         // One panel is open at a time: the tab of the one it replaces goes, unless it is the same thing again.
         if let Some((old_job, old_id)) = gone.filter(|(old_job, old_id)| !(*old_job == job && *old_id == tab_id)) {
             self.close_view_tab(&old_job, &old_id, window, cx);
         }
         let weak = cx.weak_entity();
-        let view = cx.new(|_| super::panel_tab::PanelTab::new(weak.clone()));
+        let view = cx.new(|_| super::panel_tab::PanelTab::new(weak.clone(), None));
         let closed_id = tab_id.clone();
         let closed: Rc<dyn Fn(&mut Window, &mut App)> = Rc::new(move |window, cx| {
             weak.update(cx, |this, cx| this.panel_gone(&closed_id, window, cx)).ok();
         });
         let tab = ViewTab { id: tab_id, title, glyph: icon, view: view.into(), menu: Vec::new(), closing: None, closed: Some(closed), renamed: None };
         self.open_view_tab_in(&job, pane, tab, true, cx);
+    }
+
+    /// A pull request opens in a tab of its own beside any other open one. Opened while an issue's panel is open, it
+    /// takes that panel's place, with Back to the issue in its first line (`openInPanel`).
+    fn open_pull_tab(&mut self, of: Of, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(job) = self.shown.clone() else { return };
+        let (tab_id, title, icon) = self.panel_tab_of(&of, &job, cx);
+        let focus = cx.focus_handle();
+        let issue = self.panes.panel.take_if(|open| matches!(open.of, Of::Issue(_)));
+        let came_from = issue.as_ref().and_then(|open| match &open.of {
+            Of::Issue(issue) => Some(issue.item.clone()),
+            _ => None,
+        });
+        let back = match &issue {
+            Some(open) => open.back.clone(),
+            None => window.focused(cx),
+        };
+        window.focus(&focus, cx);
+        let at: PullAt = (job.clone(), tab_id.clone());
+        let focused = cx.on_focus_in(&focus, window, {
+            let at = at.clone();
+            move |this, _, _| this.hold_pull(at.clone())
+        });
+        self.panes.pulls.push(Panel { job: job.clone(), tab_id: tab_id.clone(), focus, back, came_from, of, _focused: Some(focused) });
+        self.hold_pull(at.clone());
+        if let Some(issue) = issue {
+            self.close_view_tab(&issue.job, &issue.tab_id, window, cx);
+        }
+        let weak = cx.weak_entity();
+        let view = cx.new(|_| super::panel_tab::PanelTab::new(weak.clone(), Some(at.clone())));
+        let closed: Rc<dyn Fn(&mut Window, &mut App)> = Rc::new(move |window, cx| {
+            weak.update(cx, |this, cx| this.pull_gone(&at, window, cx)).ok();
+        });
+        let tab = ViewTab { id: tab_id, title, glyph: icon, view: view.into(), menu: Vec::new(), closing: None, closed: Some(closed), renamed: None };
+        self.open_view_tab_in(&job, ViewPane::Thread, tab, true, cx);
+    }
+
+    /// Bring the shown Job's open pull request tab `id` forward as it was left, and say whether there is one.
+    pub(super) fn front_pull(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(job) = self.shown.clone() else { return false };
+        let Some(focus) = self.panes.pulls.iter().find(|open| open.job == job && open.tab_id == id).map(|open| open.focus.clone()) else { return false };
+        self.hold_pull((job.clone(), id.to_string()));
+        self.front_view_tab(&job, id, cx);
+        window.focus(&focus, cx);
+        cx.notify();
+        true
+    }
+
+    /// The pull request the panel's acts work on is now `at`.
+    pub(super) fn hold_pull(&self, at: PullAt) {
+        self.panes.pull_at.replace(Some(at));
+    }
+
+    /// The pull request the panel's acts work on, where one is open.
+    pub(super) fn held_pull_at(&self) -> Option<PullAt> {
+        self.panes.pull_at.borrow().clone()
+    }
+
+    /// Every pull request open in a tab.
+    pub(super) fn pull_tabs(&self) -> Vec<PullAt> {
+        self.panes.pulls.iter().map(|open| (open.job.clone(), open.tab_id.clone())).collect()
+    }
+
+    /// Every open pull request's panel.
+    pub(super) fn pull_panels_mut(&mut self) -> impl Iterator<Item = &mut super::pr_panel::PullPanel> {
+        self.panes.pulls.iter_mut().filter_map(|open| match &mut open.of {
+            Of::Pull(panel) => Some(panel.as_mut()),
+            _ => None,
+        })
+    }
+
+    /// Run `act` with pull request `at` as the one the panel's acts work on, as when its answer or its timer comes in,
+    /// then give back the one held before, unless `act` moved it.
+    pub(super) fn with_pull<R>(&mut self, at: Option<PullAt>, act: impl FnOnce(&mut Self) -> R) -> R {
+        let was = self.panes.pull_at.replace(at.clone());
+        let done = act(self);
+        if *self.panes.pull_at.borrow() == at {
+            let back = was.filter(|was| self.panes.pulls.iter().any(|open| open.job == was.0 && open.tab_id == was.1));
+            self.panes.pull_at.replace(back);
+        }
+        done
+    }
+
+    /// Draw with pull request `at` as the one the panel's acts work on: its tab draws its own.
+    fn drawing_pull<R>(&self, at: PullAt, draw: impl FnOnce(&Self) -> R) -> R {
+        let was = self.panes.pull_at.replace(Some(at));
+        let drawn = draw(self);
+        self.panes.pull_at.replace(was);
+        drawn
+    }
+
+    /// A pull request's tab has closed: its panel is let go, and the keys go back where it was opened from if they were in it.
+    fn pull_gone(&mut self, at: &PullAt, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(ix) = self.panes.pulls.iter().position(|open| open.job == at.0 && open.tab_id == at.1) else { return };
+        let gone = self.panes.pulls.remove(ix);
+        if self.held_pull_at().as_ref() == Some(at) {
+            let next = self.panes.pulls.iter().rev().find(|open| open.job == at.0).map(|open| (open.job.clone(), open.tab_id.clone()));
+            self.panes.pull_at.replace(next);
+        }
+        if let Some(back) = gone.back.filter(|_| gone.focus.contains_focused(window, cx) || window.focused(cx).is_none()) {
+            window.focus(&back, cx);
+        }
+        cx.notify();
+    }
+
+    /// Close the pull request the panel's acts work on: its tab goes and the keys go back where it was opened from.
+    pub(super) fn close_pull(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(at) = self.held_pull_at() else { return };
+        self.close_view_tab(&at.0, &at.1, window, cx);
+        self.pull_gone(&at, window, cx);
+    }
+
+    /// The keys a pull request's panel takes first: Escape clears its search, shuts its merge line or its list of notes, else closes it, then its own.
+    pub(super) fn pull_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
+        if event.keystroke.key == "escape" && self.files_searching(window, cx) && self.clear_files_search(window, cx) {
+            cx.stop_propagation();
+        } else if event.keystroke.key == "escape" && self.shut_queue_card(cx) {
+            cx.stop_propagation();
+        } else if self.notes_key(event, window, cx) {
+            cx.stop_propagation();
+        } else if event.keystroke.key == "escape" {
+            self.close_pull(window, cx);
+            cx.stop_propagation();
+        } else if self.pull_panel_key(event, window, cx) {
+            cx.stop_propagation();
+        }
     }
 
     /// A panel's tab: its id, which names the thing so a second press on it brings the same tab forward, the title
@@ -887,7 +1027,7 @@ impl JobView {
         match of {
             Of::File { path, .. } => (format!("panel:file:{path}"), file_name(path).into(), "file"),
             Of::Check { name, .. } => (format!("panel:check:{name}"), format!("Check {name}").into(), "shield-check"),
-            Of::Pull(panel) => (format!("panel:pull:{}", panel.pull.number), format!("Pull request #{}", panel.pull.number).into(), "git-pull-request"),
+            Of::Pull(panel) => (super::pr_panel::pull_tab_id(&panel.pull), format!("Pull request #{}", panel.pull.number).into(), "git-pull-request"),
             Of::Issue(issue) => (format!("panel:issue:{}:{}", issue.item.manifest.as_ref().map_or("", |id| id.as_str()), issue.item.reference), format!("Issue {}", issue.item.label()).into(), "ticket"),
             Of::Bay(bay) => (format!("panel:bay:{}:{}", bay.manifest.as_str(), bay.slot), format!("Bay slot-{}", bay.slot).into(), "layout-grid"),
             Of::ClashFile(clash) => (format!("panel:clash:{}", clash.path), file_name(&clash.path).into(), "file"),
@@ -1104,28 +1244,35 @@ impl JobView {
         }
     }
 
-    /// The issue the open panel was opened from, where it was.
+    /// The issue the held pull request was opened from, where it was.
     pub(super) fn panel_came_from(&self) -> Option<&super::issues::IssueItem> {
-        self.panes.panel.as_ref()?.came_from.as_ref()
+        self.held_pull()?.came_from.as_ref()
     }
 
+    fn held_pull(&self) -> Option<&Panel> {
+        let (job, id) = self.held_pull_at()?;
+        self.panes.pulls.iter().find(|open| open.job == job && open.tab_id == id)
+    }
+
+    /// The pull request the panel's acts work on.
     pub(super) fn pull_panel(&self) -> Option<&super::pr_panel::PullPanel> {
-        match self.panes.panel.as_ref() {
+        match self.held_pull() {
             Some(Panel { of: Of::Pull(panel), .. }) => Some(panel),
             _ => None,
         }
     }
 
     pub(super) fn pull_panel_mut(&mut self) -> Option<&mut super::pr_panel::PullPanel> {
-        match self.panes.panel.as_mut() {
+        let (job, id) = self.held_pull_at()?;
+        match self.panes.pulls.iter_mut().find(|open| open.job == job && open.tab_id == id) {
             Some(Panel { of: Of::Pull(panel), .. }) => Some(panel),
             _ => None,
         }
     }
 
-    /// The open pull request panel with the focus its sheet keeps.
+    /// The held pull request panel with the focus its sheet keeps.
     pub(super) fn pull_panel_focus(&self) -> Option<(FocusHandle, &super::pr_panel::PullPanel)> {
-        match self.panes.panel.as_ref() {
+        match self.held_pull() {
             Some(Panel { of: Of::Pull(panel), focus, .. }) => Some((focus.clone(), panel)),
             _ => None,
         }
@@ -1159,10 +1306,6 @@ impl JobView {
             }
             self.close_panel(window, cx);
             cx.stop_propagation();
-        } else if self.pull_panel().is_some() {
-            if self.pull_panel_key(event, window, cx) {
-                cx.stop_propagation();
-            }
         } else if matches!(key, "[" | "]") && !event.keystroke.modifiers.modified() && self.issue_panel().is_some() {
             self.issue_panel_key(cx);
             cx.stop_propagation();
@@ -1180,11 +1323,11 @@ impl JobView {
 
     /// The panel a pane's row opened, as the body of its tab beside the thread. `width` is the pane's, as last drawn.
     /// The subtitle (a file's path, a manifest) is its first line; the tab's own title is the panel's.
-    pub(super) fn render_panel_tab(&self, width: Pixels, window: &mut Window, cx: &Context<Self>) -> AnyElement {
-        let Some(panel) = self.panes.panel.as_ref() else { return div().into_any_element() };
-        if matches!(panel.of, Of::Pull(_)) {
-            return self.render_pull_panel(width, cx).unwrap_or_else(|| div().into_any_element());
+    pub(super) fn render_panel_tab(&self, width: Pixels, pull: Option<PullAt>, window: &mut Window, cx: &Context<Self>) -> AnyElement {
+        if let Some(at) = pull {
+            return self.drawing_pull(at, |this| this.render_pull_panel(width, cx)).unwrap_or_else(|| div().into_any_element());
         }
+        let Some(panel) = self.panes.panel.as_ref() else { return div().into_any_element() };
         let look = cx.look();
         let look = &look;
         let (title, subtitle, body): (SharedString, Option<SharedString>, AnyElement) = match &panel.of {

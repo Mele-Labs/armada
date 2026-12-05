@@ -60,6 +60,23 @@ async fn one_commits_files_are_a_get_by_repository_number_and_commit_in_the_patc
     assert_eq!((file.manifest_id.as_str(), file.number, file.path.as_str()), ("armada", 7, "3f9c1d2.rs"));
 }
 
+#[tokio::test]
+async fn a_file_whole_is_a_get_by_repository_number_path_and_side() {
+    let app = wired();
+    let (status, body) = call(&app, "GET", "/pull_request_file_contents/armada/7?path=docs/a.md&side=base").await;
+    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
+    let file: ipc::RepositoryFile = ipc::decode("a file whole", &body).expect("a repository file");
+    assert_eq!(
+        file,
+        ipc::RepositoryFile::Text { text: "docs/a.md at Base".into(), media_type: "text/plain".into() }
+    );
+
+    let (status, _) = call(&app, "GET", "/pull_request_file_contents/armada/7?path=a.md&side=middle").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "a side is head or base");
+    let (status, _) = call(&app, "GET", "/pull_request_file_contents/armada/7?side=head").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "a path is asked for");
+}
+
 async fn post_json(app: &Router, uri: &str, body: &str) -> (StatusCode, Vec<u8>) {
     let response = app
         .clone()

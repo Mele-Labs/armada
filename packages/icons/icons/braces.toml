@@ -1,0 +1,7 @@
+[icons.braces]
+  means = "A pair of curly braces: code as it is written"
+  group = "Settings"
+  size = "16px"
+  status = "Proposed"
+  reserved = "The tile of Settings › Code, how code in a diff reads. Never a Job's state, never a subagent's mark, which is `code-xml`, and never a file, which is the `file-*` family."
+  notes = "Proposed 4 Dec 2026 with Settings › Code: text size, line height and tab width for every diff Bridge draws."

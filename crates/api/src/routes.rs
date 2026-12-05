@@ -238,6 +238,10 @@ fn surface(served: Served) -> Router {
             get(crate::pull_request_panel::get_pull_request_patches),
         )
         .route(
+            "/pull_request_file_contents/:repository/:number",
+            get(crate::pull_request_panel::get_pull_request_file_content),
+        )
+        .route(
             "/pull_request_commit_patches/:repository/:number/:commit",
             get(crate::pull_request_panel::get_pull_request_commit_patches),
         )

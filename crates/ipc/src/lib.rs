@@ -538,7 +538,7 @@ pub use file_copies::{FileRead, FileSaved, JobWithEdit, SaveFile, StartJobWithEd
 pub use session_branch::SessionBranchPatch;
 pub use debug_report::DebugReport;
 pub use health::{
-    FleetHealth, ActionAuthority, DiskCleanup, DiskHealth, Probe, ReclaimPass, Unprobed,
+    FleetHealth, FleetBuild, ActionAuthority, DiskCleanup, DiskHealth, Probe, ReclaimPass, Unprobed,
 };
 pub use thought::{
     WordsSent, TellSession, ThoughtKind,
@@ -712,7 +712,7 @@ pub use settings::{
 pub use pull_requests::{
     FailureWeight, ForgeChecks, PullRequestCheckRow, PullRequestCheckState, PullRequestCommit,
     PullRequestDraft, PullRequestEntry, PullRequestFile, PullRequestFileOf, PullRequestFilePatch,
-    PullRequestFilePatches,
+    PullRequestFilePatches, PullRequestFileContentOf, PullRequestSide,
     PullRequestFileStatus, PullRequestMergeState, PullRequestMergeable, PullRequestPage, PullRequestReviewState, PullRequestReviewer,
     PullRequestReviewerKind,
     PullRequestStanding, PullRequestState, PullRequestVerdict, PullRequestWriteKind,

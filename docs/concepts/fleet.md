@@ -743,6 +743,17 @@ Fleet never starts a restart the owner did not press for.
 **Each notice is told once per build, and a restart does not repeat it.** The store keeps (build commit, job).
 A job that cannot be told now is asked again at the next reading and nothing is kept for it, and its wait stands until it is.
 
+### Telling a job which build answered
+
+**A job can ask which build of Fleet it is talking to.**
+`get_health` carries `build` with the commit, when the process started, and when the executable on disk was last modified.
+The debug report prints the same three lines in its `Install` block, as `commit`, `started` and `binary built`.
+The commit is what `restart-commit` held when the process started, kept while the file's modified time has not moved.
+`scripts/restart` writes that file after the new Fleet answers, so a file rewritten after the start is the restart that began this process and is read again.
+The commit is absent where the file is missing or is not a full object name.
+A `binary_built_at` later than `started_at` means the binary on disk is newer than the process, and a restart would run it.
+Connected Bridges are not listed with a build, since neither the handshake nor the connected-client record carries one.
+
 ### Telling jobs a preview did not build
 
 **A preview that fails to build is told to the Jobs it names, not only drawn on the Fleet panel.** Until 25 Nov 2026 a failed refresh was a red line on the panel, and no Job heard, so the owner had nobody to hand it to.
