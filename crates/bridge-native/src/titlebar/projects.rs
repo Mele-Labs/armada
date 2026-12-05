@@ -662,14 +662,16 @@ mod tests {
         let heard = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
         let ear = heard.clone();
         let _sub = cx.update(|_, cx| cx.subscribe(&bar, move |_, asked: &crate::titlebar::Asked, _| ear.borrow_mut().push(asked.clone())));
-        bar.update(cx, |bar, cx| {
-            bar.face.places = vec![place("jobs"), place("dashboard"), place("features")];
-            bar.face.addable = vec![place("reviews")];
-            bar.customize(cx);
-            bar.move_place("features", 0, cx);
-            bar.take_out("dashboard", cx);
-            bar.add_place("reviews", cx);
-            bar.customize_done(cx);
+        cx.update(|window, cx| {
+            bar.update(cx, |bar, cx| {
+                bar.face.places = vec![place("jobs"), place("dashboard"), place("features")];
+                bar.face.addable = vec![place("reviews")];
+                bar.customize(cx);
+                bar.move_place("features", 0, cx);
+                bar.take_out("dashboard", cx);
+                bar.add_place("reviews", cx);
+                bar.customize_done(window, cx);
+            })
         });
         let ids: Vec<_> = bar.read_with(cx, |bar, _| bar.face.addable.iter().map(|place| place.id).collect());
         assert_eq!(ids, ["dashboard"], "a place taken out is on + Place's list");

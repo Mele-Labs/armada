@@ -1615,7 +1615,7 @@ impl TitleBar {
             let at = event.position();
             this.open_add_menu(at, event.is_keyboard(), window, cx);
         }));
-        let done = parts::Btn::new("customize-done", "Done", parts::Weight::Primary).icon("check").draw(look, cx).on_click(cx.listener(|this, _, _, cx| this.customize_done(cx)));
+        let done = parts::Btn::new("customize-done", "Done", parts::Weight::Primary).icon("check").draw(look, cx).on_click(cx.listener(|this, _, window, cx| this.customize_done(window, cx)));
         div()
             .flex()
             .items_center()
@@ -1667,9 +1667,13 @@ impl TitleBar {
     }
 
     /// Done: the order as he left it goes to the window, which saves it and the chips once.
-    fn customize_done(&mut self, cx: &mut Context<Self>) {
+    fn customize_done(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.face.customizing = false;
         let order = self.face.places.iter().map(|place| place.id).collect();
+        // Done goes with Customize: the keys move to the place in front, not onto a button no longer drawn.
+        if let Some((_, keys)) = self.place_focus.iter().find(|(id, _)| Some(*id) == self.face.here) {
+            window.focus(keys, cx);
+        }
         cx.emit(Asked::PlacesDone(order));
         cx.notify();
     }

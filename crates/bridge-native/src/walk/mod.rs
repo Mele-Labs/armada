@@ -27,6 +27,7 @@ pub mod new_project;
 pub mod notes;
 pub mod project_filter;
 pub mod project_switch;
+pub mod project_windows;
 pub mod blocks_document;
 pub mod stage;
 pub mod stand_in;
@@ -2804,6 +2805,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::Cockpit,
         scenario: "project-filter",
         steps: project_switch::STEPS,
+    },
+    Walk {
+        name: "project-windows",
+        title: "Each project's window: its places, the page it opens on, its chips, and Customize",
+        screen: Screen::Cockpit,
+        scenario: "project-filter",
+        steps: project_windows::STEPS,
     },
     Walk {
         name: "native-blocks-document",

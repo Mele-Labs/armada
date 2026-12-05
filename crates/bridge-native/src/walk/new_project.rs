@@ -7,7 +7,7 @@ use super::{press_on, step, Step, Verb};
 /// The switcher on a wide bar, its rows in the menu on a narrow one: either way Find has the keys.
 const SWITCHER: Verb = Verb::PressOnFirst(&[("button", "Project"), ("button", "Menu")]);
 
-pub static STEPS: [Step; 54] = [
+pub static STEPS: [Step; 56] = [
     step("The project switcher, or below 900 the menu that holds its rows: the keys are in Find", SWITCHER, "searchbox", "Find a project"),
     step("Typing narrows it to New project", Verb::Keys(&["n", "e", "w"]), "searchbox", "Find a project"),
     step("Enter opens the sheet over the window, the keys in Name", Verb::Key("enter"), "textbox", "Name"),
@@ -54,6 +54,8 @@ pub static STEPS: [Step; 54] = [
     step("It clones into the folder his repositories are in, or another he picks", Verb::Look, "button", "Folder to clone into"),
     step("Where its file is kept: this Mac, a synced folder or the cloud", Verb::Wheel("dialog", "New project", 240), "radiogroup", "Where its file is kept"),
     step("Use defaults keeps the settings folded: how work lands is asked on the first Job, and the rest is what every project uses", Verb::Wheel("dialog", "New project", 240), "radio", "Use defaults"),
+    step("Starts as picks the places, the first page and the chips the project begins with. Nothing reads the kind afterwards", Verb::Look, "radiogroup", "Starts as"),
+    press_on("Team work: Areas, Reviews, Issues and Health, with a plan to approve and a diff to review", "radio", "Team work", "radio", "Team work"),
     press_on("Customize opens every group. Grey is what every project uses", "radio", "Customize", "button", "How work lands"),
     step("Landing comes first", Verb::Wheel("dialog", "New project", 300), "button", "How work lands"),
     press_on("Each setting is a menu", "button", "How work lands", "menuitemcheckbox", "Auto land"),
