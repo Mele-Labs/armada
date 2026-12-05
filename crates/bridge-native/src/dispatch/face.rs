@@ -429,6 +429,8 @@ impl Mentions {
 /// The model and effort lists, and what `Auto` stands for.
 #[derive(Clone, Debug)]
 pub struct Tuning {
+    /// What Fleet offers (`GET /models`): each agent CLI with its models. None until it has said.
+    pub choices: Option<ipc::ModelChoices>,
     pub default_model: Option<SharedString>,
     pub models: Vec<SharedString>,
     pub efforts: Vec<SharedString>,

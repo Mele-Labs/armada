@@ -25,6 +25,7 @@ use crate::dropdown::{Dropdown, Entry, Picked};
 use crate::job_view::composer::{attached, clipped_keyed, pick_files, read_files, Attached};
 use crate::job_view::offer::Pick;
 use crate::job_view::sketch_pad::{PadEvent, SketchPad};
+use crate::job_view::tune::{InstallAsked, TunePicker, Tuned};
 use crate::job_view::talk::{self, Hears, Talk};
 use crate::sketch::DrawnSketch;
 use crate::voice::{Engine, Source};
@@ -32,7 +33,7 @@ use crate::keymap::Act;
 use crate::look::{token, ActiveLook};
 use crate::titlebar::id_of;
 
-/// Where the request's words are kept between openings, and the model and effort picked.
+/// Where the request's words are kept between openings, and the model, effort and harness picked.
 pub const KEEP_REQUEST: &str = "dispatch:request";
 const KEEP_TUNING: &str = "dispatch:session-tuning";
 
@@ -56,7 +57,7 @@ pub enum Asked {
     ReadWait { job: String, words: String },
     /// `project` is Fleet's id for the project of the row picked; none starts it in no project.
     /// `workflow` is the id of the workflow the sentence's kind starts on, empty for a talk Job; none for plain words.
-    Start { words: String, repository: String, project: Option<String>, workflow: Option<String>, model: Option<String>, effort: Option<String>, held: bool },
+    Start { words: String, repository: String, project: Option<String>, workflow: Option<String>, harness: Option<String>, model: Option<String>, effort: Option<String>, held: bool },
     Queue { words: String, repository: String, project: Option<String>, model: Option<String>, effort: Option<String> },
     /// New Side Job, from the card under the sheet: what ⌘T starts, in the row the picker named if it did. The sheet has shut.
     JobHere(Option<PickedRow>),
@@ -101,8 +102,6 @@ const HISTORY: usize = 200;
 /// The popover a trigger in the drawer opens.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Pop {
-    Model,
-    Effort,
     Repository,
 }
 
@@ -115,7 +114,6 @@ pub(super) struct Popup {
 #[derive(Default)]
 pub(super) struct Anchors {
     pub model: Rc<Cell<Option<Bounds<Pixels>>>>,
-    pub effort: Rc<Cell<Option<Bounds<Pixels>>>>,
     pub repository: Rc<Cell<Option<Bounds<Pixels>>>>,
 }
 
@@ -182,9 +180,15 @@ pub struct DispatchSheet {
     /// The Job the words tag, by id and title.
     pub(super) tagged: Option<(SharedString, SharedString)>,
     pub(super) wait: Option<Wait>,
+    /// The agent CLI the Job runs on, none for the machine's own.
+    pub(super) harness: Option<SharedString>,
     pub(super) model: Option<SharedString>,
     pub(super) effort: Option<SharedString>,
     pub(super) popup: Option<Popup>,
+    /// The agent menu, or the install and sign-in sheet it opened, over the drawer.
+    pub(super) tuner: Option<(gpui::AnyView, Vec<Subscription>)>,
+    /// The Fleet the install sheet asks, none on the walks' mock.
+    pub(super) fleet: Option<Entity<crate::fleet::FleetConnection>>,
     pub(super) at: Anchors,
     keys_were: Option<FocusHandle>,
     /// The keys the request would take for itself (↑ ↓ ↵) are read before it sees them while the sheet is open.
@@ -196,7 +200,6 @@ pub struct DispatchSheet {
     pub(super) here: Option<SharedString>,
     pub(super) here_key: FocusHandle,
     pub(super) model_key: FocusHandle,
-    pub(super) effort_key: FocusHandle,
     pub(super) queue_key: FocusHandle,
     pub(super) draft_key: FocusHandle,
     pub(super) act_key: FocusHandle,
@@ -270,9 +273,12 @@ impl DispatchSheet {
             tools: Vec::new(),
             wait_menu: None,
             tagged: None,
+            harness: None,
             model: None,
             effort: None,
             popup: None,
+            tuner: None,
+            fleet: None,
             at: Anchors::default(),
             keys_were: None,
             intercept: None,
@@ -282,7 +288,6 @@ impl DispatchSheet {
             here: None,
             here_key: cx.focus_handle(),
             model_key: cx.focus_handle(),
-            effort_key: cx.focus_handle(),
             queue_key: cx.focus_handle(),
             draft_key: cx.focus_handle(),
             act_key: cx.focus_handle(),
@@ -372,6 +377,7 @@ impl DispatchSheet {
         let mut parts = tuning.split('\n');
         self.model = parts.next().filter(|one| !one.is_empty()).map(|one| one.to_string().into());
         self.effort = parts.next().filter(|one| !one.is_empty()).map(|one| one.to_string().into());
+        self.harness = parts.next().filter(|one| !one.is_empty()).map(|one| one.to_string().into());
         let words = format!("{words}{add}");
         self.request.update(cx, |state, cx| {
             state.set_placeholder(PLACEHOLDER, window, cx);
@@ -395,6 +401,7 @@ impl DispatchSheet {
         self.tools_open = None;
         self.wait_menu = None;
         self.popup = None;
+        self.tuner = None;
         self.asking = false;
         self.talk.leave();
         if let Some(keys) = self.keys_were.take() {
@@ -1047,6 +1054,7 @@ impl DispatchSheet {
             repository,
             project: self.project(),
             workflow,
+            harness: self.harness.as_ref().map(|one| one.to_string()),
             model: self.model.as_ref().map(|one| one.to_string()),
             effort: self.effort.as_ref().map(|one| one.to_string()),
             held,
@@ -1460,7 +1468,7 @@ impl DispatchSheet {
         }
         stops.push(self.talk_key.clone());
         if self.face.connected {
-            stops.extend([self.row.clone(), self.model_key.clone(), self.effort_key.clone()]);
+            stops.extend([self.row.clone(), self.model_key.clone()]);
         }
         let act = self.act_live(cx);
         if self.face.queue && !self.holds() && self.queue_live(cx) {
@@ -1513,36 +1521,71 @@ impl DispatchSheet {
         let focus = self.words_focus(cx);
         window.focus(&focus, cx);
         match kind {
-            Pop::Model => self.model = id.strip_prefix("model:").filter(|one| !one.is_empty()).map(|one| one.to_string().into()),
-            Pop::Effort => self.effort = id.strip_prefix("effort:").filter(|one| !one.is_empty()).map(|one| one.to_string().into()),
             Pop::Repository => {
                 if let Some(row) = id.strip_prefix("repo:") {
                     self.pick(row.to_string().into(), window, cx);
                 }
-                return;
             }
         }
-        let kept = format!("{}\n{}", self.model.as_deref().unwrap_or(""), self.effort.as_deref().unwrap_or(""));
-        crate::drafts::keep(KEEP_TUNING, &kept, cx);
+    }
+
+    /// The models offered, the machine's default model and the agent CLIs a Job may run on.
+    pub(super) fn agent_lists(&self) -> (Option<Vec<ipc::OfferedModel>>, String, Vec<ipc::HarnessChoice>) {
+        let choices = self.face.tuning.choices.as_ref();
+        let default = choices.map(|one| one.session.clone()).or_else(|| self.face.tuning.default_model.as_ref().map(|one| one.to_string())).unwrap_or_default();
+        (choices.map(|one| one.offered.clone()), default, choices.map(|one| one.runs_on.clone()).unwrap_or_default())
+    }
+
+    /// The agent button's menu: the harnesses on the left, the picked one's models and effort on the right.
+    pub(super) fn open_agent(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(from) = self.at.model.get() else { return };
+        let gap = cx.look().length(token::SPACE_1);
+        let at = point(from.origin.x, from.origin.y + from.size.height + gap);
+        let (offered, default, runs_on) = self.agent_lists();
+        let (model, effort, harness) = (self.model.as_ref().map(|one| one.to_string()), self.effort.as_ref().map(|one| one.to_string()), self.harness.as_ref().map(|one| one.to_string()));
+        let picker = cx.new(|cx| TunePicker::new(offered, default, model, effort, at, cx).with_harnesses(runs_on, harness).below().over(4));
+        let tuned = cx.subscribe_in(&picker, window, |this, _, tuned: &Tuned, _, cx| {
+            this.harness = tuned.harness.clone().map(Into::into);
+            this.model = tuned.model.clone().map(Into::into);
+            this.effort = tuned.effort.clone().map(Into::into);
+            this.keep_tuning(cx);
+            cx.notify();
+        });
+        let install = cx.subscribe_in(&picker, window, |this, _, asked: &InstallAsked, window, cx| this.open_setup(asked.harness.clone(), window, cx));
+        let keys = picker.read(cx).focus_handle(cx);
+        self.show_tuner(picker, keys, vec![tuned, install], window, cx);
+    }
+
+    /// Install pressed in the agent menu: the install and sign-in sheet stands in its place.
+    fn open_setup(&mut self, harness: String, window: &mut Window, cx: &mut Context<Self>) {
+        let fleet = self.fleet.clone();
+        let sheet = cx.new(|cx| crate::harness_setup::HarnessSetupSheet::new(harness, fleet, window, cx));
+        // On the mock the menu finds the harness installed when it opens again.
+        let done = cx.subscribe_in(&sheet, window, |this, _, done: &crate::harness_setup::SetUp, _, cx| {
+            if let Some(one) = this.face.tuning.choices.as_mut().and_then(|choices| choices.runs_on.iter_mut().find(|one| one.name == done.harness)) {
+                one.installed = true;
+            }
+            cx.notify();
+        });
+        let keys = sheet.read(cx).focus_handle(cx);
+        self.show_tuner(sheet, keys, vec![done], window, cx);
+    }
+
+    fn show_tuner<T: gpui::Render + EventEmitter<DismissEvent>>(&mut self, view: Entity<T>, keys: FocusHandle, mut subs: Vec<Subscription>, window: &mut Window, cx: &mut Context<Self>) {
+        subs.push(cx.subscribe_in(&view, window, |this, _, _: &DismissEvent, window, cx| {
+            this.tuner = None;
+            let focus = this.words_focus(cx);
+            window.focus(&focus, cx);
+            cx.notify();
+        }));
+        window.defer(cx, move |window, cx| window.focus(&keys, cx));
+        self.tuner = Some((view.into(), subs));
         cx.notify();
     }
 
-    pub(super) fn open_model(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(from) = self.at.model.get() else { return };
-        let mut entries = vec![Entry::Choice { id: "model:", label: "Auto".into(), on: self.model.is_none() }];
-        for model in &self.face.tuning.models {
-            entries.push(Entry::Choice { id: id_of(format!("model:{model}")), label: model.clone(), on: self.model.as_ref() == Some(model) });
-        }
-        self.open_pop(Pop::Model, from, "Model", entries, window, cx);
-    }
-
-    pub(super) fn open_effort(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(from) = self.at.effort.get() else { return };
-        let mut entries = vec![Entry::Choice { id: "effort:", label: "Auto".into(), on: self.effort.is_none() }];
-        for effort in &self.face.tuning.efforts {
-            entries.push(Entry::Choice { id: id_of(format!("effort:{effort}")), label: effort.clone(), on: self.effort.as_ref() == Some(effort) });
-        }
-        self.open_pop(Pop::Effort, from, "Effort", entries, window, cx);
+    fn keep_tuning(&self, cx: &mut App) {
+        let kept = format!("{}\n{}\n{}", self.model.as_deref().unwrap_or(""), self.effort.as_deref().unwrap_or(""), self.harness.as_deref().unwrap_or(""));
+        crate::drafts::keep(KEEP_TUNING, &kept, cx);
     }
 
     /// The picker's list, as the title bar's: his projects and copies of another Mac's, each once with its line
@@ -1745,9 +1788,7 @@ mod tests {
                 } else if is(&sheet.row) {
                     "repository"
                 } else if is(&sheet.model_key) {
-                    "model"
-                } else if is(&sheet.effort_key) {
-                    "effort"
+                    "agent"
                 } else if is(&sheet.queue_key) {
                     "queue"
                 } else if is(&sheet.draft_key) {
@@ -1794,7 +1835,7 @@ mod tests {
     #[gpui::test]
     fn tab_goes_round_the_sheet_and_shift_tab_goes_back_the_same_way(cx: &mut TestAppContext) {
         let (sheet, cx) = open(crate::dispatch::scenes::rest(&[]), Some("sample-api"), cx);
-        let order = ["request", "tools", "attach", "sketch", "talk", "repository", "model", "effort", "queue", "draft", "start", "card"];
+        let order = ["request", "tools", "attach", "sketch", "talk", "repository", "agent", "queue", "draft", "start", "card"];
         sheet.update_in(cx, |sheet, window, cx| {
             assert_eq!(named(sheet, cx), order);
             assert_eq!(at(sheet, window, cx), "request");
@@ -1814,9 +1855,9 @@ mod tests {
     fn a_stop_that_cannot_act_is_left_out(cx: &mut TestAppContext) {
         let (sheet, cx) = open(crate::dispatch::scenes::rest(&[]), None, cx);
         sheet.update_in(cx, |sheet, window, cx| {
-            assert_eq!(named(sheet, cx), ["request", "tools", "attach", "sketch", "talk", "repository", "model", "effort", "queue", "draft", "start"], "no card where the title bar names nowhere");
+            assert_eq!(named(sheet, cx), ["request", "tools", "attach", "sketch", "talk", "repository", "agent", "queue", "draft", "start"], "no card where the title bar names nowhere");
             sheet.request.update(cx, |state, cx| state.set_value("", window, cx));
-            assert_eq!(named(sheet, cx), ["request", "tools", "attach", "sketch", "talk", "repository", "model", "effort"], "nothing to start or queue");
+            assert_eq!(named(sheet, cx), ["request", "tools", "attach", "sketch", "talk", "repository", "agent"], "nothing to start or queue");
             sheet.face.connected = false;
             assert_eq!(named(sheet, cx), ["request", "tools", "attach", "sketch", "talk"], "Fleet unreachable: only the request and its own tools");
         });
@@ -1865,7 +1906,7 @@ mod tests {
         let face = crate::dispatch::scenes::waiting(crate::dispatch::scenes::rest(&[]), None);
         let (sheet, cx) = open(face, Some("sample-api"), cx);
         sheet.update_in(cx, |sheet, window, cx| {
-            assert_eq!(named(sheet, cx), ["part", "part", "part", "part", "request", "talk", "repository", "model", "effort", "queue", "start", "card"], "a wait has no Draft, +, Attach or Draw sketch");
+            assert_eq!(named(sheet, cx), ["part", "part", "part", "part", "request", "talk", "repository", "agent", "queue", "start", "card"], "a wait has no Draft, +, Attach or Draw sketch");
             sheet.step_focus(true, window, cx);
             assert_eq!(at(sheet, window, cx), "part", "Shift-Tab from the request enters the sentence");
             assert!(sheet.parts[3].is_focused(window));

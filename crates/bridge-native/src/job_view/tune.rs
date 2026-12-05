@@ -123,6 +123,12 @@ impl TunePicker {
         self
     }
 
+    /// Stand over a layer drawn above the app, as the dispatch sheet is.
+    pub fn over(mut self, priority: usize) -> Self {
+        self.priority = priority;
+        self
+    }
+
     /// The harness the right column shows.
     fn viewed(&self) -> Option<&HarnessChoice> {
         self.viewing.as_ref().and_then(|name| self.runs_on.iter().find(|one| &one.name == name))
