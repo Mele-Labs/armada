@@ -114,6 +114,7 @@ fn page_ref(id: &str, revision: u32) -> ProjectPageRef {
         sub_project: None,
         revision,
         edited_at: ipc::Instant::carried("2026-12-04T10:00:00.000Z"),
+        release: None,
     }
 }
 

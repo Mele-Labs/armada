@@ -34,6 +34,9 @@ pub struct ProjectPageRef {
     /// The newest revision's number. A write names the one it was made on as `base`.
     pub revision: u32,
     pub edited_at: Instant,
+    /// The date a `sub_project` page's sub project is meant to release, `YYYY-MM-DD`. Absent on any other page and where he set none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<String>,
 }
 
 /// `get_project_page`' answer: the page and its newest revision.

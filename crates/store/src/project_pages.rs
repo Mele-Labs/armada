@@ -52,6 +52,8 @@ pub struct KeptPageRef {
     pub sub_project: String,
     pub revision: u32,
     pub edited_at: String,
+    /// The date a `sub_project` page's sub project is meant to release, else none.
+    pub release: Option<String>,
 }
 
 /// A page and its document, as the JSON it was kept as.
@@ -80,7 +82,8 @@ pub struct KeptPageWrite {
 
 const REF_COLUMNS: &str = "p.id, CASE p.kind WHEN 'idea' THEN COALESCE(r.project_id, '') ELSE p.project END, p.kind,
     CASE p.kind WHEN 'sub_project' THEN COALESCE((SELECT s.name FROM sub_projects s WHERE s.id = p.sub_project), p.title) ELSE p.title END,
-    p.row_id, p.sub_project, p.revision, p.edited_at";
+    p.row_id, p.sub_project, p.revision, p.edited_at,
+    CASE p.kind WHEN 'sub_project' THEN (SELECT s.release FROM sub_projects s WHERE s.id = p.sub_project) END";
 const REF_FROM: &str = "project_pages p LEFT JOIN project_rows r ON p.kind = 'idea' AND r.id = p.row_id";
 
 fn read_ref(row: &rusqlite::Row<'_>) -> rusqlite::Result<Option<KeptPageRef>> {
@@ -94,6 +97,7 @@ fn read_ref(row: &rusqlite::Row<'_>) -> rusqlite::Result<Option<KeptPageRef>> {
         sub_project: row.get(5).unwrap_or_default(),
         revision: row.get::<_, i64>(6).unwrap_or(1) as u32,
         edited_at: row.get(7).unwrap_or_default(),
+        release: row.get(8).unwrap_or_default(),
     }))
 }
 
@@ -121,7 +125,7 @@ impl Store {
         let found = self
             .conn
             .query_row(&format!("SELECT {REF_COLUMNS}, p.document FROM {REF_FROM} WHERE p.id = ?1"), params![id], |row| {
-                Ok((read_ref(row)?, row.get::<_, String>(8)?))
+                Ok((read_ref(row)?, row.get::<_, String>(9)?))
             })
             .optional()
             .map_err(database(doing))?;

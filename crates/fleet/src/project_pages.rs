@@ -43,6 +43,7 @@ pub fn page_ref_on_the_wire(kept: KeptPageRef) -> ProjectPageRef {
         sub_project: named(kept.sub_project),
         revision: kept.revision,
         edited_at: Instant::carried(kept.edited_at),
+        release: kept.release,
     }
 }
 
@@ -177,6 +178,7 @@ impl Fleet {
             sub_project: None,
             revision: 1,
             edited_at: Instant::carried(self.now().as_str()),
+            release: None,
         }
     }
 

@@ -24,6 +24,12 @@ async fn lists_page_of(mac: &OneMac, id: &str, sub: &str) -> bool {
     projects.projects.iter().find(|one| one.id == id).is_some_and(|one| one.pages.iter().any(|page| page.sub_project.as_deref() == Some(sub)))
 }
 
+/// The date the copy's page list gives sub project `sub`, `None` where it lists none or the page has no date.
+async fn page_date(mac: &OneMac, id: &str, sub: &str) -> Option<String> {
+    let (_, projects) = mac.projects().await;
+    projects.projects.iter().find(|one| one.id == id)?.pages.iter().find(|page| page.sub_project.as_deref() == Some(sub))?.release.clone()
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_release_date_set_on_a_copy_is_kept_by_the_mac_that_keeps_the_project_and_a_wrong_one_is_refused_where_it_is_set() {
     let clock = Arc::new(Ticking::from_nine());
@@ -54,6 +60,7 @@ async fn a_release_date_set_on_a_copy_is_kept_by_the_mac_that_keeps_the_project_
     assert!(answered.sub_projects.is_empty(), "this Mac keeps none: Home's list is Home's");
     assert_eq!(dated(&home, "sub-rank").await.as_deref(), Some("2026-12-24"), "Home keeps the date");
     assert_eq!(dated(&work, "sub-rank").await, None, "and Work keeps no sub project");
+    until("the copy's page list shows the date it set", || async { page_date(&work, &shop, "sub-rank").await.as_deref() == Some("2026-12-24") }).await;
 
     let wrong = Arc::clone(&work.rig.fleet).set_sub_project_release("sub-rank".to_string(), release(Some("2026-02-30"))).await.expect_err("not a date");
     assert_eq!(wrong.error().code, "fleet.release_not_a_date");
@@ -68,4 +75,5 @@ async fn a_release_date_set_on_a_copy_is_kept_by_the_mac_that_keeps_the_project_
     assert_eq!(dated(&home, "sub-rank").await.as_deref(), Some("2026-12-24"), "Home has not heard it yet");
     home.restart();
     until("the date is cleared on Home", || async { dated(&home, "sub-rank").await.is_none() }).await;
+    until("and off the copy's page list", || async { page_date(&work, &shop, "sub-rank").await.is_none() && lists_page_of(&work, &shop, "sub-rank").await }).await;
 }

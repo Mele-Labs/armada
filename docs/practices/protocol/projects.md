@@ -345,8 +345,9 @@ The Job acts are not sent: a Job runs on the Mac that holds it.
 ## Pages
 
 **A page is a block document he writes in**, as `write_document` writes one, and is read as `BlockDocument`.
-`Project.pages` lists them as `ProjectPageRef { id, kind, title, row?, sub_project?, revision, edited_at }`, in his order, absent where there are none.
+`Project.pages` lists them as `ProjectPageRef { id, kind, title, row?, sub_project?, revision, edited_at, release? }`, in his order, absent where there are none.
 `kind` is `idea` (the page's `id` and `row` are the row's id), `note` (an id Fleet gives it) or `sub_project` (the `id` and `sub_project` are the sub project's id, so **a sub project's page is kept by its id**).
+`release` is the sub project's date on a `sub_project` page and absent on any other, so a copy shows the date it set.
 `get_project_page` answers `ProjectPage { page, document }` with the newest revision.
 
 `write_project_page` takes `WriteProjectPage { title?, document?, patch?, base? }`.
@@ -363,6 +364,7 @@ A write of a page on a copy is sent to the Mac that holds it, and answers a prov
 A string that is not a date is refused with `fleet.release_not_a_date`.
 A date set on a copy is sent to the Mac that holds the project, as a page write is: a sub project is kept only where its project is, and the copy knows it by its page.
 A wrong date is refused where it is set.
+The copy reads the date back from the page's `release` once the holder has it.
 The answer is the list this Mac keeps, which is empty for a copy.
 
 **Skew.** The protocol ID moves with `crates/ipc/src` and the operation files, and the fields are additive, so nothing is bumped.
