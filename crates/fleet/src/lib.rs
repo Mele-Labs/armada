@@ -362,6 +362,8 @@ mod project_copies;
 /// A copy read as a project of this Mac's, so its values, issues, claims and features answer here.
 mod project_copy_reads;
 mod project_merging;
+/// A task as an idea: its stage, moves and links between the store's words and the wire's.
+mod project_ideas;
 /// Acts on a Job another Mac holds, sent there or kept in order, and what another Mac sends here.
 mod mac_acts;
 /// Moving this Mac, another of his Macs, or both onto one build, keeping running Jobs.

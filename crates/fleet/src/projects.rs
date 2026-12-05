@@ -24,6 +24,7 @@ use store::{Edited, KeptHolder, KeptPlace, KeptProjectRow, KeptProjects, KeptRow
 use crate::clock::elapsed;
 use crate::daemon::Fleet;
 use crate::project_holds::subtasks_of;
+use crate::project_ideas::by_person;
 use crate::run_memory::{cloud, place_of};
 use crate::tracking::{HELD_FOR, NO_SUCH_ISSUE};
 
@@ -118,8 +119,11 @@ pub type PulledBy = BTreeMap<String, BTreeMap<u64, PullSaid>>;
 pub fn row_on_the_wire(row: KeptProjectRow, project: Option<&str>, said_by: &SaidBy, pulled_by: &PulledBy) -> ProjectRow {
     let manifest_id = ManifestId::carried(row.manifest_id.clone());
     match row.item {
-        KeptRowItem::Task { title, notes, state, parent, issues, pulls } => {
-            let (state, held_by) = task_state(state);
+        KeptRowItem::Task { title, notes, state, parent, issues, pulls, idea } => {
+            let (_, held_by) = task_state(state);
+            let idea = crate::project_ideas::idea_on_the_wire(idea);
+            // **The stage is the truth**: a task a person moved to `building` holds no Job, which the kept state alone would read as open.
+            let state = idea.stage.state();
             // A link kept before links named their repository reads as its task's.
             let linked_in = |linked: &str| Some(ManifestId::carried(if linked.is_empty() { row.manifest_id.clone() } else { linked.to_string() }));
             let issues = issues
@@ -157,14 +161,14 @@ pub fn row_on_the_wire(row: KeptProjectRow, project: Option<&str>, said_by: &Sai
                 parent,
                 issues,
                 pulls,
-                stage: Default::default(),
-                proposed: None,
-                last_move: None,
-                links: Vec::new(),
+                stage: idea.stage,
+                proposed: idea.proposed,
+                last_move: idea.last_move,
+                links: idea.links,
                 test: None,
-                folded_into: Vec::new(),
-                page: false,
-                added_by: None,
+                folded_into: idea.folded_into,
+                page: idea.page,
+                added_by: idea.added_by,
             }
         }
         KeptRowItem::Issue { reference } => {
@@ -586,6 +590,7 @@ impl Fleet {
                     parent: None,
                     issues: Vec::new(),
                     pulls: Vec::new(),
+                    idea: Default::default(),
                 };
                 let row = KeptProjectRow { id, manifest_id: task.manifest_id.as_str().to_string(), item };
                 store.add_project_row(&project, &row).map_err(|why| self.ledger_fault(why))?;
@@ -616,6 +621,7 @@ impl Fleet {
                     parent: Some(row.clone()),
                     issues: Vec::new(),
                     pulls: Vec::new(),
+                    idea: Default::default(),
                 };
                 let subtask = KeptProjectRow { id, manifest_id: parent.manifest_id.clone(), item };
                 store.add_project_row(project, &subtask).map_err(|why| self.ledger_fault(why))?;
@@ -652,7 +658,7 @@ impl Fleet {
         let state = if tick.done { KeptTaskState::Done } else { KeptTaskState::Open };
         self.projects_written(|store, kept| {
             self.task_in(kept, &row)?;
-            store.set_project_task_state(&row, state, edited).map(drop).map_err(|why| self.ledger_fault(why))
+            store.set_project_task_state(&row, state, edited, &by_person(self.now().as_str())).map(drop).map_err(|why| self.ledger_fault(why))
         })
         .await
     }
@@ -1110,7 +1116,7 @@ impl Projects for Fleet {
             self.job_may_hold(store, &session)?;
             let mut tasks = vec![row.clone()];
             tasks.extend(subtasks_of(kept, &row));
-            store.hold_project_tasks(&session, &tasks).map_err(|why| self.ledger_fault(why))
+            store.hold_project_tasks(&session, &tasks, &by_person(self.now().as_str())).map_err(|why| self.ledger_fault(why))
         })
         .await
     }
@@ -1119,7 +1125,7 @@ impl Projects for Fleet {
         self.row_not_held(&row).await?;
         self.projects_written(|store, kept| {
             self.task_in(kept, &row)?;
-            store.free_held_project_task(&row).map(drop).map_err(|why| self.ledger_fault(why))
+            store.free_held_project_task(&row, &by_person(self.now().as_str())).map(drop).map_err(|why| self.ledger_fault(why))
         })
         .await
     }

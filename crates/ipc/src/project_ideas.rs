@@ -93,6 +93,12 @@ pub enum StageFact {
     InBuild { build: String },
     /// A UAT round that covers it was signed off. `round` is the round's id.
     RoundSignedOff { round: String },
+    /// A Job started on it.
+    JobStarted { session_id: SessionId },
+    /// A Job that held it finished and asked him.
+    JobFinished { session_id: SessionId },
+    /// A Job that held it ended without finishing, and let go of it.
+    JobLetGo { session_id: SessionId },
 }
 
 /// What an idea links to, other than issues and pull requests, which keep their own fields. Tagged by `kind`.
