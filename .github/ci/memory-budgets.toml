@@ -16,7 +16,7 @@
 # that links `api` for its types links that router too, which is why each `fleet-*` crate's
 # tests read 0.5 to 0.8 GB.
 [linux]
-"api lib" = 3.44  # 2.75, 2.75
+"api lib" = 4.33  # 3.46 on 47550899246, 5 Dec 2026, with the design library's routes
 "api lib test" = 4.59  # 3.67, 3.60
 "armada lib" = 2.64  # 2.11, 2.06
 "fleet lib" = 4.88  # 3.84, 3.90
