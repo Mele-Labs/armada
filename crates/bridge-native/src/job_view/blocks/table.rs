@@ -7,16 +7,30 @@ use gpui::{div, point, prelude::*, px, AnyElement, FontWeight, Pixels, Role, Sha
 use ipc::blocks::{Cell, CellKind, Column};
 
 use super::find::piece;
+use super::live::inline::{self, Lead};
 use super::theme::{hue, Shape};
 use super::BlockPage;
 use crate::job_view::rows::tip;
 use crate::labels::labelled;
 use crate::look::{token, Look};
 
+/// The words a text cell shows: its inline Markdown read, as a prose block's is, with the marks dropped. A status or a
+/// number reads as it is written.
+pub(super) fn shown(kind: CellKind, cell: &Cell) -> String {
+    match kind {
+        CellKind::Text => visible(cell.text()),
+        _ => cell.text().to_string(),
+    }
+}
+
+fn visible(source: &str) -> String {
+    inline::read(source, 0..source.len(), &Lead::Spaces).text
+}
+
 /// How wide a column stands: room for its longest words where they are short, a status or a number always so. None for
 /// a column of longer words, which shares what is left and wraps.
 fn width_of(column: &Column, rows: &[Vec<Cell>], at: usize, look: &Look) -> Option<Pixels> {
-    let longest = rows.iter().filter_map(|row| row.get(at)).map(|cell| cell.text().chars().count()).chain(std::iter::once(column.label().chars().count())).max().unwrap_or(0);
+    let longest = rows.iter().filter_map(|row| row.get(at)).map(|cell| shown(column.kind(), cell).chars().count()).chain(std::iter::once(column.label().chars().count())).max().unwrap_or(0);
     // A character of the table's type is about half its size wide, and a status adds its dot.
     let per = look.length(token::TEXT_SM) * 0.58;
     let dot = if column.kind() == CellKind::Status { look.length(token::SPACE_4) } else { px(0.) };
@@ -30,7 +44,8 @@ fn width_of(column: &Column, rows: &[Vec<Cell>], at: usize, look: &Look) -> Opti
 }
 
 impl BlockPage {
-    pub(super) fn table(&self, id: &str, columns: &[Column], rows: &[Vec<Cell>], shape: &Rc<Shape>) -> AnyElement {
+    pub(super) fn table(&self, id: &str, columns: &[Column], rows: &[Vec<Cell>], shape: &Rc<Shape>, cx: &gpui::Context<Self>) -> AnyElement {
+        let me = cx.weak_entity();
         let look = &shape.look;
         let mut widths: Vec<Option<Pixels>> = columns.iter().enumerate().map(|(at, column)| width_of(column, rows, at, look)).collect();
         // Where every column is short, the widest takes what is left.
@@ -70,7 +85,7 @@ impl BlockPage {
         // box that clips them, as a press is only heard inside it.
         let reach = point(look.length(token::SPACE_3), look.length(token::SPACE_3));
         let lines = rows.iter().enumerate().map(|(row, cells)| {
-            let name = cells.first().map(|cell| cell.text().to_string()).unwrap_or_default();
+            let name = cells.first().map(|cell| shown(columns.first().map_or(CellKind::Text, Column::kind), cell)).unwrap_or_default();
             labelled(
                 div()
                     .id(SharedString::from(format!("blocks-row:{id}:{row}")))
@@ -84,7 +99,8 @@ impl BlockPage {
                     .children((0..columns.len()).map(|at| {
                         let cell = cells.get(at);
                         let kind = columns.get(at).map_or(CellKind::Text, Column::kind);
-                        let text = cell.map(|cell| cell.text().to_string()).unwrap_or_default();
+                        let source = cell.map(|cell| cell.text().to_string()).unwrap_or_default();
+                        let text = cell.map(|cell| shown(kind, cell)).unwrap_or_default();
                         let drawn = match (kind, cell.and_then(Cell::tone)) {
                             (CellKind::Status, tone) => {
                                 let ink = look.color(tone.map_or(token::FG_MUTED, hue));
@@ -106,7 +122,10 @@ impl BlockPage {
                                 .p(look.length(token::SPACE_3))
                                 // Words longer than their column was reckoned wrap, never cut: cut words cannot be selected.
                                 .when_some(tone, |words, tone| words.text_color(look.color(hue(tone))))
-                                .child(self.marked_within(&piece(id, &format!("c{row}.{at}")), &text, look, reach))
+                                .child(match kind {
+                                    CellKind::Text => self.marked_inline(&piece(id, &format!("c{row}.{at}")), &source, look, reach, me.clone()),
+                                    _ => self.marked_within(&piece(id, &format!("c{row}.{at}")), &text, look, reach),
+                                })
                                 .into_any_element(),
                         };
                         let cell_id = SharedString::from(format!("blocks-cell:{id}:{row}:{at}"));
@@ -117,5 +136,29 @@ impl BlockPage {
             )
         });
         labelled(div().id(SharedString::from(format!("blocks-table:{id}"))).w_full().flex().flex_col().child(head).children(lines), Role::Table, "Table").into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::job_view::blocks::live::inline::Marks;
+
+    /// A text cell reads inline Markdown as prose does: its code is code and its marks are not drawn.
+    #[test]
+    fn a_text_cells_inline_code_reads_as_code_and_its_marks_are_not_drawn() {
+        let cell = Cell::Text("`delivery: auto_land` is **on**, see [the doc](https://example.com)".to_string());
+        assert_eq!(shown(CellKind::Text, &cell), "delivery: auto_land is on, see the doc");
+        let line = inline::read(cell.text(), 0..cell.text().len(), &Lead::Spaces);
+        assert!(line.chars.iter().take("delivery: auto_land".len()).all(|one| one.marks.has(Marks::CODE)), "the words in ticks are code");
+        assert!(!line.chars.iter().any(|one| one.one == '`'), "the ticks are not drawn");
+    }
+
+    /// A status or a number reads as it is written: a status stays a dot and a word.
+    #[test]
+    fn a_status_and_a_number_keep_their_words() {
+        let cell = Cell::Text("`ready`".to_string());
+        assert_eq!(shown(CellKind::Status, &cell), "`ready`");
+        assert_eq!(shown(CellKind::Number, &cell), "`ready`");
     }
 }

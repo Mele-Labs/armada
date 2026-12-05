@@ -225,7 +225,8 @@ pub enum BlockBody {
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         run: bool,
     },
-    /// Rows on the page with hairlines between them. A row holds one cell per column.
+    /// Rows on the page with hairlines between them. A row holds one cell per column. A text cell's words are inline
+    /// markdown as a prose block's are (`code`, **strong**, *em*, links); a status or a number cell is read as written.
     Table {
         columns: Vec<Column>,
         rows: Vec<Vec<Cell>>,
@@ -435,7 +436,9 @@ impl CellKind {
     }
 }
 
-/// One cell: its words, or its words with a tone, which a status column draws as its dot.
+/// One cell: its words, or its words with a tone, which a status column draws as its dot. The words of a text cell are
+/// inline markdown, read as a prose block's are, with `code`, **strong**, *em* and [links](https://...);
+/// the wire shape is still a string. A status cell's words are one word, drawn as it is written beside its dot.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(untagged)]
 pub enum Cell {

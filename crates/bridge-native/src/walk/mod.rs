@@ -31,6 +31,7 @@ pub mod project_switch;
 pub mod blocks_document;
 pub mod blocks_draft;
 pub mod blocks_review;
+pub mod table_cells;
 pub mod stage;
 pub mod stand_in;
 pub mod strip_marks;
@@ -2860,6 +2861,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::Jobs,
         scenario: "blocks-document",
         steps: blocks_document::STEPS,
+    },
+    Walk {
+        name: "native-table-cells",
+        title: "A table's text cells read inline Markdown as prose does, and its status cells stay a dot and a word",
+        screen: Screen::Jobs,
+        scenario: "blocks-document",
+        steps: table_cells::STEPS,
     },
     Walk {
         name: "native-blocks-review",
