@@ -71,7 +71,6 @@ impl CardState {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Mode {
     Read,
-    Edit,
     Note,
 }
 
@@ -268,7 +267,7 @@ impl JobView {
         let area = match existing {
             Some(area) => area,
             None => {
-                let rows = if mode == Mode::Edit { (4, 12) } else if key.starts_with("dnote:") || key.starts_with("dtalk:") { (1, 4) } else { (3, 8) };
+                let rows = if key.starts_with("dnote:") || key.starts_with("dtalk:") { (1, 4) } else { (3, 8) };
                 let kept = self.kept_key(key, mode).map(|kept| self.draft_words(&kept)).filter(|words| !words.is_empty());
                 let area = cx.new(|cx| TextareaState::new(window, cx).auto_grow(rows.0, rows.1));
                 match (rich, self.kept_key(key, mode).map(|kept| self.draft_of(&kept)).filter(|draft| !draft.text.is_empty())) {
@@ -346,7 +345,6 @@ impl JobView {
     fn kept_key(&self, key: &str, mode: Mode) -> Option<String> {
         let job = self.shown.as_ref()?;
         let end = match mode {
-            Mode::Edit => "fixed",
             Mode::Note => "note",
             Mode::Read => return None,
         };
@@ -354,22 +352,20 @@ impl JobView {
         Some(format!("{kind}:{job}:{item}:{end}"))
     }
 
-    /// Whether words are kept for the card's Edit or Note box.
+    /// Whether words are kept for the card's Note box.
     pub(super) fn holds_kept(&self, key: &str) -> bool {
-        [Mode::Edit, Mode::Note].into_iter().filter_map(|mode| self.kept_key(key, mode)).any(|kept| !self.draft_words(&kept).is_empty())
+        self.kept_key(key, Mode::Note).is_some_and(|kept| !self.draft_words(&kept).is_empty())
     }
 
     /// The words of a card's boxes go: it was cancelled or settled.
     pub(super) fn forget_box_words(&mut self, key: &str, cx: &mut Context<Self>) {
-        for mode in [Mode::Edit, Mode::Note] {
-            if let Some(kept) = self.kept_key(key, mode) {
-                self.keep_words(&kept, "", cx);
-            }
+        if let Some(kept) = self.kept_key(key, Mode::Note) {
+            self.keep_words(&kept, "", cx);
         }
     }
 
-    /// Cards drawn last frame with words kept: an open card's box comes back as it was left, Edit
-    /// before Note, without the caret; a settled card's words go (`DraftRow.tsx:161-185`).
+    /// Cards drawn last frame with words kept: an open card's Note comes back as it was left,
+    /// without the caret; a settled card's words go (`DraftRow.tsx:161-185`).
     pub(super) fn tend_kept(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(seen) = self.shown.as_ref().and_then(|id| self.pages.get(id)).map(|page| page.cards.kept_seen.take()) else { return };
         for (key, ix, open, rich) in seen {
@@ -381,12 +377,10 @@ impl JobView {
                 continue;
             }
             let kept = |mode| self.kept_key(&key, mode).is_some_and(|kept| !self.draft_words(&kept).is_empty());
-            let (fixed, noted) = (kept(Mode::Edit), kept(Mode::Note));
+            let noted = kept(Mode::Note);
             // A question's note is always there to write in, so it opens whether or not words were kept.
             let always = key.starts_with("dnote:");
-            if fixed {
-                self.put_box(ix, &key, Mode::Edit, "", false, window, cx);
-            } else if noted || always {
+            if noted || always {
                 self.put_box_as(ix, &key, Mode::Note, "", false, rich.then_some("What should change?"), window, cx);
             }
         }
@@ -501,6 +495,13 @@ impl JobView {
             cards.answers.insert(key.clone(), answer);
             cards.said.remove(&key);
             cards.drop_boxes(&key);
+        }
+        // A draft's card is keyed by its waiting row: the row goes from Needs you at once and stays gone until Fleet drops it.
+        if key.starts_with("draft:") {
+            if let Some(page) = self.pages.get_mut(&job) {
+                page.dock.hidden.insert(key.clone());
+            }
+            self.want_needs(&job, cx);
         }
         self.forget_box_words(&key, cx);
         // An answer pressed in the sketch read over the window shuts the box the keys were in: they go back to the read. Its
@@ -621,6 +622,9 @@ impl JobView {
         if let Some(page) = self.pages.get_mut(job) {
             page.cards.answers.remove(key);
             page.cards.said.insert(key.to_string(), why);
+            if key.starts_with("draft:") {
+                page.dock.hidden.remove(key);
+            }
             if ix == SHEET {
                 page.list.remeasure();
             } else {

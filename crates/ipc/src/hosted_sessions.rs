@@ -1009,6 +1009,10 @@ pub enum SessionRow {
         at: Instant,
         title: String,
         text: String,
+        /// The draft as the blocks the Job wrote it in, `text` being their Markdown. Absent where it sent Markdown, and
+        /// once his edit replaced the words.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        blocks: Option<crate::blocks::markdown::DraftBlocks>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         before: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -624,6 +624,51 @@ async fn a_projects_jobs_at_once_beats_kits_and_the_answer_names_the_layer_and_a
 }
 
 #[tokio::test]
+async fn a_projects_preview_versions_and_places_are_kept_and_answered_and_a_versions_outside_one_to_six_is_refused() {
+    let rig = a_rig("");
+    let repository = rig.manifest();
+    let own = ValuesSet {
+        preview: Some(true),
+        versions: Some(3),
+        look: Some(LookSet { places: Some(ipc::PlacesSet { order: vec!["needs".into(), "later-place".into()], first: Some("needs".into()) }), ..LookSet::default() }),
+        ..ValuesSet::default()
+    };
+    let unset = rig.project(None).await;
+    let set = rig.project(Some(own.clone())).await;
+    let asked = |project: Option<String>| rig.fleet.values_asked(project, Some(repository.clone()));
+
+    let shipped = asked(Some(unset.clone())).await.expect("read");
+    let (preview, versions) = (shipped.preview.expect("the key"), shipped.versions.expect("the key"));
+    assert_eq!((preview.value.as_deref(), preview.from), (Some("false"), ValueLayer::Default));
+    assert_eq!((versions.value.as_deref(), versions.from), (Some("1"), ValueLayer::Default));
+    rig.kit_values("version: 1\nvalues:\n  preview: true\n  versions: 2\n");
+    let kits = asked(Some(unset)).await.expect("read");
+    assert_eq!((kits.preview.expect("the key").value.as_deref(), kits.versions.expect("the key").value.as_deref()), (Some("true"), Some("2")));
+    let projects = asked(Some(set.clone())).await.expect("read");
+    let (preview, versions) = (projects.preview.expect("the key"), projects.versions.expect("the key"));
+    assert_eq!((preview.value.as_deref(), preview.from), (Some("true"), ValueLayer::Project));
+    assert_eq!((versions.value.as_deref(), versions.from), (Some("3"), ValueLayer::Project));
+    assert_eq!((versions.inherited.as_deref(), versions.inherited_from), (Some("2"), Some(ValueLayer::Kit)), "what Kit would give");
+
+    let listed = rig.fleet.edit_project(set.clone(), EditProject { values: Some(own.clone()), ..Default::default() }).await.expect("kept");
+    let read = listed.projects.iter().find(|one| one.id == set).and_then(|one| one.values.clone());
+    assert_eq!(read, Some(own), "the wire reads back what it wrote, an id this build does not know kept");
+
+    let before = std::fs::read_to_string(file(&rig.home, &set)).expect("its file");
+    let versions_set = |versions: u8| ValuesSet { versions: Some(versions), ..ValuesSet::default() };
+    for out in [0, 7] {
+        let refused = rig.fleet.edit_project(set.clone(), EditProject { values: Some(versions_set(out)), ..Default::default() }).await.expect_err("out of range");
+        assert_eq!(code_of(refused), (422, "fleet.project_values_refused".to_string()), "{out}");
+    }
+    let blank = ValuesSet { look: Some(LookSet { places: Some(ipc::PlacesSet { order: vec!["needs".into(), " ".into()], first: None }), ..LookSet::default() }), ..ValuesSet::default() };
+    let refused = rig.fleet.edit_project(set.clone(), EditProject { values: Some(blank), ..Default::default() }).await.expect_err("an empty id");
+    assert_eq!(code_of(refused), (422, "fleet.project_values_refused".to_string()));
+    assert_eq!(std::fs::read_to_string(file(&rig.home, &set)).expect("its file"), before, "nothing was written");
+    let saved = rig.fleet.save_kit_values(SaveKitValues { values: versions_set(9) }).await.expect_err("Kit refuses it too");
+    assert_eq!(code_of(saved).1, "fleet.project_values_refused");
+}
+
+#[tokio::test]
 async fn a_value_the_project_overrides_says_what_kit_would_give() {
     let rig = a_rig("");
     rig.kit_values("version: 1\nvalues:\n  pr_mode: draft\n");
