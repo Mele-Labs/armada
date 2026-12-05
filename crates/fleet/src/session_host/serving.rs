@@ -31,6 +31,7 @@ mod limit_holding;
 mod living;
 mod sending;
 mod starting;
+mod switching;
 mod telling;
 }
 
@@ -395,6 +396,7 @@ impl HostedSessions for Fleet {
         if session.state == store::SessionState::Ended {
             return Err(self.closed(&id));
         }
+        hosting.harness = self.harness_checked(tuned.harness)?;
         let model = tuned.model.filter(|model| !model.trim().is_empty());
         let effort = tuned.effort.filter(|effort| !effort.trim().is_empty());
         let (model_changed, effort_changed) = (hosting.model != model, hosting.effort != effort);

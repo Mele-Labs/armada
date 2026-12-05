@@ -386,7 +386,7 @@ fn restart_owed(rig: &Rig, id: &SessionId) -> bool {
 }
 
 async fn tuned(rig: &Rig, id: &SessionId) {
-    let tune = ipc::TuneSession { session_id: id.clone(), model: Some("another-model".into()), effort: None, mode: ipc::SessionMode::Auto };
+    let tune = ipc::TuneSession { harness: None, session_id: id.clone(), model: Some("another-model".into()), effort: None, mode: ipc::SessionMode::Auto };
     rig.fleet.tune_session(tune).await.expect("tuned");
 }
 

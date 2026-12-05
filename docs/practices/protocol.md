@@ -133,6 +133,7 @@ If your change touches `crates/ipc`, the route table in
 | [The plan's windows, and what the limit holds](protocol/the-plans-windows-and-what-the-limit-holds.md) |
 | [The Job model steps down](protocol/the-job-model-steps-down.md) |
 | [A Job's own default model](protocol/a-jobs-own-default-model.md) |
+| [A Job's harness](protocol/a-jobs-harness.md) |
 | [The Fleet's timeline: kept as it happens, read as a window](protocol/the-fleets-timeline-kept-as-it-happens-read-as-a-window.md) |
 | [When a Job's Drone was last told](protocol/when-a-jobs-drone-was-last-told.md) |
 | [A Job's missing tools](protocol/a-jobs-missing-tools.md) |

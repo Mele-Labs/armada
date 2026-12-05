@@ -49,6 +49,7 @@ pub fn job(id: &str, title: &str, attachments: Vec<Attachment>) -> SessionRecord
         usage: SessionUsage::default(),
         attachments,
         hosted: Some(HostedFacts {
+            harness: None,
             turn: SessionTurn::Idle,
             asked: None,
             model: None,

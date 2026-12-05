@@ -17,6 +17,7 @@ mod bug_reports;
 mod debug_report;
 mod features;
 mod handoffs;
+mod harness_choice;
 mod lifecycles;
 mod piece_saving;
 mod accounts;

@@ -262,6 +262,7 @@ impl JobView {
             return;
         };
         let start = StartSession {
+            harness: None,
             manifest_id: manifest,
             title: None,
             model: None,

@@ -18,7 +18,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use adapter_traits::{DroneEvent, McpConfig};
-use adapters::{HeadlessAgent, HostedLaunch};
+use adapters::{HeadlessAgent, HostedHarness, HostedLaunch};
 use ipc::SessionMode;
 use tokio::sync::mpsc;
 
@@ -45,6 +45,8 @@ pub struct Start {
     pub note: Option<String>,
     /// What another session addresses this one by.
     pub name: String,
+    /// The CLI the process is: the Job's own, else the machine's.
+    pub harness: HostedHarness,
     pub model: Option<String>,
     /// The models switched on when the process starts, which it and its subagents are held to.
     pub models: Vec<String>,
@@ -127,15 +129,19 @@ pub trait Processes: Send + Sync + 'static {
         None
     }
 
-    /// Whether a Job's slot is leased before its process starts, every time. A harness with no
-    /// write gate has nothing that would move it on its first write.
-    fn leases_before_start(&self) -> bool {
-        false
+    /// What a Job given no harness runs on: `harness.agent`, where it is installed.
+    fn default_harness(&self) -> HostedHarness {
+        HostedHarness::AgentCli
     }
 
-    /// What the ledger calls the harness a Job started here runs in.
-    fn harness(&self) -> &'static str {
-        adapters::HOSTED_HARNESS
+    /// Whether a Job may be started on `harness` on this machine.
+    fn installed(&self, harness: HostedHarness) -> bool {
+        harness == HostedHarness::AgentCli
+    }
+
+    /// Where the Codex CLI is installed, if it is: what its models are asked of.
+    fn codex_path(&self) -> Option<String> {
+        None
     }
 }
 
@@ -155,8 +161,10 @@ pub struct ProcessHost {
     port: u16,
     /// Where each Job's scratch folder is: `crate::scratch`.
     attachments: PathBuf,
-    /// The Codex CLI Jobs run on in place of `agent`, where `harness.agent` chose it.
+    /// The Codex CLI, where it is installed: what a Job given it runs on in place of `agent`.
     codex: Option<String>,
+    /// What a Job given no harness runs on.
+    harness: HostedHarness,
 }
 
 /// The verb the agent's door runs. **The program is this binary's own path**, which only Fleet's
@@ -261,6 +269,7 @@ impl ProcessHost {
             port: host.port,
             attachments: PathBuf::from(&host.attachments_dir),
             codex: host.codex_binary.clone(),
+            harness: host.harness,
         }
     }
 }
@@ -307,7 +316,7 @@ impl Processes for ProcessHost {
             .forking
             .as_deref()
             .or(start.resuming.then_some(start.session.as_str()))
-            .filter(|_| self.codex.is_none())
+            .filter(|_| start.harness == HostedHarness::AgentCli)
         {
             adapters::terminal_thread::bring_conversation_to(&self.home, old, &start.directory)
                 .map_err(|why| {
@@ -380,15 +389,17 @@ impl Processes for ProcessHost {
             false => hosted,
         };
         keepers_made(&self.keepers, Path::new(&self.home), Path::new(PRIVATE_ROOT))?;
-        let launch = match &self.codex {
-            Some(codex) => adapters::render_codex(
-                &hosted,
-                codex,
-                &self.exe.to_string_lossy(),
-                DOOR_ARGS,
-                &self.keepers.join(format!("{}.codex-thread", start.session)).to_string_lossy(),
-            ),
-            None => self.agent.render_hosted_session(&hosted),
+        let launch = match (start.harness, &self.codex) {
+            (HostedHarness::Codex, Some(codex)) => {
+                let thread = self.keepers.join(format!("{}.codex-thread", start.session));
+                // A Job switched onto it starts a thread of its own, not one it left before.
+                if !start.resuming {
+                    let _ = std::fs::remove_file(&thread);
+                }
+                adapters::render_codex(&hosted, codex, &self.exe.to_string_lossy(), DOOR_ARGS, &thread.to_string_lossy())
+            }
+            (HostedHarness::Codex, None) => return Err(not_installed(start.harness)),
+            (HostedHarness::AgentCli, _) => self.agent.render_hosted_session(&hosted),
         }
         .map_err(|why| why.to_string())?;
         let socket = self.socket_of(&start.session)?;
@@ -444,16 +455,22 @@ impl Processes for ProcessHost {
         super::kept::attached(stream, self.agent.clone(), sink, &socket, &spool).ok()
     }
 
-    fn leases_before_start(&self) -> bool {
-        self.codex.is_some()
+    fn default_harness(&self) -> HostedHarness {
+        self.harness
     }
 
-    fn harness(&self) -> &'static str {
-        match self.codex {
-            Some(_) => adapters::CODEX_HARNESS,
-            None => adapters::HOSTED_HARNESS,
-        }
+    fn installed(&self, harness: HostedHarness) -> bool {
+        harness == HostedHarness::AgentCli || self.codex.is_some()
     }
+
+    fn codex_path(&self) -> Option<String> {
+        self.codex.clone()
+    }
+}
+
+/// Why a Job given `harness` was not started, as the person reads it.
+pub fn not_installed(harness: HostedHarness) -> String {
+    format!("{} is not installed on this Mac, so this Job cannot run on it. Install it, or pick another.", harness.name())
 }
 
 #[cfg(test)]
@@ -507,6 +524,7 @@ mod tests {
             port: 1,
             attachments: home.path().join("attachments"),
             codex: None,
+            harness: HostedHarness::AgentCli,
         };
 
         host.door_published().expect("written");

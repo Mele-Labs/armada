@@ -147,6 +147,7 @@ impl Fleet {
             return book.standing_session(held).await;
         }
         let start = StartSession {
+            harness: None,
             project: None,
             manifest_id: manifest,
             title: held.line.title.clone(),
@@ -265,6 +266,7 @@ impl Fleet {
             ([], None) => None,
         };
         let start = StartSession {
+            harness: None,
             project: None,
             manifest_id: manifest,
             title,

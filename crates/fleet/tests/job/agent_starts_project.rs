@@ -25,6 +25,7 @@ async fn a_project(rig: &Rig) -> String {
 /// The agent that makes the calls, started for `project`.
 async fn an_agent_for(rig: &Rig, project: &str) -> SessionId {
     let start = StartSession {
+        harness: None,
         project: Some(project.to_string()),
         manifest_id: rig.manifest.clone(),
         title: Some("The agent".into()),
@@ -156,6 +157,7 @@ async fn a_fork_the_person_makes_from_bridge_is_for_the_jobs_project() {
     let project = a_project(&rig).await;
     let (old, rows) = a_speaker_in(&rig, &project).await;
     let forking = StartSession {
+        harness: None,
         project: None,
         manifest_id: rig.manifest.clone(),
         title: None,
@@ -237,6 +239,7 @@ async fn a_starter_in_a_copy_starts_its_job_in_the_copy_where_it_lists_the_repos
 /// A start from Bridge that names no project, as an annotation's: no agent starts it.
 fn naming_no_project(rig: &Rig) -> StartSession {
     StartSession {
+        harness: None,
         project: None,
         manifest_id: rig.manifest.clone(),
         title: Some("From a note".into()),

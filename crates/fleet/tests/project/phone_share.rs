@@ -314,6 +314,7 @@ const ACTS: &[(&str, &str)] = &[
 async fn waiting_in(rig: &Rig, project: &str, on: &SessionId) -> SessionId {
     let after = ipc::StartAfter { session: on.clone(), condition: ipc::StartCondition::Ends, base: ipc::StartBase::default(), needs: String::new() };
     let start = ipc::StartSession {
+        harness: None,
         project: Some(project.to_string()),
         manifest_id: rig.manifest.clone(),
         title: Some("Build the pane after it".to_string()),

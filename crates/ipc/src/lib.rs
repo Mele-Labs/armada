@@ -1031,7 +1031,7 @@ pub use accounts::{
     SetUpSteps, SignInAppRegistration, SignInEnded, SignInOutcome, SignOut, SignedOut, UnmatchedRepository,
 };
 pub use setup::{
-    LeftOutWorkflow, ManifestFromKit, ManifestKitName, ManifestSummary, ModelChoices, ModelsRead, OfferedModel,
+    LeftOutWorkflow, ManifestFromKit, ManifestKitName, ManifestSummary, HarnessChoice, ModelChoices, ModelsRead, OfferedModel,
     Lands, OverriddenWorkflow, SaveWorkflow, StepPhase,
     WorkflowDefinition, WorkflowSaved, WorkflowScope, WorkflowStep, WorkflowSummary,
 };

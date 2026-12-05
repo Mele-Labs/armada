@@ -20,6 +20,7 @@ impl Fleet {
         let state = runtime.state();
         let start = start.map(|reads| self.start_wire(&hosting, reads, state.proposal.queued.is_some()));
         HostedFacts {
+            harness: hosting.harness.clone(),
             turn: state.turn.clone(),
             asked: state.asked.clone(),
             model: hosting.model,
@@ -98,7 +99,9 @@ impl Fleet {
     /// what it runs on. Whoever named it, a hand-on, a fork or a Job from before the switch, and a
     /// process that outlived a Fleet on it moves too.
     async fn off_a_model_switched_off(&self, id: &str, mut hosting: KeptHosting) -> KeptHosting {
-        if hosting.model.as_ref().is_some_and(|model| !self.models_on().contains(model)) {
+        // A model the other harness takes is no model of the agent CLI's settings.
+        let on_agent = self.harness_of(&hosting) == adapters::HostedHarness::AgentCli;
+        if on_agent && hosting.model.as_ref().is_some_and(|model| !self.models_on().contains(model)) {
             hosting.model = None;
             let _ = self.store().lock().await.keep_hosting(&hosting);
             self.restarts_on_what_it_names(id).await;
@@ -120,7 +123,7 @@ impl Fleet {
             for mut hosting in hostings {
                 // A Job naming none runs on what the Job model was when its process started.
                 let Some(runs_on) = hosting.model.as_ref().or(hosting.turn_model.as_ref()) else { continue };
-                if on.contains(runs_on) {
+                if on.contains(runs_on) || self.harness_of(&hosting) != adapters::HostedHarness::AgentCli {
                     continue;
                 }
                 let open = store.session(&hosting.session_id).ok().flatten().is_some_and(|session| session.state != store::SessionState::Ended);
@@ -240,14 +243,20 @@ impl Fleet {
                 return Err(String::from("the job is paused, and only the person resumes it"));
             }
             None => {
+                let harness = self.harness_of(hosting);
+                if !self.hosts().processes().installed(harness) {
+                    return Err(super::super::process::not_installed(harness));
+                }
+                // A Job moved to another harness starts afresh on it, handed what it had come to.
+                let switched = self.harness_switched(id, harness, hosting.ran).await;
                 let (directory, resuming, resumed, served) = match served {
                     Ok(served) => {
                         // **A session that has run is leased its slot before its process starts**, so no
                         // tool call of the first turn is the one that moves it. A harness with no
                         // write gate is leased before every start, and never starts without one.
-                        let resuming = hosting.ran && self.has_a_conversation(id).await;
-                        let gateless = self.hosts().processes().leases_before_start();
-                        let resumed = match resuming || gateless {
+                        let resuming = switched.is_none() && hosting.ran && self.has_a_conversation(id).await;
+                        let gateless = harness.leases_before_start();
+                        let resumed = match resuming || switched.is_some() || gateless {
                             true => self.leased_for_resume(&served, hosting).await,
                             false => hosting.clone(),
                         };
@@ -256,8 +265,9 @@ impl Fleet {
                             && mode_of(&resumed.mode) != SessionMode::Plan
                             && !self.job_carries_no_code(id).await
                         {
-                            return Err(String::from(
-                                "every slot is in use, and a Codex job starts only in a slot of its own",
+                            return Err(format!(
+                                "every slot is in use, and a {} job starts only in a slot of its own",
+                                harness.name(),
                             ));
                         }
                         let directory = Self::directory_of(&served, &resumed);
@@ -268,7 +278,7 @@ impl Fleet {
                         let directory = self.unset_up_directory(id, hosting).await.ok_or_else(|| {
                             format!("the repository {} is no longer served", hosting.manifest_id)
                         })?;
-                        let resuming = hosting.ran && self.has_a_conversation(id).await;
+                        let resuming = switched.is_none() && hosting.ran && self.has_a_conversation(id).await;
                         (directory, resuming, hosting.clone(), None)
                     }
                 };
@@ -318,12 +328,12 @@ impl Fleet {
                     // how he takes things in, without them.
                     note: match hosting.operator {
                         true => {
-                            let first = self.successor_note_of(id).await;
+                            let first = switched.as_ref().map(|(_, note)| note.clone()).into_iter().chain(self.successor_note_of(id).await);
                             let told: Vec<String> = first.into_iter().chain(Some(self.operator_ways_note())).collect();
                             Some(told.join("\n\n"))
                         }
                         false => {
-                            let first = self.successor_note_of(id).await;
+                            let first = switched.as_ref().map(|(_, note)| note.clone()).into_iter().chain(self.successor_note_of(id).await);
                             let logbook = self.logbook_note_of(served.as_ref().map(|one| one.root())).await;
                             // The holds on its project, which he has not lifted, then the owner's ways.
                             let holds = match hosting.project.as_deref() {
@@ -337,8 +347,9 @@ impl Fleet {
                         }
                     },
                     name: address_of(id),
+                    harness,
                     // None chosen is the Session default at the time the process starts, not when it was made.
-                    model: hosting.model.clone().or_else(|| Some(self.session_model())),
+                    model: self.model_for(harness, hosting),
                     models: self.models_on(),
                     effort: hosting.effort.clone(),
                     mode: mode_of(&hosting.mode),
@@ -358,6 +369,9 @@ impl Fleet {
                     },
                 };
                 let process = self.hosts().processes().start(&start, sink)?;
+                if let Some((was, _)) = switched {
+                    self.harness_moved(id, was, harness, true).await;
+                }
                 (process, directory, hosting.ran)
             }
         };

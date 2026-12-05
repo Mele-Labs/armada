@@ -42,6 +42,7 @@ impl Fleet {
             false => format!("UAT {} on {}: retest", round.release, round.environment),
         };
         let start = StartSession {
+            harness: None,
             project: Some(round.project.clone()),
             manifest_id: ManifestId::carried(&manifest),
             title: Some(title),

@@ -5,4 +5,6 @@ agent_access = "No"
 description = "Set the model, effort and permission mode a hosted job's next turn runs on"
 notes = """
 `POST /sessions/tune`, body `TuneSession`. Since 23.49. A model or effort left out is the machine's own. A process that is running is ended once its turn is over, and the next message resumes the job with the new settings.
+
+**`harness`, since 5 Dec 2026, is the agent CLI the job runs on**, absent the machine's own, so a tune sends the job's back unless the person picked another. A harness Fleet does not know is refused 422 `fleet.session_harness_unknown`, one not installed 422 `fleet.session_harness_not_installed`. A change starts the next process afresh on the new one with the job's handoff, not resumed. `docs/practices/protocol/a-jobs-harness.md`.
 """

@@ -28,6 +28,7 @@ impl Fleet {
         title: String,
     ) -> Result<Result<(SessionId, JobTree), String>, Refusal> {
         let start = StartSession {
+            harness: None,
             project: None,
             manifest_id: ManifestId::carried(served.manifest().id().as_str()),
             title: Some(title),

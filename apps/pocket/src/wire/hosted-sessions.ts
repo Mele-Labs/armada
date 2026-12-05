@@ -163,6 +163,12 @@ export type AnswerSessionAsk = {
  */
 export type TuneSession = {
   session_id: SessionId;
+  /**
+   * The agent CLI the Job runs on from its next turn, as [`StartSession::harness`]. **A
+   * different one switches the Job**: its process ends and the next turn starts fresh on
+   * this one, told what the Job has done so far. Since 5 Dec 2026.
+   */
+  harness?: string;
   model?: string;
   effort?: string;
   mode: SessionMode;
@@ -209,6 +215,11 @@ export type HostedFacts = {
   turn: SessionTurn;
   /** What the agent is held on, while it is. */
   asked?: CallInFlight;
+  /**
+   * The agent CLI the Job was given, by its name in `runs_on`; absent is the machine's own.
+   * **A tune sends it back as it is** unless the person picked another. Since 5 Dec 2026.
+   */
+  harness?: string;
   model?: string;
   /**
    * The model the CLI resolved for the running process, as its `init` line names it:

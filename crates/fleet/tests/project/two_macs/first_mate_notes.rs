@@ -109,6 +109,7 @@ async fn pair() -> Pair {
     paired(&home, &work).await;
     until("Work holds the copy of Shipyard", || async { work.projects().await.1.projects.iter().any(|one| one.id == project) }).await;
     let start = StartSession {
+        harness: None,
         project: Some(project.clone()),
         manifest_id: armada,
         title: Some("Work's Job".into()),

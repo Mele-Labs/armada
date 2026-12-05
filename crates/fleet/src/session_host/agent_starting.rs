@@ -204,6 +204,7 @@ impl Fleet {
         let held_by_word = self.agent_start_held(project.as_deref(), manifest.as_str()).await;
         let made = self
             .started_hosted(StartSession {
+                harness: None,
                 project,
                 manifest_id: manifest,
                 title: Some(words.title.clone()),
@@ -330,6 +331,7 @@ impl Fleet {
         };
         let made = self
             .start_session(StartSession {
+                harness: None,
                 project: None,
                 manifest_id: ManifestId::carried(&hosting.manifest_id),
                 title: Some(words.title.clone()),

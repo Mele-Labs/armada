@@ -110,6 +110,7 @@ pub fn model_choices(named: Option<String>) -> ipc::ModelChoices {
         _ => HeadlessAgent::default_model().to_string(),
     };
     ipc::ModelChoices {
+        runs_on: Vec::new(),
         models,
         default,
         session: HeadlessAgent::session_model().to_string(),
@@ -143,27 +144,30 @@ impl fleet::models_read::ModelReader for AgentModels {
     }
 }
 
-/// The Codex CLI on `path`, where `harness.agent` chose it and it is installed. A choice with
-/// nothing installed is said once and Jobs stay on the default agent, so a setting cannot stop
-/// Fleet from starting.
-pub fn codex_chosen(chosen: &str, path: &str) -> Option<String> {
-    if chosen != adapters::CODEX_HARNESS_NAME {
-        return None;
-    }
-    let found = path
-        .split(':')
+/// The Codex CLI on `path`, whatever `harness.agent` says: a Job may name it on its own.
+pub fn codex_on_path(path: &str) -> Option<String> {
+    path.split(':')
         .filter(|dir| !dir.is_empty())
         .map(|dir| Path::new(dir).join(adapters::CODEX_ON_PATH))
-        .find(|at| executable(at));
-    if found.is_none() {
+        .find(|at| executable(at))
+        .map(|at| at.to_string_lossy().to_string())
+}
+
+/// What a Job naming no harness runs on: `harness.agent`'s, where it is installed. A choice with
+/// nothing installed is said once and those Jobs stay on the default agent, so a setting cannot
+/// stop Fleet from starting.
+pub fn harness_chosen(chosen: &str, codex: Option<&str>) -> adapters::HostedHarness {
+    let picked = adapters::HostedHarness::named(chosen).unwrap_or(adapters::HostedHarness::AgentCli);
+    if picked == adapters::HostedHarness::Codex && codex.is_none() {
         eprintln!(
             "harness.agent names {}, but `{}` is not on the PATH, so Jobs run on {}",
             adapters::CODEX_HARNESS_NAME,
             adapters::CODEX_ON_PATH,
             HeadlessAgent::harness_name()
         );
+        return adapters::HostedHarness::AgentCli;
     }
-    found.map(|at| at.to_string_lossy().to_string())
+    picked
 }
 
 /// Whether something runnable is there under that name.

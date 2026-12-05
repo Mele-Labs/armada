@@ -424,6 +424,7 @@ impl Fleet {
                 .map_err(|why| self.ledger_fault(why))?;
             store
                 .keep_hosting(&KeptHosting {
+                    harness: None,
                     session_id: id.clone(),
                     manifest_id: manifest.clone(),
                     model: hosted.as_ref().and_then(|one| one.model.clone()),

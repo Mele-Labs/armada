@@ -112,6 +112,27 @@ pub fn keep_conversation(home: &str, id: &str, directory: &str, bytes: &[u8]) ->
     Ok(())
 }
 
+/// Set session `id`'s conversation aside, every copy of it, so the CLI can start a fresh one under
+/// the same id: it refuses an id it already holds. Renamed and not deleted, `<id>.jsonl.set-aside`,
+/// so [`find`] no longer takes it and nothing is lost. How many were set aside.
+pub fn set_aside(home: &str, id: &str) -> std::io::Result<usize> {
+    if id.is_empty() || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return Ok(0);
+    }
+    let Ok(projects) = std::fs::read_dir(Path::new(home).join(SESSIONS)) else {
+        return Ok(0);
+    };
+    let mut set = 0;
+    for entry in projects.flatten() {
+        let file = entry.path().join(format!("{id}.jsonl"));
+        if file.is_file() {
+            std::fs::rename(&file, entry.path().join(format!("{id}.jsonl.set-aside")))?;
+            set += 1;
+        }
+    }
+    Ok(set)
+}
+
 /// The whole lines written from `offset` on, as text, with the offset they were read from (0 where
 /// the file is shorter than `offset`) and the offset of the first byte not read.
 fn whole_lines(file: &Path, offset: u64) -> std::io::Result<(String, u64, u64)> {

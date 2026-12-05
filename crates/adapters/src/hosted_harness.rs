@@ -9,18 +9,20 @@ use crate::HeadlessAgent;
 /// A harness a hosted Job may run on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum HostedHarness {
-    ClaudeCode,
+    /// The agent CLI Drones run on, and every hosted Job before a Job could pick.
+    AgentCli,
+    /// Codex, where it is installed.
     Codex,
 }
 
 impl HostedHarness {
     /// Every one, in the order a picker offers them: the default agent first.
-    pub const ALL: [HostedHarness; 2] = [HostedHarness::ClaudeCode, HostedHarness::Codex];
+    pub const ALL: [HostedHarness; 2] = [HostedHarness::AgentCli, HostedHarness::Codex];
 
     /// As a person picks it, in `harness.agent` and on the wire.
     pub fn name(self) -> &'static str {
         match self {
-            HostedHarness::ClaudeCode => HeadlessAgent::harness_name(),
+            HostedHarness::AgentCli => HeadlessAgent::harness_name(),
             HostedHarness::Codex => CODEX_HARNESS_NAME,
         }
     }
@@ -28,7 +30,7 @@ impl HostedHarness {
     /// What the ledger calls it.
     pub fn ledger(self) -> &'static str {
         match self {
-            HostedHarness::ClaudeCode => HOSTED_HARNESS,
+            HostedHarness::AgentCli => HOSTED_HARNESS,
             HostedHarness::Codex => CODEX_HARNESS,
         }
     }
@@ -85,7 +87,7 @@ mod tests {
         }
         assert_eq!(HostedHarness::named("another"), None);
         assert!(HostedHarness::Codex.leases_before_start());
-        assert!(!HostedHarness::ClaudeCode.leases_before_start());
+        assert!(!HostedHarness::AgentCli.leases_before_start());
     }
 
     #[test]

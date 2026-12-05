@@ -158,6 +158,7 @@ impl Fleet {
                     tokio::spawn(async move {
                         let started = fleet
                             .start_session(StartSession {
+                                harness: None,
                                 project: None,
                                 manifest_id: on,
                                 title: Some(format!("Continue {branch}")),

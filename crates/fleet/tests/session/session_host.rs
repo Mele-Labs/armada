@@ -333,7 +333,7 @@ async fn a_message_is_taken_while_the_process_it_needs_is_still_starting() {
     rig.stand_in.finishes(0, "ready");
     eventually(|| async { rig.turn(&id).await == SessionTurn::Idle }).await;
     rig.fleet
-        .tune_session(TuneSession { session_id: id.clone(), model: None, effort: None, mode: SessionMode::Auto })
+        .tune_session(TuneSession { harness: None, session_id: id.clone(), model: None, effort: None, mode: SessionMode::Auto })
         .await
         .unwrap();
     assert!(rig.stand_in.process(0).ended.load(Ordering::SeqCst));
@@ -371,7 +371,7 @@ async fn two_senders_at_once_start_one_process() {
     rig.stand_in.finishes(0, "ready");
     eventually(|| async { rig.turn(&id).await == SessionTurn::Idle }).await;
     rig.fleet
-        .tune_session(TuneSession { session_id: id.clone(), model: None, effort: None, mode: SessionMode::Auto })
+        .tune_session(TuneSession { harness: None, session_id: id.clone(), model: None, effort: None, mode: SessionMode::Auto })
         .await
         .unwrap();
     assert!(rig.stand_in.process(0).ended.load(Ordering::SeqCst));
@@ -410,7 +410,7 @@ async fn a_resumed_process_is_placed_while_its_bookkeeping_waits_on_the_store() 
     rig.stand_in.finishes(0, "ready");
     eventually(|| async { rig.turn(&id).await == SessionTurn::Idle }).await;
     rig.fleet
-        .tune_session(TuneSession { session_id: id.clone(), model: None, effort: None, mode: SessionMode::Auto })
+        .tune_session(TuneSession { harness: None, session_id: id.clone(), model: None, effort: None, mode: SessionMode::Auto })
         .await
         .unwrap();
     assert!(rig.stand_in.process(0).ended.load(Ordering::SeqCst));
@@ -452,6 +452,7 @@ async fn a_message_to_a_session_whose_process_ended_resumes_it() {
     // Tuning ends a process that is idle, as a quiet spell does.
     rig.fleet
         .tune_session(TuneSession {
+            harness: None,
             session_id: b.clone(),
             model: None,
             effort: None,
@@ -490,7 +491,7 @@ async fn a_message_from_a_job_outside_its_tree_resumes_a_session_whose_process_e
     rig.stand_in.finishes(1, "b ready");
     eventually(|| async { rig.turn(&b).await == SessionTurn::Idle }).await;
     rig.fleet
-        .tune_session(TuneSession { session_id: b.clone(), model: None, effort: None, mode: SessionMode::Auto })
+        .tune_session(TuneSession { harness: None, session_id: b.clone(), model: None, effort: None, mode: SessionMode::Auto })
         .await
         .unwrap();
 
@@ -556,6 +557,7 @@ async fn a_session_resumed_with_no_slot_is_leased_one_before_its_process_starts(
     eventually(|| async { rig.turn(&id).await == SessionTurn::Idle }).await;
     rig.fleet
         .tune_session(TuneSession {
+            harness: None,
             session_id: id.clone(),
             model: None,
             effort: None,
@@ -590,6 +592,7 @@ async fn tuning_ends_an_idle_process_and_the_next_message_resumes_on_the_new_set
     let tuned = rig
         .fleet
         .tune_session(TuneSession {
+            harness: None,
             session_id: id.clone(),
             model: Some("another-model".into()),
             effort: Some("high".into()),
@@ -630,6 +633,7 @@ async fn a_quiet_process_is_ended_and_closing_ends_the_row_and_refuses_more() {
     let one = quick.repositories().first().unwrap();
     let id = quick
         .start_session(StartSession {
+            harness: None,
             project: None,
             manifest_id: ManifestId::carried(one.manifest().id().as_str()),
             title: Some("quiet".into()),
@@ -1071,6 +1075,7 @@ async fn an_ask_is_on_the_threads_own_row_and_the_answer_goes_back_in_the_call()
     // In `ask` mode a call waits on the person.
     rig.fleet
         .tune_session(TuneSession {
+            harness: None,
             session_id: id.clone(),
             model: None,
             effort: None,

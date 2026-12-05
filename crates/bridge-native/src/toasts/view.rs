@@ -531,6 +531,7 @@ fn failure_dispatch(headline: &str, failure: &Failure, repository: ipc::Manifest
     let facts = crate::refusal::debug_text(headline, &failure.refusal, failure.build.as_ref(), &failure.report);
     let text = format!("Fleet refused a call the native Bridge made. Find why and fix it.\n\n{facts}");
     let start = ipc::StartSession {
+        harness: None,
         manifest_id: repository,
         title: None,
         model: None,

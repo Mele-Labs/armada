@@ -581,8 +581,10 @@ struct MachineFacts {
     /// The headless agent CLI. The settings default unless
     /// [`AGENT_BINARY`] names one — **an override, not a requirement.**
     agent: HeadlessAgent,
-    /// The Codex CLI hosted Jobs run on, where `harness.agent` chose it and it is installed.
+    /// The Codex CLI, where it is installed: a Job may name it whatever `harness.agent` says.
     codex: Option<String>,
+    /// What a Job naming no harness runs on.
+    harness: adapters::HostedHarness,
     /// The models a Job may name, and the one it gets when it names none. The
     /// same shape as `agent`, and the second half of the same missing piece:
     /// until this was read, a proposal with no model was stored and died at
@@ -614,6 +616,7 @@ fn machine_facts(settings: &Resolved) -> Result<MachineFacts, Box<dyn Error>> {
     // question only the vendor answers, and asking it would put a network call
     // before the bind.
     let models = ipc::ModelChoices {
+        runs_on: Vec::new(),
         models: settings.models(),
         default: settings.get(keys::MODELS_DEFAULT),
         session: settings.get(keys::MODELS_SESSION),
@@ -621,13 +624,15 @@ fn machine_facts(settings: &Resolved) -> Result<MachineFacts, Box<dyn Error>> {
         offered: Vec::new(),
         read: ipc::ModelsRead::default(),
     };
-    let codex = crate::agent::codex_chosen(&settings.get(keys::HARNESS_AGENT), &path);
+    let codex = crate::agent::codex_on_path(&path);
+    let harness = crate::agent::harness_chosen(&settings.get(keys::HARNESS_AGENT), codex.as_deref());
     Ok(MachineFacts {
         home,
         user,
         path,
         agent,
         codex,
+        harness,
         models,
     })
 }
@@ -661,6 +666,7 @@ fn assemble(
         path,
         agent,
         codex,
+        harness,
         models,
     } = facts;
 
@@ -740,6 +746,7 @@ fn assemble(
             // `#943`.
             agent_binary: judge_binary.clone(),
             codex_binary: codex,
+            harness,
             // The port the listener actually bound, which is the same one
             // written into `mcp.json` above — one value, so a Drone's
             // connection to the address it was given is the connection Fleet

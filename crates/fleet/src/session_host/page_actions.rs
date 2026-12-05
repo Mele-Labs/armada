@@ -268,6 +268,7 @@ impl Fleet {
         let (manifest_id, _) = acted_in(action, Some(&hosting));
         let brief = started_brief(action, title, words);
         let start = StartSession {
+            harness: None,
             manifest_id: ManifestId::carried(&manifest_id),
             title: None,
             model: None,

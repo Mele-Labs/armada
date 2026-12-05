@@ -261,6 +261,7 @@ impl Fleet {
                 None => was,
             };
             let tuned = TuneSession {
+                harness: None,
                 session_id: SessionId::carried(id),
                 model: pick(model, hosting.model.clone()),
                 effort: pick(effort, hosting.effort.clone()),

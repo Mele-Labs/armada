@@ -80,6 +80,8 @@ impl Fleet {
             (true, Some(repository)) => self.workflow_checked(repository, project.as_deref(), start.workflow.take())?.0,
             _ => None,
         };
+        // The agent CLI the person picked, checked before anything is made.
+        let picked_harness = self.harness_checked(start.harness.take())?;
         let id = new_id();
         let now = self.now().as_str().to_string();
         let title = start
@@ -103,7 +105,7 @@ impl Fleet {
             }
             self.hosts().of(&id).state().proposal = super::super::proposing::ProposalState::begin(person);
         }
-        let harness = self.hosts().processes().harness();
+        let harness = self.harness_picked(picked_harness.as_deref()).ledger();
         {
             let mut store = self.store().lock().await;
             store
@@ -126,6 +128,7 @@ impl Fleet {
                 .map_err(|why| self.ledger_fault(why))?;
             store
                 .keep_hosting(&KeptHosting {
+                    harness: picked_harness,
                     session_id: id.clone(),
                     // Empty is Setup's session or a Mod Job in the mods folder, which have no
                     // Manifest to name.

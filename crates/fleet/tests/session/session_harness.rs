@@ -1,0 +1,122 @@
+//! The harness a hosted Job runs on, picked per Job as its model is: a start naming one runs on
+//! it, one this machine has not installed is refused, and a tune to another starts the Job afresh
+//! on it with what it had come to. **A stand-in process, as `session_host` has.**
+
+use std::sync::atomic::Ordering;
+use std::sync::Arc;
+
+use adapters::HostedHarness;
+use api::{HostedSessions, Refusal};
+use ipc::{ModelsRead, SessionId, SessionMode, SessionTurn, StartSession, TuneSession};
+
+use fleet_support::session_host::{eventually, rig, Rig};
+
+fn start_on(rig: &Rig, harness: Option<&str>) -> StartSession {
+    StartSession {
+        harness: harness.map(str::to_string),
+        project: None,
+        manifest_id: rig.manifest.clone(),
+        title: None,
+        model: None,
+        effort: None,
+        // A Job in Plan mode writes nothing, so a harness leased before its start needs no free slot.
+        mode: Some(SessionMode::Plan),
+        root: None,
+        fork: None,
+        request: None,
+        after: None,
+        held: false,
+        project_rows: Vec::new(),
+        on_your_words: None,
+        workflow: None,
+    }
+}
+
+async fn started_on(rig: &Rig, harness: Option<&str>) -> SessionId {
+    rig.fleet.start_session(start_on(rig, harness)).await.expect("started").id
+}
+
+fn code_of(refused: Refusal) -> String {
+    match refused {
+        Refusal::Unacceptable(error) => error.code.to_string(),
+        other => panic!("refused as unacceptable, not {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_job_runs_on_the_harness_it_names_and_one_naming_none_on_the_machines_own() {
+    let rig = rig();
+    rig.stand_in.every_harness.store(true, Ordering::SeqCst);
+    let picked = started_on(&rig, Some(HostedHarness::Codex.name())).await;
+    let plain = started_on(&rig, None).await;
+
+    rig.send(&picked, "hello").await;
+    eventually(|| async { rig.stand_in.starts().len() == 1 }).await;
+    rig.send(&plain, "hello").await;
+    eventually(|| async { rig.stand_in.starts().len() == 2 }).await;
+
+    let starts = rig.stand_in.starts();
+    assert_eq!(starts[0].harness, HostedHarness::Codex);
+    assert_eq!(starts[1].harness, HostedHarness::AgentCli);
+    let facts = Arc::clone(&rig.fleet).get_session(picked.clone()).await.unwrap().session.hosted.expect("hosted");
+    assert_eq!(facts.harness.as_deref(), Some(HostedHarness::Codex.name()), "the row says what was picked");
+    let ledger = rig.fleet.store().lock().await.session(picked.as_str()).unwrap().expect("kept").harness;
+    assert_eq!(ledger, HostedHarness::Codex.ledger());
+}
+
+#[tokio::test]
+async fn a_harness_not_installed_or_not_known_is_refused_and_nothing_is_made() {
+    let rig = rig();
+    let refused = rig.fleet.start_session(start_on(&rig, Some(HostedHarness::Codex.name()))).await.expect_err("refused");
+    assert_eq!(code_of(refused), "fleet.session_harness_not_installed");
+    let refused = rig.fleet.start_session(start_on(&rig, Some("No such CLI"))).await.expect_err("refused");
+    assert_eq!(code_of(refused), "fleet.session_harness_unknown");
+    assert!(rig.fleet.store().lock().await.hostings().unwrap().is_empty(), "no Job was made");
+
+    // A tune to one not installed leaves the Job where it was.
+    let id = started_on(&rig, None).await;
+    let tuned = TuneSession { harness: Some(HostedHarness::Codex.name().into()), session_id: id.clone(), model: None, effort: None, mode: SessionMode::Plan };
+    assert_eq!(code_of(rig.fleet.tune_session(tuned).await.expect_err("refused")), "fleet.session_harness_not_installed");
+}
+
+#[tokio::test]
+async fn a_job_moved_to_another_harness_starts_afresh_on_it_with_what_it_had_come_to() {
+    let rig = rig();
+    rig.stand_in.every_harness.store(true, Ordering::SeqCst);
+    let id = started_on(&rig, None).await;
+    rig.send(&id, "hello").await;
+    rig.stand_in.init(0);
+    rig.stand_in.finishes(0, "the plan is written");
+    eventually(|| async { rig.turn(&id).await == SessionTurn::Idle }).await;
+
+    let tuned = TuneSession { harness: Some(HostedHarness::Codex.name().into()), session_id: id.clone(), model: None, effort: None, mode: SessionMode::Plan };
+    rig.fleet.tune_session(tuned).await.expect("tuned");
+    assert!(rig.stand_in.process(0).ended.load(Ordering::SeqCst), "the old harness's process is ended");
+
+    rig.send(&id, "again").await;
+    eventually(|| async { rig.stand_in.starts().len() == 2 }).await;
+    let second = rig.stand_in.starts()[1].clone();
+    assert_eq!(second.harness, HostedHarness::Codex);
+    assert!(!second.resuming, "neither harness resumes the other's conversation");
+    let note = second.note.unwrap_or_default();
+    assert!(note.contains(HostedHarness::AgentCli.name()), "the note says where it ran: {note}");
+    assert!(note.contains("the plan is written"), "the note hands on what it had come to: {note}");
+    let ledger = rig.fleet.store().lock().await.session(id.as_str()).unwrap().expect("kept").harness;
+    assert_eq!(ledger, HostedHarness::Codex.ledger(), "the ledger says what it runs on now");
+}
+
+#[tokio::test]
+async fn each_harness_is_offered_with_its_models_and_whether_it_is_installed() {
+    let rig = rig();
+    let runs_on = rig.fleet.models_now().runs_on;
+    assert_eq!(runs_on.len(), 2);
+    let (own, other) = (&runs_on[0], &runs_on[1]);
+    assert_eq!(own.name, HostedHarness::AgentCli.name());
+    assert!(own.installed && own.default);
+    assert!(!own.models.is_empty(), "the agent CLI's models are the Models page's rows");
+    assert_eq!(other.name, HostedHarness::Codex.name());
+    assert!(!other.installed && !other.default);
+    let names: Vec<&str> = other.models.iter().map(|one| one.name.as_str()).collect();
+    assert_eq!(names, adapters::CODEX_MODELS, "the built-in names, where it could not be asked");
+    assert!(matches!(&other.read, ModelsRead::NotRead { why } if !why.is_empty()));
+}

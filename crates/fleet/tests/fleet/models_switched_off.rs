@@ -13,6 +13,7 @@ use fleet_support::session_host::{denied, eventually, reason, rig_placing, Rig};
 async fn tuned_to(rig: &Rig, id: &SessionId, model: &str) -> ipc::SessionRecord {
     rig.fleet
         .tune_session(TuneSession {
+            harness: None,
             session_id: id.clone(),
             model: Some(model.into()),
             effort: None,

@@ -51,6 +51,7 @@ impl Rig {
 
     async fn job(&self, project: Option<&str>) -> SessionRecord {
         let start = StartSession {
+            harness: None,
             project: project.map(str::to_string),
             manifest_id: self.manifest(),
             title: Some("Ship it".to_string()),

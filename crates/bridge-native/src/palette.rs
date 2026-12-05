@@ -1729,6 +1729,7 @@ impl Palette {
                 // refusal of a live Job without a row is said in the panel.
                 Some(manifest_id) => {
                     let start = StartSession {
+                        harness: None,
                         manifest_id,
                         title: None,
                         model: None,
