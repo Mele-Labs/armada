@@ -9,7 +9,7 @@ const fn step(say: &'static str, verb: Verb, role: &'static str, name: &'static 
     Step { id: None, say, verb, target: Target { role, name } }
 }
 
-pub static STEPS: [Step; 21] = [
+pub static STEPS: [Step; 22] = [
     step("Project in the strip opens the project's place: the tabs at the left and the buttons at the right share one row", Verb::PressOn("tab", "Project"), "button", "Start"),
     step("The Design tab: its tile, the find box and the sort along the top", Verb::PressOn("tab", "Design"), "region", "Design"),
     step("Needs your review first: what a Job proposed, outlined in Needs you's hue, waiting for your Approve", Verb::Look, "status", "Rank: Needs review"),
