@@ -112,7 +112,7 @@ fn pressing_a_column_sorts_by_it_and_pressing_it_again_turns_the_sort_over() {
     assert!(query.descending);
     query.sorted_by(Column::LastMove);
     assert_eq!((query.sort, query.descending), (Column::LastMove, true));
-    assert_eq!(query.sort_word(), "Sort: moved");
+    assert_eq!(query.sort_word(), "Last move");
 }
 
 #[test]

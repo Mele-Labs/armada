@@ -24,6 +24,7 @@ pub mod file_viewer;
 pub mod first_mate;
 pub mod leads;
 pub mod fleet;
+pub mod ideas_tab;
 pub mod job_waits;
 pub mod move_to_project;
 pub mod new_project;
@@ -269,6 +270,8 @@ pub enum Screen {
     Cockpit,
     /// The Features gallery alone, on `features::mock::gallery`.
     FeatureGallery,
+    /// The Project place on its Ideas tab, on `ideas::mock`.
+    Ideas,
 }
 
 
@@ -481,6 +484,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::FeatureGallery,
         scenario: "feature-gallery",
         steps: &feature_gallery::STEPS,
+    },
+    Walk {
+        name: "ideas-tab",
+        title: "The Ideas tab: a project's ideas as a table and a board, a drag, a proposal to confirm, and In your build",
+        screen: Screen::Ideas,
+        scenario: "ideas-tab",
+        steps: &ideas_tab::STEPS,
     },
     Walk {
         name: "usage",

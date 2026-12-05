@@ -468,7 +468,7 @@ fn every_tab_draws_a_glyph_the_icon_set_has() {
         let found = crate::assets::Assets.load(&crate::assets::icon_path(tab.glyph())).ok().flatten().is_some();
         assert!(found, "{} has no glyph in the set: {}", tab.title(), tab.glyph());
     }
-    assert_eq!(Tab::ALL.map(Tab::title), ["Dashboard", "Features", "Since you looked", "Who's on what", "Settings"]);
+    assert_eq!(Tab::ALL.map(Tab::title), ["Dashboard", "Ideas", "Features", "Since you looked", "Who's on what", "Settings"]);
 }
 
 #[test]
@@ -483,7 +483,7 @@ fn a_feature_waiting_on_him_reads_to_confirm_on_the_board_and_on_since_you_looke
 #[gpui::test]
 fn the_header_settings_and_members_open_the_settings_tab_and_members_has_the_keys_in_the_list(cx: &mut TestAppContext) {
     let (screen, cx) = screen(cx);
-    assert!(drawn(cx, Role::Tab, "Settings"), "Settings is the fifth tab");
+    assert!(drawn(cx, Role::Tab, "Settings"), "Settings is the sixth tab");
     press(cx, Role::Button, "Settings");
     assert_eq!(screen.read_with(cx, |screen, _| screen.tab), Tab::Settings);
     assert!(drawn(cx, Role::Form, "Project settings"), "the project's members and values are a page, not a layer");
