@@ -1198,7 +1198,7 @@ pub fn threads(scenario: &str) -> Result<HashMap<String, JobThread>, String> {
     }
     // The checkout page's Job names the line it changed, which opens the file there.
     if scenario == "file-viewer" {
-        let said = r#"{"session_id":"mock-07","head":{"trail":{"started":"2026-11-09T12:40:00Z"}},"items":[{"kind":"row","row":{"kind":"message","id":"fv-001","at":"2026-11-09T12:41:00Z","from":{"kind":"you"},"text":"The checkout page loads twice. Can you find why?"}},{"kind":"row","row":{"kind":"message","id":"fv-002","at":"2026-11-09T12:48:00Z","from":{"kind":"agent"},"text":"The page reads the cart twice: `src/checkout/cart.rs:43` calls `load_cart`, and the next line calls it again. I took the second call out on this Job's branch."}}]}"#;
+        let said = r#"{"session_id":"mock-07","head":{"trail":{"started":"2026-11-09T12:40:00Z"}},"items":[{"kind":"row","row":{"kind":"message","id":"fv-001","at":"2026-11-09T12:41:00Z","from":{"kind":"you"},"text":"The checkout page loads twice. Can you find why?"}},{"kind":"row","row":{"kind":"message","id":"fv-002","at":"2026-11-09T12:48:00Z","from":{"kind":"agent"},"text":"`src/checkout/cart.rs:43` calls `load_cart`, and the next line calls it again, so the page reads the cart twice. I took the second call out on this Job's branch."}}]}"#;
         all.insert("mock-07".to_string(), ipc::decode::<JobThread>("file viewer thread", said.as_bytes()).map_err(|why| why.to_string())?);
     }
     for job in jobs(scenario)? {

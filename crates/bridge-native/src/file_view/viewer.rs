@@ -238,9 +238,6 @@ impl Viewer {
                         marks
                     });
                     self._marks = Some(marks);
-                    if !had_keys && self.hosted == Hosted::Beside {
-                        window.focus(&self.focus, cx);
-                    }
                 } else if had_keys {
                     editor.update(cx, |editor, cx| editor.focus(window, cx));
                 }
@@ -641,8 +638,8 @@ impl Viewer {
                         .size_full()
                         .overflow_y_scroll()
                         .child(div().max_w(look.length(token::SPACE_12) * 16.).mx_auto().px(look.length(token::SPACE_8)).py(look.length(token::SPACE_6)).child(rendered(&format!("file-md:{}", self.place.path), text.clone(), look))),
-                    Role::Document,
-                    self.place.path.clone(),
+                    Role::Group,
+                    format!("{}, rendered", self.place.path),
                 )
                 .into_any_element(),
                 None => labelled(
