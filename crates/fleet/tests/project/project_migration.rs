@@ -49,6 +49,7 @@ fn task(id: &str, manifest: &str, parent: Option<&str>) -> KeptProjectRow {
             parent: parent.map(str::to_string),
             issues: Vec::new(),
             pulls: Vec::new(),
+            idea: Default::default(),
         },
     }
 }

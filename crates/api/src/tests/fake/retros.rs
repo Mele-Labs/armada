@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use ipc::{
     AskLessonAnswer, LandsIn, Lesson, LessonAsk, LessonReview,
-    LessonSessionStarted, LessonState,
+    LessonSessionStarted, LessonState, LessonsSessionStarted,
     Lessons, ManifestId, RetroRecord, RetroState,
 };
 
@@ -61,6 +61,13 @@ impl Retros for FakeDaemon {
         lesson_id: String,
     ) -> Result<LessonSessionStarted, Refusal> {
         Err(self.refusing_lesson(&lesson_id))
+    }
+
+    async fn start_lessons_session(
+        self: Arc<Self>,
+        lesson_ids: Vec<String>,
+    ) -> Result<LessonsSessionStarted, Refusal> {
+        Err(self.refusing_lesson(lesson_ids.first().map_or("", String::as_str)))
     }
 
     async fn disagree_lesson(&self, lesson_id: String) -> Result<Lesson, Refusal> {

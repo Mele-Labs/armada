@@ -41,6 +41,11 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/lessons/:lesson_id/session",
     },
     Route {
+        operation: "start_lessons_session",
+        method: "POST",
+        path: "/lessons/session",
+    },
+    Route {
         operation: "disagree_lesson",
         method: "POST",
         path: "/lessons/:lesson_id/disagree",

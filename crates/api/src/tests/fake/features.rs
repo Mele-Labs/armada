@@ -269,6 +269,7 @@ impl Features for FakeDaemon {
             orchestrator: None,
             started_at: ipc::Instant::carried("2026-11-26T12:00:00Z"),
             ended_at: None,
+            release: None,
         })
     }
 
@@ -287,11 +288,16 @@ impl Features for FakeDaemon {
             orchestrator: Some(turn.session_id),
             started_at: ipc::Instant::carried("2026-11-26T12:00:00Z"),
             ended_at: None,
+            release: None,
         })
     }
 
     async fn ungroup_sub_project(&self, _ungroup: ipc::UngroupSubProject) -> Result<(), Refusal> {
         Ok(())
+    }
+
+    async fn set_sub_project_release(self: std::sync::Arc<Self>, _id: String, _set: ipc::SetSubProjectRelease) -> Result<ipc::SubProjects, Refusal> {
+        Ok(ipc::SubProjects { sub_projects: Vec::new() })
     }
 
     async fn stop_librarian(&self, _caller: Option<crate::Caller>, stop: ipc::StopLibrarian) -> Result<ipc::LibrarianStopping, Refusal> {

@@ -702,6 +702,14 @@ mod tests {
             parent: None,
             issues: Vec::new(),
             pulls: Vec::new(),
+            stage: Default::default(),
+            proposed: None,
+            last_move: None,
+            links: Vec::new(),
+            test: None,
+            folded_into: Vec::new(),
+            page: false,
+            added_by: None,
         }
     }
 

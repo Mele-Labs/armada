@@ -60,6 +60,10 @@ impl Trackers for ApiTrackers {
         crate::tracker_providers::writer_over(choice, self.taught.as_ref())
     }
 
+    fn cleanup_queue(&self, in_repo: &str) -> Option<Arc<dyn adapter_traits::CleanupQueue + Send + Sync>> {
+        crate::tracker_providers::cleanup_queue_in(in_repo)
+    }
+
     fn install(&self, tool: adapter_traits::Tool, in_repo: &str) -> adapter_traits::ToolInstalled {
         crate::tool_install::installed(&crate::jira_tracker::Process, tool, std::path::Path::new(in_repo))
     }

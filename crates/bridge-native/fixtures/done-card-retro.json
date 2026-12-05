@@ -23,7 +23,8 @@
    "reopened": {
     "lesson_id": "mock-31:1:2",
     "session_proposed": "mock-44"
-   }
+   },
+   "for_cleanup": true
   },
   {
    "id": "mock-42:1:1",
@@ -38,6 +39,50 @@
    "lands_in": "kit",
    "state": "open",
    "reader": "owner"
+  },
+  {
+   "id": "mock-42:1:4",
+   "who": "agent",
+   "title": "The walk's shots were not looked at",
+   "what": "The agent showed a walk before it read the shots the check took.",
+   "fix": "Read the walk's shots before showing it.",
+   "statement": "The agent showed a walk before it read the shots the check took.",
+   "evidence": [
+    "correction:1"
+   ],
+   "lands_in": "kit",
+   "state": "open",
+   "reader": "owner"
+  },
+  {
+   "id": "mock-42:1:5",
+   "who": "fleet",
+   "title": "A notice named a slot nobody held",
+   "what": "Fleet told the Job its slot was behind main after the slot was given back.",
+   "fix": "Name only the slots a Job holds in its notices.",
+   "statement": "Fleet told the Job its slot was behind main after the slot was given back.",
+   "evidence": [
+    "refusal:1"
+   ],
+   "lands_in": "armada",
+   "state": "open",
+   "reader": "owner",
+   "for_cleanup": true
+  },
+  {
+   "id": "mock-42:1:6",
+   "who": "fleet",
+   "title": "The walk was built from the wrong slot",
+   "what": "The walk's build read the Job's first slot, not the slot that held the walk.",
+   "fix": "Build a walk from the slot that holds it.",
+   "statement": "The walk's build read the Job's first slot, not the slot that held the walk.",
+   "evidence": [
+    "failed:1"
+   ],
+   "lands_in": "armada",
+   "state": "open",
+   "reader": "owner",
+   "for_cleanup": true
   },
   {
    "id": "mock-42:1:2",

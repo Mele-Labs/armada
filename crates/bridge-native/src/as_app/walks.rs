@@ -46,6 +46,12 @@ fn needs_you_with_only_a_plan_opens_the_plan() {
     plays("needs-plan");
 }
 
+/// His retro items ticked, the bar at the pane's foot, Start one Job and what it started, and Resolve alone.
+#[test]
+fn retro_items_ticked_go_to_one_job() {
+    plays("retro-one-job");
+}
+
 /// Two questions in Needs you, each one line that opens the review sheet on it, where a press or a number chooses and
 /// Next holds an answer and Submit sends them.
 #[test]

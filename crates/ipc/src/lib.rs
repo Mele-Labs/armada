@@ -170,6 +170,10 @@ mod project_board;
 /// A project's system map: its parts, how they reach each other, and what Fleet knows of each.
 mod system_map;
 mod projects;
+/// An idea is a project's task row grown: its stage, who moved it, what it links to.
+mod project_ideas;
+/// A project's pages: ideas', notes and sub projects', each a block document.
+mod project_pages;
 /// The values a person sets for how work behaves, and each with the layer it came from.
 mod values;
 mod values_merging;
@@ -451,7 +455,7 @@ pub use uat_rounds::{
 };
 pub use library_start::{DraftModules, LibraryStart, ModulesDrafted, StartModule};
 pub use done_claims::{ClaimRetro, DoneClaim, OpenFact, OpenFactKind};
-pub use sub_projects::{GoalMet, LandedPull, StartLead, StartSubProject, SubProject, SubProjects, TurnIntoOrchestrator, UngroupSubProject};
+pub use sub_projects::{GoalMet, LandedPull, SetSubProjectRelease, StartLead, StartSubProject, SubProject, SubProjects, TurnIntoOrchestrator, UngroupSubProject};
 pub use librarian::{LibrarianPart, LibrarianRan, LibrarianRunning, LibrarianState, LibrarianStep, LibrarianStepMoved, LibrarianStepNow, LibrarianStepState, LibrarianStopping, RunLibrarian, StopLibrarian};
 pub use features::{FloorDoor, FloorFile, FloorPlan, FloorRoom};
 pub use features::{CheckCommitFeature, CommitFeatureChecked, feature_in_detail, FeatureNames, FeaturesHandedOver, HandOverFeatures, ARTIFACT_FEATURE};
@@ -580,7 +584,7 @@ pub use session_mcp::{
 };
 pub use session_quick::SessionQuick;
 pub use merge_line_view::{MainRedJob, MainView, MergeLineView, MergeLineViews, PullTone, PullView};
-pub use job_mark::{asks_him, owed_kind, JobGroup, JobLamp, JobMark, JobState, OwedKind};
+pub use job_mark::{acts_now, asks_him, owed_kind, JobGroup, JobLamp, JobMark, JobState, OwedKind};
 pub use job_compact::{CompactHow, CompactOff, CompactOffer};
 pub use job_lanes::{
     JobLanesHeld, JobLanesView, LaneAutonomy, LaneCarriedTicket, LaneChange, LaneCopy, LaneEdge, LaneFired, LaneFiredAct,
@@ -656,6 +660,10 @@ pub use projects::{
     NewProjectTask, Project, ProjectAct, ProjectActFromMac, ProjectHolder, ProjectLeftOut, ProjectMember, ProjectPlace, ProjectRow, ProjectRowRef, ProjectStore, ProjectTask, ProjectTaskState, Projects, TaskIssue, TaskPull, TaskPullState,
     TickProjectTask,
 };
+pub use project_ideas::{
+    AddIdea, CaseOwner, IdeaLink, IdeaMove, IdeaMoves, IdeaProposal, IdeaStage, IdeaTest, LinkIdea, MoveBy, MoveIdea, ProposeIdeaStage, StageFact, UndoIdeaMove,
+};
+pub use project_pages::{NewProjectNote, ProjectPage, ProjectPageKind, ProjectPageRef, WriteProjectPage};
 pub use issues::{
     IssueComment, IssueField, IssueList, IssueRead, IssueState, LinkedPullRequest, LinkedPullRequestState,
     ProjectIssueList, TrackedIssue,
@@ -822,7 +830,7 @@ pub use retro::{
     RecordTime, ReopenedLesson, Retro, RetroAnswered, RetroChange, RetroChangeAnswered, RetroItem, RetroRecord,
     RetroSession, RetroState, RetroWritten,
 };
-pub use retro_session::LessonSessionStarted;
+pub use retro_session::{FiledHow, LessonFiled, LessonSessionStarted, LessonsSessionStarted, StartLessonsSession};
 pub use retro_worked::{
     HandWorked, WorkedAnswered, WorkedEntry, WorkedKind, WorkedLands, WorkedOffer, WorkedSuggestion, WorkedTouched,
     WorkedWith,

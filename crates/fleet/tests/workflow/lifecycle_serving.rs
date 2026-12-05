@@ -97,6 +97,22 @@ async fn a_member_is_told_the_project_that_holds_it_and_where_it_is_kept() {
 }
 
 #[tokio::test]
+async fn a_member_is_told_the_pages_of_the_project_that_holds_it() {
+    let home = TempDir::new();
+    let fleet = a_fleet(&home, FakeWorkProduct::changed(&[]));
+    let (web, api) = (first(&fleet), another(&fleet, &home, "store-api"));
+    let members = [&web, &api].map(|one| ipc::ProjectMember { manifest_id: wire_id(one), folder: None }).to_vec();
+    let added = fleet.add_project(ipc::NewProject { name: "My store".to_string(), members: Some(members), place: None, values: None }).await.expect("added");
+    let project = added.projects.last().expect("the project").id.clone();
+    let note = fleet.add_project_note(ipc::NewProjectNote { project: project.clone(), title: "Ordering".to_string() }).await.expect("a note");
+
+    let seen = fleet.list_holding_projects(named(&api)).await.expect("read");
+    let [store] = seen.projects.as_slice() else { panic!("one: {:?}", seen.projects) };
+    let pages: Vec<_> = store.pages.iter().map(|page| (page.id.clone(), page.title.clone())).collect();
+    assert_eq!(pages, [(note.id, "Ordering".to_string())], "the member sees the pages its project keeps");
+}
+
+#[tokio::test]
 async fn two_files_of_one_project_are_both_left_out_and_a_broken_one_is_named_with_its_sentence() {
     let home = TempDir::new();
     let fleet = a_fleet(&home, FakeWorkProduct::changed(&[]));
