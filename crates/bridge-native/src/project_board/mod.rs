@@ -265,6 +265,14 @@ impl ProjectScreen {
         design.update(cx, |design, cx| design.open_named(name, window, cx));
     }
 
+    /// A component's page on the Design tab, from its Needs you row: read for first where the tab does not hold it yet.
+    pub fn open_component(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(design) = self.design.clone() else { return };
+        self.show(Tab::Design, window, cx);
+        self.keep_design(cx);
+        design.update(cx, |design, cx| design.open_asked(name, window, cx));
+    }
+
     // ---- entering ------------------------------------------------------------------------------
 
     /// Brought to the front: the tab on screen follows Fleet, and the keys go to it.
@@ -338,10 +346,10 @@ impl ProjectScreen {
         }
     }
 
-    /// The Design tab shows the library of the project on screen, which Fleet knows by its name.
+    /// The Design tab shows the library of the project on screen, which Fleet knows by its id.
     fn keep_design(&mut self, cx: &mut Context<Self>) {
         let Some(design) = self.design.clone() else { return };
-        let project = self.board.read(cx).project(cx).map(|project| project.name);
+        let project = self.board.read(cx).project(cx).map(|project| project.id);
         design.update(cx, |design, cx| design.set_project(project, cx));
     }
 

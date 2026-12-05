@@ -670,6 +670,32 @@ impl CockpitScreen {
             reviews.update(cx, |reviews, cx| reviews.open_merged(&change, window, cx));
         }
     }
+
+    /// A proposed component's Needs you row: the Project place in front, on that component's page in the Design tab. A component
+    /// of another project moves the window onto that project, and the window stays on the page rather than the project's home.
+    pub fn open_component(&mut self, project: String, name: String, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(place) = self.features.clone() else { return };
+        if let Some(bar) = titlebar::live(cx) {
+            let face = &bar.read(cx).face;
+            let at = face.projects.iter().position(|one| &*one.id == project).filter(|_| face.scoped_project() != Some(project.as_str()));
+            if let Some(at) = at {
+                bar.update(cx, |bar, cx| bar.scope_to(Some(at), None, cx));
+                self.scope = scope_of(cx);
+            }
+        }
+        self.bring(Front::Features, window, cx);
+        place.update(cx, |place, cx| place.open_component(&name, window, cx));
+    }
+}
+
+/// A press on a proposed component's Needs you row: [`CockpitScreen::open_component`] from outside the screen.
+pub fn open_component(project: String, name: String, cx: &mut App) {
+    let Some(Here(me, handle)) = cx.try_global::<Here>().map(|here| Here(here.0.clone(), here.1)) else { return };
+    cx.defer(move |cx| {
+        let _ = handle.update(cx, |_, window, cx| {
+            let _ = me.update(cx, |this, cx| this.open_component(project, name, window, cx));
+        });
+    });
 }
 
 /// A press on a pull request on the Design place: [`CockpitScreen::open_change`] from outside the screen.
@@ -1061,6 +1087,37 @@ mod tests {
         redraw(cx);
         assert_eq!(screen.read_with(cx, |screen, _| screen.front), Front::Cockpit, "the Cockpit comes to the front");
         assert!(home(&screen, cx), "the Job of the project before is left for the new one's home");
+    }
+
+    #[gpui::test]
+    fn a_proposed_components_row_opens_its_page_in_the_design_place_and_an_unknown_one_the_grid(cx: &mut TestAppContext) {
+        ready(cx);
+        let (screen, cx) = cx.add_window_view(|window, cx| {
+            let jobs = jobs_screen(window, cx);
+            CockpitScreen::mock_reviews(jobs, window, cx)
+        });
+        redraw(cx);
+        cx.update(|_, cx| open_component(crate::features::mock::PROJECT.into(), "Chip".into(), cx));
+        redraw(cx);
+        assert_eq!(screen.read_with(cx, |screen, _| screen.front), Front::Features, "the Project place comes to the front");
+        assert!(drawn(cx, Role::Heading, "Chip").is_some(), "on the component's page");
+        cx.update(|_, cx| open_component(crate::features::mock::PROJECT.into(), "Nothing of that name".into(), cx));
+        redraw(cx);
+        assert!(drawn(cx, Role::Heading, "Chip").is_none(), "the page before is left");
+        assert!(drawn(cx, Role::Button, "Rank").is_some(), "the grid of components is drawn");
+    }
+
+    #[gpui::test]
+    fn a_component_of_another_project_moves_the_window_onto_it_and_stays_on_its_page(cx: &mut TestAppContext) {
+        let (screen, cx) = cockpit_on_projects(cx);
+        let bar = bar_on_projects(cx);
+        bar.update(cx, |bar, cx| bar.scope_to(Some(0), None, cx));
+        redraw(cx);
+        cx.update(|window, cx| screen.update(cx, |screen, cx| screen.open_component("storefront".into(), "Chip".into(), window, cx)));
+        redraw(cx);
+        assert_eq!(bar.read_with(cx, |bar, _| bar.face.scoped_project().map(str::to_string)).as_deref(), Some("storefront"));
+        assert_eq!(screen.read_with(cx, |screen, _| screen.front), Front::Features, "the switch leaves the window where the row sent it");
+        assert!(drawn(cx, Role::Heading, "Chip").is_some());
     }
 
     /// The project the Cockpit's floor draws for.

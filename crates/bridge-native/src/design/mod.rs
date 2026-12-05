@@ -67,7 +67,7 @@ const ASKED_WORDS: &str = "Changes asked in the Design place.";
 pub struct DesignScreen {
     pub within: FocusHandle,
     source: Source,
-    /// The project whose library is on screen, by name, where the place is on Fleet.
+    /// The project whose library is on screen, by its id, where the place is on Fleet.
     project: Option<String>,
     /// The feature library, which titles each Used in chip, where the place is on Fleet.
     features: Option<Entity<FeaturesScreen>>,
@@ -221,6 +221,40 @@ impl DesignScreen {
         }
     }
 
+    /// The page of the component of this name, from a Needs you row. On Fleet a component the place does not hold yet is read
+    /// for first, and the grid stays where Fleet holds none of that name.
+    pub(crate) fn open_asked(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.open = None;
+        let held = self.components.iter().any(|component| component.name == name);
+        let asked = match &self.source {
+            Source::Live(fleet) if !held => fleet.read(cx).held().port().zip(self.project.clone()),
+            _ => None,
+        };
+        let Some((port, project)) = asked else { return self.open_or_cards(name, window, cx) };
+        self.to_cards(window, cx);
+        let task = live::library(port, &project, cx);
+        let name = name.to_string();
+        self.reading = Some(cx.spawn_in(window, async move |this, cx| {
+            let read = task.await;
+            let _ = this.update_in(cx, |this, window, cx| {
+                if this.project.as_deref() != Some(project.as_str()) {
+                    return;
+                }
+                if let Ok(library) = read {
+                    this.took(&library, cx);
+                }
+                this.open_or_cards(&name, window, cx);
+            });
+        }));
+    }
+
+    fn open_or_cards(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_named(name, window, cx);
+        if self.open.is_none() {
+            self.to_cards(window, cx);
+        }
+    }
+
     /// A Used in chip pressed: the feature's page, in the catalog.
     pub(crate) fn open_feature(&mut self, at: usize, cx: &mut Context<Self>) {
         if let Some(used) = self.open.and_then(|open| self.components[open].used_in.get(at)) {
@@ -300,7 +334,7 @@ impl DesignScreen {
 
     // ---- reading Fleet -------------------------------------------------------------------------
 
-    /// The project whose library the place shows, by name: the one on screen in the Project place. It is read at once where the
+    /// The project whose library the place shows, by its id: the one on screen in the Project place. It is read at once where the
     /// place is in front, and the last project's components are not drawn meanwhile.
     pub fn set_project(&mut self, project: Option<String>, cx: &mut Context<Self>) {
         if self.project == project {
