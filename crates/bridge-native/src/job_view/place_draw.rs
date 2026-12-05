@@ -661,6 +661,9 @@ impl JobView {
             self.focus_story(window, cx);
         } else if held.kind == "qa" {
             self.focus_questions(window, cx);
+        } else if let Some(view) = self.shown.clone().and_then(|job| self.view_id_of(&job, &held)) {
+            // A pull request's tab takes [ ] and Esc, as it does when its row in the list is pressed.
+            self.front_pull(&view, window, cx);
         }
     }
 

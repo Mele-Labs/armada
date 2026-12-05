@@ -300,6 +300,8 @@ impl Fleet {
         // Jobs bound moves it for them at the next start.
         let width = checks_runner::CheckWidth::read(in_force.concurrency.jobs());
         let run = fittings.mint.ulid();
+        let started_at = fittings.clock.now().as_str().to_string();
+        let home = fittings.host.home.clone();
         let sign_in = crate::session_host::signed_out::SignInRun::of(&fittings.host);
         let sessions = crate::session_host::Hosts::hosted_by(
             Arc::new(crate::session_host::ProcessHost::on_this_machine(
@@ -436,6 +438,7 @@ impl Fleet {
             disk: Default::default(),
             vitals: Default::default(),
             building: crate::building::Building::default(),
+            running_build: crate::running_build::RunningBuild::at_start(&crate::runtime::support_dir(&home), started_at),
             previewing: Default::default(),
             mods: crate::mods::Told::default(),
             language_model: Default::default(),

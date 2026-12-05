@@ -72,6 +72,22 @@ fn names(line: &str, walk: &str) -> bool {
     })
 }
 
+/// The commit of `approved` merged with `base`'s tip, made in `slot`'s own object store and on no branch.
+/// `None` where the merge changes nothing, conflicts, or git could not make it.
+fn merged_with_base(slot: &Path, approved: &str, base: &str) -> Option<String> {
+    use crate::walk_builds::git;
+    let tip = [format!("origin/{base}"), base.to_string()].into_iter().find(|tip| git(slot, &["rev-parse", "--verify", "--quiet", tip]).is_ok())?;
+    let tree = git(slot, &["merge-tree", "--write-tree", approved, &tip]).ok()?.lines().next()?.trim().to_string();
+    if git(slot, &["rev-parse", &format!("{approved}^{{tree}}")]).ok()? == tree {
+        return None;
+    }
+    git(
+        slot,
+        &["-c", "user.name=Armada", "-c", "user.email=armada@localhost", "commit-tree", &tree, "-p", approved, "-p", &tip, "-m", "The look he approved, with main's changes"],
+    )
+    .ok()
+}
+
 fn short(commit: &str) -> &str {
     commit.get(..7).unwrap_or(commit)
 }
@@ -141,10 +157,10 @@ impl Fleet {
                 Some((branch, commit)) => (Some(branch.to_string()), commit.to_string()),
                 None => (None, head),
             };
-            let (slot, read, base) = (place.slot.clone(), commit.clone(), base.clone());
+            let (slot, read, base_read) = (place.slot.clone(), commit.clone(), base.clone());
             let Ok((look, belonging)) = tokio::task::spawn_blocking(move || {
                 let branch = branch.or_else(|| crate::walk_builds::git(&slot, &["symbolic-ref", "--short", "-q", "HEAD"]).ok());
-                let belonging = belongs(&slot, &look, branch.as_deref(), &read, &base);
+                let belonging = belongs(&slot, &look, branch.as_deref(), &read, &base_read);
                 (look, belonging)
             })
             .await
@@ -152,18 +168,46 @@ impl Fleet {
                 continue;
             };
             if belonging {
-                let answer = self.look_compared(session, &look, &place, &commit, wait).await;
+                let answer = self.look_compared(session, &look, &place, &commit, &base, wait).await;
                 all.push((look, answer));
             }
         }
         all
     }
 
-    async fn look_compared(&self, session: &str, look: &KeptLook, place: &crate::walk_builds::Place, commit: &str, wait: Duration) -> Compared {
-        // A look is kept only where the app plays headless, so this is a declaration changed since.
-        let Some(against) = place.walks.against() else {
-            return Compared::Unrun(format!("{} was not compared with the look he approved: this repository's app no longer has a headless play", look.url));
-        };
+    /// One kept look against the Job's commit. **A drift that the approved look with `base`'s changes merged in
+    /// does not have is main's, not the branch's**: the walk is played at that merge and the commit is set
+    /// against those pictures, so only what the branch changed can drift (bug armada-9lv3).
+    async fn look_compared(&self, session: &str, look: &KeptLook, place: &crate::walk_builds::Place, commit: &str, base: &str, wait: Duration) -> Compared {
+        let first = self.look_set_against(session, look, place, commit, wait, &look.folder, "against").await;
+        if !matches!(first, Compared::Drifted(_)) {
+            return first;
+        }
+        let Some(folder) = self.look_with_base(session, look, place, base, wait).await else { return first };
+        self.look_set_against(session, look, place, commit, wait, &folder, "against-main").await
+    }
+
+    /// The pictures of the walk at the commit he approved with `base`'s changes merged in, kept in a folder of
+    /// their own. `None` where the merge is no different, conflicts, or the walk could not be played there.
+    async fn look_with_base(&self, session: &str, look: &KeptLook, place: &crate::walk_builds::Place, base: &str, wait: Duration) -> Option<String> {
+        let (slot, approved, base) = (place.slot.clone(), look.commit.clone(), base.to_string());
+        let merged = tokio::task::spawn_blocking(move || merged_with_base(&slot, &approved, &base)).await.ok().flatten()?;
+        let shots = place.walks.shots()?;
+        let binary = self.look_built(session, look, place, &merged, wait).await.ok()?;
+        let folder = root_of(&self.host().home, session).join(format!("{}.main", look.walk));
+        let _ = std::fs::remove_dir_all(&folder);
+        std::fs::create_dir_all(&folder).ok()?;
+        let words = crate::walk_builds::words_of(
+            shots,
+            &[("binary", &binary.display().to_string()), ("walk", &look.walk), ("shots", &folder.display().to_string())],
+        )
+        .ok()?;
+        let played = played(&binary, &words).await.ok()?;
+        (played.code == Some(0)).then(|| folder.display().to_string())
+    }
+
+    /// The binary of `commit`, built by the walk build queue for this look's walk.
+    async fn look_built(&self, session: &str, look: &KeptLook, place: &crate::walk_builds::Place, commit: &str, wait: Duration) -> Result<PathBuf, String> {
         let (sender, mut receiver) = tokio::sync::watch::channel::<Option<Result<PathBuf, String>>>(None);
         self.walk_builds().asked(Ask {
             session: session.to_string(),
@@ -177,11 +221,20 @@ impl Fleet {
             Ok(Err(_)) => Err("the build was dropped".to_string()),
             Err(_) => Err(format!("the build of {} is still going: run it again once it has built", short(commit))),
         };
-        let binary = match built {
+        built
+    }
+
+    /// The walk at `commit`, set against the pictures in `folder`; its report goes to `<walk>.<name>`.
+    async fn look_set_against(&self, session: &str, look: &KeptLook, place: &crate::walk_builds::Place, commit: &str, wait: Duration, folder: &str, name: &str) -> Compared {
+        // A look is kept only where the app plays headless, so this is a declaration changed since.
+        let Some(against) = place.walks.against() else {
+            return Compared::Unrun(format!("{} was not compared with the look he approved: this repository's app no longer has a headless play", look.url));
+        };
+        let binary = match self.look_built(session, look, place, commit, wait).await {
             Ok(binary) => binary,
             Err(why) => return Compared::Unrun(format!("{} was not compared with the look he approved: {why}", look.url)),
         };
-        let out = root_of(&self.host().home, session).join(format!("{}.against", look.walk));
+        let out = root_of(&self.host().home, session).join(format!("{}.{name}", look.walk));
         let _ = std::fs::remove_dir_all(&out);
         if let Err(why) = std::fs::create_dir_all(&out) {
             return Compared::Unrun(format!("{} could not be made: {why}", out.display()));
@@ -192,7 +245,7 @@ impl Fleet {
                 ("binary", &binary.display().to_string()),
                 ("walk", &look.walk),
                 ("shots", &out.join("shots").display().to_string()),
-                ("against", &look.folder),
+                ("against", folder),
                 ("out", &out.display().to_string()),
             ],
         ) {

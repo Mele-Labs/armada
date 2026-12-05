@@ -42,7 +42,7 @@ The owner decided it on 10 Oct 2026, `.claude/decisions/2026-10-10-settings-json
 | A save while the file is refused | Refused too, naming the fault, and nothing is written. A save starts from the file as it stands, so it can never replace the file with what happens to be in force |
 | What wins over it | An environment variable such as `ARMADA_MODEL`; and a repository's own value, as before |
 
-**A person's Bridge preferences are keys too**: theme, spacing (`spacing.density`, Compact, Default or Roomy), layout, key bindings, time format, the fields a Job's row draws (`bridge.rowView`), how a Job's thread reads and what its quick bar offers (`thread.look`, one value Bridge owns, of which Fleet reads `learn`, `quickOff`, `quickOffFor` and the lines of `quick` and `forgotten` to write a Job's quick replies) and whether *Where things are* opens.
+**A person's Bridge preferences are keys too**: theme, spacing (`spacing.density`, Compact, Default or Roomy), how code in a diff reads (`code.textSize`, `code.lineHeight` and `code.tabWidth`, 12 px on 20 px lines with a tab four columns wide as they ship), layout, key bindings, time format, the fields a Job's row draws (`bridge.rowView`), how a Job's thread reads and what its quick bar offers (`thread.look`, one value Bridge owns, of which Fleet reads `learn`, `quickOff`, `quickOffFor` and the lines of `quick` and `forgotten` to write a Job's quick replies) and whether *Where things are* opens.
 A mod's on-off switch is not, and stays in Fleet's store.
 The binding rules are `../contracts/configuration.md`, *The Machine tier is one file*.
 

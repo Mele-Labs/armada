@@ -401,3 +401,52 @@ async fn the_refusal_names_both_caps() {
         assert!(said.message.contains(cap), "names `{cap}`: {}", said.message);
     }
 }
+
+/// The phone's walk card: **a step picture one of the Job's walk builds took is read back by its exact path**, and a file
+/// beside it in the same folder, or the same picture under another Job, is not.
+#[tokio::test]
+async fn a_walk_builds_step_picture_is_read_back_and_nothing_beside_it_is() {
+    use api::ShownFile;
+    use ipc::{Instant, SessionRow, WalkBuild, WalkBuildState, WalkShot};
+    let rig = rig_placing(None);
+    let id = rig.start().await;
+    let other = rig.start().await;
+    let first = planted(&rig, "walk-shot-1.png", "\u{89}PNG one");
+    let second = planted(&rig, "walk-shot-2.png", "\u{89}PNG two");
+    let beside = planted(&rig, "walk-shot-beside.png", "\u{89}PNG not a step");
+    let shot = |path: &PathBuf, say: &str| WalkShot { say: say.into(), picture: path.to_str().unwrap().into() };
+    let build = WalkBuild {
+        state: WalkBuildState::Ready,
+        commit: "3f9c2ab".into(),
+        at: Instant::carried("2026-12-04T09:00:00.000Z"),
+        why: None,
+        shots: vec![shot(&first, "The band"), shot(&second, "The chip")],
+        noted: None,
+    };
+    let window = SessionRow::Window {
+        id: "w1".into(),
+        at: Instant::carried("2026-12-04T09:00:00.000Z"),
+        title: "Needs you band".into(),
+        url: "armada://walk/needs-band".into(),
+        variations: Vec::new(),
+        steps: Vec::new(),
+        origins: Vec::new(),
+        brief: None,
+        group: None,
+        build: Some(build),
+        ended_at: None,
+    };
+    rig.fleet.row_put(id.as_str(), window).await;
+    let read = |job: &SessionId, path: &PathBuf| rig.fleet.get_shown_file(job.clone(), path.to_str().unwrap().to_string());
+
+    assert_eq!(
+        read(&id, &second).await.unwrap(),
+        ShownFile::Picture { media_type: "image/png".into(), bytes: "\u{89}PNG two".as_bytes().to_vec() }
+    );
+    for refused in [read(&id, &beside).await, read(&other, &first).await] {
+        assert!(matches!(&refused, Err(Refusal::NotFound(why)) if why.code == "fleet.shown_file_not_shown"), "{refused:?}");
+    }
+    for path in [&first, &second, &beside] {
+        std::fs::remove_file(path).ok();
+    }
+}

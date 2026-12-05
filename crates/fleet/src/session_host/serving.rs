@@ -848,6 +848,23 @@ impl HostedSessions for Fleet {
         self.repository_file_served(id, path).await
     }
 
+    async fn read_file(
+        &self,
+        manifest_id: Option<ipc::ManifestId>,
+        session_id: Option<SessionId>,
+        path: String,
+    ) -> Result<ipc::FileRead, Refusal> {
+        self.file_read(manifest_id, session_id, path).await
+    }
+
+    async fn save_file(self: Arc<Self>, save: ipc::SaveFile) -> Result<ipc::FileSaved, Refusal> {
+        self.file_saved(save).await
+    }
+
+    async fn start_job_with_edit(self: Arc<Self>, start: ipc::StartJobWithEdit) -> Result<ipc::JobWithEdit, Refusal> {
+        self.job_started_with_edit(start).await
+    }
+
     async fn get_session_branch_patch(&self, id: SessionId) -> Result<ipc::SessionBranchPatch, Refusal> {
         self.branch_patch_served(id).await
     }

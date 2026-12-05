@@ -52,11 +52,11 @@ pub type Pieces = Arc<[(Range<usize>, Hue)]>;
 /// excerpt all look their lines up in.
 pub type Read = HashMap<String, Pieces>;
 
-/// The grammars, loaded once on first use. Loading takes a moment, so it only ever happens off the
+/// The grammars (bat's set, with TypeScript, TSX and TOML), loaded once on first use. Loading takes a moment, so it only ever happens off the
 /// main thread.
 fn grammars() -> &'static SyntaxSet {
     static SET: OnceLock<SyntaxSet> = OnceLock::new();
-    SET.get_or_init(SyntaxSet::load_defaults_newlines)
+    SET.get_or_init(two_face::syntax::extra_newlines)
 }
 
 fn grammar_of(path: &str) -> Option<&'static SyntaxReference> {
@@ -169,5 +169,37 @@ mod tests {
         assert_eq!(hues("-    500 // half a second"), vec![Hue::Number, Hue::Comment]);
         assert_eq!(hues("+    \"later\""), vec![Hue::String]);
         assert!(read("notes.unknownext", &lines).is_empty());
+    }
+
+    /// The distinct hues a one-line file of this language is read into, for the line's own text.
+    fn hues_of_one_line(path: &str, text: &str) -> Vec<Hue> {
+        let lines = vec![line(LineKind::Hunk, "@@ -1 +1 @@"), line(LineKind::Added, text)];
+        let read = read(path, &lines);
+        let mut hues: Vec<Hue> = read.get(text).map(|pieces| pieces.iter().map(|(_, hue)| *hue).collect()).unwrap_or_default();
+        hues.dedup();
+        hues
+    }
+
+    #[test]
+    fn a_typescript_line_takes_more_than_one_hue() {
+        for path in ["web/store.ts", "web/store.mts", "web/store.cts"] {
+            let hues = hues_of_one_line(path, "+export const retries: number = 3; // twice");
+            assert!(hues.len() > 1, "{path} stayed plain: {hues:?}");
+            assert!(hues.contains(&Hue::Keyword) && hues.contains(&Hue::Comment), "{path}: {hues:?}");
+        }
+    }
+
+    #[test]
+    fn a_tsx_line_takes_more_than_one_hue() {
+        let hues = hues_of_one_line("web/Row.tsx", "+const Row = () => <div className=\"row\">{label}</div>;");
+        assert!(hues.len() > 1, "tsx stayed plain: {hues:?}");
+        assert!(hues.contains(&Hue::Keyword) && hues.contains(&Hue::String), "{hues:?}");
+    }
+
+    #[test]
+    fn a_toml_line_takes_more_than_one_hue() {
+        let hues = hues_of_one_line("Cargo.toml", "+name = \"armada\" # the crate");
+        assert!(hues.len() > 1, "toml stayed plain: {hues:?}");
+        assert!(hues.contains(&Hue::String) && hues.contains(&Hue::Comment), "{hues:?}");
     }
 }

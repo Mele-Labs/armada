@@ -71,6 +71,8 @@ pub enum Section {
     TokenUse,
     /// How much room Bridge draws around rows, panels and controls.
     Spacing,
+    /// How code in a diff draws: its text size, the height of its lines and the width of a tab.
+    Code,
     /// How a Job's thread reads and what its quick bar offers: the Aa panel and System › Thread.
     Thread,
     Bridge,
@@ -118,7 +120,7 @@ impl Section {
             | Section::TokenUse => Group::Fleet,
             Section::Features | Section::Workflows => Group::Features,
             Section::Editor | Section::Terminal | Section::Links => Group::Tools,
-            Section::Spacing | Section::Thread | Section::Bridge => Group::Appearance,
+            Section::Spacing | Section::Code | Section::Thread | Section::Bridge => Group::Appearance,
         }
     }
 
@@ -143,6 +145,7 @@ impl Section {
             Section::Store => "Store",
             Section::TokenUse => "Token use",
             Section::Spacing => "Spacing",
+            Section::Code => "Code",
             Section::Thread => "Thread",
             Section::Bridge => "Bridge",
         }

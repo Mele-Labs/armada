@@ -225,6 +225,16 @@ impl<F: Forge> Forge for GitVcs<F> {
         self.forge.commit_patches(in_repo, commit)
     }
 
+    fn pull_request_file_at(
+        &self,
+        in_repo: &str,
+        pull_request: &str,
+        path: &str,
+        side: adapter_traits::FileSide,
+    ) -> Option<adapter_traits::FileAt> {
+        self.forge.pull_request_file_at(in_repo, pull_request, path, side)
+    }
+
     fn pull_request_comments(&self, in_repo: &str, number: u64) -> Option<Vec<adapter_traits::PullComment>> {
         self.forge.pull_request_comments(in_repo, number)
     }

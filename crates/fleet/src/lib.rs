@@ -105,6 +105,7 @@ mod build_notices;
 /// The build Fleet runs on and the detached restart onto another. `scripts/restart-build`.
 mod build_start;
 mod building;
+pub mod running_build;
 /// On a loaded machine, one Job's builds run and the others wait stopped, in turns.
 mod build_turns;
 /// Every build Fleet has run, kept for the Usage page.
@@ -469,6 +470,7 @@ mod run_memory;
 mod logbook;
 /// What a person taught: a Logbook entry for the agent note, and the mods it changes.
 mod teaching;
+mod standing_rules;
 mod notice_mutes;
 /// Folders and runs read from a person's agent CLI, and installing the mod into it.
 mod session_import;

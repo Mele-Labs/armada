@@ -146,6 +146,7 @@ Where the pictures cannot be taken, nothing is kept and the Job is told in Fleet
 **Before the Job's pull request opens**, each look the Job kept is set against its head commit.
 Fleet asks the walk build queue for that commit's binary, plays the walk with `--against` the approved folder, and reads the `LookReport` the binary writes.
 A step that drifted fails the pre-PR check, and the Job is told which steps, with the side by side and difference pictures of each.
+A step that drifted is played again at the commit he approved with the base branch's changes merged in, and only a step that still differs from those pictures is told, so a change that came from main is never the branch's drift.
 The Job either fixes the screen or shows the walk again with `show_window` for a new approval.
 A Job that kept no look has nothing run.
 **A look is set only against a branch it belongs to**: the branch it was approved on, or one whose diff from the base adds a line naming its walk.

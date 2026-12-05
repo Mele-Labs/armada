@@ -125,6 +125,32 @@ async fn a_build_that_plays_the_walk_and_its_takes_is_ready_and_keeps_asking_him
     assert!(waiting_ids(&rig, &id).await.contains(&format!("walk:{URL}")), "ready: it asks him");
 }
 
+/// He said on 4 Dec 2026 that a Job read as having a question when it had none: its walk was still building.
+#[tokio::test]
+async fn a_job_whose_only_item_is_a_building_walk_is_working_and_asks_once_the_walk_is_built() {
+    let (rig, id) = walking_slot().await;
+    leased(&rig, &id).await;
+    builds_with(&rig, script(&["sidebar"]));
+    rig.fleet.show_window(None, shown(&id, URL)).await.expect("shown");
+    assert_eq!(state_of(&rig, &id, URL).await, Some(WalkBuildState::Building));
+    assert!(waiting_ids(&rig, &id).await.contains(&format!("walk:{URL}")), "it stands on his list, marked Building");
+    let node = || async {
+        let record = api::HostedSessions::get_session(std::sync::Arc::clone(&rig.fleet), id.clone()).await.expect("the Job").session;
+        let mut root = record.clone();
+        root.id = ipc::SessionId::carried("parent");
+        let below = [fleet::job_map::Below { record, started_by: "parent".into(), steps: Vec::new() }];
+        fleet::job_map::map_of(&root, &below, 1).nodes.into_iter().find(|one| one.id == id.as_str()).expect("its node")
+    };
+
+    let building = node().await;
+    assert_eq!((building.state, building.ask.is_none()), (ipc::JobMapState::Working, true), "a walk still building asks him nothing");
+
+    built_all(&rig).await;
+    let ready = node().await;
+    assert_eq!(ready.state, ipc::JobMapState::Asking, "built, the walk is his to look at");
+    assert_eq!(ready.ask.map(|ask| ask.id), Some(format!("walk:{URL}")));
+}
+
 #[tokio::test]
 async fn a_build_that_does_not_play_the_walk_fails_names_it_to_the_job_and_asks_him_nothing() {
     let (rig, id) = walking_slot().await;
@@ -588,6 +614,22 @@ async fn notes_on_a_walk_read_as_changing_until_the_turn_ends_and_a_build_of_a_n
     let ready = build_of(&rig, &id, URL).await.expect("a build");
     assert_eq!((ready.state, ready.commit.as_str()), (WalkBuildState::Ready, moved.as_str()));
     assert_eq!(ready.noted.map(|noted| noted.on), Some(first), "his notes stay through the build, on the commit he wrote them on");
+}
+
+/// A batch of one note is sent as a single note, and it marks the walk changing as a batch of two does.
+#[tokio::test]
+async fn one_note_sent_on_a_walk_marks_it_changing() {
+    let (rig, id) = walking().await;
+    let note = br#"{"session_id":"S1","said":"too tight","address":"armada://walk/sidebar",
+        "place":{"selector":"sidebar > row","element":{"tag":"row","text":"Jobs"},"location":"/"},"state":{}}"#;
+    let note: ipc::SendSessionNote = ipc::decode_body("a note", note).expect("the note the app sends");
+    assert_eq!(note.note.address, URL);
+
+    let notes = ipc::SendSessionNotes { session_id: id.clone(), notes: vec![note.note] };
+    api::HostedSessions::send_session_notes(std::sync::Arc::clone(&rig.fleet), notes).await.expect("sent");
+
+    let noted = build_of(&rig, &id, URL).await.and_then(|build| build.noted);
+    assert_eq!(noted.map(|noted| noted.changing), Some(true), "the walk reads as being changed");
 }
 
 /// What pruning leaves: an open walk's build and its Job's tree, and nothing once the walk ends.

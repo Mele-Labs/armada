@@ -174,9 +174,9 @@ impl JobView {
 
     /// A number pressed on the card while a round is in front: that option of the question in front, Other one past the last,
     /// or a choice of the round's end.
-    pub(super) fn quiz_digit(&mut self, id: &str, item: &str, n: usize, window: &mut Window, cx: &mut Context<Self>) -> bool {
+    pub(super) fn quiz_digit(&mut self, id: &str, item: &str, n: usize, add: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
         let Some((_, questions)) = self.quiz_card(id, item, cx) else { return false };
-        self.deck_digit(item, &questions, false, n, window, cx);
+        self.deck_digit(item, &questions, false, n, add, window, cx);
         true
     }
 
@@ -1330,6 +1330,28 @@ mod tests {
         cx.simulate_click(go, gpui::Modifiers::none());
         redraw(cx);
         assert!(deck_of(&view, cx).sending, "a click on Go on sends the round");
+    }
+
+    /// A ⌘-click, or ⌘ with a number, adds an option to a one-pick question's picks and flips it off again, and two picks draw as boxes.
+    #[gpui::test]
+    fn command_picks_toggle_options_on_any_question(cx: &mut TestAppContext) {
+        let (view, cx) = open_round(cx);
+        let key = "quiz:first-mate-2";
+        let total = view.read_with(cx, |view, cx| {
+            let id = view.shown.clone().expect("a Job is open");
+            view.quiz_card(&id, key, cx).expect("the round is waiting on the Job").1.len()
+        });
+        let id = view.read_with(cx, |view, _| view.shown.clone().expect("a Job is open"));
+        let picked = |view: &Entity<JobView>, cx: &mut VisualTestContext| view.read_with(cx, |view, _| view.dock_of(&id).and_then(|dock| dock.decks.get(key)).expect("the deck is kept").picked[1].clone());
+
+        // A plain pick on the one-pick question, then ⌘ adds the other option and a second ⌘ press takes it off.
+        view.update_in(cx, |view, window, cx| view.deck_pick(key, 1, total, 0, false, window, cx));
+        view.update_in(cx, |view, window, cx| view.deck_toggle(key, 1, total, 1, window, cx));
+        assert_eq!(picked(&view, cx), vec![0, 1], "⌘ adds a second pick");
+        redraw(cx);
+        assert_eq!(drawn_at(cx, Role::CheckBox, "Until it ends").x, drawn_at(cx, Role::CheckBox, "Until it ends").x, "two picks draw as boxes");
+        view.update_in(cx, |view, window, cx| view.deck_toggle(key, 1, total, 1, window, cx));
+        assert_eq!(picked(&view, cx), vec![0], "a second ⌘ press takes it off");
     }
 
     /// A round is one ask of the Needs you card, in Fleet's place, and never a row of the panel, so the two never draw a quiz

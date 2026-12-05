@@ -33,6 +33,12 @@ fn a_question_mid_quiz_leaves_the_round_where_he_was() {
     plays("quiz-keeps-its-place");
 }
 
+/// ⌘-click and ⌘ with a number pick more than one option on a one-pick question, and Other types in its own row.
+#[test]
+fn command_picks_add_options_to_a_quiz_question() {
+    plays("quiz-multi-pick");
+}
+
 /// A Job whose only wait is its plan: the band has no fold and opens no empty panel, and a press on it
 /// opens the plan to review.
 #[test]

@@ -711,6 +711,7 @@ impl JobView {
             .id("one-ask")
             .when(!self.needs_up(id, cx), |card| card.track_focus(&self.dock_focus))
             .on_key_down(cx.listener(Self::on_ask_key))
+            .on_action(cx.listener(Self::on_ask_act))
             .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| this.hold_front(cx)))
             .flex_none()
             .max_h(room * 0.55)
@@ -1053,6 +1054,20 @@ impl JobView {
         window.focus(&self.dock_focus, cx);
     }
 
+    /// ⌘ and a number adds that option to the picks of the quiz question in front. It is the registry's tab key, so it is
+    /// taken here, where a round is in front and the card holds the keys, and goes on to the tabs everywhere else.
+    fn on_ask_act(&mut self, act: &crate::keymap::Act, window: &mut Window, cx: &mut Context<Self>) {
+        let taken = act.is("deck_tabs") && self.dock_focus.is_focused(window) && act.digit.is_some_and(|digit| {
+            let Some(id) = self.shown.clone() else { return false };
+            let queue = self.ask_queue(&id, cx);
+            let Some(now) = queue.get(self.front_at(&id, &queue)).cloned() else { return false };
+            now.item.kind == Kind::Quiz && self.quiz_digit(&id, &now.item.id, usize::from(digit), true, window, cx)
+        });
+        if !taken {
+            cx.propagate();
+        }
+    }
+
     /// The card's keys: a number answers the option or picks the take, Esc folds the card. The takes keep their own keys.
     fn on_ask_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.shown.clone() else { return };
@@ -1085,7 +1100,7 @@ impl JobView {
             }
             // A number picks an option of the round's question in front, unless it is typed in the round's note or Other.
             digit if plain && now.item.kind == Kind::Quiz && self.dock_focus.is_focused(window) && digit.len() == 1 && digit.chars().all(|c| c.is_ascii_digit()) && digit != "0" => {
-                if self.quiz_digit(&id, &now.item.id, digit.parse::<usize>().unwrap_or(0), window, cx) {
+                if self.quiz_digit(&id, &now.item.id, digit.parse::<usize>().unwrap_or(0), false, window, cx) {
                     cx.stop_propagation();
                 }
             }

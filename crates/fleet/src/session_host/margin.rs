@@ -15,7 +15,7 @@ use store::{KeptMarginMessage, KeptMarginNote, KeptMarginThread, KeptPlan};
 use super::documents::{page_name, revisions_named, shown_page};
 use super::margin_plan::{group_title, line_named, opens_gone, spot_kept, waits_on_him, MARGIN_PLAN_LINE, RECORD_AGAIN};
 use super::margin_rounds::{state_of, state_word, thread_of, Round, RoundPage};
-use super::block_documents::{edit_found, passage_found};
+use super::block_documents::{edit_found, is_chart, passage_found};
 use crate::daemon::Fleet;
 
 pub(super) const MARGIN_NO_PAGE: &str = "fleet.margin_no_page";
@@ -48,7 +48,15 @@ pub(super) fn passage_named(thread: &KeptMarginThread, plan: Option<&KeptPlan>) 
         return format!("Thread {}, {}: \"{}\"", thread.id, line_named(plan, spot), thread.quote);
     }
     let under = thread.section.as_deref().map(|section| format!(", under \"{section}\"")).unwrap_or_default();
-    format!("Thread {}{under}, on \"{}\"", thread.id, thread.quote)
+    format!("Thread {}{under}, on {}", thread.id, words_named(thread))
+}
+
+/// The words a thread is on, quoted, or the block it is on where it quotes none: a note on a whole chart.
+fn words_named(thread: &KeptMarginThread) -> String {
+    match (thread.quote.is_empty(), &thread.block) {
+        (true, Some(block)) => format!("the chart `{block}`"),
+        _ => format!("\"{}\"", thread.quote),
+    }
 }
 
 /// What the agent reads for his comments: each passage with his words, and which act answers them.
@@ -69,7 +77,7 @@ fn comments_told(page: &MarginPage, notes: &[(&KeptMarginThread, String)]) -> St
 /// His comments as the Job's thread keeps them: the passages and his words, no path.
 fn comments_said(title: &str, notes: &[(&KeptMarginThread, String)]) -> String {
     let mut lines = vec![format!("Comments on {title}")];
-    lines.extend(notes.iter().map(|(thread, note)| format!("On \"{}\": {note}", thread.quote)));
+    lines.extend(notes.iter().map(|(thread, note)| format!("On {}: {note}", words_named(thread))));
     lines.join("\n")
 }
 
@@ -101,7 +109,13 @@ impl Fleet {
         let mut thread = match said.on {
             MarginOn::Passage { anchor } => {
                 let quote = anchor.quote.trim().to_string();
-                if quote.is_empty() {
+                let newest = match &page.newest {
+                    Some(newest) => Some(read_page(newest).await.unwrap_or_default()),
+                    None => None,
+                };
+                // A chart has no words: a note on it is on the whole chart.
+                let on_chart = || ipc::blocks::is_block_document(&page.path) && anchor.block.as_deref().zip(newest.as_deref()).is_some_and(|(block, text)| is_chart(text, block));
+                if quote.is_empty() && !on_chart() {
                     return Err(self.hosted_refusal(MARGIN_EMPTY, "a comment is on words of the page: the quote is empty"));
                 }
                 // A thread on the plan is on one of its lines, and one on a page on none.
@@ -111,8 +125,8 @@ impl Fleet {
                     (None, Some(_)) => return Err(self.hosted_refusal(MARGIN_PLAN_LINE, "a comment on a page names no line of the plan")),
                     (None, None) => None,
                 };
-                let found = match (&page.newest, &page.plan, &spot) {
-                    (Some(newest), ..) => passage_found(&page.path, &read_page(newest).await.unwrap_or_default(), &quote),
+                let found = match (&newest, &page.plan, &spot) {
+                    (Some(newest), ..) => passage_found(&page.path, newest, anchor.block.as_deref(), &quote),
                     (None, Some(plan), Some(spot)) => (!opens_gone(plan, spot, &quote)).then_some(None),
                     _ => None,
                 };
