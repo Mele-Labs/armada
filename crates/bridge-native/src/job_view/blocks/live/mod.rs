@@ -1347,24 +1347,28 @@ mod tests {
         });
     }
 
-    /// `# ` typed in a blank doc keeps its space as an escape; ↩ trims it as the caret leaves for the paragraph held open,
-    /// and words typed there land past the heading. The walk `native-job-doc` panicked here: the trim left the held
+    /// A space typed first in a new paragraph is kept as an escape; ↩ trims it as the caret leaves for the paragraph held
+    /// open, and words typed there land past it. The walk `native-job-doc` panicked here: the trim left the held
     /// paragraph where the longer source had ended.
     #[gpui::test]
-    fn words_typed_under_a_new_heading_follow_its_trimmed_space(cx: &mut gpui::TestAppContext) {
-        let editor = edited(cx, "");
+    fn words_typed_after_a_trimmed_space_land_in_the_paragraph_held_open(cx: &mut gpui::TestAppContext) {
+        let editor = edited(cx, "Intro");
         cx.update(|cx| {
             editor.update(cx, |editor, cx| {
-                for one in "# Launch notes".chars() {
+                editor.caret = Spot { piece: 0, at: 5 };
+                editor.anchor = editor.caret;
+                let caret = editor.caret;
+                editor.change(false, cx, move |backend| backend.edit(Op::Split { piece: caret.piece, at: caret.at }));
+                for one in " Launch notes".chars() {
                     editor.type_words(&one.to_string(), None, cx);
                 }
                 let caret = editor.caret;
                 editor.change(false, cx, move |backend| backend.edit(Op::Split { piece: caret.piece, at: caret.at }));
-                assert_eq!(editor.source(), "# Launch notes", "the kept space is trimmed as the caret leaves the heading");
+                assert_eq!(editor.source(), "Intro\n\nLaunch notes", "the kept space is trimmed as the caret leaves its paragraph");
                 for one in "Ship it".chars() {
                     editor.type_words(&one.to_string(), None, cx);
                 }
-                assert_eq!(editor.source(), "# Launch notes\n\nShip it");
+                assert_eq!(editor.source(), "Intro\n\nLaunch notes\n\nShip it");
             });
         });
     }
