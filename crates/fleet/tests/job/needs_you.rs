@@ -105,6 +105,7 @@ fn cases() -> Vec<Case> {
         case(item("quiz:1", Source::Quiz, Some((Act::Answer, "quiz:1")), &[], &[]), Section::Questions, Dismiss::Plain, false),
         case(item("check_leftovers:acme/shop#12", Source::CheckLeftovers, Some(own), &[], &[]), Section::Questions, Dismiss::None, false),
         case(item("check_ask:acme/shop#12", Source::CheckAsk, Some(own), &[], &[]), Section::Questions, Dismiss::None, false),
+        case(item("component:armada/Chip", Source::Component, Some(own), &[], &[]), Section::ToReview, Dismiss::Plain, false),
     ]
 }
 
@@ -149,6 +150,7 @@ fn counted(source: Source) -> usize {
         Source::Quiz => 35,
         Source::CheckLeftovers => 36,
         Source::CheckAsk => 37,
+        Source::Component => 38,
     }
 }
 
@@ -195,7 +197,7 @@ fn needs_you_places_every_source_in_one_section_and_says_how_it_is_put_away() {
     let all = cases();
     let mut seen: Vec<usize> = all.iter().map(|one| counted(one.item.source)).collect();
     seen.sort_unstable();
-    assert_eq!(seen, (0..38).collect::<Vec<_>>(), "every source is named once");
+    assert_eq!(seen, (0..39).collect::<Vec<_>>(), "every source is named once");
 
     let items: Vec<WaitingItem> = all.iter().map(|one| one.item.clone()).collect();
     let view = view_of(&items);
@@ -273,6 +275,7 @@ fn owed_table() -> Vec<(Source, OwedKind)> {
         (Source::Quiz, Needs),
         (Source::CheckLeftovers, Needs),
         (Source::CheckAsk, Needs),
+        (Source::Component, Needs),
     ]
 }
 
