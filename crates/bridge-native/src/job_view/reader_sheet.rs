@@ -238,8 +238,14 @@ impl JobView {
     pub(super) fn sheet_margin_page(&self, job: &str, cx: &gpui::App) -> Option<String> {
         let item = self.review_chosen().filter(|item| self.review_open() && item.job == job)?;
         let page = match item.kind {
-            Kind::Document => item.id.strip_prefix("document:")?.to_string(),
-            Kind::Artifact if self.page_alone(&item) && self.artifact_verdict(&item) == Some(None) => self.panel_pages_of(&item, cx).into_iter().next()?.0,
+            // A document written as blocks takes notes wherever it is read, a page he is only asked to read among them.
+            Kind::Document => page_of_item(&item.id).filter(|page| item.id.starts_with("document:") || ipc::blocks::is_block_document(page))?.to_string(),
+            // Fleet lists a page as the artifact of its one page part, and one only to read opens so from his Artifacts: as a
+            // document's item, one written as blocks takes notes however it stands.
+            Kind::Artifact if self.page_alone(&item) => {
+                let page = self.panel_pages_of(&item, cx).into_iter().next()?.0;
+                (self.artifact_verdict(&item) == Some(None) || ipc::blocks::is_block_document(&page)).then_some(page)?
+            }
             _ => return None,
         };
         // The card of a page asking again can be older than the newest part of the thread Bridge holds (1 Dec: N did nothing on
