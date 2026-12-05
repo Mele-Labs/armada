@@ -1388,6 +1388,8 @@ pub static WALKS: &[Walk] = &[
             press_on("A row shows only its tool's findings", "listitem", "User impact", "article", "The panel width has no control in Settings"),
             press_on("A second press shows them all", "listitem", "User impact", "article", "A link with a fragment skips the panel"),
             press_on("Open in Files lands on its line", "button", "Open apps/desktop/src/main/forge.ts:32 in Files", "group", "Line 32 of apps/desktop/src/main/forge.ts"),
+            step("In Files each finding stands under its lines, as a thread does: its severity, its tool and its words", Verb::Look, "article", "A link with a fragment skips the panel"),
+            step("The line above has its own, from the same tool", Verb::Look, "group", "Line 31 of apps/desktop/src/main/forge.ts, found by Possible bugs"),
         ],
     },
     Walk {

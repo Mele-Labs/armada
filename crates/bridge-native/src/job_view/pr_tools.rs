@@ -119,6 +119,40 @@ pub(super) fn latest_runs(runs: &[ReviewRun]) -> HashMap<&str, &ReviewRun> {
     latest
 }
 
+/// One finding as Files draws it: its run's tool id, the tool's name, its place in the run, and the finding.
+pub(super) struct FileFinding<'a> {
+    pub run: &'a str,
+    pub tool: String,
+    pub at: usize,
+    pub finding: &'a ReviewFinding,
+}
+
+/// The findings on `path` from each tool's newest finished run at the page's head, worst first. A run that read an
+/// older head is left out of Files, since its line numbers may name other lines now.
+pub(super) fn file_findings<'a>(panel: &'a PullPanel, path: &str) -> Vec<FileFinding<'a>> {
+    let tools = &panel.tools;
+    let head = panel.page().and_then(|page| page.head.as_deref());
+    let mut found: Vec<FileFinding<'a>> = tools
+        .runs
+        .as_deref()
+        .map(latest_runs)
+        .unwrap_or_default()
+        .into_values()
+        .filter(|run| run.state == ReviewRunState::Done && head.is_none_or(|head| head == run.head))
+        .flat_map(|run| {
+            let tool = tools.pick_of(&run.name).map_or_else(|| run.name.clone(), |one| one.name.clone());
+            findings_of(run).unwrap_or_default().iter().enumerate().filter(|(_, finding)| finding.at.path == path).map(move |(at, finding)| FileFinding { run: run.name.as_str(), tool: tool.clone(), at, finding })
+        })
+        .collect();
+    found.sort_by_key(|one| (severity_rank(one.finding.severity), one.run, one.at));
+    found
+}
+
+/// A finding as a card in Files, under its lines: the diff shows the code, so the card holds its head and words.
+pub(super) fn file_finding_card(one: &FileFinding, look: &Look, cx: &Context<JobView>) -> AnyElement {
+    finding_card(one.run, &one.tool, one.at, one.finding, None, false, look, cx)
+}
+
 fn findings_of(run: &ReviewRun) -> Option<&[ReviewFinding]> {
     match &run.result {
         Some(ReviewResult::Findings { findings }) => Some(findings),
@@ -723,7 +757,7 @@ impl JobView {
             .map(|(run, at, finding)| {
                 // The head's lines are the run's only where it read this head.
                 let lines = patches.filter(|_| head.is_none_or(|head| head == run.head)).and_then(|patches| lines_around(patches, &finding.at.path, finding.at.start, finding.at.end));
-                finding_card(&run.name, &named(&run.name), at, finding, lines, look, cx)
+                finding_card(&run.name, &named(&run.name), at, finding, lines, true, look, cx)
             })
             .collect();
         if said.is_empty() && live.is_empty() && cards.is_empty() {
@@ -781,7 +815,8 @@ impl JobView {
 
 /// A finding: severity, title and tool on one line, the code around its line, what it says, and where it is with
 /// Open in Files.
-fn finding_card(run: &str, tool: &str, at: usize, finding: &ReviewFinding, lines: Option<Vec<Line>>, look: &Look, cx: &Context<JobView>) -> AnyElement {
+/// `with_foot` keeps its place and Open in Files, which the Review tab draws and Files does not need.
+fn finding_card(run: &str, tool: &str, at: usize, finding: &ReviewFinding, lines: Option<Vec<Line>>, with_foot: bool, look: &Look, cx: &Context<JobView>) -> AnyElement {
     let (icon, word, hue, said) = severity_look(finding.severity);
     let ink = look.color(hue);
     let key = format!("{run}:{at}");
@@ -807,7 +842,7 @@ fn finding_card(run: &str, tool: &str, at: usize, finding: &ReviewFinding, lines
         Role::Button,
         open_named,
     );
-    let foot = div()
+    let foot = with_foot.then(|| div()
         .flex()
         .items_center()
         .gap(look.length(token::SPACE_2))
@@ -816,7 +851,7 @@ fn finding_card(run: &str, tool: &str, at: usize, finding: &ReviewFinding, lines
         .border_t(look.length(token::BORDER_WIDTH))
         .border_color(look.color(token::BORDER_SUBTLE))
         .child(div().flex_1().min_w_0().truncate().font_family(mono(look)).text_size(look.length(token::TEXT_XS)).text_color(look.color(token::ACCENT)).child(SharedString::from(place)))
-        .child(open);
+        .child(open));
     labelled(
         div()
             .id(SharedString::from(format!("pull-finding:{key}")))
@@ -830,8 +865,8 @@ fn finding_card(run: &str, tool: &str, at: usize, finding: &ReviewFinding, lines
             .bg(look.color(token::BG_RAISED))
             .child(head)
             .children(code)
-            .child(body)
-            .child(foot),
+            .child(body.when(!with_foot, |body| body.pb(look.length(token::SPACE_3))))
+            .children(foot),
         Role::Article,
         finding.title.clone(),
     )
@@ -1124,5 +1159,18 @@ mod tests {
         redraw(cx);
         assert_eq!(view.read_with(cx, |view, _| view.pull_panel().map(|panel| panel.tab)), Some(PullTab::Files));
         assert!(found(cx, Role::Group, "Line 32 of apps/desktop/src/main/forge.ts"), "the line is marked in Files");
+    }
+
+    #[gpui::test]
+    fn files_shows_each_finding_under_its_lines(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::redraw;
+        let (view, cx) = review_tab(cx);
+        view.update_in(cx, |view, window, cx| view.run_pull_tool("bugs", window, cx));
+        later(cx, 10);
+        view.update_in(cx, |view, window, cx| view.pull_tab(PullTab::Files, window, cx));
+        redraw(cx);
+        assert!(found(cx, Role::Article, "A link with a fragment skips the panel"), "the finding stands in Files");
+        assert!(found(cx, Role::Group, "Line 32 of apps/desktop/src/main/forge.ts, found by Possible bugs"), "its line is outlined in the diff");
+        assert!(!found(cx, Role::Button, "Open apps/desktop/src/main/forge.ts:32 in Files"), "and Files offers no Open in Files");
     }
 }
