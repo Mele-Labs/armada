@@ -577,6 +577,23 @@ mod tests {
         assert_eq!(view.read_with(cx, |view, cx| view.draft_fixed_words("draft-job", ITEM, cx)), None);
     }
 
+    /// A draft sent back from the sheet takes its waiting row off Needs you at once, and the row stays gone while Fleet still
+    /// lists it: it came back as a row of its own.
+    #[gpui::test]
+    fn a_draft_sent_back_from_the_sheet_leaves_no_row(cx: &mut gpui::TestAppContext) {
+        const ITEM: &str = "draft:dra-1";
+        let (view, page, _words, cx) = cell_selected(cx);
+        caret_in_cell(&page, cx);
+        cx.simulate_input(" tests");
+        redraw(cx);
+        view.update_in(cx, |view, window, cx| view.review_open_changes(window, cx));
+        redraw(cx);
+        cx.simulate_keystrokes("cmd-enter");
+        redraw(cx);
+        assert!(view.read_with(cx, |view, _| view.pages.get("draft-job").is_some_and(|page| page.dock.hidden.contains(ITEM))), "the row is put away");
+        assert!(!view.read_with(cx, |view, cx| view.ask_queue("draft-job", cx).iter().any(|one| one.item.id == ITEM)), "and no ask stands for it");
+    }
+
     /// ⌘↵ in a note box on the draft keeps the note, as ↵ does, and never approves the draft (it fell through to Approve).
     #[gpui::test]
     fn cmd_enter_in_a_note_box_keeps_the_note_and_does_not_approve(cx: &mut gpui::TestAppContext) {

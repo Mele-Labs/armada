@@ -1606,6 +1606,14 @@ impl JobView {
                 Verdict::Dismissed | Verdict::Answered => super::acts::Answer::Withdrawn,
             };
             self.sheet_settles(&item.job, &item.id, Some(answer), cx);
+            // A draft's row goes from Needs you at once and stays gone until Fleet drops it, as `settle_row` does.
+            if item.kind == Kind::Draft {
+                let job = SharedString::from(item.job.clone());
+                if let Some(page) = self.pages.get_mut(&job) {
+                    page.dock.hidden.insert(item.id.clone());
+                }
+                self.want_needs(&job, cx);
+            }
         }
         let pairs: Vec<(String, String)> = items.iter().map(|item| (item.job.clone(), item.id.clone())).collect();
         // A sent verdict's words are spent: the box is empty for the next time.
@@ -1629,6 +1637,9 @@ impl JobView {
             for (job, item) in &pairs {
                 if this.review().and_then(|review| review.rows.get(&key_of(job, item))).is_some_and(|row| row.verdict.is_none()) {
                     this.sheet_settles(job, item, None, cx);
+                    if let Some(page) = this.pages.get_mut(&SharedString::from(job.clone())) {
+                        page.dock.hidden.remove(item);
+                    }
                 }
             }
         };

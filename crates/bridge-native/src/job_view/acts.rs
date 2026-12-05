@@ -496,6 +496,13 @@ impl JobView {
             cards.said.remove(&key);
             cards.drop_boxes(&key);
         }
+        // A draft's card is keyed by its waiting row: the row goes from Needs you at once and stays gone until Fleet drops it.
+        if key.starts_with("draft:") {
+            if let Some(page) = self.pages.get_mut(&job) {
+                page.dock.hidden.insert(key.clone());
+            }
+            self.want_needs(&job, cx);
+        }
         self.forget_box_words(&key, cx);
         // An answer pressed in the sketch read over the window shuts the box the keys were in: they go back to the read. Its
         // foot and the card behind it draw the same acts under one key, so the key says which it was.
@@ -615,6 +622,9 @@ impl JobView {
         if let Some(page) = self.pages.get_mut(job) {
             page.cards.answers.remove(key);
             page.cards.said.insert(key.to_string(), why);
+            if key.starts_with("draft:") {
+                page.dock.hidden.remove(key);
+            }
             if ix == SHEET {
                 page.list.remeasure();
             } else {
