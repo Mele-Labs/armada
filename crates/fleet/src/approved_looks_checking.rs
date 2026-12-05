@@ -151,10 +151,10 @@ impl Fleet {
             Some((branch, commit)) => (Some(branch.to_string()), commit.to_string()),
             None => (None, head),
         };
-        let (slot, read) = (place.slot.clone(), commit.clone());
+        let (slot, read, base_read) = (place.slot.clone(), commit.clone(), base.clone());
         let kept = tokio::task::spawn_blocking(move || {
             let branch = branch.or_else(|| crate::walk_builds::git(&slot, &["symbolic-ref", "--short", "-q", "HEAD"]).ok());
-            kept.into_iter().filter(|look| belongs(&slot, look, branch.as_deref(), &read, &base)).collect::<Vec<_>>()
+            kept.into_iter().filter(|look| belongs(&slot, look, branch.as_deref(), &read, &base_read)).collect::<Vec<_>>()
         })
         .await
         .unwrap_or_default();
@@ -207,11 +207,12 @@ impl Fleet {
             place: place.clone(),
             answer: Some(Arc::new(sender)),
         });
-        match tokio::time::timeout(wait, receiver.wait_for(Option::is_some)).await {
+        let built = match tokio::time::timeout(wait, receiver.wait_for(Option::is_some)).await {
             Ok(Ok(built)) => built.clone().expect("waited for it"),
             Ok(Err(_)) => Err("the build was dropped".to_string()),
             Err(_) => Err(format!("the build of {} is still going: run it again once it has built", short(commit))),
-        }
+        };
+        built
     }
 
     /// The walk at `commit`, set against the pictures in `folder`; its report goes to `<walk>.<name>`.
