@@ -120,6 +120,8 @@ pub enum Notice {
     BoardProposal,
     /// The Check bay checked a commit the Job pushed: it passed, or the errors it found, each with its file and line.
     CheckBay,
+    /// A standing rule the person or a Job set for every Job, told once on the Job's next turn.
+    StandingRule,
 }
 
 impl Notice {
@@ -229,6 +231,7 @@ impl Notice {
             Notice::AccountSignIn => "account_sign_in",
             Notice::CheckBay => "check_bay",
             Notice::BoardProposal => "board_proposal",
+            Notice::StandingRule => "standing_rule",
         }
     }
 }
