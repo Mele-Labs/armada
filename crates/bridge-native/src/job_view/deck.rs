@@ -215,7 +215,7 @@ impl JobView {
             let row_key = format!("answer:{key}:{front}:{n}");
             let mut row = self
                 .choice_row(row_key.clone(), n + 1, &option.label, if folded { "" } else { &option.description }, deck.picked[front].contains(&n), multi, None, look)
-                .tooltip(tip("Hold \u{2318} to pick more than one, by click or by number".into()))
+                .tooltip(tip("Hold \u{2318} to pick more than one, by click or by number"))
                 .on_click(cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
                     if event.modifiers().platform {
                         this.deck_toggle(&deck_key, front, total, n, window, cx)
