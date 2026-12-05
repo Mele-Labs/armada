@@ -418,7 +418,7 @@ impl JobView {
         self.pull_tab(PullTab::Files, window, cx);
         if let Some(panel) = self.pull_panel_mut() {
             panel.current = Some(path.to_string());
-            panel.land = Some(super::pr_files::Landing { path: path.to_string(), start, end: end.max(start), due: Rc::new(Cell::new(true)) });
+            panel.land = Some(super::pr_files::Landing { path: path.to_string(), start, end: end.max(start), old: false, due: Rc::new(Cell::new(true)) });
         }
         self.want_pull_patches(window, cx);
         cx.notify();
