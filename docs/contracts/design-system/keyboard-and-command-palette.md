@@ -70,6 +70,7 @@ is the back-fill by hand that this section existed to prevent.
 ⌥K       change the kind of a message of his in the open Job's thread: Bug, Change request, Idea, Fix, Revision, Answer, Question or Talk, in the native Bridge only
 ⌘/       ask the agent for a tool: Armada's tools listed over the open Job's message box, the one picked put at the caret as a chip, in the native Bridge only
 ⌥T       open the asks of the open Job's thread, listed beside its contents rail: Up and Down move, Enter scrolls the thread to the ask, Esc puts the list away, in the native Bridge only
+⌥D       new doc: a blank doc in the open Job's thread, typed as blocks and shared with the Job's agent as his message, in the native Bridge only
 ⌥↑ ⌥↓    go to your question: the previous or the next in the open Job's thread, in the native Bridge only
 ⌥⌘U      Judge the words selected in the open Job's thread, in the native Bridge only
 ⌥⌘G      Judge the card in focus in the open Job's thread: a sketch, document, draft, Ready to try or reply, in the native Bridge only

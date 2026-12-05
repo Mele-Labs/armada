@@ -18,3 +18,10 @@
   size = "12px"
   status = "Proposed"
   notes = "Proposed 3 Dec 2026 for the subagent marks. Chosen because a notebook and pen is writing; `file-text` is reserved to the description and the Page chip. The type's name is the tooltip."
+
+[[icons.notebook-pen.usage]]
+  means = "New doc, beside a Job's message box, and the mark on the doc's card in the thread"
+  group = "Job thread"
+  size = "12px"
+  status = "Proposed"
+  notes = "Proposed 5 Dec 2026 for the Job doc. A doc he writes is a notebook and pen; `file-text` is the draft card's. Tooltip on the button: `Start a doc. Share sends it to the Job`."

@@ -375,7 +375,8 @@ impl Markdown {
         if now > was {
             for one in 0..now - was {
                 let id = self.name();
-                let place = (at + 1 + one).min(self.ids.len());
+                // `at` wraps round to before the first block, as a paragraph written above them all passes it.
+                let place = at.wrapping_add(1 + one).min(self.ids.len());
                 let after = place.checked_sub(1).and_then(|before| self.ids.get(before).cloned());
                 self.ids.insert(place, id.clone());
                 changes.push(BlockChange::Inserted { after, id });
@@ -617,7 +618,8 @@ impl Backend for Markdown {
 
     fn reset(&mut self, source: &str) {
         self.source = source.to_string();
-        self.ghost = None;
+        // A blank text holds one paragraph open, so the first key typed has somewhere to go.
+        self.ghost = source.trim().is_empty().then_some(0);
         let count = bodies(source).len();
         self.ids = (1..=count).map(|at| format!("b{at}")).collect();
         self.made = count;
@@ -631,7 +633,7 @@ impl Backend for Markdown {
     fn restore(&mut self, saved: Saved) {
         self.source = saved.source;
         self.ids = saved.ids;
-        self.ghost = None;
+        self.ghost = self.source.trim().is_empty().then_some(0);
         self.reread();
     }
 
