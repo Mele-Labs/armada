@@ -1264,7 +1264,66 @@ shortcut = "⌘O"
 scope = "anywhere"
 destructive = false
 confirms = false
-notes = "Asks for any file on this machine in a dialog main opens, and shows it in the side panel's code editor. Works from inside a field, as `⌘N` does. Added 19 Oct 2026 with the file panel."
+notes = "Opens the file finder `find_file` opens, from anywhere, including from inside a field. Classic asked for any file on this machine in a dialog main opened, and showed it in the side panel's code editor; the native Bridge answers it with the finder since 4 Dec 2026. Added 19 Oct 2026 with the file panel."
+
+[actions.find_file]
+kind = "Action"
+tier = "Global"
+verb = "Find a file"
+icon = "search"
+shortcut = "⌘P"
+scope = "anywhere"
+destructive = false
+confirms = false
+notes = "Opens the file finder from anywhere, including from inside a field: fuzzy over the files of every repository of the project in the title bar, or a whole path led by `/` or `~` anywhere on this Mac. Return opens the file over the place, or as a view tab of the Job in front. Settings keeps `⌘P` for its own project picker while it holds the keys. Added 4 Dec 2026 with the file viewer."
+
+[actions.file_save]
+kind = "Action"
+tier = "Contextual"
+verb = "Save"
+icon = ""
+icon_absent = "undecided"
+shortcut = "⌘S"
+scope = "file viewer"
+destructive = false
+confirms = false
+notes = "Writes the file viewer's text to the copy its head shows: your checkout, or a Job's copy, whose agent is told what changed. A file changed on disk since it was read is refused, and the viewer offers Reload. Its scope is the viewer, so the key means this only while the keys are inside it; `⌘S` is the API Client's own there. Native only, 4 Dec 2026."
+
+[actions.file_rendered]
+kind = "Action"
+tier = "Contextual"
+verb = "Show rendered"
+icon = ""
+icon_absent = "undecided"
+shortcut = "⇧⌘M"
+scope = "file viewer"
+destructive = false
+confirms = false
+notes = "Shows a Markdown file rendered, or back as coloured text to edit. Only a Markdown file has the toggle. Native only, 4 Dec 2026."
+
+[actions.file_copy]
+kind = "Action"
+tier = "Contextual"
+verb = "Switch copy"
+icon = ""
+icon_absent = "undecided"
+shortcut = "⇧⌘B"
+scope = "file viewer"
+destructive = false
+confirms = false
+notes = "Opens the copy switch in the file viewer's head: your checkout, on its branch, then each live Job of the repository on its own branch. A file outside every repository has no switch. Native only, 4 Dec 2026."
+
+[actions.file_start_job]
+kind = "Action"
+tier = "Contextual"
+verb = "Start a Job"
+icon = ""
+icon_absent = "undecided"
+shortcut = "⇧⌘N"
+scope = "file viewer"
+destructive = false
+confirms = false
+notes = "Hands the edit made in your checkout to a new Job, which starts with it on its own copy, and puts your checkout back as it was read. Only in your checkout, and only once something is edited. Native only, 4 Dec 2026."
 
 [actions.dispatch_repository]
 kind = "Action"
