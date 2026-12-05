@@ -822,7 +822,6 @@ impl JobView {
             Extra::Moving => return self.moving_card(&self.shown.clone()?, look, cx),
             Extra::SlotWait => return self.slot_wait_card(&self.shown.clone()?, look, cx),
             Extra::Spoken(card, _) => return self.spoken_card(*card, look, cx),
-            Extra::Doc => return self.doc_card(look, cx),
             Extra::MovedTo => {
                 let id = self.shown.clone()?;
                 // A Job that went to his other Mac says so as a move to another repository does; the Job is the same id there.
@@ -1290,7 +1289,22 @@ impl JobView {
                     return Some(self.walk_asked_row(id, url, note, at, look, now, cx));
                 }
                 let text = page.edits.get(id).unwrap_or(text);
-                self.you(ix, page, id, text, files, sketches, tags, Some(at), None, *queued, true, edited_at.as_ref(), aside.as_deref(), look, now, cx)
+                let said = self.you(ix, page, id, text, files, sketches, tags, Some(at), None, *queued, true, edited_at.as_ref(), aside.as_deref(), look, now, cx);
+                // His Share of his doc is one line, and the doc it names opens in its tab on a press.
+                match super::blocks::doc::shared_title(text) {
+                    Some(title) => labelled(
+                        div()
+                            .id(SharedString::from(format!("doc-shared-{id}")))
+                            .cursor_pointer()
+                            .tooltip(tip("Open your doc in its tab"))
+                            .on_click(cx.listener(|this, _, window, cx| this.open_doc_tab(window, cx)))
+                            .child(said),
+                        Role::Button,
+                        format!("Open the doc: {title}"),
+                    )
+                    .into_any_element(),
+                    None => said,
+                }
             }
             SessionRow::Message { id, at, from: SessionVoice::Agent, text, .. } => self.agent(id, text, at, page, look, now, window, cx),
             SessionRow::Message { id, at, from: SessionVoice::Session { id: sender, title, .. }, text, notice, .. } => {

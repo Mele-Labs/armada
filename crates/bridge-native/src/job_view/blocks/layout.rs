@@ -34,7 +34,7 @@ impl BlockPage {
         let measure = self.bounds.get(COLUMN).cloned();
         // The requests he holds stand at the top of the notes, or under the header where the notes stand under the words.
         // A draft's notes go with his Ask for changes, so it has no Send of its own, and the sheet's head is its title.
-        let noted = self.place == super::Place::Noted;
+        let noted = self.noted();
         let requests = if noted { None } else { self.requests(shape, cx) };
         let (side, under) = if gutter { (requests, None) } else { (None, requests) };
         let header = if noted { div().into_any_element() } else { self.header(document, shape, cx) };
@@ -52,7 +52,7 @@ impl BlockPage {
         for (at, block) in rest.iter().enumerate() {
             let above = match &block.body {
                 // A draft's words start at the top of the sheet's detail, under its own head.
-                _ if at == 0 && self.place == super::Place::Noted => px(0.),
+                _ if at == 0 && self.noted() => px(0.),
                 BlockBody::Heading { level: 2, .. } => shape.section(),
                 _ if at == 0 => shape.gap() + look.length(token::SPACE_4),
                 _ => shape.gap(),

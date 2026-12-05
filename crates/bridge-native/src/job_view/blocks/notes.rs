@@ -522,7 +522,7 @@ impl BlockPage {
                     .on_click(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
                         // On a draft the note is written beside the words and goes with his Ask for changes.
-                        if this.place == super::Place::Noted {
+                        if this.noted() {
                             this.selected = None;
                             gpui_base::TextSelection::clear(window, cx);
                             this.write_note(block.clone(), quote.clone(), label == "Request change", window, cx);
@@ -634,7 +634,7 @@ impl BlockPage {
             .border_color(ink.opacity(if lit { 1. } else { 0.45 }))
             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.light(hovered.then(|| hover_thread.clone()), cx)))
             // A draft's note has no thread: it waits to go with his Ask for changes.
-            .when(self.place != super::Place::Noted, |card| {
+            .when(!self.noted(), |card| {
                 card.cursor_pointer()
                     .on_click(cx.listener(move |this, _, _, cx| {
                         let at = this.note_spot(&thread, &block);

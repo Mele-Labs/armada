@@ -74,6 +74,8 @@ pub enum StoryEvent {
     OpenPull { number: u64, commit: Option<(String, String)> },
     /// A press on the Job an ask was handed to.
     OpenJob(String),
+    /// A press on his doc: it opens in its tab on the Job.
+    OpenDoc,
 }
 
 /// Told the Job that comes on screen, or none.

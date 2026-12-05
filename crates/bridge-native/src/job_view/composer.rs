@@ -755,11 +755,11 @@ impl JobView {
             let job = id.clone();
             self.open_confirm(confirm, window, cx, move |this, window, cx| {
                 this.head_act("resume", window, cx);
-                this.deliver(job.clone(), None, window, cx);
+                this.deliver(job.clone(), None, None, window, cx);
             });
             return;
         }
-        self.deliver(id, None, window, cx);
+        self.deliver(id, None, None, window, cx);
     }
 
     /// A quick line goes as it is, and the box keeps its draft.
@@ -768,12 +768,24 @@ impl JobView {
         if self.closed(&id, cx) || self.off_to(&id, MESSAGE, cx).is_some() || text.trim().is_empty() {
             return;
         }
-        self.deliver(id, Some(text), window, cx);
+        self.deliver(id, Some(text), None, window, cx);
+    }
+
+    /// His Share of his doc: `line` in the thread, and the doc whole to the Job's agent (`blocks/doc.rs`). False where the
+    /// Job takes no message now.
+    pub(super) fn send_doc(&mut self, line: String, doc: ipc::SentDoc, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        let Some(id) = self.shown.clone() else { return false };
+        if self.closed(&id, cx) || self.off_to(&id, MESSAGE, cx).is_some() {
+            return false;
+        }
+        self.deliver(id, Some(line), Some(doc), window, cx);
+        true
     }
 
     /// The words are in the thread this frame; Fleet's row replaces them when it arrives, and a
-    /// refusal leaves them there marked Not sent, with a Retry. `line` is a quick line sent beside the draft.
-    fn deliver(&mut self, id: SharedString, line: Option<String>, window: &mut Window, cx: &mut Context<Self>) {
+    /// refusal leaves them there marked Not sent, with a Retry. `line` is a quick line sent beside the draft, and `doc` his
+    /// doc, which goes to the agent with the line and never into the thread.
+    fn deliver(&mut self, id: SharedString, line: Option<String>, doc: Option<ipc::SentDoc>, window: &mut Window, cx: &mut Context<Self>) {
         let (kept, files, drawn) = match &line {
             Some(text) => (Kept { text: text.clone(), tags: Vec::new() }, Vec::new(), Vec::new()),
             None => {
@@ -826,7 +838,7 @@ impl JobView {
                             let on_screen = this.mate_on_screen(&job, cx);
                             // What he writes next is for the first mate to sort again; an item he brought back stays only until then.
                             this.mate.back = None;
-                            let body = SendSessionMessageBody { message: SendSessionMessage { attachments: uploads, ..message }, aim: None, on_screen, doc: None };
+                            let body = SendSessionMessageBody { message: SendSessionMessage { attachments: uploads, ..message }, aim: None, on_screen, doc };
                             let body = ipc::encode(&body);
                             if let (Ok(posted), Some(page)) = (&body, this.pages.get_mut(&job)) {
                                 if let Some(one) = page.pending.iter_mut().find(|one| one.key == key) {
@@ -841,7 +853,7 @@ impl JobView {
                 None => {
                     // A Job on a Mac asleep: the mock keeps the words, as Fleet does, and the Waits for card holds them.
                     let message = SendSessionMessage { session_id: Self::session_id(&id), text: text.clone(), attachments: Vec::new(), mentions: mentions.clone(), sketches: sketches.clone() };
-                    if ipc::encode(&SendSessionMessageBody { message, aim: None, on_screen: None, doc: None }).is_ok_and(|body| self.mock_keep(&id, MESSAGE, &body, cx)) {
+                    if ipc::encode(&SendSessionMessageBody { message, aim: None, on_screen: None, doc }).is_ok_and(|body| self.mock_keep(&id, MESSAGE, &body, cx)) {
                         self.pin(&id);
                         cx.notify();
                         return;
@@ -966,7 +978,7 @@ impl JobView {
             return;
         }
         if act.is("new_doc") {
-            self.doc_new(window, cx);
+            self.open_doc_tab(window, cx);
             return;
         }
         if (act.is("thread_find_next") || act.is("thread_find_previous")) && self.files_searching(window, cx) {

@@ -1,24 +1,33 @@
-//! A doc started in a Job's thread: New doc beside Draw sketch puts a blank doc at the thread's foot, the caret in its
-//! first line. He types it as blocks, as the review sheet's draft is typed: `# ` makes a heading, ↩ a new paragraph or a
-//! split, and `- ` a list. Share sends its Markdown to the Job as his message, and the card reads Shared. The mock is
-//! `job-doc-threads.json`.
+//! His doc in a Job: New doc beside Draw sketch opens it in a tab on the Job, the caret in its first line. He types it as
+//! blocks, as the review sheet's draft is typed: `# ` makes a heading, ↩ a new paragraph, and `- ` a list. Words selected
+//! take a note beside them, as a draft's do. Share puts one line in the thread and hands the Job the doc whole with his
+//! note; the line opens the doc again. The doc is the Job's artifact, so Artifacts lists it and Story tells it, one entry
+//! when he started it and one for the Share. The mock is `job-doc-threads.json`.
 use super::{press_on, step, Step, Verb};
 
 const JOB: &str = "Plan the launch notes";
 const DOC: &str = "Doc: Launch notes";
+const PROSE: &str = "Ship it Friday. Tell the team.";
 
 pub static STEPS: &[Step] = &[
     press_on("A Job asking what its launch notes should hold. New doc sits in the message box's bar", "row", JOB, "button", "New doc"),
-    step("New doc puts a blank doc at the thread's foot, the caret in its first line", Verb::Open("button", "New doc"), "article", "Doc"),
-    step("`# ` makes the first line a heading, which titles the card", Verb::Typed("# Launch notes"), "article", DOC),
+    step("New doc opens his doc in a tab on the Job, the caret in its first line", Verb::Open("button", "New doc"), "article", "Doc"),
+    step("`# ` makes the first line a heading, which titles the doc and its tab", Verb::Typed("# Launch notes"), "article", DOC),
     step("↩ opens a paragraph under it", Verb::Key("enter"), "textbox", "Doc words"),
-    step("Two sentences typed as one paragraph", Verb::Typed("Ship it Friday. Tell the team."), "group", "Ship it Friday. Tell the team."),
-    step("⌥← three times takes the caret to the start of Tell", Verb::Keys(&["alt-left", "alt-left", "alt-left"]), "textbox", "Doc words"),
-    step("↩ splits the paragraph there", Verb::Key("enter"), "group", "Tell the team."),
-    step("At its end ↩ opens a new line", Verb::Keys(&["cmd-right", "enter"]), "textbox", "Doc words"),
+    step("A paragraph typed", Verb::Typed(PROSE), "group", PROSE),
+    step("↩ opens a new line", Verb::Key("enter"), "textbox", "Doc words"),
     step("`- ` starts a list", Verb::Typed("- Copy approved"), "group", "Copy approved"),
     step("↩ adds an item under it", Verb::Key("enter"), "textbox", "Doc words"),
     step("The second item", Verb::Typed("Icons drawn"), "group", "Icons drawn"),
-    step("Share sends the doc to the Job as his message, and the card reads Shared", Verb::OpenIn(DOC, "Share"), "status", "Shared"),
-    step("His message stands in the thread, and the doc stays under it as blocks, still his to edit", Verb::Look, "article", DOC),
+    step("Words selected in the paragraph bring Comment and Request change just above them", Verb::Select("group", PROSE), "toolbar", "Selected words"),
+    step("Comment opens a box beside the words, the caret in it", Verb::PressOn("button", "Comment"), "textbox", "Comment"),
+    step("His note is typed", Verb::Typed("Say which Friday"), "textbox", "Comment"),
+    step("Enter keeps the note level with its words", Verb::Key("enter"), "article", DOC),
+    step("Share hands the Job the doc whole with his note, and the doc reads Shared", Verb::OpenIn(DOC, "Share"), "status", "Shared"),
+    press_on("The thread holds one line for the Share", "tab", "Job column: Thread", "button", "Open the doc: Launch notes"),
+    step("A press on the line opens the doc in its tab again", Verb::Open("button", "Open the doc: Launch notes"), "article", DOC),
+    press_on("The Job's Artifacts", "button", "Add tab: Job column", "menuitem", "Artifacts"),
+    press_on("His doc is listed with the Job's artifacts", "menuitem", "Artifacts", "button", "Open doc Launch notes"),
+    press_on("Story tells it twice: when he started it and when he shared it", "tab", "Job column: Story", "button", "Launch notes, Shared, now"),
+    step("The entry for his start stands before it", Verb::Look, "button", "Launch notes, Started, now"),
 ];

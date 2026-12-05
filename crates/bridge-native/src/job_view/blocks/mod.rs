@@ -19,7 +19,7 @@ mod controls;
 mod draft;
 mod draft_edit;
 mod draft_notes;
-mod doc;
+pub(super) mod doc;
 mod find;
 mod header;
 mod layout;
@@ -63,8 +63,16 @@ pub(super) enum Place {
     Draft,
     Preview,
     Noted,
-    /// A doc he writes in a Job's thread, edited where it is drawn as the review sheet's draft is (`doc.rs`).
+    /// His doc, in its own tab of the Job: edited where it is drawn and noted on as the review sheet's draft is (`doc.rs`).
     Doc,
+}
+
+impl BlockPage {
+    /// His notes on these words wait beside them until he sends them, with no thread of their own: the review sheet's
+    /// draft and his doc.
+    pub(super) fn noted(&self) -> bool {
+        matches!(self.place, Place::Noted | Place::Doc)
+    }
 }
 
 /// How large a card's miniature draws the page.
@@ -682,7 +690,7 @@ impl Render for BlockPage {
         let app = cx.look().clone();
         let shape = self.shape(&app);
         // A draft has no notes, head or scroll of its own: its card or the reader holds it.
-        if matches!(self.place, Place::Draft | Place::Preview | Place::Doc) {
+        if matches!(self.place, Place::Draft | Place::Preview) {
             return self.drafted_column(&shape, cx);
         }
         self.measure(&shape, window, cx);
@@ -740,7 +748,11 @@ impl Render for BlockPage {
             return root.child(self.miniature(&document, &shape, cx)).into_any_element();
         }
         let column = self.column(&document, &shape, room, cx);
-        let said = if self.place == Place::Noted { "Draft words" } else { "Document" };
+        let said = match self.place {
+            Place::Noted => "Draft words",
+            Place::Doc => "Doc",
+            _ => "Document",
+        };
         labelled(root.child(column), Role::Region, format!("{said}: {}", document.title)).into_any_element()
     }
 }

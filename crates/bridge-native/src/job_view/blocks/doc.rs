@@ -1,24 +1,57 @@
-//! A doc he writes in a Job's thread: a card drawn as a draft's is, whose words are a [`super::live::LiveText`] he types
-//! in from the first key (`draft_edit.rs`). His words are kept in the box drafts under `doc␟<job>` until he shares, so they
-//! outlive closing the Job and a restart. Share sends the doc's Markdown to the Job's agent as his message, by the route
-//! the message box sends by; he can edit on and Share again.
+//! His doc in a Job: Markdown he types in a tab of the Job (`RowKind::Doc`), a [`super::live::LiveText`] he edits in place
+//! and notes on its words as the review sheet's draft takes them (`draft_notes.rs`). Fleet keeps it as the Job's
+//! [`ipc::JOB_DOC`] artifact, so the Artifacts tab lists it, its Story tells it, and it outlives a restart: each edit is
+//! saved by `POST /sessions/doc` a moment after he stops typing. Share puts one line in the thread and hands the agent the
+//! doc whole, with his notes on it.
 
-use gpui::{div, prelude::*, AnyElement, ClickEvent, Context, Entity, FontWeight, Role, SharedString, Window};
+use std::time::Duration;
 
-use super::{BlockEvent, BlockPage, Place};
-use crate::job_view::band_card::{dot_chip, foot_box, frame as band_frame, glyph_tile};
+use gpui::{div, prelude::*, AnyElement, ClickEvent, Context, Entity, FontWeight, Role, SharedString, StyleRefinement, Subscription, Task, Window};
+use ipc::{ArtifactBy, ArtifactForm, ArtifactPart, ArtifactRevision, ArtifactState, ItemNote, JobArtifact, NoteOn, PartContent, PartState, SaveJobDoc, SentDoc, JOB_DOC};
+
+use super::{BlockEvent, BlockPage, Note, Place, World};
+use crate::job_view::band_card::{dot_chip, glyph_tile};
 use crate::job_view::rows::tip;
-use crate::job_view::sketch_card::{act, mixed, Kind};
+use crate::job_view::sketch_card::{act, Kind};
 use crate::job_view::JobView;
 use crate::labels::labelled;
 use crate::look::{token, Look, Token};
 
-/// Where a Job's doc is kept among the box drafts.
-fn doc_key(job: &str) -> String {
-    format!("doc\u{1f}{job}")
+/// The line his Share puts in the thread, before the doc's title.
+const SHARED: &str = "Shared the doc: ";
+/// How long after his last key his words go to Fleet.
+const SAVE_AFTER: Duration = Duration::from_millis(400);
+/// The title a doc he has typed nothing in reads, as Fleet names it.
+const BLANK: &str = "Doc";
+
+/// His doc while its tab is open: the page he types in, his notes on its words until Share sends them, and where its
+/// save to Fleet stands.
+pub(in crate::job_view) struct OpenDoc {
+    page: Entity<BlockPage>,
+    _edits: Subscription,
+    notes: Vec<Note>,
+    /// The words Fleet last kept.
+    saved: String,
+    /// The words he last shared from this tab.
+    shared: Option<String>,
+    /// Why Fleet did not keep his last words.
+    failed: Option<String>,
+    _saving: Option<Task<()>>,
 }
 
-/// The doc as it goes to the Job: no kept space where words start, and the blank line a list ends with.
+impl OpenDoc {
+    /// His words as the editor holds them now.
+    fn text(&self, cx: &gpui::App) -> String {
+        self.page.read(cx).live.as_ref().map(|live| live.editor.read(cx).source().to_string()).unwrap_or_else(|| self.saved.clone())
+    }
+}
+
+/// The doc's title where `text` is the thread's line of his Share.
+pub(in crate::job_view) fn shared_title(text: &str) -> Option<&str> {
+    text.strip_prefix(SHARED).filter(|title| !title.contains('\n'))
+}
+
+/// The doc as it goes to Fleet: no kept space where words start, and the blank line a list ends with.
 fn doc_sent(text: &str) -> String {
     crate::job_view::format::sent_text(super::live::inline::bare_spaces(text).trim())
 }
@@ -27,6 +60,44 @@ fn doc_sent(text: &str) -> String {
 fn title_of(text: &str) -> String {
     let words = super::live::inline::bare_spaces(text);
     words.lines().map(str::trim).find(|line| !line.is_empty()).map(|line| line.trim_start_matches('#').trim().to_string()).unwrap_or_default()
+}
+
+/// The words Fleet keeps for the doc, empty where it keeps none.
+fn words_of(doc: &JobArtifact) -> String {
+    doc.parts.iter().find_map(|part| match &part.content {
+        PartContent::Words { text } => Some(text.clone()),
+        _ => None,
+    })
+    .unwrap_or_default()
+}
+
+/// The doc as the mock Fleet keeps it: `was` with these words, and a revision more where he shared it.
+fn mock_doc(was: Option<&JobArtifact>, title: &str, markdown: &str, shared: bool) -> JobArtifact {
+    let now = ipc::Instant::carried(chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Secs, true));
+    let revision = |number: u32| ArtifactRevision { number, at: now.clone(), by: ArtifactBy::Owner, form: ArtifactForm::Doc };
+    let mut revisions = was.map(|one| one.revisions.clone()).unwrap_or_else(|| vec![revision(1)]);
+    if shared {
+        revisions.push(revision(revisions.len() as u32 + 1));
+    }
+    let added = was.and_then(|one| one.parts.first()).map(|part| part.added.clone()).unwrap_or_else(|| now.clone());
+    let number = revisions.len() as u32;
+    let part = ArtifactPart { id: JOB_DOC.into(), content: PartContent::Words { text: markdown.into() }, asks: false, state: PartState::Open, revision: number, drawn: number.to_string(), added, answer: None, question: None };
+    JobArtifact {
+        id: JOB_DOC.into(),
+        title: if title.trim().is_empty() { BLANK.into() } else { title.trim().into() },
+        form: ArtifactForm::Doc,
+        revisions,
+        state: ArtifactState::Reading,
+        words: None,
+        item: None,
+        in_plan: None,
+        archived: None,
+        for_line: None,
+        presses: Vec::new(),
+        votes: Vec::new(),
+        seen: None,
+        parts: vec![part],
+    }
 }
 
 impl BlockPage {
@@ -42,147 +113,203 @@ impl BlockPage {
 }
 
 impl JobView {
-    /// Whether Job `job` has a doc in its thread.
-    pub(in crate::job_view) fn doc_open(&self, job: &str) -> bool {
-        self.block_pages.docs.contains_key(job)
-    }
-
-    /// New doc, beside Draw sketch in the box's bar: what it makes goes to the Job as a message, so it is drawn wherever one goes.
+    /// New doc, beside Draw sketch in the box's bar.
     pub(in crate::job_view) fn new_doc_button(&self, look: &Look, cx: &Context<Self>) -> AnyElement {
         let off = self.off_shown_to(crate::job_view::composer::MESSAGE, cx);
         labelled(
-            crate::job_view::head::act_button(look, "new-doc", "notebook-pen", "new_doc", off.clone().unwrap_or_else(|| "Start a doc. Share sends it to the Job".into()), false, off.is_some())
-                .when(off.is_none(), |button| button.on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.doc_new(window, cx)))),
+            crate::job_view::head::act_button(look, "new-doc", "notebook-pen", "new_doc", off.clone().unwrap_or_else(|| "Open your doc for this Job in a tab".into()), false, off.is_some())
+                .when(off.is_none(), |button| button.on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.open_doc_tab(window, cx)))),
             Role::Button,
             "New doc",
         )
         .into_any_element()
     }
 
-    /// New doc: the shown Job's doc, made blank where it has none, with the caret in its words.
-    pub(in crate::job_view) fn doc_new(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    /// New doc, the thread's line of a Share, the doc's row in Artifacts and in Story: the shown Job's doc in its tab, with
+    /// the caret in its words. A Job with no doc gets a blank one, which Fleet keeps at once.
+    pub(in crate::job_view) fn open_doc_tab(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(job) = self.shown.clone() else { return };
-        let page = self.doc_page(&job, window, cx);
-        page.update(cx, |page, cx| page.live_focus(window, cx));
-        self.sync(&job, cx);
+        // Until Fleet lists the Job's artifacts it is not known whether he has a doc, and a blank one would be saved over it.
+        if self.fleet.is_some() && self.artifacts_read(&job).is_none() {
+            return;
+        }
+        let kept = self.artifact_of(&job, JOB_DOC).cloned();
+        let page = match self.block_pages.docs.get(job.as_ref()) {
+            Some(open) => open.page.clone(),
+            None => self.doc_page(&job, kept.as_ref().map(words_of).unwrap_or_default(), kept.as_ref().map_or(BLANK, |one| one.title.as_str()).to_string(), window, cx),
+        };
+        if kept.is_none() {
+            self.doc_save(&job, false, window, cx);
+        }
+        let title = kept.map_or_else(|| BLANK.to_string(), |one| one.title);
+        self.doc_tab_front(&job, title, window, cx);
+        // The tab takes the keys as it comes to the front; the caret goes in his words after.
+        cx.defer_in(window, move |_, window, cx| page.update(cx, |page, cx| page.live_focus(window, cx)));
         cx.notify();
     }
 
-    /// The shown Job's doc, where it kept words he has typed and its card is not drawn yet.
-    pub(super) fn doc_sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(job) = self.shown.clone() else { return };
-        if self.doc_open(&job) || self.draft_words(&doc_key(&job)).trim().is_empty() {
-            return;
-        }
-        self.doc_page(&job, window, cx);
-        self.sync(&job, cx);
-    }
-
-    /// Job `job`'s doc page, made the first time from the words kept for it. Each edit is kept as he types.
-    fn doc_page(&mut self, job: &SharedString, window: &mut Window, cx: &mut Context<Self>) -> Entity<BlockPage> {
-        if let Some((page, _)) = self.block_pages.docs.get(job.as_str()) {
-            return page.clone();
-        }
-        let key = doc_key(job);
-        let kept = self.draft_words(&key);
-        let made = cx.new(|cx| BlockPage::new(Place::Doc, job.clone(), key.clone(), 0, window, cx));
-        made.update(cx, |page, cx| page.drafted("Doc", super::draft::as_markdown(&kept), cx));
-        let edits = cx.subscribe_in(&made, window, move |this, _, event: &BlockEvent, _, cx| match event {
-            BlockEvent::Edited { text } => {
-                this.keep_words(&key, text, cx);
+    /// Job `job`'s doc page, made from the words Fleet keeps. Each edit moves his notes with their words and is saved.
+    fn doc_page(&mut self, job: &SharedString, words: String, title: String, window: &mut Window, cx: &mut Context<Self>) -> Entity<BlockPage> {
+        let made = cx.new(|cx| BlockPage::new(Place::Doc, job.clone(), format!("doc\u{1f}{job}"), 0, window, cx));
+        made.update(cx, |page, cx| {
+            page.drafted(&title, super::draft::as_markdown(&words), cx);
+            page.set_world(World { notes: Some(Vec::new()), ..Default::default() }, cx);
+        });
+        let named = job.clone();
+        let edits = cx.subscribe_in(&made, window, move |this, page, event: &BlockEvent, window, cx| match event {
+            BlockEvent::Edited { .. } => this.doc_edited(&named, window, cx),
+            BlockEvent::Noted { block, quote, text, request, on } => {
+                let Some(open) = this.block_pages.docs.get_mut(named.as_ref()) else { return };
+                let thread = format!("note-{}", open.notes.len() + 1);
+                open.notes.push(Note { thread, block: block.clone(), quote: quote.clone(), request: *request, said: text.clone(), answer: None, on: on.clone() });
+                let world = World { notes: Some(open.notes.clone()), ..Default::default() };
+                page.update(cx, |page, cx| page.set_world(world, cx));
                 cx.notify();
             }
             BlockEvent::Link(address) => cx.open_url(address),
             _ => {}
         });
-        self.block_pages.docs.insert(job.to_string(), (made.clone(), edits));
+        let open = OpenDoc { page: made.clone(), _edits: edits, notes: Vec::new(), saved: words, shared: None, failed: None, _saving: None };
+        self.block_pages.docs.insert(job.to_string(), open);
         made
     }
 
-    /// The doc's words as the editor holds them now.
-    fn doc_text(&self, job: &str, cx: &gpui::App) -> String {
-        let live = self.block_pages.docs.get(job).and_then(|(page, _)| page.read(cx).live.as_ref().map(|live| live.editor.read(cx).source().to_string()));
-        live.unwrap_or_else(|| self.draft_words(&doc_key(job)))
-    }
-
-    /// Share: the doc's Markdown to the Job's agent as his message, as the box sends one.
-    fn doc_share(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(job) = self.shown.clone() else { return };
-        let text = self.doc_text(&job, cx);
-        let words = super::live::inline::bare_spaces(&text);
-        if words.trim().is_empty() {
-            return;
+    /// His words changed: each note stands on the words that still hold what it quotes, or goes where none do, and the
+    /// words go to Fleet once he stops typing.
+    fn doc_edited(&mut self, job: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(open) = self.block_pages.docs.get_mut(job.as_ref()) else { return };
+        let before = open.notes.len();
+        let page = open.page.clone();
+        {
+            let read = page.read(cx);
+            open.notes.retain_mut(|note| match read.anchor_of(note.on.as_deref(), &note.quote, cx) {
+                Some(on) => {
+                    note.on = Some(on);
+                    true
+                }
+                None => false,
+            });
         }
-        self.block_pages.doc_shared.insert(job.to_string(), doc_sent(&text));
-        self.send_line(words, window, cx);
+        if open.notes.len() != before {
+            let world = World { notes: Some(open.notes.clone()), ..Default::default() };
+            page.update(cx, |page, cx| page.set_world(world, cx));
+        }
+        let named = job.clone();
+        open._saving = Some(cx.spawn_in(window, async move |this, cx| {
+            cx.background_executor().timer(SAVE_AFTER).await;
+            let _ = this.update_in(cx, |this, window, cx| this.doc_save(&named, false, window, cx));
+        }));
         cx.notify();
     }
 
-    /// Where a later Keep as a note will go: the doc written to the project's pages by `POST /projects/:project/pages/:page`.
-    /// Nothing calls it yet.
-    #[allow(dead_code)]
-    fn doc_keep_as_note(&mut self, job: &str, cx: &mut Context<Self>) -> Option<String> {
-        let text = self.doc_text(job, cx);
-        (!text.trim().is_empty()).then(|| doc_sent(&text))
+    /// His words to Fleet, which keeps them as the doc and answers with it. `shared` where his Share sent them, which the
+    /// message route keeps; only the mock Fleet, which keeps nothing, is told here.
+    fn doc_save(&mut self, job: &SharedString, shared: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(text) = self.block_pages.docs.get(job.as_ref()).map(|open| open.text(cx)) else { return };
+        let (markdown, title) = (doc_sent(&text), title_of(&text));
+        if self.fleet.is_none() {
+            let kept = mock_doc(self.artifact_of(job, JOB_DOC), &title, &markdown, shared);
+            self.doc_landed(job, &markdown, kept, cx);
+            return;
+        }
+        if shared {
+            return;
+        }
+        let body = ipc::encode(&SaveJobDoc { session_id: ipc::SessionId::carried(job.to_string()), title, markdown: markdown.clone() });
+        let named = job.clone();
+        let done: crate::job_view::wire::Done = Box::new(move |this, answer, _, cx| {
+            match answer.map(|bytes| ipc::decode::<JobArtifact>("his doc", &bytes)) {
+                Ok(Ok(kept)) => this.doc_landed(&named, &markdown, kept, cx),
+                Ok(Err(why)) => this.doc_failed(&named, format!("{why:?}"), cx),
+                Err(why) => this.doc_failed(&named, why, cx),
+            }
+        });
+        self.post("/sessions/doc".into(), body, window, cx, done);
     }
 
-    /// The doc's state: Shared where the Job has these words, Edited where it has an older version, none before he shares.
-    fn doc_stand(&self, job: &str, text: &str, cx: &gpui::App) -> Option<(Token, &'static str, &'static str)> {
-        let sent = doc_sent(text);
-        let shared = !sent.is_empty()
-            && (self.block_pages.doc_shared.get(job) == Some(&sent)
-                || self.thread(job, cx).is_some_and(|held| crate::job_view::echoed(&held.items, &sent) > 0)
-                || self.pages.get(job).is_some_and(|page| page.pending.iter().any(|one| one.text == sent && !one.failed)));
-        match (shared, self.block_pages.doc_shared.contains_key(job)) {
-            (true, _) => Some((token::STATUS_COMPLETED_SUCCESS, "Shared", "The Job has this version")),
-            (false, true) => Some((token::STATUS_AWAITING_REVIEW, "Edited", "Changed since you shared it")),
-            (false, false) => None,
+    /// Fleet kept `markdown` as the doc it answered with: the Job's artifacts list it as it now stands.
+    fn doc_landed(&mut self, job: &SharedString, markdown: &str, kept: JobArtifact, cx: &mut Context<Self>) {
+        if let Some(open) = self.block_pages.docs.get_mut(job.as_ref()) {
+            open.saved = markdown.to_string();
+            open.failed = None;
+        }
+        let title = kept.title.clone();
+        self.doc_artifact_kept(job, kept, cx);
+        self.doc_tab_named(job, title, cx);
+        self.story_doc(job, cx);
+        cx.notify();
+    }
+
+    fn doc_failed(&mut self, job: &SharedString, why: String, cx: &mut Context<Self>) {
+        if let Some(open) = self.block_pages.docs.get_mut(job.as_ref()) {
+            open.failed = Some(why);
+        }
+        cx.notify();
+    }
+
+    /// Share: one line in the thread, and the doc whole with his notes on it to the Job's agent. He can edit on and Share
+    /// again.
+    fn doc_share(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(job) = self.shown.clone() else { return };
+        let Some(open) = self.block_pages.docs.get(job.as_ref()) else { return };
+        let text = open.text(cx);
+        let markdown = doc_sent(&text);
+        if markdown.is_empty() {
+            return;
+        }
+        let title = title_of(&text);
+        let title = if title.is_empty() { BLANK.to_string() } else { title };
+        let notes = open.notes.iter().map(|note| ItemNote { text: note.said.clone(), on: Some(NoteOn { quote: note.quote.clone(), block: note.block.clone() }), request: note.request }).collect();
+        let doc = SentDoc { title: title.clone(), markdown: markdown.clone(), notes };
+        if !self.send_doc(format!("{SHARED}{title}"), doc, window, cx) {
+            return;
+        }
+        if let Some(open) = self.block_pages.docs.get_mut(job.as_ref()) {
+            open.notes.clear();
+            open.shared = Some(markdown);
+            open._saving = None;
+            let page = open.page.clone();
+            page.update(cx, |page, cx| page.set_world(World { notes: Some(Vec::new()), ..Default::default() }, cx));
+        }
+        self.doc_save(&job, true, window, cx);
+        cx.notify();
+    }
+
+    /// The doc's state: Shared where the Job has these words, Edited where it has an older version, Not saved where Fleet
+    /// did not keep his last words.
+    fn doc_stand(open: &OpenDoc, text: &str) -> Option<(Token, &'static str, String)> {
+        if let Some(why) = &open.failed {
+            return Some((token::STATUS_COMPLETED_FAILED, "Not saved", format!("Fleet did not keep your last words: {why}")));
+        }
+        match open.shared.as_deref() {
+            Some(shared) if shared == doc_sent(text) => Some((token::STATUS_COMPLETED_SUCCESS, "Shared", "The Job has this version".into())),
+            Some(_) => Some((token::STATUS_AWAITING_REVIEW, "Edited", "Changed since you shared it".into())),
+            None => None,
         }
     }
 
-    /// The doc's card at the thread's foot: its title over its words, which he edits in place, and Share.
-    pub(in crate::job_view) fn doc_card(&self, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
-        let job = self.shown.clone()?;
-        let (page, _) = self.block_pages.docs.get(job.as_str())?;
-        let text = self.doc_text(&job, cx);
+    /// Esc while a note box is open on his doc: the box shuts. False where none was open.
+    pub(in crate::job_view) fn doc_note_dropped(&mut self, job: &str, cx: &mut Context<Self>) -> bool {
+        let Some(page) = self.block_pages.docs.get(job).map(|open| open.page.clone()) else { return false };
+        page.update(cx, |page, cx| page.drop_note(cx))
+    }
+
+    /// The doc's tab: its title, its state and Share over his words, which he edits in place and notes beside.
+    /// The page is drawn from gpui's cache and the caret over it by a view of its own, so the caret's blink draws the caret
+    /// alone.
+    pub(in crate::job_view) fn doc_body(&self, id: &SharedString, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let body = div().id("row-tab-body").track_focus(&self.row_focus).size_full();
+        let Some(open) = self.block_pages.docs.get(id.as_ref()) else { return body.into_any_element() };
+        let text = open.text(cx);
         let title = title_of(&text);
-        let stand = self.doc_stand(&job, &text, cx);
-        let ink = stand.map_or(token::YOU, |(ink, ..)| ink);
-        let head = div()
-            .flex()
-            .items_center()
-            .min_w_0()
-            .gap(look.length(token::SPACE_3))
-            .px(look.length(token::SPACE_4))
-            .py(look.length(token::SPACE_3))
-            .rounded_t(look.length(token::RADIUS_LG) * 1.5 - look.length(token::BORDER_WIDTH))
-            .bg(mixed(look, ink, 0.18))
-            .border_b(look.length(token::BORDER_WIDTH))
-            .border_color(look.color(ink).opacity(0.4))
-            .child(glyph_tile(look, "notebook-pen", ink))
-            .child(
-                div()
-                    .id("doc-title")
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(look.length(token::TEXT_BASE))
-                    .line_height(look.length(token::LEADING_BASE))
-                    .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
-                    .text_color(look.color(if title.is_empty() { token::FG_MUTED } else { token::FG_DEFAULT }))
-                    .child(SharedString::from(if title.is_empty() { "Doc".to_string() } else { title.clone() })),
-            )
-            .children(stand.map(|(ink, word, said)| dot_chip(look, "doc-state".into(), ink, word, said.into(), word)));
-        // The page is drawn whole, never cut: he writes in it. The caret is a view of its own over it.
-        let held = page.read(cx);
-        let words = div().id("doc-words").relative().min_w_0().px(look.length(token::SPACE_4)).py(look.length(token::SPACE_3)).child(page.clone()).children(held.live_caret());
-        let off = self.off_to(&job, crate::job_view::composer::MESSAGE, cx);
+        let stand = Self::doc_stand(open, &text);
+        let off = self.off_to(id, crate::job_view::composer::MESSAGE, cx);
         let current = matches!(stand, Some((_, "Shared", _)));
-        let can = off.is_none() && !text.trim().is_empty() && !current;
+        let can = off.is_none() && !doc_sent(&text).is_empty() && !current;
         let said: SharedString = match (&off, current) {
             (Some(why), _) => why.clone(),
             (None, true) => "The Job has this version".into(),
-            (None, false) => "Send the doc to the Job as your message".into(),
+            (None, false) => "Send the doc and your notes on it to the Job".into(),
         };
         let share = labelled(
             act(look, "doc-share".into(), "Share", Kind::Primary, "", can).tooltip(tip(said)).when(can, |button| {
@@ -194,9 +321,50 @@ impl JobView {
             Role::Button,
             "Share",
         );
-        let foot = foot_box(look).child(div().flex().items_center().justify_end().gap(look.length(token::SPACE_2)).child(share));
-        let card = band_frame(look, self.band_narrow(look)).id("doc-card").child(head).child(words).child(foot);
-        let name = if title.is_empty() { "Doc".to_string() } else { format!("Doc: {title}") };
-        Some(labelled(card, Role::Article, name).into_any_element())
+        let head = div()
+            .flex()
+            .flex_none()
+            .items_center()
+            .min_w_0()
+            .gap(look.length(token::SPACE_3))
+            .px(look.length(token::SPACE_4))
+            .py(look.length(token::SPACE_3))
+            .border_b(look.length(token::BORDER_WIDTH))
+            .border_color(look.color(token::BORDER_DEFAULT))
+            .child(glyph_tile(look, "notebook-pen", token::YOU))
+            .child(
+                div()
+                    .id("doc-title")
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(look.length(token::TEXT_BASE))
+                    .line_height(look.length(token::LEADING_BASE))
+                    .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+                    .text_color(look.color(if title.is_empty() { token::FG_MUTED } else { token::FG_DEFAULT }))
+                    .child(SharedString::from(if title.is_empty() { BLANK.to_string() } else { title.clone() })),
+            )
+            .children(stand.map(|(ink, word, said)| dot_chip(look, "doc-state".into(), ink, word, said, word)))
+            .child(share);
+        let held = open.page.read(cx);
+        let drawn = crate::labels::kept(open.page.clone().cached(StyleRefinement::default().size_full()), held.kept.clone(), held.drawn.clone());
+        let stage = div().id("doc-words").relative().flex_1().min_w_0().min_h_0().flex().child(drawn).children(held.live_caret());
+        let name = if title.is_empty() { BLANK.to_string() } else { format!("Doc: {title}") };
+        let job = id.to_string();
+        labelled(
+            body.capture_key_down(cx.listener(move |this, event: &gpui::KeyDownEvent, _, cx| {
+                // Esc shuts a note box he is writing in, and the note with it.
+                if event.keystroke.key == "escape" && this.doc_note_dropped(&job, cx) {
+                    cx.stop_propagation();
+                }
+            }))
+            .flex()
+            .flex_col()
+            .child(head)
+            .child(stage),
+            Role::Article,
+            name,
+        )
+        .into_any_element()
     }
 }

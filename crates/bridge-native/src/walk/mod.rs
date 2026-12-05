@@ -2823,7 +2823,7 @@ pub static WALKS: &[Walk] = &[
     },
     Walk {
         name: "native-job-doc",
-        title: "A doc started in a Job's thread: typed as blocks, split with Enter and shared with the Job",
+        title: "His doc in a Job: opened in a tab, typed as blocks, noted, shared as one line, then listed in Artifacts and told in Story",
         screen: Screen::Jobs,
         scenario: "job-doc",
         steps: job_doc::STEPS,

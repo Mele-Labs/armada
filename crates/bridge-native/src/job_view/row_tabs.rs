@@ -42,6 +42,8 @@ pub(super) enum RowKind {
     Artifact,
     /// A live prototype the Job saved: a scene drawn from the app's own parts (`crate::prototype`), keyed by its artifact.
     Prototype,
+    /// His doc, which he writes and notes in (`blocks/doc.rs`), keyed `doc`.
+    Doc,
 }
 
 /// The word a kept tab names its kind by; a walk's tab is not kept.
@@ -52,6 +54,7 @@ pub(super) fn kind_id(kind: RowKind) -> Option<&'static str> {
         RowKind::Subagent => Some("subagent"),
         RowKind::Artifact => Some("artifact"),
         RowKind::Prototype => Some("prototype"),
+        RowKind::Doc => Some("doc"),
         RowKind::Walk => None,
     }
 }
@@ -66,6 +69,7 @@ impl RowKind {
             RowKind::Subagent => ("drone", "Subagent"),
             RowKind::Artifact => ("layers", "Artifact"),
             RowKind::Prototype => ("app-window", "Prototype"),
+            RowKind::Doc => ("notebook-pen", "Doc"),
         }
     }
 }
@@ -316,6 +320,26 @@ impl JobView {
         self.row_tab_front(&id, RowKind::Draft, row, window, cx);
     }
 
+    /// His doc as a tab named for it (`blocks/doc.rs`).
+    pub(super) fn doc_tab_front(&mut self, id: &SharedString, title: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.row_tabs_of(id).focus(RowKind::Doc, ipc::JOB_DOC, title);
+        self.row_tab_front(id, RowKind::Doc, ipc::JOB_DOC, window, cx);
+    }
+
+    /// His doc's tab reads its title as Fleet keeps it, where the tab is open.
+    pub(super) fn doc_tab_named(&mut self, id: &SharedString, title: String, cx: &mut Context<Self>) {
+        if let Some(tabs) = self.row_tabs.get_mut(id.as_ref()) {
+            for tab in tabs.tabs.iter_mut().filter(|tab| tab.kind == RowKind::Doc) {
+                tab.title = title.clone();
+            }
+        }
+        let kind = super::panes_place::row_kind_name(RowKind::Doc);
+        let tab = self.arrangement_of(id).and_then(|arrangement| super::pane_tree::panes_of(&arrangement.root).into_iter().flat_map(|pane| pane.tabs.iter()).find(|tab| tab.kind == kind).map(|tab| tab.id.clone()));
+        if let Some(tab) = tab {
+            self.look_in(id, move |was| super::pane_tree::rename_tab(was, &tab, &title), cx);
+        }
+    }
+
     /// The page a Job owes him alone, read in its own tab (`soleDocument`).
     pub(super) fn sole_document(&self, id: &str, cx: &gpui::App) -> Option<String> {
         match self.record(id, cx)?.waiting_for.as_slice() {
@@ -470,6 +494,7 @@ impl JobView {
                         RowKind::Subagent => subagents.contains(&tab.key),
                         RowKind::Artifact => self.artifact_of(id, &tab.key).is_some_and(|one| !one.parts.is_empty()) && !asks(&tab.key),
                         RowKind::Prototype => self.prototype_source(id, &tab.key).is_some(),
+                        RowKind::Doc => self.block_pages.docs.contains_key(id.as_ref()),
                     })
                     .map(|tab| (tab.kind, tab.key.clone()))
                     .collect()
@@ -627,6 +652,8 @@ impl JobView {
                 Some((title, _)) => (RowKind::Prototype, title),
                 None => return,
             },
+            // His doc's page is made where its tab is opened (`open_doc_tab`), which needs the window this has not.
+            "doc" => return,
             "subagent" => {
                 let Some(one) = self.subagent_held(id, &key, cx) else { return };
                 self.watch_subagent(&one, cx);
@@ -679,6 +706,7 @@ impl JobView {
             RowKind::Document => None,
             RowKind::Artifact => return self.artifact_body(id, tab, look, cx),
             RowKind::Prototype => return self.prototype_body(id, tab, cx),
+            RowKind::Doc => return self.doc_body(id, look, cx),
             // A web page's walk is its bar over its page, edge to edge; a native walk's is its name, brief and Open.
             RowKind::Walk if !is_native(&tab.key) => {
                 let web = self.row_tabs.get(id).and_then(|tabs| tabs.web.get(&tab.key)).map(|(web, _)| web.clone());

@@ -421,7 +421,7 @@ fn presses_on_enter(event: &KeyDownEvent, cx: &mut gpui::App) {
 impl JobView {
     /// The artifacts of the Job that hold parts and are not folded away, the oldest first.
     pub(super) fn parts_artifacts(&self, job: &str) -> Vec<&JobArtifact> {
-        let mut held: Vec<&JobArtifact> = self.artifacts_of(job).into_iter().filter(|one| !one.parts.is_empty() && one.archived.is_none()).collect();
+        let mut held: Vec<&JobArtifact> = self.artifacts_of(job).into_iter().filter(|one| !one.parts.is_empty() && one.archived.is_none() && one.form != ipc::ArtifactForm::Doc).collect();
         held.sort_by(|a, b| a.parts[0].added.as_str().cmp(b.parts[0].added.as_str()));
         held
     }

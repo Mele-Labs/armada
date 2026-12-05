@@ -129,6 +129,7 @@ pub(super) fn row_kind_name(kind: RowKind) -> &'static str {
         RowKind::Subagent => "subagent",
         RowKind::Artifact => "artifact",
         RowKind::Prototype => "prototype",
+        RowKind::Doc => "doc",
     }
 }
 
@@ -140,6 +141,7 @@ pub(super) fn row_kind_of(kind: &str) -> Option<RowKind> {
         "subagent" => Some(RowKind::Subagent),
         "artifact" => Some(RowKind::Artifact),
         "prototype" => Some(RowKind::Prototype),
+        "doc" => Some(RowKind::Doc),
         _ => None,
     }
 }

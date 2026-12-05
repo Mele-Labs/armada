@@ -218,6 +218,26 @@ impl StoryTab {
         this
     }
 
+    /// His doc as the mock Fleet tells it, `shown` one entry a revision, under the ask he last spoke on. A live tab reads
+    /// Fleet's story again when the Job's record moves.
+    pub(crate) fn mock_doc(&mut self, shown: Vec<ipc::StoryShown>, cx: &mut Context<Self>) {
+        if !matches!(self.source, Reads::Mock) {
+            return;
+        }
+        let Load::Read(story) = &mut self.story else { return };
+        let ipc_doc = |one: &ipc::StoryShown| one.form == ipc::ArtifactForm::Doc;
+        story.shown_otherwise.retain(|one| !ipc_doc(one));
+        for ask in &mut story.asks {
+            ask.shown.retain(|one| !ipc_doc(one));
+        }
+        match story.asks.iter_mut().max_by(|one, other| one.ask.opened_at.as_str().cmp(other.ask.opened_at.as_str())) {
+            Some(ask) => ask.shown.extend(shown),
+            None => story.shown_otherwise.extend(shown),
+        }
+        self.rebuild(cx);
+        cx.notify();
+    }
+
     /// Put the ask `ask_id` in front, unfolded and with the keys on it.
     pub fn put_ask(&mut self, ask_id: String, cx: &mut Context<Self>) {
         self.want = Some(ask_id);
@@ -564,6 +584,7 @@ impl StoryTab {
             Link::Commit { number, sha, headline } => cx.emit(StoryEvent::OpenPull { number, commit: Some((sha, headline)) }),
             Link::Pull(number) => cx.emit(StoryEvent::OpenPull { number, commit: None }),
             Link::Job(id) => cx.emit(StoryEvent::OpenJob(id)),
+            Link::Doc => cx.emit(StoryEvent::OpenDoc),
         }
     }
 
@@ -732,6 +753,31 @@ impl JobView {
         window.defer(cx, move |window, cx| window.focus(&focus, cx));
     }
 
+    /// His doc in Job `job`'s Story as the mock Fleet tells it, one entry a revision as Fleet's `shown_each` makes them.
+    pub(super) fn story_doc(&mut self, job: &SharedString, cx: &mut Context<Self>) {
+        if self.fleet.is_some() {
+            return;
+        }
+        let Some(tab) = cx.default_global::<Stories>().0.get(job.as_ref()).cloned() else { return };
+        let Some(doc) = self.artifact_of(job, ipc::JOB_DOC).cloned() else { return };
+        let shown = doc
+            .revisions
+            .iter()
+            .map(|one| ipc::StoryShown {
+                artifact: doc.id.clone(),
+                title: doc.title.clone(),
+                form: doc.form,
+                state: doc.state,
+                words: None,
+                votes: Vec::new(),
+                presses: Vec::new(),
+                shown_at: one.at.clone(),
+                revision: Some(one.number),
+            })
+            .collect();
+        tab.update(cx, |tab, cx| tab.mock_doc(shown, cx));
+    }
+
     /// Job `job`'s Story tab, made where there is none.
     pub(super) fn story_of(&mut self, job: &str, window: &mut Window, cx: &mut Context<Self>) -> Entity<StoryTab> {
         if let Some(tab) = cx.default_global::<Stories>().0.get(job) {
@@ -744,6 +790,7 @@ impl JobView {
         });
         cx.default_global::<Stories>().0.insert(job.to_string(), tab.clone());
         tab.update(cx, |tab, _| tab.route_features());
+        self.story_doc(&SharedString::from(job.to_string()), cx);
         let shown = job.to_string();
         cx.subscribe_in(&tab, window, move |this, _, event: &StoryEvent, window, cx| {
             match event {
@@ -751,6 +798,7 @@ impl JobView {
                 StoryEvent::ReadPull { number } => this.read_story_pull(&shown, *number, window, cx),
                 StoryEvent::OpenPull { number, commit } => this.open_story_pull(&shown, *number, commit.clone(), window, cx),
                 StoryEvent::OpenJob(id) => this.open_job(id.clone(), cx),
+                StoryEvent::OpenDoc => this.open_doc_tab(window, cx),
                 StoryEvent::Escape => {}
             }
         })

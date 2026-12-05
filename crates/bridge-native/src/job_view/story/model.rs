@@ -319,6 +319,8 @@ pub struct Card {
     pub job: Option<(String, String)>,
     /// What the hand was about: the ask's title.
     pub about: String,
+    /// The row is his doc, which a button opens in its tab.
+    pub doc: bool,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -343,6 +345,8 @@ pub enum Link {
     Commit { number: u64, sha: String, headline: String },
     Pull(u64),
     Job(String),
+    /// His doc, in its tab on the Job.
+    Doc,
 }
 
 /// One line of a pull request's own history: its commits and its merge.
@@ -385,6 +389,9 @@ impl Entry {
     pub fn links(&self) -> Vec<Link> {
         let mut links: Vec<Link> = self.card.filed.iter().map(|filed| Link::Feature(filed.slug.clone())).collect();
         links.extend(self.card.job.iter().map(|(id, _)| Link::Job(id.clone())));
+        if self.card.doc {
+            links.push(Link::Doc);
+        }
         links
     }
 
@@ -515,8 +522,32 @@ fn touches(shown: &StoryShown, now: DateTime<Utc>) -> Vec<(DateTime<Utc>, Bubble
     out
 }
 
+/// His doc's revision: started where it is the first, shared where it is a later one.
+fn doc_did(shown: &StoryShown) -> &'static str {
+    match shown.revision {
+        Some(number) if number > 1 => "Shared",
+        _ => "Started",
+    }
+}
+
 fn shown_entry(shown: &StoryShown, job: &str, now: DateTime<Utc>) -> Entry {
     let at = instant(&shown.shown_at);
+    // His doc is his, not the Job's: one row when he started it and one for each Share.
+    if shown.form == ArtifactForm::Doc {
+        let did = doc_did(shown);
+        let bubble = Bubble { mine: true, who: "You".into(), said: format!("{did} the doc {}", shown.title), when: relative(now, at) };
+        return Entry {
+            key: format!("shown-{}-{}", shown.artifact, shown.revision.unwrap_or(1)),
+            kind: Kind::Artifact,
+            at,
+            title: shown.title.clone(),
+            says: did.into(),
+            waiting: false,
+            when: relative(now, at),
+            spent: Spent::NONE,
+            card: Card { bubbles: vec![bubble], doc: true, ..Card::default() },
+        };
+    }
     let mut bubbles = vec![Bubble {
         mine: false,
         who: job.to_string(),
@@ -569,6 +600,10 @@ fn ask_entry(story: &StoryAsk, job: &str, mine: &SessionId, titles: &Titles, fea
     let mut job_said: Vec<(DateTime<Utc>, Bubble)> = Vec::new();
     for shown in &story.shown {
         let at = instant(&shown.shown_at);
+        if shown.form == ArtifactForm::Doc {
+            job_said.push((at, Bubble { mine: true, who: "You".into(), said: format!("{} the doc {}", doc_did(shown), shown.title), when: relative(now, at) }));
+            continue;
+        }
         job_said.push((at, theirs(format!("Showed you the {} {}", form_word(shown.form).to_lowercase(), shown.title), at)));
     }
     for built in &story.built {

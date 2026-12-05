@@ -2194,7 +2194,7 @@ shortcut = "⌥D"
 scope = "thread"
 destructive = false
 confirms = false
-notes = "Starts a blank doc in the open Job's thread, as the New doc button beside the message box does, the caret in its first line. He types it as blocks, as a draft is edited, and his words are kept as a message box keeps a draft. Share sends the doc's Markdown to the Job's agent as his message; he can go on editing and Share again. A Job holds one doc, so the key in a Job that has one puts the caret back in it. Read by the key's place on the keyboard, since Option changes the character D types; ⌘⌥D is the pane split's. Native only, 5 Dec 2026."
+notes = "Opens the open Job's doc in a tab on the Job, as the New doc button beside the message box does, the caret in its words; a Job with no doc gets a blank one. He types it as blocks, as a draft is edited, and notes its words as a draft's. Fleet keeps it as the Job's artifact, saved as he types, so Artifacts lists it and Story tells it. Share on the tab puts one line in the thread and hands the agent the doc's whole Markdown with his notes; he can go on editing and Share again. A Job holds one doc, so the key in a Job that has one brings its tab to the front. Read by the key's place on the keyboard, since Option changes the character D types; ⌘⌥D is the pane split's. Native only, 5 Dec 2026."
 
 # ---------------------------------------------------------------- dashboard (the Project place's board)
 

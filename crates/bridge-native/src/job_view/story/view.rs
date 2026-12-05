@@ -236,6 +236,10 @@ impl StoryTab {
             let said = if title.is_empty() { "Open the Job".to_string() } else { format!("Open {title}") };
             card = card.child(self.render_open(format!("story-open-job-{}", entry.key), &said, Link::Job(id.clone()), picked, look, cx));
         }
+        if entry.card.doc {
+            let picked = next(true);
+            card = card.child(self.render_open(format!("story-open-doc-{}", entry.key), "Open the doc", Link::Doc, picked, look, cx));
+        }
         card.into_any_element()
     }
 

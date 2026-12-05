@@ -143,7 +143,7 @@ impl FeatureOverlay {
                 StoryEvent::Escape => this.back(window, cx),
                 StoryEvent::Feature { slug, title } => this.push_page(slug.clone(), title.clone(), window, cx),
                 // A Job's pull requests and Jobs open from its own view, which this overlay is not in.
-                StoryEvent::ReadPull { .. } | StoryEvent::OpenPull { .. } | StoryEvent::OpenJob(_) => {}
+                StoryEvent::ReadPull { .. } | StoryEvent::OpenPull { .. } | StoryEvent::OpenJob(_) | StoryEvent::OpenDoc => {}
             });
         });
         // The Story is the Job view's: with none handed in, nothing is put on the stack.

@@ -29,10 +29,8 @@ pub(in crate::job_view) struct Held {
     pub(super) draft_notes: HashMap<String, Vec<super::Note>>,
     /// His edits to each draft sent as text, by the sheet's key for it, until his answer sends them.
     pub(super) draft_edits: HashMap<String, super::draft::HeldEdits>,
-    /// Each Job's doc, by job (`doc.rs`).
-    pub(super) docs: HashMap<String, (Entity<BlockPage>, Subscription)>,
-    /// The words of each Job's doc as it last went to the Job, by job.
-    pub(super) doc_shared: HashMap<String, String>,
+    /// Each Job's doc open in its tab, by job (`doc.rs`).
+    pub(super) docs: HashMap<String, super::doc::OpenDoc>,
     /// The draft whose Copy reads Copied, for a moment.
     pub(super) copied: Option<String>,
     pub(super) _copying: Option<gpui::Task<()>>,
@@ -148,7 +146,6 @@ impl JobView {
         self.blocks_previews(window, cx);
         self.blocks_worlds(cx);
         self.drafts_sync(window, cx);
-        self.doc_sync(window, cx);
     }
 
     /// Each open page told what Fleet and the view hold besides it.

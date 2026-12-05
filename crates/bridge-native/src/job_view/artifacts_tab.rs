@@ -69,6 +69,8 @@ pub(super) struct Artifacts {
     mock_posts: Vec<ipc::AnswerPart>,
     /// Every `mark_artifact_seen` the mock Fleet was sent, in order.
     mock_seen: Vec<ipc::MarkArtifactSeen>,
+    /// His doc in each Job as the mock Fleet keeps it, since it keeps nothing (`blocks/doc.rs`).
+    mock_docs: HashMap<String, JobArtifact>,
 }
 
 struct Read {
@@ -488,6 +490,21 @@ impl JobView {
         }
     }
 
+    /// His doc as Fleet answered it, or as the mock Fleet keeps it: listed with the Job's artifacts at once.
+    pub(super) fn doc_artifact_kept(&mut self, job: &SharedString, kept: JobArtifact, cx: &mut Context<Self>) {
+        if self.fleet.is_none() {
+            self.artifacts.mock_docs.insert(job.to_string(), kept.clone());
+        }
+        if let Some(mut rows) = self.artifacts_listed(job) {
+            match rows.iter_mut().find(|one| one.id == kept.id) {
+                Some(one) => *one = kept,
+                None => rows.insert(0, kept),
+            }
+            self.land_artifacts(job, rows);
+        }
+        self.offer_artifacts(job, cx);
+    }
+
     pub(super) fn mock_parts_kept(&mut self, job: &SharedString, kept: JobArtifact, cx: &mut Context<Self>) {
         if let Some(mut rows) = self.artifacts_listed(job) {
             match rows.iter_mut().find(|one| one.id == kept.id) {
@@ -549,6 +566,7 @@ impl JobView {
                     }
                 }
             }
+            rows.extend(self.artifacts.mock_docs.get(id.as_ref()).cloned());
             for one in &mut rows {
                 match self.artifacts.folded_here.get(&(id.to_string(), one.id.clone())) {
                     Some(true) => one.archived = Some(ArtifactArchived { by: ArtifactBy::Owner, at: Instant::carried(Local::now().to_rfc3339()) }),
@@ -817,9 +835,9 @@ impl JobView {
             return;
         }
         let Some(one) = self.artifact_of(job, artifact).cloned() else { return };
-        // His doc is his to write, never to review: it opens where he writes it.
+        // His doc is his to write, never to review: it opens in its tab, where he writes it.
         if one.form == ArtifactForm::Doc {
-            self.doc_new(window, cx);
+            self.open_doc_tab(window, cx);
             return;
         }
         if !one.parts.is_empty() {

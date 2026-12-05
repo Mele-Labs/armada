@@ -312,8 +312,6 @@ pub(crate) enum Extra {
     Parts(String, u32),
     /// What he sent from the sheet on an ask no card of the thread stands for, by its key (`ask_line::answer_key`).
     Answer(String),
-    /// His doc, which he writes in the thread and shares with the Job (`blocks/doc.rs`).
-    Doc,
 }
 
 /// The person's words, drawn in the thread the moment they are sent and until Fleet's own row for
@@ -1250,10 +1248,6 @@ impl JobView {
         }
         // What was said is the newest thing in the thread, so it stands last and the thread follows it.
         extras.extend(self.listen.read(cx).cards_of(id).map(|card| Extra::Spoken(card.id, card.failed())));
-        // His doc is what he is writing now, under all of it.
-        if self.doc_open(id) {
-            extras.push(Extra::Doc);
-        }
         // Where a build changed, its item measures again: it draws a line when settled and nothing while it is listed on the card.
         let ready = ready_compact::signature(&held.items);
         let page = self.pages.get_mut(id).expect("the page was just read");
