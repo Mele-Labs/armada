@@ -551,7 +551,8 @@ impl DesignScreen {
         let ring = ring_colour(look);
         let shown = &component.changes[..component.changes.len().min(super::CHANGES_SHOWN)];
         let lines = shown.iter().enumerate().map(|(at, change)| {
-            let stop = self.change_stops.get(at).cloned();
+            let pressable = self.opens_in_reviews(change);
+            let stop = self.change_stops.get(at).cloned().filter(|_| pressable);
             let focused = stop.as_ref().is_some_and(|stop| stop.is_focused(window));
             let name = format!("#{} {}", change.number, change.title);
             let line = div()
@@ -565,16 +566,18 @@ impl DesignScreen {
                 .border(look.length(token::BORDER_WIDTH))
                 .border_color(if focused { ring } else { gpui::transparent_black() })
                 .when_some(stop, |line, stop| line.track_focus(&stop))
-                .cursor_pointer()
-                .hover(|style| style.bg(look.color(token::BG_HOVER)))
-                .tooltip(tip(format!("Open #{} in Reviews", change.number)))
-                .on_click(cx.listener(move |this, _, _, cx| this.open_change(at, cx)))
+                .when(pressable, |line| {
+                    line.cursor_pointer()
+                        .hover(|style| style.bg(look.color(token::BG_HOVER)))
+                        .tooltip(tip(format!("Open #{} in Reviews", change.number)))
+                        .on_click(cx.listener(move |this, _, _, cx| this.open_change(at, cx)))
+                })
                 .text_size(look.length(token::TEXT_SM))
                 .child(glyph("git-merge", look.length(token::SPACE_4), look.color(token::STEP_ADVANCED)))
                 .child(div().flex_none().font_family(mono(look)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(format!("#{}", change.number))))
                 .child(div().flex_shrink(1.).min_w_0().truncate().text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(change.title.clone())))
                 .child(div().flex_none().text_color(look.color(token::FG_MUTED)).child(SharedString::from(format!("{} \u{b7} {} ago", change.job, change.ago))));
-            labelled(line, Role::Link, name).into_any_element()
+            labelled(line, if pressable { Role::Link } else { Role::Label }, name).into_any_element()
         });
         let said = format!("Changes: {}", shown.iter().map(|change| format!("#{} {}, {}, {} ago", change.number, change.title, change.job, change.ago)).collect::<Vec<_>>().join("; "));
         Self::about_row(look, "Changes", said, div().flex().flex_col().children(lines), true)

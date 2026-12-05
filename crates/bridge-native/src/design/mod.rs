@@ -245,8 +245,17 @@ impl DesignScreen {
     }
 
     /// A pull request under Changes pressed: its page opens in Reviews.
+    /// A live project's change opens only where Fleet named its forge repository; a project with no remote has none, so
+    /// its row is drawn without a press. The fixtures name none and open from what Reviews holds.
+    pub(crate) fn opens_in_reviews(&self, change: &model::Change) -> bool {
+        self.project.is_none() || !change.repository.is_empty()
+    }
+
     pub(crate) fn open_change(&mut self, at: usize, cx: &mut Context<Self>) {
         let Some(change) = self.open.and_then(|open| self.components[open].changes.get(at)).cloned() else { return };
+        if !self.opens_in_reviews(&change) {
+            return;
+        }
         crate::cockpit::open_change(change, cx);
     }
 
