@@ -58,7 +58,7 @@ impl BlockPage {
     }
 
     /// A link pressed: `#id` goes to that block, anything else to the Job view.
-    fn follow(&mut self, address: &str, cx: &mut Context<Self>) {
+    pub(super) fn follow(&mut self, address: &str, cx: &mut Context<Self>) {
         match address.strip_prefix('#') {
             Some(block) => self.go_to(block, cx),
             None => cx.emit(BlockEvent::Link(address.to_string())),

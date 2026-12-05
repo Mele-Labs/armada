@@ -30,6 +30,7 @@ pub static STEPS: &[Step] = &[
     step("A note stands level with its words; the pointer on it lights the words and the line", Verb::Hover, "button", "Note on \u{201c}a median of 48 seconds\u{201d}"),
     step("Contents lists the sections, the one he is in marked", Verb::Open("button", "Contents"), "menu", "Contents"),
     step("A section picked goes to it: each cell of the table keeps room either side", Verb::Open("menuitemcheckbox", "Every check run"), "heading", "Every check run"),
+    step("In its run table a cell reads inline markdown as prose does: code for the car, strong for a Job, and a link the pointer turns to a hand", Verb::Hover, "cell", "Plugin manifest"),
     step("T opens the contents from the keys", Verb::Key("t"), "menu", "Contents"),
     step("Code stands with Run and Copy along its top", Verb::Open("menuitemcheckbox", "How it was measured"), "group", CODE),
     step("Copy puts it on the clipboard and reads Copied for a moment", Verb::PressOn("button", "Copy"), "button", "Copied"),

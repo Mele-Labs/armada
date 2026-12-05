@@ -138,7 +138,10 @@ export type BlockBody =
        */
       run?: boolean;
     }
-  /** Rows on the page with hairlines between them. A row holds one cell per column. */
+  /**
+   * Rows on the page with hairlines between them. A row holds one cell per column. A text cell's words are inline
+   * markdown as a prose block's are (`code`, **strong**, *em*, links); a status or a number cell is read as written.
+   */
   | {
       type: "table";
       columns: Column[];
@@ -249,7 +252,11 @@ export type CellKind =
   /** A dot in the cell's tone and a word that never wraps. */
   | "status";
 
-/** One cell: its words, or its words with a tone, which a status column draws as its dot. */
+/**
+ * One cell: its words, or its words with a tone, which a status column draws as its dot. The words of a text cell are
+ * inline markdown, read as a prose block's are, with `code`, **strong**, *em* and [links](https://...);
+ * the wire shape is still a string. A status cell's words are one word, drawn as it is written beside its dot.
+ */
 export type Cell =
   | string
   | {
