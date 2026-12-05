@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use gpui::{div, prelude::*, AnyElement, Context, SharedString, Task, Window};
+use gpui::{div, prelude::*, AnyElement, Context, Focusable as _, SharedString, Task, Window};
 
 use super::acts::{button, Mode, Tone, SHEET};
 use super::deck_quiz::{talk, Said};
