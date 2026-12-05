@@ -24,10 +24,11 @@ pub static STEPS: &[Step] = &[
     step("His note is typed", Verb::Typed("Say which Friday"), "textbox", "Comment"),
     step("Enter keeps the note level with its words", Verb::Key("enter"), "article", DOC),
     step("Share hands the Job the doc whole with his note, and the doc reads Shared", Verb::OpenIn(DOC, "Share"), "status", "Shared"),
-    press_on("The thread holds one line for the Share", "tab", "Job column: Thread", "button", "Open the doc: Launch notes"),
+    press_on("The thread holds one line for the Share", "row", "Thread: Plan the launch notes", "button", "Open the doc: Launch notes"),
     step("A press on the line opens the doc in its tab again", Verb::Open("button", "Open the doc: Launch notes"), "article", DOC),
     press_on("The Job's Artifacts", "button", "Add tab: Job column", "menuitem", "Artifacts"),
     press_on("His doc is listed with the Job's artifacts", "menuitem", "Artifacts", "button", "Open doc Launch notes"),
-    press_on("Story tells it twice: when he started it and when he shared it", "tab", "Job column: Story", "button", "Launch notes, Shared, now"),
+    press_on("The Job's Story", "button", "Add tab: Job column", "menuitem", "Story"),
+    press_on("Story tells it twice: when he started it and when he shared it", "menuitem", "Story", "button", "Launch notes, Shared, now"),
     step("The entry for his start stands before it", Verb::Look, "button", "Launch notes, Started, now"),
 ];

@@ -30,7 +30,7 @@ pub(in crate::job_view) struct Held {
     /// His edits to each draft sent as text, by the sheet's key for it, until his answer sends them.
     pub(super) draft_edits: HashMap<String, super::draft::HeldEdits>,
     /// Each Job's doc open in its tab, by job (`doc.rs`).
-    pub(super) docs: HashMap<String, super::doc::OpenDoc>,
+    pub(in crate::job_view) docs: HashMap<String, super::doc::OpenDoc>,
     /// The draft whose Copy reads Copied, for a moment.
     pub(super) copied: Option<String>,
     pub(super) _copying: Option<gpui::Task<()>>,
