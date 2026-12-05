@@ -129,6 +129,7 @@ mod pull_request_comments;
 mod pull_request_detail;
 mod pull_request_diff;
 mod pull_request_facts;
+mod pull_request_file;
 mod pull_request_patch;
 mod pull_request_review;
 mod pull_request_threads;

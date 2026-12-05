@@ -13,7 +13,7 @@
 //! of the seam — which is what keeps these readable as the answer alone.
 
 use ipc::{
-    FleetHealth, ActionAuthority, ManifestConfig, ManifestId, ManifestSummary,
+    FleetBuild, FleetHealth, ActionAuthority, ManifestConfig, ManifestId, ManifestSummary,
     ModelChoices, Probe, RunId, StepId, Unprobed, WorkflowId, WorkflowSummary,
 };
 
@@ -458,6 +458,11 @@ pub fn health() -> FleetHealth {
         action_authority: ActionAuthority::Acting,
         workflows_left_out: true,
         disk: None,
+        build: Some(FleetBuild {
+            commit: Some("0123456789abcdef0123456789abcdef01234567".to_string()),
+            started_at: "2026-12-05T10:00:00.000Z".to_string(),
+            binary_built_at: Some("2026-12-05T09:00:00.000Z".to_string()),
+        }),
     }
 }
 

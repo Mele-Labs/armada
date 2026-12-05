@@ -2,7 +2,7 @@
 //! panes, never by the generic form. Fleet holds them so they survive a
 //! relaunch and reach every window.
 
-use super::{Applies, Entry, Flag, Json, Kind, Options, Section, Shipped, Words};
+use super::{Applies, Entry, Flag, Integer, Json, Kind, Options, Section, Shipped, Words};
 
 pub const THEME: Words = Words("bridge.theme");
 pub const LAYOUT: Json = Json("bridge.layout");
@@ -19,6 +19,10 @@ pub const SPACING: Words = Words("spacing.density");
 /// The thread's look: agent name, times, text size, spacing, quick replies, voice and quick responses, as one JSON value.
 pub const THREAD_LOOK: Json = Json("thread.look");
 pub const SPACINGS: &[&str] = &["compact", "default", "roomy"];
+/// How code in every diff Bridge draws reads: a pull request's Files, a review's and a thread's excerpt.
+pub const CODE_TEXT_SIZE: Integer = Integer("code.textSize");
+pub const CODE_LINE_HEIGHT: Integer = Integer("code.lineHeight");
+pub const CODE_TAB_WIDTH: Integer = Integer("code.tabWidth");
 
 // How he works with Jobs. `ipc::Preferences` carries each, and `ipc` spells the same words for the closed sets.
 pub const TAKE_IN: Words = Words("bridge.takeIn");
@@ -50,6 +54,43 @@ pub(super) const BRIDGE: &[Entry] = &[
         description: "Room around rows, panels and controls.",
         kind: Kind::Choice(Options::Fixed(SPACINGS)),
         shipped: Shipped::Text("default"),
+        applies: Applies::Live,
+        row: None,
+        env: None,
+        tip: None,
+    },
+    // Code in a diff ships roomier than the 12 on 16 it was drawn at: --text-2xs on --leading-sm.
+    Entry {
+        key: CODE_TEXT_SIZE.0,
+        section: Section::Code,
+        title: "Text size",
+        description: "How large code in a diff is drawn.",
+        kind: Kind::Integer { min: 10, max: 18, unit: "px" },
+        shipped: Shipped::Integer(12),
+        applies: Applies::Live,
+        row: None,
+        env: None,
+        tip: None,
+    },
+    Entry {
+        key: CODE_LINE_HEIGHT.0,
+        section: Section::Code,
+        title: "Line height",
+        description: "How tall each line of code in a diff stands, the room between lines included.",
+        kind: Kind::Integer { min: 14, max: 32, unit: "px" },
+        shipped: Shipped::Integer(20),
+        applies: Applies::Live,
+        row: None,
+        env: None,
+        tip: None,
+    },
+    Entry {
+        key: CODE_TAB_WIDTH.0,
+        section: Section::Code,
+        title: "Tab width",
+        description: "How many columns a tab in code takes, so an indent made of tabs draws that wide.",
+        kind: Kind::Integer { min: 1, max: 8, unit: "columns" },
+        shipped: Shipped::Integer(4),
         applies: Applies::Live,
         row: None,
         env: None,

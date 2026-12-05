@@ -155,7 +155,7 @@ pub(super) fn count_said(query: &str, at: Option<usize>, count: usize) -> Option
 }
 
 /// The fill behind every match, and behind the current one.
-fn fills(look: &Look) -> (Hsla, Hsla) {
+pub(super) fn fills(look: &Look) -> (Hsla, Hsla) {
     (look.color(token::ACCENT).opacity(0.28), look.color(token::STATUS_AWAITING_REVIEW).opacity(0.55))
 }
 
@@ -191,6 +191,9 @@ impl JobView {
 
     /// ⌘F: the bar opens over the shown Job's thread with the keys in it.
     pub(super) fn open_find(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.search_pull_files(window, cx) {
+            return;
+        }
         let Some(id) = self.shown.clone() else { return };
         if let Some(find) = self.find.as_ref().filter(|find| find.job == id) {
             find.input.update(cx, |input, cx| input.focus(window, cx));
