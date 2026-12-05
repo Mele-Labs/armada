@@ -1100,10 +1100,11 @@ mod tests {
         cx.update(|_, cx| open_component(crate::features::mock::PROJECT.into(), "Chip".into(), cx));
         redraw(cx);
         assert_eq!(screen.read_with(cx, |screen, _| screen.front), Front::Features, "the Project place comes to the front");
-        assert!(drawn(cx, Role::Heading, "Chip").is_some(), "on the component's page");
+        assert_eq!(component_open(&screen, cx).as_deref(), Some("Chip"), "on the component's page");
+        assert!(drawn(cx, Role::Heading, "Chip").is_some(), "its name heads the page");
         cx.update(|_, cx| open_component(crate::features::mock::PROJECT.into(), "Nothing of that name".into(), cx));
         redraw(cx);
-        assert!(drawn(cx, Role::Heading, "Chip").is_none(), "the page before is left");
+        assert_eq!(component_open(&screen, cx), None, "the page before is left");
         assert!(drawn(cx, Role::Button, "Rank").is_some(), "the grid of components is drawn");
     }
 
@@ -1117,7 +1118,11 @@ mod tests {
         redraw(cx);
         assert_eq!(bar.read_with(cx, |bar, _| bar.face.scoped_project().map(str::to_string)).as_deref(), Some("storefront"));
         assert_eq!(screen.read_with(cx, |screen, _| screen.front), Front::Features, "the switch leaves the window where the row sent it");
-        assert!(drawn(cx, Role::Heading, "Chip").is_some());
+        assert_eq!(component_open(&screen, cx).as_deref(), Some("Chip"));
+    }
+
+    fn component_open(screen: &Entity<CockpitScreen>, cx: &mut VisualTestContext) -> Option<String> {
+        screen.read_with(cx, |screen, cx| screen.features.as_ref().expect("the screen holds the Project place").read(cx).component_open(cx))
     }
 
     /// The project the Cockpit's floor draws for.

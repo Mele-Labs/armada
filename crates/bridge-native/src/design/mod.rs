@@ -248,6 +248,12 @@ impl DesignScreen {
         }));
     }
 
+    /// The name of the component whose page is open.
+    #[cfg(test)]
+    pub(crate) fn opened(&self) -> Option<&str> {
+        self.open.map(|at| self.components[at].name.as_str())
+    }
+
     fn open_or_cards(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.open_named(name, window, cx);
         if self.open.is_none() {
@@ -337,7 +343,8 @@ impl DesignScreen {
     /// The project whose library the place shows, by its id: the one on screen in the Project place. It is read at once where the
     /// place is in front, and the last project's components are not drawn meanwhile.
     pub fn set_project(&mut self, project: Option<String>, cx: &mut Context<Self>) {
-        if self.project == project {
+        // The fixtures are every project's, and name none.
+        if self.project == project || matches!(self.source, Source::Mock) {
             return;
         }
         self.project = project;

@@ -313,6 +313,12 @@ impl ProjectScreen {
         self.features.read(cx).entered()
     }
 
+    /// The component whose page the Design tab has open.
+    #[cfg(test)]
+    pub fn component_open(&self, cx: &gpui::App) -> Option<String> {
+        self.design.as_ref().and_then(|design| design.read(cx).opened().map(str::to_string))
+    }
+
     /// Why the library was not read, where it was not.
     #[cfg(test)]
     pub fn not_read(&self, cx: &gpui::App) -> Option<String> {
