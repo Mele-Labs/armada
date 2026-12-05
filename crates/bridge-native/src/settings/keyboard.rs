@@ -41,6 +41,7 @@ pub const GROUPS: &[(&str, &[ActionScope])] = &[
     ("Issues", &[ActionScope::Issues, ActionScope::Report]),
     ("Projects", &[ActionScope::Projects]),
     ("Studios", &[ActionScope::OpenStudio]),
+    ("File viewer", &[ActionScope::FileViewer]),
 ];
 
 /// What each slot of a many-key act does (`SLOT_NAMES`).
