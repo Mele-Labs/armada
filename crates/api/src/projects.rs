@@ -2,8 +2,10 @@
 //!
 //! Every route answers his projects and the loose tasks whole, so a handler is a decode and one call.
 
+use std::net::SocketAddr;
+
 use axum::body::Bytes;
-use axum::extract::{Path, Query, State};
+use axum::extract::{ConnectInfo, Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::Response;
 use serde::de::DeserializeOwned;
@@ -636,6 +638,35 @@ pub(crate) async fn move_idea(State(served): State<Served>, Path(row): Path<Stri
     answered(&served, result)
 }
 
+/// Who a Job's act is for: the connection the door placed, else the one the request arrived on. A call neither places is none,
+/// which Fleet takes for his own.
+fn placed(peer: Option<ConnectInfo<SocketAddr>>) -> Option<crate::Caller> {
+    crate::acting::asking().or_else(|| peer.map(|ConnectInfo(peer)| crate::Caller::at(peer)))
+}
+
+pub(crate) async fn add_idea(State(served): State<Served>, peer: Option<ConnectInfo<SocketAddr>>, body: Bytes) -> Response {
+    let idea = match decoded(&served, "an idea to add", &body) {
+        Ok(idea) => idea,
+        Err(response) => return response,
+    };
+    let result = served.projects().add_idea(placed(peer), idea).await;
+    answered(&served, result)
+}
+
+pub(crate) async fn propose_idea_stage(
+    State(served): State<Served>,
+    peer: Option<ConnectInfo<SocketAddr>>,
+    Path(row): Path<String>,
+    body: Bytes,
+) -> Response {
+    let to = match decoded(&served, "a stage to propose", &body) {
+        Ok(to) => to,
+        Err(response) => return response,
+    };
+    let result = served.projects().propose_idea_stage(placed(peer), row, to).await;
+    answered(&served, result)
+}
+
 pub(crate) async fn confirm_idea_proposal(State(served): State<Served>, Path(row): Path<String>) -> Response {
     let result = served.projects().confirm_idea_proposal(row).await;
     answered(&served, result)
@@ -682,12 +713,17 @@ pub(crate) async fn get_project_page(State(served): State<Served>, Path((project
     }
 }
 
-pub(crate) async fn write_project_page(State(served): State<Served>, Path((project, page)): Path<(String, String)>, body: Bytes) -> Response {
+pub(crate) async fn write_project_page(
+    State(served): State<Served>,
+    peer: Option<ConnectInfo<SocketAddr>>,
+    Path((project, page)): Path<(String, String)>,
+    body: Bytes,
+) -> Response {
     let write = match decoded(&served, "a project page's write", &body) {
         Ok(write) => write,
         Err(response) => return response,
     };
-    match served.projects().write_project_page(project, page, write).await {
+    match served.projects().write_project_page(placed(peer), project, page, write).await {
         Ok(kept) => answer(StatusCode::OK, &kept, served.run_id()),
         Err(refusal) => refused(refusal),
     }

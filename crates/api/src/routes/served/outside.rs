@@ -430,6 +430,16 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/projects/rows/:row/stage",
     },
     Route {
+        operation: "add_idea",
+        method: "POST",
+        path: "/projects/ideas",
+    },
+    Route {
+        operation: "propose_idea_stage",
+        method: "POST",
+        path: "/projects/rows/:row/stage/propose",
+    },
+    Route {
         operation: "confirm_idea_proposal",
         method: "POST",
         path: "/projects/rows/:row/stage/confirm",

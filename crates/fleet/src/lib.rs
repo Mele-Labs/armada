@@ -370,6 +370,8 @@ mod project_ideas;
 mod project_pages;
 /// The acts on an idea: a move, a link, the record of its moves.
 mod project_idea_acts;
+/// A Job's acts on ideas and pages: add an idea, propose a stage, write a page.
+mod project_job_acts;
 /// Acts on a Job another Mac holds, sent there or kept in order, and what another Mac sends here.
 mod mac_acts;
 /// Moving this Mac, another of his Macs, or both onto one build, keeping running Jobs.

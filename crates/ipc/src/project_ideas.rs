@@ -178,7 +178,7 @@ pub struct LinkIdea {
 }
 
 /// `add_idea`: a Job writes down an idea from his words. **Fleet records the Job as `added_by`**, and refuses with
-/// `fleet.idea_removed_by_him` an idea he removed that this Job added before.
+/// `fleet.idea_removed_by_him` a title he removed from the project, whichever Job added it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AddIdea {
     /// The project's id. Absent is the project the Job is in.

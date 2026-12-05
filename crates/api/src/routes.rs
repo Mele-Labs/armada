@@ -1107,6 +1107,8 @@ fn surface(served: Served) -> Router {
         .route("/projects/rows/:row/repository", post(crate::projects::move_project_task_repository))
         .route("/projects/rows/:row/tick", post(crate::projects::tick_project_task))
         .route("/projects/rows/:row/stage", post(crate::projects::move_idea))
+        .route("/projects/ideas", post(crate::projects::add_idea))
+        .route("/projects/rows/:row/stage/propose", post(crate::projects::propose_idea_stage))
         .route("/projects/rows/:row/stage/confirm", post(crate::projects::confirm_idea_proposal))
         .route("/projects/rows/:row/moves", get(crate::projects::get_idea_moves))
         .route("/projects/rows/:row/moves/undo", post(crate::projects::undo_idea_move))

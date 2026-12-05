@@ -74,13 +74,13 @@ async fn a_note_takes_a_document_on_its_revision_and_a_save_on_an_old_one_is_ref
     let opened = note.revision;
 
     let first = page_write(r#"{"document":{"title":"Ordering","kind":"notes","blocks":[{"id":"a","type":"prose","text":"First."}]},"base":1}"#);
-    let written = fleet.write_project_page(project.clone(), note.id.clone(), first).await.expect("written");
+    let written = fleet.write_project_page(None, project.clone(), note.id.clone(), first).await.expect("written");
     assert_eq!(written.revision, opened + 1);
     let read = fleet.get_project_page(project.clone(), note.id.clone()).await.expect("read");
     assert_eq!(read.page.revision, opened + 1);
 
     let old = page_write(r#"{"document":{"title":"Ordering","kind":"notes","blocks":[{"id":"a","type":"prose","text":"Second."}]},"base":1}"#);
-    let stale = fleet.write_project_page(project.clone(), note.id.clone(), old).await.expect_err("moved on");
+    let stale = fleet.write_project_page(None, project.clone(), note.id.clone(), old).await.expect_err("moved on");
     assert_eq!(code_of(stale), (409, "fleet.page_moved_on".to_string()));
 
     let listed = fleet.list_projects().await.expect("listed");

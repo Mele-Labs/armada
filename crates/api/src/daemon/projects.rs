@@ -9,11 +9,12 @@ use std::future::Future;
 use std::sync::Arc;
 
 use ipc::{
-    EditProject, IdeaMoves, LinkIdea, LinkProjectIssue, LinkTaskJob, LinkTaskPull, MoveIdea, MoveProjectRow, MoveProjectTaskRepository, NewProject,
-    NewProjectIssue, NewProjectNote, NewProjectTask, ProjectPage, ProjectPageRef, ProjectTask, TickProjectTask, UndoIdeaMove, WriteProjectPage,
+    AddIdea, EditProject, IdeaMoves, LinkIdea, LinkProjectIssue, LinkTaskJob, LinkTaskPull, MoveIdea, MoveProjectRow, MoveProjectTaskRepository, NewProject,
+    NewProjectIssue, NewProjectNote, NewProjectTask, ProjectPage, ProjectPageRef, ProjectTask, ProposeIdeaStage, TickProjectTask, UndoIdeaMove, WriteProjectPage,
 };
 
 use crate::daemon::Refusal;
+use crate::Caller;
 
 #[api_twin::twin]
 pub trait Projects: Send + Sync + 'static {
@@ -318,10 +319,21 @@ pub trait Projects: Send + Sync + 'static {
     /// `get_project_page` — a page and its newest revision. [`Refusal::NotFound`] for a project or a page there is none of.
     fn get_project_page(&self, project: String, page: String) -> impl Future<Output = Result<ProjectPage, Refusal>> + Send;
 
-    /// `write_project_page` — a page's title or document, on the revision the edit was made on. [`Refusal::IllegalMove`] for a
-    /// page that moved on, [`Refusal::Unacceptable`] for a document that breaks a rule.
+    /// `add_idea` — a Job writes an idea down, at stage `idea`, added by the Job `caller`'s connection is held by.
+    /// [`Refusal::Unacceptable`] for a caller that is no Job, a blank title, and a title he removed from the project
+    /// (`fleet.idea_removed_by_him`); [`Refusal::NotFound`] for a project he has none of.
+    fn add_idea(&self, caller: Option<Caller>, idea: AddIdea) -> impl Future<Output = Result<ipc::Projects, Refusal>> + Send;
+
+    /// `propose_idea_stage` — the stage a Job thinks the idea is at, kept as its one proposal. **The idea does not move.**
+    /// [`Refusal::Unacceptable`] for a caller that is no Job or an issue row, [`Refusal::NotFound`] for a row nobody knows.
+    fn propose_idea_stage(&self, caller: Option<Caller>, row: String, to: ProposeIdeaStage) -> impl Future<Output = Result<ipc::Projects, Refusal>> + Send;
+
+    /// `write_project_page` — a page's title or document, on the revision the edit was made on, by `caller`: a Job's, where its
+    /// connection is held by one, else his. [`Refusal::IllegalMove`] for a page that moved on, [`Refusal::Unacceptable`] for a
+    /// document that breaks a rule and for a Job writing a sub project's page it does not lead.
     fn write_project_page(
         &self,
+        caller: Option<Caller>,
         project: String,
         page: String,
         write: WriteProjectPage,

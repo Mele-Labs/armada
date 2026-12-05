@@ -1,12 +1,13 @@
 [operations.link_idea]
+ask_tool = "none"
 kind = "command"
 transport = "HTTP"
-agent_access = "No"
-description = "Link an idea to a feature, a design, a Job or a test case"
+agent_access = "Yes"
+description = "Link an idea to a feature, a design, a Job or a test case it became. Body: row (the idea's row id) and link ({kind: feature, slug} or {kind: design, entry} or {kind: job, session_id} or {kind: case, owner: {kind: feature, slug} or {kind: sub_project, id}, case}, each with an optional title). Linking what is linked changes nothing. A UAT round that passes every case an idea links finishes the idea"
 notes = """
 `POST /projects/rows/:row/links`, body `LinkIdea`: `link`, an `IdeaLink` tagged by `kind`. `docs/practices/protocol/projects.md`, *Ideas*. Linking one already linked changes nothing. Issues and pull requests keep `link_task_issue` and `link_task_pull`. Answers `Projects` as `list_projects` does, and publishes it as `projects.changed`.
 
-**A Job's act too**, when Fleet serves it: `agent_access` stays `No` until then, because the door lists every act marked `Yes`, and one that is not served is a call that 404s.
+**A Job's act** (`agent_access` is `Yes`): the same link as his, and `unlink_idea` stays his.
 
 A 404 `fleet.no_such_project_row` for a `row` there is none of.
 """

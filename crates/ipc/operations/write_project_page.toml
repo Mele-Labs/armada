@@ -1,14 +1,15 @@
 [operations.write_project_page]
+ask_tool = "none"
 kind = "command"
 transport = "HTTP"
-agent_access = "No"
-description = "Write a project page's title or its blocks"
+agent_access = "Yes"
+description = "Write the page of an idea, or a note, in a project, as blocks. Body: project (the project's id), page (an idea's row id or a note's id), then title and one of document (the whole JSON) and patch (ops on the newest revision), as write_document takes them, and base (the revision your edit was made on; absent writes over the newest). A sub project's page is refused unless you lead that sub project"
 notes = """
 `POST /projects/:project/pages/:page`, body `WriteProjectPage`: `title`, one of `document` and `patch` as `write_document` takes them, and `base`, the revision the edit was made on. `docs/practices/protocol/projects.md`, *Pages*. Answers `ProjectPageRef`, and publishes `projects.changed`. The document is checked as `write_document` checks it, and each problem is named by its place.
 
 **A write on a stale `base` is refused** with a 409 `fleet.page_moved_on` and overwrites nothing. A page written for the first time takes `document`; a patch needs a page already written.
 
-**A Job's act too**, when Fleet serves it: `agent_access` stays `No` until then, because the door lists every act marked `Yes`, and one that is not served is a call that 404s.
+**A Job's act** (`agent_access` is `Yes`): it may write an idea's page or a note, and a sub project's page only where it is that sub project's orchestrator, else a 422 `fleet.sub_project_page_not_led`. A project another of his Macs holds is refused to a Job with `fleet.other_mac_project_held`.
 
 A 404 `fleet.no_such_project` or `fleet.no_such_page`, and a 422 for a document that breaks a rule.
 """

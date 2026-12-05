@@ -2,15 +2,15 @@
 //! test reads what arrived. What Fleet keeps and reads is `fleet::projects`', against a real store.
 
 use ipc::{
-    EditProject, IdeaMoves, IssueState, LinkIdea, LinkProjectIssue, LinkTaskJob, LinkTaskPull, ManifestId, MoveIdea, MoveProjectRow, MoveProjectTaskRepository, NewProject,
+    AddIdea, EditProject, IdeaMoves, IssueState, LinkIdea, LinkProjectIssue, LinkTaskJob, LinkTaskPull, ManifestId, MoveIdea, MoveProjectRow, MoveProjectTaskRepository, NewProject,
     NewProjectIssue, NewProjectNote, NewProjectTask, Project, ProjectMember, ProjectPage, ProjectPageKind, ProjectPageRef, ProjectPlace, ProjectRow, ProjectTask,
-    ProjectTaskState, RunPlace, TickProjectTask, UndoIdeaMove, WireError, WriteProjectPage,
+    ProjectTaskState, ProposeIdeaStage, RunPlace, TickProjectTask, UndoIdeaMove, WireError, WriteProjectPage,
 };
 
 use std::sync::Arc;
 
 use super::FakeDaemon;
-use crate::{Projects, Refusal};
+use crate::{Caller, Projects, Refusal};
 
 /// The answer to every call: one project, `project`, named `said`, with a task and an issue row, and a loose task.
 fn store_state(project: &str, store: Option<ipc::ProjectStore>) -> ipc::ProjectStoreState {
@@ -636,8 +636,31 @@ impl Projects for FakeDaemon {
         Ok(ProjectPage { page: page_ref(&page, 1), document })
     }
 
+    /// A Job's act: a call placed to no Job is refused as Fleet refuses it, and `removed` is a title he took out.
+    async fn add_idea(&self, caller: Option<Caller>, idea: AddIdea) -> Result<ipc::Projects, Refusal> {
+        if caller.is_none() {
+            return Err(Refusal::Unacceptable(raised("fleet.idea_act_not_a_jobs", "only a Job Fleet holds may call this")));
+        }
+        if idea.title.trim().is_empty() {
+            return Err(Refusal::Unacceptable(raised("fleet.project_blank", "an idea needs a title")));
+        }
+        if idea.title.trim() == "removed" {
+            return Err(Refusal::Unacceptable(raised("fleet.idea_removed_by_him", "he removed it from this project")));
+        }
+        Ok(echoed("p1", format!("add_idea {} {}", idea.project.as_deref().unwrap_or("-"), idea.title.trim())))
+    }
+
+    /// A Job's act, on `r1` and not on `r2`, the fake's issue row.
+    async fn propose_idea_stage(&self, caller: Option<Caller>, row: String, to: ProposeIdeaStage) -> Result<ipc::Projects, Refusal> {
+        if caller.is_none() {
+            return Err(Refusal::Unacceptable(raised("fleet.idea_act_not_a_jobs", "only a Job Fleet holds may call this")));
+        }
+        idea_row(&row)?;
+        Ok(echoed("p1", format!("propose_idea_stage {row} {:?}", to.stage)))
+    }
+
     /// `old` is a page that moved on, so a save made on revision 1 is refused as Fleet refuses it.
-    async fn write_project_page(&self, project: String, page: String, write: WriteProjectPage) -> Result<ProjectPageRef, Refusal> {
+    async fn write_project_page(&self, _caller: Option<Caller>, project: String, page: String, write: WriteProjectPage) -> Result<ProjectPageRef, Refusal> {
         held(&project)?;
         page_held(&page)?;
         if page == "old" && write.base.is_some_and(|base| base < 2) {

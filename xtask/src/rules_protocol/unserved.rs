@@ -17,18 +17,11 @@ use crate::Report;
 
 use super::{operations, rows, served_rows, INVENTORY, SERVED_TABLE};
 
-/// Why the Job acts on ideas have no route yet: the wire names them first. **Each row goes when Fleet serves the
-/// operation**, and the rule refuses it staying.
-const IDEAS_NOT_KEPT: &str = "the Job acts on ideas are named before Fleet serves them; \
-     `docs/practices/protocol/projects.md`, *Ideas*";
-
 /// An operation the inventory names, that nothing serves, and why not.
 ///
 /// **A reason per row.** It is refused once the operation gains a route, so
 /// the list shrinks on its own rather than outliving the decisions in it.
 const NOT_BUILT: &[(&str, &str)] = &[
-    ("propose_idea_stage", IDEAS_NOT_KEPT),
-    ("add_idea", IDEAS_NOT_KEPT),
     (
         "restart_fleet",
         "Restarting Fleet is Bridge's own `launchctl kickstart -k` (`crates/bridge-native/src/\

@@ -793,7 +793,7 @@ impl Projects for Fleet {
                 store: one.store().map(crate::project_store::store_on_the_wire),
                 mac: None,
                 first_mate: None,
-                pages: Vec::new(),
+                pages: crate::project_pages::pages_on_the_wire(&store, one.id().as_str()),
             })
             .collect();
         Ok(ipc::Projects { projects, loose: Vec::new(), left_out: held.left_out().iter().map(left_out_on_the_wire).collect(), left_behind: Vec::new() })
@@ -1263,8 +1263,16 @@ impl Projects for Fleet {
         self.project_page_read(project, page).await
     }
 
-    async fn write_project_page(&self, project: String, page: String, write: ipc::WriteProjectPage) -> Result<ProjectPageRef, Refusal> {
-        self.project_page_written(project, page, write).await
+    async fn add_idea(&self, caller: Option<api::Caller>, idea: ipc::AddIdea) -> Result<ipc::Projects, Refusal> {
+        self.idea_added_by_job(caller, idea).await
+    }
+
+    async fn propose_idea_stage(&self, caller: Option<api::Caller>, row: String, to: ipc::ProposeIdeaStage) -> Result<ipc::Projects, Refusal> {
+        self.idea_proposed_by_job(caller, row, to).await
+    }
+
+    async fn write_project_page(&self, caller: Option<api::Caller>, project: String, page: String, write: ipc::WriteProjectPage) -> Result<ProjectPageRef, Refusal> {
+        self.project_page_written_by(caller, project, page, write).await
     }
 
     async fn add_project_note(&self, note: ipc::NewProjectNote) -> Result<ProjectPageRef, Refusal> {
