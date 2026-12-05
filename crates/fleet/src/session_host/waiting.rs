@@ -202,6 +202,8 @@ pub struct WaitingReads {
     ready: Vec<store::KeptBuildNote>,
     /// The branches it has on the preview list.
     offered: Vec<String>,
+    /// Each offer still being checked or that failed, by branch and tip: its card raises no Ready to try.
+    unready: Vec<(String, String)>,
     /// The order it set on its asks with `order_waiting`.
     order: Vec<store::KeptWaitingPlace>,
     /// The open sub project it orchestrates, read for its Goal met? card.
@@ -253,6 +255,13 @@ pub fn waiting_reads(
     store: &Store,
     session: &KeptSession,
 ) -> Result<WaitingReads, store::WriteError> {
+    let offered = store.preview_offered_branches_of(&session.id)?;
+    let mut unready = Vec::new();
+    for branch in &offered {
+        if let Some(offer) = store.preview_offered_of(&session.id, branch)?.filter(|offer| offer.state != crate::previewing::READY) {
+            unready.push((offer.branch, offer.tip));
+        }
+    }
     Ok(WaitingReads {
         kept: store.waiting_for(&session.id)?,
         rows: store.session_rows(&session.id)?,
@@ -295,7 +304,8 @@ pub fn waiting_reads(
         job_asks: store.raised_job_asks_of(&session.id)?,
         clashes: store.job_clashes_of(&session.id)?,
         ready: store.build_notes_of_session(&session.id)?,
-        offered: store.preview_offered_branches_of(&session.id)?,
+        offered,
+        unready,
         order: store.waiting_order(&session.id)?,
         goal: crate::feature_library::sub_projects::goal_ask(store, &session.id)?,
         check_cards: store.check_cards_of(&session.id)?,
@@ -563,7 +573,7 @@ impl Fleet {
         session: &KeptSession,
         attachments: &[ipc::Attachment],
     ) -> Waited {
-        let WaitingReads { kept, rows, dismissed, closed: _, done, done_summary: _, done_sign_off: _, so_far: _, turn_end, carded, tell, plan, misreads, confirmed, word_asks, calls, start_held, paused, checks_running, asked_tasks, not_ours, ready_changes, held_children, rule_acts, secret_commands, uat_asks, sign_in_asks, quiz_rounds, quiz_threads, job_asks, clashes, ready, offered, order, goal, check_cards, check_asks } = reads;
+        let WaitingReads { kept, rows, dismissed, closed: _, done, done_summary: _, done_sign_off: _, so_far: _, turn_end, carded, tell, plan, misreads, confirmed, word_asks, calls, start_held, paused, checks_running, asked_tasks, not_ours, ready_changes, held_children, rule_acts, secret_commands, uat_asks, sign_in_asks, quiz_rounds, quiz_threads, job_asks, clashes, ready, offered, unready, order, goal, check_cards, check_asks } = reads;
         let (asked, picked) = self.card_and_picks(&session.id);
         let rows: Vec<SessionRow> = rows
             .iter()
@@ -706,7 +716,7 @@ impl Fleet {
         let reads_replies = self.reads_replies_on();
         // One row for the Job while any Ready to try card is open. The card asks him itself, so a line of the reply
         // that only points at it asks nothing more.
-        let try_card = crate::build_noting::ready_items(ready, &session.id, self.now().as_str(), &dismissed);
+        let try_card = crate::build_noting::ready_items(ready, &session.id, self.now().as_str(), &dismissed, &unready);
         // Nothing until the model is loaded and has read the reply, which publishes the Session again.
         let refused = |said: &str| {
             let model = self.language_model().model()?;
