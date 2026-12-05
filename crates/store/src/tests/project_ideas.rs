@@ -202,7 +202,7 @@ fn a_page_counts_its_revisions_only_where_a_write_changes_it_and_an_ideas_page_f
 }
 
 #[test]
-fn removing_a_row_takes_its_moves_links_and_page_and_remembers_who_added_it() {
+fn removing_a_row_takes_its_moves_links_and_page_and_remembers_its_title() {
     let dir = TempDir::new();
     let mut store = open(&dir);
     store.add_project("p1", "Launch", AT).unwrap();
@@ -213,13 +213,16 @@ fn removing_a_row_takes_its_moves_links_and_page_and_remembers_who_added_it() {
     store.add_project_row("p1", &added).unwrap();
     store.move_idea("a", KeptStage::Planned, &KeptMoveBy::person(AT), Edited::Now(1)).unwrap();
     store.put_project_page(&write("a", KeptPageKind::Idea, "", Some("Write it"), Some("{}")), Edited::Now(2)).unwrap();
-    assert!(!store.idea_was_removed("p1", "s1", "write it").unwrap());
+    assert!(!store.idea_was_removed("p1", "write it").unwrap());
 
     assert!(store.remove_project_row("a").unwrap());
     assert!(store.idea_moves("a").unwrap().is_empty());
     assert!(store.project_page("a").unwrap().is_none());
-    assert!(store.idea_was_removed("p1", "s1", "WRITE it").unwrap(), "the title is matched without case or extra spaces");
-    assert!(!store.idea_was_removed("p1", "s2", "write it").unwrap(), "another Job may write it");
+    assert!(store.idea_was_removed("p1", "WRITE it").unwrap(), "the title is matched without case or extra spaces");
+    assert!(!store.idea_was_removed("p2", "write it").unwrap(), "another project may have it");
+    store.add_project_row("p1", &task("b", "His own")).unwrap();
+    assert!(store.remove_project_row("b").unwrap());
+    assert!(store.idea_was_removed("p1", "his own").unwrap(), "a title he wrote himself is remembered too");
 }
 
 #[test]

@@ -180,6 +180,7 @@ mod issue_queries;
 /// The projects a person keeps, across repositories: tasks he wrote and linked issues, in order.
 mod projects;
 /// What a task is as an idea: its stage, the record of its moves, what a Job proposed and what it links to.
+mod project_idea_facts;
 mod project_ideas;
 /// The pages a project keeps: an idea's, a note and a sub project's.
 mod project_pages;

@@ -41,6 +41,19 @@ impl KeptStage {
         }
     }
 
+    /// How far along the stage is: Fleet moves an idea only to a stage with a higher rank than the one it is at.
+    pub fn rank(self) -> u8 {
+        match self {
+            KeptStage::Idea => 0,
+            KeptStage::Shaping => 1,
+            KeptStage::Planned => 2,
+            KeptStage::Building => 3,
+            KeptStage::Landed => 4,
+            KeptStage::InYourBuild => 5,
+            KeptStage::Done => 6,
+        }
+    }
+
     /// A stage as written; `None` for one this build has no word for.
     pub fn read(written: &str) -> Option<KeptStage> {
         Some(match written {
@@ -228,7 +241,7 @@ const MOVE_COLUMNS: &str = "row_id, id, from_stage, to_stage, by_kind, by_detail
 
 impl Store {
     /// The stage task `id` reads at, `None` where there is no task by that id.
-    fn stage_in(tx: &rusqlite::Transaction<'_>, id: &str, doing: &'static str) -> Result<Option<KeptStage>, WriteError> {
+    pub(crate) fn stage_in(tx: &rusqlite::Transaction<'_>, id: &str, doing: &'static str) -> Result<Option<KeptStage>, WriteError> {
         tx.query_row("SELECT stage, state FROM project_rows WHERE id = ?1 AND kind = 'task'", params![id], |row| {
             Ok(KeptStage::effective(&row.get::<_, String>(0)?, &row.get::<_, String>(1)?))
         })
@@ -256,7 +269,7 @@ impl Store {
 
     /// Write `to` as the stage of `id`, which was at `from`, and keep the move. Nothing where they are the same. A proposal
     /// of the stage it arrives at is answered, so it goes.
-    fn stage_written(tx: &rusqlite::Transaction<'_>, id: &str, from: KeptStage, to: KeptStage, by: &KeptMoveBy) -> Result<(), WriteError> {
+    pub(crate) fn stage_written(tx: &rusqlite::Transaction<'_>, id: &str, from: KeptStage, to: KeptStage, by: &KeptMoveBy) -> Result<(), WriteError> {
         let doing = "moving an idea";
         if from == to {
             return Ok(());
@@ -323,6 +336,21 @@ impl Store {
         Ok(())
     }
 
+    /// Write the state of `to` on task `id`: a Job that held it is let go of unless the stage is still a held one.
+    pub(crate) fn state_follows(tx: &rusqlite::Transaction<'_>, id: &str, to: KeptStage, edited: Edited, at: &str) -> Result<(), WriteError> {
+        tx.execute(
+            "UPDATE project_rows SET
+               state_at = CASE WHEN ?2 != state THEN ?3 ELSE state_at END,
+               held_by = CASE WHEN ?2 = 'held' AND state = 'held' THEN held_by ELSE '' END,
+               asked_at = CASE WHEN ?2 = 'asked' AND state != 'asked' THEN ?4 WHEN ?2 = 'asked' THEN asked_at ELSE '' END,
+               state = ?2
+             WHERE id = ?1",
+            params![id, to.state(), edited.at(), at],
+        )
+        .map_err(database("moving an idea"))?;
+        Ok(())
+    }
+
     /// Move task `id` to `to`, whichever stage it is at, and keep the move. **The state follows the stage**; a Job that held
     /// the task is let go of unless the stage is still a held one. A replayed move leaves a state edited here since. Whether
     /// there was a task by that id.
@@ -334,16 +362,7 @@ impl Store {
         if edited.guarded() == 1 && stamped.unwrap_or(0) > edited.at() {
             return Ok(true);
         }
-        tx.execute(
-            "UPDATE project_rows SET
-               state_at = CASE WHEN ?2 != state THEN ?3 ELSE state_at END,
-               held_by = CASE WHEN ?2 = 'held' AND state = 'held' THEN held_by ELSE '' END,
-               asked_at = CASE WHEN ?2 = 'asked' AND state != 'asked' THEN ?4 WHEN ?2 = 'asked' THEN asked_at ELSE '' END,
-               state = ?2
-             WHERE id = ?1",
-            params![id, to.state(), edited.at(), by.at],
-        )
-        .map_err(database(doing))?;
+        Self::state_follows(&tx, id, to, edited, &by.at)?;
         Self::stage_written(&tx, id, from, to, by)?;
         // His own move answers any proposal, whichever stage it named, and his confirming one is the move it proposed.
         if by.kind != KeptMoveKind::Fleet {
@@ -465,20 +484,20 @@ impl Store {
             .map_err(database("keeping what an idea folded into"))
     }
 
-    /// Whether he removed an idea of that title that `session` added to `project` before.
-    pub fn idea_was_removed(&self, project: &str, session: &str, title: &str) -> Result<bool, WriteError> {
+    /// Whether he removed an idea of that title from `project`, whoever added it.
+    pub fn idea_was_removed(&self, project: &str, title: &str) -> Result<bool, WriteError> {
         self.conn
             .query_row(
-                "SELECT COUNT(*) FROM removed_ideas WHERE project = ?1 AND added_by = ?2 AND title = ?3",
-                params![project, session, normalised_title(title)],
+                "SELECT COUNT(*) FROM removed_ideas WHERE project = ?1 AND title = ?2",
+                params![project, normalised_title(title)],
                 |row| row.get::<_, i64>(0),
             )
             .map(|found| found > 0)
             .map_err(database("reading the ideas he removed"))
     }
 
-    /// Everything an idea keeps besides its row, gone with the rows `gone`: its moves, proposal, links and page, and the Job
-    /// that added one is remembered so it does not write it back. Run before the rows are deleted.
+    /// Everything an idea keeps besides its row, gone with the rows `gone`: its moves, proposal, links and page, and its
+    /// title is remembered per project so no Job writes it back. Run before the rows are deleted.
     pub(crate) fn idea_records_dropped(tx: &rusqlite::Transaction<'_>, gone: &[String]) -> Result<(), WriteError> {
         let doing = "removing what an idea keeps";
         for id in gone {
@@ -488,7 +507,7 @@ impl Store {
                 })
                 .optional()
                 .map_err(database(doing))?;
-            if let Some((project, by, title)) = added.filter(|(_, by, _)| !by.is_empty()) {
+            if let Some((project, by, title)) = added {
                 tx.execute(
                     "INSERT OR IGNORE INTO removed_ideas (project, added_by, title) VALUES (?1, ?2, ?3)",
                     params![project, by, normalised_title(&title)],
