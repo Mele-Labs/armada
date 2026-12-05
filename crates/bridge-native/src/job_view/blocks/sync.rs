@@ -692,8 +692,9 @@ mod tests {
         assert!(!view.read_with(cx, |view, _| view.review_open()), "the sheet shuts");
         assert_eq!(view.read_with(cx, |view, _| view.pull_panel().map(|panel| panel.pull.number)), Some(4245), "the pull request opens");
         let front = view.read_with(cx, |view, _| {
+            let id = view.pull_panel().map(|panel| crate::job_view::pr_panel::pull_tab_id(&panel.pull)).expect("the pull request opens");
             let arrangement = view.arrangement_of(JOB).expect("the Job's panes");
-            crate::pane_tree::panes_of(&arrangement.root).into_iter().filter_map(crate::job_view::panes_place::front_of).any(|tab| tab.terminal.as_deref() == Some("panel:pull:4245"))
+            crate::pane_tree::panes_of(&arrangement.root).into_iter().filter_map(crate::job_view::panes_place::front_of).any(|tab| tab.terminal.as_deref() == Some(id.as_str()))
         });
         assert!(front, "its tab is in front of its pane");
         assert!(drawn(cx, Role::Region, "Pull request #4245"), "and drawn");

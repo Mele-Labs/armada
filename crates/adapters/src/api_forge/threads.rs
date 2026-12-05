@@ -22,6 +22,7 @@ struct Thread {
     is_outdated: Option<bool>,
     path: Option<String>,
     line: Option<u64>,
+    start_line: Option<u64>,
     diff_side: Option<String>,
     comments: Option<Nodes<Comment>>,
 }
@@ -44,6 +45,7 @@ pub(crate) fn threads(pull: Option<Threads>) -> Vec<ReviewThreadFacts> {
             id: thread.id.unwrap_or_default(),
             path: thread.path.unwrap_or_default(),
             line: thread.line.filter(|_| thread.is_outdated != Some(true)),
+            start_line: crate::pull_request_threads::ranged(thread.start_line, thread.line).filter(|_| thread.is_outdated != Some(true)),
             side: match thread.diff_side.as_deref() {
                 Some("LEFT") => DiffSide::Left,
                 _ => DiffSide::Right,
