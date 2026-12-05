@@ -2004,7 +2004,7 @@ shortcut = "← / → / ↑ / ↓"
 scope = "design"
 destructive = false
 confirms = false
-notes = "Moves the keys between the Design place's cards, which stand three across: left and right along the cards in order, up and down a column, from Asks you into the library and back. Its own row because the place is a grid and not a list. Native only, 4 Dec 2026."
+notes = "Moves the keys between the Design place's cards, which stand three across: left and right along the cards in order, up and down a column, from Needs your review into the library and back. Its own row because the place is a grid and not a list. Native only, 4 Dec 2026."
 
 [actions.design_open]
 kind = "Action"

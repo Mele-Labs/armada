@@ -1,6 +1,6 @@
-//! The Design place: a project's components, each drawn live on fixture data. Asks you first, the components a Job proposed
+//! The Design place: a project's components, each drawn live on fixture data. Needs your review first, the components a Job proposed
 //! that wait for his Approve, then the library's blocks, cards and parts three across. A press or Enter opens a component's
-//! page: its states drawn live side by side, the features that use it, its code and its tokens, and Approve on a proposed one.
+//! page: its states drawn live three to a row, the features that use it, its files, tokens and last change, and Approve on a proposed one.
 //! It is a tab of the Project place (`project_board/mod.rs`), which the palette's Design and `open_design` bring up, and a
 //! feature's page names the components it uses. Fixtures only (`mock.rs`): the live app does not mount it until Fleet has the
 //! route.
@@ -68,6 +68,13 @@ pub struct DesignScreen {
     presses: [(Press, FocusHandle); 3],
     /// A stop for each Used in chip of the open page, in order.
     used: Vec<FocusHandle>,
+    /// A stop for each file of the open page, in order.
+    file_stops: Vec<FocusHandle>,
+    /// The folder of the repository its files are in, where Fleet has said which it is: none on the fixtures.
+    root: Option<std::path::PathBuf>,
+    /// The paths pressed on the fixtures, which open nothing there.
+    #[allow(dead_code)] // Written by a press on the fixtures; the checks of a press read it.
+    opened: Vec<String>,
     /// Each block page a card draws, by its document's title.
     pages: HashMap<&'static str, AnyView>,
     rank: Entity<Rank>,
@@ -99,6 +106,7 @@ impl DesignScreen {
         let components = mock::components();
         cx.set_global(Mounted(components.clone()));
         let most = components.iter().map(|component| component.used_in.len()).max().unwrap_or(0);
+        let most_files = components.iter().map(|component| component.files.len()).max().unwrap_or(0);
         let rank = cx.new(|cx| Rank::new("Rank", mock::rank_items(), cx));
         DesignScreen {
             within: cx.focus_handle(),
@@ -115,6 +123,9 @@ impl DesignScreen {
             page: cx.focus_handle(),
             presses: [(Press::Back, cx.focus_handle().tab_stop(true)), (Press::AskForChanges, cx.focus_handle().tab_stop(true)), (Press::Approve, cx.focus_handle().tab_stop(true))],
             used: (0..most).map(|_| cx.focus_handle().tab_stop(true)).collect(),
+            file_stops: (0..most_files).map(|_| cx.focus_handle().tab_stop(true)).collect(),
+            root: None,
+            opened: Vec::new(),
             pages,
             rank,
             scroll: ScrollHandle::new(),
@@ -167,6 +178,22 @@ impl DesignScreen {
         if let Some(used) = self.open.and_then(|open| self.components[open].used_in.get(at)) {
             cx.emit(DesignEvent::Feature(used.slug));
         }
+    }
+
+    /// A file pressed: the app macOS names for it opens it, from the repository's root. On the fixtures there is no root, and the
+    /// path is only noted.
+    pub(crate) fn open_file(&mut self, at: usize, cx: &mut Context<Self>) {
+        let Some(path) = self.open.and_then(|open| self.components[open].files.get(at)).map(|file| file.path) else { return };
+        let Some(root) = self.root.clone() else {
+            self.opened.push(path.to_string());
+            return;
+        };
+        let full = root.join(path);
+        cx.background_executor()
+            .spawn(async move {
+                let _ = std::process::Command::new("open").arg(full).status();
+            })
+            .detach();
     }
 
     pub(crate) fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -260,6 +287,9 @@ impl DesignScreen {
                 cx.stop_propagation();
             } else if let Some(at) = self.used.iter().position(|stop| stop.is_focused(window)) {
                 self.open_feature(at, cx);
+                cx.stop_propagation();
+            } else if let Some(at) = self.file_stops.iter().position(|stop| stop.is_focused(window)) {
+                self.open_file(at, cx);
                 cx.stop_propagation();
             } else if self.sort_stop.is_focused(window) {
                 let at = self.sort_corner.get();

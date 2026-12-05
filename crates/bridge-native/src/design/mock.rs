@@ -1,7 +1,7 @@
 //! The Design place on fixtures: two components a Job proposed and six in the library, the rank block's rows, and the block
 //! documents the cards draw (`fixtures/design-place.json`). Nothing here is read from Fleet yet.
 
-use super::model::{ButtonFace, ChipFace, Component, Kind, Specimen, Standing, State, Used};
+use super::model::{ButtonFace, Change, ChipFace, Component, File, Kind, Specimen, Standing, State, Used};
 use crate::job_view::rank::{Item, Pose};
 
 /// The scenario that opens the app on the Design place.
@@ -42,8 +42,13 @@ pub fn components() -> Vec<Component> {
                 State { label: "Arrow keys \u{2325}\u{2191} \u{2325}\u{2193}", specimen: Specimen::Rank(Pose::Keys { at: 1 }) },
             ],
             used_in: &[BLOCK_DOCUMENTS, TAKES_AND_VOTES],
-            code: "crates/bridge-native/src/job_view/blocks/rank.rs",
-            tokens: "accent, accent-faint, shadow-overlay, radius-md, h-row",
+            files: &[
+                File { path: "crates/bridge-native/src/job_view/blocks/rank.rs", holds: "The block: its rows, the drag and the keys" },
+                File { path: "crates/bridge-native/src/job_view/blocks/rank_mock.rs", holds: "The rows the walks draw it with" },
+                File { path: "crates/ipc/src/blocks/rank.rs", holds: "The wire type: the rows a Job wrote, in order" },
+            ],
+            tokens: &["accent", "accent-faint", "shadow-overlay", "radius-md", "h-row"],
+            last_change: Change { number: 4347, title: "Plugin manifest with block resolvers", job: "Block documents", ago: "2h" },
         },
         Component {
             name: "Plugin card",
@@ -53,8 +58,12 @@ pub fn components() -> Vec<Component> {
             face: Specimen::Page("Plugin card"),
             states: at_rest(Specimen::Page("Plugin card")),
             used_in: &[PLUGINS],
-            code: "crates/bridge-native/src/job_view/blocks/cards.rs",
-            tokens: "status-running, bg-raised, border-subtle, radius-lg",
+            files: &[
+                File { path: "crates/bridge-native/src/job_view/blocks/cards.rs", holds: "Every card block, this one among them" },
+                File { path: "crates/ipc/src/blocks.rs", holds: "The block document's wire types" },
+            ],
+            tokens: &["status-running", "bg-raised", "border-subtle", "radius-lg"],
+            last_change: Change { number: 4339, title: "Plugin cards in the reader", job: "Plugins", ago: "5h" },
         },
         Component {
             name: "Pull request card",
@@ -64,8 +73,12 @@ pub fn components() -> Vec<Component> {
             face: Specimen::Page("Pull request card"),
             states: at_rest(Specimen::Page("Pull request card")),
             used_in: &[BLOCK_DOCUMENTS, REVIEWS],
-            code: "crates/bridge-native/src/job_view/blocks/cards.rs",
-            tokens: "step-advanced, bg-raised, border-subtle, radius-lg",
+            files: &[
+                File { path: "crates/bridge-native/src/job_view/blocks/cards.rs", holds: "Every card block, this one among them" },
+                File { path: "crates/bridge-native/src/parts/chip.rs", holds: "The state chip on its head" },
+            ],
+            tokens: &["step-advanced", "bg-raised", "border-subtle", "radius-lg"],
+            last_change: Change { number: 4301, title: "Pull request card shows its checks", job: "Reviews", ago: "1d" },
         },
         Component {
             name: "Chip",
@@ -77,10 +90,16 @@ pub fn components() -> Vec<Component> {
                 State { label: "Merged", specimen: Specimen::Chip(ChipFace::Merged) },
                 State { label: "Running", specimen: Specimen::Chip(ChipFace::Running) },
                 State { label: "Failed", specimen: Specimen::Chip(ChipFace::Failed) },
+                State { label: "Queued", specimen: Specimen::Chip(ChipFace::Queued) },
+                State { label: "Held", specimen: Specimen::Chip(ChipFace::Held) },
             ],
             used_in: &[JOB_LIST, REVIEWS, VITALS],
-            code: "crates/bridge-native/src/parts/chip.rs",
-            tokens: "text-2xs, weight-medium, border-width",
+            files: &[
+                File { path: "crates/bridge-native/src/parts/chip.rs", holds: "The pill: tint, hairline, glyph and word" },
+                File { path: "crates/bridge-native/src/job_view/band_card.rs", holds: "The Job state chip, built on it" },
+            ],
+            tokens: &["step-advanced", "status-running", "status-completed-failed", "text-2xs", "weight-medium", "border-width"],
+            last_change: Change { number: 4288, title: "Chip takes a glyph before its word", job: "Job list and live status", ago: "6d" },
         },
         Component {
             name: "Button",
@@ -94,8 +113,12 @@ pub fn components() -> Vec<Component> {
                 State { label: "Off", specimen: Specimen::Button(ButtonFace::Off) },
             ],
             used_in: &[JOB_LIST, REVIEWS, TAKES_AND_VOTES],
-            code: "crates/bridge-native/src/parts/button.rs",
-            tokens: "accent, accent-hover, text-on-accent, h-control",
+            files: &[
+                File { path: "crates/bridge-native/src/parts/button.rs", holds: "The kinds, the glyph and the off state" },
+                File { path: "crates/bridge-native/src/titlebar/parts.rs", holds: "Btn, the button of the title bar and the places" },
+            ],
+            tokens: &["accent", "accent-hover", "text-on-accent", "h-control"],
+            last_change: Change { number: 4264, title: "Buttons keep their key hint", job: "Takes and votes", ago: "7d" },
         },
         Component {
             name: "Table",
@@ -105,8 +128,12 @@ pub fn components() -> Vec<Component> {
             face: Specimen::Page("Table"),
             states: at_rest(Specimen::Page("Table")),
             used_in: &[BLOCK_DOCUMENTS],
-            code: "crates/bridge-native/src/job_view/blocks/table.rs",
-            tokens: "border-default, text-sm, space-3",
+            files: &[
+                File { path: "crates/bridge-native/src/job_view/blocks/table.rs", holds: "Its columns and its rows" },
+                File { path: "crates/ipc/src/blocks.rs", holds: "The block document's wire types" },
+            ],
+            tokens: &["border-default", "text-sm", "space-3"],
+            last_change: Change { number: 4270, title: "Table rows keep their columns", job: "Block documents", ago: "3d" },
         },
         Component {
             name: "Chart",
@@ -116,8 +143,12 @@ pub fn components() -> Vec<Component> {
             face: Specimen::Page("Chart"),
             states: at_rest(Specimen::Page("Chart")),
             used_in: &[BLOCK_DOCUMENTS, VITALS],
-            code: "crates/bridge-native/src/job_view/blocks/chart.rs",
-            tokens: "accent, fg-muted, space-2",
+            files: &[
+                File { path: "crates/bridge-native/src/job_view/blocks/chart.rs", holds: "Its axes, series and legend" },
+                File { path: "crates/ipc/src/blocks.rs", holds: "The block document's wire types" },
+            ],
+            tokens: &["accent", "fg-muted", "space-2"],
+            last_change: Change { number: 4279, title: "Chart reads the vitals series", job: "Vitals", ago: "2d" },
         },
         Component {
             name: "Job card",
@@ -127,8 +158,12 @@ pub fn components() -> Vec<Component> {
             face: Specimen::Page("Job card"),
             states: at_rest(Specimen::Page("Job card")),
             used_in: &[BLOCK_DOCUMENTS],
-            code: "crates/bridge-native/src/job_view/blocks/cards.rs",
-            tokens: "status-running, bg-sunken, radius-lg",
+            files: &[
+                File { path: "crates/bridge-native/src/job_view/blocks/cards.rs", holds: "Every card block, this one among them" },
+                File { path: "crates/bridge-native/src/job_view/band_card.rs", holds: "The Job state chip on its head" },
+            ],
+            tokens: &["status-running", "bg-sunken", "radius-lg"],
+            last_change: Change { number: 4295, title: "Job card drops its second line", job: "Job list and live status", ago: "1d" },
         },
     ]
 }

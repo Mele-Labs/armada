@@ -1,4 +1,4 @@
-//! What the Design place shows, worked out from its components: which cards stand in Asks you and which in the library,
+//! What the Design place shows, worked out from its components: which cards stand in Needs your review and which in the library,
 //! in the order the sort names and narrowed by the find box's words, and where the arrows take the keys across the grid.
 
 use crate::job_view::rank::Pose;
@@ -37,6 +37,8 @@ pub enum ChipFace {
     Merged,
     Running,
     Failed,
+    Queued,
+    Held,
 }
 
 /// A button as a specimen draws it.
@@ -74,6 +76,22 @@ pub struct Used {
     pub title: &'static str,
 }
 
+/// One file a component is made of: its path from the repository's root, and one short line of what it holds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct File {
+    pub path: &'static str,
+    pub holds: &'static str,
+}
+
+/// The pull request that last changed a component, the Job that made it and how long ago.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Change {
+    pub number: u32,
+    pub title: &'static str,
+    pub job: &'static str,
+    pub ago: &'static str,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Component {
     pub name: &'static str,
@@ -85,8 +103,10 @@ pub struct Component {
     pub face: Specimen,
     pub states: Vec<State>,
     pub used_in: &'static [Used],
-    pub code: &'static str,
-    pub tokens: &'static str,
+    pub files: &'static [File],
+    /// The design tokens it draws with, by name. A colour token draws with a swatch of its value.
+    pub tokens: &'static [&'static str],
+    pub last_change: Change,
 }
 
 impl Component {
@@ -142,14 +162,14 @@ impl Sort {
 /// The place's two sections.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Section {
-    AsksYou,
+    NeedsReview,
     Library,
 }
 
 impl Section {
     pub fn said(self) -> &'static str {
         match self {
-            Section::AsksYou => "Asks you",
+            Section::NeedsReview => "Needs your review",
             Section::Library => "Blocks and cards",
         }
     }
@@ -158,8 +178,8 @@ impl Section {
 /// The sections with cards to show, each with its components by their place in `all`, in the sort's order.
 pub fn shown(all: &[Component], words: &str, sort: Sort) -> Vec<(Section, Vec<usize>)> {
     let mut sections = Vec::new();
-    for section in [Section::AsksYou, Section::Library] {
-        let mut at: Vec<usize> = (0..all.len()).filter(|one| all[*one].proposed() == (section == Section::AsksYou) && all[*one].found_by(words)).collect();
+    for section in [Section::NeedsReview, Section::Library] {
+        let mut at: Vec<usize> = (0..all.len()).filter(|one| all[*one].proposed() == (section == Section::NeedsReview) && all[*one].found_by(words)).collect();
         match sort {
             Sort::Kind => at.sort_by_key(|one| (all[*one].kind, all[*one].name)),
             Sort::Recent => at.sort_by_key(|one| all[*one].minutes_ago),

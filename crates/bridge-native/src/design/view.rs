@@ -1,6 +1,7 @@
-//! The Design place drawn: the head row with its tile, the find box and the sort, then Asks you and the library as cards
+//! The Design place drawn: the head row with its tile, the find box and the sort, then Needs your review and the library as cards
 //! three across, each a live miniature over a footer with its name and where it stands. A component's page replaces the
-//! grid: a band in its state's hue with Approve where it is proposed, its states drawn live side by side, and About it.
+//! grid: a band in its state's hue with Approve where it is proposed, its states drawn live three to a row, and About it: where
+//! it is used, its files (each opens), its tokens and its last change.
 //! Every value is a token.
 
 use gpui::{canvas, div, prelude::*, AnyElement, Div, FontWeight, Hsla, IntoElement, Pixels, Render, Role, SharedString, Window};
@@ -17,6 +18,9 @@ use crate::parts::button::{button, Kind as ButtonKind};
 use crate::parts::chip::chip;
 use crate::settings::view::{ring_colour, tip};
 use crate::titlebar::parts::{glyph, kbd, mono, sans};
+
+/// How many states stand across a row on a component's page.
+const STATES_ACROSS: usize = 3;
 
 /// How large a card draws its component.
 const MINIATURE: f32 = 0.72;
@@ -47,7 +51,7 @@ fn standing_mark(look: &Look, component: &Component, id: &str) -> AnyElement {
     let (hue, _) = standing_hue(look, &component.standing);
     match &component.standing {
         Standing::Proposed { changes_asked, by, .. } => {
-            let (said, why) = if *changes_asked { ("Changes asked", format!("You asked {by} for changes")) } else { ("Asks you", format!("{by} proposed it. It joins the library on your Approve")) };
+            let (said, why) = if *changes_asked { ("Changes asked", format!("You asked {by} for changes")) } else { ("Needs review", format!("{by} proposed it. It joins the library when you approve it")) };
             labelled(chip(look, SharedString::from(format!("{id}-standing")), hue, (!changes_asked).then_some("eye"), said).tooltip(tip(why)), Role::Status, format!("{}: {said}", component.name)).into_any_element()
         }
         Standing::Library => labelled(
@@ -96,6 +100,8 @@ impl DesignScreen {
                     ChipFace::Merged => (look.color(token::STEP_ADVANCED), "git-merge", "Merged"),
                     ChipFace::Running => (look.color(token::STATUS_RUNNING), "circle-dot", "Running"),
                     ChipFace::Failed => (look.color(token::STATUS_COMPLETED_FAILED), "circle-x", "Failed"),
+                    ChipFace::Queued => (look.color(token::FG_MUTED), "clock", "Queued"),
+                    ChipFace::Held => (look.color(token::NOTICE_CAUTION), "pause", "Held"),
                 };
                 chip(look, SharedString::from(format!("{id}-chip")), ink, Some(name), said).into_any_element()
             }
@@ -241,11 +247,11 @@ impl DesignScreen {
     fn render_section(&self, section: Section, cards: &[usize], look: &Look, window: &Window, cx: &mut gpui::Context<Self>) -> AnyElement {
         let gap = look.length(token::SPACE_4);
         let mark = match section {
-            Section::AsksYou => Some(("eye", look.color(token::OPERATOR))),
+            Section::NeedsReview => Some(("eye", look.color(token::OPERATOR))),
             Section::Library => None,
         };
         let id = match section {
-            Section::AsksYou => "design-asks",
+            Section::NeedsReview => "design-review",
             Section::Library => "design-library",
         };
         let rows: Vec<AnyElement> = cards
@@ -353,50 +359,67 @@ impl DesignScreen {
         labelled(band, Role::Group, component.name).into_any_element()
     }
 
+    /// Each state drawn live, three to a row at most: a panel is a third of the width less its gaps, and a short last row stands
+    /// at the left with panels of the same width.
     fn render_states(&self, at: usize, component: &Component, look: &Look) -> AnyElement {
-        let panels = component.states.iter().enumerate().map(|(one, state)| {
-            let id = format!("design-state-{at}-{one}");
-            let centred = matches!(state.specimen, Specimen::Chip(_) | Specimen::Button(_));
-            let body = div()
-                .flex_1()
-                .min_h(miniature_height(look))
-                .p(look.length(token::SPACE_4))
-                .bg(look.color(token::BG_BASE))
-                .rounded_b(look.length(token::RADIUS_LG) - look.length(token::BORDER_WIDTH))
-                .flex()
-                .when(centred, |body| body.items_center().justify_center())
-                .child(self.specimen(state.specimen, &id, false, look));
-            let head = div()
-                .flex_none()
-                .px(look.length(token::SPACE_4))
-                .py(look.length(token::SPACE_2))
-                .border_b(look.length(token::BORDER_WIDTH))
-                .border_color(look.color(token::BORDER_SUBTLE))
-                .text_size(look.length(token::TEXT_XS))
-                .line_height(look.length(token::LEADING_XS))
-                .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
-                .text_color(look.color(token::FG_MUTED))
-                .child(state.label);
-            labelled(
-                div()
-                    .id(SharedString::from(id.clone()))
+        let panels: Vec<AnyElement> = component
+            .states
+            .iter()
+            .enumerate()
+            .map(|(one, state)| {
+                let id = format!("design-state-{at}-{one}");
+                let centred = matches!(state.specimen, Specimen::Chip(_) | Specimen::Button(_));
+                let body = div()
                     .flex_1()
-                    .min_w_0()
+                    .min_h(miniature_height(look))
+                    .p(look.length(token::SPACE_4))
+                    .bg(look.color(token::BG_BASE))
+                    .rounded_b(look.length(token::RADIUS_LG) - look.length(token::BORDER_WIDTH))
                     .flex()
-                    .flex_col()
-                    .rounded(look.length(token::RADIUS_LG))
-                    .border(look.length(token::BORDER_WIDTH))
-                    .border_color(look.color(token::BORDER_DEFAULT))
-                    .bg(look.color(token::BG_RAISED))
-                    .shadow(look.shadows(token::SHADOW_CARD))
-                    .child(head)
-                    .child(body),
-                Role::Group,
-                state.label,
-            )
-            .into_any_element()
-        });
-        div().flex().flex_col().gap(look.length(token::SPACE_3)).child(heading(look, "design-states", "States, live", None)).child(div().flex().gap(look.length(token::SPACE_4)).children(panels)).into_any_element()
+                    .when(centred, |body| body.items_center().justify_center())
+                    .child(self.specimen(state.specimen, &id, false, look));
+                let head = div()
+                    .flex_none()
+                    .px(look.length(token::SPACE_4))
+                    .py(look.length(token::SPACE_2))
+                    .border_b(look.length(token::BORDER_WIDTH))
+                    .border_color(look.color(token::BORDER_SUBTLE))
+                    .text_size(look.length(token::TEXT_XS))
+                    .line_height(look.length(token::LEADING_XS))
+                    .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
+                    .text_color(look.color(token::FG_MUTED))
+                    .child(state.label);
+                labelled(
+                    div()
+                        .id(SharedString::from(id.clone()))
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .rounded(look.length(token::RADIUS_LG))
+                        .border(look.length(token::BORDER_WIDTH))
+                        .border_color(look.color(token::BORDER_DEFAULT))
+                        .bg(look.color(token::BG_RAISED))
+                        .shadow(look.shadows(token::SHADOW_CARD))
+                        .child(head)
+                        .child(body),
+                    Role::Group,
+                    state.label,
+                )
+                .into_any_element()
+            })
+            .collect();
+        // One or two states share the width between them; three or more stand three across.
+        let across = panels.len().clamp(1, STATES_ACROSS);
+        let gap = look.length(token::SPACE_4);
+        let mut rows = Vec::new();
+        let mut left = panels.into_iter().peekable();
+        while left.peek().is_some() {
+            let row: Vec<AnyElement> = left.by_ref().take(across).collect();
+            let fill = across - row.len();
+            rows.push(div().flex().gap(gap).children(row).children((0..fill).map(|_| div().flex_1().min_w_0())).into_any_element());
+        }
+        div().flex().flex_col().gap(look.length(token::SPACE_3)).child(heading(look, "design-states", "States, live", None)).child(div().flex().flex_col().gap(gap).children(rows)).into_any_element()
     }
 
     /// Used in: a chip for each feature that uses it, which opens the feature's page in the catalog.
@@ -434,26 +457,100 @@ impl DesignScreen {
         .into_any_element()
     }
 
+    /// One row of About it: its label in the fixed column, then its value. `said` is what VoiceOver reads for the row.
+    fn about_row(look: &Look, label: &'static str, said: String, value: impl IntoElement, top: bool) -> AnyElement {
+        labelled(
+            div()
+                .id(SharedString::from(format!("design-about-{label}")))
+                .flex()
+                .when(top, |row| row.items_start().py(look.length(token::SPACE_1)))
+                .when(!top, |row| row.items_center())
+                .gap(look.length(token::SPACE_4))
+                .min_h(look.length(token::H_ROW))
+                .px(look.length(token::SPACE_4))
+                .border_b(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::BORDER_SUBTLE))
+                .child(div().flex_none().w(label_width(look)).h(look.length(token::H_ROW_ACTION)).flex().items_center().text_size(look.length(token::TEXT_SM)).text_color(look.color(token::FG_MUTED)).child(label))
+                .child(div().flex_1().min_w_0().child(value)),
+            Role::Row,
+            said,
+        )
+        .into_any_element()
+    }
+
+    /// Files: each file on a line of its own, its glyph, its path in mono and what it holds, and a press opens it.
+    fn render_files(&self, component: &Component, look: &Look, window: &Window, cx: &mut gpui::Context<Self>) -> AnyElement {
+        let ring = ring_colour(look);
+        let lines = component.files.iter().enumerate().map(|(at, file)| {
+            let stop = self.file_stops.get(at).cloned();
+            let focused = stop.as_ref().is_some_and(|stop| stop.is_focused(window));
+            let line = div()
+                .id(SharedString::from(format!("design-file-{at}")))
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_3))
+                .h(look.length(token::H_ROW_ACTION))
+                .px(look.length(token::SPACE_2))
+                .rounded(look.length(token::RADIUS_MD))
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(if focused { ring } else { gpui::transparent_black() })
+                .when_some(stop, |line, stop| line.track_focus(&stop))
+                .cursor_pointer()
+                .hover(|style| style.bg(look.color(token::BG_HOVER)))
+                .tooltip(tip(format!("Open {}", file.path)))
+                .on_click(cx.listener(move |this, _, _, cx| this.open_file(at, cx)))
+                .child(glyph("file-text", look.length(token::SPACE_4), look.color(token::FG_MUTED)))
+                .child(div().flex_shrink(1.).min_w_0().w(look.length(token::SPACE_12) * 10.).truncate().font_family(mono(look)).text_size(look.length(token::TEXT_SM)).text_color(look.color(token::FG_DEFAULT)).child(file.path))
+                .child(div().flex_1().min_w_0().truncate().text_size(look.length(token::TEXT_SM)).text_color(look.color(token::FG_MUTED)).child(file.holds));
+            labelled(line, Role::Link, file.path).into_any_element()
+        });
+        let said = format!("Files: {}", component.files.iter().map(|file| file.path).collect::<Vec<_>>().join(", "));
+        Self::about_row(look, "Files", said, div().flex().flex_col().children(lines), true)
+    }
+
+    /// Tokens: a small chip for each, with a swatch of its value where it is a colour.
+    fn render_tokens(component: &Component, look: &Look) -> AnyElement {
+        let chips = component.tokens.iter().map(|name| {
+            let swatch = look.color_named(name).ok().map(|value| div().flex_none().size(look.length(token::SPACE_3)).rounded_full().border(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_DEFAULT)).bg(value));
+            div()
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_1))
+                .h(look.length(token::H_BADGE))
+                .px(look.length(token::SPACE_2))
+                .rounded_full()
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::BORDER_DEFAULT))
+                .bg(look.color(token::BG_SUNKEN))
+                .font_family(mono(look))
+                .text_size(look.length(token::TEXT_XS))
+                .text_color(look.color(token::FG_DEFAULT))
+                .children(swatch)
+                .child(*name)
+        });
+        let said = format!("Tokens: {}", component.tokens.join(", "));
+        Self::about_row(look, "Tokens", said, div().flex().flex_wrap().items_center().gap(look.length(token::SPACE_2)).min_h(look.length(token::H_ROW_ACTION)).children(chips), true)
+    }
+
+    /// Last change: the pull request that landed it, the Job that made it and when.
+    fn render_last_change(component: &Component, look: &Look) -> AnyElement {
+        let change = component.last_change;
+        let said = format!("Last change: #{} {}, {}, {} ago", change.number, change.title, change.job, change.ago);
+        let value = div()
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .text_size(look.length(token::TEXT_SM))
+            .line_height(look.length(token::LEADING_SM))
+            .child(glyph("git-merge", look.length(token::SPACE_4), look.color(token::STEP_ADVANCED)))
+            .child(div().flex_none().font_family(mono(look)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(format!("#{}", change.number))))
+            .child(div().min_w_0().truncate().text_color(look.color(token::FG_DEFAULT)).child(change.title))
+            .child(div().flex_none().text_color(look.color(token::FG_MUTED)).child(SharedString::from(format!("{} \u{b7} {} ago", change.job, change.ago))));
+        Self::about_row(look, "Last change", said, value, false)
+    }
+
     fn render_about(&self, component: &Component, look: &Look, window: &Window, cx: &mut gpui::Context<Self>) -> AnyElement {
-        let line = |label: &'static str, value: &'static str, code: bool| -> AnyElement {
-            let value_div = div().flex_1().min_w_0().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_DEFAULT)).when(code, |value| value.font_family(mono(look))).child(value);
-            labelled(
-                div()
-                    .id(SharedString::from(format!("design-about-{label}")))
-                    .flex()
-                    .items_center()
-                    .gap(look.length(token::SPACE_4))
-                    .min_h(look.length(token::H_ROW))
-                    .px(look.length(token::SPACE_4))
-                    .border_b(look.length(token::BORDER_WIDTH))
-                    .border_color(look.color(token::BORDER_SUBTLE))
-                    .child(div().flex_none().w(label_width(look)).text_size(look.length(token::TEXT_SM)).text_color(look.color(token::FG_MUTED)).child(label))
-                    .child(value_div),
-                Role::Row,
-                format!("{label}: {value}"),
-            )
-            .into_any_element()
-        };
         let rows = div()
             .flex()
             .flex_col()
@@ -462,8 +559,9 @@ impl DesignScreen {
             .border_color(look.color(token::BORDER_DEFAULT))
             .bg(look.color(token::BG_RAISED))
             .child(self.render_used(component, look, window, cx))
-            .child(line("Code", component.code, true))
-            .child(line("Tokens", component.tokens, true));
+            .child(self.render_files(component, look, window, cx))
+            .child(Self::render_tokens(component, look))
+            .child(Self::render_last_change(component, look));
         div().flex().flex_col().gap(look.length(token::SPACE_3)).child(heading(look, "design-about", "About it", None)).child(rows).into_any_element()
     }
 

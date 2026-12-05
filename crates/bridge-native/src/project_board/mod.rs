@@ -3,8 +3,10 @@
 //! sheet that edits a project's members and values, drawn as a page. On the walks' fixtures a Design tab stands after Features:
 //! the project's components drawn live (`design/mod.rs`).
 //!
-//! The header is the same on every tab: the box that asks the librarian, Edit, Members, Settings and Start.
-//! Members and Settings open the Settings tab.
+//! The header and the tabs share one row: the tabs at the left, then the box that asks the librarian, Edit, Members, Settings,
+//! the checkout and Start at the right, the same on every tab. Where the place is too narrow for both, the box and the
+//! secondary buttons draw their icon alone, with the word in the tooltip, and Start keeps its word. Members and Settings open
+//! the Settings tab.
 
 mod board;
 mod layout;
@@ -21,7 +23,7 @@ mod tests;
 mod view;
 mod wire;
 
-use gpui::{deferred, div, prelude::*, AnyElement, AnyWindowHandle, Anchor, Context, DismissEvent, Entity, FocusHandle, Focusable, FontWeight, KeyDownEvent, Role, SharedString, Subscription, Toggled, Window};
+use gpui::{canvas, deferred, div, px, Pixels, prelude::*, AnyElement, AnyWindowHandle, Anchor, Context, DismissEvent, Entity, FocusHandle, Focusable, FontWeight, KeyDownEvent, Role, SharedString, Subscription, Toggled, Window};
 
 use crate::dropdown::{Dropdown, Entry, Picked, Row};
 use crate::features::ask_box::{self, AskBox, AskBoxEvent, AskSource};
@@ -127,6 +129,8 @@ pub struct ProjectScreen {
     tab: Tab,
     within: FocusHandle,
     ask_box: Entity<AskBox>,
+    /// The width the place was last drawn at, which decides whether the row has room for the buttons' words.
+    width: std::rc::Rc<std::cell::Cell<Pixels>>,
     menu: Option<CheckoutMenu>,
     adding: Option<AddMenu>,
     /// The watch on the title bar's project pick, made once the bar exists.
@@ -223,7 +227,7 @@ impl ProjectScreen {
             this.keep_ask(cx);
             cx.notify();
         }));
-        let this = ProjectScreen { board, features, design: None, settings, tab: Tab::Dashboard, within: cx.focus_handle(), ask_box, menu: None, adding: None, bar: None, window: window.window_handle(), _subs: subs };
+        let this = ProjectScreen { board, features, design: None, settings, tab: Tab::Dashboard, within: cx.focus_handle(), ask_box, width: Default::default(), menu: None, adding: None, bar: None, window: window.window_handle(), _subs: subs };
         this.features.update(cx, |features, cx| features.set_section(Section::Features, window, cx));
         this
     }
@@ -491,13 +495,29 @@ impl ProjectScreen {
 
     // ---- drawing -------------------------------------------------------------------------------
 
-    fn header(&self, look: &Look, cx: &mut Context<Self>) -> AnyElement {
+    /// The place's width below which the box and the secondary buttons draw their icon alone: what the tabs and every word of the
+    /// buttons ask of one row, with the room Add block takes while the board is edited.
+    fn narrow_below(look: &Look) -> Pixels {
+        look.length(token::SPACE_12) * 32.
+    }
+
+    /// Whether the place is too narrow for the tabs and the buttons with their words, by the width it was last drawn at.
+    fn is_narrow(&self, look: &Look, window: &Window) -> bool {
+        let drawn = self.width.get();
+        let room = if drawn > px(0.) { drawn } else { window.viewport_size().width };
+        room < Self::narrow_below(look)
+    }
+
+    /// The buttons at the right of the row.
+    fn header(&self, look: &Look, narrow: bool, cx: &mut Context<Self>) -> AnyElement {
         let editing = self.board.read(cx).edit;
         let on_board = self.tab == Tab::Dashboard;
         let started = self.board.read(cx).starting();
         let free = self.board.update(cx, |board, cx| board.project(cx).map_or(0, |project| board.addable(&project.id).len()));
+        // Without its word a button says it in its tooltip, ahead of what it does.
+        let said_with = move |text: &str, said: &str| if narrow { format!("{text}: {said}") } else { said.to_string() };
         let button = |id: &'static str, text: &'static str, mark: &'static str, weight: Weight, said: &'static str| {
-            Btn::new(id, text, weight).icon(mark).draw(look, cx).tooltip(tip(said))
+            Btn::new(id, text, weight).icon(mark).icon_only(narrow).draw(look, cx).tooltip(tip(said_with(text, said)))
         };
         let edit = labelled(
             button("project-edit", if editing { "Done" } else { "Edit" }, if editing { "check" } else { "pencil" }, Weight::Secondary, if editing { "Stop moving and resizing blocks" } else { "Move and resize the blocks of the board" })
@@ -508,9 +528,10 @@ impl ProjectScreen {
         let add = labelled(
             Btn::new("project-add-block", "Add block", Weight::Secondary)
                 .icon("plus")
+                .icon_only(narrow)
                 .disabled(free == 0)
                 .draw(look, cx)
-                .tooltip(tip("Put a block that is not on the board back on it"))
+                .tooltip(tip(said_with("Add block", "Put a block that is not on the board back on it")))
                 .when(free > 0, |button| button.on_click(cx.listener(|this, _, window, cx| this.open_add(window, cx)))),
             Role::Button,
             "Add block",
@@ -540,8 +561,9 @@ impl ProjectScreen {
         let menu_button = labelled(
             Btn::new("project-checkout", named.clone(), Weight::Secondary)
                 .icon("git-branch")
+                .icon_only(narrow)
                 .draw(look, cx)
-                .tooltip(tip("Choose the checkout Start runs on"))
+                .tooltip(tip(said_with(&named, "Choose the checkout Start runs on")))
                 .on_click(cx.listener(|this, _, window, cx| this.open_menu(window, cx))),
             Role::Button,
             format!("Checkout, {named}"),
@@ -552,9 +574,6 @@ impl ProjectScreen {
             .flex()
             .items_center()
             .gap(look.length(token::SPACE_3))
-            .px(look.length(token::SPACE_3))
-            .pt(look.length(token::SPACE_3))
-            .child(div().flex_1().min_w_0())
             .child(self.ask_box.clone())
             .when(on_board && editing, |row| row.child(add))
             .when(on_board, |row| row.child(edit))
@@ -565,10 +584,11 @@ impl ProjectScreen {
             .into_any_element()
     }
 
-    /// The tabs: each a filled pill when it is the one on screen, with no line under it.
+    /// The tabs: each a filled pill when it is the one on screen, with no line under it. They give way to the buttons where the
+    /// row is short.
     fn tabs(&self, look: &Look, cx: &mut Context<Self>) -> AnyElement {
         let ring = ring_colour(look);
-        let mut row = div().id("project-tabs").flex_none().flex().items_center().gap(look.length(token::SPACE_1)).px(look.length(token::SPACE_3)).pt(look.length(token::SPACE_3));
+        let mut row = div().id("project-tabs").flex_1().min_w_0().overflow_x_hidden().flex().items_center().gap(look.length(token::SPACE_1));
         let held = self.design.is_some();
         let tabs = Tab::ALL.into_iter().flat_map(|tab| if tab == Tab::Features && held { vec![tab, Tab::Design] } else { vec![tab] });
         for tab in tabs {
@@ -698,6 +718,23 @@ impl Render for ProjectScreen {
             _ => self.features.clone().into_any_element(),
         };
         let _ = self.window;
+        let narrow = self.is_narrow(&look, window);
+        self.ask_box.update(cx, |ask, cx| ask.set_compact(narrow, cx));
+        let (drawn, limit, this) = (self.width.clone(), Self::narrow_below(&look), cx.entity_id());
+        let width_probe = canvas(
+            move |bounds, window, cx| {
+                let was = drawn.replace(bounds.size.width);
+                let before = if was > px(0.) { was } else { window.viewport_size().width };
+                if (before < limit) != (bounds.size.width < limit) {
+                    cx.notify(this);
+                }
+            },
+            |_, _, _, _| {},
+        )
+        .absolute()
+        .top_0()
+        .left_0()
+        .size_full();
         div()
             .id("project")
             .track_focus(&self.within)
@@ -709,8 +746,8 @@ impl Render for ProjectScreen {
             .bg(look.color(token::BG_BASE))
             .font_family(sans(&look))
             .text_color(look.color(token::FG_DEFAULT))
-            .child(self.header(&look, cx))
-            .child(self.tabs(&look, cx))
+            .child(width_probe)
+            .child(div().flex_none().flex().items_center().gap(look.length(token::SPACE_3)).px(look.length(token::SPACE_3)).pt(look.length(token::SPACE_3)).child(self.tabs(&look, cx)).child(self.header(&look, narrow, cx)))
             .child(div().flex_1().min_h_0().pt(look.length(token::SPACE_3)).child(body))
             .children(self.menu.as_ref().map(|menu| menu.dropdown.clone()))
             .children(self.add_menu(&look, window, cx))
