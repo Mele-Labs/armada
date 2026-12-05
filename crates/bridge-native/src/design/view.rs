@@ -31,11 +31,12 @@ fn label_width(look: &Look) -> Pixels {
     look.length(token::SPACE_12) * 2.
 }
 
-/// The hue and wash of where a component stands: the review hue while it waits for him, success once in the library.
+/// The hue and wash of where a component stands: Needs you's own while it waits for him, caution once he asked for changes,
+/// success once in the library.
 fn standing_hue(look: &Look, standing: &Standing) -> (Hsla, Hsla) {
     match standing {
         Standing::Proposed { changes_asked: true, .. } => (look.color(token::NOTICE_CAUTION), look.color(token::NOTICE_CAUTION_BG)),
-        Standing::Proposed { .. } => (look.color(token::STATUS_AWAITING_REVIEW), look.color(token::STATUS_AWAITING_REVIEW_BG)),
+        Standing::Proposed { .. } => (look.color(token::OPERATOR), look.color(token::OPERATOR_MUTED)),
         Standing::Library => (look.color(token::STATUS_COMPLETED_SUCCESS), look.color(token::STATUS_COMPLETED_SUCCESS_BG)),
     }
 }
@@ -240,7 +241,7 @@ impl DesignScreen {
     fn render_section(&self, section: Section, cards: &[usize], look: &Look, window: &Window, cx: &mut gpui::Context<Self>) -> AnyElement {
         let gap = look.length(token::SPACE_4);
         let mark = match section {
-            Section::AsksYou => Some(("eye", look.color(token::STATUS_AWAITING_REVIEW))),
+            Section::AsksYou => Some(("eye", look.color(token::OPERATOR))),
             Section::Library => None,
         };
         let id = match section {
@@ -323,10 +324,18 @@ impl DesignScreen {
                 Role::Heading,
                 component.name,
             ))
-            .child(div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(component.line())));
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap(look.length(token::SPACE_3))
+                    .child(div().min_w_0().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(component.line())))
+                    .when(component.proposed(), |line| line.child(standing_mark(look, component, "design-page"))),
+            );
         let acts: Vec<AnyElement> = match &component.standing {
             Standing::Proposed { changes_asked: false, .. } => vec![self.page_button(Press::AskForChanges, look, window, cx), self.page_button(Press::Approve, look, window, cx)],
-            _ => vec![standing_mark(look, component, "design-page")],
+            Standing::Proposed { .. } => Vec::new(),
+            Standing::Library => vec![standing_mark(look, component, "design-page")],
         };
         let band = div()
             .id("design-band")
@@ -390,7 +399,42 @@ impl DesignScreen {
         div().flex().flex_col().gap(look.length(token::SPACE_3)).child(heading(look, "design-states", "States, live", None)).child(div().flex().gap(look.length(token::SPACE_4)).children(panels)).into_any_element()
     }
 
-    fn render_about(&self, component: &Component, look: &Look) -> AnyElement {
+    /// Used in: a chip for each feature that uses it, which opens the feature's page in the catalog.
+    fn render_used(&self, component: &Component, look: &Look, window: &Window, cx: &mut gpui::Context<Self>) -> AnyElement {
+        let ink = look.color(token::ASK_FEATURES);
+        let ring = ring_colour(look);
+        let chips = component.used_in.iter().enumerate().map(|(at, used)| {
+            let stop = self.used.get(at).cloned();
+            let focused = stop.as_ref().is_some_and(|stop| stop.is_focused(window));
+            let pressed = chip(look, SharedString::from(format!("design-used-{at}")), ink, Some("library"), used.title)
+                .when_some(stop, |chip, stop| chip.track_focus(&stop))
+                .cursor_pointer()
+                .tooltip(tip(format!("Open {} in the feature catalog", used.title)))
+                .when(focused, |chip| chip.border_color(ring))
+                .on_click(cx.listener(move |this, _, _, cx| this.open_feature(at, cx)));
+            labelled(pressed, Role::Link, used.title).into_any_element()
+        });
+        let titles: Vec<&str> = component.used_in.iter().map(|used| used.title).collect();
+        labelled(
+            div()
+                .id("design-about-Used in")
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_4))
+                .min_h(look.length(token::H_ROW))
+                .py(look.length(token::SPACE_2))
+                .px(look.length(token::SPACE_4))
+                .border_b(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::BORDER_SUBTLE))
+                .child(div().flex_none().w(label_width(look)).text_size(look.length(token::TEXT_SM)).text_color(look.color(token::FG_MUTED)).child("Used in"))
+                .child(div().flex_1().min_w_0().flex().flex_wrap().items_center().gap(look.length(token::SPACE_2)).children(chips)),
+            Role::Row,
+            format!("Used in: {}", titles.join(", ")),
+        )
+        .into_any_element()
+    }
+
+    fn render_about(&self, component: &Component, look: &Look, window: &Window, cx: &mut gpui::Context<Self>) -> AnyElement {
         let line = |label: &'static str, value: &'static str, code: bool| -> AnyElement {
             let value_div = div().flex_1().min_w_0().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_DEFAULT)).when(code, |value| value.font_family(mono(look))).child(value);
             labelled(
@@ -417,7 +461,7 @@ impl DesignScreen {
             .border(look.length(token::BORDER_WIDTH))
             .border_color(look.color(token::BORDER_DEFAULT))
             .bg(look.color(token::BG_RAISED))
-            .child(line("Used in", component.used_in, false))
+            .child(self.render_used(component, look, window, cx))
             .child(line("Code", component.code, true))
             .child(line("Tokens", component.tokens, true));
         div().flex().flex_col().gap(look.length(token::SPACE_3)).child(heading(look, "design-about", "About it", None)).child(rows).into_any_element()
@@ -438,7 +482,7 @@ impl DesignScreen {
             .pb(look.length(token::SPACE_8))
             .child(self.render_band(component, look, window, cx))
             .child(self.render_states(at, component, look))
-            .child(self.render_about(component, look))
+            .child(self.render_about(component, look, window, cx))
             .into_any_element()
     }
 }

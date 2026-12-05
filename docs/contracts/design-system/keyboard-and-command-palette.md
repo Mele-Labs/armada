@@ -74,7 +74,7 @@ is the back-fill by hand that this section existed to prevent.
 ⌥⌘U      Judge the words selected in the open Job's thread, in the native Bridge only
 ⌥⌘G      Judge the card in focus in the open Job's thread: a sketch, document, draft, Ready to try or reply, in the native Bridge only
 ⌥⌘L      Judge the Job of the focused row of the Jobs list, in the native Bridge only
-⌥⌘E      Design: the project's components, each drawn live, in the native Bridge only
+⌥⌘E      Design: the project's components, each drawn live, on the Project place's Design tab, in the native Bridge only
 ⇧⌘J      Judge…: what the open Job holds, to pick one to judge, in the native Bridge only
 ⌘1–⌘9    go to a tab: Cockpit (in the native Bridge it holds the Jobs list and the home, and it has no Jobs tab), Jobs, Studios, Logbook, Reviews, Issues, Features (native only), Projects or System, as the bar draws them, from a Job's message box too
 ⌘0       open the first mate: the project's own, where a Job opens, from anywhere, a text box included, in the native Bridge only
@@ -243,6 +243,7 @@ f              open the feature of this note   (features only)
 Enter          open the component's page   (design only)
 ⌘F             find a component   (design only)
 ⌥↑ / ⌥↓        move the row up or down   (design only)
+Esc            back to the components   (design only)
 ```
 
 **The Cockpit's keys and a call in front have scopes of their own**, `dashboard`

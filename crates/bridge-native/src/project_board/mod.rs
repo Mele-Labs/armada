@@ -1,6 +1,7 @@
 //! The Project place: a header over five tabs. Dashboard is the board of blocks (`board.rs`, `view.rs`); Features, Since you looked
 //! and Who's on what are the Features screen drawn in a mode of its own, so the three stand on the one library; Settings is the
-//! sheet that edits a project's members and values, drawn as a page.
+//! sheet that edits a project's members and values, drawn as a page. On the walks' fixtures a Design tab stands after Features:
+//! the project's components drawn live (`design/mod.rs`).
 //!
 //! The header is the same on every tab: the box that asks the librarian, Edit, Members, Settings and Start.
 //! Members and Settings open the Settings tab.
@@ -44,11 +45,12 @@ fn checkout_name(checkout: &Checkout) -> String {
     }
 }
 
-/// The five tabs, in the order they are drawn.
+/// The five tabs, in the order they are drawn, and Design after Features where the screen holds it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Tab {
     Dashboard,
     Features,
+    Design,
     Since,
     Who,
     Settings,
@@ -61,6 +63,7 @@ impl Tab {
         match self {
             Tab::Dashboard => "Dashboard",
             Tab::Features => "Features",
+            Tab::Design => "Design",
             Tab::Since => "Since you looked",
             Tab::Who => "Who's on what",
             Tab::Settings => "Settings",
@@ -71,6 +74,7 @@ impl Tab {
         match self {
             Tab::Dashboard => "dashboard",
             Tab::Features => "features",
+            Tab::Design => "design",
             Tab::Since => "since",
             Tab::Who => "who",
             Tab::Settings => "settings",
@@ -81,6 +85,7 @@ impl Tab {
         match self {
             Tab::Dashboard => "layout-dashboard",
             Tab::Features => "library",
+            Tab::Design => "swatch-book",
             Tab::Since => "eye",
             Tab::Who => "users",
             Tab::Settings => "sliders-horizontal",
@@ -89,7 +94,7 @@ impl Tab {
 
     fn section(self) -> Option<Section> {
         match self {
-            Tab::Dashboard | Tab::Settings => None,
+            Tab::Dashboard | Tab::Design | Tab::Settings => None,
             Tab::Features => Some(Section::Features),
             Tab::Since => Some(Section::Since),
             Tab::Who => Some(Section::Who),
@@ -115,6 +120,8 @@ struct AddMenu {
 pub struct ProjectScreen {
     board: Entity<Board>,
     features: Entity<FeaturesScreen>,
+    /// The project's components, drawn live: held on the walks' fixtures only, until Fleet has the route.
+    design: Option<Entity<crate::design::DesignScreen>>,
     /// The sheet that edits a project, drawn as the Settings tab's page.
     settings: Entity<NewProjectSheet>,
     tab: Tab,
@@ -145,7 +152,11 @@ impl ProjectScreen {
     /// On the mock fixtures.
     pub fn mock(reviews: Option<Entity<ReviewsScreen>>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let board = cx.new(|cx| Board::mock(reviews, window, cx));
-        let features = cx.new(|cx| FeaturesScreen::mock(window, cx));
+        // The Design walk's components are used in features of their own, which its library holds.
+        let features = match crate::mock::scenario_is("design-place") {
+            true => cx.new(|cx| FeaturesScreen::mock_holding(crate::features::mock::library_with_design(), window, cx)),
+            false => cx.new(|cx| FeaturesScreen::mock(window, cx)),
+        };
         let mut wire = crate::new_project::wire::Mock::new();
         wire.projects.projects.extend(mock::projects());
         let settings = cx.new(|cx| NewProjectSheet::new(crate::new_project::wire::Wire::Mock(Box::new(wire)), window, cx));
@@ -212,9 +223,42 @@ impl ProjectScreen {
             this.keep_ask(cx);
             cx.notify();
         }));
-        let this = ProjectScreen { board, features, settings, tab: Tab::Dashboard, within: cx.focus_handle(), ask_box, menu: None, adding: None, bar: None, window: window.window_handle(), _subs: subs };
+        let this = ProjectScreen { board, features, design: None, settings, tab: Tab::Dashboard, within: cx.focus_handle(), ask_box, menu: None, adding: None, bar: None, window: window.window_handle(), _subs: subs };
         this.features.update(cx, |features, cx| features.set_section(Section::Features, window, cx));
         this
+    }
+
+    /// The Design tab, on the place's components: a Used in chip opens its feature here, and a feature's page brings a
+    /// component's page up on the tab.
+    pub fn with_design(&mut self, design: Entity<crate::design::DesignScreen>, window: &mut Window, cx: &mut Context<Self>) {
+        let opened = cx.subscribe_in(&design, window, |this, _, event: &crate::design::DesignEvent, window, cx| {
+            let crate::design::DesignEvent::Feature(slug) = event;
+            this.show_feature(slug, window, cx);
+        });
+        self._subs.push(opened);
+        let me = cx.entity().downgrade();
+        cx.set_global(crate::design::Opener(std::rc::Rc::new(move |name, window, cx| {
+            if let Some(me) = me.upgrade() {
+                me.update(cx, |this, cx| this.show_component(name, window, cx));
+            }
+        })));
+        self.design = Some(design);
+    }
+
+    /// The Design tab in front, where the screen holds one.
+    pub fn show_design(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.design.is_none() {
+            return false;
+        }
+        self.show(Tab::Design, window, cx);
+        true
+    }
+
+    /// A component's page on the Design tab, from a feature's page.
+    fn show_component(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(design) = self.design.clone() else { return };
+        self.show(Tab::Design, window, cx);
+        design.update(cx, |design, cx| design.open_named(name, window, cx));
     }
 
     // ---- entering ------------------------------------------------------------------------------
@@ -234,6 +278,9 @@ impl ProjectScreen {
         if self.tab == Tab::Dashboard {
             window.focus(&self.board.read(cx).root.clone(), cx);
         }
+        if let Some(design) = self.design.clone().filter(|_| self.tab == Tab::Design) {
+            design.update(cx, |design, cx| design.enter(window, cx));
+        }
         self.keep_settings(window, cx);
     }
 
@@ -242,6 +289,9 @@ impl ProjectScreen {
         self.adding = None;
         self.board.update(cx, |board, _| board.leave());
         self.features.update(cx, |features, cx| features.leave(cx));
+        if let Some(design) = &self.design {
+            design.update(cx, |design, cx| design.leave(cx));
+        }
     }
 
     /// Whether the Features screen under the tabs is in front, following Fleet.
@@ -300,6 +350,11 @@ impl ProjectScreen {
         match tab {
             Tab::Settings => self.keep_settings(window, cx),
             Tab::Dashboard => window.focus(&self.board.read(cx).root.clone(), cx),
+            Tab::Design => {
+                if let Some(design) = &self.design {
+                    design.update(cx, |design, cx| design.enter(window, cx));
+                }
+            }
             _ => {}
         }
         if let Some(section) = tab.section() {
@@ -514,7 +569,9 @@ impl ProjectScreen {
     fn tabs(&self, look: &Look, cx: &mut Context<Self>) -> AnyElement {
         let ring = ring_colour(look);
         let mut row = div().id("project-tabs").flex_none().flex().items_center().gap(look.length(token::SPACE_1)).px(look.length(token::SPACE_3)).pt(look.length(token::SPACE_3));
-        for tab in Tab::ALL {
+        let held = self.design.is_some();
+        let tabs = Tab::ALL.into_iter().flat_map(|tab| if tab == Tab::Features && held { vec![tab, Tab::Design] } else { vec![tab] });
+        for tab in tabs {
             let on = tab == self.tab;
             let pill = div()
                 .id(SharedString::from(format!("project-tab-{}", tab.slug())))
@@ -637,6 +694,7 @@ impl Render for ProjectScreen {
         let body: AnyElement = match self.tab {
             Tab::Dashboard => self.board.clone().into_any_element(),
             Tab::Settings => self.settings_page(&look, cx),
+            Tab::Design => self.design.clone().map_or_else(|| div().into_any_element(), |design| design.into_any_element()),
             _ => self.features.clone().into_any_element(),
         };
         let _ = self.window;

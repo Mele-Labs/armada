@@ -67,6 +67,13 @@ pub struct State {
     pub specimen: Specimen,
 }
 
+/// A feature of the catalog that uses a component: its slug, which opens its page, and its title.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Used {
+    pub slug: &'static str,
+    pub title: &'static str,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Component {
     pub name: &'static str,
@@ -77,7 +84,7 @@ pub struct Component {
     /// What its card in the grid draws.
     pub face: Specimen,
     pub states: Vec<State>,
-    pub used_in: &'static str,
+    pub used_in: &'static [Used],
     pub code: &'static str,
     pub tokens: &'static str,
 }
@@ -100,6 +107,11 @@ impl Component {
         let words = words.trim().to_lowercase();
         words.is_empty() || self.name.to_lowercase().contains(&words) || self.kind.said().to_lowercase().contains(&words)
     }
+}
+
+/// The components a feature uses, by name, in the order they are held.
+pub fn used_by(all: &[Component], slug: &str) -> Vec<&'static str> {
+    all.iter().filter(|component| component.used_in.iter().any(|used| used.slug == slug)).map(|component| component.name).collect()
 }
 
 /// The order the cards stand in.

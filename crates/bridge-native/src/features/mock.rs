@@ -160,6 +160,23 @@ pub fn library() -> FeatureLibrary {
     }
 }
 
+/// The library with the features the Design place's components are used in (`design/mock.rs`), in an area of their own.
+pub fn library_with_design() -> FeatureLibrary {
+    let mut library = library();
+    let blocks = "blocks-and-pages";
+    library.areas.push(area(
+        blocks,
+        "Blocks and pages",
+        vec![
+            feature(blocks, "block-documents", "Block documents", "Pages a Job writes as blocks"),
+            feature(blocks, "takes-and-votes", "Takes and votes", "Options side by side, one picked"),
+            feature(blocks, "plugins", "Plugins", "Cards a plugin draws in a Job"),
+            feature(blocks, "vitals", "Vitals", "This Mac against its limits"),
+        ],
+    ));
+    library
+}
+
 /// The library with the Jobs on its features named: `(feature slug, Job id)`, for a walk or a test whose Jobs list holds those Jobs, so
 /// a chip on a feature joins the Job's record. No feature has a Job but those named.
 pub fn library_on(on: &[(&str, &str)]) -> FeatureLibrary {
@@ -208,7 +225,7 @@ fn section(kind: FeatureSectionKind, text: &str, job: &str, day: u32, stale_sinc
 /// A feature's page for a walk, a preview and the tests: the row the library holds under `slug`, with what Jobs
 /// wrote of it. Every feature shows the same page, the one of Start a Job.
 pub fn page(slug: &str) -> FeaturePage {
-    let library = library();
+    let library = library_with_design();
     let mut row = library.areas.iter().flat_map(|area| &area.features).find(|row| row.slug == slug).cloned().unwrap_or_else(|| feature("running-a-job", slug, slug, ""));
     // Every page is on watch for two reasons, and carries the librarian's proposal to retire the feature.
     row.health = ipc::FeatureHealth {

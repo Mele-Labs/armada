@@ -1,8 +1,9 @@
 //! The Design place: a project's components, each drawn live on fixture data. Asks you first, the components a Job proposed
 //! that wait for his Approve, then the library's blocks, cards and parts three across. A press or Enter opens a component's
-//! page: its states drawn live side by side, where it is used, its code and its tokens, and Approve on a proposed one. Like
-//! Vitals it is a place of the Cockpit's screen (`cockpit.rs`) with no place in the strip, reached by name from the palette or
-//! by `open_design`. Fixtures only (`mock.rs`): the live app does not mount it until Fleet has the route.
+//! page: its states drawn live side by side, the features that use it, its code and its tokens, and Approve on a proposed one.
+//! It is a tab of the Project place (`project_board/mod.rs`), which the palette's Design and `open_design` bring up, and a
+//! feature's page names the components it uses. Fixtures only (`mock.rs`): the live app does not mount it until Fleet has the
+//! route.
 
 mod mock;
 pub mod model;
@@ -13,18 +14,30 @@ use std::cell::Cell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use gpui::{prelude::*, AnyView, App, Context, Entity, FocusHandle, Focusable, Global, KeyDownEvent, ScrollHandle, Subscription, Window};
+use gpui::{prelude::*, AnyView, App, Context, Entity, EventEmitter, FocusHandle, Focusable, Global, KeyDownEvent, ScrollHandle, Subscription, Window};
 use gpui_component::input::{InputEvent, InputState};
 
 use crate::dropdown::{Dropdown, Entry, Picked, Row};
 use crate::job_view::rank::Rank;
 use crate::keymap::Act;
-use model::{moved, shown, Component, Section, Sort, Specimen, Standing};
+use model::{moved, shown, used_by, Component, Section, Sort, Specimen, Standing};
 
-/// Set once a Design place exists in the app, so the palette offers the row that brings it up.
-pub struct Mounted;
+/// Set once a Design place exists in the app, so the palette offers the row that brings it up: each component's name and
+/// the features that use it, which a feature's page reads.
+pub struct Mounted(Vec<Component>);
 
 impl Global for Mounted {}
+
+/// How a component's name brings up its page, set by the place that holds the Design tab.
+pub struct Opener(pub Rc<dyn Fn(&'static str, &mut Window, &mut App)>);
+
+impl Global for Opener {}
+
+/// What the place asks of the one that holds it.
+pub enum DesignEvent {
+    /// A Used in chip pressed: the feature of this slug opens in the catalog.
+    Feature(&'static str),
+}
 
 /// The page's buttons, in Tab's order.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,6 +66,8 @@ pub struct DesignScreen {
     /// The page's root and its buttons.
     page: FocusHandle,
     presses: [(Press, FocusHandle); 3],
+    /// A stop for each Used in chip of the open page, in order.
+    used: Vec<FocusHandle>,
     /// Each block page a card draws, by its document's title.
     pages: HashMap<&'static str, AnyView>,
     rank: Entity<Rank>,
@@ -64,7 +79,6 @@ pub struct DesignScreen {
 impl DesignScreen {
     /// On the fixtures' components.
     pub fn mock(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        cx.set_global(Mounted);
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Find a component"));
         let subs = vec![cx.subscribe_in(&search, window, |this, state, event: &InputEvent, window, cx| match event {
             InputEvent::Change => {
@@ -83,6 +97,8 @@ impl DesignScreen {
         });
         let pages = pages.collect();
         let components = mock::components();
+        cx.set_global(Mounted(components.clone()));
+        let most = components.iter().map(|component| component.used_in.len()).max().unwrap_or(0);
         let rank = cx.new(|cx| Rank::new("Rank", mock::rank_items(), cx));
         DesignScreen {
             within: cx.focus_handle(),
@@ -98,6 +114,7 @@ impl DesignScreen {
             open: None,
             page: cx.focus_handle(),
             presses: [(Press::Back, cx.focus_handle().tab_stop(true)), (Press::AskForChanges, cx.focus_handle().tab_stop(true)), (Press::Approve, cx.focus_handle().tab_stop(true))],
+            used: (0..most).map(|_| cx.focus_handle().tab_stop(true)).collect(),
             pages,
             rank,
             scroll: ScrollHandle::new(),
@@ -136,6 +153,22 @@ impl DesignScreen {
         cx.notify();
     }
 
+    /// The page of the component of this name, from a feature's page.
+    pub(crate) fn open_named(&mut self, name: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.words.clear();
+        self.search.update(cx, |search, cx| search.set_value("", window, cx));
+        if let Some(at) = self.components.iter().position(|component| component.name == name) {
+            self.open(at, window, cx);
+        }
+    }
+
+    /// A Used in chip pressed: the feature's page, in the catalog.
+    pub(crate) fn open_feature(&mut self, at: usize, cx: &mut Context<Self>) {
+        if let Some(used) = self.open.and_then(|open| self.components[open].used_in.get(at)) {
+            cx.emit(DesignEvent::Feature(used.slug));
+        }
+    }
+
     pub(crate) fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.open.take().is_some() {
             self.to_cards(window, cx);
@@ -146,6 +179,7 @@ impl DesignScreen {
     pub(crate) fn approve(&mut self, cx: &mut Context<Self>) {
         let Some(at) = self.open else { return };
         self.components[at].standing = Standing::Library;
+        cx.set_global(Mounted(self.components.clone()));
         cx.notify();
     }
 
@@ -224,6 +258,9 @@ impl DesignScreen {
             if let Some((press, _)) = self.presses.iter().find(|(_, stop)| stop.is_focused(window)).map(|(press, stop)| (*press, stop.clone())) {
                 self.press(press, window, cx);
                 cx.stop_propagation();
+            } else if let Some(at) = self.used.iter().position(|stop| stop.is_focused(window)) {
+                self.open_feature(at, cx);
+                cx.stop_propagation();
             } else if self.sort_stop.is_focused(window) {
                 let at = self.sort_corner.get();
                 self.open_sort(at, window, cx);
@@ -280,9 +317,23 @@ impl DesignScreen {
     }
 }
 
+impl EventEmitter<DesignEvent> for DesignScreen {}
+
 /// Whether the app holds a Design place, so the palette can offer it.
 pub fn offered(cx: &App) -> bool {
     cx.has_global::<Mounted>()
+}
+
+/// The components the feature of this slug uses, by name: none where the app holds no Design place.
+pub fn components_of(slug: &str, cx: &App) -> Vec<&'static str> {
+    cx.try_global::<Mounted>().map(|mounted| used_by(&mounted.0, slug)).unwrap_or_default()
+}
+
+/// A component's page brought up by its name, from outside the place.
+pub fn open_named(name: &'static str, window: &mut Window, cx: &mut App) {
+    if let Some(opener) = cx.try_global::<Opener>().map(|opener| opener.0.clone()) {
+        window.defer(cx, move |window, cx| opener(name, window, cx));
+    }
 }
 
 /// Whether a mock scenario of this name opens on the Design place.

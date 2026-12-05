@@ -29,7 +29,6 @@ fn modules_of(place: &Place) -> &'static [&'static str] {
         Front::Features => &["project_board", "features"],
         Front::Usage => &["usage_page"],
         Front::Vitals => &["vitals"],
-        Front::Design => &["design", "job_view/blocks/rank.rs"],
     }
 }
 

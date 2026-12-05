@@ -164,6 +164,7 @@ impl FeaturePageView {
         let health = read.and_then(super::page_model::health);
         let planned = read.is_some_and(|page| page.feature.planned);
         let summary = read.map(|page| page.feature.summary.clone()).filter(|summary| !summary.is_empty());
+        let components = read.map(|page| self.render_components(&page.feature.slug, look, cx));
         let start = labelled(
             button(look, "feature-start", "Start a Job on it", true, true, read.is_none(), Some(&self.start)).tooltip(tip("Open the dispatch panel to start a Job")).on_click(cx.listener(|this, _, window, cx| {
                 this.focus_region(Region::Start, window, cx);
@@ -235,11 +236,43 @@ impl FeaturePageView {
                             .children(health.filter(|health| !health.line.is_empty()).map(|health| {
                                 labelled(div().id("feature-health-reasons").text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).text_color(look.color(token::FG_SUBTLE)).child(SharedString::from(health.line.clone())), Role::Label, health.line)
                             })),
-                    ),
+                    )
+                    .children(components.flatten()),
             )
             .child(div().flex_none().flex().items_center().gap(look.length(token::SPACE_2)).child(start));
         // The hue rule follows the panel's curve: the band's own ground sits a rule's width inside a coloured one.
         labelled(div().id("feature-band").flex_none().rounded_t(outer).bg(look.color(hue)).pt(look.length(token::EDGE_ACTIVE)).child(band), Role::Region, "Feature band")
+    }
+
+    /// The Components line: a chip for each component of the Design place the feature uses, which opens its page there. None
+    /// where it uses none, or where the app holds no Design place.
+    fn render_components(&self, slug: &str, look: &Look, cx: &mut gpui::Context<Self>) -> Option<AnyElement> {
+        let names = crate::design::components_of(slug, cx);
+        if names.is_empty() {
+            return None;
+        }
+        let ink = look.color(token::ACCENT);
+        let ring = ring_colour(look);
+        let chips = names.iter().map(|name| {
+            let name: &'static str = name;
+            let chip = crate::parts::chip::chip(look, SharedString::from(format!("feature-component-{name}")), ink, Some("swatch-book"), name)
+                .cursor_pointer()
+                .tab_index(0)
+                .focus_visible(move |style| style.border_color(ring))
+                .tooltip(tip(format!("Open {name} in Design")))
+                .on_click(cx.listener(move |_, _, window, cx| crate::design::open_named(name, window, cx)));
+            labelled(chip, Role::Link, name).into_any_element()
+        });
+        let line = div()
+            .id("feature-components")
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .mt(look.length(token::SPACE_2))
+            .child(div().text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).text_color(look.color(token::FG_SUBTLE)).child("Components"))
+            .children(chips);
+        Some(labelled(line, Role::Group, "Components").into_any_element())
     }
 
     // ---- the proposal to retire --------------------------------------------------------------
