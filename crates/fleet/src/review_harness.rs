@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use adapters::HostedHarness;
 use api::Refusal;
+use core_model::ManifestId;
 
 use crate::daemon::Fleet;
 use crate::review_runs::Reviewing;
@@ -36,11 +37,12 @@ pub fn model_on(harness: HostedHarness, named: Option<String>, agent_models: &[S
 }
 
 impl Fleet {
-    /// The agent a review run is asked on: the one the run names, else its tool's, else
-    /// `models.reviewHarness`. **Refused before anything is spent** where the run names an agent
-    /// Fleet does not know, or any of the three names one not installed. A tool's own word was
-    /// already checked against the roster, so one this module does not name runs on the agent CLI.
-    pub(crate) fn review_harness(&self, asked: Option<&str>, tool: Option<&str>) -> Result<HostedHarness, Refusal> {
+    /// The agent a review run in `repository` is asked on: the one the run names, else its tool's,
+    /// else its project's `review_harness`, else `models.reviewHarness`. **Refused before anything
+    /// is spent** where the run names an agent Fleet does not know, or the one picked is not
+    /// installed. A tool's own word was already checked against the roster, so one this module
+    /// does not name runs on the agent CLI.
+    pub(crate) fn review_harness(&self, asked: Option<&str>, tool: Option<&str>, repository: &ManifestId) -> Result<HostedHarness, Refusal> {
         let named = |one: Option<&str>| one.map(str::trim).filter(|one| !one.is_empty()).map(str::to_string);
         let harness = match (named(asked), named(tool)) {
             (Some(picked), _) => HostedHarness::named(&picked).ok_or_else(|| {
@@ -51,9 +53,22 @@ impl Fleet {
                 )
             })?,
             (None, Some(tool)) => harness_set(&tool),
-            (None, None) => harness_set(&self.machine_settings().now().get(config::settings::MODELS_REVIEW_HARNESS)),
+            (None, None) => match self.project_review_harness(repository) {
+                Some(project) => harness_set(&project),
+                None => harness_set(&self.machine_settings().now().get(config::settings::MODELS_REVIEW_HARNESS)),
+            },
         };
         self.review_harness_installed(harness)
+    }
+
+    /// The agent the projects holding `repository` name for its reviews. **`None` where none names
+    /// one, or two name different ones**: a repository in two projects that disagree is read as the
+    /// machine's, as neither project's word is the repository's.
+    fn project_review_harness(&self, repository: &ManifestId) -> Option<String> {
+        let held = self.projects_held();
+        let mut named = held.running().filter(|project| project.holds(repository)).filter_map(|project| project.values().review_harness.clone());
+        let first = named.next()?;
+        named.all(|other| other == first).then_some(first)
     }
 
     /// The agent the Judge reads on when pressed: `models.judgeHarness`, refused where it is not installed.

@@ -445,7 +445,7 @@ impl Fleet {
                 (def.id.clone(), def.id.clone(), def.prompt.clone(), shape_of(kind, &def.id))
             }
         };
-        let harness = self.review_harness(start.harness.as_deref(), tool_harness.as_deref())?;
+        let harness = self.review_harness(start.harness.as_deref(), tool_harness.as_deref(), served.manifest().id())?;
         let model = crate::review_harness::model_on(harness, start.model.clone().or(model), &self.models_on());
         let place = match shape {
             Shape::Walk => Some(self.walk_place_required(start.place.as_ref())?),

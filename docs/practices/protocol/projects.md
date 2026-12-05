@@ -386,6 +386,14 @@ The first look at a repository records what is open and offers none of it, so tu
 Fleet keeps the numbers it has seen in the store table `review_offered`, so a restart offers nothing twice.
 The wire change is `review_on_new_pr` on `ValuesSet`, absent for none, and it moves the protocol ID with `crates/ipc/src` and `classic-final:packages/protocol/src`.
 
+## The agent a project's reviews run on
+
+`values.review_harness` names the agent a review run about a pull request in one of the project's repositories is asked on, by a name `runs_on` gives, since 5 Dec 2026.
+It is the project's alone: a Kit file that names it, or a name Fleet does not know, is refused with `fleet.project_values_refused`.
+A run's own `harness` and a review tool's front matter beat it, and absent, `models.reviewHarness` answers.
+A repository in two projects that name different agents takes `models.reviewHarness`.
+The wire change is `review_harness` on `ValuesSet`, absent for none: [A Job's harness](a-jobs-harness.md), *Reviews and the Judge on another harness*.
+
 ## The board
 
 A project's Dashboard keeps where each of its blocks stands in the project's file, as `values.look.board`, with the rest of its look.

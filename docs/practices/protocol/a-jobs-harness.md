@@ -40,12 +40,14 @@ Bridge-native sends the Job's harness back with each tune and draws no picker ye
 
 **A review run and a Judge press can be asked of either harness**, so work one agent wrote can be read by the other.
 `StartReviewRun` has two more optional fields, `harness` and `model`, by the names `runs_on` gives.
-Absent, a run takes its tool's front matter, then `models.reviewHarness` and `models.review`.
+Absent, a run takes its tool's front matter, then its project's `values.review_harness`, then `models.reviewHarness`, and `models.review`.
+A repository in two projects that name different agents takes `models.reviewHarness`.
 A Judge press takes `models.judgeHarness`, and has no field of its own yet.
 
 | Field | On | Says |
 | --- | --- | --- |
-| `harness` | `StartReviewRun` | The agent this run is asked on. Absent is the tool's, else `models.reviewHarness` |
+| `harness` | `StartReviewRun` | The agent this run is asked on. Absent is the tool's, else the project's, else `models.reviewHarness` |
+| `review_harness` | `ValuesSet` | The agent a project's review runs are asked on. A project's alone: Kit's values refuse it, 422 `fleet.project_values_refused`, as they do a name Fleet does not know |
 | `model` | `StartReviewRun` | The model it is asked on. A model of the agent CLI's is not given to Codex, which runs on its first |
 
 A run naming either runs again, whatever is kept.

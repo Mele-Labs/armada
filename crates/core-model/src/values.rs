@@ -46,6 +46,9 @@ pub struct Values {
     /// The review tools, by id, Fleet offers to run when a pull request it has not seen opens in one of the Project's
     /// repositories. **Only a Project's layer sets one.** Empty offers nothing.
     pub review_on_new_pr: alloc::vec::Vec<String>,
+    /// The agent a review run about a pull request in one of the Project's repositories is asked on, by its
+    /// harness name. **Only a Project's layer sets one**: unset, the Machine's `models.reviewHarness` answers.
+    pub review_harness: Option<String>,
 }
 
 /// How a Job's work lands, as a Project or Kit sets it. `Ask` is the person saying the question is theirs to put each time.

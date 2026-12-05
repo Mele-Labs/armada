@@ -26,7 +26,7 @@ A reader marks a run out of date when it holds a head newer than the run's `head
 `name` is a definition's id, or for `ask` the question's words lower cased and single spaced.
 
 **One setting.** `models.review` (Model section, `live`, no environment variable) ships as the Job model.
-`harness` and `model` on `StartReviewRun`, and `models.reviewHarness`, pick the agent a run is asked on since 5 Dec 2026: [A Job's harness](a-jobs-harness.md).
+`harness` and `model` on `StartReviewRun`, a project's `values.review_harness` and `models.reviewHarness` pick the agent a run is asked on since 5 Dec 2026: [A Job's harness](a-jobs-harness.md).
 
 **Skew.** The IDs differ, so a Bridge and a Fleet that differ are refused regardless, and the lifeboat serves. Nothing here touches the four `/v0/` routes.
 

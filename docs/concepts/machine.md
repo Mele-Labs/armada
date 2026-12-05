@@ -145,7 +145,7 @@ It has no environment variable.
 `docs/concepts/pull-review.md`, *Agent runs*.
 
 **`models.reviewHarness` is the agent CLI such a run is asked on**, the agent CLI or Codex where it is installed, so a change one agent wrote can be read by the other.
-A run from the Reviews tab, or a review tool's front matter, may name its own.
+A run from the Reviews tab, or a review tool's front matter, may name its own, and a project names its own as `values.review_harness`, which beats this one.
 On Codex, `models.review` is used only where it is a Codex model; otherwise the run takes Codex's first.
 **`models.judgeHarness` is the same choice for the Judge pressed on a Job's work**, on the same model.
 Both are live and ship as the agent CLI, and one named but not installed refuses the run with `fleet.review_harness_not_installed`.

@@ -679,7 +679,7 @@ Live: a run started after a change takes it. A run reads, never writes: it goes 
 
 [settings.review-harness]
 name = "Review agent"
-scope = "Machine"
+scope = "Manifest → Machine"
 default = "the agent CLI"
 lifetime = "Live"
 merge_strategy = "REPLACE"
@@ -687,7 +687,7 @@ peer_polarity = "n/a — single layer"
 owner = "Fleet"
 read_by = "adapters, fleet"
 notes = """
-Which agent CLI an agent run about a pull request runs on: the agent CLI Jobs run on, or Codex where it is installed. So a change one agent wrote can be read by the other. A run started from the Reviews tab may name its own agent and model, and a review tool may name its own; this is what a run that names neither takes.
+Which agent CLI an agent run about a pull request runs on: the agent CLI Jobs run on, or Codex where it is installed. So a change one agent wrote can be read by the other. A run started from the Reviews tab may name its own agent and model, and a review tool may name its own. A project names its own in its `values:` block as `review_harness`, a project's alone (Kit's `values.yml` refuses it); this is what a run in a repository no project names one for takes. A repository in two projects that name different agents takes this one.
 
 `review-model` is one agent's model. Where it names a model of the other agent, a run on Codex takes Codex's first model instead. Named but not installed, a run is refused with `fleet.review_harness_not_installed`; a run that names an agent Fleet does not know is refused with `fleet.review_harness_unknown`, and a setting naming one is read as the agent CLI.
 
