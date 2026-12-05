@@ -19,6 +19,7 @@ pub mod cockpit;
 pub mod dispatch;
 pub mod feature_gallery;
 pub mod first_mate;
+pub mod harness_picker;
 pub mod leads;
 pub mod fleet;
 pub mod job_waits;
@@ -432,6 +433,13 @@ static EDGE: [Step; total(EDGE_PARTS)] = joined(EDGE_PARTS);
 
 /// Every walk this build can play, by name.
 pub static WALKS: &[Walk] = &[
+    Walk {
+        name: harness_picker::NAME,
+        title: "The agent a Job runs on: the composer's menu, installing and signing in Codex, a review run's agent, and Settings",
+        screen: Screen::Jobs,
+        scenario: "job-view-composer",
+        steps: harness_picker::STEPS,
+    },
     Walk {
         name: "first-mate",
         title: "First mate: its row, and the item it brings you",

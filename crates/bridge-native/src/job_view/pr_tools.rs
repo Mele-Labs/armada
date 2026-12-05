@@ -394,6 +394,7 @@ impl JobView {
         let (Some(manifest), number) = (panel.pull.manifest.clone(), panel.pull.number) else { return };
         let Some(tool) = panel.tools.pick_of(id).cloned() else { return };
         let head = panel.page().and_then(|page| page.head.clone());
+        let (harness, model) = (panel.tools.harness.clone(), panel.tools.model.clone());
         if let Some(panel) = self.pull_panel_mut() {
             panel.tools.said = None;
         }
@@ -406,7 +407,6 @@ impl JobView {
         if let Some(panel) = self.pull_panel_mut() {
             panel.tools.pressing.insert(tool.id.clone());
         }
-        let (harness, model) = (panel.tools.harness.clone(), panel.tools.model.clone());
         let body = ipc::encode(&StartReviewRun { number, kind: ReviewRunKind::Tool, name: tool.id.clone(), again: true, place: None, finding: None, since: None, harness, model });
         self.post(format!("/review_runs/{}", encoded(&manifest)), body, window, cx, self.tool_answered(number, tool.id));
         cx.notify();
