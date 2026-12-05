@@ -822,6 +822,7 @@ impl JobView {
             Extra::Moving => return self.moving_card(&self.shown.clone()?, look, cx),
             Extra::SlotWait => return self.slot_wait_card(&self.shown.clone()?, look, cx),
             Extra::Spoken(card, _) => return self.spoken_card(*card, look, cx),
+            Extra::Doc => return self.doc_card(look, cx),
             Extra::MovedTo => {
                 let id = self.shown.clone()?;
                 // A Job that went to his other Mac says so as a move to another repository does; the Job is the same id there.

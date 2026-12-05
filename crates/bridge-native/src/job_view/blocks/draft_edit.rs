@@ -31,7 +31,7 @@ pub(super) struct Live {
 impl BlockPage {
     /// The markdown block the review sheet's draft sent as text is, and its words. None for any other page.
     fn live_block(&self, document: &BlockDocument) -> Option<(String, String)> {
-        if self.place != Place::Noted || document.blocks.len() != 1 {
+        if !matches!(self.place, Place::Noted | Place::Doc) || document.blocks.len() != 1 {
             return None;
         }
         let block = document.blocks.first()?;
@@ -195,7 +195,7 @@ impl BlockPage {
     /// The draft's words under the keys that edit them, where `block` is the markdown block they are.
     pub(super) fn live_wrap(&self, block: &str, child: AnyElement, cx: &App) -> AnyElement {
         match self.live.as_ref().filter(|live| live.block == block) {
-            Some(live) => super::live::wrap(&live.editor, "Draft words", child, cx),
+            Some(live) => super::live::wrap(&live.editor, if self.place == Place::Doc { "Doc words" } else { "Draft words" }, child, cx),
             None => child,
         }
     }

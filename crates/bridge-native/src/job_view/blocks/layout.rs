@@ -228,7 +228,7 @@ impl BlockPage {
     /// with a section's room above it.
     fn markdown(&self, id: &str, shape: &Rc<Shape>, room: Room, width: Pixels, cx: &Context<Self>) -> AnyElement {
         let look = &shape.look;
-        let drafted = matches!(self.place, super::Place::Draft | super::Place::Preview);
+        let drafted = matches!(self.place, super::Place::Draft | super::Place::Preview | super::Place::Doc);
         let read = self.marked.get(id).map(Vec::as_slice).unwrap_or_default();
         let blocks = read.iter().enumerate().map(|(at, block)| {
             let above = match &block.body {
@@ -244,8 +244,11 @@ impl BlockPage {
         if let Some((after, ghost)) = self.live_ghost(look, cx).filter(|_| self.live.as_ref().is_some_and(|live| live.block == id)) {
             let at = after.min(blocks.len());
             let above = if at == 0 { px(0.) } else { shape.gap() };
-            let words = div().w_full().mt(above).text_size(look.length(token::TEXT_BASE)).line_height(gpui::relative(1.6)).text_color(look.color(token::FG_MUTED)).child(ghost);
-            blocks.insert(at, labelled(words.id("blocks-ghost"), Role::Group, "New paragraph").into_any_element());
+            // A blank doc's one paragraph says what goes there, until he types.
+            let blank = self.place == super::Place::Doc && self.live.as_ref().is_some_and(|live| live.editor.read(cx).source().trim().is_empty());
+            let words = div().relative().w_full().mt(above).text_size(look.length(token::TEXT_BASE)).line_height(gpui::relative(1.6)).text_color(look.color(token::FG_MUTED)).child(ghost);
+            let words = words.when(blank, |words| words.child(div().absolute().top_0().left_0().child("Title")));
+            blocks.insert(at, labelled(words.id("blocks-ghost"), Role::Group, if blank { "Title" } else { "New paragraph" }).into_any_element());
         }
         self.live_wrap(id, div().w_full().flex().flex_col().children(blocks).into_any_element(), cx)
     }

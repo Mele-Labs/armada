@@ -682,6 +682,14 @@ impl Backend for Markdown {
                     })
                     .collect::<Vec<_>>()
                     .join(&format!("\n{}", extra.lead));
+                // A marker typed alone, as `-` or `#` on a new line, has no space after it yet: the space is written first, so
+                // the words typed next stay in the item or the heading. A space typed there is that space.
+                let bare_marker = matches!(kind, Kind::Item | Kind::Heading) && spot == line.src.start && self.source[..spot].ends_with(['-', '*', '+', '#', '.', ')']);
+                let typed = match bare_marker {
+                    true if words.trim().is_empty() => " ".to_string(),
+                    true => format!(" {typed}"),
+                    false => typed,
+                };
                 self.splice(vec![(spot..spot, typed.clone())]);
                 Some(self.done_in(extra.block, typed.len() as isize, spot + typed.len(), piece))
             }

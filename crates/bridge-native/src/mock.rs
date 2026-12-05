@@ -300,6 +300,8 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         "drafts" | "reader" | "reader-sketches" => include_bytes!("../fixtures/jobs-drafts.json"),
         // One Job with two drafts put to him: a pull request description it wrote as blocks, and a release note that replaces one.
         "blocks-draft" => include_bytes!("../fixtures/jobs-blocks-draft.json"),
+        // One Job asking what its launch notes should hold.
+        "job-doc" => include_bytes!("../fixtures/jobs-job-doc.json"),
         // One Job holding findings written as blocks, and the three Jobs its cards name.
         "blocks-document" => include_bytes!("../fixtures/jobs-blocks.json"),
         // One Job planning quiet hours with him on a page: talked in the page's margin, or beside its thread.
@@ -1362,6 +1364,8 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "disputed-row" => include_bytes!("../fixtures/disputed-row-threads.json"),
         "drafts" => include_bytes!("../fixtures/drafts-threads.json"),
         "blocks-draft" => include_bytes!("../fixtures/blocks-draft-threads.json"),
+        // One Job asking what its launch notes should hold, which he answers with a doc.
+        "job-doc" => include_bytes!("../fixtures/job-doc-threads.json"),
         // One Job holding a long draft that replaced an earlier one, and a page, both put to him: what the reader reads.
         "reader" => include_bytes!("../fixtures/reader-threads.json"),
         // The findings Job's thread: the document it wrote as blocks, at its fourth revision.

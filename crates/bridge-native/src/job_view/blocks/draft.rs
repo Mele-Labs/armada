@@ -30,7 +30,7 @@ pub(in crate::job_view) fn drawn_of(text: &str, blocks: Option<&DraftBlocks>, fi
 }
 
 /// Words sent as text, as one markdown block, `b1` as Fleet names a block written without an id.
-fn as_markdown(text: &str) -> Vec<Block> {
+pub(super) fn as_markdown(text: &str) -> Vec<Block> {
     vec![Block { id: Some("b1".into()), span: None, row_span: None, surface: None, tone: None, body: ipc::blocks::BlockBody::Markdown { text: text.to_string() } }]
 }
 

@@ -19,6 +19,7 @@ mod controls;
 mod draft;
 mod draft_edit;
 mod draft_notes;
+mod doc;
 mod find;
 mod header;
 mod layout;
@@ -62,6 +63,8 @@ pub(super) enum Place {
     Draft,
     Preview,
     Noted,
+    /// A doc he writes in a Job's thread, edited where it is drawn as the review sheet's draft is (`doc.rs`).
+    Doc,
 }
 
 /// How large a card's miniature draws the page.
@@ -679,7 +682,7 @@ impl Render for BlockPage {
         let app = cx.look().clone();
         let shape = self.shape(&app);
         // A draft has no notes, head or scroll of its own: its card or the reader holds it.
-        if matches!(self.place, Place::Draft | Place::Preview) {
+        if matches!(self.place, Place::Draft | Place::Preview | Place::Doc) {
             return self.drafted_column(&shape, cx);
         }
         self.measure(&shape, window, cx);

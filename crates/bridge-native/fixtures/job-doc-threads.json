@@ -1,0 +1,44 @@
+{
+ "threads": [
+  {
+   "session_id": "doc-job",
+   "head": {
+    "trail": {
+     "started": "2026-11-10T21:58:00Z",
+     "bays": [
+      {
+       "slot": 3,
+       "from": "2026-11-10T22:00:00Z"
+      }
+     ]
+    }
+   },
+   "items": [
+    {
+     "kind": "row",
+     "row": {
+      "kind": "message",
+      "id": "m-1",
+      "at": "2026-11-10T22:00:00Z",
+      "from": {
+       "kind": "you"
+      },
+      "text": "Plan the launch notes for Friday."
+     }
+    },
+    {
+     "kind": "row",
+     "row": {
+      "kind": "message",
+      "id": "m-2",
+      "at": "2026-11-10T22:01:00Z",
+      "from": {
+       "kind": "agent"
+      },
+      "text": "What should the launch notes hold? Send me what you have and I will write them up."
+     }
+    }
+   ]
+  }
+ ]
+}

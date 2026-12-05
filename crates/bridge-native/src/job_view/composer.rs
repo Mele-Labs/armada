@@ -965,6 +965,10 @@ impl JobView {
             self.open_tools(window, cx);
             return;
         }
+        if act.is("new_doc") {
+            self.doc_new(window, cx);
+            return;
+        }
         if (act.is("thread_find_next") || act.is("thread_find_previous")) && self.files_searching(window, cx) {
             self.files_search_step(if act.is("thread_find_next") { 1 } else { -1 }, cx);
             return;
@@ -1461,6 +1465,7 @@ impl JobView {
             .child(self.tools_button(look, cx))
             .child(attach)
             .child(self.sketch_button(look, cx))
+            .child(self.new_doc_button(look, cx))
             .child(self.side_chat_button(look, cx))
             .children(self.render_live_pill(id, look.length(if narrow { token::SPACE_1 } else { token::SPACE_2 }), window, cx))
             .child(div().id("context-figure").flex_none().ml_auto())
