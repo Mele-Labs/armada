@@ -1275,7 +1275,8 @@ impl Fleet {
             // would start a turn and take the claim back.
             store.release_lifecycle_job(&id).map_err(|why| self.ledger_fault(why))?;
             // Done is one of the two ways a held task is asked about: the other is the merge.
-            asked = store.ask_held_project_tasks(&id, &now).map_err(|why| self.ledger_fault(why))? > 0;
+            let by = crate::project_ideas::by_fact(&ipc::StageFact::JobFinished { session_id: ipc::SessionId::carried(&id) }, &now);
+            asked = store.ask_held_project_tasks(&id, &now, &by).map_err(|why| self.ledger_fault(why))? > 0;
             self.ledger_row(&store, &session)?
         };
         self.publish(ipc::Event::SessionChanged(record.clone()));

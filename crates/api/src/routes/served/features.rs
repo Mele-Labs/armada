@@ -206,6 +206,11 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/sub_projects/ungroup",
     },
     Route {
+        operation: "set_sub_project_release",
+        method: "POST",
+        path: "/sub_projects/:id/release",
+    },
+    Route {
         operation: "turn_into_orchestrator",
         method: "POST",
         path: "/sub_projects/orchestrator",
