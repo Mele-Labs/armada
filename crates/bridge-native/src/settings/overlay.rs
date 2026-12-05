@@ -121,6 +121,8 @@ pub enum Picking {
     Cell(Key, Column),
     /// A run's model on Models, by its place in `RUNS`.
     Run(usize),
+    /// A run's agent on Models, by its place in `RUNS`.
+    RunAgent(usize),
     /// The project Judges reads its list for, by its place among the projects.
     JudgeProject,
 }
@@ -763,6 +765,7 @@ impl SettingsOverlay {
             }
             Picking::Cell(key, column) => self.chose_cell((*key, *column), n, window, cx),
             Picking::Run(at) => self.chose_run(*at, n, window, cx),
+            Picking::RunAgent(at) => self.chose_run_agent(*at, n, window, cx),
             Picking::JudgeProject => self.chose_judge_project(n, window, cx),
         }
     }
