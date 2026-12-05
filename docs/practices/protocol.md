@@ -1888,6 +1888,13 @@ Pocket's copy is generated.
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 **The event stream.** No new event: a draft row publishes `session.changed` as before.
 
+## A table cell reads as inline markdown
+
+Since 5 Dec 2026. **No wire change**: a `Cell` is still a string, or `{ text, tone }`; what changes is what the string means.
+A text cell's words are inline markdown as a prose block's are (`` `code` ``, `**strong**`, `*em*`, `[words](https://...)`), on the Mac and in Pocket.
+A status or a number cell is read as written: a status stays a dot and a word.
+`crates/ipc/operations/write_document.toml` says so to the Job that writes the document.
+
 ## A thread read cut at a row: `get_job_thread`'s `upto`
 
 Since 12 Nov 2026. `docs/practices/protocol/a-jobs-thread-fleet-folds.md`.
