@@ -691,6 +691,8 @@ impl JobView {
                 // A forge thread on a drawn line stands in the diff under the last line it is on, its lines
                 // outlined; one on a line the diff does not draw, or on the file, stays under the file's head.
                 let mut placed_threads: Vec<&str> = Vec::new();
+                let findings = super::pr_tools::file_findings(panel, &file.path);
+                let mut placed_findings: Vec<(&str, usize)> = Vec::new();
                 // A folded file draws no lines, and spends none of the first rows on them.
                 let body: Option<AnyElement> = (!shut).then(|| match read {
                     _ if picture => self.pull_picture(read_key.as_deref().unwrap_or(""), file, at, look),
@@ -773,6 +775,21 @@ impl JobView {
                                     };
                                     slots.under.insert(last, stood);
                                 }
+                                // A review tool's finding stands under the last of its lines the diff draws, its lines outlined, as a thread does.
+                                for one in &findings {
+                                    let (start, end, left) = (one.finding.at.start, one.finding.at.end.max(one.finding.at.start), one.finding.at.side == ipc::DiffSide::Left);
+                                    let rows: Vec<usize> = places.iter().enumerate().filter(|(_, place)| place.is_some_and(|(line, on_left)| on_left == left && (start..=end).contains(&line))).map(|(row, _)| row).collect();
+                                    let (Some(&first), Some(&last)) = (rows.first(), rows.last()) else { continue };
+                                    placed_findings.push((one.run, one.at));
+                                    let said = if end > start { format!("Lines {start} to {end}") } else { format!("Line {start}") };
+                                    slots.outlined.push(diff::Outline { first, last, name: format!("{said} of {}, found by {}", file.path, one.tool).into() });
+                                    let card = div().ml(inset).mr(look.length(token::SPACE_3)).my(look.length(token::SPACE_2)).child(super::pr_tools::file_finding_card(one, look, cx)).into_any_element();
+                                    let stood = match slots.under.remove(&last) {
+                                        Some(before) => div().flex().flex_col().child(before).child(card).into_any_element(),
+                                        None => card,
+                                    };
+                                    slots.under.insert(last, stood);
+                                }
                                 div().flex().flex_col().children(whole_said).children(drawn.cut.clone().map(|cut| quiet(look, &cut))).child(diff::lines_with(format!("pull-file-lines:{at}"), &lines.lines, look, slots)).into_any_element()
                             }
                             None => quiet(look, drawn.empty.as_deref().unwrap_or("")),
@@ -792,8 +809,10 @@ impl JobView {
                         self.notes_list(at_, unplaced, format!("Notes from the judge on {}", file.path), job_page, look, cx)
                     })
                     .collect();
-                let under = (!shut && (!file_notes.is_empty() || !threads.is_empty()))
-                    .then(|| div().flex().flex_col().gap(look.length(token::SPACE_2)).p(look.length(token::SPACE_2)).border_b(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)).children(file_notes).children(threads));
+                // A finding on lines the diff does not draw stands under the file's head.
+                let unplaced: Vec<AnyElement> = findings.iter().filter(|one| !placed_findings.contains(&(one.run, one.at))).map(|one| super::pr_tools::file_finding_card(one, look, cx)).collect();
+                let under = (!shut && (!file_notes.is_empty() || !threads.is_empty() || !unplaced.is_empty()))
+                    .then(|| div().flex().flex_col().gap(look.length(token::SPACE_2)).p(look.length(token::SPACE_2)).border_b(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)).children(file_notes).children(threads).children(unplaced));
                 labelled(
                     div()
                         .id(SharedString::from(format!("pull-file:{at}")))
