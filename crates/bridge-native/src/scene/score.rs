@@ -1,8 +1,8 @@
-//! A score vote's marks on one take's picture: his keep or drop on each named part, drawn over every element of the mock's
-//! page that carries the name (`data-part`), and the part a press lands on. A mark is by name, so every `cards` of the take
-//! wears the mark one press on any of them made.
+//! A score vote's marks on one take's picture: the parts he keeps, drawn over every element of the mock's page that carries
+//! the name (`data-part`), and the part a press lands on. A mark is by name, so every `cards` of the take wears the mark one
+//! press on any of them made. Every part of the take he picked is kept.
 
-use std::collections::BTreeMap;
+use std::collections::BTreeSet;
 
 use gpui::{point, px, quad, size, BorderStyle, Bounds, DispatchPhase, MouseMoveEvent, Pixels, Point, Role, TransformationMatrix, Window};
 
@@ -17,8 +17,10 @@ pub(crate) struct Score {
     pub take: String,
     /// The names a press marks: the vote's `parts`.
     pub names: Vec<String>,
-    /// His mark on each name: keep (true) or drop.
-    pub marks: BTreeMap<String, bool>,
+    /// The names he keeps on this take.
+    pub kept: BTreeSet<String>,
+    /// The take he picked: every name it carries is kept, and a press changes none.
+    pub picked: bool,
     /// The name Tab is on, ringed.
     pub focus: Option<String>,
     /// Sent: the picture stands back under his marks, and nothing takes a press.
@@ -57,9 +59,9 @@ pub(crate) fn named_at(key: &str, at: Point<Pixels>, names: &[String]) -> Option
     under(&boxes(&probe.placed, probe.view, names), at)
 }
 
-/// Each element carrying a name: keep a tint and a full hairline in the passed hue with a check, drop the same in the failed
-/// hue with an x, no mark nothing but a faint outline under the pointer. The name Tab is on is ringed. Each is named for
-/// VoiceOver and the walks, a button while it can be marked.
+/// Each element carrying a name: kept a tint and a full hairline in the passed hue with a check, the rest nothing but a faint
+/// outline under the pointer. The name Tab is on is ringed. Each is named for VoiceOver and the walks, a button while a press
+/// can keep it.
 pub(super) fn paint(ink: &Ink, placed: &[Placed], score: &Score, bounds: Bounds<Pixels>, window: &mut Window, cx: &mut gpui::App) {
     let (look, view) = (ink.look, ink.view);
     if score.sent {
@@ -67,40 +69,33 @@ pub(super) fn paint(ink: &Ink, placed: &[Placed], score: &Score, bounds: Bounds<
         window.paint_quad(quad(bounds, px(0.), veil.opacity(0.55), px(0.), gpui::transparent_black(), BorderStyle::Solid));
     }
     let found = boxes(placed, view, &score.names);
-    let hovered = if score.sent { None } else { under(&found, window.mouse_position()).filter(|_| bounds.contains(&window.mouse_position())) };
+    let pressable = !score.sent && !score.picked;
+    let hovered = under(&found, window.mouse_position()).filter(|_| pressable && bounds.contains(&window.mouse_position()));
     let (edge, radius) = (look.length(token::BORDER_WIDTH), look.length(token::RADIUS_SM));
     for (name, at, ..) in &found {
-        let mark = score.marks.get(name).copied();
-        match mark {
-            Some(keep) => {
-                let hue = look.color(if keep { token::RUN_PASSED } else { token::RUN_FAILED });
-                window.paint_quad(quad(*at, radius, hue.opacity(0.16), edge, hue, BorderStyle::Solid));
-                let chip = look.length(token::SPACE_4);
-                let corner = Bounds::new(point(at.right() - chip - look.length(token::SPACE_1), at.top() + look.length(token::SPACE_1)), size(chip, chip));
-                window.paint_quad(quad(corner, chip / 2., look.color(token::BG_RAISED), edge, hue, BorderStyle::Solid));
-                let inset = look.length(token::SPACE_1) / 2.;
-                let glyph = Bounds::new(point(corner.left() + inset, corner.top() + inset), size(chip - inset * 2., chip - inset * 2.));
-                let _ = window.paint_svg(glyph, crate::assets::icon_path(if keep { "check" } else { "x" }), None, TransformationMatrix::unit(), hue, cx);
-            }
-            None if hovered.as_deref() == Some(name.as_str()) => {
-                window.paint_quad(quad(*at, radius, gpui::transparent_black(), edge, look.color(token::BORDER_STRONG), BorderStyle::Solid));
-            }
-            None => {}
+        let kept = score.picked || score.kept.contains(name);
+        if kept {
+            let hue = look.color(token::RUN_PASSED);
+            window.paint_quad(quad(*at, radius, hue.opacity(0.16), edge, hue, BorderStyle::Solid));
+            let chip = look.length(token::SPACE_4);
+            let corner = Bounds::new(point(at.right() - chip - look.length(token::SPACE_1), at.top() + look.length(token::SPACE_1)), size(chip, chip));
+            window.paint_quad(quad(corner, chip / 2., look.color(token::BG_RAISED), edge, hue, BorderStyle::Solid));
+            let inset = look.length(token::SPACE_1) / 2.;
+            let glyph = Bounds::new(point(corner.left() + inset, corner.top() + inset), size(chip - inset * 2., chip - inset * 2.));
+            let _ = window.paint_svg(glyph, crate::assets::icon_path("check"), None, TransformationMatrix::unit(), hue, cx);
+        } else if hovered.as_deref() == Some(name.as_str()) {
+            window.paint_quad(quad(*at, radius, gpui::transparent_black(), edge, look.color(token::BORDER_STRONG), BorderStyle::Solid));
         }
         if score.focus.as_deref() == Some(name.as_str()) {
             let two = edge * 2.;
             let ring = Bounds::new(point(at.left() - two, at.top() - two), size(at.size.width + two * 2., at.size.height + two * 2.));
             window.paint_quad(quad(ring, radius + two, gpui::transparent_black(), two, look.color(token::EDGE_FOCUS), BorderStyle::Solid));
         }
-        let said = match mark {
-            Some(true) => format!("{}: {name}, kept", score.take),
-            Some(false) => format!("{}: {name}, dropped", score.take),
-            None => format!("{}: {name}", score.take),
-        };
-        crate::labels::note(if score.sent { Role::Group } else { Role::Button }, said, *at, Some(radius), window, cx);
+        let said = if kept { format!("{}: {name}, kept", score.take) } else { format!("{}: {name}", score.take) };
+        crate::labels::note(if pressable { Role::Button } else { Role::Group }, said, *at, Some(radius), window, cx);
     }
     // The pointer moving onto another part, or off them, draws the faint outline again.
-    if !score.sent && !found.is_empty() {
+    if pressable && !found.is_empty() {
         window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, _| {
             if phase != DispatchPhase::Bubble {
                 return;

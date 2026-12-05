@@ -623,6 +623,18 @@ pub static WALKS: &[Walk] = &[
         ],
     },
     Walk {
+        name: "score-takes",
+        title: "Score takes: pick one take, keep a part of another, and send",
+        screen: Screen::Jobs,
+        scenario: "score-takes",
+        steps: &[
+            step("A press on a Job opens it on its takes, each with Pick at its head", Verb::Press, "row", "Native Bridge foundation"),
+            step("Pick makes a take your answer: a Your pick chip, a tint on its frame, and every part of it kept", Verb::PressWithin("article", "Takes: Which parts of each document stay?", "Pick: Incident"), "radio", "Your pick: Incident"),
+            step("A press on a part of another take keeps it too", Verb::Open("button", "Design review: header"), "button", "Design review: header, kept"),
+            step("Send sends the pick and the parts kept; every other part goes as dropped, and the artifact reads Marked", Verb::PressWithin("article", "Takes: Which parts of each document stay?", "Send"), "status", "Sample documents: Marked"),
+        ],
+    },
+    Walk {
         name: "native-today",
         title: "Native changes waiting on you",
         screen: Screen::All,

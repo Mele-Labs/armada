@@ -39,6 +39,12 @@ fn command_picks_add_options_to_a_quiz_question() {
     plays("quiz-multi-pick");
 }
 
+/// A score vote on the Needs you card: Pick on one take, a part of another kept, and Send.
+#[test]
+fn a_score_vote_picks_a_take_keeps_a_part_of_another_and_sends() {
+    plays("score-takes");
+}
+
 /// A Job whose only wait is its plan: the band has no fold and opens no empty panel, and a press on it
 /// opens the plan to review.
 #[test]
