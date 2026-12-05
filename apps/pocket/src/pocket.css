@@ -423,17 +423,29 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
    the badge's height and type, so the chip now and the muted steps after it sit on one baseline. */
 .pk-first__steps {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
   gap: var(--space-2);
+  min-width: 0;
   margin: 0;
   padding: 0;
   list-style: none;
 }
+/* One row: the step now keeps its chip whole, and the next one's words give way first. */
 .pk-first__steps > li {
   display: inline-flex;
+  flex: none;
   align-items: center;
   height: var(--h-badge);
+}
+.pk-first__steps > li.pk-first__step--next {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.pk-first__words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .pk-first__step {
   gap: var(--space-1);
@@ -455,6 +467,91 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
   color: var(--fg-muted);
   font-size: var(--text-sm);
   line-height: var(--leading-sm);
+}
+/* An artifact's ask inside the first card has no card of its own: what it is for as a line under the question, then its
+   pictures as wide as the card at their own shape, each pressed to open it, with the open glyph on its corner. */
+.pk-ask-art {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+.pk-first__head + .pk-ask-art:has(> .pk-ask-art__for:first-child) {
+  margin-top: calc(var(--space-2) * -1);
+}
+.pk-ask-art__for {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  line-height: var(--leading-sm);
+  text-align: left;
+}
+.pk-ask-art__for > span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.pk-ask-art__for[data-whole] > span {
+  display: block;
+}
+.pk-ask-art__for .pk-bc__link {
+  margin-left: var(--space-2);
+}
+.pk-ask-art__shot {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+}
+.pk-ask-art__press {
+  position: relative;
+  display: block;
+  width: 100%;
+  max-height: 70vh;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--bg-sunken);
+  cursor: zoom-in;
+  overflow: hidden;
+}
+.pk-ask-art__press:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-ring-offset);
+}
+.pk-ask-art__press > .pk-art__shot {
+  height: auto;
+}
+.pk-ask-art__open {
+  position: absolute;
+  top: var(--space-2);
+  right: var(--space-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--h-control);
+  height: var(--h-control);
+  border-radius: var(--radius-md);
+  background: var(--bg-overlay);
+  color: var(--fg-muted);
+}
+/* A draft's text stands on the same ground as a picture, so it reads as the thing asked about and not as the card's words. */
+.pk-ask-art__text {
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--bg-sunken);
+}
+.pk-ask-art .armada-button,
+.pk-ask-art .pk-bc__act {
+  height: auto;
+  min-height: var(--h-title-bar);
+}
+.pk-ask-art .pk-bc__foot {
+  padding: 0;
+  border-top: 0;
 }
 .pk-ask .pk-choices {
   margin-top: 0;
