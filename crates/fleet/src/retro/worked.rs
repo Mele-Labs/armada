@@ -18,7 +18,7 @@ impl Fleet {
     /// `get_retro_worked_with`. **Empty until a retro is written**, never a 404 for a Job Fleet knows.
     pub async fn read_worked_with(&self, session_id: &str) -> Result<WorkedWith, Refusal> {
         let (_, entries) = self.worked_of(session_id).await?;
-        Ok(WorkedWith { entries })
+        Ok(WorkedWith { entries, nothing_to_add: Vec::new() })
     }
 
     /// `hand_retro_worked_with`: one message of his to the Job naming each update, then each kept handed. **Nothing is

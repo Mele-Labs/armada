@@ -190,6 +190,8 @@ pub fn served(retro_id: i64, kept: Vec<KeptWorked>) -> Vec<WorkedEntry> {
                     place: one.place,
                     lands: read(&one.lands)?,
                     handed: one.handed_at.is_some(),
+                    change: Default::default(),
+                    lines: Vec::new(),
                 },
                 id: one.entry_id,
                 kind: read(&one.kind)?,

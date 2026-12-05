@@ -832,8 +832,8 @@ pub use retro::{
 };
 pub use retro_session::{FiledHow, LessonFiled, LessonSessionStarted, LessonsSessionStarted, StartLessonsSession};
 pub use retro_worked::{
-    HandWorked, WorkedAnswered, WorkedEntry, WorkedKind, WorkedLands, WorkedOffer, WorkedSuggestion, WorkedTouched,
-    WorkedWith,
+    HandWorked, WorkedAnswered, WorkedChange, WorkedEntry, WorkedKind, WorkedLands, WorkedLine, WorkedMark, WorkedOffer,
+    WorkedSuggestion, WorkedTouched, WorkedWith,
 };
 pub use retro_review::{
     AskLessonAnswer, AskRole, AskTurn, LessonAsk, LessonReview, ReviewEntry, ReviewLessons,

@@ -28,7 +28,7 @@ impl Retros for FakeDaemon {
     }
 
     async fn get_retro_worked_with(&self, _session_id: String) -> Result<ipc::WorkedWith, Refusal> {
-        Ok(ipc::WorkedWith { entries: Vec::new() })
+        Ok(ipc::WorkedWith { entries: Vec::new(), nothing_to_add: Vec::new() })
     }
 
     async fn hand_retro_worked_with(
@@ -36,7 +36,7 @@ impl Retros for FakeDaemon {
         _session_id: String,
         _hand: ipc::HandWorked,
     ) -> Result<ipc::WorkedWith, Refusal> {
-        Ok(ipc::WorkedWith { entries: Vec::new() })
+        Ok(ipc::WorkedWith { entries: Vec::new(), nothing_to_add: Vec::new() })
     }
 
     async fn list_lessons(

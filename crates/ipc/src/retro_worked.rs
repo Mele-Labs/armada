@@ -10,6 +10,9 @@ use serde::{Deserialize, Deserializer, Serialize};
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WorkedWith {
     pub entries: Vec<WorkedEntry>,
+    /// The names of the entries it read or changed that its retro suggested nothing for, in the record's order.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub nothing_to_add: Vec<String>,
 }
 
 /// One feature or design entry the Job worked with, read off Fleet's record.
@@ -54,6 +57,38 @@ pub struct WorkedSuggestion {
     /// Handed to the Job already. Absent is not handed.
     #[serde(default)]
     pub handed: bool,
+    /// What the change does to the page: adds lines, takes lines out, or both.
+    #[serde(default)]
+    pub change: WorkedChange,
+    /// The change drawn in place: the section's lines as they read now, the ones it takes out and the ones it adds, in
+    /// page order. Empty where Fleet could not read the page, and the change is then [`Self::words`] alone.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub lines: Vec<WorkedLine>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkedChange {
+    #[default]
+    Add,
+    Remove,
+    Replace,
+}
+
+/// One line of a section with a suggestion drawn in it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WorkedLine {
+    pub text: String,
+    pub mark: WorkedMark,
+}
+
+/// Whether a line stays, goes, or comes with the change.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorkedMark {
+    Kept,
+    Removed,
+    Added,
 }
 
 /// What a suggestion writes: a section of a feature page, a house pattern, or a doc.
@@ -91,6 +126,10 @@ pub struct WorkedAnswered {
     pub words: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub place: Option<String>,
+    /// Lines of the section, word for word, that the change takes out. Empty adds [`Self::words`] alone; with
+    /// empty words it only takes them out.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub removes: Vec<String>,
 }
 
 /// One suggestion of a model's answer, or whatever it wrote in that place instead.
