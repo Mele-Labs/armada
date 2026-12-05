@@ -134,6 +134,8 @@ pub struct Window {
     pub url: String,
     pub title: String,
     pub since: String,
+    /// When its build began, while it is still building: it asks nothing of him until it is built.
+    pub building_since: Option<String>,
 }
 
 /// What [`Fleet::waiting_from`] needs from the store: SQL only, taken under the lock.
@@ -447,7 +449,7 @@ pub fn merged(
         place: None,
         confirmed: false,
         holders: Vec::new(),
-        creating_since: None,
+        creating_since: one.building_since.as_deref().map(Instant::carried),
         create_refused: None,
         artifact: None,
         goal_met: None,
@@ -634,6 +636,7 @@ impl Fleet {
                     .cloned()
                     .unwrap_or_else(|| one.target.clone()),
                 since: one.changed_at.as_str().max(one.since.as_str()).to_string(),
+                building_since: super::walking::building_since(&rows, &one.target),
             })
             .collect();
         let ended = session.state == store::SessionState::Ended;
