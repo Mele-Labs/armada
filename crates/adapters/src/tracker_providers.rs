@@ -12,7 +12,7 @@
 use std::sync::Arc;
 
 use adapter_traits::{
-    Backlog, IssueAddress, IssueWrite, LinkLookup, LookupCall, NotTracked, OpenIssue, QueryGuide, ReadIssue, TicketState, Tool,
+    Backlog, CleanupQueue, IssueAddress, IssueWrite, LinkLookup, LookupCall, NotTracked, OpenIssue, QueryGuide, ReadIssue, TicketState, Tool,
     ToolInstalled, Tracker, TrackerChoice, TrackerWrites, Trackers,
 };
 
@@ -90,6 +90,10 @@ impl Trackers for TrackersByProvider {
         ticket_words_over(choice)
     }
 
+    fn cleanup_queue(&self, in_repo: &str) -> Option<Arc<dyn CleanupQueue + Send + Sync>> {
+        cleanup_queue_in(in_repo)
+    }
+
     fn writer(&self, choice: &TrackerChoice) -> Arc<dyn TrackerWrites + Send + Sync> {
         writer_over(choice, None)
     }
@@ -115,6 +119,13 @@ pub(crate) fn backlog_over(choice: &TrackerChoice) -> Option<Arc<dyn Backlog + S
         Chosen::Beads => Some(Arc::new(BeadsTracker::over())),
         _ => None,
     }
+}
+
+/// The cleanup queue of the repository at `in_repo`: beads', where its main checkout holds a `.beads` folder.
+/// **Until a project says whether cleanup is on, the folder says it.**
+pub(crate) fn cleanup_queue_in(in_repo: &str) -> Option<Arc<dyn CleanupQueue + Send + Sync>> {
+    let kept = beads_tracker::main_checkout(std::path::Path::new(in_repo)).join(".beads").is_dir();
+    kept.then(|| Arc::new(BeadsTracker::over()) as Arc<dyn CleanupQueue + Send + Sync>)
 }
 
 /// What makes a saved rule's writes to the tracker `choice` names. **The same choice as

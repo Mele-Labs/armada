@@ -53,6 +53,7 @@ mod the_persons_own;
 mod pull_request_opened;
 mod logbook;
 mod teaching;
+mod standing_rules;
 mod preferences;
 mod reconciling;
 mod retros;

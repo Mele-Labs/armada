@@ -52,7 +52,7 @@ fn joined(mut held: Vec<Member>, added: Member) -> Vec<Member> {
 /// The links, by reference and number, are the second part.
 pub fn kept_row_of(row: &ProjectRow) -> (KeptProjectRow, Vec<String>, Vec<u64>) {
     match row {
-        ProjectRow::Task { id, manifest_id, title, notes, state, parent, issues, pulls, .. } => {
+        ProjectRow::Task { id, manifest_id, title, notes, state, parent, issues, pulls, stage, links, folded_into, added_by, .. } => {
             let state = match state {
                 ProjectTaskState::Open | ProjectTaskState::Held => KeptTaskState::Open,
                 ProjectTaskState::Done => KeptTaskState::Done,
@@ -65,6 +65,7 @@ pub fn kept_row_of(row: &ProjectRow) -> (KeptProjectRow, Vec<String>, Vec<u64>) 
                 parent: parent.clone(),
                 issues: Vec::new(),
                 pulls: Vec::new(),
+                idea: crate::project_ideas::idea_sent(*stage, links, folded_into, added_by.as_ref()),
             };
             let kept = KeptProjectRow { id: id.clone(), manifest_id: manifest_id.as_str().to_string(), item };
             (kept, issues.iter().map(|one| one.issue.clone()).collect(), pulls.iter().map(|one| one.number).collect())

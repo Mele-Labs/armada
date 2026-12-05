@@ -70,6 +70,8 @@ mod autopilots;
 /// Kit's MCP servers, and each Manifest's word over one. `#1275`.
 mod kit;
 mod kit_files;
+/// A file in any copy, read and saved, and an edit in his checkout handed to a new Job.
+mod file_copies;
 /// Share: pieces made into a package, read, added to Kit, and bound.
 mod sharing;
 /// The build Fleet runs on, read, and the restart onto another.
@@ -127,6 +129,7 @@ mod retros;
 mod logbook;
 /// What a person taught, and the entry and mods they keep.
 mod teaching;
+mod standing_rules;
 mod routes;
 mod too_large;
 mod scoped;
@@ -168,7 +171,7 @@ mod tests;
 pub use acting::{asked_by, asking, carrying, via, BRIDGE, CALLER_HEADER, MAC, MAC_HEADER, PHONE};
 pub use daemon::{
     offerable, Accounts, Admitting, AppRuns, Asides, Authoring, Commands, Conversations, Daemon,
-    Autopilots, WordsReach, HostedSessions, Issues, JudgeReadings, Lifecycles, Logbook, Margins, Teaching, Mods, Clashing, OtherMacs,
+    Autopilots, WordsReach, HostedSessions, Issues, JudgeReadings, Lifecycles, Logbook, Margins, Teaching, StandingRulesKept, Mods, Clashing, OtherMacs,
     Features, Graphs, Projects, PullRequestPanel, PullRequests, Queries, Redirector, Refusal, Rehearsing, Requests, Retros, RunsAsked, Sessions, Settings, SharedHome, Steerer,
     SealedPage, ShownFile, StoredFile, Story, Studios, Watches, ActAnswered, ActBegun, ActTurn, TerminalShared, CONVERSATION_PIECE,
 };

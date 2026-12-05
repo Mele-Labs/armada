@@ -76,6 +76,30 @@ pub fn asks_from_started(job: &str) -> &'static [(&'static str, u32)] {
     }
 }
 
+/// The Jobs Job `job` started whose Needs you rows join its own marked `from` that Job, as Fleet sends them since 1 Dec 2026.
+/// Fixture only: on `needs-you-flat` Documents written as blocks started Block schema and the first six blocks.
+pub fn rows_from_started(job: &str) -> &'static [&'static str] {
+    if scenario_is("needs-you-flat") && job == "mock-01" {
+        &["mock-02"]
+    } else {
+        &[]
+    }
+}
+
+/// Job `started`'s rows joined to `view`, each in the section Fleet gives it and marked as that Job's, titled `title`.
+pub fn join_started(view: &mut NeedsYou, started: &str, title: &str, items: &[WaitingItem], away: &dyn Fn(&str) -> bool) {
+    let from = ipc::StartedFrom { session_id: ipc::SessionId::carried(started), title: title.to_string() };
+    for mut section in needs_you(started, items, away).sections {
+        for row in &mut section.rows {
+            row.from = Some(from.clone());
+        }
+        match view.sections.iter_mut().find(|one| one.kind == section.kind) {
+            Some(one) => one.rows.append(&mut section.rows),
+            None => view.sections.push(section),
+        }
+    }
+}
+
 /// Whether the scenario last named is this one.
 pub fn scenario_is(name: &str) -> bool {
     SCENARIO.lock().is_ok_and(|named| named.as_str() == name)
@@ -198,6 +222,7 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         "review-asks" => include_bytes!("../fixtures/review-asks.json"),
         // Quiz tool for Jobs asking a plan, takes and a draft, and Quiz page in Pocket, a Job it started, a question.
         "one-ask" => include_bytes!("../fixtures/one-ask.json"),
+        "needs-you-flat" => include_bytes!("../fixtures/needs-you-flat.json"),
         // The same Jobs: the first owing a draft and two native walks, Audit the docs index a draft whose
         // row has gone, and Quiet the write-clash notices a page alone.
         // The web walk's scenario: these Jobs, the first owing one walk, of a local page.
@@ -608,6 +633,9 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     if scenario == "one-ask" {
         review_asks_ages(&mut sessions, &ONE_ASK_AGES);
     }
+    if scenario == "needs-you-flat" {
+        review_asks_ages(&mut sessions, &FLAT_AGES);
+    }
     if scenario == "claim-waits" {
         claim_waits(&mut sessions)?;
     }
@@ -931,6 +959,8 @@ const REVIEW_ASK_AGES: [(&str, i64); 7] =
 
 /// How long ago each `one-ask` ask was put, in minutes.
 const ONE_ASK_AGES: [(&str, i64); 5] = [("plan:1", 42), ("agent-rounds", 30), ("draft:dra-101", 22), ("agent-width", 12), ("try:mock-01", 3)];
+/// How long ago each ask of `needs-you-flat` was raised, in minutes: the started Job's question a minute ago.
+const FLAT_AGES: [(&str, i64); 3] = [("agent-margin", 1), ("agent-return", 6), ("handoff:ho-7", 14)];
 
 fn review_asks_ages(sessions: &mut [SessionRecord], ages: &[(&str, i64)]) {
     for one in sessions.iter_mut() {
@@ -1277,6 +1307,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "review-grouped" => include_bytes!("../fixtures/review-grouped-threads.json"),
         "review-asks" => include_bytes!("../fixtures/review-asks-threads.json"),
         "one-ask" => include_bytes!("../fixtures/one-ask-threads.json"),
+        "needs-you-flat" => include_bytes!("../fixtures/needs-you-flat-threads.json"),
         "option-pictures" => include_bytes!("../fixtures/job-threads.json"),
         // The same threads, and the first Job's agent showing three commands to run.
         "run-commands" => include_bytes!("../fixtures/run-threads.json"),
@@ -1914,6 +1945,8 @@ pub fn page_source(page: &str, revision: u32, his: &[String]) -> Result<String, 
         ("check-bay.json", 1..=4) => Ok(include_str!("../fixtures/blocks-check-bay.json").to_string()),
         // The design page written as blocks.
         ("better-way-of-working.json", 1..=20) => Ok(include_str!("../fixtures/blocks-better-way-of-working.json").to_string()),
+        // A block document only to read, named by its absolute path as Fleet names one.
+        (crate::mock_parts::PAGE_ALONE, 1) => Ok(include_str!("../fixtures/blocks-block-documents.json").to_string()),
         _ => Err(format!("revision {revision} of `{page}` is not kept")),
     }
 }
@@ -2036,8 +2069,27 @@ pub fn lead_picture(job: &str) -> Option<Vec<u8>> {
     }
 }
 
-/// The Job an item's Resolve now starts in `done-card`.
+/// The Job an item's Resolve alone starts in `done-card`.
 pub const LESSON_JOB: &str = "mock-44";
+
+/// The one Job the retro's Start one Job starts in `done-card`.
+pub const LESSONS_JOB: &str = "mock-45";
+
+/// What the retro's File for cleanup puts each ticked item in, in `done-card`: the walk's last item is added to an
+/// open issue that says it already, and every other is filed as a new one.
+pub fn lessons_filed(ids: &[String]) -> Vec<ipc::LessonFiled> {
+    let landed = |id: &String, issue: String, how| ipc::LessonFiled { lesson_id: id.clone(), how, issue: Some(issue), why: None };
+    ids.iter()
+        .enumerate()
+        .map(|(at, id)| match id.as_str() {
+            "mock-42:1:6" => landed(id, "armada-c7q2".into(), ipc::FiledHow::Added),
+            _ => landed(id, format!("armada-x1k{}", at + 3), ipc::FiledHow::Filed),
+        })
+        .collect()
+}
+
+/// How long the mock's cleanup queue takes over each item, as `bd` takes seconds.
+pub const FILING_EACH: std::time::Duration = std::time::Duration::from_millis(2000);
 
 /// What `GET /sessions/{id}/retro` answers in the scenario last named: the written one of `done-card`.
 pub fn retro(job: &str) -> Option<Vec<u8>> {
@@ -2120,7 +2172,16 @@ pub fn patches(key: &str) -> Option<ipc::PullRequestFilePatches> {
     }
     let pulls = ipc::decode::<Pulls>("pull request patches", include_bytes!("../fixtures/panes-patches.json"))
         .unwrap_or_else(|why| panic!("the patches fixture does not decode: {why}"));
-    pulls.pulls.into_iter().find(|one| one.key == key).map(|one| one.patches)
+    pulls.pulls.into_iter().find(|one| one.key == key).map(|one| one.patches).or_else(|| crate::mock_pull_files::patches(key))
+}
+
+/// A file of a pull request whole at one side, as `GET /pull_request_file_contents/:repository/:number` answers it, by
+/// `manifest#number`: `None` where the mock holds nothing for that pull request.
+pub fn pull_file_content(key: &str, path: &str, side: ipc::PullRequestSide) -> Option<Result<ipc::RepositoryFile, String>> {
+    if !panes_named() {
+        return None;
+    }
+    crate::mock_pull_files::content(key, path, side)
 }
 
 /// A Job's branch as `GET /sessions/branch_patch?session_id=` answers it, by the Job's id.
@@ -2180,7 +2241,7 @@ pub fn pull_page(key: &str) -> Option<ipc::PullRequestPage> {
         return None;
     }
     let pages = ipc::decode::<Pages>("pull request pages", include_bytes!("../fixtures/pulls-pages.json")).unwrap_or_else(|why| panic!("the pull request pages fixture does not decode: {why}"));
-    pages.pulls.into_iter().find(|one| one.key == key).map(|one| one.page)
+    pages.pulls.into_iter().find(|one| one.key == key).map(|one| crate::mock_pull_files::grown(key, one.page))
 }
 
 /// The range since a person last looked, as `GET /pull_request_compares/:repository/:number` answers it, by

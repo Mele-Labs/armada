@@ -88,6 +88,7 @@ impl Fleet {
                 .iter()
                 .any(|one| !one.left_out().is_empty()),
             disk: self.disk_health().await,
+            build: Some(self.running_build()),
         })
     }
 

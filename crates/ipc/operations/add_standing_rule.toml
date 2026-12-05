@@ -1,0 +1,9 @@
+[operations.add_standing_rule]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Keep a standing rule: Fleet tells every live Job once on its next turn, and gives every new Job the active list as it starts"
+notes = """
+`POST /standing_rules`, body `{text, added_by?}`; `added_by` is `person` where absent. Answers `{id, text, added_by, added_at}`. An empty `text` is a 422 `fleet.standing_rule_empty`. **Nothing is built or sent per Job**: the rule waits in Fleet's store and is told as a notice `standing_rule`, once for each (rule, Job).
+"""

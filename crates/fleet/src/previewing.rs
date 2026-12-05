@@ -257,6 +257,7 @@ impl Fleet {
         let at = self.now().as_str().to_string();
         let mut ready = Vec::new();
         let mut theirs = Vec::new();
+        let mut moved = BTreeSet::new();
         {
             let mut store = self.store().lock().await;
             for (entry, verdict) in order.into_iter().zip(verdicts) {
@@ -275,10 +276,15 @@ impl Fleet {
                     theirs.push((entry, state, why, files));
                     continue;
                 };
-                let _ = match &verdict {
-                    Verdict::Ready => store.keep_preview_checked(session, &entry.branch, &entry.tip, READY, None, &[], &at),
-                    Verdict::Failed(broke) => store.keep_preview_checked(session, &entry.branch, &entry.tip, FAILED, Some(&broke.why), &broke.files, &at),
+                let was = store.preview_offered_of(session, &entry.branch).ok().flatten().map(|offer| offer.state);
+                let (state, written) = match &verdict {
+                    Verdict::Ready => (READY, store.keep_preview_checked(session, &entry.branch, &entry.tip, READY, None, &[], &at)),
+                    Verdict::Failed(broke) => (FAILED, store.keep_preview_checked(session, &entry.branch, &entry.tip, FAILED, Some(&broke.why), &broke.files, &at)),
                 };
+                // Its Ready to try item stands only while the offer is Ready, so a change of state goes out on the Job's list.
+                if matches!(written, Ok(true)) && was.as_deref() != Some(state) {
+                    moved.insert(session.to_string());
+                }
                 if verdict == Verdict::Ready {
                     ready.push((entry.branch, entry.tip));
                 }
@@ -286,6 +292,9 @@ impl Fleet {
         }
         *self.previewing().main_seen.lock().expect("not poisoned") = seen;
         self.partner_verdicts_kept(theirs);
+        for session in &moved {
+            let _ = self.published_hosted(session).await;
+        }
         self.preview_pushed(&checkout, ready).await;
         self.preview_moved().await;
         self.preview_offers_told().await;

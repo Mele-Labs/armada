@@ -1895,6 +1895,66 @@
    "overridden_by_env": null
   },
   {
+   "key": "code.textSize",
+   "group": "Appearance",
+   "section": "Code",
+   "title": "Text size",
+   "description": "How large code in a diff is drawn.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 10,
+    "max": 18,
+    "unit": "px"
+   },
+   "default": 12,
+   "value": 12,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "code.lineHeight",
+   "group": "Appearance",
+   "section": "Code",
+   "title": "Line height",
+   "description": "How tall each line of code in a diff stands, the room between lines included.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 14,
+    "max": 32,
+    "unit": "px"
+   },
+   "default": 20,
+   "value": 20,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "code.tabWidth",
+   "group": "Appearance",
+   "section": "Code",
+   "title": "Tab width",
+   "description": "How many columns a tab in code takes, so an indent made of tabs draws that wide.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 8,
+    "unit": "columns"
+   },
+   "default": 4,
+   "value": 4,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
    "key": "thread.look",
    "group": "Appearance",
    "section": "Thread",

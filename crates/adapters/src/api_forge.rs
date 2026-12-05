@@ -537,6 +537,17 @@ impl Forge for ApiForge {
         )
     }
 
+    // Not yet read over the API: gh's, unchanged.
+    fn pull_request_file_at(
+        &self,
+        in_repo: &str,
+        pull_request: &str,
+        path: &str,
+        side: adapter_traits::FileSide,
+    ) -> Option<adapter_traits::FileAt> {
+        self.gh.pull_request_file_at(in_repo, pull_request, path, side)
+    }
+
     fn pull_request_comments(&self, in_repo: &str, number: u64) -> Option<Vec<adapter_traits::PullComment>> {
         self.read(
             in_repo,

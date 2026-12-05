@@ -434,11 +434,11 @@ fn a_refused_file_leaves_the_policy_in_force() {
     let (manifest, reloads) = reloadable(&repository.manifest());
 
     repository.save(&format!(
-        "{PATIENT}auto_merge: checks-pass\npoke_limit: 4\n"
+        "{PATIENT}auto_merge: checks-pass\nreview_gate: not-a-gate\n"
     ));
     reloads
         .reread()
-        .expect_err("a key at the top level nothing reads");
+        .expect_err("a live key whose value nothing reads");
 
     assert_eq!(manifest.auto_merge(), AutoMerge::ChecksPass);
 }

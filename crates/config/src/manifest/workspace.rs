@@ -142,7 +142,17 @@ impl Manifest {
             })?;
         let mut out: Vec<Refusal> = Vec::new();
         match read(path, &root, placed, &mut out) {
-            Some(manifest) if out.is_empty() => Ok(manifest),
+            Some(manifest) if out.is_empty() => {
+                // Ignored, not refused: this build may be older than the file.
+                if !manifest.unknown_keys().is_empty() {
+                    eprintln!(
+                        "{}: ignoring top-level keys this build does not read: {}",
+                        path.display(),
+                        manifest.unknown_keys().join(", ")
+                    );
+                }
+                Ok(manifest)
+            }
             _ => Err(LoadError::Refused {
                 path: path.to_path_buf(),
                 refusals: out,

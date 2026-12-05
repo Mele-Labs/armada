@@ -58,6 +58,7 @@
 @import "./compositions/LinkedSession/LinkedSession.css";
 @import "./compositions/SketchScene/SketchScene.css";
 @import "./compositions/SketchScene/ScreenView.css";
+@import "./compositions/BlockPage/BlockPage.css";
 /* Every @import below this rule is ignored, since an @import after a rule is
    invalid CSS. Removing it changes most screens: armada-13hm. */
 .armada-late-imports-ignored {
@@ -78,6 +79,7 @@
 @import "./compositions/PullRequestChip/PullRequestChip.css";
 @import "./compositions/AdversarialReview/AdversarialReview.css";
 @import "./compositions/SessionThread/DraftRow.css";
+@import "./compositions/SessionThread/WalkRow.css";
 @import "./compositions/HeldSlots/HeldSlots.css";
 @import "./compositions/SessionThread/thread-keys.css";
 @import "./compositions/SessionThread/SubagentRow.css";

@@ -879,6 +879,14 @@ impl MockFleet {
             parent: None,
             issues: Vec::new(),
             pulls: Vec::new(),
+            stage: Default::default(),
+            proposed: None,
+            last_move: None,
+            links: Vec::new(),
+            test: None,
+            folded_into: Vec::new(),
+            page: false,
+            added_by: None,
         };
         if let Some(one) = self.projects.projects.iter_mut().find(|one| one.id == "storefront") {
             one.rows = (1..=4).map(task).collect();
@@ -940,6 +948,14 @@ impl MockFleet {
             parent: None,
             issues: Vec::new(),
             pulls: Vec::new(),
+            stage: Default::default(),
+            proposed: None,
+            last_move: None,
+            links: Vec::new(),
+            test: None,
+            folded_into: Vec::new(),
+            page: false,
+            added_by: None,
         };
         let member = |repository: &str| ipc::ProjectMember { manifest_id: ipc::ManifestId::carried(repository), folder: None };
         let own = ipc::Project {

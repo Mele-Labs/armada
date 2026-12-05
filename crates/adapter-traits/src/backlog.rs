@@ -6,6 +6,7 @@
 //! answers [`Trackers::backlog`](crate::Trackers::backlog) is.
 
 use alloc::string::String;
+use alloc::vec::Vec;
 
 use crate::NotTracked;
 
@@ -93,4 +94,27 @@ pub trait Backlog {
     /// Close `reference` and every child under it, at any depth, that is not closed yet, each with
     /// `reason`. One already closed keeps the reason it was closed with.
     fn close_tree(&self, in_repo: &str, reference: &str, reason: &str) -> Result<(), NotTracked>;
+}
+
+/// An open issue a [`CleanupQueue`] search found: its reference and its title. **The title is compared, never
+/// shown**, so it is not wrapped as text from outside.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct QueuedIssue {
+    pub reference: String,
+    pub title: String,
+}
+
+/// The queue a project's Cleanup Job works: where a retro's ticked items are filed as bugs, or added to an open
+/// issue that already says the same. Answered by [`Trackers::cleanup_queue`](crate::Trackers::cleanup_queue) for a
+/// repository that keeps one.
+pub trait CleanupQueue {
+    /// The open issues whose title holds `words`, best first.
+    fn open_matching(&self, in_repo: &str, words: &str) -> Result<Vec<QueuedIssue>, NotTracked>;
+
+    /// File `title` with `body` as a bug at `priority`, 0 the highest, and its reference. **Not idempotent**, as
+    /// [`Backlog::file`] is not.
+    fn file_bug(&self, in_repo: &str, title: &str, body: &str, priority: u8) -> Result<String, NotTracked>;
+
+    /// Add `text` to `reference` as a comment.
+    fn comment(&self, in_repo: &str, reference: &str, text: &str) -> Result<(), NotTracked>;
 }

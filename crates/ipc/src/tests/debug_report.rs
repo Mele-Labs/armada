@@ -11,6 +11,9 @@ Install
   armada            0.14.2
   runs from         ~/Applications/Armada.app/Contents/Resources/bin/armada
   armada resolves   no
+  commit            0123456789abcdef0123456789abcdef01234567
+  started           2026-11-02T08:00:00Z
+  binary built      none
   agent cli         2.1.310
 
 Mod
@@ -54,6 +57,9 @@ Install
   armada            0.14.2
   runs from         ~/Applications/Armada.app/Contents/Resources/bin/armada
   armada resolves   no
+  commit            0123456789abcdef0123456789abcdef01234567
+  started           2026-11-02T08:00:00Z
+  binary built      none
   agent cli         2.1.310
 
 Fleet   did not answer
@@ -80,6 +86,7 @@ fn install() -> Install {
         resolves: false,
         harness: "agent cli".into(),
         harness_version: Some("2.1.310".into()),
+        build: crate::FleetBuild { commit: Some("0123456789abcdef0123456789abcdef01234567".into()), started_at: "2026-11-02T08:00:00.123Z".into(), binary_built_at: None },
     }
 }
 

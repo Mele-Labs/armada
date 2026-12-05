@@ -19,6 +19,13 @@
   notes = "Proposed 16 Nov 2026 for the native PR tab's status plate, `Conflicts`, in the failed hue, and its Conflicts and No conflicts facts at 12px. The branch against its base."
 
 [[icons.git-branch.usage]]
+  means = "A pull request's branch and the branch it merges into, on its chip under the title"
+  group = "PR tab"
+  size = "12px"
+  status = "Proposed"
+  notes = "Proposed 4 Dec 2026 with the two-line head of the native PR tab. Drawn in `--fg-subtle` before `branch → base` in mono. Tooltip `Branch and the branch it merges into`."
+
+[[icons.git-branch.usage]]
   means = "A Job's copy of a file, on the viewer's copy switch and its menu"
   group = "File viewer"
   size = "14px"

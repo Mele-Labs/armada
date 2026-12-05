@@ -36,6 +36,7 @@ mod retros;
 mod sessions;
 mod studios;
 mod teaching;
+mod standing_rules;
 mod watches;
 mod graphs;
 

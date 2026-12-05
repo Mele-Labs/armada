@@ -11,8 +11,8 @@
 use std::path::{Path, PathBuf};
 
 use adapter_traits::{
-    Backlog, BeadState, CopyMark, FromOutside, IssueField, IssueWrite, NotTracked, OpenIssue, QueryGuide, ReadIssue, TicketState,
-    Tracker, TrackerWrites,
+    Backlog, BeadState, CleanupQueue, CopyMark, FromOutside, IssueField, IssueWrite, NotTracked, OpenIssue, QueryGuide, QueuedIssue,
+    ReadIssue, TicketState, Tracker, TrackerWrites,
 };
 
 use crate::delivery::{last_line, said};
@@ -266,6 +266,58 @@ impl<R: Run> TrackerWrites for BeadsTracker<R> {
         }
         let args = bd_arguments(reference, write).map_err(|why| NotTracked::of(doing, why))?;
         self.written(in_repo, &args.iter().map(String::as_str).collect::<Vec<_>>(), doing)
+    }
+}
+
+/// How many open issues one cleanup search reads.
+const MATCHED: &str = "10";
+
+/// A search hit's id and title, one `@tsv` line each.
+const MATCH_FILTER: &str = r#"(if type == "array" then .[] else . end) | [(.id // ""), (.title // "")] | @tsv"#;
+
+impl<R: Run> CleanupQueue for BeadsTracker<R> {
+    /// `bd search`, which matches its words as one phrase within a title.
+    fn open_matching(&self, in_repo: &str, words: &str) -> Result<Vec<QueuedIssue>, NotTracked> {
+        let doing = "searching the cleanup queue";
+        let words = words.trim().trim_start_matches('-');
+        if words.is_empty() {
+            return Ok(Vec::new());
+        }
+        let text = self
+            .read(in_repo, &["search", words, "--status", "open", "-n", MATCHED], MATCH_FILTER, doing)?
+            .map_err(|said| refused(doing, said))?;
+        Ok(text
+            .lines()
+            .filter_map(|line| {
+                let (reference, title) = line.split_once('\t')?;
+                (!reference.is_empty()).then(|| QueuedIssue { reference: reference.to_string(), title: as_written(title) })
+            })
+            .collect())
+    }
+
+    fn file_bug(&self, in_repo: &str, title: &str, body: &str, priority: u8) -> Result<String, NotTracked> {
+        let doing = "filing a cleanup issue";
+        let priority = priority.to_string();
+        let args = ["create", "--title", title, "--description", body, "--type", "bug", "--priority", &priority, "--silent"];
+        let made = self.bd(in_repo, &args, doing)?;
+        if !made.status.success() {
+            return Err(NotTracked::of(doing, said(&made)));
+        }
+        let reference = last_line(&made);
+        match reference.is_empty() || reference.contains(char::is_whitespace) {
+            true => Err(NotTracked::of(doing, format!("it printed no issue id: {}", said(&made)))),
+            false => Ok(reference),
+        }
+    }
+
+    /// `--` before the text, so text that opens with a dash is not read as a flag.
+    fn comment(&self, in_repo: &str, reference: &str, text: &str) -> Result<(), NotTracked> {
+        let doing = "adding to a cleanup issue";
+        let reference = reference.trim();
+        if reference.is_empty() || reference.starts_with('-') {
+            return Err(NotTracked::of(doing, format!("`{reference}` is not an issue id")));
+        }
+        self.written(in_repo, &["comments", "add", reference, "--", text], doing)
     }
 }
 

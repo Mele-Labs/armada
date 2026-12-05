@@ -89,6 +89,8 @@ pub struct GraphPlot {
     gutter: f32,
     /// The time between two ticks of a time axis, in milliseconds, where the page sets it rather than the plot's width.
     x_every: Option<f64>,
+    /// No crosshair or readout under the pointer, as while a bar stands over the plot.
+    still: bool,
 }
 
 /// Where the plot's area stands inside its bounds, and the sums that place a value in it.
@@ -103,7 +105,7 @@ pub(super) struct Frame {
 
 impl GraphPlot {
     pub fn new(id: impl Into<ElementId>, chart: Rc<Chart>, inks: Inks) -> Self {
-        GraphPlot { id: id.into(), chart, inks, gutter: 0., x_every: None }
+        GraphPlot { id: id.into(), chart, inks, gutter: 0., x_every: None, still: false }
     }
 
     /// The plot laid out with its y labels' widest given rather than measured, as a drawing with no window is (`svg.rs`).
@@ -115,6 +117,12 @@ impl GraphPlot {
     /// A time axis ticked every `ms`, so graphs side by side tick alike whatever their y labels' width.
     pub fn x_every(mut self, ms: f64) -> Self {
         self.x_every = Some(ms);
+        self
+    }
+
+    /// The plot with no crosshair or readout under the pointer while `still`.
+    pub fn still(mut self, still: bool) -> Self {
+        self.still = still;
         self
     }
 
@@ -556,6 +564,9 @@ impl Plot for GraphPlot {
     }
 
     fn tooltip_state(&self, position: Point<Pixels>, bounds: Bounds<Pixels>, _cx: &App) -> Option<TooltipState> {
+        if self.still {
+            return None;
+        }
         let chart = &self.chart;
         let (x, y) = (f32::from(position.x), f32::from(position.y));
         if let Some(arcs) = &chart.arcs {
@@ -694,7 +705,7 @@ impl Plot for GraphPlot {
                 .border_color(inks.axis)
                 .bg(inks.pill.opacity(0.86))
                 .shadow_md()
-                .child(readout);
+                .child(crate::labels::labelled(readout.id("chart-readout"), gpui::Role::Tooltip, "Chart readout"));
             Tooltip::new(cursor, bounds.size).glide(false).appearance(false).dots(dots).child(away)
         };
         let under = match (&chart.arcs, chart.scatter, self.has_bars()) {

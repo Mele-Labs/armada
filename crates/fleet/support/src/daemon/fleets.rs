@@ -95,6 +95,7 @@ pub fn fitted_over(
             // Never actually run: a fixture that starts a Job swaps this
             // Fleet's host with `hosting_sessions_on` first.
             agent_binary: "the-agent".to_string(),
+            codex_binary: None,
             // A port nothing is listening on. Attribution is planted in these
             // fixtures, so this is the other half of a pair no fake ever
             // matches on.

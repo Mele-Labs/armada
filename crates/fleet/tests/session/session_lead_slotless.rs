@@ -29,6 +29,7 @@ async fn leading(rig: &Rig, id: &SessionId) {
         started_at: "2026-12-03T10:00:00Z".to_string(),
         not_yet_at: None,
         ended_at: None,
+        release: None,
     };
     rig.fleet.store().lock().await.put_sub_project(&sub).expect("kept");
 }

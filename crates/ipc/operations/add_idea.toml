@@ -1,0 +1,13 @@
+[operations.add_idea]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Write down an idea from the owner's words in a project. Body: title, optional words (his words for it, kept as its notes) and optional project (the project's id; absent is the project you are in). The idea starts at stage idea with you as the one who added it. A title he removed from the project is refused, whoever added it, and the refusal says he removed it: do not write it back"
+notes = """
+`POST /projects/ideas`, body `AddIdea`: `project`, which may be left out for the project the Job is in, `title` and `words`, which may be left out. `docs/practices/protocol/projects.md`, *Ideas*. The idea starts at `idea` with `added_by` the Job. Answers `Projects` as `list_projects` does, and publishes it as `projects.changed`.
+
+**A Job's act** (`agent_access` is `Yes`): the Job is the one whose process holds the connection, and no body names one. A call no Job holds is refused with a 422 `fleet.idea_act_not_a_jobs`, and so is one for a project another of his Macs holds, with `fleet.other_mac_project_held` as a copy's act is.
+
+A 422 `fleet.project_blank` for a blank title, a 404 `fleet.no_such_project` for a `project` he has none of, and a 422 `fleet.idea_removed_by_him` for a title he removed from the project, whichever Job added it, saying he removed it.
+"""

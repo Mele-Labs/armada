@@ -497,14 +497,25 @@ pub fn perform(step: &Step, focus: &Focus, window: &mut Window, cx: &mut App) ->
         }
         Verb::Wheel(role, on, by) => {
             let role = role_named(role).ok_or_else(|| Missed(format!("no role named {role}")))?;
-            let drawn = cx
+            let at = cx
                 .try_global::<LabelBook>()
-                .and_then(|book| book.drawn(window.window_handle().window_id()).iter().rev().find(|drawn| drawn.role == role && drawn.name == on).cloned())
+                .and_then(|book| {
+                    let page = book.drawn(window.window_handle().window_id());
+                    let mut drawn = page.iter().rev().find(|drawn| drawn.role == role && drawn.name == on)?;
+                    // One scrolled wholly out of a short pane is pointed at where what holds it shows.
+                    while !shows(drawn) {
+                        match drawn.parent.and_then(|at| page.get(at)) {
+                            Some(holder) => drawn = holder,
+                            None => break,
+                        }
+                    }
+                    Some(drawn.shown.center())
+                })
                 .ok_or_else(|| Missed(format!("nothing named \"{on}\" to scroll")))?;
             window.dispatch_event(
                 PlatformInput::Scroll(gpui::ScrollEvent {
                     // The part a person can point at: a long list's middle can be under its pane's clip.
-                    position: drawn.shown.center(),
+                    position: at,
                     delta: gpui::ScrollDelta::Pixels(point(px(0.), px(-(by as f32)))),
                     modifiers: Modifiers::default(),
                     touch_phase: gpui::TouchPhase::Moved,
