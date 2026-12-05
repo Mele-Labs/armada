@@ -263,6 +263,8 @@ mod retro;
 mod review_runs;
 mod check_asks;
 pub use check_asks::KeptCheckAsk;
+mod component_proposals;
+pub use component_proposals::KeptComponentProposal;
 mod check_sets;
 pub use check_sets::{KeptCheckCard, KeptCheckMark, KeptCheckSet};
 pub mod review_lists_kept;
