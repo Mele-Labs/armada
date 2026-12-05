@@ -280,6 +280,8 @@ mod retro;
 /// 23.74.
 mod retro_review;
 mod retro_session;
+/// The retro's *What it worked with* part, and handing its updates to the Job.
+mod retro_worked;
 /// What Scan found in a repository nobody set up for Armada. **Evidence,
 /// never a proposal** — every finding carries the file it came from.
 mod scan;
@@ -355,6 +357,8 @@ mod prototype_pictures;
 mod style_sources;
 /// What a Job draws a `mock` with, read once. `get_design_catalogue`.
 mod design_catalogue;
+/// The Design place's library and the components a Job proposes to it. `get_design_library`.
+mod design_library;
 /// A Job's document put to the person, and his answer.
 mod document_answer;
 /// His comments in a page's margin, and the agent's answers and suggested edits.
@@ -383,6 +387,8 @@ mod needs_first;
 mod model_downshift;
 /// The agents' account signed out, for the whole Fleet.
 mod agent_sign_in;
+/// A harness Fleet installs and signs in on Bridge's press.
+mod harness_setup;
 /// What fills a session's context window.
 mod context_breakdown;
 /// What a session's agent knows, was told, and used each turn, and where each came from.
@@ -829,6 +835,10 @@ pub use retro::{
     RetroSession, RetroState, RetroWritten,
 };
 pub use retro_session::{FiledHow, LessonFiled, LessonSessionStarted, LessonsSessionStarted, StartLessonsSession};
+pub use retro_worked::{
+    HandWorked, WorkedAnswered, WorkedChange, WorkedEntry, WorkedKind, WorkedLands, WorkedLine, WorkedMark, WorkedOffer,
+    WorkedSuggestion, WorkedTouched, WorkedWith,
+};
 pub use retro_review::{
     AskLessonAnswer, AskRole, AskTurn, LessonAsk, LessonReview, ReviewEntry, ReviewLessons,
     SetAside,
@@ -912,6 +922,10 @@ pub use sketch_screen::{
 pub use package_manifest::{read_package_manifest, PackageManifest};
 pub use design_catalogue::{
     CatalogueArea, CatalogueAsked, CatalogueComponent, CatalogueContents, CataloguePattern, CatalogueToken, DesignCatalogue, TokenFamily, TokenGroup, TokenRole,
+};
+pub use design_library::{
+    AnswerComponent, ComponentChange, ComponentEntry, ComponentFile, ComponentKind, ComponentStanding, ComponentState, ComponentVerdict, DesignComponent, DesignLibrary,
+    ProposeComponent, COMPONENTS_FILE,
 };
 pub use style_sources::{KeptFont, KeptSheet, KeptStyles, StyleKind, StyleSource, StyleSources, StyleToken};
 pub use session_starts::{
@@ -1018,6 +1032,7 @@ pub use model_downshift::{
     ModelDownshift, ModelDownshiftState,
 };
 pub use agent_sign_in::AgentSignIn;
+pub use harness_setup::{HarnessProxy, HarnessSetup, HarnessSetups, HarnessSignedIn, InstallHarness, SignInHarness};
 pub use plan_usage::{
     PlanUsage, PlanWindow,
 };
@@ -1031,7 +1046,7 @@ pub use accounts::{
     SetUpSteps, SignInAppRegistration, SignInEnded, SignInOutcome, SignOut, SignedOut, UnmatchedRepository,
 };
 pub use setup::{
-    LeftOutWorkflow, ManifestFromKit, ManifestKitName, ManifestSummary, ModelChoices, ModelsRead, OfferedModel,
+    LeftOutWorkflow, ManifestFromKit, ManifestKitName, ManifestSummary, HarnessChoice, ModelChoices, ModelsRead, OfferedModel,
     Lands, OverriddenWorkflow, SaveWorkflow, StepPhase,
     WorkflowDefinition, WorkflowSaved, WorkflowScope, WorkflowStep, WorkflowSummary,
 };

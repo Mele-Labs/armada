@@ -44,7 +44,7 @@ fn the_diff() -> PullRequestDiff {
 }
 
 fn start(kind: ReviewRunKind, name: &str, again: bool) -> StartReviewRun {
-    StartReviewRun { number: 12, kind, name: name.into(), again, place: None, finding: None, since: None }
+    StartReviewRun { number: 12, kind, name: name.into(), again, place: None, finding: None, since: None, harness: None, model: None }
 }
 
 fn hunk(path: &str, old: (u64, u64), new: (u64, u64)) -> HunkRef {

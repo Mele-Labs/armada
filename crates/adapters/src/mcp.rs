@@ -104,6 +104,25 @@ pub fn publish_the_agents_door(
     Ok(Published::Written)
 }
 
+/// One Job's own servers, written whole into `at`: the agent's door as [`publish_the_agents_door`] names it, and each
+/// plugin's server by the plugin's name, `run` its command and the words after it. **A file of the Job's alone**, so a
+/// plugin one project holds is never in another project's Job.
+pub fn publish_the_jobs_servers(at: &Path, command: &str, args: &[&str], plugins: &[(String, Vec<String>)]) -> Result<(), io::Error> {
+    let unmerged = |why: ipc::document::NotMerged| io::Error::new(io::ErrorKind::InvalidData, format!("{} was not written: {why}", at.display()));
+    let mut written = ipc::document::merged_into(None, SERVERS, ipc::door::SERVER, &StdioServer { transport: Transport::Stdio, command, args })
+        .map_err(unmerged)?;
+    for (name, run) in plugins {
+        let Some((program, words)) = run.split_first() else { continue };
+        let words: Vec<&str> = words.iter().map(String::as_str).collect();
+        let server = StdioServer { transport: Transport::Stdio, command: program, args: &words };
+        written = ipc::document::merged_into(Some(written.as_bytes()), SERVERS, name, &server).map_err(unmerged)?;
+    }
+    if let Some(parent) = at.parent().filter(|parent| !parent.as_os_str().is_empty()) {
+        fs::create_dir_all(parent)?;
+    }
+    fs::write(at, written)
+}
+
 /// The key both documents hold their servers under.
 ///
 /// **A second spelling of the `rename` above, because an attribute takes a

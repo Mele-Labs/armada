@@ -306,6 +306,7 @@ impl JobView {
             }
         }
         let runs = self.blocks_runs(&job);
+        let more = self.quiz_more(&job, &path, held.document().map(|one| one.as_ref()), cx);
         // The card open in the gutter, on the one page of the document that holds its talk.
         let talks = held.place != Place::Card && Some(held.place) == self.blocks_talk_place(&job, &path, cx);
         let open = reader.filter(|_| talks).and_then(|reader| reader.margin.pop.as_ref()).and_then(|pop| match &pop.what {
@@ -313,7 +314,7 @@ impl JobView {
             crate::job_view::margin::Pop::New => Some(super::Open::New),
             crate::job_view::margin::Pop::Resolved => None,
         });
-        World { project, when, live, notes, votes, jobs, pulls, runs, open }
+        World { project, when, live, notes, votes, jobs, pulls, runs, more, open }
     }
 
     /// Each command run in Job `job`'s view, as its run reads: its glyph and words.
@@ -372,6 +373,7 @@ impl JobView {
             BlockEvent::Run(command) => self.run_item(command.clone(), window, cx),
             // A document keeps its notes as margin threads: this is a draft's alone.
             BlockEvent::Noted { .. } | BlockEvent::Edited { .. } | BlockEvent::EditLeft => {}
+            BlockEvent::More { row } => self.quiz_more_pressed(page, row, window, cx),
             BlockEvent::Link(address) => {
                 if crate::job_parts::pulls::pull_address(address).is_some() {
                     self.blocks_uncover(window, cx);

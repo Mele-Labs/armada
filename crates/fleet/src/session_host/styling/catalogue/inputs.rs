@@ -8,6 +8,8 @@ use sha2::{Digest, Sha256};
 
 /// Where a repository keeps its house patterns, from its root.
 pub const PATTERNS_FILE: &str = ".armada/catalogue/patterns.html";
+/// Where a repository keeps its design library, beside the patterns.
+pub use ipc::COMPONENTS_FILE;
 
 /// Folders no listing enters, beside every hidden one.
 const SKIPPED: [&str; 14] = [
@@ -30,6 +32,7 @@ pub struct Inputs {
     pub sheets: Vec<String>,
     pub components: Vec<String>,
     pub patterns: Option<String>,
+    pub library: Option<String>,
 }
 
 pub fn listed(root: &Path) -> Inputs {
@@ -38,6 +41,10 @@ pub fn listed(root: &Path) -> Inputs {
     for path in paths {
         if path == PATTERNS_FILE {
             inputs.patterns = Some(path);
+            continue;
+        }
+        if path == COMPONENTS_FILE {
+            inputs.library = Some(path);
             continue;
         }
         if path.split('/').any(|part| part.starts_with('.') || SKIPPED.contains(&part)) {
@@ -94,7 +101,7 @@ fn walked(root: &Path) -> Vec<String> {
             let Ok(kind) = entry.file_type() else { continue };
             let name = entry.file_name().to_string_lossy().into_owned();
             if kind.is_dir() {
-                let pattern_dir = PATTERNS_FILE.starts_with(&format!("{rel}/"));
+                let pattern_dir = PATTERNS_FILE.starts_with(&format!("{rel}/")) || COMPONENTS_FILE.starts_with(&format!("{rel}/"));
                 if pattern_dir || !(name.starts_with('.') || SKIPPED.contains(&name.as_str())) {
                     open.push(path);
                 }
@@ -109,7 +116,7 @@ fn walked(root: &Path) -> Vec<String> {
 /// What changes when an input does: each path with its size and modified time, digested.
 pub fn fingerprint(root: &Path, inputs: &Inputs) -> String {
     let mut digest = Sha256::new();
-    for path in inputs.sheets.iter().chain(inputs.components.iter()).chain(inputs.patterns.iter()) {
+    for path in inputs.sheets.iter().chain(inputs.components.iter()).chain(inputs.patterns.iter()).chain(inputs.library.iter()) {
         digest.update(path.as_bytes());
         digest.update([0]);
         if let Ok(meta) = std::fs::metadata(root.join(path)) {

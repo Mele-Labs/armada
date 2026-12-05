@@ -1,0 +1,186 @@
+{
+ "sessions": [
+  {
+   "id": "quiz-job",
+   "mark": {
+    "state": "working",
+    "lamp": "running",
+    "group": "working"
+   },
+   "harness": "claude-code",
+   "origin": "bridge",
+   "manifest_id": "armada",
+   "cwd": "/repos/armada",
+   "title": "Settle what the first mate may do",
+   "last_turn_at": "2026-11-09T15:52:00Z",
+   "so_far": "Sent you round 2 of the First mate quiz",
+   "workflow": "feature",
+   "workflow_step": 2,
+   "workflow_copy": {
+    "id": "feature",
+    "name": "Feature",
+    "version": 1,
+    "manifest_id": "armada",
+    "lands": "pull_request",
+    "steps": [
+     {
+      "step_id": "plan",
+      "label": "Plan",
+      "checks": [],
+      "judge_checks": [],
+      "advance_gate": "auto",
+      "phase": "work"
+     },
+     {
+      "step_id": "build",
+      "label": "Build",
+      "checks": [],
+      "judge_checks": [],
+      "advance_gate": "auto",
+      "phase": "work"
+     },
+     {
+      "step_id": "walk",
+      "label": "Walk",
+      "checks": [],
+      "judge_checks": [],
+      "advance_gate": "auto",
+      "phase": "work"
+     },
+     {
+      "step_id": "land",
+      "label": "Land",
+      "checks": [],
+      "judge_checks": [],
+      "advance_gate": "auto",
+      "phase": "work"
+     }
+    ]
+   },
+   "state": "live",
+   "started_at": "2026-11-08T08:00:00Z",
+   "last_seen_at": "2026-11-08T21:40:00Z",
+   "usage": {},
+   "attachments": [
+    {
+     "kind": "slot",
+     "target": "/work/slots/slot-3",
+     "state": "standing",
+     "since": "2026-11-08T09:00:00Z",
+     "changed_at": "2026-11-08T09:00:00Z"
+    },
+    {
+     "kind": "branch",
+     "target": "armada/first-mate-quiz",
+     "state": "standing",
+     "since": "2026-11-08T09:00:00Z",
+     "changed_at": "2026-11-08T09:00:00Z"
+    }
+   ],
+   "standing": "working",
+   "hosted": {
+    "turn": {
+     "state": "working"
+    },
+    "model": "opus",
+    "effort": "high",
+    "mode": "auto",
+    "running": true,
+    "commands": [
+     "compact",
+     "review",
+     "simplify",
+     "update-config",
+     "security-review",
+     "init",
+     "recompile"
+    ]
+   },
+   "waiting_for": [
+    {
+     "id": "quiz:first-mate-2",
+     "text": "Quiz: First mate, round 2",
+     "since": "2026-12-04T09:12:00Z",
+     "source": "quiz",
+     "quiz": {
+      "round": "first-mate-2",
+      "quiz": "First mate",
+      "number": 2,
+      "page": "quiz-first-mate.json",
+      "left": [
+       "Where errands run",
+       "What a switch asks"
+      ],
+      "wrap_pick": false,
+      "questions": [
+       {
+        "id": "verbs",
+        "question": "Which verbs should the first mate have?",
+        "header": "Verbs",
+        "multi": true,
+        "talk": [],
+        "options": [
+         {
+          "label": "Start a Job",
+          "cost": "One press from the Operator, and it runs at once."
+         },
+         {
+          "label": "Message a Job",
+          "cost": "Any Job can be reached, so a wrong target costs a note."
+         },
+         {
+          "label": "Land a pull request",
+          "cost": "Never without his go, so it is a proposal."
+         }
+        ]
+       },
+       {
+        "id": "wait",
+        "question": "How long does Fleet wait on an errand?",
+        "header": "Waiting",
+        "multi": false,
+        "talk": [
+         {
+          "by": "you",
+          "text": "Does a long errand block the others?"
+         },
+         {
+          "by": "agent",
+          "text": "No. Each errand waits on its own, and Fleet holds the queue."
+         }
+        ],
+        "options": [
+         {
+          "label": "Until it ends",
+          "cost": "Nothing is cut short, and a stuck errand waits for ever."
+         },
+         {
+          "label": "Ten minutes, then ask",
+          "cost": "A slow errand comes back to him once."
+         }
+        ]
+       },
+       {
+        "id": "switch",
+        "question": "Who flips a switch?",
+        "header": "Switches",
+        "multi": false,
+        "talk": [],
+        "options": [
+         {
+          "label": "Only he does",
+          "cost": "Nothing changes behind his back."
+         },
+         {
+          "label": "The first mate, with a card",
+          "cost": "One more card for him each time."
+         }
+        ]
+       }
+      ]
+     }
+    }
+   ]
+  }
+ ]
+}

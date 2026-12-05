@@ -59,6 +59,13 @@ fn a_question_in_needs_you_is_one_line_and_the_sheet_answers_it() {
     plays("native-ways-buttons");
 }
 
+/// What the retro says the Job worked with: a suggestion under each row, ticked, talked over and handed to the Job, and
+/// the part empty for a Job that touched nothing catalogued.
+#[test]
+fn retro_suggestions_ticked_go_to_the_job_that_did_the_work() {
+    plays("retro-worked-with");
+}
+
 /// A started Job's question, the Job's own and a handoff stand on the Needs you card in one look, each titled by its question
 /// with no card inside the card, and a number answers the started Job's under that Job.
 #[test]

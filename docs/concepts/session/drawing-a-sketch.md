@@ -38,6 +38,8 @@ Fleet keeps the set it drew with and writes its hash in `kept`, and a document's
 | `icons` | The glyphs a mock may name in `<i data-icon>`, `MOCK_GLYPHS`, which a test holds to `mock-icons.ts` |
 | `patterns` | The house patterns the repository keeps in `.armada/catalogue/patterns.html`, one `<template data-pattern>` each |
 
+`.armada/catalogue/` holds one more file, `components.toml`, the project's [design library](../design-library.md) that the Design place draws; the catalogue does not answer it, and `get_design_library` does.
+
 `match` narrows an area to names and paths holding its words, and an answer stays under 24 KB, saying in `cut` what it left out.
 A token is a custom property set on the document or on a theme, never one set inside a component's rule.
 A component's sample is the elements as written, since nothing runs: a class chosen at run time shows only where it is a literal in the file, and a pattern covers what it misses.

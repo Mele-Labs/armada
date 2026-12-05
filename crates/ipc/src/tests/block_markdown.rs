@@ -52,6 +52,7 @@ fn a_table_is_a_pipe_table_with_number_columns_aligned_right() {
     let body = BlockBody::Table {
         columns: vec![Column::Label("Check".into()), Column::Shaped(ColumnShape { label: "Seconds".into(), kind: CellKind::Number, secondary: false })],
         rows: vec![vec![Cell::Text("ipc a|b".into()), Cell::Text("12".into())], vec![Cell::Text("fleet".into()), Cell::Text("90".into())]],
+        row_ids: Vec::new(),
     };
     round_trip(body, "| Check | Seconds |\n| --- | ---: |\n| ipc a\\|b | 12 |\n| fleet | 90 |");
 }
@@ -75,7 +76,7 @@ fn every_type_together_reads_back_as_it_was_written() {
         block(BlockBody::Prose { text: "Drafts become block documents.".into(), size: Default::default() }),
         block(BlockBody::List { items: vec!["one".into(), "two".into()], ordered: false }),
         block(BlockBody::Code { text: "a\n\nb".into(), lang: Some("rust".into()), run: false }),
-        block(BlockBody::Table { columns: vec![Column::Label("A".into())], rows: vec![vec![Cell::Text("x".into())]] }),
+        block(BlockBody::Table { columns: vec![Column::Label("A".into())], rows: vec![vec![Cell::Text("x".into())]], row_ids: Vec::new() }),
         block(BlockBody::Callout { text: "Read it.".into(), title: Some("Note".into()) }),
         block(BlockBody::Quote { text: "Said.".into(), cite: None }),
     ];
@@ -92,7 +93,7 @@ fn markdown_sent_as_text_reads_into_the_seven_types_and_keeps_every_word() {
     assert_eq!(bodies[2], BlockBody::List { items: vec!["one".into(), "two\ncarried on".into()], ordered: false });
     assert_eq!(bodies[3], BlockBody::List { items: vec!["three".into(), "four".into()], ordered: true });
     assert_eq!(bodies[4], BlockBody::Code { text: "const a = 1;".into(), lang: Some("ts".into()), run: false });
-    let BlockBody::Table { columns, rows } = &bodies[5] else { panic!("a table: {:?}", bodies[5]) };
+    let BlockBody::Table { columns, rows, .. } = &bodies[5] else { panic!("a table: {:?}", bodies[5]) };
     assert_eq!(columns[1].kind(), CellKind::Number, "a column aligned right holds numbers");
     assert_eq!(rows[0], vec![Cell::Text("1".into()), Cell::Text("2 | 3".into())], "a long row keeps its words in the last cell");
     assert_eq!(bodies[6], BlockBody::Callout { text: "read this".into(), title: Some("Heads up".into()) });

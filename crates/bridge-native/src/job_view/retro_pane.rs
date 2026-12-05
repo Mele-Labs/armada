@@ -1,14 +1,16 @@
-//! A Job's retro beside its thread, opened from the done card's Retro row (`docs/concepts/retro.md`): each item with who
-//! reads it, what happened, the fix, the rows of the record that show it, and the acts its reader has. An item acted on
-//! says what came of it in the same place.
+//! A Job's retro beside its thread, opened from the done card's Retro row (`docs/concepts/retro.md`): its items in the
+//! layout the side panes' lists share, grouped by kind, a row each. A row opened in place holds who reads the item, what
+//! happened, the fix, the rows of the record that show it, and the acts its reader has. An item acted on says what came
+//! of it in the same place.
 //!
 //! **His items tick, and one press gives every ticked one to one Job** (`start_lessons_session`), from the bar at the
 //! pane's foot. Where their repository keeps a cleanup queue, the same press files each there for the Cleanup Job
-//! and each says its issue. Resolve alone stays on each card, at the far right, for one item now.
+//! and each row says its issue. Resolve alone stays in each opened item, at the far right, for one item now.
 
 use std::collections::{HashMap, HashSet};
 
-use gpui::{div, prelude::*, AnyElement, Context, FocusHandle, FontWeight, Role, SharedString, Window};
+use chrono::Local;
+use gpui::{div, prelude::*, AnyElement, Context, FontWeight, Role, SharedString, Window};
 use ipc::{
     FiledHow, Lesson, LessonFiled, LessonSessionStarted, LessonState, LessonsSessionStarted, Retro, RetroItem, RetroRecord, RetroState,
     StartLessonsSession,
@@ -16,6 +18,7 @@ use ipc::{
 
 use super::acts::{button, refusal, Tone};
 use super::rows::{glyph, mono, tip, Size};
+use super::side_list::{Glyph, Item, Tab};
 use super::wire::{encoded, reason};
 use super::JobView;
 use crate::labels::labelled;
@@ -33,8 +36,8 @@ pub(super) struct RetroHeld {
     acting: HashSet<String>,
     /// Why an item's act was refused, by item.
     said: HashMap<String, SharedString>,
-    /// Each item's focus, by item.
-    spots: HashMap<String, FocusHandle>,
+    /// Items opened in place in the list, by item.
+    open: HashSet<String>,
     /// His open items ticked for one Job.
     ticked: HashSet<String>,
     /// The one Job the foot bar's press started, which the bar names until it is cleared.
@@ -292,29 +295,133 @@ fn fold_mock(item: &mut RetroItem, act: Act) {
     }
 }
 
-/// The row of the record a cite names, in its own words.
-fn cited(record: &RetroRecord, cite: &str) -> Option<String> {
-    let tried = |row: &ipc::RecordRefusal| {
-        let mut said = row.tool.clone();
-        for more in row.tried.iter().chain(&row.because) {
-            said.push_str(": ");
-            said.push_str(more);
+/// What a cite names, as he reads it (`Refused Write: crates/fleet/src/slots.rs`, never `refusal:1`), and when it
+/// happened where the record says, which a press on it shows in the thread.
+fn cite_read(record: &RetroRecord, cite: &str) -> (String, Option<ipc::Instant>) {
+    let call = |row: &ipc::RecordRefusal, how: String| (row.tried.as_ref().map_or_else(|| how.clone(), |tried| format!("{how}: {tried}")), Some(row.at.clone()));
+    let said = |rows: &[ipc::RecordSaid], how: &str| rows.iter().find(|row| row.cite == cite).map(|row| (format!("{how}: {}", row.said), row.at.clone()));
+    if let Some(row) = record.refusals.iter().find(|row| row.cite == cite) {
+        return call(row, format!("Refused {}", row.tool));
+    }
+    if let Some(row) = record.failed_tools.iter().find(|row| row.cite == cite) {
+        return call(row, format!("{} failed", row.tool));
+    }
+    if let Some(row) = record.restarts.iter().find(|row| row.cite == cite) {
+        return (format!("Restarted: {}", row.moved), Some(row.at.clone()));
+    }
+    if let Some(row) = record.asks.iter().find(|row| row.cite == cite) {
+        return (format!("Question: {}", row.about), Some(row.asked_at.clone()));
+    }
+    if let Some(row) = record.laters.iter().find(|row| row.cite == cite) {
+        return (format!("Kept for later: {}", row.said), Some(row.at.clone()));
+    }
+    if let Some(row) = record.landed.iter().find(|row| row.cite == cite) {
+        let named = match row.cite.split_once(':') {
+            Some(("pr", number)) => format!("Pull request #{number}"),
+            Some(("commit", sha)) => format!("Commit {}", sha.chars().take(7).collect::<String>()),
+            _ => "Landed".to_string(),
+        };
+        return (format!("{named}: {}", row.what), None);
+    }
+    let rows: [(&[ipc::RecordSaid], &str); 4] = [(&record.corrections, "Your message"), (&record.notes, "Its note"), (&record.subagents, "A subagent"), (&record.promises, "It said")];
+    if let Some(found) = rows.into_iter().find_map(|(rows, how)| said(rows, how)) {
+        return found;
+    }
+    if let Some(row) = record.brief.as_ref().filter(|row| row.cite == cite) {
+        return (format!("Its brief: {}", row.said), row.at.clone());
+    }
+    if record.time.as_ref().is_some_and(|time| time.cite == cite) {
+        return ("Where its time went".to_string(), None);
+    }
+    ("A row the record no longer holds".to_string(), None)
+}
+
+/// The group an item stands under: one that came back, else who reads it.
+fn group_of(item: &RetroItem) -> usize {
+    match (item.reopened.is_some(), reader_of(item)) {
+        (true, _) => 0,
+        (false, Reader::You) => 1,
+        (false, Reader::FutureJobs) => 2,
+        (false, Reader::FirstMate) => 3,
+    }
+}
+
+/// Where an item stands, as its row says it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Stand {
+    Open,
+    Started,
+    Filed,
+    Kept,
+    Dropped,
+}
+
+fn stand_of(item: &RetroItem) -> Stand {
+    if item.state.is_some_and(|state| state.as_wire() == "discarded") {
+        Stand::Dropped
+    } else if item.session_proposed.is_some() {
+        Stand::Started
+    } else if item.issue_filed.is_some() {
+        Stand::Filed
+    } else if item.logbook_entry.is_some() || item.state.is_some_and(|state| state.as_wire() == "accepted") {
+        Stand::Kept
+    } else {
+        Stand::Open
+    }
+}
+
+impl Stand {
+    fn said(self) -> &'static str {
+        match self {
+            Stand::Open => "Open",
+            Stand::Started => "Started",
+            Stand::Filed => "Filed",
+            Stand::Kept => "Kept",
+            Stand::Dropped => "Dropped",
         }
-        said
-    };
-    let said = |rows: &[ipc::RecordSaid]| rows.iter().find(|row| row.cite == cite).map(|row| row.said.clone());
-    record
-        .refusals
-        .iter()
-        .chain(&record.failed_tools)
-        .find(|row| row.cite == cite)
-        .map(tried)
-        .or_else(|| record.restarts.iter().find(|row| row.cite == cite).map(|row| row.moved.clone()))
-        .or_else(|| record.asks.iter().find(|row| row.cite == cite).map(|row| row.about.clone()))
-        .or_else(|| record.landed.iter().find(|row| row.cite == cite).map(|row| row.what.clone()))
-        .or_else(|| record.laters.iter().find(|row| row.cite == cite).map(|row| row.said.clone()))
-        .or_else(|| [&record.notes, &record.corrections, &record.subagents, &record.promises].into_iter().find_map(|rows| said(rows)))
-        .or_else(|| record.brief.as_ref().filter(|row| row.cite == cite).map(|row| row.said.clone()))
+    }
+
+    fn icon(self) -> &'static str {
+        match self {
+            Stand::Open => "circle-dot",
+            Stand::Started => "bot",
+            Stand::Filed => "ticket",
+            Stand::Kept => "circle-check",
+            Stand::Dropped => "minus",
+        }
+    }
+
+    fn hue(self) -> crate::look::Token {
+        match self {
+            Stand::Open => token::STATUS_AWAITING_REVIEW,
+            Stand::Started => token::ACCENT,
+            Stand::Filed => token::STATUS_HANDED_IN,
+            Stand::Kept => token::STATUS_COMPLETED_SUCCESS,
+            Stand::Dropped => token::FG_MUTED,
+        }
+    }
+}
+
+/// An item as the shared list draws it: its kind picks the group and the chip, its words are what Find reads.
+fn list_item(item: &RetroItem) -> Item {
+    let stand = stand_of(item);
+    let group = group_of(item);
+    let title = title_of(item).to_string();
+    let text = [Some(item.statement.as_str()), item.what.as_deref(), item.fix.as_deref()].into_iter().flatten().collect::<Vec<_>>().join("\n");
+    Item {
+        key: item.id.clone(),
+        group,
+        chip: group + 1,
+        title: title.clone(),
+        text,
+        tooltip: None,
+        card: None,
+        at: None,
+        glyph: Glyph { icon: stand.icon(), hue: stand.hue(), sunken: stand == Stand::Dropped, said: stand.said().to_string() },
+        number: None,
+        mark: None,
+        name: title,
+    }
 }
 
 impl JobView {
@@ -347,11 +454,6 @@ impl JobView {
                     Err(why) => Err(why.into()),
                 };
                 let Some(held) = this.pages.get_mut(&job).map(|page| &mut page.bands.goal.retro).filter(|held| held.is_of(&since)) else { return };
-                if let Ok(retro) = &read {
-                    for item in &retro.items {
-                        held.spots.entry(item.id.clone()).or_insert_with(|| cx.focus_handle().tab_stop(true));
-                    }
-                }
                 // A read that failed leaves the one held where it is.
                 if read.is_ok() || !matches!(held.read, Some(Ok(_))) {
                     held.read = Some(read);
@@ -365,28 +467,18 @@ impl JobView {
         );
     }
 
-    /// Open the retro in the Job's right pane.
+    /// Open the retro as a tab beside the thread.
     pub(super) fn open_retro(&mut self, id: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(since) = self.claim_since(id, cx) {
             self.read_retro(id, since, cx);
         }
+        self.read_worked(id, cx);
         self.open_retro_panel(id.clone(), window, cx);
-    }
-
-    /// `↑` `↓` in the pane: the item before or after the one that has the keys.
-    pub(super) fn retro_key(&mut self, job: &SharedString, down: bool, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(held) = self.pages.get(job).map(|page| &page.bands.goal.retro) else { return };
-        let spots: Vec<FocusHandle> = held.items().iter().filter_map(|item| held.spots.get(&item.id).cloned()).collect();
-        let Some(last) = spots.len().checked_sub(1) else { return };
-        let here = spots.iter().position(|spot| spot.contains_focused(window, cx));
-        let to = match (here, down) {
-            (Some(at), true) => (at + 1).min(last),
-            (Some(at), false) => at.saturating_sub(1),
-            (None, true) => 0,
-            (None, false) => last,
-        };
-        window.focus(&spots[to], cx);
-        cx.notify();
+        // The list's Find box is made as the tab opens, and the keys start on its rows.
+        self.keep_list_find(id, Tab::Retro, window, cx);
+        if let Some(page) = self.pages.get(id) {
+            window.focus(&page.keys.spot(&format!("side-list:{}", Tab::Retro.id()), cx).focus, cx);
+        }
     }
 
     /// One act on an item. The item says what came of it in place, or why Fleet refused.
@@ -408,7 +500,6 @@ impl JobView {
                 }
                 Ok(bytes) => {
                     held.ticked.remove(&item);
-                    let spot = held.spots.get(&item).cloned();
                     let mut read = true;
                     if bytes.is_empty() {
                         if let Some(one) = held.item_mut(&item) {
@@ -431,9 +522,9 @@ impl JobView {
                         }
                     }
                     let since = held.since.clone();
-                    // The press that went away gives the keys to its item.
-                    if let Some(spot) = spot {
-                        window.focus(&spot, cx);
+                    // The press that went away gives the keys back to the list.
+                    if let Some(page) = this.pages.get(&job) {
+                        window.focus(&page.keys.spot(&format!("side-list:{}", Tab::Retro.id()), cx).focus, cx);
                     }
                     if let (false, Some(since)) = (read, since) {
                         this.read_retro(&job, since, cx);
@@ -446,8 +537,8 @@ impl JobView {
         cx.notify();
     }
 
-    /// His item ticked or unticked, by its box, its card's head, or Space on the card. A tick after a press starts
-    /// a new set, so the bar stops naming the Job that press started.
+    /// His item ticked or unticked, by its box or Space on its row. A tick after a press starts a new set, so the bar
+    /// stops naming the Job that press started.
     pub(super) fn retro_tick(&mut self, job: &SharedString, item: &str, cx: &mut Context<Self>) {
         let Some(held) = self.pages.get_mut(job).map(|page| &mut page.bands.goal.retro) else { return };
         if held.starting || held.acting.contains(item) || !held.items().iter().any(|one| one.id == item && is_open(one) && reader_of(one) == Reader::You) {
@@ -461,10 +552,15 @@ impl JobView {
         cx.notify();
     }
 
-    /// The item whose card holds the keys itself, not one of its buttons: Space ticks it.
-    pub(super) fn retro_focused(&self, job: &SharedString, window: &Window) -> Option<String> {
-        let held = self.pages.get(job).map(|page| &page.bands.goal.retro)?;
-        held.spots.iter().find(|(_, spot)| spot.is_focused(window)).map(|(item, _)| item.clone())
+    /// The item whose row the list's keys stand on, not a heading, a chip or one of its buttons: Space ticks it.
+    pub(super) fn retro_focused(&self, job: &SharedString, window: &Window, cx: &gpui::App) -> Option<String> {
+        let page = self.pages.get(job)?;
+        if !page.keys.spot(&format!("side-list:{}", Tab::Retro.id()), cx).focus.is_focused(window) {
+            return None;
+        }
+        let list = self.list_held(job, Tab::Retro).filter(|list| list.part == super::side_list::Part::Rows)?;
+        let on = list.cursor.as_deref()?;
+        page.bands.goal.retro.items().iter().find(|item| item.id == on).map(|item| item.id.clone())
     }
 
     /// Clear, or Esc: the ticks go and the bar with them. Says whether there was a bar to clear.
@@ -499,6 +595,10 @@ impl JobView {
                 held.said.remove(id);
                 held.filed.insert(id.clone(), LessonFiled { lesson_id: id.clone(), how: FiledHow::Filing, issue: None, why: None });
             }
+        }
+        // The press is drawn again as Filing or as the Job it started, neither of which takes the keys: the list has them.
+        if let Some(page) = self.pages.get(job) {
+            window.focus(&page.keys.spot(&format!("side-list:{}", Tab::Retro.id()), cx).focus, cx);
         }
         let body = ipc::encode(&StartLessonsSession { lesson_ids: ids.clone() });
         let job = job.clone();
@@ -625,8 +725,13 @@ impl JobView {
                         press
                             .tab_index(0)
                             .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.retro_clear(&job, cx);
+                            .on_click(cx.listener(move |this, _, window, cx| {
+                                // The press goes with the bar, so it gives the keys back to the list.
+                                if this.retro_clear(&job, cx) {
+                                    if let Some(page) = this.pages.get(&job) {
+                                        window.focus(&page.keys.spot(&format!("side-list:{}", Tab::Retro.id()), cx).focus, cx);
+                                    }
+                                }
                             }))
                     }),
                 Role::Button,
@@ -695,7 +800,7 @@ impl JobView {
     }
 
     /// The pane's body.
-    pub(super) fn retro_body(&self, job: &SharedString, look: &Look, cx: &Context<Self>) -> AnyElement {
+    pub(super) fn retro_body(&self, job: &SharedString, look: &Look, window: &Window, cx: &Context<Self>) -> AnyElement {
         let Some(held) = self.pages.get(job).map(|page| &page.bands.goal.retro) else { return div().into_any_element() };
         let list = div().id("retro-list").flex_1().min_h_0().overflow_y_scroll().flex().flex_col().gap(look.length(token::SPACE_2)).p(look.length(token::SPACE_3));
         let line = |said: SharedString| div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_MUTED)).child(said);
@@ -708,57 +813,177 @@ impl JobView {
                     RetroState::Written => "Nothing got in the way".into(),
                     RetroState::Failed | RetroState::Skipped => retro.why.clone().unwrap_or_else(|| "The retro could not be written".into()),
                 };
-                list.child(line(said.into())).into_any_element()
+                let written = retro.state == RetroState::Written;
+                list.child(line(said.into())).children(self.worked_with(job, look, cx).filter(|_| written)).into_any_element()
             }
-            Some(Ok(retro)) => div()
-                .flex_1()
-                .min_h_0()
-                .flex()
-                .flex_col()
-                .child(labelled(list.children(retro.items.iter().map(|item| self.retro_item(job, retro, item, look, cx))), Role::List, "Retro items"))
-                .children(self.retro_bar(job, held, look, cx))
-                .into_any_element(),
+            Some(Ok(retro)) => {
+                let items: Vec<Item> = retro.items.iter().map(list_item).collect();
+                let now = Local::now();
+                let draw = |row: &Item, on: bool| match retro.items.iter().find(|one| one.id == row.key) {
+                    Some(item) => self.retro_item_row(job, retro, row, item, on, now, look, cx),
+                    None => gpui::Empty.into_any_element(),
+                };
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .child(list.children(self.side_list(job, Tab::Retro, &items, &draw, look, window, cx)).children(self.worked_with(job, look, cx)))
+                    .children(self.retro_bar(job, held, look, cx))
+                    .into_any_element()
+            }
         }
     }
 
-    fn retro_item(&self, job: &SharedString, retro: &Retro, item: &RetroItem, look: &Look, cx: &Context<Self>) -> AnyElement {
+    /// An item opened in place, or folded again: a press on its row, or Enter on it.
+    pub(super) fn open_retro_row(&mut self, job: &str, key: &str, cx: &mut Context<Self>) {
+        let Some(held) = self.pages.get_mut(job).map(|page| &mut page.bands.goal.retro) else { return };
+        if !held.open.remove(key) {
+            held.open.insert(key.to_string());
+        }
+        cx.notify();
+    }
+
+    /// One item's row in the shared layout, and under it, once pressed, what the item says and the acts on it.
+    #[allow(clippy::too_many_arguments)]
+    fn retro_item_row(&self, job: &SharedString, retro: &Retro, row: &Item, item: &RetroItem, on: bool, now: chrono::DateTime<Local>, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let held = self.pages.get(job).map(|page| &page.bands.goal.retro);
+        let opened = held.is_some_and(|held| held.open.contains(&item.id));
+        let filed = held.and_then(|held| held.filed.get(&item.id));
+        let stand = stand_of(item);
+        let said = match filed {
+            // On its way to the cleanup queue, then the issue it landed in, where the row says where it stands.
+            Some(one) if one.how == FiledHow::Filing => filing_line(look, &item.id, &row.title),
+            Some(one) if one.issue.is_some() => {
+                let issue = one.issue.clone().unwrap_or_default();
+                let chip = super::records::chip(look, token::STATUS_HANDED_IN, &issue)
+                    .id(SharedString::from(format!("retro-filed:{}", item.id)))
+                    .font_family(mono(look))
+                    .tooltip(tip(filed_tip(one)));
+                labelled(chip, Role::Label, issue).into_any_element()
+            }
+            // An open item says nothing: only one he has answered says where it stands. Its glyph's tooltip still says Open.
+            _ if stand == Stand::Open => gpui::Empty.into_any_element(),
+            _ => labelled(
+                div()
+                    .id(SharedString::from(format!("retro-state:{}", item.id)))
+                    .truncate()
+                    .text_right()
+                    .text_size(look.length(token::TEXT_XS))
+                    .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
+                    .text_color(look.color(stand.hue()))
+                    .child(stand.said()),
+                Role::Label,
+                format!("{}: {}", stand.said(), row.title),
+            )
+            .into_any_element(),
+        };
+        let said = div().flex_none().flex().justify_end().min_w(look.length(token::H_CONTROL) * 2.).child(said).into_any_element();
+        let (pressed, key) = (job.to_string(), item.id.clone());
+        let head = self
+            .side_row(Tab::Retro, row, on, Some(said), None, now, look)
+            .flex_1()
+            .min_w_0()
+            .on_click(cx.listener(move |this, _, window, cx| {
+                this.list_pressed(&pressed, Tab::Retro, &key, window, cx);
+                this.open_retro_row(&pressed, &key, cx);
+            }))
+            .aria_expanded(opened);
+        let head = labelled(head, Role::Button, row.name.clone());
+        // His items tick, by the box at the row's left or Space on the row.
+        let his = reader_of(item) == Reader::You;
+        let acting = held.is_some_and(|held| held.acting.contains(&item.id));
+        let tickable = his && is_open(item) && !acting && !held.is_some_and(|held| held.starting);
+        let ticked = his && is_open(item) && held.is_some_and(|held| held.ticked.contains(&item.id));
+        let tick = his.then(|| {
+            let mark = div().id(SharedString::from(format!("retro-tick:{}", item.id))).flex_none().flex().items_center().justify_center().w(look.length(token::SPACE_4));
+            if !is_open(item) {
+                // An answered item of his keeps the column, so his rows' glyphs stand in one line.
+                return mark.into_any_element();
+            }
+            let ink = look.color(if ticked { token::ACCENT } else { token::FG_MUTED });
+            let (job, id) = (job.clone(), item.id.clone());
+            labelled(
+                mark.child(glyph(look, if ticked { "square-check" } else { "square" }, Size::Small, ink))
+                    .aria_toggled(if ticked { gpui::Toggled::True } else { gpui::Toggled::False })
+                    .tooltip(tip(match (ticked, item.for_cleanup) {
+                        (true, false) => "Ticked for one Job",
+                        (false, false) => "Tick for one Job",
+                        (true, true) => "Ticked for cleanup",
+                        (false, true) => "Tick for cleanup",
+                    }))
+                    .when(tickable, |mark| mark.cursor_pointer().on_click(cx.listener(move |this, _, _, cx| this.retro_tick(&job, &id, cx)))),
+                Role::CheckBox,
+                format!("Tick {}", row.title),
+            )
+            .into_any_element()
+        });
+        let line = div()
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_1))
+            .rounded(look.length(token::RADIUS_MD))
+            .when(ticked, |line| line.bg(look.color(token::ACCENT_FAINT)))
+            .children(tick)
+            .child(head);
+        div().flex().flex_col().child(line).children(opened.then(|| self.retro_detail(job, retro, item, his, look, cx))).into_any_element()
+    }
+
+    /// An item opened in place. `ticks` is whether its row has a tick's column before the glyph.
+    fn retro_detail(&self, job: &SharedString, retro: &Retro, item: &RetroItem, ticks: bool, look: &Look, cx: &Context<Self>) -> AnyElement {
         let held = self.pages.get(job).map(|page| &page.bands.goal.retro);
         let filed = held.and_then(|held| held.filed.get(&item.id));
         let landed = filed.filter(|one| one.how != FiledHow::Filing && one.issue.is_some());
         let title = title_of(item).to_string();
         let small = || div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS));
-        let chips = div()
-            .flex()
-            .flex_wrap()
-            .gap(look.length(token::SPACE_1))
-            .children(item.reopened.is_some().then(|| super::records::chip(look, token::STATUS_COMPLETED_FAILED, BACK_AGAIN)))
-            .child(reader_chip(look, reader_of(item), item.lands_in))
-            .children(landed.and_then(|filed| Some((filed, filed.issue.clone()?))).map(|(filed, issue)| {
-                let chip = super::records::chip(look, token::STATUS_HANDED_IN, &issue)
-                    .id(SharedString::from(format!("retro-filed:{}", item.id)))
-                    .font_family(mono(look))
-                    .tooltip(tip(filed_tip(filed)));
-                labelled(chip, Role::Label, issue)
-            }));
+        // One labelled line: its label in a fixed column, so every value starts at one edge.
+        let labelled_line = |key: &str, label: &'static str, value: AnyElement| {
+            small()
+                .id(SharedString::from(format!("retro-{key}:{}", item.id)))
+                .flex()
+                .items_start()
+                .min_w_0()
+                .gap(look.length(token::SPACE_3))
+                .child(div().flex_none().w(look.length(token::SPACE_12) + look.length(token::SPACE_4)).text_color(look.color(token::FG_SUBTLE)).child(label))
+                .child(div().flex_1().min_w_0().text_color(look.color(token::FG_DEFAULT)).child(value))
+        };
+        let words = |key: &str, label: &'static str, said: &str| {
+            labelled(labelled_line(key, label, SharedString::from(said.to_string()).into_any_element()), Role::Label, format!("{label}: {said}"))
+        };
+        let what = item.what.as_deref().map(|what| words("what", "What happened", what));
+        let fix = item.fix.as_deref().map(|fix| words("fix", "Fix", fix));
+        // Each row of the record it cites, in words. One with a time is a link to that moment in the thread.
         let cites = item.evidence.iter().enumerate().map(|(at, cite)| {
-            let row = small()
+            let (said, when) = cite_read(&retro.record, cite);
+            let row = div()
                 .id(SharedString::from(format!("retro-cite:{}:{at}", item.id)))
-                .flex_none()
-                .font_family(mono(look))
-                .text_color(look.color(token::FG_SUBTLE))
-                .when_some(cited(&retro.record, cite), |row, said| row.tooltip(tip(said)))
-                .child(SharedString::from(cite.clone()));
-            labelled(row, Role::Label, cite.clone())
+                .min_w_0()
+                .truncate()
+                .tooltip(tip(said.clone()))
+                .child(SharedString::from(said.clone()));
+            match when {
+                Some(when) => {
+                    let job = job.clone();
+                    labelled(
+                        row.text_color(look.color(token::ACCENT))
+                            .cursor_pointer()
+                            .tab_index(0)
+                            .hover(|style| style.underline())
+                            .focus_visible(|style| style.underline())
+                            .on_click(cx.listener(move |this, _, window, cx| this.jump_to_cite(&job, &when, window, cx))),
+                        Role::Link,
+                        said,
+                    )
+                }
+                None => labelled(row, Role::Label, said),
+            }
+        });
+        let seen = (!item.evidence.is_empty()).then(|| {
+            let links = div().flex().flex_col().min_w_0().children(cites.collect::<Vec<_>>()).into_any_element();
+            labelled(labelled_line("seen", "Seen in", links), Role::Group, format!("Seen in: {title}"))
         });
         let earlier = item.reopened.as_ref().and_then(|earlier| self.came_to(&item.id, "earlier", earlier.session_proposed.as_deref(), earlier.issue_filed.as_deref(), earlier.logbook_entry.is_some(), look, cx));
-        let earlier = earlier.map(|came| {
-            div()
-                .flex()
-                .items_center()
-                .gap(look.length(token::SPACE_2))
-                .child(small().flex_none().text_color(look.color(token::FG_SUBTLE)).child("Earlier fix"))
-                .child(div().flex_1().min_w_0().child(came))
-        });
+        let earlier = earlier.map(|came| labelled(labelled_line("earlier", "Earlier fix", div().flex().min_w_0().overflow_hidden().child(came).into_any_element()), Role::Group, format!("Earlier fix: {title}")));
         let acting = held.is_some_and(|held| held.acting.contains(&item.id));
         let his = reader_of(item) == Reader::You;
         let foot = if is_open(item) {
@@ -782,10 +1007,8 @@ impl JobView {
                 )
             });
             Some(div().flex().flex_wrap().gap(look.length(token::SPACE_2)).children(acts.collect::<Vec<_>>()).into_any_element())
-        } else if filed.is_some_and(|one| one.how == FiledHow::Filing) {
-            Some(filing_line(look, &item.id, &title))
-        } else if landed.is_some() {
-            // Its issue chip says what came of it.
+        } else if filed.is_some_and(|one| one.how == FiledHow::Filing) || landed.is_some() {
+            // Its row says Filing, then wears its issue.
             None
         } else {
             let kept = item.logbook_entry.is_some() || item.state.is_some_and(|state| state.as_wire() == "accepted");
@@ -797,89 +1020,44 @@ impl JobView {
                 })
         };
         let said = held.and_then(|held| held.said.get(&item.id).cloned());
-        // His open items tick: the box and the card's head toggle it.
-        let tickable = his && is_open(item) && !acting && !held.is_some_and(|held| held.starting);
-        let ticked = his && is_open(item) && held.is_some_and(|held| held.ticked.contains(&item.id));
-        let toggle = || {
-            let (job, item) = (job.clone(), item.id.clone());
-            cx.listener(move |this: &mut Self, _: &gpui::ClickEvent, _, cx| this.retro_tick(&job, &item, cx))
-        };
-        let head = div()
-            .id(SharedString::from(format!("retro-head:{}", item.id)))
-            .flex()
-            .flex_col()
-            .gap(look.length(token::SPACE_2))
-            .when(tickable, |head| head.cursor_pointer().on_click(toggle()))
-            .child(chips)
-            .child(
-                div()
-                    .text_size(look.length(token::TEXT_SM))
-                    .line_height(look.length(token::LEADING_SM))
-                    .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
-                    .text_color(look.color(token::FG_DEFAULT))
-                    .child(SharedString::from(title.clone())),
-            );
-        let tick = his.then(|| {
-            let mark = div().id(SharedString::from(format!("retro-tick:{}", item.id))).flex_none().flex().items_center().h(look.length(token::LEADING_SM));
-            if !is_open(item) {
-                // An answered item of his keeps the column, so his cards' words stand in one line.
-                return mark.w(look.length(token::SPACE_3)).into_any_element();
-            }
-            let ink = look.color(if ticked { token::ACCENT } else { token::FG_MUTED });
-            labelled(
-                mark.child(glyph(look, if ticked { "square-check" } else { "square" }, Size::Small, ink))
-                    .aria_toggled(if ticked { gpui::Toggled::True } else { gpui::Toggled::False })
-                    .tooltip(tip(match (ticked, item.for_cleanup) {
-                        (true, false) => "Ticked for one Job",
-                        (false, false) => "Tick for one Job",
-                        (true, true) => "Ticked for cleanup",
-                        (false, true) => "Tick for cleanup",
-                    }))
-                    .when(tickable, |mark| mark.cursor_pointer().on_click(toggle())),
-                Role::CheckBox,
-                format!("Tick {title}"),
-            )
-            .into_any_element()
-        });
+        // Flat under the row, from where its title starts: no box, no chips.
+        let tick_column = if ticks { look.length(token::SPACE_4) + look.length(token::SPACE_1) } else { gpui::px(0.) };
+        let indent = tick_column + look.length(token::SPACE_6) + look.length(token::BORDER_WIDTH) * 2. + look.length(token::SPACE_2) + look.length(token::SPACE_1);
         labelled(
             div()
                 .id(SharedString::from(format!("retro-item:{}", item.id)))
-                .when_some(held.and_then(|held| held.spots.get(&item.id)), |card, spot| card.track_focus(spot).tab_index(0))
-                .flex()
-                .gap(look.length(token::SPACE_2))
-                .p(look.length(token::SPACE_3))
-                .rounded(look.length(token::RADIUS_MD))
-                .border(look.length(token::BORDER_WIDTH))
-                .border_color(look.color(if ticked { token::ACCENT } else { token::BORDER_SUBTLE }))
-                .bg(look.color(if ticked { token::ACCENT_FAINT } else { token::BG_BASE }))
-                .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
-                .aria_toggled(if ticked { gpui::Toggled::True } else { gpui::Toggled::False })
-                .children(tick)
-                .child(
-            div()
-                .flex_1()
-                .min_w_0()
                 .flex()
                 .flex_col()
                 .gap(look.length(token::SPACE_2))
-                .child(head)
-                .children(item.what.clone().map(|what| small().text_color(look.color(token::FG_MUTED)).child(SharedString::from(what))))
-                .children(item.fix.clone().map(|fix| {
-                    small()
-                        .flex()
-                        .gap(look.length(token::SPACE_2))
-                        .child(div().flex_none().text_color(look.color(token::FG_SUBTLE)).child("Fix"))
-                        .child(div().flex_1().min_w_0().text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(fix)))
-                }))
-                .children((!item.evidence.is_empty()).then(|| div().flex().flex_wrap().gap(look.length(token::SPACE_2)).children(cites)))
+                .ml(indent)
+                .pt(look.length(token::SPACE_1))
+                .mb(look.length(token::SPACE_3))
+                .children(what)
+                .children(fix)
+                .children(seen)
                 .children(earlier)
                 .children(foot)
                 .children(said.map(|why| refusal(look, &item.id, why))),
-                ),
-            Role::ListItem,
-            title,
+            Role::Group,
+            format!("Details: {title}"),
         )
         .into_any_element()
+    }
+
+    /// A cite pressed: the thread comes to the front at the moment it names, on the item that began last at or before
+    /// it. Where the thread does not hold that far back, the thread alone comes forward.
+    fn jump_to_cite(&mut self, job: &SharedString, at: &ipc::Instant, window: &mut Window, cx: &mut Context<Self>) {
+        if self.shown.as_ref() != Some(job) {
+            return;
+        }
+        self.add_tab("thread", window, cx);
+        let Some(when) = super::acts::at_of(at) else { return };
+        let found = self.thread(job, cx).and_then(|held| held.items.iter().rposition(|item| super::rows::began(item).and_then(super::acts::at_of).is_some_and(|began| began <= when)));
+        let (Some(ix), Some(page)) = (found, self.pages.get_mut(job)) else { return };
+        // A thread that follows its tail would snap back: it stays here until he is back at the bottom.
+        page.list.pause_following_tail();
+        page.list.scroll_to(gpui::ListOffset { item_ix: page.entry(ix), offset_in_item: gpui::px(0.) });
+        cx.notify();
     }
 
     /// What an item came to: the Job started for it, which a press opens, the issue filed, or the line kept.
@@ -887,16 +1065,19 @@ impl JobView {
         let key = format!("retro-came:{item}:{which}");
         if let Some(session) = session {
             let name = self.record(session, cx).and_then(|job| job.title.clone()).map_or_else(|| "Job started".to_string(), |title| format!("Started {title}"));
+            // A long title ends in an ellipsis inside the card, and its tooltip reads it whole.
             let row = div()
                 .flex()
                 .items_center()
+                .min_w_0()
+                .overflow_hidden()
                 .gap(look.length(token::SPACE_2))
                 .text_size(look.length(token::TEXT_XS))
                 .line_height(look.length(token::LEADING_XS))
                 .text_color(look.color(token::ACCENT))
                 .tab_index(0)
                 .child(glyph(look, "bot", Size::Small, look.color(token::ACCENT)))
-                .child(div().min_w_0().truncate().child(SharedString::from(name.clone())));
+                .child(div().id(SharedString::from(format!("{key}:name"))).flex_1().min_w_0().truncate().tooltip(tip(name.clone())).child(SharedString::from(name.clone())));
             return Some(self.opens(session, key, name, cx, row));
         }
         if let Some(issue) = issue {

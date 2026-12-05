@@ -146,6 +146,7 @@ async fn another_macs_rows_are_listed_with_their_mac_and_go_when_left_out_or_for
 
 fn started_on_work(rig: &Rig, row: &SessionRecord) -> (ipc::JobAct, api::ActAnswered) {
     let start = ipc::StartSession {
+        harness: None,
         project: None,
         manifest_id: rig.manifest.clone(),
         title: row.title.clone(),

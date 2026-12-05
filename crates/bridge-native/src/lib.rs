@@ -33,6 +33,7 @@ mod clash_mark;
 mod context_ring;
 mod crash;
 mod deep_link;
+mod design;
 mod dictation;
 mod diff;
 mod dispatch;
@@ -58,6 +59,9 @@ mod job_tokens;
 mod job_view;
 mod judge_chips;
 mod judge_types;
+// The Ideas tab is drawn by the Project place once its tab is wired in.
+#[allow(dead_code)]
+mod ideas;
 mod inspect;
 mod instance;
 mod jobs;
@@ -561,6 +565,13 @@ pub fn run() -> ExitCode {
                             titlebar::scenes::begin(cx);
                             let screen = cx.new(|cx| JobsScreen::new(jobs, None, window, cx));
                             let held = cx.new(|cx| cockpit::CockpitScreen::mock_vitals(screen, window, cx));
+                            return cx.new(|_| Shell { screen: held.into(), _fleet: None });
+                        }
+                        // And the Design place's.
+                        if design::is_scenario(&scenario) {
+                            titlebar::scenes::begin(cx);
+                            let screen = cx.new(|cx| JobsScreen::new(jobs, None, window, cx));
+                            let held = cx.new(|cx| cockpit::CockpitScreen::mock_design(screen, window, cx));
                             return cx.new(|_| Shell { screen: held.into(), _fleet: None });
                         }
                         let screen = cx.new(|cx| JobsScreen::new(jobs, Some(threads), window, cx)).into();

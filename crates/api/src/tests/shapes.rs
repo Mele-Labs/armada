@@ -426,6 +426,7 @@ pub fn slot_history(ask: &ipc::BayHistoryAsk) -> ipc::BayHistory {
 /// Two models and a default, which is the shape a picker draws from.
 pub fn models() -> ModelChoices {
     ModelChoices {
+        runs_on: Vec::new(),
         models: vec!["a-model".to_string(), "another-model".to_string()],
         default: "a-model".to_string(),
         session: "another-model".to_string(),

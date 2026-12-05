@@ -63,6 +63,7 @@ impl Fleet {
         let named = self.review_named(dispute).await;
         let started = self
             .start_session(StartSession {
+                harness: None,
                 project: None,
                 manifest_id: own,
                 title: Some(named),

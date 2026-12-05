@@ -312,10 +312,13 @@ struct Plan {
     diff: Option<PullRequestDiff>,
     /// What a change-set run stands on, and nothing else's.
     sets: Option<crate::review_change_sets::SetsAsked>,
-    /// The model a tool's front matter names. Absent runs it on `models.review`.
+    /// The model the run or its tool's front matter names, where its agent takes it. Absent runs it on
+    /// the agent's own: `models.review`, or Codex's first.
     model: Option<String>,
     /// The effort a tool's front matter names. Absent thinks at the model's own.
     effort: Option<String>,
+    /// The agent asked: the run's, the tool's, else `models.reviewHarness`. `crate::review_harness`.
+    harness: adapters::HostedHarness,
     /// True once a person pressed Stop: `stop_review_run`.
     stop: tokio::sync::watch::Receiver<bool>,
 }
@@ -382,7 +385,7 @@ impl Fleet {
         let served = self.served_for_review(&manifest_id)?;
         let unacceptable = |code: &'static str, said: String| Refusal::Unacceptable(self.pr_refusal(code, said));
         // What is asked, as a key and a label, before anything is read or spent.
-        let (mut model, mut effort) = (None, None);
+        let (mut model, mut effort, mut tool_harness) = (None, None, None);
         let (name, label, asking, shape) = match start.kind {
             ReviewRunKind::Ask => {
                 let question = start.name.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -449,11 +452,14 @@ impl Fleet {
                         format!("`{}` names the harness `{harness}`, and Fleet runs {}", def.id, harnesses.join(", ")),
                     ));
                 }
+                tool_harness = def.harness.clone();
                 model = def.model.clone().filter(|named| !named.trim().is_empty());
                 effort = def.effort.clone();
                 (def.id.clone(), def.id.clone(), def.prompt.clone(), shape_of(kind, &def.id))
             }
         };
+        let harness = self.review_harness(start.harness.as_deref(), tool_harness.as_deref(), served.manifest().id())?;
+        let model = crate::review_harness::model_on(harness, start.model.clone().or(model), &self.models_on());
         let place = match shape {
             Shape::Walk => Some(self.walk_place_required(start.place.as_ref())?),
             _ => None,
@@ -467,8 +473,8 @@ impl Fleet {
             }
         }
         self.review_runs_swept(&served, &manifest_id, start.number).await;
-        // A kept result answers, with no run, unless a press said again.
-        if !start.again {
+        // A kept result answers, with no run, unless a press said again or named its own agent.
+        if !(start.again || start.harness.is_some() || start.model.is_some()) {
             let rows = self
                 .store()
                 .lock()
@@ -601,6 +607,7 @@ impl Fleet {
             sets,
             model,
             effort,
+            harness,
             stop: stopping,
         };
         let fleet = Arc::clone(&self);
@@ -717,7 +724,7 @@ impl Fleet {
         plan: &Plan,
     ) -> Result<(ReviewResult, Option<u64>), (String, Option<u64>)> {
         let spent = |said: String| (said, None);
-        let reviewing = self.reviewing().map_err(|why| spent(format!("no agent could be asked: {why:?}")))?;
+        let reviewing = self.reviewing_on(plan.harness).map_err(spent)?;
         let root = plan.pool.repo_root().to_string();
         let number = run.number;
         let diff = match plan.diff.clone() {
@@ -758,7 +765,7 @@ impl Fleet {
             let thinking = plan.effort.as_deref().and_then(crate::tuning::effort_of);
             let model = match (&plan.model, thinking) {
                 (Some(named), _) => adapter_traits::Model::named_at(named, thinking)
-                    .map_err(|why| spent(format!("the tool's model `{named}` is not one: {why:?}")))?,
+                    .map_err(|why| spent(format!("the model `{named}` is not one: {why:?}")))?,
                 (None, Some(_)) => adapter_traits::Model::named_at(reviewing.model.as_str(), thinking)
                     .map_err(|why| spent(format!("the review model is not one: {why:?}")))?,
                 (None, None) => reviewing.model.clone(),

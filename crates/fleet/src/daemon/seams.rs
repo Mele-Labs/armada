@@ -290,6 +290,9 @@ impl Fleet {
     pub fn project_files(&self) -> &crate::project_files::Held {
         &self.project_files
     }
+    pub fn plugin_answers(&self) -> &crate::session_host::PluginAnswers {
+        &self.plugin_answers
+    }
     pub fn review_going(&self) -> &Mutex<std::collections::BTreeSet<String>> {
         &self.review_going
     }
@@ -407,6 +410,9 @@ impl Fleet {
     }
     pub fn agent_sign_in(&self) -> &crate::session_host::signed_out::Held {
         &self.agent_sign_in
+    }
+    pub fn harness_setup(&self) -> &crate::harness_setup::HarnessHeld {
+        &self.harness_setup
     }
     /// The model a proposal that names none is given. **Read when it is asked**: `models.default`
     /// is live, so a change reaches the next Job.

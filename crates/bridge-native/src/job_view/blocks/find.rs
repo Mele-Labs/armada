@@ -22,6 +22,15 @@ pub(super) fn piece(block: &str, what: &str) -> String {
     format!("{block}#{what}")
 }
 
+/// The key of a table cell's words: under its row's id where the row has one, so a note on the row is on it, else under
+/// its table's.
+pub(super) fn cell_piece(table: &str, row_ids: &[String], row: usize, at: usize) -> String {
+    match row_ids.get(row) {
+        Some(named) => piece(named, &format!("c{at}")),
+        None => piece(table, &format!("c{row}.{at}")),
+    }
+}
+
 /// Where a piece's words stand: in a text view (marked by its view) or drawn plain (marked by [`BlockPage::marked`]).
 enum Words {
     View,
@@ -77,10 +86,10 @@ impl BlockPage {
                     out.extend(cite.as_deref().map(|cite| plain("cite", cite)));
                 }
                 BlockBody::Code { text, .. } => out.push(plain("code", text)),
-                BlockBody::Table { columns, rows } => {
+                BlockBody::Table { columns, rows, row_ids } => {
                     out.extend(columns.iter().enumerate().map(|(at, column)| plain(&format!("l{at}"), column.label())));
                     for (row, cells) in rows.iter().enumerate() {
-                        out.extend(cells.iter().enumerate().map(|(at, cell)| plain(&format!("c{row}.{at}"), &super::table::shown(columns.get(at).map_or(CellKind::Text, Column::kind), cell))));
+                        out.extend(cells.iter().enumerate().map(|(at, cell)| (cell_piece(&key, row_ids, row, at), Words::Plain(super::table::shown(columns.get(at).map_or(CellKind::Text, Column::kind), cell)))));
                     }
                 }
                 BlockBody::Takes { takes, .. } => {
@@ -97,6 +106,12 @@ impl BlockPage {
                         out.extend(facts.line.as_deref().map(|line| plain("cl", line)));
                     }
                 }
+                BlockBody::Plugin { snapshot: Some(snapshot), .. } => {
+                    let facts = snapshot_facts(snapshot, false);
+                    out.push(plain("ct", &facts.title));
+                    out.extend(facts.line.as_deref().map(|line| plain("cl", line)));
+                }
+                BlockBody::Plugin { snapshot: None, .. } => {}
                 BlockBody::Pr { refers, snapshot } => {
                     let facts = self.world.pulls.get(&refers.pr).cloned().or_else(|| snapshot.as_ref().map(|one| snapshot_facts(one, true)));
                     if let Some(facts) = facts {

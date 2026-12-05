@@ -214,6 +214,7 @@ async fn a_start_naming_another_mac_starts_the_job_there_and_its_row_shows_here_
     until("Work's project reaches Home", || async { home.projects().await.1.projects.iter().any(|one| one.id == shop && one.mac.as_deref() == Some(work_id.as_str())) }).await;
 
     let start = StartSession {
+        harness: None,
         project: Some(shop.clone()),
         manifest_id: work.rig.manifest.clone(),
         title: Some("Tape the box".into()),

@@ -38,6 +38,7 @@ impl Fleet {
         // A title he did not type stays unset, so his first message names the Job as it does any other.
         let title = start.title.map(|title| title.trim().to_string()).filter(|title| !title.is_empty());
         let begun = StartSession {
+            harness: None,
             manifest_id,
             title,
             model: start.model.or_else(|| self.side_job_model()),

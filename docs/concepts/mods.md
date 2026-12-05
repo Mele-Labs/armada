@@ -16,7 +16,8 @@ A month later you promote it, and a Job of its own opens a pull request that put
 > Why: a job that can write a file can make one, without a build and without touching Bridge's source.
 
 > **Rule.** Fleet stores and checks a mod, and Bridge is what applies a theme, a layout or a tweak.
-> Why: Fleet never draws, and a mod is a look, an arrangement, a pattern to link or a rule for a notice. A tracker mod is the one kind Fleet runs itself, because Fleet is what reads a tracker.
+> Why: Fleet never draws, and a mod is a look, an arrangement, a pattern to link or a rule for a notice.
+> A tracker mod and a plugin mod are the kinds Fleet runs itself, because Fleet is what reads a tracker, starts a Job and serves a document.
 
 > **Rule.** A broken mod is a row with `valid` false, and never a failure of Fleet's start or of `list_mods`.
 > Why: the folder is written by anything on the machine, so every read of it is bounded and every fault is that mod's own.
@@ -40,6 +41,7 @@ A month later you promote it, and a Job of its own opens a pull request that put
 | `tab.js` | An ES module whose default export is a React component Bridge draws as a tab in a Job's panes, in a tab mod. *tab.js* below |
 | `instrument.js` | An ES module whose default export is a React component Bridge draws in a bay of the Cockpit console and as that bay's panel, in an instrument mod. *instrument.js* below |
 | `tracker.toml` | How to list, search and read a tracker's issues, and optionally to move, assign and close them, in a tracker mod. *Tracker mods* below |
+| `plugin.toml` | An MCP server whose tools go to Jobs, and the kinds of block its tools fill, in a plugin mod. *Plugin mods* below |
 | `.tried.toml` | A tracker mod's last try, written by Fleet and never promoted |
 | `.git/` | The mod's own history, one commit at scaffold |
 
@@ -52,7 +54,7 @@ A flat file of `key = "value"` lines and `#` comments, read by hand: a table, an
 | field | type | required | default | meaning |
 |---|---|---|---|---|
 | `name` | string | yes | | The folder's name |
-| `kind` | string | yes | | `theme`, `layout`, `words`, `fleet`, `tweak`, `tracker`, `commands`, `tab` or `instrument` |
+| `kind` | string | yes | | `theme`, `layout`, `words`, `fleet`, `tweak`, `tracker`, `commands`, `tab`, `instrument` or `plugin` |
 | `version` | string | yes | | Up to 32 letters, digits, `.`, `+`, `-` |
 | `description` | string | no | none | Up to 200 characters |
 | `glyph` | string | no | none | A tab or instrument mod's glyph, by its name in the icon registry (`packages/icons/icons/`): 1 to 40 lowercase letters, digits and `-`. Any other kind that writes one is invalid |
@@ -65,7 +67,7 @@ A Job that passes its own `session_id` to `scaffold_mod` is recorded as `made_by
 
 Any other key is a problem.
 A `kind` this build does not have makes the mod invalid, so a valid mod's kind is always one Bridge can act on.
-A theme mod holds `theme.css`, a layout mod `layout.json`, a Words mod `words.toml`, a Fleet mod `fleet.toml`, a tweak mod `tweak.css`, a tracker mod `tracker.toml`, a Commands mod `commands.toml`, a tab mod `tab.js` and an instrument mod `instrument.js`, and the kind says which file is read.
+A theme mod holds `theme.css`, a layout mod `layout.json`, a Words mod `words.toml`, a Fleet mod `fleet.toml`, a tweak mod `tweak.css`, a tracker mod `tracker.toml`, a Commands mod `commands.toml`, a tab mod `tab.js`, an instrument mod `instrument.js` and a plugin mod `plugin.toml`, and the kind says which file is read.
 
 ## theme.css
 
@@ -473,6 +475,84 @@ Bridge's Try on a tracker row is this operation, sent without a repository, so F
 A scan and a Manifest's lookup read the record and run nothing.
 A tracker mod switched off in Mods is refused too, with that as the reason; the lookup reads the switches as Fleet last scanned them, every two seconds and at once on `set_mod_enabled`.
 
+## Plugin mods
+
+> **Rule.** A plugin is an MCP server and a small manifest: its tools go to Jobs, and its look in Bridge is the blocks it answers.
+> Why: no plugin code runs inside Bridge, so a plugin can never break a screen or reach what Bridge holds.
+
+> **Rule.** A plugin lives on this Mac and is never committed: a project's beside the project's file, and the owner's own in the mods folder, for every project.
+> Why: a plugin names a program on this Mac, and a repository is not where his tools are kept.
+
+| Whose | Where | Listed as |
+|---|---|---|
+| A project's | Kit's folder, `projects/<project>/plugins/<name>/` | `project:<project>:<name>`, `origin` `project` |
+| The owner's own | The mods folder, `mods/<name>/` | `<name>` |
+
+Either is a mod folder: `mod.toml` with `kind = "plugin"`, and `plugin.toml`.
+A project's folder holds plugin mods only.
+A Job in a project gets that project's plugins, then the owner's own of every other name, so a project's plugin of a name is used in place of the owner's.
+A plugin switched off or invalid is left out, and the owner's of its name is not used in its place.
+Promote refuses a plugin.
+How a plugin reaches another Mac or another person is open, and nothing carries one yet.
+
+### plugin.toml
+
+```toml
+[plugin]
+name = "tickets"
+run = ["tickets-mcp", "--stdio"]
+
+[[block]]
+kind = "ticket"
+resolver = "get_ticket"
+```
+
+| Key | Is |
+|---|---|
+| `[plugin] name` | The mod's name, repeated |
+| `[plugin] run` | The command that starts the server on stdio, and its words: 1 to 32, none longer than 1024 characters |
+| `[[block]] kind` | A kind of reference a document can name: 1 to 40 lower case letters, digits and dashes, once in the file |
+| `[[block]] resolver` | The server's tool that fills a block of that kind: 1 to 64 letters, digits, `_`, `-` and `.` |
+
+Any other section or key is refused, naming its line.
+A plugin need name no block: its tools still go to Jobs.
+`armada-fleet` is refused as a name, since a Job holds Armada's own server by it.
+Checking runs nothing.
+
+### Its tools go to Jobs
+
+Fleet starts each hosted Job's agent with the door and each of its plugins' servers, keyed by the plugin's name, in a servers file of that Job's own beside the shared door file, `session-mcp/<job>.json`.
+A Job with no plugin reads the shared file, as before.
+The file is written again at every start, so a plugin added or switched off reaches a Job when its agent next starts.
+The Operator gets no plugin.
+
+### Its blocks go into documents
+
+A document names a plugin's card as a `plugin` block: the plugin, the `kind`, the resolver's arguments as `ref`, and an optional `snapshot` as a pull request's card has.
+
+```json
+{ "type": "plugin", "plugin": "tickets", "kind": "ticket", "ref": { "id": "T-42" }, "snapshot": { "title": "Fix the login", "state": "open" } }
+```
+
+`get_artifact_page_source` serves the document with each plugin block put in its place, so Bridge and Pocket draw only blocks they already know.
+Fleet calls the resolver with `ref` as its arguments, on a server started for the call as a tracker mod's is, and reads its answer as `{ "blocks": [...] }`, from `structuredContent` or JSON in a text part.
+The blocks are checked as a document's are, at most 50, with no plugin block among them, and their ids are dropped so the document gives them its own.
+One block answered takes the plugin block's id, span and place; several stand in a stack that does.
+
+| What happened | What is served |
+|---|---|
+| The plugin answered blocks | Those blocks |
+| No plugin of that name is on, its file names no resolver for the kind, the call took more than 5 seconds, or the answer is not blocks | The snapshot, as one line on a card |
+| The same, with no snapshot | A small line naming the plugin and why |
+| The answers together break a rule of the document, such as its depth | Every plugin block as its snapshot or line |
+
+Every call of a document is made at once, and two blocks with the same arguments share one.
+A document asks about 20 plugin blocks at most, and a block past the twentieth is served as its snapshot or line.
+An answer or a refusal is kept 30 seconds, so a page drawn again starts no server.
+The revision Fleet keeps holds the plugin block as written, and an edit, a vote or a note reads that.
+
+A block's own state, inputs bound to it and a press sent back to the plugin are not built.
+
 ## A Mod Job
 
 Mod on a spot in Bridge starts a Mod Job: a hosted Job on Armada's own repository, the Manifest named `armada`, for modding Armada itself.
@@ -539,7 +619,7 @@ A mod nobody switched is on. A switch only says whether the owner allows the mod
 > **Rule.** Promotion puts the mod into the repository by a Job of its own, which sees the pull request merged.
 > Why: landing it is the pull request's, as for any other change, and a Job is what fixes a red check and keeps the branch current.
 
-1. `promote_mod` refuses, before any Job is made, a mod whose earlier promote's pull request is still open, a mod that is invalid, a built-in mod, a repository with no `packages/` directory and a repository that holds the mod exactly as it is.
+1. `promote_mod` refuses, before any Job is made, a mod whose earlier promote's pull request is still open, a mod that is invalid, a built-in mod, a plugin, a repository with no `packages/` directory and a repository that holds the mod exactly as it is.
 2. Fleet starts a Job titled `Add the <name> <kind> mod`, with a slot from the repository's pool and a branch of its own.
 3. It writes the two checked files, `mod.toml` and `theme.css`, `layout.json`, `tracker.toml`, `tab.js` or `instrument.js`, to `packages/mods/<name>/` in the Job's tree, never the mod's `.git` or its `.tried.toml`, and commits exactly those paths.
 4. It pushes the branch, opens a pull request into the base and attaches it to the Job's row, beside a `mod` row naming the mod.

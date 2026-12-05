@@ -64,6 +64,7 @@ const QUERIES: &[(&str, &[&str])] = &[
     ("get_request_run", &["repository", "session_id", "id"]),
     ("get_style_sources", &["path", "session_id"]),
     ("get_design_catalogue", &["area", "match", "repository", "session_id"]),
+    ("get_design_library", &["project"]),
     ("get_artifact", &["job", "artifact", "session_id"]),
     ("get_debug_report", &["root"]),
     ("list_watches", &["session_id", "ended"]),
@@ -225,6 +226,7 @@ const WITHOUT_A_MANIFEST_OFFERS: &[&str] = &[
     "ask_in_window",
     "propose_draft",
     "withdraw_draft",
+    "propose_component",
     "handoff_brief",
     "save_kit_manifest",
     // What the rules tell every Job to call, which a Job in a repository with no
@@ -345,6 +347,7 @@ pub(crate) const JOB_ONLY: &[&str] = &[
     "settle_clash",
     "write_feature_sections",
     "add_feature_picture",
+    "propose_component",
 ];
 
 /// The routes that read `?manifest_id=` and, absent it, answer about every

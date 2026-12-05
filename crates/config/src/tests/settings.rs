@@ -23,6 +23,8 @@ fn supplied() -> Supplied {
         .words(s::MODELS_DEFAULT, "big")
         .words(s::MODELS_SESSION, "big")
         .words(s::MODELS_REVIEW, "big")
+        .words(s::MODELS_REVIEW_HARNESS, "the-cli")
+        .words(s::MODELS_JUDGE_HARNESS, "the-cli")
         .words(s::MODELS_JUDGE, "small")
         .words(s::MODELS_PROPOSER, "small")
         .words(s::MODELS_RETRO, "middle")
@@ -269,6 +271,8 @@ fn every_handle_names_an_entry_of_its_kind() {
         s::MODELS_SESSION,
         s::MODELS_REVIEW,
         s::MODELS_JUDGE,
+        s::MODELS_REVIEW_HARNESS,
+        s::MODELS_JUDGE_HARNESS,
         s::MODELS_PROPOSER,
         s::MODELS_RETRO,
         s::MODELS_SECOND_OPINION,
@@ -327,7 +331,7 @@ fn every_handle_names_an_entry_of_its_kind() {
             key.name()
         );
     }
-    let handles = 31 + 12 + 17 + 30 + 4 + 23 + 46 + s::prompt_keys().count();
+    let handles = 31 + 12 + 17 + 30 + 4 + 23 + 48 + s::prompt_keys().count();
     assert_eq!(
         entries().count(),
         handles,

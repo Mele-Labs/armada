@@ -1,7 +1,8 @@
 // Paths without a library. `/` home, `/pair` (`?code=…` from a pairing link, `?origin=…` to pair a Mac
 // again), `/dispatch`, and a Job at `/jobs/<Mac origin, encoded>/<id>`, with `/file?path=…` and
 // `/sketch?id=…`, `/document?page=…` and `/artifact?id=…` under it for what the Job showed, `/artifacts` for the list of them, `/try?id=…` for a Ready to try card, a draft Job at `/drafts/<Mac origin, encoded>/<id>`, a project's first mate at `/mate/<Mac origin>/<id>` with its settings at
-// `/mate/<Mac origin>/<id>/settings`, and a lead at `/leads/<Mac origin>/<id>`. `_` for the Mac is a push that did not say which.
+// `/mate/<Mac origin>/<id>/settings`, a lead at `/leads/<Mac origin>/<id>`, and a project's ideas at
+// `/ideas/<Mac origin>/<project id>` with an idea's page at `/ideas/<Mac origin>/<project id>/<row id>`. `_` for the Mac is a push that did not say which.
 
 import { useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
@@ -78,7 +79,9 @@ export function homeWhenBack(): void {
       screen === "try" ||
       screen === "mate" ||
       screen === "mate_settings" ||
-      screen === "lead"
+      screen === "lead" ||
+      screen === "ideas" ||
+      screen === "idea"
     )
       go(keptList(), true);
   });
@@ -153,6 +156,17 @@ export type Route =
       screen: "mate" | "mate_settings" | "lead";
       origin: string;
       id: string;
+    }
+  | {
+      screen: "ideas";
+      origin: string;
+      project: string;
+    }
+  | {
+      screen: "idea";
+      origin: string;
+      project: string;
+      row: string;
     };
 
 export const jobPath = (origin: string, id: string) =>
@@ -176,6 +190,10 @@ export const matePath = (origin: string, id: string) =>
 export const mateSettingsPath = (origin: string, id: string) => `${matePath(origin, id)}/settings`;
 export const leadPath = (origin: string, id: string) =>
   `/leads/${encodeURIComponent(origin)}/${encodeURIComponent(id)}`;
+export const ideasPath = (origin: string, project: string) =>
+  `/ideas/${encodeURIComponent(origin)}/${encodeURIComponent(project)}`;
+export const ideaPath = (origin: string, project: string, row: string) =>
+  `${ideasPath(origin, project)}/${encodeURIComponent(row)}`;
 export const pairPath = (origin?: string) =>
   origin === undefined ? "/pair" : `/pair?origin=${encodeURIComponent(origin)}`;
 
@@ -209,6 +227,23 @@ export function routeOf(whole: string): Route {
       origin: decodeURIComponent(mate[2]!),
       id: decodeURIComponent(mate[3]!),
     };
+  const ideas = /^\/ideas\/([^/]+)\/([^/]+)(?:\/([^/]+))?$/.exec(url.pathname);
+  if (ideas !== null) {
+    const origin = decodeURIComponent(ideas[1]!);
+    const project = decodeURIComponent(ideas[2]!);
+    return ideas[3] === undefined
+      ? {
+          screen: "ideas",
+          origin,
+          project,
+        }
+      : {
+          screen: "idea",
+          origin,
+          project,
+          row: decodeURIComponent(ideas[3]),
+        };
+  }
   const draft = /^\/drafts\/([^/]+)\/([^/]+)$/.exec(url.pathname);
   if (draft !== null)
     return {

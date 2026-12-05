@@ -8,6 +8,8 @@ use serde::Serialize;
 
 use fleet_context::prompts::{fill, Prompts};
 
+use crate::worked::{Listed, WORKED_ASK};
+
 /// The session retro's question as it ships: `prompts.retroSession`'s default.
 pub const SESSION_QUESTION: &str =
     "A person has been talking with a coding agent in a conversation, a job named \
@@ -101,6 +103,8 @@ struct Asked<'a> {
     #[serde(flatten)]
     record: &'a RetroRecord,
     resolved: &'a [Resolved],
+    #[serde(skip_serializing_if = "<[Listed]>::is_empty")]
+    worked_with: &'a [Listed],
 }
 
 /// The question, with the record fenced as data. **The same road as a Job's**:
@@ -112,9 +116,21 @@ pub fn question(
     title: Option<&str>,
     resolved: &[Resolved],
 ) -> Option<String> {
+    question_with(prompts, record, title, resolved, &[])
+}
+
+/// [`question`], handed what the Job worked with. **Where it worked with nothing, the question is [`question`]'s**; else the
+/// entries ride in the record and [`WORKED_ASK`] follows the prompt, so a prompt a person saved asks for them too.
+pub fn question_with(
+    prompts: &Prompts,
+    record: &RetroRecord,
+    title: Option<&str>,
+    resolved: &[Resolved],
+    worked_with: &[Listed],
+) -> Option<String> {
     // Beside the record and not a placeholder of its own: a prompt a person saved names the ones that shipped then.
-    let data = ipc::encode(&Asked { record, resolved }).ok()?;
-    Some(fill(
+    let data = ipc::encode(&Asked { record, resolved, worked_with }).ok()?;
+    let asked = fill(
         prompts.get(PROMPT_RETRO_SESSION),
         &[
             ("name", title.unwrap_or("untitled")),
@@ -125,7 +141,8 @@ pub fn question(
             ("how_to_write", prompts.get(PROMPT_RETRO_HOW_TO_WRITE)),
             ("record", &data),
         ],
-    ))
+    );
+    Some(if worked_with.is_empty() { asked } else { format!("{asked}{WORKED_ASK}") })
 }
 
 #[cfg(test)]

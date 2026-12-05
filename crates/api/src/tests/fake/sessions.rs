@@ -658,6 +658,27 @@ impl Sessions for FakeDaemon {
         Ok(ipc::DesignCatalogue::default())
     }
 
+    async fn get_design_library(&self, _project: String) -> Result<ipc::DesignLibrary, Refusal> {
+        Ok(ipc::DesignLibrary::default())
+    }
+
+    /// Places no Job: Fleet's tests read what proposing does.
+    async fn propose_component(&self, _caller: Option<crate::Caller>, _proposed: ipc::ProposeComponent) -> Result<SessionRecord, Refusal> {
+        Err(Refusal::Unacceptable(ipc::WireError::raised(
+            "fleet.component_unplaced",
+            "a component is proposed by a Job, and this call names none",
+            crate::tests::shapes::run_id(),
+        )))
+    }
+
+    async fn answer_component(self: Arc<Self>, answer: ipc::AnswerComponent) -> Result<(), Refusal> {
+        Err(Refusal::Unacceptable(ipc::WireError::raised(
+            "fleet.component_not_proposed",
+            format!("no component {} waits on an answer in this project", answer.name),
+            crate::tests::shapes::run_id(),
+        )))
+    }
+
     async fn get_kept_styles(&self, hash: String) -> Result<ipc::KeptStyles, Refusal> {
         Err(Refusal::NotFound(ipc::WireError::raised(
             "fleet.no_such_kept_styles",

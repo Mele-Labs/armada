@@ -133,7 +133,12 @@ export type WaitingActKind =
    * Fleet's own: the merge queue of the repository whose root is `target` is stuck, and the row offers what main's
    * merge card offers for it. `waiting_for` refuses it from an agent.
    */
-  | "queue_stuck";
+  | "queue_stuck"
+  /**
+   * Fleet's own: a component a Job proposed, whose page in the Design place the press opens. `target` is
+   * `<project>/<name>`, the project by its id. `waiting_for` refuses it from an agent.
+   */
+  | "component";
 
 export type WaitingAct = {
   kind: WaitingActKind;
@@ -481,7 +486,14 @@ export type WaitingSource =
    * and `check_ask` the ask. Answered with `run_asked_checks` and `skip_asked_checks`, never with `answer_waiting`.
    * Dismissing it is refused. A blocking check waiting holds the merge. Listed only while the Job is live. Since 3 Dec 2026.
    */
-  | "check_ask";
+  | "check_ask"
+  /**
+   * Fleet: a component the Job proposed with `propose_component` waits on his Approve. Kept in the store, derived on
+   * every read: id `component:<project>/<name>`, text `Approve the <name> component?`, a `message` act that opens the
+   * Job. Answered with `answer_component` on the component's page, never with `answer_waiting`; dismissing it hides it
+   * until the Job proposes it again. Since 5 Dec 2026.
+   */
+  | "component";
 
 /**
  * What a Session is doing, read from what happened and never from what the agent said. One answer,

@@ -71,6 +71,7 @@ pub fn values_set(values: &Values) -> Option<ValuesSet> {
         delivery: values.delivery.map(|delivery| delivery.as_wire().to_string()),
         workflows_off: values.workflows_off.clone(),
         review_on_new_pr: values.review_on_new_pr.clone(),
+        review_harness: values.review_harness.clone(),
     })
 }
 
@@ -353,9 +354,17 @@ impl Fleet {
                 _ => {}
             }
         }
+        let review_harness = match written.review_harness.as_deref().map(str::trim).filter(|name| !name.is_empty()) {
+            None => None,
+            Some(name) => Some(adapters::HostedHarness::named(name).map(|harness| harness.name().to_string()).ok_or_else(|| {
+                let known: Vec<&str> = adapters::HostedHarness::ALL.iter().map(|one| one.name()).collect();
+                self.values_refused(format!("`{name}` is not an agent a review runs on: it is one of {}", known.join(", ")))
+            })?),
+        };
         Ok(Values {
             workflows_off,
             review_on_new_pr,
+            review_harness,
             tracker,
             reviews,
             agent_starts,
@@ -459,6 +468,7 @@ impl Fleet {
             delivery: None,
             workflows_off: Vec::new(),
             review_on_new_pr: Vec::new(),
+            review_harness: None,
         }
     }
 
@@ -639,6 +649,9 @@ impl Fleet {
         }
         if !save.values.review_on_new_pr.is_empty() {
             return Err(self.values_refused("Kit offers no review on a new pull request: that is a project's".to_string()));
+        }
+        if save.values.review_harness.is_some() {
+            return Err(self.values_refused("Kit names no review agent: a project names its own, and the machine's is models.reviewHarness".to_string()));
         }
         let values = self.values_read(&save.values)?;
         let path = self.kit_folder().join(KIT_FILE);

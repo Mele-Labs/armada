@@ -214,6 +214,8 @@ pub struct WaitingReads {
     check_cards: Vec<store::KeptCheckCard>,
     /// The asks of its review checks set to Ask me, waiting for his OK.
     check_asks: Vec<store::KeptCheckAsk>,
+    /// The components it proposed for its project's design library.
+    component_proposals: Vec<store::KeptComponentProposal>,
 }
 
 impl WaitingReads {
@@ -312,6 +314,7 @@ pub fn waiting_reads(
         goal: crate::feature_library::sub_projects::goal_ask(store, &session.id)?,
         check_cards: store.check_cards_of(&session.id)?,
         check_asks: store.check_asks_of(&session.id)?,
+        component_proposals: store.component_proposals_by(&session.id)?,
     })
 }
 
@@ -414,6 +417,7 @@ fn act_kind_text(kind: WaitingActKind) -> &'static str {
         WaitingActKind::Run => "run",
         WaitingActKind::Message => "message",
         WaitingActKind::QueueStuck => "queue_stuck",
+        WaitingActKind::Component => "component",
     }
 }
 
@@ -425,6 +429,7 @@ fn act_kind_of(text: &str) -> Option<WaitingActKind> {
         "run" => Some(WaitingActKind::Run),
         "message" => Some(WaitingActKind::Message),
         "queue_stuck" => Some(WaitingActKind::QueueStuck),
+        "component" => Some(WaitingActKind::Component),
         _ => None,
     }
 }
@@ -587,7 +592,7 @@ impl Fleet {
         session: &KeptSession,
         attachments: &[ipc::Attachment],
     ) -> Waited {
-        let WaitingReads { kept, rows, dismissed, closed: _, done, done_summary: _, done_sign_off: _, so_far: _, turn_end, carded, tell, plan, misreads, confirmed, word_asks, calls, start_held, paused, checks_running, asked_tasks, not_ours, ready_changes, held_children, rule_acts, secret_commands, uat_asks, sign_in_asks, quiz_rounds, quiz_threads, job_asks, clashes, ready, offered, unready, order, goal, check_cards, check_asks } = reads;
+        let WaitingReads { kept, rows, dismissed, closed: _, done, done_summary: _, done_sign_off: _, so_far: _, turn_end, carded, tell, plan, misreads, confirmed, word_asks, calls, start_held, paused, checks_running, asked_tasks, not_ours, ready_changes, held_children, rule_acts, secret_commands, uat_asks, sign_in_asks, quiz_rounds, quiz_threads, job_asks, clashes, ready, offered, unready, order, goal, check_cards, check_asks, component_proposals } = reads;
         let (asked, picked) = self.card_and_picks(&session.id);
         let rows: Vec<SessionRow> = rows
             .iter()
@@ -885,6 +890,8 @@ impl Fleet {
                 items.extend(crate::check_rounds::check_card_items(&check_cards, &session.id));
                 // What its review checks set to Ask me wait on, until he runs or skips them.
                 items.extend(crate::check_asks::check_ask_items(&check_asks, &session.id));
+                // A component it proposed for the design library, until he answers it on its page.
+                items.extend(super::design_library::component_items(&component_proposals).into_iter().filter(|one| !dismissed.contains(&one.id)));
             }
             items.extend(rows.into_iter().filter_map(|row| match row {
                 SessionRow::Delivery { at, choice: None, .. } => Some(super::delivering::delivery_item(at)),
@@ -1069,10 +1076,10 @@ impl Fleet {
             if asks_to_walk(item.act.as_ref().map(|act| act.kind)) {
                 return Err(self.hosted_refusal(SESSION_WAITING_WALK, &walk_item_refusal(item.id.trim())));
             }
-            if item.act.as_ref().is_some_and(|act| act.kind == WaitingActKind::QueueStuck) {
+            if let Some(kind) = item.act.as_ref().map(|act| act.kind).filter(|kind| matches!(kind, WaitingActKind::QueueStuck | WaitingActKind::Component)) {
                 return Err(self.hosted_refusal(
                     SESSION_WAITING_FLEET_ACT,
-                    &format!("Refused: item \"{}\" has a queue_stuck act, which is Fleet's own. Call waiting_for again without it.", item.id.trim()),
+                    &format!("Refused: item \"{}\" has a {} act, which is Fleet's own. Call waiting_for again without it.", item.id.trim(), act_kind_text(kind)),
                 ));
             }
         }
@@ -1676,6 +1683,10 @@ impl Fleet {
             WaitingSource::CheckAsk => Err(self.hosted_refusal(
                 SESSION_WAITING_EMPTY,
                 "review checks waiting for the owner's OK are run or skipped from their own ask",
+            )),
+            WaitingSource::Component => Err(self.hosted_refusal(
+                SESSION_WAITING_EMPTY,
+                "a proposed component is approved, or sent changes, from its page in the Design place",
             )),
             // The tab settles it as it was answered here; Fleet raised it for Bridge, so the agent is told nothing.
             WaitingSource::BrowserAsk => match said.choice {

@@ -133,6 +133,7 @@ If your change touches `crates/ipc`, the route table in
 | [The plan's windows, and what the limit holds](protocol/the-plans-windows-and-what-the-limit-holds.md) |
 | [The Job model steps down](protocol/the-job-model-steps-down.md) |
 | [A Job's own default model](protocol/a-jobs-own-default-model.md) |
+| [A Job's harness](protocol/a-jobs-harness.md) |
 | [The Fleet's timeline: kept as it happens, read as a window](protocol/the-fleets-timeline-kept-as-it-happens-read-as-a-window.md) |
 | [When a Job's Drone was last told](protocol/when-a-jobs-drone-was-last-told.md) |
 | [A Job's missing tools](protocol/a-jobs-missing-tools.md) |
@@ -170,6 +171,7 @@ If your change touches `crates/ipc`, the route table in
 | [A sketch wireframes a screen: the `screen` node](protocol/a-sketch-wireframes-a-screen-the-screen-node.md) |
 | [A sketch draws HTML in the repository's styles: the `mock` node, `get_style_sources` and `get_kept_styles`](protocol/a-sketch-draws-html-the-mock-node.md) |
 | [A sketch reads the design catalogue: `get_design_catalogue`](protocol/a-sketch-reads-the-design-catalogue.md) |
+| [The Design place reads its library: `get_design_library`, `propose_component` and `answer_component`](protocol/the-design-place-reads-its-library.md) |
 | [Autopilot starts Sessions, not Jobs](protocol/autopilot-starts-sessions-not-jobs.md) |
 | [Sessions absorb Jobs, group 1: the Job arms and piloting a Job leave the wire](protocol/sessions-absorb-jobs-group-1-the-job-arms-and-piloting-a-job-leave-the.md) |
 | [Sessions absorb Jobs, group 2: the Job surface leaves the wire](protocol/sessions-absorb-jobs-group-2-the-job-surface-leaves-the-wire.md) |
@@ -203,6 +205,7 @@ If your change touches `crates/ipc`, the route table in
 | [A Job is judged on demand: `ask_judge`, `send_judge_note`, `dismiss_judge_note`, `mark_judge_read`](protocol/a-job-is-judged-on-demand.md) |
 | [An aside to a Job: `ask_aside`, `list_asides`, `tell_aside`, `session.aside`](protocol/an-aside-to-a-job.md) |
 | [The agents' account signed out: `agent_sign_in.changed`, `get_agent_sign_in`, `start_agent_sign_in`](protocol/the-agents-account-signed-out.md) |
+| [A harness installed and signed in: `get_harness_setup`, `install_harness`, `sign_in_harness`, `harness_setup.changed`](protocol/a-harness-installed-and-signed-in.md) |
 | [A repository's app, run from Bridge: `list_app_runs`, `start_app_run`, `app_run.changed` and four more](protocol/a-repositorys-app-run-from-bridge.md) |
 | [What a workflow lands in: `WorkflowSummary.lands`](protocol/what-a-workflow-lands-in.md) |
 | [How a Job started, and when each step began: `SessionRecord.started`, `SessionRecord.workflow_visits`](protocol/how-a-job-started-and-when-each-step-began.md) |
@@ -271,6 +274,7 @@ If your change touches `crates/ipc`, the route table in
 | [A pull request's file, read whole at its head or its base: `get_pull_request_file_content`](protocol/a-pull-request-file-read-whole-at-its-head-or-base.md) |
 | [A thread on several lines](protocol/a-thread-on-several-lines.md) |
 | [A file in any copy, read and saved: `read_file`, `save_file`, `start_job_with_edit`](protocol/a-file-in-any-copy-read-and-saved.md) |
+| [What a Job worked with: `get_retro_worked_with` and `hand_retro_worked_with`](protocol/what-a-job-worked-with.md) |
 | [Open questions](#open-questions) |
 
 ## A pinned note, sent whole: `send_session_note`
@@ -1872,6 +1876,24 @@ The native Bridge reads `BlockDocument` off `ipc` and draws it. Pocket's copy is
 The answer is ids alone, so a Job's write is small on the wire both ways.
 The open risk below is neither better nor worse.
 
+## A plugin's card in a document, and plugin mods
+
+Since 4 Dec 2026. `docs/concepts/mods.md`, *Plugin mods*.
+**Additive only**: one block type, one `ModKind` word and one `ModOrigin` word; no operation, route, event kind or error.
+The protocol ID moves with `crates/ipc/src` and the operation files, and Pocket's copy is generated.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `BlockBody::Plugin`, `type` `plugin` | The agent writes, Fleet reads | `{ plugin, kind, ref, snapshot? }`: a plugin mod's name, a kind its `plugin.toml` names a resolver for, the resolver's arguments as an object of at most 4096 bytes, and a `CardSnapshot` |
+| `get_artifact_page_source` | Bridge reads | **Never a plugin block**: Fleet serves each as the blocks its plugin answered, or as its snapshot or a line naming the plugin, so a Bridge that predates the type draws the document |
+| `ModKind` | Fleet writes | Gains `plugin` |
+| `ModOrigin` | Fleet writes | Gains `project`, for a project's plugin, whose `name` is `project:<project>:<folder>` |
+
+**The native Bridge draws a plugin block as its snapshot's card** where one reaches it, which only its mock serves.
+**Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+**The event stream.** No new event: `mods.changed` carries a project's plugin rows as it carries every other.
+The open risk below is neither better nor worse.
+
 ## A draft written as blocks: `propose_draft`'s `blocks`, and a `list` block
 
 Since 4 Dec 2026. `crates/ipc/operations/propose_draft.toml` is the contract; the two forms are `crates/ipc/src/blocks/markdown.rs`.
@@ -1895,6 +1917,22 @@ Since 5 Dec 2026. **No wire change**: a `Cell` is still a string, or `{ text, to
 A text cell's words are inline markdown as a prose block's are (`` `code` ``, `**strong**`, `*em*`, `[words](https://...)`), on the Mac and in Pocket.
 A status or a number cell is read as written: a status stays a dot and a word.
 `crates/ipc/operations/write_document.toml` says so to the Job that writes the document.
+
+## A table's row ids, and a quiz's page written as blocks
+
+Since 4 Dec 2026. `crates/ipc/operations/quiz.toml` and `discuss_quiz_question.toml` are the contract; the page is `crates/fleet/src/session_host/quiz_page.rs`.
+**Additive only**: one optional field on the table block, which `write_document` takes too, and no operation, route, event kind or error.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `BlockBody::Table.row_ids` `{ type: table, columns, rows, row_ids? }` | Both | An id for each row, one a row, shaped and unique as a block's. A note on a row anchors on it as `MarginAnchor.block`, and the block reader draws Discuss on a row that has one |
+| `QuizView.page` | Fleet sends | The quiz's page, now a block document `quiz-<title slug>.json`, its Decisions rows `q-<id>`. A quiz whose page was HTML keeps it |
+| `DiscussQuizQuestion` (`POST /sessions/quiz/discuss`) | Bridge sends | Unchanged. The thread it opens anchors on the question's row, `block` `q-<id>`, the one Discuss on the page opens through `comment_margin` |
+
+**More like this on the page is the round's own toggle**, kept in Bridge until he sends the round with `answer_quiz_round`'s `more_like_this`, so nothing new crosses the wire for it.
+On an answered row, which has no round to go with, it sends the Job a message through `send_session_message`, `More questions like "<question>"`, and reads sent while the page is open.
+**Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+**The event stream.** No new event: each revision of the page publishes `session.changed` as a page's does.
 
 ## A thread read cut at a row: `get_job_thread`'s `upto`
 

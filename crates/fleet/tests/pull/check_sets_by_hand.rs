@@ -32,7 +32,7 @@ async fn holds(rig: &Rig, job: &SessionId, number: u64) {
 
 /// The owner presses `tool` on pull request 12.
 async fn pressed(rig: &Rig, tool: &str, again: bool) {
-    let start = StartReviewRun { number: 12, kind: ReviewRunKind::Tool, name: tool.into(), again, place: None, finding: None, since: None };
+    let start = StartReviewRun { number: 12, kind: ReviewRunKind::Tool, name: tool.into(), again, place: None, finding: None, since: None, harness: None, model: None };
     Arc::clone(&rig.fleet).start_review_run(rig.manifest.clone(), start).await.expect("started");
 }
 

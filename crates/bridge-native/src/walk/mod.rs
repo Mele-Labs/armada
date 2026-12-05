@@ -14,6 +14,7 @@
 pub mod retro_one_job;
 pub mod all;
 pub mod bar;
+pub mod retro_worked_with;
 pub mod check;
 pub mod cockpit;
 pub mod dispatch;
@@ -31,11 +32,12 @@ pub mod project_switch;
 pub mod blocks_document;
 pub mod blocks_draft;
 pub mod blocks_review;
-pub mod table_cells;
+pub mod quiz_blocks;
 pub mod stage;
 pub mod stand_in;
 pub mod strip_marks;
 pub mod run_commands;
+pub mod table_cells;
 pub mod terminal;
 pub mod title_bar;
 pub mod toasts;
@@ -458,6 +460,13 @@ pub static WALKS: &[Walk] = &[
         steps: &leads::STEPS,
     },
     Walk {
+        name: "retro-worked-with",
+        title: "Retro: what it worked with, its suggestions ticked and handed to the Job",
+        screen: Screen::Jobs,
+        scenario: "done-card",
+        steps: &retro_worked_with::STEPS,
+    },
+    Walk {
         name: "feature-gallery",
         title: "Features as a gallery: each feature by its picture, and what is not it",
         screen: Screen::FeatureGallery,
@@ -477,6 +486,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::Reviews,
         scenario: "vitals-stall",
         steps: &crate::vitals::walk::STEPS,
+    },
+    Walk {
+        name: "design-place",
+        title: "Design: the project's components, each drawn live",
+        screen: Screen::Reviews,
+        scenario: "design-place",
+        steps: &crate::design::walk::STEPS,
     },
     Walk {
         name: "kit",
@@ -2875,6 +2891,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::Jobs,
         scenario: "blocks-draft",
         steps: blocks_draft::STEPS,
+    },
+    Walk {
+        name: "native-quiz-blocks",
+        title: "A quiz's page written as blocks: its Decisions after two rounds, Discuss on a row, and More like this",
+        screen: Screen::Jobs,
+        scenario: "quiz-blocks",
+        steps: quiz_blocks::STEPS,
     },
     Walk {
         name: "toasts",

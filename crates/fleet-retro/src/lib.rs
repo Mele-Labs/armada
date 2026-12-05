@@ -23,6 +23,7 @@ pub mod session_writing;
 pub mod starting;
 pub mod streamed;
 pub mod timing_read;
+pub mod worked;
 pub mod writing;
 
 use fleet_context::Context;

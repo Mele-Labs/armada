@@ -400,6 +400,9 @@ fn surface(served: Served) -> Router {
         .route("/sessions/lead_picture", get(crate::sessions::get_lead_picture))
         .route("/sessions/style_sources", get(crate::styles::get_style_sources))
         .route("/sessions/design_catalogue", get(crate::styles::get_design_catalogue))
+        .route("/sessions/design_library", get(crate::design_library::get_design_library))
+        .route("/sessions/component", post(crate::design_library::propose_component))
+        .route("/sessions/component/answer", post(crate::design_library::answer_component))
         .route("/sessions/kept_styles", get(crate::styles::get_kept_styles))
         .route("/sessions/plan", post(crate::sessions::record_plan))
         .route("/sessions/plan/approve", post(crate::sessions::approve_plan))
@@ -972,6 +975,9 @@ fn surface(served: Served) -> Router {
         .route("/settings/save", post(crate::settling::save_settings))
         .route("/phone", get(crate::settling::get_phone).post(crate::settling::set_phone))
         .route("/phone/setup", get(crate::settling::get_mac_setup).post(crate::settling::set_up_mac))
+        .route("/harness/setup", get(crate::settling::get_harness_setup))
+        .route("/harness/install", post(crate::settling::install_harness))
+        .route("/harness/sign_in", post(crate::settling::sign_in_harness))
         .route("/accounts", get(crate::accounting::get_accounts))
         .route("/accounts/start_sign_in", post(crate::accounting::start_sign_in))
         .route("/accounts/sign_in_app", post(crate::accounting::register_sign_in_app))
@@ -1250,6 +1256,8 @@ fn surface(served: Served) -> Router {
             "/sessions/:session_id/retro",
             get(crate::retros::get_session_retro).post(crate::retros::write_session_retro),
         )
+        .route("/sessions/:session_id/retro/worked_with", get(crate::retros::get_retro_worked_with))
+        .route("/sessions/:session_id/retro/worked_with/hand", post(crate::retros::hand_retro_worked_with))
         .route("/logbook", get(crate::logbook::get_logbook))
         .route("/logbook/entries", post(crate::logbook::teach_logbook_entry))
         .route("/logbook/entries/:entry_id/edit", post(crate::logbook::edit_logbook_entry))

@@ -6,7 +6,7 @@
 //! detection see one process either way.
 //!
 //! What Codex has no answer for is left out rather than faked: no write gate (Fleet leases the slot
-//! before the first turn), no model picker, no pictures in a message. The spike page
+//! before the first turn), no pictures in a message. The spike page
 //! `codex-jobs-spike` holds what was read from the docs and not yet measured.
 
 use std::collections::HashSet;
@@ -18,6 +18,7 @@ use adapter_traits::{DroneSpawnConfig, Launch, Model, Prompt, Worktree};
 use serde::de::IgnoredAny;
 use serde::{Deserialize, Serialize};
 
+use crate::codex_setup::{proxy_key_into, CodexProxy, CodexProxyKeys};
 use crate::hosted_session::{HostedLaunch, HostedRefused};
 
 /// What the ledger calls the harness a Codex Job runs in.
@@ -43,7 +44,7 @@ const MODEL: &str = "codex";
 const HARNESS_SPEAKS: &str = "<synthetic>";
 
 /// A string as a TOML basic string, on one line, for a `--config` value.
-fn toml_string(text: &str) -> String {
+pub(crate) fn toml_string(text: &str) -> String {
     let mut quoted = String::with_capacity(text.len() + 2);
     quoted.push('"');
     for c in text.chars() {
@@ -76,6 +77,19 @@ pub fn render_codex(
     door_args: &[&str],
     thread: &str,
 ) -> Result<Launch, HostedRefused> {
+    render_codex_through(hosted, codex, exe, door_args, thread, None)
+}
+
+/// [`render_codex`], sent through `proxy` where there is one: its `--config` values on every turn,
+/// and its key put on each turn's environment by the turn runner, so the launch never holds it.
+pub fn render_codex_through(
+    hosted: &HostedLaunch,
+    codex: &str,
+    exe: &str,
+    door_args: &[&str],
+    thread: &str,
+    proxy: Option<&CodexProxy>,
+) -> Result<Launch, HostedRefused> {
     let door_env: Vec<String> = hosted
         .environment()
         .vars()
@@ -98,13 +112,21 @@ pub fn render_codex(
         "--sandbox".into(),
         "danger-full-access".into(),
     ];
+    // Named by Fleet only where it is one of Codex's; none is Codex's own default.
+    if let Some(model) = hosted.model() {
+        args.push("--model".into());
+        args.push(model.as_str().into());
+    }
     for config in [
         format!("approval_policy={}", toml_string("never")),
         format!("developer_instructions={}", toml_string(&hosted.told())),
         format!("mcp_servers.{DOOR_NAME}.command={}", toml_string(exe)),
         format!("mcp_servers.{DOOR_NAME}.args=[{}]", door_args.join(", ")),
         format!("mcp_servers.{DOOR_NAME}.env={{ {} }}", door_env.join(", ")),
-    ] {
+    ]
+    .into_iter()
+    .chain(proxy.map(CodexProxy::config).unwrap_or_default())
+    {
         args.push("--config".into());
         args.push(config);
     }
@@ -555,6 +577,7 @@ fn turn_started(
     let resuming = std::fs::read_to_string(thread).ok().map(|id| id.trim().to_string()).filter(|id| !id.is_empty());
     let mut command = Command::new(program);
     command.args(flags);
+    proxy_key_into(&mut command, flags, || CodexProxyKeys.key())?;
     if let Some(id) = &resuming {
         command.arg("resume").arg(id);
     }

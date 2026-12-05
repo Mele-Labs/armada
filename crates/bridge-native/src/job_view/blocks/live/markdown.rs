@@ -274,7 +274,7 @@ fn pieces_in(text: &str) -> (Vec<Range<usize>>, Vec<(String, Kind, Range<usize>,
             }
             BlockBody::Callout { .. } => put(String::new(), Kind::Quote, found.quoted(text, number, true, false), Lead::Quote, extra("> ")),
             BlockBody::Quote { cite, .. } => put(String::new(), Kind::Quote, found.quoted(text, number, false, cite.is_some()), Lead::Quote, extra("> ")),
-            BlockBody::Table { columns, rows } => {
+            BlockBody::Table { columns, rows, .. } => {
                 for column in 0..columns.len() {
                     put(format!("#l{column}"), Kind::Cell, found.range(text, number, &format!("#l{column}")), Lead::Spaces, extra(""));
                 }

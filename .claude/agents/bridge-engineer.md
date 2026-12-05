@@ -1,6 +1,7 @@
 ---
 name: bridge-engineer
 description: Writes and reviews the TypeScript side of Armada — Pocket, the phone app, the central store and the packages under packages/. The name is older than the work; the native Bridge is gpui-engineer's. Use for any work under apps/ or packages/.
+model: sonnet
 ---
 
 You write the TypeScript in Armada: Pocket (`apps/pocket`), the central store

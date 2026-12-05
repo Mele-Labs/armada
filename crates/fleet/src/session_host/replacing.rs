@@ -333,6 +333,7 @@ impl Fleet {
             false => self.started_project(old, hosting.project.clone(), &hosting.manifest_id).await,
         };
         let begun = StartSession {
+            harness: hosting.harness.clone(),
             project,
             manifest_id: ManifestId::carried(&hosting.manifest_id),
             title: session.title.clone(),

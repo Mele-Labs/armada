@@ -54,6 +54,10 @@ const MCP_STARTUP_WAIT: (&str, &str) = ("CLAUDE_CODE_MCP_STARTUP_WAIT_MS", "0");
 /// turn rather than failing at 30 seconds. Spike 34.
 const MCP_CONNECT_TIMEOUT: (&str, &str) = ("MCP_TIMEOUT", "120000");
 
+/// The model a subagent runs on when its dispatch and its type name none. Opus subagents were the
+/// largest part of the owner's weekly usage (5 Dec 2026); design work passes `opus` itself.
+const SUBAGENT_MODEL: (&str, &str) = ("CLAUDE_CODE_SUBAGENT_MODEL", "sonnet");
+
 /// Keeps the CLI from fetching the person's claude.ai connectors; servers named in the repository's
 /// own `.mcp.json` still load. Measured on a real run: 18 servers and 263 tools unset, none with it.
 const NO_CONNECTORS: (&str, &str) = ("ENABLE_CLAUDEAI_MCP_SERVERS", "false");
@@ -431,6 +435,10 @@ impl HostedLaunch {
     pub(crate) fn environment(&self) -> &Environment {
         &self.environment
     }
+
+    pub(crate) fn model(&self) -> Option<&Model> {
+        self.model.as_ref()
+    }
 }
 
 impl HeadlessAgent {
@@ -535,6 +543,7 @@ impl HeadlessAgent {
                     .and(crate::conversing::TASK_TOOLS, "1")
                     .and_then(|env| env.and(MCP_STARTUP_WAIT.0, MCP_STARTUP_WAIT.1))
                     .and_then(|env| env.and(MCP_CONNECT_TIMEOUT.0, MCP_CONNECT_TIMEOUT.1))
+                    .and_then(|env| env.and(SUBAGENT_MODEL.0, SUBAGENT_MODEL.1))
                     .and_then(|env| match hosted.compaction_window {
                         Some(tokens) => env.and(COMPACT_WINDOW, &tokens.to_string()),
                         None => Ok(env),

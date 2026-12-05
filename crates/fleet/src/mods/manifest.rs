@@ -101,6 +101,7 @@ pub fn read(text: &str, folder: &str) -> (Manifest, Vec<String>) {
         Some("commands") => manifest.kind = Some(ModKind::Commands),
         Some("tab") => manifest.kind = Some(ModKind::Tab),
         Some("instrument") => manifest.kind = Some(ModKind::Instrument),
+        Some("plugin") => manifest.kind = Some(ModKind::Plugin),
         Some(other) => problems.push(format!("mod.toml `kind` is `{other}`, which is not a kind of mod this build has")),
     }
     match version {

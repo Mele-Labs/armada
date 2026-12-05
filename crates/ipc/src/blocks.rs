@@ -21,7 +21,10 @@ mod check;
 mod patch;
 /// Blocks as Markdown and Markdown as blocks: a draft's two forms.
 pub mod markdown;
+/// A plugin's card, put in its place by what the plugin answered.
+mod plugin;
 
+pub use plugin::{read_answer, PluginAsk, MOST_ANSWER_BLOCKS};
 pub use check::{id_shaped, read_document, DocumentProblems, MOST_CHANGES, MOST_CHANGE_CHARS, MOST_DEPTH, MOST_ROW_SPAN};
 
 /// Most columns a grid divides its width into.
@@ -227,6 +230,10 @@ pub enum BlockBody {
     Table {
         columns: Vec<Column>,
         rows: Vec<Vec<Cell>>,
+        /// Each row's id, one a row in order, so a note on a row and a press on it name the row across revisions: shaped
+        /// as a block's id and unique with them. A row with one takes Discuss. Absent, the rows have none.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        row_ids: Vec<String>,
     },
     /// A chart: a Vega-Lite `spec` with its rows in `data.values`, or `graph`, a graph the Job showed
     /// with `show_graph`, by its id, which stays live. One of the two.
@@ -252,6 +259,20 @@ pub enum BlockBody {
     Job {
         #[serde(rename = "ref")]
         refers: JobRef,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        snapshot: Option<CardSnapshot>,
+    },
+    /// A card a plugin fills: Fleet calls the resolver the plugin names for `kind`, with `ref` as its arguments, and
+    /// serves the blocks it answers in this one's place, or `snapshot` where the plugin does not answer. **Bridge never
+    /// draws one**: Fleet has put something else in its place before a document is served.
+    Plugin {
+        /// The plugin's name, its mod's folder.
+        plugin: String,
+        /// The kind of reference, one the plugin's `plugin.toml` names a resolver for.
+        kind: String,
+        /// The resolver tool's arguments.
+        #[serde(rename = "ref")]
+        refers: serde_json::Map<String, Value>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         snapshot: Option<CardSnapshot>,
     },
@@ -604,7 +625,7 @@ impl BlockBody {
             BlockBody::List { items, .. } => items.iter_mut().collect(),
             BlockBody::Callout { text, title } => std::iter::once(text).chain(title.as_mut()).collect(),
             BlockBody::Quote { text, cite } => std::iter::once(text).chain(cite.as_mut()).collect(),
-            BlockBody::Table { columns, rows } => {
+            BlockBody::Table { columns, rows, .. } => {
                 let labels = columns.iter_mut().map(|column| match column {
                     Column::Label(label) => label,
                     Column::Shaped(shape) => &mut shape.label,
@@ -617,6 +638,7 @@ impl BlockBody {
             BlockBody::Takes { question, takes } => {
                 std::iter::once(question).chain(takes.iter_mut().flat_map(|take| std::iter::once(&mut take.title).chain(take.text.as_mut()))).collect()
             }
+            BlockBody::Plugin { .. } => Vec::new(),
             BlockBody::Pr { .. } | BlockBody::Job { .. } | BlockBody::Chart { .. } | BlockBody::Grid { .. } | BlockBody::Stack { .. } => Vec::new(),
         }
     }
@@ -664,7 +686,8 @@ impl BlockDocument {
             return Err(String::from("an edit strikes words the document holds: `struck` is empty"));
         }
         let quote = squeezed(quote);
-        let found = block.map(str::to_string).or_else(|| {
+        // A note on a table's row is on its table.
+        let found = block.map(|id| self.row_holder(id).unwrap_or_else(|| id.to_string())).or_else(|| {
             let blocks = self.every_block();
             let holding = |words: &str| blocks.iter().find(|one| one.body.words().contains(words)).and_then(|one| one.id.clone());
             holding(&quote).or_else(|| holding(struck))
@@ -682,6 +705,11 @@ impl BlockDocument {
             }
             None => Err(format!("block `{id}` holds no \"{struck}\" in one run of words: strike words exactly as they read")),
         }
+    }
+
+    /// The id of the table whose rows include one of id `row`, where one does.
+    pub fn row_holder(&self, row: &str) -> Option<String> {
+        self.every_block().into_iter().find(|block| matches!(&block.body, BlockBody::Table { row_ids, .. } if row_ids.iter().any(|one| one == row))).and_then(|block| block.id.clone())
     }
 }
 

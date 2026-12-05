@@ -44,6 +44,8 @@ pub(super) struct DockState {
     /// Questions that already opened the panel, so one opens it once.
     pub seen: HashSet<String>,
     pub decks: HashMap<String, Deck>,
+    /// Answered rows of a quiz's page whose More like this went to the Job, by `<page>|<row>`.
+    pub more_asked: HashSet<String>,
     pub perms: HashMap<String, Perm>,
     /// Lapsed questions answered or skipped.
     pub hidden: HashSet<String>,
@@ -273,6 +275,7 @@ fn mark_tip(icon: &'static str, said: SharedString, row: Option<&NeedsYouRow>, b
         NeedsYouAct::Steps { command: None, .. } => "Opens the steps.",
         NeedsYouAct::ApprovePr { .. } => "Opens the pull request.",
         NeedsYouAct::OpenJob { .. } => "Opens that Job.",
+        NeedsYouAct::OpenComponent { .. } => "Opens the component in the Design place.",
         NeedsYouAct::Message => "Goes to the message box.",
         NeedsYouAct::QueueStuck { .. } => "The buttons on the row act on the queue.",
         NeedsYouAct::Restart { .. } => "Switches the build.",
@@ -1330,7 +1333,7 @@ impl JobView {
 
     /// What a press on a row does, as Fleet's `act` says. A row a Job below raised acts in that Job.
     pub(super) fn press_row(&mut self, key: &str, item: &str, act: &NeedsYouAct, window: &mut Window, cx: &mut Context<Self>) {
-        let own = !matches!(act, NeedsYouAct::OpenJob { .. } | NeedsYouAct::Walk { .. } | NeedsYouAct::None | NeedsYouAct::QueueStuck { .. });
+        let own = !matches!(act, NeedsYouAct::OpenJob { .. } | NeedsYouAct::OpenComponent { .. } | NeedsYouAct::Walk { .. } | NeedsYouAct::None | NeedsYouAct::QueueStuck { .. });
         if let Some(owner) = own.then(|| self.started_owner(|row| row.id == item, cx)).flatten() {
             let (key, item, act) = (key.to_string(), item.to_string(), act.clone());
             self.under_owner(&owner, window, cx, move |this, window, cx| this.press_row(&key, &item, &act, window, cx));
@@ -1371,6 +1374,10 @@ impl JobView {
                 self.to_composer(window, cx);
             }
             NeedsYouAct::OpenJob { id } => self.open_job(id.clone(), cx),
+            NeedsYouAct::OpenComponent { project, name } => {
+                self.set_needs(false, None, window, cx);
+                crate::cockpit::open_component(project.clone(), name.clone(), cx);
+            }
             NeedsYouAct::Done { .. } => self.open_row_box(item, RowBoxFor::Note, window, cx),
             NeedsYouAct::Walk { url } => {
                 self.set_needs(false, None, window, cx);

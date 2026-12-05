@@ -1,0 +1,28 @@
+{
+ "session_id": "quiz-job",
+ "document": "quiz-first-mate.json",
+ "threads": [
+  {
+   "id": "m1",
+   "document": "quiz-first-mate.json",
+   "anchor": {
+    "quote": "How long does Fleet wait on an errand?",
+    "block": "q-wait",
+    "section": "Decisions"
+   },
+   "messages": [
+    {
+     "by": "you",
+     "text": "Does a long errand block the others?",
+     "at": "2026-12-04T09:20:00Z"
+    },
+    {
+     "by": "agent",
+     "text": "No. Each errand waits on its own, and Fleet holds the queue.",
+     "at": "2026-12-04T09:21:00Z"
+    }
+   ],
+   "state": "answered"
+  }
+ ]
+}

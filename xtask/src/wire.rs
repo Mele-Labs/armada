@@ -109,6 +109,10 @@ pub const ROOTS: &[&str] = &[
     "LaterWaiting",
     "SendSessionMessageBody",
     "UndoFirstMateAct",
+    // A project's ideas on the phone: the project list the rows are read from, an idea's page, and a new idea.
+    "NewProjectTask",
+    "ProjectPage",
+    "Projects",
 ];
 
 /// Every generated file as `(path from the root, contents)`.
