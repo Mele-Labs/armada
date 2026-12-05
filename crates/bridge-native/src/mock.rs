@@ -74,6 +74,30 @@ pub fn asks_from_started(job: &str) -> &'static [(&'static str, u32)] {
     }
 }
 
+/// The Jobs Job `job` started whose Needs you rows join its own marked `from` that Job, as Fleet sends them since 1 Dec 2026.
+/// Fixture only: on `needs-you-flat` Documents written as blocks started Block schema and the first six blocks.
+pub fn rows_from_started(job: &str) -> &'static [&'static str] {
+    if scenario_is("needs-you-flat") && job == "mock-01" {
+        &["mock-02"]
+    } else {
+        &[]
+    }
+}
+
+/// Job `started`'s rows joined to `view`, each in the section Fleet gives it and marked as that Job's, titled `title`.
+pub fn join_started(view: &mut NeedsYou, started: &str, title: &str, items: &[WaitingItem], away: &dyn Fn(&str) -> bool) {
+    let from = ipc::StartedFrom { session_id: ipc::SessionId::carried(started), title: title.to_string() };
+    for mut section in needs_you(started, items, away).sections {
+        for row in &mut section.rows {
+            row.from = Some(from.clone());
+        }
+        match view.sections.iter_mut().find(|one| one.kind == section.kind) {
+            Some(one) => one.rows.append(&mut section.rows),
+            None => view.sections.push(section),
+        }
+    }
+}
+
 /// Whether the scenario last named is this one.
 pub fn scenario_is(name: &str) -> bool {
     SCENARIO.lock().is_ok_and(|named| named.as_str() == name)
@@ -196,6 +220,7 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         "review-asks" => include_bytes!("../fixtures/review-asks.json"),
         // Quiz tool for Jobs asking a plan, takes and a draft, and Quiz page in Pocket, a Job it started, a question.
         "one-ask" => include_bytes!("../fixtures/one-ask.json"),
+        "needs-you-flat" => include_bytes!("../fixtures/needs-you-flat.json"),
         // The same Jobs: the first owing a draft and two native walks, Audit the docs index a draft whose
         // row has gone, and Quiet the write-clash notices a page alone.
         // The web walk's scenario: these Jobs, the first owing one walk, of a local page.
@@ -601,6 +626,9 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     if scenario == "one-ask" {
         review_asks_ages(&mut sessions, &ONE_ASK_AGES);
     }
+    if scenario == "needs-you-flat" {
+        review_asks_ages(&mut sessions, &FLAT_AGES);
+    }
     if scenario == "claim-waits" {
         claim_waits(&mut sessions)?;
     }
@@ -924,6 +952,8 @@ const REVIEW_ASK_AGES: [(&str, i64); 7] =
 
 /// How long ago each `one-ask` ask was put, in minutes.
 const ONE_ASK_AGES: [(&str, i64); 5] = [("plan:1", 42), ("agent-rounds", 30), ("draft:dra-101", 22), ("agent-width", 12), ("try:mock-01", 3)];
+/// How long ago each ask of `needs-you-flat` was raised, in minutes: the started Job's question a minute ago.
+const FLAT_AGES: [(&str, i64); 3] = [("agent-margin", 1), ("agent-return", 6), ("handoff:ho-7", 14)];
 
 fn review_asks_ages(sessions: &mut [SessionRecord], ages: &[(&str, i64)]) {
     for one in sessions.iter_mut() {
@@ -1265,6 +1295,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "review-grouped" => include_bytes!("../fixtures/review-grouped-threads.json"),
         "review-asks" => include_bytes!("../fixtures/review-asks-threads.json"),
         "one-ask" => include_bytes!("../fixtures/one-ask-threads.json"),
+        "needs-you-flat" => include_bytes!("../fixtures/needs-you-flat-threads.json"),
         "option-pictures" => include_bytes!("../fixtures/job-threads.json"),
         // The same threads, and the first Job's agent showing three commands to run.
         "run-commands" => include_bytes!("../fixtures/run-threads.json"),
