@@ -16,6 +16,8 @@
   }
  ],
  "pulls": [
+  {"key": "armada#2201", "manifest_id": "armada", "number": 2201, "base": "main", "author": "nick", "created_at": "2026-11-03T10:20:00Z", "additions": 31, "deletions": 9, "mergeable": "unknown", "review": "approved", "approvals": 1, "body": "The chip reads how far the branch is behind main from the merge line.", "conversation": [], "checks": [{"name": "build", "state": "passed", "seconds": 96, "address": "https://github.com/mele-labs/armada/pull/2201/checks?check_run_id=1"}], "files": [], "commits": []},
+  {"key": "armada#2195", "manifest_id": "armada", "number": 2195, "base": "main", "author": "marta", "created_at": "2026-10-30T15:05:00Z", "additions": 12, "deletions": 2, "mergeable": "unknown", "review": "none", "approvals": 0, "conversation": [], "checks": [], "files": [], "commits": []},
   {
    "key": "armada#212",
    "manifest_id": "armada",

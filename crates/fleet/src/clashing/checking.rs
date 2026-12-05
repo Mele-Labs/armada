@@ -334,12 +334,12 @@ fn between_any(
 }
 
 /// The worktrees of every holder in `all` but `who`.
-fn beside(all: &[(Who, Vec<PathBuf>)], who: &Who) -> Vec<PathBuf> {
+pub(super) fn beside(all: &[(Who, Vec<PathBuf>)], who: &Who) -> Vec<PathBuf> {
     all.iter().filter(|(other, _)| other != who).flat_map(|(_, worktrees)| worktrees.iter().cloned()).collect()
 }
 
 /// [`changed_since_base`], above the head of any worktree in `under` it was built on.
-fn own_since_base(worktree: &Path, base: &str, under: &[PathBuf]) -> Result<BTreeSet<String>, NotChecked> {
+pub(super) fn own_since_base(worktree: &Path, base: &str, under: &[PathBuf]) -> Result<BTreeSet<String>, NotChecked> {
     clash::changed_above(worktree, &format!("origin/{base}"), under)
         .or_else(|_| clash::changed_above(worktree, base, under))
         .map(|changed| changed.into_iter().collect())
