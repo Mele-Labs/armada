@@ -1993,7 +1993,7 @@ shortcut = "⌥⌘E"
 scope = "anywhere"
 destructive = false
 confirms = false
-notes = "Brings the project's Design place to the front: the components a Job proposed that wait for his Approve, then the library's blocks, cards and parts, each drawn live on fixture data. It has no place in the strip and is found by name in the palette as well. `⌥⌘E` held nothing in this registry or the native app on 4 Dec 2026; `⌥⌘D` is the Dock's. Native only."
+notes = "Brings the Project place's Design tab to the front: the components a Job proposed that wait for his Approve, then the project's library from `.armada/catalogue/components.toml`, each drawn live on fixture data. A proposed component's Needs you row opens its page there. It has no place in the strip and is found by name in the palette as well. `⌥⌘E` held nothing in this registry or the native app on 4 Dec 2026; `⌥⌘D` is the Dock's. Native only."
 
 [actions.design_move]
 kind = "Motion"
