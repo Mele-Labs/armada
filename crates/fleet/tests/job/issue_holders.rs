@@ -96,3 +96,32 @@ async fn a_listed_issue_carries_its_author_state_and_the_tracker_s_fields() {
     assert_eq!((first.fields[0].name.as_str(), first.fields[0].values.clone()), ("Labels", vec!["bug".to_string(), "web".to_string()]));
     assert_eq!((second.author.clone(), second.state, second.fields.len()), (None, IssueState::Closed, 0));
 }
+
+#[tokio::test]
+async fn a_held_issue_carries_the_priority_the_tracker_ranks_it_at() {
+    let home = TempDir::new();
+    let tracker = Arc::new(FakeTracker::empty());
+    let ranked = |reference: &str, priority: &str| {
+        let mut read = adapter_traits::ReadIssue::bare(reference.into(), FromOutside::verbatim("t"), FromOutside::verbatim("u"), false);
+        read.fields.push(adapter_traits::IssueField { name: "Priority".into(), values: vec![FromOutside::verbatim(priority)] });
+        read
+    };
+    tracker.now_knows(ranked("#7", "P0"));
+    tracker.now_knows(ranked("#8", "2"));
+    tracker.now_knows(ranked("#9", "High"));
+    let fleet = a_fleet(&home, Arc::clone(&tracker));
+    for issue in ["7", "8", "9"] {
+        held_by(&fleet, "job-a", issue).await;
+    }
+    let root = fleet.repositories().first().expect("a served repository").root().to_string();
+
+    fleet.issue_ledger_kept_current(&manifest(&fleet), &root).await;
+
+    let store = fleet.store().lock().await;
+    let priority = |issue: &str| {
+        store.attachments_at("issue", issue, Some(manifest(&fleet).as_str())).expect("read")[0].detail.get("priority").cloned()
+    };
+    assert_eq!(priority("7").as_deref(), Some("P0"), "beads' P0, as it says it");
+    assert_eq!(priority("8").as_deref(), Some("P2"), "a bare digit reads as its P");
+    assert_eq!(priority("9"), None, "a word is no rank Bridge can tag");
+}

@@ -448,8 +448,8 @@ impl JobView {
                     Zone::Story => self.pane_story(&id, window, cx),
                     Zone::Changes => self.pane_changes(&id, look, cx),
                     // Each with nothing to list draws its harbour picture and no words.
-                    Zone::Pulls => self.pane_pulls(&id, look, cx).or_else(|| Some(empty_place(look, Scene::Berth))),
-                    Zone::Issues => self.pane_issues(&id, look, cx).or_else(|| Some(empty_place(look, Scene::Buoy))),
+                    Zone::Pulls => self.pane_pulls(&id, look, window, cx).or_else(|| Some(empty_place(look, Scene::Berth))),
+                    Zone::Issues => self.pane_issues(&id, look, window, cx).or_else(|| Some(empty_place(look, Scene::Buoy))),
                     Zone::Jobs => self.pane_jobs(&id, look, cx).or_else(|| Some(empty_place(look, Scene::Harbour))),
                     Zone::Ledger => self.pane_ledger(&id, look, cx),
                     Zone::Files => Some(self.pane_files(&id, look, cx)),

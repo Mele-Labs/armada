@@ -425,12 +425,12 @@ fn the_rules_say_a_wrong_fleet_notice_is_disputed_through_the_call() {
 }
 
 /// A job is told when Armada's own fault is for `report_bug`, what to send with it, that a wrong
-/// Fleet notice and a fault in the repository are not, and that it then asks the person who fixes
-/// it rather than reporting and moving on (3 Dec: reports were made and nothing fixed them).
+/// Fleet notice and a fault in the repository are not, and that it then files it in beads for the Cleanup
+/// Job rather than asking the person who fixes it (4 Dec: Jobs asked him about the same faults again and again).
 #[test]
 fn the_rules_say_when_to_call_report_bug_and_with_what() {
     let bugs = rules().split("\n\n").find(|block| block.starts_with("Bugs in Armada.")).expect("a paragraph on bugs in Armada");
-    for named in ["`report_bug`", "`title`", "`what`", "`steps`", "`errors`", "`logs`", "`dispute_fleet`", "posted nowhere", "ask the person who fixes it", "filed as an issue for later"] {
+    for named in ["`report_bug`", "`title`", "`what`", "`steps`", "`errors`", "`logs`", "`dispute_fleet`", "posted nowhere", "never ask the person who fixes it", "`bd search`", "turn on a Cleanup Job"] {
         assert!(bugs.contains(named), "{named}");
     }
 }
