@@ -120,7 +120,12 @@ impl JobView {
     }
 
     /// Approve on the first card: answered as the sheet's Approve answers it, and the next ask takes the card.
-    fn first_approve(&mut self, item: Item, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn first_approve(&mut self, item: Item, window: &mut Window, cx: &mut Context<Self>) {
+        // A draft he edited in place is approved with his words, as the sheet's Approve sends them.
+        if let Some(words) = (item.kind == Kind::Draft).then(|| self.draft_fixed_words(&item.job, &item.id, cx)).flatten() {
+            self.review_fix(&item, words, window, cx);
+            return;
+        }
         let body = answer_batch(&[&item], ItemHow::Approve, |_| String::new());
         self.review_send(vec![item], Verdict::Approved, "/sessions/items/answer", ipc::encode(&body), window, cx);
     }
@@ -389,7 +394,7 @@ mod tests {
 }
 
 /// What a press of Approve does, by what is being approved, and what the Job does next.
-fn approve_tip(ask: Ask) -> RichTip {
+pub(super) fn approve_tip(ask: Ask) -> RichTip {
     let (does, then) = match ask {
         Ask::Plan => ("Accepts this plan as it stands.", "The Job starts building it."),
         Ask::Drawing | Ask::Prototype => ("Accepts what it shows.", "The Job goes on from this picture."),
@@ -400,7 +405,7 @@ fn approve_tip(ask: Ask) -> RichTip {
 }
 
 /// What a press of Ask for changes does: it sends the ask back, with his words, and the Job answers with a new one.
-fn changes_tip(ask: Ask, in_card: bool) -> RichTip {
+pub(super) fn changes_tip(ask: Ask, in_card: bool) -> RichTip {
     let does = if in_card { "Opens a note box under the buttons." } else { "Opens the note box in the review sheet." };
     let what = match ask {
         Ask::Plan => "the plan",

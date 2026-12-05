@@ -98,9 +98,7 @@ pub(super) struct DockState {
     pub new_since_fold: Vec<String>,
     /// The ids the card held when the Job's asks were last read, so an ask not among them has just come in. Absent until read once.
     pub asks_known: Option<HashSet<String>>,
-    /// The draft whose whole body the card shows, by its ask's id.
-    pub ask_body_open: Option<String>,
-    /// How tall the draft's whole body was last drawn, so the card knows whether it is cut.
+    /// How tall the draft's words were last drawn on the card, so it knows whether they are cut.
     pub ask_body_tall: Rc<std::cell::Cell<gpui::Pixels>>,
 }
 

@@ -104,6 +104,7 @@ fn what_is_taken_back_is_what_the_agent_opened_on_the_step_and_has_not_closed() 
         at: at_second(n),
         title: "Release note".into(),
         text: "It stops at the end.".into(),
+        blocks: None,
         before: None,
         settled: None,
         change: None,

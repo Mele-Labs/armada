@@ -20,7 +20,7 @@ pub const MOST_CHANGE_CHARS: usize = 200;
 const TOP_FIELDS: [&str; 5] = ["title", "kind", "theme", "changes", "blocks"];
 const THEME_FIELDS: [&str; 8] = ["mode", "neutrals", "accent", "display", "body", "density", "radius", "dividers"];
 const COMMON_FIELDS: [&str; 6] = ["id", "type", "span", "row_span", "surface", "tone"];
-const TYPES: [&str; 12] = ["prose", "heading", "callout", "quote", "code", "table", "chart", "takes", "pr", "job", "grid", "stack"];
+const TYPES: [&str; 14] = ["prose", "heading", "list", "markdown", "callout", "quote", "code", "table", "chart", "takes", "pr", "job", "grid", "stack"];
 const SURFACES: [&str; 4] = ["flat", "card", "sunken", "tint"];
 const TONES: [&str; 6] = ["neutral", "accent", "info", "success", "caution", "danger"];
 const GAPS: [&str; 3] = ["sm", "md", "lg"];
@@ -182,6 +182,8 @@ impl Walk {
                 self.text(fields.get("text"), &format!("{here}.text"), true, false);
                 self.whole(fields.get("level"), &format!("{here}.level"), 1, 4, "a heading's level is 1 to 4");
             }
+            "list" => self.list(fields, here),
+            "markdown" => self.text(fields.get("text"), &format!("{here}.text"), true, true),
             "callout" | "quote" | "code" => {
                 self.text(fields.get("text"), &format!("{here}.text"), true, false);
                 for optional in ["title", "cite", "lang"].iter().filter(|name| own.contains(*name)) {
@@ -238,6 +240,22 @@ impl Walk {
             }
         }
         self.whole(fields.get("row_span"), &format!("{here}.row_span"), 1, MOST_ROW_SPAN, "a block takes 1 to 6 rows of a grid");
+    }
+
+    /// A list: at least one item, each a string.
+    fn list(&mut self, fields: &Map<String, Value>, here: &str) {
+        match fields.get("items") {
+            Some(Value::Array(items)) if !items.is_empty() => {
+                for at in 0..items.len() {
+                    self.text(items.get(at), &format!("{here}.items[{at}]"), true, false);
+                }
+            }
+            Some(Value::Array(_)) => self.problems.push(format!("`{here}.items` is empty, and a list has at least one item")),
+            other => self.problems.push(format!("`{here}.items` is {}. It must be a list of strings", seen(other))),
+        }
+        if let Some(ordered) = fields.get("ordered").filter(|one| !one.is_boolean()) {
+            self.problems.push(format!("`{here}.ordered` is {}. It must be true or false", seen(Some(ordered))));
+        }
     }
 
     fn table(&mut self, fields: &Map<String, Value>, here: &str) {
@@ -499,6 +517,8 @@ fn own_fields(kind: &str) -> &'static [&'static str] {
     match kind {
         "prose" => &["text", "size"],
         "heading" => &["text", "level"],
+        "list" => &["items", "ordered"],
+        "markdown" => &["text"],
         "callout" => &["text", "title"],
         "quote" => &["text", "cite"],
         "code" => &["text", "lang", "run"],

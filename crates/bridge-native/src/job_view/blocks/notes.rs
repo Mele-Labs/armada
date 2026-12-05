@@ -85,7 +85,7 @@ pub(in crate::job_view) struct TalkCard {
 }
 
 /// A block's id and the ids of every block it holds.
-fn ids_in(block: &Block) -> Vec<String> {
+pub(super) fn ids_in(block: &Block) -> Vec<String> {
     let mut all: Vec<String> = vec![super::key_of(block)];
     for child in block.children() {
         all.extend(ids_in(child));
@@ -197,7 +197,11 @@ impl BlockPage {
     /// A drag ended: the words the window holds selected, the text view it began in, and the lines it crossed, so the bar
     /// stands over them. A press that selected nothing lets the words go.
     pub(super) fn released(&mut self, up: gpui::Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(down) = self.down.take() else { return };
+        let Some(down) = self.down.take() else {
+            // The press was in the draft's words he edits, which hold their own selection.
+            self.live_released(cx);
+            return;
+        };
         let words = if gpui_base::TextSelection::has_selection(window, cx) { gpui_base::TextSelection::selected_text(window, cx) } else { String::new() };
         // A press, not a drag, on a note's words opens its thread, as a press on the note does.
         let still = (up.x - down.x).abs() < px(4.) && (up.y - down.y).abs() < px(4.);
@@ -227,6 +231,7 @@ impl BlockPage {
             let sheet = self.gutter.sheet.get().origin;
             self.gutter.picked = Some(Bounds { origin: at.origin - sheet, size: gpui::size(at.size.width, px(0.)) });
             self.selected = Some((block.clone(), String::new()));
+            self.selected_in = None;
             cx.notify();
             return;
         }
@@ -246,6 +251,7 @@ impl BlockPage {
         let sheet = self.gutter.sheet.get().origin;
         self.gutter.picked = Some(Bounds::from_corners(gpui::point(left, top) - sheet, gpui::point(right, bottom) - sheet));
         self.selected = Some((block, words));
+        self.selected_in = Some(key.clone());
         cx.notify();
     }
 
@@ -356,6 +362,7 @@ impl BlockPage {
                 _ => drawn.push(div().absolute().top(top).left_0().w_full().child(self.note_card(note, false, shape, cx)).into_any_element()),
             }
         }
+        drawn.extend(self.writing_card(shape, gap, floor));
         Some(div().absolute().top_0().left(column.right() - sheet.left() + gap).w(super::layout::gutter_width(look)).children(drawn).into_any_element())
     }
 
@@ -514,6 +521,13 @@ impl BlockPage {
                     .child(label)
                     .on_click(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
+                        // On a draft the note is written beside the words and goes with his Ask for changes.
+                        if this.place == super::Place::Noted {
+                            this.selected = None;
+                            gpui_base::TextSelection::clear(window, cx);
+                            this.write_note(block.clone(), quote.clone(), label == "Request change", window, cx);
+                            return;
+                        }
                         let at = this.begin(this.picked_spot().or_else(|| this.spot(&block)));
                         let section = this.section_of(&block);
                         this.selected = None;
@@ -618,13 +632,16 @@ impl BlockPage {
             .bg(mixed(look, hue, if lit { 0.12 } else { 0.06 }))
             .border(look.length(token::BORDER_WIDTH))
             .border_color(ink.opacity(if lit { 1. } else { 0.45 }))
-            .cursor_pointer()
             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| this.light(hovered.then(|| hover_thread.clone()), cx)))
-            .on_click(cx.listener(move |this, _, _, cx| {
-                let at = this.note_spot(&thread, &block);
-                cx.emit(BlockEvent::Note { thread: thread.clone(), at });
-            }))
-            .tooltip(tip("Open the thread"))
+            // A draft's note has no thread: it waits to go with his Ask for changes.
+            .when(self.place != super::Place::Noted, |card| {
+                card.cursor_pointer()
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        let at = this.note_spot(&thread, &block);
+                        cx.emit(BlockEvent::Note { thread: thread.clone(), at });
+                    }))
+                    .tooltip(tip("Open the thread"))
+            })
             .child(who)
             .children((!note.quote.is_empty()).then(|| div().text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::FG_SUBTLE)).child(SharedString::from(format!("\u{201c}{}\u{201d}", cut(&note.quote, 60))))))
             .child(div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(note.said.clone())))

@@ -12,7 +12,6 @@
 
 use gpui::{div, prelude::*, px, AnyElement, Context, FontWeight, Hsla, KeyDownEvent, Role, SharedString, Window};
 use gpui_component::input::{Enter, Textarea};
-use gpui_component::text::TextView;
 use ipc::{ArtifactBy, ArtifactForm, ArtifactLinkKind, ItemHow};
 
 use super::acts::{kbd, SHEET};
@@ -728,22 +727,10 @@ impl JobView {
                 .filter(|(_, note)| held.notes_on && note.block == one.block.id)
                 .map(|(place, note)| self.reader_pin(id, name, place, note, held.on == Some(place), look, cx))
                 .collect();
-            let words = match (editing, &one.block.kind) {
-                (Some(edit), _) => self.reader_edit_block(name, at, edit.areas.get(at), changed.get(at).copied().unwrap_or(false), look),
-                (None, BlockKind::Heading(level)) => heading(look, *level, &one.block.source),
-                (None, _) => match &one.state {
-                    Some(state) => {
-                        let view = TextView::new(state)
-                            .w_full()
-                            .text_size(look.length(token::TEXT_SM))
-                            .line_height(gpui::relative(1.6))
-                            .text_color(look.color(token::FG_DEFAULT))
-                            .selectable(true)
-                            .on_link_click(|address, _, _, cx| cx.open_url(address));
-                        div().w_full().child(view).into_any_element()
-                    }
-                    None => div().into_any_element(),
-                },
+            let words = match editing {
+                Some(edit) => self.reader_edit_block(name, at, edit.areas.get(at), changed.get(at).copied().unwrap_or(false), look),
+                // Drawn as blocks, by the draft's page.
+                None => div().w_full().child(one.slice.clone()).into_any_element(),
             };
             let moved = held.moved.get(at).copied().unwrap_or(false) && editing.is_none();
             let words = if moved {
@@ -1040,30 +1027,6 @@ impl JobView {
             _ => {}
         }
     }
-}
-
-/// A heading as the reader sets it: the page's own `h1` at text-lg, an `h2` in the step colour, the rest muted.
-fn heading(look: &Look, level: u8, source: &str) -> AnyElement {
-    let words = super::reader::heading_words(source);
-    let (size, line, ink) = match level {
-        1 => (token::TEXT_LG, token::LEADING_LG, token::FG_DEFAULT),
-        2 => (token::TEXT_SM, token::LEADING_SM, token::KIND_STEP),
-        _ => (token::TEXT_SM, token::LEADING_SM, token::FG_MUTED),
-    };
-    labelled(
-        div()
-            .id(SharedString::from(format!("reader-heading:{words}")))
-            .w_full()
-            .mt(look.length(token::SPACE_3))
-            .text_size(look.length(size))
-            .line_height(look.length(line))
-            .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
-            .text_color(look.color(ink))
-            .child(SharedString::from(words.clone())),
-        Role::Heading,
-        words,
-    )
-    .into_any_element()
 }
 
 fn cut(words: &str, most: usize) -> String {

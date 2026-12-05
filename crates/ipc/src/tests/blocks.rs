@@ -293,3 +293,12 @@ fn a_code_block_may_offer_a_run_and_run_is_true_or_false() {
     let said = one_at(json!({ "title": "T", "kind": "findings", "blocks": [{ "type": "code", "text": "ls", "run": "yes" }] }), "blocks[0].run");
     assert!(said.contains("true or false"), "{said}");
 }
+
+/// A markdown block is its Markdown, so one with no words in it is refused at its place.
+#[test]
+fn the_check_refuses_a_markdown_block_with_no_text() {
+    let markdown = |block: Value| json!({ "title": "T", "kind": "findings", "blocks": [block] });
+    one_at(markdown(json!({ "type": "markdown" })), "blocks[0].text");
+    one_at(markdown(json!({ "type": "markdown", "text": " \n" })), "blocks[0].text");
+    read_document(markdown(json!({ "type": "markdown", "text": "| A |\n| - |\n| x |" }))).expect("a markdown block with its text reads");
+}

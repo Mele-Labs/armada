@@ -19,6 +19,7 @@ use super::band_card::{band, band_for_id, foot_box, frame as band_frame, key_act
 use super::menus::teach_entries;
 use super::pop::NUMBERED;
 use super::rows::{glyph, mono, tip, Size};
+use super::sketch_card::{act, Kind};
 use super::{JobView, Page};
 use crate::dropdown::Entry;
 use crate::labels::labelled;
@@ -645,7 +646,6 @@ impl JobView {
             _ => settled.map(|settled| (settled.how, settled.words.clone())),
         };
         let open = how.is_none();
-        let editing = open && mode == Mode::Edit;
         let noting = open && mode == Mode::Note;
         if (!open || mode == Mode::Read) && self.holds_kept(&key) {
             page.cards.kept_seen.borrow_mut().push((key.clone(), ix, open, false));
@@ -695,11 +695,9 @@ impl JobView {
                 .text_color(look.color(token::FG_DEFAULT))
                 .child(SharedString::from(title.to_string())),
         ));
-        body = if editing {
-            body.children(self.box_of(&key, Mode::Edit, "Draft text", look, cx))
-        } else {
+        body = {
             let words = self.workflow_card(ix, &key, change, &shown_text, look, cx).unwrap_or_else(|| div().min_w_0().child(self.prose(format!("{key}:text"), &shown_text, look, cx)).into_any_element());
-            // Words selected in an open draft take their own menu, Edit and Add note, in place of the selection bar.
+            // Words selected in an open draft take their own menu, Add note, in place of the selection bar.
             body.child(if open { self.block(page, &key, words, cx) } else { words })
         };
         body = body.children(more_before);
@@ -734,7 +732,7 @@ impl JobView {
             body = body.child(refusal(look, &key, why.clone()));
         }
         if open {
-            body = body.child(self.draft_footer(ix, &key, id, kind, mode, text, &title, target, headed, false, None, page, look, cx));
+            body = body.child(self.draft_footer(ix, &key, id, kind, mode, text, &title, target, headed, false, None, None, page, look, cx));
         } else if !headed {
             page.keys.set(&key, None);
         }
@@ -784,15 +782,20 @@ impl JobView {
                     "Text it replaces",
                 ))
                 .children(opened.then(|| {
-                    div()
-                        .w_full()
-                        .px(look.length(token::SPACE_3))
-                        .py(look.length(token::SPACE_2))
-                        .rounded(look.length(token::RADIUS_SM))
-                        .bg(look.color(token::BG_SUNKEN))
-                        .text_size(look.length(token::TEXT_SM))
-                        .text_color(look.color(token::FG_MUTED))
-                        .child(SharedString::from(before.to_string()))
+                    labelled(
+                        div()
+                            .id(SharedString::from(format!("replaced:{key}")))
+                            .w_full()
+                            .px(look.length(token::SPACE_3))
+                            .py(look.length(token::SPACE_2))
+                            .rounded(look.length(token::RADIUS_SM))
+                            .bg(look.color(token::BG_SUNKEN))
+                            .text_size(look.length(token::TEXT_SM))
+                            .text_color(look.color(token::FG_MUTED))
+                            .child(SharedString::from(before.to_string())),
+                        Role::Group,
+                        "The text it replaces",
+                    )
                 }))
         })
     }
@@ -820,7 +823,6 @@ impl JobView {
     ) -> AnyElement {
         let job = self.shown.clone().unwrap_or_default();
         let (open, here) = (how.is_none(), ix == SHEET);
-        let editing = open && mode == Mode::Edit;
         let stand = match &how {
             None => Stand::Asking,
             Some((DraftHow::Approved | DraftHow::Fixed, _)) => Stand::Approved,
@@ -844,34 +846,32 @@ impl JobView {
         });
         let words_said = how.as_ref().and_then(|(how, words)| matches!(how, DraftHow::SentBack | DraftHow::Withdrawn).then_some(words.as_deref()).flatten());
         let head = band(look, Head { key, title, form: ipc::ArtifactForm::Draft, stand, words: kept.and_then(|one| one.words.as_deref()), revision, yours, for_line, named: fixed.then_some("Approved with your fixes") }, self.for_unfolded(&band_for_id(key)), cx);
+        // Copy takes what the card draws: his edits in place, where he made any.
         let shown_text = match &how {
             Some((DraftHow::Fixed, Some(words))) => words.clone(),
-            _ => text.to_string(),
+            _ => self.draft_fixed_words(&job, &format!("draft:{id}"), cx).unwrap_or_else(|| text.to_string()),
         };
-        let screen = if editing {
-            div().px(look.length(token::SPACE_4)).py(look.length(token::SPACE_3)).children(self.box_of(key, Mode::Edit, "Draft text", look, cx)).into_any_element()
-        } else {
-            let prose = div().min_w_0().child(self.prose(format!("{key}:text"), &shown_text, look, cx)).into_any_element();
-            // Words selected in an open draft take their own menu, Edit and Add note, in place of the selection bar.
+        // Drawn as blocks once its page is held; its Markdown until then. Its words are edited where Open shows its page.
+        let screen = {
+            let drawn = (!here).then(|| self.draft_drawn("card", &job, id)).flatten().unwrap_or_else(|| self.prose(format!("{key}:text"), &shown_text, look, cx));
+            let prose = div().min_w_0().child(drawn).into_any_element();
+            // Words selected in an open draft take their own menu, Add note, in place of the selection bar.
             let prose = if open { self.block(page, key, prose, cx) } else { prose };
             well(look, shown_text.len() > 480 || shown_text.lines().count() > 8, prose)
         };
-        let run = self.draft_run(ix, id, key, title, text);
+        let run = self.draft_run(ix, id, key, title);
         // The Judge's press stands in the footer and what it found under it, inside the card.
         let judge = self.judge_on_card(ix, key, ipc::JudgeArtifact { kind: ipc::JudgeKind::Draft, id: id.to_string(), title: title.to_string() }, page, look, cx);
         let (judge_press, judge_notes) = judge.map_or((None, None), |judge| (Some(judge.press), judge.notes));
+        let copy = self.draft_copy_press(key, &shown_text, look, cx);
         let inner = if open {
-            self.draft_footer(ix, key, id, DraftKind::Draft, mode, text, title, target, headed, true, judge_press, page, look, cx)
+            self.draft_footer(ix, key, id, DraftKind::Draft, mode, text, title, target, headed, true, judge_press, Some(copy), page, look, cx)
         } else {
             if !headed {
                 page.keys.set(key, None);
             }
-            let foot = Foot { ix, key: key.to_string(), asking: false, archivable: !archived, openable: !here, editable: false, commit: false, route: "/sessions/waiting/answer", run: run.clone() };
-            self.band_footer(&foot, judge_press.into_iter().collect(), page, look, cx)
-        };
-        let inner = match (editing, page.cards.said.get(key)) {
-            (true, Some(why)) => div().flex().flex_col().gap(look.length(token::SPACE_2)).child(refusal(look, key, why.clone())).child(inner).into_any_element(),
-            _ => inner,
+            let foot = Foot { ix, key: key.to_string(), asking: false, archivable: !archived, openable: !here, commit: false, route: "/sessions/waiting/answer", run: run.clone() };
+            self.band_footer(&foot, judge_press.into_iter().chain(std::iter::once(copy)).collect(), page, look, cx)
         };
         let spot = self.spot(page, &format!("card:{key}"), cx);
         let (aim, name) = (key.to_string(), format!("Draft: {title}"));
@@ -905,7 +905,7 @@ impl JobView {
                 if boxed {
                     return;
                 }
-                if let Some(act) = key_act(event.keystroke.key.as_str(), asking, true, !here) {
+                if let Some(act) = key_act(event.keystroke.key.as_str(), asking, !here) {
                     cx.stop_propagation();
                     keyed(this, act, window, cx);
                 }
@@ -913,27 +913,51 @@ impl JobView {
             .child(press)
             .child(screen)
             .children(self.text_it_replaces(ix, key, before, look, cx).map(|more| div().px(look.length(token::SPACE_4)).pb(look.length(token::SPACE_3)).child(more)))
-            .children(words_said.map(|words| div().px(look.length(token::SPACE_4)).pb(look.length(token::SPACE_3)).child(quote(look, words))))
+            // What he sent it back with, his notes on its words first, read as his.
+            .children(words_said.map(|words| labelled(div().id(SharedString::from(format!("draft-said:{key}"))).px(look.length(token::SPACE_4)).pb(look.length(token::SPACE_3)).child(quote(look, words)), Role::Group, "Your words")))
             .child(foot_box(look).child(inner))
             .children(judge_notes.map(|notes| div().px(look.length(token::SPACE_4)).pb(look.length(token::SPACE_3)).child(notes)));
         let card = self.menu_on(card, &spot, "Draft", spot.focus.clone(), Rc::new(teach_entries), self.teach_pick("words", text.to_string(), Some(at.clone())), cx);
         labelled(card, Role::Article, name).into_any_element()
     }
 
+    /// Copy: the draft's Markdown on the clipboard, the text the Job is handed on his OK.
+    pub(super) fn draft_copy_press(&self, key: &str, markdown: &str, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let copied = self.draft_copied(key);
+        let said = if copied { "Copied" } else { "Copy" };
+        let (held, words) = (key.to_string(), markdown.to_string());
+        labelled(
+            act(look, format!("copy:{key}"), said, Kind::Ghost, "", true)
+                .tooltip(tip("Copy its Markdown"))
+                .on_click(cx.listener(move |this, _, _, cx| {
+                    // The press is the button's alone, never the card's.
+                    cx.stop_propagation();
+                    this.draft_copy(&held, &words, cx)
+                })),
+            Role::Button,
+            said,
+        )
+        .into_any_element()
+    }
+
     /// What each act on a draft's card does: the answers it has always sent, now for the Band footer and its keys.
-    fn draft_run(&self, ix: usize, id: &str, key: &str, title: &str, text: &str) -> Do {
-        let (id, key, title, text) = (id.to_string(), key.to_string(), title.to_string(), text.to_string());
+    fn draft_run(&self, ix: usize, id: &str, key: &str, title: &str) -> Do {
+        let (id, key, title) = (id.to_string(), key.to_string(), title.to_string());
         Rc::new(move |this, act, window, cx| {
             let session = SessionId::carried(this.shown.clone().unwrap_or_default().to_string());
             let item = format!("draft:{id}");
             let answer = |words: Option<String>, extras: ipc::AnswerExtras| encoded(&AnswerWaiting { session_id: session.clone(), item_id: item.clone(), choice: words.is_none().then_some(0), text: words, mode: None, fixed: None, extras });
             match act {
-                Act::Approve => this.settle(ix, key.clone(), Answer::Approved, "/sessions/waiting/answer", answer(None, Default::default()), window, cx),
+                Act::Approve => this.draft_card_approve(ix, &key, &item, window, cx),
                 Act::Ask => this.ask_in_note(ix, &key, window, cx),
                 Act::Send => {
                     let note = this.typed_in(&key, Mode::Note, cx).trim().to_string();
+                    let extras = this.extras_of(&key, Mode::Note, cx);
+                    // His notes on the draft's words, made where the review sheet read it, go back with his words.
+                    if this.draft_sent_back_noted(ix, &key, &item, &note, extras.clone(), window, cx) {
+                        return;
+                    }
                     if !note.is_empty() {
-                        let extras = this.extras_of(&key, Mode::Note, cx);
                         this.settle(ix, key.clone(), Answer::SentBack(note.clone()), "/sessions/waiting/answer", answer(Some(note), extras), window, cx);
                     }
                 }
@@ -944,7 +968,6 @@ impl JobView {
                 }
                 Act::Archive => this.archive_card(ix, &key, &format!("draft:{title}"), window, cx),
                 Act::Open => this.open_draft_tab(&id, window, cx),
-                Act::Edit => this.open_box(ix, &key, Mode::Edit, &text, window, cx),
                 Act::Skip => {}
             }
         })
@@ -964,14 +987,14 @@ impl JobView {
         headed: bool,
         banded: bool,
         judge: Option<AnyElement>,
+        copy: Option<AnyElement>,
         page: &Page,
         look: &Look,
         cx: &Context<Self>,
     ) -> AnyElement {
         let job = self.shown.clone().unwrap_or_default();
         let item = format!("draft:{id}");
-        let (yes, change, back, no) = (target.then_some("\u{2325}\u{21b5}"), target.then_some("\u{2325}E"), target.then_some("\u{2325}R"), target.then_some("\u{2325}X"));
-        let fixed = self.typed_in(key, Mode::Edit, cx);
+        let (yes, back, no) = (target.then_some("\u{2325}\u{21b5}"), target.then_some("\u{2325}R"), target.then_some("\u{2325}X"));
         let note = self.typed_in(key, Mode::Note, cx);
         let word_withdraw = if kind == DraftKind::Workflow { "Dismiss" } else { "Withdraw" };
         let answer_body = {
@@ -985,59 +1008,33 @@ impl JobView {
             move |reason: Option<String>| encoded(&DismissWaiting { session_id: SessionId::carried(job.to_string()), item_id: item.clone(), reason, misread: false })
         };
         {
-            let editing = mode == Mode::Edit;
             let noting = mode == Mode::Note;
-            let (approve_word, fix_word) = ("Approve", "Approve with fixes");
             let word_out = word_withdraw;
-            let (k1, k2, k3, k4, k5) = (key.to_string(), key.to_string(), key.to_string(), key.to_string(), key.to_string());
-            let (answer1, answer2, out1, out2) = (answer_body.clone(), answer_body.clone(), withdraw.clone(), withdraw.clone());
-            let (edit_text, original) = (text.to_string(), text.to_string());
-            let yes: Option<(String, super::keys::Run)> = if editing {
-                (!fixed.trim().is_empty()).then(|| {
-                    (
-                        fix_word.to_string(),
-                        Rc::new(move |this: &mut JobView, window: &mut gpui::Window, cx: &mut Context<JobView>| {
-                            let words = this.typed_in(&k1, Mode::Edit, cx);
-                            if words == original {
-                                this.settle(ix, k1.clone(), Answer::Approved, "/sessions/waiting/answer", answer1(Some(0), None, None, Default::default()), window, cx);
-                            } else {
-                                this.settle(ix, k1.clone(), Answer::Fixed(words.clone()), "/sessions/waiting/answer", answer1(None, None, Some(words), Default::default()), window, cx);
-                            }
-                        }) as super::keys::Run,
-                    )
-                })
-            } else if noting {
-                None
-            } else {
-                Some((
-                    approve_word.to_string(),
-                    Rc::new(move |this: &mut JobView, window: &mut gpui::Window, cx: &mut Context<JobView>| {
-                        this.settle(ix, k2.clone(), Answer::Approved, "/sessions/waiting/answer", answer2(Some(0), None, None, Default::default()), window, cx)
-                    }) as super::keys::Run,
-                ))
-            };
-            let change: Option<(String, super::keys::Run)> = (!noting && kind != DraftKind::Workflow && !editing).then(|| {
-                ("Edit".to_string(), Rc::new(move |this: &mut JobView, window: &mut gpui::Window, cx: &mut Context<JobView>| this.open_box(ix, &k3, Mode::Edit, &edit_text, window, cx)) as super::keys::Run)
-            });
-            let send_back: Option<(String, super::keys::Run)> = (!editing && !noting && kind != DraftKind::Workflow).then(|| {
-                ("Note".to_string(), Rc::new(move |this: &mut JobView, window: &mut gpui::Window, cx: &mut Context<JobView>| this.open_note(ix, &k4, "Note", window, cx)) as super::keys::Run)
-            });
-            let send_back = send_back.or_else(|| self.workflow_send_back_key(ix, key, text, cx));
-            let no: Option<(String, super::keys::Run)> = (!editing).then(|| {
-                let _ = &out2;
+            let (k2, k4, k5) = (key.to_string(), key.to_string(), key.to_string());
+            let (item2, out1) = (item.clone(), withdraw.clone());
+            // His words are edited where Open shows the draft's page, so the card offers no Edit of its own.
+            let yes: Option<(String, super::keys::Run)> = (!noting).then(|| {
                 (
-                    word_out.to_string(),
+                    "Approve".to_string(),
                     Rc::new(move |this: &mut JobView, window: &mut gpui::Window, cx: &mut Context<JobView>| {
-                        let reason = if noting { Some(this.typed_in(&k5, Mode::Note, cx).trim().to_string()).filter(|text| !text.is_empty()) } else { None };
-                        let answer = if kind == DraftKind::Workflow { Answer::Dismissed } else { Answer::Withdrawn };
-                        this.settle(ix, k5.clone(), answer, "/sessions/waiting/dismiss", out1(reason), window, cx)
+                        this.draft_card_approve(ix, &k2, &item2, window, cx)
                     }) as super::keys::Run,
                 )
             });
-            // `⌘Enter` in the open box: Approve with fixes from Draft text, Send back from Note (`DraftRow.tsx:309`).
-            let commit: Option<super::keys::Run> = if editing {
-                yes.as_ref().map(|(_, run)| run.clone())
-            } else if noting {
+            let send_back: Option<(String, super::keys::Run)> = (!noting && kind != DraftKind::Workflow).then(|| {
+                ("Note".to_string(), Rc::new(move |this: &mut JobView, window: &mut gpui::Window, cx: &mut Context<JobView>| this.open_note(ix, &k4, "Note", window, cx)) as super::keys::Run)
+            });
+            let send_back = send_back.or_else(|| self.workflow_send_back_key(ix, key, text, cx));
+            let no: Option<(String, super::keys::Run)> = Some((
+                word_out.to_string(),
+                Rc::new(move |this: &mut JobView, window: &mut gpui::Window, cx: &mut Context<JobView>| {
+                    let reason = if noting { Some(this.typed_in(&k5, Mode::Note, cx).trim().to_string()).filter(|text| !text.is_empty()) } else { None };
+                    let answer = if kind == DraftKind::Workflow { Answer::Dismissed } else { Answer::Withdrawn };
+                    this.settle(ix, k5.clone(), answer, "/sessions/waiting/dismiss", out1(reason), window, cx)
+                }) as super::keys::Run,
+            ));
+            // `⌘Enter` in the open box: Send back from Note (`DraftRow.tsx:309`).
+            let commit: Option<super::keys::Run> = if noting {
                 let (k6, answer3) = (key.to_string(), answer_body.clone());
                 Some(Rc::new(move |this: &mut JobView, window: &mut gpui::Window, cx: &mut Context<JobView>| {
                     let words = this.typed_in(&k6, Mode::Note, cx).trim().to_string();
@@ -1056,11 +1053,11 @@ impl JobView {
             };
             // A draft drawn on the review sheet is that sheet's, and the card in the thread keeps its keys.
             if !headed {
-                page.keys.set(key, Some(super::keys::Card { at: ix, kind: kind_word.into(), title: title.to_string(), yes, change, send_back, no }));
+                page.keys.set(key, Some(super::keys::Card { at: ix, kind: kind_word.into(), title: title.to_string(), yes, change: None, send_back, no }));
             }
         }
-        // In the Band look the footer is the card's own, except the Edit box's row, which keeps Approve with fixes.
-        if banded && mode != Mode::Edit {
+        // In the Band look the footer is the card's own.
+        if banded {
             let paused = self.shown.as_ref().is_some_and(|job| self.paused(job, cx));
             let (page_key, draft_id, draft_title) = (key.to_string(), id.to_string(), title.to_string());
             let to_page = (mode == Mode::Read).then(|| {
@@ -1073,8 +1070,8 @@ impl JobView {
                 )
                 .into_any_element()
             });
-            let foot = Foot { ix, key: key.to_string(), asking: true, archivable: false, openable: ix != SHEET, editable: true, commit: false, route: "/sessions/waiting/answer", run: self.draft_run(ix, id, key, title, text) };
-            return self.band_footer(&foot, judge.into_iter().chain(to_page).collect(), page, look, cx);
+            let foot = Foot { ix, key: key.to_string(), asking: true, archivable: false, openable: ix != SHEET, commit: false, route: "/sessions/waiting/answer", run: self.draft_run(ix, id, key, title) };
+            return self.band_footer(&foot, judge.into_iter().chain(copy).chain(to_page).collect(), page, look, cx);
         }
         let key_s = key.to_string();
         let row = div().flex().flex_wrap().items_center().gap(look.length(token::SPACE_2));
@@ -1083,27 +1080,20 @@ impl JobView {
         };
         let row = match mode {
             Mode::Read => {
-                let (approve_key, edit_key, note_key, out_key) = (key_s.clone(), key_s.clone(), key_s.clone(), key_s.clone());
-                let (approve_body, out_body) = (answer_body.clone(), withdraw.clone());
-                let edit_text = text.to_string();
-                // Headed, the sheet's head holds Approve and Send back; the card keeps Edit and Withdraw.
+                let (approve_key, note_key, out_key) = (key_s.clone(), key_s.clone(), key_s.clone());
+                let (approve_item, out_body) = (item.clone(), withdraw.clone());
+                // Headed, the sheet's head holds Approve and Send back; the card keeps Withdraw.
                 row.children((!headed).then(|| {
                     labelled(
                         button_at("Approve", Tone::Primary, yes, true).on_click(cx.listener(move |this, _, window, cx| {
-                            this.settle(ix, approve_key.clone(), Answer::Approved, "/sessions/waiting/answer", approve_body(Some(0), None, None, Default::default()), window, cx)
+                            this.draft_card_approve(ix, &approve_key, &approve_item, window, cx)
                         })),
                         Role::Button,
                         "Approve",
                     )
                 }))
                 .when(kind != DraftKind::Workflow, |row| {
-                    row.child(labelled(
-                        button_at("Edit", Tone::Secondary, change, true)
-                            .on_click(cx.listener(move |this, _, window, cx| this.open_box(ix, &edit_key, Mode::Edit, &edit_text, window, cx))),
-                        Role::Button,
-                        "Edit",
-                    ))
-                    .children((!headed).then(|| {
+                    row.children((!headed).then(|| {
                         labelled(
                             button_at("Note", Tone::Secondary, back, true)
                                 .on_click(cx.listener(move |this, _, window, cx| this.open_note(ix, &note_key, "Note", window, cx))),
@@ -1123,30 +1113,6 @@ impl JobView {
                     )),
                     Role::Button,
                     word_withdraw,
-                ))
-            }
-            Mode::Edit => {
-                let blank = fixed.trim().is_empty();
-                let (go_key, cancel_key) = (key_s.clone(), key_s.clone());
-                let original = text.to_string();
-                row.child(labelled(
-                    button_at("Approve with fixes", Tone::Primary, yes, !blank).when(!blank, |b| {
-                        b.on_click(cx.listener(move |this, _, window, cx| {
-                            let words = this.typed_in(&go_key, Mode::Edit, cx);
-                            if words == original {
-                                this.settle(ix, go_key.clone(), Answer::Approved, "/sessions/waiting/answer", answer_body(Some(0), None, None, Default::default()), window, cx);
-                            } else {
-                                this.settle(ix, go_key.clone(), Answer::Fixed(words.clone()), "/sessions/waiting/answer", answer_body(None, None, Some(words), Default::default()), window, cx);
-                            }
-                        }))
-                    }),
-                    Role::Button,
-                    "Approve with fixes",
-                ))
-                .child(labelled(
-                    button_at("Cancel", Tone::Ghost, None, true).on_click(cx.listener(move |this, _, _, cx| this.close_box(ix, &cancel_key, cx))),
-                    Role::Button,
-                    "Cancel",
                 ))
             }
             Mode::Note => {

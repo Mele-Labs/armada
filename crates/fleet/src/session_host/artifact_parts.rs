@@ -775,7 +775,7 @@ impl Fleet {
                 let his = Box::pin(self.draft_his(id, &row)).await;
                 let body = match his {
                     Some(his) => super::drafting::approved_his(&title, &his, words.as_deref()),
-                    None => super::drafting::approved(&title, words.as_deref()),
+                    None => self.draft_approved(id, &row, &title, words.as_deref()).await,
                 };
                 (body, DraftHow::Approved)
             }
