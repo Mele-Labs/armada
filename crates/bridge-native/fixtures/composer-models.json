@@ -46,5 +46,84 @@
  ],
  "read": {
   "what": "read"
- }
+ },
+ "runs_on": [
+  {
+   "name": "Claude Code",
+   "installed": true,
+   "default": true,
+   "models": [
+    {
+     "name": "opus",
+     "display": "Opus 5.5",
+     "version": "5.5",
+     "description": "",
+     "efforts": [
+      "low",
+      "medium",
+      "high",
+      "max"
+     ],
+     "on": true
+    },
+    {
+     "name": "sonnet",
+     "display": "Sonnet 5.5",
+     "version": "5.5",
+     "description": "",
+     "efforts": [
+      "low",
+      "medium",
+      "high"
+     ],
+     "on": true
+    },
+    {
+     "name": "haiku",
+     "display": "Haiku 5",
+     "version": "5",
+     "description": "",
+     "efforts": [],
+     "on": true
+    }
+   ],
+   "read": {
+    "what": "read"
+   }
+  },
+  {
+   "name": "Codex",
+   "installed": false,
+   "models": [
+    {
+     "name": "gpt-5-codex",
+     "display": "GPT-5 Codex",
+     "version": "gpt-5-codex",
+     "description": "",
+     "efforts": [
+      "low",
+      "medium",
+      "high"
+     ],
+     "on": true
+    },
+    {
+     "name": "gpt-5",
+     "display": "GPT-5",
+     "version": "gpt-5",
+     "description": "",
+     "efforts": [
+      "minimal",
+      "low",
+      "medium",
+      "high"
+     ],
+     "on": true
+    }
+   ],
+   "read": {
+    "what": "read"
+   }
+  }
+ ]
 }
