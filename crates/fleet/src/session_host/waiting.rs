@@ -718,7 +718,8 @@ impl Fleet {
         let agent_listed = items.iter().any(|one| one.source == WaitingSource::Agent);
         let reads_replies = self.reads_replies_on();
         // One row for the Job while any Ready to try card is open. The card asks him itself, so a line of the reply
-        // that only points at it asks nothing more.
+        // that only points at it asks nothing more, even while its offer is still being checked and raises no row yet.
+        let card_open = crate::build_noting::ready_items(ready.clone(), &session.id, self.now().as_str(), &dismissed, &[]).is_some();
         let try_card = crate::build_noting::ready_items(ready, &session.id, self.now().as_str(), &dismissed, &unready);
         // Nothing until the model is loaded and has read the reply, which publishes the Session again.
         let refused = |said: &str| {
@@ -735,7 +736,7 @@ impl Fleet {
             let model = self.language_model().model()?;
             let read = self.extract_reads().read_of(super::extracting::read, model, &session.id, said)?;
             let read = if windows.is_empty() { read } else { read.beside_a_walk() };
-            Some(if try_card.is_none() { read } else { read.beside_a_card() })
+            Some(if card_open { read.beside_a_card() } else { read })
         };
         let seen = super::standing::Seen {
             running,
@@ -756,7 +757,7 @@ impl Fleet {
                 let line = self.reply_reads().asking_line(super::asks_model::SHIPPED, self.language_model().model(), &session.id, said);
                 // A walk already waiting on him asked for his approval; a line that only says what follows it asks nothing more.
                 line.filter(|line| windows.is_empty() || !super::asks::only_approving(line))
-                    .filter(|line| try_card.is_none() || !super::asks::only_at_the_card(line))
+                    .filter(|line| !card_open || !super::asks::only_at_the_card(line))
             },
             extracted: super::extracting::IN_FORCE.then_some(&extracted),
             // Only the first reply after the tell is read for a refusal of it.
