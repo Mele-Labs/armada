@@ -133,7 +133,12 @@ export type WaitingActKind =
    * Fleet's own: the merge queue of the repository whose root is `target` is stuck, and the row offers what main's
    * merge card offers for it. `waiting_for` refuses it from an agent.
    */
-  | "queue_stuck";
+  | "queue_stuck"
+  /**
+   * Fleet's own: a component a Job proposed, whose page in the Design place the press opens. `target` is
+   * `<project>/<name>`, the project by its id. `waiting_for` refuses it from an agent.
+   */
+  | "component";
 
 export type WaitingAct = {
   kind: WaitingActKind;

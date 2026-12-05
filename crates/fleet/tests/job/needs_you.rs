@@ -105,7 +105,7 @@ fn cases() -> Vec<Case> {
         case(item("quiz:1", Source::Quiz, Some((Act::Answer, "quiz:1")), &[], &[]), Section::Questions, Dismiss::Plain, false),
         case(item("check_leftovers:acme/shop#12", Source::CheckLeftovers, Some(own), &[], &[]), Section::Questions, Dismiss::None, false),
         case(item("check_ask:acme/shop#12", Source::CheckAsk, Some(own), &[], &[]), Section::Questions, Dismiss::None, false),
-        case(item("component:armada/Chip", Source::Component, Some(own), &[], &[]), Section::ToReview, Dismiss::Plain, false),
+        case(item("component:armada/Chip", Source::Component, Some((Act::Component, "armada/Chip")), &[], &[]), Section::ToReview, Dismiss::Plain, false),
     ]
 }
 

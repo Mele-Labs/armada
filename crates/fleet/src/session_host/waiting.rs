@@ -393,6 +393,7 @@ fn act_kind_text(kind: WaitingActKind) -> &'static str {
         WaitingActKind::Run => "run",
         WaitingActKind::Message => "message",
         WaitingActKind::QueueStuck => "queue_stuck",
+        WaitingActKind::Component => "component",
     }
 }
 
@@ -404,6 +405,7 @@ fn act_kind_of(text: &str) -> Option<WaitingActKind> {
         "run" => Some(WaitingActKind::Run),
         "message" => Some(WaitingActKind::Message),
         "queue_stuck" => Some(WaitingActKind::QueueStuck),
+        "component" => Some(WaitingActKind::Component),
         _ => None,
     }
 }
@@ -862,7 +864,7 @@ impl Fleet {
                 // What its review checks set to Ask me wait on, until he runs or skips them.
                 items.extend(crate::check_asks::check_ask_items(&check_asks, &session.id));
                 // A component it proposed for the design library, until he answers it on its page.
-                items.extend(super::design_library::component_items(&component_proposals, &session.id).into_iter().filter(|one| !dismissed.contains(&one.id)));
+                items.extend(super::design_library::component_items(&component_proposals).into_iter().filter(|one| !dismissed.contains(&one.id)));
             }
             items.extend(rows.into_iter().filter_map(|row| match row {
                 SessionRow::Delivery { at, choice: None, .. } => Some(super::delivering::delivery_item(at)),
@@ -1047,10 +1049,10 @@ impl Fleet {
             if asks_to_walk(item.act.as_ref().map(|act| act.kind)) {
                 return Err(self.hosted_refusal(SESSION_WAITING_WALK, &walk_item_refusal(item.id.trim())));
             }
-            if item.act.as_ref().is_some_and(|act| act.kind == WaitingActKind::QueueStuck) {
+            if let Some(kind) = item.act.as_ref().map(|act| act.kind).filter(|kind| matches!(kind, WaitingActKind::QueueStuck | WaitingActKind::Component)) {
                 return Err(self.hosted_refusal(
                     SESSION_WAITING_FLEET_ACT,
-                    &format!("Refused: item \"{}\" has a queue_stuck act, which is Fleet's own. Call waiting_for again without it.", item.id.trim()),
+                    &format!("Refused: item \"{}\" has a {} act, which is Fleet's own. Call waiting_for again without it.", item.id.trim(), act_kind_text(kind)),
                 ));
             }
         }

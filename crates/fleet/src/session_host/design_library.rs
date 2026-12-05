@@ -35,8 +35,8 @@ pub fn item_id(project: &str, name: &str) -> String {
 }
 
 /// The Needs you item of each proposal a Job made that he has not approved. **Answered on the component's page**, by
-/// `answer_component`.
-pub fn component_items(proposals: &[KeptComponentProposal], job: &str) -> Vec<WaitingItem> {
+/// `answer_component`, which its `component` act opens.
+pub fn component_items(proposals: &[KeptComponentProposal]) -> Vec<WaitingItem> {
     proposals
         .iter()
         .filter(|one| one.approved_at.is_none() && !one.changes_asked)
@@ -48,7 +48,7 @@ pub fn component_items(proposals: &[KeptComponentProposal], job: &str) -> Vec<Wa
             text: format!("Approve the {} component?", one.name),
             since: Instant::carried(&one.proposed_at),
             source: WaitingSource::Component,
-            act: Some(WaitingAct { kind: WaitingActKind::Message, target: job.to_string(), on: None }),
+            act: Some(WaitingAct { kind: WaitingActKind::Component, target: format!("{}/{}", one.project, one.name), on: None }),
             options: Vec::new(),
             steps: Vec::new(),
             place: None,

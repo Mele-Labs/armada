@@ -736,6 +736,11 @@ function PressForm({ mac, item, onSaid }: FormProps) {
       return (
         <PressCard text={item.row.text} open={() => go(jobPath(mac.machine.origin, act.id))} />
       );
+    // The phone has no Design place: the press opens the Job that proposed the component.
+    case "open_component":
+      return (
+        <PressCard text={item.row.text} open={() => go(jobPath(mac.machine.origin, item.job.id))} />
+      );
     case "approve_pr":
       return <OnMac text={`Pull request ${act.target}`} />;
     default:

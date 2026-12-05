@@ -595,6 +595,9 @@ pub enum WaitingActKind {
     /// Fleet's own: the merge queue of the repository whose root is `target` is stuck, and the row offers what main's
     /// merge card offers for it. `waiting_for` refuses it from an agent.
     QueueStuck,
+    /// Fleet's own: a component a Job proposed, whose page in the Design place the press opens. `target` is
+    /// `<project>/<name>`, the project by its id. `waiting_for` refuses it from an agent.
+    Component,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

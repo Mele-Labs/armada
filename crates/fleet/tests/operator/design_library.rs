@@ -1,8 +1,9 @@
 //! The claim, written before the code: **the Design place reads a project's components off
 //! `.armada/catalogue/components.toml` on main, with the merged pull requests that changed each; a Job proposes one with
 //! `propose_component` and it waits on him as `Approve the <name> component?`, a second proposal of the name replacing
-//! the first; his Approve or his words asking for changes reach the Job as his message; and an approved proposal is
-//! dropped once main's file holds its name.** `crates/ipc/operations/propose_component.toml`, `answer_component.toml`,
+//! the first, its row opening the component's page in the Design place, an act an agent cannot raise; his Approve or his
+//! words asking for changes reach the Job as his message; and an approved proposal is dropped once main's file holds its
+//! name.** `crates/ipc/operations/propose_component.toml`, `answer_component.toml`,
 //! `get_design_library.toml`.
 
 use std::path::Path;
@@ -12,10 +13,11 @@ use std::sync::Arc;
 use api::{HostedSessions, Projects, Refusal, Sessions};
 use ipc::{
     AnswerComponent, ComponentEntry, ComponentFile, ComponentKind, ComponentStanding, ComponentState, ComponentVerdict, NewProject, ProjectMember,
-    ProposeComponent, SessionId, SessionRow, SessionVoice, WaitingSource,
+    NeedsYouAct, ProposeComponent, SessionId, SessionRow, SessionVoice, SetWaitingFor, WaitingAct, WaitingActKind, WaitingInput, WaitingSource,
 };
 
 use fleet::session_host::design_library::{merges_touching, Merged};
+use fleet::session_host::needs_you::needs_you_of;
 use fleet::session_host::styling::catalogue::library::entries_in;
 use fleet::test_support::tmp::TempDir;
 use fleet_support::session_host::{rig_placing, Rig};
@@ -126,6 +128,35 @@ async fn a_proposal_waits_on_him_and_a_second_of_its_name_replaces_it() {
     let chip = ComponentEntry { name: "Chip".into(), ..ComponentEntry::default() };
     let Err(Refusal::IllegalMove(refused)) = rig.fleet.propose_component(None, proposed(&id, chip)).await else { panic!("refused") };
     assert_eq!(refused.code, "fleet.component_in_library");
+}
+
+#[tokio::test]
+async fn a_proposals_row_opens_the_component_in_the_design_place_and_an_agent_cannot_raise_that_act() {
+    let rig = rig_placing(None);
+    let (project, id) = a_job_in_a_project(&rig).await;
+    library_file(&rig, LIBRARY);
+
+    let record = rig.fleet.propose_component(None, proposed(&id, rank(&["accent"]))).await.expect("proposed");
+    let item = record.waiting_for.iter().find(|one| one.source == WaitingSource::Component).expect("the proposal waits on him");
+    assert_eq!(item.act, Some(WaitingAct { kind: WaitingActKind::Component, target: format!("{project}/Rank"), on: None }));
+    let rows: Vec<_> = needs_you_of(id.as_str(), &record.waiting_for).sections.into_iter().flat_map(|section| section.rows).filter(|row| row.id == item.id).collect();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].act, NeedsYouAct::OpenComponent { project: project.clone(), name: "Rank".into() }, "the press opens the component, not the Job");
+
+    let raised = WaitingInput {
+        approves: false,
+        id: "chip".into(),
+        text: "Approve the Chip component?".into(),
+        act: Some(WaitingAct { kind: WaitingActKind::Component, target: format!("{project}/Chip"), on: None }),
+        options: Vec::new(),
+        steps: Vec::new(),
+        artifact: None,
+        read: None,
+        about_jobs: Vec::new(),
+        area: None,
+    };
+    let refused = rig.fleet.set_waiting(None, SetWaitingFor { items: vec![raised], session_id: Some(id.clone()) }).await.expect_err("Fleet's own act");
+    assert!(format!("{refused:?}").contains("fleet.session_waiting_fleet_act"), "{refused:?}");
 }
 
 #[tokio::test]
