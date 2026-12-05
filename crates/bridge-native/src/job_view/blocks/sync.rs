@@ -871,6 +871,8 @@ mod tests {
         let laid = |cx: &mut gpui::VisualTestContext, key: &str| page.read_with(cx, |page, _| page.gutter.words.get(key).map(|laid| laid.get().0)).expect("the cell's words were laid out");
         let (link, code) = (laid(cx, LINK), laid(cx, CODE));
         assert!(link.size.width > px(0.), "the link's cell was laid out: {link:?}");
+        // The walk hovers it by the words it shows.
+        assert!(drawn(cx, Role::Cell, "Plugin manifest"), "the cell is named by its visible words");
         // The cell beside it is code and no link: a press there opens nothing.
         cx.simulate_mouse_move(code.center(), None, Modifiers::default());
         cx.simulate_click(code.center(), Modifiers::default());
