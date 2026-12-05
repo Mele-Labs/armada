@@ -228,6 +228,10 @@ pub struct PullReviewThread {
     /// where the line has since changed under it** (the forge's outdated threads).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line: Option<u64>,
+    /// The first line of a thread on a range of lines, before `line`. Absent on one line, and
+    /// wherever `line` is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start_line: Option<u64>,
     pub side: DiffSide,
     pub resolved: bool,
     /// The first comment opens it. The forge's cap is 50 comments a thread.

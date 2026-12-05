@@ -166,6 +166,7 @@ pub const SECTIONS: &[Section] = &[
         words: &["Ways of working", "read", "look", "listen", "type", "talk", "buttons", "answer", "take in", "voice", "aloud", "sample", "pictures", "microphone", "whisper", "first run"],
     },
     Section { id: "spacing", label: "Spacing", palette: "Spacing", words: &["Spacing", "density", "compact", "default", "roomy", "room", "dense"] },
+    Section { id: "code", label: "Code", palette: "Code", words: &["Code", "diff", "diffs", "text size", "font", "line height", "lines", "tab", "tab width", "indent"] },
     Section { id: "pull-requests", label: "Pull requests", palette: "Pull requests", words: &["How work lands", "delivery", "auto land", "draft", "ready", "merging", "merge", "review model", "reviews", "review tools", "offer", "project"] },
     Section { id: "starting-jobs", label: "Starting Jobs", palette: "Starting Jobs", words: &["Starting Jobs", "start at once", "ask me", "tracker", "issues", "jira", "beads", "shortcut", "project"] },
     Section { id: "first-mate", label: "First mate", palette: "First mate", words: &["First mate", "contract", "brings", "asks", "rules", "try", "on its own", "pinned", "files", "project"] },
@@ -212,6 +213,7 @@ pub const ENTRIES: &[Entry] = &[
     page("bridge:hidden", "Hidden and off", Group::Bridge, Body::Hidden, "eye-off", ESCALATED),
     page("bridge:ways", "Ways of working", Group::Bridge, Body::Ways, "message-square", RUNNING),
     page("bridge:spacing", "Spacing", Group::Bridge, Body::Schema(&["spacing"]), "rows-3", REVIEW),
+    page("bridge:code", "Code", Group::Bridge, Body::Schema(&["code"]), "braces", RUNNING),
     page("bridge:keyboard", "Keyboard shortcuts", Group::Bridge, Body::Keyboard, "terminal", SUCCESS),
     page("bridge:time", "Time", Group::Bridge, Body::Time, "clock", FAILED),
     page("bridge:motion", "Motion", Group::Bridge, Body::Motion, "timer", REVIEW),
@@ -378,7 +380,7 @@ mod tests {
             mac,
             [
                 "kit:models", "kit:prompts", "kit:judges", "kit:harness", "fleet:limits", "fleet:tuning", "fleet:timeouts", "fleet:retention", "fleet:plan", "fleet:token-use", "fleet:machine", "fleet:account", "fleet:features",
-                "fleet:repository", "bridge:all", "bridge:theme", "bridge:layout", "bridge:words", "bridge:tracker", "bridge:fleet", "bridge:hidden", "bridge:ways", "bridge:spacing", "bridge:keyboard", "bridge:time", "bridge:motion", "bridge:editor",
+                "fleet:repository", "bridge:all", "bridge:theme", "bridge:layout", "bridge:words", "bridge:tracker", "bridge:fleet", "bridge:hidden", "bridge:ways", "bridge:spacing", "bridge:code", "bridge:keyboard", "bridge:time", "bridge:motion", "bridge:editor",
                 "bridge:terminal", "bridge:links",
             ],
             "everything else, in today's order"

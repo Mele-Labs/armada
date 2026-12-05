@@ -131,7 +131,8 @@ fn activity_of(record: &SessionRecord) -> Option<JobMapActivity> {
     activity.now.as_ref().filter(|now| !now.is_empty()).map(|now| JobMapActivity { text: now.clone(), since: None })
 }
 
-/// The first item that asks the person: the start card and a finished Job are states, not asks.
+/// The first item that asks the person: the start card and a finished Job are states, not asks, and an item still
+/// being made, such as a walk still building, asks nothing yet.
 fn ask_of(record: &SessionRecord) -> Option<JobMapAsk> {
     if record.state == SessionState::Ended {
         return None;
@@ -139,7 +140,7 @@ fn ask_of(record: &SessionRecord) -> Option<JobMapAsk> {
     record
         .waiting_for
         .iter()
-        .find(|item| !matches!(item.source, WaitingSource::FirstMessage | WaitingSource::Done))
+        .find(|item| !matches!(item.source, WaitingSource::FirstMessage | WaitingSource::Done) && ipc::acts_now(item))
         .map(|item| JobMapAsk { id: item.id.clone(), text: item.text.clone() })
 }
 

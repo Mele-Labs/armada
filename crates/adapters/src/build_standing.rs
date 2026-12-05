@@ -78,6 +78,13 @@ pub fn tip_under_build(root: &str, build: &str, tip: &str) -> bool {
     read_in(root, "git", &["merge-base", "--is-ancestor", tip, build]).is_ok_and(|run| run.status.success())
 }
 
+/// Whether the merge of pull request `number` is in the history `build` holds, found by how the forge words a merge:
+/// its merge commit's subject, or a squash's `(#number)`. False where git cannot say.
+pub fn pull_merged_in_build(root: &str, build: &str, number: u64) -> bool {
+    let pattern = format!("^Merge pull request #{number} from|\\(#{number}\\)$");
+    commits(root, &["log", "--first-parent", "-n", "1", "--format=%H", "--extended-regexp", &format!("--grep={pattern}"), build]).is_some_and(|found| !found.is_empty())
+}
+
 /// What git can say of a build after the fact, when nothing recorded it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BuildMade {

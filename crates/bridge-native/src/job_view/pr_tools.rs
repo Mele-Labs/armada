@@ -192,12 +192,12 @@ impl JobView {
 
     /// A run lands on the open panel when it is this pull request's.
     pub(super) fn land_pull_run(&mut self, run: ReviewRun) -> bool {
-        let Some(panel) = self.pull_panel_mut() else { return false };
-        if panel.pull.manifest.as_deref() != Some(run.manifest_id.as_str()) || panel.pull.number != run.number {
-            return false;
+        let mut landed = false;
+        for panel in self.pull_panels_mut().filter(|panel| panel.pull.manifest.as_deref() == Some(run.manifest_id.as_str()) && panel.pull.number == run.number) {
+            shared::land_run(panel.tools.runs.get_or_insert_with(Vec::new), run.clone());
+            landed = true;
         }
-        shared::land_run(panel.tools.runs.get_or_insert_with(Vec::new), run);
-        true
+        landed
     }
 
     /// `review_run.changed`: each run lands on the open pull request, and the panel notifies once for the batch. A gap
@@ -208,10 +208,14 @@ impl JobView {
             landed |= self.land_pull_run(run.clone());
         }
         if moved.lost {
-            if let Some(panel) = self.pull_panel_mut() {
-                panel.tools.asked_runs = false;
+            for at in self.pull_tabs() {
+                self.with_pull(Some(at), |this| {
+                    if let Some(panel) = this.pull_panel_mut() {
+                        panel.tools.asked_runs = false;
+                    }
+                    this.want_pull_tools(window, cx);
+                });
             }
-            self.want_pull_tools(window, cx);
         }
         if landed || moved.lost {
             cx.notify();

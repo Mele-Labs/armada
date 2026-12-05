@@ -383,3 +383,73 @@ async fn a_projects_metrics_are_read_tried_saved_removed_and_given_a_token_on_ro
         assert_eq!(status, StatusCode::NOT_FOUND, "{method} {path}: {text}");
     }
 }
+
+#[tokio::test]
+async fn an_idea_moves_confirms_and_undoes_on_its_row_and_each_refusal_is_its_status() {
+    assert_eq!(reached("POST", "/projects/rows/r1/stage", r#"{"stage":"shaping"}"#).await.0, "move_idea r1 Shaping");
+    assert_eq!(reached("POST", "/projects/rows/r3/stage/confirm", "").await.0, "confirm_idea_proposal r3");
+    assert_eq!(reached("POST", "/projects/rows/r1/moves/undo", r#"{"move_id":"m1"}"#).await.0, "undo_idea_move r1 m1");
+    let (status, text) = refused("POST", "/projects/rows/r1/stage/confirm", "").await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(text.contains("fleet.idea_nothing_proposed"), "{text}");
+    let (status, text) = refused("POST", "/projects/rows/r1/moves/undo", r#"{"move_id":"m404"}"#).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(text.contains("fleet.no_such_idea_move"), "{text}");
+    let (status, text) = refused("POST", "/projects/rows/r2/stage", r#"{"stage":"done"}"#).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(text.contains("fleet.project_row_not_a_task"), "{text}");
+    let (status, _) = refused("POST", "/projects/rows/r1/stage", r#"{"stage":"nowhere"}"#).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "a stage is one of the seven");
+    let (status, answer) = call("GET", "/projects/rows/r1/moves", "").await;
+    assert_eq!(status, StatusCode::OK);
+    let moves: ipc::IdeaMoves = ipc::decode("moves", &answer).expect("the record");
+    assert!(moves.moves.is_empty());
+    let (status, text) = refused("GET", "/projects/rows/nope/moves", "").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(text.contains("fleet.no_such_project_row"), "{text}");
+}
+
+#[tokio::test]
+async fn an_idea_takes_a_link_and_gives_it_back_by_its_kind_and_key() {
+    let link = r#"{"link":{"kind":"feature","slug":"voting"}}"#;
+    assert!(reached("POST", "/projects/rows/r1/links", link).await.0.starts_with("link_idea r1 "));
+    assert!(reached("POST", "/projects/rows/r1/links/remove", link).await.0.starts_with("unlink_idea r1 "));
+    let (status, _) = refused("POST", "/projects/rows/r1/links", r#"{"link":{"kind":"nowhere"}}"#).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[tokio::test]
+async fn a_page_is_read_written_on_its_revision_and_a_save_on_an_old_one_is_a_409() {
+    let (status, answer) = call("GET", "/projects/p1/pages/n1", "").await;
+    assert_eq!(status, StatusCode::OK);
+    let read: ipc::ProjectPage = ipc::decode("page", &answer).expect("the page");
+    assert_eq!((read.page.id.as_str(), read.page.revision), ("n1", 1));
+    let (status, answer) = call("POST", "/projects/p1/pages/n1", r#"{"title":"Plan","base":1}"#).await;
+    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&answer));
+    let kept: ipc::ProjectPageRef = ipc::decode("page ref", &answer).expect("the ref");
+    assert_eq!(kept.revision, 2);
+    let (status, text) = refused("POST", "/projects/p1/pages/old", r#"{"title":"Plan","base":1}"#).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert!(text.contains("fleet.page_moved_on"), "{text}");
+    let (status, text) = refused("GET", "/projects/p1/pages/gone", "").await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(text.contains("fleet.no_such_page"), "{text}");
+}
+
+#[tokio::test]
+async fn a_note_is_added_and_a_page_removed_and_an_ideas_page_is_a_422() {
+    let (status, answer) = call("POST", "/projects/notes", r#"{"project":"p1","title":"  Ideas to try  "}"#).await;
+    assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&answer));
+    let note: ipc::ProjectPageRef = ipc::decode("page ref", &answer).expect("the ref");
+    assert_eq!((note.title.as_str(), note.kind), ("Ideas to try", ipc::ProjectPageKind::Note));
+    let (status, text) = refused("POST", "/projects/notes", r#"{"project":"p1","title":"  "}"#).await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(text.contains("fleet.project_blank"), "{text}");
+    let (status, text) = refused("POST", "/projects/notes", r#"{"project":"nope","title":"x"}"#).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+    assert!(text.contains("fleet.no_such_project"), "{text}");
+    assert_eq!(reached("POST", "/projects/p1/pages/n1/remove", "").await.0, "remove_project_page p1 n1");
+    let (status, text) = refused("POST", "/projects/p1/pages/idea/remove", "").await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(text.contains("fleet.page_of_an_idea"), "{text}");
+}

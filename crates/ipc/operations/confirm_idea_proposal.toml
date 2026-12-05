@@ -1,0 +1,10 @@
+[operations.confirm_idea_proposal]
+kind = "command"
+transport = "HTTP"
+agent_access = "No"
+description = "Take the stage a Job proposed for an idea"
+notes = """
+`POST /projects/rows/:row/stage/confirm`, no body. `docs/practices/protocol/projects.md`, *Ideas*. The idea moves to `proposed.stage`, and the move is recorded as `by: { kind: "job", holder }` with the Job that proposed it. Answers `Projects` as `list_projects` does, and publishes it as `projects.changed`.
+
+A 404 `fleet.no_such_project_row` for a `row` there is none of, and a 422 `fleet.idea_nothing_proposed` for an idea with no `proposed`.
+"""
