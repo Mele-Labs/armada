@@ -522,14 +522,30 @@ impl ReviewsScreen {
         self.open_asked(asked, window, cx);
     }
 
-    /// A merged pull request from a component's Changes on the Design place, opened as a press on its row opens it. On the
-    /// fixtures one the inbox does not list is drawn from what that place knows; the live screen has no read for it yet.
-    pub fn open_merged(&mut self, number: u64, title: &str, by: &str, ago: &'static str, window: &mut Window, cx: &mut Context<Self>) {
+    /// A merged pull request from a component's Changes on the Design place, opened as a press on its row opens it. On Fleet it
+    /// is held as the inbox would hold its row, with the repository and manifest the change names, so its page reads. On the
+    /// fixtures one the inbox does not list is drawn from what that place knows.
+    pub fn open_merged(&mut self, change: &crate::design::model::Change, window: &mut Window, cx: &mut Context<Self>) {
         if self.is_live() {
+            // A repository with no forge remote names none: there is no page to read.
+            if change.repository.is_empty() || change.manifest.is_empty() {
+                return;
+            }
+            let asked = ipc::ReviewAsked {
+                manifest_id: ipc::ManifestId::carried(change.manifest.clone()),
+                repository: change.repository.clone(),
+                number: change.number,
+                title: change.title.clone(),
+                author: String::new(),
+                address: String::new(),
+            };
+            self.open_asked(&asked, window, cx);
             return;
         }
+        let number = change.number;
         if mock::page(number).is_none() {
-            self.pages.entry(number).or_insert_with(|| mock::merged(number, title, by, ago));
+            // The fixtures' ago is kept for the life of the app: a page is made once for a number.
+            self.pages.entry(number).or_insert_with(|| mock::merged(number, &change.title, &change.job, Box::leak(change.ago.clone().into_boxed_str())));
         }
         // Its page is already known, so it opens at once rather than waiting on the inbox's first read.
         self.focused = Some(number);

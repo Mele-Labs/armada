@@ -63,6 +63,17 @@ fn standing_mark(look: &Look, component: &Component, id: &str) -> AnyElement {
     }
 }
 
+/// What a specimen draws where this build has no drawing for its key: one muted line saying so.
+fn no_drawing(look: &Look, id: &str, key: String) -> AnyElement {
+    let said = format!("No drawing for {key} in this build");
+    labelled(
+        div().id(SharedString::from(format!("{id}-no-drawing"))).text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(said.clone())),
+        Role::Label,
+        said,
+    )
+    .into_any_element()
+}
+
 fn heading(look: &Look, id: &str, said: &'static str, mark: Option<(&'static str, Hsla)>) -> AnyElement {
     labelled(
         div()
@@ -80,23 +91,23 @@ fn heading(look: &Look, id: &str, said: &'static str, mark: Option<(&'static str
 
 impl DesignScreen {
     /// A component drawn live. `small` draws it as its card does.
-    fn specimen(&self, specimen: Specimen, id: &str, small: bool, look: &Look) -> AnyElement {
+    fn specimen(&self, specimen: &Specimen, id: &str, small: bool, look: &Look) -> AnyElement {
         let scaled = if small { look.scaled(MINIATURE) } else { look.clone() };
         match specimen {
             Specimen::Page(_) | Specimen::RankLive => match self.page_of(specimen) {
                 Some(view) => div().size_full().child(view).into_any_element(),
-                None => div().into_any_element(),
+                None => no_drawing(look, id, specimen.key().unwrap_or_default()),
             },
             Specimen::Rank(pose) => {
-                let name = match pose {
+                let name = match *pose {
                     Pose::Rest => "Rank at rest",
                     Pose::Lifted { .. } => "Rank while a row is dragged",
                     Pose::Keys { .. } => "Rank with the keys on a row",
                 };
-                div().w_full().when(small, |rank| rank.p(scaled.length(token::SPACE_4))).child(still(&scaled, format!("{id}-rank"), name, &mock::rank_items(), pose)).into_any_element()
+                div().w_full().when(small, |rank| rank.p(scaled.length(token::SPACE_4))).child(still(&scaled, format!("{id}-rank"), name, &mock::rank_items(), *pose)).into_any_element()
             }
             Specimen::Chip(face) => {
-                let (ink, name, said) = match face {
+                let (ink, name, said) = match *face {
                     ChipFace::Merged => (look.color(token::STEP_ADVANCED), "git-merge", "Merged"),
                     ChipFace::Running => (look.color(token::STATUS_RUNNING), "circle-dot", "Running"),
                     ChipFace::Failed => (look.color(token::STATUS_COMPLETED_FAILED), "circle-x", "Failed"),
@@ -106,13 +117,15 @@ impl DesignScreen {
                 chip(look, SharedString::from(format!("{id}-chip")), ink, Some(name), said).into_any_element()
             }
             Specimen::Button(face) => {
-                let (kind, name, said, off) = match face {
+                let (kind, name, said, off) = match *face {
                     ButtonFace::Primary => (ButtonKind::Primary, Some("check"), "Approve", false),
                     ButtonFace::Secondary => (ButtonKind::Secondary, None, "Ask for changes", false),
                     ButtonFace::Off => (ButtonKind::Primary, Some("check"), "Approve", true),
                 };
                 button(look, SharedString::from(format!("{id}-button")), kind, name, said, off).tab_stop(false).into_any_element()
             }
+            Specimen::Unknown(key) => no_drawing(look, id, key.clone()),
+            Specimen::Blank => div().into_any_element(),
         }
     }
 
@@ -198,7 +211,7 @@ impl DesignScreen {
             .bg(look.color(token::BG_BASE))
             .flex()
             .when(!small, |body| body.items_center().justify_center())
-            .child(self.specimen(component.face, &id, true, look));
+            .child(self.specimen(&component.face, &id, true, look));
         let by = match &component.standing {
             Standing::Proposed { by, ago, .. } => Some(format!("{by}, {ago} ago")),
             Standing::Library => None,
@@ -220,7 +233,7 @@ impl DesignScreen {
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .child(div().truncate().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).text_color(look.color(token::FG_DEFAULT)).child(component.name))
+                    .child(div().truncate().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(component.name.clone())))
                     .children(by.map(|by| div().truncate().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS)).text_color(look.color(token::FG_SUBTLE)).child(SharedString::from(by)))),
             )
             .child(standing_mark(look, component, &id));
@@ -241,7 +254,7 @@ impl DesignScreen {
             .on_click(cx.listener(move |this, _, window, cx| this.open(at, window, cx)))
             .child(body)
             .child(foot);
-        labelled(card, Role::Button, component.name).into_any_element()
+        labelled(card, Role::Button, component.name.clone()).into_any_element()
     }
 
     fn render_section(&self, section: Section, cards: &[usize], look: &Look, window: &Window, cx: &mut gpui::Context<Self>) -> AnyElement {
@@ -326,9 +339,9 @@ impl DesignScreen {
             .flex_col()
             .gap(look.length(token::SPACE_1))
             .child(labelled(
-                div().id("design-page-name").text_size(look.length(token::TEXT_XL)).line_height(look.length(token::LEADING_XL)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_DEFAULT)).child(component.name),
+                div().id("design-page-name").text_size(look.length(token::TEXT_XL)).line_height(look.length(token::LEADING_XL)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(component.name.clone())),
                 Role::Heading,
-                component.name,
+                component.name.clone(),
             ))
             .child(
                 div()
@@ -356,7 +369,7 @@ impl DesignScreen {
             .bg(wash)
             .child(div().flex().child(self.page_button(Press::Back, look, window, cx)))
             .child(div().flex().items_center().gap(look.length(token::SPACE_4)).child(tile).child(words).child(div().flex_none().flex().items_center().gap(look.length(token::SPACE_2)).children(acts)));
-        labelled(band, Role::Group, component.name).into_any_element()
+        labelled(band, Role::Group, component.name.clone()).into_any_element()
     }
 
     /// Each state drawn live, three to a row at most: a panel is a third of the width less its gaps, and a short last row stands
@@ -368,7 +381,7 @@ impl DesignScreen {
             .enumerate()
             .map(|(one, state)| {
                 let id = format!("design-state-{at}-{one}");
-                let centred = matches!(state.specimen, Specimen::Chip(_) | Specimen::Button(_));
+                let centred = matches!(state.specimen, Specimen::Chip(_) | Specimen::Button(_) | Specimen::Unknown(_));
                 let body = div()
                     .flex_1()
                     .min_h(miniature_height(look))
@@ -377,7 +390,7 @@ impl DesignScreen {
                     .rounded_b(look.length(token::RADIUS_LG) - look.length(token::BORDER_WIDTH))
                     .flex()
                     .when(centred, |body| body.items_center().justify_center())
-                    .child(self.specimen(state.specimen, &id, false, look));
+                    .child(self.specimen(&state.specimen, &id, false, look));
                 let head = div()
                     .flex_none()
                     .px(look.length(token::SPACE_4))
@@ -388,7 +401,7 @@ impl DesignScreen {
                     .line_height(look.length(token::LEADING_XS))
                     .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
                     .text_color(look.color(token::FG_MUTED))
-                    .child(state.label);
+                    .child(SharedString::from(state.label.clone()));
                 labelled(
                     div()
                         .id(SharedString::from(id.clone()))
@@ -404,7 +417,7 @@ impl DesignScreen {
                         .child(head)
                         .child(body),
                     Role::Group,
-                    state.label,
+                    state.label.clone(),
                 )
                 .into_any_element()
             })
@@ -429,15 +442,15 @@ impl DesignScreen {
         let chips = component.used_in.iter().enumerate().map(|(at, used)| {
             let stop = self.used.get(at).cloned();
             let focused = stop.as_ref().is_some_and(|stop| stop.is_focused(window));
-            let pressed = chip(look, SharedString::from(format!("design-used-{at}")), ink, Some("library"), used.title)
+            let pressed = chip(look, SharedString::from(format!("design-used-{at}")), ink, Some("library"), used.title.clone())
                 .when_some(stop, |chip, stop| chip.track_focus(&stop))
                 .cursor_pointer()
                 .tooltip(tip(format!("Open {} in the feature catalog", used.title)))
                 .when(focused, |chip| chip.border_color(ring))
                 .on_click(cx.listener(move |this, _, _, cx| this.open_feature(at, cx)));
-            labelled(pressed, Role::Link, used.title).into_any_element()
+            labelled(pressed, Role::Link, used.title.clone()).into_any_element()
         });
-        let titles: Vec<&str> = component.used_in.iter().map(|used| used.title).collect();
+        let titles: Vec<&str> = component.used_in.iter().map(|used| used.title.as_str()).collect();
         labelled(
             div()
                 .id("design-about-Used in")
@@ -500,11 +513,11 @@ impl DesignScreen {
                 .tooltip(tip(format!("Open {}", file.path)))
                 .on_click(cx.listener(move |this, _, _, cx| this.open_file(at, cx)))
                 .child(glyph("file-text", look.length(token::SPACE_4), look.color(token::FG_MUTED)))
-                .child(div().flex_shrink(1.).min_w_0().w(look.length(token::SPACE_12) * 10.).truncate().font_family(mono(look)).text_size(look.length(token::TEXT_SM)).text_color(look.color(token::FG_DEFAULT)).child(file.path))
-                .child(div().flex_1().min_w_0().truncate().text_size(look.length(token::TEXT_SM)).text_color(look.color(token::FG_MUTED)).child(file.holds));
-            labelled(line, Role::Link, file.path).into_any_element()
+                .child(div().flex_shrink(1.).min_w_0().w(look.length(token::SPACE_12) * 10.).truncate().font_family(mono(look)).text_size(look.length(token::TEXT_SM)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(file.path.clone())))
+                .child(div().flex_1().min_w_0().truncate().text_size(look.length(token::TEXT_SM)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(file.holds.clone())));
+            labelled(line, Role::Link, file.path.clone()).into_any_element()
         });
-        let said = format!("Files: {}", component.files.iter().map(|file| file.path).collect::<Vec<_>>().join(", "));
+        let said = format!("Files: {}", component.files.iter().map(|file| file.path.as_str()).collect::<Vec<_>>().join(", "));
         Self::about_row(look, "Files", said, div().flex().flex_col().children(lines), true)
     }
 
@@ -527,7 +540,7 @@ impl DesignScreen {
                 .text_size(look.length(token::TEXT_XS))
                 .text_color(look.color(token::FG_DEFAULT))
                 .children(swatch)
-                .child(*name)
+                .child(SharedString::from(name.clone()))
         });
         let said = format!("Tokens: {}", component.tokens.join(", "));
         Self::about_row(look, "Tokens", said, div().flex().flex_wrap().items_center().gap(look.length(token::SPACE_2)).min_h(look.length(token::H_ROW_ACTION)).children(chips), true)
@@ -559,7 +572,7 @@ impl DesignScreen {
                 .text_size(look.length(token::TEXT_SM))
                 .child(glyph("git-merge", look.length(token::SPACE_4), look.color(token::STEP_ADVANCED)))
                 .child(div().flex_none().font_family(mono(look)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(format!("#{}", change.number))))
-                .child(div().flex_shrink(1.).min_w_0().truncate().text_color(look.color(token::FG_DEFAULT)).child(change.title))
+                .child(div().flex_shrink(1.).min_w_0().truncate().text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(change.title.clone())))
                 .child(div().flex_none().text_color(look.color(token::FG_MUTED)).child(SharedString::from(format!("{} \u{b7} {} ago", change.job, change.ago))));
             labelled(line, Role::Link, name).into_any_element()
         });

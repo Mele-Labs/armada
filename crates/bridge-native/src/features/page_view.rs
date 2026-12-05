@@ -254,14 +254,16 @@ impl FeaturePageView {
         let ink = look.color(token::ACCENT);
         let ring = ring_colour(look);
         let chips = names.iter().map(|name| {
-            let name: &'static str = name;
-            let chip = crate::parts::chip::chip(look, SharedString::from(format!("feature-component-{name}")), ink, Some("swatch-book"), name)
+            let chip = crate::parts::chip::chip(look, SharedString::from(format!("feature-component-{name}")), ink, Some("swatch-book"), name.clone())
                 .cursor_pointer()
                 .tab_index(0)
                 .focus_visible(move |style| style.border_color(ring))
                 .tooltip(tip(format!("Open {name} in Design")))
-                .on_click(cx.listener(move |_, _, window, cx| crate::design::open_named(name, window, cx)));
-            labelled(chip, Role::Link, name).into_any_element()
+                .on_click({
+                    let name = name.clone();
+                    cx.listener(move |_, _, window, cx| crate::design::open_named(&name, window, cx))
+                });
+            labelled(chip, Role::Link, name.clone()).into_any_element()
         });
         let line = div()
             .id("feature-components")
