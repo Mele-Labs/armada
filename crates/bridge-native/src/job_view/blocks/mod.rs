@@ -39,7 +39,7 @@ use gpui_component::input::{InputEvent, InputState};
 use gpui_component::text::TextViewState;
 use ipc::blocks::{BlockBody, BlockDocument};
 
-pub(super) use draft::{as_written, typed_of, BlockSlice};
+pub(super) use draft::{as_written, sent_said, typed_of, BlockSlice};
 pub(super) use sync::Held;
 use find::find_key;
 
@@ -94,8 +94,9 @@ pub(super) enum BlockEvent {
     Run(String),
     /// A note kept on a draft's words, to go with his Ask for changes. `on` is the key of the words he selected them in.
     Noted { block: String, quote: String, text: String, request: bool, on: Option<String> },
-    /// An edit kept on a draft's words: the draft's whole text with it, the key of the piece and the words it now holds.
-    Edited { text: String, on: String, words: String },
+    /// An edit kept on a draft's words: the draft's whole text with it, the key of the piece, and the Markdown the piece
+    /// held and holds now.
+    Edited { text: String, on: String, was: String, words: String },
 }
 
 /// One margin thread as a note shows it.

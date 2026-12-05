@@ -922,7 +922,8 @@ impl JobView {
             .child(press)
             .child(screen)
             .children(self.text_it_replaces(ix, key, before, look, cx).map(|more| div().px(look.length(token::SPACE_4)).pb(look.length(token::SPACE_3)).child(more)))
-            .children(words_said.map(|words| div().px(look.length(token::SPACE_4)).pb(look.length(token::SPACE_3)).child(quote(look, words))))
+            // What he sent it back with, his notes on its words first, read as his.
+            .children(words_said.map(|words| labelled(div().id(SharedString::from(format!("draft-said:{key}"))).px(look.length(token::SPACE_4)).pb(look.length(token::SPACE_3)).child(quote(look, words)), Role::Group, "Your words")))
             .child(foot_box(look).child(inner))
             .children(judge_notes.map(|notes| div().px(look.length(token::SPACE_4)).pb(look.length(token::SPACE_3)).child(notes)));
         let card = self.menu_on(card, &spot, "Draft", spot.focus.clone(), Rc::new(teach_entries), self.teach_pick("words", text.to_string(), Some(at.clone())), cx);

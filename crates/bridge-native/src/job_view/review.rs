@@ -1364,17 +1364,24 @@ impl JobView {
             return;
         }
         let mut body = answer_batch(&[&item], ItemHow::SendBack, |_| words.to_string());
+        let mut said = None;
         if let Some(one) = body.items.first_mut() {
             one.extras = extras;
             // His notes on a draft's words go first, each naming its block, then his words on the whole.
             if item.kind == Kind::Draft {
                 let mut noted = self.draft_item_notes(&item.job, &item.id);
+                said = (!noted.is_empty()).then(|| super::blocks::sent_said(words, &noted));
                 noted.append(&mut one.notes);
                 one.notes = noted;
                 self.draft_notes_spent(&item.job, &item.id);
             }
         }
+        let (job, id) = (item.job.clone(), item.id.clone());
         self.review_send(vec![item], Verdict::ChangesAsked, "/sessions/items/answer", ipc::encode(&body), window, cx);
+        // The draft's card in the thread reads the notes he sent with his words.
+        if let Some(said) = said {
+            self.sheet_settles(&job, &id, Some(super::acts::Answer::SentBack(said)), cx);
+        }
     }
 
     /// Review all with an ask in front of the Needs you card: the sheet on the Job's asks, that one chosen. A started Job's ask
@@ -1795,9 +1802,11 @@ impl JobView {
         // ⌘↵ reaches the sheet as Send: in the bar's box or a margin box it sends his words, and anywhere else the ask's own
         // answer.
         if act.is("send_message") {
-            // In the field on a draft's words ⌘↵ keeps the edit, and never approves.
+            // In the field on a draft's words ⌘↵ keeps the edit, and in a note box on them the note: neither approves.
             if self.draft_edit_typing(window, cx) {
                 self.draft_edit_kept(cx);
+            } else if self.draft_note_typing(window, cx) {
+                self.draft_note_kept(cx);
             } else if self.review_editing(window, cx) {
                 self.review_send_edit(window, cx);
             } else if self.review_noting(window, cx) {

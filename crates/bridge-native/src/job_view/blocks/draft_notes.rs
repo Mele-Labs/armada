@@ -38,7 +38,9 @@ impl BlockPage {
             area.update(cx, |area, cx| area.set_value(kept, window, cx));
         }
         let typed = cx.subscribe_in(&area, window, move |this: &mut BlockPage, area, event: &InputEvent, _, cx| match event {
-            InputEvent::PressEnter { .. } => this.keep_note(cx),
+            InputEvent::PressEnter { .. } => {
+                this.keep_note(cx);
+            }
             InputEvent::Change => crate::drafts::keep(&key, &area.read(cx).value(), cx),
             _ => {}
         });
@@ -47,15 +49,16 @@ impl BlockPage {
         cx.notify();
     }
 
-    /// Enter: the note is kept beside its words, or let go where it holds no words.
-    fn keep_note(&mut self, cx: &mut Context<Self>) {
-        let Some(writing) = self.writing.take() else { return };
+    /// Enter and ⌘↵: the note is kept beside its words, or let go where it holds no words. False where no box was open.
+    pub(in crate::job_view) fn keep_note(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(writing) = self.writing.take() else { return false };
         let text = writing.area.read(cx).value().trim().to_string();
         crate::drafts::keep(&kept_key(&self.page), "", cx);
         if !text.is_empty() {
             cx.emit(BlockEvent::Noted { block: writing.block, quote: writing.quote, text, request: writing.request, on: writing.on });
         }
         cx.notify();
+        true
     }
 
     /// Esc: the box shuts and its note is let go. False where no box was open.

@@ -27,9 +27,8 @@ pub(in crate::job_view) struct Held {
     pub(super) drafts: HashMap<String, (Entity<BlockPage>, Subscription)>,
     /// His notes on each draft the review sheet showed, by the sheet's key for it, until Ask for changes sends them.
     pub(super) draft_notes: HashMap<String, Vec<super::Note>>,
-    /// His edits to each draft sent as text, by the sheet's key for it: the Job's text they were made on, and the text with
-    /// them, which the draft is drawn as and his Approve sends.
-    pub(super) draft_edits: HashMap<String, (String, String)>,
+    /// His edits to each draft sent as text, by the sheet's key for it, until his answer sends them.
+    pub(super) draft_edits: HashMap<String, super::draft::HeldEdits>,
     /// The draft whose Copy reads Copied, for a moment.
     pub(super) copied: Option<String>,
     pub(super) _copying: Option<gpui::Task<()>>,

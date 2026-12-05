@@ -18,6 +18,8 @@ const PROSE: &str = "Drafts made with propose_draft are block documents. Bridge 
 const ITEM: &str = "A markdown block holds Markdown as written";
 const CELL: &str = "bridge-native";
 const EDITED_CELL: &str = "bridge-native tests";
+const SECOND_ITEM: &str = "A draft sent as text is one markdown block";
+const EDITED_ITEM: &str = "A draft sent as text is drawn as blocks";
 
 pub static STEPS: &[Step] = &[
     press_on("A Job that put a pull request description to him: it stands on the Needs you card", "row", JOB, "article", CARD),
@@ -53,8 +55,13 @@ pub static STEPS: &[Step] = &[
     step("The item opens in a field", Verb::PressWithin("toolbar", "Selected words", "Edit"), "textbox", "Edit"),
     step("Words typed in it", Verb::Typed("Not kept"), "textbox", "Edit"),
     step("Esc lets them go: the item reads as it did", Verb::Key("escape"), "group", ITEM),
+    step("The next list item selected whole, then Edit", Verb::SelectAll("group", SECOND_ITEM), "toolbar", "Selected words"),
+    step("It opens in a field", Verb::PressWithin("toolbar", "Selected words", "Edit"), "textbox", "Edit"),
+    step("New words for it", Verb::Typed(EDITED_ITEM), "textbox", "Edit"),
+    step("Return keeps them in the draft", Verb::Key("enter"), "group", EDITED_ITEM),
     step("Ask for changes opens the box for words on the whole draft", Verb::Open("button", "Ask for changes"), "textbox", "Ask for changes"),
-    step("Send sends the notes back, each naming its kind, the markdown block and its words, and the sheet shuts", Verb::Open("button", "Send"), "region", "Thread"),
+    step("Send sends the notes back, each edit as a Request change on its old words, and the sheet shuts", Verb::Open("button", "Send"), "region", "Thread"),
+    step("In the thread the draft's card reads each note it sent: the edits arrive as Change to, on the words they replace", Verb::Look, "group", "Your words"),
     step("In the thread the description stands Sent back, under the release note the Job wrote as blocks", Verb::WheelTo("region", "Thread", -200), "article", NOTE),
     step("Text it replaces opens the words it was written over", Verb::OpenIn(NOTE, "Text it replaces"), "group", "The text it replaces"),
     step("Open reads the description in the reader", Verb::OpenIn(CARD, "Open"), "region", READER),

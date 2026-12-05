@@ -295,11 +295,13 @@ impl BlockPage {
     pub(in crate::job_view) fn keep_edit(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(editing) = self.editing.take() else { return false };
         crate::drafts::keep(&kept_key(&self.page, &editing.on), "", cx);
-        let typed = editing.area.read(cx).value().to_string();
+        // The Return that keeps it can reach the field as a line break too; a piece's Markdown never ends in one.
+        let typed = editing.area.read(cx).value().trim_end_matches(['\r', '\n']).to_string();
         let words = if editing.one_line { typed.split(['\r', '\n']).map(str::trim).filter(|line| !line.is_empty()).collect::<Vec<_>>().join(" ") } else { typed };
         let held = self.markdown_of(&editing.block).filter(|text| text.get(editing.range.clone()).is_some_and(|was| was != words));
         if let Some(text) = held {
-            cx.emit(BlockEvent::Edited { text: replaced(&text, editing.range, &words), on: editing.on, words });
+            let was = text[editing.range.clone()].to_string();
+            cx.emit(BlockEvent::Edited { text: replaced(&text, editing.range, &words), on: editing.on, was, words });
         }
         cx.notify();
         true
