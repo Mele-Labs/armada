@@ -94,3 +94,10 @@
     size = "12px"
     status = "Proposed"
     notes = "Proposed 3 Dec 2026 for marking score takes. In `--run-failed`, in a small chip at the top right of each element of the take's picture named by the part, over a tint and a full hairline of the same hue; beside Drop all, tooltip `Drop every part of this take`. The pair to the keep check."
+
+[[icons.x.usage]]
+  means = "Close on a file opened over the place"
+  group = "File viewer"
+  size = "14px"
+  status = "Proposed"
+  notes = "Proposed 4 Dec 2026 for the native walk `file-viewer`, for the owner to rule on."

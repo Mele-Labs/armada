@@ -18,6 +18,7 @@ pub mod check;
 pub mod cockpit;
 pub mod dispatch;
 pub mod feature_gallery;
+pub mod file_viewer;
 pub mod first_mate;
 pub mod leads;
 pub mod fleet;
@@ -2838,6 +2839,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::Cockpit,
         scenario: "project-filter",
         steps: project_switch::STEPS,
+    },
+    Walk {
+        name: "file-viewer",
+        title: "⌘P finds a file of the project, which opens over the place or as a Job's tab, in your checkout or a Job's copy",
+        screen: Screen::Cockpit,
+        scenario: "file-viewer",
+        steps: file_viewer::STEPS,
     },
     Walk {
         name: "native-blocks-document",

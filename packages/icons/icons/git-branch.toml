@@ -24,3 +24,10 @@
   size = "12px"
   status = "Proposed"
   notes = "Proposed 4 Dec 2026 with the two-line head of the native PR tab. Drawn in `--fg-subtle` before `branch → base` in mono. Tooltip `Branch and the branch it merges into`."
+
+[[icons.git-branch.usage]]
+  means = "A Job's copy of a file, on the viewer's copy switch and its menu"
+  group = "File viewer"
+  size = "14px"
+  status = "Proposed"
+  notes = "Proposed 4 Dec 2026 for the native walk `file-viewer`, for the owner to rule on."

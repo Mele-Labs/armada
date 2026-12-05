@@ -60,3 +60,10 @@
     size = "14px"
     status = "Proposed"
     notes = "Proposed 10 Nov 2026 for the native walk `operator-page`, for the owner to rule on. Fleet serves the state on `operator_page`'s `mains`. In --status-running, tooltip `armada main's checks are running`: the running glyph the thread's check rows wear. A main nothing ran on, or not read yet, is a plain pill."
+
+[[icons.circle-dot.usage]]
+  means = "A file edited and not saved, beside its name in the viewer's head"
+  group = "File viewer"
+  size = "12px"
+  status = "Proposed"
+  notes = "Proposed 4 Dec 2026 for the native walk `file-viewer`, for the owner to rule on."

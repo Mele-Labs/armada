@@ -74,3 +74,10 @@
   size = "12px"
   status = "Proposed"
   notes = "Proposed 4 Dec 2026 with the two-line head of the native PR tab, where the repository's own line above the title went. Tooltip `Repository`."
+
+[[icons.folder-git-2.usage]]
+  means = "Your checkout's copy of a file, on the viewer's copy switch and its menu"
+  group = "File viewer"
+  size = "14px"
+  status = "Proposed"
+  notes = "Proposed 4 Dec 2026 for the native walk `file-viewer`, for the owner to rule on."
