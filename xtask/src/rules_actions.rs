@@ -71,6 +71,7 @@ const SCOPES: &[&str] = &[
     "dispatch",
     "prototype",
     "review sheet",
+    "block text",
     "kit",
     "usage",
     "features",
@@ -79,7 +80,6 @@ const SCOPES: &[&str] = &[
     "project board",
     "cockpit home",
     "vitals",
-    "block text",
 ];
 
 /// The QWERTY rows, for the one safety rule that is a fact about the layout:
