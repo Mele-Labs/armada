@@ -115,6 +115,8 @@ pub mod debug_report;
 pub mod log_trouble;
 /// What `search_files` found under the checkout, for the `@` mention popup.
 mod files;
+/// A file in any copy, read and saved for the native file viewer.
+mod file_copies;
 mod session_branch;
 /// What Fleet can say about its own health, and what it cannot. **Not
 /// Doctor**, whose grid is ten modules and is not built.
@@ -168,6 +170,10 @@ mod project_board;
 /// A project's system map: its parts, how they reach each other, and what Fleet knows of each.
 mod system_map;
 mod projects;
+/// An idea is a project's task row grown: its stage, who moved it, what it links to.
+mod project_ideas;
+/// A project's pages: ideas', notes and sub projects', each a block document.
+mod project_pages;
 /// The values a person sets for how work behaves, and each with the layer it came from.
 mod values;
 mod values_merging;
@@ -196,6 +202,8 @@ pub mod story_kinds;
 pub mod time_format;
 /// A graph a Job puts in its thread, as a subset of Vega-Lite, and the one reader of it.
 pub mod graph;
+/// A document written as blocks, which Bridge draws natively: `write_document`.
+pub mod blocks;
 /// A Job's live graphs: the acts that show, feed and withdraw one, and `list_graphs` and `graphs.changed`.
 mod graphs;
 /// How fast Bridge moves: the seconds one turn of the busy ring takes. `crates/ipc/src/motion.rs`.
@@ -306,6 +314,7 @@ mod session_summary;
 mod run_memory;
 mod logbook;
 mod teaching;
+mod standing_rules;
 mod taught_mods;
 mod notices;
 mod session_import;
@@ -444,13 +453,14 @@ pub use uat_rounds::{
 };
 pub use library_start::{DraftModules, LibraryStart, ModulesDrafted, StartModule};
 pub use done_claims::{ClaimRetro, DoneClaim, OpenFact, OpenFactKind};
-pub use sub_projects::{GoalMet, LandedPull, StartLead, StartSubProject, SubProject, SubProjects, TurnIntoOrchestrator, UngroupSubProject};
+pub use sub_projects::{GoalMet, LandedPull, SetSubProjectRelease, StartLead, StartSubProject, SubProject, SubProjects, TurnIntoOrchestrator, UngroupSubProject};
 pub use librarian::{LibrarianPart, LibrarianRan, LibrarianRunning, LibrarianState, LibrarianStep, LibrarianStepMoved, LibrarianStepNow, LibrarianStepState, LibrarianStopping, RunLibrarian, StopLibrarian};
 pub use features::{FloorDoor, FloorFile, FloorPlan, FloorRoom};
 pub use features::{CheckCommitFeature, CommitFeatureChecked, feature_in_detail, FeatureNames, FeaturesHandedOver, HandOverFeatures, ARTIFACT_FEATURE};
 pub use job_asks::{AskHeld, ConflictRaised, HeldAsked, HeldChecks, OperatorAskJob, OperatorConflict, OperatorHeld, RaiseConflict};
 pub use workflow_drafts::{DraftBy, DraftChange, PublishWorkflowDraft, PutWorkflowDraft, WorkflowDraft, WorkflowDraftDiscarded, WorkflowPublished};
 pub use workflow_versions::{BasedOn, RevertWorkflow, VersionOrigin, WorkflowVersion, WorkflowVersions};
+pub use blocks::{DocumentWritten, WriteDocument};
 pub use workflow_migrating::{AffectedJob, AffectedJobs, MigrateJobs, MigrateResult, MigratedJobs};
 pub use job_asks::{ClashFirst, ClashStanding, HeldWithdrawn, JobClash, SettleClash, WithdrawHeld};
 pub use piece_drafts::{PieceDraft, PieceDraftDiscarded, PiecePublished, PublishPieceDraft, PutPieceDraft};
@@ -526,10 +536,11 @@ pub use event::{
     Cursor, Delivered, Event, Missed, Resync, SessionRemoved, StreamMessage,
 };
 pub use files::FilesFound;
+pub use file_copies::{FileRead, FileSaved, JobWithEdit, SaveFile, StartJobWithEdit};
 pub use session_branch::SessionBranchPatch;
 pub use debug_report::DebugReport;
 pub use health::{
-    FleetHealth, ActionAuthority, DiskCleanup, DiskHealth, Probe, ReclaimPass, Unprobed,
+    FleetHealth, FleetBuild, ActionAuthority, DiskCleanup, DiskHealth, Probe, ReclaimPass, Unprobed,
 };
 pub use thought::{
     WordsSent, TellSession, ThoughtKind,
@@ -571,7 +582,7 @@ pub use session_mcp::{
 };
 pub use session_quick::SessionQuick;
 pub use merge_line_view::{MainRedJob, MainView, MergeLineView, MergeLineViews, PullTone, PullView};
-pub use job_mark::{asks_him, owed_kind, JobGroup, JobLamp, JobMark, JobState, OwedKind};
+pub use job_mark::{acts_now, asks_him, owed_kind, JobGroup, JobLamp, JobMark, JobState, OwedKind};
 pub use job_compact::{CompactHow, CompactOff, CompactOffer};
 pub use job_lanes::{
     JobLanesHeld, JobLanesView, LaneAutonomy, LaneCarriedTicket, LaneChange, LaneCopy, LaneEdge, LaneFired, LaneFiredAct,
@@ -640,13 +651,17 @@ pub use home_layout::{HomeLayout, HomeLayoutChanged, OtherMacHomeLayout, SaveHom
 pub use project_board::{
     BoardBlock, BoardLayout, MatchedBy, MatchedFeature, ProjectBoard, RankedIssue, RankedIssues, RankedPull, SaveProjectBoard,
 };
-pub use values::{KitValuesSaved, LookSet, ResolvedAutonomy, ResolvedReviews, ResolvedTracker, ResolvedValue, ResolvedValues, ResolvedWorkflow, ReviewsSet, SaveKitValues, SetProjectWorkflow, ValueLayer, ValuesSet};
+pub use values::{KitValuesSaved, LookSet, PlacesSet, ResolvedAutonomy, ResolvedReviews, ResolvedTracker, ResolvedValue, ResolvedValues, ResolvedWorkflow, ReviewsSet, SaveKitValues, SetProjectWorkflow, ValueLayer, ValuesSet};
 pub use project_store::{ClaimsHolder, ClaimsWait, DeployProjectStore, HeldClaim, HeldClaimKind, JoinStore, ProjectClaims, ProjectStoreState, SetProjectStore, StoreDeploy, StoreDeployed, StoreJoin};
 pub use projects::{
     EditProject, EditedTaskFields, LinkProjectIssue, LinkTaskJob, LinkTaskPull, MoveProjectRow, MoveProjectTaskRepository, NewProject, NewProjectIssue,
     NewProjectTask, Project, ProjectAct, ProjectActFromMac, ProjectHolder, ProjectLeftOut, ProjectMember, ProjectPlace, ProjectRow, ProjectRowRef, ProjectStore, ProjectTask, ProjectTaskState, Projects, TaskIssue, TaskPull, TaskPullState,
     TickProjectTask,
 };
+pub use project_ideas::{
+    AddIdea, CaseOwner, IdeaLink, IdeaMove, IdeaMoves, IdeaProposal, IdeaStage, IdeaTest, LinkIdea, MoveBy, MoveIdea, ProposeIdeaStage, StageFact, UndoIdeaMove,
+};
+pub use project_pages::{NewProjectNote, ProjectPage, ProjectPageKind, ProjectPageRef, WriteProjectPage};
 pub use issues::{
     IssueComment, IssueField, IssueList, IssueRead, IssueState, LinkedPullRequest, LinkedPullRequestState,
     ProjectIssueList, TrackedIssue,
@@ -703,7 +718,7 @@ pub use settings::{
 pub use pull_requests::{
     FailureWeight, ForgeChecks, PullRequestCheckRow, PullRequestCheckState, PullRequestCommit,
     PullRequestDraft, PullRequestEntry, PullRequestFile, PullRequestFileOf, PullRequestFilePatch,
-    PullRequestFilePatches,
+    PullRequestFilePatches, PullRequestFileContentOf, PullRequestSide,
     PullRequestFileStatus, PullRequestMergeState, PullRequestMergeable, PullRequestPage, PullRequestReviewState, PullRequestReviewer,
     PullRequestReviewerKind,
     PullRequestStanding, PullRequestState, PullRequestVerdict, PullRequestWriteKind,
@@ -764,6 +779,7 @@ pub use teaching::{
     TeachingSource, TeachingSourceKind, TeachingWords, TweakChange, WordRule, WordRules,
 };
 pub use taught_mods::{AddressFound, CommandsFile, Condition, Does, FleetFile, FleetRule, Instead, PaletteCommand, RuleScope, WordsAddress, WordsFile};
+pub use standing_rules::{AddStandingRule, RetireStandingRule, StandingRuleView, StandingRules};
 pub use notices::{Notice, NoticeScope, SetNoticeMute};
 pub use run_memory::{
     DropRunFact, RememberedRun, RunCloud, RunFactState, RunMemory, RunMemoryPlace, RunPlace, RunWorkspace, SetRunMemoryPlace,
@@ -786,7 +802,7 @@ pub use review_runs::{
     PullReviewHolder, ReviewChange, ReviewFinding, ReviewImpact, ReviewLink, ReviewPlace,
     ReviewResult, ReviewRun, ReviewRunKind, ReviewRunState, ReviewRuns, ReviewSeverity,
     ReviewStep, ReviewStepSource, ReviewTheme, ReviewTool, ReviewToolKind, ReviewToolLeftOut, ReviewTourStop,
-    ReviewToolScope, ReviewToolSource, ReviewTools, SaveReviewTool, StartReviewRun,
+    ReviewToolScope, ReviewToolSource, ReviewTools, SaveReviewTool, StartReviewRun, StopReviewRun,
     COMMENT_AT_MOST, COMMENT_SENTENCES_AT_MOST,
 };
 pub use review_change_sets::{
@@ -812,7 +828,7 @@ pub use retro::{
     RecordTime, ReopenedLesson, Retro, RetroAnswered, RetroChange, RetroChangeAnswered, RetroItem, RetroRecord,
     RetroSession, RetroState, RetroWritten,
 };
-pub use retro_session::LessonSessionStarted;
+pub use retro_session::{FiledHow, LessonFiled, LessonSessionStarted, LessonsSessionStarted, StartLessonsSession};
 pub use retro_review::{
     AskLessonAnswer, AskRole, AskTurn, LessonAsk, LessonReview, ReviewEntry, ReviewLessons,
     SetAside,
@@ -1074,4 +1090,4 @@ mod look_checks;
 pub use look_checks::{LookReport, LookStep};
 /// The Vitals page: the machine read on a timer, the limits that hold it, and every change made to one.
 mod vitals;
-pub use vitals::{ChangeLimit, LimitChangedBy, CompileCores, LimitChange, LimitChanged, Vitals, VitalsChanged, VitalsGate, VitalsReading, VitalsShort, VitalsSpan};
+pub use vitals::{ChangeLimit, LimitChangedBy, CompileCores, LimitChange, LimitChanged, Vitals, VitalsChanged, VitalsDoing, VitalsGate, VitalsReading, VitalsShare, VitalsShort, VitalsSpan, VitalsWho};

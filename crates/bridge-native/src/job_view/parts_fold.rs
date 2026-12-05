@@ -210,7 +210,7 @@ impl JobView {
                 }
             })
         };
-        let foot = Foot { ix, key: key.clone(), asking: false, archivable: false, openable: true, editable: false, commit: false, route: "", run: run.clone() };
+        let foot = Foot { ix, key: key.clone(), asking: false, archivable: false, openable: true, commit: false, route: "", run: run.clone() };
         let open = div().flex_none().ml_auto().child(ghost(look, &foot, "open", "Open", "\u{21b5}", "Read it on its own", Act::Open, cx)).into_any_element();
         let mut open = Some(open);
         let parts = vec![
@@ -287,6 +287,10 @@ pub(super) struct Rooted(gpui::Entity<JobView>);
 impl Rooted {
     pub(super) fn of(view: gpui::Entity<JobView>) -> Self {
         Rooted(view)
+    }
+
+    pub(super) fn view(&self) -> gpui::Entity<JobView> {
+        self.0.clone()
     }
 }
 

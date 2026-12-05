@@ -1,0 +1,84 @@
+{
+  "threads": [
+    {
+      "session_id": "mock-01",
+      "head": {
+        "trail": {
+          "started": "2026-11-30T08:58:00Z",
+          "bays": [
+            {
+              "slot": 4,
+              "from": "2026-11-30T09:00:00Z"
+            }
+          ]
+        }
+      },
+      "items": [
+        {
+          "kind": "row",
+          "row": {
+            "kind": "message",
+            "id": "m-mock-01-0",
+            "at": "2026-12-04T09:00:00Z",
+            "text": "Write Documents as blocks: a page is a list of blocks, each edited where it stands.",
+            "from": {
+              "kind": "you"
+            }
+          }
+        },
+        {
+          "kind": "row",
+          "row": {
+            "kind": "message",
+            "id": "m-mock-01-1",
+            "at": "2026-12-04T09:18:00Z",
+            "text": "The editor is drawn. A Job of its own writes the schema and the first six blocks.",
+            "from": {
+              "kind": "agent"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "session_id": "mock-02",
+      "head": {
+        "trail": {
+          "started": "2026-11-30T08:58:00Z",
+          "bays": [
+            {
+              "slot": 4,
+              "from": "2026-11-30T09:00:00Z"
+            }
+          ]
+        }
+      },
+      "items": [
+        {
+          "kind": "row",
+          "row": {
+            "kind": "message",
+            "id": "m-mock-02-0",
+            "at": "2026-12-04T09:05:00Z",
+            "text": "Write the block schema and the first six blocks.",
+            "from": {
+              "kind": "you"
+            }
+          }
+        },
+        {
+          "kind": "row",
+          "row": {
+            "kind": "message",
+            "id": "m-mock-02-1",
+            "at": "2026-12-04T09:24:00Z",
+            "text": "The six blocks are in. One question on the margin before I fix it.",
+            "from": {
+              "kind": "agent"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

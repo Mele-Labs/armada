@@ -697,8 +697,13 @@ pub struct AskInWindow {
 pub struct ProposeDraft {
     /// One short line naming what it is and where it goes.
     pub title: String,
-    /// The draft, in markdown.
+    /// The draft, in markdown. One of this and `blocks`.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     pub text: String,
+    /// The draft as blocks, each a type with a Markdown form: prose, heading, list, code, table, callout or quote. One of
+    /// this and `text`. Fleet keeps them for Bridge to draw, and their Markdown is the draft's text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocks: Option<Vec<crate::blocks::RawJson>>,
     /// The text it replaces, where there is one. Where it is the body of a pull request the Job
     /// holds, whitespace aside, Fleet links the draft to that pull request.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1126,8 +1131,9 @@ pub struct WaitingItem {
     /// or a person holds every slot, and the call then reads as two choices and no rows.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub holders: Vec<crate::slot_choice::SlotHolder>,
-    /// On a `slot_choice` item only: when Fleet began making the slot *Add a slot* asked for. While it
-    /// is present the Job's call stays on the list for the person to see the wait, and asks for nothing.
+    /// On a `slot_choice` item, when Fleet began making the slot *Add a slot* asked for; on a `walk` item,
+    /// when the build of a native walk still building began. While it is present the item stays on the
+    /// list for the person to see the wait, and asks for nothing (`acts_now`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub creating_since: Option<Instant>,
     /// On a `slot_choice` item only: why the last slot Fleet tried to make was not made. Gone the next

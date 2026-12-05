@@ -581,6 +581,8 @@ struct MachineFacts {
     /// The headless agent CLI. The settings default unless
     /// [`AGENT_BINARY`] names one — **an override, not a requirement.**
     agent: HeadlessAgent,
+    /// The Codex CLI hosted Jobs run on, where `harness.agent` chose it and it is installed.
+    codex: Option<String>,
     /// The models a Job may name, and the one it gets when it names none. The
     /// same shape as `agent`, and the second half of the same missing piece:
     /// until this was read, a proposal with no model was stored and died at
@@ -619,11 +621,13 @@ fn machine_facts(settings: &Resolved) -> Result<MachineFacts, Box<dyn Error>> {
         offered: Vec::new(),
         read: ipc::ModelsRead::default(),
     };
+    let codex = crate::agent::codex_chosen(&settings.get(keys::HARNESS_AGENT), &path);
     Ok(MachineFacts {
         home,
         user,
         path,
         agent,
+        codex,
         models,
     })
 }
@@ -656,6 +660,7 @@ fn assemble(
         user,
         path,
         agent,
+        codex,
         models,
     } = facts;
 
@@ -734,6 +739,7 @@ fn assemble(
             // `judge_binary`'s reason: the same override reaches the Jobs' host.
             // `#943`.
             agent_binary: judge_binary.clone(),
+            codex_binary: codex,
             // The port the listener actually bound, which is the same one
             // written into `mcp.json` above — one value, so a Drone's
             // connection to the address it was given is the connection Fleet

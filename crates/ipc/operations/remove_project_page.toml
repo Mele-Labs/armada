@@ -1,0 +1,10 @@
+[operations.remove_project_page]
+kind = "command"
+transport = "HTTP"
+agent_access = "No"
+description = "Take a note or a sub project page off a project"
+notes = """
+`POST /projects/:project/pages/:page/remove`, no body. `docs/practices/protocol/projects.md`, *Pages*. **An idea's page goes with its row**, so one is refused here with a 422 `fleet.page_of_an_idea`: `remove_project_row` is the act. Answers `Projects`, and publishes `projects.changed`.
+
+A 404 `fleet.no_such_project` or `fleet.no_such_page`.
+"""

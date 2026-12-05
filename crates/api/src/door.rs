@@ -83,6 +83,18 @@ const QUERIES: &[(&str, &[&str])] = &[
     ("get_workflow", &["workflow_id", "source"]),
     ("get_workflow_steps", &["workflow_id", "source"]),
     ("list_workflow_changes", &["workflow_id", "source"]),
+    ("list_features", &["project"]),
+    ("get_feature_page", &["feature", "section", "project", "files"]),
+    ("get_feature_brief", &["feature", "project"]),
+    ("get_features_of_path", &["path", "project"]),
+    ("get_glossary", &["project"]),
+    ("list_test_cases", &["project", "feature", "sub_project", "runnable"]),
+    ("get_test_case", &["case"]),
+    ("list_uat_rounds", &["project", "feature", "sub_project"]),
+    ("get_uat_round", &["round"]),
+    ("get_tests_reaching", &["paths"]),
+    ("get_sign_ins", &["session_id"]),
+    ("list_models", &["fresh"]),
 ];
 
 /// The query parameters `operation`'s route reads, none where it reads none.
@@ -193,6 +205,7 @@ const WITHOUT_A_MANIFEST_OFFERS: &[&str] = &[
     "withdraw_window",
     "withdraw_sketch",
     "withdraw_document",
+    "write_document",
     // His margin threads on its pages, answered in the thread.
     "answer_thread",
     "suggest_edit",

@@ -2,11 +2,15 @@
 //! answers and what follows, and each state it settles in. `crates/ipc/operations/answer_ready_to_try.toml`.
 
 use std::fs;
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
+use adapters::preview_check::{Broke, Compile, Compiler};
 use api::{HostedSessions, Refusal, Sessions};
 use ipc::{
-    AnswerReadyToTry, AnswerSketch, ArtifactForm, Instant, JobThreadRead, ListTerminals, NoteVerdict, OfferApproved, OfferPreview, PreviewOffered, PreviewStep,
+    AnswerReadyToTry, AnswerSketch, ArtifactForm, Instant, JobThreadRead, ListTerminals, NoteVerdict, OfferApproved, OfferPreview, PreviewOffered, PreviewState, PreviewStep,
     ReadyAnswer, ReadyState, SessionId, ShowSketch, SketchHow, StopSessionRun, ThreadItem, ThreadReadyToTry, TryReadyToTry, TryStep, TryStepState,
     WithdrawPreview,
 };
@@ -468,6 +472,56 @@ async fn a_mark_on_the_build_note_answers_its_card() {
 async fn tries(rig: &Rig, session: &str) -> Vec<ipc::WaitingItem> {
     let items = rig.fleet.waiting_now(session).await.expect("the Job's list");
     items.into_iter().filter(|one| one.source == ipc::WaitingSource::ReadyToTry).collect()
+}
+
+/// Holds every compile until `open` is set, so an offer stays Checking while it is shut.
+struct Gated(Arc<AtomicBool>);
+
+impl Compiler for Gated {
+    fn compile(&self, _tree: &Path, _what: Compile) -> Result<(), Broke> {
+        while !self.0.load(Ordering::SeqCst) {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        Ok(())
+    }
+}
+
+/// He said on 4 Dec 2026 that a build not yet ready for him to do anything with should not be in Needs you.
+#[tokio::test]
+async fn an_offer_still_being_checked_raises_no_ready_to_try_until_its_check_says_ready() {
+    let rig = a_rig();
+    a_previewable_repository(&rig);
+    let open = Arc::new(AtomicBool::new(false));
+    rig.fleet.previewing().compiling_with(Arc::new(Gated(Arc::clone(&open))));
+    let (session, tip) = a_job_offering(&rig, BRANCH, "crates/x/one.rs", "1").await;
+    let offered = Arc::clone(&rig.fleet).offer_preview(None, offered(&session)).await.expect("offered");
+    assert_eq!(offered.state, PreviewState::Checking);
+
+    assert_eq!(card(&rig, &session, &tip).await.state, ReadyState::Open, "the card stands in the thread as it is");
+    assert!(tries(&rig, &session).await.is_empty(), "a build still being checked asks nothing of him");
+
+    let mut watching = rig.fleet.events().subscribe();
+    open.store(true, Ordering::SeqCst);
+    checked(&rig).await;
+
+    assert_eq!(tries(&rig, &session).await.len(), 1, "checked and ready, it waits on him");
+    let item = format!("try:{session}");
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            match watching.next().await {
+                Some(api::Next::Send(delivered)) => {
+                    if let ipc::Event::SessionChanged(record) = delivered.event {
+                        if record.id.as_str() == session && record.waiting_for.iter().any(|one| one.id == item) {
+                            return;
+                        }
+                    }
+                }
+                other => panic!("the stream ended or dropped: {other:?}"),
+            }
+        }
+    })
+    .await
+    .expect("the Job's list goes out with the item once the check says ready");
 }
 
 #[tokio::test]

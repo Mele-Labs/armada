@@ -365,6 +365,13 @@ pub trait Trackers {
         None
     }
 
+    /// The cleanup queue of the repository checked out at `in_repo`, **where it keeps one**, whichever tracker its
+    /// Manifest names. `None` by default, and for a repository with none: a retro's ticked items then go to one Job.
+    fn cleanup_queue(&self, in_repo: &str) -> Option<Arc<dyn crate::CleanupQueue + Send + Sync>> {
+        let _ = in_repo;
+        None
+    }
+
     /// What makes the writes a saved rule plans to the issues of the tracker `choice` names.
     /// **Total, and never the reader**: a tracker with no call for a write answers with one that says
     /// so, and a caller holding [`tracker`](Trackers::tracker) cannot reach it. Read only by

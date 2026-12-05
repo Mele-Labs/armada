@@ -132,7 +132,7 @@ pub(crate) fn lane_wire(kept: Option<&KeptLane>) -> TrainLane {
     TrainLane { state, failed: kept.failed.clone(), dropped: kept.dropped.clone() }
 }
 
-/// Why his Looks good waits, where the lane has not passed the car.
+/// Why the car does not land yet, where the lane has not passed it.
 pub(crate) fn not_passed(kept: Option<&KeptLane>) -> Option<String> {
     match kept {
         None => Some("that card's tests have not run on the train".to_string()),
@@ -282,10 +282,19 @@ impl Fleet {
             Err(failed) => KeptLane { state: FAILED.to_string(), failed, dropped },
         };
         self.lane_kept(car, &lane).await;
-        let Some(text) = lane_said(&short(&car.tip), &lane) else { return };
         let fresh = self.store().lock().await.keep_build_note_lane_told(&car.branch, &car.tip, &lane.state).unwrap_or(false);
-        if fresh {
+        if !fresh {
+            return;
+        }
+        if let Some(text) = lane_said(&short(&car.tip), &lane) {
             let _ = self.told_by_fleet(&car.job, &text, ipc::Notice::BuildMoved).await;
+        }
+        // He may have said Looks good before the tests passed: the pass is what lets the Job land it.
+        if lane.state == PASSED {
+            let held = self.store().lock().await.build_note_of(&car.branch, &car.tip).ok().flatten();
+            if let Some(text) = held.as_ref().and_then(crate::build_noting::landing_once_good) {
+                let _ = self.told_by_fleet(&car.job, &text, ipc::Notice::BuildMoved).await;
+            }
         }
     }
 

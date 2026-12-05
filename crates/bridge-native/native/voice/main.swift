@@ -2,7 +2,9 @@
 // `src/main/voice.ts` runs it and reads the lines. Stdin closing, or SIGTERM, is the release.
 //
 //   listen                      Apple's on-device recogniser: `partial` lines while he talks, then one `final`
-//   whisper <library> <model>   records until the release, then one `final` from whisper.cpp
+//   whisper <library> <model> [<audio file>]
+//                               `partial` lines every 1.5 s while he talks, then one `final` from whisper.cpp; a file plays
+//                               in place of the microphone
 //   probe                       what macOS holds for it, asking nothing: both permissions and whether on-device recognition is here
 //   voices                      one `voice` line for each voice installed, Enhanced and Premium ones too, then `end`
 //   speak [<voice id>]          reads a line of text at a time from stdin and says each in turn, with that voice or the Mac's own
@@ -124,51 +126,145 @@ func listen() {
 /// At most five minutes are kept, so a held key left down cannot grow the helper without bound.
 let WHISPER_RATE = 16_000.0
 let WHISPER_MOST = Int(WHISPER_RATE) * 300
+/// While Talk is held, everything heard so far is read again this often, and shown as a partial.
+let WHISPER_EVERY = 1.5
 
-func whisper(library: String, model: String) {
-  let input = engine.inputNode
-  let from = input.outputFormat(forBus: 0)
-  guard let to = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: WHISPER_RATE, channels: 1, interleaved: false),
-        let converter = AVAudioConverter(from: from, to: to) else { fail("microphone_unavailable", "no 16 kHz converter") }
+/// One buffer as 16 kHz mono samples.
+func sixteen(_ buffer: AVAudioPCMBuffer, _ converter: AVAudioConverter, _ to: AVAudioFormat) -> [Float] {
+  let room = AVAudioFrameCount(Double(buffer.frameLength) * WHISPER_RATE / buffer.format.sampleRate) + 1
+  guard let out = AVAudioPCMBuffer(pcmFormat: to, frameCapacity: room) else { return [] }
+  var given = false
+  converter.convert(to: out, error: nil) { _, status in
+    if given { status.pointee = .noDataNow; return nil }
+    given = true
+    status.pointee = .haveData
+    return buffer
+  }
+  guard let channel = out.floatChannelData?[0] else { return [] }
+  return Array(UnsafeBufferPointer(start: channel, count: Int(out.frameLength)))
+}
+
+/// Whisper while Talk is held: what was heard so far is transcribed every `WHISPER_EVERY` seconds and said as a
+/// `partial`, and all of it once more after the release as the `final`. The passes run one at a time on their own
+/// queue, and a tick that finds one still running is skipped, so a slow pass costs time between partials, never a
+/// second pass at once. `file`, a recording played at its own pace, stands in for the microphone.
+func whisper(library: String, model: String, from file: String?) {
+  guard let to = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: WHISPER_RATE, channels: 1, interleaved: false) else {
+    fail("microphone_unavailable", "no 16 kHz format")
+  }
   var samples: [Float] = []
+  var busy = false
+  var over = false
+  var read = 0
   let lock = NSLock()
-  input.installTap(onBus: 0, bufferSize: 4096, format: from) { buffer, _ in
-    let room = AVAudioFrameCount(Double(buffer.frameLength) * WHISPER_RATE / from.sampleRate) + 1
-    guard let out = AVAudioPCMBuffer(pcmFormat: to, frameCapacity: room) else { return }
-    var given = false
-    converter.convert(to: out, error: nil) { _, status in
-      if given { status.pointee = .noDataNow; return nil }
-      given = true
-      status.pointee = .haveData
-      return buffer
-    }
-    guard let channel = out.floatChannelData?[0] else { return }
+  func add(_ more: [Float]) {
     lock.lock()
-    if samples.count < WHISPER_MOST { samples.append(contentsOf: UnsafeBufferPointer(start: channel, count: Int(out.frameLength))) }
+    if samples.count < WHISPER_MOST { samples.append(contentsOf: more.prefix(WHISPER_MOST - samples.count)) }
     lock.unlock()
   }
-  engine.prepare()
-  do { try engine.start() } catch { fail("microphone_unavailable", error.localizedDescription) }
+
+  let passes = DispatchQueue(label: "dev.armada.voice.whisper", qos: .userInitiated)
+  var loaded: OpaquePointer?
+  passes.async {
+    let started = Date()
+    var why: UnsafePointer<CChar>? = nil
+    guard let opened = voice_whisper_open(library, model, &why) else { fail(why.map { String(cString: $0) } ?? "whisper_failed") }
+    loaded = opened
+    note("loaded in \(Int(Date().timeIntervalSince(started) * 1000)) ms")
+  }
+  /// One pass over `heard`, on `passes`.
+  func transcribe(_ heard: [Float]) -> String {
+    var why: UnsafePointer<CChar>? = nil
+    guard let loaded, let text = heard.withUnsafeBufferPointer({ voice_whisper_text(loaded, $0.baseAddress, $0.count, &why) }) else {
+      fail(why.map { String(cString: $0) } ?? "whisper_failed")
+    }
+    defer { free(text) }
+    return String(cString: text).trimmingCharacters(in: .whitespacesAndNewlines)
+  }
+
+  var stopFeeding: () -> Void = {}
+  if let file {
+    guard let recording = try? AVAudioFile(forReading: URL(fileURLWithPath: file)),
+          let buffer = AVAudioPCMBuffer(pcmFormat: recording.processingFormat, frameCapacity: AVAudioFrameCount(recording.length)),
+          (try? recording.read(into: buffer)) != nil,
+          let converter = AVAudioConverter(from: recording.processingFormat, to: to) else { fail("audio_unreadable", file) }
+    let whole = sixteen(buffer, converter, to)
+    let began = Date()
+    var at = 0
+    let feeder = DispatchSource.makeTimerSource(queue: .main)
+    feeder.schedule(deadline: .now(), repeating: 0.1)
+    // By the clock, not by the tick: a helper in the background has its timers run late.
+    feeder.setEventHandler {
+      let due = min(Int(Date().timeIntervalSince(began) * WHISPER_RATE), whole.count)
+      if due > at { add(Array(whole[at..<due])) }
+      at = due
+      if at == whole.count { feeder.cancel() }
+    }
+    feeder.resume()
+    stopFeeding = { feeder.cancel() }
+  } else {
+    let input = engine.inputNode
+    let from = input.outputFormat(forBus: 0)
+    guard let converter = AVAudioConverter(from: from, to: to) else { fail("microphone_unavailable", "no 16 kHz converter") }
+    input.installTap(onBus: 0, bufferSize: 4096, format: from) { buffer, _ in add(sixteen(buffer, converter, to)) }
+    engine.prepare()
+    do { try engine.start() } catch { fail("microphone_unavailable", error.localizedDescription) }
+    stopFeeding = {
+      engine.stop()
+      input.removeTap(onBus: 0)
+    }
+  }
+
+  let tick = DispatchSource.makeTimerSource(queue: .main)
+  tick.schedule(deadline: .now() + WHISPER_EVERY, repeating: WHISPER_EVERY, leeway: .milliseconds(50))
+  tick.setEventHandler {
+    lock.lock()
+    // Half a second is the least worth reading, and a pass still running, or nothing new since the last, skips it.
+    guard !busy, !over, samples.count >= Int(WHISPER_RATE / 2), samples.count > read else { return lock.unlock() }
+    busy = true
+    read = samples.count
+    let heard = samples
+    lock.unlock()
+    passes.async {
+      let started = Date()
+      let text = transcribe(heard)
+      note("partial of \(String(format: "%.1f", Double(heard.count) / WHISPER_RATE)) s in \(Int(Date().timeIntervalSince(started) * 1000)) ms")
+      lock.lock()
+      busy = false
+      let late = over
+      lock.unlock()
+      // Whisper names silence in brackets; that is no words.
+      if !late, !text.isEmpty, !(text.hasPrefix("[") && text.hasSuffix("]")) { say(["kind": "partial", "text": text]) }
+    }
+  }
+  tick.resume()
+
   say(["kind": "ready"])
   onRelease {
-    engine.stop()
-    input.removeTap(onBus: 0)
+    stopFeeding()
+    tick.cancel()
+    lock.lock()
+    over = true
+    let heard = samples
+    lock.unlock()
     say(["kind": "transcribing"])
-    DispatchQueue.global(qos: .userInitiated).async {
-      lock.lock()
-      let heard = samples
-      lock.unlock()
+    // After any pass still running, on the same queue.
+    passes.async {
       // Under a quarter second is a tap, not speech, and whisper invents words for silence.
       guard heard.count > Int(WHISPER_RATE / 4) else { say(["kind": "final", "text": ""]); exit(0) }
-      var why: UnsafePointer<CChar>? = nil
-      guard let text = heard.withUnsafeBufferPointer({ voice_whisper(library, model, $0.baseAddress, $0.count, &why) }) else {
-        fail(why.map { String(cString: $0) } ?? "whisper_failed")
-      }
-      say(["kind": "final", "text": String(cString: text).trimmingCharacters(in: .whitespacesAndNewlines)])
-      free(text)
+      let started = Date()
+      let text = transcribe(heard)
+      note("final of \(String(format: "%.1f", Double(heard.count) / WHISPER_RATE)) s in \(Int(Date().timeIntervalSince(started) * 1000)) ms")
+      say(["kind": "final", "text": text])
+      if let opened = loaded { voice_whisper_close(opened) }
       exit(0)
     }
   }
+}
+
+/// A line on stderr, which Bridge does not read: how long the work took, for a person running it by hand.
+func note(_ text: String) {
+  FileHandle.standardError.write(Data("voice: \(text)\n".utf8))
 }
 
 func probe() {
@@ -273,10 +369,12 @@ func speak(voiceId: String?) {
 let args = Array(CommandLine.arguments.dropFirst())
 switch args.first {
 case "listen": permitted(speech: true, then: listen)
-case "whisper" where args.count == 3: permitted(speech: false) { whisper(library: args[1], model: args[2]) }
+case "whisper" where args.count == 3: permitted(speech: false) { whisper(library: args[1], model: args[2], from: nil) }
+// A recording in place of the microphone, which asks macOS for nothing.
+case "whisper" where args.count == 4: whisper(library: args[1], model: args[2], from: args[3])
 case "probe": probe()
 case "voices": voices()
 case "speak" where args.count <= 2: speak(voiceId: args.count == 2 ? args[1] : nil)
-default: fail("usage", "listen | whisper <library> <model> | probe | voices | speak [<voice id>]")
+default: fail("usage", "listen | whisper <library> <model> [<audio file>] | probe | voices | speak [<voice id>]")
 }
 dispatchMain()

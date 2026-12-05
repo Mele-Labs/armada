@@ -1,0 +1,90 @@
+{
+ "threads": [
+  {
+   "session_id": "findings-job",
+   "head": {
+    "trail": {
+     "started": "2026-12-03T14:00:00Z",
+     "bays": [
+      {
+       "slot": 3,
+       "from": "2026-12-03T14:01:00Z"
+      }
+     ]
+    }
+   },
+   "items": [
+    {
+     "kind": "row",
+     "row": {
+      "kind": "message",
+      "id": "m-1",
+      "at": "2026-12-03T14:00:00Z",
+      "from": {
+       "kind": "you"
+      },
+      "text": "Write up how the Check bay did in its first week, as a document I can read and answer."
+     }
+    },
+    {
+     "kind": "document",
+     "id": "document:check-bay.json:r4",
+     "at": "2026-12-03T16:40:00Z",
+     "page": "check-bay.json",
+     "title": "Sample: a living document",
+     "revision": 4,
+     "asked": false
+    },
+    {
+     "kind": "document",
+     "id": "document:better-way-of-working.json:r20",
+     "at": "2026-12-04T09:10:00Z",
+     "page": "better-way-of-working.json",
+     "title": "A better way of working in Armada",
+     "revision": 20,
+     "asked": false
+    }
+   ]
+  },
+  {
+   "session_id": "plugin-manifest",
+   "head": {
+    "trail": {
+     "started": "2026-12-04T08:00:00Z"
+    }
+   },
+   "items": [
+    {
+     "kind": "row",
+     "row": {
+      "kind": "message",
+      "id": "pm-1",
+      "at": "2026-12-04T08:00:00Z",
+      "from": {
+       "kind": "you"
+      },
+      "text": "Write up the plan for the plugin manifest, and the design it follows, for me to read."
+     }
+    },
+    {
+     "kind": "document",
+     "id": "document:better-way-of-working.json:r20",
+     "at": "2026-12-04T09:10:00Z",
+     "page": "better-way-of-working.json",
+     "title": "A better way of working in Armada",
+     "revision": 20,
+     "asked": false
+    },
+    {
+     "kind": "document",
+     "id": "document:check-bay.json:r4",
+     "at": "2026-12-04T09:20:00Z",
+     "page": "check-bay.json",
+     "title": "Sample: a living document",
+     "revision": 4,
+     "asked": false
+    }
+   ]
+  }
+ ]
+}

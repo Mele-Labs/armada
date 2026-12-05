@@ -302,6 +302,9 @@ impl HostedSessions for FakeDaemon {
     }
 
     async fn get_artifact_page_source(&self, _id: SessionId, artifact: String, _revision: Option<u32>) -> Result<String, Refusal> {
+        if ipc::blocks::is_block_document(&artifact) {
+            return Ok(String::from(r#"{"title":"Warm builds","kind":"findings","blocks":[]}"#));
+        }
         Err(Refusal::Unacceptable(ipc::WireError::raised("fleet.artifact_not_held", format!("no artifact `{artifact}`"), run_id())))
     }
 
@@ -533,6 +536,23 @@ impl HostedSessions for FakeDaemon {
     }
 
     async fn get_repository_file(&self, _id: SessionId, _path: String) -> Result<ipc::RepositoryFile, Refusal> {
+        Err(nothing_hosted())
+    }
+
+    async fn read_file(
+        &self,
+        _manifest_id: Option<ipc::ManifestId>,
+        _session_id: Option<SessionId>,
+        _path: String,
+    ) -> Result<ipc::FileRead, Refusal> {
+        Err(nothing_hosted())
+    }
+
+    async fn save_file(self: Arc<Self>, _save: ipc::SaveFile) -> Result<ipc::FileSaved, Refusal> {
+        Err(nothing_hosted())
+    }
+
+    async fn start_job_with_edit(self: Arc<Self>, _start: ipc::StartJobWithEdit) -> Result<ipc::JobWithEdit, Refusal> {
         Err(nothing_hosted())
     }
 

@@ -30,6 +30,8 @@ export type ItemNote = {
   text: string;
   /** Where the note sits. A quote blank after trimming counts as no `on`. */
   on?: NoteOn;
+  /** Made with Request change, which asks the Job to change the words; absent is a Comment on them. */
+  request?: boolean;
 };
 
 /** The words a note points at, and the block they are in. */

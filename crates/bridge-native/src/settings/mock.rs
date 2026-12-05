@@ -623,6 +623,8 @@ impl MockFleet {
             reviews: Some(reviews),
             agent_starts: Some(word(own_starts, kit_starts, Some("at_once"))),
             jobs_at_once: None,
+            preview: None,
+            versions: None,
             // The first project's word is the one Fleet learned from his first answer, until he changes it.
             delivery: Some(ResolvedValue { learned: own_delivery.as_deref() == Some("auto_land"), ..word(own_delivery, kit_delivery, None) }),
             autonomy: Vec::new(),
@@ -879,6 +881,14 @@ impl MockFleet {
             parent: None,
             issues: Vec::new(),
             pulls: Vec::new(),
+            stage: Default::default(),
+            proposed: None,
+            last_move: None,
+            links: Vec::new(),
+            test: None,
+            folded_into: Vec::new(),
+            page: false,
+            added_by: None,
         };
         if let Some(one) = self.projects.projects.iter_mut().find(|one| one.id == "storefront") {
             one.rows = (1..=4).map(task).collect();
@@ -940,6 +950,14 @@ impl MockFleet {
             parent: None,
             issues: Vec::new(),
             pulls: Vec::new(),
+            stage: Default::default(),
+            proposed: None,
+            last_move: None,
+            links: Vec::new(),
+            test: None,
+            folded_into: Vec::new(),
+            page: false,
+            added_by: None,
         };
         let member = |repository: &str| ipc::ProjectMember { manifest_id: ipc::ManifestId::carried(repository), folder: None };
         let own = ipc::Project {

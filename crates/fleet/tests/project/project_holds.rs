@@ -112,6 +112,7 @@ async fn a_start_naming_a_row_that_is_missing_is_refused_and_makes_no_job_while_
                 parent: None,
                 issues: Vec::new(),
                 pulls: Vec::new(),
+                idea: Default::default(),
             },
         };
         store.add_project_row(store::LOOSE_PROJECT, &row).unwrap();

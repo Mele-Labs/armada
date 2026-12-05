@@ -60,6 +60,9 @@ pub struct Host {
     /// names it for a Drone, the Judge and a hosted Job alike rather than leaving
     /// it on whatever `PATH` happens to hold. `#943`.
     pub agent_binary: String,
+    /// The Codex CLI hosted Jobs run on in place of the agent CLI, where `harness.agent` chose it.
+    /// Drones, the Judge and the scout stay on `agent_binary`.
+    pub codex_binary: Option<String>,
     /// The loopback port Fleet is listening on.
     ///
     /// **Held because a connection to it is what names a Session** — see
@@ -300,6 +303,8 @@ impl Fleet {
         // Jobs bound moves it for them at the next start.
         let width = checks_runner::CheckWidth::read(in_force.concurrency.jobs());
         let run = fittings.mint.ulid();
+        let started_at = fittings.clock.now().as_str().to_string();
+        let home = fittings.host.home.clone();
         let sign_in = crate::session_host::signed_out::SignInRun::of(&fittings.host);
         let sessions = crate::session_host::Hosts::hosted_by(
             Arc::new(crate::session_host::ProcessHost::on_this_machine(
@@ -414,6 +419,7 @@ impl Fleet {
             check_bay: Default::default(),
             territory: Arc::default(),
             review_going: Mutex::new(std::collections::BTreeSet::new()),
+            review_stops: Default::default(),
             behind_told: Default::default(),
             searched: Default::default(),
             project_files: Default::default(),
@@ -436,6 +442,7 @@ impl Fleet {
             disk: Default::default(),
             vitals: Default::default(),
             building: crate::building::Building::default(),
+            running_build: crate::running_build::RunningBuild::at_start(&crate::runtime::support_dir(&home), started_at),
             previewing: Default::default(),
             mods: crate::mods::Told::default(),
             language_model: Default::default(),

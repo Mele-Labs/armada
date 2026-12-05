@@ -88,6 +88,7 @@ impl Fleet {
             started_at: self.now().as_str().to_string(),
             not_yet_at: None,
             ended_at: None,
+            release: None,
         };
         let (named, manifest) = self.feature_library().jobs_named(&kept).await?;
         let orchestrator = self.job_begun(&kept.project, &manifest, &kept.goal).await?.as_str().to_string();
@@ -129,6 +130,7 @@ impl Fleet {
             started_at: self.now().as_str().to_string(),
             not_yet_at: None,
             ended_at: None,
+            release: None,
         };
         let lead = self.job_begun(&kept.project, &manifest, &kept.goal).await?.as_str().to_string();
         kept.orchestrator = Some(lead.clone());
@@ -206,6 +208,7 @@ impl Fleet {
             started_at: self.now().as_str().to_string(),
             not_yet_at: None,
             ended_at: None,
+            release: None,
         };
         let child = self.job_begun(&kept.project, &manifest, &title).await?;
         let handed = self

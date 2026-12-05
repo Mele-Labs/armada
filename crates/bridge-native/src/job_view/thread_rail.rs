@@ -1,5 +1,6 @@
 //! The contents rail on a Job's thread: thin bars down its right edge, a few pixels long at rest and growing to full length while the pointer or the keys are on it, one for each item of the Job's Story, oldest first,
-//! coloured by the Story's kind of row, all one length. The ask in view is fully lit and ringed. Hovering the bars opens a list
+//! coloured by the Story's kind of row, all one length. A Story longer than the thread has room for draws at most
+//! `model::MOST_BARS`, thinned evenly, the newest and the ask in view always among them. The ask in view is fully lit and ringed. Hovering the bars opens a list
 //! beside them that names each item with the Story's title, what it says and when; pressing a bar or a row of an ask scrolls
 //! the thread to where the ask started, and any other opens the Story tab on that row. A thread with no Story items draws
 //! neither.
@@ -146,7 +147,11 @@ impl JobView {
         let look = cx.look();
         let job = id.clone();
 
-        let bars = marks.iter().enumerate().map(|(at, mark)| {
+        // A long Story draws as many bars as fit above the thread's foot, thinned evenly; the list still names every item.
+        let above = look.length(token::SPACE_12) + look.length(token::SPACE_2) * 3. + look.length(token::SPACE_4);
+        let room = self.pane_height.map_or(model::MOST_BARS, |height| model::bars_that_fit(f32::from(height - above), BAR_H + BAR_GAP));
+        let bars = model::thinned(marks.len(), room, now).into_iter().map(|at| {
+            let mark = &marks[at];
             let here = now == Some(at);
             let lit = ink(look, mark.item.kind);
             let bar = div()
@@ -197,7 +202,7 @@ impl JobView {
                 .flex()
                 .flex_row()
                 .items_start()
-                // The press is the rail's alone, and a wheel turned over it still moves the thread.
+                // The press is the rail's alone, and a wheel turned over the bars still moves the thread.
                 .block_mouse_except_scroll()
                 .on_hover(cx.listener(|_, hovered: &bool, _, cx| {
                     let rail = cx.global_mut::<Rail>();
@@ -288,6 +293,8 @@ impl JobView {
                 .border_color(look.color(token::BORDER_DEFAULT))
                 .bg(look.color(token::BG_OVERLAY))
                 .shadow(look.shadows(token::SHADOW_OVERLAY))
+                // A wheel over the list moves the list alone, at its ends too, and never the thread under it.
+                .on_scroll(|_, _, cx| cx.stop_propagation())
                 .child(
                     div()
                         .flex_none()

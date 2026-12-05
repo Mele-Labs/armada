@@ -31,6 +31,7 @@ pub(crate) mod disputing;
 pub(crate) mod bug_reports;
 pub(crate) mod job_asks;
 pub(crate) mod clash_order;
+pub(crate) mod block_documents;
 pub(crate) mod document_answers;
 pub(crate) mod document_page;
 pub(crate) mod documents;
@@ -123,6 +124,8 @@ mod editing;
 pub(crate) mod quick;
 mod reach_folders;
 pub(crate) mod repository_file;
+/// A file in any copy, read and saved for the native file viewer: `read_file`, `save_file`, `start_job_with_edit`.
+pub(crate) mod file_copies;
 pub(crate) mod token_use;
 pub(crate) mod delivering;
 pub(crate) mod delivery_setting;

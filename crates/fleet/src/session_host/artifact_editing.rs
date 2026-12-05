@@ -97,6 +97,10 @@ impl Fleet {
         if artifact.form == ArtifactForm::Sketch || artifact.id.starts_with(super::sketching::TARGET_PREFIX) {
             return Err(self.hosted_refusal(EDIT_NOT_WORDS, "a sketch takes notes, not edits"));
         }
+        // An Edit diffs a page's HTML, and a block document has none.
+        if ipc::blocks::is_block_document(&artifact.id) {
+            return Err(self.hosted_refusal(EDIT_NOT_WORDS, "a document written as blocks takes notes in the margin, not edits"));
+        }
         if artifact.archived.is_some() {
             return Err(self.hosted_refusal(EDIT_ARCHIVED, &format!("`{}` is archived. Restore it to edit it", artifact.title)));
         }
@@ -193,7 +197,7 @@ impl Fleet {
     async fn draft_edit_kept(self: Arc<Self>, id: &str, artifact: &JobArtifact, item: &str, text: String) -> Result<(), Refusal> {
         let row_id = item.strip_prefix(DRAFT_PREFIX).unwrap_or(item).to_string();
         let open = self.rows_of(id).await?.into_iter().find(|row| matches!(row, SessionRow::Draft { id, settled: None, .. } if *id == row_id));
-        let Some(SessionRow::Draft { id: row, at, title, text: base, before, settled, change, for_line }) = open else {
+        let Some(SessionRow::Draft { id: row, at, title, text: base, before, settled, change, for_line, .. }) = open else {
             return Err(self.hosted_refusal(EDIT_SETTLED, &format!("the draft `{}` is settled already", artifact.title)));
         };
         let text = text.trim().to_string();
@@ -225,7 +229,8 @@ impl Fleet {
             link.detail.insert(PR_DRAFT_TEXT.to_string(), text.clone());
             let _ = self.store().lock().await.attach(&link, false);
         }
-        self.row_put(id, SessionRow::Draft { id: row, at, title, text, before, settled, change, for_line }).await;
+        // His words are Markdown: the blocks the Job wrote no longer say them.
+        self.row_put(id, SessionRow::Draft { id: row, at, title, text, blocks: None, before, settled, change, for_line }).await;
         if let Some(mut attachment) = attachment {
             attachment.detail.insert("revisions".to_string(), ipc::encode(&names).map_err(|_| self.unkept("his Edit was sent to the job, and the draft's revisions could not be named"))?);
             let attachment = AttachmentReport { kind: attachment.kind, target: attachment.target, detail: attachment.detail };

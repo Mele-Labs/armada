@@ -254,7 +254,7 @@ async fn moving_a_task_to_another_repository_takes_its_subtasks_and_leaves_its_l
     fleet.link_task_issue(travels.clone(), link("7")).await.expect("linked");
     fleet.link_task_pull(travels.clone(), LinkTaskPull { number: 5 }).await.expect("linked");
     fleet.link_task_issue(sub.clone(), link("8")).await.expect("linked");
-    fleet.store().lock().await.hold_project_tasks("s1", std::slice::from_ref(&travels)).expect("held");
+    fleet.store().lock().await.hold_project_tasks("s1", std::slice::from_ref(&travels), &store::KeptMoveBy::person("2026-12-01T00:00:00.000Z")).expect("held");
     let before = row_ids(&fleet.list_projects().await.expect("listed"));
     let mut watching = fleet.events().subscribe();
 

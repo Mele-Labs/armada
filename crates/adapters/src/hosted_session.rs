@@ -403,6 +403,36 @@ fn cli_mode(mode: SessionMode) -> &'static str {
     }
 }
 
+impl HostedLaunch {
+    /// What the process is told beside its own prompt. The rules lead, then the Job's id; a note
+    /// and a fork's note add to them. The Operator is not a Job, so it is told no Job's id.
+    pub(crate) fn told(&self) -> String {
+        let named = self.operator.is_none().then(|| job_named(&self.session));
+        let rules = self.operator.as_ref().map_or_else(|| SESSION_RULES.to_string(), OperatorPrompt::told);
+        [Some(rules.trim()), named.as_deref(), self.note.as_deref(), self.fork_note.as_deref()]
+            .into_iter()
+            .flatten()
+            .collect::<Vec<&str>>()
+            .join("\n\n")
+    }
+
+    pub(crate) fn directory(&self) -> &str {
+        &self.directory
+    }
+
+    pub(crate) fn session(&self) -> &str {
+        &self.session
+    }
+
+    pub(crate) fn door(&self) -> &McpConfig {
+        &self.door
+    }
+
+    pub(crate) fn environment(&self) -> &Environment {
+        &self.environment
+    }
+}
+
 impl HeadlessAgent {
     /// One process of a hosted session.
     ///
@@ -446,16 +476,9 @@ impl HeadlessAgent {
             "--name".into(),
             hosted.name.clone(),
         ];
-        // One argument, since the CLI reads the last of several. The rules lead, then the Job's id; a note and a fork's note add to them.
-        // The Operator is not a Job, so it is told no Job's id.
-        let named = hosted.operator.is_none().then(|| job_named(&hosted.session));
-        let rules = hosted.operator.as_ref().map_or_else(|| SESSION_RULES.to_string(), OperatorPrompt::told);
-        let told: Vec<&str> = [Some(rules.trim()), named.as_deref(), hosted.note.as_deref(), hosted.fork_note.as_deref()]
-            .into_iter()
-            .flatten()
-            .collect();
+        // One argument, since the CLI reads the last of several.
         args.push("--append-system-prompt".into());
-        args.push(told.join("\n\n"));
+        args.push(hosted.told());
         if let Some(model) = &hosted.model {
             args.push("--model".into());
             args.push(model.as_str().into());

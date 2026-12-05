@@ -91,6 +91,7 @@ mod merging_in;
 mod merging_by_push;
 mod pull_request_detail;
 mod pull_request_facts;
+mod pull_request_file;
 mod pull_request_patch;
 mod pull_request_review;
 mod pull_request_comments;

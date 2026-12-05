@@ -15,7 +15,7 @@ use store::{KeptMarginMessage, KeptMarginNote, KeptMarginThread, KeptPlan};
 use super::documents::{page_name, revisions_named, shown_page};
 use super::margin_plan::{group_title, line_named, opens_gone, spot_kept, waits_on_him, MARGIN_PLAN_LINE, RECORD_AGAIN};
 use super::margin_rounds::{state_of, state_word, thread_of, Round, RoundPage};
-use super::page_words::{edit_applied, passage_in};
+use super::block_documents::{edit_found, is_chart, passage_found};
 use crate::daemon::Fleet;
 
 pub(super) const MARGIN_NO_PAGE: &str = "fleet.margin_no_page";
@@ -48,7 +48,15 @@ pub(super) fn passage_named(thread: &KeptMarginThread, plan: Option<&KeptPlan>) 
         return format!("Thread {}, {}: \"{}\"", thread.id, line_named(plan, spot), thread.quote);
     }
     let under = thread.section.as_deref().map(|section| format!(", under \"{section}\"")).unwrap_or_default();
-    format!("Thread {}{under}, on \"{}\"", thread.id, thread.quote)
+    format!("Thread {}{under}, on {}", thread.id, words_named(thread))
+}
+
+/// The words a thread is on, quoted, or the block it is on where it quotes none: a note on a whole chart.
+fn words_named(thread: &KeptMarginThread) -> String {
+    match (thread.quote.is_empty(), &thread.block) {
+        (true, Some(block)) => format!("the chart `{block}`"),
+        _ => format!("\"{}\"", thread.quote),
+    }
 }
 
 /// What the agent reads for his comments: each passage with his words, and which act answers them.
@@ -69,7 +77,7 @@ fn comments_told(page: &MarginPage, notes: &[(&KeptMarginThread, String)]) -> St
 /// His comments as the Job's thread keeps them: the passages and his words, no path.
 fn comments_said(title: &str, notes: &[(&KeptMarginThread, String)]) -> String {
     let mut lines = vec![format!("Comments on {title}")];
-    lines.extend(notes.iter().map(|(thread, note)| format!("On \"{}\": {note}", thread.quote)));
+    lines.extend(notes.iter().map(|(thread, note)| format!("On {}: {note}", words_named(thread))));
     lines.join("\n")
 }
 
@@ -101,7 +109,13 @@ impl Fleet {
         let mut thread = match said.on {
             MarginOn::Passage { anchor } => {
                 let quote = anchor.quote.trim().to_string();
-                if quote.is_empty() {
+                let newest = match &page.newest {
+                    Some(newest) => Some(read_page(newest).await.unwrap_or_default()),
+                    None => None,
+                };
+                // A chart has no words: a note on it is on the whole chart.
+                let on_chart = || ipc::blocks::is_block_document(&page.path) && anchor.block.as_deref().zip(newest.as_deref()).is_some_and(|(block, text)| is_chart(text, block));
+                if quote.is_empty() && !on_chart() {
                     return Err(self.hosted_refusal(MARGIN_EMPTY, "a comment is on words of the page: the quote is empty"));
                 }
                 // A thread on the plan is on one of its lines, and one on a page on none.
@@ -111,8 +125,8 @@ impl Fleet {
                     (None, Some(_)) => return Err(self.hosted_refusal(MARGIN_PLAN_LINE, "a comment on a page names no line of the plan")),
                     (None, None) => None,
                 };
-                let found = match (&page.newest, &page.plan, &spot) {
-                    (Some(newest), ..) => passage_in(&read_page(newest).await.unwrap_or_default(), &quote),
+                let found = match (&newest, &page.plan, &spot) {
+                    (Some(newest), ..) => passage_found(&page.path, newest, anchor.block.as_deref(), &quote),
                     (None, Some(plan), Some(spot)) => (!opens_gone(plan, spot, &quote)).then_some(None),
                     _ => None,
                 };
@@ -293,16 +307,19 @@ impl Fleet {
             .ok_or_else(|| self.hosted_refusal(MARGIN_BUSY, &format!("\"{}\" is being answered now", page.round.title)))?;
         let newest = page.newest.as_ref().ok_or_else(|| self.hosted_fault(MARGIN_UNKEPT, "the page's newest revision is not kept"))?;
         let html = read_page(newest).await.ok_or_else(|| self.hosted_fault(MARGIN_UNKEPT, "the page's newest revision could not be read"))?;
-        let edited = edit_applied(&html, &thread.quote, &suggestion.struck, &suggestion.added)
+        let blocks = ipc::blocks::is_block_document(&page.path);
+        let edited = edit_found(&page.path, &html, thread.block.as_deref(), &thread.quote, &suggestion.struck, &suggestion.added)
             .map_err(|why| self.hosted_refusal(MARGIN_NO_SUGGESTION, &format!("the edit no longer fits the page: {why}")))?;
         let revision = page.revisions as u32 + 1;
         let title = &page.round.title;
+        // A block document is in no checkout, so the Job builds on it with its next write.
+        let held = match blocks {
+            true => String::from("Build on it with write_document."),
+            false => format!("at {}. Build on it.", shown_page(&page.path)),
+        };
         let told = format!(
-            "He accepted your edit on thread {} of \"{title}\": \"{}\" now reads \"{}\". Revision {revision} holds it, at {}. Build on it.",
-            thread.id,
-            suggestion.struck,
-            suggestion.added,
-            shown_page(&page.path)
+            "He accepted your edit on thread {} of \"{title}\": \"{}\" now reads \"{}\". Revision {revision} holds it, {held}",
+            thread.id, suggestion.struck, suggestion.added
         );
         let said = format!("Accepted the change on \"{}\" in {title}", thread.quote);
         let round = Round { kind: MarginRoundKind::Accepted, said, told, threads: vec![thread.id.clone()], notes: Vec::new() };
@@ -319,12 +336,16 @@ impl Fleet {
         thread.suggestion = Some(suggestion);
         thread.state = state_word(MarginState::Answered).to_string();
         self.threads_kept(id, &[thread]).await?;
-        let kept = self
-            .page_rewritten(id, &page.path, page.written.clone(), &edited)
-            .await
-            .ok_or_else(|| self.hosted_fault(MARGIN_UNKEPT, "the job was told of his Accept, and the page could not be written"))?;
-        let home = self.page_home(id, &page.path);
-        let _ = self.page_kept(id, &home, page.written.as_deref(), &edited, &kept, false).await;
+        if blocks {
+            self.blocks_accepted(id, &page.path, &edited).await?;
+        } else {
+            let kept = self
+                .page_rewritten(id, &page.path, page.written.clone(), &edited)
+                .await
+                .ok_or_else(|| self.hosted_fault(MARGIN_UNKEPT, "the job was told of his Accept, and the page could not be written"))?;
+            let home = self.page_home(id, &page.path);
+            let _ = self.page_kept(id, &home, page.written.as_deref(), &edited, &kept, false).await;
+        }
         self.margins_moved(id).await;
         let _ = self.published_hosted(id).await;
         self.margin_threads_of(id, &page.round.name).await

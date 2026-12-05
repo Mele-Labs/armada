@@ -26,7 +26,7 @@ fn said(id: &str, author: &str, at: &str) -> ThreadSaid {
 }
 
 fn thread(id: &str, comments: Vec<ThreadSaid>) -> ReviewThreadFacts {
-    ReviewThreadFacts { id: id.into(), path: "a.rs".into(), line: Some(4), side: DiffSide::Right, resolved: false, comments }
+    ReviewThreadFacts { id: id.into(), path: "a.rs".into(), line: Some(4), start_line: None, side: DiffSide::Right, resolved: false, comments }
 }
 
 fn commit(sha: &str) -> CommitLine {

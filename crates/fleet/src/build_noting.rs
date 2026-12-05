@@ -31,12 +31,28 @@ const CARD_UNKNOWN: &str = "fleet.ready_to_try_unknown";
 pub(crate) const CARD_SETTLED: &str = "fleet.ready_to_try_settled";
 const REMIND_PAST: &str = "fleet.ready_to_try_remind_past";
 const NOT_IN_BUILD: &str = "fleet.ready_not_in_build";
-const TESTS_NOT_PASSED: &str = "fleet.ready_to_try_tests_not_passed";
 
 /// What the Job is told when he says its offer looks good: land it.
 fn landing_text(note: &KeptBuildNote) -> String {
     format!(
         "The owner tried {} at {} in his preview and says it looks good: \"{}\". Land it.",
+        note.branch,
+        note.tip.get(..7).unwrap_or(&note.tip),
+        note.about
+    )
+}
+
+/// What the Job is told when the lane passes a car he already said looks good: land it. None where he has not, or
+/// skipped the preview, which told the Job to land at once.
+pub(crate) fn landing_once_good(note: &KeptBuildNote) -> Option<String> {
+    (note.verdict.as_deref() == Some(verdict_kept(NoteVerdict::Good))).then(|| landing_text(note))
+}
+
+/// What the Job is told when he says its offer looks good before the train's tests passed at that tip: he approved the
+/// look, and it lands once they pass.
+fn waits_text(note: &KeptBuildNote) -> String {
+    format!(
+        "The owner tried {} at {} in his preview and says it looks good: \"{}\". It lands once its tests pass at this tip. Fix any that failed. Fleet tells you to land when they pass.",
         note.branch,
         note.tip.get(..7).unwrap_or(&note.tip),
         note.about
@@ -84,11 +100,19 @@ fn card_state(note: &KeptBuildNote, newest: bool, now: &str) -> ReadyState {
 
 /// The one item that waits on him while any of the Job's cards is open: id and artifact `try:<session>`, text
 /// `Ready to try`, since the oldest open card, opening the Job. It goes once no card is open. A card he dismissed
-/// the row for (`dismissed` holds its id) does not raise it, so a card offered later does.
-pub fn ready_items(notes: Vec<KeptBuildNote>, session: &str, now: &str, dismissed: &[String]) -> Option<ipc::WaitingItem> {
+/// the row for (`dismissed` holds its id) does not raise it, so a card offered later does. Nor does a card whose
+/// offer is still being checked or failed (`unready`, by branch and tip): he has nothing to try until it is Ready.
+pub fn ready_items(
+    notes: Vec<KeptBuildNote>,
+    session: &str,
+    now: &str,
+    dismissed: &[String],
+    unready: &[(String, String)],
+) -> Option<ipc::WaitingItem> {
     let since = cards_of(notes, &|_, _| false, now, &Slot::Preview, false)
         .into_iter()
         .filter(|card| card.state == ReadyState::Open && !dismissed.contains(&card.id))
+        .filter(|card| !unready.iter().any(|(branch, tip)| *branch == card.branch && *tip == card.tip))
         .map(|card| card.at)
         .min()?;
     let id = format!("try:{session}");
@@ -199,7 +223,7 @@ fn looked_text(note: &KeptBuildNote, verdict: Option<NoteVerdict>) -> String {
 }
 
 /// The verdict as the store keeps it, which is as the wire spells it.
-fn verdict_kept(verdict: NoteVerdict) -> &'static str {
+pub(crate) fn verdict_kept(verdict: NoteVerdict) -> &'static str {
     match verdict {
         NoteVerdict::Good => "good",
         NoteVerdict::NeedsWork => "needs_work",
@@ -416,12 +440,8 @@ impl Fleet {
                 let skipped = matches!(asked.answer, ReadyAnswer::Skip);
                 let note = self.store().lock().await.build_note_of(&asked.branch, &asked.tip).map_err(|why| self.ledger_fault(why))?;
                 let note = note.ok_or_else(|| self.card_unknown(&asked.branch, &asked.tip))?;
-                // On the train his Looks good keeps the car only once its tests passed at that tip.
-                if !skipped && !card.in_slot && self.train_on() {
-                    if let Some(why) = crate::train_lane::not_passed(note.lane.as_ref()) {
-                        return Err(Refusal::IllegalMove(WireError::raised(TESTS_NOT_PASSED, why, self.run_id())));
-                    }
-                }
+                // His Looks good is kept at once. On the train the Job lands only once the car's tests passed at that tip.
+                let tests_wait = !skipped && !card.in_slot && self.train_on() && crate::train_lane::not_passed(note.lane.as_ref()).is_some();
                 self.store().lock().await.keep_build_note_looked_at(&asked.branch, &asked.tip, &at, Some(if skipped { SKIPPED_KEPT } else { verdict_kept(NoteVerdict::Good) })).map_err(|why| self.ledger_fault(why))?;
                 self.feature_library().looked_good(session, &asked.branch, &asked.tip, &note.about, &at, skipped).await;
                 // His looks-good is his Approve, as an item the Job raised asking for it is: it closes the Job's first
@@ -433,7 +453,7 @@ impl Fleet {
                 self.gates_kept(session).await;
                 let live = self.store().lock().await.session(session).ok().flatten().is_some_and(|row| row.state != SessionState::Ended);
                 if live {
-                    let said = if skipped { skipped_text(&note) } else { landing_text(&note) };
+                    let said = if skipped { skipped_text(&note) } else if tests_wait { waits_text(&note) } else { landing_text(&note) };
                     let _ = self.told_news_by_fleet(session, &said, ipc::Notice::BuildMoved).await;
                 }
             }

@@ -1,0 +1,56 @@
+//! A document a Job wrote as blocks: its card in the thread, a miniature of its first blocks; then read in the reader,
+//! its controls on one row, the request he holds ready to send, notes level with their words, the contents in a menu,
+//! code to copy and run, find, a comment on selected words, and a pick sent from its takes; then a longer one, the
+//! design page written as blocks, with wide tables, prose beside code and two pull request cards. The review sheet is
+//! `blocks_review`'s, a walk of its own so each plays inside Fleet's budget. The documents are the mock's
+//! (`blocks-check-bay.json`, `blocks-better-way-of-working.json`).
+
+use super::{press_on, step, Step, Verb};
+
+const JOB: &str = "Write up the Check bay's first week";
+const CARD: &str = "Document: Sample: a living document, Revision 4";
+const DESIGN: &str = "Reader: A better way of working in Armada";
+
+const PAGE: &str = "Document: Sample: a living document";
+const DESIGN_PAGE: &str = "Document: A better way of working in Armada";
+const DESIGN_CARD: &str = "Document: A better way of working in Armada, Revision 20";
+const TRAIN: &str = "Each card is the Job as Fleet has it now: its state, how far\u{2026}";
+const RUNS: &str = "The newest ten runs. A failed run goes back to its Job with\u{2026}";
+const CODE: &str = "Code: armada check crates/bridge-native:test --changed";
+
+pub static STEPS: &[Step] = &[
+    press_on("A Job that wrote two documents: each card draws the page's first blocks, this one a table", "row", JOB, "article", DESIGN_CARD),
+    step("A wide window leaves room for the page and its notes", Verb::Widen(2400), "article", DESIGN_CARD),
+    step("Above it, the first", Verb::WheelTo("region", "Thread", -200), "article", CARD),
+    step("The first leads with a chart", Verb::Lead("region", "Thread"), "article", CARD),
+    step("Open reads it in the reader, drawn from its blocks", Verb::OpenIn(CARD, "Open"), "region", "Reader: Sample: a living document"),
+    step("The revision and the contents at the left of one row, find and share at the right", Verb::Look, "toolbar", "Reader acts"),
+    step("The request he holds stands at the top of the notes, ready to send", Verb::Look, "button", "Send 1 request"),
+    step("Show unfolds the Job's lines for what changed", Verb::Open("button", "Show what changed"), "list", "What changed"),
+    step("A note stands level with its words; the pointer on it lights the words and the line", Verb::Hover, "button", "Note on \u{201c}a median of 48 seconds\u{201d}"),
+    step("Contents lists the sections, the one he is in marked", Verb::Open("button", "Contents"), "menu", "Contents"),
+    step("A section picked goes to it: each cell of the table keeps room either side", Verb::Open("menuitemcheckbox", "Every check run"), "heading", "Every check run"),
+    step("T opens the contents from the keys", Verb::Key("t"), "menu", "Contents"),
+    step("Code stands with Run and Copy along its top", Verb::Open("menuitemcheckbox", "How it was measured"), "group", CODE),
+    step("Copy puts it on the clipboard and reads Copied for a moment", Verb::PressOn("button", "Copy"), "button", "Copied"),
+    step("Run runs it on his Mac, as a run in the thread does", Verb::Look, "button", "Run"),
+    step("\u{2318}F opens find in the row", Verb::Key("cmd-f"), "searchbox", "Find in the document"),
+    step("Each match is marked, the page at the first, and where it stands beside the box", Verb::Typed("bay"), "searchbox", "Find in the document"),
+    step("Return goes to the next", Verb::Key("enter"), "searchbox", "Find in the document"),
+    step("Another word: the heading it is in, the words under it and the table's cells are marked alike", Verb::Keys(&["backspace", "backspace", "backspace", "r", "u", "n"]), "searchbox", "Find in the document"),
+    step("Esc shuts find", Verb::Key("escape"), "button", "Find"),
+    step("Back at the cards on the train", Verb::Lead("region", PAGE), "group", TRAIN),
+    step("Words selected lower on the page bring a small bar just above them", Verb::Select("group", RUNS), "toolbar", "Selected words"),
+    step("Comment opens its card in the gutter, level with the words", Verb::PressOn("button", "Comment"), "textbox", "Comment"),
+    step("Every key goes to the box: D, R and S are letters while he types", Verb::Typed("Does this read right"), "textbox", "Comment"),
+    step("Esc closes the box, and what he wrote is kept", Verb::Key("escape"), "toolbar", "Reader acts"),
+    step("The contents again", Verb::Open("button", "Contents"), "menu", "Contents"),
+    step("The takes sit at Decide, the Job's pick first", Verb::Open("menuitemcheckbox", "Decide"), "radiogroup", "How many check bays?"),
+    step("Pick a take", Verb::Press, "radio", "Two bays"),
+    step("Send pick sends it to the Job", Verb::Open("button", "Send pick"), "status", "You picked Two bays"),
+    step("The Job's other document opens from its artifacts", Verb::Open("button", "Open page A better way of working in Armada"), "region", DESIGN),
+    step("Decisions: a wide table, its longer words wrapping in their columns", Verb::Lead("region", DESIGN_PAGE), "heading", "Decisions"),
+    step("Prose beside code on a grid, and a table of keys", Verb::Lead("region", DESIGN_PAGE), "heading", "The Job decides the layout"),
+    step("Two pull request cards side by side", Verb::Lead("region", DESIGN_PAGE), "group", "Compile the hot feature in CI"),
+    step("The order of work, a status for each group, and the caution at the end", Verb::Lead("region", DESIGN_PAGE), "heading", "What was not decided or measured"),
+];
