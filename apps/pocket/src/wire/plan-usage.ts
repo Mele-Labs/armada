@@ -33,4 +33,49 @@ export type PlanUsage = {
   windows: PlanWindow[];
   /** When Fleet took the reading. Absent while no session has reported. */
   read_at?: Instant;
+  /**
+   * Every harness besides the agent CLI that is signed in on this Mac, each with its own windows,
+   * in the order Bridge draws them. **`windows` stay the agent CLI's**: empty here is that CLI
+   * alone, as before 5 Dec 2026.
+   */
+  harnesses?: HarnessUsage[];
+};
+
+/** One harness's windows: a second agent CLI's plan, or a proxy's spend. */
+export type HarnessUsage = {
+  /** As a person knows it, from the adapter, so Bridge names it without spelling it. */
+  name: string;
+  /** Which mark and colour Bridge draws it in. */
+  mark: HarnessMark;
+  /**
+   * The harness a running Job names in `SessionRecord.harness` whose turns spend these windows.
+   * Empty where no Job's do now, as an account's while Jobs run through a proxy.
+   */
+  jobs_on?: string;
+  /**
+   * `five_hour` and `seven_day` for a plan, `spend_limit` for a proxy's budget. Banded by Fleet.
+   * Empty until the harness is first read.
+   */
+  windows: PlanWindow[];
+  /** A proxy's spend, beside its `spend_limit` window. Absent on a plan. */
+  spend?: PlanSpend;
+  /** When Fleet last read it. Absent until it has. */
+  read_at?: Instant;
+};
+
+/**
+ * Which of the harnesses besides the agent CLI a row is. A closed set, so Bridge draws each in its
+ * own mark and colour without naming whose it is.
+ */
+export type HarnessMark =
+  /** The second agent CLI a Job may run on, on its own account's plan. */
+  | "second_agent"
+  /** The proxy that agent may run through instead, on a spend budget. */
+  | "spend_proxy";
+
+/** What a proxy's key has spent and may, in cents. */
+export type PlanSpend = {
+  spent_cents: number;
+  /** Absent where the key has no budget, when its `spend_limit` window is absent too. */
+  budget_cents?: number;
 };

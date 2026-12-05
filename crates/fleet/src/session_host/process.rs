@@ -150,6 +150,12 @@ pub trait Processes: Send + Sync + 'static {
     /// Every Codex Job started from now on runs through `proxy`, or on Codex's own account where
     /// it is `None`. A Job already running keeps what it started with.
     fn codex_through(&self, _proxy: Option<adapters::CodexProxy>) {}
+
+    /// What Codex left in `session`'s thread after its turn: its account's windows and the context.
+    /// **Blocking**: it reads a file.
+    fn codex_reading(&self, _session: &str) -> Option<adapters::CodexReading> {
+        None
+    }
 }
 
 /// The agent CLI, as a live process under Fleet.
@@ -493,6 +499,16 @@ impl Processes for ProcessHost {
 
     fn codex_through(&self, proxy: Option<adapters::CodexProxy>) {
         *self.codex_proxy.write().unwrap_or_else(std::sync::PoisonError::into_inner) = proxy;
+    }
+
+    fn codex_reading(&self, session: &str) -> Option<adapters::CodexReading> {
+        let thread = std::fs::read_to_string(self.keepers.join(format!("{session}.codex-thread"))).ok();
+        let mut reading = adapters::codex_reading(Path::new(&self.home), thread.as_deref())?;
+        // The newest thread's windows are the account's all the same, but its context is not this Job's.
+        if thread.is_none() {
+            reading.context = None;
+        }
+        Some(reading)
     }
 }
 

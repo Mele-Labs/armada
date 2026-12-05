@@ -98,6 +98,9 @@ pub use codex_setup::{
     ask_proxy_models, codex_on, codex_sign_in_args, codex_signed_in_args, no_codex_installer, proxy_key_into, CodexInstaller,
     CodexProxy, CodexProxyKeys, BREW_PLACES, CODEX_ACCOUNT_NAME, CODEX_PROXY_KEY_ENV, CODEX_PROXY_NAME, CODEX_PROXY_SERVICE,
 };
+/// What Codex's plan and the proxy's budget have used, read after a turn.
+mod codex_usage;
+pub use codex_usage::{ask_proxy_spend, codex_reading, CodexReading, CODEX_CONTEXT_WINDOW};
 /// Which CLI a hosted Job runs on, chosen per Job.
 mod hosted_harness;
 pub use hosted_harness::{ask_codex_models, codex_models, HostedHarness, CODEX_MODELS};
