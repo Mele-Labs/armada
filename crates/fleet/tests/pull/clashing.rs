@@ -233,6 +233,27 @@ async fn a_file_is_named_to_both_sides_once_and_a_later_file_is_named_alone() {
     assert!(said.contains("`h.txt`") && !said.contains("`f.txt`") && !said.contains("`g.txt`"), "{said}");
 }
 
+/// **A reading older than a rebase names no file the holder no longer changes**: the notice is
+/// built from what each side's worktree changes now, not from what the last check found.
+#[tokio::test]
+async fn a_file_a_rebase_dropped_is_not_named_from_an_older_reading() {
+    let rig = a_rig();
+    rig.a_session_in_slot("sess-a", 1).await;
+    rig.a_session_in_slot("sess-b", 2).await;
+    rig.writes("sess-a", 1, "g.txt", 1, "a's g").await;
+    rig.writes("sess-b", 2, "g.txt", 1, "b's g").await;
+    // The last check also found `f.txt`, which neither side's head changes any more.
+    let pair = Opposed::pair(&Who::Session("sess-a".into()), &Who::Session("sess-b".into()));
+    let found = ["f.txt", "g.txt"].map(String::from).into_iter().collect();
+    rig.fleet.writes().found(&pair, Some(found), None, &Timestamp::from_rfc3339("2026-12-04T00:00:00Z"));
+
+    rig.fleet.clash_announced(&pair).await;
+
+    let told = rig.the_mod_asks("sess-a").await;
+    let [said] = told.as_slice() else { panic!("one message: {told:?}") };
+    assert!(said.contains("`g.txt`") && !said.contains("`f.txt`"), "{said}");
+}
+
 /// **The clash a hosted Session is told is a write clash on its thread**, so a person can name it.
 #[tokio::test]
 async fn a_clash_told_to_a_hosted_session_carries_its_kind() {
