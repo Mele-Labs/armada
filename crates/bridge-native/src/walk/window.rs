@@ -1024,6 +1024,7 @@ impl Render for WalkWindow {
                 )
                 // An option's still opened large covers the app below the bar, whichever panel it was pressed in.
                 .children(crate::option_pictures::over(window, cx))
+                .children(crate::file_view::over(window, cx))
                 // A target its pane has scrolled out of sight shows nothing; its clipped bounds turn inside out and would draw as a stray line.
                 .children(ring.filter(|drawn| drawn.shown.size.width > px(0.) && drawn.shown.size.height > px(0.)).map(|drawn| {
                     let shown = drawn.shown;

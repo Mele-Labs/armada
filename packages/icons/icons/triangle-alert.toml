@@ -40,3 +40,10 @@
   size = "12px"
   status = "Proposed"
   notes = "Proposed 30 Oct 2026 for the walk `workspace-tabs`. On the rule chip or state node of a repository tab, in the caution hue, tooltip `Platform and Mobile differ` naming the Workspaces. The same meaning it has everywhere else: a warning."
+
+[[icons.triangle-alert.usage]]
+  means = "A save refused because the copy changed since it was read, in the viewer's notice"
+  group = "File viewer"
+  size = "16px"
+  status = "Proposed"
+  notes = "Proposed 4 Dec 2026 for the native walk `file-viewer`, for the owner to rule on."

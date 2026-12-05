@@ -896,6 +896,17 @@ impl JobView {
 
     /// A file of the Job's repository, read-only, as Fleet reads it (`GET /sessions/repository_file`).
     /// A path a call named may be absolute, `~/` led or the repository's own; Fleet places each.
+    /// The Job shown and its repository, where a file pressed in its thread opens in the viewer: on mock data only,
+    /// until Fleet answers the viewer.
+    pub(super) fn file_viewer_of(&self, cx: &App) -> Option<(String, String)> {
+        if self.fleet.is_some() || !cx.has_global::<crate::file_view::files::Source>() {
+            return None;
+        }
+        let job = self.shown.clone()?;
+        let repository = self.record(&job, cx)?.manifest_id.clone()?;
+        Some((job, repository.as_str().to_string()))
+    }
+
     pub(super) fn open_file(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
         if self.fleet.is_none() {
             let read = crate::mock::repository_file(&path)

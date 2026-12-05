@@ -1119,6 +1119,10 @@ impl SettingsOverlay {
         if crate::palette::is_up(cx) {
             return false;
         }
+        // So does the file finder, and the file opened over Settings.
+        if crate::file_view::is_up(cx) {
+            return false;
+        }
         // A project's Delete, asked, takes every key until it is answered.
         if self.delete_key(key, window, cx) {
             return true;
