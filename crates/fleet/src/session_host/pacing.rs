@@ -138,6 +138,6 @@ mod tests {
         assert!(pace.ahead);
         assert!(pace.at_reset);
         let back = pace.back_on_pace_at.expect("a time").to_domain().epoch_millis().expect("readable");
-        assert_eq!(back, resetting_in(0), "the hold is told at the reset");
+        assert_eq!(back, resetting_in(WEEK_MS / 2), "the hold is told at the reset");
     }
 }

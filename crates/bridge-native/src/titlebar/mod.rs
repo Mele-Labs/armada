@@ -26,6 +26,8 @@ mod link_panel;
 pub mod offers;
 mod notes_row;
 mod origin;
+pub mod pace;
+mod pace_scenes;
 pub mod parts;
 mod projects;
 pub mod scenes;

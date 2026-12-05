@@ -182,7 +182,7 @@ fn limits(five: (u32, Band, &str), week: (u32, Band, &str)) -> Usage {
 }
 
 /// The usage table on three harnesses: each with its own windows, the proxy's a spend budget with no five-hour window.
-fn harnesses_fixture() -> Vec<Harness> {
+pub(super) fn harnesses_fixture() -> Vec<Harness> {
     let mut proxy = Reading::new(28, Band::Normal, Some("9d 6h"));
     proxy.spend = Some("$14.00 of $50.00 spent".into());
     // The ids the adapter hands over are the shipped marks' own, taken in file order since no source here spells a vendor.
@@ -620,7 +620,10 @@ pub fn apply(name: &str, cx: &mut App) -> Result<(), String> {
             face.build = build_live("build-live-main");
             face.offers = Some(many_offers());
         },
-        other => return Err(format!("no scene named {other}")),
+        other => match super::pace_scenes::named(other) {
+            Some(change) => change,
+            None => return Err(format!("no scene named {other}")),
+        },
     };
     let bar = live(cx).ok_or("no title bar is drawn yet")?;
     bar.update(cx, |bar: &mut TitleBar, cx| {

@@ -1468,6 +1468,46 @@
    "overridden_by_env": null
   },
   {
+   "key": "plan.paceShare",
+   "group": "Agents",
+   "section": "Plan",
+   "title": "Weekly share",
+   "description": "How much of the weekly plan window Armada may use. Past this share of the time elapsed, Fleet holds what it starts in lower Jobs until the week is back on pace.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 1,
+    "max": 100,
+    "unit": "percent"
+   },
+   "default": 100,
+   "value": 100,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
+   "key": "plan.paceMargin",
+   "group": "Agents",
+   "section": "Plan",
+   "title": "Pace margin",
+   "description": "How far past the pace the weekly window may run before it counts as ahead.",
+   "tip": null,
+   "kind": {
+    "kind": "integer",
+    "min": 0,
+    "max": 50,
+    "unit": "percent"
+   },
+   "default": 5,
+   "value": 5,
+   "saved": null,
+   "applies": "live",
+   "pending_restart": false,
+   "overridden_by_env": null
+  },
+  {
    "key": "plan.contextHandoff",
    "group": "Agents",
    "section": "Plan",

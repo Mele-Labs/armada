@@ -113,6 +113,7 @@ mod settings;
 mod since_looked;
 mod sketch;
 mod switches;
+mod pace_hold;
 mod slot_wait;
 mod snooze;
 mod sketch_png;

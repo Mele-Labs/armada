@@ -23,6 +23,7 @@ pub mod feature_gallery;
 pub mod file_viewer;
 pub mod first_mate;
 pub mod harness_picker;
+pub mod usage_pacing;
 pub mod leads;
 pub mod fleet;
 pub mod ideas_tab;
@@ -450,6 +451,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::Jobs,
         scenario: "job-view-composer",
         steps: harness_picker::STEPS,
+    },
+    Walk {
+        name: usage_pacing::NAME,
+        title: "Fleet paces the week: the weekly ring against its pace, a Job held while the week is ahead, and the share and margin in Settings",
+        screen: Screen::Jobs,
+        scenario: "usage-pacing",
+        steps: usage_pacing::STEPS,
     },
     Walk {
         name: "first-mate",

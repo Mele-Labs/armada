@@ -66,11 +66,25 @@ fn arc(centre: Point<Pixels>, radius: f32, stroke: f32, from: f32, run: f32) -> 
     path.build().ok()
 }
 
+/// A short stroke across a ring at `turn` of the way round: where the week's pace is.
+fn tick(centre: Point<Pixels>, radius: f32, stroke: f32, turn: f32) -> Option<gpui::Path<Pixels>> {
+    let tau = std::f32::consts::TAU;
+    let reach = stroke / 2. + 0.75;
+    let mut path = PathBuilder::stroke(px(1.));
+    path.move_to(on_circle(centre, radius - reach, turn * tau));
+    path.line_to(on_circle(centre, radius + reach, turn * tau));
+    path.build().ok()
+}
+
+/// Where a ring's pace tick sits and the ink it is drawn in.
+type Tick = Option<(f32, Hsla)>;
+
 /// What one ring paints: its fill and how far it runs, from where.
 struct Ring {
     ink: Hsla,
     from: f32,
     run: f32,
+    tick: Tick,
 }
 
 fn rings(track: Hsla, rings: Vec<Ring>) -> impl IntoElement {
@@ -86,6 +100,9 @@ fn rings(track: Hsla, rings: Vec<Ring>) -> impl IntoElement {
                 if let Some(path) = arc(centre, radius, STROKE, one.from, one.run) {
                     window.paint_path(path, one.ink);
                 }
+                if let Some(path) = one.tick.and_then(|(turn, ink)| tick(centre, radius, STROKE, turn).map(|path| (path, ink))) {
+                    window.paint_path(path.0, path.1);
+                }
             }
         },
     )
@@ -97,15 +114,22 @@ struct Slot {
     radius: f32,
     ink: Hsla,
     run: f32,
+    tick: Tick,
 }
 
 /// The five-hour band's slots from the outside in, then the weekly band's, a harness each, in the table's order.
 fn slots_of(harnesses: &[Harness], look: &Look) -> Vec<Slot> {
     let inks = |hue: Hue| look.color(hue_token(hue));
-    let five: Vec<(Hue, f32)> = harnesses.iter().filter_map(|one| one.five.as_ref().map(|reading| (one.hue, reading.arc))).collect();
-    let week: Vec<(Hue, f32)> = harnesses.iter().filter_map(|one| one.week.as_ref().map(|reading| (one.hue, reading.arc))).collect();
+    let mark = look.color(token::FG_DEFAULT);
+    let five: Vec<(Hue, f32, Tick)> = harnesses.iter().filter_map(|one| one.five.as_ref().map(|reading| (one.hue, reading.arc, None))).collect();
+    let week: Vec<(Hue, f32, Tick)> = harnesses
+        .iter()
+        .filter_map(|one| one.week.as_ref().map(|reading| (one.hue, reading.arc, reading.pace.map(|pace| (pace.at, mark)))))
+        .collect();
     let weekly_from = OUTSIDE - PITCH * five.len() as f32 - BETWEEN;
-    let band = |from: f32, arcs: Vec<(Hue, f32)>| arcs.into_iter().enumerate().map(|(at, (hue, run))| Slot { radius: from - PITCH * at as f32, ink: inks(hue), run }).collect::<Vec<_>>();
+    let band = |from: f32, arcs: Vec<(Hue, f32, Tick)>| {
+        arcs.into_iter().enumerate().map(|(at, (hue, run, tick))| Slot { radius: from - PITCH * at as f32, ink: inks(hue), run, tick }).collect::<Vec<_>>()
+    };
     let mut slots = band(OUTSIDE, five);
     slots.extend(band(weekly_from, week));
     slots
@@ -122,6 +146,11 @@ fn nested(track: Hsla, slots: Vec<Slot>) -> impl IntoElement {
                 }
                 if let Some(path) = arc(centre, one.radius, THIN, 0., one.run) {
                     window.paint_path(path, one.ink);
+                }
+                if let Some((turn, ink)) = one.tick {
+                    if let Some(path) = tick(centre, one.radius, THIN, turn) {
+                        window.paint_path(path, ink);
+                    }
                 }
             }
         },
@@ -149,6 +178,9 @@ fn harness_said(one: &Harness) -> String {
     let mut parts = vec![one.name.to_string()];
     parts.extend(window("5-hour limit", &one.five));
     parts.extend(window("Weekly limit", &one.week));
+    if one.week.as_ref().and_then(|reading| reading.pace).is_some_and(|pace| pace.ahead) {
+        parts.push("ahead of pace".to_string());
+    }
     parts.push(if one.jobs == 1 { "1 Job".to_string() } else { format!("{} Jobs", one.jobs) });
     parts.join(", ")
 }
@@ -188,7 +220,7 @@ impl TitleBar {
                             .tooltip(tip("Analyzing Usage"))
                             .child(div().size(side).with_animation("plan-usage-sweep", gpui::Animation::new(period).repeat(), move |holder, at| {
                                 // An arc of a quarter on each track: the outer clockwise, the inner reversed.
-                                holder.child(rings(track, vec![Ring { ink, from: at, run: 0.25 }, Ring { ink, from: 1. - at, run: 0.25 }]))
+                                holder.child(rings(track, vec![Ring { ink, from: at, run: 0.25, tick: None }, Ring { ink, from: 1. - at, run: 0.25, tick: None }]))
                             }))),
                         Role::Image,
                         "Analyzing Usage",
@@ -198,13 +230,16 @@ impl TitleBar {
             }
             Usage::Limits(limits) => {
                 let name: SharedString = Usage::meter_name(limits).into();
-                let drawn: Vec<Ring> = limits.iter().map(|one| Ring { ink: tone_of(one.band, look), from: 0., run: one.arc }).collect();
+                let drawn: Vec<Ring> = limits.iter().map(|one| Ring { ink: tone_of(one.band, look), from: 0., run: one.arc, tick: one.pace.map(|pace| (pace.at, look.color(token::FG_DEFAULT))) }).collect();
                 // Beside the machine's own agent, each ring is a band of arcs in the harnesses' colours.
                 let slots = (!self.face.harnesses.is_empty()).then(|| slots_of(&self.face.harnesses, look));
                 let side = if slots.is_some() { px(SIDE_NESTED) } else { side };
                 // The middle is narrower between the thin bands, so the weekly percent is set a point smaller.
                 let figure_size = if slots.is_some() { px(8.) } else { px(9.) };
-                let weekly: Option<SharedString> = limits.iter().find(|one| one.name == "Weekly limit").map(|one| one.percent.to_string().into());
+                let weekly: Option<(SharedString, Hsla)> = limits.iter().find(|one| one.name == "Weekly limit").map(|one| {
+                    // The figure is plain text, and warns only for being ahead of the pace.
+                    (one.percent.to_string().into(), if one.ahead() { tone_of(Band::Warning, look) } else { look.color(token::FG_DEFAULT) })
+                });
                 let bell = self.face.downshift.as_ref().and_then(|(state, until)| offer_of(state, until).attention);
                 let at = std::rc::Rc::clone(&self.at.meter);
                 Some(
@@ -244,7 +279,7 @@ impl TitleBar {
                                         Some(slots) => holder.child(nested(track, slots)),
                                         None => holder.child(rings(track, drawn)),
                                     }))
-                                    .children(weekly.map(|figure| {
+                                    .children(weekly.map(|(figure, figure_ink)| {
                                         div()
                                             .absolute()
                                             .top_0()
@@ -256,7 +291,7 @@ impl TitleBar {
                                             .font_family(mono(look))
                                             .text_size(figure_size)
                                             .line_height(px(10.))
-                                            .text_color(look.color(token::FG_DEFAULT))
+                                            .text_color(figure_ink)
                                             .child(figure)
                                     })),
                             )

@@ -195,7 +195,7 @@ pub fn jobs(scenario: &str) -> Result<Vec<SessionRecord>, String> {
 pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     let bytes: &[u8] = match scenario {
         // `jobs-snoozed` is the same Jobs with the first snoozed, on a clock of its own (`fixed_now`).
-        "jobs-many" | "queue-stuck" | "jobs-snoozed" | "job-view" | "job-for-you" | "job-questions" | "job-reasoning" | "run-commands" | "workflow-card" => include_bytes!("../fixtures/jobs-many.json"),
+        "jobs-many" | "queue-stuck" | "jobs-snoozed" | "usage-pacing" | "job-view" | "job-for-you" | "job-questions" | "job-reasoning" | "run-commands" | "workflow-card" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, with what Fleet asks him itself in the Cockpit's Needs you (`fleet_asks`).
         "fleet-asks" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, the first Job's two questions answered from the review sheet (`asks_answered`).
@@ -652,6 +652,9 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
             one.activity = Some(ipc::SessionActivity { now: Some("Reading page_votes.rs".into()), ..Default::default() });
         }
     }
+    if scenario == "usage-pacing" {
+        pace_held(&mut sessions);
+    }
     // The first Job needs him and is snoozed until the afternoon: Fleet pauses it, and it keeps its items and raises nothing.
     if scenario == "jobs-snoozed" {
         if let (Some(one), Some(now)) = (sessions.iter_mut().find(|one| one.id.as_str() == "mock-01"), fixed_now()) {
@@ -1006,6 +1009,15 @@ fn review_asks_ages(sessions: &mut [SessionRecord], ages: &[(&str, i64)]) {
     }
 }
 
+/// Audit the docs index is held while the week is ahead of its pace, and resumes at four o'clock on the same clock.
+fn pace_held(sessions: &mut [SessionRecord]) {
+    use chrono::TimeZone;
+    let resumes = chrono::Local.with_ymd_and_hms(2026, 11, 13, 16, 0, 0).single().map(|at| crate::snooze::instant_of(at.with_timezone(&chrono::Utc)));
+    if let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == "mock-04") {
+        one.pace_held = Some(ipc::PaceHeld { resumes_at: resumes, at_reset: false });
+    }
+}
+
 /// The claims walk's waits by Job, each moved to the run's clock so it reads as long as it was written.
 /// Audit the docs index waits for a slot, second in line for twelve minutes. Native Bridge foundation holds slot 9 and
 /// has been quiet forty minutes, so Free offers it; Pocket sign-in holds slot 4 and is working, so Free leaves it.
@@ -1047,12 +1059,12 @@ fn claim_waits(sessions: &mut [SessionRecord]) -> Result<(), String> {
     Ok(())
 }
 
-/// The moment `jobs-snoozed` counts from, so the times a snooze names read the same on every run and in every
+/// The moment `jobs-snoozed` and `usage-pacing` count from, so the times they name read the same on every run and in every
 /// zone: 14:02 on 13 Nov 2026, local. `None` for any other scenario, which reads the real clock.
 pub fn fixed_now() -> Option<chrono::DateTime<chrono::Local>> {
     use chrono::TimeZone;
     let held = SCENARIO.lock().ok()?;
-    if *held != "jobs-snoozed" {
+    if !matches!(held.as_str(), "jobs-snoozed" | "usage-pacing") {
         return None;
     }
     chrono::Local.with_ymd_and_hms(2026, 11, 13, 14, 2, 0).single()

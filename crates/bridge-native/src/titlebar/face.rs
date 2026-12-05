@@ -17,6 +17,7 @@ use ipc::{
     RefreshClaim, RepositorySummary, RunCloud, RunPlace,
 };
 
+use super::pace::{mark_of, PaceMark};
 use crate::link::LinkState;
 use crate::runtime_file::Presence;
 
@@ -66,6 +67,8 @@ pub struct Limit {
     pub arc: f32,
     pub band: Band,
     pub resets_in: Option<SharedString>,
+    /// Where the week's pace is on a weekly ring, where Fleet reads one.
+    pub pace: Option<PaceMark>,
 }
 
 impl Limit {
@@ -78,7 +81,7 @@ impl Limit {
     }
 
     fn new(name: &'static str, percent: u32, band: Band, resets_in: Option<&str>) -> Limit {
-        Limit { name, percent, arc: (percent.min(100) as f32) / 100., band, resets_in: resets_in.map(SharedString::from) }
+        Limit { name, percent, arc: (percent.min(100) as f32) / 100., band, resets_in: resets_in.map(SharedString::from), pace: None }
     }
 }
 
@@ -95,7 +98,8 @@ pub fn usage_of(read: Option<&ipc::PlanUsage>, now: DateTime<Utc>) -> Usage {
                 "seven_day" => "Weekly limit",
                 _ => return None,
             };
-            Some(Limit::new(name, window.percent_used.min(100), band_of(window.band), resets_of(window, now).as_deref()))
+            let limit = Limit::new(name, window.percent_used.min(100), band_of(window.band), resets_of(window, now).as_deref());
+            Some(if window.kind == "seven_day" { limit.with_pace(mark_of(read)) } else { limit })
         })
         .collect();
     if !limits.is_empty() {
@@ -140,11 +144,13 @@ pub struct Reading {
     pub resets_in: Option<SharedString>,
     /// A proxy's spend against its budget, said whole, for the cell's tooltip.
     pub spend: Option<SharedString>,
+    /// Where the week's pace is, on the machine's own agent's weekly window.
+    pub pace: Option<PaceMark>,
 }
 
 impl Reading {
     pub fn new(percent: u32, band: Band, resets_in: Option<&str>) -> Reading {
-        Reading { percent: percent.min(100), arc: (percent.min(100) as f32) / 100., band, resets_in: resets_in.map(SharedString::from), spend: None }
+        Reading { percent: percent.min(100), arc: (percent.min(100) as f32) / 100., band, resets_in: resets_in.map(SharedString::from), spend: None, pace: None }
     }
 }
 
@@ -186,7 +192,7 @@ pub fn harnesses_of(read: Option<&ipc::PlanUsage>, jobs: &[ipc::SessionRecord], 
         icon: read.agent_icon.clone().into(),
         hue: Hue::Primary,
         five: window(&read.windows, &["five_hour"]),
-        week: window(&read.windows, &["seven_day"]),
+        week: window(&read.windows, &["seven_day"]).map(|week| week.with_pace(mark_of(read))),
         jobs: own,
     }];
     rows.extend(read.harnesses.iter().map(|one| {
@@ -245,7 +251,9 @@ pub enum Usage {
 impl Usage {
     /// The meter button's name: each limit and its percent, joined by `, `.
     pub fn meter_name(limits: &[Limit]) -> String {
-        limits.iter().map(|one| format!("{} {}%", one.name, one.percent)).collect::<Vec<_>>().join(", ")
+        let mut said: Vec<String> = limits.iter().map(|one| format!("{} {}%", one.name, one.percent)).collect();
+        said.extend(super::pace::ahead_said(limits).map(String::from));
+        said.join(", ")
     }
 }
 
