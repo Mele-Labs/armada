@@ -105,10 +105,16 @@ impl Files for FleetFiles {
         chosen(&served, members, lone)
     }
 
-    // No route answers every path of his checkout: `search_files` gives every path only in a Job's copy, and the best
-    // 50 in a checkout.
-    fn find(&self, _repository: &str) -> Vec<String> {
-        Vec::new()
+    // Fleet keeps the checkout's listing, and ranks and cuts it to the best 50 for what was typed.
+    fn find(&self, repository: &str, query: &str) -> Vec<String> {
+        let route = format!("/manifest/files?q={}&manifest_id={}", percent_encoded(query), percent_encoded(repository));
+        match self.read_as::<ipc::FilesFound>(&route, "FilesFound") {
+            Ok(found) => found.paths,
+            Err(why) => {
+                Note::warn("the finder could not search a repository's files").field("repository", repository).field("why", why.to_string()).emit();
+                Vec::new()
+            }
+        }
     }
 
     fn copies(&self, repository: &str) -> Vec<CopyChoice> {

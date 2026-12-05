@@ -38,14 +38,16 @@ pub struct Finder {
     keys: Option<Subscription>,
     focus: FocusHandle,
     back: Option<FocusHandle>,
-    repositories: Vec<Repository>,
-    /// None until the files are read.
+    /// None until the repositories are read.
+    repositories: Option<Vec<Repository>>,
+    /// The files answered for the field's text; None until the first answer.
     files: Option<Vec<Found>>,
     rows: Vec<Row>,
     lines: Option<(u32, u32)>,
     state: ListState,
     cursor: usize,
     _load: Task<()>,
+    _search: Task<()>,
 }
 
 impl Finder {
@@ -65,21 +67,9 @@ impl Finder {
         let lone = bar.as_ref().and_then(|bar| bar.read(cx).face.lone_repository().map(str::to_string));
         let source = files::source(cx);
         let load = cx.spawn_in(window, async move |this, cx| {
-            let read = cx
-                .background_executor()
-                .spawn(async move {
-                    let repositories = source.repositories(project.as_deref(), lone.as_deref());
-                    let mut found = Vec::new();
-                    for (at, repository) in repositories.iter().enumerate() {
-                        for path in source.find(&repository.id) {
-                            found.push(Found { repository: at, folded: path.to_lowercase(), path });
-                        }
-                    }
-                    (repositories, found)
-                })
-                .await;
+            let repositories = cx.background_executor().spawn(async move { source.repositories(project.as_deref(), lone.as_deref()) }).await;
             let _ = this.update(cx, |this, cx| {
-                (this.repositories, this.files) = (read.0, Some(read.1));
+                this.repositories = Some(repositories);
                 let text = this.query.read(cx).value().to_string();
                 this.relist(&text, cx);
             });
@@ -100,47 +90,55 @@ impl Finder {
             keys: Some(keys),
             focus: cx.focus_handle(),
             back,
-            repositories: Vec::new(),
+            repositories: None,
             files: None,
             rows: Vec::new(),
             lines: None,
             state: ListState::new(0, ListAlignment::Top, px(200.)),
             cursor: 0,
             _load: load,
+            _search: Task::ready(()),
         }
+    }
+
+    fn listed(&self) -> &[Repository] {
+        self.repositories.as_deref().unwrap_or_default()
     }
 
     pub fn holds_keys(&self, _window: &Window, _cx: &App) -> bool {
         self.keys.is_some()
     }
 
+    /// Ask each repository for the field's text, off the main thread; the typed path on this Mac is its own row.
     fn relist(&mut self, text: &str, cx: &mut Context<Self>) {
         let (typed, lines) = super::parse_lines(text.trim());
         self.lines = lines;
-        self.rows = if typed.starts_with('/') || typed.starts_with('~') {
-            vec![Row::Mac(typed.to_string())]
-        } else {
-            let wanted = typed.to_lowercase();
-            let mut scored: Vec<(u32, usize, Row)> = self
-                .files
-                .iter()
-                .flatten()
-                .enumerate()
-                .filter_map(|(at, found)| {
-                    // A file whose name holds the letters comes before one where only its folders do.
-                    let named = found.path.len() - super::name_of(&found.path).len();
-                    let (score, lit) = match crate::new_project::fuzzy(&wanted, &found.folded[named..]) {
-                        Some((score, lit)) => (score, lit.into_iter().map(|at| at + named).collect()),
-                        None => crate::new_project::fuzzy(&wanted, &found.folded).map(|(score, lit)| (score + 8, lit))?,
-                    };
-                    Some((score, at, Row::File { at, lit }))
-                })
-                .collect();
-            if !wanted.is_empty() {
-                scored.sort_by_key(|(score, at, _)| (*score, *at));
-            }
-            scored.into_iter().map(|(_, _, row)| row).collect()
-        };
+        if typed.starts_with('/') || typed.starts_with('~') {
+            self._search = Task::ready(());
+            self.show(vec![Row::Mac(typed.to_string())], cx);
+            return;
+        }
+        // The repositories' read asks for the field's text once it is done.
+        let Some(repositories) = &self.repositories else { return };
+        let ids: Vec<String> = repositories.iter().map(|one| one.id.clone()).collect();
+        let (source, asked, typed) = (files::source(cx), text.to_string(), typed.to_string());
+        self._search = cx.spawn(async move |this, cx| {
+            let wanted = typed.clone();
+            let found = cx.background_executor().spawn(async move { merged(ids.iter().map(|id| source.find(id, &wanted)).collect()) }).await;
+            let _ = this.update(cx, |this, cx| {
+                // An answer to text he has since changed is dropped; the answer to what the field holds follows it.
+                if this.query.read(cx).value().to_string() != asked {
+                    return;
+                }
+                let rows = ranked(&typed, &found);
+                this.files = Some(found);
+                this.show(rows, cx);
+            });
+        });
+    }
+
+    fn show(&mut self, rows: Vec<Row>, cx: &mut Context<Self>) {
+        self.rows = rows;
         self.cursor = 0;
         self.state.reset(self.rows.len());
         self.state.scroll_to_reveal_item(0);
@@ -169,7 +167,7 @@ impl Finder {
         let (root, path) = match self.rows.get(self.cursor) {
             Some(Row::File { at, .. }) => {
                 let Some(found) = self.files.as_ref().and_then(|files| files.get(*at)) else { return };
-                (Root::Repository(self.repositories[found.repository].id.clone()), found.path.clone())
+                (Root::Repository(self.listed()[found.repository].id.clone()), found.path.clone())
             }
             Some(Row::Mac(path)) => (Root::Mac, path.clone()),
             None => return,
@@ -201,11 +199,11 @@ impl Finder {
         let look = cx.look();
         let Some(row) = self.rows.get(ix) else { return div().into_any_element() };
         let on = ix == self.cursor;
-        let several = self.repositories.len() > 1;
+        let several = self.listed().len() > 1;
         let (path, lit, repository, name) = match row {
             Row::File { at, lit } => {
                 let Some(found) = self.files.as_ref().and_then(|files| files.get(*at)) else { return div().into_any_element() };
-                let repository = &self.repositories[found.repository];
+                let repository = &self.listed()[found.repository];
                 let name = if several { format!("{}, {}", found.path, repository.name) } else { found.path.clone() };
                 (found.path.clone(), lit.clone(), several.then_some(repository), name)
             }
@@ -247,6 +245,33 @@ impl Finder {
         let row = if on { row.bg(look.color(token::SURFACE_ROW_SELECTED)) } else { row.hover(|style| style.bg(look.color(token::SURFACE_ROW_HOVER))) };
         labelled(row, Role::ListBoxOption, name).into_any_element()
     }
+}
+
+/// Each repository's answer as the finder's files, in the order of its repositories.
+fn merged(answers: Vec<Vec<String>>) -> Vec<Found> {
+    answers.into_iter().enumerate().flat_map(|(repository, paths)| paths.into_iter().map(move |path| Found { repository, folded: path.to_lowercase(), path })).collect()
+}
+
+/// The files that hold `typed`'s letters, best first across every repository, with where the letters matched.
+fn ranked(typed: &str, files: &[Found]) -> Vec<Row> {
+    let wanted = typed.to_lowercase();
+    let mut scored: Vec<(u32, usize, Row)> = files
+        .iter()
+        .enumerate()
+        .filter_map(|(at, found)| {
+            // A file whose name holds the letters comes before one where only its folders do.
+            let named = found.path.len() - super::name_of(&found.path).len();
+            let (score, lit) = match crate::new_project::fuzzy(&wanted, &found.folded[named..]) {
+                Some((score, lit)) => (score, lit.into_iter().map(|at| at + named).collect()),
+                None => crate::new_project::fuzzy(&wanted, &found.folded).map(|(score, lit)| (score + 8, lit))?,
+            };
+            Some((score, at, Row::File { at, lit }))
+        })
+        .collect();
+    if !wanted.is_empty() {
+        scored.sort_by_key(|(score, at, _)| (*score, *at));
+    }
+    scored.into_iter().map(|(_, _, row)| row).collect()
 }
 
 /// A repository's name on a row: filled in its own hue.
@@ -414,5 +439,28 @@ impl Render for Finder {
         )
         .with_priority(3)
         .into_any_element()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{merged, ranked, Row};
+
+    #[test]
+    fn file_view_finder_ranks_every_repository_answer_together() {
+        let files = merged(vec![vec!["docs/cart/notes.md".into(), "src/checkout/Cart.rs".into()], vec!["web/cart.ts".into(), "web/basket.ts".into()]]);
+        let listed = ranked("cart", &files);
+        let rows: Vec<(usize, &str)> = listed
+            .iter()
+            .map(|row| match row {
+                Row::File { at, .. } => (files[*at].repository, files[*at].path.as_str()),
+                Row::Mac(path) => (usize::MAX, path.as_str()),
+            })
+            .collect();
+        // Both repositories' names that hold the letters come first, then the file only its folders match; a path
+        // without the letters is gone.
+        assert_eq!(rows, vec![(0, "src/checkout/Cart.rs"), (1, "web/cart.ts"), (0, "docs/cart/notes.md")]);
+        // What an empty field asks for stands in the order it was answered.
+        assert_eq!(ranked("", &files).len(), 4);
     }
 }

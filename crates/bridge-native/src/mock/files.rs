@@ -144,7 +144,8 @@ impl Files for MockFiles {
         ["armada", "sample-web", "sample-api"].into_iter().map(named).collect()
     }
 
-    fn find(&self, repository: &str) -> Vec<String> {
+    // Every path, whatever was typed: the finder's own ranking narrows them.
+    fn find(&self, repository: &str, _query: &str) -> Vec<String> {
         listed(repository).iter().map(|path| path.to_string()).collect()
     }
 

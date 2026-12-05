@@ -71,8 +71,8 @@ pub enum Saved {
 pub trait Files: Send + Sync {
     /// The repositories of `project`, or the lone repository the window is on, or every one with neither.
     fn repositories(&self, project: Option<&str>, lone: Option<&str>) -> Vec<Repository>;
-    /// Every file path in a repository's checkout.
-    fn find(&self, repository: &str) -> Vec<String>;
+    /// The paths of a repository's checkout that hold `query`'s letters, asked again as he types.
+    fn find(&self, repository: &str, query: &str) -> Vec<String>;
     /// The checkout first, then each live Job's copy of the repository.
     fn copies(&self, repository: &str) -> Vec<CopyChoice>;
     fn read(&self, place: &Place, copy: &Copy) -> Option<Read>;
