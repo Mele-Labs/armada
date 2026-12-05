@@ -66,6 +66,12 @@ export type ValuesSet = {
    * Absent offers nothing. A tool the repository does not define is left out of the offer.
    */
   review_on_new_pr?: string[];
+  /**
+   * The agent a review run about a pull request in one of the project's repositories is asked on, by a name
+   * `runs_on` gives. **A project's only**, and Fleet refuses one in Kit's values, 422
+   * `fleet.project_values_refused`, as it does a name it does not know. Absent is `models.reviewHarness`.
+   */
+  review_harness?: string;
 };
 
 /**

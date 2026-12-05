@@ -597,7 +597,9 @@ mod tests {
             width: checks_runner::CheckWidth::read(1),
             port: 1,
             attachments: home.path().join("attachments"),
-            codex: None,
+            codex: RwLock::new(None),
+            codex_proxy: RwLock::new(None),
+            harness: HostedHarness::AgentCli,
         };
         let mut start = Start {
             directory: home.path().to_string_lossy().to_string(),
@@ -608,6 +610,7 @@ mod tests {
             fork_cut: None,
             note: None,
             name: String::from("job"),
+            harness: HostedHarness::AgentCli,
             model: None,
             models: Vec::new(),
             effort: None,
