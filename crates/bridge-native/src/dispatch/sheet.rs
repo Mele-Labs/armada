@@ -1656,10 +1656,10 @@ impl Hears for DispatchSheet {
         Some((self.voice, talk::source_for(self.voice, !self.live, Default::default)))
     }
 
-    /// Heard words join the request; nothing is started by them.
-    fn heard_words(&mut self, words: Vec<String>, window: &mut Window, cx: &mut Context<Self>) {
+    /// What is heard shows in the request; nothing is started by it.
+    fn heard(&mut self, shown: &mut talk::Shown, transcript: &str, window: &mut Window, cx: &mut Context<Self>) {
         self.plain_words(window, cx);
-        let next = talk::joined_all(self.words(cx), &words);
+        let next = shown.show(&self.words(cx), transcript);
         self.request.update(cx, |state, cx| {
             state.set_value(next.clone(), window, cx);
             end_of(state, &next, window, cx);
