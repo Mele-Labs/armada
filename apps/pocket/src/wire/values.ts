@@ -39,6 +39,16 @@ export type ValuesSet = {
    */
   jobs_at_once?: number;
   /**
+   * Whether a Job offers its branch for the person to try in his build before it lands. Nothing reads it yet to
+   * change how a Job runs.
+   */
+  preview?: boolean;
+  /**
+   * How many versions of one change a Job makes side by side, a number from 1 to 6. Fleet refuses another,
+   * 422 `fleet.project_values_refused`. Nothing reads it yet to change how a Job runs.
+   */
+  versions?: number;
+  /**
    * How a Job in the project lands its work: `auto_land`, `open_pr`, `keep_local` or `ask`. Fleet refuses another
    * word, 422 `fleet.project_values_refused`. Unset at every layer, the first answer to the delivery question
    * is kept here.
@@ -79,10 +89,25 @@ export type LookSet = {
    */
   board?: BoardLayout;
   /**
+   * The places the project's window draws and the page it opens on. **A project's own**, as the board is: absent is
+   * none saved, and Bridge draws every place. Ids are Bridge's words, kept as written whether or not a build knows
+   * them. Fleet refuses an empty id, 422 `fleet.project_values_refused`.
+   */
+  places?: PlacesSet;
+  /**
    * The live metrics the project's dashboard reads, **a project's own** as the board is: absent is none kept.
    * `save_metric` and `remove_metric` change this alone. `docs/practices/protocol/projects.md`, *Metrics*.
    */
   metrics?: MetricRecipe[];
+};
+
+/**
+ * A project's places: `order` the ids of the places its window draws, in order (`[]` draws none), and `first` the id
+ * of the one it opens on, absent leaving that to Bridge.
+ */
+export type PlacesSet = {
+  order: string[];
+  first?: string;
 };
 
 /**
