@@ -2702,7 +2702,8 @@ The protocol ID moves with `crates/ipc/src` and the operation files, and there i
 | --- | --- | --- |
 | `start_lessons_session` | Bridge writes, Fleet reads | The ids of the open items one Job takes, in the order its brief lists them. Answered with each item `agreed` and its `session_proposed` the one Job, and the brief sent as that Job's first message. Pressed again on items that stand with one Job, it answers with that Job and starts nothing |
 
-Added on the same day, before it landed: `LessonsSessionStarted.filed`, a list of `LessonFiled { lesson_id, how, issue?, why? }` with `FiledHow` `filing`, `filed`, `added` or `refused`, and `RetroItem.for_cleanup` and `RetroItem.cleanup_filing`. Where the items' repository keeps a cleanup queue the press is answered at once with each item `filing`, starts no Job, and leaves `session_id` and `brief` empty; each item's `cleanup_filing` on the retro read says where it lands.
+Added on the same day, before it landed: `LessonsSessionStarted.filed`, a list of `LessonFiled { lesson_id, how, issue?, why? }` with `FiledHow` `filing`, `filed`, `added` or `refused`, and `RetroItem.for_cleanup` and `RetroItem.cleanup_filing`.
+Where the items' repository keeps a cleanup queue the press is answered at once with each item `filing`, starts no Job, and leaves `session_id` and `brief` empty; each item's `cleanup_filing` on the retro read says where it lands.
 
 **Why.**
 The owner ruled that his retro items tick and one press gives them all to one Job, with Resolve alone kept for one item.
