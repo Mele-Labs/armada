@@ -1522,6 +1522,7 @@ fn route_of(act: &str) -> Option<&'static str> {
         "stop" => "/sessions/stop",
         "pause" => "/sessions/pause",
         "resume" => "/sessions/resume",
+        "snooze" | "wake" => "/sessions/snooze",
         "name" => "/sessions/name",
         "land" => "/sessions/auto_land",
         "release" => "/sessions/release_holds",

@@ -2919,16 +2919,16 @@ impl JobsList {
             return false;
         }
         let Some(row) = self.focused.as_ref().and_then(|id| self.rows().find(|row| &row.id == id)).filter(|row| !row.ended && row.queued.is_none()) else { return false };
-        // A Job on another Mac is paused there: the key does nothing here.
-        if self.record(&row.id).is_some_and(|job| !crate::pairing::Here::acts_here(job)) {
-            return true;
-        }
         let session_id = ipc::SessionId::carried(row.id.to_string());
         let body = if row.paused {
             ("/sessions/resume", ipc::encode(&ipc::ResumeSession { session_id }))
         } else {
             ("/sessions/pause", ipc::encode(&ipc::PauseSession { session_id }))
         };
+        // Fleet carries both to the Mac that holds the Job; a route that did not cross would do nothing here.
+        if self.record(&row.id).is_some_and(|job| crate::pairing::refusal_to(job, body.0, cx).is_some()) {
+            return true;
+        }
         send(self.port(cx), body.0, body.1.map_err(|why| format!("{why:?}")), cx);
         true
     }
@@ -3343,16 +3343,20 @@ impl JobsList {
         let (pause, label, icon) = if row.paused { ("resume", "Resume", "play") } else { ("pause", "Pause", "circle-pause") };
         // A Job on another Mac is read here: its acts are shown, off, with why (`crate::pairing`).
         let off: Option<SharedString> = self.record(&id).and_then(|job| crate::pairing::refusal(job, cx)).map(Into::into);
+        // Fleet carries Pause, Resume, Snooze and Wake now to the Mac that holds the Job, so they stay on.
+        let off_to = |path: &str| -> Option<SharedString> { self.record(&id).and_then(|job| crate::pairing::refusal_to(job, path, cx)).map(Into::into) };
+        let pause_off = off_to(if row.paused { "/sessions/resume" } else { "/sessions/pause" });
+        let snooze_off = off_to("/sessions/snooze");
         let act = |id: &'static str, label: &str, icon: Option<&'static str>, danger: bool| match &off {
             Some(why) => Entry::Item { id, label: label.to_string().into(), icon, danger, key: None, off: Some(why.clone()) },
             None => Entry::Act { id, label: label.to_string().into(), icon, danger },
         };
         let mut entries = vec![
-            Entry::Item { id: pause, label: label.into(), icon: Some(icon), danger: false, key: Some("P".into()), off: off.clone() },
+            Entry::Item { id: pause, label: label.into(), icon: Some(icon), danger: false, key: Some("P".into()), off: pause_off },
             // Fleet moves the mark, or clears it where this Job holds it, and refuses an ended Job (`fleet.session_not_prioritisable`).
             act("prioritise", if row.prioritised { "Stop prioritising" } else { "Prioritise" }, Some("arrow-up-to-line"), false),
             match crate::snooze::menu_item(row.snoozed.is_some()) {
-                Entry::Item { id, label, icon, danger, key, .. } => Entry::Item { id, label, icon, danger, key, off: off.clone() },
+                Entry::Item { id, label, icon, danger, key, .. } => Entry::Item { id, label, icon, danger, key, off: snooze_off },
                 other => other,
             },
             act("name", "Name it for me", Some("wand-sparkles"), false),
