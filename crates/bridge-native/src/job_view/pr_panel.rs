@@ -1724,7 +1724,7 @@ impl JobView {
                         .cursor_pointer()
                         .hover(move |style| style.bg(lit))
                         .child(glyph(look, if panel.queue_open { "chevron-up" } else { "chevron-down" }, Size::Small, hue))
-                        .child(gpui::canvas(move |bounds, _, _| from.set(Some(bounds)), |_, _, _, _| {}).absolute().size_full())
+                        .child(gpui::canvas(move |bounds, _, _| from.set(Some(bounds)), |_, _, _, _| {}).absolute().top_0().left_0().size_full())
                         .on_click(cx.listener(|this, _, window, cx| this.toggle_queue_card(window, cx)))
                 })
                 .when(on, |button| button.cursor_pointer().hover(move |style| style.bg(lit)))
@@ -2441,8 +2441,8 @@ mod tests {
     }
 
     #[gpui::test]
-    fn where_it_stands_and_the_notes_count_keep_one_place_on_overview_files_and_comments(cx: &mut gpui::TestAppContext) {
-        use super::super::parts_fold::{drawn_like, redraw, rooted_job};
+    fn where_it_stands_is_said_once_by_the_head_and_the_notes_count_keeps_one_place_on_overview_files_and_comments(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::{drawn, drawn_like, redraw, rooted_job};
         let (view, cx) = rooted_job(cx, "job-pulls", "mock-01", gpui::size(px(2400.), px(900.)), |_| {});
         view.update_in(cx, |view, window, cx| {
             let pull = view.pulls_of("mock-01", cx).into_iter().find(|pull| pull.number == 2209).expect("the Job holds #2209");
@@ -2453,7 +2453,7 @@ mod tests {
             let panel = view.pull_panel().expect("the panel is open");
             view.standing_of(panel, &view.live_pull(&panel.pull, cx), cx).0.to_string()
         });
-        let count = drawn_like(cx, Role::Status, "1 note").into_iter().next().expect("the notes count is drawn");
+        let count = "1 note for Fix the merge line freshness chip";
         let at = |cx: &mut gpui::VisualTestContext, role: Role, name: &str| {
             cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), role, name).map(|one| one.bounds)).unwrap_or_else(|| panic!("{name} was not drawn"))
         };
@@ -2461,20 +2461,21 @@ mod tests {
         for tab in [PullTab::Overview, PullTab::Files, PullTab::Comments] {
             view.update_in(cx, |view, window, cx| view.pull_tab(tab, window, cx));
             redraw(cx);
-            seen.push((tab, at(cx, Role::Heading, &what), at(cx, Role::Status, &count)));
+            assert!(!drawn(cx, Role::Heading, &what), "{tab:?}: the strip leaves out where it stands, which the head's button says");
+            seen.push((tab, at(cx, Role::Button, "3rd in merge queue"), at(cx, Role::Button, count)));
         }
-        let (_, head, notes) = seen[0];
-        assert!(notes.origin.x > head.origin.x && (notes.center().y - head.center().y).abs() < px(1.), "the count stands at the right of the headline, on its line: {head:?}, {notes:?}");
+        let (_, act, notes) = seen[0];
+        assert!(notes.origin.y >= act.bottom(), "the count stands in the strip under the head: {act:?}, {notes:?}");
         for (tab, one, two) in &seen {
-            assert_eq!((*one, *two), (head, notes), "{tab:?} draws them where Overview does");
+            assert_eq!((*one, *two), (act, notes), "{tab:?} draws them where Overview does");
         }
         view.update_in(cx, |view, _, cx| {
             view.panes.notes.insert("armada#2209".into(), Vec::new());
             cx.notify();
         });
         redraw(cx);
-        assert!(drawn_like(cx, Role::Status, "1 note").is_empty(), "no notes, no count");
-        assert_eq!(at(cx, Role::Heading, &what).origin, head.origin, "the headline keeps its place with no notes, taking the room they left");
+        assert!(drawn_like(cx, Role::Button, "1 note").is_empty(), "no notes, no count, and no strip");
+        assert_eq!(at(cx, Role::Button, "3rd in merge queue"), act, "the head's button keeps its place");
     }
 
     #[test]
