@@ -122,6 +122,7 @@ import {
 import { Back, Band, Figure, Trouble } from "./ui";
 import { uploadsOf } from "./uploads";
 import { walkCardsOf, walkCarded } from "./walks";
+import { WalkShots } from "./WalkShots";
 
 const NONE: readonly never[] = [];
 const NOBODY = () => undefined;
@@ -1202,8 +1203,22 @@ export function Thread({
                 artifacts.artifacts,
                 openArtifact,
               ),
-              // A walk that waits on him is a card at the thread's end, after everything else, as the Mac draws it.
-              ...walkCardsOf(session),
+              // A walk that waits on him is a card at the thread's end, after everything else, as the Mac draws it, with its
+              // step pictures read from the Mac.
+              ...walkCardsOf(session).map((row) =>
+                row.kind === "walk" && row.form === "card" && row.shots !== undefined
+                  ? {
+                      ...row,
+                      strip: (
+                        <WalkShots
+                          title={row.title}
+                          shots={row.shots}
+                          read={(path) => readShownMedia(machine, id, path)}
+                        />
+                      ),
+                    }
+                  : row,
+              ),
             ].map((row) => {
               // A prototype's ledger scene is empty: its card's well is the Mac's picture of its first state.
               const well =

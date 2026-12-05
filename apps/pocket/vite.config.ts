@@ -230,6 +230,7 @@ function fixtureGateway(): Plugin {
     };
   macs["studio"]!.media = {
     [media.listed.id]: media.files,
+    [walks.listed.id]: walks.files,
   };
   return {
     name: "pocket-fixture-gateway",

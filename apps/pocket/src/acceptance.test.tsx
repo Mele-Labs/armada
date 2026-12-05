@@ -2111,12 +2111,36 @@ describe("a draft Job, and the acts on a Job", {
 
   describe("a walk's card in the thread", () => {
     const W1 = `/jobs/${encodeURIComponent(STUDIO)}/${WALKS_JOB}`;
+    const seenBefore = globalThis.IntersectionObserver;
     beforeEach(() => {
       const studio = macs[STUDIO]!;
       const walks = walksJob(NOW);
       studio.live.unshift(walks.listed);
       studio.needs.unshift(walks.listed);
       studio.threads[WALKS_JOB] = walks.thread;
+      studio.media = {
+        ...studio.media,
+        [WALKS_JOB]: walks.files,
+      };
+      // A strip reads its pictures once it is on the screen, which happy-dom never says: here every one is.
+      globalThis.IntersectionObserver = class {
+        constructor(private seen: IntersectionObserverCallback) {}
+        observe(target: Element) {
+          this.seen(
+            [
+              {
+                isIntersecting: true,
+                target,
+              } as IntersectionObserverEntry,
+            ],
+            this as unknown as IntersectionObserver,
+          );
+        }
+        disconnect() {}
+      } as unknown as typeof IntersectionObserver;
+    });
+    afterEach(() => {
+      globalThis.IntersectionObserver = seenBefore;
     });
     const walks = () => Array.from(host.querySelectorAll<HTMLElement>(".pk-walk"));
     const walk = (name: string) => walks().find((one) => one.getAttribute("aria-label") === name);
@@ -2206,6 +2230,66 @@ describe("a draft Job, and the acts on a Job", {
           "Plan usage rings",
         ],
       ]);
+    });
+
+    it("draws a built walk's step pictures as a strip, read from the Mac by each picture's path", async () => {
+      await opened();
+      const shots = (name: string) =>
+        walk(name)?.querySelectorAll(".pk-walk-shots__shot").length ?? 0;
+      await vi.waitFor(() => expect(shots("Walk: Needs you band, Ready")).toBe(3));
+      await vi.waitFor(() => expect(shots("Walk: Side chat, Ready again")).toBe(2));
+      await vi.waitFor(() => expect(shots("Walk: Pane split, No change")).toBe(1));
+      for (const name of [
+        "Walk: Job rail, Building",
+        "Walk: Waiting card, Changing",
+      ])
+        expect(walk(name)!.querySelector(".pk-walk-shots")).toBeNull();
+      const asked = sent
+        .filter((one) => one.target.startsWith("/api/sessions/shown?"))
+        .map((one) => new URL(one.target, STUDIO).searchParams.get("path"));
+      expect(asked).toContain(
+        "/Users/user/Library/Application Support/Armada/walk-builds/armada/shots/3f9c2ab/needs-band/2.png",
+      );
+    });
+
+    it("opens a step over the screen with its words, and a swipe goes to the next", async () => {
+      await opened();
+      const card = walk("Walk: Needs you band, Ready")!;
+      await vi.waitFor(() => expect(card.querySelectorAll(".pk-walk-shots__shot")).toHaveLength(3));
+      await press(
+        card.querySelector(
+          '[aria-label="Step 2 of 3: The chip stays on the right at a narrow width"]',
+        ),
+      );
+      const viewer = () => document.querySelector<HTMLElement>(".pk-pictures");
+      await vi.waitFor(() => expect(viewer()).toBeTruthy());
+      expect(viewer()!.querySelector(".pk-pictures__title")?.textContent).toBe("Step 2 of 3");
+      expect(viewer()!.querySelector(".pk-pictures__said")?.textContent).toBe(
+        "The chip stays on the right at a narrow width",
+      );
+      const stage = viewer()!.querySelector<HTMLElement>(".pk-pictures__stage")!;
+      stage.setPointerCapture = () => undefined;
+      const pointer = (kind: string, x: number) =>
+        stage.dispatchEvent(
+          new PointerEvent(kind, {
+            bubbles: true,
+            pointerId: 1,
+            clientX: x,
+            clientY: 200,
+          }),
+        );
+      await act(async () => {
+        pointer("pointerdown", 300);
+        pointer("pointermove", 120);
+        pointer("pointerup", 100);
+      });
+      await vi.waitFor(() =>
+        expect(viewer()!.querySelector(".pk-pictures__title")?.textContent).toBe("Step 3 of 3"),
+      );
+      // The build wrote no words for the last step: none are drawn under it.
+      expect(viewer()!.querySelector(".pk-pictures__said")).toBeNull();
+      await press(viewer()!.querySelector('[aria-label="Close"]'));
+      await vi.waitFor(() => expect(viewer()).toBeNull());
     });
 
     it("answers nothing on the phone, and stands for the line that says to open the walk on the Mac", async () => {

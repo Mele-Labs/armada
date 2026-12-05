@@ -230,9 +230,22 @@ export function walkCardsOf(session: Session): SessionThreadRow[] {
           : {
               noted: noted.at,
             }),
+        // A built walk's step pictures, which Fleet serves the phone from the build's own folder.
+        ...(BUILT.includes(read) && (walk.build?.shots ?? []).length > 0
+          ? {
+              shots: walk.build!.shots!,
+            }
+          : {}),
       };
     });
 }
+
+/** The states a card draws its step pictures in: a built walk, not one being built or changed. */
+const BUILT: readonly WalkRead[] = [
+  "ready",
+  "ready_again",
+  "no_change",
+];
 
 /** Whether a walk the Job waits on is one the thread draws a card for, which stands in for the item. */
 export function walkCarded(session: Session, item: WaitingItem): boolean {

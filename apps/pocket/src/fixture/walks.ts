@@ -3,18 +3,20 @@
 
 import type { SessionRow, SessionThread } from "../wire";
 import type { PhoneSession } from "../gateway";
-import { ago, message, phone, record, WINDOW } from "./wire";
+import { ago, message, phone, record, WINDOW, type FixtureMedia } from "./wire";
 
 export const WALKS_JOB = "w1";
 
 /**
  * A Job that showed native walks in every state its thread's card draws: building, ready with the Job's line, changing for
  * his notes, building his changes, ready again, built with no change; one he asked changes on, one shown again after, one he
- * approved, one he shipped, one whose build failed, and a web page, which plays in the Mac's browser and has no card.
+ * approved, one he shipped, one whose build failed, and a web page, which plays in the Mac's browser and has no card. The
+ * built ones carry step pictures, which `files` serves from `fixture/media/`.
  */
 export function walksJob(now: number): {
   listed: PhoneSession;
   thread: SessionThread;
+  files: Record<string, FixtureMedia>;
 } {
   const listed = phone({
     id: WALKS_JOB,
@@ -61,8 +63,69 @@ export function walksJob(now: number): {
       changing,
     },
   });
+  // Each step's picture, where a build keeps it on the Mac, and the fixture file served for it.
+  const shots = (
+    name: string,
+    steps: readonly (readonly [
+      say: string,
+      file: string,
+    ])[],
+  ) =>
+    steps.map(([say, file], at) => ({
+      say,
+      picture: `/Users/user/Library/Application Support/Armada/walk-builds/armada/shots/${commit}/${name}/${String(at + 1)}.png`,
+      file,
+    }));
+  const band = shots("needs-band", [
+    [
+      "The band is one line, with the Job's title cut short",
+      "landscape.jpg",
+    ],
+    [
+      "The chip stays on the right at a narrow width",
+      "portrait.jpg",
+    ],
+    [
+      "",
+      "landscape.jpg",
+    ],
+  ]);
+  const chat = shots("side-chat", [
+    [
+      "Side chat opens beside the thread",
+      "portrait.jpg",
+    ],
+    [
+      "It answers without the Job seeing",
+      "landscape.jpg",
+    ],
+  ]);
+  const split = shots("pane-split", [
+    [
+      "The panes split at the middle",
+      "landscape.jpg",
+    ],
+  ]);
+  const held = (taken: ReturnType<typeof shots>) => ({
+    shots: taken.map(({ say, picture }) => ({
+      say,
+      picture,
+    })),
+  });
   return {
     listed,
+    files: Object.fromEntries(
+      [
+        ...band,
+        ...chat,
+        ...split,
+      ].map(({ picture, file }) => [
+        picture,
+        {
+          file,
+        },
+      ]),
+    ),
     thread: {
       session: record(now, WALKS_JOB, listed.title!, 120, {
         waiting_for: [
@@ -151,10 +214,12 @@ export function walksJob(now: number): {
         }),
         walk("w1-14", 25, "side-chat", "Side chat", {
           state: "ready",
+          ...held(chat),
           ...noted(30, "1a2b3c4", false),
         }),
         walk("w1-15", 15, "pane-split", "Pane split", {
           state: "ready",
+          ...held(split),
           ...noted(20, commit, false),
         }),
         {
@@ -177,6 +242,7 @@ export function walksJob(now: number): {
           "Needs you band",
           {
             state: "ready",
+            ...held(band),
           },
           {
             brief:

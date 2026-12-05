@@ -2,9 +2,11 @@
 // thread's end while it waits on him, each showing a quiet line where it was shown, and his Changes asked and approvals where
 // the thread keeps them. A walk plays only on the Mac, so the card answers nothing here and says where it opens.
 
+import type { ReactNode } from "react";
 import { AppWindow, Check, Eye, LoaderCircle, Pencil } from "lucide-react";
 import { Stamp } from "../../primitives/Stamp/Stamp";
 import { Tooltip } from "../../primitives/Tooltip/Tooltip";
+import type { WalkShot } from "../../../../wire/index";
 
 /** Where a walk stands, as native's `walk_card::Read` has it. */
 export type WalkRead =
@@ -68,6 +70,10 @@ export type WalkFacts =
       folded: boolean;
       brief?: string;
       noted?: string;
+      /** Each step's picture and words, where the build is ready and took them. */
+      shots?: readonly WalkShot[];
+      /** What draws them, which the host reads from the Mac. */
+      strip?: ReactNode;
     }
   /** Where the Job showed the walk. */
   | {
@@ -197,6 +203,7 @@ export function WalkRow({
         </div>
         {row.brief === undefined ? null : <p className="pk-walk__brief">{row.brief}</p>}
         <NotedLine read={row.read} noted={row.noted} />
+        {row.strip}
         <p className="pk-walk__mac">
           <AppWindow size={14} strokeWidth={2} aria-hidden />
           {OPENS_ON_THE_MAC}
