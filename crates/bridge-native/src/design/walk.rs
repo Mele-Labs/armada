@@ -28,7 +28,8 @@ pub static STEPS: [Step; 21] = [
     step("The feature's page lists the components it uses: Rank opens its page in Design", Verb::PressOn("link", "Rank"), "group", "Rank"),
     step("Esc goes back to the grid: Rank stands in the library with its check", Verb::Key("escape"), "img", "Rank: In the library"),
     step("Chip's page draws five states: three in a row, Queued and Held below, at the left", Verb::PressOn("button", "Chip"), "group", "Held"),
-    step("About it: Tokens as chips, a colour with a swatch of its value, and the last change", Verb::Lead("region", "Design"), "row", "Last change: #4288 Chip takes a glyph before its word, Job list and live status, 6d ago"),
+    step("About it: Tokens as chips, a colour with a swatch of its value, and its latest pull requests under Changes", Verb::Lead("region", "Design"), "link", "#4288 Chip takes a glyph before its word"),
+    step("A press on a pull request opens its page in the browser", Verb::PressOn("link", "#4288 Chip takes a glyph before its word"), "link", "#4288 Chip takes a glyph before its word"),
     step("Files lists each file with its path and what it holds, and a press opens it", Verb::Look, "link", "crates/bridge-native/src/parts/chip.rs"),
     step("A press on a file opens it with the app macOS names for it", Verb::PressOn("link", "crates/bridge-native/src/parts/chip.rs"), "link", "crates/bridge-native/src/parts/chip.rs"),
 ];

@@ -533,21 +533,38 @@ impl DesignScreen {
         Self::about_row(look, "Tokens", said, div().flex().flex_wrap().items_center().gap(look.length(token::SPACE_2)).min_h(look.length(token::H_ROW_ACTION)).children(chips), true)
     }
 
-    /// Last change: the pull request that landed it, the Job that made it and when.
-    fn render_last_change(component: &Component, look: &Look) -> AnyElement {
-        let change = component.last_change;
-        let said = format!("Last change: #{} {}, {}, {} ago", change.number, change.title, change.job, change.ago);
-        let value = div()
-            .flex()
-            .items_center()
-            .gap(look.length(token::SPACE_2))
-            .text_size(look.length(token::TEXT_SM))
-            .line_height(look.length(token::LEADING_SM))
-            .child(glyph("git-merge", look.length(token::SPACE_4), look.color(token::STEP_ADVANCED)))
-            .child(div().flex_none().font_family(mono(look)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(format!("#{}", change.number))))
-            .child(div().min_w_0().truncate().text_color(look.color(token::FG_DEFAULT)).child(change.title))
-            .child(div().flex_none().text_color(look.color(token::FG_MUTED)).child(SharedString::from(format!("{} \u{b7} {} ago", change.job, change.ago))));
-        Self::about_row(look, "Last change", said, value, false)
+    /// Changes: its latest pull requests, newest first, each with the Job that made it and when; a press opens it.
+    fn render_changes(&self, component: &Component, look: &Look, window: &Window, cx: &mut gpui::Context<Self>) -> AnyElement {
+        let ring = ring_colour(look);
+        let shown = &component.changes[..component.changes.len().min(super::CHANGES_SHOWN)];
+        let lines = shown.iter().enumerate().map(|(at, change)| {
+            let stop = self.change_stops.get(at).cloned();
+            let focused = stop.as_ref().is_some_and(|stop| stop.is_focused(window));
+            let name = format!("#{} {}", change.number, change.title);
+            let line = div()
+                .id(SharedString::from(format!("design-change-{at}")))
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_3))
+                .h(look.length(token::H_ROW_ACTION))
+                .px(look.length(token::SPACE_2))
+                .rounded(look.length(token::RADIUS_MD))
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(if focused { ring } else { gpui::transparent_black() })
+                .when_some(stop, |line, stop| line.track_focus(&stop))
+                .cursor_pointer()
+                .hover(|style| style.bg(look.color(token::BG_HOVER)))
+                .tooltip(tip(format!("Open pull request #{}", change.number)))
+                .on_click(cx.listener(move |this, _, _, cx| this.open_change(at, cx)))
+                .text_size(look.length(token::TEXT_SM))
+                .child(glyph("git-merge", look.length(token::SPACE_4), look.color(token::STEP_ADVANCED)))
+                .child(div().flex_none().font_family(mono(look)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(format!("#{}", change.number))))
+                .child(div().flex_shrink(1.).min_w_0().truncate().text_color(look.color(token::FG_DEFAULT)).child(change.title))
+                .child(div().flex_none().text_color(look.color(token::FG_MUTED)).child(SharedString::from(format!("{} \u{b7} {} ago", change.job, change.ago))));
+            labelled(line, Role::Link, name).into_any_element()
+        });
+        let said = format!("Changes: {}", shown.iter().map(|change| format!("#{} {}, {}, {} ago", change.number, change.title, change.job, change.ago)).collect::<Vec<_>>().join("; "));
+        Self::about_row(look, "Changes", said, div().flex().flex_col().children(lines), true)
     }
 
     fn render_about(&self, component: &Component, look: &Look, window: &Window, cx: &mut gpui::Context<Self>) -> AnyElement {
@@ -561,7 +578,7 @@ impl DesignScreen {
             .child(self.render_used(component, look, window, cx))
             .child(self.render_files(component, look, window, cx))
             .child(Self::render_tokens(component, look))
-            .child(Self::render_last_change(component, look));
+            .child(self.render_changes(component, look, window, cx));
         div().flex().flex_col().gap(look.length(token::SPACE_3)).child(heading(look, "design-about", "About it", None)).child(rows).into_any_element()
     }
 

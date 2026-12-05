@@ -7,6 +7,9 @@ use crate::job_view::rank::{Item, Pose};
 /// The scenario that opens the app on the Design place.
 pub const SCENARIO: &str = "design-place";
 
+/// Where this repository's pull requests are: a press on one under Changes opens its real page.
+pub const PULLS: &str = "https://github.com/Mele-Labs/armada/pull";
+
 /// The rank block's rows, in the order a Job wrote them.
 pub fn rank_items() -> Vec<Item> {
     ["Pull request panel", "Needs you band", "Design place", "Vitals by Job"].into_iter().map(Item::new).collect()
@@ -48,7 +51,12 @@ pub fn components() -> Vec<Component> {
                 File { path: "crates/ipc/src/blocks/rank.rs", holds: "The wire type: the rows a Job wrote, in order" },
             ],
             tokens: &["accent", "accent-faint", "shadow-overlay", "radius-md", "h-row"],
-            last_change: Change { number: 4347, title: "Plugin manifest with block resolvers", job: "Block documents", ago: "2h" },
+            changes: &[
+                Change { number: 4347, title: "Plugin manifest with block resolvers", job: "Block documents", ago: "2h" },
+                Change { number: 4331, title: "Rank block keeps its order on the wire", job: "Block documents", ago: "9h" },
+                Change { number: 4318, title: "Drag a row with its grip", job: "Block documents", ago: "1d" },
+                Change { number: 4302, title: "Arrow keys move a ranked row", job: "Takes and votes", ago: "2d" },
+            ],
         },
         Component {
             name: "Plugin card",
@@ -63,7 +71,11 @@ pub fn components() -> Vec<Component> {
                 File { path: "crates/ipc/src/blocks.rs", holds: "The block document's wire types" },
             ],
             tokens: &["status-running", "bg-raised", "border-subtle", "radius-lg"],
-            last_change: Change { number: 4339, title: "Plugin cards in the reader", job: "Plugins", ago: "5h" },
+            changes: &[
+                Change { number: 4339, title: "Plugin cards in the reader", job: "Plugins", ago: "5h" },
+                Change { number: 4322, title: "Card block draws its state band", job: "Block documents", ago: "1d" },
+                Change { number: 4297, title: "Cards wrap to the reader's width", job: "Block documents", ago: "3d" },
+            ],
         },
         Component {
             name: "Pull request card",
@@ -78,7 +90,12 @@ pub fn components() -> Vec<Component> {
                 File { path: "crates/bridge-native/src/parts/chip.rs", holds: "The state chip on its head" },
             ],
             tokens: &["step-advanced", "bg-raised", "border-subtle", "radius-lg"],
-            last_change: Change { number: 4301, title: "Pull request card shows its checks", job: "Reviews", ago: "1d" },
+            changes: &[
+                Change { number: 4301, title: "Pull request card shows its checks", job: "Reviews", ago: "1d" },
+                Change { number: 4284, title: "Pull request card names its Job", job: "Reviews", ago: "4d" },
+                Change { number: 4251, title: "Card head keeps one line", job: "Reviews", ago: "8d" },
+                Change { number: 4230, title: "Pull request card in the reader", job: "Reviews", ago: "11d" },
+            ],
         },
         Component {
             name: "Chip",
@@ -99,7 +116,11 @@ pub fn components() -> Vec<Component> {
                 File { path: "crates/bridge-native/src/job_view/band_card.rs", holds: "The Job state chip, built on it" },
             ],
             tokens: &["step-advanced", "status-running", "status-completed-failed", "text-2xs", "weight-medium", "border-width"],
-            last_change: Change { number: 4288, title: "Chip takes a glyph before its word", job: "Job list and live status", ago: "6d" },
+            changes: &[
+                Change { number: 4288, title: "Chip takes a glyph before its word", job: "Job list and live status", ago: "6d" },
+                Change { number: 4260, title: "Chip tooltip names its state", job: "Job list and live status", ago: "8d" },
+                Change { number: 4237, title: "Held chip in the caution hue", job: "Job list and live status", ago: "10d" },
+            ],
         },
         Component {
             name: "Button",
@@ -118,7 +139,11 @@ pub fn components() -> Vec<Component> {
                 File { path: "crates/bridge-native/src/titlebar/parts.rs", holds: "Btn, the button of the title bar and the places" },
             ],
             tokens: &["accent", "accent-hover", "text-on-accent", "h-control"],
-            last_change: Change { number: 4264, title: "Buttons keep their key hint", job: "Takes and votes", ago: "7d" },
+            changes: &[
+                Change { number: 4264, title: "Buttons keep their key hint", job: "Takes and votes", ago: "7d" },
+                Change { number: 4249, title: "Secondary button on the raised fill", job: "Takes and votes", ago: "9d" },
+                Change { number: 4215, title: "Buttons take a glyph", job: "Settings", ago: "14d" },
+            ],
         },
         Component {
             name: "Table",
@@ -133,7 +158,11 @@ pub fn components() -> Vec<Component> {
                 File { path: "crates/ipc/src/blocks.rs", holds: "The block document's wire types" },
             ],
             tokens: &["border-default", "text-sm", "space-3"],
-            last_change: Change { number: 4270, title: "Table rows keep their columns", job: "Block documents", ago: "3d" },
+            changes: &[
+                Change { number: 4270, title: "Table rows keep their columns", job: "Block documents", ago: "3d" },
+                Change { number: 4258, title: "Table header stays on scroll", job: "Block documents", ago: "5d" },
+                Change { number: 4233, title: "Table block on the wire", job: "Block documents", ago: "10d" },
+            ],
         },
         Component {
             name: "Chart",
@@ -148,7 +177,11 @@ pub fn components() -> Vec<Component> {
                 File { path: "crates/ipc/src/blocks.rs", holds: "The block document's wire types" },
             ],
             tokens: &["accent", "fg-muted", "space-2"],
-            last_change: Change { number: 4279, title: "Chart reads the vitals series", job: "Vitals", ago: "2d" },
+            changes: &[
+                Change { number: 4279, title: "Chart reads the vitals series", job: "Vitals", ago: "2d" },
+                Change { number: 4266, title: "Chart keeps its readout under the pointer", job: "Vitals", ago: "4d" },
+                Change { number: 4240, title: "Line chart in the thread", job: "Vitals", ago: "9d" },
+            ],
         },
         Component {
             name: "Job card",
@@ -163,7 +196,11 @@ pub fn components() -> Vec<Component> {
                 File { path: "crates/bridge-native/src/job_view/band_card.rs", holds: "The Job state chip on its head" },
             ],
             tokens: &["status-running", "bg-sunken", "radius-lg"],
-            last_change: Change { number: 4295, title: "Job card drops its second line", job: "Job list and live status", ago: "1d" },
+            changes: &[
+                Change { number: 4295, title: "Job card drops its second line", job: "Job list and live status", ago: "1d" },
+                Change { number: 4283, title: "Job card shows its slot", job: "Job list and live status", ago: "3d" },
+                Change { number: 4259, title: "Job card in the list tab", job: "Job list and live status", ago: "6d" },
+            ],
         },
     ]
 }

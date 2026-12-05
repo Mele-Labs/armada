@@ -83,7 +83,7 @@ pub struct File {
     pub holds: &'static str,
 }
 
-/// The pull request that last changed a component, the Job that made it and how long ago.
+/// A pull request that changed a component, the Job that made it and how long ago it landed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Change {
     pub number: u32,
@@ -106,7 +106,8 @@ pub struct Component {
     pub files: &'static [File],
     /// The design tokens it draws with, by name. A colour token draws with a swatch of its value.
     pub tokens: &'static [&'static str],
-    pub last_change: Change,
+    /// The pull requests that changed it, newest first.
+    pub changes: &'static [Change],
 }
 
 impl Component {

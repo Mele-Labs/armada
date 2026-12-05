@@ -22,6 +22,9 @@ use crate::job_view::rank::Rank;
 use crate::keymap::Act;
 use model::{moved, shown, used_by, Component, Section, Sort, Specimen, Standing};
 
+/// How many of a component's latest pull requests its page lists under Changes.
+pub(crate) const CHANGES_SHOWN: usize = 5;
+
 /// Set once a Design place exists in the app, so the palette offers the row that brings it up: each component's name and
 /// the features that use it, which a feature's page reads.
 pub struct Mounted(Vec<Component>);
@@ -70,6 +73,10 @@ pub struct DesignScreen {
     used: Vec<FocusHandle>,
     /// A stop for each file of the open page, in order.
     file_stops: Vec<FocusHandle>,
+    /// A stop for each pull request under Changes, in order.
+    change_stops: Vec<FocusHandle>,
+    /// Where the project's pull requests are, a number after it naming one: none until Fleet says.
+    pulls: Option<String>,
     /// The folder of the repository its files are in, where Fleet has said which it is: none on the fixtures.
     root: Option<std::path::PathBuf>,
     /// The paths pressed on the fixtures, which open nothing there.
@@ -124,6 +131,8 @@ impl DesignScreen {
             presses: [(Press::Back, cx.focus_handle().tab_stop(true)), (Press::AskForChanges, cx.focus_handle().tab_stop(true)), (Press::Approve, cx.focus_handle().tab_stop(true))],
             used: (0..most).map(|_| cx.focus_handle().tab_stop(true)).collect(),
             file_stops: (0..most_files).map(|_| cx.focus_handle().tab_stop(true)).collect(),
+            change_stops: (0..CHANGES_SHOWN).map(|_| cx.focus_handle().tab_stop(true)).collect(),
+            pulls: Some(mock::PULLS.to_string()),
             root: None,
             opened: Vec::new(),
             pages,
@@ -194,6 +203,14 @@ impl DesignScreen {
                 let _ = std::process::Command::new("open").arg(full).status();
             })
             .detach();
+    }
+
+    /// A pull request under Changes pressed: its page on the forge opens in the browser.
+    pub(crate) fn open_change(&mut self, at: usize, cx: &mut Context<Self>) {
+        let Some(change) = self.open.and_then(|open| self.components[open].changes.get(at)) else { return };
+        if let Some(pulls) = &self.pulls {
+            cx.open_url(&format!("{pulls}/{}", change.number));
+        }
     }
 
     pub(crate) fn back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
@@ -290,6 +307,9 @@ impl DesignScreen {
                 cx.stop_propagation();
             } else if let Some(at) = self.file_stops.iter().position(|stop| stop.is_focused(window)) {
                 self.open_file(at, cx);
+                cx.stop_propagation();
+            } else if let Some(at) = self.change_stops.iter().position(|stop| stop.is_focused(window)) {
+                self.open_change(at, cx);
                 cx.stop_propagation();
             } else if self.sort_stop.is_focused(window) {
                 let at = self.sort_corner.get();
