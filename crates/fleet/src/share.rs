@@ -349,7 +349,11 @@ impl Fleet {
             // A merge is for projects this Mac shares: the one it keeps, and the one it gives up.
             ProjectAct::Absorb { kept, .. } => project_shared(Some(kept)),
             ProjectAct::GiveUp { gone, .. } => project_shared(Some(gone)),
-            ProjectAct::DeleteProject { project } | ProjectAct::SaveFirstMate { project, .. } => project_shared(Some(project)),
+            ProjectAct::DeleteProject { project }
+            | ProjectAct::SaveFirstMate { project, .. }
+            | ProjectAct::WriteProjectPage { project, .. }
+            | ProjectAct::RemoveProjectPage { project, .. } => project_shared(Some(project)),
+            ProjectAct::AddProjectNote { note, .. } => project_shared(Some(&note.project)),
             // Where the file is kept is chosen only here, so an edit that names a place is refused whole.
             ProjectAct::EditProject { project, edit } => {
                 project_shared(Some(project))?;
@@ -376,6 +380,11 @@ impl Fleet {
             | ProjectAct::UnlinkTaskIssue { row, .. }
             | ProjectAct::LinkTaskPull { row, .. }
             | ProjectAct::UnlinkTaskPull { row, .. }
+            | ProjectAct::MoveIdea { row, .. }
+            | ProjectAct::ConfirmIdeaProposal { row }
+            | ProjectAct::UndoIdeaMove { row, .. }
+            | ProjectAct::LinkIdea { row, .. }
+            | ProjectAct::UnlinkIdea { row, .. }
             | ProjectAct::RemoveProjectRow { row } => row_shared(row),
         }
     }

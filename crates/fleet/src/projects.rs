@@ -147,7 +147,25 @@ pub fn row_on_the_wire(row: KeptProjectRow, project: Option<&str>, said_by: &Sai
                     }
                 })
                 .collect();
-            ProjectRow::Task { id: row.id, manifest_id, title, notes, state, held_by, parent, issues, pulls }
+            ProjectRow::Task {
+                id: row.id,
+                manifest_id,
+                title,
+                notes,
+                state,
+                held_by,
+                parent,
+                issues,
+                pulls,
+                stage: Default::default(),
+                proposed: None,
+                last_move: None,
+                links: Vec::new(),
+                test: None,
+                folded_into: Vec::new(),
+                page: false,
+                added_by: None,
+            }
         }
         KeptRowItem::Issue { reference } => {
             let read = said_by.get(&said_key(project, &row.manifest_id)).and_then(|said| said.get(&reference));
@@ -495,6 +513,7 @@ impl Fleet {
                     store: read.and_then(|one| one.store()).map(crate::project_store::store_on_the_wire),
                     mac: None,
                     first_mate: None,
+                    pages: Vec::new(),
                     id: project.id,
                     rows,
                 }
@@ -765,6 +784,7 @@ impl Projects for Fleet {
                 store: one.store().map(crate::project_store::store_on_the_wire),
                 mac: None,
                 first_mate: None,
+                pages: Vec::new(),
             })
             .collect();
         Ok(ipc::Projects { projects, loose: Vec::new(), left_out: held.left_out().iter().map(left_out_on_the_wire).collect(), left_behind: Vec::new() })

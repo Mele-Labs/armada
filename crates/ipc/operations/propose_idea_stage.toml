@@ -1,0 +1,12 @@
+[operations.propose_idea_stage]
+kind = "command"
+transport = "HTTP"
+agent_access = "No"
+description = "A Job proposes the stage an idea is at, and moves nothing"
+notes = """
+`POST /projects/rows/:row/stage/propose`, body `ProposeIdeaStage`: `stage`. `docs/practices/protocol/projects.md`, *Ideas*. Fleet keeps it as `proposed` with the Job and the time, replacing an earlier one, and the idea stays where it is until he confirms it. Answers `Projects`.
+
+**A Job's act too**, when Fleet serves it: `agent_access` stays `No` until then, because the door lists every act marked `Yes`, and one that is not served is a call that 404s.
+
+A 404 `fleet.no_such_project_row` for a `row` there is none of.
+"""

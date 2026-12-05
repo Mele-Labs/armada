@@ -45,6 +45,7 @@ pub fn wire_of(kept: KeptSubProject) -> SubProject {
         orchestrator: kept.orchestrator.map(SessionId::carried),
         started_at: Instant::carried(kept.started_at),
         ended_at: kept.ended_at.map(Instant::carried),
+        release: None,
     }
 }
 

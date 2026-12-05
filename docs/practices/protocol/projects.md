@@ -265,6 +265,73 @@ The IDs differ, so a Bridge and a Fleet either side of this change refuse one an
 asks about one, so it is rare.
 The lifeboat is untouched.
 
+## Ideas
+
+**An idea is a task row, grown.** The owner chose on 4 Dec 2026 that a project's tasks become his ideas, so there is no second table and no new kind: `ProjectRow::Task` carries the idea's fields, all absent where a task has none of them, and a client that reads only the old ones reads the same row as before.
+Fleet's half is group 2 of the ideas work, and the wire is named first so Fleet's store is written against these types.
+Until it serves them, the thirteen operations below are listed in `xtask`'s `NOT_BUILT` and answer 404.
+
+| Field of the task row | Meaning |
+|---|---|
+| `stage` | `idea`, `shaping`, `planned`, `building`, `landed`, `in_your_build` or `done`. **The stage is the truth.** Absent is `idea`, and a client reads a stage it does not know as `idea`. |
+| `state` | Stays, for a client that reads only it. Fleet derives it from the stage with `IdeaStage::state`: `idea`, `shaping` and `planned` are `open`, `building` is `held`, `landed` and `in_your_build` are `asked`, `done` is `done`. |
+| `proposed` | `{ stage, by, at }`: a stage a Job proposed and nobody confirmed. The idea stays at its `stage`. |
+| `last_move` | The newest `IdeaMove`. `get_idea_moves` reads the whole record, oldest first. |
+| `links` | `IdeaLink`s, in the order linked, tagged by `kind`: `feature { slug, title? }`, `design { entry, title? }`, `job { session_id, title? }`, `case { owner, case, title? }`, with `owner` a `feature { slug }` or a `sub_project { id }`. Issues and pull requests keep `issues` and `pulls`. |
+| `test` | `passing`, `failing` or `not_tested`. **Room only**: Fleet leaves it absent until UAT rounds exist, epic `armada-90r5`. |
+| `folded_into` | The slugs of the features a `done` idea folded into. The idea stays as history. |
+| `page` | True where it has a page. The page's id is the row's. |
+| `added_by` | The Job that added it from his words. Absent where he added it. |
+
+**A move says who made it.** `IdeaMove` is `{ id, from, to, by, at, undone? }`, and `by` is tagged by `kind`: `fleet { fact }`, `job { holder }` for a Job's move he confirmed, or `person`.
+A `StageFact` is what Fleet saw, tagged by `kind`: `quiz { session_id }`, `design { session_id }`, `plan_approved { session_id }`, `pull_opened { number, manifest_id }`, `merged { number, manifest_id }`, `in_build { build }` or `round_signed_off { round }`.
+**Every move can be undone**, and an undone move stays in the record as `undone`.
+**Undoing a move Fleet made holds the idea**: the same fact does not move it again, and only a later fact, or he, does.
+
+**A Job proposes and he confirms.** `propose_idea_stage` writes `proposed` and moves nothing.
+`confirm_idea_proposal` moves the idea and records a `job` move, and `move_idea` is his own move, recorded as `person`.
+
+| Act | Who | Body |
+|---|---|---|
+| `move_idea` | him | `MoveIdea { stage }` |
+| `confirm_idea_proposal` | him | none |
+| `undo_idea_move` | him | `UndoIdeaMove { move_id }` |
+| `get_idea_moves` | him | none, answers `IdeaMoves { moves }` |
+| `link_idea`, `unlink_idea` | him, and a Job for `link_idea` | `LinkIdea { link }`, two links being the same where `kind` and key are |
+| `add_idea` | a Job | `AddIdea { project?, title, words? }` |
+| `propose_idea_stage` | a Job | `ProposeIdeaStage { stage }` |
+
+**Removing an idea is `remove_project_row`**, which already takes a task with its subtasks, and an idea's page goes with the row.
+`add_idea` records the Job as `added_by`, and Fleet refuses with `fleet.idea_removed_by_him` an idea he removed that the same Job added before, so a Job does not write back what he took out.
+A Job's acts are marked `agent_access = "No"` until Fleet serves them: the door lists every act marked `Yes`, and a listed act that 404s is worse than none.
+**A copy on his other Mac sends them to the Mac that holds the project.** `ProjectAct` gains `MoveIdea`, `ConfirmIdeaProposal`, `UndoIdeaMove`, `LinkIdea`, `UnlinkIdea`, `WriteProjectPage`, `AddProjectNote` and `RemoveProjectPage`.
+A sub project's release date stays on the Mac that keeps the sub project, and has no variant.
+The Job acts are not sent: a Job runs on the Mac that holds it.
+Until Fleet keeps ideas, a copy's act on one is refused with `fleet.ideas_not_kept`.
+
+## Pages
+
+**A page is a block document he writes in**, as `write_document` writes one, and is read as `BlockDocument`.
+`Project.pages` lists them as `ProjectPageRef { id, kind, title, row?, sub_project?, revision, edited_at }`, in his order, absent where there are none.
+`kind` is `idea` (the page's `id` and `row` are the row's id), `note` (an id Fleet gives it) or `sub_project` (the `id` and `sub_project` are the sub project's id, so **a sub project's page is kept by its id**).
+`get_project_page` answers `ProjectPage { page, document }` with the newest revision.
+
+`write_project_page` takes `WriteProjectPage { title?, document?, patch?, base? }`.
+`document` and `patch` are the raw JSON `write_document` takes, so a problem is named by its place and ids are given the way it gives them.
+**`base` is the revision the edit was made on.** A save on an older one is refused with `fleet.page_moved_on` and overwrites nothing, so a page open in two places does not lose the first save.
+Absent `base` writes over the newest, as a Job's write does.
+`add_project_note` takes `NewProjectNote { project, title }` and answers the `ProjectPageRef`.
+`remove_project_page` takes a note or a sub project page off, and refuses an idea's: the page goes with its row.
+
+**A sub project gains a date.** `SubProject.release` is `YYYY-MM-DD`, absent where he set none.
+`set_sub_project_release` takes `SetSubProjectRelease { release? }` and clears it where absent.
+A string that is not a date is refused with `fleet.release_not_a_date`.
+
+**Skew.** The protocol ID moves with `crates/ipc/src` and the operation files, and the fields are additive, so nothing is bumped.
+**The event stream is as it was**: a write publishes `projects.changed`, and a page write does so once per save, which a Bridge that edits as he types should not exceed.
+Pocket's generated copy is regenerated by `cargo xtask verify-wire --write`.
+The lifeboat is untouched.
+
 ## Review on a new pull request
 
 **A review tool of the project's rule set `on` `others` is offered on a new pull request**, and since 3 Dec 2026 that trigger replaces `values.review_on_new_pr`.

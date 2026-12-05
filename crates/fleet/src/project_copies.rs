@@ -84,6 +84,14 @@ fn overlaid(project: &mut Project, act: &ProjectAct) {
                     parent: None,
                     issues: Vec::new(),
                     pulls: Vec::new(),
+                    stage: Default::default(),
+                    proposed: None,
+                    last_move: None,
+                    links: Vec::new(),
+                    test: None,
+                    folded_into: Vec::new(),
+                    page: false,
+                    added_by: None,
                 });
             }
         }
@@ -107,6 +115,14 @@ fn overlaid(project: &mut Project, act: &ProjectAct) {
                 parent: Some(row.clone()),
                 issues: Vec::new(),
                 pulls: Vec::new(),
+                stage: Default::default(),
+                proposed: None,
+                last_move: None,
+                links: Vec::new(),
+                test: None,
+                folded_into: Vec::new(),
+                page: false,
+                added_by: None,
             };
             let mut after = parent + 1;
             while project.rows.get(after).is_some_and(|one| parent_of(one) == Some(row.as_str())) {
@@ -441,11 +457,22 @@ impl Fleet {
             | ProjectAct::LinkTaskIssue { row, .. }
             | ProjectAct::UnlinkTaskIssue { row, .. }
             | ProjectAct::LinkTaskPull { row, .. }
-            | ProjectAct::UnlinkTaskPull { row, .. } => task_row(row).map(drop),
+            | ProjectAct::UnlinkTaskPull { row, .. }
+            | ProjectAct::MoveIdea { row, .. }
+            | ProjectAct::ConfirmIdeaProposal { row }
+            | ProjectAct::UndoIdeaMove { row, .. }
+            | ProjectAct::LinkIdea { row, .. }
+            | ProjectAct::UnlinkIdea { row, .. } => task_row(row).map(drop),
             ProjectAct::RemoveProjectRow { row } | ProjectAct::MoveProjectRow { row, .. } => find(row).map(drop).ok_or_else(|| missing(row)),
             ProjectAct::EditProject { edit, .. } => self.copy_edit_checked(mac, edit),
             ProjectAct::SaveFirstMate { contract, .. } => crate::project_session::contract_checked(contract).map_err(|why| self.first_mate_refused(why)),
-            ProjectAct::LinkProjectIssue { .. } | ProjectAct::Absorb { .. } | ProjectAct::GiveUp { .. } | ProjectAct::DeleteProject { .. } => Ok(()),
+            ProjectAct::LinkProjectIssue { .. }
+            | ProjectAct::Absorb { .. }
+            | ProjectAct::GiveUp { .. }
+            | ProjectAct::DeleteProject { .. }
+            | ProjectAct::WriteProjectPage { .. }
+            | ProjectAct::AddProjectNote { .. }
+            | ProjectAct::RemoveProjectPage { .. } => Ok(()),
         }
     }
 

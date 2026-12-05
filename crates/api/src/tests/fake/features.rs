@@ -269,6 +269,7 @@ impl Features for FakeDaemon {
             orchestrator: None,
             started_at: ipc::Instant::carried("2026-11-26T12:00:00Z"),
             ended_at: None,
+            release: None,
         })
     }
 
@@ -287,6 +288,7 @@ impl Features for FakeDaemon {
             orchestrator: Some(turn.session_id),
             started_at: ipc::Instant::carried("2026-11-26T12:00:00Z"),
             ended_at: None,
+            release: None,
         })
     }
 

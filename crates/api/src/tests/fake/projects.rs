@@ -36,6 +36,14 @@ fn echoed(project: &str, said: String) -> ipc::Projects {
         parent: None,
         issues: Vec::new(),
         pulls: Vec::new(),
+        stage: Default::default(),
+        proposed: None,
+        last_move: None,
+        links: Vec::new(),
+        test: None,
+        folded_into: Vec::new(),
+        page: false,
+        added_by: None,
     };
     ipc::Projects {
         projects: vec![Project {
@@ -49,6 +57,7 @@ fn echoed(project: &str, said: String) -> ipc::Projects {
             store: None,
             mac: None,
             first_mate: None,
+            pages: Vec::new(),
             rows: vec![
                 task("r1", "Write the page"),
                 ProjectRow::Issue {
@@ -277,6 +286,7 @@ impl Projects for FakeDaemon {
             orchestrator: Some(ipc::SessionId::carried("lead-1")),
             started_at: ipc::Instant::carried("2026-12-03T09:00:00Z"),
             ended_at: None,
+            release: None,
         })
     }
 
