@@ -38,7 +38,7 @@ pub static STEPS: &[Step] = &[
     step("He writes his reply in the card", Verb::Typed("The second round"), "textbox", "Reply"),
     step("Esc folds the card back into the note, and what he wrote is kept", Verb::Key("escape"), "button", "Note on \u{201c}Documents\u{201d}"),
     step("A press on the cell's words opens it again", Verb::PressStart("cell", CELL), "dialog", "Comment thread"),
-    step("A press on its quote folds it back", Verb::PressOn("button", "Close the thread"), "button", "Note on \u{201c}Documents\u{201d}"),
+    step("Esc folds it back", Verb::Key("escape"), "button", "Note on \u{201c}Documents\u{201d}"),
     step("The pull request cards further down", Verb::Lead("region", DESIGN_PAGE), "button", HOT),
     step("A press on a card shuts the sheet, its pull request's tab in front", Verb::Open("button", HOT), "region", "Pull request #4245"),
     step("The pull request's tab shuts", Verb::PressOn("button", "Close Pull request #4245"), "button", ALONE_ROW),
