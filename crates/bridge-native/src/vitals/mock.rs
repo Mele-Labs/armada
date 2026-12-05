@@ -4,7 +4,7 @@
 //! as Fleet's answers (`mod.rs`).
 
 use chrono::NaiveDate;
-use ipc::{ChangeLimit, CompileCores, DiskCleanup, LimitChange, LimitChanged, LimitChangedBy, Setting, SettingApplies, SettingKind, SettingValue, SettingsList, Vitals, VitalsGate, VitalsReading, VitalsShort, VitalsSpan};
+use ipc::{ChangeLimit, CompileCores, DiskCleanup, LimitChange, LimitChanged, LimitChangedBy, Setting, SettingApplies, SettingKind, SettingValue, SettingsList, Vitals, VitalsDoing, VitalsGate, VitalsReading, VitalsShare, VitalsShort, VitalsSpan, VitalsWho};
 
 use super::model::Span;
 use crate::settings::wire::Refused;
@@ -56,9 +56,47 @@ impl Sample {
             compiler_pool: Some(CORES as u32 - 4),
             drones_working: count(self.drones),
             compile_cores: Some(CompileCores { armada_check: self.by_who[0], fleet_build: self.by_who[1], rust_analyzer: self.by_who[2], bare_cargo: self.by_who[3] }),
+            by_job: self.by_job(),
+            by_job_ms: Some(4 + (4. * (wobble(31, self.at as f64 / 10_000.) + 1.)).round() as u32),
+            by_job_skipped: false,
         }
     }
+
+    /// The machine by whom it is used: other apps a steady 0.7 cores, Fleet its own CPU, and the Jobs up the rest, the load
+    /// gate Job a part of it until it ended at 03:58.
+    fn by_job(&self) -> Vec<VitalsShare> {
+        let fleet = self.fleet / 100.;
+        let jobs = (self.busy - fleet - OTHER_CORES).max(0.);
+        let load_gate = self.at < tonight(3, 58, 0);
+        let mut shares: Vec<VitalsShare> = JOBS
+            .iter()
+            .filter(|(id, ..)| load_gate || *id != LOAD_GATE)
+            .map(|(id, title, part, memory_gb, doing)| {
+                // While the load gate Job is up it takes its part, and the rest share what is left.
+                let part = if load_gate && *id != LOAD_GATE { part * 0.8 } else { *part };
+                VitalsShare { who: VitalsWho::Job { session_id: (*id).into(), title: (*title).into() }, cores: jobs * part, memory_gb: *memory_gb, doing: Some(*doing) }
+            })
+            .collect();
+        shares.sort_by(|a, b| b.cores.total_cmp(&a.cores));
+        shares.push(VitalsShare { who: VitalsWho::Fleet, cores: fleet, memory_gb: 1.1, doing: None });
+        shares.push(VitalsShare { who: VitalsWho::OtherApps, cores: OTHER_CORES, memory_gb: 7.4, doing: None });
+        shares
+    }
 }
+
+/// The Jobs up tonight: id, title, their part of what the Jobs use, resident memory in GB, and what each is doing.
+const JOBS: [(&str, &str, f64, f64, VitalsDoing); 4] = [
+    ("2a7f91c3-train-board", "Train board, build and Keep", 0.55, 6.1, VitalsDoing::CargoCheck),
+    ("9c04be17-block-documents", "Block documents", 0.3, 4.8, VitalsDoing::Agent),
+    ("5e3d0a68-app-ux", "App UX and Life", 0.15, 3.2, VitalsDoing::WalkBuild),
+    (LOAD_GATE, "Load gate", 0.2, 2.6, VitalsDoing::Tests),
+];
+
+/// The load gate Job, whose change is in the log.
+const LOAD_GATE: &str = "6f2c4d1a-load-gate";
+
+/// Every app that is no Job's and not Fleet's, in cores.
+const OTHER_CORES: f64 = 0.7;
 
 /// The machine's Check slots.
 const CHECK_SLOTS: u32 = 8;
@@ -236,7 +274,7 @@ fn gate() -> VitalsGate {
 /// Three changes, newest first: the load gate Job's, then two of his.
 fn changes() -> Vec<LimitChange> {
     let change = |id: u64, by: LimitChangedBy, key: &str, at_ms: i64, from: i64, to: i64| LimitChange { id, at_ms, key: key.into(), from: SettingValue::Integer(from), to: SettingValue::Integer(to), by, undoes: None, undone_by: None };
-    let job = LimitChangedBy::Job { session_id: "6f2c4d1a-load-gate".into(), title: "Load gate".into() };
+    let job = LimitChangedBy::Job { session_id: LOAD_GATE.into(), title: "Load gate".into() };
     vec![
         change(3, job, "limits.loadLimit", tonight(3, 58, 0), 0, 24),
         change(2, LimitChangedBy::Owner, "limits.memorySparePercent", tonight(1, 20, 0), 10, 15),
@@ -380,4 +418,17 @@ pub fn settings() -> SettingsList {
         setting("timeouts.resourcePollSeconds", "Timeouts", "Machine reading", "How stale a reading of the machine's memory and disk may be before it is taken again.", SettingKind::Seconds { min: 1, max: 300 }, 5, 5, Live),
     ]);
     SettingsList { path: held.path, refused: None, settings }
+}
+
+/// How long a skipped reading's count took, in milliseconds: over the 50 Fleet allows.
+#[cfg(test)]
+const SKIPPED_MS: u32 = 74;
+
+#[cfg(test)]
+impl MockVitals {
+    /// `reading` as Fleet sends it when its per-Job count ran over the budget: no shares, the time it took, and the skip.
+    /// Only the tests draw it; the walk's fixtures are all counted.
+    pub fn skipped(reading: &VitalsReading) -> VitalsReading {
+        VitalsReading { by_job: Vec::new(), by_job_ms: Some(SKIPPED_MS), by_job_skipped: true, ..reading.clone() }
+    }
 }

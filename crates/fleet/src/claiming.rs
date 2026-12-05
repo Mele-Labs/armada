@@ -96,6 +96,7 @@ impl Fleet {
                         ("state".to_string(), "open".to_string()),
                         ("branch".to_string(), branch.clone()),
                         ("address".to_string(), url.clone()),
+                        (crate::pull_requesting::CLAIMED.to_string(), "true".to_string()),
                     ]
                     .into(),
                     since: now.clone(),
