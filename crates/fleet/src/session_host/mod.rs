@@ -33,6 +33,7 @@ pub(crate) mod job_asks;
 pub(crate) mod clash_order;
 pub(crate) mod block_documents;
 pub(crate) mod document_answers;
+pub(crate) mod design_library;
 pub(crate) mod document_page;
 pub(crate) mod documents;
 pub(crate) mod dispute_review;

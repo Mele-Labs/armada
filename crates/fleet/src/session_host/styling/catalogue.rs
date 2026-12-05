@@ -1,12 +1,13 @@
 //! `get_design_catalogue`: the tokens, components, glyphs and patterns a `mock` is drawn with, read
 //! once from a checkout and kept until a file it was read from changes. The modules are which files
 //! it reads and their fingerprint (`inputs`), tokens by role and theme (`themed`), components and
-//! their markup (`components`), and the patterns a repository keeps (`patterns`).
+//! their markup (`components`), the patterns a repository keeps (`patterns`) and its design library (`library`).
 //! `docs/concepts/session/drawing-a-sketch.md`, *The design catalogue*.
 
 internal! {
 pub(crate) mod components;
 pub(crate) mod inputs;
+pub(crate) mod library;
 pub(crate) mod patterns;
 pub(crate) mod themed;
 }
@@ -43,17 +44,28 @@ pub struct Whole {
     pub tokens: Vec<TokenGroup>,
     pub components: Vec<CatalogueComponent>,
     pub patterns: Vec<CataloguePattern>,
+    /// The design library's entries, read off `.armada/catalogue/components.toml`.
+    pub library: Vec<ipc::ComponentEntry>,
+    /// Why the library file did not read, where it did not.
+    pub library_unread: Option<String>,
 }
 
 /// Read every input of the checkout at `root`.
 pub fn build(root: &Path, files: &inputs::Inputs) -> Whole {
     let read = themed::read(root, &files.sheets);
+    let (library, library_unread) = match files.library.as_deref().map(|path| library::read(&root.join(path))) {
+        Some(Ok(entries)) => (entries, None),
+        Some(Err(why)) => (Vec::new(), Some(why)),
+        None => (Vec::new(), None),
+    };
     Whole {
         themes: read.themes,
         sheets: read.sheets,
         tokens: read.groups,
         components: components::read(root, &files.components, &files.sheets),
         patterns: files.patterns.as_deref().map(|path| patterns::read(&root.join(path))).unwrap_or_default(),
+        library,
+        library_unread,
     }
 }
 

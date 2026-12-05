@@ -210,6 +210,8 @@ pub struct WaitingReads {
     check_cards: Vec<store::KeptCheckCard>,
     /// The asks of its review checks set to Ask me, waiting for his OK.
     check_asks: Vec<store::KeptCheckAsk>,
+    /// The components it proposed for its project's design library.
+    component_proposals: Vec<store::KeptComponentProposal>,
 }
 
 impl WaitingReads {
@@ -300,6 +302,7 @@ pub fn waiting_reads(
         goal: crate::feature_library::sub_projects::goal_ask(store, &session.id)?,
         check_cards: store.check_cards_of(&session.id)?,
         check_asks: store.check_asks_of(&session.id)?,
+        component_proposals: store.component_proposals_by(&session.id)?,
     })
 }
 
@@ -563,7 +566,7 @@ impl Fleet {
         session: &KeptSession,
         attachments: &[ipc::Attachment],
     ) -> Waited {
-        let WaitingReads { kept, rows, dismissed, closed: _, done, done_summary: _, done_sign_off: _, so_far: _, turn_end, carded, tell, plan, misreads, confirmed, word_asks, calls, start_held, paused, checks_running, asked_tasks, not_ours, ready_changes, held_children, rule_acts, secret_commands, uat_asks, sign_in_asks, quiz_rounds, quiz_threads, job_asks, clashes, ready, offered, order, goal, check_cards, check_asks } = reads;
+        let WaitingReads { kept, rows, dismissed, closed: _, done, done_summary: _, done_sign_off: _, so_far: _, turn_end, carded, tell, plan, misreads, confirmed, word_asks, calls, start_held, paused, checks_running, asked_tasks, not_ours, ready_changes, held_children, rule_acts, secret_commands, uat_asks, sign_in_asks, quiz_rounds, quiz_threads, job_asks, clashes, ready, offered, order, goal, check_cards, check_asks, component_proposals } = reads;
         let (asked, picked) = self.card_and_picks(&session.id);
         let rows: Vec<SessionRow> = rows
             .iter()
@@ -858,6 +861,8 @@ impl Fleet {
                 items.extend(crate::check_rounds::check_card_items(&check_cards, &session.id));
                 // What its review checks set to Ask me wait on, until he runs or skips them.
                 items.extend(crate::check_asks::check_ask_items(&check_asks, &session.id));
+                // A component it proposed for the design library, until he answers it on its page.
+                items.extend(super::design_library::component_items(&component_proposals, &session.id).into_iter().filter(|one| !dismissed.contains(&one.id)));
             }
             items.extend(rows.into_iter().filter_map(|row| match row {
                 SessionRow::Delivery { at, choice: None, .. } => Some(super::delivering::delivery_item(at)),
