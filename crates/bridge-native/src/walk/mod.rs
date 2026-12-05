@@ -28,6 +28,7 @@ pub mod project_filter;
 pub mod project_switch;
 pub mod blocks_document;
 pub mod blocks_draft;
+pub mod blocks_review;
 pub mod stage;
 pub mod stand_in;
 pub mod strip_marks;
@@ -2800,10 +2801,17 @@ pub static WALKS: &[Walk] = &[
     },
     Walk {
         name: "native-blocks-document",
-        title: "A document written as blocks, read natively: head, changes, notes, contents and takes",
+        title: "A document written as blocks, read natively: head, changes, notes, contents, takes and the design page",
         screen: Screen::Jobs,
         scenario: "blocks-document",
         steps: blocks_document::STEPS,
+    },
+    Walk {
+        name: "native-blocks-review",
+        title: "A block document in the review sheet: notes on a chart and a table cell, the note's thread, a pull request card and a document only to read",
+        screen: Screen::Jobs,
+        scenario: "blocks-document",
+        steps: blocks_review::STEPS,
     },
     Walk {
         name: "native-blocks-draft",
