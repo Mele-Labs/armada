@@ -555,6 +555,21 @@ pub static WALKS: &[Walk] = &[
         ],
     },
     Walk {
+        name: "quiz-focus",
+        title: "The rest of the window dims while you work in a quiz round, and a press outside it lifts the dim",
+        screen: Screen::Jobs,
+        scenario: "needs-quiz",
+        steps: &[
+            step("A press on a Job opens it on its quiz round; nothing dims when it opens", Verb::Press, "row", "Native Bridge foundation"),
+            step("A press on an option is work in the round, and the wait for the dim starts", Verb::Open("checkbox", "Start a Job"), "checkbox", "Start a Job"),
+            step("Three seconds after the last press the rest of the window dims slowly, and the round stands clear", Verb::Later(4500), "article", "Question: Quiz: First mate, round 2"),
+            step("A press on another Job lifts the dim at once, and the press still opens that Job", Verb::Press, "row", "Fix the merge line freshness chip"),
+            step("Back on the round, it opens with no dim", Verb::PressOn("row", "Native Bridge foundation"), "article", "Question: Quiz: First mate, round 2"),
+            step("A press in the round starts the wait again", Verb::Open("checkbox", "Message a Job"), "checkbox", "Message a Job"),
+            step("Three seconds on, the dim comes back", Verb::Later(4500), "article", "Question: Quiz: First mate, round 2"),
+        ],
+    },
+    Walk {
         name: "needs-quiz-and-takes",
         title: "A quiz round and takes on one Job: one ask at a time, the takes side by side",
         screen: Screen::Jobs,
