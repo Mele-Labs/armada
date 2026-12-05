@@ -33,7 +33,7 @@
 #   scope       - where the binding is offered: anywhere | list |
 #                 list and detail | open studio | dashboard | deck | review | call |
 #                 logbook | issues | report | plan | thread | dispatch |
-#                 review sheet | kit | usage | features | vitals
+#                 review sheet | kit | usage | features | vitals | block text
 #   destructive - whether it ends or overrules a record
 #   confirms    - whether it takes a confirmation. Destructive implies it
 #   unbuilt     - the issue that builds the act, on a row Bridge cannot answer
@@ -1634,18 +1634,6 @@ destructive = false
 confirms = false
 notes = "Takes the chosen item off his list with no verdict, through `dismiss_items` for that one item. Native only, 14 Nov 2026."
 
-[actions.items_edit]
-kind = "Action"
-tier = "Contextual"
-verb = "Edit"
-icon = ""
-icon_absent = "undecided"
-shortcut = "e"
-scope = "review sheet"
-destructive = false
-confirms = false
-notes = "Opens the chosen draft's words in the sheet's answer bar, to fix before approving. `⌘↵` approves it with his words in place of the Job's through `answer_waiting` with `fixed`, or as written where he changed nothing; Esc shuts the box. Only a draft offers it. It took the place of the draft card's own Edit when the review sheet became the one place an ask is answered, the owner's decision of 19 Nov 2026. Native only, 21 Nov 2026."
-
 [actions.items_move]
 kind = "Motion"
 tier = "Contextual"
@@ -1704,6 +1692,44 @@ scope = "review sheet"
 destructive = false
 confirms = false
 notes = "Closes the In this build sheet and opens the thread of the chosen note's Job on the Jobs screen, as a Job from the command palette opens, ended or not. ⌥⌘O, since ⌘O is Open a file's and a bare O is typing in the note's box. Native only, 16 Nov 2026."
+
+# -------------------------------------------------------------- block text
+
+[actions.block_text_bold]
+kind = "Action"
+tier = "Contextual"
+verb = "Bold"
+icon = ""
+icon_absent = "undecided"
+shortcut = "⌘B"
+scope = "block text"
+destructive = false
+confirms = false
+notes = "Makes the selected words of a block document bold, or plain where they are bold already, by writing or taking away the Markdown's `**`. With nothing selected it holds for the next words typed at the caret. Heard only while the caret is in a draft's words in the review sheet, which are edited in place. Native only, 4 Dec 2026."
+
+[actions.block_text_italic]
+kind = "Action"
+tier = "Contextual"
+verb = "Italic"
+icon = ""
+icon_absent = "undecided"
+shortcut = "⌘I"
+scope = "block text"
+destructive = false
+confirms = false
+notes = "Makes the selected words italic, or plain where they are italic already, with the Markdown's `*`. With nothing selected it holds for the next words typed. Native only, 4 Dec 2026."
+
+[actions.block_text_code]
+kind = "Action"
+tier = "Contextual"
+verb = "Code"
+icon = ""
+icon_absent = "undecided"
+shortcut = "⌘E"
+scope = "block text"
+destructive = false
+confirms = false
+notes = "Marks the selected words as code, or plain where they are code already, with the Markdown's backticks. With nothing selected it holds for the next words typed. ⌘E is the In this build sheet's Good too: the caret's scope sits inside the sheet's and wins while it is in the words. Native only, 4 Dec 2026."
 
 # --------------------------------------------------------------------- kit
 

@@ -300,6 +300,8 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         "thread-subagents" => include_bytes!("../fixtures/jobs-thread-subagents.json"),
         // One Job with an open draft and a workflow draft, near the thread's end.
         "drafts" | "reader" | "reader-sketches" => include_bytes!("../fixtures/jobs-drafts.json"),
+        // One Job with two drafts put to him: a pull request description it wrote as blocks, and a release note that replaces one.
+        "blocks-draft" => include_bytes!("../fixtures/jobs-blocks-draft.json"),
         // One Job holding findings written as blocks, and the three Jobs its cards name.
         "blocks-document" => include_bytes!("../fixtures/jobs-blocks.json"),
         // One Job planning quiet hours with him on a page: talked in the page's margin, or beside its thread.
@@ -1361,6 +1363,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         // Finished calls, with a dispute that started a review job, and Ask for a review, with one that started none and one Fleet read.
         "disputed-row" => include_bytes!("../fixtures/disputed-row-threads.json"),
         "drafts" => include_bytes!("../fixtures/drafts-threads.json"),
+        "blocks-draft" => include_bytes!("../fixtures/blocks-draft-threads.json"),
         // One Job holding a long draft that replaced an earlier one, and a page, both put to him: what the reader reads.
         "reader" => include_bytes!("../fixtures/reader-threads.json"),
         // The findings Job's thread: the document it wrote as blocks, at its fourth revision.
@@ -2998,6 +3001,14 @@ mod tests {
         assert_eq!(super::jobs("tool-rows").expect("decodes").len(), 7);
         assert_eq!(super::threads("tool-rows").expect("decodes").len(), 7);
         assert_eq!(super::threads("drafts").expect("decodes").len(), 1);
+        // The draft written as blocks holds as its text the Markdown Fleet keeps of them.
+        let drafted = super::threads("blocks-draft").expect("decodes");
+        let kept = drafted["draft-job"].items.iter().find_map(|item| match item {
+            ipc::ThreadItem::Row { row: ipc::SessionRow::Draft { text, blocks: Some(blocks), .. } } => Some((text.clone(), blocks.blocks())),
+            _ => None,
+        });
+        let (text, blocks) = kept.expect("a draft written as blocks");
+        assert_eq!((blocks.len(), ipc::blocks::markdown::markdown_of(&blocks)), (2, text));
         assert_eq!(super::jobs("handoff-card").expect("decodes").len(), 2);
         assert_eq!(super::threads("handoff-card").expect("decodes").len(), 2);
         assert!(super::jobs("job-tabs").expect("decodes").len() > 10);

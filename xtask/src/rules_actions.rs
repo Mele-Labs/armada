@@ -71,6 +71,7 @@ const SCOPES: &[&str] = &[
     "dispatch",
     "prototype",
     "review sheet",
+    "block text",
     "kit",
     "usage",
     "features",

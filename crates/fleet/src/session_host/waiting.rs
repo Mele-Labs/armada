@@ -1761,7 +1761,7 @@ impl Fleet {
                     (Some(fixed), ..) => (drafting::fixed(title, fixed), DraftHow::Fixed, Some(fixed)),
                     (None, Some(_), words) => match his {
                         Some(his) => (drafting::approved_his(title, &his, words), DraftHow::Approved, words),
-                        None => (drafting::approved(title, words), DraftHow::Approved, words),
+                        None => (Box::pin(self.draft_approved(&id, row, title, words)).await, DraftHow::Approved, words),
                     },
                     (None, None, Some(note)) => (drafting::sent_back(title, note), DraftHow::SentBack, Some(note)),
                     (None, None, None) => {
