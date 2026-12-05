@@ -13,6 +13,7 @@ use serde::Deserialize;
 use super::acts::{button, Tone};
 use super::records::chip;
 use super::rows::{glyph, mono, tip, Size};
+use super::side_list::Tab;
 use super::wire::encoded;
 use super::JobView;
 use crate::labels::labelled;
@@ -165,10 +166,13 @@ impl JobView {
     }
 
     /// The ticked suggestions go to this Job, which holds each until it lands.
-    fn worked_hand(&mut self, job: &SharedString, cx: &mut Context<Self>) {
-        let Some(held) = self.pages.get_mut(job).map(|page| &mut page.bands.goal.worked) else { return };
+    fn worked_hand(&mut self, job: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(page) = self.pages.get_mut(job) else { return };
+        let held = &mut page.bands.goal.worked;
         let ticked: Vec<String> = held.ticked.drain().collect();
         held.handed.extend(ticked);
+        // Send to the Job waits again with nothing ticked and takes no keys, so they go back to the list.
+        window.focus(&page.keys.spot(&format!("side-list:{}", Tab::Retro.id()), cx).focus, cx);
         cx.notify();
     }
 
@@ -195,7 +199,7 @@ impl JobView {
                         press
                             .tab_index(0)
                             .focus_visible(|style| style.border_color(look.color(token::FG_DEFAULT)))
-                            .on_click(cx.listener(move |this, _, _, cx| this.worked_hand(&job, cx)))
+                            .on_click(cx.listener(move |this, _, window, cx| this.worked_hand(&job, window, cx)))
                     }),
                 Role::Button,
                 HAND,
