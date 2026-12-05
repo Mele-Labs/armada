@@ -205,6 +205,11 @@ impl IdeasScreen {
         self.read_subs(cx);
     }
 
+    /// Whether the project on screen is the one the Project place is on, which the fixtures keep to themselves.
+    pub fn follows_fleet(&self) -> bool {
+        matches!(self.source, Source::Live(_))
+    }
+
     /// The project on screen.
     pub fn project_shown(&self) -> Option<String> {
         self.project.clone()

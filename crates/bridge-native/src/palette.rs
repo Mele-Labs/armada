@@ -1192,8 +1192,8 @@ impl Palette {
                 let list = self.list.read(cx);
                 let Some(job) = list.record(id) else { return Vec::new() };
                 let mut acts = job_acts(is_paused(job), is_snoozed(job), pinned, held_pull(job).is_some(), &without_of(job));
-                // A Job on another Mac is read here: the acts that go to Fleet are listed, off, with why, but for Stop and
-                // Merge, which Fleet carries to that Mac.
+                // A Job on another Mac is read here: the acts that go to Fleet are listed, off, with why, but for Stop, Pause,
+                // Resume, Snooze, Wake now and Merge, which Fleet carries to that Mac.
                 for one in acts.iter_mut() {
                     let route = match one.id {
                         "pause" => "/sessions/pause",

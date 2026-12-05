@@ -133,7 +133,7 @@ pub fn resolved_wire(resolved: &ResolvedValues) -> ipc::ResolvedValues {
         layout: word(&resolved.layout, Clone::clone),
         theme: word(&resolved.theme, Clone::clone),
         density: word(&resolved.density, Clone::clone),
-        tracker: Some(ipc::ResolvedTracker { value: resolved.tracker.value.as_ref().map(tracker_wire), from: layer_wire(resolved.tracker.from) }),
+        tracker: Some(ipc::ResolvedTracker { value: resolved.tracker.value.as_ref().map(tracker_wire), from: layer_wire(resolved.tracker.from), built_in: Vec::new(), refused: None }),
         reviews: Some(reviews_wire(
             &resolved.reviews.all(),
             layer_wire(resolved.reviews.nearest_layer()),
@@ -559,7 +559,20 @@ impl Fleet {
     /// `get_values`.
     pub async fn values_asked(&self, project: Option<String>, repository: Option<ManifestId>) -> Result<ipc::ResolvedValues, Refusal> {
         let project = project.map(|id| id.trim().to_string()).filter(|id| !id.is_empty());
-        let wire = resolved_wire(&self.values_resolved(project.as_deref(), repository.as_ref()).await?);
+        let resolved = self.values_resolved(project.as_deref(), repository.as_ref()).await?;
+        let mut wire = resolved_wire(&resolved);
+        if let Some(tracker) = wire.tracker.as_mut() {
+            let choice = resolved.tracker.value.as_ref().map_or_else(adapter_traits::TrackerChoice::of_the_forge, |named| {
+                adapter_traits::TrackerChoice::named(named.provider.as_deref(), &named.keys)
+            });
+            tracker.built_in = self
+                .trackers()
+                .built_in()
+                .into_iter()
+                .map(|one| ipc::TrackerBuiltIn { provider: one.provider.to_string(), name: one.name.to_string(), forge: one.forge })
+                .collect();
+            tracker.refused = self.trackers().refused(&choice);
+        }
         match project {
             Some(project) => {
                 let mut wire = self.project_values_annotated(wire, &project, repository.as_ref()).await?;

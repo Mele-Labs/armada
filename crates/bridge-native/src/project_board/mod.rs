@@ -1,4 +1,4 @@
-//! The Project place: a header over five tabs. Dashboard is the board of blocks (`board.rs`, `view.rs`); Features, Since you looked
+//! The Project place: a header over six tabs. Dashboard is the board of blocks (`board.rs`, `view.rs`); Ideas is the project's ideas as a table and a board (`ideas/`); Features, Since you looked
 //! and Who's on what are the Features screen drawn in a mode of its own, so the three stand on the one library; Settings is the
 //! sheet that edits a project's members and values, drawn as a page. On the walks' fixtures a Design tab stands after Features:
 //! the project's components drawn live (`design/mod.rs`).
@@ -29,6 +29,7 @@ use crate::dropdown::{Dropdown, Entry, Picked, Row};
 use crate::features::ask_box::{self, AskBox, AskBoxEvent, AskSource};
 use crate::features::{chosen, FeaturesScreen, Section};
 use crate::fleet::FleetConnection;
+use crate::ideas::IdeasScreen;
 use crate::labels::labelled;
 use crate::look::{token, ActiveLook, Look};
 use crate::new_project::{Edited, Left, NewProjectSheet};
@@ -51,6 +52,7 @@ fn checkout_name(checkout: &Checkout) -> String {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Tab {
     Dashboard,
+    Ideas,
     Features,
     Design,
     Since,
@@ -59,11 +61,12 @@ enum Tab {
 }
 
 impl Tab {
-    const ALL: [Tab; 5] = [Tab::Dashboard, Tab::Features, Tab::Since, Tab::Who, Tab::Settings];
+    const ALL: [Tab; 6] = [Tab::Dashboard, Tab::Ideas, Tab::Features, Tab::Since, Tab::Who, Tab::Settings];
 
     fn title(self) -> &'static str {
         match self {
             Tab::Dashboard => "Dashboard",
+            Tab::Ideas => "Ideas",
             Tab::Features => "Features",
             Tab::Design => "Design",
             Tab::Since => "Since you looked",
@@ -75,6 +78,7 @@ impl Tab {
     fn slug(self) -> &'static str {
         match self {
             Tab::Dashboard => "dashboard",
+            Tab::Ideas => "ideas",
             Tab::Features => "features",
             Tab::Design => "design",
             Tab::Since => "since",
@@ -86,6 +90,7 @@ impl Tab {
     fn glyph(self) -> &'static str {
         match self {
             Tab::Dashboard => "layout-dashboard",
+            Tab::Ideas => "lightbulb",
             Tab::Features => "library",
             Tab::Design => "swatch-book",
             Tab::Since => "eye",
@@ -96,7 +101,7 @@ impl Tab {
 
     fn section(self) -> Option<Section> {
         match self {
-            Tab::Dashboard | Tab::Design | Tab::Settings => None,
+            Tab::Dashboard | Tab::Design | Tab::Ideas | Tab::Settings => None,
             Tab::Features => Some(Section::Features),
             Tab::Since => Some(Section::Since),
             Tab::Who => Some(Section::Who),
@@ -124,6 +129,8 @@ pub struct ProjectScreen {
     features: Entity<FeaturesScreen>,
     /// The project's components, drawn live: on Fleet or on the walks' fixtures, where the Cockpit makes one.
     design: Option<Entity<crate::design::DesignScreen>>,
+    /// The project's ideas as a table and a board, drawn as the Ideas tab's page.
+    ideas: Entity<IdeasScreen>,
     /// The sheet that edits a project, drawn as the Settings tab's page.
     settings: Entity<NewProjectSheet>,
     tab: Tab,
@@ -146,7 +153,8 @@ impl ProjectScreen {
         let features = cx.new(|cx| FeaturesScreen::live(fleet, None, window, cx));
         let settings = cx.new(|cx| NewProjectSheet::new(crate::new_project::wire::Wire::Live(fleet.clone()), window, cx));
         let ask_box = cx.new(|cx| AskBox::new(AskSource::Live(fleet.clone()), None, ask_box::DASHBOARD, window, cx));
-        let mut this = Self::new(board, features, settings, ask_box, window, cx);
+        let ideas = cx.new(|cx| IdeasScreen::live(fleet, cx));
+        let mut this = Self::new(board, features, ideas, settings, ask_box, window, cx);
         // The project the page edits is read from what Fleet holds, which may arrive after the tab is opened.
         let watch = cx.observe_in(fleet, window, |this, _, window, cx| this.keep_settings(window, cx));
         this._subs.push(watch);
@@ -165,7 +173,8 @@ impl ProjectScreen {
         wire.projects.projects.extend(mock::projects());
         let settings = cx.new(|cx| NewProjectSheet::new(crate::new_project::wire::Wire::Mock(Box::new(wire)), window, cx));
         let ask_box = cx.new(|cx| AskBox::new(AskSource::Mock(Box::default()), None, ask_box::DASHBOARD, window, cx));
-        Self::new(board, features, settings, ask_box, window, cx)
+        let ideas = cx.new(IdeasScreen::mock);
+        Self::new(board, features, ideas, settings, ask_box, window, cx)
     }
 
     /// As [`Self::mock`], with the feature library the Cockpit's floor draws given.
@@ -176,7 +185,8 @@ impl ProjectScreen {
         wire.projects.projects.extend(mock::projects());
         let settings = cx.new(|cx| NewProjectSheet::new(crate::new_project::wire::Wire::Mock(Box::new(wire)), window, cx));
         let ask_box = cx.new(|cx| AskBox::new(AskSource::Mock(Box::default()), None, ask_box::DASHBOARD, window, cx));
-        Self::new(board, features, settings, ask_box, window, cx)
+        let ideas = cx.new(IdeasScreen::mock);
+        Self::new(board, features, ideas, settings, ask_box, window, cx)
     }
 
     /// The box that asks the librarian, which another screen fills for "Fix with the librarian".
@@ -195,7 +205,17 @@ impl ProjectScreen {
         self.features.clone()
     }
 
-    fn new(board: Entity<Board>, features: Entity<FeaturesScreen>, settings: Entity<NewProjectSheet>, ask_box: Entity<AskBox>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    /// Where a walk's keys go on the Ideas tab: the ideas themselves, and the Project place around them.
+    pub fn ideas_focus(&self, cx: &gpui::App) -> (FocusHandle, FocusHandle) {
+        (self.ideas.focus_handle(cx), self.within.clone())
+    }
+
+    /// The Ideas tab in front, with the keys on its table.
+    pub fn open_ideas(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.show(Tab::Ideas, window, cx);
+    }
+
+    fn new(board: Entity<Board>, features: Entity<FeaturesScreen>, ideas: Entity<IdeasScreen>, settings: Entity<NewProjectSheet>, ask_box: Entity<AskBox>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         // What an ask did to the board or to the issues, the board draws at once.
         let mut subs = vec![cx.subscribe(&ask_box, |this, _, event: &AskBoxEvent, cx| {
             let board = this.board.clone();
@@ -227,7 +247,7 @@ impl ProjectScreen {
             this.keep_ask(cx);
             cx.notify();
         }));
-        let this = ProjectScreen { board, features, design: None, settings, tab: Tab::Dashboard, within: cx.focus_handle(), ask_box, width: Default::default(), menu: None, adding: None, bar: None, window: window.window_handle(), _subs: subs };
+        let this = ProjectScreen { board, features, design: None, ideas, settings, tab: Tab::Dashboard, within: cx.focus_handle(), ask_box, width: Default::default(), menu: None, adding: None, bar: None, window: window.window_handle(), _subs: subs };
         this.features.update(cx, |features, cx| features.set_section(Section::Features, window, cx));
         this
     }
@@ -294,6 +314,9 @@ impl ProjectScreen {
             self.keep_design(cx);
             design.update(cx, |design, cx| design.enter(window, cx));
         }
+        if self.tab == Tab::Ideas {
+            self.ideas.update(cx, |ideas, cx| ideas.enter(window, cx));
+        }
         self.keep_settings(window, cx);
     }
 
@@ -305,6 +328,7 @@ impl ProjectScreen {
         if let Some(design) = &self.design {
             design.update(cx, |design, cx| design.leave(cx));
         }
+        self.ideas.update(cx, |ideas, cx| ideas.leave(cx));
     }
 
     /// Whether the Features screen under the tabs is in front, following Fleet.
@@ -349,6 +373,11 @@ impl ProjectScreen {
                     features.show_project(project.id.clone(), cx);
                 }
             });
+            self.ideas.update(cx, |ideas, cx| {
+                if ideas.follows_fleet() && ideas.project_shown().as_deref() != Some(project.id.as_str()) {
+                    ideas.show_project(project.id.clone(), cx);
+                }
+            });
         }
     }
 
@@ -371,6 +400,9 @@ impl ProjectScreen {
         if self.tab == tab {
             return;
         }
+        if self.tab == Tab::Ideas {
+            self.ideas.update(cx, |ideas, cx| ideas.leave(cx));
+        }
         self.tab = tab;
         // The metrics are asked for only while the Dashboard is the tab in front.
         self.board.update(cx, |board, cx| board.set_front(tab == Tab::Dashboard, cx));
@@ -383,6 +415,7 @@ impl ProjectScreen {
                     design.update(cx, |design, cx| design.enter(window, cx));
                 }
             }
+            Tab::Ideas => self.ideas.update(cx, |ideas, cx| ideas.enter(window, cx)),
             _ => {}
         }
         if let Some(section) = tab.section() {
@@ -737,6 +770,7 @@ impl Render for ProjectScreen {
         let look = cx.look().clone();
         let body: AnyElement = match self.tab {
             Tab::Dashboard => self.board.clone().into_any_element(),
+            Tab::Ideas => self.ideas.clone().into_any_element(),
             Tab::Settings => self.settings_page(&look, cx),
             Tab::Design => self.design.clone().map_or_else(|| div().into_any_element(), |design| design.into_any_element()),
             _ => self.features.clone().into_any_element(),

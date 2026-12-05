@@ -236,18 +236,6 @@ impl Column {
         }
     }
 
-    /// The word the sort button says after its colon.
-    pub fn sorted_word(self) -> &'static str {
-        match self {
-            Column::Title => "title",
-            Column::Stage => "stage",
-            Column::SubProject => "sub project",
-            Column::Links => "links",
-            Column::LastMove => "moved",
-            Column::AddedBy => "added by",
-        }
-    }
-
     pub fn slug(self) -> &'static str {
         match self {
             Column::Title => "title",
@@ -275,9 +263,9 @@ impl Group {
 
     pub fn word(self) -> &'static str {
         match self {
-            Group::None => "none",
-            Group::Stage => "stage",
-            Group::SubProject => "sub project",
+            Group::None => "No groups",
+            Group::Stage => "Stage",
+            Group::SubProject => "Sub project",
         }
     }
 
@@ -355,11 +343,11 @@ impl Query {
     }
 
     pub fn sort_word(&self) -> String {
-        format!("Sort: {}", self.sort.sorted_word())
+        self.sort.title().to_string()
     }
 
     pub fn group_word(&self) -> String {
-        format!("Group: {}", self.group.word())
+        self.group.word().to_string()
     }
 
     /// The column pressed in the header: the sort moves to it, or turns over where it was already the one.

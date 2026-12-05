@@ -39,6 +39,12 @@ fn command_picks_add_options_to_a_quiz_question() {
     plays("quiz-multi-pick");
 }
 
+/// A score vote on the Needs you card: Pick on one take, a part of another kept, and Send.
+#[test]
+fn a_score_vote_picks_a_take_keeps_a_part_of_another_and_sends() {
+    plays("score-takes");
+}
+
 /// A Job whose only wait is its plan: the band has no fold and opens no empty panel, and a press on it
 /// opens the plan to review.
 #[test]
@@ -50,6 +56,12 @@ fn needs_you_with_only_a_plan_opens_the_plan() {
 #[test]
 fn retro_items_ticked_go_to_one_job() {
     plays("retro-one-job");
+}
+
+/// A Job on Air offers Pause and Snooze from its row's menu, and Snooze for an hour moves it from All Jobs to Snoozed.
+#[test]
+fn a_job_on_another_mac_pauses_and_snoozes_from_its_row() {
+    plays("other-mac-quiet");
 }
 
 /// Two questions in Needs you, each one line that opens the review sheet on it, where a press or a number chooses and
@@ -142,6 +154,13 @@ fn the_side_chat_opens_asks_tells_and_comes_back_after_its_split_is_shut() {
 #[test]
 fn a_pages_own_script_runs_and_cannot_press_for_him() {
     plays("native-page-scripts");
+}
+
+/// Explain on a quiz question, the Needs you card, takes, a walk's card and a started Job's question: each press opens a talk
+/// with his ask and Explaining, and the mock Job's answer comes into it.
+#[test]
+fn explain_opens_a_talk_and_the_answer_comes_into_it() {
+    plays("explain-button");
 }
 
 /// `--check` draws a walk the same each time it is played, so a replay against the pictures he approved

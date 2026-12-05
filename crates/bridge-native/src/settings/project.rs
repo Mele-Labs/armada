@@ -20,7 +20,7 @@ use super::rows::{says, segment, segment_track, split_row, rows_card, Pick, Row,
 use super::view::{bone, bounds_of, ringed, small, switch_track, tip};
 use crate::assets::icon_path;
 use crate::labels::labelled;
-use crate::look::{token, Look};
+use crate::look::{token, Look, Token};
 
 /// A page of values, under the project picked.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -145,8 +145,8 @@ impl Key {
         !matches!(self, Key::Tracker | Key::Shared | Key::RunReviewTools | Key::RunJudges)
     }
 
-    /// The words it takes and how each reads, where they are fixed. The review model, the theme and the layout
-    /// are read from what this Mac has (`SettingsOverlay::options`).
+    /// The words it takes and how each reads, where they are fixed. The review model, the theme, the layout and
+    /// the tracker are read from what this Mac and Fleet have (`SettingsOverlay::options`).
     pub(super) fn fixed(self) -> Vec<(String, String)> {
         let pairs: &[(&str, &str)] = match self {
             Key::Delivery => &[(ASK, "Ask each Job")],
@@ -155,9 +155,8 @@ impl Key {
             Key::Plans | Key::PullRequests => &[("off", "Off"), ("review", "Review"), ("review_and_approve", "Review and approve")],
             Key::Walks => &[("off", "Off"), ("review", "Review")],
             Key::AgentStarts => &[("at_once", "Start at once"), ("ask_me", "Ask me")],
-            Key::Tracker => &[("linear", "Linear"), ("beads", "Beads")],
             Key::Density => &[("compact", "Compact"), ("default", "Default"), ("roomy", "Roomy")],
-            Key::ReviewModel | Key::RunReviewTools | Key::RunJudges | Key::Theme | Key::Layout | Key::Shared => &[],
+            Key::ReviewModel | Key::RunReviewTools | Key::RunJudges | Key::Theme | Key::Layout | Key::Tracker | Key::Shared => &[],
         };
         let mut words: Vec<(String, String)> = pairs.iter().map(|(word, said)| (word.to_string(), said.to_string())).collect();
         if self == Key::Delivery {
@@ -194,6 +193,51 @@ pub fn resolved(values: &ResolvedValues, key: Key) -> (Option<String>, ValueLaye
         Key::Density => one(&values.density),
         Key::RunReviewTools | Key::RunJudges | Key::Shared => (None, ValueLayer::Default),
     }
+}
+
+/// One tracker a project can name: a row of the Tracker menu, and of any list of trackers drawn later.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TrackerOption {
+    /// The `provider` word a project's block names it by.
+    pub word: String,
+    pub said: String,
+    /// The forge's own, which a project that names no tracker has.
+    pub forge: bool,
+    /// A tracker mod's state where it would not answer as it stands. Absent for one that passed its try.
+    pub mark: Option<TrackerMark>,
+}
+
+/// A registry glyph in its state's hue, the fact under the row, and the tooltip that says more.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TrackerMark {
+    pub icon: &'static str,
+    pub tone: Token,
+    pub said: &'static str,
+    pub why: String,
+}
+
+/// The one thing that stands between a tracker mod and its answering, the first that applies: switched off, not
+/// valid, a failed try, edited since its try, never tried.
+fn tracker_mark(row: &ipc::ModSummary) -> Option<TrackerMark> {
+    let mark = |icon, tone, said, why: String| Some(TrackerMark { icon, tone, said, why });
+    if !row.enabled {
+        return mark("power-off", token::FG_MUTED, "Off", "Switched off in Mods".into());
+    }
+    if !row.valid {
+        return mark("shield-x", token::STATUS_COMPLETED_FAILED, "Invalid", row.reason.clone().unwrap_or_else(|| "Its files break a rule".into()));
+    }
+    let tracked = super::mods::tracked(row, row.tried.as_ref());
+    match tracked.tried {
+        super::mods::Tried::Passed => None,
+        super::mods::Tried::Failed => mark("flask-conical", token::STATUS_COMPLETED_FAILED, "Try failed", tracked.words),
+        super::mods::Tried::Stale => mark("clock-alert", token::STATUS_AWAITING_REVIEW, "Stale", "Edited since its last try".into()),
+        super::mods::Tried::Never => mark("circle-dashed", token::STATUS_NOT_STARTED, "Not tried", "Never tried against a repository".into()),
+    }
+}
+
+fn capitalised(word: &str) -> String {
+    let mut letters = word.chars();
+    letters.next().map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect())
 }
 
 /// What a key the project sets overrides, from the layers below it (#3519): the word, absent where nothing below
@@ -364,6 +408,7 @@ impl SettingsOverlay {
             },
             Key::Theme => self.theme_choices(cx).into_iter().map(|(_, one)| (one.id, one.title)).collect(),
             Key::Layout => self.wire.mods(cx).into_iter().filter(|row| row.kind == Some(ipc::ModKind::Layout) && row.valid).map(|row| (row.name.clone(), row.name)).collect(),
+            Key::Tracker => self.tracker_options(cx).into_iter().map(|one| (one.word, one.said)).collect(),
             _ => key.fixed(),
         };
         if let Some(now) = now.filter(|now| !words.iter().any(|(word, _)| word == now)) {
@@ -372,10 +417,36 @@ impl SettingsOverlay {
         words
     }
 
+    /// The Tracker menu's rows: the trackers Fleet has, the forge's own first, then this Mac's tracker mods, the
+    /// ones that ship with Armada ahead of his own. A folder of a built-in mod's name stands for it, as Fleet takes
+    /// it. Every row is pickable; a mod's state is a mark on it.
+    pub fn tracker_options(&self, cx: &App) -> Vec<TrackerOption> {
+        let tracker = self.scope.values.as_ref().or(self.scope.every.as_ref()).and_then(|values| values.tracker.as_ref());
+        let mut rows: Vec<TrackerOption> = tracker
+            .map(|tracker| tracker.built_in.iter().map(|one| TrackerOption { word: one.provider.clone(), said: one.name.clone(), forge: one.forge, mark: None }).collect())
+            .unwrap_or_default();
+        let mut mods: Vec<ipc::ModSummary> = self.wire.mods(cx).into_iter().filter(|row| row.kind == Some(ipc::ModKind::Tracker)).collect();
+        mods.sort_by_key(|row| row.origin != ipc::ModOrigin::BuiltIn);
+        let words = |row: &ipc::ModSummary| row.name.strip_prefix(super::mods::BUILT_IN).unwrap_or(&row.name).to_string();
+        for row in &mods {
+            let word = words(row);
+            if rows.iter().any(|one| one.word == word) {
+                continue;
+            }
+            // A built-in mod reads as a name, as Fleet's own trackers do; his own read as their folders.
+            let built_in = row.origin == ipc::ModOrigin::BuiltIn;
+            let said = if built_in { capitalised(&word) } else { word.clone() };
+            // His folder of the name is the one Fleet takes, so its state is the one shown.
+            let taken = mods.iter().find(|one| one.origin == ipc::ModOrigin::Local && words(one) == word).unwrap_or(row);
+            rows.push(TrackerOption { word, said, forge: false, mark: tracker_mark(taken) });
+        }
+        rows
+    }
+
     /// How a word reads in a cell.
     fn said(&self, key: Key, word: Option<&str>, cx: &App) -> String {
         match (key, word) {
-            (Key::Tracker, None) => "The forge's own".into(),
+            (Key::Tracker, None) => self.tracker_options(cx).into_iter().find(|one| one.forge).map_or_else(|| "The forge's own".into(), |one| one.said),
             (_, None) => String::new(),
             (_, Some(word)) => self.options(key, Some(word), cx).into_iter().find(|(one, _)| one == word).map_or_else(|| word.to_string(), |(_, said)| said),
         }
@@ -480,10 +551,43 @@ impl SettingsOverlay {
         let (now, from) = resolved(values, cell.0);
         let own = cell.1 == Column::Every || from == ValueLayer::Project;
         let ticked = now.filter(|_| own);
-        let options = self.options(cell.0, ticked.as_deref(), cx).into_iter().map(|(word, said)| (SharedString::from(said), ticked.as_deref() == Some(word.as_str()))).collect();
         let name = self.cell_name(cell);
         let at = bounds_of(window, cx, Role::ComboBox, &name).or_else(|| bounds_of(window, cx, Role::RadioGroup, &name)).map(|bounds| bounds.bottom_left()).unwrap_or_default();
+        if cell.0 == Key::Tracker {
+            let (entries, tips) = self.tracker_rows(ticked.as_deref(), cx);
+            self.open_menu(Picking::Cell(cell.0, cell.1), name.into(), entries, tips, at, from_keys, window, cx);
+            return;
+        }
+        let options = self.options(cell.0, ticked.as_deref(), cx).into_iter().map(|(word, said)| (SharedString::from(said), ticked.as_deref() == Some(word.as_str()))).collect();
         self.open_choice(Picking::Cell(cell.0, cell.1), name.into(), options, at, from_keys, window, cx);
+    }
+
+    /// The Tracker menu, in `options`' order: the forge's own ticked where the project names no tracker, and a
+    /// tracker mod's state under its name, with its glyph and a tooltip.
+    fn tracker_rows(&self, ticked: Option<&str>, cx: &App) -> (Vec<crate::dropdown::Entry>, Vec<(&'static str, SharedString)>) {
+        let known = self.tracker_options(cx);
+        let mut tips = Vec::new();
+        let entries = self
+            .options(Key::Tracker, ticked, cx)
+            .into_iter()
+            .take(super::overlay::AT.len())
+            .enumerate()
+            .map(|(n, (word, said))| {
+                let id = super::overlay::AT[n];
+                let one = known.iter().find(|one| one.word == word);
+                let on = match ticked {
+                    Some(ticked) => ticked == word,
+                    None => one.is_some_and(|one| one.forge),
+                };
+                let mut row = crate::dropdown::Row::new(id, said).ticked(on);
+                if let Some(mark) = one.and_then(|one| one.mark.as_ref()) {
+                    row = row.mark(mark.icon, mark.tone).under(mark.said);
+                    tips.push((id, SharedString::from(mark.why.clone())));
+                }
+                crate::dropdown::Entry::Row(row)
+            })
+            .collect();
+        (entries, tips)
     }
 
     /// The `n`th option picked for a cell.
@@ -494,6 +598,13 @@ impl SettingsOverlay {
         };
         let now = values.and_then(|values| resolved(values, key).0);
         let Some((word, _)) = self.options(key, now.as_deref(), cx).into_iter().nth(n) else { return };
+        // The forge's own is the tracker a project that names none has, so picking it drops the block.
+        if key == Key::Tracker && self.tracker_options(cx).iter().any(|one| one.forge && one.word == word) {
+            if now.is_some() {
+                self.write_cell((key, column), None, window, cx);
+            }
+            return;
+        }
         self.write_cell((key, column), Some(word), window, cx);
     }
 
@@ -684,12 +795,16 @@ pub fn grid(this: &SettingsOverlay, title: &str, keys: &[Key], look: &Look, wind
         if let Some((_, name)) = &project {
             cells = cells.child(captioned(look, Some((name.clone(), true)), cell(this, (key, Column::Own), look, window, cx)));
         }
+        let mut said = vec![says(look, key.description()).into_any_element()];
+        if key == Key::Tracker {
+            said.extend(tracker_refused(this, look));
+        }
         let row = Row {
             id: SharedString::from(format!("values-row-{key:?}")),
             title: key.title().into(),
             tip: None,
             chips: learned(this, key, look, window, cx).into_iter().collect(),
-            says: vec![says(look, key.description()).into_any_element()],
+            says: said,
             changed: false,
             glyph: None,
             control: cells.into_any_element(),
@@ -704,6 +819,14 @@ pub fn grid(this: &SettingsOverlay, title: &str, keys: &[Key], look: &Look, wind
         return table.into_any_element();
     }
     div().flex().flex_col().gap(look.length(token::SPACE_2)).child(table).children(refused).children(shared_refused).into_any_element()
+}
+
+/// Fleet's refusal of the project's tracker as it stands, such as the keys a Jira block lacks, in one line under the
+/// row. Nothing where it can answer.
+fn tracker_refused(this: &SettingsOverlay, look: &Look) -> Option<AnyElement> {
+    let refused = this.scope.values.as_ref()?.tracker.as_ref()?.refused.as_deref()?;
+    let said = capitalised(refused);
+    Some(labelled(super::view::refusal(look, said.clone()).id("value-tracker-refused"), Role::Alert, said).into_any_element())
 }
 
 /// "Learned" beside how work lands, while the project's word is the one Fleet learned from his first answer. A press
@@ -848,8 +971,8 @@ fn cell(this: &SettingsOverlay, (key, column): (Key, Column), look: &Look, windo
         labelled(clear, Role::Button, format!("Clear {} for {project}", key.title()))
     });
     let options = this.options(key, word.as_deref(), cx);
-    // What this Mac has, such as models, themes and layouts, grows, so it is a dropdown however few there are.
-    let open_ended = matches!(key, Key::ReviewModel | Key::Theme | Key::Layout);
+    // What this Mac has, such as models, themes, layouts and trackers, grows, so it is a dropdown however few there are.
+    let open_ended = matches!(key, Key::ReviewModel | Key::Theme | Key::Layout | Key::Tracker);
     if !open_ended && !options.is_empty() && options.len() <= SEGMENTS_MAX {
         // Up to three words are segments: the word in force raised, in the accent where it is set at this layer.
         let strong = !same && !defaulted && lock.is_none();

@@ -102,6 +102,8 @@ pub(super) struct DockState {
     pub asks_known: Option<HashSet<String>>,
     /// How tall the draft's words were last drawn on the card, so it knows whether they are cut.
     pub ask_body_tall: Rc<std::cell::Cell<gpui::Pixels>>,
+    /// The talks Explain opened, by the key of the ask each stands under (`explain.rs`).
+    pub explains: HashMap<String, super::explain::Explained>,
 }
 
 /// How many draws a run started from a row is kept in view for.
@@ -769,7 +771,7 @@ impl JobView {
             })
             .collect();
         let folded_ask: Option<SharedString> = (carded && self.ask_folded(id)).then(|| self.front_ask_name(id, cx)).flatten();
-        // A new ask came in while the band was folded: a chip stands before the name, dark against the amber so it is seen.
+        // A new ask came in while the band was folded: a chip stands before the name, dark against the amber with light words, so it is seen.
         let new_chip = (folded_ask.is_some() && self.dock_of(id).is_some_and(|dock| !dock.new_since_fold.is_empty())).then(|| {
             let enter = look.duration(token::DURATION_ENTER);
             // One welcome: it plays in the frames after the chip first appears and never again, where the band is drawn again or
@@ -782,7 +784,7 @@ impl JobView {
             });
             let welcome = began.elapsed() < enter;
             let (pad, size) = (look.length(token::SPACE_2), look.length(token::TEXT_2XS));
-            let chip = div().rounded_full().bg(look.color(token::BG_BASE)).text_color(look.color(token::FG_INVERSE)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child("New");
+            let chip = div().rounded_full().bg(look.color(token::BG_BASE)).text_color(look.color(token::FG_DEFAULT)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child("New");
             // gpui draws no scaled box, so the chip grows by its words and its padding, 1.0 to 1.15 and back, as one swell.
             let chip = if welcome {
                 chip.with_animation("needs-new-welcome", Animation::new(enter), move |chip, at| {

@@ -18,15 +18,18 @@ pub mod retro_worked_with;
 pub mod check;
 pub mod cockpit;
 pub mod dispatch;
+pub mod explain_button;
 pub mod feature_gallery;
 pub mod file_viewer;
 pub mod first_mate;
 pub mod leads;
 pub mod fleet;
+pub mod ideas_tab;
 pub mod job_waits;
 pub mod move_to_project;
 pub mod new_project;
 pub mod notes;
+pub mod other_mac_quiet;
 pub mod project_filter;
 pub mod project_switch;
 pub mod blocks_document;
@@ -267,6 +270,8 @@ pub enum Screen {
     Cockpit,
     /// The Features gallery alone, on `features::mock::gallery`.
     FeatureGallery,
+    /// The Project place on its Ideas tab, on `ideas::mock`.
+    Ideas,
 }
 
 
@@ -453,6 +458,13 @@ pub static WALKS: &[Walk] = &[
         steps: &retro_one_job::STEPS,
     },
     Walk {
+        name: "other-mac-quiet",
+        title: "Pause and Snooze a Job that runs on the other Mac",
+        screen: Screen::App,
+        scenario: "jobs-pairing",
+        steps: &other_mac_quiet::STEPS,
+    },
+    Walk {
         name: "leads",
         title: "Leads: a goal split into phases, in the Jobs list, and its talk",
         screen: Screen::App,
@@ -472,6 +484,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::FeatureGallery,
         scenario: "feature-gallery",
         steps: &feature_gallery::STEPS,
+    },
+    Walk {
+        name: "ideas-tab",
+        title: "The Ideas tab: a project's ideas as a table and a board, a drag, a proposal to confirm, and In your build",
+        screen: Screen::Ideas,
+        scenario: "ideas-tab",
+        steps: &ideas_tab::STEPS,
     },
     Walk {
         name: "usage",
@@ -597,6 +616,21 @@ pub static WALKS: &[Walk] = &[
         ],
     },
     Walk {
+        name: "quiz-focus",
+        title: "The rest of the window dims while you work in a quiz round, and a press outside it lifts the dim",
+        screen: Screen::Jobs,
+        scenario: "needs-quiz",
+        steps: &[
+            step("A press on a Job opens it on its quiz round; nothing dims when it opens", Verb::Press, "row", "Native Bridge foundation"),
+            step("A press on an option is work in the round, and the wait for the dim starts", Verb::Open("checkbox", "Start a Job"), "checkbox", "Start a Job"),
+            step("Three seconds after the last press the rest of the window dims slowly, and the round stands clear", Verb::Later(4500), "article", "Question: Quiz: First mate, round 2"),
+            step("A press on another Job lifts the dim at once, and the press still opens that Job", Verb::Press, "row", "Fix the merge line freshness chip"),
+            step("Back on the round, it opens with no dim", Verb::PressOn("row", "Native Bridge foundation"), "article", "Question: Quiz: First mate, round 2"),
+            step("A press in the round starts the wait again", Verb::Open("checkbox", "Message a Job"), "checkbox", "Message a Job"),
+            step("Three seconds on, the dim comes back", Verb::Later(4500), "article", "Question: Quiz: First mate, round 2"),
+        ],
+    },
+    Walk {
         name: "needs-quiz-and-takes",
         title: "A quiz round and takes on one Job: one ask at a time, the takes side by side",
         screen: Screen::Jobs,
@@ -611,6 +645,18 @@ pub static WALKS: &[Walk] = &[
             step("A press on a take selects it: an accent outline and tint, and nothing is sent", Verb::PressWithin("article", "Takes: Which mark reads best on a chat row?", "Pick Emoji per Job"), "radio", "Chosen: Emoji per Job"),
             step("The eye draws it large: it zooms in place, and the takes either side are a press at its edges", Verb::PressWithin("article", "Takes: Which mark reads best on a chat row?", "See Emoji per Job larger"), "button", "Next take"),
             step("Send pick sends it, and the round steps up again", Verb::PressWithin("article", "Takes: Which mark reads best on a chat row?", "Send pick"), "article", "Question: Quiz: Chat rows, round 1"),
+        ],
+    },
+    Walk {
+        name: "score-takes",
+        title: "Score takes: pick one take, keep a part of another, and send",
+        screen: Screen::Jobs,
+        scenario: "score-takes",
+        steps: &[
+            step("A press on a Job opens it on its takes, each with Pick at its head", Verb::Press, "row", "Native Bridge foundation"),
+            step("Pick makes a take your answer: a Your pick chip, a tint on its frame, and every part of it kept", Verb::PressWithin("article", "Takes: Which parts of each document stay?", "Pick: Incident"), "radio", "Your pick: Incident"),
+            step("A press on a part of another take keeps it too", Verb::Open("button", "Design review: header"), "button", "Design review: header, kept"),
+            step("Send sends the pick and the parts kept; every other part goes as dropped, and the artifact reads Marked", Verb::PressWithin("article", "Takes: Which parts of each document stay?", "Send"), "status", "Sample documents: Marked"),
         ],
     },
     Walk {
@@ -4471,6 +4517,13 @@ pub static WALKS: &[Walk] = &[
         steps: crate::settings::walk::FIRST_MATE_STEPS,
     },
     Walk {
+        name: crate::settings::walk::TRACKER,
+        title: "Settings › Starting Jobs: every tracker in the Tracker menu",
+        screen: Screen::Settings,
+        scenario: "jobs-many",
+        steps: crate::settings::walk::TRACKER_STEPS,
+    },
+    Walk {
         name: crate::settings::walk::CLAIMS_STORE,
         title: "Settings › Claims store: deploy, use none and join",
         screen: Screen::Settings,
@@ -4526,7 +4579,7 @@ pub static WALKS: &[Walk] = &[
             pairing("Air wakes: the laptop stays as it was, and the row's card no longer says it sleeps", "air-awake", "img", "On Air"),
             press_on("A press opens a Job on Air: its thread reads as any other", "row", "Fix the merge line freshness chip", "textbox", "Message"),
             step("The head carries the same muted laptop with the Job's other marks", Verb::Look, "img", "On Air"),
-            step("A right press on a row of Air opens its menu: the acts are listed, off", Verb::RightPress("Fix the merge line freshness chip"), "menuitem", "Pause"),
+            step("A right press on a row of Air opens its menu: the acts Air alone takes are listed, off", Verb::RightPress("Fix the merge line freshness chip"), "menuitem", "Prioritise"),
             step("The tooltip is the same sentence", Verb::Hover, "menuitem", "Close"),
             step("Esc shuts it", Verb::Key("escape"), "row", "Fix the merge line freshness chip"),
             press_on("Quiet the write-clash notices is open on Air", "row", "Quiet the write-clash notices", "textbox", "Message"),
@@ -4556,8 +4609,8 @@ pub static WALKS: &[Walk] = &[
             step("Enter sends them. Air is asleep, so they wait in the card", Verb::Key("enter"), "row", "Message Use the amber hue for stale."),
             step("Stop on the agent's work is on", Verb::Hover, "button", "Stop"),
             press_on("Stop waits for Air in the same way", "button", "Stop", "row", "Stop"),
-            step("A right press on its row: Pause and the rest are acted on on Air alone, so they stay off", Verb::RightPress("Fix the merge line freshness chip"), "menuitem", "Pause"),
-            step("The tooltip says where the Job runs", Verb::Hover, "menuitem", "Pause"),
+            step("A right press on its row: Prioritise and the rest are acted on on Air alone, so they stay off", Verb::RightPress("Fix the merge line freshness chip"), "menuitem", "Prioritise"),
+            step("The tooltip says where the Job runs", Verb::Hover, "menuitem", "Prioritise"),
             step("Esc shuts it", Verb::Key("escape"), "row", "Fix the merge line freshness chip"),
         ],
     },
@@ -4802,6 +4855,13 @@ pub static WALKS: &[Walk] = &[
             press_on("Among sixty, a Job with Jobs of its own is the tree: its box first with a stepper of its own, the other fifty-nine dimmed", "row", "Keymap source, Linked Job, started by Native Rebuild Orchestrator in armada", "button", "Keymap source, started by Native Rebuild Orchestrator, folded"),
             press_on("Opened, its stepper sets how many of its own Jobs run at once", "button", "Keymap source, started by Native Rebuild Orchestrator, folded", "button", "More at once"),
         ],
+    },
+    Walk {
+        name: "explain-button",
+        title: "Explain: one press asks the Job to explain an ask in plain words, and Discuss on a build to try opens the talk for his own question",
+        screen: Screen::Jobs,
+        scenario: "needs-quiz",
+        steps: &explain_button::STEPS,
     },
 ];
 

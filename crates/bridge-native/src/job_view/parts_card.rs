@@ -118,12 +118,10 @@ pub(super) struct PartsState {
     /// The words part whose Copy reads Copied, and the wait that turns it back.
     copied: Option<String>,
     _copying: Option<gpui::Task<()>>,
-    /// His keep or drop on the named parts of each take of a score vote, by part: kept past Send, so a refusal finds them.
+    /// His pick and the parts he kept of the other takes of a score vote, by part: kept past Send, so a refusal finds them.
     scores: HashMap<String, score::Marks>,
     /// The take in front of a score vote and the part Tab is on, by part.
     score_at: HashMap<String, (usize, Option<String>)>,
-    /// The line naming the takes he left blank: up (true), or dismissed so the next Send sends (false), by part.
-    score_line: HashMap<String, bool>,
 }
 
 impl PartsState {
@@ -283,7 +281,7 @@ fn stands(state: PartState) -> (&'static str, crate::look::Token, &'static str, 
 /// How an answered part stands: a score vote's answer reads as his marks, not a pick.
 fn stands_of(part: &ArtifactPart) -> (&'static str, crate::look::Token, &'static str, &'static str) {
     if part.state == PartState::Picked && is_scored(part) {
-        return ("check", token::STATUS_COMPLETED_SUCCESS, "Marked", "You marked the parts to keep and drop");
+        return ("check", token::STATUS_COMPLETED_SUCCESS, "Marked", "You picked a take and the parts to keep");
     }
     stands(part.state)
 }
@@ -834,8 +832,10 @@ impl JobView {
             return;
         }
         let Some(held) = self.artifact_of(&job, artifact).cloned() else { return };
-        // A score vote's own keys go first: K and D mark a part there, and never put the artifact away.
+        // A score vote's own keys go first: Enter and P pick a take there, K and Space keep a part, and neither reads the
+        // artifact on its own.
         let scored = self.pages.get(&job).and_then(|page| held.parts.iter().find(|part| is_score(&effective(part, &part_key(artifact, &part.id), &page.cards.parts))));
+        let score_card = scored.is_some();
         if let Some(key) = scored.map(|part| part_key(artifact, &part.id)) {
             if self.score_key(&key, event, false, window, cx) {
                 cx.stop_propagation();
@@ -848,6 +848,11 @@ impl JobView {
         let takes = parts.iter().find(|part| is_pick(part)).cloned();
         let asking = parts.iter().any(ArtifactPart::is_open_ask);
         let modifiers = event.keystroke.modifiers;
+        // D dropped a part of a score vote until 4 Dec; on one that still asks it does nothing, so the old habit cannot put it away.
+        if score_card && asking && !modifiers.modified() && event.keystroke.key == "d" {
+            cx.stop_propagation();
+            return;
+        }
         let pressed = event.keystroke.key.as_str();
         let take_key = takes.as_ref().map(|part| part_key(artifact, &part.id));
         let large = take_key.as_ref().and_then(|key| page.cards.parts.large.get(key).copied());
@@ -1549,10 +1554,10 @@ impl JobView {
         let chosen = if open { c.state().chosen.get(key).copied().filter(|at| *at < takes.len()) } else { picked };
         let large = c.state().large.get(key).copied().filter(|at| *at < takes.len());
         let target = c.takes.as_deref() == Some(part.id.as_str());
-        // A score vote marks parts of every take, so no take is chosen: the one in front wears the hairline while it asks.
+        // A score vote's chosen take is his pick; the one in front wears the focus ring while it asks.
         let scored = form == VoteForm::Score;
-        let marks = if scored { self.score_marks_in(&c.job, key, part) } else { score::Marks::new() };
-        let chosen = if scored { Some(self.score_front(&c.job, key, takes, false)).filter(|_| part.is_open_ask()) } else { chosen };
+        let marks = if scored { self.score_marks_in(&c.job, key, part) } else { score::Marks::default() };
+        let chosen = if scored { marks.pick_at(takes) } else { chosen };
         let said_above = |said: &str| c.asked.is_some_and(|asked| c.lone || asked.trim() == said.trim());
         let question = question.filter(|said| !said_above(*said)).map(|said| {
             div()
@@ -1608,6 +1613,7 @@ impl JobView {
         let look = c.look;
         let (title, marked) = pick_mark(&take.title);
         let scored = is_scored(part);
+        let front = scored && part.is_open_ask() && self.score_front(&c.job, key, score::takes_of(part), false) == at;
         // A take that cannot be picked here is named by its title alone, so nothing reads as a pick he can make.
         let name = if scored {
             format!("Take {}", take.title)
@@ -1665,15 +1671,17 @@ impl JobView {
                 title,
                 whole: &take.title,
                 mark,
-                // A score vote has no take to pick: its head carries Keep all and Drop all while it asks.
+                // A score vote's head carries Pick, at its end, while it asks; sent, the picked take's chip.
                 lead: (!scored).then(|| radio.into_any_element()),
-                tail: Some(if scored && part.is_open_ask() {
-                    div().flex_none().flex().items_center().gap(look.length(token::SPACE_1)).child(self.score_tools(c, key, at, &take.title, cx)).child(expand).into_any_element()
+                tail: Some(if scored {
+                    let shown = if part.is_open_ask() { score::PickShown::Open } else { score::PickShown::Sent };
+                    div().flex_none().flex().items_center().gap(look.length(token::SPACE_1)).children(self.score_pick(c, key, at, &take.title, on, shown, cx)).child(expand).into_any_element()
                 } else {
                     expand.into_any_element()
                 }),
                 thumb,
                 on,
+                front,
                 open,
                 focus: None,
             },
@@ -1830,7 +1838,8 @@ impl JobView {
             .when(on, |line| line.child(glyph(look, "check", Size::Small, look.color(token::ACCENT))))
             .child(div().min_w_0().line_clamp(2).child(whole))
             .when(marked, |line| line.child(div().flex_none().text_color(look.color(token::FG_MUTED)).child("(Job's pick)")));
-        let tools = (scored && part.is_open_ask()).then(|| self.score_tools(c, key, at, &take.title, cx));
+        let shown = if part.is_open_ask() { score::PickShown::Open } else { score::PickShown::Sent };
+        let tools = scored.then(|| self.score_pick(c, key, at, &take.title, marks.pick_at(takes) == Some(at), shown, cx)).flatten();
         let bar = div().flex().items_center().gap(look.length(token::SPACE_2)).child(labelled(heading, Role::Heading, title.to_string())).children(tools).child(back);
         // A press on the picture chooses the take; Send pick at the card's foot sends it.
         let held = format!("part:{}:{key}:{at}:{}:large", c.job, take.scene.as_deref().map_or(0, str::len));
@@ -1889,6 +1898,16 @@ impl JobView {
         let field = self.note_field(c, key);
         let send_key = key.to_string();
         let row = div().id(SharedString::from(format!("pick:{key}"))).w_full().flex().items_center().gap(look.length(token::SPACE_2)).children(field);
+        // Explain asks the Job about the takes' question, as the head or the artifact's title says it.
+        let explain_key = format!("takes:{key}");
+        let about = c.asked.map(str::to_string).or_else(|| self.artifact_of(&c.job, c.id).map(|held| held.title.clone())).unwrap_or_default();
+        let item = self.record(&c.job, cx).and_then(|record| record.waiting_for.iter().find(|one| one.artifact.as_deref() == Some(c.id))).map(|one| one.id.clone());
+        let ask = self.explain_ask(explain_key.clone(), about, c.job.to_string(), item, cx);
+        let explain = labelled(
+            crate::card::press::pressed(super::explain::small_button(look, SharedString::from(format!("explain:{key}")), super::acts::Tone::Ghost), cx, move |this, window, cx| this.explain(ask.clone(), window, cx)),
+            Role::Button,
+            "Explain",
+        );
         let row = if c.asked.is_some() {
             use super::acts::{button, Tone};
             let send = labelled(
@@ -1911,9 +1930,9 @@ impl JobView {
             );
             // The Judge is an act of its own, an icon with its tooltip: it sends a judge to read the takes before he picks.
             let judge = self.judge_on_parts(c.ix, c.id, c.page, look, cx).map(|judge| judge.press);
-            row.child(div().flex_none().ml_auto().flex().items_center().gap(look.length(token::SPACE_1)).children(judge).child(dismiss).child(send))
+            row.child(div().flex_none().ml_auto().flex().items_center().gap(look.length(token::SPACE_1)).child(explain).children(judge).child(dismiss).child(send))
         } else {
-            row.child(labelled(
+            row.child(explain).child(labelled(
                 act(look, format!("send-pick:{key}"), "Send pick", Kind::Primary, if target { "\u{2318}\u{21b5}" } else { "" }, ready)
                     .flex_none()
                     .when(ready, |button| button.tooltip(tip("Send your pick to the Job")).on_click(cx.listener(move |this, _, window, cx| this.send_pick(&send_key, window, cx)))),
@@ -1921,7 +1940,11 @@ impl JobView {
                 "Send pick",
             ))
         };
-        super::acts::gated(row, self.off_shown_to(ANSWER_PART, cx)).into_any_element()
+        let row = super::acts::gated(row, self.off_shown_to(ANSWER_PART, cx));
+        match self.explain_talk(&explain_key, look, cx) {
+            Some(talk) => div().w_full().flex().flex_col().gap(look.length(token::SPACE_2)).child(row).child(talk).into_any_element(),
+            None => row.into_any_element(),
+        }
     }
 
     // ---- drawing, buttons and page -----------------------------------------------------------------------------
@@ -2250,7 +2273,7 @@ impl JobView {
                 if unchosen {
                     return false;
                 }
-                // A score vote goes first: where Send brings up the line naming blank takes, nothing else is answered yet.
+                // A score vote goes first: until a take is picked, nothing else is answered yet.
                 for part in asking.iter().filter(|part| is_score(part)) {
                     if !self.send_score(&part_key(&artifact, &part.id), window, cx) {
                         return false;
@@ -2291,15 +2314,17 @@ impl JobView {
         let shown = sheet_shown(&order, c.state().large.get(&key).copied(), chosen);
         let gap = look.length(token::SPACE_3);
         let wide = (self.part_room(&c) - gap * (order.len() as f32 - 1.)) / order.len() as f32;
-        let cards: Vec<AnyElement> = order.iter().map(|at| self.sheet_take(&c, &key, *at, &takes[*at], chosen == Some(*at), *at == shown, open, wide, cx)).collect();
+        let scored = *form == VoteForm::Score;
+        let marks = if scored { self.score_marks_in(&job, &key, &part) } else { score::Marks::default() };
+        // A score vote's strip carries his pick's chip; Pick itself stands under the take drawn large.
+        let yours = |at: usize| (marks.pick_at(takes) == Some(at)).then(|| self.score_pick(&c, &key, at, &takes[at].title, true, if part.is_open_ask() { score::PickShown::Strip } else { score::PickShown::Sent }, cx)).flatten();
+        let cards: Vec<AnyElement> = order.iter().map(|at| self.sheet_take(&c, &key, *at, &takes[*at], chosen == Some(*at), *at == shown, open, wide, yours(*at), cx)).collect();
         let strip = labelled(
             div().id(SharedString::from(format!("sheet-strip:{key}"))).w_full().flex().items_stretch().gap(gap).children(cards),
             if open { Role::RadioGroup } else { Role::Group },
             item.name.clone(),
         );
         let place = order.iter().position(|at| *at == shown).unwrap_or(0);
-        let scored = *form == VoteForm::Score;
-        let marks = if scored { self.score_marks_in(&job, &key, &part) } else { score::Marks::new() };
         let large = self.sheet_large(&c, &key, &part, takes, &order, shown, place, open, &marks, cx);
         let said = c.state().said.get(&key).map(|why| refusal(look, &key, why.clone()));
         // A settled vote is read, not answered: the take he picked stands over the takes, which carry no radios.
@@ -2321,7 +2346,7 @@ impl JobView {
         if !scored {
             return Some(body.into_any_element());
         }
-        // A score vote takes its own keys while they are in its takes: ← and →, Tab, K, D and ⌘↵.
+        // A score vote takes its own keys while they are in its takes: ← and →, Enter and P, Tab, K and Space, and ⌘↵.
         let marked = (!part.is_open_ask()).then(|| {
             let (mark, ink, word, tipped) = stands_of(&part);
             labelled(
@@ -2341,7 +2366,6 @@ impl JobView {
                 word,
             )
         });
-        let line = self.score_untouched(&c, &key, &part, &marks, cx);
         let spot = page.keys.spot(&format!("score:{key}"), cx);
         let (keyed, held_job) = (key.clone(), job.to_string());
         Some(
@@ -2359,7 +2383,6 @@ impl JobView {
                 }))
                 .children(marked)
                 .child(body)
-                .children(line)
                 .into_any_element(),
         )
     }
@@ -2383,12 +2406,13 @@ impl JobView {
                 None => self.scene_column(&held, text, tall, look, false),
             })
         });
-        // A press on a part of a score vote's take marks it; the keys go to the takes with it.
+        // A press on a part of a score vote's take keeps it or lets it go; the keys go to the takes with it.
         let picture = match (picture, score.is_some()) {
             (Some(picture), true) => Some(self.score_press(c, key, at, take, &held, picture, cx)),
             (picture, _) => picture,
         };
-        let tools = (is_scored(part) && part.is_open_ask()).then(|| self.score_tools(c, key, at, &take.title, cx));
+        let shown = if part.is_open_ask() { score::PickShown::Open } else { score::PickShown::Sent };
+        let tools = is_scored(part).then(|| self.score_pick(c, key, at, &take.title, marks.pick_at(takes) == Some(at), shown, cx)).flatten();
         // The take before and after in the strip's order, at the picture's edges, as ← and → go.
         let step = |by: usize, icon: &'static str, cap: &'static str, name: &'static str, before: bool| {
             let to = order[(place + by) % count];
@@ -2461,10 +2485,11 @@ impl JobView {
         .into_any_element()
     }
 
-    /// One take in the strip: a small picture in a well, then its radio, its title wrapped whole and, on the Job's pick, a chip.
-    /// The one drawn large wears the accent outline; a press puts it large and, while the vote is open, chooses it.
+    /// One take in the strip: a small picture in a well, then its radio, its title wrapped whole and, on the Job's pick, a chip;
+    /// on a score vote's pick, `yours`. The one drawn large wears the accent outline; a press puts it large and, while the vote
+    /// is open, chooses it.
     #[allow(clippy::too_many_arguments)]
-    fn sheet_take(&self, c: &Ctx, key: &str, at: usize, take: &PartTake, on: bool, shown: bool, open: bool, wide: gpui::Pixels, cx: &Context<Self>) -> AnyElement {
+    fn sheet_take(&self, c: &Ctx, key: &str, at: usize, take: &PartTake, on: bool, shown: bool, open: bool, wide: gpui::Pixels, yours: Option<AnyElement>, cx: &Context<Self>) -> AnyElement {
         let look = c.look;
         let (title, marked) = pick_mark(&take.title);
         let name = match (open, on) {
@@ -2519,7 +2544,8 @@ impl JobView {
                     .text_color(look.color(token::FG_DEFAULT))
                     .child(SharedString::from(title.to_string())),
             )
-            .children(chip);
+            .children(chip)
+            .children(yours);
         let (press_key, key_key) = (key.to_string(), key.to_string());
         // A take of another Job's ask is chosen on that Job's page.
         let (press_job, key_job) = (c.job.to_string(), c.job.to_string());

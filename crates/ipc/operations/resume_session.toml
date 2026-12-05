@@ -13,4 +13,6 @@ notes = """
 Refused with a 409: `fleet.session_not_paused`; `fleet.session_not_pausable` for an ended Job; `fleet.session_pause_refused` where the branch could not be put in a slot, with the git reason. The Job is still paused after either. Resuming one already waiting answers its row. A terminal Job is a 422 `fleet.session_command_refused`.
 
 Publishes `session.changed`. `agent_access` is `Operator`: no Job resumes a Job, a Job on your words included, and a Job that is paused halts all of its work until he does. **A project's first mate resumes only a pause it made** (`pause_session`), on a Job of its own project: on any other pause it is refused 409 `fleet.not_the_first_mates_pause`, since a pause he made needs his Resume and a wait's lifts when the wait is met or cleared. A pause it asked for that still waits for the turn's end is called off. Any Resume drops the first mate's mark on the Job.
+
+**A Job held from another Mac is resumed there**: the call is passed on as the act `resume`, queued while that Mac sleeps, and what it answers is passed back. Not passed on for a call through a Job's own door. Since 5 Dec 2026.
 """
