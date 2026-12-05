@@ -458,7 +458,7 @@ mod fleet_asks;
 pub use fleet_asks::{KeptFleetAsk, NewFleetAsk};
 /// The Vitals page's readings, kept a day, and the log of changes to limits.
 mod vitals;
-pub use vitals::{KeptChanger, KeptLimitChange, KeptVitals, READINGS_KEPT_MS};
+pub use vitals::{KeptChanger, KeptLimitChange, KeptShare, KeptVitals, KeptWho, READINGS_KEPT_MS};
 pub use open_pull_files::KeptOpenPull;
 
 /// What a Job read before it changed a feature's files.

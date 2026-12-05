@@ -25,6 +25,9 @@ pub struct Inks {
     pub series: [Hsla; 6],
     /// A seventh series and past: never a seventh hue.
     pub other: Hsla,
+    /// Each slot's ink where a page picks its own, so a series keeps its colour as others come and go. Empty for the
+    /// chart palette.
+    pub slots: Vec<Hsla>,
     pub tick: Hsla,
     pub label: Hsla,
     pub strong: Hsla,
@@ -43,6 +46,7 @@ impl Inks {
         Inks {
             series: [token::CHART_1, token::CHART_2, token::CHART_3, token::CHART_4, token::CHART_5, token::CHART_6].map(|one| look.color(one)),
             other: look.color(token::FG_SUBTLE),
+            slots: Vec::new(),
             tick: look.color(token::FG_SUBTLE),
             label: look.color(token::FG_MUTED),
             strong: look.color(token::FG_DEFAULT),
@@ -58,7 +62,7 @@ impl Inks {
     }
 
     pub fn of_series(&self, slot: usize) -> Hsla {
-        self.series.get(slot).copied().unwrap_or(self.other)
+        self.slots.get(slot).or_else(|| self.series.get(slot)).copied().unwrap_or(self.other)
     }
 }
 

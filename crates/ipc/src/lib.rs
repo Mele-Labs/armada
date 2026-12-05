@@ -1083,4 +1083,4 @@ mod look_checks;
 pub use look_checks::{LookReport, LookStep};
 /// The Vitals page: the machine read on a timer, the limits that hold it, and every change made to one.
 mod vitals;
-pub use vitals::{ChangeLimit, LimitChangedBy, CompileCores, LimitChange, LimitChanged, Vitals, VitalsChanged, VitalsGate, VitalsReading, VitalsShort, VitalsSpan};
+pub use vitals::{ChangeLimit, LimitChangedBy, CompileCores, LimitChange, LimitChanged, Vitals, VitalsChanged, VitalsDoing, VitalsGate, VitalsReading, VitalsShare, VitalsShort, VitalsSpan, VitalsWho};

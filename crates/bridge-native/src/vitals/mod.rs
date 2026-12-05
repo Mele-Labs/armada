@@ -1,5 +1,6 @@
 //! The Vitals page: this Mac's load, memory, Checks, compiler, Drones and disk over the last day, each tile with its graph against
-//! the settings that limit it, and those settings in the tile's foot. A setting changed there moves its dashed line at once, in the
+//! the settings that limit it, and those settings in the tile's foot. Under them, the machine by Job: its CPU stacked by Job over
+//! the span, and a row a Job with Fleet and other apps closing the list. A setting changed there moves its dashed line at once, in the
 //! accent while it is only typed, and is sent to Fleet's `change_limit`: the foot's controls are Settings › Limits' own, drawn by a
 //! Settings overlay this page holds as its store, whose saves go to that route here. Every change lands in the Limit changes tile
 //! with an Undo.
@@ -128,6 +129,9 @@ pub struct VitalsScreen {
     /// The change log's rows, newest first.
     changes: Vec<Change>,
     faces: Vec<Face>,
+    /// Each Job's colour, given the first time the page sees it and kept while the page is open.
+    hues: model::Hues,
+    by_job: model::ByJob,
     /// The settings and their controls: Settings › Limits' own, saving through `change_limit`.
     limits: Entity<SettingsOverlay>,
     /// The value each change on its way to Fleet sends, by key.
@@ -196,6 +200,8 @@ impl VitalsScreen {
             failed: None,
             changes: Vec::new(),
             faces: Vec::new(),
+            hues: model::Hues::new(),
+            by_job: model::ByJob::default(),
             limits,
             pending,
             logged,
@@ -343,6 +349,8 @@ impl VitalsScreen {
         if let Some(vitals) = &self.vitals {
             self.faces = model::faces(vitals, &limits);
             self.changes = model::log(&vitals.changes);
+            model::hued(&vitals.readings, &mut self.hues);
+            self.by_job = model::by_job(vitals, &self.hues);
         }
         for change in &self.changes {
             if !self.undo_stops.contains_key(&change.id) {
