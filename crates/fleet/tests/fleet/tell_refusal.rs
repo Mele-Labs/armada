@@ -53,6 +53,7 @@ fn after_the_tell<'a>(said: &'a str, refused: &'a dyn Fn(&str) -> Option<String>
         called: false,
         turn_end: Some((ENDED, said)),
         spoke: None,
+        to_a_job: false,
         done: None,
         dismissed: &[],
         asks: &|_| None,

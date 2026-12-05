@@ -24,7 +24,7 @@ const LATER: &str = "2026-10-14T10:00:05.000Z";
 const SAID: &str = "The cap is five.";
 
 fn between() -> Seen<'static> {
-    Seen { running: None, subagents: false, held: false, called: false, turn_end: Some((ENDED, SAID)), spoke: None, done: None, dismissed: &[], asks: &fleet::session_host::asks::asking_line, extracted: None, tell: None }
+    Seen { running: None, subagents: false, held: false, called: false, turn_end: Some((ENDED, SAID)), spoke: None, to_a_job: false, done: None, dismissed: &[], asks: &fleet::session_host::asks::asking_line, extracted: None, tell: None }
 }
 
 fn kinds(seen: &Seen) -> Vec<(String, WaitingSource, String)> {
@@ -58,6 +58,15 @@ fn a_reply_that_asks_is_an_item_with_the_sentence_that_asks_and_no_unread_mark()
     assert_eq!(standing(&seen, STUCK_AFTER), SessionStanding::Idle);
     assert_eq!(kinds(&seen), [(format!("replied:{ENDED}"), WaitingSource::Replied, "Want me to land it?".to_string())]);
     assert_eq!(derived(&seen)[0].since.as_str(), ENDED);
+}
+
+/// A turn woken by another Job's message answers that Job: what its close asks is that Job's, so it
+/// is no line in his Needs you, only a reply he has not read.
+#[test]
+fn a_reply_to_another_jobs_message_asks_him_nothing() {
+    let seen = Seen { to_a_job: true, ..asking() };
+    assert!(derived(&seen).is_empty(), "{:?}", kinds(&seen));
+    assert_eq!(standing(&seen, STUCK_AFTER), SessionStanding::Replied);
 }
 
 /// Where the agent asked through a tool, a card or a permission, the same words asked again would be

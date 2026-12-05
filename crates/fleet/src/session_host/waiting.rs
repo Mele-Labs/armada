@@ -339,6 +339,18 @@ impl WaitingReads {
     }
 }
 
+/// Whether the last words to reach the Job by `ended` were another Job's message, not his and not Fleet's.
+fn last_words_from_a_job(rows: &[SessionRow], ended: &str) -> bool {
+    let last = rows
+        .iter()
+        .filter_map(|row| match row {
+            SessionRow::Message { from: from @ (SessionVoice::You | SessionVoice::Session { .. }), at, .. } if at.as_str() <= ended => Some((at.as_str(), from)),
+            _ => None,
+        })
+        .max_by(|one, other| one.0.cmp(other.0));
+    matches!(last, Some((_, SessionVoice::Session { id, .. })) if id != "fleet")
+}
+
 /// The item a step that ends on his reply raises once a turn ends, a reply that only reports
 /// included: the step waits on him whatever the reply said. Its id is the one a reply that asks takes,
 /// so dismissing either settles both.
@@ -752,6 +764,7 @@ impl Fleet {
             called: false,
             turn_end: turn_end.as_ref().map(|(at, said)| (at.as_str(), said.as_str())),
             spoke: spoke_at.as_deref(),
+            to_a_job: turn_end.as_ref().is_some_and(|(ended, _)| last_words_from_a_job(&rows, ended.as_str())),
             done: done.as_deref(),
             dismissed: &dismissed,
             asks: &|said| {
