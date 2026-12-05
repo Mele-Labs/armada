@@ -172,6 +172,21 @@ export type BlockBody =
       snapshot?: CardSnapshot;
     }
   /**
+   * A card a plugin fills: Fleet calls the resolver the plugin names for `kind`, with `ref` as its arguments, and
+   * serves the blocks it answers in this one's place, or `snapshot` where the plugin does not answer. **Bridge never
+   * draws one**: Fleet has put something else in its place before a document is served.
+   */
+  | {
+      type: "plugin";
+      /** The plugin's name, its mod's folder. */
+      plugin: string;
+      /** The kind of reference, one the plugin's `plugin.toml` names a resolver for. */
+      kind: string;
+      /** The resolver tool's arguments. */
+      ref: Record<string, unknown>;
+      snapshot?: CardSnapshot;
+    }
+  /**
    * Blocks laid on a grid of `cols` columns, each taking its `span`. On a narrow pane or a phone
    * it falls back to one column in the order written.
    */
