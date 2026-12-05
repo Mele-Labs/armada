@@ -875,3 +875,32 @@ async fn the_pull_reading_asks_for_the_merge_queue_once_however_many_pull_reques
     assert_eq!(queued("12").await.as_deref(), Some("false"));
     assert_eq!(queued("13").await.as_deref(), Some("true"));
 }
+
+/// A pull request the Job opened is marked its own, which Bridge lists under Mine, and the read of the forge that
+/// writes the row's detail again keeps the mark.
+#[tokio::test]
+async fn a_pull_request_the_job_opened_is_marked_its_own_through_a_read_of_the_forge() {
+    let home = TempDir::new();
+    let fleet = a_fleet(&home);
+    let (id, root) = manifest(&fleet);
+    with_origin(&root);
+    fleet.fake_vcs().now_pull_request(Some(facts(PullRequestStanding::Open)));
+    forge_ran(&fleet, passed());
+
+    opened(&fleet, "s1", &root, OWN_ADDRESS).await;
+    fleet.get_pull_request(id, 12).await.expect("read");
+
+    let row = the_row(&fleet, "s1", "pr").await;
+    assert_eq!(row.detail.get("title").map(String::as_str), Some("Take a draft out"), "the read wrote the row again");
+    assert_eq!(row.detail.get("claimed").map(String::as_str), Some("true"));
+}
+
+/// One the Job only acts on, on no branch of its own, is not marked: Bridge lists it under Others.
+#[tokio::test]
+async fn a_pull_request_the_job_only_acts_on_is_not_marked_its_own() {
+    let home = TempDir::new();
+    let fleet = a_fleet(&home);
+    a_session_holding_pull_request_12(&fleet, "s1").await;
+
+    assert_eq!(the_row(&fleet, "s1", "pr").await.detail.get("claimed"), None);
+}
