@@ -143,6 +143,9 @@ impl CockpitScreen {
         let reviews = cx.new(|cx| crate::reviews::ReviewsScreen::live(fleet, window, cx));
         let kit = cx.new(|cx| crate::kit::KitScreen::live(fleet, window, cx));
         let features = cx.new(|cx| crate::project_board::ProjectScreen::live(fleet, Some(reviews.clone()), window, cx));
+        let catalog = features.read(cx).library_screen();
+        let design = cx.new(|cx| crate::design::DesignScreen::live(fleet, catalog, window, cx));
+        features.update(cx, |features, cx| features.with_design(design, window, cx));
         let usage = cx.new(|cx| crate::usage_page::UsageScreen::live(fleet, cx));
         let vitals = cx.new(|cx| crate::vitals::VitalsScreen::live(fleet, window, cx));
         let mut this = Self::new(jobs, Front::Cockpit, Some(reviews), Some(kit), Some(features), Some(fleet), window, cx);
@@ -664,7 +667,7 @@ impl CockpitScreen {
     pub fn open_change(&mut self, change: crate::design::model::Change, window: &mut Window, cx: &mut Context<Self>) {
         self.bring(Front::Reviews, window, cx);
         if let Some(reviews) = &self.reviews {
-            reviews.update(cx, |reviews, cx| reviews.open_merged(u64::from(change.number), change.title, change.job, change.ago, window, cx));
+            reviews.update(cx, |reviews, cx| reviews.open_merged(&change, window, cx));
         }
     }
 }

@@ -122,7 +122,7 @@ struct AddMenu {
 pub struct ProjectScreen {
     board: Entity<Board>,
     features: Entity<FeaturesScreen>,
-    /// The project's components, drawn live: held on the walks' fixtures only, until Fleet has the route.
+    /// The project's components, drawn live: on Fleet or on the walks' fixtures, where the Cockpit makes one.
     design: Option<Entity<crate::design::DesignScreen>>,
     /// The sheet that edits a project, drawn as the Settings tab's page.
     settings: Entity<NewProjectSheet>,
@@ -283,6 +283,7 @@ impl ProjectScreen {
             window.focus(&self.board.read(cx).root.clone(), cx);
         }
         if let Some(design) = self.design.clone().filter(|_| self.tab == Tab::Design) {
+            self.keep_design(cx);
             design.update(cx, |design, cx| design.enter(window, cx));
         }
         self.keep_settings(window, cx);
@@ -327,6 +328,7 @@ impl ProjectScreen {
 
     /// Both halves show the project the board is on.
     fn sync_project(&mut self, cx: &mut Context<Self>) {
+        self.keep_design(cx);
         if let Some(project) = self.board.read(cx).project(cx) {
             self.features.update(cx, |features, cx| {
                 if features.project_shown(cx).as_deref() != Some(project.id.as_str()) {
@@ -334,6 +336,13 @@ impl ProjectScreen {
                 }
             });
         }
+    }
+
+    /// The Design tab shows the library of the project on screen, which Fleet knows by its name.
+    fn keep_design(&mut self, cx: &mut Context<Self>) {
+        let Some(design) = self.design.clone() else { return };
+        let project = self.board.read(cx).project(cx).map(|project| project.name);
+        design.update(cx, |design, cx| design.set_project(project, cx));
     }
 
     /// A feature pressed outside the board, such as in the Cockpit's home: the Features tab opens it.
@@ -355,6 +364,7 @@ impl ProjectScreen {
             Tab::Settings => self.keep_settings(window, cx),
             Tab::Dashboard => window.focus(&self.board.read(cx).root.clone(), cx),
             Tab::Design => {
+                self.keep_design(cx);
                 if let Some(design) = &self.design {
                     design.update(cx, |design, cx| design.enter(window, cx));
                 }
