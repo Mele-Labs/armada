@@ -66,6 +66,11 @@ pub struct ValuesSet {
     /// Absent offers nothing. A tool the repository does not define is left out of the offer.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub review_on_new_pr: Vec<String>,
+    /// The agent a review run about a pull request in one of the project's repositories is asked on, by a name
+    /// `runs_on` gives. **A project's only**, and Fleet refuses one in Kit's values, 422
+    /// `fleet.project_values_refused`, as it does a name it does not know. Absent is `models.reviewHarness`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_harness: Option<String>,
 }
 
 /// How each kind of work is reviewed: `off`, `review` or `review_and_approve`, and for `walks` only `off` or

@@ -351,6 +351,7 @@ impl Fleet {
         }
         let dispatch = DispatchJob {
             start: StartSession {
+                harness: None,
                 project: None,
                 manifest_id,
                 title: Some(format!("Land the edit to {relative}")),

@@ -39,7 +39,7 @@ async fn reader_between_turns(rig: &Rig) -> (SessionId, SessionId) {
     rig.stand_in.init(1);
     rig.stand_in.finishes(1, "ready");
     eventually(|| async { rig.turn(&to).await == SessionTurn::Idle }).await;
-    let tune = TuneSession { session_id: to.clone(), model: None, effort: None, mode: SessionMode::Auto };
+    let tune = TuneSession { harness: None, session_id: to.clone(), model: None, effort: None, mode: SessionMode::Auto };
     rig.fleet.tune_session(tune).await.unwrap();
     assert!(rig.stand_in.process(1).ended.load(std::sync::atomic::Ordering::SeqCst));
     (from, to)

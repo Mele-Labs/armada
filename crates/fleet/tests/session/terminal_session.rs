@@ -334,6 +334,7 @@ async fn what_the_terminal_runs_on_is_what_its_mod_said_and_a_model_is_run_there
     assert_eq!(facts.commands.len(), 1);
 
     let tune = |model: &str| ipc::TuneSession {
+        harness: None,
         session_id: SessionId::carried(ID),
         model: Some(model.into()),
         effort: Some("low".into()),

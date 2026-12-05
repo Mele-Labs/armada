@@ -14,6 +14,7 @@ async fn a_project(rig: &Rig, name: &str) -> String {
 
 async fn started_in(rig: &Rig, project: Option<String>) -> Option<String> {
     let start = StartSession {
+        harness: None,
         project,
         manifest_id: rig.manifest.clone(),
         title: Some("A job".into()),

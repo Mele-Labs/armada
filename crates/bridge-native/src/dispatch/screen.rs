@@ -785,6 +785,7 @@ impl DispatchScreen {
         // A wait's request is the brief it starts on, and nothing is sent to it.
         let send = after.is_none();
         let start = ipc::StartSession {
+            harness: None,
             manifest_id,
             title: None,
             model: begin.model,
@@ -862,6 +863,7 @@ impl DispatchScreen {
             return;
         }
         let start = ipc::StartSession {
+            harness: None,
             manifest_id,
             title: None,
             model: idea.model.clone(),

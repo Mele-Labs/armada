@@ -395,6 +395,7 @@ fn only_an_ended_session_that_was_never_anything_is_forgotten_as_blank() {
 
 pub(super) fn hosting(session_id: &str, manifest: &str, on_your_words: bool) -> crate::KeptHosting {
     crate::KeptHosting {
+        harness: None,
         project: None,
         session_id: session_id.into(),
         manifest_id: manifest.into(),
@@ -440,6 +441,23 @@ fn a_mod_of_a_bay_survives_a_reopen() {
     let store = open(&dir);
     assert!(store.hosting("bay").expect("read").expect("hosted").mod_of_bay);
     assert!(!store.hosting("plain").expect("read").expect("hosted").mod_of_bay);
+}
+
+/// The harness a person gave a Job is still its harness after the store is opened again, and a
+/// Job given none reads as the machine's own.
+#[test]
+fn a_jobs_harness_survives_a_reopen() {
+    let dir = TempDir::new();
+    {
+        let mut store = open(&dir);
+        store.keep_session(&session("picked")).expect("kept");
+        store.keep_session(&session("plain")).expect("kept");
+        store.keep_hosting(&crate::KeptHosting { harness: Some("Second CLI".into()), ..hosting("picked", "armada", false) }).expect("kept");
+        store.keep_hosting(&hosting("plain", "armada", false)).expect("kept");
+    }
+    let store = open(&dir);
+    assert_eq!(store.hosting("picked").expect("read").expect("hosted").harness.as_deref(), Some("Second CLI"));
+    assert_eq!(store.hosting("plain").expect("read").expect("hosted").harness, None);
 }
 
 /// The newest Job started on your words in a repository is found by its repository, ended or

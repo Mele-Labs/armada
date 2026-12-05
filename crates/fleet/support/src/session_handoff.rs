@@ -140,6 +140,7 @@ pub async fn left_partway(rig: &Rig, named: bool) -> (SessionId, SessionId) {
     let new = rig
         .fleet
         .start_session(StartSession {
+            harness: None,
             project: None,
             manifest_id: rig.manifest.clone(),
             title: Some("The agent".into()),

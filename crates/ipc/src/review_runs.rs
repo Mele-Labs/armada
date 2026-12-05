@@ -200,6 +200,17 @@ pub struct StartReviewRun {
     /// range. A base the forge no longer has fails the run with that reason. Not for a fix.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub since: Option<String>,
+    /// The agent this run is asked on, by the name `list_models` gives it in `runs_on`. Absent is
+    /// the tool's own, else `models.reviewHarness`. One Fleet does not know is a 422
+    /// `fleet.review_harness_unknown`, one this machine has not installed a 422
+    /// `fleet.review_harness_not_installed`. Naming one runs again, whatever is kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harness: Option<String>,
+    /// The model this run is asked on, one of `runs_on`'s for its agent. Absent is the tool's own,
+    /// else `models.review`; a model of the agent CLI's is not given to Codex, which then runs on
+    /// its first. Naming one runs again, whatever is kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
 }
 
 /// A place in the change: a range of lines of a file, on one side of the diff.

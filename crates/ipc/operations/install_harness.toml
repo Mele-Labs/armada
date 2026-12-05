@@ -1,0 +1,12 @@
+[operations.install_harness]
+kind = "command"
+transport = "HTTP"
+agent_access = "Bridge only"
+description = "Fleet installs a harness on this Mac, with the first installer it finds"
+notes = """
+`POST /harness/install`, `InstallHarness` `{ harness }`. Answered with its `HarnessSetup`, `installing` now true, and `harness_setup.changed` is published as it starts and as it ends.
+
+**The installer is the first this Mac has**, the adapter's order: Homebrew, then npm, then the harness's own install script. Run in the person's home on the `PATH` a Job is given, with no terminal and its output read and dropped. A clean exit with the program found on that `PATH` after is `installed`, the models are read again and `settings.changed` follows; anything else, or ten minutes with no exit, is `why`. **One at a time**: a press while one runs starts nothing and answers the state. Pressed where it is installed, it answers the state and runs nothing.
+
+Refused 422 `fleet.harness_unknown` for a harness Fleet cannot install, and `fleet.harness_not_installable` where this Mac has no installer, naming what it looked for. `agent_access` is `Bridge only`: it installs software on his Mac, and only his press starts it.
+"""

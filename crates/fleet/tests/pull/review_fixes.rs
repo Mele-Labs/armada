@@ -37,6 +37,8 @@ fn fixing(finding: Option<ReviewPlace>) -> StartReviewRun {
             comment: "This sum wraps past 255. Use a saturating add.".into(),
         }),
         since: None,
+        harness: None,
+        model: None,
     }
 }
 

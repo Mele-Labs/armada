@@ -121,6 +121,7 @@ impl Fleet {
         let manifest = repositories.iter().find(|(id, _)| *id == feature.manifest_id).or_else(|| repositories.first()).map(|(id, _)| id.clone()).unwrap_or_default();
         let title = format!("Doc or code: {}", feature.title);
         let start = StartSession {
+            harness: None,
             project: Some(project.clone()),
             manifest_id: ManifestId::carried(manifest),
             title: Some(title.clone()),

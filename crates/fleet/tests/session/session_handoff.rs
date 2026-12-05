@@ -338,6 +338,7 @@ async fn dont_ask_again_is_kept_and_the_next_trip_tells_nothing() {
     let other = rig
         .fleet
         .start_session(StartSession {
+            harness: None,
             project: None,
             manifest_id: rig.manifest.clone(),
             title: Some("Another".into()),
@@ -486,6 +487,7 @@ async fn a_linked_job_handed_on_passes_its_link_and_the_parent_follows_the_succe
     let parent = rig
         .fleet
         .start_session(StartSession {
+            harness: None,
             project: None,
             manifest_id: rig.manifest.clone(),
             title: Some("The planner".into()),

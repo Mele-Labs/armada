@@ -1,0 +1,12 @@
+[operations.get_harness_setup]
+kind = "query"
+transport = "HTTP"
+agent_access = "Bridge only"
+description = "Every harness Fleet can install and sign in, and where its install and sign-in stand"
+notes = """
+`GET /harness/setup`, answered with `HarnessSetups`: `harnesses`, one `HarnessSetup` each, in the order a picker offers them. The agent CLI every Job started on is not among them: its sign-in is `get_agent_sign_in`'s.
+
+`HarnessSetup` is `harness`, as `HarnessChoice.name` spells it; `installed`; `installing` and `signing_in`, absent where false; `signed_in`, `account` or `proxy`, absent where signed out or not read yet; `proxy_url`, where it signs in through a proxy, **never the key**; `installer`, what installs it on this Mac as a person knows it, absent where nothing here can; `why`, the last install or sign-in that failed; and `account` and `proxy`, the adapter's names for the two ways in, so Bridge names neither.
+
+**In memory.** Fleet reads the sign-in once it is serving, so a Bridge that asks first sees `signed_in` absent and is sent `harness_setup.changed` when it is read. `docs/practices/protocol/a-harness-installed-and-signed-in.md`.
+"""

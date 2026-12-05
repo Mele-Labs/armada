@@ -731,6 +731,7 @@ impl SystemBlock {
         self.starting = true;
         let task = cx.background_executor().spawn(async move {
             let start = ipc::StartSession {
+                harness: None,
                 manifest_id: manifest,
                 title: None,
                 model: None,

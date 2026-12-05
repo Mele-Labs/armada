@@ -9,6 +9,8 @@ pub const MODELS_DEFAULT: Words = Words("models.default");
 pub const MODELS_SESSION: Words = Words("models.session");
 pub const MODELS_REVIEW: Words = Words("models.review");
 pub const MODELS_JUDGE: Words = Words("models.judge");
+pub const MODELS_REVIEW_HARNESS: Words = Words("models.reviewHarness");
+pub const MODELS_JUDGE_HARNESS: Words = Words("models.judgeHarness");
 pub const MODELS_PROPOSER: Words = Words("models.proposer");
 pub const MODELS_PROPOSER_CHOICES: List = List("models.proposerChoices");
 pub const MODELS_RETRO: Words = Words("models.retro");
@@ -94,6 +96,20 @@ pub(super) const MODEL: &[Entry] = &[
         env: None,
         tip: None,
     },
+    // Which agent the review model is asked on. A model is one harness's, so a model the other
+    // harness does not take is read as that harness's own default.
+    Entry {
+        key: MODELS_REVIEW_HARNESS.0,
+        section: Section::Model,
+        title: "Review agent",
+        description: "Which agent CLI an agent run about a pull request in the Reviews tab runs on.",
+        kind: Kind::Choice(Options::Harnesses),
+        shipped: Shipped::Supplied,
+        applies: Applies::Live,
+        row: Some("review-harness"),
+        env: None,
+        tip: None,
+    },
     // The cheapest in the roster: the Judge is the cheap one checking the work,
     // and a machine that raised it by raising the Drone's would pay Drone
     // prices on every criterion.
@@ -107,6 +123,20 @@ pub(super) const MODEL: &[Entry] = &[
         applies: Applies::Live,
         row: Some("judge-model"),
         env: Some("ARMADA_JUDGE_MODEL"),
+        tip: None,
+    },
+    // Which agent the Judge reads a Job's work on, so the work of a Job on one agent can be read
+    // on the other.
+    Entry {
+        key: MODELS_JUDGE_HARNESS.0,
+        section: Section::Model,
+        title: "Judge agent",
+        description: "Which agent CLI the Judge reads a Job's work on, when you press it.",
+        kind: Kind::Choice(Options::Harnesses),
+        shipped: Shipped::Supplied,
+        applies: Applies::Live,
+        row: Some("judge-harness"),
+        env: None,
         tip: None,
     },
     // Its own dial: it fires on every dispatch rather than every criterion.

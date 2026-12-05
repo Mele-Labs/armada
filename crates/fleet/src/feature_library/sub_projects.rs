@@ -25,6 +25,7 @@ impl Fleet {
     /// A Job of the project in `manifest`, titled `title`. Its id.
     async fn job_begun(&self, project: &str, manifest: &str, title: &str) -> Result<SessionId, Refusal> {
         let start = StartSession {
+            harness: None,
             project: Some(project.to_string()),
             manifest_id: ManifestId::carried(manifest),
             title: Some(title.to_string()),

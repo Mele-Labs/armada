@@ -15,6 +15,8 @@ fn resolved(pairs: &[(&str, SettingValue)]) -> Result<Resolved, String> {
         .words(s::MODELS_DEFAULT, "big")
         .words(s::MODELS_SESSION, "big")
         .words(s::MODELS_REVIEW, "big")
+        .words(s::MODELS_REVIEW_HARNESS, "the-cli")
+        .words(s::MODELS_JUDGE_HARNESS, "the-cli")
         .words(s::MODELS_JUDGE, "small")
         .words(s::MODELS_PROPOSER, "small")
         .words(s::MODELS_RETRO, "middle")

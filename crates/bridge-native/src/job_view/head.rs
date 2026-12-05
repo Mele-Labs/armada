@@ -532,6 +532,7 @@ impl JobView {
             })
             .flatten();
         let start = ipc::StartSession {
+            harness: None,
             manifest_id,
             title: None,
             model: None,
@@ -1135,6 +1136,7 @@ impl JobView {
             text.push_str(&format!("\nreason: {reason}"));
         }
         let start = ipc::StartSession {
+            harness: None,
             manifest_id,
             title: None,
             model: None,

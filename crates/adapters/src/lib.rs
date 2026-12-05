@@ -88,8 +88,19 @@ mod held_forge;
 mod link_site;
 /// A session Bridge hosts: a live process, resumed by id. Since 23.49.
 mod hosted_session;
+mod codex_ask;
+pub use codex_ask::CodexAsk;
 mod codex_turns;
-pub use codex_turns::{render_codex, run_turns, CODEX_HARNESS, CODEX_HARNESS_NAME, CODEX_ON_PATH, CODEX_TURNS};
+pub use codex_turns::{render_codex, render_codex_through, run_turns, CODEX_HARNESS, CODEX_HARNESS_NAME, CODEX_ON_PATH, CODEX_TURNS};
+/// Codex installed and signed in, to its account or through a proxy.
+mod codex_setup;
+pub use codex_setup::{
+    ask_proxy_models, codex_on, codex_sign_in_args, codex_signed_in_args, no_codex_installer, proxy_key_into, CodexInstaller,
+    CodexProxy, CodexProxyKeys, BREW_PLACES, CODEX_ACCOUNT_NAME, CODEX_PROXY_KEY_ENV, CODEX_PROXY_NAME, CODEX_PROXY_SERVICE,
+};
+/// Which CLI a hosted Job runs on, chosen per Job.
+mod hosted_harness;
+pub use hosted_harness::{ask_codex_models, codex_models, HostedHarness, CODEX_MODELS};
 pub mod quiet_analyzer;
 mod operator_prompt;
 mod inline_comments;

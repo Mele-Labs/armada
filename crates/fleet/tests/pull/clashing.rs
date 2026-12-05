@@ -98,6 +98,7 @@ impl Rig {
         let manifest = self.fleet.repositories().first().expect("served").manifest().id().as_str().to_string();
         let id = Arc::clone(&self.fleet)
             .start_session(StartSession {
+                harness: None,
                 project: None,
                 manifest_id: ManifestId::carried(manifest),
                 title: None,

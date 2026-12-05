@@ -392,6 +392,7 @@ pub async fn phone_dispatch(State(gateway): State<Gateway>, body: Bytes) -> Resp
 /// A `StartSession` for a Manifest with nothing else chosen.
 fn starting(manifest_id: ManifestId) -> StartSession {
     StartSession {
+        harness: None,
         project: None,
         manifest_id,
         title: None,

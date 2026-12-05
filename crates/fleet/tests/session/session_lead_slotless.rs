@@ -80,7 +80,7 @@ async fn a_lead_that_wakes_is_not_leased_a_slot() {
     rig.stand_in.finishes(0, "ready");
     eventually(|| async { rig.turn(&id).await == SessionTurn::Idle }).await;
     rig.fleet
-        .tune_session(TuneSession { session_id: id.clone(), model: None, effort: None, mode: SessionMode::Auto })
+        .tune_session(TuneSession { harness: None, session_id: id.clone(), model: None, effort: None, mode: SessionMode::Auto })
         .await
         .unwrap();
     leading(&rig, &id).await;

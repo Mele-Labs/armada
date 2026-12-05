@@ -48,6 +48,7 @@ pub(super) async fn a_project(rig: &Rig, titles: &[&str]) -> (String, Vec<String
 
 pub(super) fn start(rig: &Rig, title: &str, rows: Vec<ProjectRowRef>) -> StartSession {
     StartSession {
+        harness: None,
         project: None,
         manifest_id: ManifestId::carried(rig.manifest()),
         title: Some(title.to_string()),

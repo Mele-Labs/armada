@@ -253,6 +253,10 @@ pub enum Event {
     // `docs/concepts/session/a-job-whose-sign-in-expired.md`.
     #[serde(rename = "agent_sign_in.changed")]
     AgentSignInChanged(AgentSignIn),
+    // A harness Fleet installs and signs in moved: an install or sign-in started or ended, whole.
+    // `docs/practices/protocol/a-harness-installed-and-signed-in.md`.
+    #[serde(rename = "harness_setup.changed")]
+    HarnessSetupChanged(crate::HarnessSetup),
     // A run of an agent about one pull request moved: queued, running, done or failed, whole.
     // `docs/concepts/pull-review.md`, *Agent runs*.
     #[serde(rename = "review_run.changed")]

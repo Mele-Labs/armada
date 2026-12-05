@@ -148,6 +148,7 @@ impl JobView {
             Some(id) => self.tell_report(id, brief, files, mentions, window, cx),
             None => {
                 let start = StartSession {
+                    harness: None,
                     manifest_id,
                     title: None,
                     model: None,

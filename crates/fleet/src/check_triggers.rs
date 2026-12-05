@@ -189,7 +189,7 @@ impl Fleet {
                 held.push(tool.clone());
                 continue;
             }
-            let start = StartReviewRun { number, kind: ReviewRunKind::Tool, name: tool.clone(), again: !answered, place: None, finding: None, since: None };
+            let start = StartReviewRun { number, kind: ReviewRunKind::Tool, name: tool.clone(), again: !answered, place: None, finding: None, since: None, harness: None, model: None };
             match Arc::clone(self).review_run_started(ManifestId::carried(manifest.to_string()), start).await {
                 Ok(run) => started.push(run),
                 Err(why) => out.refused.push(format!("{tool}: {}", why.error().message)),

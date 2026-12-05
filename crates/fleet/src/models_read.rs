@@ -9,7 +9,8 @@
 use std::sync::{Arc, Mutex, OnceLock};
 
 use config::settings::{self as keys, Key};
-use ipc::{Event, ModelChoices, ModelsRead, OfferedModel};
+use adapters::HostedHarness;
+use ipc::{Event, HarnessChoice, ModelChoices, ModelsRead, OfferedModel};
 
 use crate::daemon::Fleet;
 
@@ -102,7 +103,44 @@ impl Fleet {
                 models.push(named.clone());
             }
         }
-        ModelChoices { models, default, session, offered: rows, read, ..self.models().clone() }
+        let runs_on = self.harnesses_now(&rows, &read);
+        ModelChoices { models, default, session, offered: rows, read, runs_on, ..self.models().clone() }
+    }
+
+    /// Every harness a Job may run on, each with the models it takes: the agent CLI's as
+    /// `offered` has them, and Codex's as its proxy listed them or [`adapters::codex_models`] reads them.
+    fn harnesses_now(&self, offered: &[OfferedModel], read: &ModelsRead) -> Vec<HarnessChoice> {
+        let processes = self.hosts().processes();
+        let default = processes.default_harness();
+        HostedHarness::ALL
+            .into_iter()
+            .map(|harness| {
+                let (models, read) = match harness {
+                    HostedHarness::AgentCli => (offered.to_vec(), read.clone()),
+                    HostedHarness::Codex => {
+                        let codex = processes.codex_path().filter(|_| processes.installed(harness));
+                        // Signed in through a proxy, the models are the ones it listed: `crate::harness_setup`.
+                        let (names, why) = match self.harness_setup().proxy_models() {
+                            Some(listed) if codex.is_some() => (listed, None),
+                            _ => adapters::codex_models(codex.as_deref(), adapters::ask_codex_models),
+                        };
+                        let models = names
+                            .into_iter()
+                            .map(|name| OfferedModel {
+                                name,
+                                display: String::new(),
+                                version: String::new(),
+                                description: String::new(),
+                                efforts: Vec::new(),
+                                on: true,
+                            })
+                            .collect();
+                        (models, why.map_or(ModelsRead::Read, |why| ModelsRead::NotRead { why }))
+                    }
+                };
+                HarnessChoice { name: harness.name().to_string(), installed: processes.installed(harness), default: harness == default, models, read }
+            })
+            .collect()
     }
 
     /// The built-in names, bare, each switched on or off by the roster in force.

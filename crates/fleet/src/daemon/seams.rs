@@ -411,6 +411,9 @@ impl Fleet {
     pub fn agent_sign_in(&self) -> &crate::session_host::signed_out::Held {
         &self.agent_sign_in
     }
+    pub fn harness_setup(&self) -> &crate::harness_setup::HarnessHeld {
+        &self.harness_setup
+    }
     /// The model a proposal that names none is given. **Read when it is asked**: `models.default`
     /// is live, so a change reaches the next Job.
     pub fn default_model(&self) -> String {

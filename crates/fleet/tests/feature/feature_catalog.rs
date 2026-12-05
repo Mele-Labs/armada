@@ -280,6 +280,7 @@ async fn a_note_points_to_the_features_of_the_files_it_was_drawn_from_and_failin
 
 pub(super) async fn a_job_in(rig: &Rig, project: &str) -> SessionId {
     let start = StartSession {
+        harness: None,
         project: Some(project.to_string()),
         manifest_id: rig.manifest.clone(),
         title: Some("Rank the takes".into()),

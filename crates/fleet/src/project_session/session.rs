@@ -138,6 +138,7 @@ impl Fleet {
     /// and its successor take.**
     pub async fn operator_start_of(&self, project: &str, title: Option<String>) -> StartSession {
         StartSession {
+            harness: None,
             project: Some(project.to_string()),
             manifest_id: ManifestId::carried(""),
             title,

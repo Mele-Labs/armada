@@ -123,6 +123,7 @@ impl Rig {
         let id = self
             .fleet
             .start_session(StartSession {
+                harness: None,
                 project: None,
                 manifest_id: ManifestId::carried(self.manifest()),
                 title: None,
