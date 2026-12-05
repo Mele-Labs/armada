@@ -20,7 +20,7 @@ use super::bar::{chord, icon_button, Weight};
 use crate::capture::{self, ringed, Capture, CaptureEvent, Held, Words};
 use crate::dropdown::{Dropdown, Entry, Picked};
 use super::fleet::WalkFleet;
-use super::stage::{find, gone, perform, Stage};
+use super::stage::{caret_in, find, gone, perform, Stage};
 use super::{Verb, Walk};
 use crate::labels::{label_root, labelled};
 use crate::look::{token, ActiveLook};
@@ -978,7 +978,8 @@ impl Render for WalkWindow {
         let viewport = window.viewport_size();
         crate::room::set(window, Bounds::new(point(px(0.), barred), gpui::size(viewport.width, viewport.height - barred)), cx);
         let look = cx.look();
-        let ring = if self.playing || self.capture.is_some() { None } else { find(&self.walk.steps[self.at], window, cx).ok() };
+        // Where the caret or his selection stands in what the step aims at, it shows where he works: no ring is drawn round it.
+        let ring = if self.playing || self.capture.is_some() { None } else { find(&self.walk.steps[self.at], window, cx).ok().filter(|aimed| !caret_in(aimed, window, cx)) };
         let gap = look.length(token::FOCUS_RING_WIDTH) * 2.;
         let stage_at = Rc::clone(&self.stage_at);
         let chrome = |element: AnyElement| gpui::deferred(element).with_priority(crate::room::WALK_CHROME);

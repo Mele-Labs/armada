@@ -1177,7 +1177,7 @@ impl JobView {
                 _ => {}
             })
         };
-        let foot = Foot { ix, key: id.to_string(), asking, archivable: !asking, openable: false, editable: false, commit: false, route: "/sessions/waiting/dismiss", run };
+        let foot = Foot { ix, key: id.to_string(), asking, archivable: !asking, openable: false, commit: false, route: "/sessions/waiting/dismiss", run };
         let line = settles_line(parts).filter(|_| asking);
         let picks = (asking && several_picks(parts)).then(|| self.send_picks_button(id, look, cx));
         let away = if in_pick_row {
@@ -1463,7 +1463,7 @@ impl JobView {
                 }
                 _ => {}
             });
-            let foot = Foot { ix: c.ix, key: key.to_string(), asking: true, archivable: false, openable: false, editable: false, commit: true, route: ANSWER_PART, run };
+            let foot = Foot { ix: c.ix, key: key.to_string(), asking: true, archivable: false, openable: false, commit: true, route: ANSWER_PART, run };
             return self.note_under(&foot, c.asked.is_some(), c.page, look, cx);
         }
         let (artifact, held) = (c.id.to_string(), part.clone());

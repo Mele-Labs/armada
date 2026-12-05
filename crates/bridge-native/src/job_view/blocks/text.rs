@@ -19,6 +19,14 @@ impl BlockPage {
     /// The words of a text view in the document's type, selectable, a link to `#id` scrolling to that block.
     pub(super) fn words(&self, key: &str, size: Token, ink: Token, shape: &Rc<Shape>, cx: &Context<Self>) -> AnyElement {
         let look = &shape.look;
+        // The draft he edits draws its own words, in the view's type.
+        if let Some(live) = self.live_piece(key, look, self.marks_of(key, usize::MAX, look), gpui::Point::default()) {
+            let words = div().w_full().text_size(look.length(size)).line_height(gpui::relative(1.6)).text_color(look.color(ink)).child(live);
+            return match shape.body_font() {
+                Some(family) => words.font_family(family).into_any_element(),
+                None => words.into_any_element(),
+            };
+        }
         let Some(state) = self.texts.get(key) else { return div().into_any_element() };
         let me = cx.weak_entity();
         let view = TextView::new(state)
@@ -44,6 +52,11 @@ impl BlockPage {
         }
     }
 
+    /// The words kept under `key` as VoiceOver reads them: a view's, or the draft's he edits.
+    fn said_of(&self, key: &str, cx: &Context<Self>) -> Option<String> {
+        self.texts.get(key).map(|state| said_of(state.read(cx).rendered_text().as_str())).or_else(|| self.live_words(key, cx).map(|words| said_of(&words)))
+    }
+
     /// A link pressed: `#id` goes to that block, anything else to the Job view.
     fn follow(&mut self, address: &str, cx: &mut Context<Self>) {
         match address.strip_prefix('#') {
@@ -58,7 +71,7 @@ impl BlockPage {
             ProseSize::Body => (token::TEXT_BASE, token::FG_MUTED),
             ProseSize::Small => (token::TEXT_SM, token::FG_SUBTLE),
         };
-        let said = self.texts.get(id).map(|state| said_of(state.read(cx).rendered_text().as_str())).unwrap_or_default();
+        let said = self.said_of(id, cx).unwrap_or_default();
         group(format!("blocks-prose:{id}"), if said.is_empty() { "Words".to_string() } else { said }, self.words(id, text, ink, shape, cx))
     }
 
@@ -85,6 +98,42 @@ impl BlockPage {
         labelled(head, Role::Heading, words.to_string()).into_any_element()
     }
 
+    /// Items one under another, each its own words: an accent dot, or the item's number, in a column beside them.
+    pub(super) fn list(&self, id: &str, items: &[String], ordered: bool, shape: &Rc<Shape>, cx: &Context<Self>) -> AnyElement {
+        let look = &shape.look;
+        let line = look.length(token::TEXT_BASE) * 1.6;
+        let rows = items.iter().enumerate().map(|(at, item)| {
+            let mark = if ordered {
+                div()
+                    .text_size(look.length(token::TEXT_BASE))
+                    .line_height(line)
+                    .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
+                    .text_color(look.color(token::ACCENT))
+                    .child(SharedString::from(format!("{}.", at + 1)))
+                    .into_any_element()
+            } else {
+                div().h(line).flex().items_center().child(div().size(look.length(token::SPACE_1) * 1.5).rounded_full().bg(look.color(token::ACCENT))).into_any_element()
+            };
+            div()
+                .flex()
+                .items_start()
+                .gap(look.length(token::SPACE_2))
+                .child(div().flex_none().w(look.length(if ordered { token::SPACE_6 } else { token::SPACE_3 })).flex().justify_end().child(mark))
+                .child(div().flex_1().min_w_0().child({
+                    let key = format!("{id}/{at}");
+                    let said = self.said_of(&key, cx).unwrap_or_else(|| said_of(item));
+                    group(format!("blocks-item:{key}"), said, self.words(&key, token::TEXT_BASE, token::FG_MUTED, shape, cx))
+                }))
+        });
+        let said = items.first().map(|first| said_of(first.as_str())).unwrap_or_default();
+        labelled(
+            div().id(SharedString::from(format!("blocks-list:{id}"))).w_full().flex().flex_col().gap(look.length(token::SPACE_1)).children(rows),
+            Role::List,
+            format!("List: {said}"),
+        )
+        .into_any_element()
+    }
+
     /// Words set apart in their tone: a tint of it with a hairline all round in it, its glyph, the title in its hue.
     pub(super) fn callout(&self, id: &str, title: Option<&str>, tone: Option<Tone>, shape: &Rc<Shape>, cx: &Context<Self>) -> AnyElement {
         let look = &shape.look;
@@ -96,7 +145,7 @@ impl BlockPage {
             Tone::Danger => "octagon-alert",
             Tone::Neutral | Tone::Accent | Tone::Info => "info",
         };
-        let said = title.map(str::to_string).unwrap_or_else(|| self.texts.get(id).map(|state| said_of(state.read(cx).rendered_text().as_str())).unwrap_or_default());
+        let said = title.map(str::to_string).unwrap_or_else(|| self.said_of(id, cx).unwrap_or_default());
         labelled(
             div()
                 .id(SharedString::from(format!("blocks-callout:{id}")))
@@ -137,7 +186,7 @@ impl BlockPage {
     /// Words quoted: set larger under a quote glyph, whom they are from under them.
     pub(super) fn quote(&self, id: &str, cite: Option<&str>, shape: &Rc<Shape>, cx: &Context<Self>) -> AnyElement {
         let look = &shape.look;
-        let said = self.texts.get(id).map(|state| said_of(state.read(cx).rendered_text().as_str())).unwrap_or_default();
+        let said = self.said_of(id, cx).unwrap_or_default();
         group(
             format!("blocks-quote:{id}"),
             format!("Quote: {said}"),

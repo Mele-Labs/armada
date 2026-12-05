@@ -36,7 +36,7 @@ async fn drafted(rig: &Rig, id: &SessionId) -> String {
 }
 
 fn answering(id: &SessionId, item: &str, how: ItemHow, notes: &[&str]) -> ItemAnswer {
-    ItemAnswer { session_id: id.clone(), item: item.into(), how, notes: notes.iter().map(|one| ItemNote { text: one.to_string(), on: None }).collect(), extras: Default::default() }
+    ItemAnswer { session_id: id.clone(), item: item.into(), how, notes: notes.iter().map(|one| ItemNote { text: one.to_string(), on: None, request: false }).collect(), extras: Default::default() }
 }
 
 async fn answered(rig: &Rig, items: Vec<ItemAnswer>) -> Vec<ItemSettled> {
@@ -224,3 +224,18 @@ fn asking(body: &str) -> ipc::AskingToRun {
 const ONE_QUESTION: &str = r#"{"tool_name":"AskUserQuestion","tool_use_id":"t1","input":{"questions":[
   {"question":"Which clock?","header":"Clock","multiSelect":false,
    "options":[{"label":"Fake","description":""},{"label":"Frozen","description":""}]}]}}"#;
+
+#[tokio::test]
+async fn a_drafts_notes_on_words_go_back_with_ask_for_changes_naming_each_kind_block_and_its_words() {
+    let rig = rig_placing(None);
+    let id = running(&rig).await;
+    let draft = drafted(&rig, &id).await;
+    let on = |quote: &str, block: &str, text: &str, request: bool| ItemNote { text: text.into(), on: Some(ipc::NoteOn { quote: quote.into(), block: block.into() }), request };
+    let notes = vec![on("Says why", "what", "Say which Jobs", true), on("Says", "what", "Plainer", false), on("why", "", "Shorter", false), ItemNote { text: "Keep it to two lines".into(), on: None, request: false }];
+
+    let outcomes = answered(&rig, vec![ItemAnswer { session_id: id.clone(), item: draft, how: ItemHow::SendBack, notes, extras: Default::default() }]).await;
+    assert_eq!(outcomes, [ItemSettled::Settled]);
+    let to_job = sent(&rig.rows(&id).await);
+    let said = "1. Request change in block `what`, on \"Says why\": Say which Jobs\n2. Comment in block `what`, on \"Says\": Plainer\n3. On \"why\": Shorter\n4. Keep it to two lines";
+    assert!(to_job.contains(&drafting::sent_back(DRAFT, said)), "{to_job:?}");
+}

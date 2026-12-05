@@ -103,6 +103,20 @@ export type BlockBody =
       text: string;
       level?: number;
     }
+  /** Items one under another, each inline markdown as a prose block's: numbered where `ordered`, bulleted where not. */
+  | {
+      type: "list";
+      items: string[];
+      ordered?: boolean;
+    }
+  /**
+   * Markdown, CommonMark with GFM's tables, drawn as the blocks it reads as (`blocks::markdown::blocks_of`). A note on
+   * its words, a table cell's or a list item's too, names this block.
+   */
+  | {
+      type: "markdown";
+      text: string;
+    }
   /** Words set apart in their `tone`. */
   | {
       type: "callout";
