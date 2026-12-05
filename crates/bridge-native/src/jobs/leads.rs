@@ -338,6 +338,7 @@ impl JobsList {
                 orchestrator: None,
                 started_at: ipc::Instant::carried(chrono::Utc::now().to_rfc3339()),
                 ended_at: None,
+                release: None,
             };
             self.hold_sub(sub, cx);
             self.clear_selection(cx);

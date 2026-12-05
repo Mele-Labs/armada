@@ -25,6 +25,7 @@ assuming it is restated here.
 | [feature-catalog.md](feature-catalog.md) | A project's library of features: the code each owns, what Jobs wrote about it and every Job, pull request and design made for it, handed to the next Job condensed |
 | [file-panel.md](file-panel.md) | Any file Bridge opens, in the one side panel in a code editor: where it may come from, how it saves, what stops a save |
 | [fleet.md](fleet.md) | The Rust daemon that hosts Jobs, leases worktree slots, keeps the merge line and reads the forge |
+| [ideas.md](ideas.md) | A project's ideas: his tasks grown into rows with a stage, a page he writes in, and moves Fleet makes on facts and he can undo |
 | [job-proposer.md](job-proposer.md) | The Proposer: the model call that reads a Job's request and proposes its title, workflow or none, model and effort |
 | [job-story.md](job-story.md) | The owner's messages in a Job sorted into asks, and the story of each Job read from its asks, what he was shown and decided, what was built and what was handed on |
 | [judge.md](judge.md) | The one Judge: a read-only reading of any artifact of a Job on the owner's press, whose notes sit in the artifact, and Fleet's own step judges |
@@ -38,7 +39,7 @@ assuming it is restated here.
 | [mods.md](mods.md) | A folder on this machine that changes how Bridge looks, which Fleet reads and checks and which can never stop Fleet |
 | [native-bridge.md](native-bridge.md) | The Bridge, built natively in Rust on gpui to replace Classic: what was decided, what shipped by switch day and what native does not have yet |
 | [pocket.md](pocket.md) | The owner's phone app and the Phone Gateway in front of Fleet: what it shows, what it pushes, what keeps it closed |
-| [project.md](project.md) | A list of tasks and linked issues one person keeps for one repository in Bridge's Projects tab, with a `task_done` question when a Job or a pull request finishes one |
+| [project.md](project.md) | A list of ideas and linked issues one person keeps for one repository in Bridge's Projects tab, with a `task_done` question when a Job or a pull request finishes one |
 | [pull-review.md](pull-review.md) | Bridge's Reviews tab: the pull requests waiting on a person, a page for each, and the review he writes on one |
 | [quiz.md](quiz.md) | Rounds of questions a Job puts to the person through Fleet to settle a design, answered in the question card, every answer kept on a page Fleet writes |
 | [requests.md](requests.md) | An HTTP request sent through Fleet by the person or a Job's agent, from collections of saved requests and environments whose secrets are kept in the Keychain and never read back |

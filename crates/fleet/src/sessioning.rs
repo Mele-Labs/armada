@@ -818,7 +818,7 @@ impl Sessions for Fleet {
         // A native walk is built from the Job's commit, and says so on its row: nothing asks him until it opens.
         let (build, ask) = match native {
             true => {
-                let (build, ask) = Box::pin(self.walk_build_wanted(&id, &url)).await;
+                let (build, ask) = Box::pin(self.walk_build_wanted(&id, &url, &crate::walk_builds::walk_names(&url, &variations))).await;
                 (Some(build), ask)
             }
             false => (None, None),

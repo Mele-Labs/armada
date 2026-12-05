@@ -1,0 +1,10 @@
+[operations.add_project_note]
+kind = "command"
+transport = "HTTP"
+agent_access = "No"
+description = "Add a note page to a project"
+notes = """
+`POST /projects/notes`, body `NewProjectNote`: `project` and `title`, trimmed. `docs/practices/protocol/projects.md`, *Pages*. The note goes at the end of the project's pages, empty. Answers `ProjectPageRef`, and publishes `projects.changed`.
+
+A 422 `fleet.project_blank` for a blank title, and a 404 `fleet.no_such_project` for a `project` he has none of.
+"""

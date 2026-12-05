@@ -9,7 +9,7 @@
 
 use api::Refusal;
 use ipc::{
-    GoalMet, Instant, LandedPull, SessionId, SubProject, UngroupSubProject, WaitingAct, WaitingActKind,
+    GoalMet, Instant, LandedPull, SessionId, SetSubProjectRelease, SubProject, UngroupSubProject, WaitingAct, WaitingActKind,
     WaitingItem, WaitingOption, WaitingSource, WireError,
 };
 use store::{KeptSubProject, Store};
@@ -22,6 +22,8 @@ pub const NO_JOBS: &str = "fleet.sub_project_no_jobs";
 /// A picked Job is filed in no project, or in another one than the sub project's.
 pub const ACROSS_PROJECTS: &str = "fleet.sub_project_across_projects";
 pub const NO_SUCH_SUB_PROJECT: &str = "fleet.no_such_sub_project";
+/// A release date is not `YYYY-MM-DD`. A 422.
+pub const NOT_A_DATE: &str = "fleet.release_not_a_date";
 /// A lead's project holds no repository Fleet serves, or not the one named.
 pub const NO_REPOSITORY: &str = "fleet.sub_project_no_repository";
 /// The Job to turn has ended, is not Fleet's to host, or orchestrates a sub project already.
@@ -45,6 +47,7 @@ pub fn wire_of(kept: KeptSubProject) -> SubProject {
         orchestrator: kept.orchestrator.map(SessionId::carried),
         started_at: Instant::carried(kept.started_at),
         ended_at: kept.ended_at.map(Instant::carried),
+        release: kept.release,
     }
 }
 
@@ -162,6 +165,45 @@ impl Library {
         match store.drop_sub_project(&ungroup.id).map_err(|why| self.ctx.unwritten(why))? {
             true => Ok(()),
             false => Err(Refusal::NotFound(WireError::raised(NO_SUCH_SUB_PROJECT, format!("no sub project is kept under {}", ungroup.id), self.ctx.run_id()))),
+        }
+    }
+}
+
+/// Whether `written` is a calendar date as `YYYY-MM-DD`.
+pub fn is_a_date(written: &str) -> bool {
+    let parts: Vec<&str> = written.split('-').collect();
+    let [year, month, day] = parts[..] else {
+        return false;
+    };
+    let digits = |part: &str, len: usize| part.len() == len && part.bytes().all(|byte| byte.is_ascii_digit());
+    if !(digits(year, 4) && digits(month, 2) && digits(day, 2)) {
+        return false;
+    }
+    let (year, month, day): (u32, u32, u32) = (year.parse().unwrap_or(0), month.parse().unwrap_or(0), day.parse().unwrap_or(0));
+    let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+    let last = match month {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 if leap => 29,
+        2 => 28,
+        _ => return false,
+    };
+    (1..=last).contains(&day)
+}
+
+impl Library {
+    /// `set_sub_project_release`: the date kept, or cleared. Answers the sub project's project and whether it is folded away,
+    /// which is the list the act answers with.
+    pub async fn sub_project_released(&self, id: &str, set: SetSubProjectRelease) -> Result<(String, bool), Refusal> {
+        if let Some(date) = set.release.as_deref().filter(|date| !is_a_date(date)) {
+            return Err(self.sub_project_refused(NOT_A_DATE, &format!("`{date}` is not a date: write it as YYYY-MM-DD")));
+        }
+        let mut store = self.ctx.store().lock().await;
+        let missing = || Refusal::NotFound(WireError::raised(NO_SUCH_SUB_PROJECT, format!("no sub project is kept under {id}"), self.ctx.run_id()));
+        let kept = store.sub_project(id).map_err(|why| self.ctx.unwritten(why))?.ok_or_else(missing)?;
+        match store.set_sub_project_release(id, set.release.as_deref()).map_err(|why| self.ctx.unwritten(why))? {
+            true => Ok((kept.project, kept.ended_at.is_some())),
+            false => Err(missing()),
         }
     }
 }

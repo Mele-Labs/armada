@@ -139,6 +139,8 @@ impl Fleet {
         let mut round = self.feature_library().round_read(&store, &sign.round)?;
         signed_off(&mut round, at.clone()).map_err(|why| self.feature_library().round_refused(why))?;
         store.sign_off_uat_round(&round.id, at.as_str()).map_err(|why| self.ledger_fault(why))?;
+        drop(store);
+        self.ideas_done_by_round(&round).await;
         Ok(round)
     }
 }

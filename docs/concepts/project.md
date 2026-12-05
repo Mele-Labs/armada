@@ -1,8 +1,9 @@
 # Project
 
-**What it is:** The set of repositories one person works across as one body of work, with the tasks he keeps for it.
+**What it is:** The set of repositories one person works across as one body of work, with the ideas he keeps for it.
 A member is a whole repository or any folder inside one, and a folder needs no `armada.yml` of its own.
 A Job is started for a project or moved into one, lifecycles and rules are scoped to one, and a task can sit in one.
+**A task is an idea, and a subtask a sub idea**: the row is the same, grown with a stage and a page, and [Ideas](ideas.md) owns the rest.
 A task can link issues, pull requests and a running Job, and Fleet asks him before it marks one done.
 
 ---
@@ -24,8 +25,8 @@ The word Workspace keeps only the monorepo meaning, a folder with its own Manife
 |---|---|
 | Member | A whole repository, or any folder of one; a folder needs no `armada.yml` of its own |
 | Place | Where the file is kept: This Mac, a synced folder or the cloud |
-| Task | A card with a title and notes, written by him. It names its repository and, optionally, its project |
-| Subtask | A task under a task, one level deep |
+| Task | An idea: a card with a title and notes, written by him. It names its repository and, optionally, its project. Its stage and page are in [Ideas](ideas.md) |
+| Subtask | A sub idea: a task under a task, one level deep |
 | Issue row | A tracker reference Fleet already lists as a row of a project. Bridge adds no new ones: an issue rides on a task |
 
 > **Rule (17 Nov).** Delete, Merge and moving a project to another place take its file away wherever it was kept: Kit's folder, a synced folder or a bucket.
@@ -276,7 +277,8 @@ A task no Job holds is asked the same way when a linked pull request merges, on 
 ## The Project place and its Dashboard
 
 **In the native Bridge the place that was Features is Project, and it opens on the project's Dashboard.**
-Its tabs are Dashboard, Features, Since you looked, Who's on what and Settings, and Dashboard is the one it opens on.
+Its tabs are Dashboard, Ideas, Features, Since you looked, Who's on what and Settings, and Dashboard is the one it opens on.
+The Ideas tab is drawn as [Ideas](ideas.md) says.
 The three in the middle are the [Feature catalog](feature-catalog.md)'s screens, drawn in a mode each over one library.
 Settings is the project's sheet, members and values, drawn as a page.
 

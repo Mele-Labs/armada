@@ -1,0 +1,13 @@
+[operations.propose_idea_stage]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Say which stage an idea is at, when what you saw says it moved on. Body: row (the idea's row id) and stage (idea, shaping, planned, building, landed, in_your_build or done). It moves nothing: it is kept as your proposal for him to confirm, and a later one of yours replaces it"
+notes = """
+`POST /projects/rows/:row/stage/propose`, body `ProposeIdeaStage`: `stage`. `docs/practices/protocol/projects.md`, *Ideas*. Fleet keeps it as `proposed` with the Job and the time, replacing an earlier one, and the idea stays where it is until he confirms it. Answers `Projects`.
+
+**A Job's act** (`agent_access` is `Yes`): the Job is the one whose process holds the connection. A call no Job holds is refused with a 422 `fleet.idea_act_not_a_jobs`, and one for an issue row with a 422 `fleet.project_row_not_a_task`.
+
+A 404 `fleet.no_such_project_row` for a `row` there is none of.
+"""
