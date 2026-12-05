@@ -69,6 +69,9 @@ pub struct Start {
     pub thinking_summaries: bool,
     /// The Operator's own session, told its project's Operator prompt in place of a Job's rules.
     pub operator: Option<adapters::OperatorPrompt>,
+    /// Each plugin's server the process holds beside Armada's door, by the plugin's name, with the command that starts
+    /// it: the Job's project's plugins and the owner's own, as they stood when the process started.
+    pub plugins: Vec<(String, Vec<String>)>,
 }
 
 /// What a process says, in the order it said it.
@@ -166,6 +169,9 @@ const DOOR_ARGS: &[&str] = &["mcp"];
 
 /// The door's configuration file.
 const DOOR_FILE: &str = "session-mcp.json";
+
+/// Beside the door's file, the folder of one file per Job that holds plugins: the door and each plugin's server.
+const JOB_SERVERS: &str = "session-mcp";
 
 /// How long a keeper has to bind its socket.
 const KEEPER_WITHIN: Duration = Duration::from_secs(10);
@@ -270,6 +276,19 @@ impl ProcessHost {
     fn door_published(&self) -> Result<adapters::Published, std::io::Error> {
         adapters::publish_the_agents_door(&self.door, &self.exe.to_string_lossy(), DOOR_ARGS)
     }
+
+    /// The servers file `start`'s process reads: the shared door's where it holds no plugin, else one of its own with
+    /// the door and each plugin's server, written again at every start.
+    fn servers_of(&self, start: &Start) -> Result<PathBuf, String> {
+        self.door_published().map_err(|why| why.to_string())?;
+        if start.plugins.is_empty() {
+            return Ok(self.door.clone());
+        }
+        let own = self.door.with_file_name(JOB_SERVERS).join(format!("{}.json", start.session));
+        adapters::publish_the_jobs_servers(&own, &self.exe.to_string_lossy(), DOOR_ARGS, &start.plugins)
+            .map_err(|why| format!("the job's plugins could not be given to it: {why}"))?;
+        Ok(own)
+    }
 }
 
 /// What Fleet sets in the Operator's process and no Job's. The mod reads it as `ARMADA_DRONE` is read.
@@ -277,8 +296,7 @@ const OPERATOR_ENV: &str = "ARMADA_OPERATOR";
 
 impl Processes for ProcessHost {
     fn start(&self, start: &Start, sink: Sink) -> Result<Arc<dyn Process>, String> {
-        self.door_published().map_err(|why| why.to_string())?;
-        let door = McpConfig::only_these(&self.door.to_string_lossy()).map_err(|why| why.said())?;
+        let door = McpConfig::only_these(&self.servers_of(start)?.to_string_lossy()).map_err(|why| why.said())?;
         let scratch = crate::scratch::scratch_under(&self.attachments, &start.session);
         let _ = std::fs::create_dir_all(&scratch);
         let env = environment(
@@ -513,6 +531,61 @@ mod tests {
 
         let written = std::fs::read_to_string(home.path().join(DOOR_FILE)).expect("the file");
         assert!(written.contains(&exe.to_string_lossy().to_string()), "{written}");
+    }
+
+    /// A Job that holds plugins reads a servers file of its own, with the door and each plugin's server; one that holds
+    /// none reads the shared door's.
+    #[test]
+    fn a_job_holding_a_plugin_reads_the_door_and_the_plugins_server_from_a_file_of_its_own() {
+        let home = TempDir::new();
+        let exe = PathBuf::from("/opt/armada/bin/armada");
+        let host = ProcessHost {
+            agent: HeadlessAgent::at(String::from("the-agent")),
+            exe: exe.clone(),
+            keepers: home.path().join("sessions"),
+            door: home.path().join(DOOR_FILE),
+            path: String::new(),
+            home: home.path().to_string_lossy().to_string(),
+            user: String::from("someone"),
+            width: checks_runner::CheckWidth::read(1),
+            port: 1,
+            attachments: home.path().join("attachments"),
+            codex: None,
+        };
+        let mut start = Start {
+            directory: home.path().to_string_lossy().to_string(),
+            session: String::from("s-plugins"),
+            resuming: false,
+            forking: None,
+            fork_note: None,
+            fork_cut: None,
+            note: None,
+            name: String::from("job"),
+            model: None,
+            models: Vec::new(),
+            effort: None,
+            mode: SessionMode::Ask,
+            readable: Vec::new(),
+            connectors: true,
+            compaction_window: 0,
+            subagent_cache_ttl: String::new(),
+            skills_off: Vec::new(),
+            thinking_summaries: false,
+            operator: None,
+            plugins: Vec::new(),
+        };
+
+        assert_eq!(host.servers_of(&start), Ok(home.path().join(DOOR_FILE)));
+
+        start.plugins = vec![(String::from("tickets"), vec![String::from("/opt/tickets-mcp"), String::from("--stdio")])];
+        let own = host.servers_of(&start).expect("written");
+        assert_eq!(own, home.path().join(JOB_SERVERS).join("s-plugins.json"));
+        let written = std::fs::read_to_string(&own).expect("the file");
+        assert!(written.contains(&exe.to_string_lossy().to_string()), "the door stays: {written}");
+        assert!(written.contains(ipc::door::SERVER), "{written}");
+        assert!(written.contains(r#""tickets""#) && written.contains("/opt/tickets-mcp") && written.contains("--stdio"), "{written}");
+        let shared = std::fs::read_to_string(home.path().join(DOOR_FILE)).expect("the shared file");
+        assert!(!shared.contains("tickets"), "another Job never sees this one's plugins: {shared}");
     }
 
     fn mode_of(path: &Path) -> u32 {

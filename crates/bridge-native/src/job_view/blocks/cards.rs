@@ -46,6 +46,12 @@ impl BlockPage {
         self.card(id, "Pull request", Some(number), facts, shape, move |cx| cx.emit(BlockEvent::OpenPull(number)), cx)
     }
 
+    /// A plugin's card, which Fleet puts the plugin's answer in place of before it serves a document: only a mock draws
+    /// one, from its snapshot.
+    pub(super) fn plugin_card(&self, id: &str, snapshot: Option<&CardSnapshot>, shape: &Rc<Shape>, cx: &Context<Self>) -> AnyElement {
+        self.card(id, "Plugin card", None, snapshot.map(|one| snapshot_facts(one, false)), shape, |_| {}, cx)
+    }
+
     /// A card; `number` is a pull request's, which has no progress to draw.
     #[allow(clippy::too_many_arguments)]
     fn card(&self, id: &str, kind: &'static str, number: Option<u64>, facts: Option<CardFacts>, shape: &Rc<Shape>, open: impl Fn(&mut Context<Self>) + 'static, cx: &Context<Self>) -> AnyElement {

@@ -96,6 +96,12 @@ impl BlockPage {
                         out.extend(facts.line.as_deref().map(|line| plain("cl", line)));
                     }
                 }
+                BlockBody::Plugin { snapshot: Some(snapshot), .. } => {
+                    let facts = snapshot_facts(snapshot, false);
+                    out.push(plain("ct", &facts.title));
+                    out.extend(facts.line.as_deref().map(|line| plain("cl", line)));
+                }
+                BlockBody::Plugin { snapshot: None, .. } => {}
                 BlockBody::Pr { refers, snapshot } => {
                     let facts = self.world.pulls.get(&refers.pr).cloned().or_else(|| snapshot.as_ref().map(|one| snapshot_facts(one, true)));
                     if let Some(facts) = facts {

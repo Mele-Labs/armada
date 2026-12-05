@@ -32,6 +32,7 @@ pub(crate) mod bug_reports;
 pub(crate) mod job_asks;
 pub(crate) mod clash_order;
 pub(crate) mod block_documents;
+pub(crate) mod plugin_blocks;
 pub(crate) mod document_answers;
 pub(crate) mod design_library;
 pub(crate) mod document_page;
@@ -162,6 +163,7 @@ pub(crate) mod signed_out;
 pub(crate) mod serving;
 }
 pub use serving::NoticeBatches;
+pub use plugin_blocks::PluginAnswers;
 internal! {
 pub(crate) mod asks;
 pub(crate) mod asks_model;

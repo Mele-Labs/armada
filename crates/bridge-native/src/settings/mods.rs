@@ -37,6 +37,7 @@ pub fn kind_said(kind: ModKind) -> &'static str {
         ModKind::Commands => "Commands",
         ModKind::Tab => "Tab",
         ModKind::Instrument => "Instrument",
+        ModKind::Plugin => "Plugin",
     }
 }
 
@@ -52,12 +53,13 @@ fn kind_glyph(kind: ModKind) -> &'static str {
         ModKind::Commands => "command",
         ModKind::Tab => "panel-top",
         ModKind::Instrument => "gauge",
+        ModKind::Plugin => "plug",
     }
 }
 
 /// All sorts its rows by kind in this order (`KIND_ORDER`).
 fn kind_rank(kind: ModKind) -> usize {
-    [ModKind::Theme, ModKind::Tweak, ModKind::Layout, ModKind::Words, ModKind::Fleet, ModKind::Tracker, ModKind::Tab, ModKind::Instrument].iter().position(|one| *one == kind).unwrap_or(0)
+    [ModKind::Theme, ModKind::Tweak, ModKind::Layout, ModKind::Words, ModKind::Fleet, ModKind::Tracker, ModKind::Tab, ModKind::Instrument, ModKind::Plugin].iter().position(|one| *one == kind).unwrap_or(0)
 }
 
 /// Which list a page draws.

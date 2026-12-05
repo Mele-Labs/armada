@@ -196,6 +196,8 @@ pub struct Fleet {
     searched: crate::teaching::Searched,
     /// His projects as last read from their files. Never written down: the files are — `crate::project_files`.
     project_files: crate::project_files::Held,
+    /// What plugins answered for the blocks of a document lately. Never written down — `crate::session_host::plugin_blocks`.
+    plugin_answers: crate::session_host::PluginAnswers,
     /// The notices a Fleet rule batches, held until their window ends. Never written down — `crate::session_host::serving`.
     notice_batches: crate::session_host::NoticeBatches,
     /// Which Jobs were told which token rule. Rebuilt from the trip rows when needed — `crate::usage_rules`.

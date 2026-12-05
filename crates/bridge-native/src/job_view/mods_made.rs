@@ -38,6 +38,7 @@ pub(super) fn kind_said(kind: ModKind) -> &'static str {
         ModKind::Commands => "Commands",
         ModKind::Tab => "Tab",
         ModKind::Instrument => "Instrument",
+        ModKind::Plugin => "Plugin",
     }
 }
 
@@ -53,6 +54,7 @@ fn kind_glyph(kind: ModKind) -> &'static str {
         ModKind::Commands => "command",
         ModKind::Tab => "panel-top",
         ModKind::Instrument => "gauge",
+        ModKind::Plugin => "plug",
     }
 }
 
@@ -67,6 +69,7 @@ fn aim_of(kind: ModKind) -> ModAim {
         ModKind::Commands => ModAim::Commands,
         ModKind::Tab => ModAim::Source,
         ModKind::Instrument => ModAim::Instrument,
+        ModKind::Plugin => ModAim::Source,
     }
 }
 
@@ -81,6 +84,7 @@ fn kind_word(kind: ModKind) -> &'static str {
         ModKind::Commands => "Commands",
         ModKind::Tab => "tab",
         ModKind::Instrument => "instrument",
+        ModKind::Plugin => "plugin",
     }
 }
 

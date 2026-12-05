@@ -14,7 +14,7 @@ use store::ReadError;
 use tokio::task::JoinHandle;
 
 use super::{
-    built_in, commands, examine, examine_built_in, fleet_rules, scaffold, scan, slug_problem, tracker, words, BuiltIn, Payload,
+    built_in, commands, examine, examine_built_in, fleet_rules, plugin, scaffold, scan, slug_problem, tracker, words, BuiltIn, Payload,
 };
 use crate::adrift::Adrift;
 use crate::daemon::Fleet;
@@ -35,6 +35,8 @@ pub(super) enum Named {
     /// A folder in the machine's `mods/`.
     Local,
     BuiltIn(BuiltIn),
+    /// A plugin in a project's folder: the project, then the plugin's folder.
+    Project(String, String),
 }
 
 impl Fleet {
@@ -59,8 +61,17 @@ impl Fleet {
     async fn mods_listed(&self) -> Result<ModList, Refusal> {
         let switches = self.mod_switches_read().await?;
         self.host().mod_switches.replace(&switches);
-        let (dir, built_in) = (self.mods_dir(), self.host().built_in_mods.clone());
-        let mut list = tokio::task::spawn_blocking(move || scan(&dir, &switches, &built_in))
+        let (dir, kit, built_in) = (self.mods_dir(), self.kit_folder(), self.host().built_in_mods.clone());
+        // A project's plugins are listed after every other mod, each under its project's id.
+        let mut list = tokio::task::spawn_blocking(move || {
+            let mut list = scan(&dir, &switches, &built_in);
+            let on = |id: &str| switches.get(id).copied().unwrap_or(true);
+            list.mods.extend(plugin::in_projects(&kit).into_iter().map(|found| {
+                let enabled = on(&found.name);
+                found.summary(enabled)
+            }));
+            list
+        })
             .await
             .map_err(|why| self.mod_fault(format!("the mods folder could not be read: {why}")))?;
         let mut open = self.mods_in_review().await;
@@ -89,6 +100,11 @@ impl Fleet {
         };
         if name.starts_with(built_in::PREFIX) {
             return self.host().built_in_mods.named(name).cloned().map(Named::BuiltIn).ok_or_else(none);
+        }
+        if let Some((project, folder)) = plugin::project_named(name) {
+            let there = slug_problem(folder).is_none()
+                && plugin::project_folder(&self.kit_folder(), project).is_some_and(|plugins| plugins.join(folder).is_dir());
+            return there.then(|| Named::Project(project.to_string(), folder.to_string())).ok_or_else(none);
         }
         if let Some(why) = slug_problem(name) {
             return Err(Refusal::Unacceptable(
@@ -157,11 +173,12 @@ impl Mods for Fleet {
 
     async fn validate_mod(&self, name: String) -> Result<ModChecked, Refusal> {
         let named = self.mod_named(&name)?;
-        let dir = self.mods_dir();
+        let (dir, kit) = (self.mods_dir(), self.kit_folder());
         let asked = name.clone();
         let found = tokio::task::spawn_blocking(move || match named {
             Named::Local => examine(&dir, &asked),
             Named::BuiltIn(one) => examine_built_in(&one),
+            Named::Project(project, folder) => plugin::examine_in_project(&kit, &project, &folder),
         })
         .await
         .map_err(|why| self.mod_fault(format!("the mod could not be read: {why}")))?;
@@ -183,7 +200,8 @@ impl Mods for Fleet {
             Some(Payload::Tab(code)) => tab = Some(ipc::TabModule { glyph, code }),
             Some(Payload::Instrument(code)) => instrument = Some(ipc::InstrumentModule { glyph, code }),
             // A tracker is not Bridge's to apply; what it is checked against is `try_tracker_mod`.
-            Some(Payload::Tracker(_)) | None => {}
+            // A tracker is not Bridge's to apply, and a plugin is Fleet's to run: neither hands Bridge anything.
+            Some(Payload::Tracker(_) | Payload::Plugin(_)) | None => {}
         }
         Ok(ModChecked {
             name,
@@ -203,7 +221,7 @@ impl Mods for Fleet {
         // A bare name with no folder of its own is the built-in tracker of that name, as a Manifest's provider is.
         let shipped = match self.mod_named(&asked.name) {
             Ok(Named::BuiltIn(one)) => Some(one),
-            Ok(Named::Local) => None,
+            Ok(Named::Local | Named::Project(..)) => None,
             Err(none) => Some(self.host().built_in_mods.named(&format!("{}{}", built_in::PREFIX, asked.name)).cloned().ok_or(none)?),
         };
         let provider = shipped.as_ref().map_or(asked.name.clone(), |one| one.name().to_string());

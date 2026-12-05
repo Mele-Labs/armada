@@ -290,6 +290,9 @@ impl Fleet {
     pub fn project_files(&self) -> &crate::project_files::Held {
         &self.project_files
     }
+    pub fn plugin_answers(&self) -> &crate::session_host::PluginAnswers {
+        &self.plugin_answers
+    }
     pub fn review_going(&self) -> &Mutex<std::collections::BTreeSet<String>> {
         &self.review_going
     }

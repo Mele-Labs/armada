@@ -139,6 +139,7 @@ impl BlockPage {
             BlockBody::Takes { question, takes } => self.takes(&id, question, takes, shape, room, cx),
             BlockBody::Pr { refers, snapshot } => self.pull_card(&id, refers.pr, snapshot.as_ref(), shape, cx),
             BlockBody::Job { refers, snapshot } => self.job_card(&id, &refers.job, snapshot.as_ref(), shape, cx),
+            BlockBody::Plugin { snapshot, .. } => self.plugin_card(&id, snapshot.as_ref(), shape, cx),
             BlockBody::Grid { cols, gap, blocks } => self.grid(*cols, *gap, blocks, shape, room, width, cx),
             BlockBody::Stack { direction, gap, align, blocks } => self.stack(*direction, *gap, *align, blocks, shape, room, width, cx),
             BlockBody::Markdown { .. } => self.markdown(&id, shape, room, width, cx),
