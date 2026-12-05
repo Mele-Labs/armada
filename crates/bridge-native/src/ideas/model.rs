@@ -339,7 +339,7 @@ impl Query {
         match stages.as_slice() {
             [] => "All stages".to_string(),
             [one] => title(*one).to_string(),
-            many if *many == not_done().as_slice() => "Not done".to_string(),
+            many if many == not_done().as_slice() => "Not done".to_string(),
             _ => "Some stages".to_string(),
         }
     }
