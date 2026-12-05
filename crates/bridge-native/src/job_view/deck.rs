@@ -507,21 +507,19 @@ impl JobView {
     }
 
     /// `1` to `9` pick that option of the front question, or Other one past the last.
-    pub(super) fn pick_digit(&mut self, n: usize, add: bool, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some(id) = self.shown.clone() else { return false };
+    pub(super) fn pick_digit(&mut self, n: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(id) = self.shown.clone() else { return };
         // A handoff card answers its option whichever way he answers questions.
         if let Some(row) = self.keyed_handoff(&id, cx) {
-            if !add {
-                self.answer_handoff(&row, n - 1, super::handoff::Place::Needs, window, cx);
-            }
-            return !add;
+            self.answer_handoff(&row, n - 1, super::handoff::Place::Needs, window, cx);
+            return;
         }
         // With buttons, a number presses that option of the question the keys are on, and answers it.
         if let Some((item, count)) = self.keyed_row(&id, cx) {
-            if !add && (1..=count).contains(&n) {
+            if (1..=count).contains(&n) {
                 self.answer_row(&item, n - 1, window, cx);
             }
-            return !add;
+            return;
         }
         let found = {
             let (things, _) = self.things(&id, cx);
@@ -542,9 +540,8 @@ impl JobView {
                 _ => None,
             })
         };
-        let Some((key, questions, no_other)) = found else { return !add };
-        self.deck_digit(&key, &questions, no_other, n, add, window, cx);
-        true
+        let Some((key, questions, no_other)) = found else { return };
+        self.deck_digit(&key, &questions, no_other, n, false, window, cx);
     }
 
     /// `n` on the deck under `key`: that option of the front question, Other one past the last, or a choice of a round's end.
