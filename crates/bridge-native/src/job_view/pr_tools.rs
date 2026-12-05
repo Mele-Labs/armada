@@ -163,7 +163,7 @@ impl JobView {
             cx.notify();
             return;
         }
-        let body = ipc::encode(&StartReviewRun { number, kind: ReviewRunKind::Tool, name: tool.id.clone(), again: true, place: None, finding: None, since: None });
+        let body = ipc::encode(&StartReviewRun { number, kind: ReviewRunKind::Tool, name: tool.id.clone(), again: true, place: None, finding: None, since: None, harness: None, model: None });
         self.post(
             format!("/review_runs/{}", encoded(&manifest)),
             body,

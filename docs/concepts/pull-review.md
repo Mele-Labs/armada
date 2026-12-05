@@ -179,6 +179,8 @@ An answer to a question he asked is shown under the Overview description, and a 
 **It can read and nothing else**: Fleet leases a bay (a slot of the repository's pool) on a branch of its own at the head, makes one model call with the read tools only, and gives the bay back clean, so a run holds no shell, edits nothing and reaches no network.
 A full pool leaves the run `queued`.
 The model is the tool's own `model` where its file has one, and `models.review` otherwise, which ships as the Job model and is its own setting after that.
+The agent is the agent CLI, or Codex where it is installed: the run's own pick, else the tool's `harness`, else `models.reviewHarness`.
+On Codex the run is the same run through `codex exec --sandbox read-only`, which can read the whole disk where the agent CLI reads only the bay.
 
 **The answer is JSON in the shape the kind has, and is checked before it is kept.** A finding or a change names a file the pull request touches and a range from line 1. A How to Test step names where it came from (the description first, then a README or an agent file in the checkout, up the tree from a changed path), and a doc it names must exist at the head.
 A Why link is an http or https address.

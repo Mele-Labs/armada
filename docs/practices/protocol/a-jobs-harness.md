@@ -35,3 +35,21 @@ A Job moved to a repository, and a Job's successor, keep the harness.
 A fork does not: it copies the agent CLI's conversation, so it runs on the machine's own.
 A Job moved to another Mac starts on that Mac's own.
 Bridge-native sends the Job's harness back with each tune and draws no picker yet.
+
+## Reviews and the Judge on another harness
+
+**A review run and a Judge press can be asked of either harness**, so work one agent wrote can be read by the other.
+`StartReviewRun` has two more optional fields, `harness` and `model`, by the names `runs_on` gives.
+Absent, a run takes its tool's front matter, then `models.reviewHarness` and `models.review`.
+A Judge press takes `models.judgeHarness`, and has no field of its own yet.
+
+| Field | On | Says |
+| --- | --- | --- |
+| `harness` | `StartReviewRun` | The agent this run is asked on. Absent is the tool's, else `models.reviewHarness` |
+| `model` | `StartReviewRun` | The model it is asked on. A model of the agent CLI's is not given to Codex, which runs on its first |
+
+A run naming either runs again, whatever is kept.
+A harness Fleet does not know is refused 422 `fleet.review_harness_unknown`, and one this machine has not installed 422 `fleet.review_harness_not_installed`, before a bay is leased.
+On Codex the call is `codex exec --json --sandbox read-only` in the bay, with the question on stdin.
+It has no `--restricted`, so it can read the whole disk, and no refusal of `.armada/` and no turn cap, where the agent CLI has all three.
+That is read from Codex's documentation and not measured. Codex is not installed where it was written.

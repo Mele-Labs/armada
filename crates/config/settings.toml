@@ -677,6 +677,25 @@ Live: a run started after a change takes it. A run reads, never writes: it goes 
 **The value lives in settings.json under `models.review`** (live), `docs/concepts/machine.md`, *settings.json*.
 """
 
+[settings.review-harness]
+name = "Review agent"
+scope = "Machine"
+default = "the agent CLI"
+lifetime = "Live"
+merge_strategy = "REPLACE"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "adapters, fleet"
+notes = """
+Which agent CLI an agent run about a pull request runs on: the agent CLI Jobs run on, or Codex where it is installed. So a change one agent wrote can be read by the other. A run started from the Reviews tab may name its own agent and model, and a review tool may name its own; this is what a run that names neither takes.
+
+`review-model` is one agent's model. Where it names a model of the other agent, a run on Codex takes Codex's first model instead. Named but not installed, a run is refused with `fleet.review_harness_not_installed`; a run that names an agent Fleet does not know is refused with `fleet.review_harness_unknown`, and a setting naming one is read as the agent CLI.
+
+Codex holds a review to less than the agent CLI does: a read-only sandbox that reads the whole disk, no refusal of `.armada/`, and no turn cap. Read from Codex's documentation and not yet measured. Review searches, asides and issue questions stay on the agent CLI.
+
+**The value lives in settings.json under `models.reviewHarness`** (live), `docs/concepts/machine.md`, *settings.json*.
+"""
+
 [settings.model-selection-heuristic-parameters]
 name = "Model-selection heuristic parameters"
 scope = "Manifest only"
@@ -1174,6 +1193,21 @@ Latency, not money, is what the value is chosen against. The calls sit at a gate
 Member of the Kit set is load-bearing here, and is why the value lives where it does. The alias is a vendor's spelling, so gate rule six keeps it inside adapters; the adapter reads it as the last entry of the model roster it already states, the roster running strongest-first, so the default is a member of the offered set by construction rather than by a check. A test pins that derivation to this row's value, so a roster reordering breaks the build rather than silently redeciding this setting.
 
 **The value lives in settings.json under `models.judge`** (live; `ARMADA_JUDGE_MODEL` still wins), since the owner's decision of 10 Oct 2026 — `docs/concepts/machine.md`, *settings.json*.
+"""
+
+[settings.judge-harness]
+name = "Judge agent"
+scope = "Machine"
+default = "the agent CLI"
+lifetime = "Live"
+merge_strategy = "REPLACE"
+peer_polarity = "n/a — single layer"
+owner = "Fleet"
+read_by = "adapters, fleet"
+notes = """
+Which agent CLI the Judge reads a Job's work on when it is pressed: the agent CLI, or Codex where it is installed. Its model is `review-model`, or the Job's frozen review model, read as `review-harness` reads it. Named but not installed, a press is refused with `fleet.review_harness_not_installed`. Step judges have no live model call yet, so they do not read it.
+
+**The value lives in settings.json under `models.judgeHarness`** (live), `docs/concepts/machine.md`, *settings.json*.
 """
 
 [settings.job-proposer-model]

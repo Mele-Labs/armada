@@ -26,7 +26,7 @@ const CAPPED: &str = "version: 1\nrule_id: checks\nname: Run the review tools\nw
 const UNCAPPED: &str = "version: 1\nrule_id: checks\nname: Run the review tools\nwhen: { job: pull_request_opened }\ndo:\n  - run_review_tools:\n      tools:\n        - alpha\n        - { id: beta, on: [push] }\n";
 
 fn a_run_of(name: &str) -> StartReviewRun {
-    StartReviewRun { number: 12, kind: ReviewRunKind::Tool, name: name.into(), again: false, place: None, finding: None, since: None }
+    StartReviewRun { number: 12, kind: ReviewRunKind::Tool, name: name.into(), again: false, place: None, finding: None, since: None, harness: None, model: None }
 }
 
 #[tokio::test]

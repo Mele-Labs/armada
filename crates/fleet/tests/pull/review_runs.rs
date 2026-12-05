@@ -80,6 +80,8 @@ fn start(kind: ReviewRunKind, name: &str, again: bool) -> StartReviewRun {
         place: None,
         finding: None,
         since: None,
+        harness: None,
+        model: None,
     }
 }
 

@@ -329,6 +329,8 @@ mod pull_review_refresh;
 mod pull_review_memory;
 /// His latest review of a pull request and what came since: the page's *Your review* bar.
 mod your_review;
+/// Which agent a review run or a Judge reading is asked on.
+mod review_harness;
 /// The agent runs about a pull request, kept per commit. `docs/concepts/pull-review.md`.
 mod review_runs;
 mod check_sets;
