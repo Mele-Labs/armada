@@ -1,0 +1,9 @@
+[operations.retire_standing_rule]
+ask_tool = "none"
+kind = "command"
+transport = "HTTP"
+agent_access = "Yes"
+description = "Retire a standing rule, so no Job is told it again and no new Job is given it"
+notes = """
+`POST /standing_rules/retire`, body `{id}`. Answers the rule with `retired_at`. A Job already told keeps what it was told. A 404 `fleet.no_such_standing_rule` for an id not kept or retired already.
+"""

@@ -617,6 +617,17 @@ The notice gives at most three `path:line` for each type.
 A Job told at the queue is told in one line at the merge; a Job the queue did not reach is told in full at the merge.
 The notice kind is `wire_changed`, and a person mutes it as any other.
 
+### Standing rules
+
+**A standing rule is a sentence the person or a Job wants every Job to follow, and Fleet keeps it in its own store.**
+`add_standing_rule` keeps one, `retire_standing_rule` ends it, and `list_standing_rules` reads the active ones.
+Fleet tells each live Job each rule once, on its next turn, as a notice of kind `standing_rule`.
+**A rule is told once for each (rule, Job)**, kept in the store beside the pull request notices.
+Every new Job is given the active list as it starts, and is not told again the rules that list held.
+A retired rule is never told.
+Nothing is built and no message is sent per Job.
+The first rule held is that a Job searches beads before it reports a fault, attaches or files, and never asks who fixes it.
+
 ### Watches
 
 **A watch is a command Fleet runs for a Job, so no agent has to poll.** It is for what a pull request's reading cannot see: a deploy, an environment, a pipeline another branch's push starts.

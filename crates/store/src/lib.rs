@@ -238,6 +238,8 @@ mod clash_told;
 mod review_offered;
 /// Each claim Fleet told a Job another holds, so a restart does not tell it again.
 mod claims_told;
+/// Rules kept for every Job, and which Job was told which.
+mod standing_rules;
 /// Two Jobs that write the same files, and the order they settled.
 mod job_clashes;
 /// A Job's terminals: their numbers, names, and the shell its agent last saw in each.
@@ -308,6 +310,7 @@ pub use stop_nudges::KeptStop;
 pub use session_waits::KeptWait;
 pub use live_waits::KeptLiveWait;
 pub use held_notices::KeptHeldNotice;
+pub use standing_rules::StandingRule;
 pub use session_open_turn::KeptOpenTurn;
 pub use session_build::{KeptBuild, KeptTask, LandedPull, RoadAsk, RoadTimes, WorkTimes};
 pub use fleet_builds::{KeptFleetBuild, KeptBuildSplit, KeptPullRequestWait, NewBuild};

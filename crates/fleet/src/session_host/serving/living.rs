@@ -319,7 +319,9 @@ impl Fleet {
                                 Some(project) => self.holds_note(project).await,
                                 None => None,
                             };
-                            let told: Vec<String> = first.into_iter().chain(logbook).chain(holds).chain(Some(self.ways_note())).collect();
+                            // Every active standing rule, kept as told to this Job.
+                            let rules = self.standing_rules_note(id).await;
+                            let told: Vec<String> = first.into_iter().chain(logbook).chain(holds).chain(rules).chain(Some(self.ways_note())).collect();
                             Some(told.join("\n\n"))
                         }
                     },
