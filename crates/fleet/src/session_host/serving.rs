@@ -484,6 +484,10 @@ impl HostedSessions for Fleet {
         self.published_hosted(&id).await
     }
 
+    async fn send_now(&self, asked: ipc::SendNow) -> Result<SessionRecord, Refusal> {
+        self.sent_now(asked).await
+    }
+
     async fn view_session(&self, asked: ipc::ViewSession) -> Result<SessionRecord, Refusal> {
         self.session_viewed(asked).await
     }

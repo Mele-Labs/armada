@@ -3,7 +3,7 @@
 //! The answers below are what CLI 2.1.301 sent on 21 Oct 2026, run as a hosted
 //! job is, with each `config` cut and a sign-in's address shortened.
 
-use crate::mcp_control::{control_answer, mcp_request, Answered, ControlAnswer, McpRequest, McpServer, McpSignIn, McpState};
+use crate::mcp_control::{control_answer, interrupt_request, mcp_request, Answered, ControlAnswer, McpRequest, McpServer, McpSignIn, McpState};
 
 const STATUS: &str = concat!(
     r#"{"type":"control_response","response":{"subtype":"success","request_id":"s1","response":{"mcpServers":["#,
@@ -149,4 +149,12 @@ fn a_set_carries_each_server_whole_and_its_answer_names_what_was_refused() {
     );
     let nothing_changed = r#"{"type":"control_response","response":{"subtype":"success","request_id":"x2","response":{"added":[],"removed":[],"errors":{}}}}"#;
     assert_eq!(read(nothing_changed).outcome, Ok(Answered::Set(Default::default())));
+}
+
+#[test]
+fn an_interrupt_is_the_control_line_the_cli_takes_for_esc() {
+    assert_eq!(
+        interrupt_request("armada-7"),
+        r#"{"type":"control_request","request_id":"armada-7","request":{"subtype":"interrupt"}}"#
+    );
 }

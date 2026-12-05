@@ -402,7 +402,8 @@ impl Fleet {
                     self.page_written(id, path).await;
                 }
                 // The CLI hands the person's held words over with the round of results that frees the turn.
-                let read = runtime.state().call_rows.answered(&call);
+                let takes_words = self.hosts().processes().takes_words_mid_turn();
+                let read = runtime.state().call_rows.answered(&call, takes_words);
                 for row in read {
                     self.row_put(id, row).await;
                 }

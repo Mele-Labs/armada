@@ -60,6 +60,7 @@ pub fn said_of(act: &JobAct, waiting: &[WaitingItem]) -> Said {
         JobAct::PlanChanges(changes) if changes.approve => said("Plan approved", Some("with changes".into())),
         JobAct::PlanChanges(_) => said("Plan changes", None),
         JobAct::Stop(_) => said("Stop", None),
+        JobAct::SendNow(_) => said("Send now", None),
         JobAct::Close(_) => said("End job", None),
         JobAct::Merge { number, .. } => said(&format!("Merge #{number}"), None),
         JobAct::Start(_) => said("Start", None),
@@ -135,6 +136,7 @@ pub fn act_of(path: &str, body: &str) -> Option<JobAct> {
         "/sessions/sketch/answer" => JobAct::SketchAnswer(ipc::decode("AnswerSketch", bytes).ok()?),
         "/sessions/document/answer" => JobAct::DocumentAnswer(ipc::decode("AnswerDocument", bytes).ok()?),
         "/sessions/stop" => JobAct::Stop(ipc::decode("StopSession", bytes).ok()?),
+        "/sessions/send_now" => JobAct::SendNow(ipc::decode("SendNow", bytes).ok()?),
         _ => return None,
     })
 }

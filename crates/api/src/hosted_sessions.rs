@@ -628,6 +628,24 @@ pub(crate) async fn stop_session(
     }
 }
 
+/// `send_now`: the running turn cut off for the messages of his queued behind it.
+pub(crate) async fn send_now(
+    State(served): State<Served>,
+    body: Bytes,
+) -> Response {
+    let asked: ipc::SendNow = match ipc::decode_body("a job to send to now", &body) {
+        Ok(asked) => asked,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    if let Some(mac) = served.other_macs().mac_holding_job(asked.session_id.as_str()).await {
+        return across(&served, mac, ipc::JobAct::SendNow(asked)).await;
+    }
+    match served.hosted_sessions().send_now(asked).await {
+        Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 pub(crate) async fn retry_handoff(
     State(served): State<Served>,
     body: Bytes,

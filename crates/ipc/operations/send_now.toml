@@ -1,0 +1,14 @@
+[operations.send_now]
+kind = "command"
+transport = "HTTP"
+agent_access = "No"
+description = "Cut a hosted Job's running turn off so the messages of his queued behind it go as its next turn. Its process and its background subagents keep running"
+notes = """
+`POST /sessions/send_now`, body `SendNow`: `session_id`. Answers the `SessionRecord`. Since 5 Dec 2026.
+
+**An interrupt, not a stop.** Fleet writes the agent's interrupt control line to the process, which ends the turn where it stands and leaves the process, its background subagents and its background commands running. The turn ends as any turn ends, and the messages already written behind it (each a `message` row from `you` with `queued` set) are the next turn. Nothing is resent, and `stop_session`'s ending of the process is not done.
+
+**Only where there is something to send.** With no turn running, or no message of his queued, nothing is written and the record is answered as it stands: the message went as a plain send. A Job already ended answers its row. A terminal Job is refused as `fleet.session_command_refused`, since Fleet does not host its process.
+
+Crosses to the Mac that holds the Job as the `send_now` act. `agent_access` is `No`, as `send_session_message`'s is: the press is his.
+"""

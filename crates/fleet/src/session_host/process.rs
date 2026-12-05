@@ -137,6 +137,12 @@ pub trait Processes: Send + Sync + 'static {
     fn harness(&self) -> &'static str {
         adapters::HOSTED_HARNESS
     }
+
+    /// Whether the agent reads words written mid-turn at its next round of tool results. One that
+    /// does not reads them only as the next turn, so they show queued until the turn ends.
+    fn takes_words_mid_turn(&self) -> bool {
+        true
+    }
 }
 
 /// The agent CLI, as a live process under Fleet.
@@ -446,6 +452,10 @@ impl Processes for ProcessHost {
 
     fn leases_before_start(&self) -> bool {
         self.codex.is_some()
+    }
+
+    fn takes_words_mid_turn(&self) -> bool {
+        self.codex.is_none()
     }
 
     fn harness(&self) -> &'static str {
