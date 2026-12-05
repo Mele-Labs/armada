@@ -1276,7 +1276,7 @@ impl JobView {
                 .text_color(look.color(token::FG_DEFAULT))
                 .children(first)
                 .child(head)
-                .child(standing)
+                .children(standing)
                 .child(under),
             Role::Region,
             title,
@@ -1292,9 +1292,17 @@ impl JobView {
 
     /// The strip under the head, on every tab: where it stands at the left, its glyph in its hue as the merge box
     /// once drew it, and his notes for the Job at the right, with the list of those off the diff opening under it.
-    /// Each keeps its place on every tab, and the headline its place where there are no notes.
-    fn pull_standing(&self, panel: &PullPanel, pull: &Pull, look: &Look, cx: &Context<Self>) -> AnyElement {
+    /// Each keeps its place on every tab, and the headline its place where there are no notes. Where the head's act
+    /// already says where it stands (queued, merged, closed, auto-merge on), the strip leaves it out, and with no
+    /// notes either, no strip is drawn.
+    fn pull_standing(&self, panel: &PullPanel, pull: &Pull, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let (what, icon, tone) = self.standing_of(panel, pull, cx);
+        let at = self.place_of_open(pull, cx).and_then(|rows| rows.iter().find(|row| row.current).map(|row| row.place));
+        let said_by_head = act_of(pull, at).is_some_and(|act| act.which.is_none());
+        let (notes, list) = self.notes_bar(panel, pull, look, cx).map_or((None, None), |(bar, list)| (Some(bar), list));
+        if said_by_head && notes.is_none() {
+            return None;
+        }
         let hue = look.color(tone.hue());
         let ring = div()
             .id("pull-standing-mark")
@@ -1312,21 +1320,23 @@ impl JobView {
             Role::Heading,
             what,
         );
-        let (notes, list) = self.notes_bar(panel, pull, look, cx).map_or((None, None), |(bar, list)| (Some(bar), list));
-        let row = div().flex().items_center().gap(look.length(token::SPACE_3)).h(look.length(token::H_CONTROL_LG)).child(ring).child(head).children(notes);
-        div()
-            .id("pull-standing")
-            .flex_none()
-            .flex()
-            .flex_col()
-            .gap(look.length(token::SPACE_2))
-            .px(look.length(token::SPACE_6))
-            .py(look.length(token::SPACE_2))
-            .border_b(look.length(token::BORDER_WIDTH))
-            .border_color(look.color(token::BORDER_DEFAULT))
-            .child(row)
-            .children(list.map(|list| div().pt(look.length(token::SPACE_2)).border_t(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)).text_size(look.length(token::TEXT_XS)).child(list)))
-            .into_any_element()
+        let (ring, head) = if said_by_head { (None, div().flex_1().into_any_element()) } else { (Some(ring), head.into_any_element()) };
+        let row = div().flex().items_center().gap(look.length(token::SPACE_3)).h(look.length(token::H_CONTROL_LG)).children(ring).child(head).children(notes);
+        Some(
+            div()
+                .id("pull-standing")
+                .flex_none()
+                .flex()
+                .flex_col()
+                .gap(look.length(token::SPACE_2))
+                .px(look.length(token::SPACE_6))
+                .py(look.length(token::SPACE_2))
+                .border_b(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::BORDER_DEFAULT))
+                .child(row)
+                .children(list.map(|list| div().pt(look.length(token::SPACE_2)).border_t(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)).text_size(look.length(token::TEXT_XS)).child(list)))
+                .into_any_element(),
+        )
     }
 
     /// The column of plates (`PullRequestPlates`): the merge box with its facts and its reviewers under them,
