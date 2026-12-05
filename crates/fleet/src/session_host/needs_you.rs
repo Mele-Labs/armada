@@ -107,6 +107,7 @@ fn rule_of(source: WaitingSource) -> Rule {
         WaitingSource::FleetAsk => rule(Questions, Dismiss::None),
         WaitingSource::CheckLeftovers => rule(Questions, Dismiss::None),
         WaitingSource::CheckAsk => rule(Questions, Dismiss::None),
+        WaitingSource::Component => rule(Review, Dismiss::Plain),
     }
 }
 
@@ -223,6 +224,10 @@ fn pressed(item: &WaitingItem, job: &str) -> NeedsYouAct {
             None => NeedsYouAct::Run { command: act.target.clone() },
         },
         WaitingActKind::QueueStuck => NeedsYouAct::QueueStuck { root: act.target.clone() },
+        WaitingActKind::Component => {
+            let (project, name) = act.target.split_once('/').unwrap_or(("", &act.target));
+            NeedsYouAct::OpenComponent { project: project.to_string(), name: name.to_string() }
+        }
         WaitingActKind::Message if act.target != job => NeedsYouAct::OpenJob { id: act.target.clone() },
         WaitingActKind::Message => NeedsYouAct::Message,
     }
@@ -239,6 +244,7 @@ fn glyph_of(item: &WaitingItem, act: &NeedsYouAct) -> NeedsYouGlyph {
     match item.source {
         WaitingSource::Plan => return glyph(Kind::Plan, "Plan"),
         WaitingSource::Sketch => return glyph(Kind::Sketch, "Sketch"),
+        WaitingSource::Component => return glyph(Kind::Sketch, "Component"),
         WaitingSource::Draft => return glyph(Kind::Draft, "Draft"),
         WaitingSource::Document => return glyph(Kind::Document, "Document"),
         WaitingSource::Done => return glyph(Kind::Done, "Done"),

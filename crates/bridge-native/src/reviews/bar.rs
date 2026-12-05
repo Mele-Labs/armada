@@ -14,11 +14,12 @@ use crate::labels::labelled;
 use crate::look::{token, Look, Token};
 use crate::titlebar::parts::{icon_button, mono, tip, Btn, Weight};
 
-/// The head's state chip hue: the registry's open pull request, and grey once it is a draft or ended.
+/// The head's state chip hue: the registry's open and merged pull request, and grey once it is a draft, closed or gone.
 fn pull_hue(state: PullState) -> Token {
     match state {
         PullState::Open => token::STEP_RUNNING,
         PullState::Draft | PullState::Closed => token::STATUS_NOT_STARTED,
+        PullState::Merged => token::STEP_ADVANCED,
         PullState::Gone => token::FG_MUTED,
     }
 }
@@ -107,7 +108,7 @@ impl ReviewsScreen {
         let since = match (page.ended, page.kept) {
             (Some(ended), _) => {
                 let (icon, said) = ended.said();
-                Some(labelled(chip(state_chip(look, "mine-ended".into(), icon, said.into(), said, token::FG_MUTED)), Role::Status, said).into_any_element())
+                Some(labelled(chip(state_chip(look, "mine-ended".into(), icon, ended.tip(), said, token::FG_MUTED)), Role::Status, said).into_any_element())
             }
             (None, true) => Some(div().flex_none().w(look.length(token::SPACE_12) * 2.).child(grey("mine-since-wait", "Reading what came since", &[1.], token::BORDER_DEFAULT, look)).into_any_element()),
             (None, false) => mine.since().map(|since| {

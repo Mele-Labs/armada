@@ -21,7 +21,7 @@ impl Fleet {
     }
 
     /// The repositories of `project` in the order it lists them, `(manifest id, root)`, that are served.
-    fn project_served(&self, project: &str) -> Option<Vec<(String, PathBuf)>> {
+    pub(crate) fn project_served(&self, project: &str) -> Option<Vec<(String, PathBuf)>> {
         let held = self.projects_held();
         let one = held.running().find(|one| one.id().as_str() == project)?;
         let served = self.repositories().served();

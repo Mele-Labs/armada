@@ -948,6 +948,18 @@ impl Sessions for Fleet {
         self.kept_styles_read(&hash).await
     }
 
+    async fn get_design_library(&self, project: String) -> Result<ipc::DesignLibrary, Refusal> {
+        self.design_library_read(&project).await
+    }
+
+    async fn propose_component(&self, caller: Option<api::Caller>, proposed: ipc::ProposeComponent) -> Result<SessionRecord, Refusal> {
+        self.component_proposed(caller, proposed).await
+    }
+
+    async fn answer_component(self: Arc<Self>, answer: ipc::AnswerComponent) -> Result<(), Refusal> {
+        self.component_answered(answer).await
+    }
+
     async fn record_plan(
         &self,
         caller: Option<api::Caller>,

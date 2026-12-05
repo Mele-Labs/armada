@@ -143,6 +143,9 @@ impl CockpitScreen {
         let reviews = cx.new(|cx| crate::reviews::ReviewsScreen::live(fleet, window, cx));
         let kit = cx.new(|cx| crate::kit::KitScreen::live(fleet, window, cx));
         let features = cx.new(|cx| crate::project_board::ProjectScreen::live(fleet, Some(reviews.clone()), window, cx));
+        let catalog = features.read(cx).library_screen();
+        let design = cx.new(|cx| crate::design::DesignScreen::live(fleet, catalog, window, cx));
+        features.update(cx, |features, cx| features.with_design(design, window, cx));
         let usage = cx.new(|cx| crate::usage_page::UsageScreen::live(fleet, cx));
         let vitals = cx.new(|cx| crate::vitals::VitalsScreen::live(fleet, window, cx));
         let mut this = Self::new(jobs, Front::Cockpit, Some(reviews), Some(kit), Some(features), Some(fleet), window, cx);
@@ -177,6 +180,8 @@ impl CockpitScreen {
         });
         let kit = cx.new(|cx| crate::kit::KitScreen::mock(window, cx));
         let features = cx.new(|cx| crate::project_board::ProjectScreen::mock(Some(reviews.clone()), window, cx));
+        let design = cx.new(|cx| crate::design::DesignScreen::mock(window, cx));
+        features.update(cx, |features, cx| features.with_design(design, window, cx));
         let mut this = Self::new(jobs, Front::Jobs, Some(reviews), Some(kit), Some(features), None, window, cx);
         this.usage = Some(usage);
         this.vitals = Some(vitals);
@@ -200,6 +205,8 @@ impl CockpitScreen {
         });
         let kit = cx.new(|cx| crate::kit::KitScreen::mock(window, cx));
         let features = cx.new(|cx| crate::project_board::ProjectScreen::mock_holding(Some(reviews.clone()), library, window, cx));
+        let design = cx.new(|cx| crate::design::DesignScreen::mock(window, cx));
+        features.update(cx, |features, cx| features.with_design(design, window, cx));
         let mut this = Self::new(jobs, Front::Cockpit, Some(reviews), Some(kit), Some(features), None, window, cx);
         this.usage = Some(usage);
         this.vitals = Some(vitals);
@@ -220,6 +227,22 @@ impl CockpitScreen {
         let mut this = Self::mock_reviews(jobs, window, cx);
         this.bring(Front::Vitals, window, cx);
         this
+    }
+
+    /// As [`Self::mock_reviews`], with the Project place in front on its Design tab: `--mock design-place`.
+    pub fn mock_design(jobs: Entity<JobsScreen>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let mut this = Self::mock_reviews(jobs, window, cx);
+        this.open_design(window, cx);
+        this
+    }
+
+    /// The palette's Design and `open_design`: the Project place in front, on its Design tab, where the project has one.
+    fn open_design(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(project) = self.features.clone() else { return };
+        if !project.update(cx, |project, cx| project.show_design(window, cx)) {
+            return;
+        }
+        self.bring(Front::Features, window, cx);
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -295,6 +318,18 @@ impl CockpitScreen {
                     let _ = handle.update(cx, |_, window, cx| {
                         if let Some(me) = me.upgrade() {
                             me.update(cx, |this, cx| this.press_cockpit(window, cx));
+                        }
+                    });
+                });
+                return;
+            }
+            // Design is a tab of the Project place.
+            if matches!(asked, Asked::Place("design")) {
+                let me = me.clone();
+                cx.defer(move |cx| {
+                    let _ = handle.update(cx, |_, window, cx| {
+                        if let Some(me) = me.upgrade() {
+                            me.update(cx, |this, cx| this.open_design(window, cx));
                         }
                     });
                 });
@@ -623,6 +658,52 @@ pub fn open_findings(asked: ipc::ReviewAsked, cx: &mut App) {
     cx.defer(move |cx| {
         let _ = handle.update(cx, |_, window, cx| {
             let _ = me.update(cx, |this, cx| this.open_review_findings(&asked, window, cx));
+        });
+    });
+}
+
+impl CockpitScreen {
+    /// A pull request under a component's Changes: Reviews in front, on its page.
+    pub fn open_change(&mut self, change: crate::design::model::Change, window: &mut Window, cx: &mut Context<Self>) {
+        self.bring(Front::Reviews, window, cx);
+        if let Some(reviews) = &self.reviews {
+            reviews.update(cx, |reviews, cx| reviews.open_merged(&change, window, cx));
+        }
+    }
+
+    /// A proposed component's Needs you row: the Project place in front, on that component's page in the Design tab. A component
+    /// of another project moves the window onto that project, and the window stays on the page rather than the project's home.
+    pub fn open_component(&mut self, project: String, name: String, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(place) = self.features.clone() else { return };
+        if let Some(bar) = titlebar::live(cx) {
+            let face = &bar.read(cx).face;
+            let at = face.projects.iter().position(|one| &*one.id == project).filter(|_| face.scoped_project() != Some(project.as_str()));
+            if let Some(at) = at {
+                bar.update(cx, |bar, cx| bar.scope_to(Some(at), None, cx));
+                self.scope = scope_of(cx);
+            }
+        }
+        self.bring(Front::Features, window, cx);
+        place.update(cx, |place, cx| place.open_component(&name, window, cx));
+    }
+}
+
+/// A press on a proposed component's Needs you row: [`CockpitScreen::open_component`] from outside the screen.
+pub fn open_component(project: String, name: String, cx: &mut App) {
+    let Some(Here(me, handle)) = cx.try_global::<Here>().map(|here| Here(here.0.clone(), here.1)) else { return };
+    cx.defer(move |cx| {
+        let _ = handle.update(cx, |_, window, cx| {
+            let _ = me.update(cx, |this, cx| this.open_component(project, name, window, cx));
+        });
+    });
+}
+
+/// A press on a pull request on the Design place: [`CockpitScreen::open_change`] from outside the screen.
+pub fn open_change(change: crate::design::model::Change, cx: &mut App) {
+    let Some(Here(me, handle)) = cx.try_global::<Here>().map(|here| Here(here.0.clone(), here.1)) else { return };
+    cx.defer(move |cx| {
+        let _ = handle.update(cx, |_, window, cx| {
+            let _ = me.update(cx, |this, cx| this.open_change(change, window, cx));
         });
     });
 }
@@ -1006,6 +1087,42 @@ mod tests {
         redraw(cx);
         assert_eq!(screen.read_with(cx, |screen, _| screen.front), Front::Cockpit, "the Cockpit comes to the front");
         assert!(home(&screen, cx), "the Job of the project before is left for the new one's home");
+    }
+
+    #[gpui::test]
+    fn a_proposed_components_row_opens_its_page_in_the_design_place_and_an_unknown_one_the_grid(cx: &mut TestAppContext) {
+        ready(cx);
+        let (screen, cx) = cx.add_window_view(|window, cx| {
+            let jobs = jobs_screen(window, cx);
+            CockpitScreen::mock_reviews(jobs, window, cx)
+        });
+        redraw(cx);
+        cx.update(|_, cx| open_component(crate::features::mock::PROJECT.into(), "Chip".into(), cx));
+        redraw(cx);
+        assert_eq!(screen.read_with(cx, |screen, _| screen.front), Front::Features, "the Project place comes to the front");
+        assert_eq!(component_open(&screen, cx).as_deref(), Some("Chip"), "on the component's page");
+        assert!(drawn(cx, Role::Heading, "Chip").is_some(), "its name heads the page");
+        cx.update(|_, cx| open_component(crate::features::mock::PROJECT.into(), "Nothing of that name".into(), cx));
+        redraw(cx);
+        assert_eq!(component_open(&screen, cx), None, "the page before is left");
+        assert!(drawn(cx, Role::Button, "Rank").is_some(), "the grid of components is drawn");
+    }
+
+    #[gpui::test]
+    fn a_component_of_another_project_moves_the_window_onto_it_and_stays_on_its_page(cx: &mut TestAppContext) {
+        let (screen, cx) = cockpit_on_projects(cx);
+        let bar = bar_on_projects(cx);
+        bar.update(cx, |bar, cx| bar.scope_to(Some(0), None, cx));
+        redraw(cx);
+        cx.update(|window, cx| screen.update(cx, |screen, cx| screen.open_component("storefront".into(), "Chip".into(), window, cx)));
+        redraw(cx);
+        assert_eq!(bar.read_with(cx, |bar, _| bar.face.scoped_project().map(str::to_string)).as_deref(), Some("storefront"));
+        assert_eq!(screen.read_with(cx, |screen, _| screen.front), Front::Features, "the switch leaves the window where the row sent it");
+        assert_eq!(component_open(&screen, cx).as_deref(), Some("Chip"));
+    }
+
+    fn component_open(screen: &Entity<CockpitScreen>, cx: &mut VisualTestContext) -> Option<String> {
+        screen.read_with(cx, |screen, cx| screen.features.as_ref().expect("the screen holds the Project place").read(cx).component_open(cx))
     }
 
     /// The project the Cockpit's floor draws for.

@@ -464,6 +464,7 @@ impl JobView {
                     Some(WaitingActKind::ApprovePr) => ("git-pull-request-arrow", "Pull request"),
                     Some(WaitingActKind::Run) => ("terminal", "Command"),
                     Some(WaitingActKind::Message) => ("square-pen", "Message"),
+                    Some(WaitingActKind::Component) => ("swatch-book", "Component"),
                     None | Some(WaitingActKind::QueueStuck) => ("bell-ring", "Call"),
                 };
                 let item_id = one.item.id.clone();

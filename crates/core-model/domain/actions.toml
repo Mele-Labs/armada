@@ -2008,6 +2008,78 @@ destructive = false
 confirms = false
 notes = "Sets how far back the Vitals page's graphs reach: 15 minutes, an hour, 6 hours or 24 hours, in that order: one key a span. Fleet keeps 24 hours. Native only, 28 Nov 2026."
 
+# ------------------------------------------------------------------ design
+
+[actions.open_design]
+kind = "Action"
+tier = "Global"
+verb = "Design"
+icon = "swatch-book"
+shortcut = "⌥⌘E"
+scope = "anywhere"
+destructive = false
+confirms = false
+notes = "Brings the Project place's Design tab to the front: the components a Job proposed that wait for his Approve, then the project's library from `.armada/catalogue/components.toml`, each drawn live on fixture data. A proposed component's Needs you row opens its page there. It has no place in the strip and is found by name in the palette as well. `⌥⌘E` held nothing in this registry or the native app on 4 Dec 2026; `⌥⌘D` is the Dock's. Native only."
+
+[actions.design_move]
+kind = "Motion"
+tier = "Contextual"
+verb = "Move between components"
+icon = ""
+shortcut = "← / → / ↑ / ↓"
+scope = "design"
+destructive = false
+confirms = false
+notes = "Moves the keys between the Design place's cards, which stand three across: left and right along the cards in order, up and down a column, from Needs your review into the library and back. Its own row because the place is a grid and not a list. Native only, 4 Dec 2026."
+
+[actions.design_open]
+kind = "Action"
+tier = "Contextual"
+verb = "Open the component"
+icon = ""
+icon_absent = "undecided"
+shortcut = "Enter"
+scope = "design"
+destructive = false
+confirms = false
+notes = "Opens the page of the component the keys are on: its states drawn live, where it is used, its code and its tokens, with Approve where a Job proposed it. Native only, 4 Dec 2026."
+
+[actions.design_back]
+kind = "Action"
+tier = "Contextual"
+verb = "Back to the components"
+icon = ""
+icon_absent = "undecided"
+shortcut = "Esc"
+scope = "design"
+destructive = false
+confirms = false
+notes = "Leaves a component's page for the grid, the keys on that component's card. In the find box it gives the keys back to the cards and keeps the words. Native only, 4 Dec 2026."
+
+[actions.design_find]
+kind = "Action"
+tier = "Contextual"
+verb = "Find a component"
+icon = ""
+icon_absent = "undecided"
+shortcut = "⌘F"
+scope = "design"
+destructive = false
+confirms = false
+notes = "Puts the caret in the Design place's find box, which narrows the cards by name and kind as he types. From a component's page it goes back to the grid first. Native only, 4 Dec 2026."
+
+[actions.rank_move]
+kind = "Action"
+tier = "Contextual"
+verb = "Move the row"
+icon = ""
+icon_absent = "undecided"
+shortcut = "⌥↑ / ⌥↓"
+scope = "design"
+destructive = false
+confirms = false
+notes = "Moves the rank row the keys are on one place up or down, the keys going with it, and every place is numbered again. The keys' half of the rank block's drag. Its scope is the Design place while the block is drawn only there. Native only, 4 Dec 2026."
+
 # ---------------------------------------------------------------- features
 
 [actions.features_move]

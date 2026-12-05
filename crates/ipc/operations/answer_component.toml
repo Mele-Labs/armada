@@ -1,0 +1,14 @@
+[operations.answer_component]
+kind = "command"
+transport = "HTTP"
+agent_access = "No"
+description = "Approve a component a Job proposed for the design library, or ask for changes in his words"
+notes = """
+`POST /sessions/component/answer`, body `AnswerComponent`: `project`, `name` and `verdict`, `"approve"` or `{ "changes": { "words": "..." } }`. Answered 204.
+
+**Approve** marks the proposal approved and sends the proposing Job, as his message, `Approved component: <name>` and to add it as an entry to `.armada/catalogue/components.toml` on its branch. The proposal reads as in the library from then on, and is dropped once the file on main holds the name. **Ask for changes** sets `changes_asked` and sends the Job `Changes asked on component: <name>` and his words, to propose it again under the same name.
+
+**Settled only once the message is sent**, so a failed send leaves it as it was. A proposal Fleet does not hold, or one already approved, is a 422 `fleet.component_not_proposed`; changes with no words is a 422 `fleet.component_answer_empty`.
+
+`agent_access` is `No`: it is the person's answer. Since 5 Dec 2026.
+"""

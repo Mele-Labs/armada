@@ -33,6 +33,7 @@ pub const GROUPS: &[(&str, &[ActionScope])] = &[
     ("Kit", &[ActionScope::Kit]),
     ("Usage", &[ActionScope::Usage]),
     ("Vitals", &[ActionScope::Vitals]),
+    ("Design", &[ActionScope::Design]),
     ("Tokens", &[ActionScope::Tokens]),
     ("API Client", &[ActionScope::ApiClient]),
     ("Project board", &[ActionScope::ProjectBoard]),
@@ -60,6 +61,8 @@ fn slot_names(id: &str) -> &'static [&'static str] {
         "vitals_move" => &["Left", "Right", "Up", "Down"],
         "vitals_step" => &["Up", "Up", "Down"],
         "vitals_span" => &["15 minutes", "1 hour", "6 hours", "24 hours"],
+        "design_move" => &["Left", "Right", "Up", "Down"],
+        "rank_move" => &["Up", "Down"],
         _ => &[],
     }
 }
@@ -89,6 +92,7 @@ fn places(scope: ActionScope) -> &'static [&'static str] {
         ActionScope::Kit => &["kit"],
         ActionScope::Usage => &["usage"],
         ActionScope::Vitals => &["vitals"],
+        ActionScope::Design => &["design"],
         ActionScope::Tokens => &["tokens"],
         ActionScope::ApiClient => &["api-client"],
         ActionScope::ProjectBoard => &["project-board"],
@@ -100,7 +104,7 @@ fn places(scope: ActionScope) -> &'static [&'static str] {
 /// Places an act's keys are heard beyond the list in `places`, kept apart so that list's one line is not edited for each new place.
 fn extra_places(scope: ActionScope) -> &'static [&'static str] {
     match scope {
-        ActionScope::Anywhere => &["prototype", "vitals"],
+        ActionScope::Anywhere => &["prototype", "vitals", "design"],
         _ => &[],
     }
 }

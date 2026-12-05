@@ -355,6 +355,8 @@ mod prototype_pictures;
 mod style_sources;
 /// What a Job draws a `mock` with, read once. `get_design_catalogue`.
 mod design_catalogue;
+/// The Design place's library and the components a Job proposes to it. `get_design_library`.
+mod design_library;
 /// A Job's document put to the person, and his answer.
 mod document_answer;
 /// His comments in a page's margin, and the agent's answers and suggested edits.
@@ -912,6 +914,10 @@ pub use sketch_screen::{
 pub use package_manifest::{read_package_manifest, PackageManifest};
 pub use design_catalogue::{
     CatalogueArea, CatalogueAsked, CatalogueComponent, CatalogueContents, CataloguePattern, CatalogueToken, DesignCatalogue, TokenFamily, TokenGroup, TokenRole,
+};
+pub use design_library::{
+    AnswerComponent, ComponentChange, ComponentEntry, ComponentFile, ComponentKind, ComponentStanding, ComponentState, ComponentVerdict, DesignComponent, DesignLibrary,
+    ProposeComponent, COMPONENTS_FILE,
 };
 pub use style_sources::{KeptFont, KeptSheet, KeptStyles, StyleKind, StyleSource, StyleSources, StyleToken};
 pub use session_starts::{

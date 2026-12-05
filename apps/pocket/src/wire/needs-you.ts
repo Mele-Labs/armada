@@ -126,6 +126,12 @@ export type NeedsYouAct =
       kind: "open_job";
       id: string;
     }
+  /** Open the page of the component of this name in the Design place of the project whose id this is. */
+  | {
+      kind: "open_component";
+      project: string;
+      name: string;
+    }
   /** Go to the Job's message box. */
   | {
       kind: "message";

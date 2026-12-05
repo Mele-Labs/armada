@@ -64,7 +64,7 @@ pub fn names_an_artifact(item: &WaitingItem) -> bool {
 fn kind_of(source: WaitingSource, section: Section) -> Kind {
     match source {
         WaitingSource::Plan => Kind::Plan,
-        WaitingSource::Sketch => Kind::Sketch,
+        WaitingSource::Sketch | WaitingSource::Component => Kind::Sketch,
         WaitingSource::Document => Kind::Document,
         WaitingSource::Draft => Kind::Draft,
         WaitingSource::ReadyToTry => Kind::ReadyToTry,
@@ -136,6 +136,8 @@ fn answer_of(item: &WaitingItem, row: &NeedsYouRow, job: &str, cards: &[ToReview
         WaitingSource::CheckLeftovers => Answer::Press,
         // Answered on its ask, with the checks he ticks.
         WaitingSource::CheckAsk => Answer::Press,
+        // Answered on the component's page in the Design place.
+        WaitingSource::Component => Answer::Press,
         WaitingSource::AskCard
         | WaitingSource::LapsedAsk
         | WaitingSource::Permission

@@ -180,6 +180,8 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         "usage-week" | "usage-loading" | "usage-empty" | "usage-failed" | "usage-apply-failed" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, with the Vitals page on tonight's stall, and on a reading that has not come.
         "vitals-stall" | "vitals-loading" => include_bytes!("../fixtures/jobs-many.json"),
+        // The same Jobs, with the Design place on its fixture components (`design/mock.rs`).
+        "design-place" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, with Kit over the Mac link: rows in every mark and a clash, every row the same, and no Mac linked.
         "kit-sync" | "kit-in-step" | "kit-unlinked" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, for the thread find walk.
@@ -2585,6 +2587,10 @@ fn mock_act(item: &WaitingItem, job: &str) -> NeedsYouAct {
                     WaitingActKind::Message if act.target != job => NeedsYouAct::OpenJob { id: act.target.clone() },
                     WaitingActKind::Message => NeedsYouAct::Message,
                     WaitingActKind::QueueStuck => NeedsYouAct::QueueStuck { root: act.target.clone() },
+                    WaitingActKind::Component => {
+                        let (project, name) = act.target.split_once('/').unwrap_or(("", &act.target));
+                        NeedsYouAct::OpenComponent { project: project.to_string(), name: name.to_string() }
+                    }
                 },
             }
         }
@@ -2634,7 +2640,7 @@ fn mock_place(item: &WaitingItem, act: &NeedsYouAct) -> (NeedsYouSectionKind, Ne
         WaitingSource::PreviewOffer => (by_act(), Dismiss::Skip),
         WaitingSource::Walk => (Section::Walks, Dismiss::Plain),
         WaitingSource::Draft => (Section::ToReview, Dismiss::Reason),
-        WaitingSource::Sketch | WaitingSource::Document | WaitingSource::Plan => (Section::ToReview, Dismiss::Plain),
+        WaitingSource::Sketch | WaitingSource::Document | WaitingSource::Plan | WaitingSource::Component => (Section::ToReview, Dismiss::Plain),
         // Dismissing a Job's item puts away every build open at that moment, and one offered later raises it again.
         WaitingSource::ReadyToTry => (Section::ToReview, Dismiss::Plain),
         WaitingSource::Done => (Section::Done, Dismiss::Plain),
@@ -2651,6 +2657,7 @@ fn mock_glyph(item: &WaitingItem, act: &NeedsYouAct) -> NeedsYouGlyph {
     match item.source {
         WaitingSource::Plan => return glyph(Kind::Plan, "Plan"),
         WaitingSource::Sketch => return glyph(Kind::Sketch, "Sketch"),
+        WaitingSource::Component => return glyph(Kind::Sketch, "Component"),
         WaitingSource::Draft => return glyph(Kind::Draft, "Draft"),
         WaitingSource::Document => return glyph(Kind::Document, "Document"),
         WaitingSource::ReadyToTry => return glyph(Kind::Message, "Ready to try"),
@@ -2919,6 +2926,21 @@ mod tests {
         assert!(view.fold && view.review_in_band, "an open card is in the band though nothing else is owed");
         assert!(view.glyphs.iter().any(|glyph| glyph.kind == ipc::NeedsYouGlyphKind::Message && glyph.said == "Ready to try"), "its mark is named Ready to try");
         assert!(view.sections.iter().filter(|section| section.kind != Section::ToReview).all(|section| section.rows.iter().all(|row| !row.id.starts_with("try:"))));
+    }
+
+    #[test]
+    fn a_proposed_components_row_opens_it_in_the_design_place_of_its_project() {
+        use ipc::{NeedsYouAct, NeedsYouSectionKind as Section, WaitingActKind, WaitingSource};
+        let jobs = super::jobs("job-view").expect("decodes");
+        let mut item = jobs.iter().find(|job| job.id.as_str() == "mock-01").expect("the first Job").waiting_for[0].clone();
+        item.id = "component:armada/Chip".into();
+        item.text = "Approve the Chip component?".into();
+        item.source = WaitingSource::Component;
+        item.options = Vec::new();
+        item.act = Some(ipc::WaitingAct { kind: WaitingActKind::Component, target: "armada/Chip".into(), on: None });
+        let view = super::needs_you("mock-01", &[item], &|_| false);
+        let row = view.sections.iter().find(|section| section.kind == Section::ToReview).expect("to review").rows[0].clone();
+        assert_eq!(row.act, NeedsYouAct::OpenComponent { project: "armada".into(), name: "Chip".into() });
     }
 
     #[test]

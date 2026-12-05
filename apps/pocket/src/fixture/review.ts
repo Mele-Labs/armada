@@ -152,6 +152,14 @@ function pressedOf(item: WaitingItem, job: string): NeedsYouAct {
         kind: "queue_stuck",
         root: item.act.target,
       };
+    case "component": {
+      const at = item.act.target.indexOf("/");
+      return {
+        kind: "open_component",
+        project: at < 0 ? "" : item.act.target.slice(0, at),
+        name: item.act.target.slice(at + 1),
+      };
+    }
   }
 }
 
