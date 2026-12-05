@@ -24,7 +24,7 @@ pub const REPOSITORY_FILE_BINARY: &str = "fleet.repository_file_binary";
 pub const REPOSITORY_FILE_UNREADABLE: &str = "fleet.repository_file_unreadable";
 
 /// The most of a file Fleet reads, so a log or a recording does not fill a client.
-const MOST_BYTES: u64 = 8 * 1024 * 1024;
+pub(crate) const MOST_BYTES: u64 = 8 * 1024 * 1024;
 
 /// How much of the start of a file is looked at for a NUL.
 const NUL_LOOKED_FOR_IN: usize = 4096;
@@ -96,7 +96,13 @@ pub fn read_repository_file(cwd: &str, ledger: &[KeptAttachment], pictures: &[St
         return Err(Unread::TooBig);
     }
     let bytes = std::fs::read(&at).map_err(unreadable)?;
-    let media_type = type_of(&at).to_string();
+    file_of_bytes(&at, bytes)
+}
+
+/// What `bytes` are, named `path`: a picture by its extension, else text unless a NUL or invalid UTF-8
+/// says otherwise. Shared by every read of a file's bytes, so each draws one as another does.
+pub(crate) fn file_of_bytes(path: &Path, bytes: Vec<u8>) -> Result<RepositoryFile, Unread> {
+    let media_type = type_of(path).to_string();
     if media_type.starts_with("image/") {
         let bytes = base64::engine::general_purpose::STANDARD.encode(bytes);
         return Ok(RepositoryFile::Picture { bytes, media_type });

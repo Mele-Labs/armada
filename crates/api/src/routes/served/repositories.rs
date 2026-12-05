@@ -334,6 +334,22 @@ pub(super) const ROUTES: &[Route] = &[
         method: "POST",
         path: "/kit/file/save",
     },
+    // A file in any copy, read and saved for the native file viewer, and an edit in his checkout handed to a Job.
+    Route {
+        operation: "read_file",
+        method: "GET",
+        path: "/files/read",
+    },
+    Route {
+        operation: "save_file",
+        method: "POST",
+        path: "/files/save",
+    },
+    Route {
+        operation: "start_job_with_edit",
+        method: "POST",
+        path: "/files/start_job",
+    },
     // Share: pieces made into a package, read, added to the person's Kit, and the ones kept
     // unbound until a repository is chosen. A read of a package is a POST: the text is the body.
     Route {

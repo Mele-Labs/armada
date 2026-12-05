@@ -726,6 +726,24 @@ pub trait HostedSessions: Send + Sync + 'static {
         path: String,
     ) -> impl Future<Output = Result<ipc::RepositoryFile, Refusal>> + Send;
 
+    /// `read_file`: a file in his checkout, a Job's copy or anywhere on this Mac, with its version.
+    fn read_file(
+        &self,
+        manifest_id: Option<ipc::ManifestId>,
+        session_id: Option<SessionId>,
+        path: String,
+    ) -> impl Future<Output = Result<ipc::FileRead, Refusal>> + Send;
+
+    /// `save_file`: a file written where it is still the version read. A save in a Job's copy tells its
+    /// agent, which needs the Arc.
+    fn save_file(self: Arc<Self>, save: ipc::SaveFile) -> impl Future<Output = Result<ipc::FileSaved, Refusal>> + Send;
+
+    /// `start_job_with_edit`: an edit in his checkout handed to a new Job, and his file put back to HEAD.
+    fn start_job_with_edit(
+        self: Arc<Self>,
+        start: ipc::StartJobWithEdit,
+    ) -> impl Future<Output = Result<ipc::JobWithEdit, Refusal>> + Send;
+
     /// `get_session_branch_patch`: the Job's worktree against where its branch met the base.
     fn get_session_branch_patch(
         &self,

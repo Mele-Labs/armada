@@ -404,12 +404,25 @@ pub fn score_samples() -> JobArtifact {
     }
 }
 
+/// The Job on `blocks-document` that owes documents to read.
+const READS_JOB: &str = "plugin-manifest";
+
+/// A block document only to read, as Fleet lists one: at its absolute path in Fleet's copy, a space in it, the artifact of
+/// its one page part. Its card is older than the thread Bridge holds, so the thread has none.
+pub const PAGE_ALONE: &str = "/Users/person/Library/Application Support/Armada/attachments/documents/plugin-manifest/.armada/documents/block-documents.json";
+
+fn page_alone() -> JobArtifact {
+    single(PAGE_ALONE, "Block documents: what was built and what is left", ArtifactForm::Page, &[50], part(PAGE_ALONE, PartContent::Page { path: PAGE_ALONE.into() }, false, 50), ArtifactState::Reading)
+}
+
 /// The Job whose artifacts of parts the mock serves: the review sheet's Job on `review-asks`, else the tool rows' Job.
 pub fn holder() -> &'static str {
     if crate::mock::scenario_is("needs-quiz-and-takes") || crate::mock::scenario_is("score-takes") {
         CHAT_MARK_JOB
     } else if crate::mock::scenario_is("review-asks") || crate::mock::scenario_is("one-ask") {
         FEATURES_JOB
+    } else if crate::mock::scenario_is("blocks-document") {
+        READS_JOB
     } else {
         JOB
     }
@@ -637,6 +650,9 @@ pub fn initial() -> Option<Vec<JobArtifact>> {
     }
     if crate::mock::scenario_is("prototype") {
         return Some(vec![prototype()]);
+    }
+    if crate::mock::scenario_is("blocks-document") {
+        return Some(vec![page_alone()]);
     }
     if crate::mock::scenario_is("prototype-trouble") {
         return Some(vec![prototype_trouble()]);
