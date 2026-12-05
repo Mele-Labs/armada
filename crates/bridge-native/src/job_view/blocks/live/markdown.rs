@@ -1050,7 +1050,8 @@ mod tests {
         let done = markdown.edit(Op::Split { piece: empty, at: 0 }).expect("ends the list");
         assert_eq!(markdown.pieces()[done.caret.piece].kind, Kind::Ghost, "a paragraph is held open");
         markdown.edit(Op::Type { piece: done.caret.piece, at: 0, words: "After".into() }).expect("typed");
-        assert_eq!(markdown.source(), "First half\n\nsecond half\n\n- a\n- b\n\nAfter");
+        // The empty item was a middle one: the list splits round the paragraph, as an empty middle item's Return does.
+        assert_eq!(markdown.source(), "First half\n\nsecond half\n\n- a\n\nAfter\n\n* b");
     }
 
     #[test]
@@ -1082,7 +1083,8 @@ mod tests {
             next += 1;
             format!("new-{next}")
         }));
-        let done = markdown.edit(Op::Split { piece: 0, at: 3 }).expect("split");
+        // Inside a word, so the join gives back every letter: a split at a space lets the space go.
+        let done = markdown.edit(Op::Split { piece: 0, at: 2 }).expect("split");
         assert_eq!(done.blocks, vec![BlockChange::Inserted { after: Some("b1".into()), id: "new-1".into() }]);
         assert_eq!(markdown.pieces()[1].id, "new-1");
         assert_eq!(markdown.pieces()[2].id, "b2");

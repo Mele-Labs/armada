@@ -823,16 +823,17 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_thread_s_draft_card_offers_no_edit_since_open_reaches_its_words(cx: &mut gpui::TestAppContext) {
+    fn the_draft_s_card_offers_no_edit_since_reading_it_whole_reaches_its_words(cx: &mut gpui::TestAppContext) {
         let row = r#"[{"id":"draft:dra-1","text":"Release note for 0.42","since":"2026-11-10T22:02:00Z","source":"draft"}]"#;
         let (_view, cx) = rooted_job(cx, "drafts", "draft-job", size(px(1400.), px(900.)), |jobs| {
             let held = ipc::decode::<Vec<ipc::WaitingItem>>("waiting", row.as_bytes()).expect("a waiting row");
             jobs.iter_mut().find(|one| one.id.as_str() == "draft-job").expect("the job").waiting_for.extend(held);
         });
         redraw(cx);
-        assert!(drawn(cx, Role::Article, "Draft: Release note for 0.42"), "the draft's card stands in the thread");
+        // While it asks, its card stands in Needs you and the thread keeps one line for it.
+        assert!(drawn(cx, Role::Article, "Draft: Release note for 0.42"), "the draft's card stands");
         assert!(drawn(cx, Role::Button, "Approve"), "it asks");
-        assert!(drawn(cx, Role::Button, "Open"), "Open reads it where its words are edited");
+        assert!(drawn(cx, Role::Button, "Read it whole"), "Read it whole reaches it where its words are edited");
         assert!(!drawn(cx, Role::Button, "Edit"), "no Edit on the card");
         assert!(!drawn(cx, Role::TextInput, "Draft text"), "and no box of its raw words");
     }

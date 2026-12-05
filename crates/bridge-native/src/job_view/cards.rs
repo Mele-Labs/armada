@@ -846,9 +846,10 @@ impl JobView {
         });
         let words_said = how.as_ref().and_then(|(how, words)| matches!(how, DraftHow::SentBack | DraftHow::Withdrawn).then_some(words.as_deref()).flatten());
         let head = band(look, Head { key, title, form: ipc::ArtifactForm::Draft, stand, words: kept.and_then(|one| one.words.as_deref()), revision, yours, for_line, named: fixed.then_some("Approved with your fixes") }, self.for_unfolded(&band_for_id(key)), cx);
+        // Copy takes what the card draws: his edits in place, where he made any.
         let shown_text = match &how {
             Some((DraftHow::Fixed, Some(words))) => words.clone(),
-            _ => text.to_string(),
+            _ => self.draft_fixed_words(&job, &format!("draft:{id}"), cx).unwrap_or_else(|| text.to_string()),
         };
         // Drawn as blocks once its page is held; its Markdown until then. Its words are edited where Open shows its page.
         let screen = {
@@ -947,7 +948,7 @@ impl JobView {
             let item = format!("draft:{id}");
             let answer = |words: Option<String>, extras: ipc::AnswerExtras| encoded(&AnswerWaiting { session_id: session.clone(), item_id: item.clone(), choice: words.is_none().then_some(0), text: words, mode: None, fixed: None, extras });
             match act {
-                Act::Approve => this.settle(ix, key.clone(), Answer::Approved, "/sessions/waiting/answer", answer(None, Default::default()), window, cx),
+                Act::Approve => this.draft_card_approve(ix, &key, &item, window, cx),
                 Act::Ask => this.ask_in_note(ix, &key, window, cx),
                 Act::Send => {
                     let note = this.typed_in(&key, Mode::Note, cx).trim().to_string();
@@ -1010,13 +1011,13 @@ impl JobView {
             let noting = mode == Mode::Note;
             let word_out = word_withdraw;
             let (k2, k4, k5) = (key.to_string(), key.to_string(), key.to_string());
-            let (answer2, out1) = (answer_body.clone(), withdraw.clone());
+            let (item2, out1) = (item.clone(), withdraw.clone());
             // His words are edited where Open shows the draft's page, so the card offers no Edit of its own.
             let yes: Option<(String, super::keys::Run)> = (!noting).then(|| {
                 (
                     "Approve".to_string(),
                     Rc::new(move |this: &mut JobView, window: &mut gpui::Window, cx: &mut Context<JobView>| {
-                        this.settle(ix, k2.clone(), Answer::Approved, "/sessions/waiting/answer", answer2(Some(0), None, None, Default::default()), window, cx)
+                        this.draft_card_approve(ix, &k2, &item2, window, cx)
                     }) as super::keys::Run,
                 )
             });
@@ -1080,12 +1081,12 @@ impl JobView {
         let row = match mode {
             Mode::Read => {
                 let (approve_key, note_key, out_key) = (key_s.clone(), key_s.clone(), key_s.clone());
-                let (approve_body, out_body) = (answer_body.clone(), withdraw.clone());
+                let (approve_item, out_body) = (item.clone(), withdraw.clone());
                 // Headed, the sheet's head holds Approve and Send back; the card keeps Withdraw.
                 row.children((!headed).then(|| {
                     labelled(
                         button_at("Approve", Tone::Primary, yes, true).on_click(cx.listener(move |this, _, window, cx| {
-                            this.settle(ix, approve_key.clone(), Answer::Approved, "/sessions/waiting/answer", approve_body(Some(0), None, None, Default::default()), window, cx)
+                            this.draft_card_approve(ix, &approve_key, &approve_item, window, cx)
                         })),
                         Role::Button,
                         "Approve",

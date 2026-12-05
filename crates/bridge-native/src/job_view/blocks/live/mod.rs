@@ -1276,13 +1276,14 @@ mod tests {
                 editor.caret = Spot { piece: 0, at: 3 };
                 editor.anchor = editor.caret;
                 editor.change(false, cx, |backend| backend.edit(Op::Split { piece: 0, at: 3 }));
-                assert_eq!(editor.source(), "One\n\n two");
+                // The space after the split goes, as no piece starts with one.
+                assert_eq!(editor.source(), "One\n\ntwo");
                 assert_eq!(editor.caret, Spot { piece: 1, at: 0 });
                 editor.undo_step(cx);
                 assert_eq!(editor.source(), "One two");
                 assert_eq!(editor.caret, Spot { piece: 0, at: 3 });
                 editor.redo_step(cx);
-                assert_eq!(editor.source(), "One\n\n two");
+                assert_eq!(editor.source(), "One\n\ntwo");
                 assert_eq!(editor.caret, Spot { piece: 1, at: 0 }, "the caret stands where the split done again ends");
             });
         });

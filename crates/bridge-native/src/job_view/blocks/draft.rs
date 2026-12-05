@@ -341,6 +341,17 @@ impl JobView {
         self.block_pages.draft_edits.get(&draft_key("sheet", job, row)).filter(|held| held.was == was).map(HeldEdits::sent).filter(|now| *now != was)
     }
 
+    /// Approve on the draft's card in the thread: with his edits in place where he made any, as the sheet's Approve sends them.
+    pub(in crate::job_view) fn draft_card_approve(&mut self, ix: usize, key: &str, item: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(job) = self.shown.clone() else { return };
+        let fixed = self.draft_fixed_words(&job, item, cx);
+        let answer = fixed.clone().map_or(crate::job_view::acts::Answer::Approved, crate::job_view::acts::Answer::Fixed);
+        let said = ipc::AnswerWaiting { session_id: ipc::SessionId::carried(job.to_string()), item_id: item.to_string(), choice: fixed.is_none().then_some(0), text: None, mode: None, fixed, extras: Default::default() };
+        let body = ipc::encode(&said).map_err(|why| format!("{why:?}"));
+        self.draft_edits_spent(&job, item);
+        self.settle(ix, key.to_string(), answer, "/sessions/waiting/answer", body, window, cx);
+    }
+
     /// His edits to a draft went with his answer, or he answered it as the Job wrote it: they are let go.
     pub(in crate::job_view) fn draft_edits_spent(&mut self, job: &str, item: &str) {
         if let Some(row) = item.strip_prefix("draft:") {
@@ -592,6 +603,24 @@ mod tests {
         redraw(cx);
         assert!(view.read_with(cx, |view, _| view.pages.get("draft-job").is_some_and(|page| page.dock.hidden.contains(ITEM))), "the row is put away");
         assert!(!view.read_with(cx, |view, cx| view.ask_queue("draft-job", cx).iter().any(|one| one.item.id == ITEM)), "and no ask stands for it");
+    }
+
+    /// Approve on the draft's card in the thread sends the words he edited on the sheet, as the sheet's Approve does, and the
+    /// edit is spent.
+    #[gpui::test]
+    fn the_cards_approve_sends_his_edited_words(cx: &mut gpui::TestAppContext) {
+        const ITEM: &str = "draft:dra-1";
+        let (view, page, _words, cx) = cell_selected(cx);
+        caret_in_cell(&page, cx);
+        cx.simulate_input(" tests");
+        redraw(cx);
+        let fixed = view.read_with(cx, |view, cx| view.draft_fixed_words("draft-job", ITEM, cx)).expect("his edit is held");
+        view.update_in(cx, |view, window, cx| view.draft_card_approve(crate::job_view::acts::SHEET, ITEM, ITEM, window, cx));
+        redraw(cx);
+        let answered = view.read_with(cx, |view, _| view.pages.get("draft-job").and_then(|page| page.cards.answers.get(ITEM).cloned()));
+        assert!(matches!(&answered, Some(crate::job_view::acts::Answer::Fixed(said)) if *said == fixed), "the card is approved with his words: {answered:?}");
+        assert_eq!(view.read_with(cx, |view, cx| view.draft_fixed_words("draft-job", ITEM, cx)), None, "the edit went with it");
+        assert!(view.read_with(cx, |view, _| view.pages.get("draft-job").is_some_and(|page| page.dock.hidden.contains(ITEM))), "and the row is put away");
     }
 
     /// ⌘↵ in a note box on the draft keeps the note, as ↵ does, and never approves the draft (it fell through to Approve).

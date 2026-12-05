@@ -29,7 +29,7 @@ pub const GROUPS: &[(&str, &[ActionScope])] = &[
     ("Terminal", &[ActionScope::Terminal]),
     ("Prototype", &[ActionScope::Prototype]),
     ("Dispatch", &[ActionScope::Dispatch]),
-    ("Review sheet", &[ActionScope::ReviewSheet]),
+    ("Review sheet", &[ActionScope::ReviewSheet, ActionScope::BlockText]),
     ("Kit", &[ActionScope::Kit]),
     ("Usage", &[ActionScope::Usage]),
     ("Vitals", &[ActionScope::Vitals]),
