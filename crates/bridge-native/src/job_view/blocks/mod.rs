@@ -6,7 +6,7 @@
 //! | Header | The title, one quiet line, and what changed as one line with Show (`header.rs`) |
 //! | Blocks | Each block by its `type`, on its surface, in grids and stacks (`layout.rs` and a file a group) |
 //! | Notes | His requests at the top, then each margin thread level with its words, a line joining them (`notes.rs`) |
-//! | Quiz | On a quiz's page, More like this on a row is the open round's own toggle (`quiz_rows.rs`) |
+//! | Quiz | On a quiz's page, More like this on a row is the open round's own toggle, or on an answered row a message to the Job (`quiz_rows.rs`) |
 //!
 //! The contents are a menu in the reader's controls (`sync.rs`). A narrow pane puts each note under its paragraph. The page is
 //! read from Fleet by the Job view (`sync.rs`), which hands it what Fleet holds besides: the threads, the votes, and the
@@ -91,7 +91,7 @@ pub(super) enum BlockEvent {
     Run(String),
     /// A note kept on a draft's words, to go with his Ask for changes.
     Noted { block: String, quote: String, text: String, request: bool },
-    /// More like this on a table's row: on or off for its question in the open round.
+    /// More like this on a table's row: on or off for its question in the open round, or a message to the Job for an answered one.
     More { row: String },
 }
 
@@ -139,8 +139,17 @@ pub(super) struct World {
     pub runs: HashMap<String, (&'static str, SharedString)>,
     pub jobs: HashMap<String, CardFacts>,
     pub pulls: HashMap<u64, CardFacts>,
-    /// On a quiz's page, the rows whose question waits in the open round, by row id, and whether More like this is on.
-    pub more: HashMap<String, bool>,
+    /// On a quiz's page, More like this on each row by its id: the open round's toggle, or an answered row's ask.
+    pub more: HashMap<String, More>,
+}
+
+/// What More like this is on one row of a quiz's page.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum More {
+    /// The question waits in the open round: on or off, and it goes with his round.
+    Round { on: bool },
+    /// The question is answered: it sends the Job a message, and reads sent once it has.
+    Answered { sent: bool },
 }
 
 /// One block document, drawn natively. **Render only reads**: what it draws is worked out as the page arrives.

@@ -44,6 +44,8 @@ pub(super) struct DockState {
     /// Questions that already opened the panel, so one opens it once.
     pub seen: HashSet<String>,
     pub decks: HashMap<String, Deck>,
+    /// Answered rows of a quiz's page whose More like this went to the Job, by `<page>|<row>`.
+    pub more_asked: HashSet<String>,
     pub perms: HashMap<String, Perm>,
     /// Lapsed questions answered or skipped.
     pub hidden: HashSet<String>,

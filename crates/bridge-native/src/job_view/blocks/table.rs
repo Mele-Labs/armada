@@ -1,6 +1,6 @@
 //! A table: rows on the page with hairlines between them, small muted labels over the columns, and no column lines,
 //! stripes or box. A status is a dot and a word that never wraps; a number stands at the right. A row with an id takes
-//! Discuss under its first cell's words, and on a quiz's page More like this where its question waits in the open round.
+//! Discuss under its first cell's words, and on a quiz's page More like this: the open round's toggle, or a message to the Job.
 
 use std::rc::Rc;
 
@@ -10,7 +10,7 @@ use ipc::blocks::{Cell, CellKind, Column};
 use super::buttons::{button, Press};
 use super::find::{cell_piece, piece};
 use super::theme::{hue, Shape};
-use super::{BlockEvent, BlockPage};
+use super::{BlockEvent, BlockPage, More};
 use crate::job_view::rows::tip;
 use crate::labels::labelled;
 use crate::look::{token, Look};
@@ -33,7 +33,7 @@ fn width_of(column: &Column, rows: &[Vec<Cell>], at: usize, look: &Look) -> Opti
 
 impl BlockPage {
     /// Discuss and More like this on the row `row` of table `table`, whose question is `question`. Discuss opens the note
-    /// on the row, or a new one on its question's words; More like this is on or off for the question in the open round.
+    /// on the row, or a new one on its question's words; More like this is the open round's toggle for its question, or a message to the Job for an answered one.
     fn row_presses(&self, table: &str, row: &str, question: &str, shape: &Rc<Shape>, cx: &Context<Self>) -> AnyElement {
         let look = &shape.look;
         let (on_table, on_row, words) = (table.to_string(), row.to_string(), question.to_string());
@@ -44,14 +44,18 @@ impl BlockPage {
                 None => cx.emit(BlockEvent::Comment { quote: words.clone(), block: on_row.clone(), section: this.section_of(&on_table), at }),
             }
         }));
-        let more = self.world.more.get(row).copied().map(|lit| {
+        let more = self.world.more.get(row).copied().map(|more| {
             let on_row = row.to_string();
-            let press = if lit { Press::Primary } else { Press::Quiet };
-            let said = if lit { format!("More like this, on, {question}") } else { format!("More like this, {question}") };
-            let pressed = button(look, shape, format!("blocks-more:{row}"), "More like this", press, true)
-                .tooltip(tip(if lit { "Asked for more like this: it goes with your round" } else { "Ask for more like this with your round" }))
+            let (press, said, words, name) = match more {
+                More::Round { on: true } => (Press::Primary, "More like this", "Asked for more like this: it goes with your round", format!("More like this, on, {question}")),
+                More::Round { on: false } => (Press::Quiet, "More like this", "Ask for more like this with your round", format!("More like this, {question}")),
+                More::Answered { sent: true } => (Press::Quiet, "Asked for more like this", "Asked for more like this: the Job has your message", format!("More like this, sent, {question}")),
+                More::Answered { sent: false } => (Press::Quiet, "More like this", "Ask the Job for more questions like this one", format!("More like this, {question}")),
+            };
+            let pressed = button(look, shape, format!("blocks-more:{row}"), said, press, more != More::Answered { sent: true })
+                .tooltip(tip(words))
                 .on_click(cx.listener(move |_, _, _, cx| cx.emit(BlockEvent::More { row: on_row.clone() })));
-            labelled(pressed, Role::Button, said)
+            labelled(pressed, Role::Button, name)
         });
         // The buttons' words stand under the cell's: their own room either side is the cell's padding.
         div()

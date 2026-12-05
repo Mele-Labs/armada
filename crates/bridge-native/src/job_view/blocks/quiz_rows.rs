@@ -1,27 +1,37 @@
-//! A quiz's page read as blocks: More like this on a row of its Decisions is the open round's own toggle, the one the
-//! round's card presses, so the two read alike and it goes with his round as `answer_quiz_round`'s `more_like_this`. A
-//! row is its question by the question's words, which the row holds as the open round asks them.
+//! A quiz's page read as blocks: More like this on a row of its Decisions. On a question of the open round it is the
+//! round's own toggle, the one the round's card presses, so the two read alike and it goes with his round as
+//! `answer_quiz_round`'s `more_like_this`. On an answered question, which has no round to go with, it sends the Job a
+//! message and reads sent. A row is its question by the question's words, which the row holds as the open round asks them.
 
 use std::collections::HashMap;
 
-use gpui::{Context, Entity};
+use gpui::{Context, Entity, Window};
 use ipc::blocks::{BlockBody, BlockDocument};
 
-use super::BlockPage;
+use super::{BlockPage, More};
 use crate::job_view::JobView;
 
-/// Each row of `document` whose question is one of `questions`, by its id, with the question's place among them.
-fn open_rows(document: &BlockDocument, questions: &[String]) -> Vec<(String, usize)> {
+/// Every row of `document` that has an id, with its question's words.
+fn rows_of(document: &BlockDocument) -> Vec<(String, String)> {
     let mut found = Vec::new();
     for block in document.every_block() {
         if let BlockBody::Table { rows, row_ids, .. } = &block.body {
             for (cells, id) in rows.iter().zip(row_ids) {
-                let words = cells.first().map(|cell| cell.text()).unwrap_or_default();
-                found.extend(questions.iter().position(|question| question == words).map(|at| (id.clone(), at)));
+                found.push((id.clone(), cells.first().map(|cell| cell.text()).unwrap_or_default().to_string()));
             }
         }
     }
     found
+}
+
+/// The words an answered row's More like this sends the Job.
+fn more_questions(question: &str) -> String {
+    format!("More questions like \"{question}\"")
+}
+
+/// How a row's ask is kept, so it reads sent while its page is open.
+fn asked_key(path: &str, row: &str) -> String {
+    format!("{path}|{row}")
 }
 
 impl JobView {
@@ -35,22 +45,53 @@ impl JobView {
         })
     }
 
-    /// The rows of the page `path` whose question waits in its open round, by row id, and whether More like this is on.
-    pub(super) fn quiz_more(&self, job: &str, path: &str, document: Option<&BlockDocument>, cx: &gpui::App) -> HashMap<String, bool> {
-        let (Some(document), Some((item, questions))) = (document, self.open_round_of(job, path, cx)) else { return HashMap::new() };
-        let deck = self.deck_of(job, &item, questions.len());
-        open_rows(document, &questions).into_iter().map(|(row, at)| (row, deck.more[at])).collect()
+    /// What More like this is on each row of the page `path`, by row id: the open round's toggle where its question waits
+    /// there, and an answered row's ask everywhere else.
+    pub(super) fn quiz_more(&self, job: &str, path: &str, document: Option<&BlockDocument>, cx: &gpui::App) -> HashMap<String, More> {
+        let Some(document) = document else { return HashMap::new() };
+        let round = self.open_round_of(job, path, cx).map(|(item, questions)| {
+            let deck = self.deck_of(job, &item, questions.len());
+            (questions, deck)
+        });
+        rows_of(document)
+            .into_iter()
+            .map(|(row, words)| {
+                let waiting = round.as_ref().and_then(|(questions, deck)| questions.iter().position(|question| *question == words).map(|at| deck.more[at]));
+                let more = match waiting {
+                    Some(on) => More::Round { on },
+                    None => More::Answered { sent: self.dock_of(job).is_some_and(|dock| dock.more_asked.contains(&asked_key(path, &row))) },
+                };
+                (row, more)
+            })
+            .collect()
     }
 
-    /// More like this pressed on row `row` of a page: on or off for its question in the open round, as on the round's card.
-    pub(super) fn quiz_more_pressed(&mut self, page: &Entity<BlockPage>, row: &str, cx: &mut Context<Self>) {
+    /// More like this pressed on row `row` of a page. On a question of the open round it is on or off, as on the round's
+    /// card. On an answered one it asks the Job for more, once, and the row reads sent.
+    pub(super) fn quiz_more_pressed(&mut self, page: &Entity<BlockPage>, row: &str, window: &mut Window, cx: &mut Context<Self>) {
         let (job, path, document) = {
             let held = page.read(cx);
             (held.job.to_string(), held.page.clone(), held.document().cloned())
         };
-        let Some(((item, questions), document)) = self.open_round_of(&job, &path, cx).zip(document) else { return };
-        let Some(at) = open_rows(&document, &questions).into_iter().find(|(one, _)| one == row).map(|(_, at)| at) else { return };
-        let mut deck = self.deck_of(&job, &item, questions.len());
+        let Some(document) = document else { return };
+        let Some(question) = rows_of(&document).into_iter().find(|(one, _)| one == row).map(|(_, words)| words) else { return };
+        let waiting = self.open_round_of(&job, &path, cx).and_then(|(item, questions)| questions.iter().position(|one| *one == question).map(|at| (item, questions.len(), at)));
+        let Some((item, asked, at)) = waiting else {
+            let key = asked_key(&path, row);
+            if self.dock_of(&job).is_some_and(|dock| dock.more_asked.contains(&key)) {
+                return;
+            }
+            let (sent_to, said) = (job.clone(), format!("blocks-more:{row}"));
+            self.send_to_job(job, more_questions(&question), said, window, cx, move |this, _, cx| {
+                if let Some(open) = this.pages.get_mut(sent_to.as_str()) {
+                    open.dock.more_asked.insert(key);
+                }
+                this.blocks_worlds(cx);
+                cx.notify();
+            });
+            return;
+        };
+        let mut deck = self.deck_of(&job, &item, asked);
         deck.more[at] = !deck.more[at];
         if let Some(open) = self.pages.get_mut(job.as_str()) {
             open.dock.decks.insert(item, deck);
@@ -104,13 +145,14 @@ mod tests {
     }
 
     #[gpui::test]
-    fn a_quiz_page_draws_discuss_on_each_row_and_more_like_this_on_the_open_rounds_questions(cx: &mut gpui::TestAppContext) {
+    fn a_quiz_page_draws_discuss_and_more_like_this_on_each_row(cx: &mut gpui::TestAppContext) {
         let (_, cx, _) = read_in_its_tab(cx);
         for question in [HOME, WAIT, SWITCH] {
             assert!(drawn(cx, Role::Button, &format!("Discuss, {question}")), "Discuss on {question}");
         }
         assert!(drawn(cx, Role::Button, &format!("More like this, {SWITCH}")), "a question of the open round takes More like this");
-        assert!(!drawn(cx, Role::Button, &format!("More like this, {HOME}")), "an answered one has no round to go with");
+        assert!(drawn(cx, Role::Button, &format!("More like this, {HOME}")), "an answered one asks the Job, having no round to go with");
+        assert!(drawn(cx, Role::Button, &format!("More like this, {WAIT}")), "so does one he talked about, which the round asks again");
     }
 
     #[gpui::test]
@@ -138,5 +180,27 @@ mod tests {
         assert!(drawn(cx, Role::Button, &format!("More like this, on, {SWITCH}")), "and it is lit");
         pressed(cx, &format!("More like this, on, {SWITCH}"));
         assert_eq!(more(&view, cx), Some(vec![false, false, false]), "a second press puts it off");
+    }
+
+    #[gpui::test]
+    fn more_like_this_on_an_answered_row_asks_the_job_once_and_reads_sent(cx: &mut gpui::TestAppContext) {
+        let (view, cx, _) = read_in_its_tab(cx);
+        let sent = |view: &Entity<JobView>, cx: &mut gpui::VisualTestContext| -> Vec<ipc::SendSessionMessageBody> {
+            view.read_with(cx, |view, _| view.mock_posted.iter().filter(|(path, _)| path == "/sessions/message").map(|(_, body)| ipc::decode("SendSessionMessageBody", body.as_bytes()).expect("a message body")).collect())
+        };
+        assert!(sent(&view, cx).is_empty(), "nothing is sent before the press");
+        pressed(cx, &format!("More like this, {HOME}"));
+        let messages = sent(&view, cx);
+        assert_eq!(messages.len(), 1, "one message goes to the Job");
+        assert_eq!(messages[0].message.session_id.as_str(), JOB, "to the quiz's Job");
+        assert_eq!(messages[0].message.text, format!("More questions like \"{HOME}\""), "in his words, naming the question");
+        assert!(drawn(cx, Role::Button, &format!("More like this, sent, {HOME}")), "the button reads sent");
+        assert!(!drawn(cx, Role::Button, &format!("More like this, {HOME}")), "and is no longer the ask");
+        // It is no toggle: a second press sends nothing and the round keeps its own.
+        pressed(cx, &format!("More like this, sent, {HOME}"));
+        assert_eq!(sent(&view, cx).len(), 1, "a second press sends nothing");
+        assert!(drawn(cx, Role::Button, &format!("More like this, sent, {HOME}")), "and it stays sent");
+        let more = view.read_with(cx, |view, _| view.dock_of(JOB).and_then(|dock| dock.decks.get(ROUND)).map(|deck| deck.more.clone()));
+        assert!(more.is_none_or(|more| more.iter().all(|on| !on)), "the round's own toggles are left as they were");
     }
 }

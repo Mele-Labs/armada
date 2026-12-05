@@ -1895,7 +1895,7 @@ Since 4 Dec 2026. `crates/ipc/operations/quiz.toml` and `discuss_quiz_question.t
 | `QuizView.page` | Fleet sends | The quiz's page, now a block document `quiz-<title slug>.json`, its Decisions rows `q-<id>`. A quiz whose page was HTML keeps it |
 | `DiscussQuizQuestion` (`POST /sessions/quiz/discuss`) | Bridge sends | Unchanged. The thread it opens anchors on the question's row, `block` `q-<id>`, the one Discuss on the page opens through `comment_margin` |
 
-**More like this on the page is the round's own toggle**, kept in Bridge until he sends the round with `answer_quiz_round`'s `more_like_this`, so nothing new crosses the wire for it.
+**More like this on the page is the round's own toggle**, kept in Bridge until he sends the round with `answer_quiz_round`'s `more_like_this`, so nothing new crosses the wire for it. On an answered row, which has no round to go with, it sends the Job a message through `send_session_message`, `More questions like "<question>"`, and reads sent while the page is open.
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 **The event stream.** No new event: each revision of the page publishes `session.changed` as a page's does.
 
