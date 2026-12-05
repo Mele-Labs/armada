@@ -65,15 +65,23 @@ export type WalkFacts =
   /** The card at the thread's end: folded to one line while the Job changes it for his notes. `noted` is when his notes reached the Job. */
   | {
       form: "card";
+      /** The walk's address, which his answers on it name. */
+      url: string;
       title: string;
       read: WalkRead;
       folded: boolean;
+      /** He approved or shipped it, and Fleet has not closed it: the card stands as a line saying so. */
+      answered?: "Approved" | "Shipped";
+      /** Whether Approve and Ask for changes take a press. */
+      answerable: boolean;
       brief?: string;
       noted?: string;
       /** Each step's picture and words, where the build is ready and took them. */
       shots?: readonly WalkShot[];
       /** What draws them, which the host reads from the Mac. */
       strip?: ReactNode;
+      /** What answers the walk, which the host sends from. */
+      answers?: ReactNode;
     }
   /** Where the Job showed the walk. */
   | {
@@ -180,7 +188,7 @@ export function WalkRow({
         <Stamp at={row.at} className="armada-session-did__at" />
       </li>
     );
-  const name = `Walk: ${row.title}, ${WALK_READ[row.read].word}`;
+  const name = `Walk: ${row.title}, ${row.answered ?? WALK_READ[row.read].word}`;
   if (row.folded)
     return (
       <li className="pk-walk-row">
@@ -188,7 +196,14 @@ export function WalkRow({
           <div className="pk-walk__fold">
             <WalkKind />
             <span className="pk-walk__title">{row.title}</span>
-            <ReadChip read={row.read} />
+            {row.answered === undefined ? (
+              <ReadChip read={row.read} />
+            ) : (
+              <span className="pk-walk__answered" role="status">
+                <Check size={12} strokeWidth={2} aria-hidden />
+                {row.answered}
+              </span>
+            )}
           </div>
         </article>
       </li>
@@ -208,6 +223,7 @@ export function WalkRow({
           <AppWindow size={14} strokeWidth={2} aria-hidden />
           {OPENS_ON_THE_MAC}
         </p>
+        {row.answerable ? row.answers : null}
       </article>
     </li>
   );

@@ -2160,6 +2160,7 @@ describe("a draft Job, and the acts on a Job", {
         "Walk: Account page, Building your changes",
         "Walk: Side chat, Ready again",
         "Walk: Pane split, No change",
+        "Walk: Toggle row, Approved",
       ]);
       const ready = walk("Walk: Needs you band, Ready")!;
       expect(ready.querySelector(".pk-walk__kind")?.textContent).toBe("Walk");
@@ -2212,6 +2213,7 @@ describe("a draft Job, and the acts on a Job", {
         "Account page",
         "Side chat",
         "Pane split",
+        "Toggle row",
         "Phone home page",
         "Needs you band",
       ]);
@@ -2228,6 +2230,10 @@ describe("a draft Job, and the acts on a Job", {
         [
           "Shipped",
           "Plan usage rings",
+        ],
+        [
+          "Approved",
+          "Toggle row",
         ],
       ]);
     });
@@ -2292,15 +2298,111 @@ describe("a draft Job, and the acts on a Job", {
       await vi.waitFor(() => expect(viewer()).toBeNull());
     });
 
-    it("answers nothing on the phone, and stands for the line that says to open the walk on the Mac", async () => {
+    const typeInto = async (element: HTMLTextAreaElement | null, value: string) => {
+      expect(element).toBeTruthy();
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
+          element,
+          value,
+        );
+        element!.dispatchEvent(
+          new Event("input", {
+            bubbles: true,
+          }),
+        );
+      });
+    };
+    const answers = (name: string) =>
+      Array.from(walk(name)?.querySelectorAll(".pk-walk__acts button") ?? []).map((one) =>
+        one.textContent?.trim(),
+      );
+
+    it("answers a built walk with Approve and Ask for changes, and no other walk, and says to open the page on the Mac", async () => {
       await opened();
-      for (const one of walks()) expect(one.querySelector("textarea, .pk-bc__act")).toBeNull();
+      for (const name of [
+        "Walk: Needs you band, Ready",
+        "Walk: Side chat, Ready again",
+        "Walk: Pane split, No change",
+      ])
+        expect(answers(name), name).toContain("Approve");
+      expect(answers("Walk: Pane split, No change")).toEqual([
+        "Ask for changes",
+        "Approve",
+      ]);
+      for (const name of [
+        "Walk: Needs you band, Changes asked",
+        "Walk: Toast pile, Changes asked",
+        "Walk: Job rail, Building",
+        "Walk: Waiting card, Changing",
+        "Walk: Account page, Building your changes",
+        "Walk: Toggle row, Approved",
+      ])
+        expect(walk(name)!.querySelector("textarea, .pk-walk__acts"), name).toBeNull();
       expect(
         Array.from(host.querySelectorAll(".pk-onmac__says")).map((one) => one.textContent),
       ).toEqual([
         "Phone home page",
       ]);
       expect(posted[STUDIO]).toEqual([]);
+    });
+
+    it("sends the Job `Approved: <walk>` on Approve, and the card folds to its Approved line once the thread holds it", async () => {
+      await opened();
+      await press(button("Approve Pane split"));
+      await vi.waitFor(() =>
+        expect(
+          posted[STUDIO]!.filter((one) => one.path === "/api/sessions/message").map(
+            (one) => one.body,
+          ),
+        ).toEqual([
+          {
+            session_id: WALKS_JOB,
+            text: "Approved: armada://walk/pane-split",
+          },
+        ]),
+      );
+      await vi.waitFor(() => expect(walk("Walk: Pane split, Approved")).toBeTruthy());
+      const folded = walk("Walk: Pane split, Approved")!;
+      expect(folded.querySelector(".pk-walk__answered")?.textContent).toBe("Approved");
+      expect(folded.querySelector(".pk-walk__acts, .pk-walk-shots")).toBeNull();
+    });
+
+    it("opens a note box on Ask for changes, sends nothing until Send, and sends his note with the walk's address", async () => {
+      await opened();
+      const card = () => walk("Walk: Side chat, Ready again")!;
+      await press(button("Ask for changes Side chat"));
+      const box = () =>
+        card().querySelector<HTMLTextAreaElement>(
+          'textarea[aria-label="What should change in Side chat"]',
+        );
+      expect(box()).toBeTruthy();
+      expect(
+        card().querySelector<HTMLButtonElement>('[aria-label="Send the changes to Side chat"]')
+          ?.disabled,
+      ).toBe(true);
+      // Cancel puts the card back as it was.
+      await press(button("Cancel the changes to Side chat"));
+      expect(box()).toBeNull();
+      expect(answers("Walk: Side chat, Ready again")).toEqual([
+        "Ask for changes",
+        "Approve",
+      ]);
+      await press(button("Ask for changes Side chat"));
+      await typeInto(box(), "  Open it beside the thread, not over it.  ");
+      expect(posted[STUDIO]).toEqual([]);
+      await press(button("Send the changes to Side chat"));
+      await vi.waitFor(() =>
+        expect(
+          posted[STUDIO]!.filter((one) => one.path === "/api/sessions/message").map(
+            (one) => one.body,
+          ),
+        ).toEqual([
+          {
+            session_id: WALKS_JOB,
+            text: "Changes asked on the walk armada://walk/side-chat:\n\nOpen it beside the thread, not over it.",
+          },
+        ]),
+      );
     });
   });
 

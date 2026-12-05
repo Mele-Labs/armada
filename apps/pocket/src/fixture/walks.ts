@@ -10,8 +10,9 @@ export const WALKS_JOB = "w1";
 /**
  * A Job that showed native walks in every state its thread's card draws: building, ready with the Job's line, changing for
  * his notes, building his changes, ready again, built with no change; one he asked changes on, one shown again after, one he
- * approved, one he shipped, one whose build failed, and a web page, which plays in the Mac's browser and has no card. The
- * built ones carry step pictures, which `files` serves from `fixture/media/`.
+ * approved and Fleet closed, one he approved that Fleet has not closed yet, one he shipped, one whose build failed, and a web
+ * page, which plays in the Mac's browser and has no card. The built ones carry step pictures, which `files` serves from
+ * `fixture/media/`.
  */
 export function walksJob(now: number): {
   listed: PhoneSession;
@@ -222,6 +223,11 @@ export function walksJob(now: number): {
           ...held(split),
           ...noted(20, commit, false),
         }),
+        walk("w1-15b", 12, "toggle-row", "Toggle row", {
+          state: "ready",
+          ...held(split),
+        }),
+        message("w1-15c", ago(now, 11), "you", "Approved: armada://walk/toggle-row"),
         {
           kind: "window",
           id: "w1-16",

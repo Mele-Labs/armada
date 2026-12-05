@@ -121,7 +121,8 @@ import {
 } from "./thread";
 import { Back, Band, Figure, Trouble } from "./ui";
 import { uploadsOf } from "./uploads";
-import { walkCardsOf, walkCarded } from "./walks";
+import { approvedText, askedText, walkCardsOf, walkCarded } from "./walks";
+import { WalkAnswers } from "./WalkAnswers";
 import { WalkShots } from "./WalkShots";
 
 const NONE: readonly never[] = [];
@@ -1204,16 +1205,42 @@ export function Thread({
                 openArtifact,
               ),
               // A walk that waits on him is a card at the thread's end, after everything else, as the Mac draws it, with its
-              // step pictures read from the Mac.
+              // step pictures read from the Mac and the answers the Mac's card has.
               ...walkCardsOf(session).map((row) =>
-                row.kind === "walk" && row.form === "card" && row.shots !== undefined
+                row.kind === "walk" && row.form === "card"
                   ? {
                       ...row,
-                      strip: (
-                        <WalkShots
+                      ...(row.shots === undefined
+                        ? {}
+                        : {
+                            strip: (
+                              <WalkShots
+                                title={row.title}
+                                shots={row.shots}
+                                read={(path) => readShownMedia(machine, id, path)}
+                              />
+                            ),
+                          }),
+                      answers: (
+                        <WalkAnswers
                           title={row.title}
-                          shots={row.shots}
-                          read={(path) => readShownMedia(machine, id, path)}
+                          keep={keep(`walk:${row.url}`)}
+                          approve={() =>
+                            run(() =>
+                              acts.message({
+                                session_id: id,
+                                text: approvedText(row.url),
+                              }),
+                            )
+                          }
+                          ask={(note) =>
+                            run(() =>
+                              acts.message({
+                                session_id: id,
+                                text: askedText(row.url, note),
+                              }),
+                            )
+                          }
                         />
                       ),
                     }

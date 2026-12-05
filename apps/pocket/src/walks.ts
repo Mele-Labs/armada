@@ -55,6 +55,12 @@ export function readOf(build: WalkBuild | undefined): WalkRead {
 /** What his Ask for changes from a walk's card sends the Job: the walk's address, then his note. */
 const ASKED = "Changes asked on the walk ";
 
+/** What Ask for changes sends the Job: the walk's address, a colon and a blank line, then his note, as native's `asked_text`. */
+export const askedText = (url: string, note: string) => `${ASKED}${url}:\n\n${note}`;
+
+/** What Approve sends the Job, which Fleet's `walk_approval` reads: native's `approved`, for a walk with no takes. */
+export const approvedText = (url: string) => `Approved: ${url}`;
+
 /** The walk and his note, where his words are an Ask for changes on a walk. */
 export function askedOf(text: string):
   | {
@@ -100,6 +106,8 @@ type Walked = {
   waits: boolean;
   build?: WalkBuild;
   brief?: string;
+  /** The walk holds takes: he picks one in its window, so its card answers nothing. */
+  takes: boolean;
   /** When the Job last showed it. */
   at: string;
 };
@@ -123,6 +131,7 @@ function walksIn(rows: readonly Row[]): Walked[] {
         : {
             brief: row.brief,
           }),
+      takes: (row.takes ?? 0) > 0,
       at: row.at,
     };
     const at = out.findIndex((one) => sameWalk(one.url, row.url));
@@ -146,6 +155,18 @@ function askedSinceShown(rows: readonly Row[], url: string): boolean {
     if (on !== undefined && sameWalk(on.url, url)) asked = true;
   }
   return asked;
+}
+
+/** Whether he approved or shipped the walk at `url` since it was last shown, and which: its card stands answered until Fleet closes it. */
+function answeredSinceShown(rows: readonly Row[], url: string): "Approved" | "Shipped" | undefined {
+  let answered: "Approved" | "Shipped" | undefined;
+  for (const row of rows) {
+    if (row.kind === "window" && sameWalk(row.url, url)) answered = undefined;
+    const text = yours(row);
+    const verdict = text === undefined ? undefined : verdictOf(text);
+    if (verdict !== undefined && sameWalk(verdict.url, url)) answered = verdict.word;
+  }
+  return answered;
 }
 
 /** What an answer on a walk names it by: the title the Job gave it, the take where he picked one, never the address. */
@@ -211,15 +232,24 @@ export function walkCardsOf(session: Session): SessionThreadRow[] {
     .map((walk): SessionThreadRow => {
       const read = readOf(walk.build);
       const noted = walk.build?.noted;
+      const answered = answeredSinceShown(rows, walk.url);
       return {
         id: `walk-card:${walk.url}`,
         at: walk.at,
         kind: "walk",
         form: "card",
+        url: walk.url,
         title: walk.title === "" ? (walkOf(walk.url) ?? walk.url) : walk.title,
         read,
-        // While the Job changes it for his notes, the card folds itself to its line.
-        folded: read === "changing" || read === "building_changes",
+        // While the Job changes it for his notes, or once he answered it, the card folds itself to its line.
+        folded: read === "changing" || read === "building_changes" || answered !== undefined,
+        ...(answered === undefined
+          ? {}
+          : {
+              answered,
+            }),
+        // Approve and Ask for changes take a press on a built walk he has not answered, and not on one with takes.
+        answerable: answered === undefined && !walk.takes && BUILT.includes(read),
         ...(walk.brief === undefined || walk.brief.trim() === ""
           ? {}
           : {

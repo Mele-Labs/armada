@@ -1925,6 +1925,31 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
   overflow-wrap: anywhere;
 }
 
+/* A walk card's answers: Approve and Ask for changes at the card's foot, each a thumb's height, and the note box over them. */
+.pk-walk__answers {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  border-top: var(--border-width) solid var(--border-subtle);
+}
+.pk-walk__note {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+.pk-walk__acts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-2);
+}
+.pk-walk__acts .armada-button {
+  height: auto;
+  min-height: var(--space-12);
+  padding-block: var(--space-2);
+  white-space: normal;
+}
+
 /* A walk card's step pictures: one row that scrolls across, each at its own aspect at one height, a skeleton while it is read. */
 .pk-walk-shots {
   display: flex;

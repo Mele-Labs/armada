@@ -50,6 +50,7 @@
 
 .pk-walk__kind,
 .pk-walk__read,
+.pk-walk__answered,
 .pk-walk__asked-chip {
   display: inline-flex;
   flex: none;
@@ -97,6 +98,12 @@
 .pk-walk__read {
   background: var(--ground);
   color: var(--ink);
+}
+
+/* His Approve or Ship it, where the card folds to the line that says so. */
+.pk-walk__answered {
+  background: var(--status-completed-success-bg);
+  color: var(--status-completed-success);
 }
 
 .pk-walk__turn {

@@ -1298,6 +1298,12 @@ export function rowsOfThread(
             : {
                 brief: row.brief,
               }),
+          // A walk with takes is answered in its window, so its card answers nothing.
+          ...(row.variations === undefined || row.variations.length === 0
+            ? {}
+            : {
+                takes: row.variations.length,
+              }),
         });
         break;
       case "started":

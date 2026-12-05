@@ -1,8 +1,18 @@
 import { describe, expect, it } from "vitest";
 
+import { message } from "./fixture/wire";
 import { walksJob } from "./fixture/walks";
 import { sessionOfThread } from "./thread";
-import { askedOf, readOf, sameWalk, walkCardsOf, walkCarded } from "./walks";
+import {
+  approvedText,
+  askedOf,
+  askedText,
+  readOf,
+  sameWalk,
+  walkCardsOf,
+  walkCarded,
+  walkRowOf,
+} from "./walks";
 import type { WaitingItem, WalkBuild } from "./wire";
 
 const built = (more: Partial<WalkBuild>): WalkBuild => ({
@@ -73,6 +83,7 @@ describe("the cards a thread ends in", () => {
       "Account page",
       "Side chat",
       "Pane split",
+      "Toggle row",
     ]);
     expect(cards[0]).toMatchObject({
       form: "card",
@@ -96,5 +107,130 @@ describe("the cards a thread ends in", () => {
     expect(walkCarded(session, item("armada://walk/needs-band"))).toBe(true);
     expect(walkCarded(session, item("http://127.0.0.1:5173/?walk=phone-home"))).toBe(false);
     expect(walkCarded(session, item("armada://walk/slot-pool"))).toBe(false);
+  });
+});
+
+describe("a walk's answers", () => {
+  const NOW = Date.parse("2026-12-04T12:00:00Z");
+  const BAND = "armada://walk/needs-band";
+  const later = (...words: string[]) => {
+    const job = walksJob(NOW);
+    words.forEach((text, at) => {
+      job.thread.rows.push(message(`late-${String(at)}`, "2026-12-04T11:59:00Z", "you", text));
+    });
+    return sessionOfThread(job.thread);
+  };
+  const card = (session: ReturnType<typeof later>, title: string) => {
+    const found = walkCardsOf(session).find((one) => one.kind === "walk" && one.title === title);
+    expect(found?.kind === "walk" && found.form === "card").toBe(true);
+    return found as Extract<
+      NonNullable<typeof found>,
+      {
+        kind: "walk";
+      }
+    > & {
+      form: "card";
+    };
+  };
+
+  it("sends the lines the Mac sends, which Fleet and his thread read back", () => {
+    expect(approvedText(BAND)).toBe("Approved: armada://walk/needs-band");
+    expect(askedText(BAND, "Make it one line.")).toBe(
+      "Changes asked on the walk armada://walk/needs-band:\n\nMake it one line.",
+    );
+    expect(askedOf(askedText(BAND, "Make it one line."))).toEqual({
+      url: BAND,
+      note: "Make it one line.",
+    });
+  });
+
+  it("takes a press on a built walk nobody has answered, and not on one still building or changing", () => {
+    const session = later();
+    for (const [title, answerable] of [
+      [
+        "Needs you band",
+        true,
+      ],
+      [
+        "Side chat",
+        true,
+      ],
+      [
+        "Pane split",
+        true,
+      ],
+      [
+        "Job rail",
+        false,
+      ],
+      [
+        "Waiting card",
+        false,
+      ],
+      [
+        "Account page",
+        false,
+      ],
+    ] as const)
+      expect(card(session, title), title).toMatchObject({
+        answerable,
+      });
+  });
+
+  it("folds a walk he approved to its Approved line, with no press, until Fleet closes it", () => {
+    const approved = card(later(approvedText(BAND)), "Needs you band");
+    expect(approved).toMatchObject({
+      folded: true,
+      answered: "Approved",
+      answerable: false,
+    });
+    const shipped = card(later(`Shipped: ${BAND}`), "Needs you band");
+    expect(shipped).toMatchObject({
+      folded: true,
+      answered: "Shipped",
+      answerable: false,
+    });
+    // The Approve in the fixture's thread already stands for Toggle row.
+    expect(card(later(), "Toggle row")).toMatchObject({
+      folded: true,
+      answered: "Approved",
+      answerable: false,
+    });
+  });
+
+  it("leaves a walk he asked changes on to his line, and stands the new card under it once the Job shows it again", () => {
+    const rows = later(askedText(BAND, "Make it one line.")).rows;
+    const asked = rows.at(-1)!;
+    expect(walkRowOf(asked, rows)).toMatchObject({
+      form: "asked",
+      title: "Needs you band",
+      note: "Make it one line.",
+    });
+    expect(
+      walkCardsOf(later(askedText(BAND, "Make it one line."))).some(
+        (one) => one.kind === "walk" && one.title === "Needs you band",
+      ),
+    ).toBe(false);
+    // The fixture's Needs you band was asked on, then shown again: its card stands, unanswered.
+    expect(card(later(), "Needs you band")).toMatchObject({
+      answerable: true,
+    });
+  });
+
+  it("takes no press on a walk with takes", () => {
+    const job = walksJob(NOW);
+    const shown = job.thread.rows.find((one) => one.kind === "window" && one.id === "w1-18")!;
+    Object.assign(shown, {
+      variations: [
+        {
+          letter: "A",
+          name: "Pennant",
+          url: "armada://walk/needs-band?take=A",
+        },
+      ],
+    });
+    expect(card(sessionOfThread(job.thread), "Needs you band")).toMatchObject({
+      answerable: false,
+    });
   });
 });
