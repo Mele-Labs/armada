@@ -105,6 +105,20 @@ impl JobView {
     /// An option or the Other row: a box that is on or off, in the deck's hue.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn choice_row(&self, id: String, number: usize, label: &str, description: &str, on: bool, multi: bool, chip: Option<&str>, look: &Look) -> gpui::Stateful<gpui::Div> {
+        let words = div()
+            .flex_1()
+            .flex()
+            .flex_col()
+            .min_w_0()
+            .child(div().text_size(look.length(token::TEXT_BASE)).line_height(look.length(token::LEADING_BASE)).font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(label.to_string())))
+            .children((!description.is_empty()).then(|| div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_SUBTLE)).child(SharedString::from(description.to_string()))))
+            .into_any_element();
+        self.choice_row_in(id, number, words, on, multi, chip, look)
+    }
+
+    /// The same row with its own content in place of the label and its words, as Other's typing box.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn choice_row_in(&self, id: String, number: usize, body: AnyElement, on: bool, multi: bool, chip: Option<&str>, look: &Look) -> gpui::Stateful<gpui::Div> {
         let hue = look.color(token::STEP_WAITING);
         div()
             .id(SharedString::from(id))
@@ -123,15 +137,7 @@ impl JobView {
             .child(div().flex_none().font_family(mono(look)).text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_SUBTLE)).child(format!("{number}")))
             // A several-pick question draws a box on every row, filled once the row is picked.
             .children(multi.then(|| super::deck_quiz::checkbox(look, on)))
-            .child(
-                div()
-                    .flex_1()
-                    .flex()
-                    .flex_col()
-                    .min_w_0()
-                    .child(div().text_size(look.length(token::TEXT_BASE)).line_height(look.length(token::LEADING_BASE)).font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(label.to_string())))
-                    .children((!description.is_empty()).then(|| div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_SUBTLE)).child(SharedString::from(description.to_string())))),
-            )
+            .child(body)
             .children(chip.map(|text| kbd(look, text)))
     }
 
@@ -271,16 +277,6 @@ impl JobView {
         // A pictured option is its card above; only options in words are rows.
         let pictured = |n: usize| stills_of.get(n).is_some_and(|option| option.picture.is_some());
         let other_on = deck.other[front];
-        let other = (!no_other).then(|| {
-            let deck_key = key.to_string();
-            labelled(
-                self.choice_row(format!("answer:{key}:{front}:other"), question.options.len() + 1, "Other", "", other_on, multi, target.then_some("\u{2325}E"), look)
-                    .on_click(cx.listener(move |this, _, window, cx| this.deck_other(&deck_key, front, total, multi, window, cx))),
-                role,
-                "Other",
-            )
-            .into_any_element()
-        });
         let skip = if quiz.is_some() {
             Skip::Question
         } else if !can_skip {
@@ -344,6 +340,19 @@ impl JobView {
                     }
                 }))
             });
+        let other = (!no_other).then(|| {
+            let deck_key = key.to_string();
+            // With Other on, its row holds the typing box in place of the word; a press in the box is not a press on the row.
+            let row = match typed_box {
+                Some(boxed) => self
+                    .choice_row_in(format!("answer:{key}:{front}:other"), question.options.len() + 1, div().flex_1().min_w_0().on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation()).child(boxed).into_any_element(), other_on, multi, None, look)
+                    .on_click(cx.listener(move |this, _, window, cx| this.deck_other(&deck_key, front, total, multi, window, cx))),
+                None => self
+                    .choice_row(format!("answer:{key}:{front}:other"), question.options.len() + 1, "Other", "", other_on, multi, target.then_some("\u{2325}E"), look)
+                    .on_click(cx.listener(move |this, _, window, cx| this.deck_other(&deck_key, front, total, multi, window, cx))),
+            };
+            labelled(row, role, "Other").into_any_element()
+        });
         let note_box = (!matches!(source, Source::Waiting(_))).then(|| self.box_of(&format!("dnote:{key}:{front}"), Mode::Note, "Note", look, cx)).flatten();
         let talking = quiz.is_some() && deck.talking == Some(front);
         let talk = quiz.as_ref().and_then(|card| self.quiz_talk(id, key, front, card, talking, look, cx));
@@ -369,7 +378,6 @@ impl JobView {
                     Role::Group,
                     "Options",
                 ))
-                .children(typed_box)
                 .children(note_box)
                 .children(said.map(|why| refusal(look, key, why)))
                 .children(frame.map(|frame| {
