@@ -185,10 +185,12 @@ fn limits(five: (u32, Band, &str), week: (u32, Band, &str)) -> Usage {
 fn harnesses_fixture() -> Vec<Harness> {
     let mut proxy = Reading::new(28, Band::Normal, Some("9d 6h"));
     proxy.spend = Some("$14.00 of $50.00 spent".into());
+    // The ids the adapter hands over are the shipped marks' own, taken in file order since no source here spells a vendor.
+    let mark = |at: usize| crate::assets::MARKS.get(at).map(|(id, _)| (*id).into()).unwrap_or_default();
     vec![
-        Harness { name: face::PRIMARY_AGENT.into(), hue: Hue::Primary, five: Some(Reading::new(42, Band::Normal, Some("2h 14m"))), week: Some(Reading::new(71, Band::Normal, Some("2d 17h"))), jobs: 4 },
-        Harness { name: "Codex".into(), hue: Hue::Second, five: Some(Reading::new(18, Band::Normal, Some("3h 40m"))), week: Some(Reading::new(9, Band::Normal, Some("5d 4h"))), jobs: 2 },
-        Harness { name: "LiteLLM".into(), hue: Hue::Proxy, five: None, week: Some(proxy), jobs: 1 },
+        Harness { name: "Agent CLI".into(), icon: mark(0), hue: Hue::Primary, five: Some(Reading::new(42, Band::Normal, Some("2h 14m"))), week: Some(Reading::new(71, Band::Normal, Some("2d 17h"))), jobs: 4 },
+        Harness { name: "Codex".into(), icon: mark(1), hue: Hue::Second, five: Some(Reading::new(18, Band::Normal, Some("3h 40m"))), week: Some(Reading::new(9, Band::Normal, Some("5d 4h"))), jobs: 2 },
+        Harness { name: "LiteLLM".into(), icon: "train-front".into(), hue: Hue::Proxy, five: None, week: Some(proxy), jobs: 1 },
     ]
 }
 

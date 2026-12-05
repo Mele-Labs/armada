@@ -152,13 +152,16 @@ impl Reading {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Harness {
     pub name: SharedString,
+    /// The glyph id the wire handed over for it; empty where none came, and the row keeps its colour dot.
+    pub icon: SharedString,
     pub hue: Hue,
     pub five: Option<Reading>,
     pub week: Option<Reading>,
     pub jobs: usize,
 }
 
-/// What the machine's own agent CLI is called where the wire names no one: its windows are `PlanUsage.windows`.
+/// What the machine's own agent CLI is called where the wire names none (`PlanUsage.agent`): its windows are
+/// `PlanUsage.windows`.
 pub const PRIMARY_AGENT: &str = "Default agent";
 
 fn reading_of(window: &ipc::PlanWindow, now: DateTime<Utc>) -> Reading {
@@ -179,7 +182,8 @@ pub fn harnesses_of(read: Option<&ipc::PlanUsage>, jobs: &[ipc::SessionRecord], 
     let own = jobs.iter().filter(|job| job.state == ipc::SessionState::Live && job.mac.is_none() && !named.contains(&job.harness.as_str())).count();
     let window = |windows: &[ipc::PlanWindow], kinds: &[&str]| windows.iter().find(|one| kinds.contains(&one.kind.as_str())).map(|one| reading_of(one, now));
     let mut rows = vec![Harness {
-        name: PRIMARY_AGENT.into(),
+        name: if read.agent.is_empty() { PRIMARY_AGENT.into() } else { read.agent.clone().into() },
+        icon: read.agent_icon.clone().into(),
         hue: Hue::Primary,
         five: window(&read.windows, &["five_hour"]),
         week: window(&read.windows, &["seven_day"]),
@@ -192,6 +196,7 @@ pub fn harnesses_of(read: Option<&ipc::PlanUsage>, jobs: &[ipc::SessionRecord], 
         }
         Harness {
             name: one.name.clone().into(),
+            icon: one.icon.clone().into(),
             hue: match one.mark {
                 ipc::HarnessMark::SecondAgent => Hue::Second,
                 ipc::HarnessMark::SpendProxy => Hue::Proxy,
@@ -1181,5 +1186,37 @@ mod tests {
         crate::settings::time::hold(r#"{"hour12":false,"seconds":false,"date":true}"#);
         assert_eq!(built_said(&at(today)), today.format("%b %-d %H:%M").to_string());
         assert_eq!(built_said(&Instant::carried("not a time")), "not a time");
+    }
+
+    fn second_agent_reading(agent: &str, agent_icon: &str) -> ipc::PlanUsage {
+        let window = |kind: &str, percent: u32| ipc::PlanWindow { kind: kind.into(), percent_used: percent, resets_at: None, band: Default::default() };
+        ipc::PlanUsage {
+            windows: vec![window("five_hour", 42)],
+            harnesses: vec![ipc::HarnessUsage {
+                name: "Second".into(),
+                mark: ipc::HarnessMark::SecondAgent,
+                icon: "second-mark".into(),
+                jobs_on: String::new(),
+                windows: vec![window("five_hour", 18)],
+                spend: None,
+                read_at: None,
+            }],
+            agent: agent.into(),
+            agent_icon: agent_icon.into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_first_row_takes_the_name_and_mark_the_wire_names_and_each_row_its_own_mark() {
+        let rows = harnesses_of(Some(&second_agent_reading("Own agent", "own-mark")), &[], Utc::now());
+        let named: Vec<(&str, &str)> = rows.iter().map(|row| (row.name.as_ref(), row.icon.as_ref())).collect();
+        assert_eq!(named, [("Own agent", "own-mark"), ("Second", "second-mark")]);
+    }
+
+    #[test]
+    fn a_wire_that_names_no_own_agent_keeps_the_stand_in_name_and_no_mark() {
+        let rows = harnesses_of(Some(&second_agent_reading("", "")), &[], Utc::now());
+        assert_eq!((rows[0].name.as_ref(), rows[0].icon.as_ref()), (PRIMARY_AGENT, ""));
     }
 }

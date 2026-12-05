@@ -3,12 +3,13 @@
 
 use gpui::{
     anchored, canvas, deferred, div, point, prelude::*, px, Anchor, AnimationExt as _, AnyElement, Bounds, Context, FontWeight, Hsla,
-    PathBuilder, Pixels, Point, Role, SharedString,
+    PathBuilder, Pixels, Point, Role, SharedString, svg,
 };
 
 use super::face::{offer_of, toast_of, Band, Harness, Hue, Limit, Reading, Remedy, Usage};
 use super::parts::{glyph, kbd, mono, no_drag, small, tip, Btn, Weight};
 use super::TitleBar;
+use crate::assets::glyph_path;
 use crate::labels::labelled;
 use crate::look::{token, Look, Token};
 
@@ -399,7 +400,11 @@ impl TitleBar {
                                 .flex()
                                 .items_center()
                                 .tooltip(tip(one.name.clone()))
-                                .child(div().size(look.length(token::SPACE_2)).rounded_full().bg(ink)),
+                                .child(if one.icon.is_empty() {
+                                    div().size(look.length(token::SPACE_2)).rounded_full().bg(ink).into_any_element()
+                                } else {
+                                    svg().path(glyph_path(&one.icon)).size(look.length(token::SPACE_3)).flex_none().text_color(ink).into_any_element()
+                                }),
                             Role::Image,
                             one.name.clone(),
                         ))

@@ -2,7 +2,7 @@
 
 **Part of:** [Protocol: the Fleet/Bridge seam](../protocol.md).
 
-**Additive only**: one field on `PlanUsage`, three types, no operation and no event kind.
+**Additive only**: three fields on `PlanUsage`, three types, no operation and no event kind.
 The protocol ID moves with `crates/ipc/src`, and there is no number to take.
 An absent `harnesses` is the agent CLI alone, which is every reading before 5 Dec 2026, so a Bridge or a kept reading from before reads as it did.
 What is read, and where, is the adapter's (`crates/adapters/src/codex_usage.rs`); Fleet and the wire spell no path and no vendor.
@@ -10,11 +10,14 @@ What is read, and where, is the adapter's (`crates/adapters/src/codex_usage.rs`)
 | Where | Carries | Notes |
 | --- | --- | --- |
 | `PlanUsage.harnesses` | `HarnessUsage`, one per harness besides the agent CLI that is signed in | In the order Bridge draws them. `windows` stay the agent CLI's |
-| `HarnessUsage` | `name`, `mark`, `jobs_on?`, `windows`, `spend?`, `read_at?` | `windows` are `PlanWindow`s, banded by Fleet as the agent CLI's are |
+| `PlanUsage.agent`, `agent_icon` | The agent CLI's name and glyph id, both absent while no row is | Set from the adapter beside the first row, so Bridge names it and draws it without spelling either |
+| `HarnessUsage` | `name`, `mark`, `icon?`, `jobs_on?`, `windows`, `spend?`, `read_at?` | `windows` are `PlanWindow`s, banded by Fleet as the agent CLI's are |
 | `HarnessMark` | `second_agent` or `spend_proxy` | Which mark and colour Bridge draws, so Bridge names no vendor |
 | `PlanSpend` | `spent_cents`, `budget_cents?` | A proxy's spend beside its `spend_limit` window |
 
 `name` is the adapter's, as a person knows it, for the row's tooltip.
+`icon` is the id of the glyph the row is drawn as, also the adapter's: a lucide name, or a mark under `packages/icons/marks/`.
+Bridge draws the id it is handed and spells no vendor, which the gate refuses outside the adapters.
 `jobs_on` is the harness a running Job names in `SessionRecord.harness` whose turns spend the row, so Bridge counts a row's Jobs from the rows it already holds.
 
 ## A row only while it is signed in

@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 
 use adapter_traits::{DroneEvent, Secret};
 use adapters::{CodexProxy, CodexReading, HostedHarness};
-use api::HostedSessions;
+use api::{HostedSessions, Settings};
 use ipc::{HarnessMark, HarnessProxy, HarnessSignedIn, PlanSpend, PlanWindow, RingBand, SessionMode, SignInHarness, StartSession};
 
 use fleet::harness_setup::{ProxyKeys, SetupRun};
@@ -110,10 +110,14 @@ async fn a_codex_turn_fills_its_row_and_the_jobs_context_and_leaves_the_agent_cl
     let home = TempDir::new();
     codex_installed(&rig, &home);
     assert!(rig.fleet.hosts().plan_usage().harnesses.is_empty(), "no row before it is signed in");
+    assert!(rig.fleet.hosts().plan_usage().agent.is_empty(), "the agent CLI is named beside a row and not before");
 
     rig.fleet.harness_sign_in_read().await;
-    let rows = rig.fleet.hosts().plan_usage().harnesses;
+    let named = rig.fleet.hosts().plan_usage();
+    assert_eq!((named.agent.as_str(), named.agent_icon.as_str()), (HostedHarness::AgentCli.name(), HostedHarness::AgentCli.icon()));
+    let rows = named.harnesses;
     assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].icon, HostedHarness::Codex.icon());
     assert_eq!((rows[0].mark, rows[0].name.as_str(), rows[0].jobs_on.as_str()), (HarnessMark::SecondAgent, adapters::CODEX_HARNESS_NAME, HostedHarness::Codex.name()));
     assert!(rows[0].windows.is_empty() && rows[0].read_at.is_none());
 
@@ -163,7 +167,7 @@ async fn a_proxy_sign_in_swaps_codexs_row_for_the_proxys_with_its_spend_and_neve
     let usage = rig.fleet.hosts().plan_usage();
     assert_eq!(usage.harnesses.len(), 1, "an account and a proxy are never both signed in");
     let row = &usage.harnesses[0];
-    assert_eq!((row.mark, row.name.as_str()), (HarnessMark::SpendProxy, adapters::CODEX_PROXY_NAME));
+    assert_eq!((row.mark, row.name.as_str(), row.icon.as_str()), (HarnessMark::SpendProxy, adapters::CODEX_PROXY_NAME, adapters::CODEX_PROXY_ICON));
     assert_eq!(row.spend, Some(PlanSpend { spent_cents: 1_420, budget_cents: Some(5_000) }));
     assert_eq!(row.windows.iter().map(|one| (one.kind.as_str(), one.percent_used)).collect::<Vec<_>>(), [("spend_limit", 28)]);
     assert!(!ipc::encode(&usage).unwrap().contains(KEY), "the key was answered");

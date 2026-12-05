@@ -39,6 +39,13 @@ pub struct PlanUsage {
     /// alone, as before 5 Dec 2026.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub harnesses: Vec<HarnessUsage>,
+    /// The agent CLI whose `windows` these are, as a person knows it, from the adapter. Set while
+    /// `harnesses` has a row, so Bridge names the first row without spelling it. Empty otherwise.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub agent: String,
+    /// The glyph id for `agent`, which Bridge draws as it is handed. Empty where `agent` is.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub agent_icon: String,
 }
 
 /// One harness's windows: a second agent CLI's plan, or a proxy's spend.
@@ -48,6 +55,10 @@ pub struct HarnessUsage {
     pub name: String,
     /// Which mark and colour Bridge draws it in.
     pub mark: HarnessMark,
+    /// The glyph id Bridge draws it as, from the adapter, so Bridge spells no vendor. Empty where the
+    /// adapter names none, and Bridge draws no glyph.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub icon: String,
     /// The harness a running Job names in `SessionRecord.harness` whose turns spend these windows.
     /// Empty where no Job's do now, as an account's while Jobs run through a proxy.
     #[serde(default, skip_serializing_if = "String::is_empty")]
@@ -101,6 +112,7 @@ mod tests {
         let row = HarnessUsage {
             name: String::from("Proxy"),
             mark: HarnessMark::SpendProxy,
+            icon: String::from("train-front"),
             jobs_on: String::from("second"),
             windows: vec![PlanWindow { kind: "spend_limit".into(), percent_used: 28, resets_at: None, band: Default::default() }],
             spend: Some(PlanSpend { spent_cents: 1_400, budget_cents: Some(5_000) }),
@@ -111,5 +123,16 @@ mod tests {
         assert!(written.contains(r#""mark":"spend_proxy""#), "{written}");
         let read: PlanUsage = crate::decode("a reading", written.as_bytes()).expect("it reads");
         assert_eq!(read, usage);
+    }
+
+    #[test]
+    fn the_own_agent_and_each_icon_are_carried_and_left_off_when_empty() {
+        let usage = PlanUsage { agent: String::from("Agent"), agent_icon: String::from("bot"), ..Default::default() };
+        let written = crate::encode(&usage).expect("it writes");
+        assert!(written.contains(r#""agent":"Agent""#) && written.contains(r#""agent_icon":"bot""#), "{written}");
+        let read: PlanUsage = crate::decode("a reading", written.as_bytes()).expect("it reads");
+        assert_eq!(read, usage);
+        let bare = crate::encode(&PlanUsage::default()).expect("it writes");
+        assert!(!bare.contains("agent"), "{bare}");
     }
 }

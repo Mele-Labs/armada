@@ -25,6 +25,9 @@ pub const CODEX_ACCOUNT_NAME: &str = "ChatGPT";
 /// The proxy Codex may sign in through, as a person knows it.
 pub const CODEX_PROXY_NAME: &str = "LiteLLM";
 
+/// The glyph the proxy is drawn as: a train, as the proxy's own mark is, with no emoji.
+pub const CODEX_PROXY_ICON: &str = "train-front";
+
 /// The provider id the proxy is configured under, in `model_provider` and `model_providers.<id>`.
 const PROVIDER: &str = "litellm";
 

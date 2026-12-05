@@ -96,7 +96,7 @@ pub use codex_turns::{render_codex, render_codex_through, run_turns, CODEX_HARNE
 mod codex_setup;
 pub use codex_setup::{
     ask_proxy_models, codex_on, codex_sign_in_args, codex_signed_in_args, no_codex_installer, proxy_key_into, CodexInstaller,
-    CodexProxy, CodexProxyKeys, BREW_PLACES, CODEX_ACCOUNT_NAME, CODEX_PROXY_KEY_ENV, CODEX_PROXY_NAME, CODEX_PROXY_SERVICE,
+    CodexProxy, CodexProxyKeys, BREW_PLACES, CODEX_ACCOUNT_NAME, CODEX_PROXY_ICON, CODEX_PROXY_KEY_ENV, CODEX_PROXY_NAME, CODEX_PROXY_SERVICE,
 };
 /// What Codex's plan and the proxy's budget have used, read after a turn.
 mod codex_usage;

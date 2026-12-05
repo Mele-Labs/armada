@@ -18,21 +18,25 @@ pub(super) fn restored(rows: &mut [ipc::HarnessUsage], kept: Vec<ipc::HarnessUsa
 }
 
 impl Hosts {
-    /// The rows made `signed_in`, each `(mark, name, jobs_on)`: a row whose mark still is keeps what
-    /// was read of it. `Some` of the reading where that moved it.
-    pub fn harnesses_signed_in(&self, signed_in: Vec<(ipc::HarnessMark, String, String)>) -> Option<ipc::PlanUsage> {
+    /// The rows made `signed_in`, each `(mark, name, icon, jobs_on)`: a row whose mark still is keeps
+    /// what was read of it. The agent CLI is named beside them while any row is. `Some` of the reading
+    /// where that moved it.
+    pub fn harnesses_signed_in(&self, signed_in: Vec<(ipc::HarnessMark, String, String, String)>) -> Option<ipc::PlanUsage> {
         let mut held = self.plan.lock().expect("the reading is not held across a panic");
         let rows: Vec<ipc::HarnessUsage> = signed_in
             .into_iter()
-            .map(|(mark, name, jobs_on)| match held.harnesses.iter().find(|row| row.mark == mark) {
-                Some(row) => ipc::HarnessUsage { name, jobs_on, ..row.clone() },
-                None => ipc::HarnessUsage { name, mark, jobs_on, windows: Vec::new(), spend: None, read_at: None },
+            .map(|(mark, name, icon, jobs_on)| match held.harnesses.iter().find(|row| row.mark == mark) {
+                Some(row) => ipc::HarnessUsage { name, icon, jobs_on, ..row.clone() },
+                None => ipc::HarnessUsage { name, mark, icon, jobs_on, windows: Vec::new(), spend: None, read_at: None },
             })
             .collect();
-        if rows == held.harnesses {
+        let own = adapters::HostedHarness::AgentCli;
+        let (agent, agent_icon) = if rows.is_empty() { (String::new(), String::new()) } else { (own.name().to_string(), own.icon().to_string()) };
+        if rows == held.harnesses && agent == held.agent {
             return None;
         }
         held.harnesses = rows;
+        (held.agent, held.agent_icon) = (agent, agent_icon);
         Some(held.clone())
     }
 

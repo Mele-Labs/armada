@@ -19,15 +19,15 @@ pub(super) const SPEND_EVERY: Duration = Duration::from_secs(3 * 60);
 
 impl Fleet {
     /// The rows Codex's sign-in makes: its account's plan, or the proxy's budget, never both.
-    fn harness_rows_now(&self) -> Vec<(HarnessMark, String, String)> {
+    fn harness_rows_now(&self) -> Vec<(HarnessMark, String, String, String)> {
         let codex = HostedHarness::Codex;
         if !self.hosts().processes().installed(codex) {
             return Vec::new();
         }
         let jobs_on = codex.name().to_string();
         match self.harness_setup().held().signed_in {
-            Some(HarnessSignedIn::Account) => vec![(HarnessMark::SecondAgent, adapters::CODEX_HARNESS_NAME.to_string(), jobs_on)],
-            Some(HarnessSignedIn::Proxy) => vec![(HarnessMark::SpendProxy, adapters::CODEX_PROXY_NAME.to_string(), jobs_on)],
+            Some(HarnessSignedIn::Account) => vec![(HarnessMark::SecondAgent, adapters::CODEX_HARNESS_NAME.to_string(), codex.icon().to_string(), jobs_on)],
+            Some(HarnessSignedIn::Proxy) => vec![(HarnessMark::SpendProxy, adapters::CODEX_PROXY_NAME.to_string(), adapters::CODEX_PROXY_ICON.to_string(), jobs_on)],
             None => Vec::new(),
         }
     }

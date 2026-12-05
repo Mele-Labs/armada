@@ -25,7 +25,7 @@ const PROXY: &str = "https://litellm.example.com";
 
 /// The title bar's meter, and the rows of the table its card opens with, on `rings-harnesses`.
 const METER: &str = super::title_bar::FIVE_WEEK;
-const OWN_ROW: &str = "Default agent, 5-hour limit 42%, resets in 2h 14m, Weekly limit 71%, resets in 2d 17h, 4 Jobs";
+const OWN_ROW: &str = "Agent CLI, 5-hour limit 42%, resets in 2h 14m, Weekly limit 71%, resets in 2d 17h, 4 Jobs";
 const SECOND_ROW: &str = "Codex, 5-hour limit 18%, resets in 3h 40m, Weekly limit 9%, resets in 5d 4h, 2 Jobs";
 const PROXY_ROW: &str = "LiteLLM, Weekly limit 28%, resets in 9d 6h, 1 Job";
 
@@ -83,6 +83,6 @@ pub static STEPS: &[Step] = &[
     step("The machine's own agent first: its two limits, when each resets, and the Jobs on it", Verb::Look, "row", OWN_ROW),
     step("Codex has both limits too", Verb::Look, "row", SECOND_ROW),
     step("LiteLLM has a weekly budget and no five-hour window, so that cell stays empty", Verb::Look, "row", PROXY_ROW),
-    step("A mark is its agent's colour, and its tooltip names the agent", Verb::Hover, "img", "LiteLLM"),
+    step("A row's mark is its agent's logo in the colour of its arcs, and its tooltip names the agent", Verb::Hover, "img", "LiteLLM"),
     step("Esc shuts the card and the keys go back to the meter", Verb::Key("escape"), "button", METER),
 ];

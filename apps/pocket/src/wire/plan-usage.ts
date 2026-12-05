@@ -39,6 +39,13 @@ export type PlanUsage = {
    * alone, as before 5 Dec 2026.
    */
   harnesses?: HarnessUsage[];
+  /**
+   * The agent CLI whose `windows` these are, as a person knows it, from the adapter. Set while
+   * `harnesses` has a row, so Bridge names the first row without spelling it. Empty otherwise.
+   */
+  agent?: string;
+  /** The glyph id for `agent`, which Bridge draws as it is handed. Empty where `agent` is. */
+  agent_icon?: string;
 };
 
 /** One harness's windows: a second agent CLI's plan, or a proxy's spend. */
@@ -47,6 +54,11 @@ export type HarnessUsage = {
   name: string;
   /** Which mark and colour Bridge draws it in. */
   mark: HarnessMark;
+  /**
+   * The glyph id Bridge draws it as, from the adapter, so Bridge spells no vendor. Empty where the
+   * adapter names none, and Bridge draws no glyph.
+   */
+  icon?: string;
   /**
    * The harness a running Job names in `SessionRecord.harness` whose turns spend these windows.
    * Empty where no Job's do now, as an account's while Jobs run through a proxy.
