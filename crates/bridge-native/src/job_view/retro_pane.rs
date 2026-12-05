@@ -432,7 +432,7 @@ impl JobView {
                 let items: Vec<Item> = retro.items.iter().map(list_item).collect();
                 let now = Local::now();
                 let draw = |row: &Item, on: bool| match retro.items.iter().find(|one| one.id == row.key) {
-                    Some(item) => self.retro_row(job, retro, row, item, on, now, look, cx),
+                    Some(item) => self.retro_item_row(job, retro, row, item, on, now, look, cx),
                     None => gpui::Empty.into_any_element(),
                 };
                 list.children(self.side_list(job, Tab::Retro, &items, &draw, look, window, cx)).children(self.worked_with(job, look, cx)).into_any_element()
@@ -451,7 +451,7 @@ impl JobView {
 
     /// One item's row in the shared layout, and under it, once pressed, what the item says and the acts on it.
     #[allow(clippy::too_many_arguments)]
-    fn retro_row(&self, job: &SharedString, retro: &Retro, row: &Item, item: &RetroItem, on: bool, now: chrono::DateTime<Local>, look: &Look, cx: &Context<Self>) -> AnyElement {
+    fn retro_item_row(&self, job: &SharedString, retro: &Retro, row: &Item, item: &RetroItem, on: bool, now: chrono::DateTime<Local>, look: &Look, cx: &Context<Self>) -> AnyElement {
         let opened = self.pages.get(job).is_some_and(|page| page.bands.goal.retro.open.contains(&item.id));
         let stand = stand_of(item);
         let said = labelled(
