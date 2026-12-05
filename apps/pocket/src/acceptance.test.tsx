@@ -34,6 +34,7 @@ import {
   uatJob,
   type FixtureMac,
 } from "./fixture/wire";
+import { WALKS_JOB, walksJob } from "./fixture/walks";
 import { signedMessage } from "./signing";
 
 const STUDIO = "https://studio.tail0.ts.net";
@@ -2102,6 +2103,303 @@ describe("a draft Job, and the acts on a Job", {
           {
             kind: "needs_rework",
             words: "The dots are too small.",
+          },
+        ]),
+      );
+    });
+  });
+
+  describe("a walk's card in the thread", () => {
+    const W1 = `/jobs/${encodeURIComponent(STUDIO)}/${WALKS_JOB}`;
+    const seenBefore = globalThis.IntersectionObserver;
+    beforeEach(() => {
+      const studio = macs[STUDIO]!;
+      const walks = walksJob(NOW);
+      studio.live.unshift(walks.listed);
+      studio.needs.unshift(walks.listed);
+      studio.threads[WALKS_JOB] = walks.thread;
+      studio.media = {
+        ...studio.media,
+        [WALKS_JOB]: walks.files,
+      };
+      // A strip reads its pictures once it is on the screen, which happy-dom never says: here every one is.
+      globalThis.IntersectionObserver = class {
+        constructor(private seen: IntersectionObserverCallback) {}
+        observe(target: Element) {
+          this.seen(
+            [
+              {
+                isIntersecting: true,
+                target,
+              } as IntersectionObserverEntry,
+            ],
+            this as unknown as IntersectionObserver,
+          );
+        }
+        disconnect() {}
+      } as unknown as typeof IntersectionObserver;
+    });
+    afterEach(() => {
+      globalThis.IntersectionObserver = seenBefore;
+    });
+    const walks = () => Array.from(host.querySelectorAll<HTMLElement>(".pk-walk"));
+    const walk = (name: string) => walks().find((one) => one.getAttribute("aria-label") === name);
+    const opened = async () => {
+      await open(W1);
+      await vi.waitFor(() => expect(walk("Walk: Needs you band, Ready")).toBeTruthy());
+    };
+
+    it("ends the thread with a card for each walk that waits, in its state, after his Changes asked where he sent them", async () => {
+      await opened();
+      expect(walks().map((one) => one.getAttribute("aria-label"))).toEqual([
+        "Walk: Needs you band, Changes asked",
+        "Walk: Toast pile, Changes asked",
+        "Walk: Needs you band, Ready",
+        "Walk: Job rail, Building",
+        "Walk: Waiting card, Changing",
+        "Walk: Account page, Building your changes",
+        "Walk: Side chat, Ready again",
+        "Walk: Pane split, No change",
+        "Walk: Toggle row, Approved",
+      ]);
+      const ready = walk("Walk: Needs you band, Ready")!;
+      expect(ready.querySelector(".pk-walk__kind")?.textContent).toBe("Walk");
+      expect(ready.querySelector(".pk-walk__read")?.getAttribute("data-read")).toBe("ready");
+      expect(ready.querySelector(".pk-walk__brief")?.textContent).toContain(
+        "one line at every width",
+      );
+      expect(ready.querySelector(".pk-walk__mac")?.textContent).toBe("Opens on the Mac");
+      expect(
+        walk("Walk: Side chat, Ready again")!.querySelector(".pk-walk__noted")?.textContent,
+      ).toBe("Holds your changes");
+      expect(
+        walk("Walk: Pane split, No change")!.querySelector(".pk-walk__noted")?.textContent,
+      ).toBe("The Job made no change since your notes");
+      expect(walk("Walk: Job rail, Building")!.querySelector(".pk-walk__turn")).toBeTruthy();
+    });
+
+    it("folds a walk the Job is changing for his notes to one line", async () => {
+      await opened();
+      for (const name of [
+        "Walk: Waiting card, Changing",
+        "Walk: Account page, Building your changes",
+      ]) {
+        expect(walk(name)!.querySelector(".pk-walk__fold")).toBeTruthy();
+        expect(walk(name)!.querySelector(".pk-walk__mac")).toBeNull();
+      }
+    });
+
+    it("folds his Changes asked to a line with his note", async () => {
+      await opened();
+      const asked = walk("Walk: Toast pile, Changes asked")!;
+      expect(asked.querySelector(".pk-walk__asked-chip")?.textContent).toBe("Changes asked");
+      expect(asked.querySelector(".pk-walk__asked-note")?.textContent).toBe(
+        "Stack the toasts from the bottom.",
+      );
+    });
+
+    it("keeps each showing a line where it was shown, and his Approve and Ship it under the walk's title", async () => {
+      await opened();
+      expect(
+        Array.from(host.querySelectorAll(".pk-walk-shown__title")).map((one) => one.textContent),
+      ).toEqual([
+        "Slot pool",
+        "Plan usage rings",
+        "Needs you band",
+        "Toast pile",
+        "Settings overlay",
+        "Job rail",
+        "Waiting card",
+        "Account page",
+        "Side chat",
+        "Pane split",
+        "Toggle row",
+        "Phone home page",
+        "Needs you band",
+      ]);
+      expect(
+        Array.from(host.querySelectorAll(".armada-session-did")).map((one) => [
+          one.querySelector(".armada-session-did__eyebrow")?.textContent,
+          one.querySelector(".armada-session-did__target")?.textContent,
+        ]),
+      ).toEqual([
+        [
+          "Approved",
+          "Slot pool",
+        ],
+        [
+          "Shipped",
+          "Plan usage rings",
+        ],
+        [
+          "Approved",
+          "Toggle row",
+        ],
+      ]);
+    });
+
+    it("draws a built walk's step pictures as a strip, read from the Mac by each picture's path", async () => {
+      await opened();
+      const shots = (name: string) =>
+        walk(name)?.querySelectorAll(".pk-walk-shots__shot").length ?? 0;
+      await vi.waitFor(() => expect(shots("Walk: Needs you band, Ready")).toBe(3));
+      await vi.waitFor(() => expect(shots("Walk: Side chat, Ready again")).toBe(2));
+      await vi.waitFor(() => expect(shots("Walk: Pane split, No change")).toBe(1));
+      for (const name of [
+        "Walk: Job rail, Building",
+        "Walk: Waiting card, Changing",
+      ])
+        expect(walk(name)!.querySelector(".pk-walk-shots")).toBeNull();
+      const asked = sent
+        .filter((one) => one.target.startsWith("/api/sessions/shown?"))
+        .map((one) => new URL(one.target, STUDIO).searchParams.get("path"));
+      expect(asked).toContain(
+        "/Users/user/Library/Application Support/Armada/walk-builds/armada/shots/3f9c2ab/needs-band/2.png",
+      );
+    });
+
+    it("opens a step over the screen with its words, and a swipe goes to the next", async () => {
+      await opened();
+      const card = walk("Walk: Needs you band, Ready")!;
+      await vi.waitFor(() => expect(card.querySelectorAll(".pk-walk-shots__shot")).toHaveLength(3));
+      await press(
+        card.querySelector(
+          '[aria-label="Step 2 of 3: The chip stays on the right at a narrow width"]',
+        ),
+      );
+      const viewer = () => document.querySelector<HTMLElement>(".pk-pictures");
+      await vi.waitFor(() => expect(viewer()).toBeTruthy());
+      expect(viewer()!.querySelector(".pk-pictures__title")?.textContent).toBe("Step 2 of 3");
+      expect(viewer()!.querySelector(".pk-pictures__said")?.textContent).toBe(
+        "The chip stays on the right at a narrow width",
+      );
+      const stage = viewer()!.querySelector<HTMLElement>(".pk-pictures__stage")!;
+      stage.setPointerCapture = () => undefined;
+      const pointer = (kind: string, x: number) =>
+        stage.dispatchEvent(
+          new PointerEvent(kind, {
+            bubbles: true,
+            pointerId: 1,
+            clientX: x,
+            clientY: 200,
+          }),
+        );
+      await act(async () => {
+        pointer("pointerdown", 300);
+        pointer("pointermove", 120);
+        pointer("pointerup", 100);
+      });
+      await vi.waitFor(() =>
+        expect(viewer()!.querySelector(".pk-pictures__title")?.textContent).toBe("Step 3 of 3"),
+      );
+      // The build wrote no words for the last step: none are drawn under it.
+      expect(viewer()!.querySelector(".pk-pictures__said")).toBeNull();
+      await press(viewer()!.querySelector('[aria-label="Close"]'));
+      await vi.waitFor(() => expect(viewer()).toBeNull());
+    });
+
+    const typeInto = async (element: HTMLTextAreaElement | null, value: string) => {
+      expect(element).toBeTruthy();
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(
+          element,
+          value,
+        );
+        element!.dispatchEvent(
+          new Event("input", {
+            bubbles: true,
+          }),
+        );
+      });
+    };
+    const answers = (name: string) =>
+      Array.from(walk(name)?.querySelectorAll(".pk-walk__acts button") ?? []).map((one) =>
+        one.textContent?.trim(),
+      );
+
+    it("answers a built walk with Approve and Ask for changes, and no other walk, and says to open the page on the Mac", async () => {
+      await opened();
+      for (const name of [
+        "Walk: Needs you band, Ready",
+        "Walk: Side chat, Ready again",
+        "Walk: Pane split, No change",
+      ])
+        expect(answers(name), name).toContain("Approve");
+      expect(answers("Walk: Pane split, No change")).toEqual([
+        "Ask for changes",
+        "Approve",
+      ]);
+      for (const name of [
+        "Walk: Needs you band, Changes asked",
+        "Walk: Toast pile, Changes asked",
+        "Walk: Job rail, Building",
+        "Walk: Waiting card, Changing",
+        "Walk: Account page, Building your changes",
+        "Walk: Toggle row, Approved",
+      ])
+        expect(walk(name)!.querySelector("textarea, .pk-walk__acts"), name).toBeNull();
+      expect(
+        Array.from(host.querySelectorAll(".pk-onmac__says")).map((one) => one.textContent),
+      ).toEqual([
+        "Phone home page",
+      ]);
+      expect(posted[STUDIO]).toEqual([]);
+    });
+
+    it("sends the Job `Approved: <walk>` on Approve, and the card folds to its Approved line once the thread holds it", async () => {
+      await opened();
+      await press(button("Approve Pane split"));
+      await vi.waitFor(() =>
+        expect(
+          posted[STUDIO]!.filter((one) => one.path === "/api/sessions/message").map(
+            (one) => one.body,
+          ),
+        ).toEqual([
+          {
+            session_id: WALKS_JOB,
+            text: "Approved: armada://walk/pane-split",
+          },
+        ]),
+      );
+      await vi.waitFor(() => expect(walk("Walk: Pane split, Approved")).toBeTruthy());
+      const folded = walk("Walk: Pane split, Approved")!;
+      expect(folded.querySelector(".pk-walk__answered")?.textContent).toBe("Approved");
+      expect(folded.querySelector(".pk-walk__acts, .pk-walk-shots")).toBeNull();
+    });
+
+    it("opens a note box on Ask for changes, sends nothing until Send, and sends his note with the walk's address", async () => {
+      await opened();
+      const card = () => walk("Walk: Side chat, Ready again")!;
+      await press(button("Ask for changes Side chat"));
+      const box = () =>
+        card().querySelector<HTMLTextAreaElement>(
+          'textarea[aria-label="What should change in Side chat"]',
+        );
+      expect(box()).toBeTruthy();
+      expect(
+        card().querySelector<HTMLButtonElement>('[aria-label="Send the changes to Side chat"]')
+          ?.disabled,
+      ).toBe(true);
+      // Cancel puts the card back as it was.
+      await press(button("Cancel the changes to Side chat"));
+      expect(box()).toBeNull();
+      expect(answers("Walk: Side chat, Ready again")).toEqual([
+        "Ask for changes",
+        "Approve",
+      ]);
+      await press(button("Ask for changes Side chat"));
+      await typeInto(box(), "  Open it beside the thread, not over it.  ");
+      expect(posted[STUDIO]).toEqual([]);
+      await press(button("Send the changes to Side chat"));
+      await vi.waitFor(() =>
+        expect(
+          posted[STUDIO]!.filter((one) => one.path === "/api/sessions/message").map(
+            (one) => one.body,
+          ),
+        ).toEqual([
+          {
+            session_id: WALKS_JOB,
+            text: "Changes asked on the walk armada://walk/side-chat:\n\nOpen it beside the thread, not over it.",
           },
         ]),
       );
