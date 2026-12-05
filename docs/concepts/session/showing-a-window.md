@@ -102,6 +102,8 @@ What follows is read as those commands, and the native Bridge is one declaration
 Each variation is another native walk's address.
 **Fleet builds the native Bridge from the Job's own commit**, so a new screen needs no preview refresh first.
 It takes the commit the Job's slot stands on, so only committed work is built.
+**Where the Job holds more than one slot, it is the slot whose commit holds the walk**: its first slot, then the others, the first whose files name the walk and each take's, else its first, whose build then says the walk is missing.
+A commit in another of its slots does not build the walk again.
 The Job's own warm tree is checked out at that commit, with its `target` cloned from the preview checkout's the first time, so a fix compiles only what the Job changed.
 A tree's `target` is never shared with another tree's: cargo would take one Job's crate as built for the other's.
 The trees used last are kept, as many as `limits.walkBuildsKept` says, and one build runs at a time across Fleet.
@@ -144,6 +146,7 @@ Where the pictures cannot be taken, nothing is kept and the Job is told in Fleet
 **Before the Job's pull request opens**, each look the Job kept is set against its head commit.
 Fleet asks the walk build queue for that commit's binary, plays the walk with `--against` the approved folder, and reads the `LookReport` the binary writes.
 A step that drifted fails the pre-PR check, and the Job is told which steps, with the side by side and difference pictures of each.
+A step that drifted is played again at the commit he approved with the base branch's changes merged in, and only a step that still differs from those pictures is told, so a change that came from main is never the branch's drift.
 The Job either fixes the screen or shows the walk again with `show_window` for a new approval.
 A Job that kept no look has nothing run.
 **A look is set only against a branch it belongs to**: the branch it was approved on, or one whose diff from the base adds a line naming its walk.

@@ -646,3 +646,38 @@ async fn an_open_walk_holds_its_build_and_its_jobs_tree_until_it_ends() {
     let (commits, _) = rig.fleet.walk_builds_held().await;
     assert!(!commits.contains(&commit), "an ended walk holds nothing: {commits:?}");
 }
+
+/// A Job held two slots on 4 Dec 2026, the walk committed in the second, and its walk was built twice
+/// from the first, which had no walk of that name.
+#[tokio::test]
+async fn a_walk_committed_in_the_jobs_second_slot_is_built_from_that_slot_and_moves_only_with_it() {
+    let (rig, id) = walking_slot().await;
+    let first = leased(&rig, &id).await;
+    let second = adapter_traits::slot_path(&rig.root, 2);
+    std::fs::create_dir_all(&second).expect("a slot");
+    std::fs::write(format!("{second}.lease"), format!("branch sessions/walk\nholder job {}\nsince 1\n", id.as_str())).expect("a lease record");
+    let second = PathBuf::from(second);
+    git(&second, &["init", "--quiet"]);
+    let walk = commit(&second, "sidebar");
+    builds_with(&rig, script(&["sidebar"]));
+    let turn_ended = || async {
+        rig.fleet
+            .report_session(ipc::SessionReport { harness: adapters::HOSTED_HARNESS.into(), session_id: id.clone(), fact: ipc::SessionFact::TurnCompleted { said: None } })
+            .await
+            .expect("the turn ended");
+    };
+
+    rig.fleet.show_window(None, shown(&id, URL)).await.expect("shown");
+    built_all(&rig).await;
+    let ready = build_of(&rig, &id, URL).await.expect("a build");
+    assert_eq!((ready.state, ready.commit.as_str()), (WalkBuildState::Ready, walk.as_str()), "built from the slot that holds the walk: {ready:?}");
+
+    commit(&first, "elsewhere");
+    turn_ended().await;
+    assert_eq!(build_of(&rig, &id, URL).await.map(|build| build.commit), Some(walk), "a commit in the other slot does not move it");
+
+    let moved = commit(&second, "more");
+    turn_ended().await;
+    let building = build_of(&rig, &id, URL).await.expect("a build");
+    assert_eq!((building.state, building.commit.as_str()), (WalkBuildState::Building, moved.as_str()));
+}
