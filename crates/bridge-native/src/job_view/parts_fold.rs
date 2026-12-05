@@ -288,6 +288,10 @@ impl Rooted {
     pub(super) fn of(view: gpui::Entity<JobView>) -> Self {
         Rooted(view)
     }
+
+    pub(super) fn view(&self) -> gpui::Entity<JobView> {
+        self.0.clone()
+    }
 }
 
 #[cfg(test)]

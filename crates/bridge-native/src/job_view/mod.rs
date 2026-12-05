@@ -13,6 +13,8 @@
 mod aa;
 mod acts;
 mod artifacts_tab;
+mod side_card;
+mod side_list;
 mod ask_card;
 mod ask_line;
 mod first_card;
@@ -486,10 +488,13 @@ pub struct JobView {
     mock: HashMap<String, HeldThread>,
     /// What the mock's Needs you says for each Job, as Fleet's view would: grouped from the record.
     mock_needs: HashMap<String, ipc::NeedsYou>,
+    /// Acts on a row a Job below raised, waiting for that Job's Needs you to be held, and the one watch of Fleet that runs them.
+    owner_acts: Vec<dock::OwnerAct>,
+    owner_wait: Option<Subscription>,
     /// The sends the mock keeps for a Mac asleep, as Fleet's `GET /queued` would answer.
     mock_queued: ipc::QueuedList,
-    /// Which pull requests the Pull Requests pane draws: open, merged or closed.
-    pull_filter: pulls::PullFilter,
+    /// What the Artifacts, Pull requests and Issues lists keep for each Job: chip, sort, folds and cursor, and their Find boxes.
+    lists: side_list::Lists,
     /// Every answer to a Ready to try card the mock Fleet took, oldest first.
     mock_ready: Vec<ipc::AnswerReadyToTry>,
     /// Every act the mock Fleet was posted, as its path and body, oldest first, for a test to read.
@@ -799,7 +804,7 @@ impl JobView {
             mock,
             mate,
             mock_needs: HashMap::new(),
-            pull_filter: Default::default(),
+            lists: Default::default(),
             mock_queued: if mock_on { crate::mock::queued() } else { Default::default() },
             mock_ready: Vec::new(),
             #[cfg(test)]
@@ -807,6 +812,8 @@ impl JobView {
             #[cfg(test)]
             mock_refusing: Vec::new(),
             mock_refusals: crate::mock::refusals(),
+            owner_acts: Vec::new(),
+            owner_wait: None,
             mock_changes,
             shown: None,
             compact_refused: HashMap::new(),
@@ -1128,6 +1135,7 @@ impl JobView {
     fn sync(&mut self, id: &SharedString, cx: &mut Context<Self>) {
         self.want_needs(id, cx);
         self.want_older_build(id, cx);
+        self.want_started_builds(id, cx);
         self.want_looks(id, cx);
         self.want_retro(id, cx);
         self.want_watches(id, cx);
