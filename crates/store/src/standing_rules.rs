@@ -41,6 +41,11 @@ impl Store {
             .map_err(WriteError::Database)
     }
 
+    /// One rule, retired or not.
+    pub fn standing_rule(&self, id: &str) -> Result<Option<StandingRule>, WriteError> {
+        Ok(self.rules("SELECT id, text, added_by, added_at, retired_at FROM standing_rules WHERE id = ?1", [id])?.into_iter().next())
+    }
+
     /// The rules not retired, oldest first.
     pub fn list_active_standing_rules(&self) -> Result<Vec<StandingRule>, WriteError> {
         self.rules("SELECT id, text, added_by, added_at, retired_at FROM standing_rules WHERE retired_at IS NULL ORDER BY added_at, id", [])

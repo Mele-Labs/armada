@@ -127,6 +127,7 @@ surfaces! {
         DynSessions sessions,
         DynSettings settings,
         DynSharedHome shared_home,
+        DynStandingRulesKept standing_rules,
         DynStory story,
         DynStudios studios,
         DynTeaching teaching,
