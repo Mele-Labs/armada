@@ -249,6 +249,8 @@ pub struct Fleet {
     /// When `origin main` was last fetched, for `get_fleet_build`. Nothing else
     /// of the build is held: the files `scripts/restart` leaves are the record.
     building: crate::building::Building,
+    /// The build this process is, read as it started. See [`crate::running_build`].
+    running_build: crate::running_build::RunningBuild,
     /// The offers' check, one at a time, and what was last said of them. Never written down: the offers are in the store — `crate::previewing`.
     previewing: crate::previewing::Previewing,
     /// The mod list as last published. Never written down: a rescan after a

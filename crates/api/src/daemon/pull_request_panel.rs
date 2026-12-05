@@ -8,7 +8,7 @@
 use std::future::Future;
 
 use ipc::{
-    ForgetReviewSearch, ManifestId, OpenReviewWalk, PullRequestFilePatch, PullRequestFilePatches, PullRequestPage, PullReviewLists,
+    ForgetReviewSearch, ManifestId, OpenReviewWalk, PullRequestFilePatch, PullRequestFilePatches, PullRequestPage, PullRequestSide, PullReviewLists, RepositoryFile,
     PullThreadResolved, RememberedPlace, RememberedPlaces, ResolvePullThread, ReviewRun, ReviewRuns, ReviewTools,
     ReviewWalk, SaveReviewTool, SaveWalkPlace, StartReviewRun, StartReviewSearch, WalkPlaceFound, WritePullRequest,
     PullRequestNote, PullRequestNotes, SavePullRequestNote, SendPullRequestNotes,
@@ -39,6 +39,17 @@ pub trait PullRequestPanel: Send + Sync + 'static {
         number: u64,
         path: String,
     ) -> impl Future<Output = Result<PullRequestFilePatch, Refusal>> + Send;
+
+    /// `get_pull_request_file_content` — one file whole at the pull request's head or its base, as
+    /// text or as a picture. [`Refusal::Unacceptable`] for a file not at that side, over 8 MiB, or
+    /// neither text nor a picture; [`Refusal::Fault`] where the forge would not answer.
+    fn get_pull_request_file_content(
+        &self,
+        manifest_id: ManifestId,
+        number: u64,
+        path: String,
+        side: PullRequestSide,
+    ) -> impl Future<Output = Result<RepositoryFile, Refusal>> + Send;
 
     /// `get_pull_request_patches` — every file's patch, in the forge's order.
     /// [`Refusal::Fault`] where the forge would not answer.

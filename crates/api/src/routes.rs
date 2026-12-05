@@ -238,6 +238,10 @@ fn surface(served: Served) -> Router {
             get(crate::pull_request_panel::get_pull_request_patches),
         )
         .route(
+            "/pull_request_file_contents/:repository/:number",
+            get(crate::pull_request_panel::get_pull_request_file_content),
+        )
+        .route(
             "/pull_request_commit_patches/:repository/:number/:commit",
             get(crate::pull_request_panel::get_pull_request_commit_patches),
         )
@@ -1223,6 +1227,13 @@ fn surface(served: Served) -> Router {
         .route("/kit/pieces/open", post(crate::kit_files::open_kit_piece))
         .route("/kit/file", get(crate::kit_files::get_kit_file))
         .route("/kit/file/save", post(crate::kit_files::save_kit_file))
+        .route("/files/read", get(crate::file_copies::read_file))
+        .route(
+            "/files/save",
+            post(crate::file_copies::save_file)
+                .layer(axum::extract::DefaultBodyLimit::max(crate::file_copies::MOST_A_SAVE_MAY_BE)),
+        )
+        .route("/files/start_job", post(crate::file_copies::start_job_with_edit))
         .route(
             "/sessions/:session_id/retro",
             get(crate::retros::get_session_retro).post(crate::retros::write_session_retro),
@@ -1239,6 +1250,8 @@ fn surface(served: Served) -> Router {
         .route("/teachings", post(crate::teaching::save_teaching))
         .route("/teachings/read", post(crate::teaching::read_teaching))
         .route("/teachings/words", get(crate::teaching::list_word_rules))
+        .route("/standing_rules", get(crate::standing_rules::list_standing_rules).post(crate::standing_rules::add_standing_rule))
+        .route("/standing_rules/retire", post(crate::standing_rules::retire_standing_rule))
         .route("/lessons", get(crate::retros::list_lessons))
         .route("/lessons/review", post(crate::retros::review_lessons))
         .route(

@@ -51,6 +51,21 @@ pub(crate) async fn get_pull_request_file(
     }
 }
 
+pub(crate) async fn get_pull_request_file_content(
+    State(served): State<Served>,
+    Path((repository, number)): Path<(String, u64)>,
+    Query(of): Query<ipc::PullRequestFileContentOf>,
+) -> Response {
+    match served
+        .pull_request_panel()
+        .get_pull_request_file_content(ManifestId::carried(repository), number, of.path, of.side)
+        .await
+    {
+        Ok(file) => answer(StatusCode::OK, &file, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 pub(crate) async fn get_pull_request_patches(
     State(served): State<Served>,
     Path((repository, number)): Path<(String, u64)>,

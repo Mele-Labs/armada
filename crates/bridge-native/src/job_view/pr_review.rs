@@ -657,6 +657,7 @@ mod tests {
             id: "t1".into(),
             path: "src/page.rs".into(),
             line: Some(42),
+            start_line: None,
             side: ipc::DiffSide::Right,
             resolved: false,
             comments: vec![PullReviewThreadComment {

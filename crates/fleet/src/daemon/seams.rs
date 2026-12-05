@@ -479,6 +479,10 @@ impl Fleet {
     pub fn building(&self) -> &crate::building::Building {
         &self.building
     }
+    /// The build this process is: its commit as read at start, its start and its executable's age.
+    pub fn running_build(&self) -> ipc::FleetBuild {
+        self.running_build.report(&crate::runtime::support_dir(&self.host().home))
+    }
     pub fn previewing(&self) -> &crate::previewing::Previewing {
         &self.previewing
     }

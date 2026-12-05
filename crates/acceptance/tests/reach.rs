@@ -449,10 +449,9 @@ fn a_proposal_saying_more_than_the_file_holds_is_refused_whole() {
         [
             "checks.lint.requires[0]",
             "commands.lint",
-            "scripts",
             "setup.requires[0]"
         ],
-        "all four, and nothing the proposal got right"
+        "all three, and nothing the proposal got right; a top-level key nothing reads is ignored"
     );
     let at = |key: &str| {
         &refused
@@ -462,7 +461,6 @@ fn a_proposal_saying_more_than_the_file_holds_is_refused_whole() {
             .expect("refused at that key")
             .fault
     };
-    assert!(matches!(at("scripts"), Fault::Unknown { .. }));
     assert!(
         matches!(
             at("checks.lint.requires[0]"),

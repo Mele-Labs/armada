@@ -539,6 +539,23 @@ impl HostedSessions for FakeDaemon {
         Err(nothing_hosted())
     }
 
+    async fn read_file(
+        &self,
+        _manifest_id: Option<ipc::ManifestId>,
+        _session_id: Option<SessionId>,
+        _path: String,
+    ) -> Result<ipc::FileRead, Refusal> {
+        Err(nothing_hosted())
+    }
+
+    async fn save_file(self: Arc<Self>, _save: ipc::SaveFile) -> Result<ipc::FileSaved, Refusal> {
+        Err(nothing_hosted())
+    }
+
+    async fn start_job_with_edit(self: Arc<Self>, _start: ipc::StartJobWithEdit) -> Result<ipc::JobWithEdit, Refusal> {
+        Err(nothing_hosted())
+    }
+
     async fn get_session_branch_patch(&self, _id: SessionId) -> Result<ipc::SessionBranchPatch, Refusal> {
         Err(nothing_hosted())
     }

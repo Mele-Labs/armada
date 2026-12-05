@@ -9,14 +9,14 @@
 //! every Session's `pr` row follows it.
 
 use adapter_traits::{
-    CheckStanding, DiffSide as FactSide, FileChange, FilePatch, Mergeability, PatchedFile,
+    CheckStanding, DiffSide as FactSide, FileAt, FileChange, FilePatch, FileSide, Mergeability, PatchedFile,
     PullRequestPageFacts, PullRequestWrite, ReviewComment as FactComment, ReviewSaid, ReviewStanding,
     ReviewerKind, Said,
 };
 use api::{PullRequestPanel, Refusal};
 use ipc::{
     DiffSide, ManifestId, PullRequestCheckRow, PullRequestCheckState, PullRequestCommit, PullRequestEntry,
-    PullRequestFile, PullRequestFilePatch, PullRequestFilePatches, PullRequestFileStatus, PullRequestMergeable, PullRequestPage,
+    PullRequestFile, PullRequestFilePatch, PullRequestFilePatches, PullRequestFileStatus, PullRequestMergeable, PullRequestPage, PullRequestSide, RepositoryFile,
     PullRequestReviewState, PullRequestReviewer, PullRequestReviewerKind, PullRequestVerdict, PullRequestWriteKind, PullReviewComment, PullReviewThread,
     PullReviewThreadComment, PullReviewLists, PullThreadResolved, ResolvePullThread, WritePullRequest,
 };
@@ -25,6 +25,7 @@ use store::{AttachmentState, HolderKind, KeptAttachment};
 
 use crate::daemon::Fleet;
 use crate::pull_requesting::{SESSION_UNKNOWN, UNREADABLE};
+use crate::session_host::repository_file::{file_of_bytes, MOST_BYTES};
 use crate::session_host::drafting::{pull_request_draft, PR_DRAFT, PR_DRAFT_NUMBER};
 use crate::your_review::{written_said, ReviewedOn};
 
@@ -36,8 +37,20 @@ const WRITE_REFUSED: &str = "fleet.pull_request_write_refused";
 const RANGE_BACKWARDS: &str = "fleet.pull_request_range_backwards";
 /// A file the pull request does not list. A 422.
 const FILE_UNKNOWN: &str = "fleet.pull_request_file_unknown";
+/// A file over 8 MiB, read whole. A 422.
+const FILE_TOO_BIG: &str = "fleet.pull_request_file_too_big";
+/// A file that is not a picture, and has a NUL in its first 4096 bytes or is not UTF-8. A 422.
+const FILE_BINARY: &str = "fleet.pull_request_file_binary";
 /// A commit asked for by a name that is not one. A 422.
 const COMMIT_INVALID: &str = "fleet.pull_request_commit_invalid";
+/// The side as a sentence says it.
+fn side_word(side: PullRequestSide) -> &'static str {
+    match side {
+        PullRequestSide::Head => "head",
+        PullRequestSide::Base => "base",
+    }
+}
+
 /// What a file says where the forge sent no patch for it.
 const NO_PATCH: &str = "The forge sent no patch for this file. It is binary, or the change is too large for the forge to show.";
 
@@ -245,6 +258,7 @@ fn page_of(manifest_id: ManifestId, number: u64, facts: PullRequestPageFacts) ->
                 id: thread.id,
                 path: thread.path,
                 line: thread.line,
+                start_line: thread.start_line,
                 side: match thread.side {
                     FactSide::Left => DiffSide::Left,
                     FactSide::Right => DiffSide::Right,
@@ -395,6 +409,46 @@ impl PullRequestPanel for Fleet {
             patch,
             said,
             blob: None,
+        })
+    }
+
+    async fn get_pull_request_file_content(
+        &self,
+        manifest_id: ManifestId,
+        number: u64,
+        path: String,
+        side: PullRequestSide,
+    ) -> Result<RepositoryFile, Refusal> {
+        let served = self.served_named(Some(&manifest_id))?;
+        let (asked, at) = (path.clone(), match side {
+            PullRequestSide::Head => FileSide::Head,
+            PullRequestSide::Base => FileSide::Base,
+        });
+        let found = self
+            .forge_asked(served.root(), move |vcs: &dyn crate::VersionControl, root| {
+                vcs.pull_request_file_at(root, &number.to_string(), &asked, at)
+            })
+            .await
+            .ok_or_else(|| {
+                Refusal::Fault(self.pr_refusal(
+                    UNREADABLE,
+                    format!("the forge would not give {path} on pull request {number}"),
+                ))
+            })?;
+        let bytes = match found {
+            FileAt::Bytes(bytes) => bytes,
+            FileAt::NoSuchFile => {
+                return Err(Refusal::Unacceptable(self.pr_refusal(
+                    FILE_UNKNOWN,
+                    format!("{path} is not in pull request {number} at its {}", side_word(side)),
+                )))
+            }
+        };
+        if bytes.len() as u64 > MOST_BYTES {
+            return Err(Refusal::Unacceptable(self.pr_refusal(FILE_TOO_BIG, format!("{path} is over 8 MiB"))));
+        }
+        file_of_bytes(std::path::Path::new(&path), bytes).map_err(|_| {
+            Refusal::Unacceptable(self.pr_refusal(FILE_BINARY, format!("{path} is not text and not a picture")))
         })
     }
 

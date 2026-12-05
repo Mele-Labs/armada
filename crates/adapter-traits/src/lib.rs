@@ -114,7 +114,7 @@ pub use pull_reading::{PullQueue, FollowedCheck, FollowedPull, FollowedPulls};
 pub use backlog::{Backlog, BeadState, CopyMark};
 pub use pull_request::{MergeState, PullRequestFacts, PullRequestStanding};
 pub use pull_request_detail::{
-    CheckRow, CheckStanding, CommitLine, ComparedPatches, FileChange, FilePatch, Mergeability, Omitted, PageFile,
+    CheckRow, CheckStanding, CommitLine, ComparedPatches, FileAt, FileChange, FilePatch, FileSide, Mergeability, Omitted, PageFile,
     PatchedFile, PullRequestPageFacts, PullRequestWrite, ReviewSaid, ReviewStanding, Reviewer,
     ReviewerKind, Said,
 };
