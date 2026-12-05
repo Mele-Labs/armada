@@ -223,7 +223,14 @@ impl Fleet {
         }
         match self.unreachable(with).await? {
             Some(Unreachable::Ended) => return Err(refuse(&format!("{with} has ended, so its work cannot clash with yours"))),
-            Some(Unreachable::Unknown) => return Err(refuse(&format!("no Job has the address {with}. ListAgents names the live ones"))),
+            // **A Job on his other Mac is named as `message_job` names it**: its row as held here.
+            Some(Unreachable::Unknown) => {
+                return match self.unreachable_across(session, with).await {
+                    Ok(record) => Ok((record.id.as_str().to_string(), record.title.unwrap_or_default())),
+                    Err(Unreachable::Ended) => Err(refuse(&format!("{with} has ended, so its work cannot clash with yours"))),
+                    Err(_) => Err(refuse(&format!("no Job has the address {with}. ListAgents names the live ones"))),
+                };
+            }
             Some(Unreachable::Paused) | None => {}
         }
         let store = self.store().lock().await;

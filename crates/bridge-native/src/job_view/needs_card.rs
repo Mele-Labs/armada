@@ -132,7 +132,7 @@ impl JobView {
     }
 
     /// The artifact the question names, as a chip at the card's head that opens it, or says it is no longer held.
-    fn question_names(&self, id: &str, row: &NeedsYouRow, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+    pub(super) fn question_names(&self, id: &str, row: &NeedsYouRow, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let named = self.row_artifact(id, &row.id, cx)?;
         let title = self.artifact_of(id, &named).map_or_else(|| named.clone(), |one| one.title.clone());
         let element = div().id(SharedString::from(format!("needs-card-artifact:{}", row.id))).flex_none();
