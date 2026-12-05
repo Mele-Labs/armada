@@ -53,6 +53,17 @@ impl Fleet {
         self.proxy_spend_read(false).await;
     }
 
+    /// Codex's account windows read once from the newest rollout, where no turn of ours has ended:
+    /// after the account's sign-in. No rollout yet publishes nothing.
+    pub(super) async fn codex_windows_read(&self) {
+        let processes = Arc::clone(self.hosts().processes());
+        // No Job is named, so no thread is: the newest rollout's windows, which are the account's.
+        let reading = tokio::task::spawn_blocking(move || processes.codex_reading("")).await.ok().flatten();
+        if let Some(reading) = reading {
+            self.harness_kept(HarnessMark::SecondAgent, reading.windows, None).await;
+        }
+    }
+
     /// A Codex Job's context, which no `Measured` row carries, on its figures.
     async fn context_measured(&self, id: &str, tokens: u64, window: u64) {
         let record = {

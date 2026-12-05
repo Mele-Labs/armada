@@ -110,6 +110,7 @@ impl Fleet {
     /// Every harness a Job may run on, each with the models it takes: the agent CLI's as
     /// `offered` has them, and Codex's as its proxy listed them or [`adapters::codex_models`] reads them.
     fn harnesses_now(&self, offered: &[OfferedModel], read: &ModelsRead) -> Vec<HarnessChoice> {
+        self.codex_probed();
         let processes = self.hosts().processes();
         let default = processes.default_harness();
         HostedHarness::ALL

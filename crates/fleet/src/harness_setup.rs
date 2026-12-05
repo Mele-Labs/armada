@@ -185,6 +185,7 @@ impl Fleet {
 
     /// Codex's row: what is held, with whether it is installed and what would install it read now.
     fn harness_setup_now(&self) -> HarnessSetup {
+        self.codex_probed();
         let held = self.harness_setup().held().clone();
         let installed = self.hosts().processes().installed(HostedHarness::Codex);
         let installer = match installed {
@@ -192,6 +193,18 @@ impl Fleet {
             false => self.harness_setup().run().installer().map(|found| found.name().to_string()),
         };
         HarnessSetup { installed, installer, ..held }
+    }
+
+    /// Codex installed outside Armada since Fleet started: looked for on the `PATH` a Job is given,
+    /// by the lookup an install ends with, for as long as it is not known. Found, it is a Job's to name.
+    pub(crate) fn codex_probed(&self) {
+        let processes = self.hosts().processes();
+        if processes.codex_path().is_some() {
+            return;
+        }
+        if let Some(at) = adapters::codex_on(&self.harness_setup().run().path) {
+            processes.codex_installed_at(at);
+        }
     }
 
     /// The row moved by `change`, said on the stream, and answered.
@@ -348,7 +361,8 @@ impl Fleet {
         };
         // Signed in, but a proxy's key left in the Keychain is said on the row, not dropped.
         let mut unforgotten = None;
-        if signed_in.is_ok() {
+        let took = signed_in.is_ok();
+        if took {
             self.hosts().processes().codex_through(None);
             let was_proxied = self.harness_setup().models().take().is_some();
             if let Some(keys) = self.harness_setup().keys.get().cloned() {
@@ -371,6 +385,9 @@ impl Fleet {
                 Err(why) => held.why = Some(why),
             }
         });
+        if took {
+            self.codex_windows_read().await;
+        }
     }
 
     /// Read once Fleet is serving, and after an install: the proxy's models where it signs in through
