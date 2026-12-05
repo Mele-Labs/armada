@@ -199,8 +199,8 @@ async fn the_pre_pr_check_fails_where_a_step_drifted_naming_the_pictures_to_look
     assert!(!answered.passed);
     assert!(answered.says.contains("look:sidebar failed:"), "{}", answered.says);
     assert!(answered.says.contains("step 1 (step-01.png)"), "{}", answered.says);
-    assert!(answered.says.contains(".against/step-01.side.png"), "{}", answered.says);
-    assert!(answered.says.contains(".against/step-01.diff.png"), "{}", answered.says);
+    assert!(answered.says.contains(".against-main/step-01.side.png"), "{}", answered.says);
+    assert!(answered.says.contains(".against-main/step-01.diff.png"), "{}", answered.says);
     assert!(answered.says.contains("show the walk again"), "{}", answered.says);
 }
 
@@ -321,7 +321,7 @@ async fn a_push_that_drifted_is_told_to_the_job_with_the_pictures_and_one_that_d
     std::fs::write(&it.drift, "").expect("drift");
     let moved = commit(&it.slot, "moved");
     pushed(&it, &moved).await;
-    until(|| async { it.told().iter().any(|line| line.contains("#7 was pushed") && line.contains(".against/step-01.side.png")) }).await;
+    until(|| async { it.told().iter().any(|line| line.contains("#7 was pushed") && line.contains(".against-main/step-01.side.png")) }).await;
 }
 
 #[tokio::test]
