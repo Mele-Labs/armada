@@ -446,7 +446,7 @@ static EDGE: [Step; total(EDGE_PARTS)] = joined(EDGE_PARTS);
 pub static WALKS: &[Walk] = &[
     Walk {
         name: harness_picker::NAME,
-        title: "The agent a Job runs on: the composer's menu, installing and signing in Codex, a review run's agent, and Settings",
+        title: "The agent a Job runs on: the composer's menu, installing and signing in Codex, a review run's agent, Settings, and the title bar's usage rings by agent",
         screen: Screen::Jobs,
         scenario: "job-view-composer",
         steps: harness_picker::STEPS,

@@ -1,7 +1,8 @@
 //! `harness-picker`: the agent a Job runs on, picked from the composer's one button, Codex installed and signed in
-//! from Bridge, a pull request's review runs asked on another agent, and the agent rows in Settings. On fixtures.
+//! from Bridge, a pull request's review runs asked on another agent, the agent rows in Settings, and the title bar's usage
+//! rings with an arc and a table row for each agent. On fixtures.
 
-use super::{Screen, Step, Target, Verb};
+use super::{scene, Screen, Step, Target, Verb};
 
 pub const NAME: &str = "harness-picker";
 
@@ -21,6 +22,12 @@ const fn part(say: &'static str, screen: Screen, scenario: &'static str, role: &
 const ON_CLAUDE: &str = "Claude Code, model Sonnet 5.5, effort low";
 const ON_CODEX: &str = "Codex, model GPT-5 Codex, effort auto";
 const PROXY: &str = "https://litellm.example.com";
+
+/// The title bar's meter, and the rows of the table its card opens with, on `rings-harnesses`.
+const METER: &str = super::title_bar::FIVE_WEEK;
+const OWN_ROW: &str = "Default agent, 5-hour limit 42%, resets in 2h 14m, Weekly limit 71%, resets in 2d 17h, 4 Jobs";
+const SECOND_ROW: &str = "Codex, 5-hour limit 18%, resets in 3h 40m, Weekly limit 9%, resets in 5d 4h, 2 Jobs";
+const PROXY_ROW: &str = "LiteLLM, Weekly limit 28%, resets in 9d 6h, 1 Job";
 
 pub static STEPS: &[Step] = &[
     // The composer's menu.
@@ -70,4 +77,12 @@ pub static STEPS: &[Step] = &[
     press_on("It offers the same agents", "combobox", "Review agent for Armada", "menuitemcheckbox", "Codex"),
     press_on("Picking Codex sets it for Armada, and the cross clears it", "menuitemcheckbox", "Codex", "button", "Clear Review agent for Armada"),
     step("Esc closes Settings", Verb::Key("escape"), "button", "Menu"),
+    // The usage rings.
+    scene("The title bar's rings with all three agents: each ring is a band of thin arcs, orange for the machine's own agent, blue for Codex, green for LiteLLM in the weekly band only", "rings-harnesses", "button", METER),
+    step("Hover opens the card: a table with a row for each agent", Verb::Hover, "button", METER),
+    step("The machine's own agent first: its two limits, when each resets, and the Jobs on it", Verb::Look, "row", OWN_ROW),
+    step("Codex has both limits too", Verb::Look, "row", SECOND_ROW),
+    step("LiteLLM has a weekly budget and no five-hour window, so that cell stays empty", Verb::Look, "row", PROXY_ROW),
+    step("A mark is its agent's colour, and its tooltip names the agent", Verb::Hover, "img", "LiteLLM"),
+    step("Esc shuts the card and the keys go back to the meter", Verb::Key("escape"), "button", METER),
 ];

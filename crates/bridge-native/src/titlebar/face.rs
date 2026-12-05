@@ -95,13 +95,7 @@ pub fn usage_of(read: Option<&ipc::PlanUsage>, now: DateTime<Utc>) -> Usage {
                 "seven_day" => "Weekly limit",
                 _ => return None,
             };
-            let band = match window.band {
-                ipc::RingBand::Normal => Band::Normal,
-                ipc::RingBand::Warning => Band::Warning,
-                ipc::RingBand::Danger => Band::Danger,
-            };
-            let resets = window.resets_at.as_ref().and_then(|at| DateTime::parse_from_rfc3339(at.as_str()).ok()).map(|at| countdown((at.with_timezone(&Utc) - now).num_seconds()));
-            Some(Limit::new(name, window.percent_used.min(100), band, resets.as_deref()))
+            Some(Limit::new(name, window.percent_used.min(100), band_of(window.band), resets_of(window, now).as_deref()))
         })
         .collect();
     if !limits.is_empty() {
@@ -111,6 +105,103 @@ pub fn usage_of(read: Option<&ipc::PlanUsage>, now: DateTime<Utc>) -> Usage {
     } else {
         Usage::Loading
     }
+}
+
+fn band_of(band: ipc::RingBand) -> Band {
+    match band {
+        ipc::RingBand::Normal => Band::Normal,
+        ipc::RingBand::Warning => Band::Warning,
+        ipc::RingBand::Danger => Band::Danger,
+    }
+}
+
+fn resets_of(window: &ipc::PlanWindow, now: DateTime<Utc>) -> Option<String> {
+    window.resets_at.as_ref().and_then(|at| DateTime::parse_from_rfc3339(at.as_str()).ok()).map(|at| countdown((at.with_timezone(&Utc) - now).num_seconds()))
+}
+
+/// Which colour a harness is drawn in, in its arcs and in the mark beside its row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hue {
+    /// The agent CLI the machine's Jobs run on unless they name another.
+    Primary,
+    /// The second agent CLI, on its own account's plan.
+    Second,
+    /// The proxy, on a spend budget.
+    Proxy,
+}
+
+/// One window of one harness, as its arc and its table cell draw it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Reading {
+    pub percent: u32,
+    /// How far round its arc runs, 0 to 1.
+    pub arc: f32,
+    pub band: Band,
+    pub resets_in: Option<SharedString>,
+    /// A proxy's spend against its budget, said whole, for the cell's tooltip.
+    pub spend: Option<SharedString>,
+}
+
+impl Reading {
+    pub fn new(percent: u32, band: Band, resets_in: Option<&str>) -> Reading {
+        Reading { percent: percent.min(100), arc: (percent.min(100) as f32) / 100., band, resets_in: resets_in.map(SharedString::from), spend: None }
+    }
+}
+
+/// One row of the usage table and the arcs it keys: a harness, its two windows and the Jobs running on it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Harness {
+    pub name: SharedString,
+    pub hue: Hue,
+    pub five: Option<Reading>,
+    pub week: Option<Reading>,
+    pub jobs: usize,
+}
+
+/// What the machine's own agent CLI is called where the wire names no one: its windows are `PlanUsage.windows`.
+pub const PRIMARY_AGENT: &str = "Default agent";
+
+fn reading_of(window: &ipc::PlanWindow, now: DateTime<Utc>) -> Reading {
+    Reading::new(window.percent_used, band_of(window.band), resets_of(window, now).as_deref())
+}
+
+fn dollars(cents: u64) -> String {
+    format!("${}.{:02}", cents / 100, cents % 100)
+}
+
+/// The usage table's rows: the machine's own agent first, then each harness Fleet reads, in its order. Empty
+/// while Fleet reads no other, when the rings are the two limits alone. A Job counts on the row whose `jobs_on` names its
+/// harness, and on the machine's own agent where none does.
+pub fn harnesses_of(read: Option<&ipc::PlanUsage>, jobs: &[ipc::SessionRecord], now: DateTime<Utc>) -> Vec<Harness> {
+    let Some(read) = read.filter(|read| !read.harnesses.is_empty()) else { return Vec::new() };
+    let running = |harness: &str| jobs.iter().filter(|job| job.state == ipc::SessionState::Live && job.mac.is_none() && job.harness == harness).count();
+    let named: Vec<&str> = read.harnesses.iter().map(|one| one.jobs_on.as_str()).filter(|name| !name.is_empty()).collect();
+    let own = jobs.iter().filter(|job| job.state == ipc::SessionState::Live && job.mac.is_none() && !named.contains(&job.harness.as_str())).count();
+    let window = |windows: &[ipc::PlanWindow], kinds: &[&str]| windows.iter().find(|one| kinds.contains(&one.kind.as_str())).map(|one| reading_of(one, now));
+    let mut rows = vec![Harness {
+        name: PRIMARY_AGENT.into(),
+        hue: Hue::Primary,
+        five: window(&read.windows, &["five_hour"]),
+        week: window(&read.windows, &["seven_day"]),
+        jobs: own,
+    }];
+    rows.extend(read.harnesses.iter().map(|one| {
+        let mut week = window(&one.windows, &["seven_day", "spend_limit"]);
+        if let (Some(week), Some(spend)) = (week.as_mut(), one.spend.as_ref()) {
+            week.spend = spend.budget_cents.map(|budget| format!("{} of {} spent", dollars(spend.spent_cents), dollars(budget)).into());
+        }
+        Harness {
+            name: one.name.clone().into(),
+            hue: match one.mark {
+                ipc::HarnessMark::SecondAgent => Hue::Second,
+                ipc::HarnessMark::SpendProxy => Hue::Proxy,
+            },
+            five: window(&one.windows, &["five_hour"]),
+            week,
+            jobs: if one.jobs_on.is_empty() { 0 } else { running(&one.jobs_on) },
+        }
+    }));
+    rows
 }
 
 /// `2d 17h`, `2h 14m`, `9m`: how long until a window resets (`countdown`).
@@ -907,6 +998,9 @@ pub const NO_PROJECT: &str = "No project";
 #[derive(Clone, Debug, PartialEq)]
 pub struct Face {
     pub usage: Usage,
+    /// The harnesses beside the machine's own agent, each with its arcs in the rings and its row in the card's table.
+    /// Empty while Fleet reads no other: the rings are then the two limits alone.
+    pub harnesses: Vec<Harness>,
     pub build: Option<Build>,
     /// The branches Jobs offered for the preview, and the Refresh row Fleet reads from them.
     pub offers: Option<ipc::PreviewOffers>,
@@ -946,6 +1040,7 @@ impl Face {
     pub fn bare() -> Face {
         Face {
             usage: Usage::Hidden,
+            harnesses: Vec::new(),
             build: None,
             offers: None,
             build_notes: None,

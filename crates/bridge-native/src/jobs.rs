@@ -1771,6 +1771,7 @@ impl JobsList {
             // The title bar's picker lists what Fleet serves; the bar has no Fleet of its own to watch.
             if let Some(bar) = crate::titlebar::live(cx) {
                 let (usage, downshift) = (fleet.read(cx).held().plan_usage.clone(), fleet.read(cx).held().downshift.clone());
+                let harnesses = crate::titlebar::harnesses_of(usage.as_ref(), &fleet.read(cx).held().jobs, chrono::Utc::now());
                 let build = fleet.read(cx).held().build.clone();
                 let offers = fleet.read(cx).held().offers.clone();
                 let notes = fleet.read(cx).held().build_notes.clone();
@@ -1783,7 +1784,7 @@ impl JobsList {
                 }
                 bar.update(cx, |bar, cx| {
                     bar.set_fleet(&link, cx);
-                    bar.set_usage(usage.as_ref(), downshift.as_ref(), cx);
+                    bar.set_usage(usage.as_ref(), downshift.as_ref(), harnesses, cx);
                     bar.set_build(build.as_ref(), cx);
                     bar.set_offers(offers.as_ref(), cx);
                     bar.set_disk(disk.as_ref(), cx);

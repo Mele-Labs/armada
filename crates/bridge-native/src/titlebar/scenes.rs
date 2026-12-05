@@ -8,7 +8,7 @@ use gpui::{App, Global, SharedString};
 use ipc::{FleetBuildReport, ModelDownshift};
 
 use super::face::{
-    self, connection_of, Band, Build, Connection, Doctor, Dropped, Face, FleetFace, Limit, Link, Outcome, Place, Power, RestartWhy, Restarting, RunsPlace, RunsPlaceKind, Usage,
+    self, connection_of, Band, Build, Connection, Doctor, Dropped, Face, FleetFace, Harness, Hue, Limit, Link, Outcome, Place, Power, Reading, RestartWhy, Restarting, RunsPlace, RunsPlaceKind, Usage,
 };
 use super::link_panel::Disk;
 use super::{live, StandIn, TitleBar};
@@ -181,6 +181,17 @@ fn limits(five: (u32, Band, &str), week: (u32, Band, &str)) -> Usage {
     Usage::Limits(vec![Limit::five_hour(five.0, five.1, five.2), Limit::weekly(week.0, week.1, week.2)])
 }
 
+/// The usage table on three harnesses: each with its own windows, the proxy's a spend budget with no five-hour window.
+fn harnesses_fixture() -> Vec<Harness> {
+    let mut proxy = Reading::new(28, Band::Normal, Some("9d 6h"));
+    proxy.spend = Some("$14.00 of $50.00 spent".into());
+    vec![
+        Harness { name: face::PRIMARY_AGENT.into(), hue: Hue::Primary, five: Some(Reading::new(42, Band::Normal, Some("2h 14m"))), week: Some(Reading::new(71, Band::Normal, Some("2d 17h"))), jobs: 4 },
+        Harness { name: "Codex".into(), hue: Hue::Second, five: Some(Reading::new(18, Band::Normal, Some("3h 40m"))), week: Some(Reading::new(9, Band::Normal, Some("5d 4h"))), jobs: 2 },
+        Harness { name: "LiteLLM".into(), hue: Hue::Proxy, five: None, week: Some(proxy), jobs: 1 },
+    ]
+}
+
 /// Doctor's line follows how Fleet is: all passed while it runs, none read while it is away.
 fn fleet(connection: Connection, power: Power) -> FleetFace {
     let (outcome, modules) = match &connection {
@@ -227,6 +238,7 @@ pub fn rest() -> Face {
     }
     Face {
         usage: limits((42, Band::Normal, "2h 14m"), (71, Band::Normal, "2d 17h")),
+        harnesses: Vec::new(),
         build: Some(main_aligned()),
         offers: None,
         build_notes: None,
@@ -524,6 +536,12 @@ pub fn apply(name: &str, cx: &mut App) -> Result<(), String> {
         "rings-normal" => |face| {
             face.usage = limits((42, Band::Normal, "2h 14m"), (71, Band::Normal, "2d 17h"));
             face.downshift = None;
+        },
+        // All three harnesses: the machine's own agent and the second on their plans, the proxy on a spend budget.
+        "rings-harnesses" => |face| {
+            face.usage = limits((42, Band::Normal, "2h 14m"), (71, Band::Normal, "2d 17h"));
+            face.downshift = None;
+            face.harnesses = harnesses_fixture();
         },
         "rings-warning" => |face| face.usage = limits((62, Band::Normal, "1h 40m"), (84, Band::Warning, "2d 17h")),
         "rings-danger" => |face| face.usage = limits((97, Band::Danger, "9m"), (96, Band::Danger, "17h 3m")),
