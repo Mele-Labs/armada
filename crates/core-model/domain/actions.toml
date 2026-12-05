@@ -2172,6 +2172,30 @@ destructive = false
 confirms = false
 notes = "On the card of a note in the annotation layer: opens the page of the feature the note's element belongs to beside the card, and the next feature on a press while one is open, where the note maps to several. Fleet maps it from the file the element was drawn from, else from its component's name. The scope is `features` because the layer has none of its own and the key belongs to the feature page it opens; the card takes the scope's context while it has the keys. Esc closes the page before it closes the card. Native only, 17 Nov 2026."
 
+[actions.list_find]
+kind = "Action"
+tier = "Contextual"
+verb = "Find in the list"
+icon = ""
+icon_absent = "undecided"
+shortcut = "⌘F"
+scope = "features"
+destructive = false
+confirms = false
+notes = "Puts the caret in the Find box over a Job's Artifacts, Pull requests or Issues tab while the keys are in that tab. The box narrows the rows to those whose title or words hold what is typed, and keeps what is typed for the Job; Esc clears it and gives the keys back to the rows. Those tabs take the Features tab's keys, so the scope is `features`. Native only. Asked for by the owner on 4 Dec 2026."
+
+[actions.list_fold]
+kind = "Action"
+tier = "Contextual"
+verb = "Fold the group"
+icon = ""
+icon_absent = "undecided"
+shortcut = "Space"
+scope = "features"
+destructive = false
+confirms = false
+notes = "Folds the group heading the keys are on in a Job's Artifacts, Pull requests or Issues tab, or opens it again; Enter does the same on a heading. A folded group keeps its heading and hides its rows, and stays so for that Job and tab while the app runs. Native only. Asked for by the owner on 4 Dec 2026."
+
 [actions.message_kind]
 kind = "Action"
 tier = "Global"

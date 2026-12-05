@@ -239,6 +239,8 @@ s              open the story of the ask   (features only)
 c              catch up the librarian   (features only)
 v              change the layout of Who's on what   (features only)
 f              open the feature of this note   (features only)
+⌘F             find in the list   (features only)
+Space          fold the group   (features only)
 ← / → / ↑ / ↓  move between components   (design only)
 Enter          open the component's page   (design only)
 ⌘F             find a component   (design only)
@@ -353,6 +355,12 @@ It opens the page of the feature the note's element belongs to beside the card, 
 **A Job's Story tab takes the `features` keys.**
 `j`, `k` and the arrows move between the ask heads, `Enter` folds or unfolds the ask the keys are on, and one ask is unfolded at a time.
 `Tab` and `⇧Tab` go between the heads and the Filed under rows of the unfolded ask, where `j` and `k` move and `Enter` opens the feature's page; `Esc` goes back to the heads.
+
+**A Job's Artifacts, Pull requests and Issues tabs take the `features` keys too.**
+`j`, `k` and the arrows move over the group headings and the rows, `Enter` opens a row and `Space` or `Enter` folds a heading.
+`Tab` and `⇧Tab` go between the rows, the filter chips and the sort menu, where `←` and `→` move along them.
+`⌘F` puts the caret in the tab's Find box, and `Esc` clears it and gives the keys back to the rows.
+
 **One overlay holds what opens from a Story or a feature's page.** A page opened from a Filed under row, and a Story opened from a page's Story link, replace each other on one stack, so there is never a second layer.
 `Esc` and Back go back one, and the last closes the overlay.
 
