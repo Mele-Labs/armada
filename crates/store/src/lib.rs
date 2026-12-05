@@ -402,6 +402,7 @@ pub use preview_offers::KeptPreviewOffer;
 pub use preview_offered::{KeptPreviewOffered, KeptStep};
 pub use build_notes::{KeptApproved, KeptBuildNote, KeptCard, KeptLane};
 pub use issue_queries::KeptIssueQuery;
+pub use project_idea_facts::KeptLanded;
 pub use project_ideas::{
     normalised_title, KeptIdeaLink, KeptIdeaMove, KeptIdeaProposal, KeptMoveBy, KeptMoveKind, KeptStage, KeptTaskIdea, MoveUndone,
 };

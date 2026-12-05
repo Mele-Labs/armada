@@ -362,6 +362,8 @@ mod project_copies;
 /// A copy read as a project of this Mac's, so its values, issues, claims and features answer here.
 mod project_copy_reads;
 mod project_merging;
+/// What Fleet sees that moves an idea: a quiz, a plan, a pull request, a build, a signed-off round.
+mod idea_facts;
 /// A task as an idea: its stage, moves and links between the store's words and the wire's.
 mod project_ideas;
 /// A project's pages: an idea's, a note, a sub project's.

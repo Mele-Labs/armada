@@ -121,5 +121,25 @@ fn the_ideas_that_link_cases_come_with_each_case_in_order() {
     store.link_idea("b", &case("k3")).unwrap();
     store.link_idea("a", &case("k2")).unwrap();
     store.link_idea("c", &KeptIdeaLink { kind: "feature".into(), key: "f".into(), title: String::new() }).unwrap();
-    assert_eq!(store.ideas_with_cases().unwrap(), vec![("a".to_string(), ids(&["k1", "k2"])), ("b".to_string(), ids(&["k3"]))]);
+    assert_eq!(store.ideas_with_cases("p1").unwrap(), vec![("a".to_string(), ids(&["k1", "k2"])), ("b".to_string(), ids(&["k3"]))]);
+    assert!(store.ideas_with_cases("p2").unwrap().is_empty(), "another project's ideas are not these");
+}
+
+#[test]
+fn the_landed_ideas_come_with_who_finished_them_and_their_linked_pulls() {
+    let (_dir, mut store) = setup(&["a", "b", "c"]);
+    store.link_task_pull("a", 42).unwrap();
+    store.hold_project_tasks("s1", &ids(&["b"]), &KeptMoveBy::person(AT)).unwrap();
+    store.ask_held_project_tasks("s1", AT, &KeptMoveBy::person(AT)).unwrap();
+    store.move_idea("a", KeptStage::Landed, &KeptMoveBy::person(AT), Edited::Now(1)).unwrap();
+    store.move_idea("c", KeptStage::InYourBuild, &KeptMoveBy::person(AT), Edited::Now(1)).unwrap();
+    let landed = store.landed_ideas().unwrap();
+    assert_eq!(
+        landed,
+        vec![
+            crate::KeptLanded { id: "a".into(), session: String::new(), pulls: vec![("m1".into(), 42)] },
+            crate::KeptLanded { id: "b".into(), session: "s1".into(), pulls: Vec::new() },
+        ],
+        "one in the build already is not landed"
+    );
 }

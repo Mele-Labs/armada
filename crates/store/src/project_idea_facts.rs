@@ -12,6 +12,14 @@ use crate::open::Store;
 use crate::project_ideas::{KeptMoveBy, KeptStage};
 use crate::projects::{database, Edited};
 
+/// An idea at `landed`: the Job that finished with it, and the pull requests linked to it as `(repository, number)`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeptLanded {
+    pub id: String,
+    pub session: String,
+    pub pulls: Vec<(String, u64)>,
+}
+
 impl Store {
     /// Each of `ids` the fact `fact`, seen at `at`, moves to `to`, and the ids that moved. **Not an idea** that is at `to` or
     /// further along, whose move on the same fact he took back, or that he moved by hand at a later instant than `at`.
@@ -72,18 +80,18 @@ impl Store {
         Ok(ids)
     }
 
-    /// Each task that links test cases, with the key of each case link, in the order they were linked.
-    pub fn ideas_with_cases(&self) -> Result<Vec<(String, Vec<String>)>, WriteError> {
+    /// Each task of `project` that links test cases, with the key of each case link, in the order they were linked.
+    pub fn ideas_with_cases(&self, project: &str) -> Result<Vec<(String, Vec<String>)>, WriteError> {
         let doing = "reading the ideas that link test cases";
         let mut statement = self
             .conn
             .prepare(
                 "SELECT l.row_id, l.link_key FROM idea_links l JOIN project_rows r ON r.id = l.row_id
-                 WHERE l.kind = 'case' AND r.kind = 'task' ORDER BY l.row_id, l.position",
+                 WHERE l.kind = 'case' AND r.kind = 'task' AND r.project_id = ?1 ORDER BY l.row_id, l.position",
             )
             .map_err(database(doing))?;
         let links = statement
-            .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
+            .query_map(params![project], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))
             .and_then(|rows| rows.collect::<Result<Vec<_>, _>>())
             .map_err(database(doing))?;
         let mut grouped: Vec<(String, Vec<String>)> = Vec::new();
@@ -94,5 +102,35 @@ impl Store {
             }
         }
         Ok(grouped)
+    }
+
+    /// Every idea at `landed`, with who finished it and the pulls linked to it, for what a build now holds to be told.
+    pub fn landed_ideas(&self) -> Result<Vec<KeptLanded>, WriteError> {
+        let doing = "reading the ideas that landed";
+        let mut statement = self
+            .conn
+            .prepare("SELECT id, held_by FROM project_rows WHERE kind = 'task' AND state = 'asked' AND stage != 'in_your_build' ORDER BY id")
+            .map_err(database(doing))?;
+        let mut landed = statement
+            .query_map([], |row| Ok(KeptLanded { id: row.get(0)?, session: row.get(1)?, pulls: Vec::new() }))
+            .and_then(|rows| rows.collect::<Result<Vec<_>, _>>())
+            .map_err(database(doing))?;
+        let mut statement = self
+            .conn
+            .prepare(
+                "SELECT t.task_id, COALESCE(NULLIF(t.manifest_id, ''), r.manifest_id, ''), t.pull FROM project_task_pulls t
+                 JOIN project_rows r ON r.id = t.task_id WHERE r.kind = 'task' AND r.state = 'asked' AND r.stage != 'in_your_build' ORDER BY t.position",
+            )
+            .map_err(database(doing))?;
+        let pulls = statement
+            .query_map([], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, i64>(2)? as u64)))
+            .and_then(|rows| rows.collect::<Result<Vec<_>, _>>())
+            .map_err(database(doing))?;
+        for (id, manifest, number) in pulls {
+            if let Some(one) = landed.iter_mut().find(|one| one.id == id) {
+                one.pulls.push((manifest, number));
+            }
+        }
+        Ok(landed)
     }
 }
