@@ -1,0 +1,16 @@
+[operations.save_file]
+kind = "command"
+transport = "HTTP"
+agent_access = "Bridge only"
+description = "Write a file in his checkout, a Job's copy or anywhere on this Mac, only where it is still the version read"
+notes = """
+`POST /files/save`, body `SaveFile` `{ manifest_id?, session_id?, path, text, version }`, the copy and path named as `read_file` names them. Answers 200 with `FileSaved` `{ path, version, told }`, `version` the new bytes' hash.
+
+**A save over a file that moved is refused, never merged.** Fleet hashes what is on disk at the moment of the save, and a hash other than `version`, or a file that is gone, is a 409 `fleet.file_changed`. The bytes go down by a rename from a file staged beside it, so a crash leaves no half written file, with the file's mode kept and a link written through.
+
+**His checkout is written where it is.** A path on this Mac is written where it is. **A Job's copy is written and its agent told**: Fleet's word to the Job names the path and carries the change as a unified diff, cut at 200 lines. `told` is whether anyone was running to read it.
+
+Refusals: `read_file`'s 422 `fleet.file_not_addressable`, a 422 `fleet.repository_file_too_big` for `text` over 8 MiB, a 422 `fleet.repository_file_binary` where what is on disk is not text, the 409 above, and a 500 `fleet.file_unwritable` or `fleet.repository_file_unreadable` where the disk would not answer.
+
+`agent_access` is `Bridge only`: it writes his checkout. Refused from inside a Job around the door, from a page, and from the phone.
+"""

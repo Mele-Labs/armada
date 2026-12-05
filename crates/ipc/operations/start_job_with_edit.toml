@@ -1,0 +1,14 @@
+[operations.start_job_with_edit]
+kind = "command"
+transport = "HTTP"
+agent_access = "Bridge only"
+description = "Hand an edit in his checkout to a new Job, which lands it as a pull request, and put his file back to HEAD"
+notes = """
+`POST /files/start_job`, body `StartJobWithEdit` `{ manifest_id, path }`, `path` relative to his checkout of that repository or absolute inside it. Answers 200 with `JobWithEdit` `{ session_id }`, the Job started.
+
+Fleet takes the file's diff against HEAD in his checkout, starts a Job on the repository whose first message carries the diff and asks for a pull request, then puts the file in his checkout back to HEAD, index and working copy both. **The checkout is restored only once the Job has started**, so a start that is refused leaves his edit where it was.
+
+Refusals: a 422 `fleet.file_not_addressable` (no such repository, or a path that escapes the checkout or is not a file), a 409 `fleet.file_unchanged` where the file has no change against HEAD, which an untracked file never has, any refusal `dispatch_job` makes, and a 500 `fleet.file_unwritable` where git would not answer.
+
+`agent_access` is `Bridge only`: it rewrites his checkout. Refused from inside a Job around the door, from a page, and from the phone.
+"""

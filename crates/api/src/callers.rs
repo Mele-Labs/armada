@@ -164,6 +164,9 @@ pub(crate) const THE_PERSONS_OWN: &[(&str, &str)] = &[
     ("set_kit_link_kind", "changes what his Kit sends his other Macs"),
     ("set_kit_link_item", "changes what his Kit sends his other Macs"),
     ("settle_kit_clash", "changes what his Kit sends his other Macs"),
+    // A Job writing a file of his checkout around the door would edit what he is working on.
+    ("save_file", "saves a file of his"),
+    ("start_job_with_edit", "saves a file of his"),
 ];
 
 /// The operation a matched route serves and what its refusal says, where it is the person's.

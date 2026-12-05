@@ -115,6 +115,8 @@ pub mod debug_report;
 pub mod log_trouble;
 /// What `search_files` found under the checkout, for the `@` mention popup.
 mod files;
+/// A file in any copy, read and saved for the native file viewer.
+mod file_copies;
 mod session_branch;
 /// What Fleet can say about its own health, and what it cannot. **Not
 /// Doctor**, whose grid is ten modules and is not built.
@@ -534,6 +536,7 @@ pub use event::{
     Cursor, Delivered, Event, Missed, Resync, SessionRemoved, StreamMessage,
 };
 pub use files::FilesFound;
+pub use file_copies::{FileRead, FileSaved, JobWithEdit, SaveFile, StartJobWithEdit};
 pub use session_branch::SessionBranchPatch;
 pub use debug_report::DebugReport;
 pub use health::{
