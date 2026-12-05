@@ -33,6 +33,12 @@ fn a_question_mid_quiz_leaves_the_round_where_he_was() {
     plays("quiz-keeps-its-place");
 }
 
+/// A score vote on the Needs you card: Pick on one take, a part of another kept, and Send.
+#[test]
+fn a_score_vote_picks_a_take_keeps_a_part_of_another_and_sends() {
+    plays("score-takes");
+}
+
 /// A Job whose only wait is its plan: the band has no fold and opens no empty panel, and a press on it
 /// opens the plan to review.
 #[test]

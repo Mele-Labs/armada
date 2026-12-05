@@ -87,6 +87,8 @@ pub(crate) struct Tile<'a> {
     pub thumb: Option<AnyElement>,
     /// Chosen: an accent hairline round it, and the accent's tint inside.
     pub on: bool,
+    /// In front of the keys: a focus ring round it, twice a hairline.
+    pub front: bool,
     /// It can be picked: it takes a press and the keys.
     pub open: bool,
     /// Its kept handle, where its host keeps one.
@@ -95,7 +97,7 @@ pub(crate) struct Tile<'a> {
 
 /// The tile: its head of lead, title, mark and tail, then its picture, in a raised frame.
 pub(crate) fn take_tile(tile: Tile, look: &Look) -> Stateful<Div> {
-    let Tile { key, at, title, whole, mark, lead, tail, thumb, on, open, focus } = tile;
+    let Tile { key, at, title, whole, mark, lead, tail, thumb, on, front, open, focus } = tile;
     let head = div()
         .flex()
         .items_center()
@@ -129,8 +131,8 @@ pub(crate) fn take_tile(tile: Tile, look: &Look) -> Stateful<Div> {
         .overflow_hidden()
         .rounded(look.length(token::RADIUS_LG))
         .bg(if on { accent.opacity(0.1) } else { look.color(token::BG_RAISED) })
-        .border(look.length(token::BORDER_WIDTH))
-        .border_color(if on { accent } else { look.color(token::BORDER_SUBTLE) })
+        .border(look.length(token::BORDER_WIDTH) * if front { 2. } else { 1. })
+        .border_color(if on { accent } else if front { look.color(token::EDGE_FOCUS) } else { look.color(token::BORDER_SUBTLE) })
         .child(head)
         .children(thumb);
     if !open {
