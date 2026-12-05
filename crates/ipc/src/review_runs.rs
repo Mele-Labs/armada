@@ -157,6 +157,19 @@ pub enum ReviewRunState {
     Done,
     /// It ended without a result that held up, and `failed` says why. **Never a result.**
     Failed,
+    /// A person stopped it before it ended: `stop_review_run`. Its bay was given back and nothing
+    /// is kept. **Never a result, and not a failure**: nothing went wrong.
+    Stopped,
+}
+
+/// `stop_review_run`'s body. `POST /review_stops/:repository`. Names the run as `start_review_run`
+/// does, by its pull request, kind and name, at whatever head it is going on.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct StopReviewRun {
+    pub number: u64,
+    pub kind: ReviewRunKind,
+    /// As the run was started with, kept form: a tool's id, or a question's words.
+    pub name: String,
 }
 
 /// `start_review_run`'s body. `POST /review_runs/:repository`.

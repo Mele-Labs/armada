@@ -576,6 +576,10 @@ impl PullRequestPanel for Fleet {
         self.review_run_started_by_hand(manifest_id, start).await
     }
 
+    async fn stop_review_run(&self, manifest_id: ManifestId, stop: ipc::StopReviewRun) -> Result<ipc::ReviewRun, Refusal> {
+        self.review_run_stopped(manifest_id, stop).await
+    }
+
     async fn waive_check_finding(&self, waive: ipc::WaiveCheckFinding) -> Result<ipc::CheckFindingMarked, Refusal> {
         self.check_finding_waived(waive).await
     }
