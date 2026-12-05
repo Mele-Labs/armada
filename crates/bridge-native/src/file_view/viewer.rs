@@ -7,7 +7,7 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use gpui::{
-    div, img, prelude::*, px, relative, AnyElement, App, Context, DismissEvent, ElementId, Entity, FocusHandle, FontWeight, HighlightStyle, ObjectFit, Render, Role, SharedString, Subscription, Task,
+    div, img, prelude::*, px, relative, AnyElement, App, Context, DismissEvent, ElementId, Entity, FocusHandle, Focusable, FontWeight, HighlightStyle, ObjectFit, Render, Role, SharedString, Subscription, Task,
     Window,
 };
 use gpui_component::input::{Editor, EditorState, InputEvent, Position, RangeDecoration, RangeDecorationCollection, RangeDecorationStyle, RopeExt};

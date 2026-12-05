@@ -91,7 +91,7 @@ impl InputHighlighter for Colours {
 
     fn update(&mut self, edit: Option<InputEdit>, text: &Rope, _folding: bool, _window: &mut Window, _cx: &mut Context<EditorState>) {
         let lines = text.lines_len();
-        let fresh = std::mem::take(&mut self.primed) && self.reading.bytes == text.len_bytes() && self.reading.pieces.len() == lines;
+        let fresh = std::mem::take(&mut self.primed) && self.reading.bytes == text.len() && self.reading.pieces.len() == lines;
         if !fresh {
             match edit {
                 Some(edit) if !self.reading.pieces.is_empty() => {
@@ -117,7 +117,7 @@ impl InputHighlighter for Colours {
                     self.read_from(0, lines, text);
                 }
             }
-            self.reading.bytes = text.len_bytes();
+            self.reading.bytes = text.len();
         }
         self.starts_at = (0..lines).map(|row| text.line_start_offset(row)).collect();
     }

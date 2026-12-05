@@ -904,7 +904,7 @@ impl JobView {
         }
         let job = self.shown.clone()?;
         let repository = self.record(&job, cx)?.manifest_id.clone()?;
-        Some((job, repository.as_str().to_string()))
+        Some((job.to_string(), repository.as_str().to_string()))
     }
 
     pub(super) fn open_file(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {

@@ -82,6 +82,7 @@ fn places(scope: ActionScope) -> &'static [&'static str] {
         ActionScope::Plan => &["plan"],
         ActionScope::Thread => &["thread"],
         ActionScope::Prototype => &["prototype"],
+        ActionScope::FileViewer => &["file-viewer"],
         ActionScope::Terminal => &["terminal"],
         ActionScope::Dispatch => &["dispatch"],
         ActionScope::ReviewSheet => &["review-sheet"],
