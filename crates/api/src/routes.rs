@@ -1239,6 +1239,8 @@ fn surface(served: Served) -> Router {
         .route("/teachings", post(crate::teaching::save_teaching))
         .route("/teachings/read", post(crate::teaching::read_teaching))
         .route("/teachings/words", get(crate::teaching::list_word_rules))
+        .route("/standing_rules", get(crate::standing_rules::list_standing_rules).post(crate::standing_rules::add_standing_rule))
+        .route("/standing_rules/retire", post(crate::standing_rules::retire_standing_rule))
         .route("/lessons", get(crate::retros::list_lessons))
         .route("/lessons/review", post(crate::retros::review_lessons))
         .route(

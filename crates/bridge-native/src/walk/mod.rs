@@ -540,6 +540,20 @@ pub static WALKS: &[Walk] = &[
         ],
     },
     Walk {
+        name: "quiz-multi-pick",
+        title: "⌘ and a press, or ⌘ and a number, picks more than one option on any quiz question",
+        screen: Screen::Jobs,
+        scenario: "needs-quiz",
+        steps: &[
+            step("A press on a Job opens it on its quiz round", Verb::Press, "row", "Native Bridge foundation"),
+            step("A press ticks a box of the first question", Verb::Open("checkbox", "Start a Job"), "checkbox", "Start a Job"),
+            step("Next goes to the second question, which takes one pick", Verb::Open("button", "Next"), "radio", "Until it ends"),
+            step("⌘ and a press picks the option and stays on the question", Verb::CmdPress, "radio", "Until it ends"),
+            step("⌘ and 2 picks the second option too, both are drawn as boxes, and the question stays in front", Verb::Key("cmd-2"), "checkbox", "Ten minutes, then ask"),
+            step("A plain press picks that one alone and goes on to the last question, as before", Verb::Open("checkbox", "Ten minutes, then ask"), "group", "Who flips a switch?"),
+        ],
+    },
+    Walk {
         name: "quiz-keeps-its-place",
         title: "A question the Job asks mid-round leaves the quiz where he was",
         screen: Screen::Jobs,
@@ -3677,6 +3691,21 @@ pub static WALKS: &[Walk] = &[
             step("The number 2 answers it, and the build to try stands in front again", Verb::Key("2"), "article", "Build to try: Ready to try: quiz rounds"),
             step("Esc folds the card to its band, which still names the ask", Verb::Key("escape"), "button", "Needs you"),
             step("Review all, the one way to the sheet, opens it at the ask in front", Verb::Open("button", "Review all"), "dialog", "Review"),
+        ],
+    },
+    Walk {
+        name: "needs-you-flat",
+        title: "Every question on the Needs you card has one look: a started Job's, the Job's own and a handoff, with no card inside the card",
+        screen: Screen::Jobs,
+        scenario: "needs-you-flat",
+        steps: &[
+            press_on("A Job it started asks first. Its question is the card's title, its options the card's numbered buttons, and no card stands inside the card", "row", "Documents written as blocks", "article", "Question: On the Block documents page, what goes wrong when you click a comment thread in the margin?"),
+            step("The Job that asked is named once, beside the time", Verb::Look, "label", "From Block schema and the first six blocks"),
+            step("› brings the Job's own question, drawn the same way", Verb::PressOn("button", "Next ask"), "article", "Question: Where does a new block go when you press Return at the end of one?"),
+            step("› brings the handoff, drawn the same way, its five picks numbered", Verb::PressOn("button", "Next ask"), "article", "Question: Carry on in a new Job?"),
+            step("‹ goes back to the Job's own question", Verb::PressOn("button", "Previous ask"), "article", "Question: Where does a new block go when you press Return at the end of one?"),
+            step("‹ goes back to the started Job's question", Verb::PressOn("button", "Previous ask"), "article", "Question: On the Block documents page, what goes wrong when you click a comment thread in the margin?"),
+            step("2 answers it under the Job that asked, and the Job's own question steps up", Verb::Key("2"), "article", "Question: Where does a new block go when you press Return at the end of one?"),
         ],
     },
     Walk {

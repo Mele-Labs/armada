@@ -58,6 +58,7 @@ import {
 import { DraftText } from "./kit/components/compositions/SessionThread/DraftRow";
 import { Reader } from "./Reader";
 import { ScoreTakes } from "./ScoreTakes";
+import { SendBack, SentBack } from "./SendBack";
 import { actsOn, attempt, useJob } from "./jobState";
 import { draftsOf, sessionOfThread } from "./thread";
 
@@ -418,7 +419,9 @@ function TakesPart({
         })}
       </ol>
       {!open ? (
-        picked === undefined ? null : (
+        part.state === "sent_back" ? (
+          <SentBack part={part} />
+        ) : picked === undefined ? null : (
           <p className="pk-art__settled" data-how="picked">
             <BadgeCheck size={16} strokeWidth={2} aria-hidden="true" />
             Picked {pickedTitle(part)}
@@ -437,9 +440,21 @@ function TakesPart({
             onChange={(event) => setWords(event.currentTarget.value)}
           />
           <CardFooter role="group" aria-label="Answers">
-            <Button size="sm" variant="primary" disabled={chosen === undefined} onClick={send}>
-              Send pick
-            </Button>
+            <SendBack
+              keep={keep}
+              pick={
+                <Button size="sm" variant="primary" disabled={chosen === undefined} onClick={send}>
+                  Send pick
+                </Button>
+              }
+              onSend={(said) =>
+                void acts
+                  .answer(part, "sent_back", {
+                    words: said,
+                  })
+                  .then((refused) => onSaid(refused ?? ""))
+              }
+            />
           </CardFooter>
         </>
       )}
