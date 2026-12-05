@@ -47,6 +47,18 @@ pub struct CopyChoice {
 pub enum Body {
     Text(String),
     Picture(Arc<gpui::Image>),
+    /// A file that is there but will not be shown: why, as a fact.
+    Refused(&'static str),
+}
+
+/// Why a file that is there will not be shown, by the word Fleet refused it with; none for a path with no file.
+pub fn refused_for(word: &str) -> Option<&'static str> {
+    match word {
+        "too_big" => Some("Too big to open"),
+        "binary" => Some("Not a text file"),
+        "unreadable" => Some("Could not be read"),
+        _ => None,
+    }
 }
 
 /// A file read, with the stamp a save must still match.

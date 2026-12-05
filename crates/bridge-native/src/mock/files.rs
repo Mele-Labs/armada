@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use gpui::SharedString;
 
-use crate::file_view::files::{Body, Copy, CopyChoice, Files, Place, Read, Repository, Root, Saved};
+use crate::file_view::files::{self, Body, Copy, CopyChoice, Files, Place, Read, Repository, Root, Saved};
 
 const CART: &str = include_str!("../../fixtures/files/cart.rs");
 const README: &str = include_str!("../../fixtures/files/README.md");
@@ -170,7 +170,16 @@ impl Files for MockFiles {
             }
             (Root::Repository(repository), Copy::Checkout) => text_of(repository, &place.path),
             (Root::Repository(repository), Copy::Job(job)) => job_text(job, repository, &place.path),
-        }?;
+        };
+        let text = match (text, &place.root) {
+            (Some(text), _) => text,
+            // The Job panes' and tool calls' scenarios read Armada's files from the panes' own fixture.
+            (None, Root::Repository(_)) => match super::repository_file(&place.path)? {
+                Ok(text) => text,
+                Err(why) => return files::refused_for(&why).map(|said| Read { body: Body::Refused(said), stamp: 1 }),
+            },
+            (None, Root::Mac) => return None,
+        };
         if place.path.ends_with(".svg") {
             return Some(Read { body: Body::Picture(Arc::new(gpui::Image::from_bytes(gpui::ImageFormat::Svg, text.into_bytes()))), stamp: 1 });
         }

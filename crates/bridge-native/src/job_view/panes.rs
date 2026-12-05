@@ -1034,20 +1034,22 @@ impl JobView {
         }
     }
 
-    /// A file of the Job's repository, read-only, as Fleet reads it (`GET /sessions/repository_file`).
-    /// A path a call named may be absolute, `~/` led or the repository's own; Fleet places each.
-    /// The Job shown and its repository, where a file pressed in its thread opens in the viewer: on mock data only,
-    /// until Fleet answers the viewer.
-    pub(super) fn file_viewer_of(&self, cx: &App) -> Option<(String, String)> {
-        if self.fleet.is_some() || !cx.has_global::<crate::file_view::files::Source>() {
-            return None;
-        }
-        let job = self.shown.clone()?;
-        let repository = self.record(&job, cx)?.manifest_id.clone()?;
-        Some((job.to_string(), repository.as_str().to_string()))
+    /// A file the Job named, in the viewer as a tab of the Job, in the Job's copy first. A path may be absolute, `~/`
+    /// led or the repository's own: one inside the Job's copy is its repository's, any other this Mac's.
+    pub(super) fn open_file(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.open_file_at(&path, None, window, cx);
     }
 
-    pub(super) fn open_file(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
+    /// As [`Self::open_file`], at a line or with a range marked.
+    pub(super) fn open_file_at(&mut self, path: &str, lines: Option<(u32, u32)>, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(job) = self.shown.clone() else { return };
+        let Some(record) = self.record(&job, cx) else { return };
+        let Some((root, path)) = crate::file_view::place_in_job(record.manifest_id.as_ref().map(|id| id.as_str()), &record.cwd, path) else { return };
+        crate::file_view::open_in_job(self, root, &path, lines, &job, window, cx);
+    }
+
+    /// A file of the Job's repository, read-only in the side panel, as Fleet reads it (`GET /sessions/repository_file`).
+    fn open_file_panel(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
         if self.fleet.is_none() {
             let read = crate::mock::repository_file(&path)
                 .map(|read| read.map_or_else(|why| FileRead::Refused(Refusal::from_wire(&why)), FileRead::Text));
@@ -1234,7 +1236,7 @@ impl JobView {
 
     /// A log of the Job's, in the file panel. Only the mock reads one: Fleet serves no Job log.
     pub(super) fn open_log(&mut self, path: String, window: &mut Window, cx: &mut Context<Self>) {
-        self.open_file(path, window, cx);
+        self.open_file_panel(path, window, cx);
     }
 
     pub(super) fn issue_panel(&self) -> Option<&super::issues::IssuePanel> {

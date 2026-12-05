@@ -117,25 +117,61 @@ pub fn open(root: Root, path: &str, lines: Option<(u32, u32)>, placement: Placem
         }
         Placement::Tab(job) => {
             let view = JobView::live(cx)?;
-            // Opened from inside a Job, the copy shown first is that Job's own; the viewer reads the checkout where the
-            // Job holds no copy of the file's repository, as it learns off the main thread.
-            let copy = match &place.root {
-                Root::Repository(_) => Copy::Job(job.clone()),
-                Root::Mac => Copy::Checkout,
-            };
-            let id = format!("file:{}:{}", root_key(&place.root), place.path);
-            let title = gpui::SharedString::from(name_of(&place.path).to_string());
-            let viewer = cx.new(|cx| Viewer::new(place, lines, copy, viewer::Hosted::Tab, None, window, cx));
-            let tab = ViewTab { id, title, glyph: "file", view: viewer.clone().into(), menu: Vec::new(), closing: None, closed: None, renamed: None };
-            view.update(cx, |view, cx| view.open_view_tab_in(&job, ViewPane::Thread, tab, true, cx));
-            let keys = viewer.clone();
-            window.defer(cx, move |window, cx| keys.update(cx, |viewer, cx| viewer.take_keys(window, cx)));
-            Some(viewer)
+            Some(view.update(cx, |view, cx| in_job(view, place, lines, &job, window, cx)))
         }
         Placement::Beside => {
             let copy = Copy::Checkout;
             Some(cx.new(|cx| Viewer::new(place, lines, copy, viewer::Hosted::Beside, None, window, cx)))
         }
+    }
+}
+
+/// A file a Job named, from inside the Job view's own update, as a view tab of Job `job` in the pane that holds its
+/// thread. The tab of the same file is put in its place.
+pub(crate) fn open_in_job(view: &mut JobView, root: Root, path: &str, lines: Option<(u32, u32)>, job: &str, window: &mut Window, cx: &mut gpui::Context<JobView>) -> Entity<Viewer> {
+    in_job(view, Place { root, path: path.to_string() }, lines, job, window, cx)
+}
+
+fn in_job(view: &mut JobView, place: Place, lines: Option<(u32, u32)>, job: &str, window: &mut Window, cx: &mut gpui::Context<JobView>) -> Entity<Viewer> {
+    // Opened from inside a Job, the copy shown first is that Job's own; the viewer reads the checkout where the Job
+    // holds no copy of the file's repository, as it learns off the main thread.
+    let copy = match &place.root {
+        Root::Repository(_) => Copy::Job(job.to_string()),
+        Root::Mac => Copy::Checkout,
+    };
+    let id = format!("file:{}:{}", root_key(&place.root), place.path);
+    let title = gpui::SharedString::from(name_of(&place.path).to_string());
+    let viewer = cx.new(|cx| Viewer::new(place, lines, copy, viewer::Hosted::Tab, None, window, cx));
+    let tab = ViewTab { id, title, glyph: "file", view: viewer.clone().into(), menu: Vec::new(), closing: None, closed: None, renamed: None };
+    view.open_view_tab_in(job, ViewPane::Thread, tab, true, cx);
+    let keys = viewer.clone();
+    window.defer(cx, move |window, cx| keys.update(cx, |viewer, cx| viewer.take_keys(window, cx)));
+    viewer
+}
+
+/// Where a path a Job named stands, given the Job's repository and the folder of its copy: a path inside the copy, or
+/// one not led by `/` or `~`, is the repository's own; any other is this Mac's. A Job of no repository names files of
+/// this Mac only, its own under its folder.
+pub(crate) fn place_in_job(repository: Option<&str>, cwd: &str, path: &str) -> Option<(Root, String)> {
+    let folder = cwd.trim_end_matches('/');
+    if path.is_empty() {
+        return None;
+    }
+    if path == "~" || path.starts_with("~/") {
+        return Some((Root::Mac, path.to_owned()));
+    }
+    if path.starts_with('/') {
+        let inside = (!folder.is_empty()).then(|| path.strip_prefix(folder)?.strip_prefix('/')).flatten();
+        return Some(match (repository, inside) {
+            (Some(repository), Some(rest)) if !rest.is_empty() => (Root::Repository(repository.to_owned()), rest.to_owned()),
+            _ => (Root::Mac, path.to_owned()),
+        });
+    }
+    let path = path.strip_prefix("./").unwrap_or(path);
+    match repository {
+        Some(repository) => Some((Root::Repository(repository.to_owned()), path.to_owned())),
+        None if !folder.is_empty() => Some((Root::Mac, format!("{folder}/{path}"))),
+        None => None,
     }
 }
 
@@ -216,7 +252,7 @@ pub(crate) fn kind_of(path: &str) -> (&'static str, crate::look::Token) {
 
 #[cfg(test)]
 mod tests {
-    use super::{kind_of, name_of, parse_lines};
+    use super::{kind_of, name_of, parse_lines, place_in_job, Root};
 
     #[test]
     fn file_view_parse_lines_reads_a_line_and_a_range() {
@@ -233,6 +269,24 @@ mod tests {
         // A colon in a folder's name is not a line.
         assert_eq!(parse_lines("a:b/cart.rs"), ("a:b/cart.rs", None));
         assert_eq!(parse_lines("a:b/cart.rs:4"), ("a:b/cart.rs", Some((4, 4))));
+    }
+
+    #[test]
+    fn file_view_place_in_job_reads_a_called_path_as_the_repository_s_or_this_mac_s() {
+        let web = |path: &str| Some((Root::Repository("sample-web".into()), path.to_string()));
+        let mac = |path: &str| Some((Root::Mac, path.to_string()));
+        let job = Some("sample-web");
+        assert_eq!(place_in_job(job, "/s/slot-3", "crates/api/src/router.rs"), web("crates/api/src/router.rs"));
+        assert_eq!(place_in_job(job, "/s/slot-3", "./src/main.rs"), web("src/main.rs"));
+        assert_eq!(place_in_job(job, "/s/slot-3", "/s/slot-3/src/checkout/cart.rs"), web("src/checkout/cart.rs"));
+        assert_eq!(place_in_job(job, "/s/slot-3/", "/s/slot-3/src/main.rs"), web("src/main.rs"), "a folder written with its last slash");
+        assert_eq!(place_in_job(job, "/s/slot-3", "/s/slot-30/src/main.rs"), mac("/s/slot-30/src/main.rs"), "a folder whose name only starts the same");
+        assert_eq!(place_in_job(job, "/s/slot-3", "/Users/user/.claude/plans/plan.md"), mac("/Users/user/.claude/plans/plan.md"));
+        assert_eq!(place_in_job(job, "/s/slot-3", "~/.zshrc"), mac("~/.zshrc"));
+        assert_eq!(place_in_job(None, "/work/notes", "todo.md"), mac("/work/notes/todo.md"), "a Job of no repository");
+        assert_eq!(place_in_job(None, "/work/notes", "/work/notes/todo.md"), mac("/work/notes/todo.md"));
+        assert_eq!(place_in_job(None, "", "todo.md"), None, "nowhere to read it from");
+        assert_eq!(place_in_job(job, "/s/slot-3", ""), None);
     }
 
     #[test]

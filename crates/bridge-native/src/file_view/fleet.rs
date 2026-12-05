@@ -134,7 +134,7 @@ impl Files for FleetFiles {
             Ok(answer) => answer,
             Err(why) => {
                 Note::warn("the viewer could not read a file").field("path", place.path.as_str()).field("why", why.to_string()).emit();
-                return None;
+                return refused_of(&why);
             }
         };
         let read = read_of(&answer)?;
@@ -207,6 +207,13 @@ fn read_of(answer: &ipc::FileRead) -> Option<Read> {
     Some(Read { body, stamp: stamp_of(&answer.version) })
 }
 
+/// A file Fleet found but would not show, with why, for the viewer to say; none for a path with no file in the copy.
+fn refused_of(why: &Failed) -> Option<Read> {
+    let Failed::Refused(refusal) = why else { return None };
+    let said = files::refused_for(refusal.code.as_deref()?.strip_prefix("fleet.repository_file_")?)?;
+    Some(Read { body: Body::Refused(said), stamp: 0 })
+}
+
 /// What a save came to: Fleet's refusal of a file that moved is stale, any other is a failure in Fleet's words.
 fn saved_of(answer: Result<ipc::FileSaved, Failed>) -> Saved {
     match answer {
@@ -257,7 +264,7 @@ fn chosen(served: &[ipc::RepositorySummary], members: Option<Vec<String>>, lone:
 
 #[cfg(test)]
 mod tests {
-    use super::{chosen, copies_of, read_of, saved_of, stamp_of, Failed};
+    use super::{chosen, copies_of, read_of, refused_of, saved_of, stamp_of, Failed};
     use crate::file_view::files::{Body, Copy, Saved};
     use crate::refusal::Refusal;
 
@@ -277,6 +284,19 @@ mod tests {
         let broken: ipc::FileRead = ipc::decode("FileRead", br#"{"path":"/r/hero.png","version":"cd34","file":{"kind":"picture","bytes":"not base64!","type":"image/png"}}"#).unwrap();
         assert!(read_of(&broken).is_none(), "bytes that do not read are no picture");
         assert_ne!(stamp_of("ab12"), stamp_of("cd34"));
+    }
+
+    #[test]
+    fn file_view_fleet_read_says_why_fleet_would_not_show_a_file() {
+        let said = |why: Failed| refused_of(&why).map(|read| match read.body {
+            Body::Refused(said) => said,
+            _ => "not a refusal",
+        });
+        assert_eq!(said(refused(422, "fleet.repository_file_too_big", "that file is over 8 MiB")), Some("Too big to open"));
+        assert_eq!(said(refused(422, "fleet.repository_file_binary", "that file is not text and not a picture")), Some("Not a text file"));
+        assert_eq!(said(refused(500, "fleet.repository_file_unreadable", "permission denied")), Some("Could not be read"));
+        assert_eq!(said(refused(422, "fleet.file_not_addressable", "that path is not a file inside the copy named")), None, "no file there is no refusal");
+        assert_eq!(said(Failed::Unreached("no Fleet is connected".into())), None);
     }
 
     #[test]

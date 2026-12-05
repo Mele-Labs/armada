@@ -41,6 +41,8 @@ const COPY_IDS: [&str; 12] = ["copy:0", "copy:1", "copy:2", "copy:3", "copy:4", 
 enum Shown {
     Loading,
     Missing,
+    /// There, but not shown: why.
+    Refused(&'static str),
     Text(Entity<EditorState>),
     Picture(Arc<gpui::Image>),
 }
@@ -217,6 +219,7 @@ impl Viewer {
         self.stamp = read.stamp;
         match read.body {
             Body::Picture(picture) => self.shown = Shown::Picture(picture),
+            Body::Refused(said) => self.shown = Shown::Refused(said),
             Body::Text(text) => {
                 let shown = self.drafts.get(&self.copy).cloned().unwrap_or_else(|| text.clone());
                 self.edited = shown != text;
@@ -676,9 +679,10 @@ impl Viewer {
                 "Reading the file",
             )
             .into_any_element(),
-            Shown::Missing => {
-                let said: SharedString = match &self.copy {
-                    Copy::Job(_) if self.repository().is_some() => "This file is not in this copy.".into(),
+            Shown::Missing | Shown::Refused(_) => {
+                let said: SharedString = match (&self.shown, &self.copy) {
+                    (Shown::Refused(why), _) => SharedString::new_static(*why),
+                    (_, Copy::Job(_)) if self.repository().is_some() => "This file is not in this copy.".into(),
                     _ => "No file at this path.".into(),
                 };
                 labelled(
