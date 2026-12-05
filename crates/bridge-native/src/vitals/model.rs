@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use ipc::graph::Row;
-use ipc::{DiskCleanup, LimitChange, LimitChangedBy, SettingValue, Vitals, VitalsReading, VitalsShort, VitalsSpan};
+use ipc::{DiskCleanup, LimitChange, LimitChangedBy, SettingValue, Vitals, VitalsDoing, VitalsReading, VitalsShort, VitalsSpan, VitalsWho};
 use serde_json::{json, Value};
 
 use crate::graph::compile::{self, Chart};
@@ -146,10 +146,12 @@ pub enum Tile {
     CompileCpu,
     Changes,
     Unread,
+    /// Under the rest, the width of the page: the machine by Job.
+    ByJob,
 }
 
 impl Tile {
-    pub const ALL: [Tile; 10] = [Tile::Load, Tile::Memory, Tile::Checks, Tile::Compiler, Tile::Drones, Tile::Disk, Tile::FleetCpu, Tile::CompileCpu, Tile::Changes, Tile::Unread];
+    pub const ALL: [Tile; 11] = [Tile::Load, Tile::Memory, Tile::Checks, Tile::Compiler, Tile::Drones, Tile::Disk, Tile::FleetCpu, Tile::CompileCpu, Tile::Changes, Tile::Unread, Tile::ByJob];
 
     pub fn id(self) -> &'static str {
         match self {
@@ -163,6 +165,7 @@ impl Tile {
             Tile::CompileCpu => "compile-cpu",
             Tile::Changes => "changes",
             Tile::Unread => "unread",
+            Tile::ByJob => "by-job",
         }
     }
 
@@ -178,6 +181,7 @@ impl Tile {
             Tile::CompileCpu => "Compile CPU by who started it",
             Tile::Changes => "Limit changes",
             Tile::Unread => "Limits with no reading",
+            Tile::ByJob => "By Job",
         }
     }
 
@@ -194,6 +198,7 @@ impl Tile {
             Tile::CompileCpu => "users",
             Tile::Changes => "scroll-text",
             Tile::Unread => "ruler",
+            Tile::ByJob => "users",
         }
     }
 
@@ -206,21 +211,24 @@ impl Tile {
             Tile::Compiler => &["limits.compilerCoresKeptBack"],
             Tile::Drones => &["limits.dronesAtOnce"],
             Tile::Disk => &["limits.diskFloorGib", "limits.diskReclaimFloorGib"],
-            Tile::FleetCpu | Tile::CompileCpu | Tile::Changes => &[],
+            Tile::FleetCpu | Tile::CompileCpu | Tile::Changes | Tile::ByJob => &[],
             Tile::Unread => &["limits.queueRequeuesPerCommit", "limits.slotBuildTrimAfterDays", "limits.slotBuildCeilingGib", "timeouts.buildSweepSeconds", "timeouts.resourcePollSeconds"],
         }
     }
 
-    /// The tile the arrows reach from this one, two across: none past an edge.
+    /// The tile the arrows reach from this one, two across: none past an edge. By Job stands alone in the last row, so
+    /// down from either tile above it reaches it and up from it the left one.
     pub fn moved(at: usize, key: &str) -> Option<usize> {
+        let last = Tile::ALL.len() - 1;
         let to = match key {
             "left" if at % 2 == 1 => at - 1,
-            "right" if at % 2 == 0 => at + 1,
+            "right" if at % 2 == 0 && at < last => at + 1,
             "up" if at >= 2 => at - 2,
+            "down" if at + 2 > last && at / 2 < last / 2 => last,
             "down" => at + 2,
             _ => return None,
         };
-        (to < Tile::ALL.len()).then_some(to)
+        (to <= last).then_some(to)
     }
 }
 
@@ -629,6 +637,209 @@ fn face(tile: Tile, vitals: &Vitals, last: &VitalsReading, limits: &Limits) -> F
             let most = by_who.and_then(|by| by.iter().enumerate().max_by(|a, b| a.1.total_cmp(b.1)).map(|(at, cores)| format!("Most: {} {:.1}", WHO[at], cores))).unwrap_or_default();
             Face { tile, state: None, big: total.map(|total| format!("{total:.1} cores")).unwrap_or_default(), sub: most, graphs: graph("compile-cpu", "Compile CPU by who started it", "Cores", shown, &series, true, false, &[], 3.5, None).into_iter().collect() }
         }
-        Tile::Changes | Tile::Unread => none(String::new(), String::new()),
+        Tile::Changes | Tile::Unread | Tile::ByJob => none(String::new(), String::new()),
+    }
+}
+
+/// The hues a Job's swatch and its band in the graph take, in the order Jobs are given them.
+pub const JOB_HUES: [Token; 6] = [token::CHART_1, token::CHART_2, token::CHART_3, token::CHART_4, token::CHART_5, token::CHART_6];
+
+/// Each Job's hue by its id, an index into [`JOB_HUES`], kept while the page is open so a Job keeps its colour.
+pub type Hues = BTreeMap<String, usize>;
+
+/// A hue for each Job the readings name that has none: the first no Job in them holds, the first time it is seen.
+pub fn hued(readings: &[VitalsReading], hues: &mut Hues) {
+    let mut named: Vec<&str> = Vec::new();
+    for share in readings.iter().flat_map(|one| one.by_job.iter()) {
+        if let VitalsWho::Job { session_id, .. } = &share.who {
+            if !named.contains(&session_id.as_str()) {
+                named.push(session_id);
+            }
+        }
+    }
+    for id in &named {
+        if hues.contains_key(*id) {
+            continue;
+        }
+        let held: Vec<usize> = named.iter().filter_map(|one| hues.get(*one).copied()).collect();
+        let free = (0..JOB_HUES.len()).find(|at| !held.contains(at)).unwrap_or(held.len() % JOB_HUES.len());
+        hues.insert(id.to_string(), free);
+    }
+}
+
+/// A share's colour: a Job's hue, Fleet's, or every other app's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Swatch {
+    Job(usize),
+    Fleet,
+    Other,
+}
+
+impl Swatch {
+    pub fn token(self) -> Token {
+        match self {
+            Swatch::Job(at) => JOB_HUES[at % JOB_HUES.len()],
+            Swatch::Fleet => token::FG_MUTED,
+            Swatch::Other => token::BORDER_DEFAULT,
+        }
+    }
+}
+
+/// What Fleet and every other app are called in the tile.
+pub const FLEET: &str = "Fleet";
+pub const OTHER_APPS: &str = "Other apps";
+
+/// What a Job's chip says it is doing.
+pub fn doing_said(doing: VitalsDoing) -> &'static str {
+    match doing {
+        VitalsDoing::CargoCheck => "cargo check",
+        VitalsDoing::CargoBuild => "cargo build",
+        VitalsDoing::Tests => "Tests",
+        VitalsDoing::WalkBuild => "Walk build",
+        VitalsDoing::Agent => "Agent",
+    }
+}
+
+/// One row of the By Job tile, as the newest reading has it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ShareRow {
+    /// The Job's id, or `fleet` or `other-apps`: what the row's ids are made of.
+    pub key: String,
+    pub name: String,
+    pub swatch: Swatch,
+    /// Of the whole machine's CPU.
+    pub percent: f64,
+    pub memory_gb: f64,
+    pub doing: Option<&'static str>,
+}
+
+impl ShareRow {
+    /// As VoiceOver reads the row.
+    pub fn said(&self) -> String {
+        let figures = format!("{}, {}% of the CPU, {} GB", self.name, self.percent.round() as i64, figure_gb(self.memory_gb));
+        match self.doing {
+            Some(doing) => format!("{figures}, {doing}"),
+            None => figures,
+        }
+    }
+}
+
+/// Memory as the rows write it: one place.
+pub fn figure_gb(gb: f64) -> String {
+    format!("{gb:.1}")
+}
+
+/// The By Job tile: the graph over the span, a key a share it holds, and a row a share of the newest reading.
+#[derive(Clone, Debug, Default)]
+pub struct ByJob {
+    pub graph: Option<Graph>,
+    /// Each of the graph's series' colour, by its slot.
+    pub slots: Vec<Swatch>,
+    pub legend: Vec<(String, Swatch)>,
+    pub rows: Vec<ShareRow>,
+    /// Milliseconds the newest reading's count took, where Fleet timed it.
+    pub took_ms: Option<u32>,
+    /// The newest reading's count ran over Fleet's budget and was dropped: the rows and graph stand on the last reading
+    /// that was counted.
+    pub skipped: bool,
+}
+
+impl ByJob {
+    /// What the tile's header tooltip says of the newest reading, where it was counted and timed.
+    pub fn counted_said(&self) -> Option<String> {
+        self.took_ms.filter(|_| !self.skipped).map(|ms| format!("Counted in {ms} ms"))
+    }
+
+    /// The muted chip beside the header's name where the newest reading's count was dropped.
+    pub fn skipped_said(&self) -> Option<String> {
+        self.skipped.then(|| self.took_ms.map_or_else(|| "Skipped".to_string(), |ms| format!("Skipped: took {ms} ms")))
+    }
+}
+
+/// Who a share is, and what the tile calls it.
+fn whose(who: &VitalsWho) -> (String, String) {
+    match who {
+        VitalsWho::Job { session_id, title } => (session_id.clone(), title.clone()),
+        VitalsWho::Fleet => ("fleet".into(), FLEET.into()),
+        VitalsWho::OtherApps => ("other-apps".into(), OTHER_APPS.into()),
+    }
+}
+
+fn swatch_of(who: &VitalsWho, hues: &Hues) -> Swatch {
+    match who {
+        VitalsWho::Job { session_id, .. } => Swatch::Job(hues.get(session_id).copied().unwrap_or(0)),
+        VitalsWho::Fleet => Swatch::Fleet,
+        VitalsWho::OtherApps => Swatch::Other,
+    }
+}
+
+/// The By Job tile for the readings Fleet sent: the CPU each share took over the span as a percent of the machine,
+/// stacked, in the order the newest reading lists them with a Job no longer up after the Jobs that are; and the newest
+/// reading's shares as rows. A Job named twice by one title is told apart by its id.
+pub fn by_job(vitals: &Vitals, hues: &Hues) -> ByJob {
+    let cores = f64::from(vitals.cores.max(1));
+    let percent = |used: f64| used / cores * 100.;
+    let newest = vitals.readings.iter().rev().find(|one| !one.by_job.is_empty());
+    let mut order: Vec<(String, String, Swatch, u8)> = Vec::new();
+    let rank = |who: &VitalsWho| match who {
+        VitalsWho::Job { .. } => 0,
+        VitalsWho::Fleet => 2,
+        VitalsWho::OtherApps => 3,
+    };
+    for share in newest.into_iter().flat_map(|one| one.by_job.iter()) {
+        let (key, name) = whose(&share.who);
+        order.push((key, name, swatch_of(&share.who, hues), rank(&share.who)));
+    }
+    for one in vitals.readings.iter().rev() {
+        for share in &one.by_job {
+            let (key, name) = whose(&share.who);
+            if !order.iter().any(|(held, ..)| *held == key) {
+                order.push((key, name, swatch_of(&share.who, hues), rank(&share.who).max(1)));
+            }
+        }
+    }
+    order.sort_by_key(|(.., rank)| *rank);
+    let mut names: Vec<String> = Vec::new();
+    for (key, name, ..) in &order {
+        let twice = order.iter().filter(|(_, other, ..)| other == name).count() > 1;
+        names.push(if twice { format!("{name} ({})", key.chars().take(6).collect::<String>()) } else { name.clone() });
+    }
+    let rows: Vec<Row> = vitals
+        .readings
+        .iter()
+        .filter(|one| !one.by_job.is_empty())
+        .flat_map(|one| {
+            order.iter().zip(&names).map(move |((key, ..), name)| {
+                let used = one.by_job.iter().find(|share| whose(&share.who).0 == *key).map_or(0., |share| share.cores);
+                row(json!({"at": one.at_ms, "v": percent(used), "s": name}))
+            })
+        })
+        .collect();
+    let layer = json!({
+        "mark": {"type": "area", "interpolate": "monotone"},
+        "encoding": {
+            "x": {"field": "at", "type": "temporal"},
+            "y": {"field": "v", "type": "quantitative", "title": "Percent of the CPU", "scale": {"domain": [0, 100]}},
+            "color": {"field": "s", "type": "nominal", "sort": names.clone()}
+        }
+    });
+    let graph = (!rows.is_empty()).then(|| chart_of(vec![layer], &rows)).flatten().map(|chart| Graph { id: "by-job", chart, legend: Vec::new(), unsaved: false, tall: 3.5, name: "CPU by Job".into() });
+    let rows = newest
+        .into_iter()
+        .flat_map(|one| one.by_job.iter())
+        .map(|share| {
+            let (key, _) = whose(&share.who);
+            let name = order.iter().zip(&names).find(|((held, ..), _)| *held == key).map_or_else(|| whose(&share.who).1, |(_, name)| name.clone());
+            ShareRow { key, name, swatch: swatch_of(&share.who, hues), percent: percent(share.cores), memory_gb: share.memory_gb, doing: share.doing.map(doing_said) }
+        })
+        .collect();
+    let latest = vitals.readings.last();
+    ByJob {
+        graph,
+        slots: order.iter().map(|(_, _, swatch, _)| *swatch).collect(),
+        legend: names.into_iter().zip(order.iter().map(|(_, _, swatch, _)| *swatch)).collect(),
+        rows,
+        took_ms: latest.and_then(|one| one.by_job_ms),
+        skipped: latest.is_some_and(|one| one.by_job_skipped),
     }
 }
