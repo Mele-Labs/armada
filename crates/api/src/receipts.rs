@@ -58,6 +58,11 @@ enum Set<'a> {
         #[serde(skip_serializing_if = "Option::is_none")]
         draft: Option<&'a str>,
     },
+    /// The id of the item the proposed component waits on him as.
+    Component {
+        #[serde(skip_serializing_if = "Option::is_none")]
+        component: Option<&'a str>,
+    },
     Handoff {
         #[serde(skip_serializing_if = "Option::is_none")]
         handoff: Option<&'a str>,
@@ -336,6 +341,19 @@ impl<'a> Receipt<'a> {
             .find(|item| item.text == draft.title.trim())
             .map(|item| item.id.as_str());
         Receipt::of(record, Set::Drafted { draft: drafted })
+    }
+
+    /// The item a proposed component raised.
+    pub(crate) fn proposed(record: &'a SessionRecord, proposed: &ipc::ProposeComponent) -> Self {
+        let text = format!("Approve the {} component?", proposed.component.name.trim());
+        let component = record
+            .waiting_for
+            .iter()
+            .rev()
+            .filter(|item| item.source == WaitingSource::Component)
+            .find(|item| item.text == text)
+            .map(|item| item.id.as_str());
+        Receipt::of(record, Set::Component { component })
     }
 
     /// The handoff card the brief raised: the newest open one.

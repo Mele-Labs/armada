@@ -9,7 +9,7 @@ use std::sync::Arc;
 use api::Refusal;
 use ipc::{
     AnswerComponent, ComponentChange, ComponentEntry, ComponentStanding, ComponentVerdict, DesignComponent, DesignLibrary, Instant, ManifestId,
-    ProposeComponent, SendSessionMessage, SessionId, WaitingAct, WaitingActKind, WaitingItem, WaitingSource, WireError,
+    ProposeComponent, SendSessionMessage, SessionId, SessionRecord, WaitingAct, WaitingActKind, WaitingItem, WaitingSource, WireError,
 };
 use store::KeptComponentProposal;
 
@@ -156,7 +156,7 @@ impl Fleet {
     }
 
     /// `propose_component`: kept for the Job's project, replacing the Job's last of that name, and put on its Needs you.
-    pub async fn component_proposed(&self, caller: Option<api::Caller>, proposed: ProposeComponent) -> Result<(), Refusal> {
+    pub async fn component_proposed(&self, caller: Option<api::Caller>, proposed: ProposeComponent) -> Result<SessionRecord, Refusal> {
         let job = caller
             .and_then(|caller| self.session_holding(&caller))
             .or_else(|| proposed.session_id.as_ref().map(|named| named.as_str().trim().to_string()))
@@ -197,7 +197,7 @@ impl Fleet {
             // Proposed again after a dismissal, it asks again.
             store.restore_waiting(&job, &item_id(&project, &entry.name)).map_err(|why| self.ledger_fault(why))?;
         }
-        self.published_hosted(&job).await.map(drop)
+        self.published_hosted(&job).await
     }
 
     /// `answer_component`: Approve or Ask for changes, told to the proposing Job as his message. **Settled only once

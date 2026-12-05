@@ -138,6 +138,8 @@ mod servers;
 mod sessions;
 mod shown;
 mod styles;
+/// `get_design_library`, `propose_component` and `answer_component`: the Design place's library.
+mod design_library;
 /// settings.json, read and saved.
 mod settling;
 mod sockets;
