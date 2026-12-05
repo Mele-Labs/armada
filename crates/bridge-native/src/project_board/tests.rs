@@ -483,12 +483,11 @@ fn a_feature_waiting_on_him_reads_to_confirm_on_the_board_and_on_since_you_looke
 #[gpui::test]
 fn the_header_settings_and_members_open_the_settings_tab_and_members_has_the_keys_in_the_list(cx: &mut TestAppContext) {
     let (screen, cx) = screen(cx);
-    assert!(drawn(cx, Role::Tab, "Settings"), "Settings is the fifth tab");
     press(cx, Role::Button, "Settings");
     assert_eq!(screen.read_with(cx, |screen, _| screen.tab), Tab::Settings);
     assert!(drawn(cx, Role::Form, "Project settings"), "the project's members and values are a page, not a layer");
     assert!(drawn(cx, Role::Button, "Reset board"), "the board's option is on the page");
-    press(cx, Role::Tab, "Dashboard");
+    cx.update(|window, cx| screen.update(cx, |screen, cx| screen.show_place("dashboard", window, cx)));
     press(cx, Role::Button, "Members");
     assert_eq!(screen.read_with(cx, |screen, _| screen.tab), Tab::Settings);
     let list = screen.read_with(cx, |screen, cx| screen.settings.read(cx).members_handle()).expect("the sheet is open as a page");

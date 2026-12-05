@@ -93,6 +93,8 @@ mod palette;
 mod parts;
 mod paste_link;
 mod pasteboard;
+pub mod places;
+pub mod chips;
 mod project_board;
 mod point;
 mod prototype;

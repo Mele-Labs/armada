@@ -1,6 +1,7 @@
-//! The Project place: a header over five tabs. Dashboard is the board of blocks (`board.rs`, `view.rs`); Features, Since you looked
-//! and Who's on what are the Features screen drawn in a mode of its own, so the three stand on the one library; Settings is the
-//! sheet that edits a project's members and values, drawn as a page.
+//! The Project screen: a header over one of five tabs. Dashboard, Features, Since you looked and Who's on what are each a place
+//! of its own in the title bar's strip, so the screen draws no tabs. Dashboard is the board of blocks (`board.rs`, `view.rs`);
+//! Features, Since you looked and Who's on what are the Features screen drawn in a mode of its own, so the three stand on the
+//! one library; Settings is the sheet that edits a project's members and values, drawn as a page.
 //!
 //! The header is the same on every tab: the box that asks the librarian, Edit, Members, Settings and Start.
 //! Members and Settings open the Settings tab.
@@ -20,7 +21,7 @@ mod tests;
 mod view;
 mod wire;
 
-use gpui::{deferred, div, prelude::*, AnyElement, AnyWindowHandle, Anchor, Context, DismissEvent, Entity, FocusHandle, Focusable, FontWeight, KeyDownEvent, Role, SharedString, Subscription, Toggled, Window};
+use gpui::{deferred, div, prelude::*, AnyElement, AnyWindowHandle, Anchor, Context, DismissEvent, Entity, FocusHandle, Focusable, FontWeight, KeyDownEvent, Role, SharedString, Subscription, Window};
 
 use crate::dropdown::{Dropdown, Entry, Picked, Row};
 use crate::features::ask_box::{self, AskBox, AskBoxEvent, AskSource};
@@ -288,6 +289,21 @@ impl ProjectScreen {
         self.features.update(cx, |features, cx| features.open_feature(slug.to_string(), window, cx));
     }
 
+    /// The place the screen is, as the bar's strip names it. Settings, opened from the header, lights the Dashboard.
+    pub fn place(&self) -> &'static str {
+        match self.tab {
+            Tab::Settings => Tab::Dashboard.slug(),
+            tab => tab.slug(),
+        }
+    }
+
+    /// The bar's place by its id: the tab it is. Settings is no place.
+    pub fn show_place(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(tab) = Tab::ALL.into_iter().find(|tab| tab.slug() == id && *tab != Tab::Settings) {
+            self.show(tab, window, cx);
+        }
+    }
+
     fn show(&mut self, tab: Tab, window: &mut Window, cx: &mut Context<Self>) {
         self.menu = None;
         self.adding = None;
@@ -509,39 +525,6 @@ impl ProjectScreen {
             .child(start)
             .into_any_element()
     }
-
-    /// The tabs: each a filled pill when it is the one on screen, with no line under it.
-    fn tabs(&self, look: &Look, cx: &mut Context<Self>) -> AnyElement {
-        let ring = ring_colour(look);
-        let mut row = div().id("project-tabs").flex_none().flex().items_center().gap(look.length(token::SPACE_1)).px(look.length(token::SPACE_3)).pt(look.length(token::SPACE_3));
-        for tab in Tab::ALL {
-            let on = tab == self.tab;
-            let pill = div()
-                .id(SharedString::from(format!("project-tab-{}", tab.slug())))
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(look.length(token::SPACE_2))
-                .h(look.length(token::H_CONTROL))
-                .px(look.length(token::SPACE_3))
-                .rounded(look.length(token::RADIUS_LG))
-                .border(look.length(token::BORDER_WIDTH))
-                .border_color(gpui::transparent_black())
-                .text_size(look.length(token::TEXT_SM))
-                .whitespace_nowrap()
-                .when(on, |pill| pill.bg(look.color(token::BG_RAISED)).shadow(look.shadows(token::SHADOW_CARD)).text_color(look.color(token::FG_DEFAULT)).font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))))
-                .when(!on, |pill| pill.text_color(look.color(token::FG_MUTED)).cursor_pointer().hover(|style| style.bg(look.color(token::BG_HOVER))))
-                .focusable()
-                .tab_stop(true)
-                .focus_visible(move |style| style.border_color(ring))
-                .aria_toggled(if on { Toggled::True } else { Toggled::False })
-                .on_click(cx.listener(move |this, _, window, cx| this.show(tab, window, cx)))
-                .child(glyph(tab.glyph(), look.length(token::SPACE_4), if on { look.color(token::ACCENT) } else { look.color(token::FG_SUBTLE) }))
-                .child(tab.title());
-            row = row.child(labelled(pill, Role::Tab, tab.title()));
-        }
-        labelled(row, Role::TabList, "Project").into_any_element()
-    }
 }
 
 impl ProjectScreen {
@@ -652,7 +635,6 @@ impl Render for ProjectScreen {
             .font_family(sans(&look))
             .text_color(look.color(token::FG_DEFAULT))
             .child(self.header(&look, cx))
-            .child(self.tabs(&look, cx))
             .child(div().flex_1().min_h_0().pt(look.length(token::SPACE_3)).child(body))
             .children(self.menu.as_ref().map(|menu| menu.dropdown.clone()))
             .children(self.add_menu(&look, window, cx))

@@ -935,6 +935,10 @@ pub struct Face {
     /// the centre is the search trigger alone, at its full width.
     pub places: Vec<Place>,
     pub here: Option<&'static str>,
+    /// Customize is on: each place drags and has an x, `+ Place` offers `addable`, and Done saves the order once.
+    pub customizing: bool,
+    /// The places this window has a screen for that the project's bar does not draw, for `+ Place`.
+    pub addable: Vec<Place>,
     /// The figure beside a place's name, by its id: Reviews counts the pull requests asked of him he has not opened.
     pub figures: Vec<(&'static str, usize)>,
     /// Events Fleet dropped before Bridge saw them (`Standing.tsx`): the alert stands until `noted` catches up.
@@ -961,6 +965,8 @@ impl Face {
             downshift: None,
             places: Vec::new(),
             here: None,
+            customizing: false,
+            addable: Vec::new(),
             figures: Vec::new(),
             dropped: Dropped { missed: 0, noted: 0 },
         }

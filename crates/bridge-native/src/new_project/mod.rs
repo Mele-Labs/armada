@@ -156,6 +156,7 @@ pub struct Handles {
     pub clone_parent: FocusHandle,
     pub new_parent: FocusHandle,
     pub place: FocusHandle,
+    pub kind: FocusHandle,
     pub defaults: FocusHandle,
     pub custom: FocusHandle,
     pub settings: HashMap<Key, FocusHandle>,
@@ -190,6 +191,8 @@ pub struct NewProjectSheet {
     pub clone_parent: Option<String>,
     pub new_parent: Option<String>,
     pub place: Place,
+    /// What a new project starts as: picked once here, filling its places, first page and chips, and never kept.
+    pub kind: crate::places::Kind,
     pub custom: bool,
     /// What every project uses, once Fleet has said.
     pub inherited: Option<HashMap<Key, String>>,
@@ -290,6 +293,7 @@ impl NewProjectSheet {
             clone_parent: cx.focus_handle().tab_stop(true),
             new_parent: cx.focus_handle().tab_stop(true),
             place: cx.focus_handle().tab_stop(true),
+            kind: cx.focus_handle().tab_stop(true),
             defaults: cx.focus_handle().tab_stop(true),
             custom: cx.focus_handle().tab_stop(true),
             settings,
@@ -311,6 +315,7 @@ impl NewProjectSheet {
             clone_parent: None,
             new_parent: None,
             place: Place::Mac,
+            kind: crate::places::Kind::ShipFast,
             custom: false,
             inherited: None,
             picked: HashMap::new(),
@@ -826,6 +831,9 @@ impl NewProjectSheet {
         if self.place == Place::Synced {
             stops.push(self.boxes.synced.focus_handle(cx));
         }
+        if self.editing.is_none() {
+            stops.push(self.at.kind.clone());
+        }
         stops.extend([self.at.defaults.clone(), self.at.custom.clone()]);
         if self.custom {
             for group in &values::GROUPS {
@@ -935,6 +943,22 @@ impl NewProjectSheet {
             crate::ui_sounds::moved();
         }
         self.place = PLACES[to].0;
+        cx.stop_propagation();
+        cx.notify();
+    }
+
+    /// What the project starts as: ←→ move the pick.
+    pub fn kind_key(&mut self, event: &KeyDownEvent, cx: &mut Context<Self>) {
+        let at = crate::places::Kind::ALL.iter().position(|one| *one == self.kind).unwrap_or(0);
+        let to = match event.keystroke.key.as_str() {
+            "right" | "down" => (at + 1).min(crate::places::Kind::ALL.len() - 1),
+            "left" | "up" => at.saturating_sub(1),
+            _ => return,
+        };
+        if to != at {
+            crate::ui_sounds::moved();
+        }
+        self.kind = crate::places::Kind::ALL[to];
         cx.stop_propagation();
         cx.notify();
     }
@@ -1191,7 +1215,7 @@ impl NewProjectSheet {
         let members = self.members();
         let first = members.first().map(|member| member.manifest_id.as_str().to_string());
         let inherited = self.inherited.clone().unwrap_or_default();
-        let project = create_body(name.clone(), members, (self.place != Place::Mac).then_some(place), self.custom, &self.picked, &inherited);
+        let project = create_body(name.clone(), members, (self.place != Place::Mac).then_some(place), self.custom, &self.picked, &inherited, self.kind);
         let share = self.custom && self.share;
         let brief = self.tracker_words(cx).map(|words| Self::tracker_brief(&name, &words));
         let task = self.wire.add_project(project, cx);
@@ -1298,6 +1322,7 @@ impl NewProjectSheet {
         self.sending = false;
         self.picks.clear();
         self.picked.clear();
+        self.kind = crate::places::Kind::ShipFast;
         self.opened = None;
         self.clone_open = false;
         self.new_open = false;
@@ -1431,15 +1456,31 @@ pub fn lands(job: &str, cx: &App) -> Option<SharedString> {
     cx.try_global::<Lands>().and_then(|lands| lands.0.get(job)).cloned()
 }
 
-/// What `POST /projects` is sent on Create. Use defaults sends no values, so the project takes what every
-/// project uses; Customize sends what was changed in its groups, in the same call.
-fn create_body(name: String, members: Vec<ProjectMember>, place: Option<ProjectPlace>, custom: bool, picked: &HashMap<Key, String>, inherited: &HashMap<Key, String>) -> ipc::NewProject {
-    ipc::NewProject {
-        name,
-        members: (!members.is_empty()).then_some(members),
-        place,
-        values: if custom { values::values_of(picked, inherited) } else { None },
+/// What `POST /projects` is sent on Create: what the starting kind sets, and with Customize what was changed in its
+/// groups, in the same call. Use defaults changes nothing else, so the project takes what every project uses.
+fn create_body(name: String, members: Vec<ProjectMember>, place: Option<ProjectPlace>, custom: bool, picked: &HashMap<Key, String>, inherited: &HashMap<Key, String>, kind: crate::places::Kind) -> ipc::NewProject {
+    let changed = if custom { values::values_of(picked, inherited) } else { None };
+    ipc::NewProject { name, members: (!members.is_empty()).then_some(members), place, values: Some(with_kind(changed, kind)) }
+}
+
+/// `values` with what `kind` sets filled in where he set nothing: a pick he made under Customize wins over the kind.
+fn with_kind(values: Option<ipc::ValuesSet>, kind: crate::places::Kind) -> ipc::ValuesSet {
+    let kind = kind.values();
+    let mut set = values.unwrap_or_default();
+    set.pr_mode = set.pr_mode.or(kind.pr_mode);
+    set.delivery = set.delivery.or(kind.delivery);
+    set.preview = set.preview.or(kind.preview);
+    set.versions = set.versions.or(kind.versions);
+    if let Some(reviews) = kind.reviews {
+        let mine = set.reviews.get_or_insert_with(ipc::ReviewsSet::default);
+        mine.plans = mine.plans.take().or(reviews.plans);
+        mine.pull_requests = mine.pull_requests.take().or(reviews.pull_requests);
+        mine.walks = mine.walks.take().or(reviews.walks);
     }
+    if let Some(look) = kind.look {
+        set.look.get_or_insert_with(ipc::LookSet::default).places = look.places;
+    }
+    set
 }
 
 #[cfg(test)]
@@ -1471,13 +1512,74 @@ mod tests {
             .map(|(key, word)| (key, word.to_string()))
             .collect();
         let member = ProjectMember { manifest_id: ipc::ManifestId::carried("sample-web".to_string()), folder: Some("web/checkout".into()) };
-        let body = |custom| serde_json::to_value(create_body("Pocket".into(), vec![member.clone()], None, custom, &picked, &inherited)).expect("encodes");
-        assert_eq!(body(false), serde_json::json!({"name": "Pocket", "members": [{"manifest_id": "sample-web", "folder": "web/checkout"}]}), "Use defaults sends no values");
+        let body = |custom| serde_json::to_value(create_body("Pocket".into(), vec![member.clone()], None, custom, &picked, &inherited, crate::places::Kind::Prototypes)).expect("encodes");
+        let kept = serde_json::json!({"places": {"order": ["versions", "jobs"], "first": "versions"}});
+        assert_eq!(
+            body(false)["values"],
+            serde_json::json!({"versions": 3, "preview": true, "look": kept}),
+            "Use defaults sends what the starting kind sets and nothing of the groups"
+        );
         assert_eq!(
             body(true)["values"],
-            serde_json::json!({"auto_merge": "always", "agent_starts": "ask_me", "delivery": "auto_land", "reviews": {"plans": "review", "pull_requests": "off", "walks": "review"}}),
+            serde_json::json!({"auto_merge": "always", "agent_starts": "ask_me", "delivery": "auto_land", "versions": 3, "preview": true, "look": kept, "reviews": {"plans": "review", "pull_requests": "off", "walks": "review"}}),
             "Customize sends what changed, and how work lands goes in `delivery` with the rest"
         );
+    }
+
+    #[test]
+    fn each_starting_kind_carries_its_places_and_first_page_and_its_own_chips() {
+        use crate::places::Kind;
+        for kind in Kind::ALL {
+            let places = kind.values().look.and_then(|look| look.places).expect("places");
+            assert_eq!(places.order, kind.places(), "{} opens with its places", kind.title());
+            assert_eq!(places.first.as_deref(), Some(kind.first()), "{} opens on its first page", kind.title());
+        }
+        let ship = Kind::ShipFast.values();
+        assert_eq!((ship.reviews.and_then(|reviews| reviews.walks).as_deref(), ship.preview, ship.delivery.as_deref()), (Some("review"), Some(true), Some("auto_land")));
+        let team = Kind::Team.values();
+        assert_eq!(team.pr_mode.map(|mode| mode.as_wire()), Some("draft"));
+        let reviews = team.reviews.expect("reviews");
+        assert_eq!((reviews.pull_requests.as_deref(), reviews.plans.as_deref()), (Some("review"), Some("review_and_approve")));
+        let prototypes = Kind::Prototypes.values();
+        assert_eq!((prototypes.versions, prototypes.preview), (Some(3), Some(true)));
+    }
+
+    #[test]
+    fn a_kind_fills_what_customize_left_alone_and_keeps_what_he_picked() {
+        let own = ipc::ValuesSet {
+            auto_merge: Some("always".into()),
+            reviews: Some(ipc::ReviewsSet { plans: Some("off".into()), pull_requests: None, walks: Some("off".into()) }),
+            look: Some(ipc::LookSet { theme: Some("night".into()), ..ipc::LookSet::default() }),
+            ..ipc::ValuesSet::default()
+        };
+        let sent = with_kind(Some(own), crate::places::Kind::Team);
+        let reviews = sent.reviews.expect("reviews");
+        assert_eq!((reviews.plans.as_deref(), reviews.pull_requests.as_deref(), reviews.walks.as_deref()), (Some("off"), Some("review"), Some("off")));
+        assert_eq!(sent.auto_merge.as_deref(), Some("always"));
+        let look = sent.look.expect("look");
+        assert_eq!((look.theme.as_deref(), look.places.and_then(|places| places.first).as_deref()), (Some("night"), Some("areas")));
+    }
+
+    #[gpui::test]
+    fn picking_team_work_and_creating_sends_draft_pull_requests_and_its_places(cx: &mut gpui::TestAppContext) {
+        let (sheet, cx) = sheet(cx);
+        let made = cx.update(|_, cx| cx.new(|_| Vec::<Made>::new()));
+        let seen = made.clone();
+        let _sub = cx.update(|_, cx| cx.subscribe(&sheet, move |_, one: &Made, cx| seen.update(cx, |all, _| all.push(one.clone()))));
+        sheet.update_in(cx, |sheet, window, cx| {
+            assert_eq!(sheet.kind, crate::places::Kind::ShipFast, "Ship fast with walks is picked at first");
+            sheet.kind_key(&KeyDownEvent { keystroke: gpui::Keystroke::parse("right").expect("key"), is_held: false, prefer_character_input: false }, cx);
+            assert_eq!(sheet.kind, crate::places::Kind::Team, "the right key moves the pick");
+            sheet.boxes.name.update(cx, |field, cx| field.set_value("Shop", window, cx));
+            sheet.create(window, cx);
+        });
+        cx.run_until_parked();
+        let all = made.read_with(cx, |all, _| all.clone());
+        let one = all[0].projects.projects.iter().find(|one| one.id == all[0].project).expect("made");
+        let values = one.values.clone().expect("values");
+        assert_eq!(values.pr_mode.map(|mode| mode.as_wire()), Some("draft"));
+        assert_eq!(values.look.and_then(|look| look.places).and_then(|places| places.first).as_deref(), Some("areas"));
+        sheet.read_with(cx, |sheet, _| assert_eq!(sheet.kind, crate::places::Kind::ShipFast, "the kind is not kept"));
     }
 
     #[test]

@@ -344,6 +344,18 @@ const MOCK_DEEP_FOLDERS: [(&str, &[&str]); 1] = [(
 )];
 
 impl Mock {
+    /// The walks' projects alone, for a screen that reads and edits only them: it holds no clock, as [`Mock::new`] does.
+    pub fn projects() -> Mock {
+        Mock {
+            served: crate::mock::repositories(),
+            areas: crate::mock::repository_areas(),
+            values: ipc::ResolvedValues::default(),
+            models: Vec::new(),
+            projects: crate::mock::projects(),
+            forge: ipc::ForgeRepositories::default(),
+        }
+    }
+
     pub fn new() -> Mock {
         // A walk has no Fleet to say how he reads a time (fleet.rs holds its answer on connect), so the mock says it: a
         // 12-hour clock with no seconds, as every other stamp on his screen is drawn.

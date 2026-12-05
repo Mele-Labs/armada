@@ -112,6 +112,10 @@ pub enum Asked {
     SettingsPage(&'static str),
     /// The layout shows or hides a place (`TabBar.tsx`'s `show`): the wiring writes the person's own layout.
     PlaceShown { id: &'static str, shown: bool },
+    /// Customize is on: the window's chips switch where they are until Done.
+    Customize,
+    /// Done: the project's places, in the order he left them, saved once with the chips.
+    PlacesDone(Vec<&'static str>),
     /// ⇧⌘R: refresh what the window shows.
     Refresh,
     /// Teach, from the menu a right press on a thing offers; the target is what the menu's heading names.
@@ -156,6 +160,31 @@ enum MenuKind {
     Places,
     /// The one a right press on the bar offers: Teach.
     Teach,
+    /// Customize's `+ Place`: the places this window has a screen for that the bar does not draw.
+    AddPlace,
+}
+
+/// A place being dragged in Customize, drawn under the pointer as its name.
+#[derive(Clone)]
+struct DraggedPlace {
+    id: &'static str,
+    label: &'static str,
+}
+
+impl Render for DraggedPlace {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let look = cx.look().clone();
+        div()
+            .px(look.length(token::SPACE_2))
+            .py(look.length(token::SPACE_1))
+            .rounded(look.length(token::RADIUS_MD))
+            .bg(look.color(token::BG_RAISED))
+            .border(look.length(token::BORDER_WIDTH))
+            .border_color(look.color(token::BORDER_DEFAULT))
+            .text_size(look.length(token::TEXT_2XS))
+            .text_color(look.color(token::FG_DEFAULT))
+            .child(self.label)
+    }
 }
 
 struct Menu {
@@ -898,6 +927,14 @@ impl TitleBar {
             (MenuKind::Account, "settings") => self.leave_with(Asked::Settings, window, cx),
             (MenuKind::Account, "doctor") => self.leave_with(Asked::Doctor, window, cx),
             (MenuKind::Teach, "teach") => self.leave_with(Asked::Teach("Title bar"), window, cx),
+            (MenuKind::Places, "customize") => {
+                self.give_keys_back(window, cx);
+                self.customize(cx);
+            }
+            (MenuKind::AddPlace, id) => {
+                self.give_keys_back(window, cx);
+                self.add_place(id, cx);
+            }
             (MenuKind::Places, id) => {
                 let Some((act, place)) = id.split_once(':') else { return };
                 if act == "hide" {
@@ -1415,8 +1452,9 @@ impl TitleBar {
     fn places_strip(&self, gap: Pixels, radius: Pixels, look: &Look, cx: &Context<Self>) -> impl IntoElement {
         let ring = Self::focus_ring(look);
         let round = radius - gap;
+        let customizing = self.face.customizing;
         let tabs = self.face.drawn_places().map(|place| {
-            let (id, label, glyph_name) = (place.id, place.label, place.glyph);
+            let (id, label, glyph_name, hideable) = (place.id, place.label, place.glyph, place.hideable);
             let here = self.face.here == Some(id);
             let ink = look.color(if here { token::FG_DEFAULT } else { token::FG_MUTED });
             let keys = self.place_focus.iter().find(|(one, _)| *one == id).map(|(_, handle)| handle.clone());
@@ -1469,15 +1507,76 @@ impl TitleBar {
                     .tab_stop(true)
                     .focus_visible(move |style| style.border_color(ring))
                     .hover(move |style| style.text_color(look.color(token::FG_DEFAULT)))
+                    .when(customizing, |tab| {
+                        // Loosened: a grip to drag it by, a drop onto another place moves it there.
+                        tab.border_color(look.color(token::BORDER_DEFAULT))
+                            .cursor_grab()
+                            .child(glyph("grip-vertical", look.length(token::SPACE_3), look.color(token::FG_SUBTLE)))
+                            .on_drag(DraggedPlace { id, label }, |dragged, _, _, cx| cx.new(|_| dragged.clone()))
+                            .drag_over::<DraggedPlace>(move |style, _, _, _| style.border_color(ring))
+                            .on_drop(cx.listener(move |this, dragged: &DraggedPlace, _, cx| {
+                                if let Some(onto) = this.face.places.iter().position(|place| place.id == id) {
+                                    this.move_place(dragged.id, onto, cx);
+                                }
+                            }))
+                    })
                     .child(glyph(glyph_name, look.length(token::SPACE_4), ink))
                     .child(label)
                     .children(figure)
-                    .on_click(cx.listener(move |this, _, _, cx| this.place_pressed(id, cx)))
+                    .when(customizing && hideable, |tab| {
+                        let said = format!("Take {label} out of the bar");
+                        tab.child(labelled(
+                            div()
+                                .id(SharedString::from(format!("take-out-{id}")))
+                                .flex_none()
+                                .rounded(look.length(token::RADIUS_SM))
+                                .cursor_pointer()
+                                .hover(move |style| style.bg(look.color(token::BG_HOVER)))
+                                .tooltip(tip(said.clone()))
+                                .child(glyph("x", look.length(token::SPACE_3), look.color(token::FG_MUTED)))
+                                .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    cx.stop_propagation();
+                                    this.take_out(id, cx);
+                                })),
+                            Role::Button,
+                            said,
+                        ))
+                    })
+                    .on_click(cx.listener(move |this, _, _, cx| {
+                        if !this.face.customizing {
+                            this.place_pressed(id, cx);
+                        }
+                    }))
                     .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &gpui::MouseDownEvent, window, cx| {
                         cx.stop_propagation();
                         this.open_places_menu(Some(id), event.position, false, window, cx);
                     }))
                     .on_key_down(cx.listener(move |this, event: &gpui::KeyDownEvent, window, cx| {
+                        // Customize by key: ⌥← and ⌥→ move the place, Delete takes it out.
+                        if this.face.customizing {
+                            let keys = &event.keystroke;
+                            let at = this.face.places.iter().position(|place| place.id == id);
+                            let handled = match (keys.key.as_str(), keys.modifiers.alt, at) {
+                                ("left", true, Some(at)) => {
+                                    this.move_place(id, at.saturating_sub(1), cx);
+                                    true
+                                }
+                                ("right", true, Some(at)) => {
+                                    this.move_place(id, at + 1, cx);
+                                    true
+                                }
+                                ("backspace" | "delete", false, Some(_)) if hideable => {
+                                    this.take_out(id, cx);
+                                    true
+                                }
+                                _ => false,
+                            };
+                            if handled {
+                                cx.stop_propagation();
+                                return;
+                            }
+                        }
                         if !Self::asks_for_menu(event) {
                             return;
                         }
@@ -1500,6 +1599,7 @@ impl TitleBar {
                 .items_center()
                 .gap(look.length(token::SPACE_1))
                 .children(tabs)
+                .when(customizing, |strip| strip.child(self.customize_buttons(look, cx)))
                 .on_mouse_down(MouseButton::Right, cx.listener(|this, event: &gpui::MouseDownEvent, window, cx| {
                     cx.stop_propagation();
                     this.open_places_menu(None, event.position, false, window, cx);
@@ -1507,6 +1607,21 @@ impl TitleBar {
             Role::TabList,
             "Places",
         )
+    }
+
+    /// Customize's own buttons after the places: `+ Place` and Done.
+    fn customize_buttons(&self, look: &Look, cx: &Context<Self>) -> impl IntoElement {
+        let add = parts::Btn::new("add-place", "Place", parts::Weight::Ghost).icon("plus").draw(look, cx).on_click(cx.listener(|this, event: &gpui::ClickEvent, window, cx| {
+            let at = event.position();
+            this.open_add_menu(at, event.is_keyboard(), window, cx);
+        }));
+        let done = parts::Btn::new("customize-done", "Done", parts::Weight::Primary).icon("check").draw(look, cx).on_click(cx.listener(|this, _, _, cx| this.customize_done(cx)));
+        div()
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_1))
+            .child(labelled(add.tooltip(tip("Add a place to the bar")), Role::Button, "Add a place"))
+            .child(labelled(done.tooltip(tip("Save the places and the chips")), Role::Button, "Done"))
     }
 
     /// Shift+F10: Electron also takes the ContextMenu key (`TabBar.tsx:149`), which gpui does not
@@ -1541,6 +1656,63 @@ impl TitleBar {
         cx.emit(Asked::PlaceShown { id, shown });
     }
 
+    /// Customize: the places loosen, and the window's chips switch where they are, until Done.
+    pub fn customize(&mut self, cx: &mut Context<Self>) {
+        if self.face.customizing {
+            return;
+        }
+        self.face.customizing = true;
+        cx.emit(Asked::Customize);
+        cx.notify();
+    }
+
+    /// Done: the order as he left it goes to the window, which saves it and the chips once.
+    fn customize_done(&mut self, cx: &mut Context<Self>) {
+        self.face.customizing = false;
+        let order = self.face.places.iter().map(|place| place.id).collect();
+        cx.emit(Asked::PlacesDone(order));
+        cx.notify();
+    }
+
+    /// Move `id` to where `onto` stands: a drop on a place, or ⌥← and ⌥→ by one.
+    fn move_place(&mut self, id: &str, onto: usize, cx: &mut Context<Self>) {
+        let Some(from) = self.face.places.iter().position(|place| place.id == id) else { return };
+        let onto = onto.min(self.face.places.len().saturating_sub(1));
+        if from == onto {
+            return;
+        }
+        let place = self.face.places.remove(from);
+        self.face.places.insert(onto, place);
+        cx.notify();
+    }
+
+    /// The x on a place: out of the bar, and back on `+ Place`'s list.
+    fn take_out(&mut self, id: &str, cx: &mut Context<Self>) {
+        let Some(at) = self.face.places.iter().position(|place| place.id == id && place.hideable) else { return };
+        let place = self.face.places.remove(at);
+        self.face.addable.push(Place { shown: true, ..place });
+        cx.notify();
+    }
+
+    fn add_place(&mut self, id: &str, cx: &mut Context<Self>) {
+        let Some(at) = self.face.addable.iter().position(|place| place.id == id) else { return };
+        let place = self.face.addable.remove(at);
+        self.face.places.push(place);
+        cx.notify();
+    }
+
+    fn open_add_menu(&mut self, at: Point<Pixels>, from_keys: bool, window: &mut Window, cx: &mut Context<Self>) {
+        if self.dialog.is_some() || self.menu.is_some() {
+            return;
+        }
+        let mut entries = vec![Entry::Label("Add a place")];
+        entries.extend(self.face.addable.iter().map(|place| Entry::Row(Row::new(place.id, place.label).icon(place.glyph))));
+        if self.face.addable.is_empty() {
+            entries.push(Entry::Row(Row::new("none", "Every place is in the bar").off_when(true, "Every place is in the bar")));
+        }
+        self.open_menu_at(MenuKind::AddPlace, entries, "Add a place", at, Anchor::TopLeft, from_keys, window, cx);
+    }
+
     /// The strip's menu: Hide for the place pressed, then View with every place and whether it is drawn.
     /// A place that may not be hidden is off and says why; a View pick leaves the menu open.
     fn open_places_menu(&mut self, tab: Option<&'static str>, at: Point<Pixels>, from_keys: bool, window: &mut Window, cx: &mut Context<Self>) {
@@ -1567,6 +1739,11 @@ impl TitleBar {
                 row = row.detail(ALWAYS);
             }
             entries.push(Entry::Row(row));
+        }
+        // Customize saves to the project: a window on a repository or No project has none to keep it.
+        if !self.face.customizing && self.face.scoped_project().is_some() {
+            entries.push(Entry::Rule);
+            entries.push(Entry::Row(Row::new("customize", "Customize").icon("sliders-horizontal")));
         }
         self.open_menu_at(MenuKind::Places, entries, "Places", at, Anchor::TopLeft, from_keys, window, cx);
     }

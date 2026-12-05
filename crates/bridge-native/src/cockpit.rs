@@ -63,6 +63,12 @@ pub struct CockpitScreen {
     fleet: Option<Entity<FleetConnection>>,
     /// Where the title bar had the window when it last moved, so a move onto another one is told from the bar settling.
     scope: Option<Scope>,
+    /// What a project's places and chips are read from and saved through: Fleet, or the walks' own projects.
+    wire: crate::new_project::wire::Wire,
+    /// The chips as Customize has them, until Done saves them with the places.
+    chips: Option<ipc::ValuesSet>,
+    /// A project's values as Done sent them, read in place of Fleet's until Fleet says the same.
+    sent: Option<(String, ipc::ValuesSet)>,
     _subs: Vec<gpui::Subscription>,
 }
 
@@ -92,49 +98,71 @@ struct Here(WeakEntity<CockpitScreen>, AnyWindowHandle);
 
 impl Global for Here {}
 
-/// A place's row in the layout's `rail`: the Cockpit is kept under `overview`, Jobs under `sessions` and Project under
-/// `features`, the ids saved layouts have always used. Every place the bar draws has a row, so each Hide is kept by Fleet.
+/// A place's row in the layout's `rail`: the Cockpit is kept under `overview` and Jobs under `sessions`,
+/// the ids saved layouts have always used. Only Jobs and Reviews are hidden by the layout; a project hides its own places.
 fn rail_id(place: &'static str) -> &'static str {
     match place {
         "cockpit" => "overview",
         "jobs" => "sessions",
-        "project" => "features",
         other => other,
     }
 }
 
-/// The strip's places: the Cockpit first, where the window is one, else Jobs as Electron's `DECK_TABS` have it.
-fn with_places(mut face: Face, here: Front, cockpit: bool, reviews: bool, kit: bool, features: bool) -> Face {
-    if cockpit {
-        // The Cockpit is the Jobs list and the home together: the list is no place of its own.
-        face.places.retain(|place| place.id != "jobs");
-        if !face.places.iter().any(|place| place.id == "cockpit") {
-            face.places.insert(0, Place { id: "cockpit", label: "Cockpit", glyph: "layout-dashboard", shown: true, hideable: false });
+/// The places the window holds a screen for, which a project's order is drawn from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Screens {
+    /// This window is the Cockpit: Jobs is drawn as the Cockpit.
+    cockpit: bool,
+    reviews: bool,
+    /// The Project screen, whose Dashboard and library tabs are places of their own.
+    project: bool,
+}
+
+impl Screens {
+    /// Whether the window draws the place: its screen is built and held here. The library's three need the feature catalog.
+    fn draws(self, id: &str) -> bool {
+        match id {
+            "jobs" => true,
+            "reviews" => self.reviews,
+            "dashboard" => self.project,
+            "features" | "since" | "who" => self.project && crate::switches::feature_catalog(),
+            _ => false,
         }
-    } else if !face.places.iter().any(|place| place.id == "jobs") {
-        face.places.insert(0, Place { id: "jobs", label: "Jobs", glyph: "box", shown: true, hideable: true });
     }
-    // Project is the second place, straight after the Cockpit. With the feature catalog switched off it is no place at
-    // all, so View does not offer it either.
-    let features = features && crate::switches::feature_catalog();
-    if !features {
-        face.places.retain(|place| place.id != "project");
+}
+
+/// The strip's places: the project's order, each place this window has a screen for, Jobs drawn as the Cockpit where the
+/// window is one. Kit, Usage, Vitals and Settings are the whole app's, reached by their keys and the palette, never a place.
+fn with_places(mut face: Face, here: &'static str, screens: Screens, order: &[String]) -> Face {
+    let mut places: Vec<Place> = Vec::new();
+    for id in order {
+        let Some(known) = crate::places::find(id).filter(|known| known.built && screens.draws(known.id)) else { continue };
+        let place = match (known.id, screens.cockpit) {
+            ("jobs", true) => Place { id: "cockpit", label: "Cockpit", glyph: "layout-dashboard", shown: true, hideable: false },
+            _ => Place { id: known.id, label: known.label, glyph: known.glyph, shown: true, hideable: true },
+        };
+        if !places.iter().any(|one| one.id == place.id) {
+            places.push(place);
+        }
     }
-    if features && !face.places.iter().any(|place| place.id == "project") {
-        face.places.push(Place { id: "project", label: "Project", glyph: "layout-dashboard", shown: true, hideable: true });
+    // The Cockpit is where the window starts, so an order without Jobs still draws it, first.
+    if screens.cockpit && !places.iter().any(|place| place.id == "cockpit") {
+        places.insert(0, Place { id: "cockpit", label: "Cockpit", glyph: "layout-dashboard", shown: true, hideable: false });
     }
-    if reviews && !face.places.iter().any(|place| place.id == "reviews") {
-        face.places.push(Place { id: "reviews", label: "Reviews", glyph: "git-pull-request", shown: true, hideable: true });
-    }
-    if kit && !face.places.iter().any(|place| place.id == "kit") {
-        face.places.push(Place { id: "kit", label: "Kit", glyph: "briefcase", shown: true, hideable: true });
-    }
-    // Settings > Layout's choice for each place, read each time the places are drawn, so a Hide kept by Fleet holds after a
-    // restart. One the rail may not hide, such as the Cockpit, reads as shown.
-    for place in face.places.iter_mut() {
+    // Settings > Layout's choice for the places it has a row for, read each time the places are drawn, so a Hide kept by
+    // Fleet holds after a restart. One the rail may not hide, such as the Cockpit, reads as shown.
+    for place in places.iter_mut().filter(|place| matches!(place.id, "jobs" | "reviews")) {
         place.shown = !crate::settings::layout::hidden("rail", rail_id(place.id));
     }
-    face.here = Some(here.id());
+    // `+ Place` offers each place the window draws that the bar does not hold.
+    face.addable = crate::places::KNOWN
+        .iter()
+        .filter(|known| known.built && screens.draws(known.id))
+        .filter(|known| !places.iter().any(|place| place.id == known.id || (place.id == "cockpit" && known.id == "jobs")))
+        .map(|known| Place { id: known.id, label: known.label, glyph: known.glyph, shown: true, hideable: true })
+        .collect();
+    face.places = places;
+    face.here = Some(here);
     face
 }
 
@@ -150,6 +178,10 @@ impl CockpitScreen {
         this.vitals = Some(vitals);
         this.name_jobs(cx);
         this.make_home(Some(fleet), window, cx);
+        // Where the bar already has the window on a project, it opens on that project's first page.
+        if this.scope.is_some() {
+            this.open_first(window, cx);
+        }
         // A link that launched the app is held for this screen, and decided as Fleet's answers arrive.
         this._subs.push(cx.observe(fleet, |_, _, cx| crate::deep_link::settle(cx)));
         cx.defer(crate::deep_link::settle);
@@ -205,6 +237,7 @@ impl CockpitScreen {
         this.vitals = Some(vitals);
         this.name_jobs(cx);
         this.make_home(None, window, cx);
+        this.open_first(window, cx);
         this
     }
 
@@ -300,11 +333,35 @@ impl CockpitScreen {
                 });
                 return;
             }
+            // Customize: the chips loosen, and Done saves the places and the chips once.
+            if matches!(asked, Asked::Customize | Asked::PlacesDone(_)) {
+                let (me, asked) = (me.clone(), asked.clone());
+                cx.defer(move |cx| {
+                    if let Some(me) = me.upgrade() {
+                        me.update(cx, |this, cx| match asked {
+                            Asked::PlacesDone(order) => this.save_customized(&order, cx),
+                            _ => this.customize(cx),
+                        });
+                    }
+                });
+                return;
+            }
+            // The Project screen's Dashboard and library tabs, each a place of its own in the bar.
+            if let Asked::Place(id @ ("dashboard" | "features" | "since" | "who")) = asked {
+                let (me, id) = (me.clone(), *id);
+                cx.defer(move |cx| {
+                    let _ = handle.update(cx, |_, window, cx| {
+                        if let Some(me) = me.upgrade() {
+                            me.update(cx, |this, cx| this.open_place(id, window, cx));
+                        }
+                    });
+                });
+                return;
+            }
             let to = match asked {
                 Asked::Place("jobs") => Some(Front::Jobs),
                 Asked::Place("reviews") => Some(Front::Reviews),
                 Asked::Place("kit") => Some(Front::Kit),
-                Asked::Place("project") => Some(Front::Features),
                 Asked::Place("usage") => Some(Front::Usage),
                 Asked::Place("vitals") => Some(Front::Vitals),
                 _ => None,
@@ -343,7 +400,29 @@ impl CockpitScreen {
             }
         }));
         let scope = scope_of(cx);
-        let mut this = CockpitScreen { jobs, front, cockpit, within: cx.focus_handle(), reviews, kit, features, home: None, usage: None, vitals: None, toasts, fleet: fleet.cloned(), scope, _subs: subs };
+        let wire = match fleet {
+            Some(fleet) => crate::new_project::wire::Wire::Live(fleet.clone()),
+            None => crate::new_project::wire::Wire::Mock(Box::new(crate::new_project::wire::Mock::projects())),
+        };
+        let mut this = CockpitScreen {
+            jobs,
+            front,
+            cockpit,
+            within: cx.focus_handle(),
+            reviews,
+            kit,
+            features,
+            home: None,
+            usage: None,
+            vitals: None,
+            toasts,
+            fleet: fleet.cloned(),
+            scope,
+            wire,
+            chips: None,
+            sent: None,
+            _subs: subs,
+        };
         this.name_jobs(cx);
         this.show_places(cx);
         this
@@ -384,22 +463,174 @@ impl CockpitScreen {
         usage.update(cx, |usage, cx| usage.set_titles(&titles, cx));
     }
 
+    fn screens(&self) -> Screens {
+        Screens { cockpit: self.cockpit, reviews: self.reviews.is_some(), project: self.features.is_some() }
+    }
+
+    /// The project the bar has the window on, as Fleet serves it: the walks' own where the screen has no Fleet. Values
+    /// Done sent are read in place of Fleet's until Fleet says them too.
+    fn project(&self, cx: &App) -> Option<ipc::Project> {
+        let id = scope_of(cx)?.project?;
+        let mut project = self.wire.project(&id, cx)?;
+        if let Some((_, values)) = self.sent.as_ref().filter(|(sent, _)| *sent == id) {
+            project.values = Some(values.clone());
+        }
+        Some(project)
+    }
+
+    /// Customize opened in the bar: the chips start from the project's own values.
+    fn customize(&mut self, cx: &mut Context<Self>) {
+        self.chips = Some(self.project(cx).and_then(|project| project.values).unwrap_or_default());
+        cx.notify();
+    }
+
+    /// A chip pressed while Customize is open: switched in what Done will save.
+    fn flip_chip(&mut self, chip: crate::chips::Chip, cx: &mut Context<Self>) {
+        if let Some(values) = &mut self.chips {
+            let on = chip.on(values);
+            chip.set(values, !on);
+            cx.notify();
+        }
+    }
+
+    /// Done: the bar's places as he left them, each place it did not draw kept where it stood, and the chips, saved to the
+    /// project in one edit.
+    fn save_customized(&mut self, bar: &[&'static str], cx: &mut Context<Self>) {
+        let chips = self.chips.take();
+        let Some(project) = self.project(cx) else { return self.show_places(cx) };
+        let (before, first) = crate::places::of(Some(&project));
+        let screens = self.screens();
+        let drawn: Vec<&str> = before.iter().filter_map(|id| crate::places::find(id)).filter(|known| known.built && screens.draws(known.id)).map(|known| known.id).collect();
+        let after: Vec<&str> = bar.iter().map(|id| if *id == "cockpit" { "jobs" } else { *id }).collect();
+        let order = crate::places::kept_order(&before, &drawn, &after);
+        let mut values = chips.or(project.values.clone()).unwrap_or_default();
+        values.look.get_or_insert_with(ipc::LookSet::default).places = Some(ipc::PlacesSet { order, first });
+        if project.values.as_ref() == Some(&values) {
+            return self.show_places(cx);
+        }
+        self.sent = Some((project.id.clone(), values.clone()));
+        let edit = ipc::EditProject { values: Some(values), ..ipc::EditProject::default() };
+        let task = self.wire.edit_project(&project.id, edit, cx);
+        cx.spawn(async move |this, cx| {
+            // A refusal is told by the wire's toast; the bar goes back to what Fleet holds.
+            if task.await.is_err() {
+                let _ = this.update(cx, |this, cx| {
+                    this.sent = None;
+                    this.show_places(cx);
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+        self.show_places(cx);
+        cx.notify();
+    }
+
+    /// The place in front, as the strip names it: one of the Project screen's tabs where that screen is in front.
+    fn here(&self, cx: &App) -> &'static str {
+        match (self.front, &self.features) {
+            (Front::Features, Some(project)) => project.read(cx).place(),
+            _ => self.front.id(),
+        }
+    }
+
     /// The bar's strip says which place is in front: the bar there now, and the one the next screen opens.
     fn show_places(&mut self, cx: &mut Context<Self>) {
+        // Once Fleet holds what Done sent, Fleet's own values are read again.
+        if let Some((id, values)) = &self.sent {
+            if self.wire.project(id, cx).and_then(|project| project.values).as_ref() == Some(values) {
+                self.sent = None;
+            }
+        }
         let held = titlebar::live(cx).map(|bar| bar.read(cx).face.clone());
-        let face = with_places(held.or_else(|| cx.try_global::<Opening>().map(|opening| opening.0.clone())).unwrap_or_else(Face::bare), self.front, self.cockpit, self.reviews.is_some(), self.kit.is_some(), self.features.is_some());
+        // While he customizes, the bar's places are his to move: Fleet's events leave them be.
+        if held.as_ref().is_some_and(|face| face.customizing) {
+            return;
+        }
+        let (order, _) = crate::places::of(self.project(cx).as_ref());
+        let face = with_places(held.or_else(|| cx.try_global::<Opening>().map(|opening| opening.0.clone())).unwrap_or_else(Face::bare), self.here(cx), self.screens(), &order);
         cx.set_global(Opening(face.clone()));
         if let Some(bar) = titlebar::live(cx) {
             // Fleet's events come often: the bar draws again only when its places or the one in front changed.
-            if bar.read(cx).face.places == face.places && bar.read(cx).face.here == face.here {
+            if bar.read(cx).face.places == face.places && bar.read(cx).face.here == face.here && bar.read(cx).face.addable == face.addable {
                 return;
             }
             bar.update(cx, |bar, cx| {
                 bar.face.places = face.places.clone();
+                bar.face.addable = face.addable.clone();
                 bar.face.here = face.here;
                 cx.notify();
             });
         }
+    }
+
+    /// The chips row at the window's foot, on a project: the chips that are on, or while Customize is open all seven to
+    /// switch. Nothing where none is on.
+    fn chips_row(&self, cx: &mut Context<Self>) -> Option<gpui::AnyElement> {
+        use crate::chips::Chip;
+        let customizing = self.chips.is_some();
+        let values = match &self.chips {
+            Some(values) => values.clone(),
+            None => self.project(cx)?.values.unwrap_or_default(),
+        };
+        let look = cx.look().clone();
+        let shown: Vec<Chip> = Chip::ALL.into_iter().filter(|chip| customizing || chip.on(&values)).collect();
+        if shown.is_empty() {
+            return None;
+        }
+        let ring = look.edge(token::FOCUS_RING).map_or(look.color(token::ACCENT), |(_, colour)| colour);
+        let hover = look.color(token::BG_HOVER);
+        let chips = shown.into_iter().map(|chip| {
+            let on = chip.on(&values);
+            let (ground, ink, edge) = if on {
+                (look.color(token::ACCENT_MUTED), look.color(token::ACCENT), look.color(token::ACCENT_MUTED))
+            } else {
+                (gpui::transparent_black(), look.color(token::FG_MUTED), look.color(token::BORDER_DEFAULT))
+            };
+            let said = chip.said(&values);
+            let face = div()
+                .id(SharedString::from(format!("chip-{}", chip.id())))
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_1))
+                .px(look.length(token::SPACE_2))
+                .py(look.length(token::SPACE_1))
+                .rounded(look.length(token::RADIUS_LG))
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(edge)
+                .bg(ground)
+                .text_size(look.length(token::TEXT_2XS))
+                .text_color(ink)
+                .child(crate::titlebar::parts::glyph(chip.glyph(), look.length(token::SPACE_3), ink))
+                .child(chip.label())
+                .tooltip(crate::titlebar::parts::tip(said.clone()));
+            if !customizing {
+                return crate::labels::labelled(face, gpui::Role::Status, format!("{}, {said}", chip.label())).into_any_element();
+            }
+            let face = face
+                .cursor_pointer()
+                .focusable()
+                .tab_stop(true)
+                .focus_visible(move |style| style.border_color(ring))
+                .hover(move |style| style.bg(hover))
+                .on_click(cx.listener(move |this, _, _, cx| this.flip_chip(chip, cx)));
+            crate::labels::labelled(face, gpui::Role::Switch, chip.label()).into_any_element()
+        });
+        Some(
+            div()
+                .flex()
+                .flex_none()
+                .flex_wrap()
+                .items_center()
+                .gap(look.length(token::SPACE_1))
+                .px(look.length(token::SPACE_3))
+                .py(look.length(token::SPACE_2))
+                .border_t(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::BORDER_SUBTLE))
+                .bg(look.color(token::BG_BASE))
+                .children(chips)
+                .into_any_element(),
+        )
     }
 
     /// Bring a place to the front.
@@ -526,6 +757,31 @@ impl CockpitScreen {
         self.usage.clone()
     }
 
+    /// A place by its id in front: the Project screen on the tab the place is.
+    pub fn open_place(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        match id {
+            "cockpit" | "jobs" => self.bring(Front::Jobs, window, cx),
+            "reviews" => self.bring(Front::Reviews, window, cx),
+            "dashboard" | "features" | "since" | "who" => {
+                let Some(project) = self.features.clone() else { return };
+                project.update(cx, |project, cx| project.show_place(id, window, cx));
+                self.bring(Front::Features, window, cx);
+                // Already in front, `bring` drew nothing: the strip lights the tab now in front.
+                self.show_places(cx);
+                cx.notify();
+            }
+            _ => {}
+        }
+    }
+
+    /// The window lands on the project's first page, where its screen is built, else the first built place after it.
+    fn open_first(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let (order, first) = crate::places::of(self.project(cx).as_ref());
+        let screens = self.screens();
+        let id = crate::places::opening(&order, first.as_deref(), |id| screens.draws(id));
+        self.open_place(id, window, cx);
+    }
+
     /// Kit in front, on a kind of its own when one is named.
     pub fn open_kit(&mut self, kind: Option<&str>, window: &mut Window, cx: &mut Context<Self>) {
         self.bring(Front::Kit, window, cx);
@@ -574,17 +830,21 @@ impl CockpitScreen {
     }
 
     /// The title bar moved the window onto another project, a repository or No project: the Job open from the one before is
-    /// left, and the Cockpit comes to the front on the new one's home. The bar settling on its first scope moves nothing.
+    /// left, and the window lands on the new one's first page. The bar settling on its first scope opens its first page and
+    /// leaves a Job open.
     fn scope_moved(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let now = scope_of(cx);
         let before = std::mem::replace(&mut self.scope, now.clone());
-        if before.is_none() || before == now {
+        if before == now {
             return;
         }
-        self.bring(Front::Cockpit, window, cx);
+        if before.is_none() {
+            return self.open_first(window, cx);
+        }
         self.jobs.update(cx, |jobs, cx| {
             jobs.leave_job(window, cx);
         });
+        self.open_first(window, cx);
         // The floor draws the new project's plan, though the bar was drawn after the floor first followed it.
         if let Some(project) = &self.features {
             let library = project.read(cx).library_screen();
@@ -682,6 +942,11 @@ impl Render for CockpitScreen {
         // draws it itself.
         let palette = !matches!(self.front, Front::Jobs | Front::Cockpit);
         let palette = palette.then(|| self.jobs.read(cx).palette().clone());
+        let chips = self.chips_row(cx);
+        let shown = match chips {
+            Some(chips) => div().size_full().flex().flex_col().child(div().flex_1().min_h_0().child(shown)).child(chips).into_any_element(),
+            None => shown,
+        };
         div()
             .id(SharedString::from("cockpit-screen"))
             .track_focus(&self.within)
@@ -754,47 +1019,52 @@ mod tests {
         screen.read_with(cx, |screen, cx| screen.features.as_ref().expect("the screen holds the Project place").read(cx).entered(cx))
     }
 
+    fn unsaved() -> Vec<String> {
+        crate::places::UNSAVED.iter().map(|id| id.to_string()).collect()
+    }
+
+    const ALL: Screens = Screens { cockpit: false, reviews: true, project: true };
+
     #[test]
-    fn project_is_a_place_of_its_own_after_jobs_and_may_be_hidden() {
-        let face = with_places(Face::bare(), Front::Jobs, false, true, true, true);
+    fn the_bar_draws_the_projects_order_and_leaves_out_places_with_no_screen_yet() {
+        let face = with_places(Face::bare(), "jobs", ALL, &unsaved());
         let ids: Vec<_> = face.places.iter().map(|place| place.id).collect();
-        assert_eq!(ids, ["jobs", "project", "reviews", "kit"], "Project is the second place here, after Jobs");
-        let place = face.places.iter().find(|place| place.id == "project").expect("a place");
-        assert_eq!((place.label, place.glyph, place.shown, place.hideable), ("Project", "layout-dashboard", true, true));
-        assert!(face.may_hide("project"));
-        assert_eq!(with_places(Face::bare(), Front::Jobs, false, true, true, false).places.len(), 3, "a screen without the Project place draws no place for it");
+        assert_eq!(ids, ["jobs", "dashboard", "features", "since", "who", "reviews"], "a project with none saved draws the bar from before, Project's tabs as places");
+        let order: Vec<String> = crate::places::Kind::Team.places().iter().map(|id| id.to_string()).collect();
+        let team = with_places(Face::bare(), "jobs", ALL, &order);
+        assert_eq!(team.places.iter().map(|place| place.id).collect::<Vec<_>>(), ["reviews", "jobs", "dashboard"], "Areas, Issues, Health and Wiki wait for their screens");
+        let bare = with_places(Face::bare(), "jobs", Screens { cockpit: false, reviews: false, project: false }, &unsaved());
+        assert_eq!(bare.places.len(), 1, "a window without the screens draws no place for them");
     }
 
     #[test]
-    fn settings_layout_hides_project_from_the_strip_as_it_hides_kit() {
+    fn settings_layout_hides_jobs_and_reviews_and_kit_is_never_a_place() {
         let drawn_ids = |face: &Face| face.drawn_places().map(|place| place.id).collect::<Vec<_>>();
-        crate::settings::layout::hold(r#"{"version":1,"rail":{"hidden":["features"]}}"#);
-        let hidden = with_places(Face::bare(), Front::Jobs, false, true, true, true);
-        assert_eq!(drawn_ids(&hidden), ["jobs", "reviews", "kit"]);
-        // Places already in the bar are read again, so a layout saved after they were first drawn takes hold.
-        crate::settings::layout::hold(r#"{"version":1,"rail":{"hidden":["kit"]}}"#);
-        let swapped = with_places(hidden, Front::Jobs, false, true, true, true);
-        assert_eq!(drawn_ids(&swapped), ["jobs", "project", "reviews"], "Project is back and Kit is gone");
+        crate::settings::layout::hold(r#"{"version":1,"rail":{"hidden":["reviews"]}}"#);
+        let hidden = with_places(Face::bare(), "jobs", ALL, &unsaved());
+        assert_eq!(drawn_ids(&hidden), ["jobs", "dashboard", "features", "since", "who"]);
         crate::settings::layout::hold("");
-        assert_eq!(drawn_ids(&with_places(swapped, Front::Jobs, false, true, true, true)), ["jobs", "project", "reviews", "kit"]);
+        let back = with_places(hidden, "jobs", ALL, &unsaved());
+        assert_eq!(drawn_ids(&back), ["jobs", "dashboard", "features", "since", "who", "reviews"], "places in the bar are read again");
+        assert!(!back.places.iter().any(|place| place.id == "kit"));
     }
 
     #[gpui::test]
-    fn project_is_a_tab_named_project_and_a_press_brings_it_to_the_front_and_its_features_tab_reads_the_library(cx: &mut TestAppContext) {
+    fn dashboard_is_a_place_and_a_press_brings_project_to_the_front_and_features_reads_the_library(cx: &mut TestAppContext) {
         ready(cx);
         let (screen, cx) = cx.add_window_view(|window, cx| {
             let jobs = jobs_screen(window, cx);
             CockpitScreen::mock_reviews(jobs, window, cx)
         });
         redraw(cx);
-        let tab = drawn(cx, Role::Tab, "Project").expect("the strip draws Project, named as the person reads it");
+        let tab = drawn(cx, Role::Tab, "Dashboard").expect("the strip draws Dashboard, named as the person reads it");
         assert!(!entered(&screen, cx));
         cx.simulate_click(tab.center(), gpui::Modifiers::default());
         redraw(cx);
         assert_eq!(screen.read_with(cx, |screen, _| screen.front), Front::Features);
         assert!(entered(&screen, cx), "the screen follows Fleet once it is in front");
-        assert!(drawn(cx, Role::Region, "Needs you").is_some(), "the place opens on its Dashboard");
-        let features = drawn(cx, Role::Tab, "Features").expect("the Project place draws its Features tab");
+        assert!(drawn(cx, Role::Region, "Needs you").is_some(), "the place is the Dashboard");
+        let features = drawn(cx, Role::Tab, "Features").expect("the strip draws Features as a place of its own");
         cx.simulate_click(features.center(), gpui::Modifiers::default());
         redraw(cx);
         assert!(drawn(cx, Role::ListBoxOption, "Start a Job").is_some(), "the library's features are drawn, each named");
@@ -818,7 +1088,35 @@ mod tests {
     }
 
     #[gpui::test]
-    fn command_2_is_project_with_jobs_before_it_and_reviews_and_kit_after(cx: &mut TestAppContext) {
+    fn done_saves_the_places_and_the_chips_in_one_edit_and_keeps_the_places_with_no_screen(cx: &mut TestAppContext) {
+        ready(cx);
+        // The walks' bar, on armada: Ship fast with walks, whose order names places with no screen yet.
+        cx.update(|cx| cx.set_global(Opening(crate::titlebar::scenes::rest())));
+        let (screen, cx) = cx.add_window_view(|window, cx| {
+            let jobs = jobs_screen(window, cx);
+            CockpitScreen::mock_reviews(jobs, window, cx)
+        });
+        redraw(cx);
+        screen.update(cx, |screen, cx| {
+            screen.customize(cx);
+            screen.flip_chip(crate::chips::Chip::Versions, cx);
+            screen.flip_chip(crate::chips::Chip::Walk, cx);
+            // He moved Dashboard first and took Features out.
+            screen.save_customized(&["dashboard", "jobs"], cx);
+        });
+        redraw(cx);
+        let saved = screen.read_with(cx, |screen, cx| screen.wire.project("armada", cx)).and_then(|project| project.values).expect("saved");
+        let places = saved.look.as_ref().and_then(|look| look.places.clone()).expect("places");
+        assert_eq!(places.order, ["needs", "dashboard", "jobs", "walks", "previews", "design", "wiki"], "a place with no screen stays where it stood");
+        assert_eq!(places.first.as_deref(), Some("needs"), "the first page is kept");
+        assert_eq!(saved.versions, Some(crate::chips::VERSIONS_ON));
+        assert!(!crate::chips::Chip::Walk.on(&saved), "the walk chip was on and is switched off");
+        assert!(crate::chips::Chip::LandsItself.on(&saved), "a chip he left keeps its value");
+        assert!(screen.read_with(cx, |screen, _| screen.chips.is_none()), "Done closes the chips");
+    }
+
+    #[gpui::test]
+    fn command_digits_follow_the_projects_order(cx: &mut TestAppContext) {
         ready(cx);
         let (screen, cx) = cx.add_window_view(|window, cx| {
             let jobs = jobs_screen(window, cx);
@@ -828,9 +1126,13 @@ mod tests {
         cx.simulate_keystrokes("cmd-2");
         redraw(cx);
         assert_eq!(screen.read_with(cx, |screen, _| screen.front), Front::Features);
-        cx.simulate_keystrokes("cmd-4");
+        assert_eq!(screen.read_with(cx, |screen, cx| screen.here(cx)), "dashboard");
+        cx.simulate_keystrokes("cmd-3");
         redraw(cx);
-        assert_eq!(screen.read_with(cx, |screen, _| screen.front), Front::Kit, "the places after it take the digits after it");
+        assert_eq!(screen.read_with(cx, |screen, cx| screen.here(cx)), "features", "the places after it take the digits after it");
+        cx.simulate_keystrokes("cmd-6");
+        redraw(cx);
+        assert_eq!(screen.read_with(cx, |screen, _| screen.front), Front::Reviews);
         assert!(!entered(&screen, cx));
     }
 
@@ -916,16 +1218,15 @@ mod tests {
     }
 
     #[test]
-    fn the_cockpit_strip_is_cockpit_project_reviews_and_kit_with_no_jobs_place() {
-        let held = Face::bare();
-        let face = with_places(held, Front::Cockpit, true, true, true, true);
+    fn the_cockpit_strip_draws_jobs_as_the_cockpit_first() {
+        let cockpit = Screens { cockpit: true, ..ALL };
+        let face = with_places(Face::bare(), "cockpit", cockpit, &unsaved());
         let ids: Vec<_> = face.places.iter().map(|place| place.id).collect();
-        assert_eq!(ids, ["cockpit", "project", "reviews", "kit"]);
+        assert_eq!(ids, ["cockpit", "dashboard", "features", "since", "who", "reviews"]);
         assert_eq!((face.places[0].label, face.here), ("Cockpit", Some("cockpit")));
-        // A bar that already holds Jobs, as the walk's mock bar does, loses it.
-        let before = with_places(Face::bare(), Front::Jobs, false, true, true, true);
-        let after = with_places(before, Front::Cockpit, true, true, true, true);
-        assert_eq!(after.places.iter().map(|place| place.id).collect::<Vec<_>>(), ["cockpit", "project", "reviews", "kit"]);
+        let order: Vec<String> = ["reviews", "dashboard"].iter().map(|id| id.to_string()).collect();
+        let without = with_places(Face::bare(), "cockpit", cockpit, &order);
+        assert_eq!(without.places.iter().map(|place| place.id).collect::<Vec<_>>(), ["cockpit", "reviews", "dashboard"], "an order without Jobs still draws the Cockpit, first");
     }
 
     #[gpui::test]
@@ -995,16 +1296,19 @@ mod tests {
     fn switching_project_leaves_the_open_job_and_lands_on_the_cockpit_home(cx: &mut TestAppContext) {
         let (screen, cx) = cockpit_on_projects(cx);
         let bar = bar_on_projects(cx);
-        bar.update(cx, |bar, cx| bar.scope_to(Some(0), None, cx));
+        bar.update(cx, |bar, cx| bar.scope_to(Some(1), None, cx));
+        redraw(cx);
+        assert_eq!(screen.read_with(cx, |screen, _| screen.front), Front::Reviews, "Storefront opens on its first built place");
+        cx.update(|window, cx| screen.update(cx, |screen, cx| screen.bring(Front::Jobs, window, cx)));
         redraw(cx);
         open_first(&screen, cx);
         cx.update(|window, cx| screen.update(cx, |screen, cx| screen.bring(Front::Kit, window, cx)));
         redraw(cx);
         // Kit draws the window's bar afresh: the switch is made on the bar he sees.
         let bar = bar_on_projects(cx);
-        bar.update(cx, |bar, cx| bar.scope_to(Some(1), None, cx));
+        bar.update(cx, |bar, cx| bar.scope_to(Some(0), None, cx));
         redraw(cx);
-        assert_eq!(screen.read_with(cx, |screen, _| screen.front), Front::Cockpit, "the Cockpit comes to the front");
+        assert_eq!(screen.read_with(cx, |screen, _| screen.front), Front::Cockpit, "Armada opens on Jobs, the Cockpit");
         assert!(home(&screen, cx), "the Job of the project before is left for the new one's home");
     }
 
@@ -1026,6 +1330,8 @@ mod tests {
         bar.update(cx, |bar, cx| bar.scope_to(Some(1), None, cx));
         redraw(cx);
         assert_eq!(floor_project(&screen, cx).as_deref(), Some("storefront"), "the floor follows the bar to the second project");
+        // Storefront opens on Reviews, which draws the window's bar afresh.
+        let bar = bar_on_projects(cx);
         bar.update(cx, |bar, cx| bar.scope_to(Some(0), None, cx));
         redraw(cx);
         assert_eq!(floor_project(&screen, cx).as_deref(), Some("armada"), "and back to the first");

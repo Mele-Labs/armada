@@ -1,7 +1,7 @@
 {
  "projects": [
-  {"id": "armada", "name": "Armada", "rows": [], "members": [{"manifest_id": "armada"}], "place": {"place": "this_mac"}},
-  {"id": "storefront", "name": "Storefront", "rows": [], "members": [{"manifest_id": "sample-web", "folder": "web/checkout"}, {"manifest_id": "sample-api", "folder": "services/pricing"}], "place": {"place": "this_mac"}},
+  {"id": "armada", "name": "Armada", "rows": [], "members": [{"manifest_id": "armada"}], "place": {"place": "this_mac"}, "values": {"look": {"places": {"order": ["needs", "jobs", "walks", "previews", "design", "features", "wiki", "dashboard"], "first": "needs"}}, "reviews": {"walks": "review"}, "delivery": "auto_land", "preview": true}},
+  {"id": "storefront", "name": "Storefront", "rows": [], "members": [{"manifest_id": "sample-web", "folder": "web/checkout"}, {"manifest_id": "sample-api", "folder": "services/pricing"}], "place": {"place": "this_mac"}, "values": {"pr_mode": "draft", "look": {"places": {"order": ["areas", "reviews", "issues", "health", "jobs", "wiki", "dashboard"], "first": "areas"}}, "reviews": {"plans": "review_and_approve", "pull_requests": "review"}}},
   {"id": "ledger", "name": "Ledger", "rows": [], "members": [], "place": {"place": "this_mac"}, "unread": "members: a repository is listed twice"}
  ],
  "loose": [],

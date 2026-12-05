@@ -655,6 +655,29 @@ mod tests {
     }
 
     #[gpui::test]
+    fn customize_moves_takes_out_and_adds_places_and_done_sends_the_order_once(cx: &mut gpui::TestAppContext) {
+        cx.update(crate::init_app);
+        let (bar, cx) = cx.add_window_view(|window, cx| TitleBar::new(window, cx));
+        let place = |id: &'static str| crate::titlebar::Place { id, label: id, glyph: "box", shown: true, hideable: true };
+        let heard = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let ear = heard.clone();
+        let _sub = cx.update(|_, cx| cx.subscribe(&bar, move |_, asked: &crate::titlebar::Asked, _| ear.borrow_mut().push(asked.clone())));
+        bar.update(cx, |bar, cx| {
+            bar.face.places = vec![place("jobs"), place("dashboard"), place("features")];
+            bar.face.addable = vec![place("reviews")];
+            bar.customize(cx);
+            bar.move_place("features", 0, cx);
+            bar.take_out("dashboard", cx);
+            bar.add_place("reviews", cx);
+            bar.customize_done(cx);
+        });
+        let ids: Vec<_> = bar.read_with(cx, |bar, _| bar.face.addable.iter().map(|place| place.id).collect());
+        assert_eq!(ids, ["dashboard"], "a place taken out is on + Place's list");
+        assert_eq!(*heard.borrow(), [crate::titlebar::Asked::Customize, crate::titlebar::Asked::PlacesDone(vec!["features", "jobs", "reviews"])]);
+        assert!(!bar.read_with(cx, |bar, _| bar.face.customizing));
+    }
+
+    #[gpui::test]
     fn the_switcher_lists_no_project_and_switching_to_it_puts_the_window_on_no_project(cx: &mut gpui::TestAppContext) {
         cx.update(crate::init_app);
         let (bar, cx) = cx.add_window_view(|window, cx| TitleBar::new(window, cx));

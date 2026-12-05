@@ -70,7 +70,7 @@ impl NewProjectSheet {
             .flex()
             .child(column("new-project-members").child(self.name_section(window, cx)).child(self.repositories(window, cx)).child(self.place_section(window, cx)))
             .child(div().flex_none().w(look.length(token::BORDER_WIDTH)).h_full().bg(look.color(token::BORDER_DEFAULT)))
-            .child(column("new-project-settings").child(self.settings(window, cx)))
+            .child(column("new-project-settings").children((!self.is_editing()).then(|| self.kind_section(window, cx))).child(self.settings(window, cx)))
     }
 
     /// The sheet as a page of the Project place: the members and the settings across the room, Cancel and Save under them, no
@@ -578,6 +578,69 @@ impl NewProjectSheet {
             )
         });
         section(look).child(caption(Some("hard-drive"), "Where its file is kept", look)).child(seg).children(synced)
+    }
+
+    // -- what it starts as ----------------------------------------------------------------------------------------
+
+    /// Starts as: one tile a kind, each with the places it opens with. Picked once; nothing keeps it.
+    fn kind_section(&self, window: &Window, cx: &Context<Self>) -> Div {
+        let look = cx.look();
+        let focused = self.at.kind.is_focused(window);
+        let accent = look.color(token::ACCENT);
+        let tiles = crate::places::Kind::ALL.iter().enumerate().map(|(at, kind)| {
+            let kind = *kind;
+            let on = self.kind == kind;
+            let places = kind.places().iter().filter_map(|id| crate::places::find(id).map(|place| place.label)).collect::<Vec<_>>().join(", ");
+            let mut shadows = Vec::new();
+            if on {
+                shadows.push(gpui::BoxShadow { color: accent, offset: point(px(0.), px(0.)), blur_radius: px(0.), spread_radius: look.length(token::BORDER_WIDTH) * if focused { 2. } else { 1. }, inset: false });
+                shadows.extend(look.shadows(token::SHADOW_CARD));
+            }
+            let body = div()
+                .size_full()
+                .p(look.length(token::SPACE_3))
+                .flex()
+                .flex_col()
+                .gap(look.length(token::SPACE_1))
+                .rounded(look.length(token::RADIUS_LG))
+                .when(on, |body| body.bg(look.color(token::ACCENT_FAINT)))
+                .child(div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child(kind.title()))
+                .child(div().text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).text_color(look.color(token::FG_SUBTLE)).child(places));
+            labelled(
+                div()
+                    .id(SharedString::from(format!("np-kind-{at}")))
+                    .flex_1()
+                    .flex_basis(px(0.))
+                    .min_w_0()
+                    .cursor_pointer()
+                    .rounded(look.length(token::RADIUS_LG))
+                    .border(look.length(token::BORDER_WIDTH))
+                    .border_color(if on { accent } else { look.color(token::BORDER_DEFAULT) })
+                    .bg(look.color(token::BG_RAISED))
+                    .shadow(shadows)
+                    .aria_toggled(if on { Toggled::True } else { Toggled::False })
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        this.kind = kind;
+                        window.focus(&this.at.kind, cx);
+                        cx.notify();
+                    }))
+                    .child(body),
+                Role::RadioButton,
+                kind.title(),
+            )
+        });
+        let row = labelled(
+            div()
+                .id("np-kinds")
+                .track_focus(&self.at.kind)
+                .on_key_down(cx.listener(|this, event: &KeyDownEvent, _, cx| this.kind_key(event, cx)))
+                .flex()
+                .gap(look.length(token::SPACE_2))
+                .children(tiles),
+            Role::RadioGroup,
+            "Starts as",
+        );
+        section(look).child(caption(Some("layout-dashboard"), "Starts as", look)).child(row)
     }
 
     // -- settings -----------------------------------------------------------------------------------------------

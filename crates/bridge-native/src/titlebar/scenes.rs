@@ -244,6 +244,8 @@ pub fn rest() -> Face {
         here: Some("jobs"),
         figures: Vec::new(),
         dropped: Dropped { missed: 0, noted: 0 },
+        customizing: false,
+        addable: Vec::new(),
     }
 }
 
