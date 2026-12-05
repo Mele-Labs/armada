@@ -292,6 +292,7 @@ impl Fleet {
             hosting,
             waiting: waiting_reads(store, session).map_err(fault)?,
             limited: store.session_limit(&session.id).map_err(fault)?,
+            pace_held: self.pace_held_of(store, &session.id),
             snoozed: store.session_snooze(&session.id).map_err(fault)?,
             prioritised: store.prioritised_session().map_err(fault)?.as_deref() == Some(session.id.as_str()),
             viewed: store.session_viewed(&session.id).map_err(fault)?,
@@ -409,6 +410,7 @@ impl Fleet {
             record.done_sign_off = reads.waiting.done_sign_off.clone();
             record.so_far = reads.waiting.so_far.clone();
             record.held_until = reads.limited.as_deref().map(wire_instant);
+            record.pace_held = reads.pace_held.clone();
             record.in_flight = reads.flying.iter().map(crate::lifecycles::wire::in_flight).collect();
             record.prioritised = reads.prioritised;
         }
@@ -536,6 +538,8 @@ impl Fleet {
             || reads.open_turn.as_ref().is_some_and(|turn| turn.ended_at.is_some())
             || record.waits.is_some()
             || record.held_until.is_some()
+            // Fleet holds what it would start it with while the week is ahead of its pace: it is not silent.
+            || record.pace_held.is_some()
             // A ticket lives as long as its work: only what is under way elsewhere excuses a stop.
             || reads.holding.iter().any(|one| one.lifecycle != TICKET_LIFECYCLE)
             // A pull request still waits on its merge, unless Fleet told it that one failed and it pushed nothing since.

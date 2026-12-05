@@ -19,6 +19,7 @@ mod started_places;
 mod annotating;
 mod build_turns;
 mod harness_plan;
+pub mod pacing;
 mod note_resolving;
 mod check_marking;
 pub(crate) mod asking;

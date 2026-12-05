@@ -28,6 +28,7 @@ mod ask_answered;
 mod batching;
 mod conditions;
 mod limit_holding;
+mod pace_holding;
 mod living;
 mod sending;
 mod starting;
@@ -353,10 +354,12 @@ impl HostedSessions for Fleet {
 
     async fn get_plan_usage(&self) -> Result<ipc::PlanUsage, Refusal> {
         let held = self.hosts().plan_usage();
-        if !held.windows.is_empty() {
-            return Ok(held);
+        if held.windows.is_empty() {
+            self.plan_usage_restored().await;
         }
-        Ok(self.plan_usage_restored().await)
+        // Judged now, since time passing moves it and a restored reading was kept without one.
+        self.pace_judged();
+        Ok(self.hosts().plan_usage())
     }
 
     async fn get_model_downshift(&self) -> Result<ipc::ModelDownshiftState, Refusal> {
