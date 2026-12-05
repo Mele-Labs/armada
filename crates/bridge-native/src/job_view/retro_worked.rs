@@ -413,3 +413,13 @@ impl JobView {
         .into_any_element()
     }
 }
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn the_walks_fixture_reads_as_what_fleet_serves() {
+        let read = ipc::decode::<ipc::WorkedWith>("WorkedWith", include_bytes!("../../fixtures/retro-worked-with.json")).expect("reads");
+        assert_eq!(read.entries.len(), 6);
+        assert!(read.entries.iter().all(|entry| !entry.suggestion.handed), "handed absent is not handed");
+    }
+}
