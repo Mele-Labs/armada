@@ -114,7 +114,8 @@ async fn a_contract_saved_on_the_other_mac_is_kept_on_the_home_mac_and_waits_whi
     pair.home.restart();
     until("kept on Home", || async { pair.name_on(&pair.home).await == "Quartermaster" }).await;
     until("Work's queue is sent", || async { pair.work.rig.fleet.store().lock().await.queued_project_acts(None).expect("reads").is_empty() }).await;
-    assert_eq!(pair.name_on(&pair.work).await, "Quartermaster", "and the copy is Home's answer");
+    // Home's answer lands on the copy after Work's queue empties, so the copy is waited for, not read at once.
+    until("the copy is Home's answer", || async { pair.name_on(&pair.work).await == "Quartermaster" }).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
