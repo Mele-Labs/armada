@@ -116,7 +116,7 @@ fn a_project_switch_closes_the_job_and_the_floor_follows_the_bar() {
     plays("cockpit-project-switch");
 }
 
-/// Each project's window draws its own places and chips, opens on its first built page, and Customize saves both at Done.
+/// Each project's window draws its own places and chips, opens on its first built page, and Customize keeps both at Save.
 #[test]
 fn each_project_window_draws_its_places_and_chips_and_customize_saves_them() {
     plays("project-windows");

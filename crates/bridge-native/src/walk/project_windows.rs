@@ -15,7 +15,7 @@ pub static STEPS: &[Step] = &[
     step("Storefront's places are its own: Reviews, Cockpit and Dashboard", Verb::Look, "tablist", "Places"),
     step("Its chips: he approves the plan, reviews the diff, and the pull request opens as a draft", Verb::Look, "status", "You approve the plan, reviews.plans: on"),
     right_on("A right press on a place opens the Places menu, which ends on Customize", "tab", "Reviews", "menuitem", "Customize"),
-    press_on("Customize loosens the places: each has a grip and an x, and + Place and Done follow them", "menuitem", "Customize", "button", "Done"),
+    press_on("Customize loosens the places: each has a grip and an x, and + Place and Save follow them", "menuitem", "Customize", "button", "Save"),
     step("Every chip shows now, each one a switch", Verb::Look, "switch", "Lands itself when checks pass"),
     step("x takes Dashboard out of the bar", Verb::Gone, "button", "Take Dashboard out of the bar"),
     step("⌥← moves the place with the keys one to the left", Verb::Press, "tab", "Cockpit"),
@@ -23,7 +23,7 @@ pub static STEPS: &[Step] = &[
     press_on("+ Place lists the built places the bar does not hold", "button", "Add a place", "menu", "Add a place"),
     press_on("Features joins the end of the bar", "menuitem", "Features", "tab", "Features"),
     step("A press on a chip switches it", Verb::Press, "switch", "Lands itself when checks pass"),
-    press_on("Done saves the places and the chips in one edit, and the keys go to the place in front. Areas, Issues, Health and Wiki keep their spot in the order", "button", "Done", "status", "Lands itself when checks pass, delivery: on"),
+    press_on("Save keeps the places and the chips in one edit, and the keys go to the place in front. Areas, Issues, Health and Wiki keep their spot in the order", "button", "Save", "status", "Lands itself when checks pass, delivery: on"),
     step("The bar keeps the new order", Verb::Look, "tablist", "Places"),
     step("⌃⌘1 goes back to Armada, whose bar and chips are its own", Verb::Key("ctrl-cmd-1"), "status", "A walk before it lands, reviews.walks: on"),
 ];

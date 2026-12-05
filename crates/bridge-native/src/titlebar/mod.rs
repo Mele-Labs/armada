@@ -1615,13 +1615,13 @@ impl TitleBar {
             let at = event.position();
             this.open_add_menu(at, event.is_keyboard(), window, cx);
         }));
-        let done = parts::Btn::new("customize-done", "Done", parts::Weight::Primary).icon("check").draw(look, cx).on_click(cx.listener(|this, _, window, cx| this.customize_done(window, cx)));
+        let done = parts::Btn::new("customize-done", "Save", parts::Weight::Primary).icon("check").draw(look, cx).on_click(cx.listener(|this, _, window, cx| this.customize_done(window, cx)));
         div()
             .flex()
             .items_center()
             .gap(look.length(token::SPACE_1))
             .child(labelled(add.tooltip(tip("Add a place to the bar")), Role::Button, "Add a place"))
-            .child(labelled(done.tooltip(tip("Save the places and the chips")), Role::Button, "Done"))
+            .child(labelled(done.tooltip(tip("Save the places and the chips")), Role::Button, "Save"))
     }
 
     /// Shift+F10: Electron also takes the ContextMenu key (`TabBar.tsx:149`), which gpui does not

@@ -935,7 +935,7 @@ pub struct Face {
     /// the centre is the search trigger alone, at its full width.
     pub places: Vec<Place>,
     pub here: Option<&'static str>,
-    /// Customize is on: each place drags and has an x, `+ Place` offers `addable`, and Done saves the order once.
+    /// Customize is on: each place drags and has an x, `+ Place` offers `addable`, and Save keeps the order once.
     pub customizing: bool,
     /// The places this window has a screen for that the project's bar does not draw, for `+ Place`.
     pub addable: Vec<Place>,

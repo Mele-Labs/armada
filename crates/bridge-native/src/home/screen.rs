@@ -530,13 +530,13 @@ impl HomeScreen {
         let free = self.stored.layout.missing().len();
         let edit = labelled(
             pressed(
-                press("home-edit", if editing { "Done" } else { "Edit" }.into(), Some(if editing { "check" } else { "pencil" }), None, Weight::Plain, look)
+                press("home-edit", if editing { "Save" } else { "Edit" }.into(), Some(if editing { "check" } else { "pencil" }), None, Weight::Plain, look)
                     .tooltip(tip(if editing { "Stop moving and resizing blocks" } else { "Move and resize the blocks of the home" })),
                 cx,
                 |this, _, cx| this.toggle_edit(cx),
             ),
             Role::Button,
-            if editing { "Done" } else { "Edit" },
+            if editing { "Save" } else { "Edit" },
         );
         let add = (editing && !empty).then(|| {
             let button = press("home-add-block", "Add block".into(), Some("plus"), None, Weight::Plain, look).tooltip(tip("Put a block that is not on the home back on it"));

@@ -65,7 +65,7 @@ pub struct CockpitScreen {
     scope: Option<Scope>,
     /// What a project's places and chips are read from and saved through: Fleet, or the walks' own projects.
     wire: crate::new_project::wire::Wire,
-    /// The chips as Customize has them, until Done saves them with the places.
+    /// The chips as Customize has them, until Save keeps them with the places.
     chips: Option<ipc::ValuesSet>,
     /// A project's values as Done sent them, read in place of Fleet's until Fleet says the same.
     sent: Option<(String, ipc::ValuesSet)>,
@@ -333,7 +333,7 @@ impl CockpitScreen {
                 });
                 return;
             }
-            // Customize: the chips loosen, and Done saves the places and the chips once.
+            // Customize: the chips loosen, and Save keeps the places and the chips once.
             if matches!(asked, Asked::Customize | Asked::PlacesDone(_)) {
                 let (me, asked) = (me.clone(), asked.clone());
                 cx.defer(move |cx| {
@@ -484,7 +484,7 @@ impl CockpitScreen {
         cx.notify();
     }
 
-    /// A chip pressed while Customize is open: switched in what Done will save.
+    /// A chip pressed while Customize is open: switched in what Save will keep.
     fn flip_chip(&mut self, chip: crate::chips::Chip, cx: &mut Context<Self>) {
         if let Some(values) = &mut self.chips {
             let on = chip.on(values);
@@ -536,7 +536,7 @@ impl CockpitScreen {
 
     /// The bar's strip says which place is in front: the bar there now, and the one the next screen opens.
     fn show_places(&mut self, cx: &mut Context<Self>) {
-        // Once Fleet holds what Done sent, Fleet's own values are read again.
+        // Once Fleet holds what Save sent, Fleet's own values are read again.
         if let Some((id, values)) = &self.sent {
             if self.wire.project(id, cx).and_then(|project| project.values).as_ref() == Some(values) {
                 self.sent = None;

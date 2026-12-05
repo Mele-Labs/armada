@@ -94,7 +94,7 @@ fn with_nothing_kept_the_home_is_the_preset_and_nothing_is_saved_for_looking_at_
     let first = home.read_with(cx, |home, _| home.layout().block(HomeBlockKind::NeedsCards).copied()).expect("needs block");
     assert_eq!((first.x, first.y, first.w), (0, 0, 6), "the Needs cards run the full width at the top");
     press(cx, Role::Button, "Edit");
-    press(cx, Role::Button, "Done");
+    press(cx, Role::Button, "Save");
     kept_after_wait(cx);
     assert!(home.read_with(cx, |home, _| home.kept().is_none()), "Edit and Done change nothing, so nothing is sent");
 }

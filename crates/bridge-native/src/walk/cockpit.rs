@@ -34,7 +34,7 @@ pub static HOME_STEPS: &[Step] = &[
     step("A chip at the right of a feature is a Job working on it, filled in the colour its group wears in the list", Verb::Look, "button", WORKING),
     step("A press on a Job's chip opens that Job over the whole right side, and the home is gone", Verb::Open("button", NEEDS), "row", THREAD),
     step("Esc with the keys in the Job's box gives them to the list, and Esc again brings the home back", Verb::Keys(&["escape", "escape"]), "region", "Needs you"),
-    step("Edit puts the blocks in edit mode: each header can be dragged, each block resized, and Add block appears in the strip", Verb::Open("button", "Edit"), "button", "Done"),
+    step("Edit puts the blocks in edit mode: each header can be dragged, each block resized, and Add block appears in the strip", Verb::Open("button", "Edit"), "button", "Save"),
     step("Hide takes a block off the home", Verb::Gone, "button", "Hide Floor plan"),
     step("Add block lists the kinds that are off", Verb::Open("button", "Add block"), "menu", "Blocks to add"),
     step("A pick puts that block back", Verb::Open("menuitem", "Floor plan"), "region", "Floor plan"),
