@@ -4095,3 +4095,15 @@ button.pk-map__row {
 .pk-set-night > :not(.pk-seg) {
   flex: 0 0 6rem;
 }
+
+/* Ask for changes on takes: the note box takes the footer's width, its Send and Cancel under it. */
+.pk-art__send-back {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+}
+.pk-art__send-back-acts {
+  display: flex;
+  gap: var(--space-2);
+}

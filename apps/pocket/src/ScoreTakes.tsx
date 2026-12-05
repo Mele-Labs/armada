@@ -12,6 +12,7 @@ import type { Scene } from "./kit/components/compositions/SketchScene/scene";
 import type { ArtifactPart, JobArtifact } from "./wire";
 
 import { aspectOf, opensAsk, type partActs, sceneOfPart } from "./artifacts";
+import { SendBack, SentBack } from "./SendBack";
 import { castOf, type Marks, marksOf, pickOf, toggled } from "./score";
 
 type ScoreHeld = Extract<
@@ -238,14 +239,28 @@ export function ScoreTakes({
             <BadgeCheck size={16} strokeWidth={2} aria-hidden="true" />
             Marked
           </p>
-        ) : null
+        ) : (
+          <SentBack part={part} />
+        )
       ) : (
         <CardFooter className="pk-score__send" role="group" aria-label="Answers">
-          <Tooltip label="Send your pick to the Job">
-            <Button size="sm" variant="primary" disabled={picked === undefined} onClick={send}>
-              Send
-            </Button>
-          </Tooltip>
+          <SendBack
+            keep={`${artifact.id}:${part.id}`}
+            pick={
+              <Tooltip label="Send your pick to the Job">
+                <Button size="sm" variant="primary" disabled={picked === undefined} onClick={send}>
+                  Send
+                </Button>
+              </Tooltip>
+            }
+            onSend={(said) =>
+              void acts
+                .answer(part, "sent_back", {
+                  words: said,
+                })
+                .then((refused) => onSaid(refused ?? ""))
+            }
+          />
         </CardFooter>
       )}
     </>

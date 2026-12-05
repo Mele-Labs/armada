@@ -2010,6 +2010,27 @@ describe("a draft Job, and the acts on a Job", {
       );
     });
 
+    it("sends the takes back with his note and no take picked, from Ask for changes", async () => {
+      await open(READER);
+      await vi.waitFor(() => expect(part("takes")).toBeTruthy());
+      await press(inPart("takes", "Ask for changes"));
+      expect((inPart("takes", "Send") as HTMLButtonElement).disabled).toBe(true);
+      await typeInto(field("What should change"), "Try one with the bar on the left.");
+      await press(inPart("takes", "Send"));
+      await vi.waitFor(() =>
+        expect(to("/api/sessions/artifacts/part/answer")).toEqual([
+          {
+            session_id: PARTS_JOB,
+            artifact: STEP_BAR,
+            part: "bar",
+            drawn: "bar-1",
+            how: "sent_back",
+            words: "Try one with the bar on the left.",
+          },
+        ]),
+      );
+    });
+
     it("opens a take full screen, steps to the next by its name, and Pick chooses it and closes back to the artifact", async () => {
       await open(READER);
       await vi.waitFor(() => expect(part("takes")).toBeTruthy());
