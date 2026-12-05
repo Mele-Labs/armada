@@ -286,6 +286,8 @@ mod session_ledger;
 mod blank_sessions;
 mod attachment_versions;
 mod session_retro;
+/// The retro's *What it worked with* part.
+mod session_retro_worked;
 /// The Finding a rescue Scout brought back from a stranded slot. Since V106;
 /// its verdict and items since V107.
 mod slot_rescues;
@@ -440,6 +442,7 @@ pub use walk_places::{HeldReviewWalk, KeptWalkPlace};
 pub use pull_request_notes::KeptPullRequestNote;
 pub use pull_review_memory::{KeptIgnore, KeptPullOpened, KeptReviewLayout, KeptReviewRequest, KeptSeenHead, KeptViewedFile, KeptWrittenReview};
 pub use session_retro::{KeptReopened, KeptRestart, KeptSessionLesson, KeptSessionRetro};
+pub use session_retro_worked::KeptWorked;
 pub use attachment_versions::KeptAttachmentVersion;
 pub use session_ledger::{
     AttachmentState, Holder, HolderKind, KeptAttachment, KeptSession, SessionFigures,

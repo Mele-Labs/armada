@@ -1,0 +1,15 @@
+[operations.hand_retro_worked_with]
+kind = "command"
+transport = "HTTP"
+agent_access = "No"
+description = "Hand the updates he ticked in a Job's retro to the Job, as one message from him"
+notes = """
+`POST /sessions/:session_id/retro/worked_with/hand`, body `HandWorked {suggestion_ids}`, answered 200 with `WorkedWith` as `get_retro_worked_with` reads it after.
+
+**One message to the Job, sent as his**, through the path a message from the thread takes: each ticked suggestion's words and where it goes, one line each. The suggestions are kept handed, so the read answers `handed: true` for them. A suggestion handed before is handed again.
+
+Refused 422 `fleet.retro_suggestions_none` for an empty list, and 422 `fleet.retro_suggestion_unknown` for an id the newest retro holds no suggestion under. A Job Fleet does not know is a 404 `fleet.no_such_session`. Nothing is sent or kept on a refusal; a send the Job refuses is that refusal, and nothing is kept handed.
+
+`agent_access` is `No`, and from inside a Job the route is a 403 `api.the_persons_own`: what a Job is told from its retro is his to say.
+"""
+grep -rn "no_such_session\"" crates/fleet/src/session_host/*.rs | head -3

@@ -95,3 +95,14 @@ fn a_change_that_will_not_read_costs_the_change_and_not_the_item() {
         assert_eq!(items[0].change, None, "{bad}");
     }
 }
+
+/// **A worked-with suggestion the model wrote badly costs that suggestion**, and neither the items nor the others.
+#[test]
+fn a_worked_suggestion_that_will_not_read_costs_only_itself() {
+    let text = r#"{"items":[],"worked":[{"entry":"feature:snooze","kind":"section","section":"test","words":"w"},{"entry":"feature:x","kind":"essay","words":"w"},"unclear"]}"#;
+    let written = decode::<crate::RetroWritten>("a retro", text.as_bytes()).expect("reads");
+    assert_eq!(written.worked.len(), 1);
+    assert_eq!(written.worked[0].entry, "feature:snooze");
+    let none = decode::<crate::RetroWritten>("a retro", br#"{"items":[]}"#).expect("reads");
+    assert!(none.worked.is_empty(), "absent is none");
+}

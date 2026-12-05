@@ -29,6 +29,7 @@ pub(super) struct GoalState {
     /// The claim he is sending back, by its `done_since`.
     sent_back: Option<String>,
     pub retro: RetroHeld,
+    pub worked: super::retro_worked::WorkedHeld,
 }
 
 /// A Job's claim that it is done, off its record.

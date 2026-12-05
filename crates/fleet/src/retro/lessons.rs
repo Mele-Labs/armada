@@ -67,6 +67,18 @@ impl Retros for Fleet {
         Fleet::write_session_retro(&self, &session_id).await
     }
 
+    async fn get_retro_worked_with(&self, session_id: String) -> Result<ipc::WorkedWith, Refusal> {
+        self.read_worked_with(&session_id).await
+    }
+
+    async fn hand_retro_worked_with(
+        self: Arc<Self>,
+        session_id: String,
+        hand: ipc::HandWorked,
+    ) -> Result<ipc::WorkedWith, Refusal> {
+        self.hand_worked_with(&session_id, hand).await
+    }
+
     /// Start a Session for an item. [`Fleet::started_from`] has it.
     async fn start_lesson_session(
         self: Arc<Self>,

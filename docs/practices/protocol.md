@@ -274,6 +274,7 @@ If your change touches `crates/ipc`, the route table in
 | [A pull request's file, read whole at its head or its base: `get_pull_request_file_content`](protocol/a-pull-request-file-read-whole-at-its-head-or-base.md) |
 | [A thread on several lines](protocol/a-thread-on-several-lines.md) |
 | [A file in any copy, read and saved: `read_file`, `save_file`, `start_job_with_edit`](protocol/a-file-in-any-copy-read-and-saved.md) |
+| [What a Job worked with: `get_retro_worked_with` and `hand_retro_worked_with`](protocol/what-a-job-worked-with.md) |
 | [Open questions](#open-questions) |
 
 ## A pinned note, sent whole: `send_session_note`

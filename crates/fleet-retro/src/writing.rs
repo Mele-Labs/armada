@@ -64,11 +64,21 @@ pub const TEXTS: &str = "\
 /// Whether a text holds a dash: an em dash, an en dash, a spaced hyphen or a
 /// double hyphen. **The owner's rule for what a retro says**, and a hyphen
 /// inside a word is not one.
-fn dashed(text: &str) -> bool {
+pub(crate) fn dashed(text: &str) -> bool {
     text.contains('\u{2014}')
         || text.contains('\u{2013}')
         || text.contains(" - ")
         || text.contains("--")
+}
+
+/// The JSON object a retro call answered with, read.
+pub(crate) fn answer_of(said: &str) -> Result<RetroWritten, String> {
+    let from = said.find('{').ok_or("there is no JSON object in it")?;
+    let to = said
+        .rfind('}')
+        .filter(|to| *to > from)
+        .ok_or("there is no JSON object in it")?;
+    ipc::decode("a retro", said[from..=to].as_bytes()).map_err(|why| why.to_string())
 }
 
 /// The items an answer names, each held to the record: an item citing nothing
@@ -83,13 +93,7 @@ pub fn read(
     known: &BTreeSet<String>,
     resolved: &BTreeSet<String>,
 ) -> Result<Vec<RetroLine>, String> {
-    let from = said.find('{').ok_or("there is no JSON object in it")?;
-    let to = said
-        .rfind('}')
-        .filter(|to| *to > from)
-        .ok_or("there is no JSON object in it")?;
-    let written: RetroWritten =
-        ipc::decode("a retro", said[from..=to].as_bytes()).map_err(|why| why.to_string())?;
+    let written = answer_of(said)?;
     let mut lines: Vec<RetroLine> = written
         .items
         .into_iter()

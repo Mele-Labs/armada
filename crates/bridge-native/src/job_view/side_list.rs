@@ -1,4 +1,4 @@
-//! The one layout a Job's Artifacts, Pull requests and Issues tabs share, as the owner picked it on 4 Dec 2026: a Find
+//! The one layout a Job's Artifacts, Pull requests and Issues tabs, and its Retro, share, as the owner picked it on 4 Dec 2026: a Find
 //! box and a sort menu, filter chips with one always on, groups by the tab's own states with no count, and one-line rows
 //! whose time stands in one column. Each tab says what its rows are (`Item`) and what a press on one does; this draws them.
 
@@ -16,12 +16,13 @@ use crate::dropdown::Entry;
 use crate::labels::labelled;
 use crate::look::{token, Look, Token};
 
-/// Which of the three tabs a list is.
+/// Which list this is: a side pane's three tabs, or the retro's items beside the thread.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub(super) enum Tab {
     Artifacts,
     Pulls,
     Issues,
+    Retro,
 }
 
 impl Tab {
@@ -34,11 +35,12 @@ impl Tab {
         }
     }
 
-    fn id(self) -> &'static str {
+    pub(super) fn id(self) -> &'static str {
         match self {
             Tab::Artifacts => "artifacts",
             Tab::Pulls => "pulls",
             Tab::Issues => "issues",
+            Tab::Retro => "retro",
         }
     }
 
@@ -48,6 +50,15 @@ impl Tab {
             Tab::Artifacts => "Artifacts",
             Tab::Pulls => "Pull requests",
             Tab::Issues => "Issues",
+            Tab::Retro => "Retro",
+        }
+    }
+
+    /// What the menu that orders the rows is called: the retro groups its items by kind, the others sort.
+    fn sort_name(self) -> &'static str {
+        match self {
+            Tab::Retro => "Group",
+            _ => "Sort",
         }
     }
 
@@ -57,6 +68,7 @@ impl Tab {
             Tab::Artifacts => &["All", "Pages", "Sketches", "Drafts"],
             Tab::Pulls => &["All", "Mine", "Others"],
             Tab::Issues => &["All", "P1", "P2", "P3"],
+            Tab::Retro => &["All", "Back again", "You", "Future Jobs", "First mate"],
         }
     }
 
@@ -66,6 +78,7 @@ impl Tab {
             Tab::Artifacts => &["Asks you", "Reading", "Approved", "Archived", "Claude", "External", "Links"],
             Tab::Pulls => &["Needs you", "Open", "Merged", "Closed"],
             Tab::Issues => &["Yours", "Open", "Closed"],
+            Tab::Retro => &["Back again", "You", "Future Jobs", "First mate"],
         }
     }
 
@@ -75,8 +88,12 @@ impl Tab {
     }
 
     /// The hue a group's heading is set in: the hue of the state it gathers.
-    fn group_hue(self, group: usize) -> Token {
+    pub(super) fn group_hue(self, group: usize) -> Token {
         match (self, group) {
+            (Tab::Retro, 0) => token::STATUS_COMPLETED_FAILED,
+            (Tab::Retro, 1) => token::STATUS_AWAITING_REVIEW,
+            (Tab::Retro, 2) => token::ACCENT,
+            (Tab::Retro, _) => token::FG_MUTED,
             (_, 0) => token::STATUS_AWAITING_REVIEW,
             (Tab::Artifacts, 2) => token::STATUS_COMPLETED_SUCCESS,
             (Tab::Artifacts, 4) => token::STATUS_HANDED_IN,
@@ -104,13 +121,20 @@ pub(super) enum Sort {
 }
 
 impl Sort {
-    const ALL: [Sort; 3] = [Sort::State, Sort::Recent, Sort::AtoZ];
+    /// The orders a tab offers: the retro's items carry no time, so it has no Recent.
+    fn all(tab: Tab) -> &'static [Sort] {
+        match tab {
+            Tab::Retro => &[Sort::State, Sort::AtoZ],
+            _ => &[Sort::State, Sort::Recent, Sort::AtoZ],
+        }
+    }
 
-    fn word(self) -> &'static str {
-        match self {
-            Sort::State => "Group: state",
-            Sort::Recent => "Recent",
-            Sort::AtoZ => "A to Z",
+    fn word(self, tab: Tab) -> &'static str {
+        match (self, tab) {
+            (Sort::State, Tab::Retro) => "Group: kind",
+            (Sort::State, _) => "Group: state",
+            (Sort::Recent, _) => "Recent",
+            (Sort::AtoZ, _) => "A to Z",
         }
     }
 
@@ -367,6 +391,14 @@ impl JobView {
         cx.notify();
     }
 
+    /// Whether an Esc belongs to the list before it belongs to the pane around it: the Find box holds the keys, or they
+    /// are on the chips or the sort menu.
+    pub(super) fn list_holds_escape(&self, job: &str, tab: Tab, window: &Window, cx: &gpui::App) -> bool {
+        use gpui::Focusable;
+        let in_find = self.lists.finds.get(&tab).filter(|find| find.job.as_ref() == job).is_some_and(|find| find.field.read(cx).focus_handle(cx).is_focused(window));
+        in_find || self.list_held(job, tab).is_some_and(|held| held.part != Part::Rows)
+    }
+
     /// A group's heading pressed: folded, or opened again.
     pub(super) fn list_fold(&mut self, job: &str, tab: Tab, group: usize, cx: &mut Context<Self>) {
         let held = self.list_held_mut(job, tab);
@@ -392,11 +424,11 @@ impl JobView {
 
     fn open_list_sort(&mut self, job: &str, tab: Tab, at: gpui::Point<gpui::Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         let now = self.list_held(job, tab).map(|held| held.sort).unwrap_or_default();
-        let entries = Sort::ALL.into_iter().map(|one| Entry::Choice { id: one.menu_id(), label: one.word().into(), on: one == now }).collect();
+        let entries = Sort::all(tab).iter().map(|one| Entry::Choice { id: one.menu_id(), label: one.word(tab).into(), on: *one == now }).collect();
         let back = self.pages.get(job).map(|page| page.keys.spot(&format!("side-list:{}", tab.id()), cx).focus);
         let job = job.to_string();
-        self.open_button_menu("Sort", entries, at, back, move |this, picked, _, cx| {
-            if let Some(one) = Sort::ALL.into_iter().find(|one| one.menu_id() == picked) {
+        self.open_button_menu(tab.sort_name(), entries, at, back, move |this, picked, _, cx| {
+            if let Some(one) = Sort::all(tab).iter().copied().find(|one| one.menu_id() == picked) {
                 this.list_sort(&job, tab, one, cx);
             }
         }, window, cx);
@@ -419,6 +451,7 @@ impl JobView {
             Tab::Artifacts => self.open_artifact_row(job, key, window, cx),
             Tab::Pulls => self.open_pull_row(job, key, window, cx),
             Tab::Issues => self.open_issue_row(job, key, window, cx),
+            Tab::Retro => self.open_retro_row(job, key, cx),
         }
     }
 
@@ -467,8 +500,9 @@ impl JobView {
             }
             ("features_chip", Part::Sort) => {
                 let now = held.map(|held| held.sort).unwrap_or_default();
-                let at = Sort::ALL.iter().position(|one| *one == now).unwrap_or(0) as isize;
-                let next = Sort::ALL[(at + if act.slot == 0 { -1 } else { 1 }).clamp(0, 2) as usize];
+                let all = Sort::all(tab);
+                let at = all.iter().position(|one| *one == now).unwrap_or(0) as isize;
+                let next = all[(at + if act.slot == 0 { -1 } else { 1 }).clamp(0, all.len() as isize - 1) as usize];
                 self.list_sort(job, tab, next, cx);
             }
             ("features_pane", _) => {
@@ -609,16 +643,16 @@ impl JobView {
             .text_color(look.color(token::FG_MUTED))
             .cursor_pointer()
             .hover(|style| style.bg(look.color(token::BG_HOVER)))
-            .tooltip(tip("Sort"))
+            .tooltip(tip(tab.sort_name()))
             .child(glyph(look, "arrow-up-down", Size::Small, look.color(token::FG_SUBTLE)))
-            .child(sort.word())
+            .child(sort.word(tab))
             .child(glyph(look, "chevron-down", Size::Small, look.color(token::FG_SUBTLE)))
             .children(edges.map(|edges| canvas(move |bounds, _, _| edges.set(bounds), |_, _, _, _| {}).absolute().top_0().left_0().size_full()))
             .on_click(cx.listener(move |this, event: &gpui::ClickEvent, window, cx| {
                 this.list_held_mut(&job, tab).part = Part::Sort;
                 this.open_list_sort(&job, tab, event.position(), window, cx);
             }));
-        let sort = labelled(button, Role::ComboBox, "Sort");
+        let sort = labelled(button, Role::ComboBox, tab.sort_name());
         div().flex().items_center().gap(look.length(token::SPACE_2)).pt(look.length(token::SPACE_1)).child(find).child(sort).into_any_element()
     }
 
@@ -721,7 +755,8 @@ impl JobView {
             .children(number)
             .child(title)
             .children(mark)
-            .child(time)
+            // The retro's items carry no time; its state stands after the row instead.
+            .children((tab != Tab::Retro).then_some(time))
             .when_some(item.card.clone(), |lead, card| lead.tooltip_show_delay(wait).hoverable_tooltip(card.tip(live)));
         div()
             .id(SharedString::from(format!("{}-row:{key}", tab.id())))
@@ -784,6 +819,7 @@ fn chips_name(tab: Tab) -> &'static str {
         Tab::Artifacts => "Artifacts filter",
         Tab::Pulls => "Pull requests filter",
         Tab::Issues => "Issues filter",
+        Tab::Retro => "Retro filter",
     }
 }
 

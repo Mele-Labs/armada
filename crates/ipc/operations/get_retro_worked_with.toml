@@ -1,0 +1,14 @@
+[operations.get_retro_worked_with]
+kind = "query"
+transport = "HTTP"
+agent_access = "No"
+description = "The features and design entries a Job read or changed, each with the one update its newest retro suggests"
+notes = """
+`GET /sessions/:session_id/retro/worked_with`, answered 200 with `WorkedWith {entries}`. `docs/concepts/retro.md`, *What it worked with*.
+
+**Entries are read off Fleet's record, never a model.** A feature is `changed` where the Job's commits named it on their `Feature:` line, and `read` where Fleet handed the Job its page or kept a doc or ticket the Job read under it. A design entry is one the person tagged in a message to the Job, and is `read`: Fleet keeps no record of a Job reading or changing the design catalogue itself. `how` names the fact in one line.
+
+Each entry's `suggestion` was written by the retro call that wrote the newest retro, and kept with it. An entry it suggested nothing for is left out. `handed` is true for a suggestion `hand_retro_worked_with` gave the Job.
+
+A Job whose retro is not written yet answers `entries: []`. A Job Fleet does not know is a 404 `fleet.no_such_session`.
+"""

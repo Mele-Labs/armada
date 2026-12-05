@@ -280,6 +280,8 @@ mod retro;
 /// 23.74.
 mod retro_review;
 mod retro_session;
+/// The retro's *What it worked with* part, and handing its updates to the Job.
+mod retro_worked;
 /// What Scan found in a repository nobody set up for Armada. **Evidence,
 /// never a proposal** — every finding carries the file it came from.
 mod scan;
@@ -833,6 +835,10 @@ pub use retro::{
     RetroSession, RetroState, RetroWritten,
 };
 pub use retro_session::{FiledHow, LessonFiled, LessonSessionStarted, LessonsSessionStarted, StartLessonsSession};
+pub use retro_worked::{
+    HandWorked, WorkedAnswered, WorkedChange, WorkedEntry, WorkedKind, WorkedLands, WorkedLine, WorkedMark, WorkedOffer,
+    WorkedSuggestion, WorkedTouched, WorkedWith,
+};
 pub use retro_review::{
     AskLessonAnswer, AskRole, AskTurn, LessonAsk, LessonReview, ReviewEntry, ReviewLessons,
     SetAside,

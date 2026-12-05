@@ -14,6 +14,7 @@
 pub mod retro_one_job;
 pub mod all;
 pub mod bar;
+pub mod retro_worked_with;
 pub mod check;
 pub mod cockpit;
 pub mod dispatch;
@@ -457,6 +458,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::App,
         scenario: "leads",
         steps: &leads::STEPS,
+    },
+    Walk {
+        name: "retro-worked-with",
+        title: "Retro: what it worked with, its suggestions ticked and handed to the Job",
+        screen: Screen::Jobs,
+        scenario: "done-card",
+        steps: &retro_worked_with::STEPS,
     },
     Walk {
         name: "feature-gallery",

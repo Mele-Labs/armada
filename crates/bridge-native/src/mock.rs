@@ -212,7 +212,7 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         "thread-moved" => include_bytes!("../fixtures/jobs-moved.json"),
         "job-bands" => include_bytes!("../fixtures/jobs-bands.json"),
         // Three Jobs that said they are done, their retros pending, written and failed, and the Job an earlier fix was given.
-        "done-card" => include_bytes!("../fixtures/done-card.json"),
+        "done-card" | "retro-worked-empty" => include_bytes!("../fixtures/done-card.json"),
         // The same Jobs, armada's started for his Armada project and sample-web's for Storefront, sample-api's
         // for none, and Quiet the write-clash notices not titled yet.
         "jobs-projects" => include_bytes!("../fixtures/jobs-many.json"),
@@ -1343,7 +1343,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         // The box's threads, with Audit the docs index ending on his message that tags a Job in its words and a pull request beside them.
         "sent-messages" => include_bytes!("../fixtures/sent-messages-threads.json"),
         "job-bands" => include_bytes!("../fixtures/bands-threads.json"),
-        "done-card" => include_bytes!("../fixtures/done-card-threads.json"),
+        "done-card" | "retro-worked-empty" => include_bytes!("../fixtures/done-card-threads.json"),
         "needs-plan" => include_bytes!("../fixtures/needs-plan-threads.json"),
         "plan-sketches" => include_bytes!("../fixtures/plan-sketches-threads.json"),
         "plan-track" | "plan-small" => include_bytes!("../fixtures/plan-track-threads.json"),
@@ -2075,7 +2075,7 @@ pub fn lead_picture(job: &str) -> Option<Vec<u8>> {
     let named = SCENARIO.lock().ok()?;
     match (named.as_str(), job) {
         ("ways-look", "mock-02") => Some(br#"{"kind":"sketch","title":"Docs index flow"}"#.to_vec()),
-        ("done-card", "mock-41" | "mock-42") => Some(br#"{"kind":"image","path":"/files/ways-look-stacked.png"}"#.to_vec()),
+        ("done-card" | "retro-worked-empty", "mock-41" | "mock-42") => Some(br#"{"kind":"image","path":"/files/ways-look-stacked.png"}"#.to_vec()),
         _ => None,
     }
 }
@@ -2105,7 +2105,7 @@ pub const FILING_EACH: std::time::Duration = std::time::Duration::from_millis(20
 /// What `GET /sessions/{id}/retro` answers in the scenario last named: the written one of `done-card`.
 pub fn retro(job: &str) -> Option<Vec<u8>> {
     let named = SCENARIO.lock().ok()?;
-    (named.as_str() == "done-card" && job == "mock-42").then(|| include_bytes!("../fixtures/done-card-retro.json").to_vec())
+    (matches!(named.as_str(), "done-card" | "retro-worked-empty") && job == "mock-42").then(|| include_bytes!("../fixtures/done-card-retro.json").to_vec())
 }
 
 /// The bytes of a still the scenarios' questions carry, by the address their options name.
@@ -2119,6 +2119,18 @@ pub fn still(image: &str) -> Option<&'static [u8]> {
     .into_iter()
     .find(|(name, _)| image.contains(name))
     .map(|(_, bytes)| bytes)
+}
+
+/// What `done-card`'s written retro says its Job worked with, and in `retro-worked-empty` the same Job having touched
+/// nothing catalogued. The fixture reads as `ipc::WorkedWith`, the shape Fleet serves at
+/// `/sessions/{id}/retro/worked_with`.
+pub fn worked_with(job: &str) -> Option<Vec<u8>> {
+    let named = SCENARIO.lock().ok()?;
+    match (named.as_str(), job) {
+        ("done-card", "mock-42") => Some(include_bytes!("../fixtures/retro-worked-with.json").to_vec()),
+        ("retro-worked-empty", "mock-42") => Some(br#"{"entries":[]}"#.to_vec()),
+        _ => None,
+    }
 }
 
 /// How many sends the scenario last named refuses before it takes them: one in `sent-messages`, so a

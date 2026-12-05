@@ -150,20 +150,20 @@ stands `accepted` and goes nowhere. A press on an item answered the same way ans
 it as it stands, and on one answered another way is a 409.
 
 **The owner's items tick, and one press gives every ticked one to one Job** (4 Dec 2026). In a
-Job's retro pane each `owner` item has a tick, and a bar at the pane's foot, drawn
+Job's retro pane each `owner` item has a tick at its row's left, ticked by a press or Space, and a bar at the pane's foot, drawn
 while one is ticked, holds Start one Job (⌘↩) and Clear (Esc). The press is
 `start_lessons_session`, with `start_lesson_session`'s rules held for the set:
 every item is claimed or none is, and pressing twice makes one Job. Every item
 must be `open` (`fleet.lessons_not_open`) and worked in one repository
 (`fleet.lessons_in_two_repositories`). The brief lists each item, numbered. Once
 the Job starts, each item names it as Resolve alone does, and the bar names it
-too. Resolve alone stays on each card, at the far right, so a Job is never started
-by the card's first press. **Where the items' repository keeps a cleanup queue,
+too. Resolve alone stays in each item opened in place, at the far right, so a Job is never started
+by the item's first press. **Where the items' repository keeps a cleanup queue,
 the press reads File for cleanup and starts no Job** (the owner's ruling, 4 Dec
 2026): each ticked item becomes a beads bug the project's Cleanup Job works, or a
 comment on an open issue that already says it. Fleet answers the press at once and
 files the items one by one after, a few seconds each, so the press reads Filing and
-each card says Filing until its issue lands as a chip, Filed for the Cleanup Job or
+each row says Filing until its issue lands as a chip, Filed for the Cleanup Job or
 Added to that issue. One beads refuses is open again with its reason, and the rest
 carry on. Until a project's own
 switch for cleanup exists, a repository whose main checkout has a `.beads` folder
@@ -223,6 +223,40 @@ claim's retro.
 
 **His own part is said plainly**: a brief that did not say what was wanted, or a long
 wait on him, citing `brief:1`, the ask or `time:1`.
+
+## What it worked with
+
+**After the items, each feature and design entry the Job read or changed, with one update suggested for it.** The owner's ruling, 4 Dec 2026.
+He ticks the updates he wants and presses Send to the Job, and the same Job writes them before it lands.
+
+**The entries are Fleet's record, never the model's.**
+Each is listed once, at the first fact that names it:
+
+| Entry | Touched | From |
+| --- | --- | --- |
+| A feature | `changed` | A commit of the Job whose `Feature:` line names it, or a commit link filed under it |
+| A feature | `read` | Its page handed to the Job, when the brief named it or the Job read one of its files |
+| A feature | `read` | A doc or ticket the Job read, filed under it |
+| A design entry | `read` | A Design tag in one of his messages to the Job |
+
+**Fleet keeps no other record of the design catalogue in a Job.**
+`get_design_catalogue` is a cache that records no reader, and a write to a catalogue file is not filed against an entry, so a design entry is never `changed`.
+
+**The suggestions come from the retro call.**
+The list is handed to it as `worked_with`, each feature with its page's written sections as `page`, and it answers `worked` beside `items`: at most one update per entry, a section of a feature's page (`test`, `runs`, `observe`, `debt` or `glossary`), the repository's house patterns, or a doc.
+It writes only what the record shows, and "unclear" is an allowed answer.
+Where an update makes a line of a section wrong or pays it off, it names that line in `removes`, word for word, and its words are what takes its place; with no words it only takes lines out.
+An update naming an entry it was not handed is dropped, and so is one with neither words nor lines to take out, a dash, a section on a design entry, or a pattern or doc naming no file.
+**An entry with no update is not served**, and its name is listed under *nothing to add*.
+The updates are kept with the retro, in `session_retro_worked`, so the part is the newest retro's.
+
+**A section's update is drawn in place.**
+Fleet reads the section as it is now, marks each line the update takes out, and puts its lines after the last of them, or at the end where it takes none out.
+A line to take out that is no longer on the page draws nothing, and Bridge shows the words alone.
+A pattern or a doc is its words alone.
+
+**Send to the Job is one message of his** naming each ticked update and where it goes, with each line it takes out under it, sent as any message he types is.
+Each is then kept handed, and Bridge marks it with the Job until it lands.
 
 ## The retro call
 
@@ -427,6 +461,8 @@ transcript, and a press answered with the last retro, which adds no row.
 | `list_lessons` | `GET /lessons?manifest_id=&lands_in=&state=&most=` | Items across Jobs, newest retro first; `lands_in` absent is all three and `state` absent is `open` |
 | `get_session_retro` | `GET /sessions/:session_id/retro?n=` | A Job's retro, the one numbered `n` (the `r<n>` of an item's id) or the newest: the record as it stands, the retro's state and items. The wire's `job_id` holds the Job's id and `session` is present |
 | `write_session_retro` | `POST /sessions/:session_id/retro` | The same, once the retro is written |
+| `get_retro_worked_with` | `GET /sessions/:session_id/retro/worked_with` | `WorkedWith`: the newest retro's entries, each with its update and whether it was handed. `entries: []` where no retro is written |
+| `hand_retro_worked_with` | `POST /sessions/:session_id/retro/worked_with/hand` | The same, once the updates named are sent to the Job and kept handed. Body `{ suggestion_ids }`. The person's own |
 | `disagree_lesson` | `POST /lessons/:lesson_id/disagree` | The `Lesson`, `discarded` |
 | `file_lesson` | `POST /lessons/:lesson_id/file` | The `Lesson`, `agreed` with `issue_filed` |
 | `keep_lesson` | `POST /lessons/:lesson_id/keep` | The `Lesson`, `accepted`, with `logbook_entry` where the Logbook took it |
@@ -438,7 +474,7 @@ transcript, and a press answered with the last retro, which adds no row.
 The wire shapes are `crates/ipc/src/retro.rs`, and
 `docs/practices/protocol.md` *Protocol 23.12* has the change, *Protocol 23.15*
 `lands_in`, *Protocol 23.26* the parts and `state`, and *Protocol 23.74* the
-review. `start_lesson_session`, `start_lessons_session` and `disagree_lesson` are On your words: a person presses them in
+review, and *What a Job worked with* the part after the items. `start_lesson_session`, `start_lessons_session` and `disagree_lesson` are On your words: a person presses them in
 Bridge, and a Job on your words may when a person asks. `file_lesson` and `keep_lesson` are the
 person's press alone. On your words too are the two calls under *Reviewing*.
 
