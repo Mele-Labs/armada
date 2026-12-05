@@ -79,6 +79,9 @@ pub struct Viewer {
     keys: Option<Subscription>,
     _edits: Option<Subscription>,
     _marks: Option<RangeDecorationCollection>,
+    /// The marked line, until the editor has laid out and it is scrolled a third of the way down.
+    centre: Option<usize>,
+    _centring: Option<Subscription>,
     _work: Task<()>,
 }
 
@@ -103,6 +106,8 @@ impl Viewer {
             keys: None,
             _edits: None,
             _marks: None,
+            centre: None,
+            _centring: None,
             _work: Task::ready(()),
         };
         viewer.load(window, cx);
@@ -226,8 +231,8 @@ impl Viewer {
                 }));
                 // The lines asked for are marked, and the cursor stands on the first of them.
                 if let Some((from, to)) = self.lines {
-                    let fill = cx.look().color(token::ACCENT_FAINT);
-                    let marks = editor.update(cx, |editor, cx| {
+                    let fill = cx.look().color(token::ACCENT_MUTED);
+                    let (marks, first) = editor.update(cx, |editor, cx| {
                         let text = editor.text().clone();
                         let rows = text.lines_len();
                         let (first, last) = ((from as usize).saturating_sub(1).min(rows.saturating_sub(1)), (to as usize).saturating_sub(1).min(rows.saturating_sub(1)));
@@ -235,9 +240,19 @@ impl Viewer {
                         let end = text.line_end_offset(last);
                         let marks = editor.create_range_decorations_collection(vec![RangeDecoration::new(start..end).with_style(RangeDecorationStyle::Fill).with_color(fill)], cx);
                         editor.set_cursor_position(Position { line: first as u32, character: 0 }, window, cx);
-                        marks
+                        (marks, first)
                     });
                     self._marks = Some(marks);
+                    // The cursor only scrolls the line into the last row; once the rows have a height it is moved up
+                    // to a third of the way down, a whole row from the top so none is cut.
+                    self.centre = Some(first);
+                    self._centring = Some(cx.observe(&editor, |this, editor, cx| {
+                        let Some(line) = this.centre else { return };
+                        let (Some(row), Some(rows)) = (editor.read(cx).line_height(), editor.read(cx).visible_row_range()) else { return };
+                        this.centre = None;
+                        let top = line.saturating_sub(rows.len() / 3) as f32;
+                        editor.update(cx, |editor, cx| editor.set_scroll_offset(gpui::point(gpui::px(0.), -(row * top)), cx));
+                    }));
                 } else if had_keys {
                     editor.update(cx, |editor, cx| editor.focus(window, cx));
                 }
@@ -287,7 +302,7 @@ impl Viewer {
         let mut entries = vec![Entry::Label("Show the copy in")];
         for (at, choice) in self.copies.iter().enumerate().take(COPY_IDS.len()) {
             let icon = if choice.job.is_some() { "git-branch" } else { "folder-git-2" };
-            entries.push(Entry::Row(Row::new(COPY_IDS[at], Self::label_of(choice)).icon(icon).detail(choice.branch.clone()).ticked(choice.copy == self.copy)));
+            entries.push(Entry::Row(Row::new(COPY_IDS[at], Self::label_of(choice)).icon(icon).under(choice.branch.clone()).ticked(choice.copy == self.copy)));
         }
         let menu = cx.new(|cx| Dropdown::new("Copies", entries, at, gpui::Anchor::TopRight, true, cx).wide());
         let picked = cx.subscribe_in(&menu, window, |this, _, picked: &Picked, window, cx| {
@@ -461,10 +476,15 @@ impl Viewer {
             let said = Self::label_of(choice);
             let many = self.copies.len() > 1;
             let tip_said = if many { format!("Show another copy of this file ({})", crate::keymap::shown("file_copy")) } else { "No Job is working in this repository".to_string() };
+            // The title keeps its room up to a bound, and the branch takes what is left; in a pane both give way to Save.
+            let narrow = self.hosted != Hosted::Over;
+            let branch = div().min_w_0().truncate().when(narrow, |branch| branch.flex_shrink(8.)).font_family(look.font_stack(token::FONT_MONO).into_iter().next().unwrap_or_default()).text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(choice.branch.clone());
             labelled(
-                button(look, "file-copy", Kind::Secondary, Some(if choice.job.is_some() { "git-branch" } else { "folder-git-2" }), said, !many)
+                button(look, "file-copy", Kind::Secondary, Some(if choice.job.is_some() { "git-branch" } else { "folder-git-2" }), "", !many)
                     .max_w(look.length(token::SPACE_12) * 7.)
-                    .child(div().min_w_0().truncate().font_family(look.font_stack(token::FONT_MONO).into_iter().next().unwrap_or_default()).text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(choice.branch.clone()))
+                    .when(narrow, |button| button.flex_shrink_1().min_w_0())
+                    .child(div().flex_none().max_w(look.length(token::SPACE_12) * 5.).truncate().when(narrow, |title| title.flex_shrink_1().min_w_0()).child(said))
+                    .child(branch)
                     .when(many, |button| button.child(crate::titlebar::parts::glyph("chevron-down", look.length(token::SPACE_3), look.color(token::FG_MUTED))))
                     .tooltip(tip(tip_said))
                     .when(many, |button| button.on_click(cx.listener(|this, _, window, cx| this.open_copies(window, cx)))),
@@ -515,16 +535,10 @@ impl Viewer {
                 "Edited, not saved",
             )
         });
-        div()
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap(look.length(token::SPACE_3))
-            .h(look.length(token::H_CONTROL_LG) + look.length(token::SPACE_4))
-            .px(look.length(token::SPACE_4))
-            .bg(look.color(token::BG_RAISED))
-            .border_b(look.length(token::BORDER_WIDTH))
-            .border_color(look.color(token::BORDER_DEFAULT))
+        let row = || div().flex().items_center().gap(look.length(token::SPACE_3));
+        let named = row()
+            .min_w_0()
+            .flex_1()
             .child(crate::titlebar::parts::glyph(icon, look.length(token::SPACE_4), look.color(hue)))
             .child(place)
             .child(
@@ -538,18 +552,22 @@ impl Viewer {
                         .truncate()
                         .text_size(look.length(token::TEXT_BASE))
                         .line_height(look.length(token::LEADING_BASE))
-                        .child(div().flex_none().text_color(look.color(token::FG_MUTED)).child(SharedString::from(folder.to_string())))
+                        .child(div().min_w_0().truncate().text_color(look.color(token::FG_MUTED)).child(SharedString::from(folder.to_string())))
                         .child(div().flex_none().font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(name.to_string())))
                         .children(edited.map(|edited| div().flex_none().ml(look.length(token::SPACE_2)).child(edited))),
                     Role::Heading,
                     path.clone(),
                 ),
-            )
-            .children(switch)
-            .children(toggle)
-            .children(start)
-            .children(save)
-            .children(close)
+            );
+        let head = div().flex_none().px(look.length(token::SPACE_4)).bg(look.color(token::BG_RAISED)).border_b(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_DEFAULT));
+        if self.hosted == Hosted::Over {
+            return head.h(look.length(token::H_CONTROL_LG) + look.length(token::SPACE_4)).child(row().size_full().child(named).children(switch).children(toggle).children(start).children(save).children(close)).into_any_element();
+        }
+        // A pane is narrow: the path has its own line, and the copy switch and Save go under it.
+        let line = look.length(token::H_CONTROL_LG);
+        head.py(look.length(token::SPACE_2))
+            .child(row().h(line).child(named))
+            .child(row().h(line).children(switch).child(div().flex_1()).children(toggle).children(start).children(save))
             .into_any_element()
     }
 
