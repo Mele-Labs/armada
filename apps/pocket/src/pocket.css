@@ -1641,17 +1641,39 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
   display: flex;
   gap: var(--space-2);
 }
-/* A score vote's take: Keep all and Drop all at its head, and its picture's named parts pressed to mark. */
+/* A score vote's take: Pick at its head, and its picture's named parts pressed to keep. The picked take is framed all the way round in the accent. */
 .pk-score .pk-art__take-head {
   flex-wrap: wrap;
 }
-.pk-score__all {
+.pk-score .pk-art__take {
+  padding: var(--space-2);
+  border: var(--border-width) solid transparent;
+  border-radius: var(--radius-md);
+}
+.pk-score .pk-art__take[data-picked="true"] {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+}
+.pk-score__ask {
+  margin: 0;
+  color: var(--fg-muted);
+}
+.pk-score__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: calc(var(--space-1) / 2) var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--accent);
+  color: var(--fg-inverse);
+  font-size: var(--text-2xs);
+  font-weight: var(--weight-medium);
+}
+.pk-score__pick {
   display: flex;
-  gap: var(--space-2);
   margin-left: auto;
 }
 .pk-score .armada-button,
-.pk-score__untouched .armada-button,
 .pk-score__send .armada-button {
   min-height: var(--space-12);
 }
@@ -1672,7 +1694,7 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
   inset: 0;
   pointer-events: none;
 }
-/* A part's mark is a tint and a hairline all the way round in the run hue, with its glyph in a corner chip. The press reaches 48 where the part is drawn smaller. */
+/* A kept part is a tint and a hairline all the way round in the run hue, with a check in a corner chip. The press reaches 48 where the part is drawn smaller. */
 .pk-score__spot {
   position: absolute;
   padding: 0;
@@ -1698,10 +1720,6 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
   border-color: var(--run-passed);
   background: color-mix(in srgb, var(--run-passed) 18%, transparent);
 }
-.pk-score__spot[data-mark="drop"] {
-  border-color: var(--run-failed);
-  background: color-mix(in srgb, var(--run-failed) 18%, transparent);
-}
 .pk-score__glyph {
   position: absolute;
   top: calc(var(--space-1) * -1);
@@ -1713,17 +1731,6 @@ main.pk-app :is(textarea, input, select, [contenteditable="true"]) {
 }
 .pk-score__spot[data-mark="keep"] .pk-score__glyph {
   background: var(--run-passed);
-}
-.pk-score__spot[data-mark="drop"] .pk-score__glyph {
-  background: var(--run-failed);
-}
-.pk-score__untouched {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  margin: 0;
-  color: var(--fg-muted);
 }
 .pk-art__said {
   margin: 0;
@@ -4174,4 +4181,16 @@ button.pk-map__row {
 }
 .pk-set-night > :not(.pk-seg) {
   flex: 0 0 6rem;
+}
+
+/* Ask for changes on takes: the note box takes the footer's width, its Send and Cancel under it. */
+.pk-art__send-back {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  width: 100%;
+}
+.pk-art__send-back-acts {
+  display: flex;
+  gap: var(--space-2);
 }
