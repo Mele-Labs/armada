@@ -1889,6 +1889,16 @@ impl JobView {
         let field = self.note_field(c, key);
         let send_key = key.to_string();
         let row = div().id(SharedString::from(format!("pick:{key}"))).w_full().flex().items_center().gap(look.length(token::SPACE_2)).children(field);
+        // Explain asks the Job about the takes' question, as the head or the artifact's title says it.
+        let explain_key = format!("takes:{key}");
+        let about = c.asked.map(str::to_string).or_else(|| self.artifact_of(&c.job, c.id).map(|held| held.title.clone())).unwrap_or_default();
+        let item = self.record(&c.job, cx).and_then(|record| record.waiting_for.iter().find(|one| one.artifact.as_deref() == Some(c.id))).map(|one| one.id.clone());
+        let ask = self.explain_ask(explain_key.clone(), about, c.job.to_string(), item, cx);
+        let explain = labelled(
+            crate::card::press::pressed(super::explain::small_button(look, SharedString::from(format!("explain:{key}")), super::acts::Tone::Ghost), cx, move |this, window, cx| this.explain(ask.clone(), window, cx)),
+            Role::Button,
+            "Explain",
+        );
         let row = if c.asked.is_some() {
             use super::acts::{button, Tone};
             let send = labelled(
@@ -1911,9 +1921,9 @@ impl JobView {
             );
             // The Judge is an act of its own, an icon with its tooltip: it sends a judge to read the takes before he picks.
             let judge = self.judge_on_parts(c.ix, c.id, c.page, look, cx).map(|judge| judge.press);
-            row.child(div().flex_none().ml_auto().flex().items_center().gap(look.length(token::SPACE_1)).children(judge).child(dismiss).child(send))
+            row.child(div().flex_none().ml_auto().flex().items_center().gap(look.length(token::SPACE_1)).child(explain).children(judge).child(dismiss).child(send))
         } else {
-            row.child(labelled(
+            row.child(explain).child(labelled(
                 act(look, format!("send-pick:{key}"), "Send pick", Kind::Primary, if target { "\u{2318}\u{21b5}" } else { "" }, ready)
                     .flex_none()
                     .when(ready, |button| button.tooltip(tip("Send your pick to the Job")).on_click(cx.listener(move |this, _, window, cx| this.send_pick(&send_key, window, cx)))),
@@ -1921,7 +1931,11 @@ impl JobView {
                 "Send pick",
             ))
         };
-        super::acts::gated(row, self.off_shown_to(ANSWER_PART, cx)).into_any_element()
+        let row = super::acts::gated(row, self.off_shown_to(ANSWER_PART, cx));
+        match self.explain_talk(&explain_key, look, cx) {
+            Some(talk) => div().w_full().flex().flex_col().gap(look.length(token::SPACE_2)).child(row).child(talk).into_any_element(),
+            None => row.into_any_element(),
+        }
     }
 
     // ---- drawing, buttons and page -----------------------------------------------------------------------------

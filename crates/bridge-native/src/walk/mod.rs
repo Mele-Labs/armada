@@ -18,6 +18,7 @@ pub mod retro_worked_with;
 pub mod check;
 pub mod cockpit;
 pub mod dispatch;
+pub mod explain_button;
 pub mod feature_gallery;
 pub mod file_viewer;
 pub mod first_mate;
@@ -4817,6 +4818,13 @@ pub static WALKS: &[Walk] = &[
             press_on("Among sixty, a Job with Jobs of its own is the tree: its box first with a stepper of its own, the other fifty-nine dimmed", "row", "Keymap source, Linked Job, started by Native Rebuild Orchestrator in armada", "button", "Keymap source, started by Native Rebuild Orchestrator, folded"),
             press_on("Opened, its stepper sets how many of its own Jobs run at once", "button", "Keymap source, started by Native Rebuild Orchestrator, folded", "button", "More at once"),
         ],
+    },
+    Walk {
+        name: "explain-button",
+        title: "Explain: one press asks the Job to explain an ask in plain words, and Discuss on a build to try opens the talk for his own question",
+        screen: Screen::Jobs,
+        scenario: "needs-quiz",
+        steps: &explain_button::STEPS,
     },
 ];
 

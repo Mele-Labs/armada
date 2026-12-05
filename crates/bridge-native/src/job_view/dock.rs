@@ -102,6 +102,8 @@ pub(super) struct DockState {
     pub asks_known: Option<HashSet<String>>,
     /// How tall the draft's words were last drawn on the card, so it knows whether they are cut.
     pub ask_body_tall: Rc<std::cell::Cell<gpui::Pixels>>,
+    /// The talks Explain opened, by the key of the ask each stands under (`explain.rs`).
+    pub explains: HashMap<String, super::explain::Explained>,
 }
 
 /// How many draws a run started from a row is kept in view for.

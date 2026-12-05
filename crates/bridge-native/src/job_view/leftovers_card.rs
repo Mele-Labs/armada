@@ -13,6 +13,7 @@ use super::acts::{button, refusal, Tone};
 use super::dock::RowBoxFor;
 use super::rows::{glyph, mono, tip, Size};
 use super::JobView;
+use crate::card::press::pressed;
 use crate::labels::labelled;
 use crate::look::{token, Look};
 
@@ -337,6 +338,7 @@ impl JobView {
             .children(code)
             .children(dispute)
             .child(div().pt(look.length(token::SPACE_1)).child(acts))
+            .children(self.explain_talk(&format!("finding:{key}"), look, cx))
             .children(waiving)
             .children(refused.map(|why| refusal(look, &said_key, why)))
             .into_any_element()
@@ -415,7 +417,14 @@ impl JobView {
         };
         let quote = discuss_said(card, one);
         let discuss = act("leftover-discuss", "Discuss", "Talk about this finding with the Job", Tone::Secondary, Box::new(move |this, window, cx| this.quote(&quote, window, cx)));
-        div().flex().flex_wrap().gap(look.length(token::SPACE_2)).child(first).child(second).child(discuss).into_any_element()
+        // Explain stands at the row's right edge, so it keeps one column down every open finding whatever its two acts say.
+        let ask = self.explain_ask(format!("finding:{key}"), one.title.clone(), id.to_string(), Some(item.to_string()), cx);
+        let explain = labelled(
+            pressed(super::explain::small_button(look, SharedString::from(format!("leftover-explain:{key}")), Tone::Secondary), cx, move |this, window, cx| this.explain(ask.clone(), window, cx)),
+            Role::Button,
+            format!("Explain, {}", one.title),
+        );
+        div().flex().flex_wrap().gap(look.length(token::SPACE_2)).child(first).child(second).child(discuss).child(div().ml_auto().child(explain)).into_any_element()
     }
 
     /// A finding's row pressed: it opens, or shuts where it was open.

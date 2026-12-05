@@ -76,6 +76,34 @@ pub fn asks_from_started(job: &str) -> &'static [(&'static str, u32)] {
     }
 }
 
+/// What the mock's Job answers to Explain, by the words of the ask it was pressed on: one answer for each ask the
+/// `explain-button` walk presses it on, and a plain one for any other.
+pub const EXPLAINED_VERBS: &str = "Each verb is something the first mate may do on its own, with no question to you first. Tick the ones you trust it with. Anything left unticked still comes to you.";
+pub const EXPLAINED_ENDPOINT: &str = "Nothing in Armada calls /v1/sessions any more. Removing it deletes code no one runs. Keeping it costs nothing today, but it stays in the tests and the docs.";
+pub const EXPLAINED_LAYOUT: &str = "Each take draws the same quiz round another way. Pick the one you would rather answer on your own screen. The Job builds that one and drops the others.";
+pub const EXPLAINED_WALK: &str = "The walk plays the new marks on the merge strip, one step at a time, on mock data. Approve if they read right to you. Ask for changes if one looks wrong.";
+pub const EXPLAINED_WIDTH: &str = "Pocket draws a quiz round on your phone. This asks the narrowest screen a round must fit without scrolling sideways. A narrower width fits more phones and gives each option less room.";
+const EXPLAINED_ANY: &str = "The Job waits on your answer here before it goes on. Nothing changes until you answer.";
+pub const EXPLAINED_AGAIN: &str = "Nothing is sent until you press an answer on the card. Ask again here if anything is still unclear.";
+
+pub fn explanation(about: &str) -> String {
+    let answer = [
+        ("Which verbs should the first mate have?", EXPLAINED_VERBS),
+        ("/v1/sessions", EXPLAINED_ENDPOINT),
+        ("Which round layout reads better?", EXPLAINED_LAYOUT),
+        ("Strip marks", EXPLAINED_WALK),
+        ("Which phone width do the rounds fit?", EXPLAINED_WIDTH),
+    ]
+    .into_iter()
+    .find_map(|(asked, answer)| about.contains(asked).then_some(answer));
+    answer.unwrap_or(EXPLAINED_ANY).to_string()
+}
+
+/// What the mock's Job answers to a follow-up typed in an Explain talk.
+pub fn explanation_again() -> String {
+    EXPLAINED_AGAIN.to_string()
+}
+
 /// The Jobs Job `job` started whose Needs you rows join its own marked `from` that Job, as Fleet sends them since 1 Dec 2026.
 /// Fixture only: on `needs-you-flat` Documents written as blocks started Block schema and the first six blocks.
 pub fn rows_from_started(job: &str) -> &'static [&'static str] {
