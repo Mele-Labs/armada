@@ -994,9 +994,11 @@ impl JobView {
         self.pull_gone(&at, window, cx);
     }
 
-    /// The keys a pull request's panel takes first: Escape clears its search or shuts its list of notes, else closes it, then its own.
+    /// The keys a pull request's panel takes first: Escape clears its search, shuts its merge line or its list of notes, else closes it, then its own.
     pub(super) fn pull_key_down(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         if event.keystroke.key == "escape" && self.files_searching(window, cx) && self.clear_files_search(window, cx) {
+            cx.stop_propagation();
+        } else if event.keystroke.key == "escape" && self.shut_queue_card(cx) {
             cx.stop_propagation();
         } else if self.notes_key(event, window, cx) {
             cx.stop_propagation();

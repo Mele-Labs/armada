@@ -7,7 +7,7 @@ use std::collections::HashSet;
 
 use chrono::Local;
 use gpui::{
-    div, point, prelude::*, px, Animation, AnimationExt as _, AnyElement, ClipboardItem, Context, Entity, FontWeight, KeyDownEvent, Pixels, Role, ScrollHandle, SharedString, Subscription, Task, Window,
+    anchored, deferred, div, point, prelude::*, px, Anchor, Animation, AnimationExt as _, AnyElement, Bounds, ClipboardItem, Context, Entity, FontWeight, KeyDownEvent, Pixels, Role, ScrollHandle, SharedString, Subscription, Task, Window,
 };
 use gpui_component::input::{Enter, InputEvent, Textarea, TextareaState};
 use gpui_component::Sizable;
@@ -112,6 +112,9 @@ pub(super) struct PullPanel {
     pub thread_boxes: Vec<super::pr_thread::ThreadBox>,
     /// His notes a Job resolved are drawn too.
     pub notes_resolved: bool,
+    /// The merge line is open as a card under the head's queue button, which draws where it stood so the card hangs from it.
+    pub queue_open: bool,
+    pub queue_at: std::rc::Rc<std::cell::Cell<Option<Bounds<Pixels>>>>,
     /// The list of his notes is open under the notes bar, with the row the keys are on and its scroll.
     pub notes_open: bool,
     pub notes_at: usize,
@@ -788,6 +791,8 @@ impl JobView {
             note_boxes: Vec::new(),
             thread_boxes: Vec::new(),
             notes_resolved: false,
+            queue_open: false,
+            queue_at: std::rc::Rc::new(std::cell::Cell::new(None)),
             notes_open: false,
             notes_at: 0,
             notes_scroll: ScrollHandle::new(),
@@ -960,6 +965,7 @@ impl JobView {
         let entered = self.pull_panel_mut().map(|panel| {
             let entered = tab == PullTab::Files && panel.tab != PullTab::Files;
             panel.tab = tab;
+            panel.queue_open = false;
             panel.scroll.set_offset(point(px(0.), px(0.)));
             entered
         });
@@ -1324,7 +1330,8 @@ impl JobView {
     }
 
     /// The column of plates (`PullRequestPlates`): the merge box with its facts and its reviewers under them,
-    /// the merge line and the failing checks. Where it stands is the strip's, so the box does not say it again.
+    /// and the failing checks. Where it stands is the strip's, so the box does not say it again; the merge line opens
+    /// from the head's queue button.
     fn pull_plates(&self, panel: &PullPanel, pull: &Pull, look: &Look, cx: &Context<Self>) -> AnyElement {
         let page = panel.page();
         let place = self.place_of_open(pull, cx);
@@ -1396,8 +1403,7 @@ impl JobView {
             )
             .into_any_element()
         });
-        let place = place.map(|rows| self.place_plate(rows, look, cx));
-        div().flex().flex_col().gap(look.length(token::SPACE_3)).min_w_0().children(status).children(place).children(failing_plate).into_any_element()
+        div().flex().flex_col().gap(look.length(token::SPACE_3)).min_w_0().children(status).children(failing_plate).into_any_element()
     }
 
     /// The merge lines the open pull request is read against: the mock's in a walk, else Fleet's.
@@ -1417,10 +1423,10 @@ impl JobView {
         find(self.fleet.as_ref()?.read(cx).held().merge_lines.as_deref()?)
     }
 
-    /// The queue the pull request is in (`MergeLinePlace`), on a running plate: place, mark, then number
-    /// and title, which open it on the forge. **No count**: the rows are the answer. Its own row takes
-    /// the selected fill; the others are set back.
-    fn place_plate(&self, rows: Vec<PlaceRow>, look: &Look, cx: &Context<Self>) -> AnyElement {
+    /// The queue the pull request is in (`MergeLinePlace`), as a card hanging from the head's queue button: place,
+    /// mark, then number and title, which open it on the forge. **No count**: the rows are the answer. Its own row
+    /// takes the selected fill; the others are set back. A press outside it, Esc or the button shuts it.
+    fn place_card(&self, from: Bounds<Pixels>, rows: Vec<PlaceRow>, look: &Look, cx: &Context<Self>) -> AnyElement {
         let muted = look.color(token::FG_MUTED);
         let items: Vec<AnyElement> = rows
             .into_iter()
@@ -1485,15 +1491,49 @@ impl JobView {
                 .into_any_element()
             })
             .collect();
-        labelled(
-            plate(look, Tone::Running)
-                .id("pull-place-plate")
-                .child(eyebrow(look).child(glyph(look, "git-merge", Size::Small, muted)).child("Merge line"))
-                .child(labelled(div().id("pull-place-queue").flex().flex_col().gap(look.length(token::SPACE_2)).children(items), Role::List, "Merge queue")),
-            Role::Region,
-            "Merge line",
+        let card = crate::titlebar::parts::card(look)
+            .id("pull-place-card")
+            .w(look.length(token::W_DIALOG))
+            .gap(look.length(token::SPACE_2))
+            .p(look.length(token::SPACE_3))
+            .text_size(look.length(token::TEXT_SM))
+            .occlude()
+            // A press elsewhere shuts it; one on the button itself is the button's own toggle.
+            .on_mouse_down_out(cx.listener(|this, event: &gpui::MouseDownEvent, _, cx| {
+                let over_button = this.pull_panel().and_then(|panel| panel.queue_at.get()).is_some_and(|button| button.contains(&event.position));
+                if !over_button {
+                    this.shut_queue_card(cx);
+                }
+            }))
+            .child(eyebrow(look).child(glyph(look, "git-merge", Size::Small, muted)).child("Merge line"))
+            .child(labelled(div().id("pull-place-queue").flex().flex_col().gap(look.length(token::SPACE_2)).max_h(look.length(token::SPACE_12) * 8.).overflow_y_scroll().children(items), Role::List, "Merge queue"));
+        deferred(
+            anchored()
+                .position(point(from.right(), from.bottom() + look.length(token::SPACE_1)))
+                .anchor(Anchor::TopRight)
+                .snap_to_window_with_margin(look.length(token::SPACE_1))
+                .child(labelled(card, Role::Region, "Merge line")),
         )
+        .with_priority(1)
         .into_any_element()
+    }
+
+    /// The queue button was pressed: the merge line opens as a card under it, or goes.
+    fn toggle_queue_card(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(panel) = self.pull_panel_mut() else { return };
+        panel.queue_open = !panel.queue_open;
+        if panel.queue_open {
+            self.focus_pull_panel(window, cx);
+        }
+        cx.notify();
+    }
+
+    /// Shuts the merge line's card. Whether it was open, so Esc leaves the panel alone when it was not.
+    pub(super) fn shut_queue_card(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(panel) = self.pull_panel_mut().filter(|panel| panel.queue_open) else { return false };
+        panel.queue_open = false;
+        cx.notify();
+        true
     }
 
     /// Reviewers in the merge box, under its chips: To talk to and Approved, in team cards (`pr_reviewers`).
@@ -1635,8 +1675,12 @@ impl JobView {
     /// where it stands, or where it stands once nothing is left to press, then Copy link and Open in browser.
     fn pull_acts(&self, panel: &PullPanel, pull: &Pull, look: &Look, cx: &Context<Self>) -> AnyElement {
         let pending = self.panes.pull_pending.get(&format!("{}#{}", pull.job, pull.number)).copied();
-        let at = pull.queued.then(|| self.place_of_open(pull, cx).and_then(|rows| rows.iter().find(|row| row.current).map(|row| row.place))).flatten();
+        let rows = pull.queued.then(|| self.place_of_open(pull, cx)).flatten();
+        let at = rows.as_ref().and_then(|rows| rows.iter().find(|row| row.current).map(|row| row.place));
         let act = act_of(pull, at);
+        // Where it is in a queue, its place opens the merge line under it; where it is in none, it is a word as before.
+        let lined = act.as_ref().is_some_and(|act| act.which.is_none()) && rows.is_some();
+        let card = (lined && panel.queue_open).then(|| panel.queue_at.get().zip(rows).map(|(from, rows)| self.place_card(from, rows, look, cx))).flatten();
         let act = act.map(|act| {
             let on = act.which.is_some() && pending.is_none();
             let spinning = act.which.is_some() && pending == act.which;
@@ -1660,13 +1704,23 @@ impl JobView {
                 .text_size(look.length(token::TEXT_SM))
                 .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
                 .whitespace_nowrap()
-                .tooltip(tip(act.said))
+                .tooltip(tip(if lined { format!("{}. Shows the merge line", act.said) } else { act.said.to_string() }))
                 .child(glyph(look, act.icon, Size::Large, hue))
                 .child(word.clone())
+                .when(lined, |button| {
+                    let from = panel.queue_at.clone();
+                    button
+                        .relative()
+                        .cursor_pointer()
+                        .hover(move |style| style.bg(lit))
+                        .child(glyph(look, if panel.queue_open { "chevron-up" } else { "chevron-down" }, Size::Small, hue))
+                        .child(gpui::canvas(move |bounds, _, _| from.set(Some(bounds)), |_, _, _, _| {}).absolute().size_full())
+                        .on_click(cx.listener(|this, _, window, cx| this.toggle_queue_card(window, cx)))
+                })
                 .when(on, |button| button.cursor_pointer().hover(move |style| style.bg(lit)))
                 .when(spinning, |button| button.relative().child(crate::parts::ring::ring_overlay(look, "pull-act-ring", look.length(token::RADIUS_MD), hue)))
                 .when_some(act.which.filter(|_| on), |button, which| button.on_click(cx.listener(move |this, _, window, cx| this.press_pull(&held, which, format!("ledger:pr:{}", held.number), window, cx))));
-            labelled(button, if act.which.is_some() { Role::Button } else { Role::Status }, word)
+            labelled(button, if act.which.is_some() || lined { Role::Button } else { Role::Status }, word)
         });
         let address = pull.address.clone();
         let copy = (!address.is_empty()).then(|| {
@@ -1682,7 +1736,7 @@ impl JobView {
             )
         });
         let open = (!address.is_empty()).then(|| labelled(icon_button(look, "pull-open", "external-link", "Open in browser".into()).on_click(cx.listener(move |_, _, _, cx| cx.open_url(&address))), Role::Button, "Open in browser"));
-        labelled(div().id("pull-acts").flex_none().flex().items_center().gap(look.length(token::SPACE_1)).children(act.map(|act| div().pr(look.length(token::SPACE_1)).child(act))).children(copy).children(open), Role::Group, "Acts").into_any_element()
+        labelled(div().id("pull-acts").flex_none().flex().items_center().gap(look.length(token::SPACE_1)).children(act.map(|act| div().pr(look.length(token::SPACE_1)).child(act))).children(copy).children(open).children(card), Role::Group, "Acts").into_any_element()
     }
 
     /// The tab strip (`PullRequestTabs`), at the foot of the head: the head's hairline is its edge.
@@ -2202,7 +2256,7 @@ mod tests {
         let at = |cx: &mut gpui::VisualTestContext, role: Role, name: &str| {
             cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), role, name).map(|one| one.bounds)).unwrap_or_else(|| panic!("{name} was not drawn"))
         };
-        let act = at(cx, Role::Status, "3rd in merge queue");
+        let act = at(cx, Role::Button, "3rd in merge queue");
         let copy = at(cx, Role::Button, "Copy link");
         let open = at(cx, Role::Button, "Open in browser");
         assert!(act.right() <= copy.origin.x && copy.right() <= open.origin.x, "the act, then Copy link and Open in browser, at the line's end: {act:?} {copy:?} {open:?}");
@@ -2214,6 +2268,41 @@ mod tests {
         let tabs = at(cx, Role::TabList, "Pull request");
         assert!(tabs.origin.y >= repository.bottom(), "then the tabs");
         assert!(!drawn(cx, Role::Image, "Place in the merge queue: 3"), "the place is said in words once, never drawn as a figure in the merge box");
+    }
+
+    #[gpui::test]
+    fn the_merge_line_is_a_card_under_the_queue_button_and_shuts_on_esc_a_press_outside_or_the_button_again(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::{drawn, redraw, rooted_job};
+        let (view, cx) = rooted_job(cx, "job-pulls", "mock-01", gpui::size(px(2400.), px(900.)), |_| {});
+        view.update_in(cx, |view, window, cx| {
+            let pull = view.pulls_of("mock-01", cx).into_iter().find(|pull| pull.number == 2209).expect("the Job holds #2209");
+            view.open_pull(pull, window, cx);
+        });
+        redraw(cx);
+        let at = |cx: &mut gpui::VisualTestContext, role: Role, name: &str| {
+            cx.update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), role, name).map(|one| one.bounds)).unwrap_or_else(|| panic!("{name} was not drawn"))
+        };
+        let press = |cx: &mut gpui::VisualTestContext, role: Role, name: &str| {
+            let bounds = at(cx, role, name);
+            cx.simulate_click(bounds.center(), gpui::Modifiers::none());
+            redraw(cx);
+        };
+        assert!(!drawn(cx, Role::Region, "Merge line"), "the merge line is not drawn in the page");
+        press(cx, Role::Button, "3rd in merge queue");
+        let card = at(cx, Role::Region, "Merge line");
+        let button = at(cx, Role::Button, "3rd in merge queue");
+        assert!(card.origin.y >= button.bottom() && card.right() <= button.right() + px(1.), "the card hangs under the button: {card:?}, {button:?}");
+        assert!(drawn(cx, Role::List, "Merge queue"), "with the queue's rows");
+        assert!(drawn(cx, Role::Region, "Pull request #2209"), "the panel is still open under it");
+        cx.simulate_keystrokes("escape");
+        redraw(cx);
+        assert!(!drawn(cx, Role::Region, "Merge line") && drawn(cx, Role::Region, "Pull request #2209"), "Esc shuts the card and leaves the panel");
+        press(cx, Role::Button, "3rd in merge queue");
+        press(cx, Role::Button, "3rd in merge queue");
+        assert!(!drawn(cx, Role::Region, "Merge line"), "the button again shuts it");
+        press(cx, Role::Button, "3rd in merge queue");
+        press(cx, Role::Button, "Copy link");
+        assert!(!drawn(cx, Role::Region, "Merge line"), "a press outside shuts it");
     }
 
     #[gpui::test]
@@ -2235,7 +2324,7 @@ mod tests {
         };
         let line = cx.update(|_, cx| cx.look().length(token::LEADING_LG));
         let title = at(cx, Role::Heading, LONG);
-        let act = at(cx, Role::Status, "3rd in merge queue");
+        let act = at(cx, Role::Button, "3rd in merge queue");
         assert!(title.size.height <= line + px(1.), "the title takes one line: {title:?}");
         assert!(title.right() <= act.origin.x, "the title ends before its act: {title:?}, {act:?}");
         assert!(act.size.height > at(cx, Role::Button, "Copy link").size.height, "the act keeps its size: {act:?}");
