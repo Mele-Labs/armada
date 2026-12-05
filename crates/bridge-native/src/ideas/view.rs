@@ -633,8 +633,8 @@ impl IdeasScreen {
         let hover = look.color(token::BG_HOVER);
         let column = div()
             .id(SharedString::from(format!("ideas-lane-{slug}")))
-            .flex_none()
-            .w(look.length(token::SPACE_8) * 6.)
+            .flex_1()
+            .min_w(look.length(token::SPACE_8) * 5.)
             .h_full()
             .flex()
             .flex_col()

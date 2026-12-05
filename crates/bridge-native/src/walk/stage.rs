@@ -248,6 +248,18 @@ impl Stage {
                 window.focus(&focus.keys, cx);
                 Ok(Stage { view: screen.into(), focus })
             }
+            Screen::Ideas => {
+                super::strip_marks::leave(cx);
+                let screen = cx.new(|cx| crate::project_board::ProjectScreen::mock(None, window, cx));
+                screen.update(cx, |screen, cx| {
+                    screen.enter(window, cx);
+                    screen.open_ideas(window, cx);
+                });
+                let (keys, within) = screen.read(cx).ideas_focus(cx);
+                let focus = Focus { keys, within };
+                window.focus(&focus.keys, cx);
+                Ok(Stage { view: screen.into(), focus })
+            }
             Screen::Marks => {
                 crate::titlebar::scenes::begin(cx);
                 super::strip_marks::enter(cx);
