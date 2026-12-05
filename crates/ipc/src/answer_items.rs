@@ -34,6 +34,9 @@ pub struct ItemNote {
     /// Where the note sits. A quote blank after trimming counts as no `on`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on: Option<NoteOn>,
+    /// Made with Request change, which asks the Job to change the words; absent is a Comment on them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub request: bool,
 }
 
 /// The words a note points at, and the block they are in.
