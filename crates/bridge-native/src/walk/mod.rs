@@ -4479,6 +4479,13 @@ pub static WALKS: &[Walk] = &[
         steps: crate::settings::walk::FIRST_MATE_STEPS,
     },
     Walk {
+        name: crate::settings::walk::TRACKER,
+        title: "Settings › Starting Jobs: every tracker in the Tracker menu",
+        screen: Screen::Settings,
+        scenario: "jobs-many",
+        steps: crate::settings::walk::TRACKER_STEPS,
+    },
+    Walk {
         name: crate::settings::walk::CLAIMS_STORE,
         title: "Settings › Claims store: deploy, use none and join",
         screen: Screen::Settings,
