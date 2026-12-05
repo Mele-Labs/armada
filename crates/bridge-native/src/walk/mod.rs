@@ -4590,7 +4590,7 @@ pub static WALKS: &[Walk] = &[
     },
     Walk {
         name: "explain-button",
-        title: "Explain: one press asks the Job to explain an ask in plain words",
+        title: "Explain: one press asks the Job to explain an ask in plain words, and Discuss on a build to try opens the talk for his own question",
         screen: Screen::Jobs,
         scenario: "needs-quiz",
         steps: &explain_button::STEPS,

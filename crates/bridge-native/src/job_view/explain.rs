@@ -16,6 +16,10 @@ use crate::look::{token, Look};
 /// The registry's `circle-help`, which the lucide set the app ships names `circle-question-mark`.
 pub(super) const GLYPH: &str = "circle-question-mark";
 pub(super) const TIP: &str = "Ask the Job to explain this in plain words";
+/// Discuss: two speech bubbles, the registry's mark for a talk about one thing, as on the Q&A tab.
+pub(super) const DISCUSS_GLYPH: &str = "messages-square";
+pub(super) const DISCUSS_TIP: &str = "Ask the Job a question about this";
+const DISCUSS_PLACEHOLDER: &str = "Ask a question";
 /// How long the mock's Job takes to answer.
 const MOCK_WAIT: Duration = Duration::from_millis(1200);
 
@@ -94,7 +98,8 @@ impl JobView {
     /// talk's box takes the keys.
     pub(super) fn explain(&mut self, ask: Ask, window: &mut Window, cx: &mut Context<Self>) {
         let Some(page) = self.shown.clone() else { return };
-        if self.explained(&ask.key).is_none() {
+        // A talk Discuss opened with nothing said yet still takes Explain's ask.
+        if self.explained(&ask.key).is_none_or(|held| held.lines.is_empty()) {
             let text = format!("Explain this in plain words: {}", ask.about);
             if let Some(dock) = self.dock_mut() {
                 let held = Explained { owner: ask.owner.clone(), with: ask.with.clone(), item: ask.item.clone(), lines: vec![(Said::You, text.clone())], waiting: true, refused: None, _answer: None };
@@ -104,6 +109,27 @@ impl JobView {
         }
         if !ask.own_talk {
             self.open_box(SHEET, &reply_key(&ask.key), Mode::Note, "", window, cx);
+        }
+        self.card_changed(SHEET, cx);
+    }
+
+    /// Discuss pressed (his ask of 4 Dec 2026): the same talk opens under the ask with nothing sent, its box taking the keys, and
+    /// his first words go as Enter sends a follow-up. Where Explain opened the talk already, the press only puts the caret there.
+    pub(super) fn discuss(&mut self, ask: Ask, window: &mut Window, cx: &mut Context<Self>) {
+        let fresh = self.explained(&ask.key).is_none();
+        if fresh {
+            if let Some(dock) = self.dock_mut() {
+                let held = Explained { owner: ask.owner.clone(), with: ask.with.clone(), item: ask.item.clone(), lines: Vec::new(), waiting: false, refused: None, _answer: None };
+                dock.explains.insert(ask.key.clone(), held);
+            }
+        }
+        let box_key = reply_key(&ask.key);
+        self.open_box(SHEET, &box_key, Mode::Note, "", window, cx);
+        if fresh {
+            let area = self.shown.as_ref().and_then(|page| self.pages.get(page)).and_then(|page| page.cards.boxes.get(&format!("{box_key}:{:?}", Mode::Note)).cloned());
+            if let Some(area) = area {
+                area.update(cx, |area, cx| area.set_placeholder(DISCUSS_PLACEHOLDER, window, cx));
+            }
         }
         self.card_changed(SHEET, cx);
     }

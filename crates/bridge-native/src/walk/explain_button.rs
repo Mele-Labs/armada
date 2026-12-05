@@ -1,14 +1,15 @@
 //! The Explain walk: one press asks the Job to explain an ask in plain words, with nothing typed (his ask of 4 Dec 2026). It
 //! plays on a quiz question, the Needs you card's question, takes, a walk's card and a question a started Job asked, each on the
-//! scenario that holds it. On mock data the Job's answer comes after a short wait.
+//! scenario that holds it. Discuss on a build to try opens the same talk with nothing sent, for his own question. On mock
+//! data the Job's answer comes after a short wait.
 
 use super::{part, press_on, step, Screen, Step, Verb};
-use crate::mock::{EXPLAINED_ENDPOINT, EXPLAINED_LAYOUT, EXPLAINED_VERBS, EXPLAINED_WALK, EXPLAINED_WIDTH};
+use crate::mock::{EXPLAINED_AGAIN, EXPLAINED_ENDPOINT, EXPLAINED_LAYOUT, EXPLAINED_VERBS, EXPLAINED_WALK, EXPLAINED_WIDTH};
 
 /// How long a step waits for the mock's answer, past its 1.2 seconds.
 const ANSWERED: u64 = 1500;
 
-pub static STEPS: [Step; 23] = [
+pub static STEPS: [Step; 30] = [
     press_on("1. A quiz question: Explain sits beside Discuss", "row", "Native Bridge foundation", "button", "Explain"),
     step("Its tooltip says what a press does", Verb::Hover, "button", "Explain"),
     step("2. A press opens the talk under the question: your ask as sent, and Explaining while the Job answers", Verb::Open("button", "Explain"), "status", "Explaining"),
@@ -32,4 +33,11 @@ pub static STEPS: [Step; 23] = [
     step("Its dot brings forward the question Quiz page in Pocket asked", Verb::PressOn("button", "Question: Which phone width do the rounds fit?, from Quiz page in Pocket"), "article", "Question: Which phone width do the rounds fit?"),
     step("Explain goes to Quiz page in Pocket, the Job that asked, and the talk's head names it", Verb::Open("button", "Explain"), "group", "Talk with Quiz page in Pocket"),
     step("Its answer comes in", Verb::Later(ANSWERED), "listitem", EXPLAINED_WIDTH),
+    part("7. Discuss on a build to try", Screen::Jobs, "train-car-card", "row", "Brief a reviewer"),
+    press_on("A Job asks him to try its build: Discuss stands after Explain", "row", "Brief a reviewer", "button", "Discuss"),
+    step("Its tooltip says what a press does", Verb::Hover, "button", "Discuss"),
+    step("A press opens the talk under the card with its box, and nothing is sent", Verb::PressWithin("article", "Build to try: Ready to try", "Discuss"), "textbox", "Reply"),
+    step("His question typed in the box", Verb::Typed("Which files does the brief name?"), "textbox", "Reply"),
+    step("Enter sends it to the Job: it stands in the talk with Explaining under it", Verb::Key("enter"), "status", "Explaining"),
+    step("The Job's answer comes in", Verb::Later(ANSWERED), "listitem", EXPLAINED_AGAIN),
 ];

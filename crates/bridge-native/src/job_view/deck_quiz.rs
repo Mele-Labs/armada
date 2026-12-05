@@ -1046,6 +1046,48 @@ mod tests {
         assert!(view.read_with(cx, |view, cx| view.ask_queue("mock-01", cx).is_empty()), "the build leaves the card at once");
     }
 
+    /// The Needs you card on a started Job's build to try, over a Fleet that records what is posted.
+    fn build_card_over_fleet(cx: &mut TestAppContext) -> (Entity<JobView>, std::sync::Arc<std::sync::Mutex<Vec<(String, String)>>>, &mut VisualTestContext) {
+        let row = r#"{"id":"try:mock-02","source":"ready_to_try","text":"Ready to try","since":"2026-12-04T09:00:00Z","glyph":{"kind":"waiting","said":"Ready to try"},"act":{"kind":"none"},"dismiss":"plain","from":{"session_id":"mock-02","title":"Block schema and the first six blocks"}}"#;
+        let card = r#"{"kind":"ready_to_try","id":"try:feature/blocks@t","at":"2026-12-04T09:00:00Z","offered_at":"2026-12-04T09:00:00Z","branch":"feature/blocks","tip":"t","about":"The first six blocks","in_build":true,"state":"open"}"#;
+        let (view, posted, cx) = alone_over_fleet(cx, "fleet.session_waiting_unheld", "to_review", row, &[("mock-02", card)]);
+        assert!(drawn(cx, Role::Article, "Build to try: The first six blocks"), "the card is on the build");
+        (view, posted, cx)
+    }
+
+    /// Discuss on a build to try opens the talk under the card with its box taking the keys, and sends the Job nothing.
+    #[gpui::test]
+    fn discuss_on_a_build_to_try_opens_the_talk_with_nothing_sent(cx: &mut TestAppContext) {
+        let (view, posted, cx) = build_card_over_fleet(cx);
+        assert!(!drawn(cx, Role::TextInput, "Reply"), "no talk before the press");
+        pressed(cx, Role::Button, "Discuss");
+        settle(cx);
+        assert!(drawn(cx, Role::TextInput, "Reply"), "the talk's box is under the card");
+        let held = view.read_with(cx, |view, _| view.explained("ask:try:feature/blocks@t").map(|held| (held.lines.len(), held.waiting)));
+        assert_eq!(held, Some((0, false)), "the talk holds no line and waits on nothing");
+        assert!(!drawn(cx, Role::Status, "Explaining"), "nothing is on its way");
+        assert!(cx.update(|window, cx| view.read(cx).explain_typing(window, cx)), "the box takes the keys");
+        let posted = posted.lock().expect("the log").clone();
+        assert!(!posted.iter().any(|(route, _)| route == super::super::composer::MESSAGE), "no message went: {posted:?}");
+    }
+
+    /// His question typed in Discuss's box goes to the Job that offered the build on Enter, naming the item on screen.
+    #[gpui::test]
+    fn discuss_sends_his_question_on_enter(cx: &mut TestAppContext) {
+        let (view, posted, cx) = build_card_over_fleet(cx);
+        pressed(cx, Role::Button, "Discuss");
+        cx.simulate_input("Which blocks are new?");
+        cx.simulate_keystrokes("enter");
+        settle(cx);
+        let posted = posted.lock().expect("the log").clone();
+        let (_, body) = posted.iter().find(|(route, _)| route == super::super::composer::MESSAGE).unwrap_or_else(|| panic!("the question was not sent: {posted:?}"));
+        assert!(body.contains("Which blocks are new?"), "his words as typed: {body}");
+        assert!(!body.contains("Explain this in plain words"), "no Explain ask went with them: {body}");
+        assert!(body.contains(r#""session_id":"mock-02""#), "sent to the Job that offered the build: {body}");
+        let lines = view.read_with(cx, |view, _| view.explained("ask:try:feature/blocks@t").map(|held| held.lines.iter().map(|(_, text)| text.clone()).collect::<Vec<_>>()));
+        assert_eq!(lines, Some(vec!["Which blocks are new?".to_string()]), "his question stands in the talk");
+    }
+
     /// Two Jobs it started each raise a Ready to try: each is its own dot of the card, opening its own Job's build; the pane's Open
     /// list names each row by its Job, and a press on a row opens that Job's build. No "To review" list is drawn in the band.
     #[gpui::test]

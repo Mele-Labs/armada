@@ -709,19 +709,27 @@ impl JobView {
         });
         let explain_key = format!("ask:{}", item.id);
         let ask = self.explain_ask(explain_key.clone(), card.about.clone(), item.job.clone(), Some(item.id.clone()), cx);
+        let discuss_ask = ask.clone();
         let explain = pressed(glyph_button(look, "ask-build-explain".into(), "Explain", super::explain::GLYPH, Press::Secondary, words).tooltip(tip(super::explain::TIP)), cx, move |this, window, cx| this.explain(ask.clone(), window, cx));
+        // Discuss opens the same talk with nothing sent, for his own question.
+        let discuss = pressed(glyph_button(look, "ask-build-discuss".into(), "Discuss", super::explain::DISCUSS_GLYPH, Press::Secondary, words).tooltip(tip(super::explain::DISCUSS_TIP)), cx, move |this, window, cx| {
+            this.discuss(discuss_ask.clone(), window, cx)
+        });
         let drawn = self.shown.as_ref().and_then(|job| self.pages.get(job)).map(|page| page.keys.spot(&format!("remind:{}", card.id), cx).bounds);
         let more = div().relative().flex_none().child(labelled(more, Role::Button, "More")).children(drawn.map(|drawn| gpui::canvas(move |bounds, _, _| drawn.set(bounds), |_, _, _, _| {}).absolute().top_0().left_0().size_full()));
+        // In a narrow card the row wraps, so Explain and Discuss go under the rest rather than past the card's edge.
         let answers = div()
             .id("ask-build-answers")
             .flex()
+            .flex_wrap()
             .items_center()
             .gap(look.length(token::SPACE_2))
             .children(refresh)
             .child(labelled(good, Role::Button, "Looks good"))
             .child(labelled(changes, Role::Button, "Ask for changes"))
             .child(more)
-            .child(labelled(explain, Role::Button, "Explain"));
+            .child(labelled(explain, Role::Button, "Explain"))
+            .child(labelled(discuss, Role::Button, "Discuss"));
         // Fleet's reason, where it refused a Skip or a Remind me pressed here, stands under the buttons.
         let page = self.shown.as_ref().and_then(|job| self.pages.get(job));
         let refused = page.and_then(|page| page.cards.said.get(&card.id).cloned()).map(|why| super::acts::refusal(look, &card.id, why));

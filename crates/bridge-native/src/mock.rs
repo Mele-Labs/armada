@@ -82,7 +82,7 @@ pub const EXPLAINED_LAYOUT: &str = "Each take draws the same quiz round another 
 pub const EXPLAINED_WALK: &str = "The walk plays the new marks on the merge strip, one step at a time, on mock data. Approve if they read right to you. Ask for changes if one looks wrong.";
 pub const EXPLAINED_WIDTH: &str = "Pocket draws a quiz round on your phone. This asks the narrowest screen a round must fit without scrolling sideways. A narrower width fits more phones and gives each option less room.";
 const EXPLAINED_ANY: &str = "The Job waits on your answer here before it goes on. Nothing changes until you answer.";
-const EXPLAINED_AGAIN: &str = "Nothing is sent until you press an answer on the card. Ask again here if anything is still unclear.";
+pub const EXPLAINED_AGAIN: &str = "Nothing is sent until you press an answer on the card. Ask again here if anything is still unclear.";
 
 pub fn explanation(about: &str) -> String {
     let answer = [
