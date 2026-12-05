@@ -2,12 +2,14 @@
 //! since Fleet carries both to Air. Snooze for an hour takes it out of All Jobs, and Snoozed lists it with the quiet
 //! glyph. The mock Fleet's stand-in is the Jobs list's own, which snoozes the record it holds.
 
-use super::{press_on, step, Step, Verb};
+use super::{pairing, press_on, step, Step, Verb};
 
 /// The Job the walk quiets, which runs on Air (`crate::mock::AIR_JOBS`).
 const ON_AIR: &str = "Fix the merge line freshness chip";
 
-pub static STEPS: [Step; 8] = [
+pub static STEPS: [Step; 9] = [
+    // The scenario's Air is asleep, and a Job on a sleeping Mac stands under its fold, so no row is there to press until it wakes.
+    pairing("Air wakes: its Jobs are listed among this Mac's", "air-awake", "row", ON_AIR),
     step("A right press on a Job that runs on Air opens its menu. Pause is on", Verb::RightPress(ON_AIR), "menuitem", "Pause"),
     step("Snooze is on too. Fleet sends both to Air", Verb::Look, "menuitem", "Snooze"),
     step("Prioritise stays off, and says where the Job runs", Verb::Hover, "menuitem", "Prioritise"),
