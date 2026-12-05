@@ -1,0 +1,14 @@
+[operations.read_file]
+kind = "query"
+transport = "HTTP"
+agent_access = "No"
+description = "A file in his checkout, in a Job's copy or anywhere on this Mac, read with a version a save is guarded by"
+notes = """
+`GET /files/read?manifest_id=&session_id=&path=`. Answers `FileRead` `{ path, version, file }`: `path` where the file is, absolute with links followed, `version` the lowercase hex SHA-256 of its bytes, and `file` a `RepositoryFile` read as `get_repository_file` reads one.
+
+**The copy is named by the query.** `manifest_id` reads his checkout of that repository, the working copy on disk. `session_id` reads the Job's copy, its slot. Under either, `path` is relative to the copy or absolute inside it, and links followed it must be a regular file strictly inside it. Neither named reads a path on this Mac: absolute, or led by `~`, which is his home. Naming both is refused.
+
+Refusals, each a 422 unless named: `fleet.file_not_addressable` (both copies named, no such repository or Job, a path that escapes its copy, is not a file, or with no copy is neither absolute nor led by `~`), `fleet.repository_file_too_big` (over 8 MiB), `fleet.repository_file_binary` (not a picture, and a NUL in its first 4096 bytes or not UTF-8), and a 500 `fleet.repository_file_unreadable`.
+
+`agent_access` is `No`: a Job reads its own disk. Not on the phone's list and refused from a page, so only Bridge reads a path on this Mac. Does not change `get_repository_file`.
+"""
