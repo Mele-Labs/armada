@@ -1,0 +1,135 @@
+# The design library: the components the Design place shows, one [[component]] each.
+# A Job adds an entry here on its branch once the person approves its propose_component.
+# docs/concepts/design-library.md
+
+[[component]]
+name = "Pull request card"
+kind = "card"
+tokens = ["step-advanced", "bg-raised", "border-subtle", "radius-lg"]
+used_in = ["block-documents", "reviews"]
+
+[[component.files]]
+path = "crates/bridge-native/src/job_view/blocks/cards.rs"
+holds = "Every card block, this one among them"
+
+[[component.files]]
+path = "crates/bridge-native/src/parts/chip.rs"
+holds = "The state chip on its head"
+
+[[component.states]]
+label = "At rest"
+specimen = "page:Pull request card"
+
+[[component]]
+name = "Chip"
+kind = "part"
+tokens = ["step-advanced", "status-running", "status-completed-failed", "text-2xs", "weight-medium", "border-width"]
+used_in = ["job-list-and-live-status", "reviews", "vitals"]
+
+[[component.files]]
+path = "crates/bridge-native/src/parts/chip.rs"
+holds = "The pill: tint, hairline, glyph and word"
+
+[[component.files]]
+path = "crates/bridge-native/src/job_view/band_card.rs"
+holds = "The Job state chip, built on it"
+
+[[component.states]]
+label = "Merged"
+specimen = "chip:merged"
+
+[[component.states]]
+label = "Running"
+specimen = "chip:running"
+
+[[component.states]]
+label = "Failed"
+specimen = "chip:failed"
+
+[[component.states]]
+label = "Queued"
+specimen = "chip:queued"
+
+[[component.states]]
+label = "Held"
+specimen = "chip:held"
+
+[[component]]
+name = "Button"
+kind = "part"
+tokens = ["accent", "accent-hover", "text-on-accent", "h-control"]
+used_in = ["job-list-and-live-status", "reviews", "takes-and-votes"]
+
+[[component.files]]
+path = "crates/bridge-native/src/parts/button.rs"
+holds = "The kinds, the glyph and the off state"
+
+[[component.files]]
+path = "crates/bridge-native/src/titlebar/parts.rs"
+holds = "Btn, the button of the title bar and the places"
+
+[[component.states]]
+label = "Primary"
+specimen = "button:primary"
+
+[[component.states]]
+label = "Secondary"
+specimen = "button:secondary"
+
+[[component.states]]
+label = "Off"
+specimen = "button:off"
+
+[[component]]
+name = "Table"
+kind = "block"
+tokens = ["border-default", "text-sm", "space-3"]
+used_in = ["block-documents"]
+
+[[component.files]]
+path = "crates/bridge-native/src/job_view/blocks/table.rs"
+holds = "Its columns and its rows"
+
+[[component.files]]
+path = "crates/ipc/src/blocks.rs"
+holds = "The block document's wire types"
+
+[[component.states]]
+label = "At rest"
+specimen = "page:Table"
+
+[[component]]
+name = "Chart"
+kind = "block"
+tokens = ["accent", "fg-muted", "space-2"]
+used_in = ["block-documents", "vitals"]
+
+[[component.files]]
+path = "crates/bridge-native/src/job_view/blocks/chart.rs"
+holds = "Its axes, series and legend"
+
+[[component.files]]
+path = "crates/ipc/src/blocks.rs"
+holds = "The block document's wire types"
+
+[[component.states]]
+label = "At rest"
+specimen = "page:Chart"
+
+[[component]]
+name = "Job card"
+kind = "card"
+tokens = ["status-running", "bg-sunken", "radius-lg"]
+used_in = ["block-documents"]
+
+[[component.files]]
+path = "crates/bridge-native/src/job_view/blocks/cards.rs"
+holds = "Every card block, this one among them"
+
+[[component.files]]
+path = "crates/bridge-native/src/job_view/band_card.rs"
+holds = "The Job state chip on its head"
+
+[[component.states]]
+label = "At rest"
+specimen = "page:Job card"

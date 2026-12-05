@@ -1,0 +1,14 @@
+[operations.get_design_library]
+kind = "query"
+transport = "HTTP"
+agent_access = "No"
+description = "A project's design library for the Design place: the components its library file keeps, the ones its Jobs proposed, and the pull requests that changed each"
+notes = """
+`GET /sessions/design_library?project=`, answered with `DesignLibrary`: `components[]` of `DesignComponent`, each a library entry (`name`, `kind`, `files[]`, `tokens[]`, `used_in[]`, `states[]`), its `standing` and its `changes[]`.
+
+**The library** is `.armada/catalogue/components.toml` on the main checkout of the project's first served repository, read as the design catalogue is: kept, and read again only when the file's fingerprint moves. A missing file is an empty library; a file that does not parse is a 422 `fleet.component_library_unreadable` naming the line. Each entry's `standing` is `library`. **Then every open proposal** of the project, `standing` `proposed` with `by_job_id`, `by_title`, `at` and `changes_asked`; an approved one the file on main does not hold yet reads `library`. A proposal whose name the file on main holds is dropped on this read.
+
+**`changes`** are the newest five merged pull requests that touched any of the component's files, read with `git log --first-parent --merges` on those paths on main: `number` and the branch off the merge commit's subject, `title` off its body, `merged_at` the commit's time, `job` the title of the Job Fleet knows held the branch, else the branch, and `repository` and `manifest`, which Reviews opens it by.
+
+A project Fleet does not know, or one serving no repository, answers an empty library. Since 5 Dec 2026.
+"""

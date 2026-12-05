@@ -59,11 +59,13 @@ pub struct Btn {
     pub full: bool,
     /// A status colour as the ground, with the accent's text on it.
     pub fill: Option<Hsla>,
+    /// The icon alone, as wide as the button is tall; the caller says the word in a tooltip.
+    pub icon_only: bool,
 }
 
 impl Btn {
     pub fn new(id: impl Into<ElementId>, label: impl Into<SharedString>, weight: Weight) -> Btn {
-        Btn { id: id.into(), label: label.into(), icon: None, weight, disabled: false, pending: false, full: false, fill: None }
+        Btn { id: id.into(), label: label.into(), icon: None, weight, disabled: false, pending: false, full: false, fill: None, icon_only: false }
     }
 
     pub fn icon(mut self, icon: &'static str) -> Btn {
@@ -83,6 +85,11 @@ impl Btn {
 
     pub fn full(mut self) -> Btn {
         self.full = true;
+        self
+    }
+
+    pub fn icon_only(mut self, icon_only: bool) -> Btn {
+        self.icon_only = icon_only && self.icon.is_some();
         self
     }
 
@@ -114,7 +121,8 @@ impl Btn {
             .id(self.id)
             .flex_none()
             .h(look.length(token::H_CONTROL))
-            .px(look.length(token::SPACE_3))
+            .when(!self.icon_only, |button| button.px(look.length(token::SPACE_3)))
+            .when(self.icon_only, |button| button.w(look.length(token::H_CONTROL)).justify_center())
             .flex()
             .items_center()
             .when(self.full, |button| button.w_full().justify_center())
@@ -132,7 +140,7 @@ impl Btn {
             .focus_visible(move |style| style.border_color(ring))
             .on_mouse_down(gpui::MouseButton::Left, |_, window, _| window.prevent_default())
             .children(mark)
-            .child(self.label)
+            .when(!self.icon_only, |button| button.child(self.label))
             .when(busy.is_some(), |button| button.relative())
             .children(busy);
         if live {

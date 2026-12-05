@@ -475,6 +475,13 @@ pub static WALKS: &[Walk] = &[
         steps: &crate::vitals::walk::STEPS,
     },
     Walk {
+        name: "design-place",
+        title: "Design: the project's components, each drawn live",
+        screen: Screen::Reviews,
+        scenario: "design-place",
+        steps: &crate::design::walk::STEPS,
+    },
+    Walk {
         name: "kit",
         title: "Kit: the setup you work with, kind by kind",
         screen: Screen::Reviews,

@@ -105,6 +105,7 @@ mod live_pill;
 mod page_graphs;
 mod page_sketches;
 mod blocks;
+pub(crate) use blocks::{miniature, rank};
 mod reader;
 mod margin;
 mod reader_draw;
