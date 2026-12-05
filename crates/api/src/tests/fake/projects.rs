@@ -175,6 +175,8 @@ impl Projects for FakeDaemon {
             reviews: None,
             agent_starts: None,
             jobs_at_once: None,
+            preview: None,
+            versions: None,
             delivery: None,
             autonomy: Vec::new(),
             workflows: Vec::new(),
