@@ -4,7 +4,7 @@
 // A Mac that forgot the phone, or is not answering, is a row of its own at the top.
 
 import { useRef, useState } from "react";
-import { ChevronDown, Search } from "lucide-react";
+import { ChevronDown, ChevronRight, Lightbulb, Search } from "lucide-react";
 import { bucketOf } from "./kit/components/compositions/SessionFrame/SessionFrame";
 
 import type { FirstMateContract } from "./wire";
@@ -12,11 +12,21 @@ import type { FirstMateContract } from "./wire";
 import { accentOf, mateName, mateRoute, useRead } from "./firstMate";
 import { actsOn } from "./jobState";
 import { homeOf, useFleet, type Item, type Line } from "./fleet";
+import { projectOf } from "./ideaRows";
 import { JobRow, MacRow, MateRow } from "./JobList";
 import { readyOf } from "./rowState";
 import { Notch } from "./Notch";
 import { Places } from "./ToReview";
-import { draftPath, go, jobPath, leadPath, matePath, mateSettingsPath, pairPath } from "./router";
+import {
+  draftPath,
+  go,
+  ideasPath,
+  jobPath,
+  leadPath,
+  matePath,
+  mateSettingsPath,
+  pairPath,
+} from "./router";
 import { Loading } from "./ui";
 
 /** Which Jobs the list holds, as native's scope does; the phone has no ended Jobs to show. */
@@ -170,6 +180,9 @@ export function Home() {
     (item.session.project === undefined
       ? repositoryRow(item.session.repository ?? "")
       : projectRow(item.session.project));
+  const pickedRow = rows.find((one) => one.value === picked);
+  const ideasOf =
+    pickedRow === undefined || pickedRow.lone ? undefined : projectOf(fleet.macs, pickedRow.name);
   const mate = mates.find((one) => one.session.project !== undefined && inPick(one));
   const groups = repositories
     .filter((one) => (one.project ? projectRow(one.name) : repositoryRow(one.name)) === picked)
@@ -290,6 +303,19 @@ export function Home() {
       </div>
       <div className="pk-body pk-home">
         {mate === undefined ? null : <PinnedMate key={keyOf(mate)} item={mate} />}
+        {ideasOf === undefined ? null : (
+          <div className="pk-mate-pin">
+            <button
+              type="button"
+              className="pk-ideas-row"
+              onClick={() => go(ideasPath(ideasOf.origin, ideasOf.project))}
+            >
+              <Lightbulb size={14} aria-hidden="true" />
+              <span className="pk-ideas-row__name">Ideas</span>
+              <ChevronRight size={14} aria-hidden="true" />
+            </button>
+          </div>
+        )}
         {troubled.length === 0 ? null : (
           <ul className="pk-jobs" aria-label="Macs">
             {troubled.map((mac) => (
