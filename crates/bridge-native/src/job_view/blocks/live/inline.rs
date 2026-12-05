@@ -430,6 +430,7 @@ pub fn bare_spaces(markdown: &str) -> String {
             ' ' | '\t' | '>' => starts,
             '0'..='9' => starts,
             '-' | '*' | '+' | '.' | ')' => starts && rest.starts_with(' '),
+            '#' => starts && (rest.starts_with('#') || rest.starts_with(' ')),
             _ => false,
         };
     }
@@ -529,6 +530,7 @@ mod tests {
         assert_eq!(bare_spaces("&#32;Words"), "Words");
         assert_eq!(bare_spaces("- &#32;A cell keeps to one line\n- b"), "- A cell keeps to one line\n- b", "a list item's words start past its marker");
         assert_eq!(bare_spaces("1. &#32;&#32;One\n> &#32;Quoted"), "1. One\n> Quoted");
+        assert_eq!(bare_spaces("## &#32;Launch notes\n#tag &#32;x"), "## Launch notes\n#tag &#32;x", "a heading's words start past its hashes");
         assert_eq!(bare_spaces("| a | b |\n| --- | --- |\n| &#32;c | d |"), "| a | b |\n| --- | --- |\n| c | d |", "and a cell's past its pipe");
         assert_eq!(bare_spaces("Mid &#32;words"), "Mid &#32;words", "one inside the words is his to keep");
     }
