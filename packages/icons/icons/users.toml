@@ -11,3 +11,10 @@
   size = "16px"
   status = "Proposed"
   notes = "Proposed 28 Nov 2026 for the Vitals page, a mock the owner has not looked at yet; he may rule it out. Who started a compile: armada check, a Fleet build, rust-analyzer or a bare cargo."
+
+[[icons.users.usage]]
+  means = "The By Job tile on the Vitals page: the machine's CPU and memory split by Job"
+  group = "Vitals"
+  size = "16px"
+  status = "Proposed"
+  notes = "Proposed 4 Dec 2026 for the Vitals page's By Job tile, from the takes the owner scored that day. Who uses the machine, as the Compile CPU tile's is who started a compile."

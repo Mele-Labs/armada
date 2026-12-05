@@ -209,6 +209,7 @@ mod tests {
         Inks {
             series: [0.6, 0.1, 0.3, 0.8, 0.45, 0.95].map(|h| gpui::hsla(h, 0.6, 0.5, 1.)),
             other: grey(0.5),
+            slots: Vec::new(),
             tick: grey(0.6),
             label: grey(0.7),
             strong: grey(0.9),

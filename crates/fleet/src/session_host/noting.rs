@@ -57,6 +57,7 @@ impl Fleet {
         if in_a_window(&note) {
             self.window_noted(&id).await;
         }
+        self.walk_notes_reached(&id, &note.address).await;
         self.notes_kept(&id, NoteShown::pinned(&note).into_iter().collect()).await;
         Ok(NoteSent { session, candidates: found.candidates })
     }

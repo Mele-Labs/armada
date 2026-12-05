@@ -79,7 +79,6 @@ impl BlockPage {
                 widths[widest] = None;
             }
         }
-        let flexible: Vec<bool> = widths.iter().map(Option::is_none).collect();
         let place = |at: usize, cell: gpui::Stateful<gpui::Div>| -> gpui::Stateful<gpui::Div> {
             let right = columns.get(at).is_some_and(|column| column.kind() == CellKind::Number);
             let cell = match widths.get(at).copied().flatten() {
@@ -145,7 +144,7 @@ impl BlockPage {
                                 .min_w_0()
                                 .when(kind != CellKind::Number, |words| words.flex_1())
                                 .p(look.length(token::SPACE_3))
-                                .when(!flexible.get(at).copied().unwrap_or(false), |words| words.truncate())
+                                // Words longer than their column was reckoned wrap, never cut: cut words cannot be selected.
                                 .when_some(tone, |words, tone| words.text_color(look.color(hue(tone))))
                                 .child(self.marked_within(&cell_piece(id, row_ids, row, at), &text, look, reach))
                                 .children(row_ids.get(row).filter(|_| at == 0).map(|named| self.row_presses(id, named, &text, shape, cx)))

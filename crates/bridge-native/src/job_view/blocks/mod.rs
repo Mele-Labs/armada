@@ -41,6 +41,7 @@ use gpui_component::text::TextViewState;
 use ipc::blocks::{BlockBody, BlockDocument};
 
 pub(super) use draft::{as_written, typed_of, BlockSlice};
+pub(super) use notes::{Talk, TalkCard};
 pub(super) use sync::Held;
 use find::find_key;
 
@@ -141,6 +142,8 @@ pub(super) struct World {
     pub pulls: HashMap<u64, CardFacts>,
     /// On a quiz's page, More like this on each row by its id: the open round's toggle, or an answered row's ask.
     pub more: HashMap<String, More>,
+    /// The talk open over this page, where this page holds it: its card stands open in the gutter.
+    pub open: Option<Open>,
 }
 
 /// What More like this is on one row of a quiz's page.
@@ -150,6 +153,13 @@ pub(super) enum More {
     Round { on: bool },
     /// The question is answered: it sends the Job a message, and reads sent once it has.
     Answered { sent: bool },
+}
+
+/// What stands open in the gutter: a thread, or the comment he is writing.
+#[derive(Clone, Debug, PartialEq)]
+pub(super) enum Open {
+    Thread(String),
+    New,
 }
 
 /// One block document, drawn natively. **Render only reads**: what it draws is worked out as the page arrives.
@@ -359,6 +369,9 @@ impl BlockPage {
             if let Some(new) = now.iter().rev().find(|note| !was.iter().any(|one| one.thread == note.thread)) {
                 self.reveal = Some(new.thread.clone());
             }
+        }
+        if self.world.open != world.open {
+            self.turned(world.open.clone(), cx);
         }
         self.world = world;
         self.paint(cx);

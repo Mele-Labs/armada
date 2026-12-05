@@ -47,7 +47,7 @@ pub(super) fn first_order() -> u64 {
 }
 
 /// The boxes a selection from `start` to `end` fills: the rest of the first line, the lines between, the start of the last.
-fn quads(start: Point<Pixels>, end: Point<Pixels>, bounds: Bounds<Pixels>, line: Pixels) -> Vec<Bounds<Pixels>> {
+pub(super) fn quads(start: Point<Pixels>, end: Point<Pixels>, bounds: Bounds<Pixels>, line: Pixels) -> Vec<Bounds<Pixels>> {
     if start.y == end.y {
         return vec![Bounds::from_corners(start, Point::new(end.x, end.y + line))];
     }

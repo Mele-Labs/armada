@@ -146,6 +146,8 @@ pub fn keep_noticing(
             fleet.sources_handed().await;
             // What each live Job holds, claimed in its project's store, renewed and waited on.
             fleet.claims_kept().await;
+            // A standing rule not yet told to a live Job, told once.
+            fleet.standing_rules_told().await;
             // Who wrote the same file as whom, once the wait after a write is over.
             fleet.clashes_checked().await;
             // A catalog under a gone project or another project's repository, put right once per store before any seed.

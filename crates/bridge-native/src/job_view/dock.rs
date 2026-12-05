@@ -109,6 +109,12 @@ pub(super) struct DockState {
 /// How many draws a run started from a row is kept in view for.
 pub(super) const REVEAL_DRAWS: u8 = 12;
 
+/// An act on a row a Job below raised, held until that Job's Needs you is.
+pub(super) struct OwnerAct {
+    owner: String,
+    then: Box<dyn FnOnce(&mut JobView, &mut Window, &mut Context<JobView>)>,
+}
+
 /// What a row's open box is for.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum RowBoxFor {
@@ -346,7 +352,12 @@ impl JobView {
         let Some(record) = self.record(id, cx) else { return };
         let Some(fleet) = self.fleet.clone() else {
             let hidden = self.dock_of(id).map(|dock| dock.hidden.clone()).unwrap_or_default();
-            let view = crate::mock::needs_you(id, &record.waiting_for, &|item| hidden.contains(item));
+            let mut view = crate::mock::needs_you(id, &record.waiting_for, &|item| hidden.contains(item));
+            for started in crate::mock::rows_from_started(id) {
+                if let Some(below) = self.record(started, cx) {
+                    crate::mock::join_started(&mut view, started, below.title.as_deref().unwrap_or("New Job"), &below.waiting_for, &|item| hidden.contains(item));
+                }
+            }
             self.mock_needs.insert(id.to_string(), view);
             return;
         };
@@ -496,7 +507,9 @@ impl JobView {
         // Every ask stands on the Needs you card (`one_ask.rs`), so the panel lists only what is not one.
         let carded = !self.ask_queue(id, cx).is_empty();
         for group in self.groups(id, cx) {
+            // A build to try stays a row here, which opens that Job's build as its dot does.
             if carded && group.kind == NeedsYouSectionKind::ToReview {
+                things.extend(group.things.into_iter().filter(is_ready));
                 continue;
             }
             if group.kind != NeedsYouSectionKind::ToReview {
@@ -656,22 +669,13 @@ impl JobView {
             return;
         }
         // One card: while it is in front the key folds it to the band and opens it again, whatever else the Job holds.
-        if self.press_card(&id, window, cx) {
-            return;
-        }
-        // Pages to review alone have no list to open: the band's press opens the sheet (`NeedsYouPanel`).
-        if !self.folds(&id, cx) {
-            return;
-        }
-        let up = self.needs_up(&id, cx);
-        self.set_needs(!up, None, window, cx);
+        self.press_card(&id, window, cx);
     }
 
-    /// Whether the list is up over the thread now. With only pages to review it has nothing to list and
-    /// stays folded, as Electron's does, however it was left. **While a card is in front there is no list** (his rule, 4 Dec):
-    /// the panel is that one card with its dots, open or folded to the band, and nothing opens a list over or beside it.
-    pub(super) fn needs_up(&self, id: &str, cx: &gpui::App) -> bool {
-        self.folds(id, cx) && self.dock_of(id).and_then(|dock| dock.open).unwrap_or(false) && self.ask_queue(id, cx).is_empty()
+    /// Whether a list is up over the thread: never (his rule, 4 Dec). Everything that waits on him is a dot of the one card, open or
+    /// folded to the band, and nothing draws a list over it, beside it or in its place.
+    pub(super) fn needs_up(&self, _id: &str, _cx: &gpui::App) -> bool {
+        false
     }
 
     /// The thread dims while the panel is up; a press on it, or a scroll of it, folds the panel so the
@@ -700,7 +704,7 @@ impl JobView {
     /// The band, and over it the panel when it is open.
     pub(super) fn render_needs(&self, id: &SharedString, room: Pixels, cx: &Context<Self>) -> Option<AnyElement> {
         let look = cx.look();
-        let (mut things, review) = self.things(id, cx);
+        let (mut things, _) = self.things(id, cx);
         // A walk the thread draws a card for is no part of this band: its row in the column and the card say it.
         let walk_card = |row: &NeedsYouRow| matches!(&row.act, NeedsYouAct::Walk { url } if self.walk_card_stands(id, url));
         things.retain(|thing| !matches!(thing, Thing::Row(row) if walk_card(row)));
@@ -822,7 +826,7 @@ impl JobView {
                 .children(new_chip)
                 .children(folded_ask.map(|said| div().min_w_0().truncate().text_size(look.length(token::TEXT_XS)).child(said)))
                 .child(div().flex_1())
-                .when(folds && item.is_none(), |trigger| {
+                .when(carded && item.is_none(), |trigger| {
                     trigger.child(glyph(look, if chevron_open { "chevron-down" } else { "chevron-up" }, Size::Small, look.color(token::FG_INVERSE)))
                 })
                 .on_click(cx.listener(|this, _, window, cx| this.press_needs_band(window, cx))),
@@ -912,31 +916,14 @@ impl JobView {
         if let Some(keys) = &keys {
             keys.mark("question:");
         }
-        let panel = open.then(|| self.render_panel(id, &things, &review, room, look, cx));
         // The ask in front stands whole under the band, inside the box's frame, so the thread above stays readable. A round of a
         // quiz there sets its question's keys, so it is drawn before the sweep.
-        // One at a time: the list he opened stands in the card's place, and folding it brings the card back.
-        let card = if open { None } else { self.render_one_ask(id, room, cx) };
+        let card = self.render_one_ask(id, room, cx);
         if let Some(keys) = &keys {
             keys.sweep();
         }
-        // The band heads the composer's frame. Open, it rises over the thread with the panel under it,
-        // and the box below stays where it was.
-        let slot = div().relative().flex_none().w_full().h(high);
-        let slot = match panel {
-            Some(panel) => slot.child(
-                div()
-                    .absolute()
-                    .bottom_0()
-                    .left(-edge)
-                    .right(-edge)
-                    .flex()
-                    .flex_col()
-                    .child(band)
-                    .child(panel),
-            ),
-            None => slot.child(div().absolute().top(-edge).left(-edge).right(-edge).child(band)),
-        };
+        // The band heads the composer's frame, and the box below stays where it was.
+        let slot = div().relative().flex_none().w_full().h(high).child(div().absolute().top(-edge).left(-edge).right(-edge).child(band));
         Some(div().flex_none().flex().flex_col().child(slot).children(card).into_any_element())
     }
 
@@ -978,26 +965,17 @@ impl JobView {
         true
     }
 
-    /// A press on the band: it folds or opens the panel, or with nothing else to answer opens the sheet.
+    /// A press on the band: it folds or opens the card; with no card, it opens the sheet that holds what waits.
     fn press_needs_band(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(id) = self.shown.clone() else { return };
-        // A page only a Job below asks is no list to open: the press goes to the sheet that holds it.
-        if !self.folds(&id, cx) && self.ask_queue(&id, cx).is_empty() && !self.review_applies(&id, cx) {
-            if let Some((job, item)) = self.started_review(&id, cx) {
-                self.set_needs(false, None, window, cx);
-                self.open_review_from(&job, &item, window, cx);
-                return;
-            }
-        }
-        let alone = !self.folds(&id, cx) && self.review_applies(&id, cx);
         if self.press_card(&id, window, cx) {
             return;
         }
-        if alone {
+        if self.review_applies(&id, cx) {
             self.review_press(window, cx);
-        } else {
-            let up = self.needs_up(&id, cx);
-            self.set_needs(!up, None, window, cx);
+        } else if let Some((job, item)) = self.started_review(&id, cx) {
+            self.set_needs(false, None, window, cx);
+            self.open_review_from(&job, &item, window, cx);
         }
     }
 
@@ -1070,6 +1048,11 @@ impl JobView {
     /// The restart key: Fleet's build switch, pressed as the title bar's Refresh preview presses it
     /// (`sessions-wired.tsx` `switching`). Fleet answering that it began is the pass.
     fn restart(&mut self, command: String, build: BuildSource, adopt: bool, window: &mut Window, cx: &mut Context<Self>) {
+        let owner = self.started_owner(|row| matches!(&row.act, NeedsYouAct::Restart { command: one, .. } if *one == command), cx);
+        if let Some(owner) = owner {
+            self.under_owner(&owner, window, cx, move |this, window, cx| this.restart(command, build, adopt, window, cx));
+            return;
+        }
         let Some(job) = self.shown.clone() else { return };
         // A plain preview refresh is the Refresh row's act, both Macs where another is paired.
         let (route, body) = match (build, adopt) {
@@ -1118,6 +1101,12 @@ impl JobView {
     /// the item off the list. A press while it runs, or once it passed, does nothing (`answers.ts:339-346`); a slash
     /// command goes to the Job as a reply (`answers.ts:523-532`).
     pub(super) fn run_item(&mut self, command: String, window: &mut Window, cx: &mut Context<Self>) {
+        // A command a Job below owes runs where that Job works, which is its own slot, never the shown Job's.
+        let owner = self.started_owner(|row| matches!(&row.act, NeedsYouAct::Run { command: one } | NeedsYouAct::Steps { command: Some(one), .. } if *one == command), cx);
+        if let Some(owner) = owner {
+            self.under_owner(&owner, window, cx, move |this, window, cx| this.run_item(command, window, cx));
+            return;
+        }
         let Some(job) = self.shown.clone() else { return };
         if self.dock_of(&job).and_then(|dock| dock.runs.get(&command)).is_some_and(|mark| matches!(mark, RunMark::Running | RunMark::Passed)) {
             return;
@@ -1143,98 +1132,6 @@ impl JobView {
         if let Some(page) = self.pages.get_mut(&job) {
             page.dock.reveal = Some((command, Rc::new(std::cell::Cell::new(REVEAL_DRAWS))));
         }
-    }
-
-    fn render_panel(&self, id: &SharedString, things: &[Thing], review: &[&NeedsYouRow], room: Pixels, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let hue = look.color(token::STEP_WAITING);
-        let detail = self.dock_of(id).and_then(|dock| dock.detail.clone());
-        let only = Self::only_key(things, review);
-        let detail = detail.or_else(|| only.clone());
-        let content = match detail.as_ref().and_then(|key| things.iter().find(|thing| &Self::thing_key(thing) == key)) {
-            Some(thing) => self.render_detail(id, thing, only.is_some(), look, cx),
-            None => Pinned::body(self.render_list(id, look, cx)),
-        };
-        // Up to 95% of the thread, band included, so the Job's head always shows (`NeedsYouPanel.css`, `__body`). Before the
-        // thread has a height it is half the window, a little under Classic's 55vh stand-in, which would cover the tab strip here.
-        let thread = self.pages.get(id).map(|page| page.list.viewport_bounds().size.height).unwrap_or_default();
-        let band = look.length(token::SPACE_6) + look.length(token::SPACE_1);
-        let most = if thread > band { thread * 0.95 - band } else { room * 0.5 - band };
-        let scroll = self.dock_of(id).map(|dock| dock.scroll.clone()).unwrap_or_default();
-        // A run just started from a row shows whole under it, from where it was last drawn.
-        if let Some((command, left)) = self.dock_of(id).and_then(|dock| dock.reveal.clone()).filter(|(_, left)| left.get() > 0) {
-            left.set(left.get() - 1);
-            if let Some(run) = crate::terminal::run::item_drawn(id, &command, cx) {
-                let below = run.bottom() - scroll.bounds().bottom() + look.length(token::SPACE_4);
-                if below > gpui::px(0.) {
-                    let at = scroll.offset();
-                    scroll.set_offset(gpui::point(at.x, at.y - below));
-                }
-            }
-        }
-        // A hairline under the head and over the foot once the body scrolls; a layout that changes it draws again.
-        let over = scroll.max_offset().y > gpui::px(0.);
-        let watched = scroll.clone();
-        let watch = gpui::canvas(
-            move |_, window, _| {
-                if (watched.max_offset().y > gpui::px(0.)) != over {
-                    window.refresh();
-                }
-            },
-            |_, _, _, _| {},
-        )
-        .absolute()
-        .size_0();
-        let rule = look.color(token::BORDER_DEFAULT);
-        let (has_head, has_foot) = (content.head.is_some(), content.foot.is_some());
-        div()
-            .id("needs-panel")
-            .track_focus(&self.dock_focus)
-            .occlude()
-            .on_key_down(cx.listener(Self::on_panel_key))
-            .relative()
-            .max_h(most)
-            .flex()
-            .flex_col()
-            .border_x(look.length(token::BORDER_WIDTH))
-            .border_color(hue)
-            .bg(look.color(token::BG_RAISED))
-            .children(content.head.map(|head| {
-                div()
-                    .flex_none()
-                    .px(look.length(token::SPACE_4))
-                    .pt(look.length(token::SPACE_3))
-                    .pb(look.length(token::SPACE_3))
-                    .border_b(look.length(token::BORDER_WIDTH))
-                    .border_color(if over { rule } else { gpui::transparent_black() })
-                    .child(head)
-            }))
-            .child(
-                div()
-                    .id("needs-body")
-                    .track_scroll(&scroll)
-                    .min_h_0()
-                    .flex_shrink(1.)
-                    .overflow_y_scroll()
-                    .flex()
-                    .flex_col()
-                    .gap(look.length(token::SPACE_3))
-                    .px(look.length(token::SPACE_4))
-                    .pt(if has_head { look.length(token::SPACE_1) } else { look.length(token::SPACE_3) })
-                    .pb(if has_foot { look.length(token::SPACE_3) } else { look.length(token::SPACE_4) })
-                    .child(content.body),
-            )
-            .children(content.foot.map(|foot| {
-                div()
-                    .flex_none()
-                    .px(look.length(token::SPACE_4))
-                    .pt(look.length(token::SPACE_3))
-                    .pb(look.length(token::SPACE_4))
-                    .border_t(look.length(token::BORDER_WIDTH))
-                    .border_color(if over { rule } else { gpui::transparent_black() })
-                    .child(foot)
-            }))
-            .child(watch)
-            .into_any_element()
     }
 
     fn on_panel_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -1305,79 +1202,6 @@ impl JobView {
             .is_some_and(|page| page.cards.boxes.iter().any(|(name, area)| name.starts_with("dock:") && area.read(cx).focus_handle(cx).contains_focused(window, cx)))
     }
 
-    /// The list: Fleet's sections in its order, each under its label, each row as Fleet gave it. The questions on the
-    /// card are one card, where the one in front stands; the others wait behind it.
-    fn render_list(&self, id: &SharedString, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let in_band = self.band_reviews(id, cx);
-        let front = self.front_question(id, cx).map(|row| row.id.clone());
-        let listed = |thing: &Thing| match thing {
-            Thing::Sheet(item) => Some(self.ask_pointer(&Self::thing_key(thing), item, super::ask_line::Stands::List, look, cx)),
-            Thing::Row(row) if super::needs_card::on_card(row) => (front.as_deref() == Some(row.id.as_str())).then(|| self.needs_card(id, row, true, look, cx)),
-            _ => Some(self.thing_row(id, thing, look, cx)),
-        };
-        // The open list stands in the card's place, so it holds every ask in Fleet's sections, the card's own among them.
-        div()
-            .flex()
-            .flex_col()
-            .gap(look.length(token::SPACE_4))
-            .children(self.groups(id, cx).into_iter().filter_map(|group| {
-                let label = SharedString::from(group.label.to_string());
-                // A card to try is its own row beside the review sheet's: the sheet holds no body for it.
-                let (cards, rest): (Vec<Thing>, Vec<Thing>) = group.things.into_iter().partition(is_ready);
-                let rows: Vec<AnyElement> = if group.kind == NeedsYouSectionKind::ToReview && in_band {
-                    let sheet = (!rest.is_empty()).then(|| self.sheet_row(&rest, look, cx));
-                    sheet.into_iter().chain(cards.iter().filter_map(listed)).collect()
-                } else {
-                    rest.iter().chain(cards.iter()).filter_map(listed).collect()
-                };
-                // A section that held only questions waiting behind the card has nothing of its own to show.
-                if rows.is_empty() {
-                    return None;
-                }
-                Some(labelled(
-                    div()
-                        .id(SharedString::from(format!("needs-group:{label}")))
-                        .flex()
-                        .flex_col()
-                        .gap(look.length(token::SPACE_2))
-                        // A ring around the section stands off its heading and rows, as a row's does.
-                        .p(look.length(token::SPACE_2))
-                        .m(-look.length(token::SPACE_2))
-                        .child(
-                            div()
-                                .text_size(look.length(token::TEXT_2XS))
-                                .line_height(look.length(token::LEADING_2XS))
-                                .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
-                                .text_color(look.color(token::FG_MUTED))
-                                .child(label.clone()),
-                        )
-                        .children(rows),
-                    Role::Region,
-                    label,
-                ))
-            }))
-            .into_any_element()
-    }
-
-    /// Where Fleet's band offers the review sheet, the pages to read are one row: a mark for each, and a press
-    /// that opens the sheet (Electron's Review row).
-    fn sheet_row(&self, pages: &[Thing], look: &Look, cx: &Context<Self>) -> AnyElement {
-        let rows: Vec<&NeedsYouRow> = pages.iter().filter_map(|thing| if let Thing::Row(row) = thing { Some(*row) } else { None }).collect();
-        let said = rows.iter().map(|row| row.text.as_str()).collect::<Vec<_>>().join(", ");
-        let marks = rows.iter().map(|row| glyph(look, icon_of(row.glyph.kind), Size::Mark, look.color(token::FG_MUTED)));
-        labelled(
-            filled(look, div().id("needs-row:review"))
-                .child(labelled(div().id("needs-mark:review").flex_none().flex().items_center().gap(look.length(token::SPACE_1)).children(marks).tooltip(RichTip::new("panel-right-open", "Review", "Opens the review sheet on the pages listed here.").then("Nothing is sent until you answer.").build()), Role::Image, "Review"))
-                .child(div().flex_1().min_w_0().truncate().child(SharedString::from(said)))
-                .tab_index(0)
-                .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
-                .on_click(cx.listener(|this, _, window, cx| this.review_press(window, cx))),
-            Role::Button,
-            "Review",
-        )
-        .into_any_element()
-    }
-
     /// One thing of the list as a row.
     pub(super) fn thing_row(&self, id: &SharedString, thing: &Thing, look: &Look, cx: &Context<Self>) -> AnyElement {
         let key = Self::thing_key(thing);
@@ -1403,6 +1227,15 @@ impl JobView {
                 if let Some(card) = (row.source == WaitingSource::Handoff).then(|| self.handoff_in_needs(id, row, look, cx)).flatten() {
                     return card;
                 }
+                // A build to try opens that Job's build, as its dot does, and is named by the Job it is from.
+                if row.source == WaitingSource::ReadyToTry {
+                    let (job, item) = (id.to_string(), row.id.clone());
+                    let text = row.from.as_ref().map_or_else(|| row.text.clone(), |from| format!("{}: {}", row.text, from.title));
+                    let press: Box<dyn Fn(&mut Self, &mut Window, &mut Context<Self>)> = Box::new(move |this, window, cx| {
+                        this.open_ready_review(&job, &item, window, cx);
+                    });
+                    return self.list_row(id, &key, icon_of(row.glyph.kind), row.glyph.said.clone().into(), text, press, Some(row), look, cx);
+                }
                 let command = match &row.act {
                     NeedsYouAct::Run { command } | NeedsYouAct::Restart { command, .. } | NeedsYouAct::Steps { command: Some(command), .. } => Some(command),
                     _ => None,
@@ -1420,17 +1253,93 @@ impl JobView {
                 };
                 let (act, item) = (row.act.clone(), row.id.clone());
                 let open = key.clone();
-                let press: Box<dyn Fn(&mut Self, &mut Window, &mut Context<Self>)> = match copies {
-                    Some(command) => Box::new(move |_, _, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(command.clone()))),
-                    None => Box::new(move |this, window, cx| this.press_row(&open, &item, &act, window, cx)),
+                // A walk of a Job below opens in that Job: the shown Job holds no window of it to open.
+                let below = match (&row.act, &row.from) {
+                    (NeedsYouAct::Walk { url }, Some(from)) => Some((from.session_id.as_str().to_string(), url.clone())),
+                    _ => None,
                 };
-                self.list_row(id, &key, icon, said, row.text.clone(), press, Some(row), look, cx)
+                let press: Box<dyn Fn(&mut Self, &mut Window, &mut Context<Self>)> = match (copies, below) {
+                    (Some(command), _) => Box::new(move |_, _, cx| cx.write_to_clipboard(gpui::ClipboardItem::new_string(command.clone()))),
+                    (None, Some((job, url))) => Box::new(move |this, window, cx| this.open_started_walk(&job, &url, window, cx)),
+                    (None, None) => Box::new(move |this, window, cx| this.press_row(&open, &item, &act, window, cx)),
+                };
+                // Fleet words a walk's row with its address; the row is named by the walk's title.
+                let text = match &row.act {
+                    NeedsYouAct::Walk { url } => self.walk_title(row.from.as_ref().map_or(id.as_ref(), |from| from.session_id.as_str()), url, &row.text, cx),
+                    _ => row.text.clone(),
+                };
+                self.list_row(id, &key, icon, said, text, press, Some(row), look, cx)
             }
         }
     }
 
-    /// What a press on a row does, as Fleet's `act` says.
+    /// The Job a row of the shown Job's Needs you comes from, where it is another Job's ask that a Job it started raised and `which`
+    /// names the row. Every act on such a row is that Job's, as the row says.
+    pub(super) fn started_owner(&self, which: impl Fn(&NeedsYouRow) -> bool, cx: &gpui::App) -> Option<String> {
+        let shown = self.shown.as_ref()?;
+        let view = self.needs_of(shown, cx)?;
+        view.sections.iter().flat_map(|section| &section.rows).filter(|row| which(row)).find_map(|row| row.from.as_ref()).map(|from| from.session_id.as_str().to_string()).filter(|owner| owner != shown.as_str())
+    }
+
+    /// Bring Job `owner` forward and do `then` there, once it is the one shown and its Needs you is held: the row's box, sheet and
+    /// pulls are looked up in that view, and a press before it stood would do nothing. Where it is not held yet, the act waits for
+    /// the next update of Fleet that holds it, and goes if that Job is still shown.
+    pub(super) fn under_owner(&mut self, owner: &str, window: &mut Window, cx: &mut Context<Self>, then: impl FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static) {
+        self.open_job(owner.to_string(), cx);
+        let (this, owner) = (cx.entity(), owner.to_string());
+        window.defer(cx, move |window, cx| {
+            this.update(cx, |this, cx| {
+                if this.shown.as_deref() != Some(owner.as_str()) {
+                    return;
+                }
+                // The owner's view is read as soon as it is the one shown, without waiting for the next sync.
+                this.want_needs(&SharedString::from(owner.clone()), cx);
+                if this.needs_of(&owner, cx).is_some() {
+                    then(this, window, cx);
+                    return;
+                }
+                this.owner_acts.push(OwnerAct { owner, then: Box::new(then) });
+                if this.owner_wait.is_none() {
+                    if let Some(fleet) = this.fleet.clone() {
+                        this.owner_wait = Some(cx.observe_in(&fleet, window, |this, _, window, cx| this.run_owner_acts(window, cx)));
+                    }
+                }
+            });
+        });
+    }
+
+    /// The acts waiting on a Job's Needs you that Fleet holds now go, if that Job is still shown; one whose Job is not shown any more
+    /// is dropped. The watch goes with the last of them.
+    fn run_owner_acts(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let waiting = std::mem::take(&mut self.owner_acts);
+        let mut kept = Vec::new();
+        for act in waiting {
+            if self.shown.as_deref() != Some(act.owner.as_str()) {
+                continue;
+            }
+            if self.needs_of(&act.owner, cx).is_some() {
+                (act.then)(self, window, cx);
+            } else {
+                // Asked for again: the record may have moved since the first read.
+                self.want_needs(&SharedString::from(act.owner.clone()), cx);
+                kept.push(act);
+            }
+        }
+        kept.append(&mut self.owner_acts);
+        self.owner_acts = kept;
+        if self.owner_acts.is_empty() {
+            self.owner_wait = None;
+        }
+    }
+
+    /// What a press on a row does, as Fleet's `act` says. A row a Job below raised acts in that Job.
     pub(super) fn press_row(&mut self, key: &str, item: &str, act: &NeedsYouAct, window: &mut Window, cx: &mut Context<Self>) {
+        let own = !matches!(act, NeedsYouAct::OpenJob { .. } | NeedsYouAct::Walk { .. } | NeedsYouAct::None | NeedsYouAct::QueueStuck { .. });
+        if let Some(owner) = own.then(|| self.started_owner(|row| row.id == item, cx)).flatten() {
+            let (key, item, act) = (key.to_string(), item.to_string(), act.clone());
+            self.under_owner(&owner, window, cx, move |this, window, cx| this.press_row(&key, &item, &act, window, cx));
+            return;
+        }
         // In Look a sketch and a command open whole before anything is done to them; a walk starts at once.
         if crate::ways::looks() && super::look_dock::opens_whole(act) {
             self.set_needs(true, Some(key.to_string()), window, cx);
@@ -1471,7 +1380,24 @@ impl JobView {
                 self.set_needs(false, None, window, cx);
                 self.press_walk(url, window, cx);
             }
-            NeedsYouAct::Answer { .. } | NeedsYouAct::Steps { command: None, .. } | NeedsYouAct::ApprovePr { .. } => self.set_needs(false, None, window, cx),
+            // A question with no choices to press is answered in words, in the box.
+            NeedsYouAct::Answer { .. } => {
+                self.set_needs(false, None, window, cx);
+                self.to_composer(window, cx);
+            }
+            // The pull request opens in its tab, where its Job holds it, else by the address its number names.
+            NeedsYouAct::ApprovePr { target } => {
+                self.set_needs(false, None, window, cx);
+                let number = target.trim_start_matches('#').parse::<u64>().ok();
+                let pull = self.shown.clone().and_then(|id| self.pulls_of(&id, cx).into_iter().find(|pull| Some(pull.number) == number));
+                match pull {
+                    Some(pull) => self.open_pull(pull, window, cx),
+                    None => {
+                        self.open_pull_address(target, window, cx);
+                    }
+                }
+            }
+            NeedsYouAct::Steps { command: None, .. } => self.set_needs(false, None, window, cx),
             // The row's own buttons do its acts; a press on the row itself does nothing.
             NeedsYouAct::None | NeedsYouAct::QueueStuck { .. } => {}
         }
@@ -1546,7 +1472,9 @@ impl JobView {
             NeedsYouAct::Walk { url } => Some(url),
             _ => None,
         });
-        let building = building.is_some_and(|url| self.walk_building(id, url, cx));
+        // A walk of a Job below is building in that Job's thread, not in the shown one.
+        let walk_job = row.and_then(|row| row.from.as_ref()).map_or(id.as_ref(), |from| from.session_id.as_str());
+        let building = building.is_some_and(|url| self.walk_building(walk_job, url, cx));
         let (mark_glyph, said) = if building {
             (super::walks_tab::spinning(glyph(look, "loader-circle", Size::Mark, look.color(token::STEP_RUNNING)), key, look), SharedString::from("Building"))
         } else {
@@ -1623,7 +1551,7 @@ impl JobView {
     }
 
     /// The procedure a To do row carries, one numbered line each, under the row.
-    fn step_lines(&self, key: &str, steps: &[String], look: &Look) -> AnyElement {
+    pub(super) fn step_lines(&self, key: &str, steps: &[String], look: &Look) -> AnyElement {
         // Markdown, so the words can be selected and copied, and a command in backticks reads as code.
         let source = steps.iter().enumerate().map(|(at, step)| format!("{}. {step}", at + 1)).collect::<Vec<_>>().join("\n");
         div()
@@ -1685,7 +1613,7 @@ impl JobView {
 
     /// How a row is put away, as Fleet's `dismiss` says: nothing, a ×, Skip, or a × that takes a reason.
     /// A sentence read from a reply is put away by the thumbs, drawn beside it.
-    fn away_button(&self, row: &NeedsYouRow, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+    pub(super) fn away_button(&self, row: &NeedsYouRow, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let item = row.id.clone();
         let name = format!("Remove {}", row.text);
         match row.dismiss {
