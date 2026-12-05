@@ -802,7 +802,7 @@ pub use review_runs::{
     PullReviewHolder, ReviewChange, ReviewFinding, ReviewImpact, ReviewLink, ReviewPlace,
     ReviewResult, ReviewRun, ReviewRunKind, ReviewRunState, ReviewRuns, ReviewSeverity,
     ReviewStep, ReviewStepSource, ReviewTheme, ReviewTool, ReviewToolKind, ReviewToolLeftOut, ReviewTourStop,
-    ReviewToolScope, ReviewToolSource, ReviewTools, SaveReviewTool, StartReviewRun,
+    ReviewToolScope, ReviewToolSource, ReviewTools, SaveReviewTool, StartReviewRun, StopReviewRun,
     COMMENT_AT_MOST, COMMENT_SENTENCES_AT_MOST,
 };
 pub use review_change_sets::{

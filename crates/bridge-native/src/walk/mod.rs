@@ -29,6 +29,8 @@ pub mod project_filter;
 pub mod project_switch;
 pub mod project_windows;
 pub mod blocks_document;
+pub mod blocks_draft;
+pub mod blocks_review;
 pub mod stage;
 pub mod stand_in;
 pub mod strip_marks;
@@ -1367,6 +1369,38 @@ pub static WALKS: &[Walk] = &[
             step("Enter: the next match, marked and scrolled to", Verb::Key("enter"), "status", "2 of 44"),
             step("\u{21e7}Enter twice: back round the start, to the last match", Verb::Keys(&["shift-enter", "shift-enter"]), "status", "44 of 44"),
             press_on("The cross inside the field, at its right end, clears it, and every file is listed again", "button", "Clear search", "treeitem", "apps/desktop/src/renderer/src/shared-panel/pull-request.tsx"),
+        ],
+    },
+    Walk {
+        name: "native-pr-review-tools",
+        title: "Review tools in a pull request's Review tab: tick several, run them, stop one, leave and come back",
+        screen: Screen::Jobs,
+        scenario: "job-pulls",
+        steps: &[
+            press_on("A Job with five pull requests", "row", "Fix the merge line freshness chip", "button", "Add tab: Job column"),
+            press_on("The top pane's +", "button", "Add tab: Job column", "menuitem", "Pull Requests"),
+            press_on("Pull Requests", "menuitem", "Pull Requests", "list", "Pull requests"),
+            press_on("#2209 opens in a tab of its own, on Overview", "button", "Pull request #2209 Open pull requests in Armada", "tab", "Job column: Pull request #2209"),
+            step("[ goes round to Review. The tools stand in a rail at the left", Verb::Key("["), "region", "Review tools"),
+            step("The tools the repository runs first come ticked", Verb::Look, "checkbox", "Possible bugs"),
+            press_on("Tick a third", "checkbox", "API breaking changes", "button", "Run 3 ticked"),
+            press_on("Run 3 ticked starts one run for each", "button", "Run 3 ticked", "group", "Possible bugs is queued"),
+            step("Each runs in Fleet, its time on its row", Verb::Later(1500), "group", "Possible bugs is reading the pull request"),
+            step("The Review tab says a run goes, from every tab", Verb::Look, "img", "Review tools running"),
+            step("Stop ends one and gives its bay back", Verb::PressWithin("group", "Risks is reading the pull request", "Stop"), "img", "Risks stopped"),
+            step("API breaking changes failed. Its glyph says why", Verb::Later(1500), "img", "API breaking changes failed"),
+            press_on("A tool's own button runs it alone", "button", "Run user impact", "group", "User impact is queued"),
+            press_on("Back to the list while they run", "tab", "Job column: Pull Requests", "list", "Pull requests"),
+            press_on("#2209 again: its tab comes forward on Review, and the runs went on while it was away", "button", "Pull request #2209 Open pull requests in Armada", "region", "Review tools"),
+            step("Each result lands as its run ends", Verb::Later(8000), "img", "Possible bugs found something"),
+            step("Every tool's findings, worst first", Verb::Look, "article", "A link with a fragment skips the panel"),
+            step("The code around its line, the line in its severity's hue", Verb::Look, "group", "Code around apps/desktop/src/main/forge.ts:32"),
+            step("A result from an older commit is kept, marked with its commit", Verb::Hover, "img", "This repo's practices from an older commit"),
+            press_on("A row shows only its tool's findings", "listitem", "User impact", "article", "The panel width has no control in Settings"),
+            press_on("A second press shows them all", "listitem", "User impact", "article", "A link with a fragment skips the panel"),
+            press_on("Open in Files lands on its line", "button", "Open apps/desktop/src/main/forge.ts:32 in Files", "group", "Line 32 of apps/desktop/src/main/forge.ts"),
+            step("In Files each finding stands under its lines, as a thread does: its severity, its tool and its words", Verb::Look, "article", "A link with a fragment skips the panel"),
+            step("The line above has its own, from the same tool", Verb::Look, "group", "Line 31 of apps/desktop/src/main/forge.ts, found by Possible bugs"),
         ],
     },
     Walk {
@@ -2815,10 +2849,24 @@ pub static WALKS: &[Walk] = &[
     },
     Walk {
         name: "native-blocks-document",
-        title: "A document written as blocks, read natively: head, changes, notes, contents and takes",
+        title: "A document written as blocks, read natively: head, changes, notes, contents, takes and the design page",
         screen: Screen::Jobs,
         scenario: "blocks-document",
         steps: blocks_document::STEPS,
+    },
+    Walk {
+        name: "native-blocks-review",
+        title: "A block document in the review sheet: notes on a chart and a table cell, the note's thread, a pull request card and a document only to read",
+        screen: Screen::Jobs,
+        scenario: "blocks-document",
+        steps: blocks_review::STEPS,
+    },
+    Walk {
+        name: "native-blocks-draft",
+        title: "A draft on the Needs you card: its ask, its pull request and its Markdown drawn as blocks, copied, noted in the review sheet and sent back",
+        screen: Screen::Jobs,
+        scenario: "blocks-draft",
+        steps: blocks_draft::STEPS,
     },
     Walk {
         name: "toasts",
@@ -2991,14 +3039,10 @@ pub static WALKS: &[Walk] = &[
             step("Page up reads the drafts before it", Verb::Key("pageup"), "region", "Thread"),
             step("The draft it holds, with the words he can pick", Verb::WheelTo("region", "Thread", -120), "group", "Words draft:dra-034"),
             step("Words selected in a draft are picked", Verb::Select("group", "Words draft:dra-034"), "group", "Words draft:dra-034"),
-            step("Shift+F10 on them offers Edit and Add note", Verb::Key("shift-f10"), "menuitem", "Add note"),
+            step("Shift+F10 on them offers Add note", Verb::Key("shift-f10"), "menuitem", "Add note"),
             step("Add note opens the note box with the words quoted", Verb::Open("menuitem", "Add note"), "textbox", "What should change?"),
             step("Down to the draft's keys, into view", Verb::Wheel("region", "Thread", 150), "article", "Draft: Comment on #3290"),
             step("Cancel puts the note away", Verb::OpenIn("Draft: Comment on #3290", "Cancel"), "group", "Words draft:dra-034"),
-            step("Back up to the draft's keys", Verb::Wheel("region", "Thread", -150), "article", "Draft: Comment on #3290"),
-            step("Edit opens the draft's own words in a box", Verb::OpenIn("Draft: Comment on #3290", "Edit"), "textbox", "Draft text"),
-            step("The fix is typed", Verb::Type(" and says how far"), "textbox", "Draft text"),
-            step("⌘↩ in the box settles the draft with the person's words, as Approve with fixes does", Verb::Key("cmd-enter"), "status", "Approved with your fixes"),
             step("Page down reads the drafts after it", Verb::Key("pagedown"), "region", "Thread"),
             step("Down to the workflow draft", Verb::Wheel("region", "Thread", 400), "article", "Workflow: Workflow quick-fix"),
             step("A workflow draft is dismissed from its own row", Verb::OpenIn("Workflow: Workflow quick-fix", "Dismiss"), "status", "Dismissed"),

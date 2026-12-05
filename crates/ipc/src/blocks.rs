@@ -19,6 +19,8 @@ use crate::SessionId;
 mod check;
 /// JSON Patch by block id.
 mod patch;
+/// Blocks as Markdown and Markdown as blocks: a draft's two forms.
+pub mod markdown;
 
 pub use check::{id_shaped, read_document, DocumentProblems, MOST_CHANGES, MOST_CHANGE_CHARS, MOST_DEPTH, MOST_ROW_SPAN};
 
@@ -191,6 +193,15 @@ pub enum BlockBody {
         #[serde(default = "section_level", skip_serializing_if = "is_section_level")]
         level: u8,
     },
+    /// Items one under another, each inline markdown as a prose block's: numbered where `ordered`, bulleted where not.
+    List {
+        items: Vec<String>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        ordered: bool,
+    },
+    /// Markdown, CommonMark with GFM's tables, drawn as the blocks it reads as (`blocks::markdown::blocks_of`). A note on
+    /// its words, a table cell's or a list item's too, names this block.
+    Markdown { text: String },
     /// Words set apart in their `tone`.
     Callout {
         text: String,
@@ -586,7 +597,8 @@ impl BlockBody {
     /// The words a person reads in the block itself, not in the blocks it holds.
     fn words_mut(&mut self) -> Vec<&mut String> {
         match self {
-            BlockBody::Prose { text, .. } | BlockBody::Heading { text, .. } | BlockBody::Code { text, .. } => vec![text],
+            BlockBody::Prose { text, .. } | BlockBody::Heading { text, .. } | BlockBody::Code { text, .. } | BlockBody::Markdown { text } => vec![text],
+            BlockBody::List { items, .. } => items.iter_mut().collect(),
             BlockBody::Callout { text, title } => std::iter::once(text).chain(title.as_mut()).collect(),
             BlockBody::Quote { text, cite } => std::iter::once(text).chain(cite.as_mut()).collect(),
             BlockBody::Table { columns, rows } => {

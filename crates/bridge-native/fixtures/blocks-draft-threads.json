@@ -1,0 +1,66 @@
+{
+ "threads": [
+  {
+   "session_id": "draft-job",
+   "head": {
+    "trail": {
+     "started": "2026-11-10T21:58:00Z",
+     "bays": [
+      {
+       "slot": 3,
+       "from": "2026-11-10T22:00:00Z"
+      }
+     ]
+    }
+   },
+   "items": [
+    {
+     "kind": "row",
+     "row": {
+      "kind": "message",
+      "id": "m-1",
+      "at": "2026-11-10T22:00:00Z",
+      "from": {
+       "kind": "you"
+      },
+      "text": "Write the release note and the pull request description for block drafts."
+     }
+    },
+    {
+     "kind": "row",
+     "row": {
+      "kind": "draft",
+      "id": "dra-2",
+      "at": "2026-11-10T22:01:00Z",
+      "title": "Release note for 0.43",
+      "text": "Armada 0.43 draws a draft as blocks: its headings, lists, code and tables read as they will once posted.\n\nCopy on a draft copies its Markdown.",
+      "before": "Armada 0.43 shows a draft as plain text.",
+      "blocks": [
+       {
+        "id": "lead",
+        "type": "prose",
+        "text": "Armada 0.43 draws a draft as blocks: its headings, lists, code and tables read as they will once posted."
+       },
+       {
+        "id": "copy",
+        "type": "prose",
+        "text": "Copy on a draft copies its Markdown."
+       }
+      ]
+     }
+    },
+    {
+     "kind": "row",
+     "row": {
+      "kind": "draft",
+      "id": "dra-1",
+      "at": "2026-11-10T22:02:00Z",
+      "title": "Pull request description",
+      "text": "## Summary\n\nDrafts made with `propose_draft` are block documents. Bridge draws them as blocks on the card and in the reader, and **Copy** puts their Markdown on the clipboard: the text the Job is handed when the draft is approved.\n\n- A `markdown` block holds Markdown as written\n- A draft sent as text is one markdown block\n- Fleet refuses a markdown block with no text\n\n```bash\nbridge-native --walk native-blocks-draft --check\n```\n\n## Checks\n\n| Check | Seconds | State |\n| --- | ---: | --- |\n| ipc | 4 | Passed |\n| fleet | 38 | Passed |\n| bridge-native | 212 | Running |",
+      "before": "Draws a draft's blocks on its card."
+     }
+    }
+   ]
+  }
+ ]
+}

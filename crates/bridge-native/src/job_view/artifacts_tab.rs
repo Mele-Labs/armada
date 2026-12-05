@@ -903,6 +903,7 @@ mod tests {
                 at: at(when),
                 title: title.into(),
                 text: "words".into(),
+                blocks: None,
                 before: None,
                 settled: how.map(|how| ipc::DraftSettled { how, words: None, at: at(when) }),
                 change: None,

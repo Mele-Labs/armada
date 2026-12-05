@@ -243,6 +243,23 @@ impl PullRequestPanel for FakeDaemon {
         })
     }
 
+    async fn stop_review_run(&self, manifest_id: ManifestId, stop: ipc::StopReviewRun) -> Result<ipc::ReviewRun, Refusal> {
+        Ok(ipc::ReviewRun {
+            manifest_id,
+            number: stop.number,
+            kind: stop.kind,
+            name: stop.name,
+            head: "0".repeat(40),
+            since: None,
+            state: ipc::ReviewRunState::Stopped,
+            started_at: "2026-10-16T09:00:00Z".into(),
+            finished_at: Some("2026-10-16T09:01:00Z".into()),
+            failed: None,
+            result: None,
+            cost_micros: None,
+        })
+    }
+
     async fn waive_check_finding(&self, waive: ipc::WaiveCheckFinding) -> Result<ipc::CheckFindingMarked, Refusal> {
         Ok(ipc::CheckFindingMarked { number: waive.number, finding: waive.finding, mark: ipc::FindingMark::Waived { reason: waive.reason } })
     }
