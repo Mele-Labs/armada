@@ -76,7 +76,7 @@ import type { Machine } from "./machines";
 import { ArtifactCard, prototypeWellOf } from "./Artifact";
 import { OnMac, PressCard, RunCard, WaitingAsk } from "./cards";
 import { QuizForm } from "./QuizForm";
-import { BandCard, Well } from "./kit/components/compositions/BandCard/BandCard";
+import { BandCard, BandFoot, Well } from "./kit/components/compositions/BandCard/BandCard";
 import { DraftText } from "./kit/components/compositions/SessionThread/DraftRow";
 import { JobFamilyLine, JobMapLine } from "./JobMap";
 import { PageScreen } from "./PageBody";
@@ -189,6 +189,18 @@ const KIND_GLYPH: Record<AskKind, LucideIcon> = {
   quiz: ListChecks,
 };
 
+/** Fleet's stock whys for an ask the work waits on and for a build to try, which say nothing the ask does not. */
+const STOCK_WHYS: readonly string[] = [
+  "The work waits on your answer",
+  "The work is ready to try",
+];
+
+/** An ask's why, or none where it is one of Fleet's stock lines, as native draws it (`job_view/review.rs`). */
+const ownWhy = (item: WaitingItem): string => {
+  const why = item.why?.trim() ?? "";
+  return STOCK_WHYS.includes(why) ? "" : why;
+};
+
 /**
  * The Job's first open ask as one card: the strip of steps, the question and why it is first, then the ask's own card.
  * The rest wait under See all, in the same order, each drawn as it is on its own.
@@ -198,7 +210,7 @@ function FirstAsk({ asks }: { asks: readonly AskAtFoot[] }) {
   const first = asks[0];
   if (first === undefined) return null;
   const { now, next, more } = stepsOf(asks);
-  const why = first.item.why?.trim() ?? "";
+  const why = ownWhy(first.item);
   return (
     <>
       <Card className="pk-first" role="article" aria-label={first.item.text}>
@@ -211,9 +223,9 @@ function FirstAsk({ asks }: { asks: readonly AskAtFoot[] }) {
             </li>
           )}
           {next === undefined ? null : (
-            <li className="pk-first__step" aria-label={`Next: ${next.words}`}>
+            <li className="pk-first__step pk-first__step--next" aria-label={`Next: ${next.words}`}>
               <ChevronRight size={12} strokeWidth={2} aria-hidden="true" />
-              {`2 ${next.words}`}
+              <span className="pk-first__words">{`2 ${next.words}`}</span>
             </li>
           )}
           {more === 0 ? null : <li className="pk-first__step">{`· ${String(more)} more`}</li>}
@@ -236,20 +248,43 @@ function FirstAsk({ asks }: { asks: readonly AskAtFoot[] }) {
   );
 }
 
-/** A draft the agent proposed with `propose_draft`, as the Band card draws it: approved as written, or sent back with a note. */
+/**
+ * A draft the agent proposed with `propose_draft`, as the Band card draws it: approved as written, or sent back with a note.
+ * `headed` where the first card holds its title, which draws the text and its answers with no card of their own.
+ */
 function DraftCard({
   draft,
   keep,
+  headed = false,
   approve,
   sendBack,
   dismiss,
 }: {
   draft: OpenDraft;
   keep: string;
+  headed?: boolean;
   approve: () => Promise<boolean>;
   sendBack: (note: string) => Promise<boolean>;
   dismiss: () => Promise<boolean>;
 }) {
+  const acts = {
+    approve: () => void approve(),
+    ask: (note: string) => void sendBack(note),
+    ...(draft.proposed === true
+      ? {
+          dismiss: () => void dismiss(),
+        }
+      : {}),
+  };
+  if (headed)
+    return (
+      <div className="pk-ask-art">
+        <div className="pk-ask-art__text">
+          <DraftText text={draft.text} />
+        </div>
+        <BandFoot keep={keep} asking acts={acts} />
+      </div>
+    );
   return (
     <BandCard
       as="div"
@@ -264,15 +299,7 @@ function DraftCard({
           <DraftText text={draft.text} />
         </Well>
       }
-      acts={{
-        approve: () => void approve(),
-        ask: (note) => void sendBack(note),
-        ...(draft.proposed === true
-          ? {
-              dismiss: () => void dismiss(),
-            }
-          : {}),
-      }}
+      acts={acts}
       asked
     />
   );
@@ -844,11 +871,13 @@ export function Thread({
       card: () => tryLines,
     });
   for (const one of (artifacts.artifacts ?? []).filter((one) => ofParts(one) && asks(one))) {
-    const card = <ArtifactCard key={one.id} machine={machine} id={id} artifact={one} />;
+    const card = (headed: boolean) => (
+      <ArtifactCard key={one.id} machine={machine} id={id} artifact={one} headed={headed} />
+    );
     const item = waiting.find(
       (row) => row.id === one.item || row.artifact === one.id || row.id === one.id,
     );
-    if (item === undefined) loose.push(card);
+    if (item === undefined) loose.push(card(false));
     else
       foot.push({
         item,
@@ -857,7 +886,7 @@ export function Thread({
           : item.source === "document"
             ? "page"
             : "drawing",
-        card: () => card,
+        card,
       });
   }
   if (asked !== undefined || lapsed !== undefined) {
@@ -981,10 +1010,11 @@ export function Thread({
     foot.push({
       item,
       kind: "draft",
-      card: () => (
+      card: (titled) => (
         <DraftCard
           key={draft.id}
           draft={draft}
+          headed={titled}
           keep={keep(`draft:${draft.id}:note`)}
           approve={() =>
             run(() =>

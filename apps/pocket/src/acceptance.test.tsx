@@ -1872,13 +1872,62 @@ describe("a draft Job, and the acts on a Job", {
       expect(host.querySelectorAll(".pk-first")).toHaveLength(1);
       expect(first()!.querySelector('[aria-label="Now: Pick one"] .armada-badge')).toBeTruthy();
       expect(first()!.querySelector("h3")?.textContent).toBe(HELD);
-      expect(first()!.querySelector(".pk-first__why")?.textContent).toBe(
-        "The work waits on your answer",
-      );
+      // Fleet's stock why says nothing the card does not, so the card draws none.
+      expect(first()!.querySelector(".pk-first__why")).toBeNull();
       // The question is the card's title once: its own card draws only its options.
       expect(first()!.querySelectorAll(".pk-question:not([hidden])")).toHaveLength(1);
       expect(host.querySelector('[role="article"][aria-label^="Sketch: Step bar"]')).toBeNull();
       expect(host.querySelector(`[aria-label="Ready to try: ${BUILD.slice(5)}"]`)).toBeNull();
+    });
+
+    /** Put the sketch's ask first, so the card stands on an artifact. */
+    const barFirst = () => {
+      for (const one of macs[STUDIO]!.threads[PARTS_JOB]!.session.waiting_for!) {
+        one.order = one.id === STEP_BAR ? 1 : (one.order ?? 0) + 1;
+      }
+    };
+
+    it("stands an artifact's ask as one card: each take as wide as the card, pressed to open it, with no band inside", async () => {
+      barFirst();
+      await open(F2);
+      await vi.waitFor(() =>
+        expect(first()?.querySelectorAll(".pk-ask-art__press")).toHaveLength(3),
+      );
+      expect(first()!.querySelector("[role='article']")).toBeNull();
+      expect(
+        first()!.querySelector(".pk-bc__head, .pk-bc__chip, .pk-bc__tile, .pk-bc__rev"),
+      ).toBeNull();
+      expect(first()!.querySelector(".pk-first__why")?.textContent).toBe(
+        "The bar's look waits on the build you try first",
+      );
+      expect(
+        Array.from(first()!.querySelectorAll(".pk-ask-art__shot figcaption")).map(
+          (one) => one.textContent,
+        ),
+      ).toEqual([
+        "A · Bar under the title",
+        "B · Rail (Job's pick)",
+        "C · Dots",
+      ]);
+      expect(first()!.querySelector(".pk-ask-art__for")).toBeTruthy();
+      await press(first()!.querySelector(".pk-ask-art__press"));
+      expect(window.location.pathname).toMatch(/\/artifact$/);
+      expect(new URLSearchParams(window.location.search).get("id")).toBe(STEP_BAR);
+    });
+
+    it("offers Open on an artifact's ask that has no picture to show", async () => {
+      barFirst();
+      const bar = macs[STUDIO]!.artifacts![PARTS_JOB]!.find((one) => one.id === STEP_BAR)!;
+      bar.parts = bar.parts!.filter((one) => one.kind === "words");
+      await open(F2);
+      const opener = () =>
+        Array.from(first()?.querySelectorAll(".pk-ask-art button") ?? []).find(
+          (one) => one.textContent?.trim() === "Open",
+        );
+      await vi.waitFor(() => expect(opener()).toBeTruthy());
+      expect(first()!.querySelector(".pk-ask-art__press")).toBeNull();
+      await press(opener());
+      expect(new URLSearchParams(window.location.search).get("id")).toBe(STEP_BAR);
     });
 
     it("draws an artifact of one part with no caption or tag, since its head says what it is", async () => {
@@ -2827,6 +2876,7 @@ describe("a Job's artifacts on the phone", {
   });
 
   describe("the thread's card", () => {
+    const DRAFT = "Slot pool description";
     const opened = async () => {
       await open(G7);
       await vi.waitFor(() => expect(card("Sketch: Slot colours v2")).toBeTruthy());
@@ -2837,7 +2887,6 @@ describe("a Job's artifacts on the phone", {
       for (const name of [
         "Sketch: Slot colours v2",
         "Page: Slot colour table",
-        "Draft: Slot pool description",
       ]) {
         const head = card(name)!.querySelector<HTMLElement>(".pk-bc__head")!;
         expect(head.dataset["stand"]).toBe("asking");
@@ -2856,6 +2905,12 @@ describe("a Job's artifacts on the phone", {
         card("Page: Colour notes")!.querySelector(".pk-bc__head")!.getAttribute("data-stand"),
       ).toBe("reading");
       expect(inCard("Page: Colour notes", "Approve")).toBeUndefined();
+      // The draft is the Job's first ask, so its question heads the one card and no band repeats it.
+      const draft = card(DRAFT)!;
+      expect(draft.classList.contains("pk-first")).toBe(true);
+      expect(draft.querySelector(".pk-bc__head, .pk-bc__chip, .pk-bc__tile")).toBeNull();
+      expect(draft.querySelector("[role='article']")).toBeNull();
+      expect(draft.querySelector(".pk-ask-art__text")?.textContent).toBeTruthy();
     });
 
     it("folds a card with a verdict to one line: its kind, title, verdict and the start of his words", async () => {
@@ -2879,7 +2934,7 @@ describe("a Job's artifacts on the phone", {
 
     it("approves a draft's card as written", async () => {
       await opened();
-      await press(inCard("Draft: Slot pool description", "Approve"));
+      await press(inCard(DRAFT, "Approve"));
       await vi.waitFor(() =>
         expect(to("/api/sessions/waiting/answer")).toEqual([
           {
@@ -2893,12 +2948,10 @@ describe("a Job's artifacts on the phone", {
 
     it("sends a draft back with a note, and not before one is typed", async () => {
       await opened();
-      await press(inCard("Draft: Slot pool description", "Ask for changes"));
-      expect((inCard("Draft: Slot pool description", "Send") as HTMLButtonElement).disabled).toBe(
-        true,
-      );
+      await press(inCard(DRAFT, "Ask for changes"));
+      expect((inCard(DRAFT, "Send") as HTMLButtonElement).disabled).toBe(true);
       await typeInto(field("What should change?"), "Say who may lease one.");
-      await press(inCard("Draft: Slot pool description", "Send"));
+      await press(inCard(DRAFT, "Send"));
       await vi.waitFor(() =>
         expect(to("/api/sessions/waiting/answer")).toEqual([
           {
