@@ -36,6 +36,13 @@ fn press(cx: &mut gpui::VisualTestContext, role: Role, name: &str) {
     redraw(cx);
 }
 
+/// The list holds the keys, as after a press that is drawn no more.
+fn listed(view: &gpui::Entity<JobView>, cx: &mut gpui::VisualTestContext) -> bool {
+    view.update_in(cx, |view, window, cx| {
+        view.pages.get(JOB).is_some_and(|page| page.keys.spot(&format!("side-list:{}", super::super::side_list::Tab::Retro.id()), cx).focus.is_focused(window))
+    })
+}
+
 fn keys(cx: &mut gpui::VisualTestContext, keys: &str) {
     cx.simulate_keystrokes(keys);
     redraw(cx);
@@ -71,10 +78,7 @@ fn a_tick_shows_the_bar_and_clear_hides_it(cx: &mut gpui::TestAppContext) {
     assert!(drawn(cx, Role::Toolbar, BAR) && drawn(cx, Role::Button, "Start one Job"));
     press(cx, Role::Button, "Clear");
     assert!(!drawn(cx, Role::Toolbar, BAR), "Clear unticks every item and the bar goes");
-    let listed = view.update_in(cx, |view, window, cx| {
-        view.pages.get(JOB).is_some_and(|page| page.keys.spot(&format!("side-list:{}", super::super::side_list::Tab::Retro.id()), cx).focus.is_focused(window))
-    });
-    assert!(listed, "the press went with the bar, so the list has the keys");
+    assert!(listed(&view, cx), "the press went with the bar, so the list has the keys");
 }
 
 #[gpui::test]
@@ -152,6 +156,7 @@ fn file_for_cleanup_shows_filing_at_once_and_each_row_steps_to_its_issue(cx: &mu
     press(cx, Role::Button, "File for cleanup");
     assert_eq!(together(&view, cx), [vec!["mock-42:1:5".to_string(), "mock-42:1:6".to_string()]], "the same one post");
     assert!(drawn(cx, Role::Button, "Filing") && !drawn(cx, Role::Button, "Clear"), "the press says it is working");
+    assert!(listed(&view, cx), "Filing takes no keys, so the list has them");
     assert!(drawn(cx, Role::Status, &format!("Filing {NOTICE}")) && drawn(cx, Role::Status, &format!("Filing {WRONG_SLOT}")));
     assert!(!drawn(cx, Role::CheckBox, &format!("Tick {NOTICE}")), "and the item takes no tick now");
 

@@ -580,6 +580,10 @@ impl JobView {
                 held.filed.insert(id.clone(), LessonFiled { lesson_id: id.clone(), how: FiledHow::Filing, issue: None, why: None });
             }
         }
+        // The press is drawn again as Filing or as the Job it started, neither of which takes the keys: the list has them.
+        if let Some(page) = self.pages.get(job) {
+            window.focus(&page.keys.spot(&format!("side-list:{}", Tab::Retro.id()), cx).focus, cx);
+        }
         let body = ipc::encode(&StartLessonsSession { lesson_ids: ids.clone() });
         let job = job.clone();
         let done: super::wire::Done = Box::new(move |this, answer, _, cx| {
