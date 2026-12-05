@@ -154,6 +154,8 @@ pub(in crate::jobs) struct Record {
     answer: Entity<InputState>,
     undoing: Option<String>,
     refused: Option<(String, String)>,
+    /// The record is kept on his other Mac and the link to it is down, so it could not be read.
+    away: bool,
     /// Acts opened to their whole words and refusal; each is cut to two lines until he does.
     opened: std::collections::HashSet<String>,
     /// Your notes in place of its acts, and the notes as Fleet answered.
@@ -167,7 +169,7 @@ pub(in crate::jobs) struct Record {
 impl Record {
     pub(super) fn new(window: &mut Window, cx: &mut Context<MateView>) -> Record {
         let answer = cx.new(|cx| InputState::new(window, cx).placeholder("Your real answer"));
-        Record { acts: None, since: None, earlier: false, asking: None, answer, undoing: None, refused: None, opened: Default::default(), mine: false, notes: None, _read: None, _undo: None, _notes: None }
+        Record { acts: None, since: None, earlier: false, asking: None, answer, undoing: None, refused: None, away: false, opened: Default::default(), mine: false, notes: None, _read: None, _undo: None, _notes: None }
     }
 }
 
@@ -189,17 +191,23 @@ impl MateView {
         crate::drafts::keep(&key, &Local::now().to_rfc3339(), cx);
         let Some(port) = self.list.upgrade().and_then(|list| list.read(cx).port(cx)) else { return };
         let route = format!("/projects/project/{project}/first_mate/acts");
+        // Whether the refusal is the link to the Mac that keeps it being down.
         let read = cx.background_executor().spawn(async move {
-            let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| why.to_string())?;
-            match runtime.block_on(crate::transport::get(port, &route))? {
-                (200, bytes) => ipc::decode::<ipc::FirstMateActs>("FirstMateActs", &bytes).map(|acts| acts.acts).map_err(|why| why.to_string()),
-                (status, bytes) => Err(crate::refusal::Refusal::read("GET", &route, status, &bytes).to_string()),
+            let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|why| (false, why.to_string()))?;
+            match runtime.block_on(crate::transport::get(port, &route)).map_err(|why| (false, why))? {
+                (200, bytes) => ipc::decode::<ipc::FirstMateActs>("FirstMateActs", &bytes).map(|acts| acts.acts).map_err(|why| (false, why.to_string())),
+                (status, bytes) => {
+                    let refused = crate::refusal::Refusal::read("GET", &route, status, &bytes);
+                    // Fleet's `other_macs::MAC_UNREACHABLE`: the link to the Mac that keeps it is down.
+                    Err((refused.code.as_deref() == Some("fleet.other_mac_unreachable"), refused.to_string()))
+                }
             }
         });
         self.log._read = Some(cx.spawn(async move |this, cx| {
             let acts = read.await;
             let _ = this.update(cx, |this, cx| {
-                this.log.acts = Some(acts);
+                this.log.away = acts.as_ref().err().is_some_and(|(away, _)| *away);
+                this.log.acts = Some(acts.map_err(|(_, why)| why));
                 cx.notify();
             });
         }));
@@ -399,7 +407,14 @@ impl MateView {
             )
         });
         let asking = (self.log.asking.as_deref() == Some(act.id.as_str())).then(|| self.render_asking(act, look, cx));
-        let refused = self.log.refused.as_ref().filter(|(id, _)| *id == act.id).map(|(_, why)| div().text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::STATUS_COMPLETED_FAILED)).child(why.clone()));
+        // Fleet's words when his Undo did not take, on the line he pressed it on.
+        let refused = self.log.refused.as_ref().filter(|(id, _)| *id == act.id).map(|(_, why)| {
+            labelled(
+                div().id(SharedString::from(format!("undo-refused-{}", act.id))).text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::STATUS_COMPLETED_FAILED)).child(why.clone()),
+                Role::Alert,
+                why.clone(),
+            )
+        });
         labelled(
             div()
                 .id(SharedString::from(format!("act-{}", act.id)))
@@ -504,6 +519,23 @@ impl MateView {
         }
         let acts = match &self.log.acts {
             None => return div().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_SUBTLE)).child("Reading its record").into_any_element(),
+            // Kept on his other Mac with the link down: grey, in Fleet's words, as the row over the list is.
+            Some(Err(why)) if self.log.away => {
+                return labelled(
+                    div()
+                        .id("record-away")
+                        .flex()
+                        .items_center()
+                        .gap(look.length(token::SPACE_2))
+                        .text_size(look.length(token::TEXT_XS))
+                        .text_color(look.color(token::FG_SUBTLE))
+                        .child(glyph("unplug", look.length(token::SPACE_3), look.color(token::FG_SUBTLE)))
+                        .child(div().min_w_0().child(why.clone())),
+                    Role::Status,
+                    why.clone(),
+                )
+                .into_any_element()
+            }
             Some(Err(why)) => return div().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::STATUS_COMPLETED_FAILED)).child(why.clone()).into_any_element(),
             Some(Ok(acts)) => acts.clone(),
         };
