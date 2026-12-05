@@ -33,7 +33,7 @@ use gpui_component::input::{
 };
 
 pub(in crate::job_view::blocks) use caret::Caret;
-pub(in crate::job_view::blocks) use element::LivePiece;
+pub(in crate::job_view::blocks) use element::{runs as inline_runs, LivePiece};
 use inline::Marks;
 
 use crate::labels::labelled;

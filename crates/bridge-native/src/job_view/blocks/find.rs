@@ -8,10 +8,11 @@ use std::ops::Range;
 use gpui::{prelude::*, AnyElement, Context, HighlightStyle, Hsla, SharedString, StyledText};
 
 use super::cards::snapshot_facts;
+use super::live::inline::{self, Inline, Lead};
 use super::selectable::Selectable;
 use super::{key_of, BlockPage};
 use crate::look::{token, Look};
-use ipc::blocks::BlockBody;
+use ipc::blocks::{BlockBody, CellKind, Column};
 
 /// The key of the document's title among what find reads.
 pub(super) const TITLE: &str = "~title";
@@ -79,7 +80,7 @@ impl BlockPage {
                 BlockBody::Table { columns, rows } => {
                     out.extend(columns.iter().enumerate().map(|(at, column)| plain(&format!("l{at}"), column.label())));
                     for (row, cells) in rows.iter().enumerate() {
-                        out.extend(cells.iter().enumerate().map(|(at, cell)| plain(&format!("c{row}.{at}"), cell.text())));
+                        out.extend(cells.iter().enumerate().map(|(at, cell)| plain(&format!("c{row}.{at}"), &super::table::shown(columns.get(at).map_or(CellKind::Text, Column::kind), cell))));
                     }
                 }
                 BlockBody::Takes { takes, .. } => {
@@ -150,19 +151,34 @@ impl BlockPage {
 
     /// Marked words a press or a drag still lands on `reach` round them: a table cell's, its padding.
     pub(super) fn marked_within(&self, key: &str, words: &str, look: &Look, reach: gpui::Point<gpui::Pixels>) -> AnyElement {
+        self.drawn(key, words, None, look, reach)
+    }
+
+    /// A cell's inline Markdown, drawn as prose draws its own: the marks in the type and not as marks, and every note,
+    /// match and selection on the words he reads.
+    pub(super) fn marked_inline(&self, key: &str, source: &str, look: &Look, reach: gpui::Point<gpui::Pixels>) -> AnyElement {
+        let line = inline::read(source, 0..source.len(), &Lead::Spaces);
+        let words = line.text.clone();
+        self.drawn(key, &words, Some(line), look, reach)
+    }
+
+    fn drawn(&self, key: &str, words: &str, inline: Option<Inline>, look: &Look, reach: gpui::Point<gpui::Pixels>) -> AnyElement {
         // The draft he edits draws its own words, the notes and matches on them.
         if let Some(live) = self.live_piece(key, look, self.marks_of(key, usize::MAX, look), reach) {
             return live;
         }
         let marks = self.marks_of(key, words.len(), look);
         let text = SharedString::from(words.to_string());
-        let styled = StyledText::new(text.clone()).with_highlights(flat(marks));
-        match self.gutter.words.get(key).filter(|_| self.plain.contains_key(key)) {
-            Some(laid) => {
-                let order = self.first_order + self.plain.get(key).map_or(0, |(at, _)| *at);
-                Selectable::new(SharedString::from(format!("blocks-words:{key}")), styled, text, laid.clone(), order).reach(reach).into_any_element()
-            }
-            None => styled.into_any_element(),
+        let styled = StyledText::new(text.clone()).with_highlights(flat(marks.clone()));
+        let id = SharedString::from(format!("blocks-words:{key}"));
+        let placed = self.gutter.words.get(key).filter(|_| self.plain.contains_key(key)).map(|laid| (laid.clone(), self.first_order + self.plain.get(key).map_or(0, |(at, _)| *at)));
+        match (placed, inline) {
+            (Some((laid, order)), None) => Selectable::new(id, styled, text, laid, order).reach(reach).into_any_element(),
+            (Some((laid, order)), Some(line)) => Selectable::new(id, styled, text, laid, order).reach(reach).inline(line, look.clone(), marks).into_any_element(),
+            // Marks are drawn from the words' layout, which only this element does; where the page has not placed the
+            // words they are drawn but not selected.
+            (None, Some(line)) => Selectable::new(id, styled, text, Default::default(), 0).reach(reach).unselectable().inline(line, look.clone(), marks).into_any_element(),
+            (None, None) => styled.into_any_element(),
         }
     }
 

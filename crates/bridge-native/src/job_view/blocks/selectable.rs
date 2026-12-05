@@ -9,8 +9,12 @@ use std::cell::Cell;
 use std::ops::Range;
 use std::rc::Rc;
 
-use gpui::{App, BorderStyle, Bounds, Corners, Edges, Element, ElementId, GlobalElementId, Hitbox, HitboxBehavior, InspectorElementId, IntoElement, LayoutId, PaintQuad, Pixels, Point, SharedString, StyledText, Window};
+use gpui::{App, BorderStyle, Bounds, Corners, Edges, Element, ElementId, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, IntoElement, LayoutId, PaintQuad, Pixels, Point, SharedString, StyledText, Window};
 use gpui_base::{TextSelectionHandle, TextSelectionRegistration, TextSelectionRun};
+
+use super::live::inline::Inline;
+use super::live::inline_runs;
+use crate::look::Look;
 
 /// Where a run of words was laid out in the window, the size of its type and the height of its lines.
 pub(super) type Laid = Rc<Cell<(Bounds<Pixels>, Pixels, Pixels)>>;
@@ -22,18 +26,35 @@ pub(super) struct Selectable {
     laid: Laid,
     order: u64,
     reach: Point<Pixels>,
+    /// Words drawn with inline markdown's marks: their characters, the look and what is marked on them. The runs are
+    /// made when the words are laid out, from the type they stand in.
+    inline: Option<(Inline, Look, Vec<(Range<usize>, Hsla)>)>,
+    /// Whether the words take part in the window's selection.
+    selectable: bool,
 }
 
 impl Selectable {
     /// `order` is the words' place in the window's reading order: a drag selects what lies between its ends in it.
     pub(super) fn new(id: impl Into<ElementId>, styled: StyledText, text: SharedString, laid: Laid, order: u64) -> Self {
-        Selectable { id: id.into(), text, styled, laid, order, reach: Point::default() }
+        Selectable { id: id.into(), text, styled, laid, order, reach: Point::default(), inline: None, selectable: true }
     }
 
     /// How far round the words a press or a drag still lands on them: a table cell's padding, so a drag that starts
     /// beside a cell's words selects from them and not from whatever words come before it on the page.
     pub(super) fn reach(mut self, reach: Point<Pixels>) -> Self {
         self.reach = reach;
+        self
+    }
+
+    /// The words drawn with the marks of `line`, the inline markdown they were read from, and `highlights` over them.
+    pub(super) fn inline(mut self, line: Inline, look: Look, highlights: Vec<(Range<usize>, Hsla)>) -> Self {
+        self.inline = Some((line, look, highlights));
+        self
+    }
+
+    /// The words are drawn but not selected: where the page has not told where they stand in reading order.
+    pub(super) fn unselectable(mut self) -> Self {
+        self.selectable = false;
         self
     }
 }
@@ -85,6 +106,10 @@ impl Element for Selectable {
             let handle = kept.unwrap_or_else(|| TextSelectionHandle::new(text, cx));
             (handle.clone(), handle)
         });
+        if let Some((line, look, highlights)) = &self.inline {
+            let base = window.text_style().to_run(0);
+            self.styled = StyledText::new(self.text.clone()).with_runs(inline_runs(line, &base, look, highlights));
+        }
         let (layout, ()) = self.styled.request_layout(global_id, inspector_id, window, cx);
         (layout, handle)
     }
@@ -95,8 +120,10 @@ impl Element for Selectable {
         self.laid.set((bounds, size, self.styled.layout().line_height()));
         let reached = Bounds::from_corners(bounds.origin - self.reach, bounds.bottom_right() + self.reach);
         let hitbox = window.insert_hitbox(reached, HitboxBehavior::Normal);
-        let registration = TextSelectionRegistration::new(hitbox.clone(), reached).with_document_order(self.order).with_text_bounds(vec![bounds]).with_rendered_element(handle, window, cx);
-        handle.register(registration, window, cx);
+        if self.selectable {
+            let registration = TextSelectionRegistration::new(hitbox.clone(), reached).with_document_order(self.order).with_text_bounds(vec![bounds]).with_rendered_element(handle, window, cx);
+            handle.register(registration, window, cx);
+        }
         hitbox
     }
 
