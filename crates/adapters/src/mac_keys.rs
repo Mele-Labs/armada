@@ -8,7 +8,7 @@ use std::process::{Command, Stdio};
 
 use adapter_traits::Secret;
 
-const SECURITY: &str = "/usr/bin/security";
+pub(crate) const SECURITY: &str = "/usr/bin/security";
 /// The service every key is kept under.
 pub const MAC_KEY_SERVICE: &str = "armada-mac-key";
 /// `security`'s exit when there is no such item.

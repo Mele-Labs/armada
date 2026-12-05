@@ -38,7 +38,7 @@ fn the_installer_is_homebrew_then_npm_then_the_script() {
 
     let brew = script(&dir, "elsewhere/brew", "exit 0");
     let found = CodexInstaller::found_in(&path, &[brew.as_str()]).expect("brew is there");
-    assert_eq!(found.command(), (brew, vec![String::from("install"), String::from("codex")]));
+    assert_eq!(found.command(), (brew, vec![String::from("install"), String::from("--cask"), String::from("codex")]));
     assert_eq!(found.name(), "Homebrew");
 }
 

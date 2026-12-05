@@ -98,7 +98,7 @@ impl Fleet {
                     .or_else(|| models.into_iter().next())
                     .ok_or_else(|| format!("{} offers no model to ask", harness.name()))?;
                 Ok(Reviewing {
-                    client: Arc::new(adapters::CodexAsk::at(codex)),
+                    client: Arc::new(adapters::CodexAsk::at(codex).through(self.harness_setup().proxy())),
                     model: adapter_traits::Model::named(&model).map_err(|why| format!("`{model}` is not a model: {why:?}"))?,
                     ..reviewing
                 })

@@ -20,7 +20,7 @@ The last two are the adapter's names for the two ways in, so Bridge names neithe
 
 ## Install
 
-Homebrew first, at `/opt/homebrew/bin/brew`, `/usr/local/bin/brew` or on the `PATH`; then npm on the `PATH`; then Codex's own install script, fetched with `curl` and run in `/bin/sh`.
+Homebrew first, at `/opt/homebrew/bin/brew`, `/usr/local/bin/brew` or on the `PATH`, as `brew install --cask codex`, which is what Codex's README gives; then npm on the `PATH`; then Codex's own install script, fetched with `curl` and run in `/bin/sh`.
 `installer` names the one a press would run, and is absent once Codex is installed or where this Mac has none of the three, which `install_harness` refuses as `fleet.harness_not_installable`.
 The run has the person's home and the `PATH` a Job is given, no terminal, and ten minutes.
 **Installed means on that `PATH` after**: an installer that exits 0 and leaves Codex elsewhere is `why`.
@@ -39,6 +39,7 @@ Kept, the address and the key go in the macOS Keychain under `armada-codex-proxy
 Every Codex Job started after runs through it: five `--config` values on `codex exec` (`model_provider`, and the provider's `name`, `base_url`, `env_key`, `wire_api = "responses"`) and the key on each turn's environment, read from the Keychain by the turn runner.
 **The key is in no argument, no launch, no log and no file.** A turn that cannot read it fails with a sign-in-again message rather than running on the account.
 `list_models` serves the proxy's list as Codex's models while it is signed in through one.
+A review run or a Judge press on Codex goes through it the same way: the same `--config` values, and the key read from the Keychain by the call's own shell (`security`, then `exec codex`), because a call and its environment are printable and so carry no secret.
 
 Refusals, each a 422: `fleet.harness_unknown`, `fleet.harness_not_installed`, `fleet.harness_proxy_unacceptable` for a URL that is not `http` or `https` or a blank key.
 

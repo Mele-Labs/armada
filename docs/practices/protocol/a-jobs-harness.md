@@ -54,5 +54,6 @@ A Judge press takes `models.judgeHarness`, and has no field of its own yet.
 A run naming either runs again, whatever is kept.
 A harness Fleet does not know is refused 422 `fleet.review_harness_unknown`, and one this machine has not installed 422 `fleet.review_harness_not_installed`, before a bay is leased.
 On Codex the call is `codex exec --json --sandbox read-only` in the bay, with the question on stdin.
+Signed in through a proxy, the call goes through it as a Job's turns do: [a harness installed and signed in](a-harness-installed-and-signed-in.md).
 It has no `--restricted`, so it can read the whole disk, and no refusal of `.armada/` and no turn cap, where the agent CLI has all three.
 That is read from Codex's documentation and not measured. Codex is not installed where it was written.

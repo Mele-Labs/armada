@@ -118,7 +118,7 @@ async fn an_install_runs_the_first_installer_and_codex_is_a_jobs_to_name_after()
     assert!(answered.installing);
 
     eventually(|| async { now(&rig).installed && !now(&rig).installing }).await;
-    assert_eq!(std::fs::read_to_string(&said).unwrap().trim(), "install codex");
+    assert_eq!(std::fs::read_to_string(&said).unwrap().trim(), "install --cask codex");
     assert_eq!(rig.stand_in.codex.lock().unwrap().as_deref(), Some(format!("{bin}/codex").as_str()));
     assert_eq!(now(&rig).why, None);
     // `codex login status` exited 0, so the account reads as signed in.
@@ -183,7 +183,9 @@ async fn a_proxy_is_kept_once_its_models_answer_and_codex_jobs_run_through_it() 
     assert!(!setup.signing_in);
     assert!(!ipc::encode(&setup).unwrap().contains(KEY), "the key was answered");
     assert_eq!(*kept.0.lock().unwrap(), Some((url.clone(), KEY.to_string())));
-    assert_eq!(rig.stand_in.codex_proxy.lock().unwrap().as_ref().map(|proxy| proxy.url().to_string()), Some(url));
+    assert_eq!(rig.stand_in.codex_proxy.lock().unwrap().as_ref().map(|proxy| proxy.url().to_string()), Some(url.clone()));
+    // A review or a Judge press on Codex asks through it too.
+    assert_eq!(rig.fleet.harness_setup().proxy().map(|proxy| proxy.url().to_string()), Some(url));
 
     let runs_on = rig.fleet.models_now().runs_on;
     let on_codex = runs_on.iter().find(|one| one.name == codex()).expect("Codex's models");
@@ -223,5 +225,6 @@ async fn a_refused_key_is_not_kept_and_the_account_sign_in_forgets_a_proxy() {
     assert_eq!(std::fs::read_to_string(&said).unwrap(), "login\nlogin status\n");
     assert_eq!(*kept.0.lock().unwrap(), None);
     assert!(rig.stand_in.codex_proxy.lock().unwrap().is_none());
+    assert_eq!(rig.fleet.harness_setup().proxy(), None);
     assert_eq!(now(&rig).why, None);
 }

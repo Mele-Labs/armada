@@ -38,7 +38,7 @@ const URL_ACCOUNT: &str = "url";
 const KEY_ACCOUNT: &str = "key";
 
 /// The Homebrew name, the npm package, and the install script the upstream README gives.
-const BREW_FORMULA: &str = "codex";
+const BREW_CASK: &str = "codex";
 const NPM_PACKAGE: &str = "@openai/codex";
 const INSTALL_SCRIPT: &str = "curl -fsSL https://chatgpt.com/codex/install.sh | sh";
 
@@ -82,7 +82,7 @@ impl CodexInstaller {
     /// The program and its arguments. The script runs in `/bin/sh` with `curl` found where it was.
     pub fn command(&self) -> (String, Vec<String>) {
         match self {
-            CodexInstaller::Homebrew(brew) => (brew.clone(), vec!["install".into(), BREW_FORMULA.into()]),
+            CodexInstaller::Homebrew(brew) => (brew.clone(), vec!["install".into(), "--cask".into(), BREW_CASK.into()]),
             CodexInstaller::Npm(npm) => (npm.clone(), vec!["install".into(), "-g".into(), NPM_PACKAGE.into()]),
             CodexInstaller::Script(curl) => {
                 let script = INSTALL_SCRIPT.replacen("curl", &shell_quoted(curl), 1);
@@ -198,6 +198,22 @@ pub fn proxy_key_into(
         Ok(None) => Err(format!("{CODEX_PROXY_NAME}'s key is not in the Keychain. Sign Codex in to it again.")),
         Err(why) => Err(format!("{CODEX_PROXY_NAME}'s key could not be read: {why}")),
     }
+}
+
+/// A one-shot call to `codex` with `args`, wrapped so **its own shell reads the proxy's key** from the
+/// Keychain with `security` and puts it on Codex's environment. A call is `Debug` and its
+/// environment carries no secret, so the key goes in neither: it is never in an Armada process.
+/// No key fails the call with a sign-in-again line rather than running on the account.
+pub(crate) fn keyed_through_proxy(security: &str, codex: &str, args: Vec<String>) -> (String, Vec<String>) {
+    let script = format!(
+        "key=$(\"$1\" find-generic-password -s \"$2\" -a \"$3\" -w 2>/dev/null) && [ -n \"$key\" ] \
+         || {{ echo \"$4\" >&2; exit 1; }}; export {CODEX_PROXY_KEY_ENV}=\"$key\"; shift 4; exec \"$@\""
+    );
+    let lost = format!("{CODEX_PROXY_NAME}'s key is not in the Keychain. Sign Codex in to it again.");
+    let mut wrapped = vec![String::from("-c"), script, String::from("codex-ask")];
+    wrapped.extend([security.to_string(), CODEX_PROXY_SERVICE.to_string(), KEY_ACCOUNT.to_string(), lost, codex.to_string()]);
+    wrapped.extend(args);
+    (String::from("/bin/sh"), wrapped)
 }
 
 /// The proxy's address and key, in the person's default keychain.

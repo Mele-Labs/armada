@@ -150,6 +150,15 @@ impl HarnessHeld {
     pub fn proxy_models(&self) -> Option<Vec<String>> {
         self.models().clone().filter(|models| !models.is_empty())
     }
+
+    /// The proxy Codex is signed in through, if it is: what a review or a Judge press on Codex asks through.
+    pub fn proxy(&self) -> Option<CodexProxy> {
+        let held = self.held();
+        match held.signed_in {
+            Some(HarnessSignedIn::Proxy) => held.proxy_url.as_deref().and_then(|url| CodexProxy::at(url).ok()),
+            _ => None,
+        }
+    }
 }
 
 impl Fleet {

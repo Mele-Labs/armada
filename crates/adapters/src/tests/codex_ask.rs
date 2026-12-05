@@ -131,3 +131,83 @@ cat '{}'"#,
     assert!(status.status.success(), "{}", String::from_utf8_lossy(&status.stderr));
     assert_eq!(said.as_deref(), Some(r#"{"findings":[]}"#));
 }
+
+const PROXY_KEY: &str = "sk-proxy-s3cret";
+
+/// A call run as a runner runs it, its question on stdin: what it printed and how it ended.
+fn ran(call: &adapter_traits::JudgeCall) -> std::process::Output {
+    let mut child = Command::new(call.program())
+        .args(call.args())
+        .env_clear()
+        .envs(call.environment().vars().iter().cloned())
+        .current_dir(call.directory().expect("a reading has a directory"))
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("the call starts");
+    child.stdin.take().expect("stdin").write_all(format!("{}\n", call.question()).as_bytes()).expect("asked");
+    child.wait_with_output().expect("it ends")
+}
+
+#[test]
+fn a_codex_ask_through_the_proxy_has_its_key_read_by_its_own_shell_and_carries_it_nowhere() {
+    let dir = Scratch::new();
+    let told = dir.path().join("codex-was-told");
+    // Codex, standing in: it writes the key it was given and its arguments.
+    let codex = script(
+        &dir,
+        "codex",
+        &format!("printf '%s\\n' \"key=${}\" \"$@\" > '{}'", crate::CODEX_PROXY_KEY_ENV, told.display()),
+    );
+    // `security`, standing in: the key for the proxy's own item, and no such item otherwise.
+    let security = script(
+        &dir,
+        "security",
+        &format!(
+            "[ \"$*\" = \"find-generic-password -s {} -a key -w\" ] || exit 44\necho '{PROXY_KEY}'",
+            crate::CODEX_PROXY_SERVICE
+        ),
+    );
+    let proxy = crate::CodexProxy::at("http://127.0.0.1:4000").expect("a proxy");
+    let checkout = dir.folder("checkout");
+    let ask = reading_in(&checkout.to_string_lossy(), Model::named("gpt-5").expect("a model name"));
+    let agent = CodexAsk::at(&codex).through(Some(proxy.clone())).reading_keys_with(&security);
+
+    for call in [agent.render(&ask), agent.render_watched(&ask)] {
+        assert!(!format!("{call:?}").contains(PROXY_KEY), "the key is in the call");
+        let out = ran(&call);
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+        let said = std::fs::read_to_string(&told).expect("Codex ran");
+        let mut lines = said.lines();
+        assert_eq!(lines.next(), Some(format!("key={PROXY_KEY}").as_str()));
+        let args: Vec<&str> = lines.collect();
+        assert_eq!(args.first(), Some(&"exec"));
+        assert_eq!(args.last(), Some(&"-"));
+        for config in proxy.config() {
+            assert!(args.contains(&config.as_str()), "{config} is not in {args:?}");
+        }
+    }
+
+    // Not through a proxy, Codex is started itself and asks nothing of the Keychain.
+    let plain = CodexAsk::at(&codex).reading_keys_with("/nonexistent/security").render(&ask);
+    assert_eq!(plain.program(), codex);
+    assert!(plain.args().iter().all(|arg| !arg.contains("model_provider")), "{:?}", plain.args());
+}
+
+#[test]
+fn a_codex_ask_through_the_proxy_with_no_key_kept_fails_and_says_to_sign_in_again() {
+    let dir = Scratch::new();
+    let codex = script(&dir, "codex", "echo ran > ran; exit 0");
+    let security = script(&dir, "security", "exit 44");
+    let checkout = dir.folder("checkout");
+    let ask = reading_in(&checkout.to_string_lossy(), Model::named("gpt-5").expect("a model name"));
+    let call = CodexAsk::at(&codex)
+        .through(Some(crate::CodexProxy::at("http://127.0.0.1:4000").expect("a proxy")))
+        .reading_keys_with(&security)
+        .render(&ask);
+    let out = ran(&call);
+    assert!(!out.status.success(), "it ran on no key");
+    assert!(String::from_utf8_lossy(&out.stderr).contains("Sign Codex in"), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(!checkout.join("ran").exists(), "Codex was started");
+}

@@ -22,18 +22,43 @@
 use adapter_traits::{Ask, CallProgress, Effort, Heard, JudgeCall, ModelClient};
 use serde::Deserialize;
 
+use crate::codex_setup::{keyed_through_proxy, CodexProxy};
 use crate::codex_turns::CODEX_ON_PATH;
+use crate::mac_keys::SECURITY;
 
 /// Codex, at a path somebody resolved: the one-shot client for reviews and the Judge.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CodexAsk {
     program: String,
+    /// The proxy Codex is signed in through, whose key the call's own shell reads.
+    proxy: Option<CodexProxy>,
+    /// What reads that key: `security`, or a test's stand-in.
+    security: String,
 }
 
 impl CodexAsk {
     /// The CLI at `program`.
     pub fn at(program: impl Into<String>) -> CodexAsk {
-        CodexAsk { program: program.into() }
+        CodexAsk { program: program.into(), proxy: None, security: SECURITY.to_string() }
+    }
+
+    /// The same, asked through `proxy` where Codex is signed in through one.
+    pub fn through(self, proxy: Option<CodexProxy>) -> CodexAsk {
+        CodexAsk { proxy, ..self }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn reading_keys_with(self, security: &str) -> CodexAsk {
+        CodexAsk { security: security.to_string(), ..self }
+    }
+
+    /// The process a render starts: Codex itself, or through a proxy the shell that puts its key
+    /// on Codex's environment first.
+    fn started(&self, args: Vec<String>) -> (String, Vec<String>) {
+        match &self.proxy {
+            None => (self.program.clone(), args),
+            Some(_) => keyed_through_proxy(&self.security, &self.program, args),
+        }
     }
 
     /// The CLI as it installs, resolved on the `PATH`.
@@ -48,13 +73,15 @@ impl CodexAsk {
 
 impl ModelClient for CodexAsk {
     fn render(&self, ask: &Ask) -> JudgeCall {
-        JudgeCall::rendered(ask, &self.program, asking(ask, false)).unattended()
+        let (program, args) = self.started(asking(ask, false, self.proxy.as_ref()));
+        JudgeCall::rendered(ask, &program, args).unattended()
     }
 
     /// The same call, every event a line of stdout. **The one flag that differs**, for
     /// `crate::judge`'s reason: a watched call is not a call with a longer leash.
     fn render_watched(&self, ask: &Ask) -> JudgeCall {
-        JudgeCall::rendered(ask, &self.program, asking(ask, true)).unattended()
+        let (program, args) = self.started(asking(ask, true, self.proxy.as_ref()));
+        JudgeCall::rendered(ask, &program, args).unattended()
     }
 
     fn heard(&self, line: &str) -> Heard {
@@ -63,7 +90,8 @@ impl ModelClient for CodexAsk {
 }
 
 /// The argument list both renders use. Nothing readable in it: the question is on stdin.
-fn asking(ask: &Ask, watched: bool) -> Vec<String> {
+/// Through a proxy, its `--config` values too, as a Job's turns have them.
+fn asking(ask: &Ask, watched: bool, proxy: Option<&CodexProxy>) -> Vec<String> {
     let mut args: Vec<String> = vec!["exec".into()];
     if watched {
         args.push("--json".into());
@@ -84,6 +112,10 @@ fn asking(ask: &Ask, watched: bool) -> Vec<String> {
     if let Some(effort) = ask.model().effort() {
         args.push("--config".into());
         args.push(format!("model_reasoning_effort=\"{}\"", reasoning(effort)));
+    }
+    for config in proxy.map(CodexProxy::config).unwrap_or_default() {
+        args.push("--config".into());
+        args.push(config);
     }
     if let Some(reading) = ask.reads() {
         args.push("-C".into());
