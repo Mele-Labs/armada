@@ -58,7 +58,7 @@ pub static STEPS: &[Step] = &[
     step("At the item's end ↩ adds an item under it", Verb::Keys(&["cmd-right", "enter"]), "textbox", "Draft words"),
     step("The new item's words", Verb::Typed(NEW_ITEM), "group", NEW_ITEM),
     step("⌘← takes the caret to the item's start", Verb::Key("cmd-left"), "textbox", "Draft words"),
-    step("A space typed there stays, before the item's words", Verb::Typed(" "), "textbox", "Draft words"),
+    step("A space typed there stays while the caret is in the item, and goes when it leaves", Verb::Typed(" "), "textbox", "Draft words"),
     step("At the item's end ↩ adds an empty item, with two items under it", Verb::Keys(&["cmd-right", "enter"]), "textbox", "Draft words"),
     step("↩ on the empty item splits the list: a new paragraph stands between its two halves", Verb::Key("enter"), "group", "New paragraph"),
     step("Words typed in it are a paragraph between the lists", Verb::Typed(BETWEEN), "group", BETWEEN),

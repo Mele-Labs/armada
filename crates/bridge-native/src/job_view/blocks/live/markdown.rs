@@ -1124,11 +1124,13 @@ mod tests {
     }
 
     #[test]
-    fn a_space_typed_where_a_piece_starts_is_kept() {
+    fn a_space_typed_where_a_piece_starts_is_kept_while_he_types_and_never_sent() {
         let mut markdown = Markdown::new("Words");
         markdown.edit(Op::Type { piece: 0, at: 0, words: " ".into() }).expect("typed");
-        assert_eq!(markdown.source(), "&#32;Words", "a bare space there would be dropped");
+        assert_eq!(markdown.source(), "&#32;Words", "while the caret is there, a bare space would be dropped");
         assert_eq!(markdown.pieces()[0].line.text, " Words", "it is drawn as a space");
+        assert_eq!(markdown.pieces()[0].line.kept_lead(), 1, "the caret leaving takes it out");
+        assert_eq!(super::super::inline::bare_spaces(markdown.source()), "Words", "what is sent, copied or noted has no escape");
         markdown.edit(Op::Delete { piece: 0, range: 0..1 }).expect("deleted");
         assert_eq!(markdown.source(), "Words", "taken back whole");
     }

@@ -270,6 +270,7 @@ impl LiveText {
         let Some(piece) = self.pieces().iter().position(|piece| piece.id == id) else { return false };
         let at = self.clamped(Spot { piece, at: offset });
         self.go(at, false);
+        self.trim_leads(false, cx);
         window.focus(&self.focus, cx);
         cx.notify();
         true
@@ -338,7 +339,32 @@ impl LiveText {
 
     fn moved(&mut self, to: Spot, select: bool, cx: &mut Context<Self>) {
         self.go(to, select);
+        self.trim_leads(false, cx);
         cx.notify();
+    }
+
+    /// Spaces he typed where a piece's words start, taken out of every piece the caret is not in, or of all with `all`:
+    /// the Markdown keeps one there only as an escape, so a space stays only while the caret is where he typed it. Undo
+    /// does not step through this.
+    fn trim_leads(&mut self, all: bool, cx: &mut Context<Self>) {
+        let mut trimmed = false;
+        for piece in 0..self.pieces().len() {
+            let kept = self.line(piece).map_or(0, inline::Inline::kept_lead);
+            if kept == 0 || (!all && piece == self.caret.piece) {
+                continue;
+            }
+            if self.backend.edit(Op::Delete { piece, range: 0..kept }).is_some() {
+                trimmed = true;
+                if piece == self.caret.piece {
+                    self.caret.at = self.caret.at.saturating_sub(kept);
+                }
+            }
+        }
+        if trimmed {
+            self.caret = self.clamped(self.caret);
+            self.anchor = self.clamped(self.anchor);
+            cx.emit(LiveEvent::Changed { source: self.backend.source().to_string(), blocks: Vec::new(), touched: None });
+        }
     }
 
     // -- edits --------------------------------------------------------------------------------------------------------
@@ -359,6 +385,10 @@ impl LiveText {
         self.anchor = self.caret;
         self.goal_x = None;
         cx.emit(LiveEvent::Changed { source: self.backend.source().to_string(), blocks: done.blocks, touched: done.touched });
+        // ↩ took the caret to the next piece: what it left keeps no space typed where it starts.
+        if after.piece != before.piece {
+            self.trim_leads(false, cx);
+        }
         cx.notify();
         true
     }
@@ -647,6 +677,7 @@ impl LiveText {
             }
             _ => {}
         }
+        self.trim_leads(false, cx);
         self.dragging = clicks == 1;
         cx.notify();
     }
@@ -968,6 +999,8 @@ impl LiveText {
         self.anchor = self.caret;
         self.pending = None;
         self.composing = None;
+        // The caret leaves the words: no piece keeps a space typed where it starts.
+        self.trim_leads(true, cx);
         window.blur(cx);
         cx.emit(LiveEvent::Escaped);
         cx.notify();
@@ -1019,6 +1052,21 @@ impl LiveText {
         let (text, at) = self.shown();
         let index = at + self.composing.as_ref().map_or(0, String::len);
         Some((element::start_of(layout, &text, index)?, layout.line_height()))
+    }
+
+    /// Where the selected words are drawn in the window: none while the words do not hold the keys or none are selected.
+    /// Across a wrap it spans the lines whole.
+    pub(in crate::job_view::blocks) fn selection_drawn(&self, window: &Window) -> Option<Bounds<Pixels>> {
+        if !self.focus.is_focused(window) {
+            return None;
+        }
+        let range = self.selected()?;
+        let piece = self.pieces().get(self.caret.piece)?;
+        let laid = self.laid.borrow();
+        let layout = laid.get(&piece.key)?;
+        let (start, end) = (layout.position_for_index(range.start.min(layout.len()))?, layout.position_for_index(range.end.min(layout.len()))?);
+        let (left, right) = if end.y > start.y { (layout.bounds().left(), layout.bounds().right()) } else { (start.x, end.x) };
+        Some(Bounds::from_corners(gpui::point(left, start.y), gpui::point(right, end.y + layout.line_height())))
     }
 
     /// Where `/` or `@` typed at `spot` is drawn, in the window.
@@ -1276,6 +1324,24 @@ mod tests {
                 assert_eq!(editor.source(), "| A |\n| - |\n| x  y |");
                 assert_eq!(editor.pieces()[cell].line.text, "x  y");
                 assert!(editor.trailing.is_empty());
+            });
+        });
+    }
+
+    /// A space typed where a paragraph's words start stays while the caret is there, and is taken out when it leaves.
+    #[gpui::test]
+    fn a_space_typed_where_words_start_goes_when_the_caret_leaves(cx: &mut gpui::TestAppContext) {
+        let editor = edited(cx, "One\n\nTwo");
+        cx.update(|cx| {
+            editor.update(cx, |editor, cx| {
+                let (one, two) = (0, editor.pieces().iter().position(|piece| piece.line.text == "Two").expect("the second paragraph"));
+                editor.caret = Spot { piece: one, at: 0 };
+                editor.anchor = editor.caret;
+                editor.type_words(" ", None, cx);
+                assert_eq!(editor.pieces()[one].line.text, " One", "drawn while the caret is there");
+                editor.moved(Spot { piece: two, at: 1 }, false, cx);
+                assert_eq!(editor.source(), "One\n\nTwo", "gone once it leaves, so the Markdown needs no escape");
+                assert_eq!(editor.caret, Spot { piece: two, at: 1 });
             });
         });
     }

@@ -720,7 +720,7 @@ impl JobView {
         let refused = page.and_then(|page| page.cards.said.get(&card.id).cloned()).map(|why| super::acts::refusal(look, &card.id, why));
         // Ask for changes opens the build's note under the answers; Send there sends it back with his words.
         let note = page.filter(|page| page.cards.modes.get(card.id.as_str()) == Some(&Mode::Note)).map(|page| {
-            let foot = Foot { ix: SHEET, key: card.id.clone(), asking: true, archivable: false, openable: false, editable: false, commit: true, route: super::ready_card::ANSWER_READY, run: self.ready_run(SHEET, &card, Parts::of(&card)) };
+            let foot = Foot { ix: SHEET, key: card.id.clone(), asking: true, archivable: false, openable: false, commit: true, route: super::ready_card::ANSWER_READY, run: self.ready_run(SHEET, &card, Parts::of(&card)) };
             self.note_under(&foot, true, page, look, cx)
         });
         // While the train runs, the car's tests, and its stage where that is not his build, stand under what it is.
@@ -989,7 +989,7 @@ impl JobView {
                 Act::Cancel => this.close_ask_note(&held, window, cx),
                 _ => {}
             });
-            let foot = Foot { ix: SHEET, key: key.clone(), asking: true, archivable: false, openable: false, editable: false, commit: true, route: "/sessions/items/answer", run };
+            let foot = Foot { ix: SHEET, key: key.clone(), asking: true, archivable: false, openable: false, commit: true, route: "/sessions/items/answer", run };
             self.note_under(&foot, true, page, look, cx)
         })
     }

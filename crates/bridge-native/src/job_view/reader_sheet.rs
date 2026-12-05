@@ -818,6 +818,21 @@ mod tests {
     }
 
     #[gpui::test]
+    fn the_thread_s_draft_card_offers_no_edit_since_open_reaches_its_words(cx: &mut gpui::TestAppContext) {
+        let row = r#"[{"id":"draft:dra-1","text":"Release note for 0.42","since":"2026-11-10T22:02:00Z","source":"draft"}]"#;
+        let (_view, cx) = rooted_job(cx, "drafts", "draft-job", size(px(1400.), px(900.)), |jobs| {
+            let held = ipc::decode::<Vec<ipc::WaitingItem>>("waiting", row.as_bytes()).expect("a waiting row");
+            jobs.iter_mut().find(|one| one.id.as_str() == "draft-job").expect("the job").waiting_for.extend(held);
+        });
+        redraw(cx);
+        assert!(drawn(cx, Role::Article, "Draft: Release note for 0.42"), "the draft's card stands in the thread");
+        assert!(drawn(cx, Role::Button, "Approve"), "it asks");
+        assert!(drawn(cx, Role::Button, "Open"), "Open reads it where its words are edited");
+        assert!(!drawn(cx, Role::Button, "Edit"), "no Edit on the card");
+        assert!(!drawn(cx, Role::TextInput, "Draft text"), "and no box of its raw words");
+    }
+
+    #[gpui::test]
     fn a_draft_bar_has_no_edit_box_since_its_words_are_edited_in_place(cx: &mut gpui::TestAppContext) {
         let (view, cx) = draft_opened(cx);
         assert_eq!(view.read_with(cx, |view, _| view.review_chosen().map(|item| item.kind)), Some(Kind::Draft));

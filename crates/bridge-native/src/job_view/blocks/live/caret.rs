@@ -1,5 +1,5 @@
-//! The caret, drawn over the page by a view of its own. Its blink draws this view again, and the page under it is drawn
-//! from gpui's cache.
+//! The caret, drawn over the page by a view of its own, which also notes where selected words stand. Its blink draws
+//! this view again, and the page under it is drawn from gpui's cache.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -54,6 +54,11 @@ impl Render for Caret {
         gpui::canvas(
             |_, _, _| {},
             move |bounds, _, window, cx| {
+                // Selected words are noted as the caret is, so a walk's ring keeps off what he is working on.
+                if let Some(selected) = editor.read(cx).selection_drawn(window) {
+                    window.with_content_mask(Some(ContentMask { bounds }), |window| crate::labels::note(Role::Mark, "Selection", selected, None, window, cx));
+                    return;
+                }
                 let Some((at, line)) = editor.read(cx).caret_drawn(window) else { return };
                 seen.set(true);
                 let wide = look.length(token::BORDER_WIDTH) * 2.;

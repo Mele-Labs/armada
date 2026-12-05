@@ -292,6 +292,11 @@ impl Inline {
         self.spans.iter_mut().for_each(|span| moved(&mut span.src));
     }
 
+    /// How many spaces start the words that are written as `&#32;` (`kept_spaces`): spaces he typed there.
+    pub fn kept_lead(&self) -> usize {
+        self.chars.iter().take_while(|one| one.one == ' ' && one.src.len() == SPACE.len()).count()
+    }
+
     /// The character at drawn offset `at`: how many stand before it.
     pub fn index(&self, at: usize) -> usize {
         self.chars.partition_point(|one| one.at < at)
@@ -406,6 +411,31 @@ pub fn kept_spaces(markdown: &str) -> String {
     format!("{}{bare}", SPACE.repeat(markdown.len() - bare.len()))
 }
 
+/// Markdown with the spaces `kept_spaces` wrote where words start taken out: what is sent, copied or noted, so he never
+/// sees the escape. A space is kept only while the caret is where he typed it.
+pub fn bare_spaces(markdown: &str) -> String {
+    let mut out = String::with_capacity(markdown.len());
+    // Where words start: a line's start, past its quote, indent and list marker, or a cell's start.
+    let mut starts = true;
+    let mut rest = markdown;
+    while let Some(one) = rest.chars().next() {
+        if starts && rest.starts_with(SPACE) {
+            rest = &rest[SPACE.len()..];
+            continue;
+        }
+        rest = &rest[one.len_utf8()..];
+        out.push(one);
+        starts = match one {
+            '\n' | '|' => true,
+            ' ' | '\t' | '>' => starts,
+            '0'..='9' => starts,
+            '-' | '*' | '+' | '.' | ')' => starts && rest.starts_with(' '),
+            _ => false,
+        };
+    }
+    out
+}
+
 /// Words typed as he sees them, made Markdown: a marker character escaped so it stays a character, a pipe too in a cell.
 /// `after` is the character drawn before them, so an underscore inside a word stays bare.
 pub fn escaped(words: &str, after: Option<char>, cell: bool) -> String {
@@ -489,7 +519,18 @@ mod tests {
         assert!(mark_at("written").has(Marks::ITALIC));
         assert!(mark_at("not").has(Marks::STRIKE));
         assert!(mark_at("here").has(Marks::LINK));
-        assert!(mark_at("*").is_empty(), "an escape draws its character bare");
+        assert_eq!(mark_at("*"), Marks::default(), "an escape draws its character bare");
+    }
+
+    #[test]
+    fn a_kept_space_is_counted_and_never_sent() {
+        assert_eq!(whole("&#32;&#32;Words").kept_lead(), 2, "two spaces he typed where the words start");
+        assert_eq!(whole("Words &#32;here").kept_lead(), 0, "one inside the words is not where they start");
+        assert_eq!(bare_spaces("&#32;Words"), "Words");
+        assert_eq!(bare_spaces("- &#32;A cell keeps to one line\n- b"), "- A cell keeps to one line\n- b", "a list item's words start past its marker");
+        assert_eq!(bare_spaces("1. &#32;&#32;One\n> &#32;Quoted"), "1. One\n> Quoted");
+        assert_eq!(bare_spaces("| a | b |\n| --- | --- |\n| &#32;c | d |"), "| a | b |\n| --- | --- |\n| c | d |", "and a cell's past its pipe");
+        assert_eq!(bare_spaces("Mid &#32;words"), "Mid &#32;words", "one inside the words is his to keep");
     }
 
     #[test]

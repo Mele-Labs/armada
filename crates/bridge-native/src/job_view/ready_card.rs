@@ -505,7 +505,7 @@ impl JobView {
                     window.dispatch_action(Box::new(crate::keymap::Act { id: go.act, slot: 0, digit: go.digit }), cx);
                 }
             }
-            Act::Dismiss | Act::Archive | Act::Edit => {}
+            Act::Dismiss | Act::Archive => {}
         })
     }
 
@@ -723,7 +723,7 @@ impl JobView {
         let asking = standing.asks();
         let job = self.shown.clone().unwrap_or_default();
         let run = self.ready_run(ix, card, parts.clone());
-        let foot = Foot { ix, key: key.clone(), asking, archivable: false, openable: false, editable: false, commit: true, route: ANSWER_READY, run };
+        let foot = Foot { ix, key: key.clone(), asking, archivable: false, openable: false, commit: true, route: ANSWER_READY, run };
         let preview = self.preview_of(card, cx);
         let waits = pending(standing, &preview);
         let ink = look.color(if waits { token::STATUS_AWAITING_REVIEW } else { standing.ink() });

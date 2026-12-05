@@ -57,6 +57,18 @@ pub(in crate::job_view) struct HeldEdits {
     now: String,
 }
 
+impl HeldEdits {
+    /// His text as it goes out: sent, copied, noted or drawn away from his caret, with no space kept where words start.
+    fn sent(&self) -> String {
+        super::live::inline::bare_spaces(&self.now)
+    }
+}
+
+/// Whether two texts read the same, white space aside: a change to spaces alone is no change to send.
+fn same_words(one: &str, two: &str) -> bool {
+    one.split_whitespace().eq(two.split_whitespace())
+}
+
 /// What a draft sent back with notes reads in the thread: each note on its words, then his words on the whole.
 pub(in crate::job_view) fn sent_said(words: &str, notes: &[ItemNote]) -> String {
     let quoted = notes.iter().map(|note| match note.on.as_ref().filter(|on| !on.quote.trim().is_empty()) {
@@ -171,15 +183,16 @@ impl JobView {
     /// Each draft in the shown Job's thread, and the one the review sheet holds, drawn whole; one no longer there let go.
     pub(super) fn drafts_sync(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let edits = &self.block_pages.draft_edits;
-        let rows = |job: &str, items: &[ThreadItem], only: Option<&str>| -> Vec<(String, String, Vec<Block>)> {
+        // `sent` where the draft is drawn away from his caret: his words as they would go out, with no kept space.
+        let rows = |job: &str, items: &[ThreadItem], only: Option<&str>, sent: bool| -> Vec<(String, String, Vec<Block>)> {
             items
                 .iter()
                 .filter_map(|item| match item {
                     ThreadItem::Row { row: SessionRow::Draft { id, title, text, blocks, settled, change: None, .. } } if only.is_none_or(|only| only == id) => {
                         let fixed = settled.as_ref().filter(|settled| settled.how == DraftHow::Fixed).and_then(|settled| settled.words.as_deref());
                         // His edits, while the draft still asks and is the text they were made on.
-                        let edited = edits.get(&draft_key("sheet", job, id)).filter(|held| settled.is_none() && blocks.is_none() && held.was == *text).map(|held| held.now.as_str());
-                        Some((id.clone(), title.clone(), drawn_of(text, blocks.as_ref(), fixed.or(edited))))
+                        let edited = edits.get(&draft_key("sheet", job, id)).filter(|held| settled.is_none() && blocks.is_none() && held.was == *text).map(|held| if sent { held.sent() } else { held.now.clone() });
+                        Some((id.clone(), title.clone(), drawn_of(text, blocks.as_ref(), fixed.or(edited.as_deref()))))
                     }
                     _ => None,
                 })
@@ -187,7 +200,7 @@ impl JobView {
         };
         let mut wanted: Vec<(String, String, Place, String, Vec<Block>)> = Vec::new();
         if let Some(job) = self.shown.clone() {
-            let drafts = self.thread(&job, cx).map(|held| rows(&job, &held.items, None)).unwrap_or_default();
+            let drafts = self.thread(&job, cx).map(|held| rows(&job, &held.items, None, true)).unwrap_or_default();
             for (row, title, blocks) in drafts {
                 wanted.push((draft_key("ask", &job, &row), job.to_string(), Place::Preview, title.clone(), blocks.clone()));
                 wanted.push((draft_key("card", &job, &row), job.to_string(), Place::Draft, title, blocks));
@@ -195,7 +208,7 @@ impl JobView {
         }
         if let Some(item) = self.review_chosen().filter(|item| self.review_open() && item.kind == crate::job_view::review::Kind::Draft) {
             if let Some(row) = item.id.strip_prefix("draft:") {
-                let drafts = self.thread(&item.job, cx).map(|held| rows(&item.job, &held.items, Some(row))).unwrap_or_default();
+                let drafts = self.thread(&item.job, cx).map(|held| rows(&item.job, &held.items, Some(row), false)).unwrap_or_default();
                 wanted.extend(drafts.into_iter().map(|(row, title, blocks)| (draft_key("sheet", &item.job, &row), item.job.clone(), Place::Noted, title, blocks)));
             }
         }
@@ -237,8 +250,8 @@ impl JobView {
         let key = draft_key("sheet", job, row);
         let notes = self.block_pages.draft_notes.get(&key).into_iter().flatten().map(|note| ItemNote { text: note.said.clone(), on: Some(NoteOn { quote: note.quote.clone(), block: note.block.clone() }), request: note.request });
         // Each piece he edited goes as a Request change on its old words, so Ask for changes keeps his edits. A draft sent as
-        // text is one markdown block, which the notes on its words name.
-        let edits = self.block_pages.draft_edits.get(&key).into_iter().flat_map(|held| super::live::markdown::changes("b1", &held.was, &held.now)).map(|change| ItemNote {
+        // text is one markdown block, which the notes on its words name. A change to spaces alone sends nothing.
+        let edits = self.block_pages.draft_edits.get(&key).into_iter().flat_map(|held| super::live::markdown::changes("b1", &held.was, &held.sent())).filter(|change| !same_words(&change.old, &change.new)).map(|change| ItemNote {
             text: format!("Change to: {}", change.new),
             on: Some(NoteOn { quote: change.old, block: change.key.split(['/', '#']).next().unwrap_or_default().to_string() }),
             request: true,
@@ -325,7 +338,7 @@ impl JobView {
     pub(in crate::job_view) fn draft_fixed_words(&self, job: &str, item: &str, cx: &gpui::App) -> Option<String> {
         let row = item.strip_prefix("draft:")?;
         let was = self.draft_markdown(job, item, cx)?;
-        self.block_pages.draft_edits.get(&draft_key("sheet", job, row)).filter(|held| held.was == was && held.now != was).map(|held| held.now.clone())
+        self.block_pages.draft_edits.get(&draft_key("sheet", job, row)).filter(|held| held.was == was).map(HeldEdits::sent).filter(|now| *now != was)
     }
 
     /// His edits to a draft went with his answer, or he answered it as the Job wrote it: they are let go.
@@ -515,6 +528,30 @@ mod tests {
             [("Say what it waits on".to_string(), words.trim().to_string(), "b1".to_string(), false), (format!("Change to: {typed}"), words.clone(), "b1".to_string(), true)],
             "the note on the cell stays, its words still in it, and the edit goes as a Request change on the cell's old words"
         );
+    }
+
+    /// A space he typed where a list item's words start never reaches him as an escape: a change to spaces alone sends no
+    /// note and no edited text, and a change to the words sends them bare, in the note, on Copy and with Approve.
+    #[gpui::test]
+    fn a_kept_space_is_never_sent_and_alone_is_no_change(cx: &mut gpui::TestAppContext) {
+        const JOB: &str = "draft-job";
+        const ITEM: &str = "draft:dra-1";
+        let (view, cx) = rooted_job(cx, "blocks-draft", JOB, size(px(2400.), px(1200.)), |_| {});
+        redraw(cx);
+        let was = view.read_with(cx, |view, cx| view.draft_markdown(JOB, ITEM, cx)).expect("the Job's text");
+        let item = was.lines().find_map(|line| line.strip_prefix("- ")).expect("a list item").to_string();
+        let held = |now: String| HeldEdits { was: was.clone(), now };
+        let spaced = held(was.replacen(&format!("- {item}"), &format!("- &#32;{item}"), 1));
+        view.update(cx, |view, _| view.block_pages.draft_edits.insert(draft_key("sheet", JOB, "dra-1"), spaced));
+        assert!(view.read_with(cx, |view, _| view.draft_item_notes(JOB, ITEM)).is_empty(), "a space alone is no change");
+        assert_eq!(view.read_with(cx, |view, cx| view.draft_fixed_words(JOB, ITEM, cx)), None, "and Approve sends the Job's text");
+        let worded = held(was.replacen(&format!("- {item}"), "- &#32;A cell keeps to one line", 1));
+        view.update(cx, |view, _| view.block_pages.draft_edits.insert(draft_key("sheet", JOB, "dra-1"), worded));
+        let notes = view.read_with(cx, |view, _| view.draft_item_notes(JOB, ITEM));
+        assert!(notes.iter().any(|note| note.text.contains("A cell keeps to one line")), "the edit goes: {notes:?}");
+        assert!(notes.iter().all(|note| !note.text.contains("&#32;")), "with no escape: {notes:?}");
+        let fixed = view.read_with(cx, |view, cx| view.draft_fixed_words(JOB, ITEM, cx)).expect("the edit is held");
+        assert!(fixed.contains("- A cell keeps to one line") && !fixed.contains("&#32;"), "Approve and Copy take it bare: {fixed}");
     }
 
     /// Ask for changes with an edit held sends the edit as a Request change note, and the draft's card in the thread reads
