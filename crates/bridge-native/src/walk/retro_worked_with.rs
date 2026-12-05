@@ -7,7 +7,7 @@ use super::{part, press_on, step, Screen, Step, Verb};
 const JOB: &str = "Snooze a Job until a pull request lands";
 const PART: &str = "What it worked with";
 
-pub static STEPS: [Step; 18] = [
+pub static STEPS: [Step; 19] = [
     press_on("A Job that said it is done holds its retro on the done card", "row", JOB, "button", "Retro"),
     press_on("The retro opens as a tab beside the thread", "button", "Retro", "tab", "Job column: Retro"),
     step("What it worked with comes after the items: each feature and design entry the Job read or changed", Verb::Lead("region", "Retro"), "region", PART),
@@ -19,7 +19,8 @@ pub static STEPS: [Step; 18] = [
     step("A design entry's doc, in this repository's own docs", Verb::Lead("region", "Retro"), "listitem", "Chip"),
     step("Ticked too", Verb::Press, "checkbox", "Tick Doc for Chip"),
     press_on("Talk it over brings the thread forward with a suggestion in its message box, to go over it with the Job", "button", "Talk it over: Observe section for Merge queue", "textbox", "Message"),
-    press_on("The retro's tab brings it back, the ticks kept", "tab", "Job column: Retro", "button", "Send to the Job"),
+    press_on("The retro's tab brings it back, the ticks kept", "tab", "Job column: Retro", "region", "Retro"),
+    step("Send to the Job stands in view again", Verb::Lead("region", "Retro"), "button", "Send to the Job"),
     press_on("Send to the Job gives it the ticked ones. Each says it is with the Job until it lands", "button", "Send to the Job", "status", "With this Job until it lands: Test section for Snooze a Job"),
     step("The Job holds the doc too; what was not ticked can still be ticked and sent", Verb::Lead("region", "Retro"), "status", "With this Job until it lands: Doc for Chip"),
     part("A Job that touched nothing catalogued", Screen::Jobs, "retro-worked-empty", "row", JOB),
