@@ -590,6 +590,22 @@ async fn notes_on_a_walk_read_as_changing_until_the_turn_ends_and_a_build_of_a_n
     assert_eq!(ready.noted.map(|noted| noted.on), Some(first), "his notes stay through the build, on the commit he wrote them on");
 }
 
+/// A batch of one note is sent as a single note, and it marks the walk changing as a batch of two does.
+#[tokio::test]
+async fn one_note_sent_on_a_walk_marks_it_changing() {
+    let (rig, id) = walking().await;
+    let note = br#"{"session_id":"S1","said":"too tight","address":"armada://walk/sidebar",
+        "place":{"selector":"sidebar > row","element":{"tag":"row","text":"Jobs"},"location":"/"},"state":{}}"#;
+    let note: ipc::SendSessionNote = ipc::decode_body("a note", note).expect("the note the app sends");
+    assert_eq!(note.note.address, URL);
+
+    let notes = ipc::SendSessionNotes { session_id: id.clone(), notes: vec![note.note] };
+    api::HostedSessions::send_session_notes(std::sync::Arc::clone(&rig.fleet), notes).await.expect("sent");
+
+    let noted = build_of(&rig, &id, URL).await.and_then(|build| build.noted);
+    assert_eq!(noted.map(|noted| noted.changing), Some(true), "the walk reads as being changed");
+}
+
 /// What pruning leaves: an open walk's build and its Job's tree, and nothing once the walk ends.
 #[tokio::test]
 async fn an_open_walk_holds_its_build_and_its_jobs_tree_until_it_ends() {
