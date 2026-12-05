@@ -383,6 +383,8 @@ mod needs_first;
 mod model_downshift;
 /// The agents' account signed out, for the whole Fleet.
 mod agent_sign_in;
+/// A harness Fleet installs and signs in on Bridge's press.
+mod harness_setup;
 /// What fills a session's context window.
 mod context_breakdown;
 /// What a session's agent knows, was told, and used each turn, and where each came from.
@@ -1018,6 +1020,7 @@ pub use model_downshift::{
     ModelDownshift, ModelDownshiftState,
 };
 pub use agent_sign_in::AgentSignIn;
+pub use harness_setup::{HarnessProxy, HarnessSetup, HarnessSetups, HarnessSignedIn, InstallHarness, SignInHarness};
 pub use plan_usage::{
     PlanUsage, PlanWindow,
 };

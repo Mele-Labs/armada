@@ -63,6 +63,9 @@ pub struct Host {
     /// The Codex CLI, where it is installed: what a hosted Job given it runs on in place of the
     /// agent CLI. Drones, the Judge and the scout stay on `agent_binary`.
     pub codex_binary: Option<String>,
+    /// The proxy Codex is signed in through, read from the Keychain at the start, where it is.
+    /// Moved by a sign-in from Bridge: `crate::harness_setup`.
+    pub codex_proxy: Option<adapters::CodexProxy>,
     /// What a hosted Job given no harness runs on: `harness.agent`, where it is installed.
     pub harness: adapters::HostedHarness,
     /// The loopback port Fleet is listening on.
@@ -308,6 +311,10 @@ impl Fleet {
         let started_at = fittings.clock.now().as_str().to_string();
         let home = fittings.host.home.clone();
         let sign_in = crate::session_host::signed_out::SignInRun::of(&fittings.host);
+        let harness_setup = crate::harness_setup::HarnessHeld::running(
+            crate::harness_setup::SetupRun::of(&fittings.host),
+            fittings.host.codex_proxy.as_ref(),
+        );
         let sessions = crate::session_host::Hosts::hosted_by(
             Arc::new(crate::session_host::ProcessHost::on_this_machine(
                 &fittings.host,
@@ -387,6 +394,7 @@ impl Fleet {
             home_held: Default::default(),
             downshift: Default::default(),
             agent_sign_in: crate::session_host::signed_out::Held::running(sign_in),
+            harness_setup,
             events: fittings.events,
             sessions,
             session_runs: Default::default(),

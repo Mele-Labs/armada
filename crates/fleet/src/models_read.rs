@@ -108,7 +108,7 @@ impl Fleet {
     }
 
     /// Every harness a Job may run on, each with the models it takes: the agent CLI's as
-    /// `offered` has them, and Codex's as [`adapters::codex_models`] reads them.
+    /// `offered` has them, and Codex's as its proxy listed them or [`adapters::codex_models`] reads them.
     fn harnesses_now(&self, offered: &[OfferedModel], read: &ModelsRead) -> Vec<HarnessChoice> {
         let processes = self.hosts().processes();
         let default = processes.default_harness();
@@ -119,7 +119,11 @@ impl Fleet {
                     HostedHarness::AgentCli => (offered.to_vec(), read.clone()),
                     HostedHarness::Codex => {
                         let codex = processes.codex_path().filter(|_| processes.installed(harness));
-                        let (names, why) = adapters::codex_models(codex.as_deref(), adapters::ask_codex_models);
+                        // Signed in through a proxy, the models are the ones it listed: `crate::harness_setup`.
+                        let (names, why) = match self.harness_setup().proxy_models() {
+                            Some(listed) if codex.is_some() => (listed, None),
+                            _ => adapters::codex_models(codex.as_deref(), adapters::ask_codex_models),
+                        };
                         let models = names
                             .into_iter()
                             .map(|name| OfferedModel {

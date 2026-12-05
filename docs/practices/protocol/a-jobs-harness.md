@@ -28,8 +28,9 @@ A switch back to the agent CLI first sets its old transcript aside (`<id>.jsonl.
 Otherwise the agent CLI gets the Session model, and Codex gets no `--model` and runs on its own default.
 Switching off a model on the Models page moves no Job that is on Codex.
 
-**Codex's models are not read yet.** `codex exec` lists none, and a bare word after `codex` opens its terminal UI, so Fleet offers the built-in names, `gpt-5-codex` then `gpt-5`, with `read` saying why.
+**Codex's own models are not read.** `codex exec` lists none, and a bare word after `codex` opens its terminal UI, so Fleet offers the built-in names, `gpt-5-codex` then `gpt-5`, with `read` saying why.
 `adapters::ask_codex_models` is where a way to ask goes once one is measured.
+Signed in through a proxy, Codex's models are the proxy's own list, read from its `/v1/models`: [a harness installed and signed in](a-harness-installed-and-signed-in.md).
 
 A Job moved to a repository, and a Job's successor, keep the harness.
 A fork does not: it copies the agent CLI's conversation, so it runs on the machine's own.

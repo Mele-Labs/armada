@@ -96,6 +96,7 @@ pub fn fitted_over(
             // Fleet's host with `hosting_sessions_on` first.
             agent_binary: "the-agent".to_string(),
             codex_binary: None,
+            codex_proxy: None,
             harness: adapters::HostedHarness::AgentCli,
             // A port nothing is listening on. Attribution is planted in these
             // fixtures, so this is the other half of a pair no fake ever

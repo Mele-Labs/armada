@@ -53,6 +53,10 @@ pub struct StandIn {
     pub outlives: AtomicBool,
     /// Every harness is installed, so a Job may be started on any of them.
     pub every_harness: AtomicBool,
+    /// Where Codex was installed while Fleet ran, which installs it.
+    pub codex: Mutex<Option<String>>,
+    /// The proxy every Codex Job from now on runs through.
+    pub codex_proxy: Mutex<Option<adapters::CodexProxy>>,
 }
 
 pub struct Shared(pub Arc<StandIn>);
@@ -86,7 +90,21 @@ impl Processes for Shared {
     }
 
     fn installed(&self, harness: adapters::HostedHarness) -> bool {
-        self.0.every_harness.load(Ordering::SeqCst) || harness == adapters::HostedHarness::AgentCli
+        self.0.every_harness.load(Ordering::SeqCst)
+            || harness == adapters::HostedHarness::AgentCli
+            || self.0.codex.lock().unwrap().is_some()
+    }
+
+    fn codex_path(&self) -> Option<String> {
+        self.0.codex.lock().unwrap().clone()
+    }
+
+    fn codex_installed_at(&self, at: String) {
+        *self.0.codex.lock().unwrap() = Some(at);
+    }
+
+    fn codex_through(&self, proxy: Option<adapters::CodexProxy>) {
+        *self.0.codex_proxy.lock().unwrap() = proxy;
     }
 }
 

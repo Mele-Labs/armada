@@ -318,6 +318,13 @@ pub async fn serve(repository: Option<PathBuf>) -> Result<(), Box<dyn Error>> {
         let fleet = Arc::clone(&fleet);
         async move { fleet.models_asked().await }
     });
+    // Where the second harness's proxy key is kept, and where its sign-in stands, read the same way:
+    // after the listener is up, said on the stream once it is in.
+    fleet.keeping_proxy_keys_with(Arc::new(adapters::CodexProxyKeys));
+    tokio::spawn({
+        let fleet = Arc::clone(&fleet);
+        async move { fleet.harness_sign_in_read().await }
+    });
     // The browser the Playwright tool drives, installed once per start where this Mac has none. A
     // Job started after it ends is told the shell; one started before is told how to install it.
     tokio::task::spawn_blocking(move || {
@@ -669,6 +676,16 @@ fn assemble(
         harness,
         models,
     } = facts;
+    // The proxy the second harness signs in through, kept in the Keychain by a sign-in before this
+    // start. Asked only where that harness is installed, so a Mac without it never asks the Keychain.
+    let codex_proxy = match codex.as_ref().map(|_| adapters::CodexProxyKeys.proxy()) {
+        Some(Ok(proxy)) => proxy,
+        Some(Err(why)) => {
+            eprintln!("  the harness's proxy was not read from the Keychain: {why}");
+            None
+        }
+        None => None,
+    };
 
     // The machine directory was created before the store was opened in it.
     // Where Fleet keeps its own copy of a Job's attachments, outside every
@@ -746,6 +763,7 @@ fn assemble(
             // `#943`.
             agent_binary: judge_binary.clone(),
             codex_binary: codex,
+            codex_proxy,
             harness,
             // The port the listener actually bound, which is the same one
             // written into `mcp.json` above — one value, so a Drone's

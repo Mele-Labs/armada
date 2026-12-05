@@ -39,6 +39,7 @@ mod concurrently;
 mod conversing;
 mod codex_ask;
 mod codex_launch;
+mod codex_setup;
 mod delivery;
 mod edited;
 mod existing_setup;

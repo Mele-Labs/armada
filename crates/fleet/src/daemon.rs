@@ -110,6 +110,8 @@ pub struct Fleet {
     downshift: crate::model_downshifting::Holding,
     /// The agents' account signed out, for every Job at once. In memory. See [`crate::session_host::signed_out`].
     agent_sign_in: crate::session_host::signed_out::Held,
+    /// Codex's install and sign-in. In memory. See [`crate::harness_setup`].
+    harness_setup: crate::harness_setup::HarnessHeld,
     events: api::Broadcaster,
     /// The sessions Fleet hosts for Bridge. See [`crate::session_host`].
     sessions: crate::session_host::Hosts,

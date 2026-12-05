@@ -141,6 +141,7 @@ impl Fleet {
             | Event::PlanUsageChanged(_)
             | Event::ModelDownshiftChanged(_)
             | Event::AgentSignInChanged(_)
+            | Event::HarnessSetupChanged(_)
             | Event::ReviewRunChanged { .. }
             | Event::ReviewListsChanged(_)
             | Event::ReviewWalkChanged { .. }

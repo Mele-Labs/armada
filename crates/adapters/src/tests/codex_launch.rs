@@ -6,7 +6,7 @@ use ipc::SessionMode;
 use super::harness::value_after;
 use crate::hosted_session::HostedLaunch;
 
-fn launching(model: Option<&str>) -> HostedLaunch {
+pub(super) fn launching(model: Option<&str>) -> HostedLaunch {
     HostedLaunch::at(
         "/repos/armada",
         "7b1f3c52-9a40-4d27-8c1e-3f0d5a6b9e11",

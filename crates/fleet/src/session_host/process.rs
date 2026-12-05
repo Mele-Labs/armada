@@ -14,7 +14,7 @@
 //! that restarts finds the keeper again with [`Processes::reattach`].
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use adapter_traits::{DroneEvent, McpConfig};
@@ -143,6 +143,13 @@ pub trait Processes: Send + Sync + 'static {
     fn codex_path(&self) -> Option<String> {
         None
     }
+
+    /// Codex was installed at `at` while Fleet ran: a Job may name it from now on.
+    fn codex_installed_at(&self, _at: String) {}
+
+    /// Every Codex Job started from now on runs through `proxy`, or on Codex's own account where
+    /// it is `None`. A Job already running keeps what it started with.
+    fn codex_through(&self, _proxy: Option<adapters::CodexProxy>) {}
 }
 
 /// The agent CLI, as a live process under Fleet.
@@ -161,8 +168,11 @@ pub struct ProcessHost {
     port: u16,
     /// Where each Job's scratch folder is: `crate::scratch`.
     attachments: PathBuf,
-    /// The Codex CLI, where it is installed: what a Job given it runs on in place of `agent`.
-    codex: Option<String>,
+    /// The Codex CLI, where it is installed: what a Job given it runs on in place of `agent`. Moved
+    /// by an install from Bridge.
+    codex: RwLock<Option<String>>,
+    /// The proxy a Codex Job runs through, where Codex is signed in to one.
+    codex_proxy: RwLock<Option<adapters::CodexProxy>>,
     /// What a Job given no harness runs on.
     harness: HostedHarness,
 }
@@ -268,7 +278,8 @@ impl ProcessHost {
             width,
             port: host.port,
             attachments: PathBuf::from(&host.attachments_dir),
-            codex: host.codex_binary.clone(),
+            codex: RwLock::new(host.codex_binary.clone()),
+            codex_proxy: RwLock::new(host.codex_proxy.clone()),
             harness: host.harness,
         }
     }
@@ -389,14 +400,23 @@ impl Processes for ProcessHost {
             false => hosted,
         };
         keepers_made(&self.keepers, Path::new(&self.home), Path::new(PRIVATE_ROOT))?;
-        let launch = match (start.harness, &self.codex) {
+        let codex = self.codex_path();
+        let proxy = self.codex_proxy.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone();
+        let launch = match (start.harness, &codex) {
             (HostedHarness::Codex, Some(codex)) => {
                 let thread = self.keepers.join(format!("{}.codex-thread", start.session));
                 // A Job switched onto it starts a thread of its own, not one it left before.
                 if !start.resuming {
                     let _ = std::fs::remove_file(&thread);
                 }
-                adapters::render_codex(&hosted, codex, &self.exe.to_string_lossy(), DOOR_ARGS, &thread.to_string_lossy())
+                adapters::render_codex_through(
+                    &hosted,
+                    codex,
+                    &self.exe.to_string_lossy(),
+                    DOOR_ARGS,
+                    &thread.to_string_lossy(),
+                    proxy.as_ref(),
+                )
             }
             (HostedHarness::Codex, None) => return Err(not_installed(start.harness)),
             (HostedHarness::AgentCli, _) => self.agent.render_hosted_session(&hosted),
@@ -460,11 +480,19 @@ impl Processes for ProcessHost {
     }
 
     fn installed(&self, harness: HostedHarness) -> bool {
-        harness == HostedHarness::AgentCli || self.codex.is_some()
+        harness == HostedHarness::AgentCli || self.codex_path().is_some()
     }
 
     fn codex_path(&self) -> Option<String> {
-        self.codex.clone()
+        self.codex.read().unwrap_or_else(std::sync::PoisonError::into_inner).clone()
+    }
+
+    fn codex_installed_at(&self, at: String) {
+        *self.codex.write().unwrap_or_else(std::sync::PoisonError::into_inner) = Some(at);
+    }
+
+    fn codex_through(&self, proxy: Option<adapters::CodexProxy>) {
+        *self.codex_proxy.write().unwrap_or_else(std::sync::PoisonError::into_inner) = proxy;
     }
 }
 
@@ -523,7 +551,8 @@ mod tests {
             width: checks_runner::CheckWidth::read(1),
             port: 1,
             attachments: home.path().join("attachments"),
-            codex: None,
+            codex: RwLock::new(None),
+            codex_proxy: RwLock::new(None),
             harness: HostedHarness::AgentCli,
         };
 
