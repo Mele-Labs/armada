@@ -269,6 +269,7 @@ If your change touches `crates/ipc`, the route table in
 | [One running task stopped from its row: `stop_running`, and `id` and `pid` on `RunningWork`](protocol/stopping-one-running-task.md) |
 | [A pull request's file, read whole at its head or its base: `get_pull_request_file_content`](protocol/a-pull-request-file-read-whole-at-its-head-or-base.md) |
 | [A thread on several lines](protocol/a-thread-on-several-lines.md) |
+| [A file in any copy, read and saved: `read_file`, `save_file`, `start_job_with_edit`](protocol/a-file-in-any-copy-read-and-saved.md) |
 | [Open questions](#open-questions) |
 
 ## A pinned note, sent whole: `send_session_note`
