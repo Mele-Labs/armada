@@ -50,7 +50,10 @@ markdown = "=1.0.0"
 # A diff's code is coloured by syntect's grammars, the version gpui-component's own `syntect` backend
 # names, without its theme: only scopes are read, and each scope takes a token. `regex-fancy` is pure
 # Rust, so no C library builds.
-syntect = { version = "=5.3.0", default-features = false, features = ["parsing", "default-syntaxes", "regex-fancy"] }
+syntect = { version = "=5.3.0", default-features = false, features = ["parsing", "regex-fancy"] }
+# syntect's own grammars have no TypeScript, TSX or TOML. two-face ships bat's set, which has them and
+# every language syntect's own set has, as a prebuilt dump, so it replaces syntect's default grammars.
+two-face = { version = "=0.5.3", default-features = false, features = ["syntect-fancy"] }
 # The wire, linked and never copied: the protocol ID covers this crate.
 ipc = { path = "../ipc" }
 # The log envelope's own type, so a line from here joins to a line from Fleet.

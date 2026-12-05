@@ -205,6 +205,17 @@ async fn a_caller_that_sends_no_origin_is_answered_as_before() {
     );
 }
 
+/// A Job asks `get_health` which build answered: the commit, when it started and the age of its binary.
+#[tokio::test]
+async fn health_names_the_build_that_answered() {
+    let app = wired();
+    let health = answered(&app, asked("GET", "/health", false)).await;
+    assert_eq!(health.status, StatusCode::OK, "{}", health.body);
+    assert!(health.body.contains(r#""commit":"0123456789abcdef0123456789abcdef01234567""#), "{}", health.body);
+    assert!(health.body.contains(r#""started_at":"2026-12-05T10:00:00.000Z""#), "{}", health.body);
+    assert!(health.body.contains(r#""binary_built_at":"2026-12-05T09:00:00.000Z""#), "{}", health.body);
+}
+
 /// The door re-dispatches every tool call into the same surface. It carries no
 /// header from the call that reached it, so a session that is not a browser
 /// stays one all the way through.

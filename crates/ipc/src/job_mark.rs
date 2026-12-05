@@ -83,6 +83,12 @@ pub fn asks_him(item: &WaitingItem) -> bool {
     !item.options.is_empty() || item.approves || item.act.as_ref().is_some_and(|act| act.kind == WaitingActKind::Answer)
 }
 
+/// Whether he can act on an item now. One still being made (a slot *Add a slot* is making, a walk still building)
+/// stands on his list for him to see the wait, and asks nothing of him until it is made.
+pub fn acts_now(item: &WaitingItem) -> bool {
+    item.creating_since.is_none()
+}
+
 /// The kind of one item. **Exhaustive on the source, with no fallback**, so a new `WaitingSource` is not built
 /// until it is placed. An `agent` item is read by its act, a `document` by whether it is only to read, and a
 /// `replied` item by whether it names a pull request to open.

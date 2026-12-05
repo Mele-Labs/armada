@@ -1134,8 +1134,9 @@ pub struct WaitingItem {
     /// or a person holds every slot, and the call then reads as two choices and no rows.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub holders: Vec<crate::slot_choice::SlotHolder>,
-    /// On a `slot_choice` item only: when Fleet began making the slot *Add a slot* asked for. While it
-    /// is present the Job's call stays on the list for the person to see the wait, and asks for nothing.
+    /// On a `slot_choice` item, when Fleet began making the slot *Add a slot* asked for; on a `walk` item,
+    /// when the build of a native walk still building began. While it is present the item stays on the
+    /// list for the person to see the wait, and asks for nothing (`acts_now`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub creating_since: Option<Instant>,
     /// On a `slot_choice` item only: why the last slot Fleet tried to make was not made. Gone the next

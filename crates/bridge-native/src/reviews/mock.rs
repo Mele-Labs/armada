@@ -146,6 +146,7 @@ fn thread(id: &str, path: &str, line: u64, said: &[(&str, &str)]) -> PullReviewT
         id: id.into(),
         path: path.into(),
         line: Some(line),
+        start_line: None,
         side: DiffSide::Right,
         resolved: false,
         comments: said

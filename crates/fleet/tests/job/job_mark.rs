@@ -242,10 +242,17 @@ async fn ended(rig: &Rig, said: &str) -> SessionId {
     id
 }
 
-/// A Ready to try card of the Job's branch, open in its thread.
-async fn a_card_open(rig: &Rig, id: &SessionId) {
+/// A Ready to try card of the Job's branch, offered and not yet checked.
+async fn a_card_offered(rig: &Rig, id: &SessionId) {
     let at = rig.fleet.now();
     rig.fleet.store().lock().await.keep_preview_offered(id.as_str(), "armada/one", "abc1234", "Keeps one thing", None, &[], at.as_str()).expect("offered");
+}
+
+/// A Ready to try card of the Job's branch, its check passed, open in its thread.
+async fn a_card_open(rig: &Rig, id: &SessionId) {
+    a_card_offered(rig, id).await;
+    let at = rig.fleet.now();
+    rig.fleet.store().lock().await.keep_preview_checked(id.as_str(), "armada/one", "abc1234", "ready", None, &[], at.as_str()).expect("checked");
 }
 
 /// The card asks him itself: a closing line that only says the Job waits on it is no new ask, so the Job
@@ -256,6 +263,15 @@ async fn a_reply_that_only_points_at_the_open_ready_to_try_card_leaves_the_job_r
     let id = ended(&rig, "Built it.\n\nStill waiting for your Looks good on the Ready to try card.").await;
     a_card_open(&rig, &id).await;
     assert_eq!(mark(&rig, &id).await, reads(JobState::Ready, JobLamp::Ready, JobGroup::Ready));
+}
+
+/// A card still being checked raises no Ready to try yet, and a line that only points at it asks nothing either.
+#[tokio::test]
+async fn a_reply_that_only_points_at_a_card_still_being_checked_does_not_need_him() {
+    let rig = rig_placing(None);
+    let id = ended(&rig, "Built it.\n\nStill waiting for your Looks good on the Ready to try card.").await;
+    a_card_offered(&rig, &id).await;
+    assert_ne!(mark(&rig, &id).await.group, JobGroup::Needs);
 }
 
 /// A question of its own beside the open card still needs him.

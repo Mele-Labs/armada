@@ -890,6 +890,10 @@ impl SettingsOverlay {
         if entry.body == Body::Features {
             cards.extend(self.reach_card(spread, look, window, cx));
         }
+        // A setting that changes how code looks draws the code beside it.
+        if entry.id == "bridge:code" {
+            cards.push(self.code_preview(look, cx));
+        }
         self.rows_page(entry, rows::purpose_of(entry).into(), true, notes, cards, look, window, cx)
     }
 

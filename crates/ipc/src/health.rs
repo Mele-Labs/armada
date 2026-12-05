@@ -43,6 +43,25 @@ pub struct FleetHealth {
     /// older than the reclaim, and from one that has not yet read the disk.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disk: Option<DiskHealth>,
+    /// The build this Fleet process is running. Absent from a Fleet older than this field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build: Option<FleetBuild>,
+}
+
+/// Which build of Fleet answered, so a Job can tell whether the Fleet it talks to is the one it just
+/// asked for, or the binary on disk has moved on past it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FleetBuild {
+    /// The commit this process was built from, 40 hex digits, as `restart-commit` held it when the
+    /// process started or the restart that started it wrote it. Absent where Fleet cannot tell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
+    /// When this process started, RFC 3339 as every wire time.
+    pub started_at: String,
+    /// The modified time of the running executable's file now, RFC 3339. After `started_at` means
+    /// the binary on disk is newer than the process. Absent where the file cannot be read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub binary_built_at: Option<String>,
 }
 
 /// The disk under the first served repository, against the two floors Fleet holds it to.

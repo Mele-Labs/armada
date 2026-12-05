@@ -55,7 +55,8 @@ pub fn silent(home: &str, path: &str, taken: &str) -> String {
     let harness_version = adapters::HeadlessAgent::on_path().version_within(path, VERSION_WITHIN);
     debug_report::render(&Facts {
         home: home.to_string(),
-        install: adapters::debug_facts::install_of(path, harness_version),
+        // No Fleet answered, so no running build is known: `started_at` reads `none` in the report.
+        install: adapters::debug_facts::install_of(path, harness_version, ipc::FleetBuild { commit: None, started_at: "none".to_string(), binary_built_at: None }),
         fleet: None,
         trouble: adapters::debug_facts::recent_log(Path::new(home), taken),
         taken: taken.to_string(),

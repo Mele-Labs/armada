@@ -608,8 +608,9 @@ export type WaitingItem = {
    */
   holders?: SlotHolder[];
   /**
-   * On a `slot_choice` item only: when Fleet began making the slot *Add a slot* asked for. While it
-   * is present the Job's call stays on the list for the person to see the wait, and asks for nothing.
+   * On a `slot_choice` item, when Fleet began making the slot *Add a slot* asked for; on a `walk` item,
+   * when the build of a native walk still building began. While it is present the item stays on the
+   * list for the person to see the wait, and asks for nothing (`acts_now`).
    */
   creating_since?: Instant;
   /**

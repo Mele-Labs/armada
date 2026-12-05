@@ -73,7 +73,7 @@ fn state_of(record: &SessionRecord, thread: &Thread, read: bool) -> JobState {
     // What he must answer reads over a turn or a subagent still at work: an agent's question or approval, a quiz
     // round, an open card. Built work to look at, and a thing for him to do, leave the Job reading as it works.
     let holds_him = |one: &&ipc::WaitingItem| match one.source {
-        WaitingSource::SlotChoice => one.creating_since.is_none(),
+        WaitingSource::SlotChoice => ipc::acts_now(one),
         WaitingSource::Delivery | WaitingSource::Plan | WaitingSource::TaskDone | WaitingSource::Sketch | WaitingSource::Component | WaitingSource::Document => true,
         WaitingSource::Agent | WaitingSource::Quiz => asks_him(one),
         WaitingSource::AskCard => !held_above,

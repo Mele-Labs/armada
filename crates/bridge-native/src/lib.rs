@@ -82,6 +82,7 @@ mod page_note;
 mod mock;
 mod mock_parts;
 mod mock_margin;
+mod mock_pull_files;
 mod move_to_mac;
 mod move_to_project;
 mod new_project;

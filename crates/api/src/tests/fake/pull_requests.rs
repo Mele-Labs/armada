@@ -135,6 +135,16 @@ impl PullRequestPanel for FakeDaemon {
         })
     }
 
+    async fn get_pull_request_file_content(
+        &self,
+        _manifest_id: ManifestId,
+        _number: u64,
+        path: String,
+        side: ipc::PullRequestSide,
+    ) -> Result<ipc::RepositoryFile, Refusal> {
+        Ok(ipc::RepositoryFile::Text { text: format!("{path} at {side:?}"), media_type: "text/plain".into() })
+    }
+
     async fn get_pull_request_patches(
         &self,
         manifest_id: ManifestId,
