@@ -18,7 +18,7 @@ const SCENE: &str = r#"{"nodes":[{"id":"a","kind":"box","x":0,"y":0,"title":"Bay
 const PAGE: &str = "<html><head><title>Flaky tests</title></head><body><h1>Flaky tests</h1><p>lease_clock drifts</p></body></html>";
 
 fn note(text: &str, on: Option<(&str, &str)>) -> ItemNote {
-    ItemNote { text: text.into(), on: on.map(|(quote, block)| NoteOn { quote: quote.into(), block: block.into() }) }
+    ItemNote { text: text.into(), on: on.map(|(quote, block)| NoteOn { quote: quote.into(), block: block.into() }), request: false }
 }
 
 /// A sketch of `title` waits on him, and he sends it back with `notes`. What the Job was sent.
