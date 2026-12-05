@@ -47,7 +47,7 @@ decision, 1 Dec 2026. The reader says what can be done with the item.
 
 | `reader` | Means | His acts |
 | --- | --- | --- |
-| `owner` | The fix is a change to Armada, to Kit or to the repository, or work the Job missed | Resolve now, File, Drop |
+| `owner` | The fix is a change to Armada, to Kit or to the repository, or work the Job missed | File, Drop and Resolve alone, and a tick for Start one Job or File for cleanup |
 | `future_jobs` | Later Jobs of the repository need to know something. `fix` is the line | Keep, which puts the line in the [Logbook](logbook.md), or Drop |
 | `first_mate` | How the first mate should start, brief or order his Jobs. `fix` is the line | Keep or Drop |
 
@@ -111,12 +111,14 @@ Every item starts `open`.
 
 | Act | Operation |
 | --- | --- |
-| Resolve now | `start_lesson_session`: starts a Job and sends it the item, with no second approval |
+| Resolve alone | `start_lesson_session`: starts a Job and sends it the item, with no second approval |
+| Start one Job | `start_lessons_session`: starts one Job and sends it every ticked item |
+| File for cleanup | `start_lessons_session`, where the repository keeps a cleanup queue: files each ticked item there, and starts no Job |
 | File | `file_lesson`: files a beads issue |
 | Keep | `keep_lesson`: teaches the Logbook the line, by the road Teach takes, or accepts a `first_mate` item |
 | Drop | `disagree_lesson` |
 
-**Resolve now, Start Job on the Retros page, starts a Job on the item.**
+**Resolve alone, Start Job on the Retros page, starts a Job on the item.**
 `start_lesson_session` sends the Job the item as its first message. A
 `manifest` fix goes to the repository the item's own Job was started in, and
 an `armada` fix to Armada's own repository, the Manifest named `armada`. Where
@@ -138,7 +140,7 @@ words for why; pressing again answers with that Job, sets `send_failed`
 again, and sends nothing. An item already answered, or discarded, answers 409
 `fleet.lesson_not_open`.
 
-**File files the item where Resolve now would work on it**: its title, what happened,
+**File files the item where Resolve alone would work on it**: its title, what happened,
 the fix and the source Job. A repository with no tracker is refused with
 `fleet.lesson_not_filable`, and a tracker that refuses leaves the item open
 (`fleet.lesson_not_filed`). **Keep puts the line in the Logbook of the repository the
@@ -146,6 +148,27 @@ item's Job was in**, with the item's first cite as its evidence, and what Teach
 refuses it refuses. There is no first mate to tell yet, so a kept `first_mate` item
 stands `accepted` and goes nowhere. A press on an item answered the same way answers
 it as it stands, and on one answered another way is a 409.
+
+**The owner's items tick, and one press gives every ticked one to one Job** (4 Dec 2026). In a
+Job's retro pane each `owner` item has a tick, and a bar at the pane's foot, drawn
+while one is ticked, holds Start one Job (⌘↩) and Clear (Esc). The press is
+`start_lessons_session`, with `start_lesson_session`'s rules held for the set:
+every item is claimed or none is, and pressing twice makes one Job. Every item
+must be `open` (`fleet.lessons_not_open`) and worked in one repository
+(`fleet.lessons_in_two_repositories`). The brief lists each item, numbered. Once
+the Job starts, each item names it as Resolve alone does, and the bar names it
+too. Resolve alone stays on each card, at the far right, so a Job is never started
+by the card's first press. **Where the items' repository keeps a cleanup queue,
+the press reads File for cleanup and starts no Job** (the owner's ruling, 4 Dec
+2026): each ticked item becomes a beads bug the project's Cleanup Job works, or a
+comment on an open issue that already says it. Fleet answers the press at once and
+files the items one by one after, a few seconds each, so the press reads Filing and
+each card says Filing until its issue lands as a chip, Filed for the Cleanup Job or
+Added to that issue. One beads refuses is open again with its reason, and the rest
+carry on. Until a project's own
+switch for cleanup exists, a repository whose main checkout has a `.beads` folder
+keeps a queue. Without one, the Job's brief ends by asking it to ask the owner
+whether to start one.
 
 **An item that is a Later item settles it**: filed with its issue, or dropped where
 it was dropped or a Job was started for it.
@@ -408,13 +431,14 @@ transcript, and a press answered with the last retro, which adds no row.
 | `file_lesson` | `POST /lessons/:lesson_id/file` | The `Lesson`, `agreed` with `issue_filed` |
 | `keep_lesson` | `POST /lessons/:lesson_id/keep` | The `Lesson`, `accepted`, with `logbook_entry` where the Logbook took it |
 | `start_lesson_session` | `POST /lessons/:lesson_id/session` | `{ lesson, session_id, brief }`: the item `agreed` with `session_proposed` set, the Job started, and the `brief` Fleet sent as its first message. No body. On your words |
+| `start_lessons_session` | `POST /lessons/session` | `{ lessons, session_id, brief }`: every item `agreed` with the one Job in `session_proposed`, and the `brief` listing them all. Where the repository keeps a cleanup queue, `{ lessons, filed }` instead: each item `agreed` with `issue_filed`, and no Job. Body `{ lesson_ids }`. On your words |
 | `review_lessons` | `POST /lessons/review` | `LessonReview`: the open items grouped, ordered and set aside, from one model call. Body `{ manifest_id? }` |
 | `ask_lesson` | `POST /lessons/:lesson_id/ask` | `{ answer }`, from one model call over the item and the record rows it cites. Body `{ question, history }` |
 
 The wire shapes are `crates/ipc/src/retro.rs`, and
 `docs/practices/protocol.md` *Protocol 23.12* has the change, *Protocol 23.15*
 `lands_in`, *Protocol 23.26* the parts and `state`, and *Protocol 23.74* the
-review. `start_lesson_session` and `disagree_lesson` are On your words: a person presses them in
+review. `start_lesson_session`, `start_lessons_session` and `disagree_lesson` are On your words: a person presses them in
 Bridge, and a Job on your words may when a person asks. `file_lesson` and `keep_lesson` are the
 person's press alone. On your words too are the two calls under *Reviewing*.
 

@@ -267,6 +267,10 @@ fn surface(served: Served) -> Router {
             "/review_runs/:repository/:number",
             get(crate::pull_request_panel::get_review_runs),
         )
+        .route(
+            "/review_stops/:repository",
+            post(crate::pull_request_panel::stop_review_run),
+        )
         .route("/review_checks/waive", post(crate::pull_request_panel::waive_check_finding))
         .route("/review_checks/send_back", post(crate::pull_request_panel::send_back_check_finding))
         .route("/review_checks/dispute", post(crate::pull_request_panel::rule_on_dispute))
@@ -1265,6 +1269,7 @@ fn surface(served: Served) -> Router {
         .route("/standing_rules/retire", post(crate::standing_rules::retire_standing_rule))
         .route("/lessons", get(crate::retros::list_lessons))
         .route("/lessons/review", post(crate::retros::review_lessons))
+        .route("/lessons/session", post(crate::retros::start_lessons_session))
         .route(
             "/lessons/:lesson_id/ask",
             post(crate::retros::ask_lesson),

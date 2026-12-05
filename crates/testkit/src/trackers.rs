@@ -10,9 +10,9 @@
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
-use adapter_traits::{Backlog, LinkLookup, ReadOnly, TicketState, Tool, ToolInstalled, Tracker, TrackerChoice, TrackerWrites, Trackers};
+use adapter_traits::{Backlog, CleanupQueue, LinkLookup, ReadOnly, TicketState, Tool, ToolInstalled, Tracker, TrackerChoice, TrackerWrites, Trackers};
 
-use crate::{FakeBeads, FakeLinkLookup, FakeTracker};
+use crate::{FakeBeads, FakeCleanupQueue, FakeLinkLookup, FakeTracker};
 
 type Provider = Option<String>;
 
@@ -25,6 +25,8 @@ pub struct FakeTrackers {
     backlogs: Mutex<BTreeMap<Provider, Arc<dyn Backlog + Send + Sync>>>,
     /// The words a provider declares for the ticket's states. None for the ones a test did not say.
     ticket_words: Mutex<BTreeMap<Provider, &'static [(TicketState, &'static str)]>>,
+    /// The cleanup queue every repository keeps, where a test planted one.
+    cleanup: Mutex<Option<Arc<FakeCleanupQueue>>>,
     asked: Mutex<Vec<TrackerChoice>>,
     installed: Mutex<Vec<&'static str>>,
     installed_in: Mutex<Vec<String>>,
@@ -43,6 +45,7 @@ impl FakeTrackers {
             )])),
             backlogs: Mutex::new(BTreeMap::new()),
             ticket_words: Mutex::new(BTreeMap::new()),
+            cleanup: Mutex::new(None),
             asked: Mutex::new(Vec::new()),
             installed: Mutex::new(Vec::new()),
             installed_in: Mutex::new(Vec::new()),
@@ -88,6 +91,12 @@ impl FakeTrackers {
     /// These words for the ticket's states, declared by the Manifests that name `provider`.
     pub fn ticket_words_named(self, provider: &str, words: &'static [(TicketState, &'static str)]) -> FakeTrackers {
         self.ticket_words.lock().expect("not poisoned").insert(Some(provider.to_string()), words);
+        self
+    }
+
+    /// `queue` as the cleanup queue of every repository, as if each kept one.
+    pub fn with_cleanup(self, queue: Arc<FakeCleanupQueue>) -> FakeTrackers {
+        *self.cleanup.lock().expect("not poisoned") = Some(queue);
         self
     }
 
@@ -147,6 +156,10 @@ impl Trackers for FakeTrackers {
     fn ticket_words(&self, choice: &TrackerChoice) -> &'static [(TicketState, &'static str)] {
         let provider = choice.provider().map(String::from);
         self.ticket_words.lock().expect("not poisoned").get(&provider).copied().unwrap_or(&[])
+    }
+
+    fn cleanup_queue(&self, _in_repo: &str) -> Option<Arc<dyn CleanupQueue + Send + Sync>> {
+        self.cleanup.lock().expect("not poisoned").clone().map(|queue| queue as Arc<dyn CleanupQueue + Send + Sync>)
     }
 
     fn writer(&self, choice: &TrackerChoice) -> Arc<dyn TrackerWrites + Send + Sync> {

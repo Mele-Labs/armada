@@ -106,6 +106,21 @@ pub(crate) async fn start_lesson_session(
     }
 }
 
+/// Agree with several items by starting one Session on them all.
+pub(crate) async fn start_lessons_session(
+    State(served): State<Served>,
+    body: Bytes,
+) -> Response {
+    let start: ipc::StartLessonsSession = match ipc::decode_body("the items one Job takes", &body) {
+        Ok(start) => start,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.retros_shared().start_lessons_session(start.lesson_ids).await {
+        Ok(started) => answer(StatusCode::OK, &started, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 /// Disagree with an item. The row stays, `discarded`.
 pub(crate) async fn disagree_lesson(
     State(served): State<Served>,

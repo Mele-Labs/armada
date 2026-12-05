@@ -15,7 +15,7 @@ use adapter_traits::{
 use api::{Next, PullRequestPanel, Refusal};
 use ipc::{
     Event, ManifestId, ReviewResult, ReviewRun, ReviewRunKind, ReviewRunState, ReviewToolKind, ReviewToolScope,
-    ReviewToolSource, SaveReviewTool, StartReviewRun,
+    ReviewToolSource, SaveReviewTool, StartReviewRun, StopReviewRun,
 };
 use testkit::{Delivering, FakeJudge, FakeVcs, FakeWorkProduct};
 
@@ -87,7 +87,7 @@ fn start(kind: ReviewRunKind, name: &str, again: bool) -> StartReviewRun {
 pub(super) async fn settled(fleet: &Fixture, id: &ManifestId) -> Vec<ReviewRun> {
     for _ in 0..500 {
         let runs = fleet.get_review_runs(id.clone(), 12).await.expect("read").runs;
-        if runs.iter().all(|run| matches!(run.state, ReviewRunState::Done | ReviewRunState::Failed)) {
+        if runs.iter().all(|run| matches!(run.state, ReviewRunState::Done | ReviewRunState::Failed | ReviewRunState::Stopped)) {
             return runs;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
@@ -403,6 +403,88 @@ async fn a_run_the_last_process_left_going_ends_failed_and_its_bay_goes_back() {
     assert_eq!(runs[0].state, ReviewRunState::Failed);
     assert!(runs[0].failed.as_deref().unwrap_or_default().contains("restarted"));
     assert_eq!(fleet.fake_vcs().review_bays_released(), [(2, "review-left-behind".to_string())]);
+}
+
+fn stop(name: &str) -> StopReviewRun {
+    StopReviewRun { number: 12, kind: ReviewRunKind::Tool, name: name.into() }
+}
+
+/// Wait until the run of `name` says `state`.
+async fn reached(fleet: &Fixture, id: &ManifestId, name: &str, state: ReviewRunState) {
+    for _ in 0..500 {
+        let runs = fleet.get_review_runs(id.clone(), 12).await.expect("read").runs;
+        if runs.iter().any(|run| run.name == name && run.state == state) {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("{name} was not {state:?} within five seconds");
+}
+
+#[tokio::test]
+async fn a_running_run_stopped_ends_stopped_and_gives_its_bay_back() {
+    let home = TempDir::new();
+    // The model would take ten seconds; the stop does not wait for it.
+    let judge = Arc::new(FakeJudge::saying(FINDINGS).taking(Duration::from_secs(10)));
+    let fleet = a_fleet_judged_by(&home, Arc::clone(&judge));
+    let (id, root) = manifest(&fleet);
+    let mut watching = fleet.events().subscribe();
+    Arc::clone(&fleet).start_review_run(id.clone(), start(ReviewRunKind::Tool, "risks", false)).await.expect("started");
+    reached(&fleet, &id, "risks", ReviewRunState::Running).await;
+
+    let pressed = std::time::Instant::now();
+    let stopped = fleet.stop_review_run(id.clone(), stop("risks")).await.expect("stopped");
+    assert!(pressed.elapsed() < Duration::from_secs(5), "the stop ended the call rather than wait it out");
+    assert_eq!(stopped.state, ReviewRunState::Stopped, "answered as it ended");
+    assert!(stopped.result.is_none() && stopped.failed.is_none(), "a stop keeps no result and is no failure");
+    assert!(stopped.finished_at.is_some());
+
+    // Its bay went back to the run that took it, and the pool holds nothing for it.
+    let leased = fleet.fake_vcs().review_bays_leased();
+    assert_eq!(leased.len(), 1);
+    assert_eq!(fleet.fake_vcs().review_bays_released(), [(1, leased[0].1.clone())]);
+    assert!(fleet.fake_vcs().slot_holders(&root).iter().all(Option::is_none));
+    // It is kept stopped, and the stream said so.
+    let runs = fleet.get_review_runs(id.clone(), 12).await.expect("read").runs;
+    assert_eq!(runs[0].state, ReviewRunState::Stopped);
+    let mut states = Vec::new();
+    while states.last() != Some(&ReviewRunState::Stopped) {
+        match tokio::time::timeout(Duration::from_secs(5), watching.next()).await.expect("an event") {
+            Some(Next::Send(delivered)) => {
+                if let Event::ReviewRunChanged { run } = delivered.event {
+                    states.push(run.state);
+                }
+            }
+            other => panic!("the stream ended: {other:?}"),
+        }
+    }
+    assert_eq!(states, [ReviewRunState::Queued, ReviewRunState::Running, ReviewRunState::Stopped]);
+
+    // A press after it ended answers it as it stands, and pressing Run again runs.
+    let again = fleet.stop_review_run(id.clone(), stop("risks")).await.expect("answered");
+    assert_eq!(again.state, ReviewRunState::Stopped);
+}
+
+#[tokio::test]
+async fn a_queued_run_stopped_never_takes_a_bay_and_a_name_never_run_is_refused() {
+    let home = TempDir::new();
+    let judge = Arc::new(FakeJudge::saying(FINDINGS));
+    let fleet = a_fleet_judged_by(&home, Arc::clone(&judge));
+    let (id, root) = manifest(&fleet);
+    for slot in 1..=8 {
+        fleet.fake_vcs().hold_slot(&root, slot, "somebody");
+    }
+    Arc::clone(&fleet).start_review_run(id.clone(), start(ReviewRunKind::Tool, "risks", false)).await.expect("started");
+    let stopped = fleet.stop_review_run(id.clone(), stop("risks")).await.expect("stopped");
+    assert_eq!(stopped.state, ReviewRunState::Stopped);
+    fleet.fake_vcs().free_slot(&root, 3);
+    tokio::time::sleep(Duration::from_millis(1_300)).await;
+    assert!(fleet.fake_vcs().review_bays_leased().is_empty(), "a stopped run takes no bay that frees later");
+    assert!(judge.asked().is_empty());
+
+    let refused = fleet.stop_review_run(id, stop("bugs")).await.expect_err("nothing of that name ran");
+    assert!(matches!(&refused, Refusal::Unacceptable(_)), "{refused:?}");
+    assert_eq!(code(&refused), "fleet.review_run_unknown");
 }
 
 // The definitions.

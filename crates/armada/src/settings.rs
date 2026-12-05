@@ -48,7 +48,7 @@ pub fn supplied() -> Supplied {
         .words(keys::MODELS_TEST_MAP, HeadlessAgent::test_map_model())
         .words(keys::MODELS_ACCOUNT, HeadlessAgent::account_model())
         .words(keys::PLAN_DOWNSHIFT_TO, HeadlessAgent::downshift_model())
-        .harnesses(&[HeadlessAgent::harness_name()])
+        .harnesses(&[HeadlessAgent::harness_name(), adapters::CODEX_HARNESS_NAME])
 }
 
 /// The variables set in this process that win over the file.
