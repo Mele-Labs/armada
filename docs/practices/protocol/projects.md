@@ -268,8 +268,7 @@ The lifeboat is untouched.
 ## Ideas
 
 **An idea is a task row, grown.** The owner chose on 4 Dec 2026 that a project's tasks become his ideas, so there is no second table and no new kind: `ProjectRow::Task` carries the idea's fields, all absent where a task has none of them, and a client that reads only the old ones reads the same row as before.
-Fleet keeps ideas in its store, and serves his acts on them.
-The two Job acts, `add_idea` and `propose_idea_stage`, are listed in `xtask`'s `NOT_BUILT` and answer 404 until Fleet serves them.
+Fleet keeps ideas in its store, and serves his acts on them and a Job's four: `add_idea`, `propose_idea_stage`, `link_idea` and `write_project_page`.
 
 | Field of the task row | Meaning |
 |---|---|
@@ -287,6 +286,30 @@ The two Job acts, `add_idea` and `propose_idea_stage`, are listed in `xtask`'s `
 A `StageFact` is what Fleet saw, tagged by `kind`: `quiz { session_id }`, `design { session_id }`, `plan_approved { session_id }`, `pull_opened { number, manifest_id }`, `merged { number, manifest_id }`, `in_build { build }`, `round_signed_off { round }`, `job_started { session_id }`, `job_finished { session_id }` or `job_let_go { session_id }`.
 **Every move can be undone**, and an undone move stays in the record as `undone`.
 **Undoing a move Fleet made holds the idea**: the same fact does not move it again, and only a later fact, or he, does.
+A fact is the same where its recorded text is, so a held idea is moved again by the next pull request or the next build and not by the one he undid.
+
+**What moves an idea, and where Fleet sees it.** A Job is tied to an idea where it holds the row or where the idea has a `job` link to it.
+
+| Fact | Moves to | Seen when |
+|---|---|---|
+| `job_started` | `building` | a Job starts on a row it holds |
+| `quiz` | `shaping` | a Job tied to the idea has its quiz round answered |
+| `plan_approved` | `planned` | the Job's plan is approved, by him or by the gate |
+| `pull_opened` | `building` | a pull request opens that a person linked to the idea, or that a Job tied to it opened |
+| `job_finished` | `landed` | a Job that held it finished and asked him |
+| `merged` | `landed` | a linked pull request merges |
+| `in_build` | `in_your_build` | the build he runs holds the merge commit of a landed idea's pull request, or its squash |
+| `round_signed_off` | `done` | a UAT round is signed off with every case the idea links passed |
+
+**Fleet only moves an idea forward.** An idea at or past the stage a fact gives is left where it is.
+An idea he moved himself, later than the fact, is left where he put it: a fact is dated by when Fleet saw it, and a move of his after that date outranks it.
+`in_build` reads the build's first-parent history for `Merge pull request #N from` or a squash's `(#N)`, once per repository the project serves, so a build cut before the merge does not move the idea.
+
+**A signed-off round finishes the ideas it proves, then folds them.** On `uat_round_signed_off`, each idea that links test cases and whose every case passed in that round moves to `done` by Fleet, with the round as the fact.
+A case counts where it is owned by the feature or the sub project the round was set up for, is not trimmed and its newest result is a pass.
+Fleet then sets `folded_into` on the ideas that moved, to the slugs of the features those cases belong to, each once, in the order linked.
+A case a sub project owns folds into no feature, and an idea whose cases are all of sub projects is `done` with `folded_into` absent.
+**An idea that links no case moves to `done` only by his move.**
 
 **A Job proposes and he confirms.** `propose_idea_stage` writes `proposed` and moves nothing.
 `confirm_idea_proposal` moves the idea and records a `job` move, and `move_idea` is his own move, recorded as `person`.
@@ -302,12 +325,22 @@ A `StageFact` is what Fleet saw, tagged by `kind`: `quiz { session_id }`, `desig
 | `propose_idea_stage` | a Job | `ProposeIdeaStage { stage }` |
 
 **Removing an idea is `remove_project_row`**, which already takes a task with its subtasks, and an idea's page goes with the row.
-`add_idea` records the Job as `added_by`, and Fleet refuses with `fleet.idea_removed_by_him` an idea he removed that the same Job added before, so a Job does not write back what he took out.
-A Job's acts are marked `agent_access = "No"` until Fleet serves them: the door lists every act marked `Yes`, and a listed act that 404s is worse than none.
-**A copy on his other Mac sends them to the Mac that holds the project.** `ProjectAct` gains `MoveIdea`, `ConfirmIdeaProposal`, `UndoIdeaMove`, `LinkIdea`, `UnlinkIdea`, `WriteProjectPage`, `AddProjectNote` and `RemoveProjectPage`.
-A sub project's release date stays on the Mac that keeps the sub project, and has no variant.
+Fleet keeps the normalised title of every idea removed from a project, by project: with its spaces collapsed to one and lower-cased.
+**A Job that adds a title he removed is refused with `fleet.idea_removed_by_him`**, whichever Job added it, and the refusal says he removed it, so a Job does not write back what he took out.
+His own `add_project_task` is never refused.
+**A copy on his other Mac sends them to the Mac that holds the project.** `ProjectAct` gains `MoveIdea`, `ConfirmIdeaProposal`, `UndoIdeaMove`, `LinkIdea`, `UnlinkIdea`, `WriteProjectPage`, `AddProjectNote`, `RemoveProjectPage` and `SetSubProjectRelease`.
+A copy's list of pages is the holder's, so it shows each page's title and revision.
 The Job acts are not sent: a Job runs on the Mac that holds it.
 **A read of a copy's moves or pages is refused with `fleet.other_mac_project_held`**, because the copy carries the list of pages and the newest move and nothing more.
+
+**A Job's acts on ideas.** The door lists each of the four, and a Job's identity is the connection it came on: Fleet takes the Job from the caller's address, and a body names no Job.
+
+| Act | Does | Refusals |
+|---|---|---|
+| `add_idea` | Keeps the idea at stage `idea` with `added_by` the Job. Absent `project` is the project the Job is in. | `fleet.idea_removed_by_him`, `fleet.project_blank` for a blank title, `fleet.no_such_project`, and `fleet.other_mac_project_held` on a copy |
+| `propose_idea_stage` | Keeps one `proposed` for the idea, replacing the Job's or another's. It moves nothing until `confirm_idea_proposal`. | `fleet.no_such_project_row` |
+| `link_idea` | Links as his `link_idea` does, two links being the same where `kind` and key are. | as his |
+| `write_project_page` | Writes an idea's page or a note. | `fleet.sub_project_page_not_led` for a sub project's page, unless the Job leads that sub project |
 
 ## Pages
 
@@ -328,6 +361,9 @@ A write of a page on a copy is sent to the Mac that holds it, and answers a prov
 **A sub project gains a date.** `SubProject.release` is `YYYY-MM-DD`, absent where he set none.
 `set_sub_project_release` takes `SetSubProjectRelease { release? }` and clears it where absent.
 A string that is not a date is refused with `fleet.release_not_a_date`.
+A date set on a copy is sent to the Mac that holds the project, as a page write is: a sub project is kept only where its project is, and the copy knows it by its page.
+A wrong date is refused where it is set.
+The answer is the list this Mac keeps, which is empty for a copy.
 
 **Skew.** The protocol ID moves with `crates/ipc/src` and the operation files, and the fields are additive, so nothing is bumped.
 **The event stream is as it was**: a write publishes `projects.changed`, and a page write does so once per save, which a Bridge that edits as he types should not exceed.
