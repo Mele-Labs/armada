@@ -261,6 +261,19 @@ pub(crate) async fn withdraw_document(
     }
 }
 
+/// A session writes a document as blocks. 200 with the block ids, the same through the agent's door; 422 naming each
+/// problem's place, or for a call that places no session. **The session is placed by the connection.**
+pub(crate) async fn write_document(State(served): State<Served>, body: Bytes) -> Response {
+    let write: ipc::WriteDocument = match ipc::decode_body("a document to write", &body) {
+        Ok(write) => write,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.sessions().write_document(crate::acting::asking(), write).await {
+        Ok(written) => answer(StatusCode::OK, &written, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 /// A session draws the person a diagram. 200 with the row, or a [`Receipt`] through the agent's door; 422 for a scene that breaks a
 /// rule, naming each, or a call that places no session. **The session is placed by the connection**, as `show_window`'s is.
 pub(crate) async fn show_sketch(

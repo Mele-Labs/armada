@@ -48,6 +48,9 @@ pub(super) enum Kind {
     Quiz,
     /// A question the Job put with options and nothing to read: answered by an option, or in words.
     Question,
+    /// Anything else that waits on him: a walk, a command, a to do, a permission, a pull request, a question a Job below put. One
+    /// ask of the Needs you card, drawn as its row is (`one_ask::row_asks`). The sheet never holds it.
+    Row,
     /// What a pull request's review tools left after the Job's fix round, answered finding by finding (`leftovers_card.rs`).
     Leftovers,
     /// The Ask me checks waiting on one pull request, ticked and run or skipped together (`check_ask_card.rs`).
@@ -76,6 +79,7 @@ pub(super) enum Ask {
     Build,
     Leftovers,
     CheckAsk,
+    Row,
 }
 
 impl Ask {
@@ -92,6 +96,7 @@ impl Ask {
             Ask::Build => ("flask-conical", "Build to try", token::STATUS_COMPLETED_SUCCESS),
             Ask::Leftovers => ("shield-alert", "Checks left", token::STATUS_COMPLETED_FAILED),
             Ask::CheckAsk => ("list-checks", "Checks to run", token::STATUS_AWAITING_REVIEW),
+            Ask::Row => ("bell-ring", "Needs you", token::STEP_WAITING),
         }
     }
 
@@ -103,6 +108,7 @@ impl Ask {
             Ask::Build => "Try it",
             Ask::Leftovers => "Waive or send back each finding",
             Ask::CheckAsk => "Run or skip",
+            Ask::Row => "Open",
             Ask::Plan | Ask::Drawing | Ask::Prototype | Ask::Page | Ask::Draft => "Approve",
         }
     }
@@ -465,7 +471,7 @@ pub(super) fn build(job: &str, waiting: &[WaitingItem], head: &ThreadHead, threa
 }
 
 /// An item for each build of the Job still to answer, open or put off, each drawn as the Ready to try card draws it.
-fn builds_to_try(job: &str, thread: &[ThreadItem]) -> Vec<Item> {
+pub(super) fn builds_to_try(job: &str, thread: &[ThreadItem]) -> Vec<Item> {
     thread
         .iter()
         .filter_map(|one| match one {
@@ -1167,6 +1173,7 @@ impl JobView {
     pub(super) fn ask_of(&self, item: &Item) -> Ask {
         match item.kind {
             Kind::Quiz => Ask::Question,
+            Kind::Row => Ask::Row,
             Kind::Plan => Ask::Plan,
             Kind::Sketch => Ask::Drawing,
             Kind::Document => Ask::Page,
@@ -1258,7 +1265,7 @@ impl JobView {
                 return;
             }
             // A round of a quiz is never in the sheet: the Needs you card holds it.
-            Kind::Quiz => return,
+            Kind::Quiz | Kind::Row => return,
         }
         self.review_after(&item.key(), window, cx);
     }
@@ -1328,7 +1335,7 @@ impl JobView {
                 self.send_back(item, &words, extras, window, cx);
                 return;
             }
-            Kind::Quiz => return,
+            Kind::Quiz | Kind::Row => return,
         }
         self.keep_words(&note_key(&item.job, &item.id), "", cx);
         self.review_after(&key, window, cx);
@@ -1461,7 +1468,7 @@ impl JobView {
                 let body = dismiss_batch(&[&item]);
                 self.review_send(vec![item], Verdict::Dismissed, "/sessions/items/dismiss", ipc::encode(&body), window, cx);
             }
-            Kind::Quiz => {}
+            Kind::Quiz | Kind::Row => {}
         }
     }
 
@@ -2651,7 +2658,7 @@ impl JobView {
         let job = item.job.as_str();
         let (Some(held), Some(page)) = (self.thread(job, cx), self.pages.get(job)) else { return self.review_skeleton(look) };
         match item.kind {
-            Kind::Quiz => self.review_skeleton(look),
+            Kind::Quiz | Kind::Row => self.review_skeleton(look),
             Kind::Artifact if ask == Ask::Takes => self.sheet_takes(item, look, cx).unwrap_or_else(|| self.review_parts(item, look, cx)),
             Kind::Artifact => self.review_parts(item, look, cx),
             Kind::Build => match self.build_card(item, cx) {
@@ -2902,6 +2909,8 @@ impl JobView {
                 .flex_col()
                 .gap(look.length(token::SPACE_4))
                 .children(state)
+                // While the train runs, where the car stands and where its tests stand, which say why Looks good waits.
+                .children(card.lane.as_ref().map(|lane| block(vec![heading("Train").into_any_element(), self.ready_car(SHEET, card, lane, &preview, look, cx).into_any_element()])))
                 .child(block(how))
                 .child(block(vec![heading("What it holds").into_any_element(), holds.into_any_element()])),
             Role::Group,
@@ -3556,5 +3565,28 @@ mod score_tests {
         let posts = view.read_with(cx, |view, _| view.mock_part_posts().to_vec());
         assert_eq!(posts.len(), 1);
         assert_eq!(posts[0].marks, [ipc::VoteMark { take: "weekly".into(), part: "metrics".into(), keep: true }]);
+    }
+
+    /// ← on the first take of a score vote in the sheet puts the last one large, and → on the last puts the first.
+    #[gpui::test]
+    fn the_arrows_wrap_round_the_takes_of_a_score_vote_in_the_sheet(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = super::super::parts_fold::rooted_job(cx, "score-takes", CHAT_MARK_JOB, gpui::size(px(1400.), px(900.)), |_| {});
+        view.update_in(cx, |view, window, cx| assert!(view.open_named(SCORE_ID, window, cx)));
+        super::super::parts_fold::redraw(cx);
+        let key = super::super::parts_card::part_key(SCORE_ID, "samples");
+        let large = |view: &Entity<JobView>, cx: &mut gpui::VisualTestContext| {
+            view.read_with(cx, |view, _| {
+                let (takes, _, chosen) = view.takes_of_key_in(CHAT_MARK_JOB, &key).expect("the vote");
+                let held = view.pages.get(CHAT_MARK_JOB).and_then(|page| page.cards.parts.large_of(&key));
+                super::super::parts_card::sheet_shown(&super::super::parts_card::sheet_order(&takes), held, chosen)
+            })
+        };
+        let first = large(&view, cx);
+        cx.simulate_keystrokes("left");
+        super::super::parts_fold::redraw(cx);
+        assert_eq!(large(&view, cx), 2, "← from the first take of three puts the last large (was {first})");
+        cx.simulate_keystrokes("right");
+        super::super::parts_fold::redraw(cx);
+        assert_eq!(large(&view, cx), first, "→ from the last wraps to the first");
     }
 }

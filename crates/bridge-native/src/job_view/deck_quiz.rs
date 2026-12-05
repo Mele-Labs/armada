@@ -132,16 +132,17 @@ pub(super) enum Skip {
 impl JobView {
     /// The round Fleet carries on the item `item` of Job `id`, ready to draw.
     pub(super) fn quiz_card(&self, id: &str, item: &str, cx: &gpui::App) -> Option<(QuizCard, Vec<ipc::AskedQuestion>)> {
-        let owner = self.quiz_owner(id, item, cx);
+        let owner = self.ask_owner(id, item, cx);
         let view = self.record(&owner, cx)?.waiting_for.iter().find(|one| one.id == item)?.quiz.as_ref()?;
         Some(QuizCard::of(view))
     }
 
-    /// The Job a round waits in: the Job below `id` whose row it is in `id`'s queue, else `id` itself. Its round is in that
-    /// Job's `waiting_for`, and it is that Job's session that answers it.
-    pub(super) fn quiz_owner(&self, id: &str, item: &str, cx: &gpui::App) -> String {
+    /// The Job an ask of `id`'s Needs you waits in: the Job below `id` whose row it is in `id`'s queue, else `id` itself. `item`
+    /// is the row's id, or the bare call of an `ask:` or `perm:` row. The Job that owns the ask is the one that settles it: its
+    /// round is in that Job's `waiting_for`, and Fleet finds the item to answer or remove under that Job only.
+    pub(super) fn ask_owner(&self, id: &str, item: &str, cx: &gpui::App) -> String {
         self.needs_of(id, cx)
-            .and_then(|view| view.sections.iter().flat_map(|section| &section.rows).find(|row| row.id == item))
+            .and_then(|view| view.sections.iter().flat_map(|section| &section.rows).find(|row| row.id == item || super::one_ask::call_of(&row.id) == Some(item)))
             .and_then(|row| row.from.as_ref())
             .map_or_else(|| id.to_string(), |from| from.session_id.as_str().to_string())
     }
@@ -541,7 +542,7 @@ impl JobView {
         if text.is_empty() {
             return;
         }
-        let owner = self.quiz_owner(id, key, cx);
+        let owner = self.ask_owner(id, key, cx);
         let body = ipc::encode(&ipc::DiscussQuizQuestion { session_id: ipc::SessionId::carried(owner), round: round.to_string(), question: question.to_string(), text }).map_err(|why| format!("{why:?}"));
         let said_key = format!("question:{key}");
         self.post_with(
@@ -572,7 +573,7 @@ mod tests {
     use gpui::{AppContext as _, Entity, Role, TestAppContext, VisualTestContext};
 
     use super::super::deck::Source;
-    use super::super::parts_fold::redraw;
+    use super::super::parts_fold::{drawn, redraw};
     use super::super::JobView;
 
     /// A Job on the mock scenario that waits a quiz round on it, with the round's card drawn.
@@ -606,7 +607,7 @@ mod tests {
                 row.from = Some(ipc::StartedFrom { session_id: ipc::SessionId::carried("mock-02"), title: "First mate".into() });
             }
             view.mock_needs.insert("mock-01".to_string(), joined);
-            (view.quiz_card("mock-02", key, cx).is_some(), view.quiz_card("mock-01", key, cx).map(|(_, questions)| questions.len()), view.quiz_owner("mock-01", key, cx))
+            (view.quiz_card("mock-02", key, cx).is_some(), view.quiz_card("mock-01", key, cx).map(|(_, questions)| questions.len()), view.ask_owner("mock-01", key, cx))
         });
         assert!(own, "the Job's own round still draws");
         assert_eq!(from_below, Some(3), "the starter draws the round of the Job below it");
@@ -668,11 +669,19 @@ mod tests {
 
     /// A stand-in Fleet that refuses every POST with `code`, and answers a read `{}`.
     fn refusing_fleet(code: &'static str) -> u16 {
+        recording_fleet(code).0
+    }
+
+    /// The same, and what it was asked: each POST's route and body, in order.
+    fn recording_fleet(code: &'static str) -> (u16, std::sync::Arc<std::sync::Mutex<Vec<(String, String)>>>) {
         use std::io::{BufRead, BufReader, Read, Write};
+        let posted = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let log = posted.clone();
         let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
         let port = listener.local_addr().expect("its address").port();
         std::thread::spawn(move || {
             for stream in listener.incoming().flatten() {
+                let log = log.clone();
                 std::thread::spawn(move || {
                     let mut reader = BufReader::new(stream.try_clone().expect("the stream"));
                     let mut first = String::new();
@@ -692,6 +701,7 @@ mod tests {
                     let route = first.split_whitespace().nth(1).unwrap_or_default().split('?').next().unwrap_or_default().to_string();
                     let session = first.split("session_id=").nth(1).and_then(|rest| rest.split(['&', ' ']).next()).unwrap_or("mock-02").to_string();
                     let (status, answer) = if first.starts_with("POST") {
+                        log.lock().expect("the log").push((route.clone(), String::from_utf8_lossy(&sent).to_string()));
                         let error = ipc::WireError::raised(code, "nothing is waiting under that item. It was settled already, or the job stopped waiting", ipc::RunId::carried("run"));
                         ("409 Conflict", ipc::encode(&error).expect("the error encodes"))
                     } else {
@@ -712,7 +722,7 @@ mod tests {
                 });
             }
         });
-        port
+        (port, posted)
     }
 
     /// Dismiss on the round of the open Job, against a Fleet that refuses it with `code`: whether the row is put away here.
@@ -742,6 +752,478 @@ mod tests {
     #[gpui::test]
     fn dismissing_a_round_another_refusal_keeps_its_row(cx: &mut TestAppContext) {
         assert!(!dismissed_against(cx, "fleet.some_other_refusal"));
+    }
+
+    /// A question the second Job asked stands in the first Job's Needs you as a row marked `from`. The first Job is on screen, a
+    /// stand-in Fleet refuses what is sent with `code`, and `act` is his press on the row. What the Fleet was sent, whether the
+    /// row is put away, and whether Fleet's words stand under it.
+    fn started_row_acted(
+        cx: &mut TestAppContext,
+        code: &'static str,
+        act: impl FnOnce(&mut JobView, &mut gpui::Window, &mut gpui::Context<JobView>) + 'static,
+    ) -> (Vec<(String, String)>, bool, bool) {
+        let row = r#"{"id":"later-1","source":"agent","text":"Can your build move onto main now?","since":"2026-11-30T09:12:00Z","glyph":{"kind":"question","said":"Question"},"act":{"kind":"none"},"dismiss":"plain","from":{"session_id":"mock-02","title":"First mate"}}"#;
+        started_asking(cx, code, "later-1", row, act)
+    }
+
+    /// The same for a row of any kind: `row` is its wire, `id` its id.
+    fn started_asking(
+        cx: &mut TestAppContext,
+        code: &'static str,
+        id: &'static str,
+        row: &str,
+        act: impl FnOnce(&mut JobView, &mut gpui::Window, &mut gpui::Context<JobView>) + 'static,
+    ) -> (Vec<(String, String)>, bool, bool) {
+        let (view, _list, fleet, cx) = starter_over_fleet(cx);
+        let wire = format!(r#"{{"session_id":"mock-01","sections":[{{"kind":"questions","label":"Questions","rows":[{row}]}}],"fold":true,"review_in_band":false,"glyphs":[]}}"#);
+        let held: ipc::NeedsYou = ipc::decode("NeedsYou", wire.as_bytes()).expect("the view decodes");
+        let (port, posted) = recording_fleet(code);
+        fleet.update(cx, |fleet, cx| {
+            fleet.hold_needs("mock-01", held, crate::fleet::NeedsKey::default());
+            fleet.connect_at(port, cx);
+        });
+        redraw(cx);
+        view.update_in(cx, |view, window, cx| act(view, window, cx));
+        for _ in 0..50 {
+            cx.run_until_parked();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        let (hidden, said) = view.read_with(cx, |view, _| {
+            let dock = &view.pages.get("mock-01").expect("the Job is open").dock;
+            (dock.hidden.contains(id), dock.said.keys().any(|key| key.ends_with(id)))
+        });
+        let posted = posted.lock().expect("the log").clone();
+        (posted, hidden, said)
+    }
+
+
+    fn answered_by_deck(view: &mut JobView, window: &mut gpui::Window, cx: &mut gpui::Context<JobView>) {
+        view.deck_answer(&"mock-01".into(), "later-1", &Source::Waiting("later-1".into()), vec![("Can your build move onto main now?".into(), vec!["Later".into()])], window, cx);
+    }
+
+    fn answered_by_button(view: &mut JobView, window: &mut gpui::Window, cx: &mut gpui::Context<JobView>) {
+        view.answer_row("later-1", 0, window, cx);
+    }
+
+    fn removed_by_deck(view: &mut JobView, window: &mut gpui::Window, cx: &mut gpui::Context<JobView>) {
+        view.deck_skip(&"mock-01".into(), &Source::Waiting("later-1".into()), window, cx);
+    }
+
+    fn removed_by_row(view: &mut JobView, window: &mut gpui::Window, cx: &mut gpui::Context<JobView>) {
+        view.dismiss_row("later-1", None, false, window, cx);
+    }
+
+    /// An answer or a removal of a row a started Job asked goes under that Job, not under the Job he is looking at.
+    #[gpui::test]
+    fn a_started_jobs_waiting_row_is_answered_and_removed_under_that_job(cx: &mut TestAppContext) {
+        type Act = fn(&mut JobView, &mut gpui::Window, &mut gpui::Context<JobView>);
+        let acts: [(&str, &str, Act); 4] = [
+            ("answered by the deck", "/sessions/waiting/answer", answered_by_deck),
+            ("answered by a button", "/sessions/waiting/answer", answered_by_button),
+            ("removed by the deck", "/sessions/waiting/dismiss", removed_by_deck),
+            ("removed from the list", "/sessions/waiting/dismiss", removed_by_row),
+        ];
+        for (what, route, act) in acts {
+            let (posted, ..) = started_row_acted(cx, "fleet.some_other_refusal", act);
+            // Other acts of the Job's page go to Fleet too, so the one asked for is found by its route.
+            let (_, body) = posted.iter().find(|(sent_to, _)| sent_to == route).unwrap_or_else(|| panic!("{what}: {route} was not sent, only {:?}", posted.iter().map(|(route, _)| route).collect::<Vec<_>>()));
+            assert!(body.contains(r#""session_id":"mock-02""#), "{what}: sent under {body}");
+            assert!(!body.contains(r#""session_id":"mock-01""#), "{what}: sent under {body}");
+        }
+    }
+
+    /// Fleet finds nothing waiting under a started Job's row: it is no longer waiting anywhere, so it leaves his screen and no
+    /// red line stands under it.
+    #[gpui::test]
+    fn a_row_nothing_waits_under_any_more_is_put_away_when_answered_or_removed(cx: &mut TestAppContext) {
+        type Act = fn(&mut JobView, &mut gpui::Window, &mut gpui::Context<JobView>);
+        let acts: [(&str, Act); 4] = [("answered by the deck", answered_by_deck), ("answered by a button", answered_by_button), ("removed by the deck", removed_by_deck), ("removed from the list", removed_by_row)];
+        for (what, act) in acts {
+            let (_, hidden, said) = started_row_acted(cx, "fleet.session_waiting_unheld", act);
+            assert!(hidden, "{what}: the row is gone");
+            assert!(!said, "{what}: no refusal is drawn");
+        }
+    }
+
+    /// A walk a started Job showed stands in the parent's Needs you as one of its rows. His × on it goes under the Job that showed it,
+    /// and where that Job has none waiting any more the row goes without a red line.
+    #[gpui::test]
+    fn a_walk_a_started_job_showed_is_removed_under_that_job_and_goes_when_nothing_waits(cx: &mut TestAppContext) {
+        let walk = r#"{"id":"walk:armada://walk/docsIndex","source":"walk","text":"Documents written as blocks","since":"2026-11-30T09:12:00Z","glyph":{"kind":"walk","said":"Opens the walk"},"act":{"kind":"walk","url":"armada://walk/docsIndex"},"dismiss":"plain","from":{"session_id":"mock-02","title":"Block schema and the first six blocks"}}"#;
+        let remove = |view: &mut JobView, window: &mut gpui::Window, cx: &mut gpui::Context<JobView>| view.dismiss_row("walk:armada://walk/docsIndex", None, false, window, cx);
+        let (posted, hidden, _) = started_asking(cx, "fleet.some_other_refusal", "walk:armada://walk/docsIndex", walk, remove);
+        let (_, body) = posted.iter().find(|(route, _)| route == "/sessions/waiting/dismiss").expect("the removal was sent");
+        assert!(body.contains(r#""session_id":"mock-02""#), "sent under the Job that showed it: {body}");
+        assert!(!hidden, "another refusal puts it back");
+        let (_, hidden, said) = started_asking(cx, "fleet.session_waiting_unheld", "walk:armada://walk/docsIndex", walk, remove);
+        assert!(hidden && !said, "nothing waits under it any more: it goes, and no refusal stands under it");
+    }
+
+    /// The first Job on screen over a Fleet that holds, for it, a Needs you of this one row, with nothing else waiting on it, and for
+    /// the second Job a thread holding `card`, a build to try. The stand-in Fleet refuses what is sent with `code`.
+    fn alone_over_fleet<'a>(cx: &'a mut TestAppContext, code: &'static str, section: &str, row: &str, cards: &[(&str, &str)]) -> (Entity<JobView>, std::sync::Arc<std::sync::Mutex<Vec<(String, String)>>>, &'a mut VisualTestContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::look::init(cx);
+        });
+        let mut jobs = crate::mock::jobs("needs-quiz").expect("the fixture decodes");
+        let threads = crate::mock::threads("needs-quiz").expect("the threads decode");
+        // A Job below that the fixture does not hold is the second one under another name and id.
+        for (job, _) in cards {
+            if jobs.iter().any(|one| one.id.as_str() == *job) {
+                continue;
+            }
+            let mut more = jobs.iter().find(|one| one.id.as_str() == "mock-02").expect("the second Job").clone();
+            more.id = ipc::SessionId::carried(job.to_string());
+            jobs.push(more);
+        }
+        // A Job offering a build holds the row that says so, as Fleet's record of it does.
+        for (job, _) in cards.iter().filter(|(_, card)| card.contains("ready_to_try")) {
+            let waiting = format!(r#"{{"id":"try:{job}","text":"Ready to try","since":"2026-12-04T09:00:00Z","source":"ready_to_try"}}"#);
+            let waiting: ipc::WaitingItem = ipc::decode("WaitingItem", waiting.as_bytes()).expect("the row decodes");
+            jobs.iter_mut().filter(|one| one.id.as_str() == *job).for_each(|one| one.waiting_for = vec![waiting.clone()]);
+        }
+        let fleet = cx.new(crate::fleet::FleetConnection::idle);
+        let list = cx.new(|cx| crate::jobs::JobsList::mock_over(&jobs, fleet.clone(), cx));
+        // Drawn under the label root, so the book of what was drawn is cleared each frame and a test can ask that nothing is.
+        let (root, cx) = cx.add_window_view({
+            let (list, threads) = (list.clone(), threads.clone());
+            move |window, cx| super::super::parts_fold::Rooted::of(cx.new(|cx| JobView::new(list, Some(threads), window, cx)))
+        });
+        let view = root.read_with(cx, |root, _| root.view());
+        cx.simulate_resize(gpui::size(gpui::px(1400.), gpui::px(900.)));
+        list.update(cx, |list, cx| list.open("mock-01".to_string().into(), cx));
+        redraw(cx);
+        jobs.iter_mut().filter(|one| one.id.as_str() == "mock-01").for_each(|one| one.waiting_for.clear());
+        list.update(cx, |list, cx| list.replace_records(jobs, cx));
+        let wire = format!(r#"{{"session_id":"mock-01","sections":[{{"kind":"{section}","label":"{section}","rows":[{row}]}}],"fold":true,"review_in_band":true,"glyphs":[]}}"#);
+        let held: ipc::NeedsYou = ipc::decode("NeedsYou", wire.as_bytes()).expect("the view decodes");
+        let (port, posted) = recording_fleet(code);
+        // A Job's thread holds each card given for it, in the order given.
+        let mut below: Vec<ipc::JobThread> = Vec::new();
+        for (job, card) in cards {
+            let item = ipc::decode::<ipc::ThreadItem>("item", card.as_bytes()).expect("the card decodes");
+            match below.iter_mut().find(|thread| thread.session_id.as_str() == *job) {
+                Some(thread) => thread.items.push(item),
+                None => {
+                    let mut thread = crate::mock::threads("needs-quiz").expect("the threads decode").get("mock-02").expect("the second Job's thread").clone();
+                    thread.session_id = ipc::SessionId::carried(job.to_string());
+                    thread.items = vec![item];
+                    thread.older = None;
+                    below.push(thread);
+                }
+            }
+        }
+        // The view is held as read for the Job's list as it stands now, so the card and the list tell one story.
+        let mut read_for = view.read_with(cx, |view, cx| {
+            let record = view.record("mock-01", cx).expect("the starter's record").clone();
+            view.needs_read_key("mock-01", &record, cx)
+        });
+        // A row of the Job below was read for that Job's own list too.
+        if row.contains(r#""from""#) {
+            read_for.below = list.read_with(cx, |list, _| {
+                ["mock-02"].into_iter().chain(cards.iter().map(|(job, _)| *job).filter(|job| *job != "mock-02")).filter_map(|job| list.record(job).map(|record| (job.to_string(), record.waiting_for.clone()))).collect()
+            });
+        }
+        fleet.update(cx, |fleet, cx| {
+            fleet.hold_needs("mock-01", held, read_for);
+            fleet.hold_threads(below);
+            fleet.connect_at(port, cx);
+        });
+        redraw(cx);
+        (view, posted, cx)
+    }
+
+    fn pressed(cx: &mut VisualTestContext, role: Role, name: &str) {
+        let at = cx
+            .update(|window, cx| cx.global::<crate::labels::LabelBook>().drawn(window.window_handle().window_id()).iter().rev().find(|one| one.role == role && one.name == name).map(|one| one.bounds.center()))
+            .unwrap_or_else(|| panic!("{name} is drawn"));
+        cx.simulate_click(at, gpui::Modifiers::none());
+        redraw(cx);
+    }
+
+    fn settle(cx: &mut VisualTestContext) {
+        for _ in 0..50 {
+            cx.run_until_parked();
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+    }
+
+    /// A Job whose only wait is a Job it started offering a build to try: the Needs you card holds that build, no list is drawn, a
+    /// press on the folded band opens the card on it, and Looks good goes to Fleet under the Job that offered it.
+    #[gpui::test]
+    fn a_started_jobs_build_alone_is_the_card_and_looks_good_answers_under_that_job(cx: &mut TestAppContext) {
+        let row = r#"{"id":"try:mock-02","source":"ready_to_try","text":"Ready to try","since":"2026-12-04T09:00:00Z","glyph":{"kind":"waiting","said":"Ready to try"},"act":{"kind":"none"},"dismiss":"plain","from":{"session_id":"mock-02","title":"Block schema and the first six blocks"}}"#;
+        let card = r#"{"kind":"ready_to_try","id":"try:feature/blocks@t","at":"2026-12-04T09:00:00Z","offered_at":"2026-12-04T09:00:00Z","branch":"feature/blocks","tip":"t","about":"The first six blocks","in_build":true,"state":"open"}"#;
+        // Fleet finds nothing waiting under the row once the answer is posted, so the row stays gone.
+        let (view, posted, cx) = alone_over_fleet(cx, "fleet.session_waiting_unheld", "to_review", row, &[("mock-02", card)]);
+        let queue = view.read_with(cx, |view, cx| view.ask_queue("mock-01", cx).into_iter().map(|one| (one.item.kind, one.item.job, one.item.id)).collect::<Vec<_>>());
+        assert_eq!(queue, vec![(super::super::review::Kind::Build, "mock-02".to_string(), "try:feature/blocks@t".to_string())], "the one dot is the started Job's newest open build");
+        assert!(!drawn(cx, Role::Region, "To review") && !drawn(cx, Role::Region, "Questions"), "no list is drawn");
+        // Folded, the press on the band opens the card on that build.
+        view.update_in(cx, |view, window, cx| view.fold_ask(true, window, cx));
+        redraw(cx);
+        assert!(!drawn(cx, Role::Article, "Build to try: The first six blocks"), "folded, the card is gone");
+        pressed(cx, Role::Button, "Needs you");
+        assert!(drawn(cx, Role::Article, "Build to try: The first six blocks"), "the press opens the card on the build");
+        assert!(!drawn(cx, Role::Region, "To review"), "and no list with it");
+        for answer in ["Looks good", "Ask for changes", "More"] {
+            assert!(drawn(cx, Role::Button, answer), "{answer} is on the card");
+        }
+        pressed(cx, Role::Button, "Looks good");
+        settle(cx);
+        let posted = posted.lock().expect("the log").clone();
+        let (_, body) = posted.iter().find(|(route, _)| route == super::super::ready_card::ANSWER_READY).unwrap_or_else(|| panic!("the answer was not sent: {posted:?}"));
+        assert!(body.contains(r#""session_id":"mock-02""#) && !body.contains(r#""session_id":"mock-01""#), "sent under the Job that offered it: {body}");
+        assert!(view.read_with(cx, |view, cx| view.ask_queue("mock-01", cx).is_empty()), "the build leaves the card at once");
+    }
+
+    /// Two Jobs it started each raise a Ready to try: each is its own dot of the card, opening its own Job's build; the pane's Open
+    /// list names each row by its Job, and a press on a row opens that Job's build. No "To review" list is drawn in the band.
+    #[gpui::test]
+    fn two_started_jobs_each_a_build_are_two_dots_and_two_named_rows_each_opening_its_own_build(cx: &mut TestAppContext) {
+        let rows = r#"{"id":"try:mock-02","source":"ready_to_try","text":"Ready to try","since":"2026-12-04T09:00:00Z","glyph":{"kind":"waiting","said":"Ready to try"},"act":{"kind":"none"},"dismiss":"plain","from":{"session_id":"mock-02","title":"Block schema"}},{"id":"try:mock-03","source":"ready_to_try","text":"Ready to try","since":"2026-12-04T09:01:00Z","glyph":{"kind":"waiting","said":"Ready to try"},"act":{"kind":"none"},"dismiss":"plain","from":{"session_id":"mock-03","title":"Train board"}}"#;
+        let one = r#"{"kind":"ready_to_try","id":"try:feature/blocks@t","at":"2026-12-04T09:00:00Z","offered_at":"2026-12-04T09:00:00Z","branch":"feature/blocks","tip":"t","about":"The first six blocks","in_build":true,"state":"open"}"#;
+        let two = r#"{"kind":"ready_to_try","id":"try:feature/board@u","at":"2026-12-04T09:01:00Z","offered_at":"2026-12-04T09:01:00Z","branch":"feature/board","tip":"u","about":"The train board","in_build":true,"state":"open"}"#;
+        let (view, _, cx) = alone_over_fleet(cx, "fleet.session_waiting_unheld", "to_review", rows, &[("mock-02", one), ("mock-03", two)]);
+        let queue = view.read_with(cx, |view, cx| view.ask_queue("mock-01", cx).into_iter().map(|one| (one.item.kind, one.item.job, one.item.id)).collect::<Vec<_>>());
+        assert_eq!(
+            queue,
+            vec![
+                (super::super::review::Kind::Build, "mock-02".to_string(), "try:feature/blocks@t".to_string()),
+                (super::super::review::Kind::Build, "mock-03".to_string(), "try:feature/board@u".to_string()),
+            ],
+            "each Job's build is its own dot"
+        );
+        assert!(!drawn(cx, Role::Region, "To review"), "no list is drawn in the band");
+        assert!(drawn(cx, Role::Article, "Build to try: The first six blocks"), "the first dot is in front");
+        // The second dot opens the second Job's build.
+        let second = view.read_with(cx, |view, cx| view.ask_queue("mock-01", cx).len());
+        assert_eq!(second, 2);
+        view.update_in(cx, |view, window, cx| view.ask_to_front("try:feature/board@u", window, cx));
+        redraw(cx);
+        assert!(drawn(cx, Role::Article, "Build to try: The train board"), "the next dot is the other Job's build");
+        // The pane's Open list names each row by its Job.
+        let named: Vec<String> = view.read_with(cx, |view, cx| view.things("mock-01", cx).0.into_iter().filter_map(|thing| match thing {
+            super::super::dock::Thing::Row(row) => Some(row.text.clone()),
+            _ => None,
+        }).collect());
+        assert_eq!(named.len(), 2, "both rows stay in the pane: {named:?}");
+        for (said, title, card) in [("Ready to try: Block schema", "Block schema", "The first six blocks"), ("Ready to try: Train board", "Train board", "The train board")] {
+            let _ = title;
+            // A press on the row opens that Job's build in the review sheet.
+            view.update_in(cx, |view, window, cx| view.close_review(window, cx));
+            redraw(cx);
+            pressed(cx, Role::Button, &format!("Open {said}"));
+            settle(cx);
+            assert!(view.read_with(cx, |view, _| view.review_open()), "{said} opens the review sheet");
+            let chosen = view.read_with(cx, |view, _| view.review_chosen().map(|item| (item.job, item.id)));
+            assert_eq!(chosen.map(|(job, _)| job), Some(if card.contains("blocks") { "mock-02" } else { "mock-03" }.to_string()), "{said} opens its own Job's build");
+        }
+    }
+
+    /// A Job below owes a walk each: the row is named by the walk's title and opens that Job's walk, the shown Job holding none of it.
+    /// While the walk is still building, the row says Building and a press brings that Job forward.
+    fn walk_rows() -> String {
+        let row = |name: &str| {
+            format!(
+                r#"{{"id":"walk:armada://walk/{name}","source":"walk","text":"armada://walk/{name}","since":"2026-12-04T09:00:00Z","glyph":{{"kind":"walk","said":"Walk to open"}},"act":{{"kind":"walk","url":"armada://walk/{name}"}},"dismiss":"plain","from":{{"session_id":"mock-02","title":"Block schema and the first six blocks"}}}}"#
+            )
+        };
+        format!("{},{}", row("native-blocks-draft"), row("native-blocks-document"))
+    }
+
+    fn window_row(name: &str, title: &str, state: &str) -> String {
+        format!(r#"{{"kind":"row","row":{{"kind":"window","id":"win-{name}","at":"2026-12-04T09:00:00Z","title":"{title}","url":"armada://walk/{name}","build":{{"state":"{state}","commit":"3f9c2ab","at":"2026-12-04T09:01:00Z"}}}}}}"#)
+    }
+
+    #[gpui::test]
+    fn a_started_jobs_walk_row_is_named_by_its_title_and_opens_that_jobs_walk(cx: &mut TestAppContext) {
+        let (draft, document) = (window_row("native-blocks-draft", "Blocks draft", "ready"), window_row("native-blocks-document", "Blocks document", "ready"));
+        let (view, posted, cx) = alone_over_fleet(cx, "fleet.session_waiting_unheld", "walks", &walk_rows(), &[("mock-02", &draft), ("mock-02", &document)]);
+        settle(cx);
+        redraw(cx);
+        let queue = view.read_with(cx, |view, cx| view.ask_queue("mock-01", cx).into_iter().map(|one| one.item.name).collect::<Vec<_>>());
+        assert_eq!(queue, ["Blocks draft", "Blocks document"], "the dots are named by the walks' titles, not their addresses");
+        assert!(!drawn(cx, Role::Button, "Open armada://walk/native-blocks-draft"), "no row is titled with an address");
+        for name in ["Open Blocks draft", "Open Blocks document"] {
+            assert!(drawn(cx, Role::Button, name), "{name} is a row of the pane");
+        }
+        pressed(cx, Role::Button, "Open Blocks draft");
+        settle(cx);
+        assert_eq!(view.read_with(cx, |view, _| view.shown.as_ref().map(|job| job.to_string())).as_deref(), Some("mock-02"), "the press brings the Job that owes the walk forward");
+        let posted = posted.lock().expect("the log").clone();
+        let opened = posted.iter().find(|(route, _)| route == "/sessions/window/open").unwrap_or_else(|| panic!("the walk was not opened: {posted:?}"));
+        assert!(opened.1.contains("mock-02") && opened.1.contains("native-blocks-draft"), "opened under the Job that owes it: {}", opened.1);
+    }
+
+    #[gpui::test]
+    fn a_started_jobs_walk_still_building_says_building_and_a_press_brings_that_job_forward(cx: &mut TestAppContext) {
+        let (draft, document) = (window_row("native-blocks-draft", "Blocks draft", "building"), window_row("native-blocks-document", "Blocks document", "building"));
+        let (view, posted, cx) = alone_over_fleet(cx, "fleet.session_waiting_unheld", "walks", &walk_rows(), &[("mock-02", &draft), ("mock-02", &document)]);
+        settle(cx);
+        redraw(cx);
+        assert!(drawn(cx, Role::Image, "Building"), "the row's mark says Building");
+        pressed(cx, Role::Button, "Open Blocks draft, Building");
+        settle(cx);
+        assert_eq!(view.read_with(cx, |view, _| view.shown.as_ref().map(|job| job.to_string())).as_deref(), Some("mock-02"), "the press switches to that Job");
+        assert!(posted.lock().expect("the log").iter().all(|(route, _)| route != "/sessions/window/open"), "a walk being built opens no window");
+    }
+
+    /// Every act on a row a Job below raised is that Job's: a press brings it forward and does the act there, whatever the act is.
+    #[gpui::test]
+    fn every_act_on_a_started_jobs_row_acts_under_that_job(cx: &mut TestAppContext) {
+        let acts = [
+            r#"{"kind":"reply"}"#,
+            r#"{"kind":"message"}"#,
+            r#"{"kind":"answer","options":[],"other":true}"#,
+            r#"{"kind":"done","steps":["Open the Keychain"]}"#,
+            r#"{"kind":"open_sketch","title":"Lone layout"}"#,
+            r#"{"kind":"open_document","path":"docs/lone.md"}"#,
+            r#"{"kind":"open_plan"}"#,
+            r#"{"kind":"open_draft","row":"draft-1"}"#,
+            r#"{"kind":"run","command":"true"}"#,
+            r#"{"kind":"steps","steps":["Run it"],"command":"true"}"#,
+            r#"{"kind":"steps","steps":["Read it"]}"#,
+            r#"{"kind":"restart","label":"Refresh preview","build":"preview","adopt":false,"command":"restart-1"}"#,
+            r##"{"kind":"approve_pr","target":"#12"}"##,
+        ];
+        for act in acts {
+            let row = format!(
+                r#"{{"id":"row:below","source":"agent","text":"Something Block schema owes","since":"2026-12-04T09:00:00Z","glyph":{{"kind":"waiting","said":"Waiting"}},"act":{act},"dismiss":"plain","from":{{"session_id":"mock-02","title":"Block schema and the first six blocks"}}}}"#
+            );
+            let (view, _, cx) = alone_over_fleet(cx, "fleet.some_other_refusal", "commands", &row, &[]);
+            let (found, key) = view.read_with(cx, |view, cx| {
+                let wire = view.needs_of("mock-01", cx).and_then(|needs| needs.sections.iter().flat_map(|section| &section.rows).find(|one| one.id == "row:below").cloned());
+                (wire, "item:row:below".to_string())
+            });
+            let wire = found.unwrap_or_else(|| panic!("the row stands in the starter's Needs you for {act}"));
+            view.update_in(cx, |view, window, cx| view.press_row(&key, &wire.id, &wire.act, window, cx));
+            settle(cx);
+            assert_eq!(view.read_with(cx, |view, _| view.shown.as_ref().map(|job| job.to_string())).as_deref(), Some("mock-02"), "{act} acts under the Job that raised the row");
+            let marked = view.read_with(cx, |view, _| view.dock_of("mock-01").is_some_and(|dock| !dock.runs.is_empty()));
+            assert!(!marked, "{act} ran nothing under the starter");
+        }
+    }
+
+    /// Fleet's Needs you for Job `job`, holding `row`, read for the Job as its record stands now.
+    fn hold_owner_view(view: &Entity<JobView>, cx: &mut VisualTestContext, job: &str, section: &str, row: &str) {
+        let wire = format!(r#"{{"session_id":"{job}","sections":[{{"kind":"{section}","label":"{section}","rows":[{row}]}}],"fold":true,"review_in_band":true,"glyphs":[]}}"#);
+        let held: ipc::NeedsYou = ipc::decode("NeedsYou", wire.as_bytes()).expect("the view decodes");
+        let (fleet, key) = view.read_with(cx, |view, cx| {
+            let record = view.record(job, cx).expect("the owner's record").clone();
+            (view.fleet.clone().expect("a Fleet"), view.needs_read_key(job, &record, cx))
+        });
+        fleet.update(cx, |fleet, cx| {
+            fleet.hold_needs(job, held, key);
+            cx.notify();
+        });
+        settle(cx);
+        redraw(cx);
+    }
+
+    fn below_row(act: &str) -> String {
+        format!(
+            r#"{{"id":"row:below","source":"agent","text":"Something Block schema owes","since":"2026-12-04T09:00:00Z","glyph":{{"kind":"waiting","said":"Waiting"}},"act":{act},"dismiss":"plain","from":{{"session_id":"mock-02","title":"Block schema and the first six blocks"}}}}"#
+        )
+    }
+
+    /// A first press on a started Job's Done row, before that Job's Needs you is held, does nothing yet: the Job comes forward, its view
+    /// is read, and the note box opens once Fleet holds the view.
+    #[gpui::test]
+    fn a_first_press_on_a_started_jobs_done_row_waits_for_that_jobs_needs_you_then_opens_its_note(cx: &mut TestAppContext) {
+        let act = r#"{"kind":"done","steps":["Open the Keychain"]}"#;
+        let (view, _, cx) = alone_over_fleet(cx, "fleet.some_other_refusal", "to_do", &below_row(act), &[]);
+        let wire = view.read_with(cx, |view, cx| view.needs_of("mock-01", cx).and_then(|needs| needs.sections.iter().flat_map(|section| &section.rows).find(|one| one.id == "row:below").cloned())).expect("the row");
+        view.update_in(cx, |view, window, cx| view.press_row("item:row:below", &wire.id, &wire.act, window, cx));
+        settle(cx);
+        assert_eq!(view.read_with(cx, |view, _| view.shown.as_ref().map(|job| job.to_string())).as_deref(), Some("mock-02"), "the press brings the Job forward");
+        assert!(view.read_with(cx, |view, cx| view.needs_of("mock-02", cx).is_none()), "its Needs you is not held yet");
+        let boxed = |view: &Entity<JobView>, cx: &mut VisualTestContext| view.read_with(cx, |view, _| view.dock_of("mock-02").is_some_and(|dock| dock.row_box.is_some()));
+        assert!(!boxed(&view, cx), "nothing is done against a view that is not there");
+        let held = below_row(act).replace(r#","from":{"session_id":"mock-02","title":"Block schema and the first six blocks"}"#, "");
+        hold_owner_view(&view, cx, "mock-02", "to_do", &held);
+        assert!(boxed(&view, cx), "once Fleet holds the view the press goes through: the note box is open");
+    }
+
+    /// The same for the acts that look the row up in the owner's view, a sketch among them: they run once, after the view is held.
+    #[gpui::test]
+    fn an_act_on_a_started_jobs_sketch_row_runs_once_that_jobs_needs_you_is_held(cx: &mut TestAppContext) {
+        let act = r#"{"kind":"open_sketch","title":"Lone layout"}"#;
+        let (view, _, cx) = alone_over_fleet(cx, "fleet.some_other_refusal", "to_review", &below_row(act), &[]);
+        let ran = std::rc::Rc::new(std::cell::RefCell::new(Vec::<bool>::new()));
+        let probe = ran.clone();
+        view.update_in(cx, |view, window, cx| {
+            view.under_owner("mock-02", window, cx, move |this, _, cx| probe.borrow_mut().push(this.needs_of("mock-02", cx).is_some()));
+        });
+        settle(cx);
+        assert!(ran.borrow().is_empty(), "it waits while the view is not held");
+        let held = below_row(act).replace(r#","from":{"session_id":"mock-02","title":"Block schema and the first six blocks"}"#, "");
+        hold_owner_view(&view, cx, "mock-02", "to_review", &held);
+        assert_eq!(*ran.borrow(), [true], "it ran once, with the view held");
+        hold_owner_view(&view, cx, "mock-02", "to_review", &held);
+        assert_eq!(ran.borrow().len(), 1, "and no second time");
+    }
+
+    /// The same for a sketch to review that the Job's own thread holds no card for: it is a dot of the card, never a list's row.
+    #[gpui::test]
+    fn a_sketch_row_alone_is_the_card_and_never_a_list(cx: &mut TestAppContext) {
+        let row = r#"{"id":"sketch:Lone layout","source":"sketch","text":"Lone layout","since":"2026-12-04T09:00:00Z","glyph":{"kind":"sketch","said":"Sketch to review"},"act":{"kind":"open_sketch","title":"Lone layout"},"dismiss":"plain"}"#;
+        let (view, _, cx) = alone_over_fleet(cx, "fleet.some_other_refusal", "to_review", row, &[]);
+        let queue = view.read_with(cx, |view, cx| view.ask_queue("mock-01", cx).into_iter().map(|one| one.item.id).collect::<Vec<_>>());
+        assert_eq!(queue, vec!["sketch:Lone layout".to_string()], "the sketch is the card's one dot");
+        assert!(!drawn(cx, Role::Region, "To review"), "no list is drawn");
+        view.update_in(cx, |view, window, cx| view.fold_ask(true, window, cx));
+        redraw(cx);
+        pressed(cx, Role::Button, "Needs you");
+        assert!(drawn(cx, Role::Article, "Needs you: Lone layout"), "the press on the band opens the card on it");
+        assert!(!drawn(cx, Role::Region, "To review"), "and no list with it");
+    }
+
+    /// A row that asks him to do something with steps, as the card draws it: the words, the steps, the command and its keys.
+    const STEPS: &str = "Save your Shortcut API token in the Keychain so eDSCR's Issues can read Shortcut";
+
+    fn steps_row(command: Option<&str>) -> String {
+        let command = command.map_or(String::new(), |command| format!(r#","command":"{command}""#));
+        format!(
+            r#"{{"id":"steps-1","source":"agent","text":"{STEPS}","since":"2026-12-04T09:00:00Z","glyph":{{"kind":"steps","said":"Steps"}},"act":{{"kind":"steps","steps":["Open Keychain Access","Add a password named `shortcut-token`"]{command}}},"dismiss":"plain"}}"#
+        )
+    }
+
+    /// A row with steps and a command is drawn whole on the card: its words, its steps, its command, Run, Copy, Done and ×, and Run
+    /// runs the command where the Job works.
+    #[gpui::test]
+    fn a_steps_row_with_a_command_is_drawn_whole_in_the_card_and_its_run_key_runs_it(cx: &mut TestAppContext) {
+        let (view, _, cx) = alone_over_fleet(cx, "fleet.some_other_refusal", "commands", &steps_row(Some("true")), &[]);
+        assert!(drawn(cx, Role::Article, &format!("Needs you: {STEPS}")), "the row is the card's one ask");
+        assert!(drawn(cx, Role::List, "Steps") && drawn(cx, Role::Group, "Command"), "its steps and its command are drawn");
+        for key in ["Run".to_string(), "Copy".to_string(), "Done".to_string(), format!("Remove {STEPS}")] {
+            assert!(drawn(cx, Role::Button, &key), "{key} is on the card");
+        }
+        pressed(cx, Role::Button, "Run");
+        let mark = view.read_with(cx, |view, _| view.dock_of("mock-01").and_then(|dock| dock.runs.get("true").cloned()));
+        assert!(mark.is_some(), "the press ran the command, and its mark stands");
+    }
+
+    /// A row with steps and no command shows its steps, and a press on the card never folds it away.
+    #[gpui::test]
+    fn a_steps_row_without_a_command_shows_its_steps_and_a_press_folds_nothing(cx: &mut TestAppContext) {
+        let (view, _, cx) = alone_over_fleet(cx, "fleet.some_other_refusal", "commands", &steps_row(None), &[]);
+        assert!(drawn(cx, Role::List, "Steps"), "the steps are drawn");
+        assert!(!drawn(cx, Role::Group, "Command") && !drawn(cx, Role::Button, "Run"), "no command, so no Run");
+        assert!(drawn(cx, Role::Button, "Done") && drawn(cx, Role::Button, &format!("Remove {STEPS}")), "Done and × are the card's usual");
+        pressed(cx, Role::List, "Steps");
+        assert!(!view.read_with(cx, |view, _| view.ask_folded("mock-01")), "a press on the words folds nothing");
+        assert!(drawn(cx, Role::List, "Steps"), "the steps stay");
+    }
+
+    /// Any other refusal keeps showing its words, and the row comes back for his next try.
+    #[gpui::test]
+    fn another_refusal_of_a_row_still_says_its_words(cx: &mut TestAppContext) {
+        let (_, hidden, said) = started_row_acted(cx, "fleet.some_other_refusal", answered_by_button);
+        assert!(!hidden && said, "put back with Fleet's words");
+        let (_, hidden, said) = started_row_acted(cx, "fleet.some_other_refusal", answered_by_deck);
+        assert!(!hidden && said, "the deck says Fleet's words");
     }
 
     /// A round of a quiz is in front: the second Job's, on the mock scenario that waits it there.

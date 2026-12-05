@@ -47,7 +47,7 @@ async fn a_first_mate_writes_under_its_own_folder_and_is_refused_everywhere_else
         "touch ../x".to_string(),
         "rm -rf ~/x".to_string(),
         "echo hi > $HOME/x".to_string(),
-        "python3 -c 'open(1)'".to_string(),
+        "python3 -c 'import os; os.remove(1)'".to_string(),
         format!("cd {root} && touch x"),
         format!("cp {root}/README.md {folder}/readme.md"),
         format!("echo x > {skills}/work-issue/SKILL.md"),
