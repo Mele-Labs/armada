@@ -256,7 +256,7 @@ impl JobView {
         );
     }
 
-    /// Open the retro in the Job's right pane.
+    /// Open the retro as a tab beside the thread.
     pub(super) fn open_retro(&mut self, id: &SharedString, window: &mut Window, cx: &mut Context<Self>) {
         if let Some(since) = self.claim_since(id, cx) {
             self.read_retro(id, since, cx);
@@ -390,9 +390,10 @@ impl JobView {
             div()
                 .flex()
                 .items_center()
+                .min_w_0()
                 .gap(look.length(token::SPACE_2))
                 .child(small().flex_none().text_color(look.color(token::FG_SUBTLE)).child("Earlier fix"))
-                .child(came)
+                .child(div().flex().flex_1().min_w_0().overflow_hidden().child(came))
         });
         let acting = held.is_some_and(|held| held.acting.contains(&item.id));
         let foot = if is_open(item) {
@@ -467,16 +468,19 @@ impl JobView {
         let key = format!("retro-came:{item}:{which}");
         if let Some(session) = session {
             let name = self.record(session, cx).and_then(|job| job.title.clone()).map_or_else(|| "Job started".to_string(), |title| format!("Started {title}"));
+            // A long title ends in an ellipsis inside the card, and its tooltip reads it whole.
             let row = div()
                 .flex()
                 .items_center()
+                .min_w_0()
+                .overflow_hidden()
                 .gap(look.length(token::SPACE_2))
                 .text_size(look.length(token::TEXT_XS))
                 .line_height(look.length(token::LEADING_XS))
                 .text_color(look.color(token::ACCENT))
                 .tab_index(0)
                 .child(glyph(look, "bot", Size::Small, look.color(token::ACCENT)))
-                .child(div().min_w_0().truncate().child(SharedString::from(name.clone())));
+                .child(div().id(SharedString::from(format!("{key}:name"))).flex_1().min_w_0().truncate().tooltip(tip(name.clone())).child(SharedString::from(name.clone())));
             return Some(self.opens(session, key, name, cx, row));
         }
         if let Some(issue) = issue {

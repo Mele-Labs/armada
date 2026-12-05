@@ -3,7 +3,7 @@
 //! which holds each until it lands. The owner's ruling, 4 Dec 2026.
 //!
 //! **A walk on fixtures, before Fleet serves it.** The shape below stands in for the view Fleet will send, and its
-//! route answers 404 on a real Fleet, so nothing is drawn there. Hand over asks nothing of Fleet yet.
+//! route answers 404 on a real Fleet, so nothing is drawn there. Send to the Job asks nothing of Fleet yet.
 
 use std::collections::HashSet;
 
@@ -19,7 +19,7 @@ use crate::labels::labelled;
 use crate::look::{token, Look, Token};
 
 const TITLE: &str = "What it worked with";
-const HAND: &str = "Hand over";
+const HAND: &str = "Send to the Job";
 const NONE: &str = "No feature or design entry read or changed";
 const WITH_JOB: &str = "With this Job until it lands";
 
@@ -172,10 +172,13 @@ impl JobView {
         cx.notify();
     }
 
-    /// The suggestion goes into the Job's box as a quote, the caret under it.
+    /// The suggestion goes into the Job's box as a quote, the caret under it. The retro shares the thread's pane, so
+    /// the thread comes to the front to show the box; the retro's tab stays beside it.
     fn worked_talk(&mut self, entry: &Entry, window: &mut Window, cx: &mut Context<Self>) {
         let words = format!("{}, {}:\n{}", named(entry), entry.suggestion.place, entry.suggestion.words);
+        self.front_thread();
         self.quote(&words, window, cx);
+        cx.notify();
     }
 
     /// The part, after the retro's items. Nothing until Fleet answers, and nothing where it serves none.
@@ -187,7 +190,7 @@ impl JobView {
             let job = job.clone();
             labelled(
                 button(look, "worked-hand", HAND, Tone::Primary, false, None, any_ticked)
-                    .tooltip(tip("The ticked suggestions go to this Job. It stays open until they land"))
+                    .tooltip(tip("The Job writes the ticked updates before it lands"))
                     .when(any_ticked, |press| {
                         press
                             .tab_index(0)
@@ -342,7 +345,7 @@ impl JobView {
                     .cursor_pointer()
                     .tab_index(0)
                     .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
-                    .tooltip(tip(if ticked { "Ticked to hand over" } else { "Tick to hand over" }))
+                    .tooltip(tip(if ticked { "Ticked to send to the Job" } else { "Tick to send to the Job" }))
                     .aria_toggled(if ticked { Toggled::True } else { Toggled::False })
                     .child(glyph(look, if ticked { "square-check" } else { "square" }, Size::Small, look.color(if ticked { token::ACCENT } else { token::FG_MUTED })))
                     .on_click(cx.listener(move |this, _, _, cx| this.worked_tick(&job, &id, cx))),

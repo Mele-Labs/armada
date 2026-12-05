@@ -838,8 +838,8 @@ impl JobView {
     fn open_panel(&mut self, of: Of, window: &mut Window, cx: &mut Context<Self>) {
         let Some(job) = self.shown.clone() else { return };
         let (tab_id, title, icon) = self.panel_tab_of(&of, &job, cx);
-        // The retro stands in the right pane, beside the done card it was opened from.
-        let pane = if matches!(of, Of::Retro { .. }) { ViewPane::Top } else { ViewPane::Thread };
+        // Every panel, the retro too, opens as a tab beside the thread (the owner's ruling, 4 Dec 2026).
+        let pane = ViewPane::Thread;
         let focus = cx.focus_handle();
         // A panel opened from another, as a pull request from an issue, gives the keys back where the first was opened from.
         let open = self.panes.panel.take();
