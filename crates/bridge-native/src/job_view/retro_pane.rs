@@ -295,29 +295,45 @@ fn fold_mock(item: &mut RetroItem, act: Act) {
     }
 }
 
-/// The row of the record a cite names, in its own words.
-fn cited(record: &RetroRecord, cite: &str) -> Option<String> {
-    let tried = |row: &ipc::RecordRefusal| {
-        let mut said = row.tool.clone();
-        for more in row.tried.iter().chain(&row.because) {
-            said.push_str(": ");
-            said.push_str(more);
-        }
-        said
-    };
-    let said = |rows: &[ipc::RecordSaid]| rows.iter().find(|row| row.cite == cite).map(|row| row.said.clone());
-    record
-        .refusals
-        .iter()
-        .chain(&record.failed_tools)
-        .find(|row| row.cite == cite)
-        .map(tried)
-        .or_else(|| record.restarts.iter().find(|row| row.cite == cite).map(|row| row.moved.clone()))
-        .or_else(|| record.asks.iter().find(|row| row.cite == cite).map(|row| row.about.clone()))
-        .or_else(|| record.landed.iter().find(|row| row.cite == cite).map(|row| row.what.clone()))
-        .or_else(|| record.laters.iter().find(|row| row.cite == cite).map(|row| row.said.clone()))
-        .or_else(|| [&record.notes, &record.corrections, &record.subagents, &record.promises].into_iter().find_map(|rows| said(rows)))
-        .or_else(|| record.brief.as_ref().filter(|row| row.cite == cite).map(|row| row.said.clone()))
+/// What a cite names, as he reads it (`Refused Write: crates/fleet/src/slots.rs`, never `refusal:1`), and when it
+/// happened where the record says, which a press on it shows in the thread.
+fn cite_read(record: &RetroRecord, cite: &str) -> (String, Option<ipc::Instant>) {
+    let call = |row: &ipc::RecordRefusal, how: String| (row.tried.as_ref().map_or_else(|| how.clone(), |tried| format!("{how}: {tried}")), Some(row.at.clone()));
+    let said = |rows: &[ipc::RecordSaid], how: &str| rows.iter().find(|row| row.cite == cite).map(|row| (format!("{how}: {}", row.said), row.at.clone()));
+    if let Some(row) = record.refusals.iter().find(|row| row.cite == cite) {
+        return call(row, format!("Refused {}", row.tool));
+    }
+    if let Some(row) = record.failed_tools.iter().find(|row| row.cite == cite) {
+        return call(row, format!("{} failed", row.tool));
+    }
+    if let Some(row) = record.restarts.iter().find(|row| row.cite == cite) {
+        return (format!("Restarted: {}", row.moved), Some(row.at.clone()));
+    }
+    if let Some(row) = record.asks.iter().find(|row| row.cite == cite) {
+        return (format!("Question: {}", row.about), Some(row.asked_at.clone()));
+    }
+    if let Some(row) = record.laters.iter().find(|row| row.cite == cite) {
+        return (format!("Kept for later: {}", row.said), Some(row.at.clone()));
+    }
+    if let Some(row) = record.landed.iter().find(|row| row.cite == cite) {
+        let named = match row.cite.split_once(':') {
+            Some(("pr", number)) => format!("Pull request #{number}"),
+            Some(("commit", sha)) => format!("Commit {}", sha.chars().take(7).collect::<String>()),
+            _ => "Landed".to_string(),
+        };
+        return (format!("{named}: {}", row.what), None);
+    }
+    let rows: [(&[ipc::RecordSaid], &str); 4] = [(&record.corrections, "Your message"), (&record.notes, "Its note"), (&record.subagents, "A subagent"), (&record.promises, "It said")];
+    if let Some(found) = rows.into_iter().find_map(|(rows, how)| said(rows, how)) {
+        return found;
+    }
+    if let Some(row) = record.brief.as_ref().filter(|row| row.cite == cite) {
+        return (format!("Its brief: {}", row.said), row.at.clone());
+    }
+    if record.time.as_ref().is_some_and(|time| time.cite == cite) {
+        return ("Where its time went".to_string(), None);
+    }
+    ("A row the record no longer holds".to_string(), None)
 }
 
 /// The group an item stands under: one that came back, else who reads it.
@@ -846,6 +862,8 @@ impl JobView {
                     .tooltip(tip(filed_tip(one)));
                 labelled(chip, Role::Label, issue).into_any_element()
             }
+            // An open item says nothing: only one he has answered says where it stands. Its glyph's tooltip still says Open.
+            _ if stand == Stand::Open => gpui::Empty.into_any_element(),
             _ => labelled(
                 div()
                     .id(SharedString::from(format!("retro-state:{}", item.id)))
@@ -918,32 +936,54 @@ impl JobView {
         let landed = filed.filter(|one| one.how != FiledHow::Filing && one.issue.is_some());
         let title = title_of(item).to_string();
         let small = || div().text_size(look.length(token::TEXT_XS)).line_height(look.length(token::LEADING_XS));
-        let chips = div()
-            .flex()
-            .flex_wrap()
-            .gap(look.length(token::SPACE_1))
-            .children(item.reopened.is_some().then(|| super::records::chip(look, token::STATUS_COMPLETED_FAILED, BACK_AGAIN)))
-            .child(reader_chip(look, reader_of(item), item.lands_in));
+        // One labelled line: its label in a fixed column, so every value starts at one edge.
+        let labelled_line = |key: &str, label: &'static str, value: AnyElement| {
+            small()
+                .id(SharedString::from(format!("retro-{key}:{}", item.id)))
+                .flex()
+                .items_start()
+                .min_w_0()
+                .gap(look.length(token::SPACE_3))
+                .child(div().flex_none().w(look.length(token::SPACE_12) + look.length(token::SPACE_4)).text_color(look.color(token::FG_SUBTLE)).child(label))
+                .child(div().flex_1().min_w_0().text_color(look.color(token::FG_DEFAULT)).child(value))
+        };
+        let words = |key: &str, label: &'static str, said: &str| {
+            labelled(labelled_line(key, label, SharedString::from(said.to_string()).into_any_element()), Role::Label, format!("{label}: {said}"))
+        };
+        let what = item.what.as_deref().map(|what| words("what", "What happened", what));
+        let fix = item.fix.as_deref().map(|fix| words("fix", "Fix", fix));
+        // Each row of the record it cites, in words. One with a time is a link to that moment in the thread.
         let cites = item.evidence.iter().enumerate().map(|(at, cite)| {
-            let row = small()
+            let (said, when) = cite_read(&retro.record, cite);
+            let row = div()
                 .id(SharedString::from(format!("retro-cite:{}:{at}", item.id)))
-                .flex_none()
-                .font_family(mono(look))
-                .text_color(look.color(token::FG_SUBTLE))
-                .when_some(cited(&retro.record, cite), |row, said| row.tooltip(tip(said)))
-                .child(SharedString::from(cite.clone()));
-            labelled(row, Role::Label, cite.clone())
+                .min_w_0()
+                .truncate()
+                .tooltip(tip(said.clone()))
+                .child(SharedString::from(said.clone()));
+            match when {
+                Some(when) => {
+                    let job = job.clone();
+                    labelled(
+                        row.text_color(look.color(token::ACCENT))
+                            .cursor_pointer()
+                            .tab_index(0)
+                            .hover(|style| style.underline())
+                            .focus_visible(|style| style.underline())
+                            .on_click(cx.listener(move |this, _, window, cx| this.jump_to_cite(&job, &when, window, cx))),
+                        Role::Link,
+                        said,
+                    )
+                }
+                None => labelled(row, Role::Label, said),
+            }
+        });
+        let seen = (!item.evidence.is_empty()).then(|| {
+            let links = div().flex().flex_col().min_w_0().children(cites.collect::<Vec<_>>()).into_any_element();
+            labelled(labelled_line("seen", "Seen in", links), Role::Group, format!("Seen in: {title}"))
         });
         let earlier = item.reopened.as_ref().and_then(|earlier| self.came_to(&item.id, "earlier", earlier.session_proposed.as_deref(), earlier.issue_filed.as_deref(), earlier.logbook_entry.is_some(), look, cx));
-        let earlier = earlier.map(|came| {
-            div()
-                .flex()
-                .items_center()
-                .min_w_0()
-                .gap(look.length(token::SPACE_2))
-                .child(small().flex_none().text_color(look.color(token::FG_SUBTLE)).child("Earlier fix"))
-                .child(div().flex().flex_1().min_w_0().overflow_hidden().child(came))
-        });
+        let earlier = earlier.map(|came| labelled(labelled_line("earlier", "Earlier fix", div().flex().min_w_0().overflow_hidden().child(came).into_any_element()), Role::Group, format!("Earlier fix: {title}")));
         let acting = held.is_some_and(|held| held.acting.contains(&item.id));
         let his = reader_of(item) == Reader::You;
         let foot = if is_open(item) {
@@ -980,7 +1020,7 @@ impl JobView {
                 })
         };
         let said = held.and_then(|held| held.said.get(&item.id).cloned());
-        // Under the row's glyph, so the words start where the title does, on the kind's tint.
+        // Flat under the row, from where its title starts: no box, no chips.
         let tick_column = if ticks { look.length(token::SPACE_4) + look.length(token::SPACE_1) } else { gpui::px(0.) };
         let indent = tick_column + look.length(token::SPACE_6) + look.length(token::BORDER_WIDTH) * 2. + look.length(token::SPACE_2) + look.length(token::SPACE_1);
         labelled(
@@ -990,20 +1030,11 @@ impl JobView {
                 .flex_col()
                 .gap(look.length(token::SPACE_2))
                 .ml(indent)
-                .mb(look.length(token::SPACE_1))
-                .p(look.length(token::SPACE_3))
-                .rounded(look.length(token::RADIUS_MD))
-                .bg(look.color(Tab::Retro.group_hue(group_of(item))).opacity(0.08))
-                .child(chips)
-                .children(item.what.clone().map(|what| small().text_color(look.color(token::FG_MUTED)).child(SharedString::from(what))))
-                .children(item.fix.clone().map(|fix| {
-                    small()
-                        .flex()
-                        .gap(look.length(token::SPACE_2))
-                        .child(div().flex_none().text_color(look.color(token::FG_SUBTLE)).child("Fix"))
-                        .child(div().flex_1().min_w_0().text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(fix)))
-                }))
-                .children((!item.evidence.is_empty()).then(|| div().flex().flex_wrap().gap(look.length(token::SPACE_2)).children(cites)))
+                .pt(look.length(token::SPACE_1))
+                .mb(look.length(token::SPACE_3))
+                .children(what)
+                .children(fix)
+                .children(seen)
                 .children(earlier)
                 .children(foot)
                 .children(said.map(|why| refusal(look, &item.id, why))),
@@ -1011,6 +1042,22 @@ impl JobView {
             format!("Details: {title}"),
         )
         .into_any_element()
+    }
+
+    /// A cite pressed: the thread comes to the front at the moment it names, on the item that began last at or before
+    /// it. Where the thread does not hold that far back, the thread alone comes forward.
+    fn jump_to_cite(&mut self, job: &SharedString, at: &ipc::Instant, window: &mut Window, cx: &mut Context<Self>) {
+        if self.shown.as_ref() != Some(job) {
+            return;
+        }
+        self.add_tab("thread", window, cx);
+        let Some(when) = super::acts::at_of(at) else { return };
+        let found = self.thread(job, cx).and_then(|held| held.items.iter().rposition(|item| super::rows::began(item).and_then(super::acts::at_of).is_some_and(|began| began <= when)));
+        let (Some(ix), Some(page)) = (found, self.pages.get_mut(job)) else { return };
+        // A thread that follows its tail would snap back: it stays here until he is back at the bottom.
+        page.list.pause_following_tail();
+        page.list.scroll_to(gpui::ListOffset { item_ix: page.entry(ix), offset_in_item: gpui::px(0.) });
+        cx.notify();
     }
 
     /// What an item came to: the Job started for it, which a press opens, the issue filed, or the line kept.

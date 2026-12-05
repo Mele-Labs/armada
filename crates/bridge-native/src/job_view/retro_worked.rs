@@ -10,13 +10,13 @@ use std::collections::HashSet;
 
 use gpui::{div, prelude::*, AnyElement, Context, FontWeight, Role, SharedString, Toggled, Window};
 use ipc::{
-    HandWorked, WorkedEntry as Entry, WorkedKind as Kind, WorkedLands as Lands, WorkedOffer as Offer, WorkedSuggestion as Suggestion,
-    WorkedTouched as Touched, WorkedWith,
+    HandWorked, WorkedChange as Change, WorkedEntry as Entry, WorkedKind as Kind, WorkedLands as Lands, WorkedMark as Mark, WorkedOffer as Offer,
+    WorkedSuggestion as Suggestion, WorkedTouched as Touched, WorkedWith,
 };
 
 use super::acts::{button, Tone};
 use super::records::chip;
-use super::rows::{glyph, mono, tip, Size};
+use super::rows::{glyph, tip, Size};
 use super::side_list::Tab;
 use super::wire::encoded;
 use super::JobView;
@@ -27,11 +27,14 @@ const TITLE: &str = "What it worked with";
 const HAND: &str = "Send to the Job";
 const NONE: &str = "No feature or design entry read or changed";
 const WITH_JOB: &str = "With this Job until it lands";
+const WRITE: &str = "Write it";
+const OPEN_PAGE: &str = "Open the page";
+const NOTHING: &str = "Read, nothing to add";
 
 /// What the part holds for one Job.
 #[derive(Default)]
 pub(super) struct WorkedHeld {
-    read: Option<Vec<Entry>>,
+    read: Option<WorkedWith>,
     /// Suggestions ticked, by id.
     ticked: HashSet<String>,
     /// Suggestions handed to the Job, by id.
@@ -41,16 +44,35 @@ pub(super) struct WorkedHeld {
 /// A kind's glyph, hue and word.
 fn kind_look(kind: Kind) -> (&'static str, Token, &'static str) {
     match kind {
-        Kind::Feature => ("blocks", token::ACCENT, "Feature"),
+        Kind::Feature => ("blocks", token::ACCENT, "Feature page"),
         Kind::Design => ("swatch-book", token::TOOL_LOOK, "Design entry"),
     }
 }
 
-fn offer_look(offer: Offer) -> (&'static str, Token) {
-    match offer {
-        Offer::Section => ("blocks", token::ACCENT),
-        Offer::Pattern => ("component", token::TOOL_RUN),
-        Offer::Doc => ("file-text", token::TOOL_CHANGE),
+/// What the entry is and what the Job did with it: `Feature page, changed`.
+fn entry_said(entry: &Entry) -> String {
+    let touched = match entry.touched {
+        Touched::Read => "read",
+        Touched::Changed => "changed",
+    };
+    format!("{}, {touched}", kind_look(entry.kind).2)
+}
+
+/// The lines the suggestion's box draws, in page order. Where Fleet could not read the page they are its words, each
+/// line added, or taken out on a remove.
+fn drawn_lines(suggestion: &Suggestion) -> Vec<(Mark, &str)> {
+    if !suggestion.lines.is_empty() {
+        return suggestion.lines.iter().map(|line| (line.mark, line.text.as_str())).collect();
+    }
+    let mark = if suggestion.change == Change::Remove { Mark::Removed } else { Mark::Added };
+    suggestion.words.lines().filter(|line| !line.trim().is_empty()).map(|line| (mark, line)).collect()
+}
+
+/// What the box's band names: the feature page's section, or the file a pattern or a doc lands in.
+fn band_said(suggestion: &Suggestion) -> String {
+    match suggestion.kind {
+        Offer::Section => offer_said(suggestion),
+        Offer::Pattern | Offer::Doc => suggestion.place.clone(),
     }
 }
 
@@ -86,13 +108,13 @@ impl JobView {
             cx,
             move |this, answer, cx| {
                 let entries = match answer {
-                    Ok((status, bytes)) if (200..300).contains(&status) => ipc::decode::<WorkedWith>("WorkedWith", &bytes).ok().map(|read| read.entries),
+                    Ok((status, bytes)) if (200..300).contains(&status) => ipc::decode::<WorkedWith>("WorkedWith", &bytes).ok(),
                     _ => None,
                 };
                 if let Some(page) = this.pages.get_mut(&job) {
                     let held = &mut page.bands.goal.worked;
                     // What Fleet says was handed seeds the Job's marks, so they stand across a reopen.
-                    held.handed.extend(entries.iter().flatten().filter(|entry| entry.suggestion.handed).map(|entry| entry.suggestion.id.clone()));
+                    held.handed.extend(entries.iter().flat_map(|read| &read.entries).filter(|entry| entry.suggestion.handed).map(|entry| entry.suggestion.id.clone()));
                     held.read = entries;
                     cx.notify();
                 }
@@ -151,7 +173,8 @@ impl JobView {
     /// The part, after the retro's items. Nothing until Fleet answers, and nothing where it serves none.
     pub(super) fn worked_with(&self, job: &SharedString, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let held = &self.pages.get(job)?.bands.goal.worked;
-        let entries = held.read.as_ref()?;
+        let read = held.read.as_ref()?;
+        let entries = &read.entries;
         let any_ticked = !held.ticked.is_empty();
         let hand = {
             let job = job.clone();
@@ -192,7 +215,25 @@ impl JobView {
                 TITLE,
             ))
             .children((!entries.is_empty()).then_some(hand));
-        let body = if entries.is_empty() {
+        // The pages it read and had nothing to add to, one quiet line at the list's end.
+        let nothing = (!read.nothing_to_add.is_empty()).then(|| {
+            let said = format!("{NOTHING}: {}", read.nothing_to_add.join(", "));
+            labelled(
+                div()
+                    .id("worked-nothing")
+                    .px(look.length(token::SPACE_1))
+                    .pt(look.length(token::SPACE_2))
+                    .border_t(look.length(token::BORDER_WIDTH))
+                    .border_color(look.color(token::BORDER_SUBTLE))
+                    .text_size(look.length(token::TEXT_XS))
+                    .line_height(look.length(token::LEADING_XS))
+                    .text_color(look.color(token::FG_MUTED))
+                    .child(SharedString::from(said.clone())),
+                Role::Label,
+                said,
+            )
+        });
+        let body = if entries.is_empty() && nothing.is_none() {
             labelled(
                 div()
                     .id("worked-none")
@@ -211,9 +252,10 @@ impl JobView {
                     .id("worked-list")
                     .flex()
                     .flex_col()
-                    .gap(look.length(token::SPACE_2))
+                    .gap(look.length(token::SPACE_3))
                     .p(look.length(token::SPACE_2))
-                    .children(entries.iter().map(|entry| self.worked_row(job, held, entry, look, cx))),
+                    .children(entries.iter().map(|entry| self.worked_row(job, held, entry, look, cx)))
+                    .children(nothing),
                 Role::List,
                 "Features and design entries",
             )
@@ -254,14 +296,16 @@ impl JobView {
             .bg(look.color(kind_hue).opacity(0.18))
             .tooltip(tip(kind_said))
             .child(glyph(look, kind_glyph, Size::Large, look.color(kind_hue)));
-        let (touched_hue, touched_said) = match entry.touched {
-            Touched::Read => (token::FG_MUTED, "Read"),
-            Touched::Changed => (token::DIFF_ADD_FG, "Changed"),
-        };
+        let said = entry_said(entry);
         let touched = labelled(
-            chip(look, touched_hue, touched_said).id(SharedString::from(format!("worked-touched:{}", entry.id))).tooltip(tip(entry.how.clone())),
+            small()
+                .id(SharedString::from(format!("worked-touched:{}", entry.id)))
+                .flex_none()
+                .text_color(look.color(token::FG_MUTED))
+                .tooltip(tip(entry.how.clone()))
+                .child(SharedString::from(said.clone())),
             Role::Label,
-            format!("{touched_said}: {}", entry.name),
+            format!("{said}: {}", entry.name),
         );
         let head = div()
             .flex()
@@ -281,60 +325,134 @@ impl JobView {
             )
             .child(touched);
 
-        // The tick's column: the box while it can be ticked, the Job's mark once handed.
-        let mark = if handed {
+        // The page as it would read: a band naming the section and opening the page, then its lines in page order.
+        let open = {
+            let (job, place, title, section) = (job.clone(), suggestion.place.clone(), entry.name.clone(), suggestion.kind == Offer::Section);
+            labelled(
+                small()
+                    .id(SharedString::from(format!("worked-open:{}", suggestion.id)))
+                    .flex_none()
+                    .text_color(look.color(token::ACCENT))
+                    .cursor_pointer()
+                    .tab_index(0)
+                    .hover(|style| style.underline())
+                    .focus_visible(|style| style.underline())
+                    .tooltip(tip(lands_said(suggestion)))
+                    .child(OPEN_PAGE)
+                    .on_click(cx.listener(move |this, _, window, cx| {
+                        if this.shown.as_ref() != Some(&job) {
+                            return;
+                        }
+                        if section {
+                            this.open_feature_tab(&job, place.clone(), title.clone(), window, cx);
+                        } else {
+                            this.open_file_tab(place.clone(), cx);
+                        }
+                    })),
+                Role::Link,
+                format!("{OPEN_PAGE}: {name}"),
+            )
+        };
+        let band = div()
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .px(look.length(token::SPACE_3))
+            .py(look.length(token::SPACE_1))
+            .bg(look.color(if ticked { token::ACCENT_FAINT } else { token::BG_RAISED }))
+            .border_b(look.length(token::BORDER_WIDTH))
+            .border_color(look.color(token::BORDER_SUBTLE))
+            .child(
+                small()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
+                    .text_color(look.color(token::FG_MUTED))
+                    .child(SharedString::from(band_said(suggestion))),
+            )
+            .child(open);
+        let lines = drawn_lines(suggestion).into_iter().enumerate().map(|(at, (mark, text))| {
+            let (sign, said, ink, fill) = match mark {
+                Mark::Kept => ("", "Kept", token::FG_MUTED, None),
+                Mark::Removed => ("\u{2212}", "Taken out", token::STATUS_COMPLETED_FAILED, Some(token::STATUS_COMPLETED_FAILED_BG)),
+                Mark::Added => ("+", "Added", token::STATUS_COMPLETED_SUCCESS, Some(token::STATUS_COMPLETED_SUCCESS_BG)),
+            };
+            let words = div()
+                .flex_1()
+                .min_w_0()
+                .text_color(look.color(if mark == Mark::Kept { token::FG_MUTED } else { token::FG_DEFAULT }))
+                .when(mark == Mark::Removed, |words| words.line_through())
+                .child(SharedString::from(text.to_string()));
             labelled(
                 div()
-                    .id(SharedString::from(format!("worked-with-job:{}", suggestion.id)))
-                    .flex_none()
+                    .id(SharedString::from(format!("worked-line:{}:{at}", suggestion.id)))
                     .flex()
-                    .items_center()
-                    .justify_center()
-                    .size(look.length(token::SPACE_4))
-                    .tooltip(tip(WITH_JOB))
-                    .child(glyph(look, "bot", Size::Small, look.color(token::STATUS_RUNNING))),
-                Role::Image,
+                    .items_start()
+                    .gap(look.length(token::SPACE_2))
+                    .px(look.length(token::SPACE_3))
+                    .py(look.length(token::SPACE_1))
+                    .text_size(look.length(token::TEXT_SM))
+                    .line_height(look.length(token::LEADING_SM))
+                    .when_some(fill, |line, fill| line.bg(look.color(fill)))
+                    .child(div().flex_none().w(look.length(token::SPACE_3)).font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM))).text_color(look.color(ink)).child(sign))
+                    .child(words),
+                Role::Label,
+                format!("{said}: {text}"),
+            )
+        });
+        // Under the name, so the box and its acts start where the name does.
+        let indent = look.length(token::SPACE_6) + look.length(token::SPACE_2);
+        let page = labelled(
+            div()
+                .id(SharedString::from(format!("worked-page:{}", suggestion.id)))
+                .ml(indent)
+                .flex()
+                .flex_col()
+                .rounded(look.length(token::RADIUS_MD))
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(if ticked { token::ACCENT } else { token::BORDER_SUBTLE }))
+                .bg(look.color(token::BG_BASE))
+                .overflow_hidden()
+                .child(band)
+                .children(lines.collect::<Vec<_>>()),
+            Role::Group,
+            name.clone(),
+        );
+
+        // The tick and its word while it can be ticked, the Job's chip once handed.
+        let mark = if handed {
+            labelled(
+                chip(look, token::STATUS_RUNNING, WITH_JOB).id(SharedString::from(format!("worked-held:{}", suggestion.id))),
+                Role::Status,
                 format!("{WITH_JOB}: {name}"),
             )
         } else {
             let (job, id) = (job.clone(), suggestion.id.clone());
             labelled(
-                div()
+                small()
                     .id(SharedString::from(format!("worked-tick:{}", suggestion.id)))
                     .flex_none()
                     .flex()
                     .items_center()
-                    .justify_center()
-                    .size(look.length(token::SPACE_4))
+                    .gap(look.length(token::SPACE_1))
+                    .px(look.length(token::SPACE_1))
                     .rounded(look.length(token::RADIUS_SM))
                     .border(look.length(token::BORDER_WIDTH))
                     .border_color(gpui::transparent_black())
+                    .text_color(look.color(token::FG_DEFAULT))
                     .cursor_pointer()
                     .tab_index(0)
                     .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
                     .tooltip(tip(if ticked { "Ticked to send to the Job" } else { "Tick to send to the Job" }))
                     .aria_toggled(if ticked { Toggled::True } else { Toggled::False })
                     .child(glyph(look, if ticked { "square-check" } else { "square" }, Size::Small, look.color(if ticked { token::ACCENT } else { token::FG_MUTED })))
+                    .child(WRITE)
                     .on_click(cx.listener(move |this, _, _, cx| this.worked_tick(&job, &id, cx))),
                 Role::CheckBox,
-                format!("Tick {name}"),
+                format!("{WRITE}: {name}"),
             )
         };
-        let (offer_glyph, offer_hue) = offer_look(suggestion.kind);
-        let offer = div()
-            .flex_none()
-            .flex()
-            .items_center()
-            .gap(look.length(token::SPACE_1))
-            .px(look.length(token::SPACE_2))
-            .rounded(look.length(token::RADIUS_SM))
-            .bg(look.color(offer_hue).opacity(0.18))
-            .text_size(look.length(token::TEXT_XS))
-            .line_height(look.length(token::LEADING_XS))
-            .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
-            .text_color(look.color(offer_hue))
-            .child(glyph(look, offer_glyph, Size::Small, look.color(offer_hue)))
-            .child(SharedString::from(offer_said(suggestion)));
         let talk = {
             let (job, one) = (job.clone(), entry.clone());
             let said = format!("Talk it over: {name}");
@@ -352,51 +470,7 @@ impl JobView {
                 said,
             )
         };
-        let line = div().flex().items_center().gap(look.length(token::SPACE_2)).child(mark).child(offer);
-        // Under the tick's column, so the words, the place and the Job's line start at one edge.
-        let indent = look.length(token::SPACE_4) + look.length(token::SPACE_2);
-        let place = small()
-            .id(SharedString::from(format!("worked-place:{}", suggestion.id)))
-            .flex_1()
-            .min_w_0()
-            .truncate()
-            .font_family(mono(look))
-            .text_color(look.color(token::FG_SUBTLE))
-            .tooltip(tip(lands_said(suggestion)))
-            .child(SharedString::from(suggestion.place.clone()));
-        let with_job = handed.then(|| {
-            labelled(
-                small()
-                    .id(SharedString::from(format!("worked-held:{}", suggestion.id)))
-                    .pl(indent)
-                    .text_color(look.color(token::STATUS_RUNNING))
-                    .child(WITH_JOB),
-                Role::Status,
-                format!("{WITH_JOB}: {name}"),
-            )
-        });
-        let fill = if handed {
-            look.color(token::STATUS_RUNNING_BG)
-        } else if ticked {
-            look.color(token::ACCENT_FAINT)
-        } else {
-            look.color(token::BG_SUNKEN)
-        };
-        let edge = if ticked { look.color(token::ACCENT) } else { look.color(token::BORDER_SUBTLE) };
-        let offered = div()
-            .flex()
-            .flex_col()
-            .gap(look.length(token::SPACE_1))
-            .p(look.length(token::SPACE_2))
-            .rounded(look.length(token::RADIUS_MD))
-            .border(look.length(token::BORDER_WIDTH))
-            .border_color(edge)
-            .bg(fill)
-            .child(line)
-            .child(small().pl(indent).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(suggestion.words.clone())))
-            .children(with_job)
-            // Talk it over at the foot's right, one column down the list, inside the pane however narrow.
-            .child(div().flex().items_center().gap(look.length(token::SPACE_2)).pl(indent).child(place).child(talk));
+        let acts = div().ml(indent).flex().items_center().gap(look.length(token::SPACE_3)).child(mark).child(talk);
         labelled(
             div()
                 .id(SharedString::from(format!("worked-entry:{}", entry.id)))
@@ -404,9 +478,9 @@ impl JobView {
                 .flex_col()
                 .gap(look.length(token::SPACE_2))
                 .py(look.length(token::SPACE_1))
-                .rounded(look.length(token::RADIUS_MD))
                 .child(head)
-                .child(offered),
+                .child(page)
+                .child(acts),
             Role::ListItem,
             entry.name.clone(),
         )
@@ -420,6 +494,17 @@ mod tests {
     fn the_walks_fixture_reads_as_what_fleet_serves() {
         let read = ipc::decode::<ipc::WorkedWith>("WorkedWith", include_bytes!("../../fixtures/retro-worked-with.json")).expect("reads");
         assert_eq!(read.entries.len(), 6);
-        assert!(read.entries.iter().all(|entry| !entry.suggestion.handed), "handed absent is not handed");
+        let handed: Vec<&str> = read.entries.iter().filter(|entry| entry.suggestion.handed).map(|entry| entry.name.as_str()).collect();
+        assert_eq!(handed, ["Quiet row"], "handed absent is not handed");
+        assert_eq!(read.nothing_to_add, ["Pocket", "Settings", "Walk player"]);
+    }
+
+    #[test]
+    fn a_suggestion_with_no_lines_draws_its_words_added_or_struck() {
+        let read = ipc::decode::<ipc::WorkedWith>("WorkedWith", include_bytes!("../../fixtures/retro-worked-with.json")).expect("reads");
+        let mut chip = read.entries.into_iter().find(|entry| entry.name == "Chip").expect("the doc with no lines").suggestion;
+        assert_eq!(super::drawn_lines(&chip), [(ipc::WorkedMark::Added, chip.words.as_str())]);
+        chip.change = ipc::WorkedChange::Remove;
+        assert_eq!(super::drawn_lines(&chip), [(ipc::WorkedMark::Removed, chip.words.as_str())]);
     }
 }

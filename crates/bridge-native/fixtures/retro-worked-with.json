@@ -10,9 +10,16 @@
     "id": "snooze:test",
     "kind": "section",
     "section": "Test",
-    "words": "The snooze rules are held by snooze_until_merge in crates/fleet/tests/job/snooze.rs. The row's chip has no test.",
+    "words": "The chip is held by a_snoozed_row_shows_its_pull_request.",
     "place": "snooze",
-    "lands": "armada"
+    "lands": "armada",
+    "change": "replace",
+    "lines": [
+     { "text": "snooze_until_merge in crates/fleet/tests/job/snooze.rs holds the snooze rules.", "mark": "kept" },
+     { "text": "The row's chip has no test.", "mark": "removed" },
+     { "text": "The chip is held by a_snoozed_row_shows_its_pull_request.", "mark": "added" },
+     { "text": "Run them with armada check test snooze.", "mark": "kept" }
+    ]
    }
   },
   {
@@ -22,11 +29,17 @@
    "touched": "changed",
    "how": "Its commits name it on their Feature line",
    "suggestion": {
-    "id": "jobs-list:pattern",
-    "kind": "pattern",
-    "words": "Snoozed row: the clock glyph, the pull request it waits on as a chip, the title muted.",
-    "place": ".armada/catalogue/patterns.html",
-    "lands": "repository"
+    "id": "jobs-list:debt",
+    "kind": "section",
+    "section": "Debt",
+    "words": "Each row reads its record on its own, so a long list is slow to draw.",
+    "place": "jobs-list",
+    "lands": "armada",
+    "change": "remove",
+    "lines": [
+     { "text": "Each row reads its record on its own, so a long list is slow to draw.", "mark": "removed" },
+     { "text": "Group headers do not stick while the list scrolls.", "mark": "kept" }
+    ]
    }
   },
   {
@@ -39,9 +52,15 @@
     "id": "merge-queue:observe",
     "kind": "section",
     "section": "Observe",
-    "words": "A snooze ends on the pr.merged event that names its pull request. The row goes back to Live in the same frame.",
+    "words": "A snooze ends on the pr.merged event that names its pull request. The row goes back to Live in the same frame, its chip goes, and a Job snoozed on a pull request that closes unmerged wakes with a line saying so in its thread, so it never sleeps on a pull request that will not land.",
     "place": "merge-queue",
-    "lands": "armada"
+    "lands": "armada",
+    "change": "add",
+    "lines": [
+     { "text": "pr.merged names the pull request and the commit it landed as.", "mark": "kept" },
+     { "text": "A snooze ends on the pr.merged event that names its pull request. The row goes back to Live in the same frame, its chip goes, and a Job snoozed on a pull request that closes unmerged wakes with a line saying so in its thread, so it never sleeps on a pull request that will not land.", "mark": "added" },
+     { "text": "pr.closed carries no commit.", "mark": "kept" }
+    ]
    }
   },
   {
@@ -56,7 +75,13 @@
     "section": "Glossary",
     "words": "Snoozed: set aside until a pull request lands. The Job keeps its row and its slot.",
     "place": "pull-request-panel",
-    "lands": "armada"
+    "lands": "armada",
+    "change": "add",
+    "lines": [
+     { "text": "Draft: a pull request not yet asking for review.", "mark": "kept" },
+     { "text": "Checks: the runs ci reports on its head commit.", "mark": "kept" },
+     { "text": "Snoozed: set aside until a pull request lands. The Job keeps its row and its slot.", "mark": "added" }
+    ]
    }
   },
   {
@@ -80,12 +105,14 @@
    "touched": "read",
    "how": "Read through get_design_catalogue",
    "suggestion": {
-    "id": "quiet-row:doc",
-    "kind": "doc",
-    "words": "A snoozed Job reads as a quiet row in the Jobs list. Its row menu holds Unsnooze.",
-    "place": "docs/concepts/session/snooze.md",
-    "lands": "repository"
+    "id": "quiet-row:pattern",
+    "kind": "pattern",
+    "words": "Snoozed row: the clock glyph, the pull request it waits on as a chip, the title muted.",
+    "place": ".armada/catalogue/patterns.html",
+    "lands": "repository",
+    "handed": true
    }
   }
- ]
+ ],
+ "nothing_to_add": ["Pocket", "Settings", "Walk player"]
 }
