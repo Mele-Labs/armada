@@ -163,6 +163,12 @@ A project's choice is read at each call, so a project saved with a new tracker c
 A Job's frozen values leave the tracker out for that reason.
 Kit has no tracker, and a `tracker` in Kit's values is refused.
 `get_values` resolves it from the repository to the project, the project's winning, and names the layer.
+It also says which trackers this build has, the forge's own first, and Fleet's refusal of the block as it stands, such as the keys a Jira block lacks.
+
+Settings › Starting Jobs › Tracker is a menu of those, the forge's own first, then this Mac's tracker mods, the ones that ship with Armada ahead of his own.
+A mod that is switched off, not valid, failed its try, was never tried, or was edited since its try says so on its row with a glyph and stays pickable.
+Picking the forge's own drops the project's block.
+A block Fleet refuses is named in one line under the row; the keys are written in the project's file.
 A project's issues are read in the first member repository Fleet serves, or the repository Fleet started in where it serves none, and held five minutes as a repository's are.
 An issue row or an issue linked to a task, in a project that names a tracker, is read through that tracker, its title and state held five minutes as before, and linking one reads it there: a tracker that answers it has none refuses the link, 404 `fleet.no_such_issue`, and one that cannot answer refuses nothing.
 A loose task and a task in a project that names none read theirs through their repository's tracker, and a link there is not checked.

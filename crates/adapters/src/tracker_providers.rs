@@ -12,7 +12,7 @@
 use std::sync::Arc;
 
 use adapter_traits::{
-    Backlog, IssueAddress, IssueWrite, LinkLookup, LookupCall, NotTracked, OpenIssue, QueryGuide, ReadIssue, TicketState, Tool,
+    Backlog, BuiltInTracker, IssueAddress, IssueWrite, LinkLookup, LookupCall, NotTracked, OpenIssue, QueryGuide, ReadIssue, TicketState, Tool,
     ToolInstalled, Tracker, TrackerChoice, TrackerWrites, Trackers,
 };
 
@@ -29,6 +29,24 @@ use crate::{ApiForge, IssueLookup, IssueTracker};
 const FORGE_OWN: &str = "github";
 
 pub struct TrackersByProvider;
+
+/// The trackers this build has, the forge's own first. A tracker mod is not one: Fleet lists those.
+pub(crate) fn built_in() -> Vec<BuiltInTracker> {
+    vec![
+        BuiltInTracker { provider: FORGE_OWN, name: "GitHub", forge: true },
+        BuiltInTracker { provider: jira::PROVIDER, name: "Jira", forge: false },
+        BuiltInTracker { provider: beads_tracker::PROVIDER, name: "Beads", forge: false },
+    ]
+}
+
+/// Why `choice` cannot be honoured, as its tracker would refuse every call. A word only a tracker
+/// mod could answer to is not refused here: whether one does is Fleet's to say.
+pub(crate) fn refused(choice: &TrackerChoice) -> Option<String> {
+    match chosen(choice) {
+        Chosen::Refused(why) => Some(why),
+        _ => None,
+    }
+}
 
 enum Chosen {
     Forge,
@@ -80,6 +98,14 @@ impl Trackers for TrackersByProvider {
 
     fn links(&self, choice: &TrackerChoice) -> Arc<dyn LinkLookup + Send + Sync> {
         links_over(choice, None)
+    }
+
+    fn built_in(&self) -> Vec<BuiltInTracker> {
+        built_in()
+    }
+
+    fn refused(&self, choice: &TrackerChoice) -> Option<String> {
+        refused(choice)
     }
 
     fn backlog(&self, choice: &TrackerChoice) -> Option<Arc<dyn Backlog + Send + Sync>> {

@@ -22,7 +22,7 @@ use crate::labels::labelled;
 use crate::look::{token, Look};
 
 /// A mod Armada ships is named `built-in:` and its folder's name; its title is the folder's name.
-const BUILT_IN: &str = "built-in:";
+pub(super) const BUILT_IN: &str = "built-in:";
 pub const BUILT_IN_SAID: &str = "Ships with Armada";
 
 /// What the mod changes, in words (`MOD_KIND_SAID`).
@@ -169,7 +169,7 @@ fn day_of(at: &str) -> String {
 }
 
 /// A tracker mod's marks off its row: a row with no try is stale where its file was edited after one.
-fn tracked(row: &ModSummary, tried: Option<&TrackerTry>) -> Tracked {
+pub(super) fn tracked(row: &ModSummary, tried: Option<&TrackerTry>) -> Tracked {
     let (tried, words) = match tried {
         None if row.stale => (Tried::Stale, "Stale".to_string()),
         None => (Tried::Never, "Not tried".to_string()),

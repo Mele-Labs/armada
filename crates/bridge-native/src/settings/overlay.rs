@@ -729,8 +729,24 @@ impl SettingsOverlay {
     /// Open a choice's list under its control. Picking an option saves it at once, as Classic's select does.
     pub fn open_choice(&mut self, picking: Picking, name: SharedString, options: Vec<(SharedString, bool)>, at: gpui::Point<gpui::Pixels>, from_keys: bool, window: &mut Window, cx: &mut Context<Self>) {
         let entries = options.into_iter().enumerate().take(AT.len()).map(|(n, (label, on))| crate::dropdown::Entry::Choice { id: AT[n], label, on }).collect();
+        self.open_menu(picking, name, entries, Vec::new(), at, from_keys, window, cx);
+    }
+
+    /// The same, with rows of its own: each entry's id is `AT`'s at its place, and `tips` are said by those ids.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open_menu(
+        &mut self,
+        picking: Picking,
+        name: SharedString,
+        entries: Vec<crate::dropdown::Entry>,
+        tips: Vec<(&'static str, SharedString)>,
+        at: gpui::Point<gpui::Pixels>,
+        from_keys: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let back = window.focused(cx);
-        let menu = cx.new(|cx| Dropdown::new(name, entries, at, gpui::Anchor::TopLeft, from_keys, cx));
+        let menu = cx.new(|cx| Dropdown::new(name, entries, at, gpui::Anchor::TopLeft, from_keys, cx).tips(tips));
         let picked = cx.subscribe_in(&menu, window, move |this, _, picked: &Picked, window, cx| {
             let Picked::Entry { id, .. } = picked;
             let Some(n) = AT.iter().position(|one| one == id) else { return };

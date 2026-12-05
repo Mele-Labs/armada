@@ -40,6 +40,24 @@ export type ResolvedValue = {
 export type ResolvedTracker = {
   value?: Record<string, string>;
   from: ValueLayer;
+  /**
+   * The trackers this build has, the forge's own first: what Settings offers before this Mac's tracker mods,
+   * which `list_mods` carries.
+   */
+  built_in?: TrackerBuiltIn[];
+  /**
+   * Why `value` cannot be honoured, as every call to its tracker would refuse: a Jira block missing a key it
+   * needs. Absent where it can, and for a word only a tracker mod answers to.
+   */
+  refused?: string;
+};
+
+/** A tracker this build has: the `provider` word a block names it by, and its name. */
+export type TrackerBuiltIn = {
+  provider: string;
+  name: string;
+  /** The forge's own, which a block that names no tracker means. Absent on every other. */
+  forge?: boolean;
 };
 
 /**

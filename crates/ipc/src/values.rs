@@ -132,6 +132,24 @@ pub struct ResolvedTracker {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub value: Option<BTreeMap<String, String>>,
     pub from: ValueLayer,
+    /// The trackers this build has, the forge's own first: what Settings offers before this Mac's tracker mods,
+    /// which `list_mods` carries.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub built_in: Vec<TrackerBuiltIn>,
+    /// Why `value` cannot be honoured, as every call to its tracker would refuse: a Jira block missing a key it
+    /// needs. Absent where it can, and for a word only a tracker mod answers to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused: Option<String>,
+}
+
+/// A tracker this build has: the `provider` word a block names it by, and its name.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TrackerBuiltIn {
+    pub provider: String,
+    pub name: String,
+    /// The forge's own, which a block that names no tracker means. Absent on every other.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub forge: bool,
 }
 
 /// How each kind of work is reviewed once the layers are laid over each other, and the layer that said so.

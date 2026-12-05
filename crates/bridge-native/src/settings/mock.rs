@@ -619,7 +619,19 @@ impl MockFleet {
             layout: word(own_look.layout, kit_look.layout, None),
             theme: word(own_look.theme, kit_look.theme, Some("dark")),
             density: word(own_look.density, kit_look.density, Some("default")),
-            tracker: Some(ipc::ResolvedTracker { from: if tracker.is_some() { ValueLayer::Project } else { ValueLayer::Default }, value: tracker }),
+            tracker: Some(ipc::ResolvedTracker {
+                from: if tracker.is_some() { ValueLayer::Project } else { ValueLayer::Default },
+                // Fleet's words for a Jira block picked bare, as the adapter refuses it.
+                refused: tracker.as_ref().filter(|block| block.get("provider").map(String::as_str) == Some("jira") && !block.contains_key("site")).map(|_| {
+                    "the jira tracker needs `site`, and `project` or `jql` to say which issues it lists".to_string()
+                }),
+                value: tracker,
+                // The forge's own is named for no vendor here, which this crate may not spell; Fleet names it.
+                built_in: [("forge", "Forge", true), ("jira", "Jira", false), ("beads", "Beads", false)]
+                    .into_iter()
+                    .map(|(provider, name, forge)| ipc::TrackerBuiltIn { provider: provider.to_string(), name: name.to_string(), forge })
+                    .collect(),
+            }),
             reviews: Some(reviews),
             agent_starts: Some(word(own_starts, kit_starts, Some("at_once"))),
             jobs_at_once: None,

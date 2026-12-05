@@ -32,6 +32,30 @@
       }
     },
     {
+      "name": "built-in:shortcut",
+      "origin": "built_in",
+      "kind": "tracker",
+      "description": "Shortcut stories as issues",
+      "enabled": true,
+      "valid": true,
+      "changed_at": "2026-11-02T09:00:00Z"
+    },
+    {
+      "name": "acme-legacy",
+      "kind": "tracker",
+      "description": "Acme's old issue tracker",
+      "enabled": false,
+      "valid": true,
+      "changed_at": "2026-10-20T11:00:00Z",
+      "tried": {
+        "at": "2026-10-20T11:05:00Z",
+        "manifest_id": "armada",
+        "passed": true,
+        "listed": 4,
+        "read": "LEG-2"
+      }
+    },
+    {
       "name": "hide-guides",
       "kind": "layout",
       "description": "Hide Guides from the places",
