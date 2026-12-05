@@ -110,12 +110,12 @@ async fn a_proposal_waits_on_him_and_a_second_of_its_name_replaces_it() {
     let library = rig.fleet.get_design_library(project.clone()).await.expect("read");
     let names: Vec<_> = library.components.iter().map(|one| one.component.name.as_str()).collect();
     assert_eq!(names, ["Chip", "Table", "Rank"], "the file's, then the proposed");
-    let rank = &library.components[2];
-    assert_eq!(rank.component.tokens, ["accent", "space-2"], "the second replaced the first");
+    let proposal = &library.components[2];
+    assert_eq!(proposal.component.tokens, ["accent", "space-2"], "the second replaced the first");
     assert!(
-        matches!(&rank.standing, ComponentStanding::Proposed { by_job_id, changes_asked: false, .. } if by_job_id == &id),
+        matches!(&proposal.standing, ComponentStanding::Proposed { by_job_id, changes_asked: false, .. } if by_job_id == &id),
         "{:?}",
-        rank.standing
+        proposal.standing
     );
     assert_eq!(library.components[0].standing, ComponentStanding::Library);
 
