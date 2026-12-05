@@ -131,6 +131,7 @@ async fn a_sub_projects_goal_keeps_cases_numbered_on_their_own() {
         started_at: "2026-11-29T10:00:00Z".to_string(),
         not_yet_at: None,
         ended_at: None,
+        release: None,
     };
     rig.fleet.store().lock().await.put_sub_project(&sub).expect("kept");
     rig.fleet.draft_test_cases(caller(), draft(&id, &["A vote counts once"])).await.expect("drafted");

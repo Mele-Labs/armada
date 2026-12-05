@@ -11,6 +11,7 @@ use rusqlite::params;
 
 use crate::error::{fault, WriteError};
 use crate::open::Store;
+use crate::project_ideas::{KeptTaskIdea, KeptMoveBy, KeptStage};
 
 /// The project id a loose task is kept under.
 pub const LOOSE: &str = "";
@@ -27,14 +28,14 @@ pub enum Edited {
 }
 
 impl Edited {
-    fn at(self) -> i64 {
+    pub(crate) fn at(self) -> i64 {
         match self {
             Edited::Now(at) | Edited::Replayed(at) => at,
         }
     }
 
     /// 1 where a field newer than `at` must be left, else 0.
-    fn guarded(self) -> i64 {
+    pub(crate) fn guarded(self) -> i64 {
         matches!(self, Edited::Replayed(_)) as i64
     }
 }
@@ -66,6 +67,7 @@ pub struct KeptProjectRow {
 pub enum KeptRowItem {
     /// A task he wrote. `notes` is empty for none. `parent` is the id of the task it is a subtask of,
     /// one level deep, and `issues` and `pulls` the issues and pull requests linked to it, each in the order linked.
+    /// `idea` is what it is as an idea, whose stage is the truth where `state` is only what the stage says.
     Task {
         title: String,
         notes: String,
@@ -73,6 +75,7 @@ pub enum KeptRowItem {
         parent: Option<String>,
         issues: Vec<KeptTaskIssue>,
         pulls: Vec<KeptTaskPull>,
+        idea: KeptTaskIdea,
     },
     /// A linked issue: the tracker's reference, as `IssueReference` reads it, and nothing else.
     Issue { reference: String },
@@ -95,6 +98,13 @@ pub struct KeptTaskPull {
 
 /// A link's repository: its own, or its task's for one kept before links named theirs. `t` is the link, `r` its task.
 const LINK_REPOSITORY: &str = "COALESCE(NULLIF(t.manifest_id, ''), r.manifest_id, '')";
+
+/// A condition on `project_rows`: Fleet's move of the row on the fact bound to `?N` was taken back, so that fact moves it no more.
+fn held_against(param: u8) -> String {
+    format!(
+        "EXISTS (SELECT 1 FROM idea_moves m WHERE m.row_id = project_rows.id AND m.by_kind = 'fleet' AND m.by_detail = ?{param} AND m.undone = 1)"
+    )
+}
 
 /// The Job holding a task: its id, and its title where it has one.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -188,7 +198,7 @@ fn nested(rows: Vec<KeptProjectRow>) -> Vec<KeptProjectRow> {
 const TASK: &str = "task";
 const ISSUE: &str = "issue";
 
-fn database(doing: &'static str) -> impl FnOnce(rusqlite::Error) -> WriteError {
+pub(crate) fn database(doing: &'static str) -> impl FnOnce(rusqlite::Error) -> WriteError {
     move |cause| WriteError::Database(fault(doing)(cause))
 }
 
@@ -204,6 +214,15 @@ fn read_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<(String, Option<KeptPro
             parent: Some(row.get::<_, String>(9)?).filter(|parent| !parent.is_empty()),
             issues: Vec::new(),
             pulls: Vec::new(),
+            idea: KeptTaskIdea {
+                stage: KeptStage::effective(&row.get::<_, String>(11)?, &row.get::<_, String>(6)?),
+                folded_into: crate::project_ideas::slugs_of(&row.get::<_, String>(12)?),
+                page: row.get::<_, i64>(13)? != 0,
+                added_by: Some(row.get::<_, String>(14)?)
+                    .filter(|session| !session.is_empty())
+                    .map(|session| KeptHolder { session, title: row.get(15).ok().flatten() }),
+                ..KeptTaskIdea::default()
+            },
         }),
         ISSUE => Some(KeptRowItem::Issue { reference: row.get(5)? }),
         _ => None,
@@ -223,9 +242,11 @@ impl Store {
         let mut statement = self
             .conn
             .prepare(
-                "SELECT r.project_id, r.id, r.kind, r.title, r.notes, r.issue, r.state, r.held_by, s.title, r.parent, r.manifest_id
+                "SELECT r.project_id, r.id, r.kind, r.title, r.notes, r.issue, r.state, r.held_by, s.title, r.parent, r.manifest_id,
+                        r.stage, r.folded_into, r.page, r.added_by, a.title
                  FROM project_rows r
                  LEFT JOIN sessions s ON s.id = r.held_by AND r.held_by != ''
+                 LEFT JOIN sessions a ON a.id = r.added_by AND r.added_by != ''
                  ORDER BY r.position, r.id",
             )
             .map_err(database(doing))?;
@@ -271,6 +292,7 @@ impl Store {
                 pulls.push(pull);
             }
         }
+        self.fill_ideas(&mut rows, &at)?;
         let mut loose = Vec::new();
         for (project_id, row) in rows {
             match projects.iter_mut().find(|one| one.id == project_id) {
@@ -311,6 +333,9 @@ impl Store {
         let tx = self.conn.transaction().map_err(database(doing))?;
         let gone = tx.execute("DELETE FROM projects WHERE id = ?1", params![id]).map_err(database(doing))?;
         if gone > 0 {
+            let rows = Self::task_ids_where(&tx, "project_id = ?1", &[&id], doing)?;
+            Self::idea_records_dropped(&tx, &rows)?;
+            tx.execute("DELETE FROM project_pages WHERE kind = 'note' AND project = ?1", params![id]).map_err(database(doing))?;
             tx.execute("DELETE FROM project_places WHERE project_id = ?1", params![id]).map_err(database(doing))?;
             tx.execute(
                 "DELETE FROM project_task_issues WHERE task_id IN (SELECT id FROM project_rows WHERE project_id = ?1)",
@@ -329,10 +354,13 @@ impl Store {
         Ok(gone > 0)
     }
 
-    /// A row at the end of `project_id`'s list ([`LOOSE`] for none), or of its parent's subtasks.
+    /// A row at the end of `project_id`'s list ([`LOOSE`] for none), or of its parent's subtasks. **A task's idea comes with
+    /// it**: its stage, what it folded into, who added it and its links; its moves and its page stay where they were made.
     pub fn add_project_row(&mut self, project_id: &str, row: &KeptProjectRow) -> Result<(), WriteError> {
-        let (kind, title, notes, issue, state, held_by, parent) = match &row.item {
-            KeptRowItem::Task { title, notes, state, parent, .. } => (
+        let doing = "keeping a project row";
+        let no_idea = KeptTaskIdea::default();
+        let (kind, title, notes, issue, state, held_by, parent, idea) = match &row.item {
+            KeptRowItem::Task { title, notes, state, parent, idea, .. } => (
                 TASK,
                 title.as_str(),
                 notes.as_str(),
@@ -340,18 +368,40 @@ impl Store {
                 state.as_str(),
                 state.holder(),
                 parent.as_deref().unwrap_or(""),
+                idea,
             ),
-            KeptRowItem::Issue { reference } => (ISSUE, "", "", reference.as_str(), "", "", ""),
+            KeptRowItem::Issue { reference } => (ISSUE, "", "", reference.as_str(), "", "", "", &no_idea),
         };
-        self.conn
-            .execute(
-                "INSERT INTO project_rows (id, project_id, position, kind, title, notes, issue, state, held_by, parent, manifest_id)
-                 VALUES (?1, ?2, (SELECT COALESCE(MAX(position) + 1, 0) FROM project_rows WHERE project_id = ?2 AND parent = ?9),
-                         ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
-                params![row.id, project_id, kind, title, notes, issue, state, held_by, parent, row.manifest_id],
+        let tx = self.conn.transaction().map_err(database(doing))?;
+        tx.execute(
+            "INSERT INTO project_rows (id, project_id, position, kind, title, notes, issue, state, held_by, parent, manifest_id, stage, folded_into, added_by)
+             VALUES (?1, ?2, (SELECT COALESCE(MAX(position) + 1, 0) FROM project_rows WHERE project_id = ?2 AND parent = ?9),
+                     ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+            params![
+                row.id,
+                project_id,
+                kind,
+                title,
+                notes,
+                issue,
+                state,
+                held_by,
+                parent,
+                row.manifest_id,
+                if kind == TASK { idea.stage.as_str() } else { "" },
+                crate::project_ideas::slugs_json(&idea.folded_into),
+                idea.added_by.as_ref().map_or("", |by| by.session.as_str()),
+            ],
+        )
+        .map_err(database(doing))?;
+        for (at, link) in idea.links.iter().enumerate() {
+            tx.execute(
+                "INSERT OR IGNORE INTO idea_links (row_id, kind, link_key, title, position) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![row.id, link.kind, link.key, link.title, at as i64],
             )
-            .map(|_| ())
-            .map_err(database("keeping a project row"))
+            .map_err(database(doing))?;
+        }
+        tx.commit().map_err(database(doing))
     }
 
     /// A task's title and notes, `None` leaving one. **A field is stamped `edited` only where its value changes**,
@@ -375,10 +425,13 @@ impl Store {
 
     /// A task's state, stamped `edited`; a replayed one leaves a state edited here since. Whether there was a
     /// task by that id. **A person's tick overrides a hold**: the Job it named is dropped whatever the state it
-    /// is moved to.
-    pub fn set_project_task_state(&mut self, id: &str, state: KeptTaskState, edited: Edited) -> Result<bool, WriteError> {
+    /// is moved to. The stage follows the state, and a change of it is a move by `by`.
+    pub fn set_project_task_state(&mut self, id: &str, state: KeptTaskState, edited: Edited, by: &KeptMoveBy) -> Result<bool, WriteError> {
+        let doing = "ticking a project task";
         let (guarded, at) = (edited.guarded(), edited.at());
-        self.conn
+        let tx = self.conn.transaction().map_err(database(doing))?;
+        let before = Self::stages_before(&tx, &[id.to_string()], doing)?;
+        let changed = tx
             .execute(
                 "UPDATE project_rows SET
                    state_at = CASE WHEN ?2 != state AND (?4 = 0 OR COALESCE(state_at, 0) <= ?5) THEN ?5 ELSE state_at END,
@@ -388,43 +441,59 @@ impl Store {
                  WHERE id = ?1 AND kind = 'task'",
                 params![id, state.as_str(), state.holder(), guarded, at],
             )
-            .map(|changed| changed > 0)
-            .map_err(database("ticking a project task"))
+            .map_err(database(doing))?;
+        Self::synced(&tx, &before, by, doing)?;
+        tx.commit().map_err(database(doing))?;
+        Ok(changed > 0)
     }
 
     /// Put `session` on each task named, by row id: it holds them from now. A task it
-    /// was already holding, or another Job was, is held by this one.
-    pub fn hold_project_tasks(&mut self, session: &str, tasks: &[String]) -> Result<(), WriteError> {
+    /// was already holding, or another Job was, is held by this one. Each that was not at `building` moves there, by `by`.
+    pub fn hold_project_tasks(&mut self, session: &str, tasks: &[String], by: &KeptMoveBy) -> Result<(), WriteError> {
         let doing = "holding project tasks";
         let tx = self.conn.transaction().map_err(database(doing))?;
+        let before = Self::stages_before(&tx, tasks, doing)?;
         for row in tasks {
             tx.execute(
-                "UPDATE project_rows SET state = 'held', held_by = ?2, asked_at = '' WHERE id = ?1 AND kind = 'task'",
-                params![row, session],
+                &format!("UPDATE project_rows SET state = 'held', held_by = ?2, asked_at = '' WHERE id = ?1 AND kind = 'task' AND NOT {}", held_against(3)),
+                params![row, session, by.detail],
             )
             .map_err(database(doing))?;
         }
+        Self::synced(&tx, &before, by, doing)?;
         tx.commit().map_err(database(doing))
     }
 
-    /// What `session` holds, `held` and now finished: each task is `asked` from `at`. How many.
-    pub fn ask_held_project_tasks(&mut self, session: &str, at: &str) -> Result<usize, WriteError> {
-        self.conn
+    /// What `session` holds, `held` and now finished: each task is `asked` from `at`, and moves to `landed` by `by`. How many.
+    pub fn ask_held_project_tasks(&mut self, session: &str, at: &str, by: &KeptMoveBy) -> Result<usize, WriteError> {
+        let doing = "asking about project tasks";
+        let tx = self.conn.transaction().map_err(database(doing))?;
+        let ids = Self::task_ids_where(&tx, "held_by = ?1 AND state = 'held'", &[&session], doing)?;
+        let before = Self::stages_before(&tx, &ids, doing)?;
+        let asked = tx
             .execute(
-                "UPDATE project_rows SET state = 'asked', asked_at = ?2 WHERE held_by = ?1 AND state = 'held'",
-                params![session, at],
+                &format!("UPDATE project_rows SET state = 'asked', asked_at = ?2 WHERE held_by = ?1 AND state = 'held' AND NOT {}", held_against(3)),
+                params![session, at, by.detail],
             )
-            .map_err(database("asking about project tasks"))
+            .map_err(database(doing))?;
+        Self::synced(&tx, &before, by, doing)?;
+        tx.commit().map_err(database(doing))?;
+        Ok(asked)
     }
 
-    /// What `session` holds and has not finished, let go: each task is `open` again. How many.
-    pub fn free_held_project_tasks(&mut self, session: &str) -> Result<usize, WriteError> {
-        self.conn
-            .execute(
-                "UPDATE project_rows SET state = 'open', held_by = '', asked_at = '' WHERE held_by = ?1 AND state = 'held'",
-                params![session],
-            )
-            .map_err(database("letting go of project tasks"))
+    /// What `session` holds and has not finished, let go: each task is `open` again, at the stage it was at before the Job
+    /// took it, a move by `by`. How many.
+    pub fn free_held_project_tasks(&mut self, session: &str, by: &KeptMoveBy) -> Result<usize, WriteError> {
+        let doing = "letting go of project tasks";
+        let tx = self.conn.transaction().map_err(database(doing))?;
+        let ids = Self::task_ids_where(&tx, "held_by = ?1 AND state = 'held'", &[&session], doing)?;
+        let before = Self::stages_before(&tx, &ids, doing)?;
+        let freed = tx
+            .execute("UPDATE project_rows SET state = 'open', held_by = '', asked_at = '' WHERE held_by = ?1 AND state = 'held'", params![session])
+            .map_err(database(doing))?;
+        Self::synced(&tx, &before, by, doing)?;
+        tx.commit().map_err(database(doing))?;
+        Ok(freed)
     }
 
     /// The tasks `session` asked about and nobody has settled, a group per project in the order the
@@ -459,16 +528,24 @@ impl Store {
         Ok(asked)
     }
 
-    /// The ask `session` raised on `project_id` ([`LOOSE`] for the tasks in none), answered: its tasks are `done`, or `open` again. How many.
-    pub fn settle_asked_project_tasks(&mut self, session: &str, project_id: &str, done: bool) -> Result<usize, WriteError> {
+    /// The ask `session` raised on `project_id` ([`LOOSE`] for the tasks in none), answered: its tasks are `done`, or `open` again,
+    /// a move by `by`. How many.
+    pub fn settle_asked_project_tasks(&mut self, session: &str, project_id: &str, done: bool, by: &KeptMoveBy) -> Result<usize, WriteError> {
+        let doing = "settling project tasks";
         let state = if done { KeptTaskState::Done } else { KeptTaskState::Open };
-        self.conn
+        let tx = self.conn.transaction().map_err(database(doing))?;
+        let ids = Self::task_ids_where(&tx, "held_by = ?1 AND project_id = ?2 AND state = 'asked'", &[&session, &project_id], doing)?;
+        let before = Self::stages_before(&tx, &ids, doing)?;
+        let settled = tx
             .execute(
                 "UPDATE project_rows SET state = ?3, held_by = '', asked_at = ''
                  WHERE held_by = ?1 AND project_id = ?2 AND state = 'asked'",
                 params![session, project_id, state.as_str()],
             )
-            .map_err(database("settling project tasks"))
+            .map_err(database(doing))?;
+        Self::synced(&tx, &before, by, doing)?;
+        tx.commit().map_err(database(doing))?;
+        Ok(settled)
     }
 
     /// The project and parent of row `id` (`""` for none of either); `None` where there is no such row.
@@ -510,6 +587,7 @@ impl Store {
         };
         let mut gone = Self::siblings(&tx, &project, id, doing)?;
         gone.push(id.to_string());
+        Self::idea_records_dropped(&tx, &gone)?;
         for one in &gone {
             tx.execute("DELETE FROM project_task_issues WHERE task_id = ?1", params![one]).map_err(database(doing))?;
             tx.execute("DELETE FROM project_task_pulls WHERE task_id = ?1", params![one]).map_err(database(doing))?;
@@ -633,8 +711,9 @@ impl Store {
     /// Pull request `number` of `manifest_id` merged: each task it was linked to in that repository, wherever
     /// the task is now, that has not been asked about it, and is open or held, is `asked` from `at`. A Job
     /// holding one keeps holding it. **A link asks once**, so a task answered `open` is not asked again by
-    /// the same merge. Who held each task that moved, `""` for nobody.
-    pub fn ask_pulled_project_tasks(&mut self, manifest_id: &str, number: u64, at: &str) -> Result<Vec<String>, WriteError> {
+    /// the same merge. Each moves to `landed` by `by`, unless an earlier undo of the same fact held it. Who held each
+    /// task that moved, `""` for nobody.
+    pub fn ask_pulled_project_tasks(&mut self, manifest_id: &str, number: u64, at: &str, by: &KeptMoveBy) -> Result<Vec<String>, WriteError> {
         let doing = "asking about project tasks a pull request merged for";
         let tx = self.conn.transaction().map_err(database(doing))?;
         let linked: Vec<(String, String)> = {
@@ -658,27 +737,51 @@ impl Store {
             if state != "open" && state != "held" {
                 continue;
             }
+            let held: i64 = tx
+                .query_row(
+                    &format!("SELECT COUNT(*) FROM project_rows WHERE id = ?1 AND {}", held_against(2)),
+                    params![task, by.detail],
+                    |row| row.get(0),
+                )
+                .map_err(database(doing))?;
+            if held > 0 {
+                continue;
+            }
+            let was = Self::stages_before(&tx, std::slice::from_ref(&task), doing)?;
             let holder: String = tx
                 .query_row("SELECT held_by FROM project_rows WHERE id = ?1", params![task], |row| row.get(0))
                 .map_err(database(doing))?;
             tx.execute("UPDATE project_rows SET state = 'asked', asked_at = ?2 WHERE id = ?1", params![task, at])
                 .map_err(database(doing))?;
+            Self::synced(&tx, &was, by, doing)?;
             moved.push(holder);
         }
         tx.commit().map_err(database(doing))?;
         Ok(moved)
     }
 
-    /// A task `held` by a Job, and its subtasks held by the same one, let go: each is `open` again. How many.
-    pub fn free_held_project_task(&mut self, id: &str) -> Result<usize, WriteError> {
-        self.conn
+    /// A task `held` by a Job, and its subtasks held by the same one, let go: each is `open` again, a move by `by`. How many.
+    pub fn free_held_project_task(&mut self, id: &str, by: &KeptMoveBy) -> Result<usize, WriteError> {
+        let doing = "letting go of a project task";
+        let tx = self.conn.transaction().map_err(database(doing))?;
+        let ids = Self::task_ids_where(
+            &tx,
+            "state = 'held' AND (id = ?1 OR parent = ?1) AND held_by = (SELECT held_by FROM project_rows WHERE id = ?1 AND state = 'held')",
+            &[&id],
+            doing,
+        )?;
+        let before = Self::stages_before(&tx, &ids, doing)?;
+        let freed = tx
             .execute(
                 "UPDATE project_rows SET state = 'open', held_by = '', asked_at = ''
                  WHERE state = 'held' AND (id = ?1 OR parent = ?1)
                    AND held_by = (SELECT held_by FROM project_rows WHERE id = ?1 AND state = 'held')",
                 params![id],
             )
-            .map_err(database("letting go of a project task"))
+            .map_err(database(doing))?;
+        Self::synced(&tx, &before, by, doing)?;
+        tx.commit().map_err(database(doing))?;
+        Ok(freed)
     }
 
     fn task_issue(

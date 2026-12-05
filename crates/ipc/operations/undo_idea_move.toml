@@ -1,0 +1,10 @@
+[operations.undo_idea_move]
+kind = "command"
+transport = "HTTP"
+agent_access = "No"
+description = "Take back one move of an idea"
+notes = """
+`POST /projects/rows/:row/moves/undo`, body `UndoIdeaMove`: `move_id`. `docs/practices/protocol/projects.md`, *Ideas*. The move stays in the record as `undone` and the idea is at its `from` again. **Undoing a move Fleet made holds the idea**: the same fact does not move it again, and only a later fact, or he, does. Answers `Projects` as `list_projects` does, and publishes it as `projects.changed`.
+
+A 404 `fleet.no_such_project_row` for a `row` there is none of, and a 404 `fleet.no_such_idea_move` for a `move_id` it has none of.
+"""

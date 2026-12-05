@@ -617,6 +617,17 @@ The notice gives at most three `path:line` for each type.
 A Job told at the queue is told in one line at the merge; a Job the queue did not reach is told in full at the merge.
 The notice kind is `wire_changed`, and a person mutes it as any other.
 
+### Standing rules
+
+**A standing rule is a sentence the person or a Job wants every Job to follow, and Fleet keeps it in its own store.**
+`add_standing_rule` keeps one, `retire_standing_rule` ends it, and `list_standing_rules` reads the active ones.
+Fleet tells each live Job each rule once, on its next turn, as a notice of kind `standing_rule`.
+**A rule is told once for each (rule, Job)**, kept in the store beside the pull request notices.
+Every new Job is given the active list as it starts, and is not told again the rules that list held.
+A retired rule is never told.
+Nothing is built and no message is sent per Job.
+The first rule held is that a Job searches beads before it reports a fault, attaches or files, and never asks who fixes it.
+
 ### Watches
 
 **A watch is a command Fleet runs for a Job, so no agent has to poll.** It is for what a pull request's reading cannot see: a deploy, an environment, a pipeline another branch's push starts.
@@ -731,6 +742,17 @@ Fleet never starts a restart the owner did not press for.
 
 **Each notice is told once per build, and a restart does not repeat it.** The store keeps (build commit, job).
 A job that cannot be told now is asked again at the next reading and nothing is kept for it, and its wait stands until it is.
+
+### Telling a job which build answered
+
+**A job can ask which build of Fleet it is talking to.**
+`get_health` carries `build` with the commit, when the process started, and when the executable on disk was last modified.
+The debug report prints the same three lines in its `Install` block, as `commit`, `started` and `binary built`.
+The commit is what `restart-commit` held when the process started, kept while the file's modified time has not moved.
+`scripts/restart` writes that file after the new Fleet answers, so a file rewritten after the start is the restart that began this process and is read again.
+The commit is absent where the file is missing or is not a full object name.
+A `binary_built_at` later than `started_at` means the binary on disk is newer than the process, and a restart would run it.
+Connected Bridges are not listed with a build, since neither the handshake nor the connected-client record carries one.
 
 ### Telling jobs a preview did not build
 

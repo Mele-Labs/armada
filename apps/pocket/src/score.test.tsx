@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// A score vote's takes on the phone: each named part kept, dropped or left, a take's parts all at once, Send once anything
-// is marked and a line first naming the takes left untouched, and his marks read back once sent.
+// A score vote's takes on the phone: one take picked, the parts he keeps from the others, Send once a take is picked with
+// a keep on the picked take's and the kept parts and a drop on the rest, and the pick and keeps read back once sent.
 
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -11,7 +11,7 @@ import { foldedSaid } from "./artifacts";
 import { call } from "./client";
 import { scoreArtifact } from "./fixture/artifacts";
 import type { Machine } from "./machines";
-import { allOf, castOf, cycled, marksOf, untouched, untouchedLine } from "./score";
+import { castOf, marksOf, pickOf, toggled } from "./score";
 import type { JobArtifact } from "./wire";
 
 vi.mock("./client", async (real) => ({
@@ -35,67 +35,28 @@ const NOW = Date.parse("2026-12-03T12:00:00Z");
 const SHAPE = scoreArtifact(NOW).parts![0]!;
 const TAKES = SHAPE.kind === "takes" ? SHAPE.takes : [];
 
+const NAMES = [
+  "header",
+  "cards",
+  "footer",
+];
+
 describe("a score vote's marks", () => {
-  it("cycle keep, drop and no mark on a tap, by the part's name", () => {
-    const kept = cycled({}, "weekly", "cards");
+  it("toggle a kept part on and off by the part's name", () => {
+    const kept = toggled({}, "weekly", "cards");
     expect(kept).toEqual({
       weekly: {
         cards: true,
       },
     });
-    const dropped = cycled(kept, "weekly", "cards");
-    expect(dropped).toEqual({
-      weekly: {
-        cards: false,
-      },
-    });
-    expect(cycled(dropped, "weekly", "cards")).toEqual({
+    expect(toggled(kept, "weekly", "cards")).toEqual({
       weekly: {},
     });
   });
 
-  it("are all kept or all dropped on one take over what it held, and the other takes keep theirs", () => {
-    const some = cycled(cycled({}, "weekly", "cards"), "decision", "footer");
-    expect(
-      allOf(
-        some,
-        "weekly",
-        [
-          "header",
-          "cards",
-          "footer",
-        ],
-        false,
-      ),
-    ).toEqual({
-      weekly: {
-        header: false,
-        cards: false,
-        footer: false,
-      },
-      decision: {
-        footer: true,
-      },
-    });
-  });
-
-  it("go to Fleet take by take in the parts' order, leaving out a part with no mark", () => {
-    const marks = {
-      decision: {
-        footer: false,
-      },
-      weekly: {
-        cards: true,
-        header: true,
-      },
-    };
-    expect(
-      marksOf(marks, TAKES, [
-        "header",
-        "cards",
-        "footer",
-      ]),
-    ).toEqual([
+  it("send keep for the picked take and the kept parts, and drop for every other named part", () => {
+    const kept = toggled(toggled({}, "decision", "footer"), "weekly", "cards");
+    expect(marksOf("weekly", kept, TAKES, NAMES)).toEqual([
       {
         take: "weekly",
         part: "header",
@@ -107,43 +68,59 @@ describe("a score vote's marks", () => {
         keep: true,
       },
       {
-        take: "decision",
+        take: "weekly",
         part: "footer",
+        keep: true,
+      },
+      {
+        take: "decision",
+        part: "header",
         keep: false,
       },
-    ]);
-    expect(
-      untouched(
-        {
-          weekly: {},
-        },
-        TAKES,
-      ).map((take) => take.id),
-    ).toEqual([
-      "weekly",
-      "decision",
+      {
+        take: "decision",
+        part: "cards",
+        keep: false,
+      },
+      {
+        take: "decision",
+        part: "footer",
+        keep: true,
+      },
     ]);
   });
 
-  it("name the untouched takes in one line", () => {
+  it("name the picked take of a cast as the one take kept whole, and none when that is not one", () => {
+    const whole = () =>
+      Object.fromEntries(
+        NAMES.map((name) => [
+          name,
+          true,
+        ]),
+      );
     expect(
-      untouchedLine([
-        "Decision",
-      ]),
-    ).toBe("Decision has no marks yet");
+      pickOf(
+        {
+          weekly: whole(),
+          decision: {
+            footer: true,
+          },
+        },
+        TAKES,
+        NAMES,
+      ),
+    ).toBe("weekly");
     expect(
-      untouchedLine([
-        "Weekly status",
-        "Decision",
-      ]),
-    ).toBe("Weekly status and Decision have no marks yet");
-    expect(
-      untouchedLine([
-        "A",
-        "B",
-        "C",
-      ]),
-    ).toBe("A, B and C have no marks yet");
+      pickOf(
+        {
+          weekly: whole(),
+          decision: whole(),
+        },
+        TAKES,
+        NAMES,
+      ),
+    ).toBeUndefined();
+    expect(pickOf({}, TAKES, NAMES)).toBeUndefined();
   });
 
   it("are read back from the artifact's score cast of the part", () => {
@@ -214,19 +191,54 @@ describe("a score part in the reader", () => {
     host.remove();
   });
 
-  it("sends nothing until a part is marked, then names the untouched take once, and sends after Dismiss", async () => {
-    await draw(scoreArtifact(NOW));
-    expect((button("Send marks") as HTMLButtonElement).disabled).toBe(true);
-    await press(button("Keep all", take("Weekly status")));
-    expect((button("Send marks") as HTMLButtonElement).disabled).toBe(false);
-    await press(button("Send marks"));
-    expect(host.querySelector(".pk-score__untouched")?.textContent).toContain(
-      "Decision has no marks yet",
+  const spots = (title: string, name: string) =>
+    Array.from(
+      host.querySelectorAll<HTMLButtonElement>(`[aria-label="Parts of ${title}"] .pk-score__spot`),
+    ).filter((one) => one.getAttribute("aria-label")?.startsWith(`${name}:`));
+  const boxed = () =>
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(
+      DOMRect.fromRect({
+        x: 0,
+        y: 0,
+        width: 40,
+        height: 20,
+      }),
     );
-    expect(sent()).toEqual([]);
-    await press(button("Dismiss"));
+  const picked = () =>
+    Array.from(host.querySelectorAll("li.pk-art__take[data-picked]")).map(
+      (one) => one.querySelector(".pk-art__take-title")?.textContent,
+    );
+
+  it("sends nothing until a take is picked, then moves the pick from one take to the other", async () => {
+    await draw(scoreArtifact(NOW));
+    expect((button("Send") as HTMLButtonElement).disabled).toBe(true);
+    expect(host.textContent).toContain("Pick a take and keep parts");
+    expect(host.textContent).toContain("Send your pick to the Job");
+    expect(button("Keep all")).toBeUndefined();
+    expect(button("Drop all")).toBeUndefined();
+    await press(button("Pick", take("Weekly status")));
+    expect((button("Send") as HTMLButtonElement).disabled).toBe(false);
+    expect(picked()).toEqual([
+      "Weekly status",
+    ]);
+    expect(take("Weekly status").textContent).toContain("Your pick");
+    expect(button("Pick", take("Weekly status"))?.getAttribute("aria-pressed")).toBe("true");
+    await press(button("Pick", take("Decision")));
+    expect(picked()).toEqual([
+      "Decision",
+    ]);
+    expect(take("Weekly status").textContent).not.toContain("Your pick");
+    expect(button("Pick", take("Weekly status"))?.getAttribute("aria-pressed")).toBe("false");
     expect(host.querySelector(".pk-score__untouched")).toBeNull();
-    await press(button("Send marks"));
+  });
+
+  it("sends keep for the picked take and the parts kept on the other, and drop for the rest", async () => {
+    boxed();
+    await draw(scoreArtifact(NOW));
+    await press(button("Pick", take("Weekly status")));
+    await vi.waitFor(() => expect(spots("Decision", "footer")).toHaveLength(1));
+    await press(spots("Decision", "footer")[0]);
+    await press(button("Send"));
     expect(sent()).toEqual([
       {
         session_id: "f2",
@@ -250,76 +262,64 @@ describe("a score part in the reader", () => {
             part: "footer",
             keep: true,
           },
+          {
+            take: "decision",
+            part: "header",
+            keep: false,
+          },
+          {
+            take: "decision",
+            part: "cards",
+            keep: false,
+          },
+          {
+            take: "decision",
+            part: "footer",
+            keep: true,
+          },
         ],
       },
     ]);
-  });
-
-  it("sends at once when every take holds a mark, Drop all overwriting Keep all", async () => {
-    await draw(scoreArtifact(NOW));
-    await press(button("Keep all", take("Weekly status")));
-    await press(button("Drop all", take("Weekly status")));
-    await press(button("Keep all", take("Decision")));
-    await press(button("Send marks"));
-    expect(host.querySelector(".pk-score__untouched")).toBeNull();
-    expect(
-      (
-        sent()[0] as {
-          marks: {
-            keep: boolean;
-          }[];
-        }
-      ).marks.map((one) => one.keep),
-    ).toEqual([
-      false,
-      false,
-      false,
-      true,
-      true,
-      true,
-    ]);
-  });
-
-  it("cycles a part on a tap of any element of its name in the take's mock, and marks that take alone", async () => {
-    // The phone lays the frame out; this one only says each element stands somewhere.
-    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(
-      DOMRect.fromRect({
-        x: 0,
-        y: 0,
-        width: 40,
-        height: 20,
-      }),
-    );
-    await draw(scoreArtifact(NOW));
-    const spots = (title: string, name: string) =>
-      Array.from(
-        host.querySelectorAll<HTMLButtonElement>(
-          `[aria-label="Parts of ${title}"] .pk-score__spot`,
-        ),
-      ).filter((one) => one.getAttribute("aria-label")?.startsWith(`${name}:`));
-    await vi.waitFor(() => expect(spots("Weekly status", "cards")).toHaveLength(2));
-    await press(spots("Weekly status", "cards")[1]);
-    expect(spots("Weekly status", "cards").map((one) => one.getAttribute("data-mark"))).toEqual([
-      "keep",
-      "keep",
-    ]);
-    expect(spots("Decision", "cards")[0]!.getAttribute("aria-label")).toBe("cards: No mark");
-    await press(spots("Weekly status", "cards")[0]);
-    expect(spots("Weekly status", "cards")[0]!.getAttribute("aria-label")).toBe("cards: Drop");
-    await press(spots("Weekly status", "cards")[0]);
-    expect(spots("Weekly status", "cards")[0]!.getAttribute("data-mark")).toBeNull();
     vi.restoreAllMocks();
   });
 
-  it("once sent, draws his marks greyed with no Send and no Keep all, and says it is marked", async () => {
-    vi.spyOn(Element.prototype, "getBoundingClientRect").mockReturnValue(
-      DOMRect.fromRect({
-        x: 0,
-        y: 0,
-        width: 40,
-        height: 20,
-      }),
+  it("keeps a part of the other take on a tap of any element of its name, and lets it go on the next", async () => {
+    // The phone lays the frame out; this one only says each element stands somewhere.
+    boxed();
+    await draw(scoreArtifact(NOW));
+    await press(button("Pick", take("Weekly status")));
+    await vi.waitFor(() => expect(spots("Decision", "cards")).toHaveLength(2));
+    await press(spots("Decision", "cards")[1]);
+    expect(spots("Decision", "cards").map((one) => one.getAttribute("data-mark"))).toEqual([
+      "keep",
+      "keep",
+    ]);
+    expect(spots("Decision", "cards")[0]!.getAttribute("aria-label")).toBe("cards: Kept");
+    expect(spots("Decision", "header")[0]!.getAttribute("aria-label")).toBe("header: Not kept");
+    await press(spots("Decision", "cards")[0]);
+    expect(spots("Decision", "cards")[0]!.getAttribute("data-mark")).toBeNull();
+    expect(spots("Decision", "cards")[0]!.getAttribute("aria-label")).toBe("cards: Not kept");
+    vi.restoreAllMocks();
+  });
+
+  it("shows every part of the picked take kept, and a tap on one of them does nothing", async () => {
+    boxed();
+    await draw(scoreArtifact(NOW));
+    await press(button("Pick", take("Weekly status")));
+    await vi.waitFor(() => expect(spots("Weekly status", "cards")).toHaveLength(2));
+    const whole = Array.from(
+      host.querySelectorAll('[aria-label="Parts of Weekly status"] .pk-score__spot'),
     );
+    expect(whole).toHaveLength(4);
+    expect(whole.every((one) => one.getAttribute("data-mark") === "keep")).toBe(true);
+    expect(spots("Weekly status", "cards").every((one) => one.disabled)).toBe(true);
+    await press(spots("Weekly status", "cards")[0]);
+    expect(spots("Weekly status", "cards")[0]!.getAttribute("data-mark")).toBe("keep");
+    vi.restoreAllMocks();
+  });
+
+  it("once sent, draws the pick and the kept parts greyed with no Pick and no Send, and says it is marked", async () => {
+    boxed();
     await draw(
       scoreArtifact(NOW, {
         revision: 1,
@@ -328,29 +328,48 @@ describe("a score part in the reader", () => {
         result: {
           form: "score",
           marks: [
+            ...NAMES.map((part) => ({
+              take: "weekly",
+              part,
+              keep: true,
+            })),
+            {
+              take: "decision",
+              part: "header",
+              keep: false,
+            },
             {
               take: "decision",
               part: "cards",
               keep: false,
+            },
+            {
+              take: "decision",
+              part: "footer",
+              keep: true,
             },
           ],
         },
         at: new Date(NOW).toISOString(),
       }),
     );
-    expect(button("Send marks")).toBeUndefined();
-    expect(button("Keep all")).toBeUndefined();
+    expect(button("Send")).toBeUndefined();
+    expect(button("Pick")).toBeUndefined();
     expect(host.querySelector(".pk-art__settled")?.textContent).toBe("Marked");
     expect(host.querySelector('.pk-score__picture[data-sent="true"]')).toBeTruthy();
-    const dropped = () =>
-      host.querySelectorAll<HTMLButtonElement>(
-        '[aria-label="Parts of Decision"] .pk-score__spot[data-mark="drop"]',
-      );
-    await vi.waitFor(() => expect(dropped()).toHaveLength(2));
-    expect(Array.from(dropped()).every((one) => one.disabled)).toBe(true);
-    expect(host.querySelectorAll('[aria-label="Parts of Weekly status"] [data-mark]')).toHaveLength(
-      0,
-    );
+    expect(picked()).toEqual([
+      "Weekly status",
+    ]);
+    expect(take("Weekly status").textContent).toContain("The take you picked");
+    expect(host.textContent).not.toContain("Pick a take and keep parts");
+    await vi.waitFor(() => expect(spots("Decision", "footer")).toHaveLength(1));
+    expect(spots("Decision", "footer")[0]!.getAttribute("data-mark")).toBe("keep");
+    expect(spots("Decision", "cards")[0]!.getAttribute("data-mark")).toBeNull();
+    expect(
+      Array.from(host.querySelectorAll<HTMLButtonElement>(".pk-score__spot")).every(
+        (one) => one.disabled,
+      ),
+    ).toBe(true);
     vi.restoreAllMocks();
   });
 });

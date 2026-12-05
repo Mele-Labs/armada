@@ -417,6 +417,8 @@ impl SettingsOverlay {
         let was = self.list.take();
         // A walk's switches are Settings' own list; over a live Fleet the connection has read the same list already.
         crate::switches::set_features(&list);
+        // Every diff draws by Settings › Code, so a save there redraws them all.
+        crate::diff::set_code(&list);
         cx.refresh_windows();
         for one in &list.settings {
             if !entries::drawn(one) && !super::limits::holds(one) {

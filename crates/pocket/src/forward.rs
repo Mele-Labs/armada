@@ -49,6 +49,8 @@ pub const FORWARDED: &[(Method, &str)] = &[
     // A Job's artifacts, drawn and answered on the phone. The page is sealed `text/html`, and `forward` hands its type back.
     (Method::GET, "/api/sessions/artifacts"),
     (Method::GET, "/api/sessions/artifacts/page"),
+    // A page written as blocks, as the Job wrote it, which the phone draws itself.
+    (Method::GET, "/api/sessions/artifacts/page/source"),
     // A prototype the Mac drew as a PNG a state: whether it is drawn, then each picture, its `image/png` handed back as it came.
     (Method::GET, "/api/sessions/artifacts/prototype"),
     (Method::GET, "/api/sessions/artifacts/prototype/picture"),

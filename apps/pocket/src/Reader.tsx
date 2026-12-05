@@ -182,6 +182,7 @@ export function Reader({
   acts,
   says,
   ready,
+  titled = true,
   children,
 }: {
   facts: BandFacts;
@@ -199,6 +200,8 @@ export function Reader({
   says?: string | undefined;
   /** It can be sent back with nothing typed, since notes beside the words say enough. */
   ready?: boolean;
+  /** The band names the title. A document of blocks names its own, so the band does not say it twice. */
+  titled?: boolean;
   children: ReactNode;
 }) {
   const newest = revisions?.reduce((most, one) => Math.max(most, one.number), 0);
@@ -214,7 +217,11 @@ export function Reader({
       <header className="pk-reader__head" data-stand={facts.stand}>
         <div className="pk-reader__top">
           <KindTile form={facts.form} />
-          <h1 className="pk-reader__title">{facts.title}</h1>
+          {titled ? (
+            <h1 className="pk-reader__title">{facts.title}</h1>
+          ) : (
+            <span className="pk-reader__title" />
+          )}
           <StateChip stand={facts.stand} words={facts.words} />
           {revisions === undefined || revisions.length === 0 || shown === undefined ? (
             facts.revision === undefined ? null : (

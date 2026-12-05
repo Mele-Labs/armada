@@ -111,6 +111,22 @@ pub(super) const ROUTES: &[Route] = &[
         method: "GET",
         path: "/teachings/words",
     },
+    // Standing rules: kept by a person or a Job, told to each Job once.
+    Route {
+        operation: "add_standing_rule",
+        method: "POST",
+        path: "/standing_rules",
+    },
+    Route {
+        operation: "retire_standing_rule",
+        method: "POST",
+        path: "/standing_rules/retire",
+    },
+    Route {
+        operation: "list_standing_rules",
+        method: "GET",
+        path: "/standing_rules",
+    },
     // Two model calls over the open items, neither of which stores anything.
     // `review` is a literal segment beside `:lesson_id`, which axum ranks first.
     Route {

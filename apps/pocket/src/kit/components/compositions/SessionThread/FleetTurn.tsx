@@ -102,6 +102,7 @@ export const NOTICE_NAMES: Record<SessionNotice, string> = {
   uat_asks: "UAT asks",
   account_sign_in: "account sign-in",
   check_bay: "Check bay",
+  standing_rule: "standing rule",
 };
 
 /**
