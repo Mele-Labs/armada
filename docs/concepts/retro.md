@@ -243,13 +243,19 @@ Each is listed once, at the first fact that names it:
 `get_design_catalogue` is a cache that records no reader, and a write to a catalogue file is not filed against an entry, so a design entry is never `changed`.
 
 **The suggestions come from the retro call.**
-The list is handed to it as `worked_with`, and it answers `worked` beside `items`: at most one update per entry, a section of a feature's page (`test`, `runs`, `observe`, `debt` or `glossary`), the repository's house patterns, or a doc.
+The list is handed to it as `worked_with`, each feature with its page's written sections as `page`, and it answers `worked` beside `items`: at most one update per entry, a section of a feature's page (`test`, `runs`, `observe`, `debt` or `glossary`), the repository's house patterns, or a doc.
 It writes only what the record shows, and "unclear" is an allowed answer.
-An update naming an entry it was not handed is dropped, and so is one with no words, a dash, a section on a design entry, or a pattern or doc naming no file.
-**An entry with no update is not served.**
+Where an update makes a line of a section wrong or pays it off, it names that line in `removes`, word for word, and its words are what takes its place; with no words it only takes lines out.
+An update naming an entry it was not handed is dropped, and so is one with neither words nor lines to take out, a dash, a section on a design entry, or a pattern or doc naming no file.
+**An entry with no update is not served**, and its name is listed under *nothing to add*.
 The updates are kept with the retro, in `session_retro_worked`, so the part is the newest retro's.
 
-**Send to the Job is one message of his** naming each ticked update and where it goes, sent as any message he types is.
+**A section's update is drawn in place.**
+Fleet reads the section as it is now, marks each line the update takes out, and puts its lines after the last of them, or at the end where it takes none out.
+A line to take out that is no longer on the page draws nothing, and Bridge shows the words alone.
+A pattern or a doc is its words alone.
+
+**Send to the Job is one message of his** naming each ticked update and where it goes, with each line it takes out under it, sent as any message he types is.
 Each is then kept handed, and Bridge marks it with the Job until it lands.
 
 ## The retro call

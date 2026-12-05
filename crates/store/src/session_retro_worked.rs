@@ -31,17 +31,21 @@ pub struct KeptWorked {
     pub lands: String,
     /// When it was handed to the Job; `None` while it is not.
     pub handed_at: Option<String>,
+    /// The section's lines, word for word, the update takes out. Empty where it only adds.
+    pub removes: Vec<String>,
+    /// The feature whose page a `section` lands on; empty for a `pattern` or a `doc`, and on a row kept before it was.
+    pub feature_id: String,
 }
 
 impl Store {
-    /// Keep a retro's entries, in the order given.
-    pub fn keep_session_retro_worked(&mut self, retro_id: i64, entries: &[KeptWorked]) -> Result<(), WriteError> {
+    /// Keep a retro's entries, in the order given, and the names of those it suggested nothing for.
+    pub fn keep_session_retro_worked(&mut self, retro_id: i64, entries: &[KeptWorked], nothing_to_add: &[String]) -> Result<(), WriteError> {
         let doing = "keeping what a Job worked with";
         let tx = self.conn.transaction().map_err(failed(doing))?;
         for (ordinal, one) in entries.iter().enumerate() {
             tx.execute(
-                "INSERT INTO session_retro_worked (retro_id, ordinal, entry_id, kind, name, touched, how, offer, section, words, place, lands, handed_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+                "INSERT INTO session_retro_worked (retro_id, ordinal, entry_id, kind, name, touched, how, offer, section, words, place, lands, handed_at, removes, feature_id)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
                 params![
                     retro_id,
                     ordinal as i64,
@@ -55,8 +59,17 @@ impl Store {
                     one.words,
                     one.place,
                     one.lands,
-                    one.handed_at
+                    one.handed_at,
+                    lines_json(&one.removes),
+                    one.feature_id
                 ],
+            )
+            .map_err(failed(doing))?;
+        }
+        for (ordinal, name) in nothing_to_add.iter().enumerate() {
+            tx.execute(
+                "INSERT INTO session_retro_worked_none (retro_id, ordinal, name) VALUES (?1, ?2, ?3)",
+                params![retro_id, ordinal as i64, name],
             )
             .map_err(failed(doing))?;
         }
@@ -69,7 +82,7 @@ impl Store {
         let mut statement = self
             .conn
             .prepare(
-                "SELECT entry_id, kind, name, touched, how, offer, section, words, place, lands, handed_at
+                "SELECT entry_id, kind, name, touched, how, offer, section, words, place, lands, handed_at, removes, feature_id
                  FROM session_retro_worked WHERE retro_id = ?1 ORDER BY ordinal",
             )
             .map_err(failed(doing))?;
@@ -87,9 +100,22 @@ impl Store {
                     place: row.get(8)?,
                     lands: row.get(9)?,
                     handed_at: row.get(10)?,
+                    removes: lines_of(&row.get::<_, String>(11)?),
+                    feature_id: row.get(12)?,
                 })
             })
             .map_err(failed(doing))?;
+        rows.collect::<Result<_, _>>().map_err(failed(doing))
+    }
+
+    /// The names of the entries a retro suggested nothing for, in the order they were kept.
+    pub fn session_retro_worked_none(&self, retro_id: i64) -> Result<Vec<String>, WriteError> {
+        let doing = "reading what a Job worked with and had nothing to add to";
+        let mut statement = self
+            .conn
+            .prepare("SELECT name FROM session_retro_worked_none WHERE retro_id = ?1 ORDER BY ordinal")
+            .map_err(failed(doing))?;
+        let rows = statement.query_map([retro_id], |row| row.get(0)).map_err(failed(doing))?;
         rows.collect::<Result<_, _>>().map_err(failed(doing))
     }
 
@@ -106,4 +132,13 @@ impl Store {
         }
         tx.commit().map_err(failed(doing))
     }
+}
+
+/// The lines a `removes` column holds; none where it will not read.
+fn lines_of(written: &str) -> Vec<String> {
+    serde_json::from_str(written).unwrap_or_default()
+}
+
+fn lines_json(lines: &[String]) -> String {
+    serde_json::to_string(lines).unwrap_or_else(|_| String::from("[]"))
 }

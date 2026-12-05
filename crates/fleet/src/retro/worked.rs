@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use api::{HostedSessions, Refusal};
-use ipc::{HandWorked, SendSessionMessage, SessionId, WireError, WorkedEntry, WorkedOffer, WorkedWith};
+use ipc::{HandWorked, SendSessionMessage, SessionId, WireError, WorkedEntry, WorkedMark, WorkedOffer, WorkedWith};
 
 use fleet_retro::worked::{entry_of, served};
 use crate::daemon::Fleet;
@@ -17,8 +17,8 @@ const UNKNOWN: &str = "fleet.retro_suggestion_unknown";
 impl Fleet {
     /// `get_retro_worked_with`. **Empty until a retro is written**, never a 404 for a Job Fleet knows.
     pub async fn read_worked_with(&self, session_id: &str) -> Result<WorkedWith, Refusal> {
-        let (_, entries) = self.worked_of(session_id).await?;
-        Ok(WorkedWith { entries, nothing_to_add: Vec::new() })
+        let (_, worked) = self.worked_of(session_id).await?;
+        Ok(worked)
     }
 
     /// `hand_retro_worked_with`: one message of his to the Job naming each update, then each kept handed. **Nothing is
@@ -28,7 +28,7 @@ impl Fleet {
         if hand.suggestion_ids.is_empty() {
             return Err(unacceptable(NONE_NAMED, "no update was named to hand to the job".to_string()));
         }
-        let (retro, entries) = self.worked_of(session_id).await?;
+        let (retro, WorkedWith { entries, .. }) = self.worked_of(session_id).await?;
         let unknown = |id: &str| unacceptable(UNKNOWN, format!("job {session_id}'s retro suggests no update named {id}"));
         let Some(retro) = retro else { return Err(unknown(&hand.suggestion_ids[0])) };
         let mut handing: Vec<&WorkedEntry> = Vec::new();
@@ -58,16 +58,18 @@ impl Fleet {
         self.read_worked_with(session_id).await
     }
 
-    /// The newest retro's number and its entries; `None` and none where no retro is written.
-    async fn worked_of(&self, session_id: &str) -> Result<(Option<i64>, Vec<WorkedEntry>), Refusal> {
+    /// The newest retro's number and its part; `None` and nothing where no retro is written.
+    async fn worked_of(&self, session_id: &str) -> Result<(Option<i64>, WorkedWith), Refusal> {
         let (_, last) = self.session_and_last_retro(session_id).await?;
-        let Some(last) = last else { return Ok((None, Vec::new())) };
-        let kept = self.store().lock().await.session_retro_worked(last.retro_id).map_err(|why| self.ledger_fault(why))?;
-        Ok((Some(last.retro_id), served(last.retro_id, kept)))
+        let Some(last) = last else { return Ok((None, WorkedWith { entries: Vec::new(), nothing_to_add: Vec::new() })) };
+        let store = self.store().lock().await;
+        let kept = store.session_retro_worked(last.retro_id).map_err(|why| self.ledger_fault(why))?;
+        let nothing_to_add = store.session_retro_worked_none(last.retro_id).map_err(|why| self.ledger_fault(why))?;
+        Ok((Some(last.retro_id), WorkedWith { entries: served(&store, last.retro_id, kept), nothing_to_add }))
     }
 }
 
-/// What the Job is told: one line an update, naming where it goes.
+/// What the Job is told: one line an update, naming where it goes, and under it each line it takes out.
 fn message(handing: &[&WorkedEntry]) -> String {
     let mut lines = vec!["Make these updates from this Job's retro:".to_string()];
     for entry in handing {
@@ -78,7 +80,10 @@ fn message(handing: &[&WorkedEntry]) -> String {
             (WorkedOffer::Pattern, _) => format!("The house patterns in `{}`", one.place),
             (WorkedOffer::Doc, _) => format!("`{}`", one.place),
         };
-        lines.push(format!("- {place}: {}", one.words));
+        lines.push(format!("- {place}: {}", one.words).trim_end().to_string());
+        for gone in one.lines.iter().filter(|line| line.mark == WorkedMark::Removed) {
+            lines.push(format!("  - Take out: {}", gone.text));
+        }
     }
     lines.join("\n")
 }

@@ -5,8 +5,8 @@
 use std::sync::Arc;
 
 use api::{Refusal, Retros};
-use ipc::{HandWorked, SessionId, WorkedKind, WorkedLands, WorkedOffer, WorkedTouched, WorkedWith};
-use store::{feature_link_kind, KeptFeature, KeptFeatureLink};
+use ipc::{HandWorked, SessionId, WorkedChange, WorkedKind, WorkedLands, WorkedLine, WorkedMark, WorkedOffer, WorkedTouched, WorkedWith};
+use store::{feature_link_kind, KeptFeature, KeptFeatureLink, KeptSection};
 use testkit::FakeJudge;
 
 use fleet_support::session_host::{eventually, rig_fitted, Rig};
@@ -23,9 +23,21 @@ const WRITTEN: &str = r#"{"items":[],"worked":[
   {"entry":"feature:never-touched","kind":"section","section":"debt","words":"Made up."}
 ]}"#;
 
+/// Snooze's Debt section as it reads when the retro is written.
+const DEBT: &str = "No snooze ends on merge yet.\nThe timer drifts.";
+
+/// A retro whose one update replaces Snooze's first line of debt.
+const REPLACES: &str = r#"{"items":[],"worked":[
+  {"entry":"feature:snooze","kind":"section","section":"debt","words":"A snooze on a pull request ends when it merges.","removes":["No snooze ends on merge yet."]}
+]}"#;
+
 /// A rig whose retro call answers `WRITTEN` once it is handed what the Job worked with.
 fn rig() -> (Rig, Arc<FakeJudge>) {
-    let judge = Arc::new(FakeJudge::answering(&[("What it worked with", WRITTEN)]));
+    rig_answering(WRITTEN)
+}
+
+fn rig_answering(written: &str) -> (Rig, Arc<FakeJudge>) {
+    let judge = Arc::new(FakeJudge::answering(&[("What it worked with", written)]));
     let fitted = Arc::clone(&judge);
     (rig_fitted(move |fittings| fittings.judge = fitted), judge)
 }
@@ -70,6 +82,25 @@ async fn worked_with_three(rig: &Rig, job: &SessionId) {
         gist_by: String::new(),
     };
     store.put_feature_link(&read).expect("linked");
+}
+
+/// Write `text` as `section` of the page of feature `slug`.
+async fn section(rig: &Rig, slug: &str, section: &str, text: &str) {
+    let mut store = rig.fleet.store().lock().await;
+    let feature_id = store.feature_named("", slug).expect("read").expect("kept").id;
+    let kept = KeptSection {
+        feature_id,
+        section: section.to_string(),
+        text: text.to_string(),
+        job: String::new(),
+        written_at: AT.to_string(),
+        at_commit: String::new(),
+    };
+    store.put_feature_section(&kept).expect("written");
+}
+
+fn marks(lines: &[WorkedLine]) -> Vec<(&str, WorkedMark)> {
+    lines.iter().map(|line| (line.text.as_str(), line.mark)).collect()
 }
 
 fn sent(rig: &Rig, id: &SessionId, containing: &str) -> bool {
@@ -175,4 +206,90 @@ async fn a_job_with_no_retro_written_has_no_entries() {
     assert_eq!(code(unknown), (422, "fleet.retro_suggestion_unknown".to_string()));
     let missing = rig.fleet.get_retro_worked_with("no-such-job".to_string()).await.expect_err("no job");
     assert_eq!(missing.status(), 404);
+}
+
+#[tokio::test]
+async fn an_update_that_adds_is_drawn_at_the_end_of_its_section_and_the_call_is_handed_the_page() {
+    let (rig, judge) = rig();
+    let id = rig.start().await;
+    worked_with_three(&rig, &id).await;
+    section(&rig, "snooze", "test", "Held by snooze_rules.\nHeld by snooze_wake.\n").await;
+    retro_written(&rig, &id).await;
+
+    let asked = judge.asked().into_iter().find(|one| one.contains("What it worked with")).expect("the retro call");
+    assert!(asked.contains("Held by snooze_wake."), "the call is handed the section as it reads");
+    let served = read(&rig, &id).await.entries;
+    let added = &served[0].suggestion;
+    assert_eq!(added.change, WorkedChange::Add);
+    assert_eq!(
+        marks(&added.lines),
+        [("Held by snooze_rules.", WorkedMark::Kept), ("Held by snooze_wake.", WorkedMark::Kept), ("The snooze rules are held by snooze_until_merge.", WorkedMark::Added)],
+    );
+    assert!(served[1].suggestion.lines.is_empty(), "a doc is its words alone");
+}
+
+#[tokio::test]
+async fn an_update_that_replaces_a_line_is_drawn_where_the_line_was_and_handed_with_it() {
+    let (rig, _) = rig_answering(REPLACES);
+    let id = rig.start().await;
+    worked_with_three(&rig, &id).await;
+    section(&rig, "snooze", "debt", DEBT).await;
+    retro_written(&rig, &id).await;
+
+    let served = read(&rig, &id).await.entries;
+    let replaced = &served[0].suggestion;
+    assert_eq!(replaced.change, WorkedChange::Replace);
+    assert_eq!(
+        marks(&replaced.lines),
+        [
+            ("No snooze ends on merge yet.", WorkedMark::Removed),
+            ("A snooze on a pull request ends when it merges.", WorkedMark::Added),
+            ("The timer drifts.", WorkedMark::Kept),
+        ],
+    );
+    Arc::clone(&rig.fleet).hand_retro_worked_with(id.as_str().to_string(), HandWorked { suggestion_ids: vec![replaced.id.clone()] }).await.expect("handed");
+    eventually(|| async { sent(&rig, &id, "  - Take out: No snooze ends on merge yet.") }).await;
+}
+
+#[tokio::test]
+async fn an_update_with_no_words_only_takes_lines_out() {
+    let removes = r#"{"items":[],"worked":[{"entry":"feature:snooze","kind":"section","section":"debt","words":"","removes":["The timer drifts."]}]}"#;
+    let (rig, _) = rig_answering(removes);
+    let id = rig.start().await;
+    worked_with_three(&rig, &id).await;
+    section(&rig, "snooze", "debt", DEBT).await;
+    retro_written(&rig, &id).await;
+
+    let served = read(&rig, &id).await.entries;
+    let removed = &served[0].suggestion;
+    assert_eq!((removed.change, removed.words.as_str()), (WorkedChange::Remove, ""));
+    assert_eq!(marks(&removed.lines), [("No snooze ends on merge yet.", WorkedMark::Kept), ("The timer drifts.", WorkedMark::Removed)]);
+}
+
+#[tokio::test]
+async fn a_line_to_take_out_that_is_no_longer_on_the_page_draws_no_lines() {
+    let (rig, _) = rig_answering(REPLACES);
+    let id = rig.start().await;
+    worked_with_three(&rig, &id).await;
+    section(&rig, "snooze", "debt", DEBT).await;
+    retro_written(&rig, &id).await;
+    section(&rig, "snooze", "debt", "The timer drifts.").await;
+
+    let served = read(&rig, &id).await.entries;
+    let stale = &served[0].suggestion;
+    assert_eq!(stale.change, WorkedChange::Replace);
+    assert!(stale.lines.is_empty(), "{:?}", stale.lines);
+    assert_eq!(stale.words, "A snooze on a pull request ends when it merges.", "the words are what is left to show");
+}
+
+#[tokio::test]
+async fn the_entries_it_suggested_nothing_for_are_named_in_the_records_order() {
+    let (rig, _) = rig_answering(REPLACES);
+    let id = rig.start().await;
+    worked_with_three(&rig, &id).await;
+    retro_written(&rig, &id).await;
+
+    let worked = read(&rig, &id).await;
+    assert_eq!(worked.entries.iter().map(|one| one.id.as_str()).collect::<Vec<_>>(), ["feature:snooze"]);
+    assert_eq!(worked.nothing_to_add, ["Merge queue", "Jobs list"]);
 }

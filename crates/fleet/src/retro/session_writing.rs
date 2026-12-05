@@ -215,8 +215,9 @@ impl Fleet {
                 &at,
             )
             .map_err(|why| self.refusal(crate::adrift::Adrift::Writing(why)))?;
+        let kept = fleet_retro::worked::kept(&said, &worked);
         store
-            .keep_session_retro_worked(retro_id, &fleet_retro::worked::kept(&said, &worked))
+            .keep_session_retro_worked(retro_id, &kept, &fleet_retro::worked::nothing_to_add(&worked, &kept))
             .map_err(|why| self.refusal(crate::adrift::Adrift::Writing(why)))?;
         Ok(KeptSessionRetro {
             retro_id,
