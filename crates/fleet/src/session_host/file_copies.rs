@@ -255,7 +255,7 @@ impl Fleet {
         }
     }
 
-    fn unplaced(&self) -> Refusal {
+    fn not_in_its_copy(&self) -> Refusal {
         self.hosted_refusal(
             FILE_NOT_ADDRESSABLE,
             "that path is not a file inside the copy named, or with no copy named is neither absolute nor led by ~",
@@ -279,7 +279,7 @@ impl Fleet {
         .map_err(|why| self.hosted_fault(REPOSITORY_FILE_UNREADABLE, &why.to_string()))?;
         match read {
             Ok((at, version, file)) => Ok(FileRead { path: at.display().to_string(), version, file }),
-            Err(None | Some(Unread::NotAddressable)) => Err(self.unplaced()),
+            Err(None | Some(Unread::NotAddressable)) => Err(self.not_in_its_copy()),
             Err(Some(Unread::TooBig)) => Err(self.hosted_refusal(REPOSITORY_FILE_TOO_BIG, "that file is over 8 MiB")),
             Err(Some(Unread::Binary)) => Err(self.hosted_refusal(REPOSITORY_FILE_BINARY, "that file is not text and not a picture")),
             Err(Some(Unread::Unreadable(why))) => Err(self.hosted_fault(REPOSITORY_FILE_UNREADABLE, &why)),
@@ -307,7 +307,7 @@ impl Fleet {
         .map_err(|why| self.hosted_fault(FILE_UNWRITABLE, &why.to_string()))?;
         let (at, label, diff) = match saved {
             Ok(saved) => saved,
-            Err(None) => return Err(self.unplaced()),
+            Err(None) => return Err(self.not_in_its_copy()),
             Err(Some(Unsaved::Changed)) => {
                 let said = "that file changed on disk since it was read, so nothing was saved. Read it again.";
                 return Err(Refusal::IllegalMove(WireError::raised(FILE_CHANGED, said, self.run_id())));
@@ -342,7 +342,7 @@ impl Fleet {
         .map_err(|why| self.hosted_fault(FILE_UNWRITABLE, &why.to_string()))?;
         let (relative, diff) = match found {
             Ok(found) => found,
-            Err(None) => return Err(self.unplaced()),
+            Err(None) => return Err(self.not_in_its_copy()),
             Err(Some(why)) => return Err(self.hosted_fault(FILE_UNWRITABLE, &format!("git would not diff that file: {why}"))),
         };
         if diff.trim().is_empty() {

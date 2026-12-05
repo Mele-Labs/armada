@@ -160,6 +160,10 @@ async fn neither_a_page_nor_the_phone_reaches_a_file_in_any_copy() {
         let page = answered(&app, asked(method, path, true)).await;
         assert_eq!(page.status, StatusCode::FORBIDDEN, "{method} {path} answered a page");
 
+        // Bridge reaches the route, so the phone's 404 below is the Gateway's ruling and not a missing route.
+        let bridge = answered(&app, asked(method, path, false)).await;
+        assert_ne!(bridge.status, StatusCode::NOT_FOUND, "{method} {path} is not routed: {}", bridge.body);
+
         let phone = Request::builder()
             .method(method)
             .uri(path)
