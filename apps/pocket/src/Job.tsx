@@ -121,6 +121,9 @@ import {
 } from "./thread";
 import { Back, Band, Figure, Trouble } from "./ui";
 import { uploadsOf } from "./uploads";
+import { approvedText, askedText, walkCardsOf, walkCarded } from "./walks";
+import { WalkAnswers } from "./WalkAnswers";
+import { WalkShots } from "./WalkShots";
 
 const NONE: readonly never[] = [];
 const NOBODY = () => undefined;
@@ -771,7 +774,8 @@ export function Thread({
   const runs = runsOf(session, read.thread);
   const drafts = draftsOf(session);
   const presses = pressesOf(session);
-  const onMac = onMacOf(session);
+  // A walk whose card ends the thread is drawn there alone.
+  const onMac = onMacOf(session).filter((one) => !walkCarded(session, one));
   const links = linksOf(read.thread);
   const openJob = (other: string) => go(jobPath(machine.origin, other));
   /** The menu and the composer's pickers both tune the next turn: what is not named stays as the Job has it. */
@@ -1189,16 +1193,60 @@ export function Thread({
         <WithKeptStyles machine={machine}>
           <SessionThread
             sessionId={`${machine.origin} ${id}`}
-            rows={withArtifacts(
-              withEarlier(
-                brought === undefined
-                  ? rowsOf(session)
-                  : withTalk(rowsOf(session), read.thread.rows, waiting),
-                earlier.thread,
+            rows={[
+              ...withArtifacts(
+                withEarlier(
+                  brought === undefined
+                    ? rowsOf(session)
+                    : withTalk(rowsOf(session), read.thread.rows, waiting),
+                  earlier.thread,
+                ),
+                artifacts.artifacts,
+                openArtifact,
               ),
-              artifacts.artifacts,
-              openArtifact,
-            ).map((row) => {
+              // A walk that waits on him is a card at the thread's end, after everything else, as the Mac draws it, with its
+              // step pictures read from the Mac and the answers the Mac's card has.
+              ...walkCardsOf(session).map((row) =>
+                row.kind === "walk" && row.form === "card"
+                  ? {
+                      ...row,
+                      ...(row.shots === undefined
+                        ? {}
+                        : {
+                            strip: (
+                              <WalkShots
+                                title={row.title}
+                                shots={row.shots}
+                                read={(path) => readShownMedia(machine, id, path)}
+                              />
+                            ),
+                          }),
+                      answers: (
+                        <WalkAnswers
+                          title={row.title}
+                          keep={keep(`walk:${row.url}`)}
+                          approve={() =>
+                            run(() =>
+                              acts.message({
+                                session_id: id,
+                                text: approvedText(row.url),
+                              }),
+                            )
+                          }
+                          ask={(note) =>
+                            run(() =>
+                              acts.message({
+                                session_id: id,
+                                text: askedText(row.url, note),
+                              }),
+                            )
+                          }
+                        />
+                      ),
+                    }
+                  : row,
+              ),
+            ].map((row) => {
               // A prototype's ledger scene is empty: its card's well is the Mac's picture of its first state.
               const well =
                 row.kind === "sketch"

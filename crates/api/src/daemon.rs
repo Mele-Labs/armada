@@ -41,6 +41,7 @@ mod issues;
 mod logbook;
 mod margins;
 mod teaching;
+mod standing_rules;
 mod mods;
 mod other_macs;
 mod projects;
@@ -73,6 +74,7 @@ pub use lifecycles::Lifecycles;
 pub use logbook::Logbook;
 pub use margins::Margins;
 pub use teaching::Teaching;
+pub use standing_rules::StandingRulesKept;
 pub use mods::Mods;
 pub use other_macs::{ActAnswered, ActBegun, ActTurn, OtherMacs, TerminalShared, CONVERSATION_PIECE};
 pub use projects::Projects;
@@ -123,6 +125,7 @@ pub use shared_home::DynSharedHome;
 pub use story::DynStory;
 pub use studios::DynStudios;
 pub use teaching::DynTeaching;
+pub use standing_rules::DynStandingRulesKept;
 pub use watches::DynWatches;
 
 use ipc::WireError;
@@ -172,6 +175,7 @@ pub trait Daemon:
     + Retros
     + Logbook
     + Teaching
+    + StandingRulesKept
     + Authoring
     + Sessions
     + HostedSessions
@@ -209,6 +213,7 @@ impl<
             + Retros
             + Logbook
             + Teaching
+            + StandingRulesKept
             + Authoring
             + Sessions
             + HostedSessions
@@ -254,6 +259,7 @@ pub trait DynDaemon:
     + DynRetros
     + DynLogbook
     + DynTeaching
+    + DynStandingRulesKept
     + DynAuthoring
     + DynSessions
     + DynHostedSessions
