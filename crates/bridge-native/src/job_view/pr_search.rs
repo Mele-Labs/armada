@@ -241,7 +241,7 @@ impl JobView {
     }
 
     /// The search over Files, in the file list's head: the field with the count in it, then the previous and next
-    /// match and, while words are typed, their clearing.
+    /// match; the clearing stands inside the field while words are typed.
     pub(super) fn files_search_bar(&self, panel: &PullPanel, look: &Look, cx: &Context<Self>) -> AnyElement {
         let search = &panel.search;
         let said = count_said(&search.query, search.at, search.hits.len());
@@ -262,6 +262,18 @@ impl JobView {
                 said,
             )
         });
+        // The clear stands inside the field at its right end, while it holds words, and the two step buttons are
+        // the compact size, a hairline apart, so the field has the width.
+        let compact = look.length(token::H_CONTROL_SM);
+        let clear = (!search.query.is_empty()).then(|| {
+            labelled(
+                icon_button(look, "pull-files-search-clear", "x", "Clear search".into(), false, false).size(compact).on_click(cx.listener(|this, _, window, cx| {
+                    this.clear_files_search(window, cx);
+                })),
+                Role::Button,
+                "Clear search",
+            )
+        });
         let field = div()
             .flex_1()
             .min_w_0()
@@ -269,7 +281,8 @@ impl JobView {
             .items_center()
             .gap(look.length(token::SPACE_2))
             .h(look.length(token::H_CONTROL))
-            .px(look.length(token::SPACE_2))
+            .pl(look.length(token::SPACE_2))
+            .pr(look.length(token::SPACE_1))
             .rounded(look.length(token::RADIUS_MD))
             .bg(look.color(token::BG_BASE))
             .border(look.length(token::BORDER_WIDTH))
@@ -280,24 +293,18 @@ impl JobView {
                 Role::SearchInput,
                 "Search files",
             ))
-            .children(count);
+            .children(count)
+            .children(clear);
         let off = search.at.is_none();
         let previous = labelled(
-            act_button(look, "pull-files-search-previous", "chevron-up", "thread_find_previous", "Previous match".into(), false, off).on_click(cx.listener(|this, _, _, cx| this.files_search_step(-1, cx))),
+            act_button(look, "pull-files-search-previous", "chevron-up", "thread_find_previous", "Previous match".into(), false, off).size(compact).on_click(cx.listener(|this, _, _, cx| this.files_search_step(-1, cx))),
             Role::Button,
             "Previous match",
         );
         let next = labelled(
-            act_button(look, "pull-files-search-next", "chevron-down", "thread_find_next", "Next match".into(), false, off).on_click(cx.listener(|this, _, _, cx| this.files_search_step(1, cx))),
+            act_button(look, "pull-files-search-next", "chevron-down", "thread_find_next", "Next match".into(), false, off).size(compact).on_click(cx.listener(|this, _, _, cx| this.files_search_step(1, cx))),
             Role::Button,
             "Next match",
-        );
-        let clear = labelled(
-            icon_button(look, "pull-files-search-clear", "x", "Clear search".into(), false, search.query.is_empty()).on_click(cx.listener(|this, _, window, cx| {
-                this.clear_files_search(window, cx);
-            })),
-            Role::Button,
-            "Clear search",
         );
         labelled(
             div()
@@ -316,9 +323,7 @@ impl JobView {
                     cx.stop_propagation();
                 }))
                 .child(field)
-                .child(previous)
-                .child(next)
-                .child(clear),
+                .child(div().flex_none().flex().items_center().gap(look.length(token::BORDER_WIDTH)).child(previous).child(next)),
             Role::Toolbar,
             "Search files",
         )

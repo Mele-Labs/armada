@@ -1193,6 +1193,20 @@ mod tests {
         cx.simulate_keystrokes("shift-enter shift-enter");
         redraw(cx);
         assert!(drawn(cx, Role::Status, "45 of 45"), "⇧Enter steps back, round the start");
+        let (bar, clear, previous, next) = (bounds(cx, Role::Toolbar, "Search files"), bounds(cx, Role::Button, "Clear search"), bounds(cx, Role::Button, "Previous match"), bounds(cx, Role::Button, "Next match"));
+        assert!(clear.origin.x >= bar.origin.x && clear.right() <= previous.origin.x, "the clear stands inside the field, before the step buttons: {clear:?}, {previous:?}");
+        assert!(next.origin.x - previous.right() <= px(2.) && previous.size.width <= px(24.), "the step buttons are compact and a hairline apart: {previous:?}, {next:?}");
+        let pressed = clear.center();
+        cx.simulate_click(pressed, gpui::Modifiers::none());
+        redraw(cx);
+        assert!(drawn(cx, Role::TreeItem, PANEL), "the clear empties the search and the list holds every file again");
+        assert!(!drawn(cx, Role::Button, "Clear search"), "an empty field has no clear");
+        view.update_in(cx, |view, window, cx| {
+            let input = view.pull_panel().expect("open").search.input.clone();
+            input.update(cx, |input, cx| input.focus(window, cx));
+        });
+        cx.simulate_input("reread");
+        redraw(cx);
         cx.simulate_keystrokes("escape");
         redraw(cx);
         assert!(drawn(cx, Role::TreeItem, PANEL), "Esc clears the search and the list holds every file again");
