@@ -393,7 +393,7 @@ impl JobView {
     /// The list of his notes on this pull request, open under the notes bar: a section for the unsent ones and
     /// one for those off the diff. A row says where its note is and its first line; a press goes to it, and the
     /// bin beside it removes that note at once.
-    fn notes_list(&self, panel: &PullPanel, rows: &[(&PullRequestNote, bool)], look: &Look, cx: &Context<Self>) -> AnyElement {
+    fn pull_notes_list(&self, panel: &PullPanel, rows: &[(&PullRequestNote, bool)], look: &Look, cx: &Context<Self>) -> AnyElement {
         let at = panel.notes_at.min(rows.len().saturating_sub(1));
         let head = |id: &'static str, said: &'static str| {
             labelled(
@@ -733,7 +733,7 @@ impl JobView {
             Role::Button,
             said,
         );
-        let list = open.then(|| self.notes_list(panel, &rows, look, cx));
+        let list = open.then(|| self.pull_notes_list(panel, &rows, look, cx));
         let face = labelled(
             small_button(look, "notes-send", "Send to job", true, holder.is_some())
                 .rounded_r(px(0.))
