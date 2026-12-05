@@ -1936,6 +1936,8 @@ pub fn page_source(page: &str, revision: u32, his: &[String]) -> Result<String, 
         ("check-bay.json", 1..=4) => Ok(include_str!("../fixtures/blocks-check-bay.json").to_string()),
         // The design page written as blocks.
         ("better-way-of-working.json", 1..=20) => Ok(include_str!("../fixtures/blocks-better-way-of-working.json").to_string()),
+        // A block document only to read, named by its absolute path as Fleet names one.
+        (crate::mock_parts::PAGE_ALONE, 1) => Ok(include_str!("../fixtures/blocks-block-documents.json").to_string()),
         _ => Err(format!("revision {revision} of `{page}` is not kept")),
     }
 }

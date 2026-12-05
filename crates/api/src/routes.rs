@@ -1219,6 +1219,13 @@ fn surface(served: Served) -> Router {
         .route("/kit/pieces/open", post(crate::kit_files::open_kit_piece))
         .route("/kit/file", get(crate::kit_files::get_kit_file))
         .route("/kit/file/save", post(crate::kit_files::save_kit_file))
+        .route("/files/read", get(crate::file_copies::read_file))
+        .route(
+            "/files/save",
+            post(crate::file_copies::save_file)
+                .layer(axum::extract::DefaultBodyLimit::max(crate::file_copies::MOST_A_SAVE_MAY_BE)),
+        )
+        .route("/files/start_job", post(crate::file_copies::start_job_with_edit))
         .route(
             "/sessions/:session_id/retro",
             get(crate::retros::get_session_retro).post(crate::retros::write_session_retro),
