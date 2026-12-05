@@ -86,7 +86,11 @@ plistlib.dump(
         # browser's page could never ask for the camera or the microphone. Location
         # takes its own, which macOS reads before it asks the person.
         "NSCameraUsageDescription": "A page in a Job's browser asked to use the camera.",
-        "NSMicrophoneUsageDescription": "A page in a Job's browser asked to use the microphone.",
+        # Talk's helper sits inside this app, and macOS asks for the microphone and speech recognition in this app's
+        # name and with its reasons, whatever the helper's own Info.plist says. With no speech reason here, macOS ends
+        # the helper the moment it asks, and Talk falls back to Whisper.
+        "NSMicrophoneUsageDescription": "Talk hears you through the microphone, and a page in a Job's browser can ask to use it.",
+        "NSSpeechRecognitionUsageDescription": "Talk turns what you say into words in a Job's message box, on this Mac.",
         "NSLocationUsageDescription": "A page in a Job's browser asked for your location.",
         "NSLocationWhenInUseUsageDescription": "A page in a Job's browser asked for your location.",
     },
