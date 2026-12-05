@@ -2690,3 +2690,25 @@ The owner takes a car off the train without asking its Job to withdraw it.
 **Skew.**
 The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 Nothing in Bridge calls it yet.
+
+## One Job for several retro items: `start_lessons_session`
+
+Since 4 Dec 2026.
+`crates/ipc/src/retro_session.rs`, `crates/ipc/operations/start_lessons_session.toml`, `crates/fleet/src/retro/lessons.rs`, `crates/fleet-retro/src/starting.rs`.
+**One operation, two types and three error codes**: `POST /lessons/session`, `StartLessonsSession { lesson_ids }` and `LessonsSessionStarted { lessons, session_id, brief, send_failed? }`, and 422 `fleet.lessons_none_named`, `fleet.lessons_not_open` and `fleet.lessons_in_two_repositories`.
+The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `start_lessons_session` | Bridge writes, Fleet reads | The ids of the open items one Job takes, in the order its brief lists them. Answered with each item `agreed` and its `session_proposed` the one Job, and the brief sent as that Job's first message. Pressed again on items that stand with one Job, it answers with that Job and starts nothing |
+
+Added on the same day, before it landed: `LessonsSessionStarted.filed`, a list of `LessonFiled { lesson_id, how, issue?, why? }` with `FiledHow` `filing`, `filed`, `added` or `refused`, and `RetroItem.for_cleanup` and `RetroItem.cleanup_filing`.
+Where the items' repository keeps a cleanup queue the press is answered at once with each item `filing`, starts no Job, and leaves `session_id` and `brief` empty; each item's `cleanup_filing` on the retro read says where it lands.
+
+**Why.**
+The owner ruled that his retro items tick and one press gives them all to one Job, with Resolve alone kept for one item.
+`concepts/retro.md`, *Agree and disagree*.
+He then ruled that ticked items go to the project's Cleanup Job through beads where the repository keeps a queue.
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.

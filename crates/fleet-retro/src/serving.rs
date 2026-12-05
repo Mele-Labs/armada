@@ -47,6 +47,9 @@ pub fn item_of(lesson: KeptSessionLesson) -> RetroItem {
         }),
         issue_filed: lesson.issue_filed,
         logbook_entry: lesson.logbook_entry,
+        // Fleet's to say, from the repository: `retro::lessons`.
+        for_cleanup: false,
+        cleanup_filing: None,
     }
 }
 
