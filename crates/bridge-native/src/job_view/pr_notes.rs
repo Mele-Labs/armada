@@ -54,6 +54,15 @@ fn unsent(note: &PullRequestNote) -> bool {
     note.sent_to.is_none()
 }
 
+/// Where a note is: its file and line, or the pull request where it names no file.
+fn note_place(note: &PullRequestNote) -> String {
+    if note.path.is_empty() {
+        "Pull request".to_string()
+    } else {
+        format!("{}:{}", note.path, note.line)
+    }
+}
+
 /// The Job a note went to, by its title then.
 fn sent_to(note: &PullRequestNote) -> String {
     note.sent_title.clone().unwrap_or_else(|| "the job".into())
@@ -212,6 +221,7 @@ impl JobView {
         let (Some(key), Some(manifest), number) = (panel.patches_key(), panel.pull.manifest.clone(), panel.pull.number) else { return };
         if self.fleet.is_none() {
             self.panes.notes.entry(key).or_default().retain(|note| note.id != id);
+            self.shut_empty_notes_list();
             cx.notify();
             return;
         }
@@ -222,6 +232,7 @@ impl JobView {
             Box::new(move |this, answer, _, cx| {
                 if let Ok(read) = answer.and_then(|bytes| ipc::decode::<PullRequestNotes>("PullRequestNotes", &bytes).map_err(|why| why.to_string())) {
                     this.panes.notes.insert(key, read.notes);
+                    this.shut_empty_notes_list();
                     cx.notify();
                 }
             }),
@@ -323,7 +334,7 @@ impl JobView {
         slots
     }
 
-    /// Discard on a saved note, on its card and in the list of notes off the diff: Fleet forgets it. One already
+    /// Discard on a saved note, on its card: Fleet forgets it. One already
     /// sent leaves only his list, since the Job it went to keeps the message, and the tooltip says so.
     fn discard_note(&self, note: &PullRequestNote, place: &str, look: &Look, cx: &Context<Self>) -> AnyElement {
         let to = sent_to(note);
@@ -370,47 +381,191 @@ impl JobView {
             .collect()
     }
 
-    /// The notes off the diff, one row each: what has become of it, its words with its file and line under
-    /// them, and Discard in a column of its own.
-    fn notes_off_list(&self, off: &[&PullRequestNote], look: &Look, cx: &Context<Self>) -> AnyElement {
-        let rows = off.iter().map(|note| {
-            let place = format!("{}:{}", note.path, note.line);
+    /// Every note the list shows, in the order the keys walk it: the unsent ones whose line is drawn, then the
+    /// notes off the diff, each with whether it is off. A note stands in one section only.
+    fn notes_rows<'a>(&'a self, panel: &PullPanel) -> Vec<(&'a PullRequestNote, bool)> {
+        let off = self.notes_off_the_diff(panel);
+        let mut rows: Vec<(&PullRequestNote, bool)> = self.pull_notes(panel).iter().filter(|note| unsent(note) && !off.iter().any(|one| one.id == note.id)).map(|note| (note, false)).collect();
+        rows.extend(off.into_iter().map(|note| (note, true)));
+        rows
+    }
+
+    /// The list of his notes on this pull request, open under the notes bar: a section for the unsent ones and
+    /// one for those off the diff. A row says where its note is and its first line; a press goes to it, and the
+    /// bin beside it removes that note at once.
+    fn notes_list(&self, panel: &PullPanel, rows: &[(&PullRequestNote, bool)], look: &Look, cx: &Context<Self>) -> AnyElement {
+        let at = panel.notes_at.min(rows.len().saturating_sub(1));
+        let head = |id: &'static str, said: &'static str| {
+            labelled(
+                div().id(id).px(look.length(token::SPACE_1)).pt(look.length(token::SPACE_1)).text_color(look.color(token::FG_SUBTLE)).font_weight(gpui::FontWeight(look.number(token::WEIGHT_MEDIUM))).child(said),
+                Role::Heading,
+                said,
+            )
+            .into_any_element()
+        };
+        let mut children: Vec<AnyElement> = Vec::new();
+        for (index, (note, off)) in rows.iter().enumerate() {
+            if index == 0 && !*off {
+                children.push(head("notes-unsent-head", "Not sent yet"));
+            }
+            if *off && (index == 0 || !rows[index - 1].1) {
+                children.push(head("notes-off-head", "Off the diff"));
+            }
+            let place = note_place(note);
+            let first = note.body.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or_default().to_string();
+            let (go, drop) = (note.id.clone(), note.id.clone());
+            let remove = labelled(
+                icon_button(look, SharedString::from(format!("note-remove:{}", note.id)), "trash-2", "Remove note".into()).on_click(cx.listener(move |this, _, window, cx| {
+                    cx.stop_propagation();
+                    this.remove_note(drop.clone(), window, cx);
+                })),
+                Role::Button,
+                format!("Remove the note on {place}"),
+            );
             let words = div()
                 .flex_1()
                 .min_w_0()
                 .flex()
                 .flex_col()
-                .child(div().line_clamp(2).text_ellipsis().text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(note.body.clone())))
-                .child(div().truncate().font_family(mono(look)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(place)));
-            labelled(
-                div()
-                    .id(SharedString::from(format!("note-off:{}", note.id)))
-                    .flex()
-                    .items_center()
-                    .gap(look.length(token::SPACE_2))
-                    .min_w_0()
-                    .py(look.length(token::SPACE_1))
-                    .child(div().flex_none().w(look.length(token::SPACE_4)).flex().justify_center().child(Self::note_mark(note, "off", look)))
-                    .child(words)
-                    .child(self.discard_note(note, "off", look, cx)),
-                Role::ListItem,
-                note.body.clone(),
-            )
-            .into_any_element()
-        });
+                .child(div().truncate().text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(first.clone())))
+                .child(div().truncate().font_family(mono(look)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(place.clone())));
+            children.push(
+                labelled(
+                    div()
+                        .id(SharedString::from(format!("note-row:{}", note.id)))
+                        .flex()
+                        .items_center()
+                        .gap(look.length(token::SPACE_2))
+                        .min_w_0()
+                        .px(look.length(token::SPACE_1))
+                        .py(look.length(token::SPACE_1))
+                        .rounded(look.length(token::RADIUS_MD))
+                        .cursor_pointer()
+                        .when(index == at, |row| row.bg(look.color(token::BG_HOVER)))
+                        .hover(|style| style.bg(look.color(token::BG_HOVER)))
+                        .tooltip(tip(if *off { "Open the file" } else { "Go to the line" }))
+                        .on_click(cx.listener(move |this, _, window, cx| this.go_to_note(&go, window, cx)))
+                        .child(div().flex_none().w(look.length(token::SPACE_4)).flex().justify_center().child(Self::note_mark(note, "list", look)))
+                        .child(words)
+                        .child(remove),
+                    Role::ListItem,
+                    format!("{place} {first}"),
+                )
+                .into_any_element(),
+            );
+        }
         labelled(
             div()
-                .id("notes-off-list")
+                .id("notes-list")
                 .flex()
                 .flex_col()
                 .gap(look.length(token::SPACE_1))
                 .max_h(look.length(token::SPACE_12) * 4.)
                 .overflow_y_scroll()
-                .children(rows),
+                .track_scroll(&panel.notes_scroll)
+                .children(children),
             Role::List,
-            "Notes off the diff",
+            "Notes on this pull request",
         )
         .into_any_element()
+    }
+
+    /// The count was pressed, or N: the list of notes opens under the bar, or goes. The keys come to the panel,
+    /// so the arrows move through the rows.
+    pub(super) fn toggle_notes_list(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(panel) = self.pull_panel_mut() else { return };
+        panel.notes_open = !panel.notes_open;
+        panel.notes_at = 0;
+        let opened = panel.notes_open;
+        if opened {
+            self.focus_pull_panel(window, cx);
+        }
+        cx.notify();
+    }
+
+    /// A row of the list pressed: Files comes forward with the note's line marked and scrolled to. A note off
+    /// the diff has no line, so its file is scrolled to; one on no file opens Overview.
+    fn go_to_note(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(panel) = self.pull_panel() else { return };
+        let Some(note) = self.pull_notes(panel).iter().find(|note| note.id == id).cloned() else { return };
+        if note.path.is_empty() {
+            self.pull_tab(super::pr_panel::PullTab::Overview, window, cx);
+            return;
+        }
+        // Coming to Files from another tab resets its scroll; already there, the body is left where it stands.
+        if self.pull_panel().is_some_and(|panel| panel.tab != super::pr_panel::PullTab::Files) {
+            self.pull_tab(super::pr_panel::PullTab::Files, window, cx);
+        }
+        let off = self.pull_panel().is_some_and(|panel| self.notes_off_the_diff(panel).iter().any(|one| one.id == note.id));
+        let at = self.pull_panel().and_then(|panel| panel.files_page()).and_then(|page| page.files.iter().position(|file| file.path == note.path));
+        if let Some(panel) = self.pull_panel_mut() {
+            panel.shut.remove(&note.path);
+            panel.current = Some(note.path.clone());
+            panel.land = (!off).then(|| super::pr_files::Landing { path: note.path.clone(), start: u64::from(note.line), end: u64::from(note.line), old: note.side == NoteSide::Left, due: Rc::new(std::cell::Cell::new(true)) });
+        }
+        if off {
+            if let Some(at) = at {
+                self.pull_file_pressed(at, note.path.clone(), cx);
+            }
+        }
+        self.want_pull_patches(window, cx);
+        self.focus_pull_panel(window, cx);
+        cx.notify();
+    }
+
+    /// The keys of the list of notes, while it is open and the panel itself holds the keys: ↑ and ↓ move, ↩
+    /// goes to the note, ⌫ and ⌦ remove it, Esc closes the list. N opens it where the bar is drawn.
+    pub(super) fn notes_key(&mut self, event: &gpui::KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if event.keystroke.modifiers.modified() {
+            return false;
+        }
+        let key = event.keystroke.key.as_str();
+        let Some((focus, panel)) = self.pull_panel_focus() else { return false };
+        let rows: Vec<String> = self.notes_rows(panel).iter().map(|(note, _)| note.id.clone()).collect();
+        if !panel.notes_open {
+            if key == "n" && focus.is_focused(window) && !rows.is_empty() {
+                self.toggle_notes_list(window, cx);
+                return true;
+            }
+            return false;
+        }
+        if key == "escape" {
+            if let Some(panel) = self.pull_panel_mut() {
+                panel.notes_open = false;
+            }
+            cx.notify();
+            return true;
+        }
+        if !focus.is_focused(window) || rows.is_empty() {
+            return false;
+        }
+        let at = panel.notes_at.min(rows.len() - 1);
+        match key {
+            "down" | "up" => {
+                let next = if key == "down" { (at + 1).min(rows.len() - 1) } else { at.saturating_sub(1) };
+                let first_off = self.notes_rows(panel).iter().position(|(_, off)| *off);
+                // The section heads are children of the list too, one over the first row of each section.
+                let heads = if first_off.is_some_and(|first| next >= first) { 1 + usize::from(first_off != Some(0)) } else { 1 };
+                if let Some(panel) = self.pull_panel_mut() {
+                    panel.notes_at = next;
+                    panel.notes_scroll.scroll_to_item(next + heads);
+                }
+                crate::ui_sounds::moved();
+            }
+            "enter" => self.go_to_note(&rows[at], window, cx),
+            "backspace" | "delete" => self.remove_note(rows[at].clone(), window, cx),
+            _ => return false,
+        }
+        cx.notify();
+        true
+    }
+
+    /// His notes are gone: the list that held them shuts, so the next note he writes does not open it.
+    fn shut_empty_notes_list(&mut self) {
+        let empty = self.pull_panel().is_some_and(|panel| self.notes_rows(panel).is_empty());
+        if let Some(panel) = self.pull_panel_mut().filter(|_| empty) {
+            panel.notes_open = false;
+        }
     }
 
     /// One note under its line (`NoteCard`): a dashed card in his own hue, what has become of it, its words,
@@ -542,14 +697,14 @@ impl JobView {
 
     /// What waits to be sent, and where (`NotesBar`), at the right of the strip under the head: the face sends to
     /// the Job that holds the pull request, and the caret lists the other running Jobs. Where none holds it the face
-    /// is off and the caret alone is live. Then the list of his notes off the diff, open under the strip.
+    /// is off and the caret alone is live. The count opens the list of his notes under the strip.
     pub(super) fn notes_bar(&self, panel: &PullPanel, pull: &Pull, look: &Look, cx: &Context<Self>) -> Option<(AnyElement, Option<AnyElement>)> {
         let count = self.pull_notes(panel).iter().filter(|note| unsent(note)).count();
         let holder = self.note_holder(pull, cx);
         let others = self.note_others(holder.as_ref().map(|(id, _)| id.as_str()), cx);
         let sends = count > 0 && (holder.is_some() || !others.is_empty());
-        let off = self.notes_off_the_diff(panel);
-        if !sends && off.is_empty() {
+        let rows = self.notes_rows(panel);
+        if count == 0 && rows.is_empty() {
             return None;
         }
         let notes = if count == 1 { "1 note".to_string() } else { format!("{count} notes") };
@@ -557,24 +712,28 @@ impl JobView {
             Some((_, title)) => format!("{notes} for {title}"),
             None => format!("{notes} kept, choose a job"),
         };
-        let open = panel.notes_off_open;
-        let opener = (!off.is_empty()).then(|| {
-            let ink = look.color(token::FG_MUTED);
-            labelled(
-                small_button(look, "notes-off", "Off the diff", false, true)
-                    .child(glyph(look, if open { "chevron-up" } else { "chevron-down" }, Size::Small, ink))
-                    .tooltip(tip("Notes whose line is no longer in the diff"))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        if let Some(panel) = this.pull_panel_mut() {
-                            panel.notes_off_open = !open;
-                        }
-                        cx.notify();
-                    })),
-                Role::Button,
-                "Notes off the diff",
-            )
-        });
-        let list = (open && !off.is_empty()).then(|| self.notes_off_list(&off, look, cx));
+        let said = if count > 0 { said } else { "Notes off the diff".to_string() };
+        let open = panel.notes_open;
+        let counter = labelled(
+            div()
+                .id("notes-count")
+                .flex()
+                .min_w_0()
+                .items_center()
+                .gap(look.length(token::SPACE_1))
+                .h(look.length(token::H_CONTROL_SM))
+                .px(look.length(token::SPACE_2))
+                .rounded(look.length(token::RADIUS_MD))
+                .cursor_pointer()
+                .hover(|style| style.bg(look.color(token::BG_HOVER)))
+                .tooltip(tip("Show or hide the list of notes \u{b7} N"))
+                .on_click(cx.listener(|this, _, window, cx| this.toggle_notes_list(window, cx)))
+                .child(div().min_w_0().truncate().child(SharedString::from(said.clone())))
+                .child(glyph(look, if open { "chevron-up" } else { "chevron-down" }, Size::Small, look.color(token::FG_MUTED))),
+            Role::Button,
+            said,
+        );
+        let list = open.then(|| self.notes_list(panel, &rows, look, cx));
         let face = labelled(
             small_button(look, "notes-send", "Send to job", true, holder.is_some())
                 .rounded_r(px(0.))
@@ -616,7 +775,6 @@ impl JobView {
             Role::Button,
             "Send to a job",
         );
-        let said = sends.then(|| labelled(div().id("notes-count").min_w_0().truncate().child(SharedString::from(said.clone())), Role::Status, said));
         let bar = labelled(
             div()
                 .id("notes-bar")
@@ -632,8 +790,7 @@ impl JobView {
                 .border_dashed()
                 .border_color(look.color(token::YOU_EDGE))
                 .text_size(look.length(token::TEXT_XS))
-                .children(said)
-                .children(opener)
+                .child(counter)
                 .children(sends.then(|| div().flex().flex_none().child(face).child(caret))),
             Role::Group,
             "Notes for the job",
@@ -775,18 +932,62 @@ mod tests {
         super::super::parts_fold::redraw(cx);
     }
 
-    #[gpui::test]
-    fn a_note_whose_line_left_the_diff_is_listed_from_the_notes_bar_and_discard_removes_it(cx: &mut gpui::TestAppContext) {
-        use super::super::parts_fold::drawn;
+    /// #2209 open on Files with a second unsent note on a drawn line, so the notes bar says two.
+    fn two_unsent(cx: &mut gpui::TestAppContext) -> (Entity<JobView>, &mut gpui::VisualTestContext) {
         let (view, cx) = files_of_2209(cx);
-        let ids = |view: &Entity<JobView>, cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, _| view.panes.notes.get("armada#2209").map(|notes| notes.iter().map(|note| note.id.clone()).collect::<Vec<_>>()).unwrap_or_default());
-        assert_eq!(ids(&view, cx), ["note-r1", "note-s1"]);
-        press(cx, Role::Button, "Notes off the diff");
-        assert!(drawn(cx, Role::ListItem, "Open the panel on the pull request's own tab."), "the note off the diff is listed with its words");
-        assert!(!drawn(cx, Role::ListItem, "Say which panel opens: the side panel."), "one on a drawn line stands under its line, not here");
-        press(cx, Role::Button, "Discard the note on apps/desktop/src/main/forge.ts:52");
-        assert_eq!(ids(&view, cx), ["note-r1"], "Discard removes it");
-        assert!(!drawn(cx, Role::Button, "Notes off the diff"), "nothing is left off the diff");
+        view.update(cx, |view, _| {
+            let mut held = note("note-u1", "crates/config/settings.toml", 15, NoteSide::Right, "Name the panel.\nSecond line stays out of the row.");
+            held.repository = "armada".into();
+            held.number = 2209;
+            view.panes.notes.entry("armada#2209".into()).or_default().push(held);
+        });
+        super::super::parts_fold::redraw(cx);
+        (view, cx)
+    }
+
+    fn ids(view: &Entity<JobView>, cx: &mut gpui::VisualTestContext) -> Vec<String> {
+        view.read_with(cx, |view, _| view.panes.notes.get("armada#2209").map(|notes| notes.iter().map(|note| note.id.clone()).collect::<Vec<_>>()).unwrap_or_default())
+    }
+
+    #[gpui::test]
+    fn the_notes_count_opens_a_list_of_every_unsent_note_and_its_bin_removes_that_one(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::{drawn, drawn_like};
+        let (view, cx) = two_unsent(cx);
+        assert_eq!(ids(&view, cx), ["note-r1", "note-s1", "note-u1"]);
+        assert!(!drawn(cx, Role::List, "Notes on this pull request"), "the list is shut until the count is pressed");
+        let count = drawn_like(cx, Role::Button, "2 notes").into_iter().next().expect("the bar counts two notes");
+        press(cx, Role::Button, &count);
+        assert!(drawn(cx, Role::ListItem, "crates/config/settings.toml:15 Name the panel."), "a note on a drawn line is listed by its place and first line");
+        assert!(drawn(cx, Role::ListItem, "apps/desktop/src/main/forge.ts:52 Open the panel on the pull request's own tab."), "a note off the diff has its own section");
+        assert!(!drawn(cx, Role::ListItem, "crates/config/settings.toml:15 Say which panel opens: the side panel."), "a note a Job resolved is not unsent");
+        press(cx, Role::Button, "Remove the note on apps/desktop/src/main/forge.ts:52");
+        assert_eq!(ids(&view, cx), ["note-r1", "note-u1"], "the bin removes that one note at once");
+        assert!(drawn(cx, Role::ListItem, "crates/config/settings.toml:15 Name the panel."), "the list stays open for the rest");
+        press(cx, Role::Button, "Remove the note on crates/config/settings.toml:15");
+        assert_eq!(ids(&view, cx), ["note-r1"]);
+        assert!(!drawn(cx, Role::List, "Notes on this pull request"), "with none left the list goes");
+        assert!(drawn_like(cx, Role::Button, "1 note").is_empty() && drawn_like(cx, Role::Button, "Notes off the diff").is_empty(), "and so does the count");
+    }
+
+    #[gpui::test]
+    fn the_arrows_move_through_the_notes_list_enter_goes_to_a_note_backspace_removes_it_and_escape_shuts_the_list(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = two_unsent(cx);
+        view.update_in(cx, |view, window, cx| view.toggle_notes_list(window, cx));
+        super::super::parts_fold::redraw(cx);
+        let at = |view: &Entity<JobView>, cx: &mut gpui::VisualTestContext| view.read_with(cx, |view, _| view.pull_panel().map(|panel| panel.notes_at));
+        assert_eq!(at(&view, cx), Some(0));
+        cx.simulate_keystrokes("down");
+        assert_eq!(at(&view, cx), Some(1), "down moves to the note off the diff, the second row");
+        cx.simulate_keystrokes("up");
+        cx.simulate_keystrokes("enter");
+        let landed = view.read_with(cx, |view, _| view.pull_panel().and_then(|panel| panel.land.as_ref().map(|land| (land.path.clone(), land.start))));
+        assert_eq!(landed, Some(("crates/config/settings.toml".to_string(), 15)), "enter marks the first note's line on Files");
+        cx.simulate_keystrokes("down");
+        cx.simulate_keystrokes("backspace");
+        assert_eq!(ids(&view, cx), ["note-r1", "note-u1"], "backspace removes the note the keys are on");
+        cx.simulate_keystrokes("escape");
+        let state = view.read_with(cx, |view, _| view.pull_panel().map(|panel| panel.notes_open));
+        assert_eq!(state, Some(false), "escape shuts the list and leaves the panel open");
     }
 
     #[gpui::test]

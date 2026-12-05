@@ -200,6 +200,8 @@ pub(super) struct Landing {
     pub path: String,
     pub start: u64,
     pub end: u64,
+    /// The lines are the removed side's numbers, as a note on a removed line has.
+    pub old: bool,
     pub due: std::rc::Rc<std::cell::Cell<bool>>,
 }
 
@@ -228,9 +230,9 @@ fn near(view: Bounds<Pixels>, top: Pixels, bottom: Pixels) -> bool {
     bottom > view.top() - reach && top < view.bottom() + reach
 }
 
-/// The diff's rows that show lines `start` to `end` of the head.
-fn rows_landed(lines: &[diff::DiffLine], start: u64, end: u64) -> Vec<usize> {
-    diff::places(lines).into_iter().enumerate().filter_map(|(at, place)| place.filter(|(line, old)| !old && (start..=end).contains(line)).map(|_| at)).collect()
+/// The diff's rows that show lines `start` to `end` of the head, or of the base where `old`.
+fn rows_landed(lines: &[diff::DiffLine], start: u64, end: u64, old: bool) -> Vec<usize> {
+    diff::places(lines).into_iter().enumerate().filter_map(|(at, place)| place.filter(|(line, left)| *left == old && (start..=end).contains(line)).map(|_| at)).collect()
 }
 
 impl JobView {
@@ -241,7 +243,7 @@ impl JobView {
         self.pull_tab(super::pr_panel::PullTab::Files, window, cx);
         if let Some(panel) = self.pull_panel_mut() {
             panel.current = Some(path.to_string());
-            panel.land = Some(Landing { path: path.to_string(), start, end: end.max(start), due: std::rc::Rc::new(std::cell::Cell::new(true)) });
+            panel.land = Some(Landing { path: path.to_string(), start, end: end.max(start), old: false, due: std::rc::Rc::new(std::cell::Cell::new(true)) });
         }
         self.want_pull_patches(window, cx);
         cx.notify();
@@ -540,7 +542,7 @@ impl JobView {
     }
 
     /// A file pressed in the list: it is marked, and the body scrolls to its section.
-    fn pull_file_pressed(&mut self, at: usize, path: String, cx: &mut Context<Self>) {
+    pub(super) fn pull_file_pressed(&mut self, at: usize, path: String, cx: &mut Context<Self>) {
         if let Some(panel) = self.pull_panel_mut() {
             panel.land = None;
             panel.shut.remove(&path);
@@ -716,7 +718,7 @@ impl JobView {
                                 slots.marked = panel.land.as_ref().filter(|land| land.path == file.path).map(|land| {
                                     let (scroll, sections, due, above) = (panel.scroll.clone(), panel.sections.clone(), land.due.clone(), look.length(token::SPACE_3));
                                     let name = if land.end > land.start { format!("Lines {} to {} of {}", land.start, land.end, land.path) } else { format!("Line {} of {}", land.start, land.path) };
-                                    let rows = rows_landed(&lines.lines, land.start, land.end);
+                                    let rows = rows_landed(&lines.lines, land.start, land.end, land.old);
                                     let count = rows.len().max(1) as f32;
                                     diff::Marked {
                                         lines: rows,
