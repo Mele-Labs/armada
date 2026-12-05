@@ -1,17 +1,18 @@
-// A score vote's takes: a tap on a named part of a take's picture cycles keep, drop and no mark, and a take's head keeps or
-// drops all of its parts. A mock's frame is Pocket's own document, so the parts are found and boxed here, by `data-part`.
-// Once sent, the takes stay with his marks, read back from the artifact's newest score cast.
+// A score vote's takes: one take is picked, with every named part of it kept, and a tap on a named part of any other take
+// keeps it or lets it go again. A mock's frame is Pocket's own document, so the parts are found and boxed here, by `data-part`.
+// Once sent, the takes stay with the pick and the kept parts, read back from the artifact's newest score cast.
 
 import { useEffect, useRef, useState } from "react";
-import { BadgeCheck, Check, X } from "lucide-react";
+import { BadgeCheck, Check } from "lucide-react";
 import { Button } from "./kit/components/primitives/Button/Button";
 import { CardFooter } from "./kit/components/primitives/Card/Card";
+import { Tooltip } from "./kit/components/primitives/Tooltip/Tooltip";
 import { SketchScene } from "./kit/components/compositions/SketchScene/SketchScene";
 import type { Scene } from "./kit/components/compositions/SketchScene/scene";
 import type { ArtifactPart, JobArtifact } from "./wire";
 
 import { aspectOf, opensAsk, type partActs, sceneOfPart } from "./artifacts";
-import { allOf, castOf, cycled, type Marks, marksOf, untouched, untouchedLine } from "./score";
+import { castOf, type Marks, marksOf, pickOf, toggled } from "./score";
 
 type ScoreHeld = Extract<
   ArtifactPart,
@@ -59,10 +60,7 @@ function spotsIn(scene: HTMLElement, layer: HTMLElement): Spot[] {
   });
 }
 
-const said = (keep: boolean | undefined) =>
-  keep === undefined ? "No mark" : keep ? "Keep" : "Drop";
-
-/** A take's picture with its named parts over it, each pressed to cycle its mark. `onTap` absent draws the marks and takes no press. */
+/** A take's picture with its named parts over it, each pressed to keep or let go. `onTap` absent draws what is kept and takes no press. */
 function ScorePicture({
   title,
   scene,
@@ -125,14 +123,14 @@ function ScorePicture({
       </div>
       <div ref={layer} className="pk-score__spots" role="group" aria-label={`Parts of ${title}`}>
         {spots.map((spot, n) => {
-          const keep = marks[spot.name];
+          const keep = marks[spot.name] === true;
           return (
             <button
               key={`${spot.name} ${String(n)}`}
               type="button"
               className="pk-score__spot"
-              data-mark={keep === undefined ? undefined : keep ? "keep" : "drop"}
-              aria-label={`${spot.name}: ${said(keep)}`}
+              data-mark={keep ? "keep" : undefined}
+              aria-label={`${spot.name}: ${keep ? "Kept" : "Not kept"}`}
               disabled={onTap === undefined}
               style={{
                 left: spot.left,
@@ -142,11 +140,11 @@ function ScorePicture({
               }}
               onClick={() => onTap?.(spot.name)}
             >
-              {keep === undefined ? null : (
+              {keep ? (
                 <span className="pk-score__glyph" aria-hidden="true">
-                  {keep ? <Check size={12} strokeWidth={3} /> : <X size={12} strokeWidth={3} />}
+                  <Check size={12} strokeWidth={3} />
                 </span>
-              )}
+              ) : null}
             </button>
           );
         })}
@@ -166,53 +164,57 @@ export function ScoreTakes({
   acts: ReturnType<typeof partActs>;
   onSaid: (said: string) => void;
 }) {
-  const [marks, setMarks] = useState<Marks>({});
-  const [warned, setWarned] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
+  const [picked, setPicked] = useState<string>();
+  const [kept, setKept] = useState<Marks>({});
   const open = opensAsk(part);
   const names = part.parts ?? [];
-  const shown = open ? marks : (castOf(artifact, part.id) ?? {});
-  const marked = marksOf(marks, part.takes, names);
-  const left = untouched(marks, part.takes);
-  const send = () => {
-    if (left.length > 0 && !dismissed) {
-      setWarned(true);
-      return;
-    }
+  const cast = castOf(artifact, part.id) ?? {};
+  const mine = open ? picked : (picked ?? pickOf(cast, part.takes, names));
+  const send = () =>
     void acts
       .answer(part, "picked", {
-        marks: marked,
+        marks: marksOf(picked, kept, part.takes, names),
       })
       .then((refused) => onSaid(refused ?? ""));
-  };
   return (
     <>
       {part.question === undefined ? null : <p className="pk-art__question">{part.question}</p>}
+      {open ? <p className="pk-score__ask">Pick a take and keep parts</p> : null}
       <ol className="pk-art__takes pk-score">
         {part.takes.map((take) => {
           const scene = sceneOfPart(take.scene);
+          const chosen = take.id === mine;
+          const shown: Readonly<Record<string, boolean>> =
+            open && chosen
+              ? Object.fromEntries(
+                  names.map((name) => [
+                    name,
+                    true,
+                  ]),
+                )
+              : ((open ? kept : cast)[take.id] ?? {});
           return (
-            <li key={take.id} className="pk-art__take">
+            <li key={take.id} className="pk-art__take" data-picked={chosen ? "true" : undefined}>
               <div className="pk-art__take-head">
                 <span className="pk-art__take-title">{take.title}</span>
+                {chosen ? (
+                  <span className="pk-score__chip">
+                    <Check size={12} strokeWidth={3} aria-hidden="true" />
+                    {open ? "Your pick" : "The take you picked"}
+                  </span>
+                ) : null}
                 {!open ? null : (
-                  <span className="pk-score__all" role="group" aria-label={`All of ${take.title}`}>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => setMarks(allOf(marks, take.id, names, true))}
-                    >
-                      <Check size={14} aria-hidden="true" />
-                      Keep all
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => setMarks(allOf(marks, take.id, names, false))}
-                    >
-                      <X size={14} aria-hidden="true" />
-                      Drop all
-                    </Button>
+                  <span className="pk-score__pick">
+                    <Tooltip label="This take is your answer; press parts on the others to keep them too">
+                      <Button
+                        size="sm"
+                        variant={chosen ? "tonal" : "secondary"}
+                        aria-pressed={chosen}
+                        onClick={() => setPicked(take.id)}
+                      >
+                        Pick
+                      </Button>
+                    </Tooltip>
                   </span>
                 )}
               </div>
@@ -220,8 +222,10 @@ export function ScoreTakes({
                 <ScorePicture
                   title={take.title}
                   scene={scene}
-                  marks={shown[take.id] ?? {}}
-                  onTap={open ? (name) => setMarks(cycled(marks, take.id, name)) : undefined}
+                  marks={shown}
+                  onTap={
+                    open && !chosen ? (name) => setKept(toggled(kept, take.id, name)) : undefined
+                  }
                 />
               )}
             </li>
@@ -236,21 +240,13 @@ export function ScoreTakes({
           </p>
         ) : null
       ) : (
-        <>
-          {warned && !dismissed && left.length > 0 ? (
-            <p className="pk-score__untouched" role="status">
-              <span>{untouchedLine(left.map((take) => take.title))}</span>
-              <Button size="sm" variant="ghost" onClick={() => setDismissed(true)}>
-                Dismiss
-              </Button>
-            </p>
-          ) : null}
-          <CardFooter className="pk-score__send" role="group" aria-label="Answers">
-            <Button size="sm" variant="primary" disabled={marked.length === 0} onClick={send}>
-              Send marks
+        <CardFooter className="pk-score__send" role="group" aria-label="Answers">
+          <Tooltip label="Send your pick to the Job">
+            <Button size="sm" variant="primary" disabled={picked === undefined} onClick={send}>
+              Send
             </Button>
-          </CardFooter>
-        </>
+          </Tooltip>
+        </CardFooter>
       )}
     </>
   );
