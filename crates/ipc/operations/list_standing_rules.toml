@@ -1,0 +1,9 @@
+[operations.list_standing_rules]
+ask_tool = "none"
+kind = "query"
+transport = "HTTP"
+agent_access = "Yes"
+description = "The standing rules not retired, oldest first"
+notes = """
+`GET /standing_rules`. Answers `{rules: [{id, text, added_by, added_at}]}`.
+"""
