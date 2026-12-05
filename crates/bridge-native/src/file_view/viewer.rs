@@ -146,7 +146,7 @@ impl Viewer {
         self.keys = None;
         self.menu = None;
         if self.hosted == Hosted::Over {
-            super::viewer_closed(window, cx);
+            super::viewer_closed(self.back.clone(), window, cx);
         }
     }
 

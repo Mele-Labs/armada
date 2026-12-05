@@ -127,11 +127,13 @@ impl Finder {
                 .flatten()
                 .enumerate()
                 .filter_map(|(at, found)| {
-                    let (score, lit) = crate::new_project::fuzzy(&wanted, &found.folded)?;
                     // A file whose name holds the letters comes before one where only its folders do.
                     let named = found.path.len() - super::name_of(&found.path).len();
-                    let in_name = lit.first().is_none_or(|first| *first >= named);
-                    Some((score + if in_name { 0 } else { 8 }, at, Row::File { at, lit }))
+                    let (score, lit) = match crate::new_project::fuzzy(&wanted, &found.folded[named..]) {
+                        Some((score, lit)) => (score, lit.into_iter().map(|at| at + named).collect()),
+                        None => crate::new_project::fuzzy(&wanted, &found.folded).map(|(score, lit)| (score + 8, lit))?,
+                    };
+                    Some((score, at, Row::File { at, lit }))
                 })
                 .collect();
             if !wanted.is_empty() {

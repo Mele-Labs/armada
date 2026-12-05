@@ -133,9 +133,8 @@ pub fn open(root: Root, path: &str, lines: Option<(u32, u32)>, placement: Placem
     }
 }
 
-/// The viewer over the place shut: the keys go back to where he was.
-pub(crate) fn viewer_closed(window: &mut Window, cx: &mut App) {
-    let back = cx.try_global::<Up>().and_then(|up| up.viewer.clone()).and_then(|viewer| viewer.read(cx).back.clone());
+/// The viewer over the place shut, from inside its own update: the keys go back to `back`, where he was.
+pub(crate) fn viewer_closed(back: Option<gpui::FocusHandle>, window: &mut Window, cx: &mut App) {
     if cx.has_global::<Up>() {
         cx.global_mut::<Up>().viewer = None;
     }
