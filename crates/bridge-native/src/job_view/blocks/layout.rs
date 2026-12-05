@@ -134,7 +134,7 @@ impl BlockPage {
             BlockBody::Callout { title, .. } => self.callout(&id, title.as_deref(), block.tone, shape, cx),
             BlockBody::Quote { cite, .. } => self.quote(&id, cite.as_deref(), shape, cx),
             BlockBody::Code { text, lang, run } => self.code(&id, text, lang.as_deref(), *run, shape, cx),
-            BlockBody::Table { columns, rows } => self.table(&id, columns, rows, shape),
+            BlockBody::Table { columns, rows } => self.table(&id, columns, rows, shape, cx),
             BlockBody::Chart { spec, graph } => self.chart(&id, spec.as_ref(), graph.as_deref(), shape),
             BlockBody::Takes { question, takes } => self.takes(&id, question, takes, shape, room, cx),
             BlockBody::Pr { refers, snapshot } => self.pull_card(&id, refers.pr, snapshot.as_ref(), shape, cx),

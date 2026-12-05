@@ -9,7 +9,7 @@ use std::cell::Cell;
 use std::ops::Range;
 use std::rc::Rc;
 
-use gpui::{App, BorderStyle, Bounds, Corners, Edges, Element, ElementId, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, IntoElement, LayoutId, PaintQuad, Pixels, Point, SharedString, StyledText, Window};
+use gpui::{App, BorderStyle, Bounds, Corners, CursorStyle, DispatchPhase, Edges, Element, ElementId, GlobalElementId, Hitbox, HitboxBehavior, Hsla, InspectorElementId, IntoElement, LayoutId, MouseButton, MouseDownEvent, MouseUpEvent, PaintQuad, Pixels, Point, SharedString, StyledText, Window};
 use gpui_base::{TextSelectionHandle, TextSelectionRegistration, TextSelectionRun};
 
 use super::live::inline::Inline;
@@ -31,12 +31,19 @@ pub(super) struct Selectable {
     inline: Option<(Inline, Look, Vec<(Range<usize>, Hsla)>)>,
     /// Whether the words take part in the window's selection.
     selectable: bool,
+    /// Where each link stands in the words, in bytes, and where it goes.
+    links: Vec<(Range<usize>, String)>,
+    /// What a press on a link does with its address.
+    on_link: Option<Rc<dyn Fn(&str, &mut Window, &mut App)>>,
 }
+
+/// How far a press may move before it is a drag, which selects, and no longer a press on a link.
+const STILL: Pixels = gpui::px(4.);
 
 impl Selectable {
     /// `order` is the words' place in the window's reading order: a drag selects what lies between its ends in it.
     pub(super) fn new(id: impl Into<ElementId>, styled: StyledText, text: SharedString, laid: Laid, order: u64) -> Self {
-        Selectable { id: id.into(), text, styled, laid, order, reach: Point::default(), inline: None, selectable: true }
+        Selectable { id: id.into(), text, styled, laid, order, reach: Point::default(), inline: None, selectable: true, links: Vec::new(), on_link: None }
     }
 
     /// How far round the words a press or a drag still lands on them: a table cell's padding, so a drag that starts
@@ -48,7 +55,24 @@ impl Selectable {
 
     /// The words drawn with the marks of `line`, the inline markdown they were read from, and `highlights` over them.
     pub(super) fn inline(mut self, line: Inline, look: Look, highlights: Vec<(Range<usize>, Hsla)>) -> Self {
+        // A link's characters are those the line reads as one span, each carrying the span's place.
+        let mut links: Vec<(Range<usize>, String)> = Vec::new();
+        for (index, one) in line.chars.iter().enumerate() {
+            let Some(url) = one.link.and_then(|span| line.spans.get(span)).and_then(|span| span.url.clone()) else { continue };
+            let end = one.at + one.one.len_utf8();
+            match links.last_mut() {
+                Some((range, _)) if range.end == one.at && index > 0 && line.chars[index - 1].link == one.link => range.end = end,
+                _ => links.push((one.at..end, url)),
+            }
+        }
+        self.links = links;
         self.inline = Some((line, look, highlights));
+        self
+    }
+
+    /// A press on a link, with its address. A drag that starts on one still selects.
+    pub(super) fn on_link(mut self, press: impl Fn(&str, &mut Window, &mut App) + 'static) -> Self {
+        self.on_link = Some(Rc::new(press));
         self
     }
 
@@ -90,7 +114,7 @@ impl IntoElement for Selectable {
 
 impl Element for Selectable {
     type RequestLayoutState = TextSelectionHandle;
-    type PrepaintState = Hitbox;
+    type PrepaintState = (Hitbox, Vec<Hitbox>);
 
     fn id(&self) -> Option<ElementId> {
         Some(self.id.clone())
@@ -124,10 +148,22 @@ impl Element for Selectable {
             let registration = TextSelectionRegistration::new(hitbox.clone(), reached).with_document_order(self.order).with_text_bounds(vec![bounds]).with_rendered_element(handle, window, cx);
             handle.register(registration, window, cx);
         }
-        hitbox
+        // Over each link the pointer is a hand.
+        let layout = self.styled.layout().clone();
+        let links = match self.on_link {
+            Some(_) => self
+                .links
+                .iter()
+                .filter_map(|(range, _)| Some((layout.position_for_index(range.start)?, layout.position_for_index(range.end)?)))
+                .flat_map(|(start, end)| quads(start, end, layout.bounds(), layout.line_height()))
+                .map(|one| window.insert_hitbox(one, HitboxBehavior::Normal))
+                .collect(),
+            None => Vec::new(),
+        };
+        (hitbox, links)
     }
 
-    fn paint(&mut self, global_id: Option<&GlobalElementId>, inspector_id: Option<&InspectorElementId>, bounds: Bounds<Pixels>, handle: &mut Self::RequestLayoutState, _: &mut Self::PrepaintState, window: &mut Window, cx: &mut App) {
+    fn paint(&mut self, global_id: Option<&GlobalElementId>, inspector_id: Option<&InspectorElementId>, bounds: Bounds<Pixels>, handle: &mut Self::RequestLayoutState, (hitbox, links): &mut Self::PrepaintState, window: &mut Window, cx: &mut App) {
         let layout = self.styled.layout().clone();
         let projection = handle.update_runs(&[TextSelectionRun::new(self.text.clone(), layout.clone(), bounds).with_document_order(self.order)], cx);
         let ink = gpui_base::Theme::global(cx).tokens.colors.selection;
@@ -139,5 +175,45 @@ impl Element for Selectable {
             }
         }
         self.styled.paint(global_id, inspector_id, bounds, &mut (), &mut (), window, cx);
+        self.press_on_links(global_id, hitbox, links, window);
+    }
+}
+
+impl Selectable {
+    /// A press that goes down and comes up on the same link, without moving, follows it. It is heard before the
+    /// selection hears it and leaves it be, so a drag from a link, or a press anywhere else in the words, is the
+    /// selection's as before.
+    fn press_on_links(&self, global_id: Option<&GlobalElementId>, hitbox: &Hitbox, links: &[Hitbox], window: &mut Window) {
+        let Some(follow) = self.on_link.clone().filter(|_| !self.links.is_empty()) else { return };
+        let layout = self.styled.layout().clone();
+        for one in links {
+            window.set_cursor_style(CursorStyle::PointingHand, one);
+        }
+        let down: Rc<Cell<Option<Point<Pixels>>>> = window.with_element_state(global_id.expect("the words have an id"), |kept: Option<Rc<Cell<Option<Point<Pixels>>>>>, _| {
+            let held = kept.unwrap_or_default();
+            (held.clone(), held)
+        });
+        let address = {
+            let (links, layout) = (self.links.clone(), layout);
+            move |at: Point<Pixels>| layout.index_for_position(at).ok().and_then(|index| links.iter().find(|(range, _)| range.contains(&index)).map(|(_, url)| url.clone()))
+        };
+        window.on_mouse_event({
+            let (down, hitbox, address) = (down.clone(), hitbox.clone(), address.clone());
+            move |event: &MouseDownEvent, phase, window, _| {
+                if phase == DispatchPhase::Capture && event.button == MouseButton::Left {
+                    down.set(hitbox.is_hovered(window).then(|| address(event.position).map(|_| event.position)).flatten());
+                }
+            }
+        });
+        window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
+            if phase != DispatchPhase::Capture || event.button != MouseButton::Left {
+                return;
+            }
+            let Some(started) = down.take() else { return };
+            let still = (event.position.x - started.x).abs() <= STILL && (event.position.y - started.y).abs() <= STILL;
+            if let Some(url) = address(event.position).filter(|_| still) {
+                follow(&url, window, cx);
+            }
+        });
     }
 }

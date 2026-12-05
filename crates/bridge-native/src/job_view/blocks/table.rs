@@ -44,7 +44,8 @@ fn width_of(column: &Column, rows: &[Vec<Cell>], at: usize, look: &Look) -> Opti
 }
 
 impl BlockPage {
-    pub(super) fn table(&self, id: &str, columns: &[Column], rows: &[Vec<Cell>], shape: &Rc<Shape>) -> AnyElement {
+    pub(super) fn table(&self, id: &str, columns: &[Column], rows: &[Vec<Cell>], shape: &Rc<Shape>, cx: &gpui::Context<Self>) -> AnyElement {
+        let me = cx.weak_entity();
         let look = &shape.look;
         let mut widths: Vec<Option<Pixels>> = columns.iter().enumerate().map(|(at, column)| width_of(column, rows, at, look)).collect();
         // Where every column is short, the widest takes what is left.
@@ -122,7 +123,7 @@ impl BlockPage {
                                 // Words longer than their column was reckoned wrap, never cut: cut words cannot be selected.
                                 .when_some(tone, |words, tone| words.text_color(look.color(hue(tone))))
                                 .child(match kind {
-                                    CellKind::Text => self.marked_inline(&piece(id, &format!("c{row}.{at}")), &source, look, reach),
+                                    CellKind::Text => self.marked_inline(&piece(id, &format!("c{row}.{at}")), &source, look, reach, me.clone()),
                                     _ => self.marked_within(&piece(id, &format!("c{row}.{at}")), &text, look, reach),
                                 })
                                 .into_any_element(),

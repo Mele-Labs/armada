@@ -156,13 +156,14 @@ impl BlockPage {
 
     /// A cell's inline Markdown, drawn as prose draws its own: the marks in the type and not as marks, and every note,
     /// match and selection on the words he reads.
-    pub(super) fn marked_inline(&self, key: &str, source: &str, look: &Look, reach: gpui::Point<gpui::Pixels>) -> AnyElement {
+    /// A link in them goes where a prose link goes, through `me`.
+    pub(super) fn marked_inline(&self, key: &str, source: &str, look: &Look, reach: gpui::Point<gpui::Pixels>, me: gpui::WeakEntity<Self>) -> AnyElement {
         let line = inline::read(source, 0..source.len(), &Lead::Spaces);
         let words = line.text.clone();
-        self.drawn(key, &words, Some(line), look, reach)
+        self.drawn(key, &words, Some((line, me)), look, reach)
     }
 
-    fn drawn(&self, key: &str, words: &str, inline: Option<Inline>, look: &Look, reach: gpui::Point<gpui::Pixels>) -> AnyElement {
+    fn drawn(&self, key: &str, words: &str, inline: Option<(Inline, gpui::WeakEntity<Self>)>, look: &Look, reach: gpui::Point<gpui::Pixels>) -> AnyElement {
         // The draft he edits draws its own words, the notes and matches on them.
         if let Some(live) = self.live_piece(key, look, self.marks_of(key, usize::MAX, look), reach) {
             return live;
@@ -174,10 +175,10 @@ impl BlockPage {
         let placed = self.gutter.words.get(key).filter(|_| self.plain.contains_key(key)).map(|laid| (laid.clone(), self.first_order + self.plain.get(key).map_or(0, |(at, _)| *at)));
         match (placed, inline) {
             (Some((laid, order)), None) => Selectable::new(id, styled, text, laid, order).reach(reach).into_any_element(),
-            (Some((laid, order)), Some(line)) => Selectable::new(id, styled, text, laid, order).reach(reach).inline(line, look.clone(), marks).into_any_element(),
+            (Some((laid, order)), Some((line, me))) => Selectable::new(id, styled, text, laid, order).reach(reach).inline(line, look.clone(), marks).on_link(followed(me)).into_any_element(),
             // Marks are drawn from the words' layout, which only this element does; where the page has not placed the
             // words they are drawn but not selected.
-            (None, Some(line)) => Selectable::new(id, styled, text, Default::default(), 0).reach(reach).unselectable().inline(line, look.clone(), marks).into_any_element(),
+            (None, Some((line, me))) => Selectable::new(id, styled, text, Default::default(), 0).reach(reach).unselectable().inline(line, look.clone(), marks).on_link(followed(me)).into_any_element(),
             (None, None) => styled.into_any_element(),
         }
     }
@@ -251,6 +252,14 @@ impl BlockPage {
 }
 
 /// Marks laid on words as one run each, where they meet the later one over the earlier: a found word over a note.
+/// A link pressed in plain words: followed as a prose link is.
+fn followed(me: gpui::WeakEntity<BlockPage>) -> impl Fn(&str, &mut gpui::Window, &mut gpui::App) {
+    move |address, _, cx| {
+        let address = address.to_string();
+        me.update(cx, |this, cx| this.follow(&address, cx)).ok();
+    }
+}
+
 fn flat(marks: Vec<(Range<usize>, Hsla)>) -> Vec<(Range<usize>, HighlightStyle)> {
     let mut edges: Vec<usize> = marks.iter().flat_map(|(range, _)| [range.start, range.end]).collect();
     edges.sort_unstable();

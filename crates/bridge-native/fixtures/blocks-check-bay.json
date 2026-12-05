@@ -331,7 +331,7 @@
     ],
     [
      "`armada/plugin-manifest`",
-     "[Plugin manifest](#runs-table)",
+     "[Plugin manifest](https://example.com/plugin-manifest)",
      {
       "text": "Running",
       "tone": "info"
