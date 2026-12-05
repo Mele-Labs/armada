@@ -3610,6 +3610,21 @@ pub static WALKS: &[Walk] = &[
         ],
     },
     Walk {
+        name: "needs-you-flat",
+        title: "Every question on the Needs you card has one look: a started Job's, the Job's own and a handoff, with no card inside the card",
+        screen: Screen::Jobs,
+        scenario: "needs-you-flat",
+        steps: &[
+            press_on("A Job it started asks first. Its question is the card's title, its options the card's numbered buttons, and no card stands inside the card", "row", "Documents written as blocks", "article", "Question: On the Block documents page, what goes wrong when you click a comment thread in the margin?"),
+            step("The Job that asked is named once, beside the time", Verb::Look, "label", "From Block schema and the first six blocks"),
+            step("› brings the Job's own question, drawn the same way", Verb::PressOn("button", "Next ask"), "article", "Question: Where does a new block go when you press Return at the end of one?"),
+            step("› brings the handoff, drawn the same way, its five picks numbered", Verb::PressOn("button", "Next ask"), "article", "Question: Carry on in a new Job?"),
+            step("‹ goes back to the Job's own question", Verb::PressOn("button", "Previous ask"), "article", "Question: Where does a new block go when you press Return at the end of one?"),
+            step("‹ goes back to the started Job's question", Verb::PressOn("button", "Previous ask"), "article", "Question: On the Block documents page, what goes wrong when you click a comment thread in the margin?"),
+            step("2 answers it under the Job that asked, and the Job's own question steps up", Verb::Key("2"), "article", "Question: Where does a new block go when you press Return at the end of one?"),
+        ],
+    },
+    Walk {
         name: "plan-small",
         title: "The plan's small forms: one line over the message box, and a mini track on the Job's row",
         screen: Screen::Jobs,

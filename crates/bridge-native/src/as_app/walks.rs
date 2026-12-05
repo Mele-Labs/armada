@@ -47,6 +47,13 @@ fn a_question_in_needs_you_is_one_line_and_the_sheet_answers_it() {
     plays("native-ways-buttons");
 }
 
+/// A started Job's question, the Job's own and a handoff stand on the Needs you card in one look, each titled by its question
+/// with no card inside the card, and a number answers the started Job's under that Job.
+#[test]
+fn every_question_on_the_needs_you_card_has_one_look() {
+    plays("needs-you-flat");
+}
+
 /// Switching between Jobs, a thread of six hundred items among them, with its scroll and its box's words
 /// kept; the notes the walk emits carry each switch's time.
 #[test]
