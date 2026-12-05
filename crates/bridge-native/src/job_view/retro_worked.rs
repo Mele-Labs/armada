@@ -382,12 +382,12 @@ impl JobView {
                 said,
             )
         };
-        let line = div().flex().items_center().gap(look.length(token::SPACE_2)).child(mark).child(offer).child(div().flex_1()).child(talk);
+        let line = div().flex().items_center().gap(look.length(token::SPACE_2)).child(mark).child(offer);
         // Under the tick's column, so the words, the place and the Job's line start at one edge.
         let indent = look.length(token::SPACE_4) + look.length(token::SPACE_2);
         let place = small()
             .id(SharedString::from(format!("worked-place:{}", suggestion.id)))
-            .pl(indent)
+            .flex_1()
             .min_w_0()
             .truncate()
             .font_family(mono(look))
@@ -424,15 +424,16 @@ impl JobView {
             .bg(fill)
             .child(line)
             .child(small().pl(indent).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(suggestion.words.clone())))
-            .child(place)
-            .children(with_job);
+            .children(with_job)
+            // Talk it over at the foot's right, one column down the list, inside the pane however narrow.
+            .child(div().flex().items_center().gap(look.length(token::SPACE_2)).pl(indent).child(place).child(talk));
         labelled(
             div()
                 .id(SharedString::from(format!("worked-entry:{}", entry.id)))
                 .flex()
                 .flex_col()
                 .gap(look.length(token::SPACE_2))
-                .p(look.length(token::SPACE_2))
+                .py(look.length(token::SPACE_1))
                 .rounded(look.length(token::RADIUS_MD))
                 .child(head)
                 .child(offered),

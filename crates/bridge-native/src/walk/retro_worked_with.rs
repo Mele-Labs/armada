@@ -7,7 +7,7 @@ use super::{part, press_on, step, Screen, Step, Verb};
 const JOB: &str = "Snooze a Job until a pull request lands";
 const PART: &str = "What it worked with";
 
-pub static STEPS: [Step; 16] = [
+pub static STEPS: [Step; 17] = [
     press_on("A Job that said it is done holds its retro on the done card", "row", JOB, "button", "Retro"),
     press_on("The retro opens beside the thread", "button", "Retro", "list", "Retro items"),
     step("What it worked with comes after the items: each feature and design entry the Job read or changed", Verb::Lead("region", "Retro"), "region", PART),
@@ -23,5 +23,6 @@ pub static STEPS: [Step; 16] = [
     step("The Job holds the doc too; what was not ticked can still be ticked and handed", Verb::Lead("region", "Retro"), "status", "With this Job until it lands: Doc for Chip"),
     part("A Job that touched nothing catalogued", Screen::Jobs, "retro-worked-empty", "row", JOB),
     press_on("Its done card holds the retro", "row", JOB, "button", "Retro"),
-    press_on("The part says it read and changed nothing catalogued, and has no Hand over", "button", "Retro", "status", "No feature or design entry read or changed"),
+    press_on("Its retro opens beside the thread", "button", "Retro", "list", "Retro items"),
+    step("The part says it read and changed nothing catalogued, and has no Hand over", Verb::Lead("region", "Retro"), "status", "No feature or design entry read or changed"),
 ];
