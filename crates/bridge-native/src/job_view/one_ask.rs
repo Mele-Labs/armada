@@ -801,7 +801,8 @@ impl JobView {
             .children(body)
             .children(foot.map(|foot| div().flex_none().child(foot)));
         let said = if mate { now.item.name.clone() } else { format!("{word}: {}", now.item.name) };
-        Some(labelled(card, Role::Article, said).into_any_element())
+        let card = labelled(card, Role::Article, said).into_any_element();
+        Some(if quiz { self.quiz_focused(format!("{id}:{}", now.item.id), card) } else { card })
     }
 
     /// The ask's own answers, as its kind has them: a question's options, the takes, a plan's track and Approve, a draft's
