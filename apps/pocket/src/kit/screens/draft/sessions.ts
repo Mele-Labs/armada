@@ -29,6 +29,7 @@ import type {
   PlanGate,
   GateClose,
   GateChecks,
+  WalkBuild,
 } from "../../../wire/index";
 import type { Scene } from "../../components/compositions/SketchScene/scene";
 import type { SketchSettled } from "../../components/compositions/SessionThread/sketch-answer";
@@ -686,6 +687,10 @@ type SessionRowKinds =
       url: string;
       ended?: string /** How many takes of the change the page shows. **A mock's field**: nothing in Fleet carries it yet. */;
       takes?: number;
+      /** A native walk's build from the Job's commit, which says where its card stands. Absent on a web page. */
+      build?: WalkBuild;
+      /** The Job's line or two on what changed and what to look at. */
+      brief?: string;
     }
   /** A draft the agent put to the person with `propose_draft`, whole as Fleet wrote it; `settled` once he answered it. */
   | {

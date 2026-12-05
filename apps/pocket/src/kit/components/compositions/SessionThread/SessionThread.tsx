@@ -109,6 +109,7 @@ import type { RowFacts } from "../BandCard/BandCard";
 import { StartedRow } from "./StartedRow";
 import { MovedRow } from "./MovedRow";
 import { WaiterRow } from "./WaiterRow";
+import { type WalkFacts, WalkRow } from "./WalkRow";
 import { LinkedRow } from "./LinkedRow";
 import { DisputedRow, DisputedMark } from "./DisputedRow";
 import { ProsePick } from "../../primitives/Prose/PickLine";
@@ -185,7 +186,8 @@ export type SessionNotice =
   | "secret_commands"
   | "uat_asks"
   | "account_sign_in"
-  | "check_bay";
+  | "check_bay"
+  | "standing_rule";
 export type NoticeChoice = "job" | "repo" | "hour";
 
 /** What Teach was pressed on in a row: a tool call, a Fleet notice, a Check, or a draft's words. `at` is when the row was written. */
@@ -571,6 +573,12 @@ type SessionThreadKinds =
       how: "approved" | "sent_back" | "withdrawn";
       onOpen: () => void;
     }
+  /** A native walk: its card while it waits on him, where it was shown, and his answers on it. Pocket's, from the thread's rows. */
+  | ({
+      id: string;
+      at: string;
+      kind: "walk";
+    } & WalkFacts)
   /** A Session this one follows needs the person, finished or merged: the agent was told with it. A press opens that Session. */
   | {
       id: string;
@@ -2162,6 +2170,7 @@ function Row({
       </li>
     );
   }
+  if (row.kind === "walk") return <WalkRow row={row} />;
   if (row.kind === "divider") return <li className="armada-session-divider" role="separator" />;
   if (row.kind === "waiter") return <WaiterRow row={row} onOpen={onOpenSession} />;
   if (row.kind === "linked") return <LinkedRow row={row} onOpen={onOpenSession} />;
