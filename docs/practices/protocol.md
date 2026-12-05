@@ -1847,6 +1847,27 @@ The native Bridge reads it.
 The view is read, not pushed, so a Bridge that draws it reads it again on `session.changed`.
 The open risk below is neither better nor worse.
 
+## A document written as blocks: `write_document`, and a `.json` revision read as JSON
+
+Since 3 Dec 2026. The schema is `BlockDocument` in `crates/ipc/src/blocks.rs`; `crates/ipc/operations/write_document.toml` is the contract.
+**One new operation and its two types**, `WriteDocument` and `DocumentWritten`, and no field on an existing type: a block document is a `Page` artifact whose id ends in `.json`, kept on the row a page is kept on.
+The native Bridge reads `BlockDocument` off `ipc` and draws it. Pocket's copy is generated.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `write_document` (`POST /sessions/documents/write`, `agent_access = "Yes"`) | The agent sends | `WriteDocument` `{ name, document?, patch?, changes?, review?, session_id? }`, one of `document` and `patch`; answered with `DocumentWritten` `{ path, revision, ids }`, through the door too, never the document |
+| `get_artifact_page_source` | Bridge reads | A `.json` revision as kept, with `Content-Type: application/json`. A page's is HTML as before |
+| `get_artifact_page` | Bridge reads | Refuses a block document with 422 `fleet.page_is_blocks`: it has no HTML to seal |
+| `cast_page_vote` | Bridge sends | On a block document, each takes block of the kept revision is a `pick` vote, its block id the vote's id |
+| `save_artifact_edit` | Bridge sends | Refuses a block document with 422 `fleet.edit_not_words`: a suggested edit in the margin changes one block's words instead |
+
+**Refused with nothing kept**: `write_document` 422 `fleet.document_refused` naming each problem's place, such as `blocks[4].rows[2]` or `patch[2]`, at most twelve and a count of the rest; 422 `fleet.document_unknown` for a patch with no document of that name; 422 `fleet.document_unnamed` for a call that places no Job.
+
+**Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+**The event stream.** No new event: a revision kept publishes `session.changed` as a page's does, and a write that keeps nothing publishes nothing.
+The answer is ids alone, so a Job's write is small on the wire both ways.
+The open risk below is neither better nor worse.
+
 ## A thread read cut at a row: `get_job_thread`'s `upto`
 
 Since 12 Nov 2026. `docs/practices/protocol/a-jobs-thread-fleet-folds.md`.
@@ -2244,6 +2265,24 @@ The protocol ID moves with `crates/ipc/src`, the operation files and the route t
 **Both are `agent_access` `Yes`**, so both are tools at the door and acts of `armada job`: the owner's decision of 28 Nov 2026 that any Job may change a limit, logged with Undo.
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 
+## The machine by Job: `VitalsReading.by_job`
+
+Since 4 Dec 2026. `crates/ipc/src/vitals.rs`, `crates/fleet/src/vitals.rs`, `docs/concepts/vitals.md`, *By Job*.
+**Additive only**: fields on an existing type and the types they carry; no operation, route or event kind.
+The protocol ID moves with `crates/ipc/src`, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `VitalsReading` (`get_vitals`, `vitals.changed`) | Fleet writes, Bridge reads | Gains `by_job`, absent when empty: each a `VitalsShare` `{ who, session_id?, title?, cores, memory_gb, doing? }`, each Job with a process up busiest first, then Fleet, then other apps |
+
+`VitalsShare.who` is a `VitalsWho`, tagged `who` and flat beside the figures: `job` with `session_id` and `title`, `fleet`, or `other_apps`.
+`doing` is a `VitalsDoing`: `cargo_check`, `cargo_build`, `tests`, `walk_build` or `agent`, absent while the Job is idle and for Fleet and other apps.
+`VitalsReading` also gains `by_job_ms`, absent where the process table would not read, and `by_job_skipped`, absent unless true (4 Dec 2026).
+`by_job_ms` is the whole milliseconds the per-Job pass took; `by_job_skipped` says it took longer than Fleet's 50 ms budget, so `by_job` is empty on that reading.
+The store keeps both with `by_job`, in the same migration.
+**Why.** An agent's own `cargo` read as bare cargo, so the page could not say which Job loads the Mac.
+**Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+
 ## The Vitals page's Cleanup: `clean_disk`
 
 Since 30 Nov 2026. `crates/ipc/src/health.rs`, `crates/fleet/src/sweeping.rs`, `crates/ipc/operations/clean_disk.toml`.
@@ -2607,21 +2646,22 @@ The owner ruled that the test map suggests, the Job decides, and a dropped sugge
 The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 An older Fleet ignores `tests`.
 
-## A car's test lane, and Looks good waits for it: `BuildNote.lane`, `ThreadReadyToTry.lane`, `fleet.ready_to_try_tests_not_passed`
+## A car's test lane, and the landing waits for it: `BuildNote.lane`, `ThreadReadyToTry.lane`
 
 Since 4 Dec 2026.
 `crates/ipc/src/preview.rs`, `crates/ipc/operations/get_build_notes.toml`, `crates/ipc/operations/answer_ready_to_try.toml`, `crates/ipc/operations/keep_fleet_build.toml`, `crates/fleet/src/train_lane.rs`, `crates/fleet/src/build_noting.rs`, `crates/fleet/src/building.rs`.
-**Two optional fields, two types and one error code**: `BuildNote.lane` and `ThreadReadyToTry.lane`, each a `TrainLane` `{ state, failed?, dropped? }` with `LaneState`, and 409 `fleet.ready_to_try_tests_not_passed`.
+**Two optional fields and two types**: `BuildNote.lane` and `ThreadReadyToTry.lane`, each a `TrainLane` `{ state, failed?, dropped? }` with `LaneState`.
+An earlier cut of this change also refused `looks_good` with 409 `fleet.ready_to_try_tests_not_passed`; the owner ruled on 4 Dec 2026 that his approval is kept at once and only the landing waits, so the code is gone.
 The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
 
 | Where | Side | Carries |
 | --- | --- | --- |
 | `BuildNote.lane` (`get_build_notes`, `build_notes.changed`), `ThreadReadyToTry.lane` (a Ready to try card in the thread) | Fleet writes, Bridge and Pocket read | Where the car stands in the test lane at the note's tip: `state` `waiting`, `running`, `passed` or `failed`, `failed` the tests that failed, `dropped` the suggested tests the Job left out. Absent while the train is off and on a card tried in the Job's slot. A tip the lane has not seen reads `waiting` |
-| `answer_ready_to_try` `looks_good` | Bridge writes, Fleet reads | Refused 409 `fleet.ready_to_try_tests_not_passed` while the train runs and the car's lane at that tip is not `passed`: `that card's tests have not run on the train`, `are waiting`, `are running`, or `failed on the train: <tests>`. Nothing changes |
-| `keep_fleet_build` | Bridge writes, Fleet reads | No new field: while the train runs, a branch whose lane at the tip the running build holds is not `passed` is passed over, with no approval kept and no Job told to land it |
+| `answer_ready_to_try` `looks_good` | Bridge writes, Fleet reads | No refusal: his verdict and approval are kept at once. While the train runs and the car's lane at that tip is not `passed`, the Job is told it lands once the tests pass, and the lane's pass tells it to land |
+| `keep_fleet_build` | Bridge writes, Fleet reads | No new field: while the train runs, a branch whose lane at the tip the running build holds is not `passed` is kept all the same, with its note taking his `good` verdict, and its Job is told it lands once the tests pass |
 
 **Why.**
-The owner ruled that the tests have their own lane and gate Keep and landing.
+The owner ruled that the tests have their own lane and gate landing, not his approval.
 A later Job draws the lane on the card from `lane`.
 `concepts/fleet.md`, *The train*.
 

@@ -180,12 +180,24 @@ impl JobView {
         self.score_changed(key, cx);
     }
 
-    /// Keep all (`keep`) or Drop all on take `at`: every name its picture carries, over the marks made already.
+    /// Keep all (`keep`) or Drop all on take `at`: every name its picture carries, over the marks made already. Keep all also
+    /// drops each part of the other takes he has not marked, so one press picks a take; a part he marked stays as he marked it.
     pub(in crate::job_view) fn mark_take(&mut self, key: &str, at: usize, keep: bool, cx: &mut Context<Self>) {
         let Some(part) = self.score_part(key) else { return };
-        let Some(take) = takes_of(&part).get(at).cloned() else { return };
+        let takes = takes_of(&part);
+        let Some(take) = takes.get(at).cloned() else { return };
         for name in take_names(&take, names_of(&part)) {
             self.put_mark(key, &take.id, &name, Some(keep));
+        }
+        if keep {
+            let held = self.pages.get(self.shown.as_deref().unwrap_or_default()).and_then(|page| page.cards.parts.scores.get(key)).cloned().unwrap_or_default();
+            for other in takes.iter().enumerate().filter(|(one, _)| *one != at).map(|(_, other)| other) {
+                for name in take_names(other, names_of(&part)) {
+                    if !held.get(&other.id).is_some_and(|marked| marked.contains_key(&name)) {
+                        self.put_mark(key, &other.id, &name, Some(false));
+                    }
+                }
+            }
         }
         self.score_changed(key, cx);
     }
@@ -341,7 +353,7 @@ impl JobView {
         let look = c.look;
         let job = c.job.to_string();
         let one = |keep: bool| {
-            let (word, icon, hue, said) = if keep { ("Keep all", "check", token::RUN_PASSED, "Keep every part of this take") } else { ("Drop all", "x", token::RUN_FAILED, "Drop every part of this take") };
+            let (word, icon, hue, said) = if keep { ("Keep all", "check", token::RUN_PASSED, "Keep every part of this take and drop the parts of the others you have not marked") } else { ("Drop all", "x", token::RUN_FAILED, "Drop every part of this take") };
             let (key, job) = (key.to_string(), job.clone());
             labelled(
                 div()
@@ -365,9 +377,12 @@ impl JobView {
                     .child(glyph(look, icon, Size::Small, look.color(hue)))
                     .child(word)
                     .on_key_down(|event: &KeyDownEvent, _, cx| presses_on_enter(event, cx))
-                    .on_click(cx.listener(move |this, _, _, cx| {
+                    .on_click(cx.listener(move |this, _, window, cx| {
                         cx.stop_propagation();
-                        this.as_job(&job, |this| this.mark_take(&key, at, keep, cx));
+                        this.as_job(&job, |this| {
+                            this.mark_take(&key, at, keep, cx);
+                            this.focus_card_of(&key, window, cx);
+                        });
                     })),
                 Role::Button,
                 format!("{word}: {}", pick_mark(title).0),
@@ -386,7 +401,7 @@ impl JobView {
                 .w_full()
                 .cursor_pointer()
                 .child(picture)
-                .on_click(cx.listener(move |this, event: &ClickEvent, _, cx| {
+                .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                     cx.stop_propagation();
                     // A drag pans a picture drawn large; only a press that stayed put marks.
                     if let ClickEvent::Mouse(click) = event {
@@ -396,7 +411,10 @@ impl JobView {
                         }
                     }
                     let Some(position) = event.mouse_position() else { return };
-                    this.as_job(&job, |this| this.press_score(&held, &press, at, position, cx));
+                    this.as_job(&job, |this| {
+                        this.press_score(&held, &press, at, position, cx);
+                        this.focus_card_of(&press, window, cx);
+                    });
                 })),
             Role::Group,
             format!("Picture: {}", pick_mark(&take.title).0),
@@ -586,11 +604,43 @@ mod tests {
         let (_view, cx) = score_job(cx);
         press(cx, Role::Button, "Keep all: Design review");
         assert_eq!(names(cx, "Design review:"), ["Design review: header, kept", "Design review: cards, kept", "Design review: cards, kept", "Design review: actions, kept"]);
-        assert_eq!(names(cx, "Incident:"), ["Incident: header", "Incident: timeline", "Incident: callout"], "the other takes are left as they were");
+        assert_eq!(names(cx, "Incident:"), ["Incident: header, dropped", "Incident: timeline, dropped", "Incident: callout, dropped"], "the other takes' blank parts are dropped");
         press(cx, Role::Button, "Design review: actions, kept");
         assert_eq!(names(cx, "Design review:"), ["Design review: header, kept", "Design review: cards, kept", "Design review: cards, kept", "Design review: actions, dropped"]);
         press(cx, Role::Button, "Drop all: Design review");
         assert_eq!(names(cx, "Design review:"), ["Design review: header, dropped", "Design review: cards, dropped", "Design review: cards, dropped", "Design review: actions, dropped"], "Drop all overwrites the marks made");
+    }
+
+    #[gpui::test]
+    fn keep_all_on_one_take_drops_the_blank_parts_of_the_others_and_leaves_a_part_he_kept_by_hand(cx: &mut gpui::TestAppContext) {
+        let (_view, cx) = score_job(cx);
+        press(cx, Role::Button, "Incident: timeline");
+        assert_eq!(names(cx, "Incident:"), ["Incident: header", "Incident: timeline, kept", "Incident: callout"]);
+        press(cx, Role::Button, "Keep all: Design review");
+        assert_eq!(names(cx, "Design review:"), ["Design review: header, kept", "Design review: cards, kept", "Design review: cards, kept", "Design review: actions, kept"]);
+        assert_eq!(names(cx, "Incident:"), ["Incident: header, dropped", "Incident: timeline, kept", "Incident: callout, dropped"], "his own mark stays, the blanks drop");
+        assert!(names(cx, "Weekly status:").iter().all(|said| said.ends_with(", dropped")), "the third take's blanks drop too: {:?}", names(cx, "Weekly status:"));
+        press(cx, Role::Button, "Incident: header, dropped");
+        assert_eq!(names(cx, "Incident:")[0], "Incident: header", "his part-by-part marks still work after it");
+    }
+
+    #[gpui::test]
+    fn the_arrows_wrap_from_the_first_take_to_the_last_and_back_from_wherever_the_keys_stand_on_the_card(cx: &mut gpui::TestAppContext) {
+        for pressed in ["Design review: header", "Keep all: Design review", "Drop all: Design review"] {
+            let (view, cx) = score_job(cx);
+            press(cx, Role::Button, pressed);
+            cx.simulate_keystrokes("left");
+            redraw(cx);
+            cx.simulate_keystrokes("tab k");
+            redraw(cx);
+            assert_eq!(names(cx, "Weekly status:")[0], "Weekly status: header, kept", "← from the first take wraps to the last, with the keys on {pressed}");
+            cx.simulate_keystrokes("right");
+            redraw(cx);
+            cx.simulate_keystrokes("tab k");
+            redraw(cx);
+            assert_eq!(names(cx, "Design review:")[0].ends_with(", kept"), true, "→ from the last wraps to the first, with the keys on {pressed}");
+            drop(view);
+        }
     }
 
     #[gpui::test]

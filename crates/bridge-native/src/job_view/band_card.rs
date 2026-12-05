@@ -755,14 +755,21 @@ impl JobView {
         // The first screen: the page's own picture where one has come, shapes while it comes, nothing where it was refused.
         let width = self.first_screen_width(look);
         let want = PictureKey { job: job.to_string(), page: card.page.clone(), revision: card.revision, width, dark: look.tone() == crate::look::Tone::Dark };
-        let screen = (!here).then(|| match self.picture_of(&want) {
+        // A document written as blocks has no web page to take a picture of: its kind and first words stand for it.
+        // A document written as blocks draws a card of its own, its miniature in place of a picture.
+        let blocks = ipc::blocks::is_block_document(&card.page) && !here;
+        let screen = if blocks {
+            None
+        } else {
+            (!here).then(|| match self.picture_of(&want) {
             Some(Picture::Ready(image, height)) => {
                 let (image, height) = (image.clone(), *height);
                 Some(well(look, height > f32::from(most(look)) - f32::from(look.length(token::SPACE_3)) * 2., gpui::img(image).w(px(width as f32)).h(px(height)).rounded(look.length(token::RADIUS_SM)).into_any_element()))
             }
             Some(Picture::Failed) => None,
             _ => Some(self.asking_picture(&want, well(look, true, shapes(look)), cx)),
-        });
+            })
+        };
         let (name, page_name, id) = (card.title.clone(), card.page.clone(), key.clone());
         let run: Do = {
             let (id, page_name) = (id.clone(), page_name.clone());
@@ -801,16 +808,18 @@ impl JobView {
         }
         // The Judge's press stands in the footer and what it found under it. A page's notes stand at the card's foot: the
         // card draws the page's first screen, and the reader draws its blocks.
-        let judge = self.judge_on_card(ix, &key, ipc::JudgeArtifact { kind: ipc::JudgeKind::Doc, id: card.page.clone(), title: card.title.clone() }, page, look, cx);
+        let judge = (!blocks || asking).then(|| self.judge_on_card(ix, &key, ipc::JudgeArtifact { kind: ipc::JudgeKind::Doc, id: card.page.clone(), title: card.title.clone() }, page, look, cx)).flatten();
         let (judge_press, judge_notes) = judge.map_or((None, None), |judge| (Some(judge.press), judge.notes));
         // The band and the screen are one press that opens the page.
         let open = run.clone();
+        let open_mini = run.clone();
         let press = div()
             .id(SharedString::from(format!("page-press:{key}")))
             .flex()
             .flex_col()
             .when(!here, |press| press.cursor_pointer().on_click(cx.listener(move |this, _, window, cx| open(this, Act::Open, window, cx))))
-            .child(head)
+            .when(!blocks, |press| press.child(head))
+            .when(blocks, |press| press.child(self.blocks_card(&job, &card.page, &key, &card.title, card.revision, stand, kept.and_then(|one| one.words.as_deref()), open_mini, look, cx)))
             .children(screen.flatten());
         let spot = page.keys.spot(&format!("card:{key}"), cx);
         let keys = run;
@@ -833,7 +842,8 @@ impl JobView {
             }))
             .child(press)
             .children(words.map(|words| div().px(look.length(token::SPACE_4)).pb(look.length(token::SPACE_3)).child(quote(look, words))))
-            .child(foot_box(look).child(self.band_footer(&foot, judge_press.into_iter().collect(), page, look, cx)))
+            .when(!blocks || asking, |card| card.child(foot_box(look).child(self.band_footer(&foot, judge_press.into_iter().collect(), page, look, cx))))
+            .when(blocks && !asking, |card| card.child(self.blocks_card_foot(&foot, look, cx)))
             .children(judge_notes.map(|notes| div().px(look.length(token::SPACE_4)).pb(look.length(token::SPACE_3)).child(notes)));
         labelled(frame, Role::Article, format!("Document: {name}, Revision {}", card.revision)).into_any_element()
     }

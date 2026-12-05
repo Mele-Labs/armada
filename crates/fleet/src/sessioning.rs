@@ -894,6 +894,10 @@ impl Sessions for Fleet {
         self.document_withdrawn(caller, withdraw).await
     }
 
+    async fn write_document(&self, caller: Option<api::Caller>, write: ipc::WriteDocument) -> Result<ipc::DocumentWritten, Refusal> {
+        self.document_written(caller, write).await
+    }
+
     async fn show_sketch(
         &self,
         caller: Option<api::Caller>,

@@ -823,7 +823,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn the_review_button_on_a_ready_to_try_row_opens_the_review_panel_with_the_newest_build_chosen(cx: &mut TestAppContext) {
+    fn the_ready_to_try_row_opens_the_review_panel_with_the_newest_build_chosen(cx: &mut TestAppContext) {
         use super::super::parts_fold::{drawn, redraw};
         cx.update(|cx| {
             gpui_component::init(cx);
@@ -856,8 +856,8 @@ mod tests {
         });
         redraw(cx);
         let at = cx
-            .update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), gpui::Role::Button, "Review Ready to try").map(|one| one.bounds.center()))
-            .expect("the row has its Review button");
+            .update(|window, cx| cx.global::<crate::labels::LabelBook>().find(window.window_handle().window_id(), gpui::Role::Button, "Open Ready to try").map(|one| one.bounds.center()))
+            .expect("the Ready to try row stands in Open, and presses to the build");
         cx.simulate_click(at, gpui::Modifiers::none());
         redraw(cx);
         let chosen = view.read_with(cx, |view, _| view.review().filter(|review| review.open).and_then(|_| view.review_chosen()));
