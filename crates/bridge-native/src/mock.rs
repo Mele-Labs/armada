@@ -2605,7 +2605,7 @@ fn mock_place(item: &WaitingItem, act: &NeedsYouAct) -> (NeedsYouSectionKind, Ne
         WaitingSource::PreviewOffer => (by_act(), Dismiss::Skip),
         WaitingSource::Walk => (Section::Walks, Dismiss::Plain),
         WaitingSource::Draft => (Section::ToReview, Dismiss::Reason),
-        WaitingSource::Sketch | WaitingSource::Document | WaitingSource::Plan => (Section::ToReview, Dismiss::Plain),
+        WaitingSource::Sketch | WaitingSource::Document | WaitingSource::Plan | WaitingSource::Component => (Section::ToReview, Dismiss::Plain),
         // Dismissing a Job's item puts away every build open at that moment, and one offered later raises it again.
         WaitingSource::ReadyToTry => (Section::ToReview, Dismiss::Plain),
         WaitingSource::Done => (Section::Done, Dismiss::Plain),
@@ -2622,6 +2622,7 @@ fn mock_glyph(item: &WaitingItem, act: &NeedsYouAct) -> NeedsYouGlyph {
     match item.source {
         WaitingSource::Plan => return glyph(Kind::Plan, "Plan"),
         WaitingSource::Sketch => return glyph(Kind::Sketch, "Sketch"),
+        WaitingSource::Component => return glyph(Kind::Sketch, "Component"),
         WaitingSource::Draft => return glyph(Kind::Draft, "Draft"),
         WaitingSource::Document => return glyph(Kind::Document, "Document"),
         WaitingSource::ReadyToTry => return glyph(Kind::Message, "Ready to try"),
