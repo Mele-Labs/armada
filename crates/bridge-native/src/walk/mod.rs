@@ -546,6 +546,7 @@ pub static WALKS: &[Walk] = &[
         scenario: "needs-quiz",
         steps: &[
             step("A press on a Job opens it on its quiz round", Verb::Press, "row", "Native Bridge foundation"),
+            step("A press ticks a box of the first question", Verb::Open("checkbox", "Start a Job"), "checkbox", "Start a Job"),
             step("Next goes to the second question, which takes one pick", Verb::Open("button", "Next"), "radio", "Until it ends"),
             step("⌘ and a press picks the option and stays on the question", Verb::CmdPress, "radio", "Until it ends"),
             step("⌘ and 2 picks the second option too, both are drawn as boxes, and the question stays in front", Verb::Key("cmd-2"), "checkbox", "Ten minutes, then ask"),
