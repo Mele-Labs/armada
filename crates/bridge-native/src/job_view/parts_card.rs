@@ -835,6 +835,7 @@ impl JobView {
         // A score vote's own keys go first: Enter and P pick a take there, K and Space keep a part, and neither reads the
         // artifact on its own.
         let scored = self.pages.get(&job).and_then(|page| held.parts.iter().find(|part| is_score(&effective(part, &part_key(artifact, &part.id), &page.cards.parts))));
+        let score_card = scored.is_some();
         if let Some(key) = scored.map(|part| part_key(artifact, &part.id)) {
             if self.score_key(&key, event, false, window, cx) {
                 cx.stop_propagation();
@@ -847,6 +848,11 @@ impl JobView {
         let takes = parts.iter().find(|part| is_pick(part)).cloned();
         let asking = parts.iter().any(ArtifactPart::is_open_ask);
         let modifiers = event.keystroke.modifiers;
+        // D dropped a part of a score vote until 4 Dec; on one that still asks it does nothing, so the old habit cannot put it away.
+        if score_card && asking && !modifiers.modified() && event.keystroke.key == "d" {
+            cx.stop_propagation();
+            return;
+        }
         let pressed = event.keystroke.key.as_str();
         let take_key = takes.as_ref().map(|part| part_key(artifact, &part.id));
         let large = take_key.as_ref().and_then(|key| page.cards.parts.large.get(key).copied());
