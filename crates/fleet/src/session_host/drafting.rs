@@ -123,6 +123,16 @@ pub fn approved(title: &str, words: Option<&str>) -> String {
     body
 }
 
+/// His Approve of a draft the Job wrote as blocks: their Markdown, the text it applies, with any words he gave after it.
+pub fn approved_blocks(title: &str, text: &str, words: Option<&str>) -> String {
+    let mut body = format!("Approved: {title}\nApply it as written. Use exactly this text, the Markdown of your blocks:\n\n{text}");
+    if let Some(words) = words {
+        body.push_str("\n\n");
+        body.push_str(words);
+    }
+    body
+}
+
 pub fn fixed(title: &str, text: &str) -> String {
     format!("Approved with my fixes: {title}\nUse exactly this text, as written:\n\n{text}")
 }
@@ -163,12 +173,24 @@ impl Fleet {
         draft: ProposeDraft,
     ) -> Result<SessionRecord, Refusal> {
         let title = draft.title.trim().to_string();
-        let text = draft.text.trim().to_string();
         if title.is_empty() {
             return Err(self.hosted_refusal(DRAFT_EMPTY, "a draft needs a title, one line naming what it is"));
         }
+        // A draft sent as blocks is handed back, and compared, as their Markdown.
+        let (text, blocks) = match &draft.blocks {
+            Some(_) if !draft.text.trim().is_empty() => {
+                return Err(self.hosted_refusal(DRAFT_REFUSED, "a draft is one of text, its Markdown, and blocks. Send one"));
+            }
+            Some(sent) => {
+                let blocks = ipc::blocks::markdown::draft_blocks(sent).map_err(|problems| {
+                    self.hosted_refusal(DRAFT_REFUSED, &format!("the draft was not kept: {}. Fix these and call propose_draft again", problems.0.join("; ")))
+                })?;
+                (ipc::blocks::markdown::markdown_of(&blocks).trim().to_string(), Some(ipc::blocks::markdown::DraftBlocks::of(&blocks)))
+            }
+            None => (draft.text.trim().to_string(), None),
+        };
         if text.is_empty() {
-            return Err(self.hosted_refusal(DRAFT_EMPTY, "a draft needs its text"));
+            return Err(self.hosted_refusal(DRAFT_EMPTY, "a draft needs its text, or its blocks"));
         }
         let said = ipc::ArtifactFor::checked(draft.for_line.as_deref(), &draft.links).map_err(|why| self.hosted_refusal(DRAFT_REFUSED, &why))?;
         let before = draft
@@ -236,6 +258,7 @@ impl Fleet {
                 at: self.instant(),
                 title,
                 text,
+                blocks,
                 before,
                 settled: None,
                 change: None,
@@ -302,11 +325,12 @@ impl Fleet {
     /// [`Self::draft_settled`] without publishing the Job, for a caller that publishes it once after.
     async fn row_settled(&self, session: &str, row_id: &str, how: DraftHow, words: Option<String>) -> Result<(), Refusal> {
         let found = self.rows_of(session).await?.into_iter().find_map(|row| match row {
-            SessionRow::Draft { id, at, title, text, before, change, for_line, .. } if id == row_id => Some(SessionRow::Draft {
+            SessionRow::Draft { id, at, title, text, blocks, before, change, for_line, .. } if id == row_id => Some(SessionRow::Draft {
                 id,
                 at,
                 title,
                 text,
+                blocks,
                 before,
                 change,
                 for_line,
@@ -352,6 +376,7 @@ impl Fleet {
                 at: self.instant(),
                 title,
                 text: definition.to_string(),
+                blocks: None,
                 before,
                 settled: None,
                 change: Some(change),
@@ -382,6 +407,20 @@ impl Fleet {
             Arc::clone(&self).send_known(terminal, sent).await?;
             self.draft_settled(session, row, how, words).await
         })
+    }
+
+    /// His Approve's message on draft `row` that his Edit did not make: its Markdown where the Job wrote it as blocks.
+    pub async fn draft_approved(&self, id: &str, row: &str, title: &str, words: Option<&str>) -> String {
+        let markdown = self.rows_of(id).await.ok().and_then(|rows| {
+            rows.into_iter().find_map(|one| match one {
+                SessionRow::Draft { id, text, blocks: Some(_), .. } if id == row => Some(text),
+                _ => None,
+            })
+        });
+        match markdown {
+            Some(text) => approved_blocks(title, &text, words),
+            None => approved(title, words),
+        }
     }
 
     /// The change an open draft is the say on, where it is one.

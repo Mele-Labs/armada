@@ -296,6 +296,9 @@ impl Fleet {
     pub fn review_going(&self) -> &Mutex<std::collections::BTreeSet<String>> {
         &self.review_going
     }
+    pub fn review_stops(&self) -> &crate::review_runs::Stops {
+        &self.review_stops
+    }
 
     /// What a plain model call needs in order to ask.
     ///
@@ -478,6 +481,10 @@ impl Fleet {
     }
     pub fn building(&self) -> &crate::building::Building {
         &self.building
+    }
+    /// The build this process is: its commit as read at start, its start and its executable's age.
+    pub fn running_build(&self) -> ipc::FleetBuild {
+        self.running_build.report(&crate::runtime::support_dir(&self.host().home))
     }
     pub fn previewing(&self) -> &crate::previewing::Previewing {
         &self.previewing

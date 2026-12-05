@@ -39,6 +39,7 @@ pub mod screen;
 mod theme;
 pub mod time;
 pub mod motion;
+mod code;
 pub(crate) mod view;
 pub mod walk;
 pub mod ways;

@@ -55,6 +55,7 @@ impl BlockPage {
         }
     }
 
+    /// While the bar for selected words or a chart stands, no chart reads out under the pointer, so none covers it.
     pub(super) fn chart(&self, id: &str, spec: Option<&Spec>, graph: Option<&str>, shape: &Rc<Shape>) -> AnyElement {
         let look = &shape.look;
         let title = spec.and_then(|spec| spec.title.as_ref()).map(|title| title.text().to_string()).or_else(|| graph.map(str::to_string)).unwrap_or_default();
@@ -62,7 +63,7 @@ impl BlockPage {
         let drawn = match self.charts.get(id) {
             Some(Ok(chart)) => {
                 let tall = if chart.scatter { look.length(token::SPACE_12) * 5. } else { look.length(token::SPACE_12) * 4.5 };
-                div().w_full().h(tall).child(GraphPlot::new(SharedString::from(format!("blocks-plot:{id}")), chart.clone(), Inks::of(look))).into_any_element()
+                div().w_full().h(tall).child(GraphPlot::new(SharedString::from(format!("blocks-plot:{id}")), chart.clone(), Inks::of(look)).still(self.selected.is_some())).into_any_element()
             }
             Some(Err(why)) => div().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child(SharedString::from(why.clone())).into_any_element(),
             None => div().w_full().h(look.length(token::SPACE_12) * 4.5).rounded(shape.corner()).bg(look.color(token::FG_DEFAULT).opacity(0.05)).into_any_element(),

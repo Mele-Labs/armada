@@ -145,6 +145,7 @@ fn draft(how: Option<DraftHow>) -> SessionRow {
         at: at_second(1),
         title: "Release note".into(),
         text: "The reader stops at the end.".into(),
+        blocks: None,
         before: None,
         settled: how.map(|how| DraftSettled { how, words: None, at: at_second(2) }),
         change: None,

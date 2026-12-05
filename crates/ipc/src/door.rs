@@ -739,6 +739,9 @@ fn describe(name: &str) -> String {
         "source" => String::from(
             "`armada`, `kit` or `repository`. Absent, the one that runs; present, one it replaced",
         ),
+        "feature" => String::from("The feature's slug, as `list_features` names it"),
+        "project" => String::from("The project's id. Absent, the project your Job is in"),
+        "paths" => String::from("Repository-relative paths, one a line"),
         other => format!("The `{other}` this route names"),
     }
 }

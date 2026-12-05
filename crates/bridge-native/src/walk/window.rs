@@ -20,7 +20,7 @@ use super::bar::{chord, icon_button, Weight};
 use crate::capture::{self, ringed, Capture, CaptureEvent, Held, Words};
 use crate::dropdown::{Dropdown, Entry, Picked};
 use super::fleet::WalkFleet;
-use super::stage::{find, gone, perform, Stage};
+use super::stage::{caret_in, find, gone, perform, Stage};
 use super::{Verb, Walk};
 use crate::labels::{label_root, labelled};
 use crate::look::{token, ActiveLook};
@@ -978,7 +978,8 @@ impl Render for WalkWindow {
         let viewport = window.viewport_size();
         crate::room::set(window, Bounds::new(point(px(0.), barred), gpui::size(viewport.width, viewport.height - barred)), cx);
         let look = cx.look();
-        let ring = if self.playing || self.capture.is_some() { None } else { find(&self.walk.steps[self.at], window, cx).ok() };
+        // Where the caret or his selection stands in what the step aims at, it shows where he works: no ring is drawn round it.
+        let ring = if self.playing || self.capture.is_some() { None } else { find(&self.walk.steps[self.at], window, cx).ok().filter(|aimed| !caret_in(aimed, window, cx)) };
         let gap = look.length(token::FOCUS_RING_WIDTH) * 2.;
         let stage_at = Rc::clone(&self.stage_at);
         let chrome = |element: AnyElement| gpui::deferred(element).with_priority(crate::room::WALK_CHROME);
@@ -1107,5 +1108,70 @@ mod tests {
         cx.simulate_click(end.center(), Modifiers::none());
         cx.run_until_parked();
         assert!(cx.windows().is_empty(), "End walk closes the walk as closing its window does");
+    }
+
+    /// Play `name` step by step as `walk::check` does, in its window size, and say where it stops with what was drawn.
+    fn plays(cx: &mut TestAppContext, name: &str) {
+        plays_through(cx, name, usize::MAX);
+    }
+
+    /// Plays the walk's first `steps` steps, as Fleet's headless check plays them.
+    fn plays_through(cx: &mut TestAppContext, name: &str, steps: usize) {
+        cx.update(crate::init_app);
+        cx.update(|cx| cx.set_reduce_motion(true));
+        let walk = super::super::named(name).expect("the walk");
+        let (walking, cx) = cx.add_window_view(|window, cx| WalkWindow::new(walk, None, Vec::new(), window, cx));
+        cx.simulate_resize(size(px(1100.), px(820.)));
+        for at in 0..walk.steps.len().min(steps) {
+            settle(cx);
+            for _ in 0..600 {
+                if !walking.read_with(cx, |walking, _| walking.playing()) {
+                    break;
+                }
+                cx.executor().advance_clock(std::time::Duration::from_millis(100));
+                settle(cx);
+            }
+            let read = cx.update(|window, cx| {
+                window.draw(cx).clear(cx);
+                walking.read(cx).reading(window, cx)
+            });
+            let why = if read.at != at { Some(format!("stopped at step {}: {:?}", read.at + 1, read.fault)) } else { read.fault.or(read.missing) };
+            if let Some(why) = why {
+                let seen: Vec<String> = cx.update(|window, cx| {
+                    cx.global::<crate::labels::LabelBook>()
+                        .drawn(window.window_handle().window_id())
+                        .iter()
+                        .filter(|one| matches!(one.role, Role::Group | Role::Tree | Role::TabList | Role::Region) || one.name.starts_with("Note for the job"))
+                        .map(|one| format!("{:?} {:?} at {:?} shown {:?}", one.role, one.name, one.bounds, one.shown))
+                        .collect()
+                });
+                panic!("{name} step {}: {why}\ndrawn:\n{}", at + 1, seen.join("\n"));
+            }
+            if at + 1 < walk.steps.len() {
+                cx.update(|window, cx| window.dispatch_action(Box::new(Next), cx));
+            }
+        }
+    }
+
+    #[gpui::test]
+    fn the_pull_request_tab_fixes_walk_plays_up_to_its_search(cx: &mut TestAppContext) {
+        // The test platform does not pass ⌘F on from a text box as the real one does, so the search
+        // steps, from the one that shows the file list's field, are played by Fleet's headless check alone.
+        plays_through(cx, "native-pr-tab-fixes", 39);
+    }
+
+    #[gpui::test]
+    fn the_calmer_reviewers_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "native-pr-reviewers-calm");
+    }
+
+    #[gpui::test]
+    fn the_review_tools_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "native-pr-review-tools");
+    }
+
+    #[gpui::test]
+    fn the_pull_request_panes_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "native-pr-panes");
     }
 }

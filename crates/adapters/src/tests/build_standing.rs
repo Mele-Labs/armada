@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use super::repo::TempRepo;
 use crate::{
-    branch_in_build, branch_tip, build_made_of, fetch_main, fetch_origin, origin_branches, position_against_main, BranchInBuild,
+    branch_in_build, branch_tip, build_made_of, fetch_main, fetch_origin, origin_branches, position_against_main, pull_merged_in_build, BranchInBuild,
     BuildMade,
 };
 
@@ -252,4 +252,18 @@ fn a_fetch_of_origin_lists_every_branch_main_lacks_newest_first_and_since_a_time
     assert_eq!(listed[0].1, "2023-11-14T22:13:20Z");
     let recent: Vec<String> = origin_branches(&repo.root_str(), 1_650_000_000).into_iter().map(|(branch, _)| branch).collect();
     assert_eq!(recent, ["native/refresh-set"]);
+}
+
+#[test]
+fn a_pull_request_is_in_a_build_that_holds_its_merge_commit_or_its_squash_and_not_one_cut_before() {
+    let repo = TempRepo::with_a_commit();
+    let first = repo.head_str();
+    let merged = child_of(&repo, &first, "Merge pull request #7 from Org/branch\n\nA change");
+    let squashed = child_of(&repo, &merged, "Make it faster (#9)");
+    let root = repo.root_str();
+    assert!(pull_merged_in_build(&root, &squashed, 7), "a merge commit's subject names it");
+    assert!(pull_merged_in_build(&root, &squashed, 9), "a squash's subject names it");
+    assert!(!pull_merged_in_build(&root, &squashed, 70), "another number is not it");
+    assert!(!pull_merged_in_build(&root, &first, 7), "a build cut before the merge does not hold it");
+    assert!(!pull_merged_in_build(&root, "0123456789abcdef0123456789abcdef01234567", 7), "a commit not held says no");
 }

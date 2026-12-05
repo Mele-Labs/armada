@@ -98,9 +98,7 @@ pub(super) struct DockState {
     pub new_since_fold: Vec<String>,
     /// The ids the card held when the Job's asks were last read, so an ask not among them has just come in. Absent until read once.
     pub asks_known: Option<HashSet<String>>,
-    /// The draft whose whole body the card shows, by its ask's id.
-    pub ask_body_open: Option<String>,
-    /// How tall the draft's whole body was last drawn, so the card knows whether it is cut.
+    /// How tall the draft's words were last drawn on the card, so it knows whether they are cut.
     pub ask_body_tall: Rc<std::cell::Cell<gpui::Pixels>>,
 }
 
@@ -350,7 +348,12 @@ impl JobView {
         let Some(record) = self.record(id, cx) else { return };
         let Some(fleet) = self.fleet.clone() else {
             let hidden = self.dock_of(id).map(|dock| dock.hidden.clone()).unwrap_or_default();
-            let view = crate::mock::needs_you(id, &record.waiting_for, &|item| hidden.contains(item));
+            let mut view = crate::mock::needs_you(id, &record.waiting_for, &|item| hidden.contains(item));
+            for started in crate::mock::rows_from_started(id) {
+                if let Some(below) = self.record(started, cx) {
+                    crate::mock::join_started(&mut view, started, below.title.as_deref().unwrap_or("New Job"), &below.waiting_for, &|item| hidden.contains(item));
+                }
+            }
             self.mock_needs.insert(id.to_string(), view);
             return;
         };

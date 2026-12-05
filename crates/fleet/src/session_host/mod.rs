@@ -125,6 +125,8 @@ mod editing;
 pub(crate) mod quick;
 mod reach_folders;
 pub(crate) mod repository_file;
+/// A file in any copy, read and saved for the native file viewer: `read_file`, `save_file`, `start_job_with_edit`.
+pub(crate) mod file_copies;
 pub(crate) mod token_use;
 pub(crate) mod delivering;
 pub(crate) mod delivery_setting;

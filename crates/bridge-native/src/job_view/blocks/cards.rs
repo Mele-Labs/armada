@@ -116,7 +116,12 @@ impl BlockPage {
             .children(track)
             .children(facts.line.clone().map(|line| div().truncate().text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::FG_SUBTLE)).child(self.marked(&piece(id, "cl"), &line, look))));
         let card = if facts.live {
-            card.cursor_pointer().hover(|style| style.border_color(look.color(token::BORDER_DEFAULT)).bg(look.color(token::BG_HOVER))).tooltip(tip(format!("Open this {} in Armada", kind.to_lowercase()))).on_click(cx.listener(move |_, _, _, cx| open(cx)))
+            card.cursor_pointer().hover(|style| style.border_color(look.color(token::BORDER_DEFAULT)).bg(look.color(token::BG_HOVER))).tooltip(tip(format!("Open this {} in Armada", kind.to_lowercase()))).on_click(cx.listener(move |_, _, window, cx| {
+                // A drag that selected the card's title is no press.
+                if !gpui_base::TextSelection::has_selection(window, cx) {
+                    open(cx);
+                }
+            }))
         } else {
             card.tooltip(tip("As the Job wrote it: Fleet does not have it here"))
         };

@@ -5,12 +5,13 @@
 //! thread draws an ask as a quiet line where it was raised, and a press on the line brings it to the front here.
 
 use gpui::{div, prelude::*, AnyElement, Context, FontWeight, KeyDownEvent, MouseButton, Pixels, Role, SharedString, Window};
-use ipc::{AnswerWaiting, SessionId, SessionRow, ThreadItem};
+use ipc::{AnswerWaiting, NeedsYouRow, SessionId, SessionRow};
 
 use std::rc::Rc;
 
 use super::acts::{Mode, SHEET};
 use super::band_card::{Act, Do, Foot};
+use super::dock::{row_options, Thing};
 use super::first_card::glyph_button;
 use super::reader_sheet::artifact_in;
 use super::review::{Item, Kind};
@@ -23,8 +24,8 @@ use crate::look::{token, ActiveLook, Look};
 use crate::card::press::{chip, pressed};
 use crate::ways;
 
-/// How many lines of a draft the card shows before Show all.
-const FOLDED_LINES: f32 = 4.;
+/// How tall a draft's words stand on the card, in lines of its body text, before they fade and Read it whole opens them.
+const PREVIEW_LINES: f32 = 7.;
 /// The share of the window a quiz round or a vote among takes may take: the options read whole and the takes stand large,
 /// with the thread's last lines and the box still in view. Any other ask takes up to 0.55.
 const ROOMY_SHARE: f32 = 0.65;
@@ -69,6 +70,69 @@ pub(super) fn call_of(item: &str) -> Option<&str> {
 pub(super) fn call_key(call: &str) -> String {
     format!("call:{call}")
 }
+
+/// A button of words alone, as the card's second answer stands beside its first.
+fn text_press(look: &Look, id: String, said: &'static str) -> gpui::Stateful<gpui::Div> {
+    div()
+        .id(SharedString::from(id))
+        .flex_none()
+        .flex()
+        .items_center()
+        .h(look.length(token::H_CONTROL))
+        .px(look.length(token::SPACE_3))
+        .rounded(look.length(token::RADIUS_MD))
+        .border(look.length(token::BORDER_WIDTH))
+        .border_color(look.color(token::BORDER_STRONG))
+        .bg(look.color(token::BG_OVERLAY))
+        .hover(|style| style.bg(look.color(token::BG_HOVER)))
+        .cursor_pointer()
+        .tab_index(0)
+        .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
+        .text_size(look.length(token::TEXT_SM))
+        .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
+        .text_color(look.color(token::FG_DEFAULT))
+        .child(said)
+}
+
+/// A square button of a glyph alone, its words in its tooltip and its name.
+fn icon_press(look: &Look, id: String, icon: &'static str) -> gpui::Stateful<gpui::Div> {
+    let ink = look.color(token::FG_MUTED);
+    div()
+        .id(SharedString::from(id))
+        .flex_none()
+        .flex()
+        .items_center()
+        .justify_center()
+        .size(look.length(token::H_CONTROL))
+        .rounded(look.length(token::RADIUS_MD))
+        .border(look.length(token::BORDER_WIDTH))
+        .border_color(gpui::transparent_black())
+        .hover(|style| style.bg(look.color(token::BG_HOVER)))
+        .cursor_pointer()
+        .tab_index(0)
+        .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
+        .child(glyph(look, icon, Size::Large, ink))
+}
+
+/// What the card holds for its row `row`: the row, the call or the lapsed call it stands for.
+fn thing_for<'a, 'b>(things: &'b [Thing<'a>], row: &str) -> Option<&'b Thing<'a>> {
+    let call = call_of(row);
+    things.iter().find(|thing| match thing {
+        Thing::Row(one) => one.id == row,
+        Thing::Ask(ask) => call == Some(ask.call.call.as_str()),
+        Thing::Lapsed(lapsed) => lapsed.id == row,
+        Thing::Sheet(_) => false,
+    })
+}
+
+/// A row Fleet sent with options to choose from, a started Job's question and a handoff among them, which the card draws as its
+/// own question. A build to try keeps its own card.
+fn asks_question(row: &NeedsYouRow) -> bool {
+    row.source != ipc::WaitingSource::ReadyToTry && !row_options(row).is_empty()
+}
+
+/// A press on an option of a question, by its place.
+type AnswerAt = Rc<dyn Fn(&mut JobView, usize, &mut Window, &mut Context<JobView>)>;
 
 impl JobView {
     /// The asks the card steps through, in Fleet's order. While the Job's list and its thread head disagree, half of an update
@@ -323,43 +387,147 @@ impl JobView {
             _ => {}
         }
         let (things, _) = self.things(id, cx);
-        let call = call_of(row);
-        let found = things.iter().find(|thing| match thing {
-            super::dock::Thing::Row(one) => one.id == *row,
-            super::dock::Thing::Ask(ask) => call == Some(ask.call.call.as_str()),
-            super::dock::Thing::Lapsed(lapsed) => lapsed.id == *row,
-            super::dock::Thing::Sheet(_) => false,
-        });
         // A row of a page to review, which the card holds as it holds any row: as its line, and its press opens the sheet on it.
         let own;
-        let thing = match found {
+        let thing = match thing_for(&things, row) {
             Some(thing) => thing,
             None => {
-                own = self.needs_of(id, cx).and_then(|view| view.sections.iter().flat_map(|section| &section.rows).find(|one| one.id == *row)).map(super::dock::Thing::Row)?;
+                own = self.needs_of(id, cx).and_then(|view| view.sections.iter().flat_map(|section| &section.rows).find(|one| one.id == *row)).map(Thing::Row)?;
                 &own
             }
         };
+        let said = self.dock_of(id).and_then(|dock| dock.said.get(&Self::thing_key(thing)).cloned());
+        // A question Fleet sent as a row is drawn as the card's own question, flat in the card: no frame or head of its own.
+        if let Thing::Row(one) = thing {
+            if asks_question(one) {
+                let question = self.question_in_card(id, one, look, cx);
+                return Some(div().flex().flex_col().gap(look.length(token::SPACE_3)).child(question).children(said.map(|why| super::acts::refusal(look, "dock", why))).into_any_element());
+            }
+        }
         let answers = match thing {
-            super::dock::Thing::Row(one) => one.source == ipc::WaitingSource::Handoff || super::needs_card::on_card(one) || !super::dock::row_options(one).is_empty(),
+            Thing::Row(one) => one.source == ipc::WaitingSource::Handoff || super::needs_card::on_card(one) || !row_options(one).is_empty(),
             _ => true,
         };
         if !answers {
             return Some(self.thing_row(id, thing, look, cx));
         }
         let pinned = self.thing_pinned(id, thing, look, cx);
-        let said = self.dock_of(id).and_then(|dock| dock.said.get(&Self::thing_key(thing)).cloned());
+        // A call of one question is titled by it on the card, so its deck does not say it again; with more, its head names the one
+        // in front.
+        let titled = match thing {
+            Thing::Ask(ask) => ask.call.questions.len() == 1,
+            Thing::Lapsed(lapsed) => lapsed.questions.len() == 1,
+            _ => false,
+        };
         Some(
             div()
                 .flex()
                 .flex_col()
                 .gap(look.length(token::SPACE_3))
                 .children(pinned.stepper)
-                .children(pinned.head)
+                .children(pinned.head.filter(|_| !titled))
                 .child(pinned.body)
                 .children(pinned.foot)
                 .children(said.map(|why| super::acts::refusal(look, "dock", why)))
                 .into_any_element(),
         )
+    }
+
+    /// Which asks of `queue` are questions the card titles and answers as its own although Fleet sent them as rows: a started
+    /// Job's question, a handoff, a call's questions. Each is named Question, never Needs you, which the band already says.
+    fn rows_asking(&self, job: &str, queue: &[Queued], cx: &gpui::App) -> Vec<bool> {
+        if !queue.iter().any(|one| one.item.kind == Kind::Row) {
+            return vec![false; queue.len()];
+        }
+        let (things, _) = self.things(job, cx);
+        let view = self.needs_of(job, cx);
+        queue
+            .iter()
+            .map(|one| {
+                one.item.kind == Kind::Row
+                    && match thing_for(&things, &one.item.id) {
+                        Some(Thing::Ask(ask)) => !ask.call.questions.is_empty(),
+                        Some(Thing::Lapsed(_)) => true,
+                        Some(Thing::Row(row)) => asks_question(row),
+                        Some(Thing::Sheet(_)) => false,
+                        None => view.and_then(|view| view.sections.iter().flat_map(|section| &section.rows).find(|row| row.id == one.item.id)).is_some_and(asks_question),
+                    }
+            })
+            .collect()
+    }
+
+    /// The ask's kind as the card and its dot name it.
+    fn ask_in_card(&self, one: &Queued, asking: bool) -> super::review::Ask {
+        if asking {
+            super::review::Ask::Question
+        } else {
+            self.ask_of(&one.item)
+        }
+    }
+
+    /// A question Fleet sent as a row, drawn as the card's own question: what it names, its options as the card's numbered buttons
+    /// with the Job's pick marked, Answer in words where it takes words, and Remove or Skip where Fleet gives one. Its words are
+    /// the card's title.
+    fn question_in_card(&self, id: &SharedString, row: &NeedsYouRow, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let options = row_options(row);
+        // Options the asker drew as stills show them above the buttons; a press on a still opens it large.
+        let stills = crate::option_pictures::stills(&row.id, options, None, self.port(cx), look.color(token::STEP_WAITING), look, &|at| {
+            let item = row.id.clone();
+            Box::new(cx.listener(move |this, _, window, cx| this.answer_row(&item, at, window, cx)))
+        }, cx);
+        let item = row.id.clone();
+        let buttons = self.option_presses(options, Rc::new(move |this, at, window, cx| this.answer_row(&item, at, window, cx)), look, cx);
+        let words = matches!(row.act, ipc::NeedsYouAct::Answer { other: true, .. }).then(|| self.answer_in_words(&row.id, look, cx));
+        let answers = div().id("ask-options").flex().flex_wrap().items_center().gap(look.length(token::SPACE_2)).children(buttons).children(words).children(self.question_away(row, look, cx));
+        div()
+            .flex()
+            .flex_col()
+            .gap(look.length(token::SPACE_3))
+            .children(self.question_names(id, row, look, cx).map(|names| div().flex().child(names)))
+            .children(stills)
+            .child(labelled(answers, Role::Toolbar, "Answers"))
+            .children(self.row_box_under(id, &row.id, look, cx))
+            .into_any_element()
+    }
+
+    /// Remove, or Skip, where Fleet gives a question a way to be put away: Remove asks a reason where Fleet wants one.
+    fn question_away(&self, row: &NeedsYouRow, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        use ipc::NeedsYouDismiss as Dismiss;
+        let (word, icon, said) = match row.dismiss {
+            Dismiss::Plain => ("Remove", "x", "Remove"),
+            Dismiss::Reason => ("Remove", "x", "Remove, with a reason"),
+            Dismiss::Skip => ("Skip", "skip-forward", "Skip"),
+            Dismiss::None | Dismiss::NotAQuestion => return None,
+        };
+        let (item, reason) = (row.id.clone(), row.dismiss == Dismiss::Reason);
+        let button = glyph_button(look, format!("ask-away:{}", row.id), word, icon, Press::Ghost, true).tooltip(tip(said));
+        Some(
+            labelled(
+                pressed(button, cx, move |this, window, cx| {
+                    if reason {
+                        this.open_row_box(&item, super::dock::RowBoxFor::Reason, window, cx);
+                    } else {
+                        this.dismiss_row(&item, None, false, window, cx);
+                    }
+                }),
+                Role::Button,
+                word,
+            )
+            .into_any_element(),
+        )
+    }
+
+    /// Answer in words: the caret goes in the Job's box, which then answers the question.
+    fn answer_in_words(&self, item: &str, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let item = item.to_string();
+        labelled(
+            pressed(glyph_button(look, "ask-words".into(), "Answer in words", "message-square", Press::Ghost, true).tooltip(tip("Answer in your own words in the message box")), cx, move |this, window, cx| {
+                this.discuss_question(&item, window, cx)
+            }),
+            Role::Button,
+            "Answer in words",
+        )
+        .into_any_element()
     }
 
     /// The ask in front of the shown Job's card, as the Job it waits in and its id: where Review all opens the sheet.
@@ -390,6 +558,7 @@ impl JobView {
             return None;
         }
         let front = self.front_at(job, &queue);
+        let asking = self.rows_asking(job, &queue, cx);
         let ink = look.color(token::FG_INVERSE);
         let dots = queue.iter().enumerate().map(|(at, one)| {
             let on = at == front;
@@ -397,7 +566,7 @@ impl JobView {
                 Some((_, title)) => format!("{}, from {title}", one.item.name),
                 None => one.item.name.clone(),
             };
-            let ask = self.ask_of(&one.item);
+            let ask = self.ask_in_card(one, asking[at]);
             let (icon, word, hue) = ask.mark();
             let does = match &one.from {
                 Some((_, title)) => format!("{word}: {}, asked by {title}.", self.ask_wants(&one.item, ask)),
@@ -492,7 +661,13 @@ impl JobView {
         let look = cx.look();
         let at = self.front_at(id, &queue);
         let now = &queue[at];
-        let ask = self.ask_of(&now.item);
+        // A draft is a card of its own, as he picked it on 4 Dec 2026.
+        if now.item.kind == Kind::Draft && now.from.is_none() {
+            return Some(self.draft_ask_card(id, now, room, cx));
+        }
+        // A question Fleet sent as a row is titled and named as the card's own question is.
+        let asking = now.item.kind == Kind::Row && self.rows_asking(id, std::slice::from_ref(now), cx)[0];
+        let ask = self.ask_in_card(now, asking);
         let (icon, word, hue) = ask.mark();
         let hue = look.color(hue);
         let kind = labelled(
@@ -527,8 +702,8 @@ impl JobView {
         // A build to try of this Job is named by the band's line over the card, so the card has no kind chip: its title carries the time.
         let build = now.item.kind == Kind::Build && now.from.is_none();
         let (age, title_age) = if build { (None, age) } else { (age, None) };
-        // The band's Review all is the one way to the sheet, at this ask.
-        let head = div().flex().items_center().gap(look.length(token::SPACE_2)).child(kind).children(from).child(div().flex_1()).children(age);
+        // The band's Review all is the one way to the sheet, at this ask. A started Job's ask names that Job once, beside the time.
+        let head = div().flex().items_center().gap(look.length(token::SPACE_2)).child(kind).child(div().flex_1()).children(from).children(age);
         let (_, why) = self.fleet_place(now.job(), &now.item, cx);
         // A plan is named by what it gives him, with a line of it under: "Approve this plan?" and "The work waits on your answer"
         // tell him nothing about which plan it is, least of all while he is still iterating on it.
@@ -562,11 +737,12 @@ impl JobView {
         if mate && self.mate_aside(id, &now.item.id, cx) {
             return Some(self.mate_aside_line(now, look, cx));
         }
-        let body = if mate { None } else { self.ask_body(id, now, room, look, cx) };
+        let body = if mate { None } else { self.ask_body(id, now, look, cx) };
         // A round names itself and its question in its own band, so the card does not say them again.
         let quiz = now.item.kind == Kind::Quiz;
-        // A round and a row draw their own words: the question stands in the body, not over it.
-        let own_words = quiz || now.item.kind == Kind::Row;
+        // A round and a row draw their own words: the question stands in the body, not over it. A row that asks a question is
+        // titled by it as the card's own question is.
+        let own_words = quiz || (now.item.kind == Kind::Row && !asking);
         let share = if quiz || ask == super::review::Ask::Takes { ROOMY_SHARE } else { 0.55 };
         // The takes' pick row stands at the card's foot and only the takes scroll above it, so Send pick is never off screen.
         let foot = match (&now.item.kind, now.from.is_none(), self.pages.get(id)) {
@@ -582,6 +758,7 @@ impl JobView {
             .id("one-ask")
             .when(!self.needs_up(id, cx), |card| card.track_focus(&self.dock_focus))
             .on_key_down(cx.listener(Self::on_ask_key))
+            .on_action(cx.listener(Self::on_ask_act))
             .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| this.hold_front(cx)))
             .flex_none()
             .max_h(room * 0.55)
@@ -615,7 +792,7 @@ impl JobView {
 
     /// The ask's own answers, as its kind has them: a question's options, the takes, a plan's track and Approve, a draft's
     /// words and Approve, the builds to try.
-    fn ask_body(&self, id: &SharedString, now: &Queued, room: Pixels, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+    fn ask_body(&self, id: &SharedString, now: &Queued, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let item = &now.item;
         let page = self.pages.get(id)?;
         match item.kind {
@@ -642,16 +819,6 @@ impl JobView {
                         .child(self.card_answers(item, own, look, cx))
                         .into_any_element(),
                 )
-            }
-            Kind::Draft if now.from.is_none() => {
-                let words = self.thread(id, cx).and_then(|held| {
-                    held.items.iter().find_map(|one| match one {
-                        ThreadItem::Row { row: SessionRow::Draft { id: draft, text, .. } } if format!("draft:{draft}") == item.id => Some(text.replace("**", "")),
-                        _ => None,
-                    })
-                });
-                let words = words.map(|words| self.draft_body(id, &item.id, words, room, look, cx));
-                Some(div().flex().flex_col().gap(look.length(token::SPACE_3)).children(words).child(self.card_answers(item, None, look, cx)).into_any_element())
             }
             _ if now.from.is_none() => Some(self.card_answers(item, None, look, cx)),
             _ => None,
@@ -723,7 +890,7 @@ impl JobView {
         let refused = page.and_then(|page| page.cards.said.get(&card.id).cloned()).map(|why| super::acts::refusal(look, &card.id, why));
         // Ask for changes opens the build's note under the answers; Send there sends it back with his words.
         let note = page.filter(|page| page.cards.modes.get(card.id.as_str()) == Some(&Mode::Note)).map(|page| {
-            let foot = Foot { ix: SHEET, key: card.id.clone(), asking: true, archivable: false, openable: false, editable: false, commit: true, route: super::ready_card::ANSWER_READY, run: self.ready_run(SHEET, &card, Parts::of(&card)) };
+            let foot = Foot { ix: SHEET, key: card.id.clone(), asking: true, archivable: false, openable: false, commit: true, route: super::ready_card::ANSWER_READY, run: self.ready_run(SHEET, &card, Parts::of(&card)) };
             self.note_under(&foot, true, page, look, cx)
         });
         // While the train runs, the car's tests, and its stage where that is not his build, stand under what it is.
@@ -735,11 +902,19 @@ impl JobView {
     /// A question's options as buttons, each with its number, the Job's pick marked; then Answer in words.
     fn option_buttons(&self, now: &Queued, look: &Look, cx: &Context<Self>) -> AnyElement {
         let options = self.record(now.job(), cx).and_then(|record| record.waiting_for.iter().find(|one| one.id == now.item.id).map(|one| one.options.clone())).unwrap_or_default();
-        let pick = ways::pick_of(&options);
-        let buttons = options.iter().enumerate().map(|(at, option)| {
+        let held = now.clone();
+        let buttons = self.option_presses(&options, Rc::new(move |this, at, window, cx| this.answer_queued(&held, at, window, cx)), look, cx);
+        let words = (now.from.is_none()).then(|| self.answer_in_words(&now.item.id, look, cx));
+        labelled(div().id("ask-options").flex().flex_wrap().items_center().gap(look.length(token::SPACE_2)).children(buttons).children(words), Role::Toolbar, "Answers").into_any_element()
+    }
+
+    /// A question's options as the card's buttons, each with its number, the Job's pick marked; a press answers with it.
+    fn option_presses(&self, options: &[ipc::WaitingOption], answer: AnswerAt, look: &Look, cx: &Context<Self>) -> Vec<AnyElement> {
+        let pick = ways::pick_of(options);
+        options.iter().enumerate().map(|(at, option)| {
             let name = ways::name_of(&option.label).to_string();
             let picked = pick == Some(at);
-            let held = now.clone();
+            let answer = answer.clone();
             let number = div()
                 .flex_none()
                 .flex()
@@ -774,31 +949,162 @@ impl JobView {
                 .child(number)
                 .child(SharedString::from(name.clone()))
                 .when(picked, |button| button.child(div().text_size(look.length(token::TEXT_XS)).font_weight(FontWeight(look.number(token::WEIGHT_BODY))).text_color(look.color(token::FG_MUTED)).child("Job's pick")))
-                .when_some(ways::button_tip(&options, at), |button, said| button.tooltip(tip(said)));
-            labelled(pressed(button, cx, move |this, window, cx| this.answer_queued(&held, at, window, cx)), Role::Button, name).into_any_element()
-        });
-        let item = now.item.id.clone();
-        let words = (now.from.is_none()).then(|| {
-            labelled(
-                pressed(glyph_button(look, "ask-words".into(), "Answer in words", "message-square", Press::Ghost, true).tooltip(tip("Answer in your own words in the message box")), cx, move |this, window, cx| {
-                    this.discuss_question(&item, window, cx)
-                }),
-                Role::Button,
-                "Answer in words",
-            )
-        });
-        labelled(div().id("ask-options").flex().flex_wrap().items_center().gap(look.length(token::SPACE_2)).children(buttons).children(words), Role::Toolbar, "Answers").into_any_element()
+                .when_some(ways::button_tip(options, at), |button, said| button.tooltip(tip(said)));
+            labelled(pressed(button, cx, move |this, window, cx| answer(this, at, window, cx)), Role::Button, name).into_any_element()
+        })
+        .collect()
     }
 
-    /// A draft's words in their box, cut clean after the first lines. A press on the box, or Show all under it, opens the whole of
-    /// them in the card, scrolling in the box where they are taller than the dock allows; a second press folds them again.
-    fn draft_body(&self, job: &str, item: &str, words: String, room: Pixels, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let dock = self.dock_of(job);
-        let open = dock.is_some_and(|dock| dock.ask_body_open.as_deref() == Some(item));
-        let tall = dock.map(|dock| dock.ask_body_tall.clone()).unwrap_or_default();
-        // The cut falls between two lines, never through one.
-        let folded = look.length(token::LEADING_SM) * FOLDED_LINES;
-        let cut = tall.get() > folded;
+    /// A draft on the Needs you card, his pick of 4 Dec 2026 (`Draft card in Needs you`, "Ask on top, then the pull request"):
+    /// one surface, a hairline between its rows. The ask, naming the pull request the draft describes, else what the draft is
+    /// for; that pull request's row; the words, denser, cut to the card with a fade; then the answers, and Ask for changes'
+    /// note box under them.
+    fn draft_ask_card(&self, id: &SharedString, now: &Queued, room: Pixels, cx: &Context<Self>) -> AnyElement {
+        let look = cx.look();
+        let item = &now.item;
+        let row = item.id.strip_prefix("draft:").unwrap_or(&item.id).to_string();
+        let held = self.thread(id, cx).and_then(|held| super::review::draft_row(&held.items, &row).cloned());
+        let (replaces, for_line) = match &held {
+            Some(SessionRow::Draft { before, for_line, .. }) => (before.is_some(), for_line.as_ref().and_then(|line| line.text.clone()).filter(|text| !text.trim().is_empty())),
+            _ => (false, None),
+        };
+        let number = self.record(now.job(), cx).and_then(|job| job.pull_request_drafts.iter().find(|one| one.draft == row).map(|one| one.number));
+        let pull = number.and_then(|number| self.pulls_of(now.job(), cx).into_iter().find(|pull| pull.number == number));
+        let rule = |row: gpui::Div| row.border_t(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE));
+
+        // The ask: the pull request's number in its hue, or the draft's For line, else its title.
+        let said = match number {
+            Some(number) => format!("Approve this description for #{number}"),
+            None => for_line.unwrap_or_else(|| item.name.clone()),
+        };
+        let words = match number {
+            Some(number) => {
+                let from = said.len() - format!("#{number}").len();
+                let hue = gpui::HighlightStyle { color: Some(look.color(token::STEP_RUNNING)), ..Default::default() };
+                gpui::StyledText::new(said.clone()).with_highlights([(from..said.len(), hue)]).into_any_element()
+            }
+            None => SharedString::from(said.clone()).into_any_element(),
+        };
+        let setup = look.color(token::KIND_SETUP);
+        let kind = labelled(div().id("ask-draft-kind").flex_none().flex().tooltip(tip("Draft")).child(glyph(look, "file-text", Size::Mark, setup)), Role::Image, "Draft");
+        let age = super::rows::age(&item.since, chrono::Local::now()).map(|age| {
+            let at = chrono::DateTime::parse_from_rfc3339(&item.since).map(|at| at.with_timezone(&chrono::Local).format("%H:%M").to_string()).unwrap_or_default();
+            div().id("ask-draft-age").flex_none().text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::FG_SUBTLE)).tooltip(tip(format!("Written at {at}"))).child(age)
+        });
+        let ask = div()
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .px(look.length(token::SPACE_3))
+            .py(look.length(token::SPACE_2))
+            .child(kind)
+            .child(labelled(
+                div()
+                    .id("ask-question")
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(look.length(token::TEXT_BASE))
+                    .line_height(look.length(token::LEADING_BASE))
+                    .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+                    .text_color(look.color(token::FG_DEFAULT))
+                    .tooltip(tip(said.clone()))
+                    .child(words),
+                Role::Heading,
+                said,
+            ))
+            .children(age);
+        let pull = pull.map(|pull| self.pull_line_row(&pull, look, cx));
+
+        // The words, labelled, with what they replace where they replace any.
+        let label = if number.is_some() { "Proposed description" } else { "Proposed text" };
+        let what = if number.is_some() { "description" } else { "text" };
+        let swap = replaces.then(|| {
+            let said = format!("Replaces the current {what}");
+            let why = match number {
+                Some(number) => format!("#{number} has a description now; this one takes its place"),
+                None => "There is text there now; this takes its place".to_string(),
+            };
+            div().flex_none().text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).child(labelled(
+                crate::job_parts::pulls::state_chip(look, "ask-draft-swap".into(), "refresh-cw", why, said.clone(), token::STATUS_AWAITING_REVIEW),
+                Role::Status,
+                said,
+            ))
+        });
+        let head = div()
+            .flex()
+            .items_center()
+            .gap(look.length(token::SPACE_2))
+            .px(look.length(token::SPACE_3))
+            .pt(look.length(token::SPACE_2))
+            .text_size(look.length(token::TEXT_2XS))
+            .line_height(look.length(token::LEADING_2XS))
+            .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
+            .text_color(setup)
+            .child(glyph(look, "file-text", Size::Small, setup))
+            .child(label)
+            .child(div().flex_1())
+            .children(swap);
+        let preview = rule(div().flex().flex_col().bg(look.color(token::BG_BASE))).child(head).child(self.draft_preview(id, &item.id, &row, look, cx));
+
+        // The answers: Approve and Ask for changes, then Copy and Read it whole at the far end.
+        let asks = !item.read && self.item_asks(item, cx);
+        let approve = asks.then(|| {
+            let held = item.clone();
+            let button = glyph_button(look, format!("first-approve:{}", item.id), "Approve", "check", Press::Primary, true).tooltip(super::first_card::approve_tip(super::review::Ask::Draft).build());
+            labelled(pressed(button, cx, move |this, window, cx| this.first_approve(held.clone(), window, cx)), Role::Button, "Approve")
+        });
+        let changes = (asks && item.send_back).then(|| {
+            let held = item.clone();
+            let button = text_press(look, format!("first-changes:{}", item.id), "Ask for changes").tooltip(super::first_card::changes_tip(super::review::Ask::Draft, true).build());
+            labelled(pressed(button, cx, move |this, window, cx| this.open_ask_note(&held, window, cx)), Role::Button, "Ask for changes")
+        });
+        // The words his Approve hands the Job: with his edits in place, where he made any.
+        let copy = self.draft_fixed_words(now.job(), &item.id, cx).or_else(|| self.draft_markdown(now.job(), &item.id, cx)).map(|markdown| {
+            let key = format!("ask:{}", item.id);
+            let said = if self.draft_copied(&key) { "Copied" } else { "Copy" };
+            let held = key.clone();
+            let button = icon_press(look, format!("copy:{key}"), if said == "Copied" { "check" } else { "copy" }).tooltip(tip("Copy the Markdown")).on_click(cx.listener(move |this, _, _, cx| {
+                cx.stop_propagation();
+                this.draft_copy(&held, &markdown, cx)
+            }));
+            labelled(button, Role::Button, said)
+        });
+        let on = item.id.clone();
+        let read = labelled(pressed(icon_press(look, format!("first-read:{}", item.id), "eye").tooltip(tip("Read it whole")), cx, move |this, window, cx| this.open_review_on(&on, window, cx)), Role::Button, "Read it whole");
+        let buttons = labelled(
+            div().id(SharedString::from(format!("first-answers:{}", item.id))).flex().items_center().gap(look.length(token::SPACE_2)).children(approve).children(changes).child(div().flex_1()).children(copy).child(read),
+            Role::Toolbar,
+            "Answers",
+        );
+        let actions = rule(div().flex().flex_col().gap(look.length(token::SPACE_3)).px(look.length(token::SPACE_3)).py(look.length(token::SPACE_2))).child(buttons).children(self.ask_note_box(item, look, cx));
+
+        let card = div()
+            .id("one-ask")
+            .when(!self.needs_up(id, cx), |card| card.track_focus(&self.dock_focus))
+            .on_key_down(cx.listener(Self::on_ask_key))
+            .on_mouse_down(MouseButton::Left, cx.listener(|this, _, _, cx| this.hold_front(cx)))
+            .flex_none()
+            .max_h(room * 0.55)
+            .overflow_y_scroll()
+            .when_some(self.dock_of(id).map(|dock| dock.ask_scroll.clone()), |card, scroll| card.track_scroll(&scroll))
+            .flex()
+            .flex_col()
+            .bg(look.color(token::BG_RAISED))
+            .border_b(look.length(token::BORDER_WIDTH))
+            .border_color(look.color(token::BORDER_SUBTLE))
+            .child(ask)
+            .children(pull)
+            .child(preview)
+            .child(actions);
+        labelled(card, Role::Article, format!("Draft: {}", item.name)).into_any_element()
+    }
+
+    /// The draft's words, denser, cut after a few lines with a fade where they run on. A press reads them whole in the sheet.
+    fn draft_preview(&self, job: &str, item: &str, row: &str, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let tall = self.dock_of(job).map(|dock| dock.ask_body_tall.clone()).unwrap_or_default();
+        let most = look.length(token::LEADING_SM) * PREVIEW_LINES;
+        let cut = tall.get() > most;
         let me = cx.entity().downgrade();
         let measure = gpui::canvas(
             move |bounds, _, cx| {
@@ -815,84 +1121,45 @@ impl JobView {
         .top_0()
         .left_0()
         .size_full();
-        let text = div().relative().flex_none().child(SharedString::from(words)).child(measure);
-        let held = item.to_string();
-        let toggle = Rc::new(move |this: &mut Self, _: &mut Window, cx: &mut Context<Self>| this.toggle_draft_body(&held, cx));
-        let shown = div().flex().flex_col().when(!open, |shown| shown.max_h(folded).overflow_hidden()).child(text);
+        let drawn = self.draft_drawn("ask", job, row).unwrap_or_else(|| div().into_any_element());
+        let base = look.color(token::BG_BASE);
+        let fade = cut.then(|| div().absolute().left_0().right_0().bottom_0().h(look.length(token::SPACE_8)).bg(gpui::linear_gradient(180., gpui::linear_color_stop(base.opacity(0.), 0.), gpui::linear_color_stop(base, 1.))));
+        let on = item.to_string();
         let words = div()
             .id("ask-draft-words")
+            .relative()
+            .max_h(most)
+            .overflow_hidden()
             .px(look.length(token::SPACE_3))
-            .py(look.length(token::SPACE_2))
-            .rounded(look.length(token::RADIUS_MD))
-            .bg(look.color(token::BG_SUNKEN))
-            .text_size(look.length(token::TEXT_SM))
-            .line_height(look.length(token::LEADING_SM))
-            .text_color(look.color(token::FG_DEFAULT))
-            .when(open, |words| words.max_h(room * 0.4).overflow_y_scroll())
-            .child(shown);
-        let words = if cut || open {
-            let toggle = toggle.clone();
-            pressed(words.cursor_pointer(), cx, move |this, window, cx| toggle(this, window, cx))
-        } else {
-            words
-        };
-        let words = labelled(words, Role::Group, "Draft");
-        let more = (cut || open).then(|| {
-            let (said, icon) = if open { ("Show less", "chevron-up") } else { ("Show all", "chevron-down") };
-            labelled(
-                pressed(
-                    div()
-                        .id("ask-draft-more")
-                        .flex_none()
-                        .flex()
-                        .items_center()
-                        .gap(look.length(token::SPACE_1))
-                        .h(look.length(token::H_CONTROL_SM))
-                        .px(look.length(token::SPACE_1))
-                        .rounded(look.length(token::RADIUS_SM))
-                        .cursor_pointer()
-                        .tab_index(0)
-                        .border(look.length(token::BORDER_WIDTH))
-                        .border_color(gpui::transparent_black())
-                        .focus_visible(|style| style.border_color(look.color(token::ACCENT)))
-                        .text_size(look.length(token::TEXT_XS))
-                        .text_color(look.color(token::FG_MUTED))
-                        .hover(|style| style.text_color(look.color(token::FG_DEFAULT)))
-                        .child(glyph(look, icon, Size::Small, look.color(token::FG_MUTED)))
-                        .child(said),
-                    cx,
-                    move |this, window, cx| toggle(this, window, cx),
-                ),
-                Role::Button,
-                said,
-            )
-        });
-        div().flex().flex_col().items_start().gap(look.length(token::SPACE_1)).child(div().w_full().child(words)).children(more).into_any_element()
-    }
-
-    fn toggle_draft_body(&mut self, item: &str, cx: &mut Context<Self>) {
-        if let Some(dock) = self.dock_mut() {
-            dock.ask_body_open = if dock.ask_body_open.as_deref() == Some(item) { None } else { Some(item.to_string()) };
-        }
-        cx.notify();
+            .pt(look.length(token::SPACE_2))
+            .pb(look.length(token::SPACE_3))
+            .cursor_pointer()
+            .tooltip(tip("Read it whole"))
+            .child(div().relative().flex_none().child(drawn).child(measure))
+            .children(fade);
+        labelled(pressed(words, cx, move |this, window, cx| this.open_review_on(&on, window, cx)), Role::Group, "Draft").into_any_element()
     }
 
     /// A plan's, a drawing's, a page's or a draft's answers in the card, and under them the note box Ask for changes opens.
     fn card_answers(&self, item: &Item, plan: Option<(usize, String, u32)>, look: &Look, cx: &Context<Self>) -> AnyElement {
         let answers = self.first_answers(item, plan, true, cx);
+        div().flex().flex_col().gap(look.length(token::SPACE_3)).child(answers).children(self.ask_note_box(item, look, cx)).into_any_element()
+    }
+
+    /// The note box Ask for changes opens under the card's answers, while it is open.
+    fn ask_note_box(&self, item: &Item, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let key = ask_note_key(item);
         let page = self.shown.as_ref().and_then(|job| self.pages.get(job));
-        let note = page.filter(|page| page.cards.modes.get(&key) == Some(&Mode::Note)).map(|page| {
+        page.filter(|page| page.cards.modes.get(&key) == Some(&Mode::Note)).map(|page| {
             let held = item.clone();
             let run: Do = Rc::new(move |this, act, window, cx| match act {
                 Act::Send => this.send_ask_note(&held, window, cx),
                 Act::Cancel => this.close_ask_note(&held, window, cx),
                 _ => {}
             });
-            let foot = Foot { ix: SHEET, key: key.clone(), asking: true, archivable: false, openable: false, editable: false, commit: true, route: "/sessions/items/answer", run };
+            let foot = Foot { ix: SHEET, key: key.clone(), asking: true, archivable: false, openable: false, commit: true, route: "/sessions/items/answer", run };
             self.note_under(&foot, true, page, look, cx)
-        });
-        div().flex().flex_col().gap(look.length(token::SPACE_3)).child(answers).children(note).into_any_element()
+        })
     }
 
     /// Ask for changes in the card: its note box opens under the answers, holding what he last typed in it or in the sheet's.
@@ -904,7 +1171,7 @@ impl JobView {
     fn send_ask_note(&mut self, item: &Item, window: &mut Window, cx: &mut Context<Self>) {
         let key = ask_note_key(item);
         let words = self.typed_in(&key, Mode::Note, cx).trim().to_string();
-        if words.is_empty() {
+        if words.is_empty() && self.draft_item_notes(&item.job, &item.id).is_empty() {
             return;
         }
         let extras = self.extras_of(&key, Mode::Note, cx);
@@ -924,6 +1191,20 @@ impl JobView {
         let body = ipc::encode(&AnswerWaiting { session_id: SessionId::carried(one.job().to_string()), item_id: one.item.id.clone(), choice: u32::try_from(at).ok(), text: None, mode: None, fixed: None, extras: Default::default() });
         self.settle_row(&one.item.id, "/sessions/waiting/answer", body.map_err(|why| format!("{why:?}")), window, cx);
         window.focus(&self.dock_focus, cx);
+    }
+
+    /// ⌘ and a number adds that option to the picks of the quiz question in front. It is the registry's tab key, so it is
+    /// taken here, where a round is in front and the card holds the keys, and goes on to the tabs everywhere else.
+    fn on_ask_act(&mut self, act: &crate::keymap::Act, window: &mut Window, cx: &mut Context<Self>) {
+        let taken = act.is("deck_tabs") && self.dock_focus.is_focused(window) && act.digit.is_some_and(|digit| {
+            let Some(id) = self.shown.clone() else { return false };
+            let queue = self.ask_queue(&id, cx);
+            let Some(now) = queue.get(self.front_at(&id, &queue)).cloned() else { return false };
+            now.item.kind == Kind::Quiz && self.quiz_digit(&id, &now.item.id, usize::from(digit), true, window, cx)
+        });
+        if !taken {
+            cx.propagate();
+        }
     }
 
     /// The card's keys: a number answers the option or picks the take, Esc folds the card. The takes keep their own keys.
@@ -958,7 +1239,7 @@ impl JobView {
             }
             // A number picks an option of the round's question in front, unless it is typed in the round's note or Other.
             digit if plain && now.item.kind == Kind::Quiz && self.dock_focus.is_focused(window) && digit.len() == 1 && digit.chars().all(|c| c.is_ascii_digit()) && digit != "0" => {
-                if self.quiz_digit(&id, &now.item.id, digit.parse::<usize>().unwrap_or(0), window, cx) {
+                if self.quiz_digit(&id, &now.item.id, digit.parse::<usize>().unwrap_or(0), false, window, cx) {
                     cx.stop_propagation();
                 }
             }
@@ -981,6 +1262,24 @@ impl JobView {
                 if (1..=count).contains(&n) {
                     cx.stop_propagation();
                     self.answer_queued(&now, n - 1, window, cx);
+                }
+            }
+            // A question Fleet sent as a row takes its numbers as the card's own question does.
+            digit if plain && now.item.kind == Kind::Row && digit.len() == 1 && digit.chars().all(|c| c.is_ascii_digit()) => {
+                let count = {
+                    let (things, _) = self.things(&id, cx);
+                    let row = match thing_for(&things, &now.item.id) {
+                        Some(Thing::Row(row)) => Some(*row),
+                        Some(_) => None,
+                        None => self.needs_of(&id, cx).and_then(|view| view.sections.iter().flat_map(|section| &section.rows).find(|row| row.id == now.item.id)),
+                    };
+                    row.filter(|row| asks_question(row)).map_or(0, |row| row_options(row).len())
+                };
+                let n = digit.parse::<usize>().unwrap_or(0);
+                if (1..=count).contains(&n) {
+                    cx.stop_propagation();
+                    self.answer_row(&now.item.id, n - 1, window, cx);
+                    window.focus(&self.dock_focus, cx);
                 }
             }
             _ => {}

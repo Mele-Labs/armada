@@ -267,6 +267,10 @@ If your change touches `crates/ipc`, the route table in
 | [A prototype drawn for the phone: `get_prototype_pictures` and `get_prototype_picture`](protocol/a-prototype-drawn-for-the-phone.md) |
 | [A Job's branch and worktree in its panes: `get_session_branch_patch` and `search_files?session_id=`](protocol/a-jobs-branch-and-worktree-in-its-panes.md) |
 | [One running task stopped from its row: `stop_running`, and `id` and `pid` on `RunningWork`](protocol/stopping-one-running-task.md) |
+| [A review run stopped: `stop_review_run` and `stopped`](protocol/a-review-run-stopped.md) |
+| [A pull request's file, read whole at its head or its base: `get_pull_request_file_content`](protocol/a-pull-request-file-read-whole-at-its-head-or-base.md) |
+| [A thread on several lines](protocol/a-thread-on-several-lines.md) |
+| [A file in any copy, read and saved: `read_file`, `save_file`, `start_job_with_edit`](protocol/a-file-in-any-copy-read-and-saved.md) |
 | [Open questions](#open-questions) |
 
 ## A pinned note, sent whole: `send_session_note`
@@ -1886,6 +1890,23 @@ The protocol ID moves with `crates/ipc/src` and the operation files, and Pocket'
 **The event stream.** No new event: `mods.changed` carries a project's plugin rows as it carries every other.
 The open risk below is neither better nor worse.
 
+## A draft written as blocks: `propose_draft`'s `blocks`, and a `list` block
+
+Since 4 Dec 2026. `crates/ipc/operations/propose_draft.toml` is the contract; the two forms are `crates/ipc/src/blocks/markdown.rs`.
+**Additive only**: one optional field on the call, one on the draft row, and two block types, `list` and `markdown`, which `write_document` takes too.
+Pocket's copy is generated.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `ProposeDraft.blocks` (`POST /sessions/draft`) | The agent sends | The draft as blocks, one of this and `text`: prose, heading, list, markdown, code, table, callout and quote only. Any other is refused 422 `fleet.draft_refused` naming its id |
+| `SessionRow::Draft.blocks` | Fleet sends | The blocks as the Job wrote them, `text` being their Markdown. Absent for a draft sent as text, and once his Edit replaced the words |
+| `BlockBody::List` `{ type: list, items, ordered? }` | Both | Items one under another, each inline markdown |
+| `BlockBody::Markdown` `{ type: markdown, text }` | Both | Markdown with GFM's tables, kept as written and drawn as the blocks `ipc::blocks::markdown::blocks_of` reads it as. A note on its words, a table cell's or a list item's too, names this block. Refused without `text`. Bridge draws a draft sent as text as one of these, `b1`, holding the text byte for byte |
+
+**The text is the Markdown.** `before`, the revisions, a pull request's link and his Approve are all on `text`, so a Job handed its draft back reads Markdown either way.
+**Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+**The event stream.** No new event: a draft row publishes `session.changed` as before.
+
 ## A thread read cut at a row: `get_job_thread`'s `upto`
 
 Since 12 Nov 2026. `docs/practices/protocol/a-jobs-thread-fleet-folds.md`.
@@ -2705,3 +2726,25 @@ The owner takes a car off the train without asking its Job to withdraw it.
 **Skew.**
 The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 Nothing in Bridge calls it yet.
+
+## One Job for several retro items: `start_lessons_session`
+
+Since 4 Dec 2026.
+`crates/ipc/src/retro_session.rs`, `crates/ipc/operations/start_lessons_session.toml`, `crates/fleet/src/retro/lessons.rs`, `crates/fleet-retro/src/starting.rs`.
+**One operation, two types and three error codes**: `POST /lessons/session`, `StartLessonsSession { lesson_ids }` and `LessonsSessionStarted { lessons, session_id, brief, send_failed? }`, and 422 `fleet.lessons_none_named`, `fleet.lessons_not_open` and `fleet.lessons_in_two_repositories`.
+The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `start_lessons_session` | Bridge writes, Fleet reads | The ids of the open items one Job takes, in the order its brief lists them. Answered with each item `agreed` and its `session_proposed` the one Job, and the brief sent as that Job's first message. Pressed again on items that stand with one Job, it answers with that Job and starts nothing |
+
+Added on the same day, before it landed: `LessonsSessionStarted.filed`, a list of `LessonFiled { lesson_id, how, issue?, why? }` with `FiledHow` `filing`, `filed`, `added` or `refused`, and `RetroItem.for_cleanup` and `RetroItem.cleanup_filing`.
+Where the items' repository keeps a cleanup queue the press is answered at once with each item `filing`, starts no Job, and leaves `session_id` and `brief` empty; each item's `cleanup_filing` on the retro read says where it lands.
+
+**Why.**
+The owner ruled that his retro items tick and one press gives them all to one Job, with Resolve alone kept for one item.
+`concepts/retro.md`, *Agree and disagree*.
+He then ruled that ticked items go to the project's Cleanup Job through beads where the repository keeps a queue.
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.

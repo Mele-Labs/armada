@@ -129,6 +129,17 @@ pub trait Processes: Send + Sync + 'static {
     fn reattach(&self, _session: &str, _sink: Sink) -> Option<Arc<dyn Process>> {
         None
     }
+
+    /// Whether a Job's slot is leased before its process starts, every time. A harness with no
+    /// write gate has nothing that would move it on its first write.
+    fn leases_before_start(&self) -> bool {
+        false
+    }
+
+    /// What the ledger calls the harness a Job started here runs in.
+    fn harness(&self) -> &'static str {
+        adapters::HOSTED_HARNESS
+    }
 }
 
 /// The agent CLI, as a live process under Fleet.
@@ -147,6 +158,8 @@ pub struct ProcessHost {
     port: u16,
     /// Where each Job's scratch folder is: `crate::scratch`.
     attachments: PathBuf,
+    /// The Codex CLI Jobs run on in place of `agent`, where `harness.agent` chose it.
+    codex: Option<String>,
 }
 
 /// The verb the agent's door runs. **The program is this binary's own path**, which only Fleet's
@@ -253,6 +266,7 @@ impl ProcessHost {
             width,
             port: host.port,
             attachments: PathBuf::from(&host.attachments_dir),
+            codex: host.codex_binary.clone(),
         }
     }
 }
@@ -305,11 +319,13 @@ impl Processes for ProcessHost {
         })
         .map_err(|why| why.said())?;
         // A conversation resumed from another directory (a Session moving into
-        // its slot) is not found by the CLI unless it is put where it looks.
+        // its slot) is not found by the CLI unless it is put where it looks. Codex finds its
+        // thread by id from anywhere.
         if let Some(old) = start
             .forking
             .as_deref()
             .or(start.resuming.then_some(start.session.as_str()))
+            .filter(|_| self.codex.is_none())
         {
             adapters::terminal_thread::bring_conversation_to(&self.home, old, &start.directory)
                 .map_err(|why| {
@@ -381,11 +397,18 @@ impl Processes for ProcessHost {
             }
             false => hosted,
         };
-        let launch = self
-            .agent
-            .render_hosted_session(&hosted)
-            .map_err(|why| why.to_string())?;
         keepers_made(&self.keepers, Path::new(&self.home), Path::new(PRIVATE_ROOT))?;
+        let launch = match &self.codex {
+            Some(codex) => adapters::render_codex(
+                &hosted,
+                codex,
+                &self.exe.to_string_lossy(),
+                DOOR_ARGS,
+                &self.keepers.join(format!("{}.codex-thread", start.session)).to_string_lossy(),
+            ),
+            None => self.agent.render_hosted_session(&hosted),
+        }
+        .map_err(|why| why.to_string())?;
         let socket = self.socket_of(&start.session)?;
         let spool = self.keepers.join(format!("{}.spool", start.session));
         // **One keeper per Job**: one still running is adopted or stopped first.
@@ -437,6 +460,17 @@ impl Processes for ProcessHost {
         let spool = self.keepers.join(format!("{session}.spool"));
         let stream = super::kept::connect(&socket)?;
         super::kept::attached(stream, self.agent.clone(), sink, &socket, &spool).ok()
+    }
+
+    fn leases_before_start(&self) -> bool {
+        self.codex.is_some()
+    }
+
+    fn harness(&self) -> &'static str {
+        match self.codex {
+            Some(_) => adapters::CODEX_HARNESS,
+            None => adapters::HOSTED_HARNESS,
+        }
     }
 }
 
@@ -490,6 +524,7 @@ mod tests {
             width: checks_runner::CheckWidth::read(1),
             port: 1,
             attachments: home.path().join("attachments"),
+            codex: None,
         };
 
         host.door_published().expect("written");

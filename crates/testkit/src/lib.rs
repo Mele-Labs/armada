@@ -25,6 +25,7 @@
 
 mod beads;
 mod bucket;
+mod cleanup_queue;
 mod cloudflare;
 mod harness;
 mod judge;
@@ -41,6 +42,7 @@ mod workflow;
 
 pub use beads::{Bead, FakeBeads, FakeBeadsRemote};
 pub use bucket::FakeBucket;
+pub use cleanup_queue::{FakeCleanupQueue, FiledBug};
 pub use cloudflare::{CloudflareCall, FakeCloudflare, FakeCloudflareTokens, FAKE_SUBDOMAIN};
 pub use harness::{FakeHarness, EDITS, READS, REACHES, REPLAYED, RUNS};
 pub use judge::{refusal, FakeJudge};

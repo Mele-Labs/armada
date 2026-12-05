@@ -33,9 +33,12 @@ impl BlockPage {
         let mut rows: Vec<AnyElement> = Vec::new();
         let measure = self.bounds.get(COLUMN).cloned();
         // The requests he holds stand at the top of the notes, or under the header where the notes stand under the words.
-        let requests = self.requests(shape, cx);
+        // A draft's notes go with his Ask for changes, so it has no Send of its own, and the sheet's head is its title.
+        let noted = self.place == super::Place::Noted;
+        let requests = if noted { None } else { self.requests(shape, cx) };
         let (side, under) = if gutter { (requests, None) } else { (None, requests) };
-        rows.push(self.row("~header", self.header(document, shape, cx), side, px(0.), shape, room, measure, cx));
+        let header = if noted { div().into_any_element() } else { self.header(document, shape, cx) };
+        rows.push(self.row("~header", header, side, px(0.), shape, room, measure, cx));
         rows.extend(under.map(|send| div().flex().pt(look.length(token::SPACE_4)).child(send).into_any_element()));
         let lead = document.blocks.first().filter(|first| matches!(first.body, BlockBody::Prose { size: ProseSize::Lead, .. }));
         let mut rest: &[Block] = &document.blocks;
@@ -48,6 +51,8 @@ impl BlockPage {
         }
         for (at, block) in rest.iter().enumerate() {
             let above = match &block.body {
+                // A draft's words start at the top of the sheet's detail, under its own head.
+                _ if at == 0 && self.place == super::Place::Noted => px(0.),
                 BlockBody::Heading { level: 2, .. } => shape.section(),
                 _ if at == 0 => shape.gap() + look.length(token::SPACE_4),
                 _ => shape.gap(),
@@ -93,7 +98,8 @@ impl BlockPage {
         let drawn = if ruled { div().w_full().pt(above).border_t(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_SUBTLE)).child(drawn).into_any_element() } else { drawn };
         match room {
             Room::Narrow => {
-                let notes = self.notes_of(block, shape, cx);
+                let mut notes = self.notes_of(block, shape, cx);
+                notes.extend(self.writing_under(&super::notes::ids_in(block), shape));
                 let under = (!notes.is_empty()).then(|| div().flex().flex_col().gap(look.length(token::SPACE_2)).pt(look.length(token::SPACE_3)).children(notes));
                 self.row(&id, div().flex().flex_col().child(drawn).children(under).into_any_element(), None, above, shape, room, None, cx)
             }
@@ -124,6 +130,7 @@ impl BlockPage {
         let drawn = match &block.body {
             BlockBody::Prose { size, .. } => self.prose(&id, *size, shape, cx),
             BlockBody::Heading { text, level } => self.heading(&id, text, *level, shape),
+            BlockBody::List { items, ordered } => self.list(&id, items, *ordered, shape, cx),
             BlockBody::Callout { title, .. } => self.callout(&id, title.as_deref(), block.tone, shape, cx),
             BlockBody::Quote { cite, .. } => self.quote(&id, cite.as_deref(), shape, cx),
             BlockBody::Code { text, lang, run } => self.code(&id, text, lang.as_deref(), *run, shape, cx),
@@ -135,6 +142,7 @@ impl BlockPage {
             BlockBody::Plugin { snapshot, .. } => self.plugin_card(&id, snapshot.as_ref(), shape, cx),
             BlockBody::Grid { cols, gap, blocks } => self.grid(*cols, *gap, blocks, shape, room, width, cx),
             BlockBody::Stack { direction, gap, align, blocks } => self.stack(*direction, *gap, *align, blocks, shape, room, width, cx),
+            BlockBody::Markdown { .. } => self.markdown(&id, shape, room, width, cx),
         };
         let drawn = match (block.surface, &block.body) {
             // A callout is its own tint; the rest sit on the surface they name.
@@ -215,6 +223,32 @@ impl BlockPage {
             Some(Align::Stretch) | None => base.items_stretch(),
         };
         base.children(children).into_any_element()
+    }
+
+    /// A markdown block: the blocks its Markdown reads as, spaced as typed blocks are where it stands, a section's heading
+    /// with a section's room above it.
+    fn markdown(&self, id: &str, shape: &Rc<Shape>, room: Room, width: Pixels, cx: &Context<Self>) -> AnyElement {
+        let look = &shape.look;
+        let drafted = matches!(self.place, super::Place::Draft | super::Place::Preview);
+        let read = self.marked.get(id).map(Vec::as_slice).unwrap_or_default();
+        let blocks = read.iter().enumerate().map(|(at, block)| {
+            let above = match &block.body {
+                _ if at == 0 => px(0.),
+                _ if drafted => look.length(token::SPACE_3),
+                BlockBody::Heading { level: 2, .. } => shape.section(),
+                _ => shape.gap(),
+            };
+            div().w_full().mt(above).child(self.block(block, shape, room, width, cx)).into_any_element()
+        });
+        let mut blocks: Vec<AnyElement> = blocks.collect();
+        // A paragraph he opened with ↩ stands where he made it, in prose's type, until he types in it.
+        if let Some((after, ghost)) = self.live_ghost(look, cx).filter(|_| self.live.as_ref().is_some_and(|live| live.block == id)) {
+            let at = after.min(blocks.len());
+            let above = if at == 0 { px(0.) } else { shape.gap() };
+            let words = div().w_full().mt(above).text_size(look.length(token::TEXT_BASE)).line_height(gpui::relative(1.6)).text_color(look.color(token::FG_MUTED)).child(ghost);
+            blocks.insert(at, labelled(words.id("blocks-ghost"), Role::Group, "New paragraph").into_any_element());
+        }
+        self.live_wrap(id, div().w_full().flex().flex_col().children(blocks).into_any_element(), cx)
     }
 
     /// The column's width as it was last laid out, or nothing before it was.

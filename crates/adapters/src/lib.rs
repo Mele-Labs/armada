@@ -88,6 +88,8 @@ mod held_forge;
 mod link_site;
 /// A session Bridge hosts: a live process, resumed by id. Since 23.49.
 mod hosted_session;
+mod codex_turns;
+pub use codex_turns::{render_codex, run_turns, CODEX_HARNESS, CODEX_HARNESS_NAME, CODEX_ON_PATH, CODEX_TURNS};
 pub mod quiet_analyzer;
 mod operator_prompt;
 mod inline_comments;
@@ -129,6 +131,7 @@ mod pull_request_comments;
 mod pull_request_detail;
 mod pull_request_diff;
 mod pull_request_facts;
+mod pull_request_file;
 mod pull_request_patch;
 mod pull_request_review;
 mod pull_request_threads;
@@ -206,7 +209,7 @@ mod tests;
 
 pub use annotations::annotation_places;
 pub use build_standing::{
-    branch_in_build, branch_tip, build_made_of, build_merges, fetch_branch, fetch_main, fetch_origin, fetch_pull_head, on_main, origin_branches, position_against_main, tip_under_build, BranchInBuild, BuildMade, BuildMerges,
+    branch_in_build, branch_tip, build_made_of, build_merges, fetch_branch, fetch_main, fetch_origin, fetch_pull_head, on_main, origin_branches, position_against_main, pull_merged_in_build, tip_under_build, BranchInBuild, BuildMade, BuildMerges,
 };
 pub use main_blocked::{delete_files, main_blocked, pull_main, stash_files, MainBlocked};
 pub use ci_workflows::ActionsWorkflows;

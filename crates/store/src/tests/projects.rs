@@ -5,7 +5,11 @@
 use rusqlite::Connection;
 
 use crate::tests::{open, TempDir};
-use crate::{Edited, KeptHolder, KeptProjectRow, KeptRowItem, KeptSession, KeptTaskState, SessionState, LOOSE_PROJECT};
+use crate::{Edited, KeptHolder, KeptMoveBy, KeptProjectRow, KeptRowItem, KeptSession, KeptTaskState, SessionState, LOOSE_PROJECT};
+
+fn moved_by() -> KeptMoveBy {
+    KeptMoveBy::person("2026-12-04T00:00:00.000Z")
+}
 
 fn task_in(manifest: &str, id: &str, title: &str) -> KeptProjectRow {
     KeptProjectRow {
@@ -18,6 +22,7 @@ fn task_in(manifest: &str, id: &str, title: &str) -> KeptProjectRow {
             parent: None,
             issues: Vec::new(),
             pulls: Vec::new(),
+            idea: Default::default(),
         },
     }
 }
@@ -60,7 +65,7 @@ fn what_is_kept_in_a_project_reads_back_after_the_store_is_reopened() {
     store.add_project_row("p1", &task("r1", "Write the page")).unwrap();
     store.add_project_row("p1", &issue("r2", "ABC-12")).unwrap();
     store.add_project_row("p1", &task("r3", "Ship it")).unwrap();
-    assert!(store.set_project_task_state("r3", KeptTaskState::Done, Edited::Now(1)).unwrap());
+    assert!(store.set_project_task_state("r3", KeptTaskState::Done, Edited::Now(1), &moved_by()).unwrap());
     assert!(store.rename_project("p2", "Someday").unwrap());
     drop(store);
 
@@ -75,6 +80,20 @@ fn what_is_kept_in_a_project_reads_back_after_the_store_is_reopened() {
         parent: None,
         issues: Vec::new(),
         pulls: Vec::new(),
+        // The tick is a move, by him, and the stage follows the state.
+        idea: crate::KeptTaskIdea {
+            stage: crate::KeptStage::Done,
+            last_move: Some(crate::KeptIdeaMove {
+                id: "m1".to_string(),
+                from: crate::KeptStage::Idea,
+                to: crate::KeptStage::Done,
+                by: crate::KeptMoveKind::Person,
+                detail: String::new(),
+                at: "2026-12-04T00:00:00.000Z".to_string(),
+                undone: false,
+            }),
+            ..Default::default()
+        },
     };
     assert_eq!(kept.projects[0].rows, [task("r1", "Write the page"), issue("r2", "ABC-12"), done]);
     assert!(kept.projects[1].rows.is_empty());
@@ -163,7 +182,7 @@ fn a_task_edit_and_tick_reach_no_issue_row_and_a_deleted_project_takes_its_rows(
     store.add_project_row("p1", &issue("r1", "7")).unwrap();
     store.add_project_row(LOOSE_PROJECT, &task("l", "Loose")).unwrap();
     assert!(!store.edit_project_task("r1", Some("Title"), Some(""), Edited::Now(1)).unwrap());
-    assert!(!store.set_project_task_state("r1", KeptTaskState::Done, Edited::Now(1)).unwrap());
+    assert!(!store.set_project_task_state("r1", KeptTaskState::Done, Edited::Now(1), &moved_by()).unwrap());
     assert!(store.delete_project("p1").unwrap());
     assert!(!store.delete_project("p1").unwrap());
     assert!(store.projects().unwrap().projects.is_empty());
@@ -198,7 +217,7 @@ fn a_held_task_reads_back_with_its_job_and_the_job_title_and_a_tick_lets_it_go()
     store.add_project_row("p1", &task("r1", "Sign the build")).unwrap();
     store.add_project_row("p1", &task("r2", "Ship it")).unwrap();
     store.add_project_row(LOOSE_PROJECT, &task("r3", "Loose")).unwrap();
-    store.hold_project_tasks("s1", &["r1".to_string(), "r3".to_string()]).unwrap();
+    store.hold_project_tasks("s1", &["r1".to_string(), "r3".to_string()], &moved_by()).unwrap();
     drop(store);
 
     let mut store = open(&dir);
@@ -211,7 +230,7 @@ fn a_held_task_reads_back_with_its_job_and_the_job_title_and_a_tick_lets_it_go()
     assert_eq!(state(&store, "r3"), held, "a loose task is held as any is");
     assert_eq!(state(&store, "r2"), KeptTaskState::Open, "a task no Job named stays open");
 
-    assert!(store.set_project_task_state("r1", KeptTaskState::Done, Edited::Now(1)).unwrap());
+    assert!(store.set_project_task_state("r1", KeptTaskState::Done, Edited::Now(1), &moved_by()).unwrap());
     assert_eq!(state(&store, "r1"), KeptTaskState::Done, "a tick drops the hold");
 }
 
@@ -222,12 +241,12 @@ fn what_a_job_asked_about_is_grouped_by_project_and_the_loose_ones_come_last() {
     store.add_project("p1", "Launch", "2026-10-26T10:00:01.000Z").unwrap();
     store.add_project_row(LOOSE_PROJECT, &task("l", "Loose")).unwrap();
     store.add_project_row("p1", &task("a", "A")).unwrap();
-    store.hold_project_tasks("s1", &["l".to_string(), "a".to_string()]).unwrap();
-    assert_eq!(store.ask_held_project_tasks("s1", "2026-10-26T11:00:00.000Z").unwrap(), 2);
+    store.hold_project_tasks("s1", &["l".to_string(), "a".to_string()], &moved_by()).unwrap();
+    assert_eq!(store.ask_held_project_tasks("s1", "2026-10-26T11:00:00.000Z", &moved_by()).unwrap(), 2);
 
     let asked = store.asked_project_tasks("s1").unwrap();
     assert_eq!(asked.iter().map(|one| (one.project_id.as_str(), one.project_name.as_str())).collect::<Vec<_>>(), [("p1", "Launch"), ("", "")]);
-    assert_eq!(store.settle_asked_project_tasks("s1", LOOSE_PROJECT, true).unwrap(), 1);
+    assert_eq!(store.settle_asked_project_tasks("s1", LOOSE_PROJECT, true, &moved_by()).unwrap(), 1);
     assert_eq!(state_of(&store, "l"), KeptTaskState::Done);
 }
 
@@ -334,10 +353,10 @@ fn a_merge_asks_about_an_open_or_held_task_once_and_leaves_a_done_one_alone() {
     store.add_project_row(LOOSE_PROJECT, &task("loose", "loose")).unwrap();
     store.link_task_pull("loose", 42).unwrap();
     store.link_task_pull("other", 43).unwrap();
-    store.hold_project_tasks("s1", &["held".to_string()]).unwrap();
-    store.set_project_task_state("done", KeptTaskState::Done, Edited::Now(1)).unwrap();
+    store.hold_project_tasks("s1", &["held".to_string()], &moved_by()).unwrap();
+    store.set_project_task_state("done", KeptTaskState::Done, Edited::Now(1), &moved_by()).unwrap();
 
-    let moved = store.ask_pulled_project_tasks("m1", 42, "2026-10-26T11:00:00.000Z").unwrap();
+    let moved = store.ask_pulled_project_tasks("m1", 42, "2026-10-26T11:00:00.000Z", &moved_by()).unwrap();
     assert_eq!(moved.len(), 4, "the open, held, other and loose tasks moved: {moved:?}");
     assert!(moved.contains(&"s1".to_string()) && moved.iter().filter(|one| one.is_empty()).count() == 3, "{moved:?}");
     assert_eq!(state_of(&store, "open"), KeptTaskState::Asked(None), "asked with no Job to name");
@@ -345,11 +364,11 @@ fn a_merge_asks_about_an_open_or_held_task_once_and_leaves_a_done_one_alone() {
     assert!(matches!(state_of(&store, "held"), KeptTaskState::Asked(Some(holder)) if holder.session == "s1"));
     assert_eq!(state_of(&store, "done"), KeptTaskState::Done);
 
-    store.set_project_task_state("open", KeptTaskState::Open, Edited::Now(1)).unwrap();
-    assert!(store.ask_pulled_project_tasks("m1", 42, "2026-10-26T11:05:00.000Z").unwrap().is_empty(), "the same merge asks once");
+    store.set_project_task_state("open", KeptTaskState::Open, Edited::Now(1), &moved_by()).unwrap();
+    assert!(store.ask_pulled_project_tasks("m1", 42, "2026-10-26T11:05:00.000Z", &moved_by()).unwrap().is_empty(), "the same merge asks once");
     assert_eq!(state_of(&store, "open"), KeptTaskState::Open, "so a task kept open stays open");
-    assert!(store.ask_pulled_project_tasks("m2", 43, "2026-10-26T11:05:00.000Z").unwrap().is_empty(), "not another repository's");
-    assert_eq!(store.ask_pulled_project_tasks("m1", 43, "2026-10-26T11:06:00.000Z").unwrap().len(), 0, "its other pull request already asked about it");
+    assert!(store.ask_pulled_project_tasks("m2", 43, "2026-10-26T11:05:00.000Z", &moved_by()).unwrap().is_empty(), "not another repository's");
+    assert_eq!(store.ask_pulled_project_tasks("m1", 43, "2026-10-26T11:06:00.000Z", &moved_by()).unwrap().len(), 0, "its other pull request already asked about it");
 }
 
 fn issue_links(store: &crate::Store, task: &str) -> Vec<(String, String)> {
@@ -396,7 +415,7 @@ fn moving_a_task_to_another_repository_takes_its_subtasks_and_leaves_its_links_w
         store.link_task_issue(one, "ABC-12").unwrap();
         store.link_task_pull(one, 42).unwrap();
     }
-    store.hold_project_tasks("s1", &["p".to_string()]).unwrap();
+    store.hold_project_tasks("s1", &["p".to_string()], &moved_by()).unwrap();
 
     assert!(store.move_project_task_repository("p", "m2").unwrap());
     assert_eq!(find(&store, "p").manifest_id, "m2");
@@ -434,7 +453,7 @@ fn a_link_kept_before_links_named_their_repository_is_its_tasks_and_stays_there_
     assert!(store.move_project_task_repository("t", "m2").unwrap());
     assert_eq!(issue_links(&store, "t"), [("7".to_string(), "m1".to_string())], "still the one it was linked in");
     assert_eq!(pull_links(&store, "t"), [(42, "m1".to_string())]);
-    assert_eq!(store.ask_pulled_project_tasks("m1", 42, "2026-10-26T11:00:00.000Z").unwrap().len(), 1, "its merge in m1 asks");
+    assert_eq!(store.ask_pulled_project_tasks("m1", 42, "2026-10-26T11:00:00.000Z", &moved_by()).unwrap().len(), 1, "its merge in m1 asks");
 }
 
 #[test]
@@ -447,10 +466,10 @@ fn a_merge_asks_by_the_repository_a_pull_request_was_linked_in_after_its_task_mo
     store.link_task_pull("u", 42).unwrap();
     assert!(store.move_project_task_repository("t", "m2").unwrap());
 
-    assert_eq!(store.ask_pulled_project_tasks("m2", 42, "2026-10-26T11:00:00.000Z").unwrap().len(), 1, "m2's 42 asks only the task linked to it in m2");
+    assert_eq!(store.ask_pulled_project_tasks("m2", 42, "2026-10-26T11:00:00.000Z", &moved_by()).unwrap().len(), 1, "m2's 42 asks only the task linked to it in m2");
     assert_eq!(state_of(&store, "u"), KeptTaskState::Asked(None));
     assert_eq!(state_of(&store, "t"), KeptTaskState::Open, "the same number in the repository it moved to is not its pull request");
-    assert_eq!(store.ask_pulled_project_tasks("m1", 42, "2026-10-26T11:01:00.000Z").unwrap().len(), 1, "m1's 42 still asks it");
+    assert_eq!(store.ask_pulled_project_tasks("m1", 42, "2026-10-26T11:01:00.000Z", &moved_by()).unwrap().len(), 1, "m1's 42 still asks it");
     assert_eq!(state_of(&store, "t"), KeptTaskState::Asked(None));
 }
 
@@ -465,16 +484,16 @@ fn letting_go_of_a_task_frees_it_and_the_subtasks_the_same_job_held_and_no_other
     }
     let hold = |store: &mut crate::Store, job: &str, rows: &[&str]| {
         let rows: Vec<String> = rows.iter().map(|one| one.to_string()).collect();
-        store.hold_project_tasks(job, &rows).unwrap();
+        store.hold_project_tasks(job, &rows, &moved_by()).unwrap();
     };
     hold(&mut store, "s1", &["p", "a"]);
     hold(&mut store, "s2", &["b"]);
 
-    assert_eq!(store.free_held_project_task("p").unwrap(), 2);
+    assert_eq!(store.free_held_project_task("p", &moved_by()).unwrap(), 2);
     assert_eq!(state_of(&store, "p"), KeptTaskState::Open);
     assert_eq!(state_of(&store, "a"), KeptTaskState::Open);
     assert!(matches!(state_of(&store, "b"), KeptTaskState::Held(holder) if holder.session == "s2"), "another Job's subtask stays held");
-    assert_eq!(store.free_held_project_task("p").unwrap(), 0, "a task nobody holds changes nothing");
+    assert_eq!(store.free_held_project_task("p", &moved_by()).unwrap(), 0, "a task nobody holds changes nothing");
 }
 
 /// The store as it stood before projects spanned repositories: the five migrations that made its tables.
@@ -632,10 +651,10 @@ fn a_replayed_tick_and_a_replayed_move_leave_what_was_done_here_since() {
         store.add_project_row("p1", &task(id, id)).unwrap();
     }
 
-    store.set_project_task_state("a", KeptTaskState::Done, Edited::Now(100)).unwrap();
-    store.set_project_task_state("a", KeptTaskState::Open, Edited::Replayed(50)).unwrap();
+    store.set_project_task_state("a", KeptTaskState::Done, Edited::Now(100), &moved_by()).unwrap();
+    store.set_project_task_state("a", KeptTaskState::Open, Edited::Replayed(50), &moved_by()).unwrap();
     assert_eq!(state_of(&store, "a"), KeptTaskState::Done, "older than the tick here");
-    store.set_project_task_state("a", KeptTaskState::Open, Edited::Replayed(150)).unwrap();
+    store.set_project_task_state("a", KeptTaskState::Open, Edited::Replayed(150), &moved_by()).unwrap();
     assert_eq!(state_of(&store, "a"), KeptTaskState::Open);
 
     store.move_project_row("a", None, 2, None, Edited::Now(100)).unwrap();

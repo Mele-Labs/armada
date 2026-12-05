@@ -188,6 +188,8 @@ pub struct Fleet {
     /// a row the store says is going that is not here died with the process that held it
     /// (`crate::review_runs`).
     review_going: Mutex<std::collections::BTreeSet<String>>,
+    /// The stop each going review run listens for, by the same key. Never written down — `crate::review_runs`.
+    review_stops: crate::review_runs::Stops,
     /// Whom each slot far behind its base was told to merge it. Never written down — `crate::behind_bay`.
     behind_told: crate::behind_bay::BehindTold,
     /// Which taught words were searched for an address in which repository. Never written down — `crate::teaching`.
@@ -249,6 +251,8 @@ pub struct Fleet {
     /// When `origin main` was last fetched, for `get_fleet_build`. Nothing else
     /// of the build is held: the files `scripts/restart` leaves are the record.
     building: crate::building::Building,
+    /// The build this process is, read as it started. See [`crate::running_build`].
+    running_build: crate::running_build::RunningBuild,
     /// The offers' check, one at a time, and what was last said of them. Never written down: the offers are in the store — `crate::previewing`.
     previewing: crate::previewing::Previewing,
     /// The mod list as last published. Never written down: a rescan after a

@@ -12,7 +12,7 @@ use crate::under_review::as_written;
 
 pub(crate) const QUERY: &str = "query($owner:String!,$name:String!,$number:Int!){\
     repository(owner:$owner,name:$name){pullRequest(number:$number){\
-    reviewThreads(first:100){nodes{id isResolved isOutdated path line diffSide \
+    reviewThreads(first:100){nodes{id isResolved isOutdated path line startLine diffSide \
     comments(first:50){nodes{id author{__typename login} createdAt lastEditedAt body}}}}}}}";
 
 /// `// ""` on every field so a `null` cannot stop jq mid-stream. A thread whose line is `null`
@@ -21,7 +21,7 @@ const REDUCTION: &str = "\
     .data.repository.pullRequest.reviewThreads.nodes[]? | \
     ([\"thread\", (.id // \"\"), ((.isResolved // false) | tostring), \
       ((.isOutdated // false) | tostring), (.path // \"\"), ((.line // \"\") | tostring), \
-      (.diffSide // \"\")], \
+      ((.startLine // \"\") | tostring), (.diffSide // \"\")], \
      (.comments.nodes[]? | \
       [\"tc\", (.id // \"\"), (.author.login // \"\"), (.author.__typename // \"\"), (.createdAt // \"\"), \
        (.lastEditedAt // \"\"), (.body // \"\")])) \
@@ -65,6 +65,12 @@ pub(crate) fn read(in_repo: &str, pull_request: &str) -> Option<Vec<ReviewThread
     Some(threads_folded(&lines))
 }
 
+/// The first line of a thread on a range: one before its line, and none where it has no line or
+/// is on that one line alone.
+pub(crate) fn ranged(start: Option<u64>, line: Option<u64>) -> Option<u64> {
+    start.filter(|start| line.is_some_and(|line| *start < line))
+}
+
 /// The records the reduction printed, as threads. Split from [`read`] so a test hands it what jq
 /// prints and needs no forge. A thread with nothing said on it is dropped: it has no first
 /// comment to draw, and the forge does not keep one.
@@ -76,15 +82,14 @@ pub(crate) fn threads_folded(lines: &[String]) -> Vec<ReviewThreadFacts> {
         let mut next = || field.next().unwrap_or_default();
         match tag.as_str() {
             "thread" => {
-                let (id, resolved, outdated, path, line, side) =
-                    (next(), next(), next(), next(), next(), next());
+                let (id, resolved, outdated, path, line, start, side) =
+                    (next(), next(), next(), next(), next(), next(), next());
+                let line = line.parse::<u64>().ok().filter(|_| outdated != "true");
                 threads.push(ReviewThreadFacts {
                     id,
                     path,
-                    line: line
-                        .parse::<u64>()
-                        .ok()
-                        .filter(|_| outdated != "true"),
+                    line,
+                    start_line: ranged(start.parse::<u64>().ok(), line),
                     side: match side.as_str() {
                         "LEFT" => DiffSide::Left,
                         _ => DiffSide::Right,

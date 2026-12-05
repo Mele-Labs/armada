@@ -91,7 +91,7 @@ pub(super) const HARNESS: &[Entry] = &[
         key: HARNESS_AGENT.0,
         section: Section::Harness,
         title: "Agent",
-        description: "Which agent CLI Drones, the Judge and Jobs run as.",
+        description: "Which agent CLI Jobs run as. Drones, the Judge and the scout run on the first.",
         kind: Kind::Choice(Options::Harnesses),
         shipped: Shipped::Supplied,
         applies: Applies::AtRestart,

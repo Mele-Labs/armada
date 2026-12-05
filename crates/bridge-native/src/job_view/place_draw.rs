@@ -448,8 +448,8 @@ impl JobView {
                     Zone::Story => self.pane_story(&id, window, cx),
                     Zone::Changes => self.pane_changes(&id, look, cx),
                     // Each with nothing to list draws its harbour picture and no words.
-                    Zone::Pulls => self.pane_pulls(&id, look, cx).or_else(|| Some(empty_place(look, Scene::Berth))),
-                    Zone::Issues => self.pane_issues(&id, look, cx).or_else(|| Some(empty_place(look, Scene::Buoy))),
+                    Zone::Pulls => self.pane_pulls(&id, look, window, cx).or_else(|| Some(empty_place(look, Scene::Berth))),
+                    Zone::Issues => self.pane_issues(&id, look, window, cx).or_else(|| Some(empty_place(look, Scene::Buoy))),
                     Zone::Jobs => self.pane_jobs(&id, look, cx).or_else(|| Some(empty_place(look, Scene::Harbour))),
                     Zone::Ledger => self.pane_ledger(&id, look, cx),
                     Zone::Files => Some(self.pane_files(&id, look, cx)),
@@ -661,6 +661,9 @@ impl JobView {
             self.focus_story(window, cx);
         } else if held.kind == "qa" {
             self.focus_questions(window, cx);
+        } else if let Some(view) = self.shown.clone().and_then(|job| self.view_id_of(&job, &held)) {
+            // A pull request's tab takes [ ] and Esc, as it does when its row in the list is pressed.
+            self.front_pull(&view, window, cx);
         }
     }
 

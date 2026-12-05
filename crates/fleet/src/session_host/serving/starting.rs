@@ -103,12 +103,13 @@ impl Fleet {
             }
             self.hosts().of(&id).state().proposal = super::super::proposing::ProposalState::begin(person);
         }
+        let harness = self.hosts().processes().harness();
         {
             let mut store = self.store().lock().await;
             store
                 .keep_session(&KeptSession {
                     id: id.clone(),
-                    harness: String::from(adapters::HOSTED_HARNESS),
+                    harness: String::from(harness),
                     origin: String::from("bridge"),
                     manifest_id: manifest.clone(),
                     cwd,

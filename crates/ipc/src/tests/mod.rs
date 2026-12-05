@@ -123,6 +123,9 @@ mod part_questions;
 mod blocks;
 /// A plugin's card, read and put in its place by what the plugin answered.
 mod plugin_blocks;
+/// A draft's blocks and their Markdown, each read back as the other.
+mod block_markdown;
+mod item_notes;
 mod sketch;
 mod sketch_answers;
 mod document_answers;

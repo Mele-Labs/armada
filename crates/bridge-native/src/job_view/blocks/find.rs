@@ -5,9 +5,10 @@
 
 use std::ops::Range;
 
-use gpui::{Context, HighlightStyle, SharedString, StyledText};
+use gpui::{prelude::*, AnyElement, Context, HighlightStyle, Hsla, SharedString, StyledText};
 
 use super::cards::snapshot_facts;
+use super::selectable::Selectable;
 use super::{key_of, BlockPage};
 use crate::look::{token, Look};
 use ipc::blocks::BlockBody;
@@ -59,12 +60,13 @@ impl BlockPage {
     fn pieces(&self) -> Vec<(String, Words)> {
         let Some(document) = self.document().cloned() else { return Vec::new() };
         let mut out = vec![(TITLE.to_string(), Words::Plain(document.title.clone()))];
-        for block in document.every_block() {
+        for block in self.every() {
             let key = key_of(block);
             let plain = |what: &str, words: &str| (piece(&key, what), Words::Plain(words.to_string()));
             match &block.body {
                 BlockBody::Heading { text, .. } => out.push(plain("h", text)),
                 BlockBody::Prose { .. } => out.push((key.clone(), Words::View)),
+                BlockBody::List { items, .. } => out.extend((0..items.len()).map(|at| (format!("{key}/{at}"), Words::View))),
                 BlockBody::Callout { title, .. } => {
                     out.extend(title.as_deref().map(|title| plain("t", title)));
                     out.push((key.clone(), Words::View));
@@ -107,10 +109,16 @@ impl BlockPage {
                         out.extend(facts.line.as_deref().map(|line| plain("cl", line)));
                     }
                 }
-                BlockBody::Chart { .. } | BlockBody::Grid { .. } | BlockBody::Stack { .. } => {}
+                // A markdown block's words are those of the blocks it reads as, which follow it.
+                BlockBody::Chart { .. } | BlockBody::Grid { .. } | BlockBody::Stack { .. } | BlockBody::Markdown { .. } => {}
             }
         }
         out
+    }
+
+    /// The key of every piece of words the page draws, in reading order.
+    pub(super) fn pieces_order(&self) -> Vec<String> {
+        self.pieces().into_iter().map(|(key, _)| key).collect()
     }
 
     /// Every match of the words, in reading order, and the page at the first.
@@ -120,9 +128,10 @@ impl BlockPage {
         let wanted = self.query.to_lowercase();
         if !wanted.is_empty() {
             for (key, words) in self.pieces() {
-                let text = match words {
-                    Words::Plain(text) => text,
-                    Words::View => match self.texts.get(&key) {
+                let text = match (self.live_words(&key, cx), words) {
+                    (Some(live), _) => live,
+                    (None, Words::Plain(text)) => text,
+                    (None, Words::View) => match self.texts.get(&key) {
                         Some(state) => state.read(cx).rendered_text().as_str().to_string(),
                         None => continue,
                     },
@@ -139,17 +148,58 @@ impl BlockPage {
         self.go_to_match(cx);
     }
 
-    /// Plain words, with the find's matches in them marked as a text view marks them.
-    pub(super) fn marked(&self, key: &str, words: &str, look: &Look) -> StyledText {
-        let ink = look.color(token::STATUS_AWAITING_REVIEW);
-        let marks: Vec<(Range<usize>, HighlightStyle)> = self
-            .matches
-            .iter()
+    /// Plain words, with the find's matches in them marked as a text view marks them. Words that take notes are drawn so
+    /// he can select them, with the notes on them marked in their hue.
+    pub(super) fn marked(&self, key: &str, words: &str, look: &Look) -> AnyElement {
+        self.marked_within(key, words, look, gpui::Point::default())
+    }
+
+    /// Marked words a press or a drag still lands on `reach` round them: a table cell's, its padding.
+    pub(super) fn marked_within(&self, key: &str, words: &str, look: &Look, reach: gpui::Point<gpui::Pixels>) -> AnyElement {
+        // The draft he edits draws its own words, the notes and matches on them.
+        if let Some(live) = self.live_piece(key, look, self.marks_of(key, usize::MAX, look), reach) {
+            return live;
+        }
+        let marks = self.marks_of(key, words.len(), look);
+        let text = SharedString::from(words.to_string());
+        let styled = StyledText::new(text.clone()).with_highlights(flat(marks));
+        match self.gutter.words.get(key).filter(|_| self.plain.contains_key(key)) {
+            Some(laid) => {
+                let order = self.first_order + self.plain.get(key).map_or(0, |(at, _)| *at);
+                Selectable::new(SharedString::from(format!("blocks-words:{key}")), styled, text, laid.clone(), order).reach(reach).into_any_element()
+            }
+            None => styled.into_any_element(),
+        }
+    }
+
+    /// The notes and the find's matches on the words kept under `key`, `len` long, each in its hue.
+    pub(super) fn marks_of(&self, key: &str, len: usize, look: &Look) -> Vec<(Range<usize>, Hsla)> {
+        let found = look.color(token::STATUS_AWAITING_REVIEW);
+        let mut marks: Vec<(Range<usize>, Hsla)> = Vec::new();
+        for note in self.world.notes.iter().flatten() {
+            if let Some((_, range)) = self.placed.get(&note.thread).filter(|(on, range)| on == key && range.end <= len) {
+                let lit = self.lit.as_deref() == Some(note.thread.as_str());
+                marks.push((range.clone(), super::note_ink(look, note.request).opacity(if lit { 0.4 } else { 0.2 })));
+            }
+        }
+        for (at, (_, range)) in self.matches.iter().enumerate().filter(|(_, (on, range))| on == key && range.end <= len) {
+            marks.push((range.clone(), found.opacity(if at == self.at_match { 0.75 } else { 0.3 })));
+        }
+        marks
+    }
+
+    /// Each plain piece of words a note can be on, by its key, with its place in reading order and its words: all but
+    /// the document's title and a card's line, which say what the card's Job or pull request is doing now.
+    pub(super) fn notable(&self) -> Vec<(String, (u64, String))> {
+        self.pieces()
+            .into_iter()
             .enumerate()
-            .filter(|(_, (on, range))| on == key && range.end <= words.len())
-            .map(|(at, (_, range))| (range.clone(), HighlightStyle { background_color: Some(ink.opacity(if at == self.at_match { 0.75 } else { 0.3 })), ..Default::default() }))
-            .collect();
-        StyledText::new(SharedString::from(words.to_string())).with_highlights(marks)
+            .filter_map(|(at, (key, words))| match words {
+                // The draft's words he edits are the editor's to select.
+                Words::Plain(text) if key != TITLE && !key.ends_with("#cl") && self.live_key(&key).is_none() => Some((key, (at as u64, text))),
+                _ => None,
+            })
+            .collect()
     }
 
     /// The next match, or with `by` -1 the one before, round the ends.
@@ -188,4 +238,22 @@ impl BlockPage {
         }
         Some(if self.matches.is_empty() { "No matches".to_string() } else { format!("{} of {}", self.at_match + 1, self.matches.len()) })
     }
+}
+
+/// Marks laid on words as one run each, where they meet the later one over the earlier: a found word over a note.
+fn flat(marks: Vec<(Range<usize>, Hsla)>) -> Vec<(Range<usize>, HighlightStyle)> {
+    let mut edges: Vec<usize> = marks.iter().flat_map(|(range, _)| [range.start, range.end]).collect();
+    edges.sort_unstable();
+    edges.dedup();
+    let mut out: Vec<(Range<usize>, HighlightStyle)> = Vec::new();
+    for pair in edges.windows(2) {
+        let (from, to) = (pair[0], pair[1]);
+        let Some((_, ink)) = marks.iter().rev().find(|(range, _)| range.start <= from && to <= range.end) else { continue };
+        let style = HighlightStyle { background_color: Some(*ink), ..Default::default() };
+        match out.last_mut() {
+            Some((last, kept)) if last.end == from && *kept == style => last.end = to,
+            _ => out.push((from..to, style)),
+        }
+    }
+    out
 }

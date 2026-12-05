@@ -103,7 +103,7 @@ impl Fleet {
         let moved: Vec<KeptMarginThread> = threads
             .into_iter()
             .filter_map(|mut thread| {
-                let found = passage_found(path, html, &thread.quote);
+                let found = passage_found(path, html, thread.block.as_deref(), &thread.quote);
                 let (gone, section) = match found {
                     Some(section) => (false, section.or_else(|| thread.section.clone())),
                     None => (true, thread.section.clone()),
@@ -134,7 +134,8 @@ impl Fleet {
             .filter(|note| !note.text.trim().is_empty())
             .map(|note| {
                 let passage = note.on.as_ref().map(|on| on.quote.trim().to_string()).filter(|quote| !quote.is_empty());
-                let section = passage.as_deref().and_then(|quote| passage_found(&page.path, &html, quote)).flatten();
+                let block = note.on.as_ref().map(|on| on.block.as_str());
+                let section = passage.as_deref().and_then(|quote| passage_found(&page.path, &html, block, quote)).flatten();
                 KeptMarginNote { thread: None, section, passage, note: note.text.trim().to_string() }
             })
             .collect();

@@ -1,8 +1,9 @@
 //! A document a Job wrote as blocks: its card in the thread, a miniature of its first blocks; then read in the reader,
 //! its controls on one row, the request he holds ready to send, notes level with their words, the contents in a menu,
 //! code to copy and run, find, a comment on selected words, and a pick sent from its takes; then a longer one, the
-//! design page written as blocks, with wide tables, prose beside code and two pull request cards. The documents are the
-//! mock's (`blocks-check-bay.json`, `blocks-better-way-of-working.json`).
+//! design page written as blocks, with wide tables, prose beside code and two pull request cards. The review sheet is
+//! `blocks_review`'s, a walk of its own so each plays inside Fleet's budget. The documents are the mock's
+//! (`blocks-check-bay.json`, `blocks-better-way-of-working.json`).
 
 use super::{press_on, step, Step, Verb};
 
@@ -40,7 +41,7 @@ pub static STEPS: &[Step] = &[
     step("Esc shuts find", Verb::Key("escape"), "button", "Find"),
     step("Back at the cards on the train", Verb::Lead("region", PAGE), "group", TRAIN),
     step("Words selected lower on the page bring a small bar just above them", Verb::Select("group", RUNS), "toolbar", "Selected words"),
-    step("Comment opens the note box under the words", Verb::PressOn("button", "Comment"), "textbox", "Comment"),
+    step("Comment opens its card in the gutter, level with the words", Verb::PressOn("button", "Comment"), "textbox", "Comment"),
     step("Every key goes to the box: D, R and S are letters while he types", Verb::Typed("Does this read right"), "textbox", "Comment"),
     step("Esc closes the box, and what he wrote is kept", Verb::Key("escape"), "toolbar", "Reader acts"),
     step("The contents again", Verb::Open("button", "Contents"), "menu", "Contents"),
