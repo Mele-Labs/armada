@@ -10,7 +10,7 @@ use gpui::{
     div, img, prelude::*, px, relative, AnyElement, App, Context, DismissEvent, ElementId, Entity, FocusHandle, FontWeight, HighlightStyle, ObjectFit, Render, Role, SharedString, Subscription, Task,
     Window,
 };
-use gpui_component::input::{Editor, EditorState, InputEvent, Position, RangeDecoration, RangeDecorationCollection, RangeDecorationStyle};
+use gpui_component::input::{Editor, EditorState, InputEvent, Position, RangeDecoration, RangeDecorationCollection, RangeDecorationStyle, RopeExt};
 use gpui_component::text::{TextView, TextViewStyle};
 
 use super::colour;
@@ -231,8 +231,8 @@ impl Viewer {
                         let text = editor.text().clone();
                         let rows = text.lines_len();
                         let (first, last) = ((from as usize).saturating_sub(1).min(rows.saturating_sub(1)), (to as usize).saturating_sub(1).min(rows.saturating_sub(1)));
-                        let start = gpui_component::input::RopeExt::line_start_offset(&text, first);
-                        let end = gpui_component::input::RopeExt::line_end_offset(&text, last);
+                        let start = text.line_start_offset(first);
+                        let end = text.line_end_offset(last);
                         let marks = editor.create_range_decorations_collection(vec![RangeDecoration::new(start..end).with_style(RangeDecorationStyle::Fill).with_color(fill)], cx);
                         editor.set_cursor_position(Position { line: first as u32, character: 0 }, window, cx);
                         marks
