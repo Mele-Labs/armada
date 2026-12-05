@@ -16,5 +16,5 @@ pub static STEPS: [Step; 12] = [
     press_on("Confirm on the ghost takes the stage the Job proposed: the card moves into Landed and the ghost goes", "button", "Confirm, Price tiers page", "listitem", "Price tiers page"),
     step("In your build, a card keeps a place for the test chip, filled here by a passing test", Verb::Look, "status", "Test Passing"),
     step("A card Fleet has no test word for keeps the same place empty, so the Sign off buttons line up", Verb::Look, "button", "Sign off, Resize the sidebar"),
-    press_on("Sign off moves the idea to Done", "button", "Sign off, Retry a failed upload", "listitem", "Retry a failed upload"),
+    step("Sign off moves the idea to Done: its card leaves In your build, and Done stays out of the board until its filter shows it", Verb::Gone, "button", "Sign off, Retry a failed upload"),
 ];
