@@ -378,8 +378,11 @@ A call runs as a tracker mod's does, by the same code, with the same bounds of 3
 `{credential}` is filled into `env`, `arguments`, `headers` and `body`, and never into `argv`, `server` or `url`, which a process list or a log would show.
 A cli call takes `env` as an mcp call does, the variables set on the program, so a command line tool that reads its token from the environment can be called.
 A recipe that uses it names a credential.
+A call is tagged `transport`, `cli`, `http` or `mcp`.
 An HTTP call is a `GET` or a `POST`, to an `https://` address or to this machine.
-What `map` prints is read as one `MetricAnswer { rows, picture? }`, each row a `label`, a `value` that is a number or words, and optionally `unit`, `at` and `link`.
+What `map` prints is read as one `MetricAnswer { rows, picture? }`, or as a bare array of rows, each row a `label`, a `value` that is a number or words, and optionally `unit`, `at` and `link`.
+A map that prints neither shape is refused with a why that names both, `{rows: [{label, value, link?}]}` and `[{label, value, link?}]`.
+Where an HTTP call's body is not JSON, `map` is given `{"status": <HTTP status code>, "text": "<body as text>"}` instead.
 Rows that carry `at` are a series.
 `picture` is offered only where an answer gives one.
 
@@ -401,3 +404,87 @@ A recipe that cannot read is refused 422 `fleet.metric_unreadable` with the scru
 `try_metric` runs a recipe once and keeps nothing.
 These routes have no agent door: the librarian's Job reaches `save_metric`'s work through Fleet directly.
 The wire change moves the protocol ID with `crates/ipc/src`, the operation files, the route table and `classic-final:packages/protocol/src`.
+
+## What a Job proposes
+
+A Job reaches only its own project, the one its session stands in, so no Job act names a project.
+Fleet places the Job by its connection, or by `session_id` where the connection places none, and reads the project off its hosting row.
+A Job in no project is refused 422 `fleet.job_in_no_project` with a sentence saying so.
+
+| Act | Body | Answer |
+|---|---|---|
+| `read_project_board` | `GET /project_board?session_id=` | `JobProjectBoard`: the repositories the project holds, the layout, metrics, pinned commands and decisions the file keeps, and this Job's proposals held |
+| `propose_project_board` | `{ layout, session_id? }` | `BoardProposal`, change `layout`, `applied` where it was written at once |
+| `try_project_metric` | `{ recipe, session_id? }` | `MetricReading`, nothing kept |
+| `propose_metric` | `{ recipe, session_id? }` | `BoardProposal`, change `metric`, held only where the recipe read |
+| `propose_pinned_command` | `{ command: { id, title, repository, run }, session_id? }` | `BoardProposal`, change `pinned_command` |
+| `note_decision` | `{ question, session_id? }` | `ProjectDecisions`, with `proposal` where it is held, change `note` |
+| `settle_decision` | `{ decision, outcome, session_id? }` | `ProjectDecisions`, with `proposal` where it is held, change `settle` |
+
+**What a Job's change does is the project's setting for its kind**, `values.jobs_may_change`, set on the Project tab's Settings under What Jobs may change.
+Its kinds are `layout`, `metrics`, `pinned`, `noting` and `settling`, each `ask`, `add` or `off`, kept in the project's file and named only where the project changed it.
+A project that names none asks for every kind but `noting`, which is `add`.
+Kit refuses the key, since it is each project's own.
+`get_values` for a project answers every kind resolved in `ResolvedValues.jobs_may_change`, and for no project answers none.
+
+| Word | What the Job's change does |
+|---|---|
+| `ask` | Held as a proposal until he approves or dismisses it, as below |
+| `add` | Written into the project's file at once, as Approve writes it, and the answer says `applied`; nothing is held |
+| `off` | Refused 409 `fleet.board_change_off`, with a sentence naming the setting and where he changes it |
+
+A proposal is kept in Fleet's store, in `board_proposals`, and not in the project's file.
+It is one Job's on this Mac, so it never reaches his other Macs or the synced file, and it outlives a restart as any row does.
+A Job holds one proposal for the layout, one for each recipe or command id and one for each decision it notes or settles, and proposing again replaces the one held.
+`replaces` is true where the project already keeps what the proposal would replace.
+
+Each proposal is an item of the Job's Needs you, `board_proposal:<id>`, with Approve and Dismiss, listed while the Job is live and after it ends.
+Its text is the question, such as `Pin the command Seed the shop to the Shop board?` or `Settle the decision Keep the old page? as No.?`.
+Bridge draws the proposal dashed on the board with `job_title`.
+
+| Bridge op | Route | Answer |
+|---|---|---|
+| `list_board_proposals` | `GET /projects/project/:project/proposals` | `BoardProposals`, the oldest first |
+| `approve_board_proposal` | `POST /projects/project/:project/proposals/:proposal/approve` | `BoardProposals` |
+| `dismiss_board_proposal` | `POST /projects/project/:project/proposals/:proposal/dismiss` | `BoardProposals` |
+
+Approve writes the change into the project's file as `edit_project` writes values, so every other value the file keeps stays and `projects.changed` is published.
+A layout replaces `look.board`, a recipe is kept as `save_metric` keeps one, a pinned command is added or replaces the one of its id, a noted decision is added, and a settle settles its decision with `settled_by` the Job's title.
+**Once a decision is settled, by him, by a Job its project lets add, or by an approved proposal, every proposal still held to note or settle it is dropped**, and each Job that held one is told the decision was settled already.
+Dismiss drops the proposal and writes nothing.
+Answering the item in Needs you is the same act, and dismissing the item is Dismiss.
+The Job is told in its thread either way.
+A proposal answered already is 404 `fleet.no_such_board_proposal`.
+Every change to what is held publishes `board_proposals.changed` with the project's whole list, and it is not shared with his other Macs.
+These ops have no agent door.
+
+## Pinned commands
+
+A pinned command is one shell line the board's Checks block runs in a member repository's main checkout.
+It is kept in the project's file as `values.look.pinned`, never in a repository's `armada.yml`.
+`repository` is the Manifest id of a repository the project holds, and a proposal naming another is refused 422 `fleet.board_proposal_refused`.
+
+| Bridge op | Route | Answer |
+|---|---|---|
+| `list_pinned_commands` | `GET /projects/project/:project/pinned` | `PinnedCommands`, each with `asks_first` |
+| `run_pinned_command` | `POST /projects/project/:project/pinned/:command/run`, body `{ confirmed? }` | `CheckoutRunUnderway` |
+
+**A pinned command asks before its first run, and again whenever a Job changes it.**
+Fleet keeps the line he confirmed on this Mac, in `pinned_confirmed`, and a run whose line differs from it is refused 409 `fleet.pinned_command_unconfirmed` until it is sent with `confirmed`.
+After that, one press runs it.
+The run is the main checkout's run, as a Checks entry's is, with the whole tree and exit 0 expected.
+
+## Open decisions
+
+A decision is a question the project waits on him for, kept in the project's file as `values.look.decisions`, for him alone.
+A Job notes one with `note_decision`, and it is open, `noted_by` the Job's title.
+He settles one from Bridge, and a Job proposes an outcome with `settle_decision`; either gives its `outcome`, and `settled_by` is the Job's title or `you`.
+His own settle writes the file at once.
+A Job's noting and settling are as its project's setting says, under *What a Job proposes*: by default noting writes at once and a settle waits for his Approve.
+
+| Bridge op | Route | Answer |
+|---|---|---|
+| `list_project_decisions` | `GET /projects/project/:project/decisions` | `ProjectDecisions`, in the order noted |
+| `settle_project_decision` | `POST /projects/project/:project/decisions/:decision/settle`, body `{ outcome }` | `ProjectDecisions` |
+
+A blank question or outcome is 422 `fleet.decision_refused`, an unknown decision 404 `fleet.no_such_decision`, and one settled already 409 `fleet.decision_settled`.

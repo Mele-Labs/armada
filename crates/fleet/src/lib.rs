@@ -356,6 +356,14 @@ mod project_board;
 mod system_map;
 /// A project's live metrics, read with no model while its dashboard is open.
 mod project_metrics;
+/// A project's pinned commands and open decisions, between the wire and its file.
+mod board_lists;
+/// A Job's proposals for its own project's board, held in the store until he approves or dismisses each.
+mod board_proposals;
+/// `api::ProjectBoards`: the Job's acts on its project's board, and his answers, runs and settles.
+mod project_boards;
+/// What a project lets its Jobs change on its board: ask, add or off, a kind at a time.
+mod jobs_may;
 /// A Job's live graphs, kept in the store, their recipes run on the watches' loop. `docs/practices/protocol/a-job-shows-a-live-graph.md`.
 pub(crate) mod graphs;
 mod project_copies;

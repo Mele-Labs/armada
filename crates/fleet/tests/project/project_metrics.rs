@@ -273,3 +273,59 @@ async fn a_try_keeps_nothing_and_a_missing_project_is_not_found() {
     let refused = rig.fleet.save_metric_token(rig.project.clone(), SaveMetricToken { credential: "no spaces".into(), token: "x".into() }).await.expect_err("a bad name");
     assert_eq!(code_of(refused), (422, "fleet.metric_token_refused".to_string()));
 }
+
+fn printing(output: &str, map: &str) -> MetricRecipe {
+    MetricRecipe {
+        id: "shape".into(),
+        title: "Shape".into(),
+        call: MetricCall::Cli { argv: vec!["/bin/sh".into(), "-c".into(), format!("echo '{output}'")], env: Vec::new() },
+        map: map.into(),
+        every_secs: None,
+        credential: None,
+    }
+}
+
+#[tokio::test]
+async fn a_map_may_print_a_bare_array_of_rows_and_one_that_prints_neither_shape_says_both() {
+    let rig = a_rig().await;
+    let both = r#"{rows: [{label, value, link?}]}"#;
+
+    let array = rig.fleet.try_metric(rig.project.clone(), ask(printing(r#"[{"n":7}]"#, r#"[.[] | {label: "open", value: .n}]"#))).await.expect("tried");
+    assert_eq!(array.state, MetricState::Read, "a bare array of rows reads");
+    assert_eq!(array.answer.expect("an answer").rows[0].value, MetricValue::Number(7.0));
+
+    let object = rig.fleet.try_metric(rig.project.clone(), ask(printing(r#"{"n":7}"#, r#"{rows: [{label: "open", value: .n}]}"#))).await.expect("tried");
+    assert_eq!(object.state, MetricState::Read, "the object keeps reading");
+
+    for map in [r#""up""#, r#"{n}"#, "[1]"] {
+        let broken = rig.fleet.try_metric(rig.project.clone(), ask(printing(r#"{"n":7}"#, map))).await.expect("tried");
+        let MetricState::Broken { why } = &broken.state else { panic!("{map} is not rows: {:?}", broken.state) };
+        assert!(why.contains(both) && why.contains("[{label, value, link?}]"), "the why names both shapes for {map}: {why}");
+    }
+}
+
+#[tokio::test]
+async fn an_http_body_that_is_not_json_gives_map_its_status_and_text() {
+    let rig = a_rig().await;
+    let page = "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 21\r\nConnection: close\r\n\r\n<html>all good</html>";
+    let (url, server) = serving(vec![page.to_string(), http("200 OK", r#"{"data":{"n":3}}"#)]);
+    let call = MetricCall::Http { method: "GET".into(), url, headers: Vec::new(), body: None };
+    let up = MetricRecipe {
+        id: "up".into(),
+        title: "Up".into(),
+        call: call.clone(),
+        map: r#"{rows: [{label: "status", value: .status}, {label: "page", value: .text}]}"#.into(),
+        every_secs: None,
+        credential: None,
+    };
+    let read = rig.fleet.try_metric(rig.project.clone(), ask(up)).await.expect("tried");
+    assert_eq!(read.state, MetricState::Read, "an HTML page is read: {:?}", read.state);
+    let rows = read.answer.expect("an answer").rows;
+    assert_eq!(rows[0].value, MetricValue::Number(200.0));
+    assert_eq!(rows[1].value, MetricValue::Text("<html>all good</html>".into()));
+
+    let json = MetricRecipe { id: "json".into(), map: r#"{rows: [{label: "open", value: .data.n}]}"#.into(), call, ..printing("", ".") };
+    let read = rig.fleet.try_metric(rig.project.clone(), ask(json)).await.expect("tried");
+    assert_eq!(read.answer.expect("an answer").rows[0].value, MetricValue::Number(3.0), "a JSON body reads as it did");
+    server.join().unwrap();
+}

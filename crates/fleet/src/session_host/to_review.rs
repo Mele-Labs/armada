@@ -97,6 +97,7 @@ fn kind_of(source: WaitingSource, section: Section) -> Kind {
         | WaitingSource::UatCommand
         | WaitingSource::UatWrite
         | WaitingSource::AccountSignIn
+        | WaitingSource::BoardProposal
         | WaitingSource::FleetAsk
         | WaitingSource::CheckLeftovers
         | WaitingSource::CheckAsk => match section {
@@ -159,6 +160,7 @@ fn answer_of(item: &WaitingItem, row: &NeedsYouRow, job: &str, cards: &[ToReview
         | WaitingSource::UatCommand
         | WaitingSource::UatWrite
         | WaitingSource::AccountSignIn
+        | WaitingSource::BoardProposal
         | WaitingSource::FleetAsk => Answer::AnswerWaiting,
     }
 }

@@ -1,0 +1,10 @@
+[operations.list_board_proposals]
+kind = "query"
+transport = "HTTP"
+agent_access = "No"
+description = "The changes Jobs proposed for a project's board that wait on his Approve"
+notes = """
+`GET /projects/project/:project/proposals`. Answers `BoardProposals { project, proposals }`, the oldest first, each `BoardProposal { id, project, job, job_title, proposed_at, question, replaces?, change }`, `change` one of `{ kind: "layout", layout }`, `{ kind: "metric", recipe }` or `{ kind: "pinned_command", command }`. Bridge draws each dashed on the Project tab with the Job's title. `docs/practices/protocol/projects.md`, *What a Job proposes*.
+
+404 `fleet.no_such_project`.
+"""

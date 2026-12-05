@@ -57,7 +57,7 @@ pub fn values_set(values: &Values) -> Option<ValuesSet> {
         auto_merge: values.auto_merge.map(|policy| policy.as_written().to_string()),
         review_model: values.review_model.clone(),
         look: (*look != Look::default())
-            .then(|| LookSet { layout: look.layout.clone(), theme: look.theme.clone(), density: look.density.clone(), board: look.board.as_ref().map(board_wire), metrics: crate::project_metrics::recipes_wire(&look.metrics) }),
+            .then(|| LookSet { layout: look.layout.clone(), theme: look.theme.clone(), density: look.density.clone(), board: look.board.as_ref().map(board_wire), metrics: crate::project_metrics::recipes_wire(&look.metrics), pinned: crate::board_lists::pinned_wire(&look.pinned), decisions: crate::board_lists::decisions_wire(&look.decisions) }),
         tracker: values.tracker.as_ref().map(tracker_wire),
         reviews: (values.reviews != ReviewsNamed::default()).then(|| ReviewsSet {
             plans: values.reviews.plans.map(|mode| mode.as_wire().to_string()),
@@ -69,6 +69,7 @@ pub fn values_set(values: &Values) -> Option<ValuesSet> {
         delivery: values.delivery.map(|delivery| delivery.as_wire().to_string()),
         workflows_off: values.workflows_off.clone(),
         review_on_new_pr: values.review_on_new_pr.clone(),
+        jobs_may_change: crate::jobs_may::jobs_may_set(&values.jobs_may_change),
     })
 }
 
@@ -140,6 +141,7 @@ pub fn resolved_wire(resolved: &ResolvedValues) -> ipc::ResolvedValues {
             .map(|one| ipc::ResolvedAutonomy { kind: one.kind.as_wire().to_string(), value: one.value.as_wire().to_string(), from: layer_wire(one.from) })
             .collect(),
         workflows: Vec::new(),
+        jobs_may_change: None,
     }
 }
 
@@ -256,6 +258,7 @@ impl Frozen {
                 })
                 .collect(),
             workflows: Vec::new(),
+            jobs_may_change: None,
         }
     }
 }
@@ -337,6 +340,7 @@ impl Fleet {
             }
         }
         Ok(Values {
+            jobs_may_change: crate::jobs_may::jobs_may_read(written.jobs_may_change.as_ref()),
             workflows_off,
             review_on_new_pr,
             tracker,
@@ -347,7 +351,7 @@ impl Fleet {
             pr_mode: written.pr_mode.map(|mode| mode.domain()),
             auto_merge,
             review_model: text("review_model", &written.review_model)?,
-            look: Look { layout: text("layout", &look.layout)?, theme: text("theme", &look.theme)?, density, board: self.board_read(look.board.as_ref())?, metrics: self.metrics_read(look.metrics.as_deref())? },
+            look: Look { layout: text("layout", &look.layout)?, theme: text("theme", &look.theme)?, density, board: self.board_read(look.board.as_ref())?, metrics: self.metrics_read(look.metrics.as_deref())?, pinned: self.pinned_read(look.pinned.as_deref())?, decisions: self.decisions_read(look.decisions.as_deref())? },
         })
     }
 
@@ -417,8 +421,7 @@ impl Fleet {
                 layout: now.chosen(keys::LAYOUT).flatten().map(|saved| saved.to_json_text()),
                 theme: now.chosen(keys::THEME).filter(|theme| !theme.trim().is_empty()),
                 density: now.chosen(keys::SPACING).filter(|density| !density.trim().is_empty()),
-                board: None,
-                metrics: Vec::new(),
+                ..Look::default()
             },
             tracker: None,
             reviews: ReviewsNamed::default(),
@@ -427,6 +430,7 @@ impl Fleet {
             delivery: None,
             workflows_off: Vec::new(),
             review_on_new_pr: Vec::new(),
+            jobs_may_change: core_model::JobsMayChange::default(),
         }
     }
 
@@ -523,6 +527,7 @@ impl Fleet {
                 let mut wire = self.project_values_annotated(wire, &project, repository.as_ref()).await?;
                 let held = self.project_held(&project).await.ok();
                 wire.workflows = self.workflow_switches(held.as_ref(), repository.as_ref());
+                wire.jobs_may_change = held.as_ref().map(|held| crate::jobs_may::jobs_may_resolved(&held.values().jobs_may_change));
                 Ok(wire)
             }
             None => Ok(wire),
@@ -607,6 +612,9 @@ impl Fleet {
         }
         if !save.values.review_on_new_pr.is_empty() {
             return Err(self.values_refused("Kit offers no review on a new pull request: that is a project's".to_string()));
+        }
+        if save.values.jobs_may_change.is_some() {
+            return Err(self.values_refused("Kit says nothing of what Jobs may change on a project's board: that is each project's".to_string()));
         }
         let values = self.values_read(&save.values)?;
         let path = self.kit_folder().join(KIT_FILE);

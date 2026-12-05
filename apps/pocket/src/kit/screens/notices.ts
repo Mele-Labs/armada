@@ -51,6 +51,7 @@ export const NOTICES = [
   "secret_commands",
   "uat_asks",
   "account_sign_in",
+  "board_proposal",
   "check_bay",
   "standing_rule",
 ] as const;

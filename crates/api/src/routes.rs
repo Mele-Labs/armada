@@ -272,6 +272,7 @@ fn surface(served: Served) -> Router {
         .merge(crate::review_walks::mounted())
         .merge(crate::pull_review_memory::mounted())
         .merge(crate::other_macs::mounted())
+        .merge(crate::project_boards::mounted())
         .route(
             "/pull_request_notes/:repository/:number",
             get(crate::pull_request_notes::list_pull_request_notes)

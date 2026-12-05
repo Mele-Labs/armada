@@ -17,6 +17,7 @@ pub mod check;
 pub mod cockpit;
 pub mod dispatch;
 pub mod feature_gallery;
+pub mod project_board;
 pub mod first_mate;
 pub mod leads;
 pub mod fleet;
@@ -260,6 +261,8 @@ pub enum Screen {
     Cockpit,
     /// The Features gallery alone, on `features::mock::gallery`.
     FeatureGallery,
+    /// The Project tab of the mock project Shop, whose Jobs propose changes to its board (`project_board/mock.rs`).
+    ProjectBoard,
 }
 
 
@@ -444,6 +447,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::App,
         scenario: "leads",
         steps: &leads::STEPS,
+    },
+    Walk {
+        name: "project-board-proposals",
+        title: "A Job's proposals on the Project tab: a panel, a pinned command, a settled decision, and what Jobs may change",
+        screen: Screen::ProjectBoard,
+        scenario: "project-board-proposals",
+        steps: &project_board::STEPS,
     },
     Walk {
         name: "feature-gallery",

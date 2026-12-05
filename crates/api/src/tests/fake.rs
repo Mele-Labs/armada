@@ -26,6 +26,7 @@ mod margins;
 mod mods;
 mod other_macs;
 mod projects;
+mod project_boards;
 mod settings;
 mod shared_home;
 mod pull_requests;

@@ -186,6 +186,7 @@ export type SessionNotice =
   | "secret_commands"
   | "uat_asks"
   | "account_sign_in"
+  | "board_proposal"
   | "check_bay"
   | "standing_rule";
 export type NoticeChoice = "job" | "repo" | "hour";

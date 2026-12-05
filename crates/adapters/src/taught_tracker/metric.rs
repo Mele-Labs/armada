@@ -10,7 +10,7 @@ use ipc::{GraphRecipe, MetricAnswer, MetricCall, MetricRecipe};
 
 use super::file::{placeholders_in, texts_of, url_problem, Transport, CREDENTIAL};
 use super::running::{self, Fills};
-use super::{answer_of, mapping};
+use super::{answer_with, mapping};
 
 /// The recipe's problems, or none where it can be run. **Nothing is run to find them.**
 pub fn problem_with(recipe: &MetricRecipe) -> Option<String> {
@@ -105,8 +105,7 @@ fn transport_of(call: &MetricCall) -> Transport {
 /// runs it on a blocking thread. The why is scrubbed of `token` and is a sentence for a person.
 pub fn run_metric(recipe: &MetricRecipe, token: Option<&Secret<String>>) -> Result<MetricAnswer, String> {
     let (printed, fills) = mapped(recipe, token)?;
-    ipc::decode::<MetricAnswer>("a metric's answer", &printed)
-        .map_err(|why| fills.scrubbed(&format!("the `map` did not print an answer of rows: {}", why.why)))
+    MetricAnswer::printed(&printed).map_err(|why| fills.scrubbed(&why))
 }
 
 /// The problems of a graph's recipe, held to a metric recipe's rules, its credential's name with them, or none.
@@ -140,7 +139,7 @@ fn mapped<'a>(recipe: &MetricRecipe, token: Option<&'a Secret<String>>) -> Resul
     }
     let fills = Fills { credential: token, ..Fills::default() };
     let transport = transport_of(&recipe.call);
-    let answer = answer_of(&transport, &fills, "reading the metric", running::WITHIN)
+    let answer = answer_with(&transport, &fills, "reading the metric", running::WITHIN, true)
         .map_err(|not| not.said)?
         .unwrap_or_default();
     // Parenthesised, so a map is never read as a `jq` option.
