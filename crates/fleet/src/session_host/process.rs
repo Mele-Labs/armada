@@ -550,6 +550,7 @@ mod tests {
             width: checks_runner::CheckWidth::read(1),
             port: 1,
             attachments: home.path().join("attachments"),
+            codex: None,
         };
         let mut start = Start {
             directory: home.path().to_string_lossy().to_string(),
