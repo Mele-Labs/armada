@@ -197,6 +197,11 @@ impl Features for Fleet {
     }
 
     async fn set_sub_project_release(self: std::sync::Arc<Self>, id: String, set: ipc::SetSubProjectRelease) -> Result<ipc::SubProjects, Refusal> {
+        // A sub project of a copy is dated by the Mac that holds the project, which answers on its own list: this Mac keeps none.
+        if let Some(mac) = self.copy_of_sub_project(&id).await? {
+            self.act_on_copy(&mac, ipc::ProjectAct::SetSubProjectRelease { id, set }).await?;
+            return Ok(ipc::SubProjects { sub_projects: Vec::new() });
+        }
         let (project, ended) = self.feature_library().sub_project_released(&id, set).await?;
         self.sub_projects_listed(Some(project), ended).await
     }

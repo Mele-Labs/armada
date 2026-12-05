@@ -7,7 +7,7 @@
 //! last edited here leaves that field as it is. **A tick is only ever `tick_project_task`**, the person's own.
 
 use api::{Projects, Refusal};
-use ipc::{ProjectAct, ProjectActFromMac};
+use ipc::{ProjectAct, ProjectActFromMac, SetSubProjectRelease};
 use store::Edited;
 
 use crate::daemon::Fleet;
@@ -45,7 +45,26 @@ impl Fleet {
             ProjectAct::WriteProjectPage { project, page, write } => self.project_page_put(project, page, write, edited).await.map(|(projects, _)| projects),
             ProjectAct::AddProjectNote { note, id } => self.project_note_put(note, id, edited).await.map(|(projects, _)| projects),
             ProjectAct::RemoveProjectPage { project, page } => self.project_page_removed_here(project, page).await,
+            ProjectAct::SetSubProjectRelease { id, set } => self.sub_project_release_run(id, set).await,
         }?;
         Ok(self.with_first_mates(self.projects_for_other_mac(answered)).await.sent())
+    }
+}
+
+impl Fleet {
+    /// `set_sub_project_release` run here, where the sub project's project is kept: this Mac's projects as they are after.
+    pub async fn sub_project_release_run(&self, id: String, set: SetSubProjectRelease) -> Result<ipc::Projects, Refusal> {
+        self.feature_library().sub_project_released(&id, set).await?;
+        Projects::list_projects(self).await
+    }
+
+    /// The Mac that holds the project of sub project `id`, where this Mac keeps no sub project by it and a copy's pages name
+    /// it. A sub project is kept only where its project is.
+    pub async fn copy_of_sub_project(&self, id: &str) -> Result<Option<String>, Refusal> {
+        if self.store().lock().await.sub_project(id).map_err(|why| self.ledger_fault(why))?.is_some() {
+            return Ok(None);
+        }
+        let copies = self.project_copies().await?;
+        Ok(copies.into_iter().find(|one| one.pages.iter().any(|page| page.sub_project.as_deref() == Some(id))).and_then(|one| one.mac))
     }
 }

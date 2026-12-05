@@ -170,7 +170,7 @@ impl Library {
 }
 
 /// Whether `written` is a calendar date as `YYYY-MM-DD`.
-fn is_a_date(written: &str) -> bool {
+pub fn is_a_date(written: &str) -> bool {
     let parts: Vec<&str> = written.split('-').collect();
     let [year, month, day] = parts[..] else {
         return false;

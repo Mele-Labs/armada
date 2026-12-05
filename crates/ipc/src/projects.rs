@@ -10,7 +10,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::{IdeaLink, IdeaMove, IdeaProposal, IdeaStage, IdeaTest, LinkIdea, MoveIdea, NewProjectNote, ProjectPageRef, UndoIdeaMove, WriteProjectPage};
-use crate::{IssueState, ManifestId, RunCloud, RunPlace, SessionId};
+use crate::{IssueState, ManifestId, RunCloud, RunPlace, SessionId, SetSubProjectRelease};
 
 /// `list_projects`' answer, what every write answers, and `projects.changed` whole.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -441,6 +441,9 @@ pub enum ProjectAct {
     },
     /// `remove_project_page`, a note's or a sub project's. An idea's page goes with its row, by `remove_project_row`.
     RemoveProjectPage { project: String, page: String },
+    /// `set_sub_project_release`, a sub project's date set on a copy of the project that holds it. The sub project is kept
+    /// only where its project is, so the Mac that holds the project keeps the date.
+    SetSubProjectRelease { id: String, set: SetSubProjectRelease },
 }
 
 /// `merge_projects`: two projects of one name, one this Mac's own and one a copy of another Mac's, made one. `kept`

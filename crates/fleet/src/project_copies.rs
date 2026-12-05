@@ -472,6 +472,13 @@ impl Fleet {
             | ProjectAct::DeleteProject { .. }
             | ProjectAct::WriteProjectPage { .. }
             | ProjectAct::RemoveProjectPage { .. } => Ok(()),
+            ProjectAct::SetSubProjectRelease { set, .. } => match set.release.as_deref() {
+                Some(date) if !fleet_feature_library::sub_projects::is_a_date(date) => Err(self.feature_library().sub_project_refused(
+                    fleet_feature_library::sub_projects::NOT_A_DATE,
+                    &format!("`{date}` is not a date: write it as YYYY-MM-DD"),
+                )),
+                _ => Ok(()),
+            },
             ProjectAct::AddProjectNote { note, .. } => match note.title.trim().is_empty() {
                 true => Err(self.blank("a note needs a title")),
                 false => Ok(()),

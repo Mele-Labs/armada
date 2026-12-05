@@ -353,6 +353,13 @@ impl Fleet {
             | ProjectAct::SaveFirstMate { project, .. }
             | ProjectAct::WriteProjectPage { project, .. }
             | ProjectAct::RemoveProjectPage { project, .. } => project_shared(Some(project)),
+            ProjectAct::SetSubProjectRelease { id, .. } => {
+                let project = self.store().lock().await.sub_project(id).map_err(|why| self.ledger_fault(why))?.map(|one| one.project);
+                match project {
+                    Some(project) => project_shared(Some(&project)),
+                    None => Err(Refusal::NotFound(WireError::raised(fleet_feature_library::sub_projects::NO_SUCH_SUB_PROJECT, format!("no sub project is kept under {id}"), self.run_id()))),
+                }
+            }
             ProjectAct::AddProjectNote { note, .. } => project_shared(Some(&note.project)),
             // Where the file is kept is chosen only here, so an edit that names a place is refused whole.
             ProjectAct::EditProject { project, edit } => {
