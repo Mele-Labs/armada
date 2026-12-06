@@ -1186,6 +1186,11 @@ mod tests {
     }
 
     #[gpui::test]
+    fn the_retro_failed_why_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "retro-failed-why");
+    }
+
+    #[gpui::test]
     fn the_harness_picker_walk_plays_to_its_end(cx: &mut TestAppContext) {
         plays(cx, "harness-picker");
     }
