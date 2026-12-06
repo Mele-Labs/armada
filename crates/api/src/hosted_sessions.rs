@@ -476,7 +476,7 @@ pub(crate) async fn confirm_waiting(
 
 /// The person says a follow-up is one. 200 with the row; 409 where nothing open holds it.
 pub(crate) async fn confirm_later(State(served): State<Served>, body: Bytes) -> Response {
-    let confirm: ipc::ConfirmLater = match ipc::decode("a confirmation of a follow-up", &body) {
+    let confirm: ipc::ConfirmLater = match ipc::decode_body("a confirmation of a follow-up", &body) {
         Ok(confirm) => confirm,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };

@@ -164,6 +164,12 @@ const DIGITS: [[u8; 5]; 10] = [
 /// The window's picture with `ring` outlined in `ink` and `number` in a pill at its top left, as a
 /// PNG in base64. `scale` is the window's pixels per point.
 pub fn ringed(picture: &image::RgbaImage, ring: Bounds<Pixels>, scale: f32, number: usize, ink: [u8; 4], on_ink: [u8; 4]) -> Option<String> {
+    ringed_all(picture, &[(ring, number)], scale, ink, on_ink)
+}
+
+/// The window's picture with every one of `rings` outlined and numbered, as one PNG in base64: the notes taken
+/// on a window share it, so a batch sends the window once. A later ring is drawn over an earlier one.
+pub fn ringed_all(picture: &image::RgbaImage, rings: &[(Bounds<Pixels>, usize)], scale: f32, ink: [u8; 4], on_ink: [u8; 4]) -> Option<String> {
     let mut out = picture.clone();
     let (width, height) = (out.width() as i64, out.height() as i64);
     let mut fill = |x0: i64, y0: i64, x1: i64, y1: i64, color: [u8; 4]| {
@@ -174,26 +180,28 @@ pub fn ringed(picture: &image::RgbaImage, ring: Bounds<Pixels>, scale: f32, numb
         }
     };
     let at = |value: Pixels| (f32::from(value) * scale).round() as i64;
-    let (x0, y0) = (at(ring.origin.x), at(ring.origin.y));
-    let (x1, y1) = (x0 + at(ring.size.width), y0 + at(ring.size.height));
-    let edge = (2. * scale).round().max(1.) as i64;
-    fill(x0, y0, x1, y0 + edge, ink);
-    fill(x0, y1 - edge, x1, y1, ink);
-    fill(x0, y0, x0 + edge, y1, ink);
-    fill(x1 - edge, y0, x1, y1, ink);
-    // The pill: each digit cell `dot` wide, padded by two cells, above the ring where it fits.
-    let digits: Vec<usize> = number.to_string().bytes().map(|digit| (digit - b'0') as usize).collect();
-    let dot = (3. * scale).round().max(1.) as i64;
-    let (pill_w, pill_h) = (dot * (4 * digits.len() as i64 + 3), dot * 9);
-    let top = if y0 - pill_h >= 0 { y0 - pill_h } else { y0 };
-    fill(x0, top, x0 + pill_w, top + pill_h, ink);
-    for (place, digit) in digits.iter().enumerate() {
-        for (row, bits) in DIGITS[*digit].iter().enumerate() {
-            for column in 0..3 {
-                if bits & (0b100 >> column) != 0 {
-                    let x = x0 + dot * (2 + 4 * place as i64 + column);
-                    let y = top + dot * (2 + row as i64);
-                    fill(x, y, x + dot, y + dot, on_ink);
+    for (ring, number) in rings.iter().copied() {
+        let (x0, y0) = (at(ring.origin.x), at(ring.origin.y));
+        let (x1, y1) = (x0 + at(ring.size.width), y0 + at(ring.size.height));
+        let edge = (2. * scale).round().max(1.) as i64;
+        fill(x0, y0, x1, y0 + edge, ink);
+        fill(x0, y1 - edge, x1, y1, ink);
+        fill(x0, y0, x0 + edge, y1, ink);
+        fill(x1 - edge, y0, x1, y1, ink);
+        // The pill: each digit cell `dot` wide, padded by two cells, above the ring where it fits.
+        let digits: Vec<usize> = number.to_string().bytes().map(|digit| (digit - b'0') as usize).collect();
+        let dot = (3. * scale).round().max(1.) as i64;
+        let (pill_w, pill_h) = (dot * (4 * digits.len() as i64 + 3), dot * 9);
+        let top = if y0 - pill_h >= 0 { y0 - pill_h } else { y0 };
+        fill(x0, top, x0 + pill_w, top + pill_h, ink);
+        for (place, digit) in digits.iter().enumerate() {
+            for (row, bits) in DIGITS[*digit].iter().enumerate() {
+                for column in 0..3 {
+                    if bits & (0b100 >> column) != 0 {
+                        let x = x0 + dot * (2 + 4 * place as i64 + column);
+                        let y = top + dot * (2 + row as i64);
+                        fill(x, y, x + dot, y + dot, on_ink);
+                    }
                 }
             }
         }

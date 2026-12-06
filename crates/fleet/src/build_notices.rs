@@ -246,7 +246,7 @@ impl Fleet {
             if moved.is_empty() {
                 continue;
             }
-            let told = matches!(self.told_news_by_fleet(&session, &said(build, commit, &moved, why), ipc::Notice::BuildMoved).await, Ok(true));
+            let told = matches!(self.told_informing_by_fleet(&session, &said(build, commit, &moved, why), ipc::Notice::BuildMoved).await, Ok(true));
             if !told {
                 everyone = false;
                 continue;
