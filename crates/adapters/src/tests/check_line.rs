@@ -2,6 +2,9 @@
 
 use crate::hosted_session::{builds_in_place, check_line, CheckLine};
 
+/// Where the Job's session stands.
+const SLOT: &str = "/repo/.armada/slots/slot-5";
+
 #[test]
 fn a_check_beside_only_reads_runs_alone() {
     for alone in [
@@ -52,7 +55,7 @@ fn a_build_in_place_is_told_from_a_test_or_a_script() {
         "armada check build",
         "./target/debug/armada check build",
     ] {
-        assert!(builds_in_place(builds), "{builds}");
+        assert!(builds_in_place(builds, SLOT), "{builds}");
     }
     for leaves in [
         "armada check test x",
@@ -62,6 +65,50 @@ fn a_build_in_place_is_told_from_a_test_or_a_script() {
         "git commit -m 'cargo build is refused'",
         "grep -rn 'cargo check' docs",
     ] {
-        assert!(!builds_in_place(leaves), "{leaves}");
+        assert!(!builds_in_place(leaves, SLOT), "{leaves}");
+    }
+}
+
+/// `crates/armada-mac` is a Cargo workspace of its own with its own `target/`, so a Job builds it in its slot.
+#[test]
+fn a_build_of_only_the_mac_app_is_left_to_the_slot() {
+    let app = "/repo/.armada/slots/slot-5/crates/armada-mac";
+    for (line, cwd) in [
+        ("cargo check --manifest-path crates/armada-mac/Cargo.toml", SLOT),
+        ("cargo --manifest-path=/repo/.armada/slots/slot-5/crates/armada-mac/Cargo.toml build", "/tmp"),
+        ("cargo clippy --manifest-path ../armada-mac/Cargo.toml", "/repo/.armada/slots/slot-5/crates/fleet"),
+        ("cd /repo/.armada/slots/slot-5/crates/armada-mac && cargo check 2>&1 | tail", SLOT),
+        ("cd crates/armada-mac; cargo build", SLOT),
+        ("cd crates/armada-mac/src && cargo build --release", SLOT),
+        ("cd crates/armada-mac && cargo check && cd ../.. && cargo check -p armada-mac --manifest-path crates/armada-mac/Cargo.toml", SLOT),
+        ("cargo check --all-targets", app),
+        ("cargo check --manifest-path Cargo.toml", app),
+        ("nice cargo clippy -- -D warnings", app),
+    ] {
+        assert!(!builds_in_place(line, cwd), "{line} in {cwd}");
+    }
+}
+
+#[test]
+fn a_build_that_may_reach_beyond_the_mac_app_stays_refused() {
+    let app = "/repo/.armada/slots/slot-5/crates/armada-mac";
+    for (line, cwd) in [
+        ("cargo check", SLOT),
+        ("cargo check -p armada-mac", SLOT),
+        ("cargo build --workspace -p armada-mac", SLOT),
+        ("cargo check --manifest-path crates/bridge-native/Cargo.toml", SLOT),
+        ("cargo check --manifest-path ../../Cargo.toml", app),
+        ("cargo -C ../.. check", app),
+        ("cd crates/armada-mac && cargo check; cd ../fleet && cargo check", SLOT),
+        ("cd crates/armada-mac && cargo check && cargo check --manifest-path ../../Cargo.toml", SLOT),
+        ("cd crates/armada-mac && cd ../.. && cargo check", SLOT),
+        ("cd $WHERE && cargo check", app),
+        ("cd ~/armada-mac && cargo check", SLOT),
+        ("cd crates/armada-mac && cargo check", ""),
+        ("cd crates/armada-mac && armada check build", SLOT),
+        ("cd crates/armada-mac && cargo check --manifest-path ../fleet/Cargo.toml", SLOT),
+        ("cargo check", "/repo/.armada/slots/slot-5/crates/armada-mac-old"),
+    ] {
+        assert!(builds_in_place(line, cwd), "{line} in {cwd}");
     }
 }

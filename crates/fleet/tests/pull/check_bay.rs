@@ -124,6 +124,9 @@ async fn while_the_bay_is_on_a_build_in_the_slot_is_refused_and_a_test_is_not() 
     }
     let test = bash(&rig, &id, "armada check test x").await;
     assert_ne!(reason(&test), BAY_REFUSAL);
+    // The new Mac app is a workspace of its own, so it builds in the slot.
+    let mac = bash(&rig, &id, "cargo check --manifest-path crates/armada-mac/Cargo.toml").await;
+    assert_ne!(reason(&mac), BAY_REFUSAL);
 }
 
 #[tokio::test]
