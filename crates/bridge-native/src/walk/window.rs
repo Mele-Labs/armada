@@ -1223,6 +1223,6 @@ mod tests {
     #[gpui::test]
     fn the_ways_look_walk_opens_its_job_with_a_question_asked_in_pictures(cx: &mut TestAppContext) {
         // Look and choose is drawn in the waiting amber; a second hover on it panicked as the Job opened.
-        plays_through(cx, "native-ways-look", 1);
+        plays(cx, "native-ways-look");
     }
 }
