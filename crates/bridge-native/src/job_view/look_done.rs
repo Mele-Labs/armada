@@ -1,10 +1,12 @@
 //! The picture a Job last showed before it said it was done: read from Fleet once for each claim, drawn small beside the
-//! done card's summary, and opened large by a press.
+//! done card's summary, and opened large by a press. In Look the card also carries an Also line with a chip for each other form
+//! the Job made. **Listen** is a chip that is drawn off: it has nothing to speak with until Listen is built.
 
-use gpui::{div, prelude::*, AnyElement, Context, Role, SharedString, Window};
+use gpui::{div, prelude::*, AnyElement, Context, FontWeight, Role, SharedString, Window};
 use ipc::{LeadPicture, ThreadItem, ThreadSketch};
 
 use super::look_dock::{Lead, Still};
+use super::look_mix::{also, Form, Produced};
 use super::pictures::natural_size;
 use super::rows::{glyph, tip, Size};
 use super::wire::encoded;
@@ -132,5 +134,102 @@ impl JobView {
             }
             LeadPicture::Window { url } => self.press_walk(&url, window, cx),
         }
+    }
+
+    /// Also: a chip for each other form the Job produced, under the card's summary. Only in Look, and not at all where the Job
+    /// produced none.
+    pub(super) fn look_also(&self, id: &SharedString, summary: bool, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
+        if !crate::ways::looks() {
+            return None;
+        }
+        // A picture of a kind native cannot draw (svg, heic) reads as none: no Picture chip.
+        let picture = self.dock_of(id).is_some_and(|dock| match &dock.looked.lead {
+            Lead::Is(LeadPicture::Image { path }) => !matches!(dock.looked.stills.get(&format!("lead:{path}")), Some(Still::Unread)),
+            Lead::Is(LeadPicture::Sketch { .. }) => true,
+            _ => false,
+        });
+        let page = self.thread(id, cx).and_then(|held| {
+            held.items.iter().rev().find_map(|item| match item {
+                ThreadItem::Document(card) => Some(card.page.clone()),
+                _ => None,
+            })
+        });
+        let forms = also(Produced { page: page.is_some(), picture, summary });
+        if forms.is_empty() {
+            return None;
+        }
+        let chip = |id: &'static str, icon: &'static str, said: &'static str, on: bool| {
+            let press = div()
+                .id(id)
+                .flex_none()
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_1))
+                .h(look.length(token::H_CONTROL_SM))
+                .px(look.length(token::SPACE_3))
+                .rounded_full()
+                .border(look.length(token::BORDER_WIDTH))
+                .border_color(look.color(token::BORDER_DEFAULT))
+                .bg(look.color(token::SURFACE_CARD))
+                .text_size(look.length(token::TEXT_XS))
+                .font_weight(FontWeight(look.number(token::WEIGHT_MEDIUM)))
+                .text_color(look.color(token::FG_DEFAULT))
+                .child(glyph(look, icon, Size::Mark, look.color(token::FG_MUTED)))
+                .child(said);
+            if on {
+                press.cursor_pointer().hover(|style| style.bg(look.color(token::BG_HOVER)))
+            } else {
+                press.opacity(0.4)
+            }
+        };
+        let chips = forms.iter().map(|form| match form {
+            Form::Page => {
+                let page = page.clone();
+                labelled(
+                    chip("done-also-page", "file-text", "Page", true).on_click(cx.listener(move |this, _, window, cx| {
+                        if let Some(page) = &page {
+                            this.open_document(page, window, cx);
+                        }
+                    })),
+                    Role::Button,
+                    "Page",
+                )
+                .into_any_element()
+            }
+            Form::Picture => labelled(chip("done-also-picture", "image", "Picture", true).on_click(cx.listener(|this, _, window, cx| this.open_lead(window, cx))), Role::Button, "Picture").into_any_element(),
+            // Nothing speaks yet: the chip is drawn off, with the reason where the pointer rests.
+            Form::Listen => labelled(chip("done-also-listen", "volume-2", "Listen", false).tooltip(tip("Listen is not available yet")), Role::Button, "Listen").into_any_element(),
+        });
+        Some(
+            labelled(
+                div()
+                    .id("done-also")
+                    .flex()
+                    .flex_wrap()
+                    .items_center()
+                    .gap(look.length(token::SPACE_2))
+                    .child(div().text_size(look.length(token::TEXT_XS)).text_color(look.color(token::FG_MUTED)).child("Also"))
+                    .children(chips),
+                Role::Group,
+                "Also",
+            )
+            .into_any_element(),
+        )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gpui::{px, size, Role};
+
+    use super::super::parts_fold::{drawn, rooted_job};
+
+    #[gpui::test]
+    fn a_done_card_in_look_ends_with_its_also_line(cx: &mut gpui::TestAppContext) {
+        let (_, cx) = rooted_job(cx, "ways-look", "mock-02", size(px(1100.), px(820.)), |_| {});
+        assert!(drawn(cx, Role::Group, "Also"), "the card ends with the forms the result can be taken in");
+        assert!(drawn(cx, Role::Button, "Picture"), "the picture the Job showed is one");
+        assert!(drawn(cx, Role::Button, "Listen"), "Listen stands, drawn off");
+        assert!(!drawn(cx, Role::Button, "Page"), "the Job wrote no document, so no Page");
     }
 }

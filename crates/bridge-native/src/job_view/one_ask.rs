@@ -470,11 +470,16 @@ impl JobView {
     /// the card's title.
     fn question_in_card(&self, id: &SharedString, row: &NeedsYouRow, look: &Look, cx: &Context<Self>) -> AnyElement {
         let options = row_options(row);
-        // Options the asker drew as stills show them above the buttons; a press on a still opens it large.
-        let stills = crate::option_pictures::stills(&row.id, options, None, self.port(cx), look.color(token::STEP_WAITING), look, &|at| {
-            let item = row.id.clone();
-            Box::new(cx.listener(move |this, _, window, cx| this.answer_row(&item, at, window, cx)))
-        }, cx);
+        // Options the asker drew as stills show them above the buttons; a press on a still opens it large. Pictures that carry named
+        // parts are drawn as Look draws them: the parts outlined to take across the pictures, with Your mix under them.
+        let stills = if super::look_question::pictured_parts(options) {
+            Some(self.look_pictures(id, row, options, look, cx))
+        } else {
+            crate::option_pictures::stills(&row.id, options, None, self.port(cx), look.color(token::STEP_WAITING), look, &|at| {
+                let item = row.id.clone();
+                Box::new(cx.listener(move |this, _, window, cx| this.answer_row(&item, at, window, cx)))
+            }, cx)
+        };
         let item = row.id.clone();
         let buttons = self.option_presses(options, Rc::new(move |this, at, window, cx| this.answer_row(&item, at, window, cx)), look, cx);
         let words = matches!(row.act, ipc::NeedsYouAct::Answer { other: true, .. }).then(|| self.answer_in_words(&row.id, look, cx));
@@ -1305,6 +1310,11 @@ impl JobView {
                     cx.stop_propagation();
                     self.answer_queued(&now, n - 1, window, cx);
                 }
+            }
+            // Return sends the mix of a question drawn with its parts, where the card itself holds the keys and a part does not.
+            "enter" if plain && now.item.kind == Kind::Row && self.dock_focus.is_focused(window) && self.dock_of(&id).is_some_and(|dock| dock.looked.taken.get(&now.item.id).is_some_and(|taken| !taken.is_empty())) => {
+                cx.stop_propagation();
+                self.look_send_mix(&now.item.id, window, cx);
             }
             // A question Fleet sent as a row takes its numbers as the card's own question does.
             digit if plain && now.item.kind == Kind::Row && digit.len() == 1 && digit.chars().all(|c| c.is_ascii_digit()) => {

@@ -14,7 +14,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use gpui::{canvas, div, img, prelude::*, px, relative, AnyElement, Bounds, ClickEvent, Context, FontWeight, ObjectFit, Pixels, Role, SharedString, Window};
-use ipc::{AnswerWaiting, NeedsYouRow, SessionId, WaitingOption};
+use ipc::{NeedsYouRow, WaitingOption};
 
 use super::acts::{button, kbd, Tone};
 use super::look_dock::Still;
@@ -25,12 +25,32 @@ use crate::labels::labelled;
 use crate::look::{token, Look};
 use crate::ways;
 
+/// Whether a question's pictures carry named parts to mix, which the Needs you card then draws as `look_pictures` does and not as
+/// flat stills. A question with no parts, or with the mix off, keeps the flat card.
+pub(super) fn pictured_parts(options: &[WaitingOption]) -> bool {
+    ways::mixes_parts() && options.iter().any(|option| option.picture.as_ref().is_some_and(|picture| !picture.parts.is_empty()))
+}
+
 /// The narrowest an option's card is drawn, in `--space-12`s, before the panel stands them in fewer columns, never below two.
 const NARROWEST: f32 = 4.;
 
 impl JobView {
-    /// The question, its hint, the options as cards and the Your mix bar.
+    /// The question's title, then its pictures and the Your mix bar.
     pub(super) fn look_question(&self, id: &SharedString, row: &NeedsYouRow, options: &[WaitingOption], look: &Look, cx: &Context<Self>) -> AnyElement {
+        div()
+            .id("look-question")
+            .w_full()
+            .flex()
+            .flex_col()
+            .gap(look.length(token::SPACE_3))
+            .child(self.look_title(&row.text, look))
+            .child(self.look_pictures(id, row, options, look, cx))
+            .into_any_element()
+    }
+
+    /// The hint, the options as cards with their parts outlined, and the Your mix bar: the question without its title, as the
+    /// Needs you card draws it under its own.
+    pub(super) fn look_pictures(&self, id: &SharedString, row: &NeedsYouRow, options: &[WaitingOption], look: &Look, cx: &Context<Self>) -> AnyElement {
         let mixes = ways::mixes_parts();
         let taken: Vec<Taken> = self.dock_of(id).and_then(|dock| dock.looked.taken.get(&row.id).cloned()).unwrap_or_default();
         let pick = ways::pick_of(options);
@@ -47,12 +67,11 @@ impl JobView {
             div().w_full().flex().items_start().gap(look.length(token::SPACE_3)).children(cards).children(blanks).into_any_element()
         });
         div()
-            .id("look-question")
+            .id("look-pictures")
             .w_full()
             .flex()
             .flex_col()
             .gap(look.length(token::SPACE_3))
-            .child(self.look_title(&row.text, look))
             .children(hint.map(|hint| div().text_size(look.length(token::TEXT_2XS)).line_height(look.length(token::LEADING_2XS)).text_color(look.color(token::FG_MUTED)).child(hint)))
             .children(rows)
             .children(mixes.then(|| self.look_mix_bar(id, row, options, &taken, look, cx)))
@@ -415,20 +434,19 @@ impl JobView {
 
     /// An option taken whole: the normal answer, its choice the option's index.
     pub(super) fn look_take_whole(&mut self, item: &str, option: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(job) = self.shown.clone() else { return };
-        let body = ipc::encode(&AnswerWaiting { session_id: SessionId::carried(job.to_string()), item_id: item.to_string(), choice: Some(option as u32), text: None, mode: None, fixed: None, extras: Default::default() });
-        self.look_settle(item, "/sessions/waiting/answer", body.map_err(|why| format!("{why:?}")), Vec::new(), window, cx);
+        self.answer_row(item, option, window, cx);
     }
 
-    /// Send mix: the parts taken, as `answer_waiting_parts` takes them. With none taken nothing goes.
+    /// Send mix: the parts taken, as `answer_waiting_parts` takes them. With none taken nothing goes. The item goes at once, as
+    /// any answered question does; Fleet's refusal brings it back with its reason and the parts as they were.
     pub(super) fn look_send_mix(&mut self, item: &str, window: &mut Window, cx: &mut Context<Self>) {
         let Some(job) = self.shown.clone() else { return };
         let taken = self.dock_of(&job).and_then(|dock| dock.looked.taken.get(item).cloned()).unwrap_or_default();
         if taken.is_empty() {
             return;
         }
-        let body = ipc::encode(&body(&job, item, &taken));
-        self.look_settle(item, "/sessions/waiting/answer_parts", body.map_err(|why| format!("{why:?}")), taken, window, cx);
+        let body = ipc::encode(&body(&self.ask_owner(&job, item, cx), item, &taken));
+        self.settle_row(item, "/sessions/waiting/answer_parts", body.map_err(|why| format!("{why:?}")), window, cx);
     }
 
     /// `1` to `9` in an open picture question take that option whole. Whether the key was this panel's.
@@ -450,39 +468,65 @@ impl JobView {
         self.look_take_whole(&item, n - 1, window, cx);
         true
     }
+}
 
-    /// The item goes at once; Fleet's refusal brings it back, with its reason said as a toast and the parts as they were.
-    fn look_settle(&mut self, item: &str, route: &'static str, body: Result<String, String>, taken: Vec<Taken>, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(job) = self.shown.clone() else { return };
-        if let Some(dock) = self.dock_mut() {
-            dock.hidden.insert(item.to_string());
-            dock.detail = None;
-            dock.looked.taken.remove(item);
-        }
-        // On mock data nothing answers, so the view is grouped again without the item.
-        self.want_needs(&job, cx);
-        let (back, item) = (job.clone(), item.to_string());
-        self.post_with(
-            job,
-            route,
-            body,
-            move |this, why, cx| {
-                if let Some(page) = this.pages.get_mut(&back) {
-                    page.dock.hidden.remove(&item);
-                    page.dock.detail = Some(format!("item:{item}"));
-                    page.dock.open = Some(true);
-                    if !taken.is_empty() {
-                        page.dock.looked.taken.insert(item, taken);
-                    }
-                }
-                this.want_needs(&back, cx);
-                this.tell_failed("The item was not settled", why, cx);
-                cx.notify();
-            },
-            window,
-            cx,
-        );
-        window.focus(&self.dock_focus, cx);
-        cx.notify();
+#[cfg(test)]
+mod tests {
+    use gpui::{px, size, Role};
+
+    use super::super::parts_fold::{drawn, rooted_job};
+
+    const ASK: &str = "ask-layout";
+
+    fn hidden(view: &gpui::Entity<super::JobView>, cx: &mut gpui::VisualTestContext) -> bool {
+        view.read_with(cx, |view, _| view.pages.get("mock-01").is_some_and(|page| page.dock.hidden.contains(ASK)))
+    }
+
+    #[gpui::test]
+    fn a_question_with_pictured_parts_offers_its_parts_and_its_mix_on_the_card(cx: &mut gpui::TestAppContext) {
+        let (_, cx) = rooted_job(cx, "ways-look", "mock-01", size(px(1100.), px(820.)), |_| {});
+        assert!(drawn(cx, Role::Button, "Header of Stacked"), "a part of a picture is a button to take it");
+        assert!(drawn(cx, Role::Button, "List of Split"), "so is a part of another picture");
+        assert!(drawn(cx, Role::Group, "Your mix"), "the mix stands under the pictures");
+        assert!(drawn(cx, Role::Button, "Send mix"), "with Send mix");
+        assert!(drawn(cx, Role::Button, "Stacked"), "and the numbered buttons still take an option whole");
+    }
+
+    #[gpui::test]
+    fn a_part_taken_on_the_card_joins_the_mix_and_clear_lets_it_go(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "ways-look", "mock-01", size(px(1100.), px(820.)), |_| {});
+        view.update_in(cx, |view, window, cx| {
+            view.look_take_part(ASK, 0, "header", window, cx);
+            view.look_take_part(ASK, 2, "list", window, cx);
+        });
+        super::super::parts_fold::redraw(cx);
+        assert!(drawn(cx, Role::ListItem, "Header from Stacked"), "one part of the first picture is in the mix");
+        assert!(drawn(cx, Role::ListItem, "List from Split"), "and one of the third");
+        view.update_in(cx, |view, window, cx| view.look_clear(ASK, window, cx));
+        super::super::parts_fold::redraw(cx);
+        assert!(!drawn(cx, Role::ListItem, "Header from Stacked"), "Clear lets every part go");
+    }
+
+    #[gpui::test]
+    fn send_mix_puts_the_question_away_at_once(cx: &mut gpui::TestAppContext) {
+        let (view, cx) = rooted_job(cx, "ways-look", "mock-01", size(px(1100.), px(820.)), |_| {});
+        view.update_in(cx, |view, window, cx| view.look_send_mix(ASK, window, cx));
+        assert!(!hidden(&view, cx), "with no part taken nothing goes");
+        view.update_in(cx, |view, window, cx| {
+            view.look_take_part(ASK, 0, "header", window, cx);
+            view.look_send_mix(ASK, window, cx);
+        });
+        assert!(hidden(&view, cx), "the question is gone from the card while Fleet answers");
+    }
+
+    #[gpui::test]
+    fn a_question_whose_pictures_are_taken_whole_keeps_the_flat_card(cx: &mut gpui::TestAppContext) {
+        let (_, cx) = rooted_job(cx, "ways-look", "mock-01", size(px(1100.), px(820.)), |_| {});
+        // Held after the Job opens: opening it reads the scenario's own preferences back.
+        crate::ways::set_look(ipc::TakeIn::Look, ipc::LookQuestions::PicturesWhole, ipc::LookResults::PictureEvery);
+        super::super::parts_fold::redraw(cx);
+        assert!(drawn(cx, Role::Button, "Choose Stacked (Recommended)"), "the numbered buttons stand as they did");
+        assert!(!drawn(cx, Role::Button, "Header of Stacked"), "with no part to take");
+        assert!(!drawn(cx, Role::Group, "Your mix"), "and no mix");
     }
 }

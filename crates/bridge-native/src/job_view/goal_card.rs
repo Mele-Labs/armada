@@ -201,6 +201,7 @@ impl JobView {
         let summary = record.done_summary.clone().filter(|text| !text.is_empty());
         let sign_off = record.done_sign_off.clone().filter(|text| !text.is_empty());
         let thumb = self.lead_thumb(id, look, cx);
+        let also = self.look_also(id, summary.is_some(), look, cx);
         let words = (summary.is_some() || sign_off.is_some()).then(|| {
             div()
                 .flex_1()
@@ -265,6 +266,7 @@ impl JobView {
                     )
                     .children(super::done::lead_lines(id, look, cx))
                     .children(result)
+                    .children(also)
                     .children((!chips.is_empty()).then(|| labelled(div().id("done-open").flex().flex_wrap().gap(look.length(token::SPACE_1)).children(chips), Role::List, "Still open")))
                     .children(retro.map(|stands| self.retro_row(id, stands, retro_why, look, cx)))
                     .child(foot)
