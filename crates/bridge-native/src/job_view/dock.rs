@@ -13,7 +13,7 @@ use std::collections::{HashMap, HashSet};
 
 use std::rc::Rc;
 
-use gpui::{anchored, Animation, AnimationExt as _, canvas, deferred, div, point, prelude::*, Anchor, AnyElement, Context, FocusHandle, Focusable as _, FontWeight, KeyDownEvent, Pixels, Role, SharedString, Subscription, Window};
+use gpui::{anchored, Animation, AnimationExt as _, canvas, deferred, div, point, prelude::*, Anchor, AnyElement, Context, FocusHandle, FontWeight, KeyDownEvent, Pixels, Role, SharedString, Subscription, Window};
 use gpui_component::input::InputEvent;
 use gpui_component::text::TextView;
 use ipc::{
@@ -1135,74 +1135,6 @@ impl JobView {
         }
     }
 
-    fn on_panel_key(&mut self, event: &KeyDownEvent, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(id) = self.shown.clone() else { return };
-        let typing = self.dock_typing(window, cx);
-        match event.keystroke.key.as_str() {
-            // A list open over the words of Answer in words is closed by Esc first; the box shuts on the next.
-            "escape" if self.note_offering(cx) => {}
-            "escape" if self.dock_of(&id).is_some_and(|dock| dock.row_box.is_some()) => {
-                self.close_row_box(window, cx);
-                cx.stop_propagation();
-            }
-            "escape" => {
-                let in_detail = self.dock_of(&id).is_some_and(|dock| dock.detail.is_some());
-                self.set_needs(in_detail, None, window, cx);
-                cx.stop_propagation();
-            }
-            "backspace" if !typing && self.dock_of(&id).is_some_and(|dock| dock.detail.is_some()) => {
-                self.set_needs(true, None, window, cx);
-                cx.stop_propagation();
-            }
-            // In Look an open item goes back on ←, moves on ↑ ↓, and sends the mix on Return, where the panel itself holds the keys.
-            "left" | "up" | "down" | "enter" if crate::ways::looks() && !typing && !event.keystroke.modifiers.modified() && self.dock_of(&id).is_some_and(|dock| dock.detail.is_some()) => {
-                let item = |this: &Self| this.dock_of(&id).and_then(|dock| dock.detail.clone());
-                let was = item(self);
-                match event.keystroke.key.as_str() {
-                    "left" => self.set_needs(true, None, window, cx),
-                    "up" | "down" => {
-                        self.look_step(if event.keystroke.key == "up" { -1 } else { 1 }, window, cx);
-                        if item(self) != was {
-                            crate::ui_sounds::moved();
-                        }
-                    }
-                    _ if self.dock_focus.is_focused(window) => {
-                        let item = self.dock_of(&id).and_then(|dock| dock.detail.as_ref()).and_then(|key| key.strip_prefix("item:")).map(str::to_string);
-                        if let Some(item) = item {
-                            self.look_send_mix(&item, window, cx);
-                        }
-                    }
-                    _ => return,
-                }
-                cx.stop_propagation();
-            }
-            "b" if !typing && !event.keystroke.modifiers.modified() && self.keyed_handoff(&id, cx).is_some() => {
-                if let Some(row) = self.keyed_handoff(&id, cx) {
-                    self.flip_handoff_brief(&row, super::handoff::Place::Needs, cx);
-                }
-                cx.stop_propagation();
-            }
-            key if !typing && key.len() == 1 && key.chars().all(|c| c.is_ascii_digit()) && !event.keystroke.modifiers.alt => {
-                let n = key.parse::<usize>().unwrap_or(0);
-                if n >= 1 {
-                    if !(crate::ways::looks() && self.look_digit(n, window, cx)) {
-                        self.pick_digit(n, window, cx);
-                    }
-                    cx.stop_propagation();
-                }
-            }
-            _ => {}
-        }
-    }
-
-    /// The caret is in a box of the panel.
-    fn dock_typing(&self, window: &Window, cx: &gpui::App) -> bool {
-        let Some(id) = self.shown.as_ref() else { return false };
-        self.pages
-            .get(id)
-            .is_some_and(|page| page.cards.boxes.iter().any(|(name, area)| name.starts_with("dock:") && area.read(cx).focus_handle(cx).contains_focused(window, cx)))
-    }
-
     /// One thing of the list as a row.
     pub(super) fn thing_row(&self, id: &SharedString, thing: &Thing, look: &Look, cx: &Context<Self>) -> AnyElement {
         let key = Self::thing_key(thing);
@@ -1964,22 +1896,6 @@ impl JobView {
         }
     }
 
-    /// The handoff card the number keys and B press now: the item open, else the first question the list
-    /// shows, where that is a handoff. Its thread row's id.
-    pub(super) fn keyed_handoff(&self, id: &str, cx: &gpui::App) -> Option<String> {
-        let (things, _) = self.things(id, cx);
-        let asking = |thing: &Thing<'_>| match thing {
-            Thing::Row(row) if !row_options(row).is_empty() => Some(row.id.clone()),
-            _ => None,
-        };
-        let item = match self.dock_of(id).and_then(|dock| dock.detail.clone()) {
-            Some(open) => things.iter().find(|thing| Self::thing_key(thing) == open).and_then(asking),
-            None if things.iter().any(|thing| matches!(thing, Thing::Ask(_) | Thing::Lapsed(_))) => None,
-            None => things.iter().find_map(asking),
-        }?;
-        item.strip_prefix(super::handoff::ITEM_PREFIX).map(str::to_string)
-    }
-
     /// A handoff item drawn as its card, read off the thread's row. None where the thread does not hold it yet.
     fn handoff_in_needs(&self, id: &str, row: &NeedsYouRow, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
         let card = self.handoff_of(id, row.id.strip_prefix(super::handoff::ITEM_PREFIX)?, cx)?;
@@ -2113,68 +2029,6 @@ impl JobView {
                 self.deck_with(id, &row.id, &questions, row_options(row), false, true, super::deck::Source::Waiting(row.id.clone()), look, cx)
             }
         }
-    }
-
-    fn render_detail(&self, id: &SharedString, thing: &Thing, only: bool, look: &Look, cx: &Context<Self>) -> Pinned {
-        // In Look an item has the Needs you head, and a sketch, a walk, a command or a picture question its own page.
-        if crate::ways::looks() {
-            if let Thing::Row(row) = thing {
-                if let Some(page) = self.look_body(id, row, look, cx) {
-                    let said = self.dock_of(id).and_then(|dock| dock.said.get(&Self::thing_key(thing)).cloned());
-                    return Pinned::body(div()
-                        .w_full()
-                        .flex()
-                        .flex_col()
-                        .gap(look.length(token::SPACE_3))
-                        .child(page)
-                        .children(said.map(|why| super::acts::refusal(look, "dock", why)))
-                        .into_any_element());
-                }
-            }
-        }
-        if let Thing::Row(row) = thing {
-            if let Some(card) = (row.source == WaitingSource::Handoff).then(|| self.handoff_in_needs(id, row, look, cx)).flatten() {
-                return Pinned::body(card);
-            }
-        }
-        let back = labelled(
-            div()
-                .id("needs-back")
-                .flex_none()
-                .flex()
-                .items_center()
-                .justify_center()
-                .size(look.length(token::H_CONTROL_SM))
-                .rounded(look.length(token::RADIUS_MD))
-                .cursor_pointer()
-                .hover(|style| style.bg(look.color(token::BG_HOVER)))
-                .tooltip(tip("Back"))
-                .child(glyph(look, "chevron-left", Size::Mark, look.color(token::FG_MUTED)))
-                .on_click(cx.listener(move |this, _, window, cx| this.set_needs(!only, None, window, cx))),
-            Role::Button,
-            "Back",
-        );
-        let body = self.thing_pinned(id, thing, look, cx);
-        let said = self.dock_of(id).and_then(|dock| dock.said.get(&Self::thing_key(thing)).cloned());
-        // A sentence Fleet read from a reply carries its thumbs in the head too.
-        let head_thumbs = match thing {
-            Thing::Row(row) if row.dismiss == NeedsYouDismiss::NotAQuestion => {
-                let confirmed = self.item_confirmed(id, &row.id, cx) || self.dock_of(id).is_some_and(|dock| dock.confirmed.contains(&row.id));
-                Some(self.thumbs(&row.id, confirmed, self.focus.clone(), look, cx))
-            }
-            _ => None,
-        };
-        // The back key and the stepper, then the item's own head, stay at the top; its acts stay at the foot.
-        let head = div()
-            .flex()
-            .flex_col()
-            .items_start()
-            .gap(look.length(token::SPACE_2))
-            .child(div().w_full().flex().items_center().gap(look.length(token::SPACE_2)).child(back).children(head_thumbs).children(body.stepper))
-            .children(body.head)
-            .into_any_element();
-        let inside = div().w_full().min_w_0().flex().flex_col().gap(look.length(token::SPACE_2)).child(body.body).children(said.map(|why| super::acts::refusal(look, "dock", why))).into_any_element();
-        Pinned { stepper: None, head: Some(head), body: inside, foot: body.foot }
     }
 }
 

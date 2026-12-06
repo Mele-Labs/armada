@@ -35,19 +35,6 @@ pub(super) fn pictured_parts(options: &[WaitingOption]) -> bool {
 const NARROWEST: f32 = 4.;
 
 impl JobView {
-    /// The question's title, then its pictures and the Your mix bar.
-    pub(super) fn look_question(&self, id: &SharedString, row: &NeedsYouRow, options: &[WaitingOption], look: &Look, cx: &Context<Self>) -> AnyElement {
-        div()
-            .id("look-question")
-            .w_full()
-            .flex()
-            .flex_col()
-            .gap(look.length(token::SPACE_3))
-            .child(self.look_title(&row.text, look))
-            .child(self.look_pictures(id, row, options, look, cx))
-            .into_any_element()
-    }
-
     /// The hint, the options as cards with their parts outlined, and the Your mix bar: the question without its title, as the
     /// Needs you card draws it under its own.
     pub(super) fn look_pictures(&self, id: &SharedString, row: &NeedsYouRow, options: &[WaitingOption], look: &Look, cx: &Context<Self>) -> AnyElement {
@@ -447,26 +434,6 @@ impl JobView {
         }
         let body = ipc::encode(&body(&self.ask_owner(&job, item, cx), item, &taken));
         self.settle_row(item, "/sessions/waiting/answer_parts", body.map_err(|why| format!("{why:?}")), window, cx);
-    }
-
-    /// `1` to `9` in an open picture question take that option whole. Whether the key was this panel's.
-    pub(super) fn look_digit(&mut self, n: usize, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        let Some(id) = self.shown.clone() else { return false };
-        let Some(key) = self.dock_of(&id).and_then(|dock| dock.detail.clone()) else { return false };
-        let Some(item) = key.strip_prefix("item:") else { return false };
-        let options = self
-            .needs_of(&id, cx)
-            .into_iter()
-            .flat_map(|view| view.sections.iter().flat_map(|section| section.rows.iter()))
-            .find(|row| row.id == item)
-            .map(|row| super::dock::row_options(row).to_vec())
-            .unwrap_or_default();
-        if n == 0 || n > options.len() || !options.iter().any(|option| option.picture.is_some()) {
-            return false;
-        }
-        let item = item.to_string();
-        self.look_take_whole(&item, n - 1, window, cx);
-        true
     }
 }
 

@@ -1,10 +1,8 @@
 //! The Needs you panel as he reads it when he takes a Job's work in as pictures (`take_in` = look). A press on a row,
 //! except a walk's, which starts the walk, swaps the list for that one item, under a head that reads Needs you and where it stands among the items; Esc or ←
-//! goes back and ↑ ↓ move between items. A sketch to review is drawn large with its answers, a walk is a strip of its
-//! stops, a command is its steps as a row of chips with the command under them, and a question whose options carry
-//! pictures is `look_question.rs`'s. At the default way, `read`, none of this is drawn and the panel is as it was.
-//!
-//! The keys here are the panel's own (`on_panel_key`), as the keys of its other items are.
+//! goes back and ↑ ↓ move between items. A command is its steps as a row of chips with the command under them, and a
+//! question whose options carry pictures is `look_question.rs`'s. At the default way, `read`, none of this is drawn and the
+//! panel is as it was.
 
 use std::cell::Cell;
 use std::collections::HashMap;
@@ -12,10 +10,9 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{div, prelude::*, AnyElement, Bounds, ClipboardItem, Context, Pixels, FontWeight, Image, ImageFormat, Role, SharedString, Window};
-use ipc::{LeadPicture, NeedsYouAct, NeedsYouRow, SessionRow, WaitingOption};
+use ipc::{LeadPicture, NeedsYouAct, NeedsYouRow};
 
 use super::acts::{button, Tone};
-use super::cards::{settled_of, shown_scene, Subject};
 use super::dock::{row_options, Thing};
 use super::look_mix::Taken;
 use super::rows::{glyph, tip, Size};
@@ -23,7 +20,6 @@ use super::wire::encoded;
 use super::JobView;
 use crate::labels::labelled;
 use crate::look::{token, Look};
-use crate::scene::{Clock, Fit, Lens};
 use crate::ways;
 
 /// A still of a question's option, as far as it has been read.
@@ -63,23 +59,13 @@ pub(super) struct Looked {
     pub widths: Rc<std::cell::RefCell<HashMap<String, f32>>>,
 }
 
-/// What an item is when it is opened whole in Look.
-pub(super) enum Kind<'a> {
-    Pictures(&'a [WaitingOption]),
-    Sketch,
-    Walk(&'a str),
-    Command { command: &'a str, steps: &'a [String] },
-}
-
-/// What a row opens as, or `None` where it keeps the press it had.
-pub(super) fn kind_of(row: &NeedsYouRow) -> Option<Kind<'_>> {
+/// Whether a row opens as a page of its own in Look: a question asked in pictures, a sketch, a walk or a command.
+fn pages_itself(row: &NeedsYouRow) -> bool {
     match &row.act {
-        NeedsYouAct::Answer { options, .. } if options.iter().any(|option| option.picture.is_some()) => Some(Kind::Pictures(options)),
-        NeedsYouAct::OpenSketch { .. } => Some(Kind::Sketch),
-        NeedsYouAct::Walk { url } => Some(Kind::Walk(url)),
-        NeedsYouAct::Run { command } => Some(Kind::Command { command, steps: &[] }),
-        NeedsYouAct::Steps { steps, command: Some(command) } => Some(Kind::Command { command, steps }),
-        _ => None,
+        NeedsYouAct::Answer { options, .. } => options.iter().any(|option| option.picture.is_some()),
+        NeedsYouAct::OpenSketch { .. } | NeedsYouAct::Walk { .. } | NeedsYouAct::Run { .. } => true,
+        NeedsYouAct::Steps { command, .. } => command.is_some(),
+        _ => false,
     }
 }
 
@@ -93,7 +79,7 @@ pub(super) fn opens_whole(act: &NeedsYouAct) -> bool {
 fn has_page(thing: &Thing) -> bool {
     match thing {
         Thing::Ask(_) | Thing::Lapsed(_) => true,
-        Thing::Row(row) => !row_options(row).is_empty() || kind_of(row).is_some(),
+        Thing::Row(row) => !row_options(row).is_empty() || pages_itself(row),
         Thing::Sheet(_) => false,
     }
 }
@@ -309,159 +295,6 @@ impl JobView {
             .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
             .text_color(look.color(token::FG_DEFAULT))
             .child(SharedString::from(text.to_string()))
-            .into_any_element()
-    }
-
-    /// What Look draws for an open row that has a page of its own, under the head: `None` for a row the deck draws.
-    pub(super) fn look_body(&self, id: &SharedString, row: &NeedsYouRow, look: &Look, cx: &Context<Self>) -> Option<AnyElement> {
-        let page = match kind_of(row)? {
-            Kind::Pictures(options) => self.look_question(id, row, options, look, cx),
-            Kind::Sketch => self.look_sketch(id, row, look, cx),
-            Kind::Walk(url) => self.look_walk(id, row, url, look, cx),
-            Kind::Command { command, steps } => self.look_command(id, row, Some(command), steps, look, cx),
-        };
-        Some(page)
-    }
-
-    // ---- A sketch to review ------------------------------------------------------------------------------------
-
-    /// The sketch drawn large, with the answers it has under it and Open large beside its title.
-    fn look_sketch(&self, id: &SharedString, row: &NeedsYouRow, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let title = self.look_title(&row.text, look);
-        let held = self.thread(id, cx);
-        let card = held.and_then(|held| super::review::sketch_card(&held.head, &held.items, &row.id));
-        let (Some(card), Some(page)) = (card, self.pages.get(id)) else {
-            return div().flex().flex_col().gap(look.length(token::SPACE_3)).child(title).into_any_element();
-        };
-        let pinned = held.is_some_and(|held| held.head.sketch.as_ref().is_some_and(|pin| pin.id == card.id));
-        let key = if pinned { format!("pin:{}", card.id) } else { card.id.clone() };
-        let settled = settled_of(card.settled.as_ref(), page.cards.pressed(&key, card));
-        let open = settled.is_none() && !card.replaced;
-        let (scene_key, scene) = shown_scene(card, None);
-        let drawn = self.drawn_of(&card.sketch, cx);
-        let (read, shown, waiting, job) = (card.id.clone(), key.clone(), row.id.clone(), id.clone());
-        let large = labelled(
-            button(look, SharedString::from(format!("look-open-large:{key}")), "Open large", Tone::Ghost, false, None, true)
-                .on_click(cx.listener(move |this, _, window, cx| {
-                    // Large is the Review panel with the sketch in its detail, so one layer holds it.
-                    if this.review_items(&job, cx).iter().any(|item| item.id == waiting) {
-                        this.open_review_on(&waiting, window, cx);
-                    } else {
-                        this.read_sketch(&read, &shown, window, cx);
-                    }
-                })),
-            Role::Button,
-            "Open large",
-        );
-        let glass = div()
-            .id("look-sketch")
-            .w_full()
-            .h(self.look_sketch_height(id, look))
-            .p(look.length(token::SPACE_2))
-            .rounded(look.length(token::RADIUS_MD))
-            .border(look.length(token::BORDER_WIDTH))
-            .border_color(look.color(token::BORDER_SUBTLE))
-            .bg(look.color(token::SURFACE_WELL))
-            .overflow_hidden()
-            .children(scene.map(|scene| crate::scene::view(scene_key.into(), scene, Fit::Reading, Clock::default(), Lens::default())));
-        div()
-            .w_full()
-            .flex()
-            .flex_col()
-            .gap(look.length(token::SPACE_3))
-            .child(div().flex().items_center().gap(look.length(token::SPACE_3)).child(div().flex_1().min_w_0().child(title)).child(large))
-            .child(labelled(glass, Role::Group, format!("Sketch: {}", card.title)))
-            .child(self.approval(super::acts::SHEET, &key, Subject::Sketch { sketch: card.sketch.clone(), drawn }, open, false, settled, false, page, look, cx))
-            .into_any_element()
-    }
-
-    /// The sketch's height: large, but short enough that its answers stand under it in the panel.
-    fn look_sketch_height(&self, id: &SharedString, look: &Look) -> gpui::Pixels {
-        let unit = look.length(token::SPACE_12);
-        let thread = self.pages.get(id).map(|page| page.list.viewport_bounds().size.height).unwrap_or_default();
-        if thread <= gpui::px(0.) {
-            return unit * 6.;
-        }
-        // Up to the panel's 95% of the thread, less the band, the head, the title and the answers.
-        (thread * 0.95 - unit * 4.5).max(unit * 3.).min(unit * 8.)
-    }
-
-    // ---- A walk ------------------------------------------------------------------------------------------------
-
-    /// The stops of the walk as numbered frames in a strip, and the press that starts it.
-    fn look_walk(&self, id: &SharedString, row: &NeedsYouRow, url: &str, look: &Look, cx: &Context<Self>) -> AnyElement {
-        let stops: Vec<String> = self
-            .thread_rows(id, cx)
-            .into_iter()
-            .rev()
-            .find_map(|one| match one {
-                SessionRow::Window { url: shown, steps, .. } if shown == url => Some(steps.into_iter().map(|step| step.say).collect()),
-                _ => None,
-            })
-            .unwrap_or_default();
-        let frames = stops.iter().enumerate().map(|(at, said)| {
-            let name = format!("Stop {}: {said}", at + 1);
-            labelled(
-                div()
-                    .id(SharedString::from(format!("look-stop:{at}")))
-                    .flex_none()
-                    .w(look.length(token::SPACE_12) * 4.)
-                    .flex()
-                    .flex_col()
-                    .gap(look.length(token::SPACE_2))
-                    .p(look.length(token::SPACE_3))
-                    .rounded(look.length(token::RADIUS_MD))
-                    .border(look.length(token::BORDER_WIDTH))
-                    .border_color(look.color(token::BORDER_DEFAULT))
-                    .bg(look.color(token::SURFACE_CARD))
-                    .shadow(look.shadows(token::SHADOW_CARD))
-                    .child(
-                        div()
-                            .flex_none()
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .size(look.length(token::H_CONTROL_SM))
-                            .rounded_full()
-                            .bg(look.color(token::ACCENT_MUTED))
-                            .text_size(look.length(token::TEXT_XS))
-                            .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
-                            .text_color(look.color(token::ACCENT))
-                            .child(SharedString::from((at + 1).to_string())),
-                    )
-                    .child(
-                        div()
-                            .text_size(look.length(token::TEXT_XS))
-                            .line_height(look.length(token::LEADING_XS))
-                            .text_color(look.color(token::FG_DEFAULT))
-                            .line_clamp(3)
-                            .child(SharedString::from(said.clone())),
-                    ),
-                Role::ListItem,
-                name,
-            )
-            .into_any_element()
-        });
-        let url = url.to_string();
-        let start = labelled(
-            button(look, "look-start-walk", "Start the walk", Tone::Primary, false, None, true).on_click(cx.listener(move |this, _, window, cx| {
-                this.set_needs(false, None, window, cx);
-                this.press_walk(&url, window, cx);
-            })),
-            Role::Button,
-            "Start the walk",
-        );
-        div()
-            .w_full()
-            .flex()
-            .flex_col()
-            .gap(look.length(token::SPACE_3))
-            .child(div().flex().items_center().gap(look.length(token::SPACE_3)).child(div().flex_1().min_w_0().child(self.look_title(&row.text, look))).child(start))
-            .child(labelled(
-                div().id("look-stops").w_full().flex().gap(look.length(token::SPACE_3)).pb(look.length(token::SPACE_2)).overflow_x_scroll().children(frames),
-                Role::List,
-                "Stops of the walk",
-            ))
             .into_any_element()
     }
 

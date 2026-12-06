@@ -12,7 +12,7 @@ use super::acts::{kbd, refusal, Mode, SHEET};
 use std::rc::Rc;
 
 use super::deck_quiz::{Buttons, QuizCard, Skip};
-use super::dock::{Pinned, Thing};
+use super::dock::Pinned;
 use super::keys::{Card, Run};
 use super::rows::{glyph, mono, tip, Size};
 use super::JobView;
@@ -516,44 +516,6 @@ impl JobView {
             dock.decks.insert(key.to_string(), deck);
         }
         cx.notify();
-    }
-
-    /// `1` to `9` pick that option of the front question, or Other one past the last.
-    pub(super) fn pick_digit(&mut self, n: usize, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(id) = self.shown.clone() else { return };
-        // A handoff card answers its option whichever way he answers questions.
-        if let Some(row) = self.keyed_handoff(&id, cx) {
-            self.answer_handoff(&row, n - 1, super::handoff::Place::Needs, window, cx);
-            return;
-        }
-        // With buttons, a number presses that option of the question the keys are on, and answers it.
-        if let Some((item, count)) = self.keyed_row(&id, cx) {
-            if (1..=count).contains(&n) {
-                self.answer_row(&item, n - 1, window, cx);
-            }
-            return;
-        }
-        let found = {
-            let (things, _) = self.things(&id, cx);
-            let detail = self.dock_of(&id).and_then(|dock| dock.detail.clone());
-            things.iter().find_map(|thing| match thing {
-                Thing::Ask(ask) if !ask.call.questions.is_empty() => Some((ask.call.call.clone(), ask.call.questions.clone(), false)),
-                Thing::Lapsed(lapsed) => Some((lapsed.id.clone(), lapsed.questions.clone(), false)),
-                Thing::Row(row) if !super::dock::row_options(row).is_empty() && detail.as_deref() == Some(&format!("item:{}", row.id)) => Some((
-                    row.id.clone(),
-                    vec![AskedQuestion {
-                        question: row.text.clone(),
-                        header: String::new(),
-                        multi_select: false,
-                        options: super::dock::row_options(row).iter().map(|o| ipc::AskedChoice { label: o.label.clone(), description: String::new(), preview: String::new() }).collect(),
-                    }],
-                    true,
-                )),
-                _ => None,
-            })
-        };
-        let Some((key, questions, no_other)) = found else { return };
-        self.deck_digit(&key, &questions, no_other, n, false, window, cx);
     }
 
     /// `n` on the deck under `key`: that option of the front question, Other one past the last, or a choice of a round's end.
