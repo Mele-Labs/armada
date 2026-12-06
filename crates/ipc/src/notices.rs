@@ -167,6 +167,25 @@ impl Notice {
         )
     }
 
+    /// Whether the notice answers something a person did, such as an approval, a choice, a teaching or
+    /// a sign-in. **The week's pace never holds one**: the turn is his, and a Job that missed it would
+    /// not carry on. Every other notice is Fleet's own word and waits while the week is ahead.
+    pub fn answers_a_person(self) -> bool {
+        matches!(
+            self,
+            Notice::LimitWake
+                | Notice::SignInWake
+                | Notice::PlanApproved
+                | Notice::DeliveryChosen
+                | Notice::Taught
+                | Notice::WorkflowChanged
+                | Notice::ContextHandoff
+                | Notice::SecretCommands
+                | Notice::UatAsks
+                | Notice::AccountSignIn
+        )
+    }
+
     /// The notice [`Notice::word`] spells `word`, for one kept by its word. `None` for a word no
     /// notice has. The word is the wire spelling, which `every_notice_carries_the_word_it_is_spelt_as_on_the_wire` holds.
     pub fn of_word(word: &str) -> Option<Notice> {

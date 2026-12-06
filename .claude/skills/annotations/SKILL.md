@@ -71,11 +71,11 @@ A note read from a file, with no Candidates, uses these fields:
 | Field | What it tells you |
 |---|---|
 | `text` | What the owner wants. The only field he wrote |
-| `source` | The file and line of the JSX that drew the element, on a note Classic's layer wrote. **Open this first** where it is there. A note from the native layer has none |
+| `source` | The file and line of the JSX that drew the element, on a note the Electron Bridge's layer wrote. **Open this first** where it is there. A note from the native layer has none |
 | `component`, `owners` | Search for these names where there is no `source`. `ownersFrom: "parent"` is the tree the element sits in, not who rendered it — walk it outward until a name is a component this repository defines |
 | `element.text`, `selector` | Confirms you found the right instance, where a component draws in several places |
 | `screenshot` | `<id>.png` beside the note: the element as the owner saw it when he saved the note. **Look at it before the live screen**, which may have moved since. Absent on a note from before screenshots were kept, and on one left in a browser |
-| `screen`, `layer`, `scenario` | Where to look at it. `scenario` is a Classic mock's, and the native app has none |
+| `screen`, `layer`, `scenario` | Where to look at it. `scenario` is an Electron Bridge mock's, and the native app has none |
 
 **Look before changing anything.** A note is a reaction to what was on screen,
 and the screen may have moved since. If the element is gone or already reads the

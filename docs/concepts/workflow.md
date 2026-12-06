@@ -348,12 +348,12 @@ A draft that would not load carries the loader's sentence as `unfit`, and is sti
 Where the draft moved while the agent wrote, the change stays ready for Approve, as before drafts.
 **A draft of one of Armada's own has no scope**, since the carried set is written nowhere: the copy is made on Publish, at the scope he picks, the repository's own, Kit's or one Project's.
 Lifecycles, rules and autonomy defaults get drafts the same way, kept in Kit.
-**`save_workflow` is unchanged and still writes at once**, as does Approve on a drafted change, since the Classic Bridge uses both.
+**`save_workflow` is unchanged and still writes at once**, as does Approve on a drafted change, since the Electron Bridge uses both.
 `docs/practices/protocol/protocol-23-95-a-workflow-edited-as-a-draft-and-published.md` owns the operations.
 
 **Each publish is a version, which the owner can go back to.** Fleet keeps the whole text of every publish in a place, numbered from 1. Where the text in the place is not the latest version kept, before the first publish or after a hand edit, a publish keeps it first as a version of its own (`found`), so the history has no hole.
 Going back puts that version's text in the draft as a change of his and publishes nothing, so he reads it and presses Publish, which is a version of its own.
-`save_workflow` and Classic's Approve write no version.
+`save_workflow` and the Electron Bridge's Approve write no version.
 **A copy of one of Armada's remembers the text it began from**, so when Armada ships a new version of a workflow he copied he sees what changed and chooses what to take into his draft: Fleet marks the copy where Armada's carried text no longer matches what it began from, and serves both texts; the native editor does the diff and the choosing.
 A copy made before Fleet kept it has no such text, and none is guessed for it; deleting a copy drops its versions and what it began from, and resetting it begins them again from Armada's text.
 `docs/practices/protocol/protocol-23-96-a-workflow-with-versions-and-a-base.md` owns the operations.
@@ -416,7 +416,7 @@ The page carries none of the gate boxes, retries or passes the old editor offere
 | To | He |
 |---|---|
 | Change a step's words | Edits them where they stand, and the page saves them in the place that copy is |
-| Change a workflow's shape | Types the change under *Tell an agent what to change*; an agent drafts the whole definition, the page shows it beside what it was, and he approves it, sends it back with notes, or dismisses it. On the native editor the drafted definition also lands in his draft, marked as the agent's, and is written by Publish ([Drafts and Publish](#drafts-and-publish)); on the Classic Bridge nothing saves without his Approve |
+| Change a workflow's shape | Types the change under *Tell an agent what to change*; an agent drafts the whole definition, the page shows it beside what it was, and he approves it, sends it back with notes, or dismisses it. On the native editor the drafted definition also lands in his draft, marked as the agent's, and is written by Publish ([Drafts and Publish](#drafts-and-publish)); on the Electron Bridge nothing saves without his Approve |
 | Change one Armada carries | In the project's lanes, changes it where it stands: the first change makes his own copy, written to Kit under the same id for every repository on this Mac, and nothing says copy. In the column of steps Armada's rows are read-only, and he presses Make my copy, which writes the same file. Or he presses Propose to Armada, which starts a Job on Armada's repository that lands it as a pull request for every install |
 | See how a copy differs | Presses Compare with Armada's, and each step's words show beside Armada's |
 | Go back to Armada's | Presses Reset to Armada's on a copy, which replaces the file with Armada's definition |

@@ -354,9 +354,11 @@ impl Fleet {
             if live && !merged && !gone && !in_slot && train {
                 continue;
             }
-            let removed = self.store().lock().await.remove_preview_offered(&offer.session_id, &offer.branch).unwrap_or(false);
+            // **Only the offer the tip was read for goes.** A Job that offered again while it was read holds the branch
+            // at its new tip, so that offer stays and nothing is told.
+            let removed = self.store().lock().await.remove_preview_offered_at(&offer.session_id, &offer.branch, &offer.tip).unwrap_or(false);
             went |= removed;
-            if let (true, false, Some(now)) = (live, merged, moved_to) {
+            if let (true, true, false, Some(now)) = (removed, live, merged, moved_to) {
                 let text = format!(
                     "{} moved to {} since you offered it, so it is off the preview list. Offer it again with offer_preview.",
                     offer.branch,

@@ -195,7 +195,7 @@ pub fn jobs(scenario: &str) -> Result<Vec<SessionRecord>, String> {
 pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
     let bytes: &[u8] = match scenario {
         // `jobs-snoozed` is the same Jobs with the first snoozed, on a clock of its own (`fixed_now`).
-        "jobs-many" | "queue-stuck" | "jobs-snoozed" | "job-view" | "job-for-you" | "job-questions" | "job-reasoning" | "run-commands" | "workflow-card" => include_bytes!("../fixtures/jobs-many.json"),
+        "jobs-many" | "queue-stuck" | "jobs-snoozed" | "usage-pacing" | "job-view" | "job-for-you" | "job-questions" | "job-reasoning" | "run-commands" | "workflow-card" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, with what Fleet asks him itself in the Cockpit's Needs you (`fleet_asks`).
         "fleet-asks" => include_bytes!("../fixtures/jobs-many.json"),
         // The same Jobs, the first Job's two questions answered from the review sheet (`asks_answered`).
@@ -285,7 +285,7 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         // The same, with a workflow editor's marks on its lanes: Plan set otherwise in Mobile, #88's Open a
         // tie between Workspaces, Smoke tests' lifecycle waiting on a removal, and a proposed rule from #88's Merged.
         "job-lanes-marks" => include_bytes!("../fixtures/jobs-workflow.json"),
-        "job-view-composer" | "owner-fixes" | "thread-presses" | "sent-messages" => include_bytes!("../fixtures/jobs-composer.json"),
+        "job-view-composer" | "owner-fixes" | "thread-presses" | "sent-messages" | "send-now" => include_bytes!("../fixtures/jobs-composer.json"),
         // The same Jobs: Audit the docs index waiting on a Job on another Mac, Native Bridge foundation on a person
         // in beads, and Fix the merge line freshness chip with its claims not sent (`claim-waits.json`).
         "claim-waits" | "side-chat" => include_bytes!("../fixtures/jobs-composer.json"),
@@ -331,7 +331,7 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         // One Job at work holding a subagent it sent more work after it finished, and one that finished.
         "thread-subagents" => include_bytes!("../fixtures/jobs-thread-subagents.json"),
         // One Job with an open draft and a workflow draft, near the thread's end.
-        "drafts" | "reader" | "reader-sketches" => include_bytes!("../fixtures/jobs-drafts.json"),
+        "drafts" | "reader" | "reader-sketches" | "page-ticks" => include_bytes!("../fixtures/jobs-drafts.json"),
         // One Job with two drafts put to him: a pull request description it wrote as blocks, and a release note that replaces one.
         "blocks-draft" => include_bytes!("../fixtures/jobs-blocks-draft.json"),
         // One Job holding findings written as blocks, and the three Jobs its cards name.
@@ -651,6 +651,9 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         if let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == crate::mock_parts::JOB) {
             one.activity = Some(ipc::SessionActivity { now: Some("Reading page_votes.rs".into()), ..Default::default() });
         }
+    }
+    if scenario == "usage-pacing" {
+        pace_held(&mut sessions);
     }
     // The first Job needs him and is snoozed until the afternoon: Fleet pauses it, and it keeps its items and raises nothing.
     if scenario == "jobs-snoozed" {
@@ -1006,6 +1009,15 @@ fn review_asks_ages(sessions: &mut [SessionRecord], ages: &[(&str, i64)]) {
     }
 }
 
+/// Audit the docs index is held while the week is ahead of its pace, and resumes at four o'clock on the same clock.
+fn pace_held(sessions: &mut [SessionRecord]) {
+    use chrono::TimeZone;
+    let resumes = chrono::Local.with_ymd_and_hms(2026, 11, 13, 16, 0, 0).single().map(|at| crate::snooze::instant_of(at.with_timezone(&chrono::Utc)));
+    if let Some(one) = sessions.iter_mut().find(|one| one.id.as_str() == "mock-04") {
+        one.pace_held = Some(ipc::PaceHeld { resumes_at: resumes, at_reset: false });
+    }
+}
+
 /// The claims walk's waits by Job, each moved to the run's clock so it reads as long as it was written.
 /// Audit the docs index waits for a slot, second in line for twelve minutes. Native Bridge foundation holds slot 9 and
 /// has been quiet forty minutes, so Free offers it; Pocket sign-in holds slot 4 and is working, so Free leaves it.
@@ -1047,12 +1059,12 @@ fn claim_waits(sessions: &mut [SessionRecord]) -> Result<(), String> {
     Ok(())
 }
 
-/// The moment `jobs-snoozed` counts from, so the times a snooze names read the same on every run and in every
+/// The moment `jobs-snoozed` and `usage-pacing` count from, so the times they name read the same on every run and in every
 /// zone: 14:02 on 13 Nov 2026, local. `None` for any other scenario, which reads the real clock.
 pub fn fixed_now() -> Option<chrono::DateTime<chrono::Local>> {
     use chrono::TimeZone;
     let held = SCENARIO.lock().ok()?;
-    if *held != "jobs-snoozed" {
+    if !matches!(held.as_str(), "jobs-snoozed" | "usage-pacing") {
         return None;
     }
     chrono::Local.with_ymd_and_hms(2026, 11, 13, 14, 2, 0).single()
@@ -1363,7 +1375,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "history" => include_bytes!("../fixtures/history-threads.json"),
         "thread-moved" => include_bytes!("../fixtures/moved-threads.json"),
         // The thread the box was walked against: no question or plan waiting, so the quick bar draws.
-        "job-view-composer" | "owner-fixes" | "job-panes" | "job-waits" | "job-pulls" | "job-issues" | "side-lists" | "job-system" | "claim-waits" | "slot-wait" | "side-chat" => include_bytes!("../fixtures/composer-threads.json"),
+        "job-view-composer" | "owner-fixes" | "job-panes" | "job-waits" | "job-pulls" | "job-issues" | "side-lists" | "job-system" | "claim-waits" | "slot-wait" | "side-chat" | "send-now" => include_bytes!("../fixtures/composer-threads.json"),
         // The first Job's thread with a run of Bash calls, two of them commits, and the Audit Job's quiet one.
         "job-panes-more" => include_bytes!("../fixtures/panes-more-threads.json"),
         // The box's threads, with Audit the docs index ending on a message that names a Job, holds a block and an address.
@@ -1413,6 +1425,8 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "planning-today" => include_bytes!("../fixtures/planning-today-threads.json"),
         // One Job holding a page whose own drawing and whose vote's takes each hold a sketch.
         "reader-sketches" => include_bytes!("../fixtures/reader-sketches-threads.json"),
+        // One Job holding a page of ticks: a table of stores, Redis kept and Memcached not.
+        "page-ticks" => include_bytes!("../fixtures/page-ticks-threads.json"),
         "handoff-card" => include_bytes!("../fixtures/handoff-card-threads.json"),
         "job-reasoning" => include_bytes!("../fixtures/reasoning-threads.json"),
         // Native Bridge foundation's thread, long, with one word in his message, a folded tool run, an agent message, folded reasoning and the last message.
@@ -1476,6 +1490,13 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
             .map(|json| ipc::decode::<ipc::ThreadItem>("walk row", json).map_err(|why| why.to_string()))
             .collect::<Result<_, _>>()?;
             all.insert("mock-16".to_string(), thread);
+        }
+    }
+    // His message waits behind the turn Audit the docs index is running: Fleet marks it queued until the agent reads it.
+    if scenario == "send-now" {
+        if let Some(thread) = all.get_mut("mock-04") {
+            let row = ipc::decode::<ipc::ThreadItem>("queued row", br#"{"kind":"row","row":{"kind":"message","id":"m-344","at":"2026-11-09T18:57:00Z","from":{"kind":"you"},"text":"Check the sidebar links too.","queued":true}}"#).map_err(|why| why.to_string())?;
+            thread.items.push(row);
         }
     }
     // As Fleet folds two open sketches: the newest is the head's pin and its card no item, the other keeps its card asked.
@@ -1926,6 +1947,8 @@ const SEALED_RECORD: &str = r#"{"artifact":"design","revision":2,"presses":[],"v
 /// `fixtures/page-sketches-source.html`.
 const SKETCHED_PAGE: &str = include_str!("../fixtures/page-sketches.html");
 const SKETCHED_RECORD: &str = r#"{"artifact":"marks","revision":1,"presses":[],"votes":[]}"#;
+/// A page of ticks, `Stores to keep`, sealed from `fixtures/page-ticks-source.html`: Redis ticked and Memcached not.
+const TICKS_PAGE: &str = include_str!("../fixtures/page-ticks.html");
 /// When the mock Fleet says a press or a vote was kept.
 const PAGE_AT: &str = "2026-11-14T09:00:00Z";
 
@@ -1940,6 +1963,9 @@ pub fn sealed_page(page: &str, revision: u32, presses: &[ipc::PagePress], votes:
         let list = |value: Result<String, ipc::Unencodable>| value.unwrap_or_else(|_| "[]".into());
         let record = format!(r#"{{"artifact":"marks","revision":1,"presses":{},"votes":{}}}"#, list(ipc::encode(&presses)), list(ipc::encode(&votes))).replace('<', "\\u003c");
         return Ok(SKETCHED_PAGE.replacen(SKETCHED_RECORD, &record, 1));
+    }
+    if page == "keep" && revision == 1 {
+        return Ok(TICKS_PAGE.to_string());
     }
     // The review-asks walk's long page: a guide with a table of decisions and a drawing.
     if page == "feature-guide" && revision == 1 {
@@ -1978,6 +2004,7 @@ pub fn page_source(page: &str, revision: u32, his: &[String]) -> Result<String, 
         ("design", 1) => Ok(include_str!("../fixtures/page-actions-source.html").replacen("Four branches are stale now.", "Three branches are stale now.", 1)),
         ("design", 2) => Ok(include_str!("../fixtures/page-actions-source.html").to_string()),
         ("marks", 1) => Ok(include_str!("../fixtures/page-sketches-source.html").to_string()),
+        ("keep", 1) => Ok(include_str!("../fixtures/page-ticks-source.html").to_string()),
         // The findings written as blocks: every revision the mock keeps reads as the fourth.
         ("check-bay.json", 1..=4) => Ok(include_str!("../fixtures/blocks-check-bay.json").to_string()),
         // A quiz's page Fleet wrote as blocks: every revision the mock keeps reads as the third, its second round open.
@@ -1990,13 +2017,28 @@ pub fn page_source(page: &str, revision: u32, his: &[String]) -> Result<String, 
     }
 }
 
-/// `get_artifact_page` on the mock, a revision he wrote with Edit included: the Job's newest sealed, with his words in it.
+/// The source a tick is saved on, on the mock: the page of ticks as the Job wrote it, or as his last save left it.
+pub fn tick_source(page: &str, his: &[String]) -> Result<String, String> {
+    match his.last() {
+        Some(last) => Ok(last.clone()),
+        None => page_source(page, page_newest(page), &[]),
+    }
+}
+
+/// `get_artifact_page` on the mock, a revision he wrote with Edit included: the Job's newest sealed, with his words and his
+/// ticks in it. A page of ticks stands at one revision on the Job's card, which never moves on the mock, so a read of it is his
+/// last save.
 pub fn sealed_revision(page: &str, revision: u32, his: &[String], presses: &[ipc::PagePress], votes: &[ipc::VoteCast]) -> Result<String, String> {
     let newest = page_newest(page);
+    let revision = if page == "keep" && revision >= newest { newest + his.len() as u32 } else { revision };
     let Some(his) = revision.checked_sub(newest + 1).and_then(|at| his.get(at as usize)) else { return sealed_page(page, revision, presses, votes) };
     let sealed = sealed_page(page, newest, presses, votes)?.replacen(&format!("\"revision\":{newest}"), &format!("\"revision\":{revision}"), 1);
     let texts = crate::web::editing::Texts { was: crate::web::editing::words_of(&sealed), now: crate::web::editing::words_of(his) };
-    crate::web::editing::spliced(&sealed, &texts)
+    let mut sealed = crate::web::editing::spliced(&sealed, &texts)?;
+    for (tick, checked) in crate::web::editing::ticks_of(his) {
+        sealed = crate::web::editing::ticked(&sealed, &tick, checked)?;
+    }
+    Ok(sealed)
 }
 
 /// `get_session_mcp` on the mock: every Job's process has Notion connected, Confluence turned off, and Fleet's own door,
@@ -2031,6 +2073,8 @@ pub fn page_answer(posted: &ipc::PageToHost) -> Result<Vec<u8>, (String, Option<
             };
             Ok(format!(r#"{{"revision":{revision},"action":"{action}","item":"{item}","act":"{act}","at":"{PAGE_AT}","did":{did}}}"#).into_bytes())
         }
+        // A tick is saved as his Edit, which the Job view makes (`page_ticks.rs`), so the mock answers it nothing.
+        ipc::PageToHost::Tick { tick, .. } => refused("fleet.page_tick_unanswered", format!("`{tick}` is saved as an Edit of the page, not answered as a press")),
         ipc::PageToHost::Vote { revision, vote, result, .. } => {
             let form = match vote.as_str() {
                 "mark" => ipc::VoteForm::Pick,
@@ -2496,7 +2540,7 @@ pub fn catalogue() -> Option<Catalogue> {
         scripts: Vec<Talk>,
     }
     let named = SCENARIO.lock().ok()?.clone();
-    if !matches!(named.as_str(), "job-view-composer" | "owner-fixes" | "jobs-screens" | "jobs-pairing" | "jobs-other-mac" | "thread-presses" | "sent-messages" | "history" | "job-panes" | "job-panes-more") {
+    if !matches!(named.as_str(), "job-view-composer" | "owner-fixes" | "jobs-screens" | "jobs-pairing" | "jobs-other-mac" | "thread-presses" | "sent-messages" | "send-now" | "history" | "job-panes" | "job-panes-more") {
         return None;
     }
     let read = || -> Result<Catalogue, String> {

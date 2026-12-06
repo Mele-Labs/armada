@@ -5,7 +5,7 @@
 Pocket's wire types in `apps/pocket/src/wire/` are generated from the Rust types in `crates/ipc/src`.
 Edit nothing there.
 Pocket is the phone app and the one TypeScript client, so it reads the Rust types directly.
-Classic, the Electron Bridge, kept a hand-written copy in `classic-final:packages/protocol`, which is deleted with it.
+The Electron Bridge kept a hand-written copy in `classic-final:packages/protocol`, which is deleted with it.
 
 **Regenerate with `cargo xtask verify-wire --write`, and commit what it writes.**
 Without `--write` the same command fails on a stale file and names it.

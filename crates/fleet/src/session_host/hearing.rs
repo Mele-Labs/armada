@@ -402,7 +402,11 @@ impl Fleet {
                     self.page_written(id, path).await;
                 }
                 // The CLI hands the person's held words over with the round of results that frees the turn.
-                let read = runtime.state().call_rows.answered(&call);
+                let read = {
+                    let mut state = runtime.state();
+                    let takes_words = !state.words_wait_for_turn_end;
+                    state.call_rows.answered(&call, takes_words)
+                };
                 for row in read {
                     self.row_put(id, row).await;
                 }
@@ -430,11 +434,13 @@ impl Fleet {
         let now = self.now().as_str().to_string();
         let mut named = (None, None);
         let mut cwd = None;
+        let mut on_codex = false;
         {
             let mut store = self.store().lock().await;
             if let Ok(Some(mut session)) = store.session(id) {
                 named = (session.title.clone(), session.manifest_id.clone());
                 cwd = Some(session.cwd.clone());
+                on_codex = adapters::HostedHarness::named(&session.harness) == Some(adapters::HostedHarness::Codex);
                 session.last_turn_at = Some(now.clone());
                 session.last_seen_at = now.clone();
                 let before = session.figures.cost_micros.unwrap_or(0);
@@ -466,6 +472,11 @@ impl Fleet {
         {
             let (fleet, id, runtime) = (Arc::clone(self), id.to_string(), Arc::clone(runtime));
             tokio::spawn(async move { fleet.runs_learnt(&id, &runtime).await });
+        }
+        // Codex says its windows and the Job's context only in the rollout the turn wrote.
+        if on_codex {
+            let (fleet, id) = (Arc::clone(self), id.to_string());
+            tokio::spawn(async move { fleet.codex_turn_read(&id).await });
         }
         // A page changed by anything but Write or Edit is heard nowhere else, so it is read where the turn ends.
         if let Some(cwd) = cwd {

@@ -217,6 +217,17 @@ export type PageToHost =
       revision: number;
       vote: string;
       result: VoteResult;
+    }
+  /**
+   * His tick of an `armada-tick` box, `tick` its id. The host saves the page with `checked` set or cleared on that element
+   * alone, as his Edit, and sends the Job nothing. The kit has drawn the box as he left it.
+   */
+  | {
+      kind: "tick";
+      artifact: string;
+      revision: number;
+      tick: string;
+      checked: boolean;
     };
 
 /**
@@ -232,11 +243,12 @@ export type HostToPage =
       kind: "voted";
       cast: VoteCast;
     }
-  /** Fleet's refusal of a press (`action`) or a vote (`vote`), with the error's own `code` and `message`. */
+  /** Fleet's refusal of a press (`action`), a vote (`vote`) or a tick (`tick`), with the error's own `code` and `message`. */
   | {
       kind: "refused";
       action?: string;
       vote?: string;
+      tick?: string;
       code: string;
       message: string;
     };

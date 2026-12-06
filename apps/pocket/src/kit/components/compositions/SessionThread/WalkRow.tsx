@@ -6,7 +6,7 @@ import type { ReactNode } from "react";
 import { AppWindow, Check, Eye, LoaderCircle, Pencil } from "lucide-react";
 import { Stamp } from "../../primitives/Stamp/Stamp";
 import { Tooltip } from "../../primitives/Tooltip/Tooltip";
-import type { WalkShot } from "../../../../wire/index";
+import type { TakeShots, WalkShot } from "../../../../wire/index";
 
 /** Where a walk stands, as native's `walk_card::Read` has it. */
 export type WalkRead =
@@ -74,10 +74,14 @@ export type WalkFacts =
       answered?: "Approved" | "Shipped";
       /** Whether Approve and Ask for changes take a press. */
       answerable: boolean;
+      /** The names of the walk's takes, each with an Approve of its own. */
+      takes?: readonly string[];
       brief?: string;
       noted?: string;
       /** Each step's picture and words, where the build is ready and took them. */
       shots?: readonly WalkShot[];
+      /** Where the walk has takes, each take's own steps under its name, in the takes' order, in place of `shots`. */
+      takeShots?: readonly TakeShots[];
       /** What draws them, which the host reads from the Mac. */
       strip?: ReactNode;
       /** What answers the walk, which the host sends from. */

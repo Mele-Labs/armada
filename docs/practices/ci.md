@@ -320,7 +320,7 @@ Where Fleet cannot be reached, the first `gh pr create` is turned away once sayi
 
 **To fix a red `format`, run `pnpm format` and commit what it changes.**
 A Drone is refused a bare `pnpm`, so it runs `armada run format`.
-`biome.jsonc` says what is formatted and what is left alone. Classic's reasons for the one-item-a-line layout are in `classic-final:docs/practices/bridge.md`, *The formatter*.
+`biome.jsonc` says what is formatted and what is left alone. The Electron Bridge's reasons for the one-item-a-line layout are in `classic-final:docs/practices/bridge.md`, *The formatter*.
 
 ### Catching a branch up
 
@@ -408,7 +408,7 @@ A pull request and a merge group never release.
 
 **The native Bridge has a `target` of its own**, since it is outside the root workspace, so the job names it to `rust-setup`'s `workspaces` input and rust-cache keeps both.
 The job unpacks the zip again and checks the signature and `armada help` before it publishes, which is what `install.sh` unpacks.
-`install.sh` replaces `Armada.app` in `/Applications` and opens it, and removes the `Armada Classic.app` an earlier release put there.
+`install.sh` replaces `Armada.app` in `/Applications` and opens it, and removes the Electron Bridge's `Armada Classic.app`, which an earlier release put there.
 
 **One release builds at a time.** A merge that lands meanwhile waits, and a newer merge replaces the one waiting, so two quick merges make one release.
 

@@ -16,6 +16,9 @@ use ipc::{Event, HarnessSetup, HarnessSetups, HarnessSignedIn, SignInHarness, Wi
 
 use crate::daemon::Fleet;
 
+/// What each signed-in harness has used, for the title bar's rings.
+mod usage;
+
 /// A harness Fleet does not install or sign in. A 422.
 const HARNESS_UNKNOWN: &str = "fleet.harness_unknown";
 /// Nothing on this Mac installs it. A 422.
@@ -112,6 +115,8 @@ pub struct HarnessHeld {
     run: Mutex<SetupRun>,
     keys: OnceLock<Arc<dyn ProxyKeys>>,
     proxy_models: Mutex<Option<Vec<String>>>,
+    /// When the proxy's spend was last asked: `usage::SPEND_EVERY`.
+    spend_asked: Mutex<Option<std::time::Instant>>,
 }
 
 impl HarnessHeld {
@@ -125,7 +130,13 @@ impl HarnessHeld {
             proxy: adapters::CODEX_PROXY_NAME.to_string(),
             ..Default::default()
         };
-        HarnessHeld { state: Mutex::new(state), run: Mutex::new(run), keys: OnceLock::new(), proxy_models: Mutex::default() }
+        HarnessHeld {
+            state: Mutex::new(state),
+            run: Mutex::new(run),
+            keys: OnceLock::new(),
+            proxy_models: Mutex::default(),
+            spend_asked: Mutex::default(),
+        }
     }
 
     /// Where a test plants a run of its own, in place of this Mac's.
@@ -174,6 +185,7 @@ impl Fleet {
 
     /// Codex's row: what is held, with whether it is installed and what would install it read now.
     fn harness_setup_now(&self) -> HarnessSetup {
+        self.codex_probed();
         let held = self.harness_setup().held().clone();
         let installed = self.hosts().processes().installed(HostedHarness::Codex);
         let installer = match installed {
@@ -183,11 +195,24 @@ impl Fleet {
         HarnessSetup { installed, installer, ..held }
     }
 
+    /// Codex installed outside Armada since Fleet started: looked for on the `PATH` a Job is given,
+    /// by the lookup an install ends with, for as long as it is not known. Found, it is a Job's to name.
+    pub(crate) fn codex_probed(&self) {
+        let processes = self.hosts().processes();
+        if processes.codex_path().is_some() {
+            return;
+        }
+        if let Some(at) = adapters::codex_on(&self.harness_setup().run().path) {
+            processes.codex_installed_at(at);
+        }
+    }
+
     /// The row moved by `change`, said on the stream, and answered.
     fn harness_setup_moved(&self, change: impl FnOnce(&mut HarnessSetup)) -> HarnessSetup {
         change(&mut self.harness_setup().held());
         let now = self.harness_setup_now();
         self.publish(Event::HarnessSetupChanged(now.clone()));
+        self.harness_rows_moved();
         now
     }
 
@@ -308,6 +333,7 @@ impl Fleet {
                     held.proxy_url = Some(proxy.url().to_string());
                 });
                 self.models_moved();
+                self.proxy_spend_read(true).await;
             }
             Err(why) => {
                 self.harness_setup_moved(|held| {
@@ -335,7 +361,8 @@ impl Fleet {
         };
         // Signed in, but a proxy's key left in the Keychain is said on the row, not dropped.
         let mut unforgotten = None;
-        if signed_in.is_ok() {
+        let took = signed_in.is_ok();
+        if took {
             self.hosts().processes().codex_through(None);
             let was_proxied = self.harness_setup().models().take().is_some();
             if let Some(keys) = self.harness_setup().keys.get().cloned() {
@@ -358,11 +385,15 @@ impl Fleet {
                 Err(why) => held.why = Some(why),
             }
         });
+        if took {
+            self.codex_windows_read().await;
+        }
     }
 
     /// Read once Fleet is serving, and after an install: the proxy's models where it signs in through
     /// one, else whether the account is signed in. Said on the stream where it moved.
     pub async fn harness_sign_in_read(&self) {
+        self.harness_rows_moved();
         let Some(codex) = self.hosts().processes().codex_path() else { return };
         let through_proxy = self.harness_setup().held().signed_in == Some(HarnessSignedIn::Proxy);
         if through_proxy {
@@ -381,6 +412,7 @@ impl Fleet {
                 Ok(models) => {
                     *self.harness_setup().models() = Some(models);
                     self.models_moved();
+                    self.proxy_spend_read(true).await;
                 }
                 Err(why) => {
                     self.harness_setup_moved(|held| held.why = Some(why));

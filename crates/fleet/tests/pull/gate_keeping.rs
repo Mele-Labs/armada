@@ -116,6 +116,24 @@ fn one_fact_closes_the_first_open_gate_of_its_kind_and_no_other() {
 }
 
 #[test]
+fn a_keep_given_before_a_version_closes_none_of_the_groups_that_version_added() {
+    let v7 = kept(&[gated(None, "Build", PlanGate::None)]);
+    let groups = [
+        gated(Some("g1"), "Build", PlanGate::None),
+        gated(None, "Try the first", PlanGate::YouApproved),
+        gated(None, "Try the second", PlanGate::YouApproved),
+    ];
+    let v8 = plan_record::recorded(Some(&v7), &groups, None, Vec::new(), None, false, "You get it.".into(), "2026-12-05T20:00:00.000Z");
+    // His Keep of another branch, under v7, when no you_approved gate was open.
+    let keep = seen(PlanGate::YouApproved, "approval:kept:armada/design-place@2026-12-05T19:00:00.000Z", "2026-12-05T19:00:00.000Z");
+    assert!(closing(&v8, &[], std::slice::from_ref(&keep)).is_empty(), "a gate not open when he kept closes on nothing he kept");
+
+    let looks_good = seen(PlanGate::YouApproved, "approval:kept:armada/try-first@2026-12-05T21:00:00.000Z", "2026-12-05T21:00:00.000Z");
+    let closed = closing(&v8, &[], &[keep, looks_good]);
+    assert_eq!(closed.iter().map(|one| one.group_id.as_str()).collect::<Vec<_>>(), ["g2"], "one given after closes the first");
+}
+
+#[test]
 fn one_pull_request_that_lands_two_groups_closes_both_their_merge_gates() {
     let plan = kept(&[gated(None, "Move what native borrows", PlanGate::Merged), gated(None, "Delete Classic", PlanGate::Merged)]);
     let tied = |group: &str| Seen { group: Some(group.into()), ..seen(PlanGate::Merged, "pr:4036", "2026-11-25T18:15:50.420Z") };

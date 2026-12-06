@@ -139,6 +139,20 @@ Accepting records what settings.json held for `models.session`; a value that was
 A hand edit of `models.session` away from what the phase expects settles it.
 `get_model_downshift` and `model_downshift.changed` serve it; `docs/practices/protocol.md`, *The Job model steps down*.
 
+### Fleet paces the week
+
+**The weekly window is spent evenly or the lower Jobs wait.** The pace is `plan.paceShare` (100 percent) times the fraction of the week elapsed, read from the `seven_day` window's `resets_at`.
+The week is ahead of pace when the percent used is past the pace plus `plan.paceMargin` (5 points).
+Fleet works it out where it bands the windows and serves it as `pace` on `get_plan_usage`: the pace, whether it is ahead, and when it is back on pace at the current rate or at the reset, whichever comes first.
+It paces only the machine's own agent CLI. The five-hour window is not paced.
+
+**While ahead, Fleet holds what it starts itself in the lowest Jobs.** Lowest is every Job except the prioritised one and the one on screen.
+A held notice is kept and told when the week is back on pace or at the reset, in the same words and by the same tick as a notice held for the plan's limit; none is dropped.
+A turn a person starts, by a message, a press or an answer, is never held, and a running turn is never cut.
+A message from another Job is delivered by the agent CLI and is not held.
+
+A held Job's row says so, and the ring in the title bar turns to the warning tone with a tick at the pace point.
+
 **`models.review` is the model an agent run about a pull request runs on.** It ships as the Job model and is its own setting after that, so the step down of Jobs leaves reviews where they were.
 It is live: a run started after a change takes it.
 It has no environment variable.

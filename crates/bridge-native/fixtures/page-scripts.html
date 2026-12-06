@@ -58,6 +58,24 @@ tr.armada-row.armada-pressed > :first-child, li.armada-row.armada-pressed { box-
   background: var(--bg-sunken); color: var(--fg-default); font: inherit; font-size: var(--text-sm); resize: vertical;
 }
 
+/* Ticks: a real checkbox, the label its name and tooltip, the box alone in a cell. */
+armada-tick { display: inline-flex; align-items: center; vertical-align: middle; }
+.armada-tick {
+  appearance: none; -webkit-appearance: none; position: relative; flex: none; box-sizing: border-box; margin: 0;
+  inline-size: var(--space-4); block-size: var(--space-4); border: var(--border-width) solid var(--border-default);
+  border-radius: var(--radius-sm); background: transparent; cursor: pointer;
+}
+.armada-tick:hover:not(:disabled) { border-color: var(--border-strong); }
+.armada-tick:checked { border-color: var(--accent); background: var(--accent); }
+.armada-tick:checked:hover:not(:disabled) { border-color: var(--accent-hover); background: var(--accent-hover); }
+.armada-tick:checked::before {
+  content: ""; position: absolute; inset: 0; background: var(--text-on-accent);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.8 2.8L12 5.5' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 8.5l2.8 2.8L12 5.5' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+}
+.armada-tick[aria-invalid="true"] { border-color: var(--error); }
+.armada-tick:disabled { opacity: 0.5; cursor: default; }
+
 /* Votes. */
 armada-vote { display: block; container-type: inline-size; margin: var(--space-6) 0; }
 .armada-vote-question { font-weight: var(--weight-heading); }

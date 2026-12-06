@@ -153,14 +153,19 @@ async fn words_sent_while_a_foreground_agent_call_holds_the_turn_are_queued_unti
 }
 
 #[tokio::test]
-async fn words_sent_while_a_background_agent_call_runs_are_not_queued() {
+async fn words_sent_while_a_background_agent_call_runs_are_read_with_the_next_round_of_results() {
     let rig = rig_placing(None);
     let id = running(&rig).await;
     line(&rig, BACKGROUND);
     eventually(|| async { agent_rows(&rig, &id).await.len() == 1 }).await;
 
     rig.send(&id, "Hello?").await;
-    assert_eq!(queued(&rig, &id, "Hello?").await, [false], "a background call returns at once and holds nothing");
+    assert_eq!(queued(&rig, &id, "Hello?").await, [true], "written behind the running turn");
+
+    // A background call holds nothing, so the first round of results hands the words over.
+    line(&rig, RETURNED);
+    let read = once(|| queued(&rig, &id, "Hello?"), |rows| rows == &[false]).await;
+    assert_eq!(read, [false]);
 }
 
 /// The transcript the CLI keeps for subagent `a7` of session `id`, ending on its report.

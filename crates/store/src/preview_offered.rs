@@ -211,6 +211,17 @@ impl Store {
         Ok(removed > 0)
     }
 
+    /// Take the Job's offer of `branch` away **while it is still at `tip`**. A re-offer at another tip since `tip`
+    /// was read stays. Whether one went.
+    pub fn remove_preview_offered_at(&mut self, session_id: &str, branch: &str, tip: &str) -> Result<bool, WriteError> {
+        let removed = self
+            .conn
+            .execute("DELETE FROM preview_offered WHERE session_id = ?1 AND branch = ?2 AND tip = ?3", params![session_id, branch, tip])
+            .map_err(fault("taking an offer off the preview list"))
+            .map_err(WriteError::Database)?;
+        Ok(removed > 0)
+    }
+
     /// Record what the check found on the offer **at `tip`**. A re-offer at another tip while it ran is
     /// left as it is, so it is checked again. Whether the row was written.
     pub fn keep_preview_checked(

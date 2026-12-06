@@ -37,5 +37,5 @@ A command with no `ARMADA_SESSION`, or no Fleet, does not call it.
 
 **Skew.** A Bridge before this sees no `slot-choice` item and no `slot_wait`, which it does not read.
 A Job waiting for a slot then shows no sign of it, and the Job's record is otherwise unchanged.
-Classic reads neither, so it no longer shows the wait.
+The Electron Bridge reads neither, so it no longer shows the wait.
 The event stream is untouched beyond the `session.row` and `session.changed` the record already rides on.

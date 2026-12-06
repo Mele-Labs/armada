@@ -336,7 +336,7 @@ A kind a later Bridge adds crosses without a wire break, and a block of a kind t
 Where the project picked folders of a repository, it reads only those folders, so a part, a feature or an owner outside them is not shown.
 Build manifests, workspaces, compose files and Kit servers name the entry points people use, the services behind them, the stores and what the project reaches outside.
 A library every part uses folds into the parts that use it, and shows as a piece when a part is zoomed into.
-A package's description names its part, as `Bridge Classic: the Electron desktop application` names Bridge Classic.
+A package's description names its part, as `Electron Bridge: the desktop application` names the Electron Bridge.
 
 **A click selects a part, and double-click, Return or Look inside zooms into it.**
 Level one is the whole project, level two a part's pieces and the parts they call, and level three one feature's numbered path through them with its files at each stop.
@@ -371,7 +371,7 @@ Run and Cancel are asked over the board, the keys are on Cancel, and nothing run
 Any other Command runs on a press ([Manifest](manifest.md), *Commands*).
 
 **The Dashboard is the native Bridge's alone.**
-Classic is unchanged.
+The Electron Bridge is unchanged.
 
 ## What a person sees
 
