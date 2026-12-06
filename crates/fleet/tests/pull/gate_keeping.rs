@@ -309,6 +309,25 @@ async fn a_new_walk_for_a_group_opens_its_gate_again_and_its_approval_writes_a_n
     assert_eq!(rows[0], first[0], "and is not edited");
 }
 
+/// A walk taken back before he approved it was never looked at, so it closes no gate: the part waits for a
+/// new walk, and that walk's approval closes it (armada-8t04).
+#[tokio::test]
+async fn a_walk_taken_back_unapproved_keeps_its_groups_gate_open_until_a_new_walk_is_approved() {
+    let rig = rig_placing(None);
+    let id = two_parts(&rig).await;
+    walk(&rig, &id, BROWSER, Some("g1")).await;
+    rig.fleet.withdraw_window(None, ipc::WithdrawWindow { session_id: Some(id.clone()), url: BROWSER.into() }).await.expect("taken back");
+    assert!(rig.fleet.gates_kept(id.as_str()).await.is_empty(), "a walk nobody approved closes nothing");
+    assert_eq!(closed_groups(&read(&rig, &id).await), [false, false]);
+
+    let newer = "http://localhost:5391/?walk=browser-tab-again";
+    walk(&rig, &id, newer, Some("g1")).await;
+    approve(&rig, &id, newer).await;
+    let closed = rig.fleet.gates_kept(id.as_str()).await;
+    assert_eq!(closed.iter().map(|one| one.group_id.as_str()).collect::<Vec<_>>(), ["g1"]);
+    assert_eq!(closed[0].fact, format!("You approved the walk of {newer}"));
+}
+
 #[test]
 fn a_walk_gate_closed_again_tells_the_rules_the_gate_closed_and_ends_no_step_twice() {
     let plan = kept(&[gated(None, "Browser tab", PlanGate::WalkApproved), gated(None, "Tests", PlanGate::None)]);

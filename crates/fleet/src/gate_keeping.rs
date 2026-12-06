@@ -103,6 +103,8 @@ pub fn started_of(store: &Store, held: &[KeptAttachment]) -> Vec<Started> {
 
 /// The fact that his Approve stands on every one of `shown`, the walks of one group or of no group: a
 /// window a newer one of its page replaced or one taken back waits on nothing, and his last Approve is it.
+/// With none approved there is no fact: a walk taken back was never looked at, so the gate waits for a new
+/// one, or for a plan recorded without it (armada-8t04).
 fn walk_fact(rows: &[SessionRow], dismissed: &[String], shown: &[&str], group: Option<&str>) -> Option<Seen> {
     let waiting = shown
         .iter()
@@ -110,25 +112,7 @@ fn walk_fact(rows: &[SessionRow], dismissed: &[String], shown: &[&str], group: O
     if waiting {
         return None;
     }
-    let Some((url, at)) = shown.iter().filter_map(|url| walk_approval(rows, url).map(|at| (*url, at))).max_by_key(|(_, at)| *at) else {
-        // Every walk shown was taken back or replaced and none approved: nothing is left to approve, so the
-        // gate closes at the newest of them rather than holding `all_done` for an Approve no one can give.
-        let (url, at) = shown
-            .iter()
-            .filter_map(|url| match rows.iter().rev().find(|row| matches!(row, SessionRow::Window { url: one, .. } if one == url)) {
-                Some(SessionRow::Window { at, .. }) => Some((*url, at)),
-                _ => None,
-            })
-            .max_by_key(|(_, at)| *at)?;
-        return Some(Seen {
-            gate: PlanGate::WalkApproved,
-            source: format!("walk:{}", at.as_str()),
-            group: group.map(str::to_string),
-            at: at.as_str().to_string(),
-            fact: format!("The walk of {url} was taken back, so nothing is left to approve"),
-            commit: None,
-        });
-    };
+    let (url, at) = shown.iter().filter_map(|url| walk_approval(rows, url).map(|at| (*url, at))).max_by_key(|(_, at)| *at)?;
     Some(Seen {
         gate: PlanGate::WalkApproved,
         source: format!("walk:{}", at.as_str()),
