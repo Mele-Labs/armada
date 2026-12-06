@@ -306,6 +306,24 @@ async fn a_push_whose_diff_holds_the_walk_is_compared_with_it() {
     assert_eq!(it.compared(), 1, "the walk its diff holds was played");
 }
 
+/// A branch whose diff only mentions the walk, in a note or in backticks, does not hold it, so it is not
+/// played on a build that has no such walk (bug armada-u5z5).
+#[tokio::test]
+async fn a_push_whose_diff_only_mentions_the_walk_in_a_note_is_not_compared_with_it() {
+    let it = looking_at_a_walk().await;
+    let approved = it.built_at(URL).await;
+    it.rig.send(&it.id, &format!("Shipped: {URL}")).await;
+    it.kept_at("sidebar", &approved).await;
+    git(&it.slot, &["update-ref", "refs/heads/main", "HEAD"]);
+    git(&it.slot, &["checkout", "--quiet", "-b", "armada/moved"]);
+    std::fs::write(it.slot.join("notes.toml"), "note = \"drawn for the `sidebar` walk, and the sidebar beside it\"\n").expect("a note");
+    let mentions = commit(&it.slot, "mentions");
+
+    pushed_on(&it, "armada/moved", &mentions).await;
+
+    assert_eq!(it.compared(), 0, "a mention is not the walk");
+}
+
 #[tokio::test]
 async fn a_push_that_drifted_is_told_to_the_job_with_the_pictures_and_one_that_did_not_is_not() {
     let it = looking_at_a_walk().await;

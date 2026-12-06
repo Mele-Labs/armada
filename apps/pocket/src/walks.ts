@@ -5,7 +5,7 @@
 import type { SessionThreadRow } from "./kit/components/compositions/SessionThread/SessionThread";
 import type { WalkRead } from "./kit/components/compositions/SessionThread/WalkRow";
 import type { Session } from "./kit/screens/draft/sessions";
-import type { WaitingItem, WalkBuild } from "./wire";
+import type { TakeShots, WaitingItem, WalkBuild } from "./wire";
 
 type Row = Session["rows"][number];
 
@@ -61,6 +61,13 @@ export const askedText = (url: string, note: string) => `${ASKED}${url}:\n\n${no
 /** What Approve sends the Job, which Fleet's `walk_approval` reads: native's `approved`, for a walk with no takes. */
 export const approvedText = (url: string) => `Approved: ${url}`;
 
+/** A take's letter, as native's `letter` gives it: A, B, C by the take's place. */
+const letterOf = (at: number) => String.fromCharCode(65 + (at % 26));
+
+/** What a take's Approve sends the Job, as native's `approved` for a walk with takes: `Approved A, Pennant: <address>`, which Fleet's `take_pressed` reads. */
+export const takeApprovedText = (url: string, at: number, name: string) =>
+  `Approved ${letterOf(at)}, ${name}: ${url}`;
+
 /** The walk and his note, where his words are an Ask for changes on a walk. */
 export function askedOf(text: string):
   | {
@@ -80,19 +87,25 @@ export function askedOf(text: string):
   };
 }
 
-/** His Approve or Ship it on a walk: the line Fleet's `walk_approval` reads. */
+/** His Approve or Ship it on a walk, and the take where it named one: the line Fleet's `walk_approval` reads. */
 function verdictOf(text: string):
   | {
       word: "Approved" | "Shipped";
       url: string;
+      take?: string;
     }
   | undefined {
-  const found = /^(Approved|Shipped): (\S+)$/.exec(text);
+  const found = /^(Approved|Shipped)(?: [A-Z], (.*))?: (\S+)$/.exec(text);
   return found === null
     ? undefined
     : {
         word: found[1] as "Approved" | "Shipped",
-        url: found[2]!,
+        url: found[3]!,
+        ...(found[2] === undefined
+          ? {}
+          : {
+              take: found[2],
+            }),
       };
 }
 
@@ -106,8 +119,8 @@ type Walked = {
   waits: boolean;
   build?: WalkBuild;
   brief?: string;
-  /** The walk holds takes: he picks one in its window, so its card answers nothing. */
-  takes: boolean;
+  /** The names of the walk's takes: its card has an Approve for each. */
+  takes: readonly string[];
   /** When the Job last showed it. */
   at: string;
 };
@@ -131,7 +144,7 @@ function walksIn(rows: readonly Row[]): Walked[] {
         : {
             brief: row.brief,
           }),
-      takes: (row.takes ?? 0) > 0,
+      takes: row.takes ?? [],
       at: row.at,
     };
     const at = out.findIndex((one) => sameWalk(one.url, row.url));
@@ -170,13 +183,14 @@ function answeredSinceShown(rows: readonly Row[], url: string): "Approved" | "Sh
 }
 
 /** What an answer on a walk names it by: the title the Job gave it, the take where he picked one, never the address. */
-function titleOf(url: string, rows: readonly Row[]): string | undefined {
-  const take = queryOf(url, "take");
+function titleOf(url: string, rows: readonly Row[], named?: string): string | undefined {
+  const take = named === undefined ? queryOf(url, "take") : undefined;
   for (const row of [
     ...rows,
   ].reverse()) {
     if (row.kind !== "window" || !sameWalk(row.url, url)) continue;
     const title = row.title === "" ? (walkOf(url) ?? row.title) : row.title;
+    if (named !== undefined) return `${title} · ${named}`;
     return take === undefined ? title : `${title} · take ${take}`;
   }
   return undefined;
@@ -208,7 +222,7 @@ export function walkRowOf(row: Row, rows: readonly Row[]): SessionThreadRow | un
       note: asked.note,
     };
   const verdict = verdictOf(text);
-  const title = verdict === undefined ? undefined : titleOf(verdict.url, rows);
+  const title = verdict === undefined ? undefined : titleOf(verdict.url, rows, verdict.take);
   return verdict === undefined || title === undefined
     ? undefined
     : {
@@ -248,8 +262,13 @@ export function walkCardsOf(session: Session): SessionThreadRow[] {
           : {
               answered,
             }),
-        // Approve and Ask for changes take a press on a built walk he has not answered, and not on one with takes.
-        answerable: answered === undefined && !walk.takes && BUILT.includes(read),
+        // Approve, one for each take, and Ask for changes take a press on a built walk he has not answered.
+        answerable: answered === undefined && BUILT.includes(read),
+        ...(walk.takes.length === 0
+          ? {}
+          : {
+              takes: walk.takes,
+            }),
         ...(walk.brief === undefined || walk.brief.trim() === ""
           ? {}
           : {
@@ -260,14 +279,29 @@ export function walkCardsOf(session: Session): SessionThreadRow[] {
           : {
               noted: noted.at,
             }),
-        // A built walk's step pictures, which Fleet serves the phone from the build's own folder.
-        ...(BUILT.includes(read) && (walk.build?.shots ?? []).length > 0
+        // A built walk's step pictures, which Fleet serves the phone from the build's own folder. A walk with takes shows each
+        // take's own, under its name, in place of the first walk's, so he can tell the takes apart.
+        ...(BUILT.includes(read) && takeShotsOf(walk) !== undefined
           ? {
-              shots: walk.build!.shots!,
+              takeShots: takeShotsOf(walk)!,
             }
-          : {}),
+          : BUILT.includes(read) && (walk.build?.shots ?? []).length > 0
+            ? {
+                shots: walk.build!.shots!,
+              }
+            : {}),
       };
     });
+}
+
+/** Each of the walk's takes with the pictures its own play took, in the takes' order, or none where no take has any. */
+function takeShotsOf(walk: Walked): TakeShots[] | undefined {
+  const kept = walk.build?.take_shots ?? [];
+  const named = walk.takes.map((take) => ({
+    take,
+    shots: kept.find((one) => one.take === take)?.shots ?? [],
+  }));
+  return named.some((one) => one.shots.length > 0) ? named : undefined;
 }
 
 /** The states a card draws its step pictures in: a built walk, not one being built or changed. */

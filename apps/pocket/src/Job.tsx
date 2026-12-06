@@ -123,7 +123,7 @@ import {
 } from "./thread";
 import { Back, Band, Figure, Trouble } from "./ui";
 import { uploadsOf } from "./uploads";
-import { approvedText, askedText, walkCardsOf, walkCarded } from "./walks";
+import { approvedText, askedText, takeApprovedText, walkCardsOf, walkCarded } from "./walks";
 import { WalkAnswers } from "./WalkAnswers";
 import { WalkShots } from "./WalkShots";
 
@@ -1257,11 +1257,32 @@ export function Thread({
                         <WalkAnswers
                           title={row.title}
                           keep={keep(`walk:${row.url}`)}
-                          approve={() =>
+                          {...(row.takeShots === undefined
+                            ? {}
+                            : {
+                                strips: row.takeShots.map((one) =>
+                                  one.shots.length === 0 ? null : (
+                                    <WalkShots
+                                      title={`${row.title}, ${one.take}`}
+                                      shots={one.shots}
+                                      read={(path) => readShownMedia(machine, id, path)}
+                                    />
+                                  ),
+                                ),
+                              })}
+                          {...(row.takes === undefined
+                            ? {}
+                            : {
+                                takes: row.takes,
+                              })}
+                          approve={(take) =>
                             run(() =>
                               acts.message({
                                 session_id: id,
-                                text: approvedText(row.url),
+                                text:
+                                  take === undefined
+                                    ? approvedText(row.url)
+                                    : takeApprovedText(row.url, take, row.takes![take]!),
                               }),
                             )
                           }

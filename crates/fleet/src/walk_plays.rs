@@ -46,15 +46,33 @@ pub fn play_ended(played: Result<Played, String>) -> Result<(), String> {
     Err(last.map_or_else(|| format!("it exited {:?} and printed nothing on stderr", played.code), said))
 }
 
-/// The row once its walks are played, in order: the first walk's pictures, which his card shows, or
-/// why the first walk that did not play fails it, naming the walk.
-pub fn after_plays(plays: impl IntoIterator<Item = (String, Play)>) -> Result<Vec<ipc::WalkShot>, String> {
-    let mut first = None;
+/// What a row's plays leave on its build: the first walk's pictures, which native's card shows, and
+/// each take's own under its name, which the phone's card tells apart.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Pictures {
+    pub shots: Vec<ipc::WalkShot>,
+    pub take_shots: Vec<ipc::TakeShots>,
+}
+
+/// The row once its walks are played, in order: the first walk's pictures, and each of `takes`, a name
+/// paired with its walk, with the pictures of that walk's play. Or why the first walk that did not play
+/// fails it, naming the walk. **No take has pictures where none of the plays took one**, as in an app
+/// with no headless play, so the phone's card draws no empty heading.
+pub fn after_plays(plays: impl IntoIterator<Item = (String, Play)>, takes: &[(String, String)]) -> Result<Pictures, String> {
+    let mut played: Vec<(String, Vec<ipc::WalkShot>)> = Vec::new();
     for (walk, play) in plays {
         let shots = play.map_err(|error| format!("the walk {walk} did not play: {error}"))?;
-        first.get_or_insert(shots);
+        played.push((walk, shots));
     }
-    Ok(first.unwrap_or_default())
+    let take_shots: Vec<ipc::TakeShots> = takes
+        .iter()
+        .map(|(take, walk)| ipc::TakeShots {
+            take: take.clone(),
+            shots: played.iter().find(|(played, _)| played == walk).map(|(_, shots)| shots.clone()).unwrap_or_default(),
+        })
+        .collect();
+    let take_shots = if take_shots.iter().all(|take| take.shots.is_empty()) { Vec::new() } else { take_shots };
+    Ok(Pictures { shots: played.into_iter().next().map(|(_, shots)| shots).unwrap_or_default(), take_shots })
 }
 
 /// What the Job is told of a walk that stopped short of Ready at commit `short`, with why.
