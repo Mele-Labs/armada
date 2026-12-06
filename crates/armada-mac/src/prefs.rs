@@ -1,0 +1,128 @@
+//! The app's own settings: `settings.toml` beside `Cargo.toml`, compiled in, with the person's
+//! [`OVERRIDES_FILE`] laid over it key for key at start. Fleet's settings stay in settings.json.
+
+use std::collections::BTreeMap;
+use std::path::Path;
+use std::sync::OnceLock;
+
+use serde::Deserialize;
+
+/// The person's own settings, in the support folder.
+pub const OVERRIDES_FILE: &str = "app-settings.toml";
+
+const DEFAULTS: &str = include_str!("../settings.toml");
+
+static PREFS: OnceLock<Prefs> = OnceLock::new();
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Prefs {
+    pub theme: ThemePrefs,
+    pub keys: Keys,
+    pub recovery: Recovery,
+    pub history: History,
+    pub customise: CustomisePrefs,
+    pub density: Density,
+    /// The type roles by name: `body`, `heading`, `code`, `label`.
+    #[serde(rename = "type")]
+    pub roles: BTreeMap<String, Role>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct ThemePrefs {
+    pub rows_shown: f32,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Keys {
+    pub customise: String,
+    pub undo: String,
+    pub next_layout: String,
+    pub export: String,
+    pub quit: String,
+    pub close: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Recovery {
+    pub launch_key: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct History {
+    pub keep: usize,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct CustomisePrefs {
+    pub min_contrast: f32,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Density {
+    pub scales: Vec<String>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct Role {
+    pub font: String,
+    pub size: String,
+}
+
+/// Lay the person's file over the defaults, once, before the window opens. A file that is not there is no
+/// change; one that does not read, or would make the settings unreadable, is logged and left out whole.
+pub fn load(overrides: Option<&Path>) {
+    let mut table: toml::Table = DEFAULTS.parse().expect("settings.toml is TOML");
+    if let Some(path) = overrides {
+        match std::fs::read_to_string(path) {
+            Ok(text) => match text.parse::<toml::Table>() {
+                Ok(own) => {
+                    let mut laid = table.clone();
+                    merge(&mut laid, own);
+                    match toml::Value::Table(laid.clone()).try_into::<Prefs>() {
+                        Ok(_) => table = laid,
+                        Err(why) => crate::log::warn("the app settings file was left out", [("why", why.to_string().into())]),
+                    }
+                }
+                Err(why) => crate::log::warn("the app settings file was not read", [("why", why.to_string().into())]),
+            },
+            Err(why) if why.kind() == std::io::ErrorKind::NotFound => {}
+            Err(why) => crate::log::warn("the app settings file was not read", [("why", why.to_string().into())]),
+        }
+    }
+    let prefs = toml::Value::Table(table).try_into::<Prefs>().expect("settings.toml is the shape Prefs reads");
+    let _ = PREFS.set(prefs);
+}
+
+/// The settings in force: the defaults where nothing was loaded.
+pub fn get() -> &'static Prefs {
+    PREFS.get_or_init(|| toml::from_str(DEFAULTS).expect("settings.toml is the shape Prefs reads"))
+}
+
+/// `over` laid on `base`: a table goes in key by key, anything else replaces what was there.
+fn merge(base: &mut toml::Table, over: toml::Table) {
+    for (key, value) in over {
+        match (base.get_mut(&key), value) {
+            (Some(toml::Value::Table(inner)), toml::Value::Table(own)) => merge(inner, own),
+            (_, value) => {
+                base.insert(key, value);
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_defaults_read_and_a_setting_laid_over_keeps_the_rest() {
+        let prefs: Prefs = toml::from_str(DEFAULTS).expect("settings.toml reads");
+        assert_eq!(prefs.history.keep, 50);
+        assert!(["body", "heading", "code", "label"].iter().all(|role| prefs.roles.contains_key(*role)));
+        let mut table: toml::Table = DEFAULTS.parse().expect("settings.toml is TOML");
+        merge(&mut table, "[history]\nkeep = 10\n".parse().expect("TOML"));
+        let laid: Prefs = toml::Value::Table(table).try_into().expect("still settings");
+        assert_eq!(laid.history.keep, 10);
+        assert_eq!(laid.keys.undo, prefs.keys.undo);
+    }
+}
