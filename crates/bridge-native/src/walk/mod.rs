@@ -2315,9 +2315,9 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::Jobs,
         scenario: "planning-margin",
         steps: &[
-            press_on("A Job planning quiet hours with him: each round of talk on the page is one line, and a round waiting on him is tinted", "row", "Plan quiet hours", "article", "Quiet hours for notices: A change waits for your Accept"),
-            step("His comments are answered, and one passage he commented on is gone from the page", Verb::Look, "article", "Quiet hours for notices: Your comments are answered in the margin, and a passage you commented on is gone from the page"),
-            step("A resolved round is not tinted", Verb::Look, "article", "Quiet hours for notices: Resolved: Weekends are quiet all day"),
+            press_on("A Job planning quiet hours with him: each round of talk on the page is one line, and a round waiting on him is tinted", "row", "Plan quiet hours", "region", "Thread"),
+            step("His comments are answered, and one passage he commented on is gone from the page", Verb::WheelTo("region", "Thread", -120), "article", "Quiet hours for notices: Your comments are answered in the margin, and a passage you commented on is gone from the page"),
+            step("A resolved round is not tinted", Verb::WheelTo("region", "Thread", -120), "article", "Quiet hours for notices: Resolved: Weekends are quiet all day"),
             step("The page asks him to approve it, so Open goes to the review sheet on the page at its whole width, the round's thread open in a panel under its passage", Verb::OpenIn("Quiet hours for notices: A change waits for your Accept", "Open"), "group", "Thread on \u{201c}A failed check still interrupts.\u{201d}"),
             step("The change stands struck and added, in the page and in the panel, with Accept and Reject", Verb::Look, "button", "Accept"),
             step("His held comment waits in the bar under the page until Send held", Verb::Look, "group", "Held comments"),

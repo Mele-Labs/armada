@@ -1209,4 +1209,11 @@ mod tests {
     fn the_block_review_walk_plays_to_its_end(cx: &mut TestAppContext) {
         plays(cx, "native-blocks-review");
     }
+
+    #[gpui::test]
+    fn the_planning_margin_walk_plays_up_to_its_first_word_in_the_page(cx: &mut TestAppContext) {
+        // The page's words are in embedded Chrome, which the test platform has none of, so the steps that aim at them, from
+        // the one that selects words in the page, are played by Fleet's headless check alone.
+        plays_through(cx, "planning-margin", 11);
+    }
 }
