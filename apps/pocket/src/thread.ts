@@ -847,6 +847,28 @@ export function sketchOf(
   };
 }
 
+/** The id of the Job's own document that a relative link in the document `from` names, read against `from`'s folder. `undefined` for anything else. */
+export function documentNamedBy(session: Session, from: string, href: string): string | undefined {
+  const value = href.trim().split("#")[0]?.split("?")[0] ?? "";
+  if (value === "" || value.startsWith("//") || /^[a-z][a-z0-9+.-]*:/i.test(value))
+    return undefined;
+  const parts = value.startsWith("/")
+    ? [
+        "",
+      ]
+    : from.split("/").slice(0, -1);
+  for (const part of value.split("/")) {
+    if (part === "..") parts.pop();
+    else if (part !== "." && part !== "") parts.push(part);
+  }
+  const named = parts.join("/");
+  return session.attachments.some(
+    (one) => one.kind === "artifact" && one.form === "document" && one.id === named,
+  )
+    ? named
+    : undefined;
+}
+
 /** A page the Job wrote as its document, by the ledger id the thread's card names. `waits` is its newest revision put to him and not answered. */
 export function documentOf(
   session: Session,

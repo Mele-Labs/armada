@@ -214,10 +214,12 @@ A build that fails stops the restart before Fleet is stopped.
 Native walks build in the crate's `hot` profile (`walks:` in armada.yml), and each walk tree is cloned from this `target`, so the restart also keeps that profile's dependencies warm: when `target/hot` has no stamp or the native lockfile moved, `cargo build --profile hot` runs in the background at background priority, and nothing waits on it.
 
 **It builds and opens Armada, the new Mac app, beside the native Bridge.**
-When `crates/armada-mac/` is in the tree, `cargo build --release --manifest-path crates/armada-mac/Cargo.toml` runs the same way, with incremental for that one command and a stamp beside the binary.
-It runs when `crates/armada-mac/`, a crate it links by path, `packages/tokens/`, `packages/brand/` or the root `Cargo.toml` moved since the last build. The app speaks no wire yet, so its stamp holds no protocol.
+When the new app's crate is in the tree, `cargo build --release --manifest-path crates/armada-mac/Cargo.toml` runs the same way, with incremental for that one command and a stamp beside the binary.
+It runs when that crate, a crate it links by path, `packages/tokens/`, `packages/brand/` or the root `Cargo.toml` moved since the last build.
+The app speaks no wire yet, so its stamp holds no protocol.
 **A build that fails is one warning and the restart goes on**, so the new app never costs him his Fleet or Bridge.
-After the native Bridge, a running `armada-mac` is quit, and the build is copied to `Armada/armada-mac/armada-mac` and opened from there. Its output goes to `~/Library/Logs/Armada/armada-mac.log`.
+After the native Bridge, a running `armada-mac` is quit, and the build is copied to `Armada/armada-mac/armada-mac` and opened from there.
+Its output goes to `~/Library/Logs/Armada/armada-mac.log`.
 The output's second-last line says whether it opened.
 
 **Each of the cargo builds drops what it superseded**, through `scripts/prune-build`.
@@ -493,7 +495,8 @@ The builds that compare mtimes against a stamp therefore have nothing to restart
 changes. Moving Fleet and Bridge is `--restart`, which cannot be combined with
 it. `--restart` runs `scripts/restart --from .armada/preview` from the main
 checkout, so Fleet keeps serving that repository, and `--dry-run` goes through
-to it. Everything in *Restarting onto another tree* applies, including the
+to it. The script is main's, not the preview's, so a branch that changes
+`scripts/restart` is tried in a preview only once that change has landed. Everything in *Restarting onto another tree* applies, including the
 migration guard and the snapshot.
 
 **`--restart` leaves out what it cannot take, and goes again until it builds.**
