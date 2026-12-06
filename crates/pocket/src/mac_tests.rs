@@ -132,6 +132,9 @@ pub(crate) struct Side {
     pub(crate) keys: Arc<MemoryMacKeys>,
     /// His stores, for pairing through them. `crate::vouched_tests`.
     pub(crate) stores: Option<Arc<dyn crate::HisStores>>,
+    /// The listener the port was found with, held until the first start serves on it: a port let go is any
+    /// loopback connection's to take.
+    held: Option<tokio::net::TcpListener>,
     running: Option<(oneshot::Sender<()>, JoinHandle<()>, JoinHandle<()>)>,
 }
 
@@ -155,9 +158,21 @@ impl Side {
         Side::made(name, &[], false).await
     }
 
+    /// A Mac set up but not yet served, for a test to change its Gateway before the first start.
+    pub(crate) async fn unstarted(name: &str, rows: &[&str]) -> Side {
+        Side::built(name, rows, true).await
+    }
+
     async fn made(name: &str, rows: &[&str], addressed: bool) -> Side {
+        let mut side = Side::built(name, rows, addressed).await;
+        side.start();
+        side
+    }
+
+    async fn built(name: &str, rows: &[&str], addressed: bool) -> Side {
         let (fleet, fleet_port) = fake_fleet(rows).await;
-        let port = crate::bind(0).await.unwrap().local_addr().unwrap().port();
+        let held = crate::bind(0).await.unwrap();
+        let port = held.local_addr().unwrap().port();
         let address = format!("http://127.0.0.1:{port}");
         let keys = Arc::new(MemoryMacKeys::default());
         let gateway = Gateway {
@@ -168,9 +183,7 @@ impl Side {
             way_in: crate::setup::quiet_way_in(),
             macs: Macs::with_timing(keys.clone(), QUICK).unwrap(),
         };
-        let mut side = Side { gateway, fleet, port, address, keys, stores: None, running: None };
-        side.start();
-        side
+        Side { gateway, fleet, port, address, keys, stores: None, held: Some(held), running: None }
     }
 
     pub(crate) fn id(&self) -> String {
@@ -190,7 +203,10 @@ impl Side {
             Some(stores) => macs.reaching_stores(stores.clone()),
             None => macs,
         };
-        let listener = crate::bind_now(self.port).unwrap();
+        let listener = match self.held.take() {
+            Some(held) => held,
+            None => crate::bind_now(self.port).unwrap(),
+        };
         let (stop, stopped) = oneshot::channel::<()>();
         let app = router(self.gateway.clone());
         let serving = tokio::spawn(async move {
@@ -297,6 +313,14 @@ async fn two_macs_pair_by_link_and_confirm_and_each_lists_the_other_as_linked() 
     // Neither private key crossed: each side holds only its own, under the other's id.
     assert!(home.keys.read(&work.id()).unwrap().is_some() && home.keys.read(&home.id()).unwrap().is_none());
     assert!(work.keys.read(&home.id()).unwrap().is_some() && work.keys.read(&work.id()).unwrap().is_none());
+}
+
+#[tokio::test]
+async fn a_mac_holds_its_port_from_set_up_until_it_serves_so_no_other_socket_takes_it() {
+    let mut side = Side::unstarted("Home", &[]).await;
+    assert!(std::net::TcpListener::bind(("127.0.0.1", side.port)).is_err(), "the port is held before the first start");
+    side.start();
+    assert!(tokio::net::TcpStream::connect(("127.0.0.1", side.port)).await.is_ok(), "and served on once it starts");
 }
 
 #[tokio::test]

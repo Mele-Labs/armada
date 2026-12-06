@@ -14,9 +14,8 @@ use crate::MacKeys;
 
 /// `name`'s Mac, on an account whose tunnels the test sets on the [`Fake`] it answers with.
 async fn on_account(name: &str) -> (Side, Arc<Fake>) {
-    let mut side = Side::new(name, &[]).await;
+    let mut side = Side::unstarted(name, &[]).await;
     let fake = Arc::new(Fake::default());
-    side.stop().await;
     side.gateway.way_in.tunnel = fake_tunnel(fake.clone(), Some(&tunnel_name(&side.id())));
     side.start();
     (side, fake)
