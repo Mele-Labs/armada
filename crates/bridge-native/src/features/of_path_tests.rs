@@ -141,7 +141,8 @@ fn the_mock_reads_files_first_and_the_component_where_no_file_maps() {
     assert_eq!(mock_resolve(&by_file).spot.len(), 2);
     let by_name = Place { files: vec!["somewhere/else.tsx".into()], components: vec!["Composer".into()], ..Place::default() };
     assert_eq!(mock_resolve(&by_name).spot.iter().map(|one| one.slug.as_str()).collect::<Vec<_>>(), ["thread-and-composer"]);
-    assert_eq!(mock_resolve(&Place::default()), Default::default());
+    let nothing = mock_resolve(&Place::default());
+    assert!(nothing.all().is_empty() && nothing.spot.is_empty());
 }
 
 /// The features a screen names route a note and the spot's own are what its text names: the one never stands in for the
@@ -152,7 +153,9 @@ fn the_features_a_screen_named_are_kept_apart_from_the_spots() {
     let slugs = |found: &[Mapped]| found.iter().map(|one| one.slug.clone()).collect::<Vec<_>>();
     let on_a_part = mock_resolve(&Place { components: vec!["Composer".into()], named: named(), ..Place::default() });
     assert_eq!(slugs(&on_a_part.spot), ["thread-and-composer"], "the component's feature is the spot's, though the screen named another");
-    assert_eq!(slugs(&on_a_part.all()), ["start-a-job", "thread-and-composer"], "and the named one still comes first, to route by");
+    assert_eq!(slugs(&on_a_part.all()), ["start-a-job"], "the card and the send keep the named ones: a component adds no chip beside them");
+    let unnamed = mock_resolve(&Place { components: vec!["Composer".into()], ..Place::default() });
+    assert_eq!(slugs(&unnamed.all()), ["thread-and-composer"], "where nothing was named the component's feature is drawn");
     let on_nothing = mock_resolve(&Place { files: vec!["somewhere/else.tsx".into()], named: named(), ..Place::default() });
     assert!(on_nothing.spot.is_empty(), "a spot that maps to nothing has no feature of its own");
     assert_eq!(slugs(&on_nothing.all()), ["start-a-job"]);

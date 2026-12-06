@@ -43,12 +43,16 @@ pub struct Mapped {
 pub struct Resolved {
     pub named: Vec<Mapped>,
     pub spot: Vec<Mapped>,
+    /// The spot's features came from its component's name and not from a file.
+    pub spot_from_component: bool,
 }
 
 impl Resolved {
-    /// What the note's card draws and routes by: the named features first, then the spot's, each once.
+    /// What the note's card draws and routes by: the named features first, then those the spot's files map to, each once.
+    /// A component's name reads only where the screen named nothing; it names the note's Feature lines either way.
     pub fn all(&self) -> Vec<Mapped> {
-        with_named(self.named.clone(), self.spot.clone())
+        let spot = if self.spot_from_component && !self.named.is_empty() { Vec::new() } else { self.spot.clone() };
+        with_named(self.named.clone(), spot)
     }
 }
 
@@ -247,7 +251,7 @@ pub async fn resolve(wanted: Wanted, place: Place, cx: &gpui::AsyncApp) -> Resol
         }
         let spot = merged(&answers);
         if !spot.is_empty() {
-            return Resolved { named, spot };
+            return Resolved { named, spot, spot_from_component: false };
         }
     }
     if !place.components.is_empty() {
@@ -256,12 +260,12 @@ pub async fn resolve(wanted: Wanted, place: Place, cx: &gpui::AsyncApp) -> Resol
             if let Ok(library) = read.await {
                 let spot = by_component(&library, &place.components);
                 if !spot.is_empty() {
-                    return Resolved { named, spot };
+                    return Resolved { named, spot, spot_from_component: true };
                 }
             }
         }
     }
-    Resolved { named, spot: Vec::new() }
+    Resolved { named, spot: Vec::new(), spot_from_component: false }
 }
 
 /// What the mock answers for a file: three prefixes, two of which are owned by two features, as the library has them.
@@ -297,6 +301,7 @@ pub fn mock_resolve(place: &Place) -> Resolved {
     let named = named_in(&super::mock::library(), &place.named);
     let answers: Vec<FeaturesOfPath> = place.files.iter().map(|file| mock_of_path(file)).collect();
     let found = merged(&answers);
-    let spot = if found.is_empty() { by_component(&super::mock::library(), &place.components) } else { found };
-    Resolved { named, spot }
+    let from_component = found.is_empty();
+    let spot = if from_component { by_component(&super::mock::library(), &place.components) } else { found };
+    Resolved { named, spot, spot_from_component: from_component }
 }

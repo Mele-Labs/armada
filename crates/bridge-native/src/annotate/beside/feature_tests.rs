@@ -113,6 +113,7 @@ fn a_note_on_a_jobs_page_names_the_spots_features_and_not_the_jobs(cx: &mut Test
     assert_eq!(slugs_of("job-part"), ["thread-and-composer"], "the part's own feature, and not the Job's");
     let first = layer.read_with(cx, |layer, cx| layer.feature_of(1, cx)).expect("the note maps to a feature");
     assert_eq!(first.slug, "start-a-job", "the Job's feature still routes it first");
+    assert!(!drawn(cx, Role::Button, "Feature: Thread and composer"), "the component adds no chip beside the named feature");
     cx.update(|window, cx| layer.update(cx, |layer, cx| layer.open_note(2, window, cx)));
     settle(cx);
     assert!(slugs_of("job-nothing").is_empty(), "a part that maps to nothing names no feature");
