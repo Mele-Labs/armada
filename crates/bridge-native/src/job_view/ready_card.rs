@@ -1878,6 +1878,25 @@ impl JobView {
         Ok(())
     }
 
+    /// The Job takes its offer back, as Fleet does once the branch has merged and left the preview list: the build's card turns
+    /// Withdrawn whatever he pressed on it before, and its row leaves Needs you.
+    pub(super) fn mock_withdrawn(&mut self, cx: &mut Context<Self>) -> Result<(), String> {
+        let job = self.shown.clone().ok_or("no Job is shown")?;
+        let rows: Vec<String> = self.needs_of(&job, cx).into_iter().flat_map(|view| view.sections.iter().flat_map(|section| &section.rows)).filter(|row| row.source == ipc::WaitingSource::ReadyToTry).map(|row| row.id.clone()).collect();
+        let held = self.mock.get_mut(job.as_str()).ok_or("the shown Job holds no mock thread")?;
+        let at = held
+            .items
+            .iter()
+            .position(|item| matches!(item, ThreadItem::ReadyToTry(card) if matches!(card.state, ReadyState::Open | ReadyState::Later)))
+            .ok_or("the shown Job holds no build to withdraw")?;
+        let ThreadItem::ReadyToTry(card) = &mut held.items[at] else { return Ok(()) };
+        (card.state, card.later_until) = (ReadyState::Withdrawn, None);
+        self.put_away(&job, rows);
+        self.want_needs(&job, cx);
+        self.mock_try_moved(&job, at, cx);
+        Ok(())
+    }
+
     /// The card changed in the mock thread: it is drawn again, at the height its steps now make.
     fn mock_try_moved(&mut self, job: &SharedString, at: usize, cx: &mut Context<Self>) {
         if let Some(held) = self.mock.get_mut(job.as_str()) {
@@ -1894,6 +1913,7 @@ pub fn try_scene(name: &str, cx: &mut gpui::App) -> Result<(), String> {
     let view = JobView::live(cx).ok_or_else(|| "no Job view is drawn yet".to_string())?;
     match name {
         "try-fails" => view.update(cx, |view, cx| view.mock_try_fails("pnpm seed:declined exited 1: no database at localhost:5432", cx)),
+        "try-withdrawn" => view.update(cx, |view, cx| view.mock_withdrawn(cx)),
         other => Err(format!("no Ready to try scene named {other}")),
     }
 }

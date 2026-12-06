@@ -1194,4 +1194,9 @@ mod tests {
     fn the_block_review_walk_plays_to_its_end(cx: &mut TestAppContext) {
         plays(cx, "native-blocks-review");
     }
+
+    #[gpui::test]
+    fn the_withdrawn_build_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "ready-to-try-withdrawn");
+    }
 }
