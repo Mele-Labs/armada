@@ -99,6 +99,28 @@ fn a_note_naming_the_open_jobs_feature_sends_to_that_features_jobs(cx: &mut Test
     assert_eq!(feature.jobs.iter().map(|job| job.title.as_str()).collect::<Vec<_>>(), ["Add the model picker to the start card"], "the Jobs on it now, as the library has them");
 }
 
+/// A note on a part of an open Job's page: the Job's features route it, but its text names only what the part maps to.
+#[gpui::test]
+fn a_note_on_a_jobs_page_names_the_spots_features_and_not_the_jobs(cx: &mut TestAppContext) {
+    let start = json!([{ "project": crate::features::mock::PROJECT, "slug": "start-a-job", "title": "Start a Job", "area": "Running a Job" }]);
+    let mut on_a_part = note("job-part", None, Some("ThreadComposerView"));
+    on_a_part["paths"] = json!(["crates/bridge-native/src/job_view"]);
+    on_a_part["features"] = start.clone();
+    let mut on_nothing = note("job-nothing", None, Some("Zebra"));
+    on_nothing["paths"] = json!(["crates/bridge-native/src/job_view"]);
+    on_nothing["features"] = start;
+    let (layer, cx) = open(cx, vec![on_a_part, on_nothing]);
+    assert_eq!(slugs_of("job-part"), ["thread-and-composer"], "the part's own feature, and not the Job's");
+    let first = layer.read_with(cx, |layer, cx| layer.feature_of(1, cx)).expect("the note maps to a feature");
+    assert_eq!(first.slug, "start-a-job", "the Job's feature still routes it first");
+    assert!(!drawn(cx, Role::Button, "Feature: Thread and composer"), "the component adds no chip beside the named feature");
+    cx.update(|window, cx| layer.update(cx, |layer, cx| layer.open_note(2, window, cx)));
+    settle(cx);
+    assert!(slugs_of("job-nothing").is_empty(), "a part that maps to nothing names no feature");
+    let routed = layer.read_with(cx, |layer, cx| layer.feature_of(2, cx)).expect("the note is still routed");
+    assert_eq!(routed.slug, "start-a-job");
+}
+
 #[gpui::test]
 fn a_note_that_maps_to_no_feature_draws_no_chip_and_no_bones(cx: &mut TestAppContext) {
     let (layer, cx) = open(cx, vec![note("no-feature", Some("apps/desktop/src/renderer/src/elsewhere/Zebra.tsx"), Some("Zebra"))]);
