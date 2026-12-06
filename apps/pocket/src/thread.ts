@@ -852,7 +852,11 @@ export function documentNamedBy(session: Session, from: string, href: string): s
   const value = href.trim().split("#")[0]?.split("?")[0] ?? "";
   if (value === "" || value.startsWith("//") || /^[a-z][a-z0-9+.-]*:/i.test(value))
     return undefined;
-  const parts = value.startsWith("/") ? [""] : from.split("/").slice(0, -1);
+  const parts = value.startsWith("/")
+    ? [
+        "",
+      ]
+    : from.split("/").slice(0, -1);
   for (const part of value.split("/")) {
     if (part === "..") parts.pop();
     else if (part !== "." && part !== "") parts.push(part);
