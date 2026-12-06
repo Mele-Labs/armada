@@ -89,6 +89,24 @@ right = "Move right"
 up = "Move up"
 down = "Move down"
 
+# A live card on the playground's fake feed, which moves between the window's card slots.
+[card]
+build = "Build"
+event = "Event"
+whole = "Every event arrived"
+missed = "Some events were missed"
+move = "Move"
+move_tip = "Move this card to the next place that takes it"
+ready_cards = "Cards above the build"
+window_cards = "Cards along the top"
+
+# The steps the fake build goes through.
+[feed]
+compiling = "Compiling"
+testing = "Testing"
+linking = "Linking"
+checking = "Checking"
+
 [customise]
 title = "Customise"
 undo = "Undo"

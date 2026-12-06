@@ -24,6 +24,7 @@ pub struct Prefs {
     pub density: Density,
     pub button_row: ButtonRowPrefs,
     pub ready: ReadyPrefs,
+    pub feed: FeedPrefs,
     /// The type roles by name: `body`, `heading`, `code`, `label`.
     #[serde(rename = "type")]
     pub roles: BTreeMap<String, Role>,
@@ -85,6 +86,16 @@ pub struct ReadyPrefs {
     pub chip_tint: f32,
     /// The card's corner, as a share of the large radius.
     pub corner_scale: f32,
+}
+
+/// How fast the playground's fake live data is pushed.
+#[derive(Clone, Debug, Deserialize)]
+pub struct FeedPrefs {
+    pub every_ms: u64,
+    pub burst_after: u64,
+    pub burst: u32,
+    pub burst_ms: u64,
+    pub per_step: u64,
 }
 
 #[derive(Clone, Debug, Deserialize)]

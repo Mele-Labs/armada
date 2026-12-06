@@ -10,6 +10,7 @@ use gpui::{
 use gpui_base::dock::{DockArea, DockEvent};
 use gpui_component::input::Input;
 
+use crate::cards::{self, CardSlot};
 use crate::customise::kit::{icon, tip};
 use crate::customise::panel::{unread_notices, TokenPanel};
 use crate::customise::skin::ModuleSkin;
@@ -89,6 +90,8 @@ pub struct Shell {
     customise: Entity<Customise>,
     dock: Entity<DockArea>,
     tokens: Entity<TokenPanel>,
+    /// The live cards along the top, where he moves one.
+    cards: Entity<CardSlot>,
     focus: FocusHandle,
     _subscriptions: Vec<Subscription>,
 }
@@ -125,9 +128,10 @@ impl Shell {
         });
         let redraw = cx.observe(&customise, |_, _, cx| cx.notify());
         let tokens = cx.new(|cx| TokenPanel::new(customise.clone(), window, cx));
+        let cards = cx.new(|cx| CardSlot::new(cards::TOP, customise.clone(), cx));
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
-        Shell { customise, dock, tokens, focus, _subscriptions: vec![moved, changed, redraw] }
+        Shell { customise, dock, tokens, cards, focus, _subscriptions: vec![moved, changed, redraw] }
     }
 
     /// One press in the Customise band: an icon and its word, with a sentence in its tooltip.
@@ -319,6 +323,7 @@ impl Render for Shell {
             .when(holding, |root| root.child(self.safe_band(&look)))
             .when(on, |root| root.child(self.band(&look, cx)))
             .children(unread)
+            .child(self.cards.clone())
             .child(modules)
             .children(self.rename(&look, cx));
         label_root(root)

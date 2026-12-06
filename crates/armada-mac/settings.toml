@@ -55,6 +55,15 @@ chip_tint = 0.16
 # The card's corner, as a share of the large radius.
 corner_scale = 1.5
 
+[feed]
+# The playground's fake live data, pushed as Fleet's events are: one event every `every_ms`, and after each
+# `burst_after` of those a burst of `burst` events over `burst_ms`. The card's step moves on every `per_step`.
+every_ms = 250
+burst_after = 12
+burst = 20
+burst_ms = 100
+per_step = 8
+
 [density]
 # What density scales, by the start of a token's name.
 scales = ["--space-", "--pad-", "--gap-", "--h-"]

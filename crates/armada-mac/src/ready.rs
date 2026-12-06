@@ -5,6 +5,7 @@
 use gpui::{div, prelude::*, Context, Entity, FontWeight, Hsla, Rgba, Role, Subscription, Window};
 
 use crate::button_row::{ButtonRow, Control, Kind, Pressed, RowSpec};
+use crate::cards::{self, CardSlot};
 use crate::customise::kit::tip;
 use crate::customise::tokens::look_for;
 use crate::customise::Customise;
@@ -37,6 +38,8 @@ static ANSWERS: RowSpec = RowSpec {
 };
 
 pub struct ReadyCard {
+    /// The live cards above it, where the build card ships.
+    cards: Entity<CardSlot>,
     answers: Entity<ButtonRow>,
     /// The answer last pressed, by id.
     said: Option<&'static str>,
@@ -45,12 +48,13 @@ pub struct ReadyCard {
 
 impl ReadyCard {
     pub fn new(customise: Entity<Customise>, cx: &mut Context<Self>) -> ReadyCard {
+        let cards = cx.new(|cx| CardSlot::new(cards::ABOVE_READY, customise.clone(), cx));
         let answers = cx.new(|cx| ButtonRow::new(&ANSWERS, MODULE, customise, cx));
         let pressed = cx.subscribe(&answers, |this, _, pressed: &Pressed, cx| {
             this.said = Some(pressed.0);
             cx.notify();
         });
-        ReadyCard { answers, said: None, _pressed: pressed }
+        ReadyCard { cards, answers, said: None, _pressed: pressed }
     }
 }
 
@@ -151,6 +155,6 @@ impl Render for ReadyCard {
             .child(head)
             .child(about)
             .child(foot);
-        div().size_full().p(look.length(token::SPACE_4)).child(labelled(card, Role::Group, words::get("ready.state")))
+        div().size_full().p(look.length(token::SPACE_4)).flex().flex_col().child(self.cards.clone()).child(labelled(card, Role::Group, words::get("ready.state")))
     }
 }

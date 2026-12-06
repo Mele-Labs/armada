@@ -11,7 +11,9 @@
 #[allow(dead_code)]
 mod assets;
 mod button_row;
+mod cards;
 mod customise;
+mod feed;
 mod fleet;
 mod keymap;
 #[allow(dead_code)]
@@ -62,6 +64,7 @@ pub fn run() {
                 customise
             });
             cx.set_global(Handle(customise.clone()));
+            cards::init(&customise, cx);
             let fleet = cx.new(FleetConnection::new);
             let look = cx.new(|cx| LookController::new(&fleet, window, cx));
             let themes = cx.new(|cx| SettingsOverlay::new(fleet, look, window, cx));
