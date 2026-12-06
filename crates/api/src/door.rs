@@ -720,6 +720,7 @@ impl Doorway {
             body,
             whole_at: path,
             narrowed_by: queried(call.operation),
+            parts: call.parts,
         }
     }
 }
@@ -777,6 +778,7 @@ fn refused_here(call: &door::Call, why: &str) -> Answer {
         body: why.as_bytes().to_vec(),
         whole_at: call.path.clone(),
         narrowed_by: &[],
+        parts: call.parts,
     }
 }
 
@@ -831,6 +833,7 @@ fn unanswerable(call: &door::Call, why: &str) -> Answer {
         body: format!("{why}: {} {}", call.method, call.path).into_bytes(),
         whole_at: call.path.clone(),
         narrowed_by: &[],
+        parts: call.parts,
     }
 }
 

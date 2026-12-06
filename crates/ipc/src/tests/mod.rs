@@ -40,6 +40,8 @@ mod for_links;
 /// The agent's door: a tool call becomes a request on the HTTP surface, and an
 /// answer too large to carry says so.
 mod door;
+/// A text answer over the door's cap, read in parts through the same tool.
+mod door_parts;
 mod job_cli;
 /// What the stream carries, under the names `operations/` declares.
 mod events;
