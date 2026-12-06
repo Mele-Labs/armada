@@ -3956,7 +3956,7 @@ pub static WALKS: &[Walk] = &[
         scenario: "ready-to-try-work-repo",
         steps: &[
             press_on("A Job of a work repository asks him to try its build: the card over the box holds the build", "row", "Retry declined cards at checkout", "article", "Build to try: Ready to try"),
-            step("The answers are live at once: no Refresh preview, and no wait for the preview", Verb::Absent("button", "Refresh preview"), "button", "Looks good"),
+            step("The answers are live at once: no Refresh both Macs, and no wait for the preview", Verb::Absent("button", "Refresh both Macs"), "button", "Looks good"),
             press_on("A press on its row opens the build whole", "button", "Open Ready to try", "group", "Build to try"),
             step("Under Steps stands one Try it, with its key, and a row for each step", Verb::Look, "button", "Try it"),
             step("A step is the kind it runs, what he does, and the exact line", Verb::Look, "list", "Steps"),
@@ -3968,7 +3968,7 @@ pub static WALKS: &[Walk] = &[
             step("Try it reads Try again, and starts from the failed step", Verb::Hover, "button", "Try again"),
             step("Esc puts the sheet away and the card stands as it was", Verb::Key("escape"), "article", "Build to try: Ready to try"),
             press_on("A second Job of the same repository asks the same", "row", "Show why a card was declined", "article", "Build to try: Ready to try"),
-            step("Its answers are live too: no Refresh preview waits", Verb::Absent("button", "Refresh preview"), "button", "Looks good"),
+            step("Its answers are live too: no Refresh both Macs waits", Verb::Absent("button", "Refresh both Macs"), "button", "Looks good"),
             press_on("Its build opens, and the steps still read in full", "button", "Open Ready to try", "group", "Build to try"),
             step("Try it is off and says which Mac it runs on", Verb::Look, "button", "On Work Mac"),
             step("Its tooltip says it runs only on the Mac that holds the slot", Verb::Hover, "button", "On Work Mac"),
