@@ -2,8 +2,11 @@
 //! the machine's `harness.agent`. The one place both harnesses are named side by side, so Fleet asks
 //! here and spells neither.
 
+use std::time::Duration;
+
 use crate::codex_turns::{CODEX_HARNESS, CODEX_HARNESS_NAME};
 use crate::hosted_session::HOSTED_HARNESS;
+use crate::models_offered::HarnessModel;
 use crate::HeadlessAgent;
 
 /// A harness a hosted Job may run on.
@@ -50,6 +53,12 @@ impl HostedHarness {
         HostedHarness::ALL.into_iter().find(|one| one.name() == name || one.ledger() == name)
     }
 
+    /// Whether a Job on it is expected to come up with the agent CLI's own mod and task tools. Codex
+    /// has neither: it is given Fleet's door alone, through its `mcp_servers`.
+    pub fn has_mod_and_task_tools(self) -> bool {
+        self == HostedHarness::AgentCli
+    }
+
     /// Whether a Job on it is leased its slot before every start. Codex has no write gate, so
     /// nothing would move it into a slot on its first write.
     pub fn leases_before_start(self) -> bool {
@@ -60,28 +69,37 @@ impl HostedHarness {
 /// The models Codex takes on `--model`, offered where the CLI could not be asked. Strongest first.
 pub const CODEX_MODELS: &[&str] = &["gpt-5-codex", "gpt-5"];
 
-/// Ask the Codex CLI at `codex` which models it offers. **Never asked yet**: `codex exec` lists
-/// none, and a bare word after `codex` is taken as a prompt and opens its terminal UI, so a guess
-/// at a subcommand would start an agent. Answers why not, until a way is measured.
-pub fn ask_codex_models(_codex: &str) -> Result<Vec<String>, String> {
-    Err(String::from("Codex has no way Fleet knows to list its models, so these are the built-in names."))
+/// How long Codex has to list its models before they are the built-in names.
+const CODEX_MODELS_WITHIN: Duration = Duration::from_secs(10);
+
+/// Ask the Codex CLI at `codex` which models the account it is signed in with offers, **its default
+/// first**. Blocking: it starts `codex app-server` and ends it once it has answered.
+pub fn ask_codex_models(codex: &str) -> Result<Vec<HarnessModel>, String> {
+    crate::codex_model_list::ask(codex, CODEX_MODELS_WITHIN)
 }
 
 /// Codex's models: what `ask` read of the CLI at `codex`, or [`CODEX_MODELS`] where it is not
 /// installed, could not answer or answered none. The second half is why they were not read.
 pub fn codex_models(
     codex: Option<&str>,
-    ask: impl FnOnce(&str) -> Result<Vec<String>, String>,
-) -> (Vec<String>, Option<String>) {
-    let built_in = || CODEX_MODELS.iter().map(|name| name.to_string()).collect::<Vec<_>>();
+    ask: impl FnOnce(&str) -> Result<Vec<HarnessModel>, String>,
+) -> (Vec<HarnessModel>, Option<String>) {
     let Some(codex) = codex else {
-        return (built_in(), Some(String::from("Codex is not installed on this Mac.")));
+        return (built_in_models(), Some(String::from("Codex is not installed on this Mac.")));
     };
     match ask(codex) {
         Ok(models) if !models.is_empty() => (models, None),
-        Ok(_) => (built_in(), Some(String::from("Codex named no models."))),
-        Err(why) => (built_in(), Some(why)),
+        Ok(_) => (built_in_models(), Some(String::from("Codex named no models."))),
+        Err(why) => (built_in_models(), Some(why)),
     }
+}
+
+/// [`CODEX_MODELS`], each as a name alone: nothing is known of them but what a Job passes.
+fn built_in_models() -> Vec<HarnessModel> {
+    CODEX_MODELS
+        .iter()
+        .map(|name| HarnessModel { name: name.to_string(), display: String::new(), version: String::new(), description: String::new(), efforts: Vec::new() })
+        .collect()
 }
 
 #[cfg(test)]
@@ -95,28 +113,35 @@ mod tests {
             assert_eq!(HostedHarness::named(one.ledger()), Some(one));
         }
         assert_eq!(HostedHarness::named("another"), None);
+        assert!(HostedHarness::AgentCli.has_mod_and_task_tools());
+        assert!(!HostedHarness::Codex.has_mod_and_task_tools());
         assert!(HostedHarness::Codex.leases_before_start());
         assert!(!HostedHarness::AgentCli.leases_before_start());
     }
 
+    fn named(name: &str) -> HarnessModel {
+        HarnessModel { name: name.to_string(), display: String::new(), version: String::new(), description: String::new(), efforts: Vec::new() }
+    }
+
     #[test]
     fn codex_models_fall_back_to_the_built_in_names() {
-        let built_in: Vec<String> = CODEX_MODELS.iter().map(|name| name.to_string()).collect();
+        let built_in = built_in_models();
+        assert_eq!(built_in.iter().map(|model| model.name.as_str()).collect::<Vec<_>>(), CODEX_MODELS);
 
-        let (models, why) = codex_models(None, |_| Ok(vec![String::from("never-asked")]));
+        let (models, why) = codex_models(None, |_| Ok(vec![named("never-asked")]));
         assert_eq!(models, built_in);
         assert!(why.is_some_and(|why| why.contains("not installed")));
 
-        let (models, why) = codex_models(Some("/bin/codex"), ask_codex_models);
+        let (models, why) = codex_models(Some("/bin/codex"), |_| Err(String::from("it did not answer")));
         assert_eq!(models, built_in);
-        assert!(why.is_some());
+        assert_eq!(why.as_deref(), Some("it did not answer"));
 
         let (models, why) = codex_models(Some("/bin/codex"), |_| Ok(Vec::new()));
         assert_eq!(models, built_in);
         assert!(why.is_some());
 
-        let (models, why) = codex_models(Some("/bin/codex"), |at| Ok(vec![format!("read-from-{}", at.len())]));
-        assert_eq!(models, vec![String::from("read-from-10")]);
+        let (models, why) = codex_models(Some("/bin/codex"), |at| Ok(vec![named(&format!("read-from-{}", at.len()))]));
+        assert_eq!(models, vec![named("read-from-10")]);
         assert_eq!(why, None);
     }
 }
