@@ -97,11 +97,11 @@ async fn a_done_claim_asks_for_a_retro_and_the_agent_asked_for_it_leaves_the_cla
     assert!(read(&rig, &id).await.done_since.is_some(), "asking the agent took nothing back");
 }
 
-/// A retro that is not kept says why on the claim, so his card can: here an answer holding a second JSON object after
-/// the first, as the answer that failed a Job's retro on 5 Dec did.
+/// A retro that is not kept says why on the claim, so his card can: here an answer cut off before its object closes.
+/// A second object after the first no longer fails one, since its first is read (armada-n4vn).
 #[tokio::test]
 async fn a_claims_retro_that_fails_keeps_fleets_words_for_why() {
-    let judge = Arc::new(testkit::FakeJudge::saying("{\"items\":[]}\n{\"worked\":[]}"));
+    let judge = Arc::new(testkit::FakeJudge::saying("{\"items\":[{\"title\":\"A stale"));
     let rig = rig_fitted(move |fittings| fittings.judge = judge);
     let id = rig.start().await;
     worked(&rig, &id).await;
