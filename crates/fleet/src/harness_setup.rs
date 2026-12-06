@@ -267,6 +267,7 @@ impl Fleet {
                 held.why = installed.as_ref().err().cloned();
             });
             if installed.is_ok() {
+                fleet.codex_models_asked().await;
                 fleet.models_moved();
                 fleet.harness_sign_in_read().await;
             }
@@ -370,7 +371,8 @@ impl Fleet {
                     unforgotten = Some(format!("{}'s key is still in the Keychain: {why}", adapters::CODEX_PROXY_NAME));
                 }
             }
-            if was_proxied {
+            // The account's models are the ones listed now, whether or not a proxy's were held.
+            if self.codex_models_asked().await || was_proxied {
                 self.models_moved();
             }
         }
