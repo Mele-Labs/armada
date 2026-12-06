@@ -8,9 +8,15 @@ use api::HostedSessions;
 use ipc::{SendNow, SessionId, SessionRow, SessionTurn};
 
 use fleet_support::session_host::{eventually, Rig};
-use fleet_support::session_plan::running;
+use fleet_support::session_plan::{read, running};
 
 const INTERRUPT: &str = r#""request":{"subtype":"interrupt"}"#;
+
+/// The process said its turn started. `Working` alone is set when the line is written, before then,
+/// and words written before the turn begins are a plain next turn, with no turn to cut off.
+async fn begun(rig: &Rig, id: &SessionId) {
+    eventually(|| async { read(rig, id).await.turn_since.is_some() }).await;
+}
 
 fn interrupts(rig: &Rig) -> usize {
     rig.stand_in.process(0).sent.lock().unwrap().iter().filter(|line| line.contains(INTERRUPT)).count()
@@ -31,7 +37,7 @@ async fn send_now(rig: &Rig, id: &SessionId) {
 async fn send_now_interrupts_the_turn_his_message_is_queued_behind_and_keeps_the_process() {
     let rig = fleet_support::session_host::rig_placing(None);
     let id = running(&rig).await;
-    eventually(|| async { matches!(rig.turn(&id).await, SessionTurn::Working { .. }) }).await;
+    begun(&rig, &id).await;
 
     rig.send(&id, "use the other branch").await;
     assert_eq!(queued(&rig, &id, "use the other branch").await, Some(true), "written behind the running turn");
@@ -69,7 +75,7 @@ async fn send_now_with_no_turn_running_writes_no_interrupt() {
 async fn send_now_with_a_turn_running_and_nothing_of_his_queued_writes_no_interrupt() {
     let rig = fleet_support::session_host::rig_placing(None);
     let id = running(&rig).await;
-    eventually(|| async { matches!(rig.turn(&id).await, SessionTurn::Working { .. }) }).await;
+    begun(&rig, &id).await;
 
     send_now(&rig, &id).await;
     assert_eq!(interrupts(&rig), 0, "Send now is for his queued words, never a stop of its own");
