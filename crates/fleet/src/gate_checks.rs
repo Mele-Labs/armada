@@ -233,6 +233,18 @@ fn open_group(store: &Store, id: &str) -> Option<String> {
     plan.groups.into_iter().find(|group| group.gate.as_deref() == Some(CHECKS_GREEN) && group.closed.is_none()).map(|group| group.id)
 }
 
+/// The first open `checks_green` group whose work has begun: an edit was seen under its paths, or a task of
+/// it is in progress or done. **A green run closes no group before that**, or one commit settles every gate
+/// of the plan at once (bug armada-4v5z).
+fn worked_group(store: &Store, id: &str) -> Option<String> {
+    let plan = store.session_plan(id).ok()??;
+    let begun = |group: &store::KeptPlanGroup| {
+        group.worked_at.is_some()
+            || group.tasks.iter().any(|task| matches!(crate::plan_record::status(task), Some("in_progress" | "completed")))
+    };
+    plan.groups.into_iter().find(|group| group.gate.as_deref() == Some(CHECKS_GREEN) && group.closed.is_none() && begun(group)).map(|group| group.id)
+}
+
 impl Fleet {
     /// The Job pushed its branch. Queues a run where a group gated on `checks_green` is open, and does
     /// nothing otherwise.
@@ -383,9 +395,14 @@ impl Fleet {
         let mut told = None;
         let kept = {
             let mut store = self.store().lock().await;
-            let Some(group_id) = open_group(&store, id) else { return };
-            match verdict(&sha7, &ended) {
-                Verdict::Green { fact, already_red } => {
+            if open_group(&store, id).is_none() {
+                return;
+            }
+            let worked = worked_group(&store, id);
+            match (verdict(&sha7, &ended), worked) {
+                // Green with no group worked closes nothing, and the run's state goes.
+                (Verdict::Green { .. }, None) => store.clear_session_gate_checks(id).is_ok(),
+                (Verdict::Green { fact, already_red }, Some(group_id)) => {
                     let gate = KeptGate {
                         group_id,
                         gate: CHECKS_GREEN.to_string(),
@@ -401,11 +418,11 @@ impl Fleet {
                     closed = wrote.as_ref().is_ok_and(|wrote| *wrote).then_some(gate);
                     wrote.is_ok() && store.clear_session_gate_checks(id).is_ok()
                 }
-                Verdict::Red { failed, already_red } => {
+                (Verdict::Red { failed, already_red }, _) => {
                     told = Some(red_said(&sha7, &failed, &already_red));
                     store.keep_session_gate_checks(id, &KeptGateChecks { commit: sha7, state: "red".into(), failed, already_red, at: now }).is_ok()
                 }
-                Verdict::NotRun { said } => {
+                (Verdict::NotRun { said }, _) => {
                     told = Some(said);
                     store.clear_session_gate_checks(id).is_ok()
                 }
