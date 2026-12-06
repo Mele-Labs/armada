@@ -214,8 +214,8 @@ A build that fails stops the restart before Fleet is stopped.
 Native walks build in the crate's `hot` profile (`walks:` in armada.yml), and each walk tree is cloned from this `target`, so the restart also keeps that profile's dependencies warm: when `target/hot` has no stamp or the native lockfile moved, `cargo build --profile hot` runs in the background at background priority, and nothing waits on it.
 
 **It builds and opens Armada, the new Mac app, beside the native Bridge.**
-When `crates/armada-mac/` is in the tree, `cargo build --release --manifest-path crates/armada-mac/Cargo.toml` runs the same way, with incremental for that one command and a stamp beside the binary.
-It runs when `crates/armada-mac/`, a crate it links by path, `packages/tokens/`, `packages/brand/` or the root `Cargo.toml` moved since the last build.
+When the new app's crate is in the tree, `cargo build --release --manifest-path crates/armada-mac/Cargo.toml` runs the same way, with incremental for that one command and a stamp beside the binary.
+It runs when that crate, a crate it links by path, `packages/tokens/`, `packages/brand/` or the root `Cargo.toml` moved since the last build.
 The app speaks no wire yet, so its stamp holds no protocol.
 **A build that fails is one warning and the restart goes on**, so the new app never costs him his Fleet or Bridge.
 After the native Bridge, a running `armada-mac` is quit, and the build is copied to `Armada/armada-mac/armada-mac` and opened from there.
