@@ -495,14 +495,19 @@ impl JobView {
     }
 }
 
+/// The words a card was sent back with, or none where they are blank: a send back with no words of his own has no quote.
+fn spoken<S: AsRef<str>>(words: Option<S>) -> Option<S> {
+    words.filter(|words| !words.as_ref().trim().is_empty())
+}
+
 /// How a card reads as answered: Fleet's word, else what the person just pressed.
 pub(super) fn settled_of(data: Option<&CardSettled>, pressed: Option<&Answer>) -> Option<(Said, Option<String>)> {
     match pressed {
         Some(Answer::Approved) => return Some((Said::Approved, None)),
-        Some(Answer::SentBack(words)) => return Some((Said::SentBack, Some(words.clone()))),
+        Some(Answer::SentBack(words)) => return Some((Said::SentBack, spoken(Some(words.clone())))),
         _ => {}
     }
-    data.map(|settled| (if settled.how == SketchHow::Approved { Said::Approved } else { Said::SentBack }, settled.words.clone()))
+    data.map(|settled| (if settled.how == SketchHow::Approved { Said::Approved } else { Said::SentBack }, spoken(settled.words.clone())))
 }
 
 /// The revision he picked by hand, while no newer one has arrived: one that has takes its place, so a redraw is read.
@@ -707,7 +712,7 @@ impl JobView {
         if let Some((how, words)) = &how {
             let (word, icon, good) = settled_word(kind, *how);
             body = body
-                .children(matches!(how, DraftHow::SentBack | DraftHow::Withdrawn).then_some(words.as_deref()).flatten().map(|words| quote(look, words)))
+                .children(matches!(how, DraftHow::SentBack | DraftHow::Withdrawn).then(|| spoken(words.as_deref())).flatten().map(|words| quote(look, words)))
                 .child(labelled(
                     div()
                         .id(SharedString::from(format!("settled:{key}")))
@@ -844,7 +849,7 @@ impl JobView {
             SessionRow::Draft { for_line, .. } => for_line.as_ref(),
             _ => None,
         });
-        let words_said = how.as_ref().and_then(|(how, words)| matches!(how, DraftHow::SentBack | DraftHow::Withdrawn).then_some(words.as_deref()).flatten());
+        let words_said = how.as_ref().and_then(|(how, words)| matches!(how, DraftHow::SentBack | DraftHow::Withdrawn).then(|| spoken(words.as_deref())).flatten());
         let head = band(look, Head { key, title, form: ipc::ArtifactForm::Draft, stand, words: kept.and_then(|one| one.words.as_deref()), revision, yours, for_line, named: fixed.then_some("Approved with your fixes") }, self.for_unfolded(&band_for_id(key)), cx);
         // Copy takes what the card draws: his edits in place, where he made any.
         let shown_text = match &how {
@@ -1233,5 +1238,66 @@ mod window_row_tests {
         cx.simulate_click(at, Modifiers::none());
         redraw(cx);
         assert_eq!(seen(&view, cx), Some(true), "the press brought the walk's tab to the front");
+    }
+}
+
+#[cfg(test)]
+mod sent_back_tests {
+    use super::super::parts_fold::{drawn, redraw, rooted_job_with};
+    use gpui::{px, Role};
+
+    /// Whether the thread's card for a draft, sent back with these words, draws its quote of them. A draft sent back with Ask
+    /// for changes and no words drew the quote's gold bar with nothing beside it (armada-030s).
+    fn quoted(cx: &mut gpui::TestAppContext, said: Option<&str>) -> bool {
+        const JOB: &str = "draft-job";
+        let (_view, cx) = rooted_job_with(
+            cx,
+            "blocks-draft",
+            JOB,
+            gpui::size(px(1400.), px(2400.)),
+            |_| {},
+            |threads| {
+                let thread = threads.get_mut(JOB).expect("the draft Job's thread");
+                for item in &mut thread.items {
+                    if let ipc::ThreadItem::Row { row: ipc::SessionRow::Draft { id, settled, .. } } = item {
+                        if id == "dra-2" {
+                            *settled = Some(ipc::DraftSettled { how: ipc::DraftHow::SentBack, words: said.map(String::from), at: ipc::Instant::carried("2026-11-10T22:05:00Z") });
+                        }
+                    }
+                }
+            },
+        );
+        redraw(cx);
+        assert!(drawn(cx, Role::Article, "Draft: Release note for 0.43"), "the sent back draft's card is drawn");
+        drawn(cx, Role::Group, "Your words")
+    }
+
+    #[gpui::test]
+    fn a_draft_sent_back_with_words_draws_them_as_a_quote(cx: &mut gpui::TestAppContext) {
+        assert!(quoted(cx, Some("Name the pull request it replaces.")));
+    }
+
+    #[gpui::test]
+    fn a_draft_sent_back_with_no_words_draws_no_quote(cx: &mut gpui::TestAppContext) {
+        assert!(!quoted(cx, None), "no words");
+    }
+
+    #[gpui::test]
+    fn a_draft_sent_back_with_blank_words_draws_no_quote(cx: &mut gpui::TestAppContext) {
+        assert!(!quoted(cx, Some("")), "an empty string");
+    }
+
+    #[gpui::test]
+    fn a_draft_sent_back_with_only_spaces_draws_no_quote(cx: &mut gpui::TestAppContext) {
+        assert!(!quoted(cx, Some(" \n\t ")), "spaces and line breaks");
+    }
+
+    #[test]
+    fn a_card_answered_with_blank_words_reads_as_sent_back_with_none() {
+        use super::super::acts::Answer;
+        use super::{settled_of, Said};
+        assert!(matches!(settled_of(None, Some(&Answer::SentBack(String::new()))), Some((Said::SentBack, None))));
+        assert!(matches!(settled_of(None, Some(&Answer::SentBack("  ".into()))), Some((Said::SentBack, None))));
+        assert!(matches!(settled_of(None, Some(&Answer::SentBack("Move it".into()))), Some((Said::SentBack, Some(words))) if words == "Move it"));
     }
 }
