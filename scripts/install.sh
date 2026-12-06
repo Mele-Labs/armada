@@ -114,6 +114,7 @@ cat > "$plist" <<EOF
   <key>ThrottleInterval</key><integer>2</integer>
   <key>RunAtLoad</key><false/>
   <key>ProcessType</key><string>Interactive</string>
+  <key>SoftResourceLimits</key><dict><key>NumberOfFiles</key><integer>10240</integer></dict>
   <key>StandardOutPath</key><string>$(xml "$log")</string>
   <key>StandardErrorPath</key><string>$(xml "$log")</string>
   <key>EnvironmentVariables</key>

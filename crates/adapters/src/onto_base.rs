@@ -135,13 +135,19 @@ pub fn remote_head(repo: &Path, remote: &str, branch: &str) -> Option<String> {
         .map(str::to_string)
 }
 
-/// Push `tip` to `remote` as the branch `branch`, never forced, so a Mac holding the remote can merge it. The
-/// `Err` is the first line git said.
+/// Push `tip` to `remote` as the branch `branch`, never forced, so a Mac holding the remote can merge it. A
+/// refused push whose branch on `remote` already holds `tip`, such as one the Job merged main into and pushed,
+/// is pushed. The `Err` is the first line git said.
 pub fn push_branch(repo: &Path, remote: &str, branch: &str, tip: &str) -> Result<(), String> {
     let refspec = format!("{tip}:refs/heads/{branch}");
     let args = ["push", "--quiet", remote, &refspec];
     let pushed = git(repo, &args).map_err(|why| why.to_string())?;
     if pushed.status.success() {
+        return Ok(());
+    }
+    let tracking = format!("refs/remotes/{remote}/{branch}");
+    let fetched = git(repo, &["fetch", "--quiet", remote, &format!("+refs/heads/{branch}:{tracking}")]).is_ok_and(|run| run.status.success());
+    if fetched && is_ancestor(repo, tip, &tracking) {
         return Ok(());
     }
     let said = String::from_utf8_lossy(&pushed.stderr);

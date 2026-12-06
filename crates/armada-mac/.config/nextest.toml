@@ -1,0 +1,4 @@
+# Read by the crate's `test` Check, since this crate is a workspace of its own. A test that runs past one
+# second is stopped and fails: `crates/armada-mac/CLAUDE.md`, tests under a second.
+[profile.default]
+slow-timeout = { period = "1s", terminate-after = 1 }

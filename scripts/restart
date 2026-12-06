@@ -987,6 +987,10 @@ plistlib.dump(
         # from Bridge waits behind agents' builds. Agents and their Checks clamp
         # themselves: docs/concepts/manifest.md, At what priority a Check runs.
         "ProcessType": "Interactive",
+        # launchd's own soft limit is 256 open files, and every Check, build and
+        # sccache server Fleet starts inherits it: a cold build ran out
+        # (armada-mwkl). 10240 is macOS's OPEN_MAX, which every Mac accepts.
+        "SoftResourceLimits": {"NumberOfFiles": 10240},
         "StandardOutPath": f"{home}/Library/Logs/Armada/{label}.log",
         "StandardErrorPath": f"{home}/Library/Logs/Armada/{label}.log",
         "EnvironmentVariables": {"HOME": home, "PATH": path_env},

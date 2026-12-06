@@ -66,6 +66,10 @@ node packages/tokens/themes/generate.mjs --all <dir>   # every scheme in <dir> i
 
 `more/` is ignored by git and read by Bridge the same way as `css/`. `<dir>` is the `ghostty/` directory of a sparse checkout of the collection.
 
+**A hand-made theme is a file in `packages/tokens/themes/house/<slug>.css`.** It opens with two comments, `title: <Title>` and `tone: dark` or `light`, and holds its own block, `[data-theme="catalogue:<slug>"]`.
+`generate.mjs` copies it into `css/` as written and lists it in `index.json` with its strip, read over Dark's values for any token it leaves out, so it is offered and drawn as any scheme-derived theme is.
+Dusk is one: a theme in the picker like the rest, and not a mod.
+
 **Each theme is loaded when chosen.** `index.json` is read up front, one title and tone per theme; each theme's CSS is a file of its own and a chunk of its own in the build.
 
 ### The mapping

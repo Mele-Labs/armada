@@ -65,6 +65,16 @@ async fn an_offered_job(rig: &Rig) -> (String, String) {
     (session, tip)
 }
 
+/// A Job holding the branch, with the plan of `planned_on_his_approve` recorded before its offer: a card raised
+/// before a gate opened closes none of it (armada-u25a).
+async fn a_planned_offered_job(rig: &Rig) -> (String, String) {
+    a_previewable_repository(rig);
+    let (session, tip) = a_job_offering(rig, BRANCH, "crates/x/one.rs", "1").await;
+    planned_on_his_approve(rig, &session).await;
+    offer(rig, offered(&session)).await.expect("offered");
+    (session, tip)
+}
+
 /// An instant `seconds` from Fleet's now.
 fn from_now(rig: &Rig, seconds: i64) -> Instant {
     let now = rig.fleet.now().epoch_millis().expect("a clock");
@@ -97,9 +107,8 @@ async fn an_offer_is_an_open_card_in_its_jobs_thread_at_the_offer() {
 #[tokio::test]
 async fn keep_on_the_build_closes_the_first_open_you_approved_gate_as_looks_good_does() {
     let rig = a_rig();
-    let (session, tip) = an_offered_job(&rig).await;
+    let (session, tip) = a_planned_offered_job(&rig).await;
     holding(&rig, &[(BRANCH, &tip)]);
-    planned_on_his_approve(&rig, &session).await;
     crate::building::kept_in(&rig.support(), &fleet::kept_builds::fleet_label(), &[BRANCH], &[]);
 
     rig.fleet.keep_fleet_build_now().await.expect("kept");
@@ -238,9 +247,8 @@ async fn looks_good_keeps_the_verdict_tells_the_job_to_land_and_answers_the_card
 #[tokio::test]
 async fn skip_answers_the_card_closes_the_first_you_approved_gate_and_tells_the_job_he_skipped_the_preview() {
     let rig = a_rig();
-    let (session, tip) = an_offered_job(&rig).await;
+    let (session, tip) = a_planned_offered_job(&rig).await;
     holding(&rig, &[(BRANCH, &tip)]);
-    planned_on_his_approve(&rig, &session).await;
 
     let answered = answer(&rig, &session, &tip, ReadyAnswer::Skip).await.expect("answered");
 
@@ -277,9 +285,8 @@ pub(super) async fn closed_gates(rig: &Rig, session: &str) -> Vec<Option<String>
 #[tokio::test]
 async fn looks_good_on_a_card_closes_the_first_open_you_approved_gate_once_and_the_next_card_the_next() {
     let rig = a_rig();
-    let (session, tip) = an_offered_job(&rig).await;
+    let (session, tip) = a_planned_offered_job(&rig).await;
     holding(&rig, &[(BRANCH, &tip)]);
-    planned_on_his_approve(&rig, &session).await;
     assert!(rig.fleet.gates_kept(&session).await.is_empty(), "nothing is approved yet");
 
     answer(&rig, &session, &tip, ReadyAnswer::LooksGood).await.expect("answered");
@@ -354,9 +361,8 @@ async fn an_offer_made_while_the_first_open_gate_is_not_a_preview_counts_for_no_
 #[tokio::test]
 async fn needs_rework_and_a_reminder_on_a_card_close_no_you_approved_gate() {
     let rig = a_rig();
-    let (session, tip) = an_offered_job(&rig).await;
+    let (session, tip) = a_planned_offered_job(&rig).await;
     holding(&rig, &[(BRANCH, &tip)]);
-    planned_on_his_approve(&rig, &session).await;
 
     answer(&rig, &session, &tip, ReadyAnswer::Remind { until: from_now(&rig, 3600) }).await.expect("later");
     answer(&rig, &session, &tip, ReadyAnswer::NeedsRework { words: "Move the card".into() }).await.expect("rework");

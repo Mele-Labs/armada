@@ -208,3 +208,16 @@ fn a_build_an_open_walk_points_at_is_kept_whatever_its_age() {
     kept.sort();
     assert_eq!(kept, ["b", "c", "d", "e"]);
 }
+
+/// A walk builds bridge-native's dependencies at opt-level 3, and rustc's local ThinLTO gives a
+/// function shared across codegen units a hashed `.llvm.` name. Built incrementally, a path crate
+/// such as ipc kept its unchanged units, which named the old hash, and ld found no such symbol
+/// (armada-mltd). Cargo never builds a registry crate incrementally, so this reaches the path ones.
+#[test]
+fn the_walk_profile_builds_its_optimised_dependencies_whole() {
+    let manifest = Path::new(env!("CARGO_MANIFEST_DIR")).join("../bridge-native/Cargo.toml");
+    let read: toml::Table = std::fs::read_to_string(&manifest).expect("bridge-native's manifest").parse().expect("toml");
+    let dependencies = &read["profile"]["hot"]["package"]["*"];
+    assert_eq!(dependencies.get("opt-level").and_then(toml::Value::as_integer), Some(3));
+    assert_eq!(dependencies.get("incremental").and_then(toml::Value::as_bool), Some(false), "{dependencies}");
+}

@@ -193,6 +193,29 @@ async fn an_offer_that_cannot_be_pushed_stays_ready_here_is_not_shared_and_tells
     assert!(told[0].starts_with("armada/one is on the preview list here, but it could not be pushed to origin"), "{}", told[0]);
 }
 
+#[tokio::test]
+async fn an_offer_whose_branch_origin_holds_ahead_of_it_counts_as_pushed_and_tells_its_job_nothing() {
+    let rig = a_rig();
+    a_previewable_repository(&rig);
+    let origin = an_origin(&rig);
+    let (session, tip) = a_job_offering(&rig, "armada/one", "crates/x/one.rs", "1").await;
+    offer(&rig, &session, None, Some("Keeps one thing")).await.expect("offered");
+    checked(&rig).await;
+    // The Job merged main into its branch and pushed it after the offer: origin's tip holds the offered one.
+    let ahead = branch_with(&rig, "armada/one-ahead", &tip, "crates/x/two.rs", "2");
+    git(&root(&rig), &["push", "--quiet", "origin", &format!("{ahead}:refs/heads/armada/one")]);
+
+    paired_awake(&rig).await;
+    rig.fleet.preview_check_wanted();
+    checked(&rig).await;
+
+    assert_eq!(on_origin(&origin, "armada/one"), Some(ahead), "origin keeps its newer tip");
+    let told: Vec<String> = rig.thread_of(&session).await.into_iter().filter(|text| text.contains("could not be pushed")).collect();
+    assert!(told.is_empty(), "{told:?}");
+    let shared = rig.fleet.share_preview_offers().await.expect("shared");
+    assert_eq!(shared.offers.iter().map(|one| (one.branch.as_str(), one.tip.as_str())).collect::<Vec<_>>(), [("armada/one", tip.as_str())]);
+}
+
 /// origin refusing every push as GitHub refuses one to a branch whose pull request is in the merge queue, and
 /// counting the pushes it was asked for.
 fn held_for_the_merge_queue(origin: &PathBuf) -> PathBuf {

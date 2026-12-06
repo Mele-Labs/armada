@@ -1057,7 +1057,9 @@ impl Fleet {
                     self.ready_cards_moved(session).await;
                 }
             }
-            let approval = store::KeptApproval { item_id: format!("kept:{branch}"), text: format!("Kept in your build: {branch}"), at: at.clone() };
+            // What he kept is the card its Job offered of the branch, so that is when the thing he approved was raised.
+            let raised_at = self.store().lock().await.build_note_newest(session, &branch).ok().flatten().map(|note| note.offered_at);
+            let approval = store::KeptApproval { item_id: format!("kept:{branch}"), text: format!("Kept in your build: {branch}"), at: at.clone(), raised_at };
             if self.store().lock().await.keep_approval(session, &approval).is_ok() {
                 self.gates_kept(session).await;
             }

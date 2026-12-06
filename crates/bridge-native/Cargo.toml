@@ -138,6 +138,10 @@ inherits = "dev"
 [profile.hot.package."*"]
 opt-level = 3
 debug = false
+# Optimised, a crate is split by rustc's local ThinLTO, which names a function shared across its pieces with a
+# hash. Built incrementally, a path crate such as ipc kept its unchanged pieces naming an old hash, and the walk
+# failed to link (armada-mltd). Registry crates are never built incrementally, so this reaches the path ones.
+incremental = false
 
 # A note's picture is a whole Retina window, burned and encoded as PNG. Unoptimised, that took
 # 1.5s a picture, so Send notes sat for seconds; these crates are built optimised even in debug.
