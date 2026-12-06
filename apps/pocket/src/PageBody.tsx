@@ -79,6 +79,7 @@ export function PageBody({
   notes,
   renderNote,
   onSelect,
+  onOpenPage,
 }: {
   text: string;
   title: string;
@@ -89,6 +90,8 @@ export function PageBody({
   renderNote?: (note: Note) => ReactNode;
   /** Told what he has selected in the words, or that nothing is. */
   onSelect?: (picked: Pick<Note, "quote" | "block"> | undefined) => void;
+  /** Told a link that is neither an address nor an anchor: a path, which may name another page of the Job. */
+  onOpenPage?: (href: string) => void;
 }) {
   const parsed = useMemo(
     () => readPage(text),
@@ -247,12 +250,19 @@ export function PageBody({
     onSelect,
   ]);
 
-  // A link in the page scrolls to an address in it. Any other address is left alone.
+  // A link in the page scrolls to an address in it, or opens another page of the Job. Any other address is left alone.
   const onClick = (event: MouseEvent<HTMLElement>) => {
     const link = (event.target as Element).closest("a");
     if (link === null) return;
     const href = link.getAttribute("href") ?? "";
-    if (!href.startsWith("#")) return;
+    if (!href.startsWith("#")) {
+      // A path is never followed from the app's own address: it opens a page of the Job or nothing.
+      if (!/^https?:/i.test(href)) {
+        event.preventDefault();
+        onOpenPage?.(href);
+      }
+      return;
+    }
     event.preventDefault();
     el.current?.querySelector(`#${CSS.escape(href.slice(1))}`)?.scrollIntoView({
       block: "start",
