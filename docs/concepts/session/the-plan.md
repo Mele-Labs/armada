@@ -45,6 +45,7 @@ An open gate is a row of the done card again, as it was the first time.
 A reopened gate's close tells the rules `gate_closes` again and does not end or start steps a second time.
 A skip is his word, and a walk shown after it reopens nothing.
 Only facts from after the plan was first recorded count.
+**A fact from before a group was recorded closes none of its gate**: Fleet keeps the time each group was first recorded through every later version, so an approval of a walk shown for no group, or a Keep, given before a group was added never closes it (armada-4oty, armada-apxf).
 Each gate is watched on its own, so a merge closes its group's gate while an earlier one is open.
 A group keeps its close through a recording that keeps its id and its gate.
 The group's `gate_closed` carries the close: when, the fact in one line, and the commit where there is one.
