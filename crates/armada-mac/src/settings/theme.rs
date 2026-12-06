@@ -527,12 +527,24 @@ mod tests {
     }
 
     #[test]
+    fn dusk_is_a_dark_catalogue_theme_offered_like_the_others_and_drawn_in_its_accent() {
+        let all = groups(&[]);
+        let offered = all[0].1.iter().find(|one| one.id == "catalogue:dusk").expect("Dusk is offered in the Dark group");
+        assert_eq!(offered.title, "Dusk");
+        assert_eq!(all.iter().flat_map(|(_, choices)| choices).filter(|one| one.title == "Dusk").count(), 1);
+        let look = Look::catalogue("catalogue:dusk").expect("the catalogue holds Dusk");
+        assert_eq!(look.tone(), Tone::Dark);
+        assert_eq!(look.color(token::ACCENT), Hsla::from(gpui::rgb(0xC1B4EC)));
+        assert_eq!(offered.strip.as_ref().expect("a catalogue theme has its strip")[3], look.color(token::ACCENT));
+    }
+
+    #[test]
     fn typing_narrows_to_the_titles_holding_it_and_drops_an_empty_group() {
-        let mods = vec![("dusk".to_string(), None), ("built-in:paper".to_string(), None)];
-        let found = narrowed(groups(&mods), "DUS");
+        let mods = vec![("ember".to_string(), None), ("built-in:paper".to_string(), None)];
+        let found = narrowed(groups(&mods), "EMB");
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].0, "From mods");
-        assert_eq!(found[0].1[0].title, "dusk");
+        assert_eq!(found[0].1[0].title, "ember");
         let shipped = narrowed(groups(&mods), "paper");
         assert_eq!(shipped[0].1[0].title, "paper");
         assert_eq!(shipped[0].1[0].id, "built-in:paper");
