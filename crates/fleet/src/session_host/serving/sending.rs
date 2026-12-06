@@ -119,7 +119,7 @@ impl Fleet {
     }
 
     /// The row a thread keeps of `written`.
-    fn written_row(
+    pub(super) fn written_row(
         &self,
         session: &str,
         written: &Written,
@@ -438,6 +438,10 @@ impl Fleet {
         let mut turn = String::new();
         if let Some(line) = &ahead {
             turn.push_str(line);
+            turn.push_str("\n\n");
+        }
+        if let Some(line) = self.informing_taken(id) {
+            turn.push_str(&line);
             turn.push_str("\n\n");
         }
         if let Some(line) = self.turn_told(id, &hosting).await {

@@ -17,6 +17,9 @@ const RAW: &[&str] = &["script", "style", "textarea", "title"];
 const NEVER_WORDS: &[&str] = &["script", "style", "textarea", "title", "armada-sketch", "svg"];
 /// The element he ticks, and whose `checked` his tick sets without an Edit.
 const TICK: &str = "armada-tick";
+/// Elements that sit inside a line of words: words outside a words element are read in the nearest element that is
+/// none of these, so a mock's row reads whole.
+const INLINE: &[&str] = &["a", "abbr", "b", "code", "em", "i", "kbd", "label", "mark", "s", "small", "span", "strong", "sub", "sup", "u"];
 /// The most characters of an element a refusal quotes.
 const MOST_NAMED: usize = 80;
 
@@ -46,6 +49,18 @@ struct Text {
     block: Option<usize>,
     /// The mark that opened the innermost element around it.
     inside: Option<usize>,
+    /// The mark that opened the innermost element around it that is not [`INLINE`].
+    line: Option<usize>,
+    /// Whether it is read as words at all: not inside a script, a style, a sketch or the like.
+    seen: bool,
+}
+
+impl Text {
+    /// The element a margin note reads it in: its words element, else, for words a mock draws in a `div` or a
+    /// `span`, the line it is in. None for text never read as words.
+    fn holder(&self) -> Option<usize> {
+        self.block.or(self.line).filter(|_| self.seen)
+    }
 }
 
 /// A page as its marks and the texts between them: `texts[i]` comes before `marks[i]`, and the last after them all.
@@ -122,12 +137,13 @@ pub fn passage_in(html: &str, quote: &str) -> Option<Option<String>> {
     whole.contains(&quote).then_some(None)
 }
 
-/// Each words block of a page in order: its words, read and squeezed, and the `h2` it comes under, a heading its own.
+/// Each words block of a page in order, and each element outside one that holds words of its own, as a mock's rows do:
+/// its words, read and squeezed, and the `h2` it comes under, a heading its own.
 fn blocks_of(html: &str) -> Vec<(String, Option<String>)> {
     let page = scanned(html);
     let mut blocks: BTreeMap<usize, String> = BTreeMap::new();
     for text in &page.texts {
-        if let Some(block) = text.block {
+        if let Some(block) = text.holder() {
             blocks.entry(block).or_default().push_str(&text.raw);
         }
     }
@@ -136,11 +152,11 @@ fn blocks_of(html: &str) -> Vec<(String, Option<String>)> {
         let heading = (0..=block).rev().find(|at| matches!(&page.marks[*at].0, Mark::Open { name, .. } if name == "h2"))?;
         words.get(&heading).cloned().filter(|words| !words.is_empty())
     };
-    words.iter().map(|(block, said)| (said.clone(), section(*block))).collect()
+    words.iter().filter(|(_, said)| !said.is_empty()).map(|(block, said)| (said.clone(), section(*block))).collect()
 }
 
 /// The page with `struck` read as `added`, the first time it stands in one run of text: in the block that holds
-/// `quote` where one does, else in any words block. Why not, where no run holds it.
+/// `quote` where one does, else in any words block or element that holds words. Why not, where no run holds it.
 pub fn edit_applied(html: &str, quote: &str, struck: &str, added: &str) -> Result<String, String> {
     if struck.trim().is_empty() {
         return Err(String::from("an edit strikes words the page holds: `struck` is empty"));
@@ -149,14 +165,14 @@ pub fn edit_applied(html: &str, quote: &str, struck: &str, added: &str) -> Resul
     let quote = squeezed(quote);
     let mut words: BTreeMap<usize, String> = BTreeMap::new();
     for text in &page.texts {
-        if let Some(block) = text.block {
+        if let Some(block) = text.holder() {
             words.entry(block).or_default().push_str(&text.raw);
         }
     }
     let anchored: Vec<usize> = words.iter().filter(|(_, raw)| squeezed(&unescaped(raw)).contains(&quote)).map(|(block, _)| *block).collect();
-    let runs = page.texts.iter().filter(|text| text.block.is_some());
-    let mut ordered: Vec<&Text> = runs.clone().filter(|text| text.block.is_some_and(|block| anchored.contains(&block))).collect();
-    ordered.extend(runs.filter(|text| !text.block.is_some_and(|block| anchored.contains(&block))));
+    let runs = page.texts.iter().filter(|text| text.holder().is_some());
+    let mut ordered: Vec<&Text> = runs.clone().filter(|text| text.holder().is_some_and(|block| anchored.contains(&block))).collect();
+    ordered.extend(runs.filter(|text| !text.holder().is_some_and(|block| anchored.contains(&block))));
     for text in ordered {
         let written = match text.raw.find(&escaped(struck)) {
             Some(_) => text.raw.replacen(&escaped(struck), &escaped(added), 1),
@@ -237,7 +253,8 @@ fn scanned(html: &str) -> Scanned {
 fn text_of(raw: &str, from: usize, open: &[(String, usize)]) -> Text {
     let never = open.iter().any(|(name, _)| NEVER_WORDS.contains(&name.as_str()));
     let block = open.iter().rev().find(|(name, _)| WORDS.contains(&name.as_str())).map(|(_, at)| *at).filter(|_| !never);
-    Text { raw: raw.to_string(), from, block, inside: open.last().map(|(_, at)| *at) }
+    let line = open.iter().rev().find(|(name, _)| !INLINE.contains(&name.as_str())).map(|(_, at)| *at);
+    Text { raw: raw.to_string(), from, block, inside: open.last().map(|(_, at)| *at), line, seen: !never }
 }
 
 /// A tag's name, from the text after its `<` or `</`.

@@ -27,6 +27,7 @@ internal! {
 mod ask_answered;
 mod batching;
 mod conditions;
+mod informing;
 mod limit_holding;
 mod living;
 mod sending;

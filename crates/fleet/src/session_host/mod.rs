@@ -596,6 +596,9 @@ pub struct State {
     /// Fleet's own notices whose turn has not started. A turn one of them begins leaves the agent's
     /// `all_done` standing.
     pub fleet_told: u32,
+    /// News Fleet wrote to the thread while the Job was idle, held so it starts no turn: it is read at the head of the
+    /// Job's next turn. In memory, as a batch's is: it informs, so a Fleet that restarts loses only what the Job can do without.
+    pub news_held: Vec<String>,
     pub asked: Option<CallInFlight>,
     /// What he picked so far on a card of several questions, under the call it answers: each question is its own
     /// item, and the call is answered once every one is. In memory, as `asked` is.
@@ -752,6 +755,7 @@ impl State {
             carrying_to_mac: false,
             woken_by: Vec::new(),
             fleet_told: 0,
+            news_held: Vec::new(),
             asked: None,
             ask_picks: None,
             answered_via: None,
