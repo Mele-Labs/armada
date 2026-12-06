@@ -71,6 +71,18 @@ pub struct StartAnotherSession {
     /// of the caller waits on it and it takes no place below the caller. Refused with `group`. Since 1 Dec 2026.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub apart: bool,
+    /// The agent CLI the new Job runs on, by a name [`ModelChoices::runs_on`](crate::ModelChoices::runs_on)
+    /// gives, as the composer's menu picks it. Absent is the machine's own, `harness.agent`. Refused as
+    /// [`StartSession::harness`](crate::StartSession::harness) is, where it names none or one this machine
+    /// has not installed. Since 6 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harness: Option<String>,
+    /// The model the new Job runs on. Absent is the machine's own default, as Dispatch's `Auto`. Since 6 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    /// The effort the new Job runs at. Absent is the CLI's own. Since 6 Dec 2026.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
 }
 
 /// `start_another_session`'s body: one Job's fields at the top, or several Jobs in `jobs`, never both.
@@ -99,6 +111,12 @@ pub struct StartAnotherSessions {
     pub yields: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub apart: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub harness: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
     /// **Each started as a call of its own would start it**, in order: the same linking under the
     /// caller and the same refusals. One refused leaves the others started.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

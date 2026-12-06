@@ -45,6 +45,7 @@ An open gate is a row of the done card again, as it was the first time.
 A reopened gate's close tells the rules `gate_closes` again and does not end or start steps a second time.
 A skip is his word, and a walk shown after it reopens nothing.
 Only facts from after the plan was first recorded count.
+**A fact from before a group was recorded closes none of its gate**: Fleet keeps the time each group was first recorded through every later version, so an approval of a walk shown for no group, or a Keep, given before a group was added never closes it (armada-4oty, armada-apxf).
 Each gate is watched on its own, so a merge closes its group's gate while an earlier one is open.
 A group keeps its close through a recording that keeps its id and its gate.
 The group's `gate_closed` carries the close: when, the fact in one line, and the commit where there is one.
@@ -56,6 +57,8 @@ The run is the manifest's test Check over the tests the push touched, read as an
 It waits for a place behind every Check a Drone waits on, runs one at a time per repository, and a newer push replaces the Job's queued older one.
 A run that fails names its failing tests, and Fleet runs only those at the commit the branch met main at.
 A test red there too is `already_red` and does not hold the gate; a base result is kept per repository, base commit and test, so a base runs a test once.
+**A green run closes the first open `checks_green` group whose work has begun**: an edit was seen under its paths, or a task of it is in progress or done (armada-4v5z).
+A green run with no such group closes nothing, and the next push runs again.
 Green closes the gate with the fact `Checks passed at <sha>`, with `, <n> already red on main` where tests were, or `: no test touched` where the push touched none.
 While the gate is open the first such group carries `gate_checks`: the commit, `running` or `red`, the tests that failed and the ones also red on main.
 Runs live in Fleet's memory, so a Fleet that starts forgets every `running` it finds and waits for the next push.

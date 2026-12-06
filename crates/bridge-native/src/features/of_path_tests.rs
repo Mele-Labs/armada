@@ -3,7 +3,7 @@ use std::path::Path;
 use serde_json::json;
 
 use super::mock;
-use super::of_path::{by_component, merged, mock_of_path, mock_resolve, place_of, relative, Place};
+use super::of_path::{by_component, merged, mock_of_path, mock_resolve, place_of, relative, Mapped, Place};
 
 #[test]
 fn a_path_inside_the_repository_is_made_relative_to_it_and_one_outside_has_none() {
@@ -130,7 +130,7 @@ fn a_note_made_with_no_project_scoped_reads_its_files_in_each_project(cx: &mut g
         }
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
-    let found = found.borrow().clone().expect("the read ends");
+    let found = found.borrow().clone().expect("the read ends").spot;
     assert_eq!(found.iter().map(|one| one.slug.as_str()).collect::<Vec<_>>(), ["job-list-and-live-status"], "the Jobs list's file maps in p1");
     assert_eq!(found[0].jobs.iter().map(|job| job.title.as_str()).collect::<Vec<_>>(), ["Fix the rail"]);
 }
@@ -138,8 +138,25 @@ fn a_note_made_with_no_project_scoped_reads_its_files_in_each_project(cx: &mut g
 #[test]
 fn the_mock_reads_files_first_and_the_component_where_no_file_maps() {
     let by_file = Place { files: vec!["apps/desktop/src/renderer/src/jobs/JobRow.tsx".into()], components: vec!["Composer".into()], ..Place::default() };
-    assert_eq!(mock_resolve(&by_file).len(), 2);
+    assert_eq!(mock_resolve(&by_file).spot.len(), 2);
     let by_name = Place { files: vec!["somewhere/else.tsx".into()], components: vec!["Composer".into()], ..Place::default() };
-    assert_eq!(mock_resolve(&by_name).iter().map(|one| one.slug.as_str()).collect::<Vec<_>>(), ["thread-and-composer"]);
-    assert!(mock_resolve(&Place::default()).is_empty());
+    assert_eq!(mock_resolve(&by_name).spot.iter().map(|one| one.slug.as_str()).collect::<Vec<_>>(), ["thread-and-composer"]);
+    let nothing = mock_resolve(&Place::default());
+    assert!(nothing.all().is_empty() && nothing.spot.is_empty());
+}
+
+/// The features a screen names route a note and the spot's own are what its text names: the one never stands in for the
+/// other, whether or not the spot maps to any.
+#[test]
+fn the_features_a_screen_named_are_kept_apart_from_the_spots() {
+    let named = || vec![Mapped { project: mock::PROJECT.into(), slug: "start-a-job".into(), title: "Start a Job".into(), area: "Running a Job".into(), jobs: Vec::new() }];
+    let slugs = |found: &[Mapped]| found.iter().map(|one| one.slug.clone()).collect::<Vec<_>>();
+    let on_a_part = mock_resolve(&Place { components: vec!["Composer".into()], named: named(), ..Place::default() });
+    assert_eq!(slugs(&on_a_part.spot), ["thread-and-composer"], "the component's feature is the spot's, though the screen named another");
+    assert_eq!(slugs(&on_a_part.all()), ["start-a-job"], "the card and the send keep the named ones: a component adds no chip beside them");
+    let unnamed = mock_resolve(&Place { components: vec!["Composer".into()], ..Place::default() });
+    assert_eq!(slugs(&unnamed.all()), ["thread-and-composer"], "where nothing was named the component's feature is drawn");
+    let on_nothing = mock_resolve(&Place { files: vec!["somewhere/else.tsx".into()], named: named(), ..Place::default() });
+    assert!(on_nothing.spot.is_empty(), "a spot that maps to nothing has no feature of its own");
+    assert_eq!(slugs(&on_nothing.all()), ["start-a-job"]);
 }

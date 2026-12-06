@@ -16,8 +16,8 @@ import { macOf, start, useFleet } from "./fleet";
 import { actsOn, attempt, attemptPage, useJob } from "./jobState";
 import { PageBody, usePageText, type Head, type Note } from "./PageBody";
 import { Reader, type RevisionOf } from "./Reader";
-import { go, jobPath } from "./router";
-import { documentOf, sessionOfThread } from "./thread";
+import { documentPath, go, jobPath } from "./router";
+import { documentNamedBy, documentOf, sessionOfThread } from "./thread";
 import { WithKeptStyles } from "./keptStyles";
 import { Trouble } from "./ui";
 import { isBlockDocument } from "./blocks";
@@ -175,11 +175,8 @@ export function DocumentView({ origin, id, page }: { origin: string; id: string;
 }
 
 function PageDocumentView({ origin, id, page }: { origin: string; id: string; page: string }) {
-  const { machine, read, doc, shown, title, keep, answer, dismiss, readerProps } = useDocument(
-    origin,
-    id,
-    page,
-  );
+  const { machine, read, session, doc, shown, title, keep, answer, dismiss, readerProps } =
+    useDocument(origin, id, page);
   const [heads, setHeads] = useState<readonly Head[]>([]);
   const [notes, setNotes] = useState<readonly Note[]>([]);
   const [selected, setSelected] = useState<Pick<Note, "quote" | "block"> | undefined>(undefined);
@@ -236,6 +233,11 @@ function PageDocumentView({ origin, id, page }: { origin: string; id: string; pa
             onHeads={setHeads}
             notes={notes}
             onSelect={select}
+            onOpenPage={(href) => {
+              const named =
+                session === undefined ? undefined : documentNamedBy(session, page, href);
+              if (named !== undefined) go(documentPath(origin, id, named));
+            }}
             renderNote={(note) => (
               <NoteCard
                 note={note}

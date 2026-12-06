@@ -210,6 +210,9 @@ async fn the_building_cap_counts_the_home_macs_jobs_and_never_one_on_the_other_m
         plan: None,
         yields: false,
         apart: false,
+        harness: None,
+        model: None,
+        effort: None,
     };
     let held = Arc::clone(&pair.home.rig.fleet).start_another_session(Some(for_mine), start).await.expect("answered");
     assert!(held.to_first_mate.is_some(), "held for Home's first mate");

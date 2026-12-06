@@ -10,8 +10,8 @@
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
-use std::process::Command;
-use std::time::Duration;
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
 
 use adapter_traits::Secret;
 use serde::Deserialize;
@@ -41,7 +41,7 @@ const URL_ACCOUNT: &str = "url";
 const KEY_ACCOUNT: &str = "key";
 
 /// The Homebrew name, the npm package, and the install script the upstream README gives.
-const BREW_CASK: &str = "codex";
+pub(crate) const BREW_CASK: &str = "codex";
 const NPM_PACKAGE: &str = "@openai/codex";
 const INSTALL_SCRIPT: &str = "curl -fsSL https://chatgpt.com/codex/install.sh | sh";
 
@@ -100,9 +100,49 @@ pub fn no_codex_installer() -> String {
     String::from("This Mac has no Homebrew, npm or curl, so Codex cannot be installed from here.")
 }
 
-/// The Codex CLI on `path`, where it is installed.
+/// How long `codex --version` has to answer before what answered is not taken for Codex.
+const VERSION_WITHIN: Duration = Duration::from_secs(5);
+
+/// The Codex CLI on `path`, where it is installed: the first `codex` there that exits 0 on
+/// `--version`. **A file named `codex` is not enough**: a terminal's shim for a Codex that is not
+/// installed has that name, and exits 1.
 pub fn codex_on(path: &str) -> Option<String> {
-    on_path(path, CODEX_ON_PATH)
+    codex_on_within(path, VERSION_WITHIN)
+}
+
+fn codex_on_within(path: &str, within: Duration) -> Option<String> {
+    path.split(':')
+        .filter(|dir| !dir.is_empty())
+        .map(|dir| Path::new(dir).join(CODEX_ON_PATH))
+        .filter(|at| executable(at))
+        .map(|at| at.to_string_lossy().to_string())
+        .find(|at| answers_version(at, within))
+}
+
+/// Whether the program at `at` exits 0 on `--version` within `within`. One that has not answered
+/// by then is killed.
+fn answers_version(at: &str, within: Duration) -> bool {
+    let Ok(mut child) = Command::new(at)
+        .arg("--version")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+    else {
+        return false;
+    };
+    let ends = Instant::now() + within;
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return status.success(),
+            Ok(None) if Instant::now() < ends => std::thread::sleep(Duration::from_millis(10)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return false;
+            }
+        }
+    }
 }
 
 /// `codex login`: the account's sign-in, which opens the browser and exits once it is done.
@@ -278,4 +318,34 @@ pub fn ask_proxy_models(proxy: &CodexProxy, key: &Secret<String>, within: Durati
     let bytes = answer.bytes().map_err(|_| format!("{CODEX_PROXY_NAME}'s model list was cut short."))?;
     let listed: Listed = ipc::decode("a proxy's model list", &bytes).map_err(|why| why.to_string())?;
     Ok(listed.data.into_iter().map(|model| model.id).filter(|id| !id.is_empty()).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bin(name: &str, body: &str) -> String {
+        let dir = std::env::temp_dir().join(format!("codex-setup-{}-{name}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let at = dir.join(CODEX_ON_PATH);
+        std::fs::write(&at, format!("#!/bin/sh\n{body}\n")).unwrap();
+        std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o755)).unwrap();
+        dir.to_string_lossy().to_string()
+    }
+
+    #[test]
+    fn a_shim_that_exits_1_is_not_codex_and_the_next_one_on_the_path_is() {
+        let shim = bin("shim", "echo 'Error: codex not found in PATH' >&2\nexit 1");
+        let real = bin("real", "echo 'codex-cli 0.174.0'");
+        assert_eq!(codex_on(&shim), None);
+        assert_eq!(codex_on(&format!("{shim}:{real}")), Some(format!("{real}/codex")));
+    }
+
+    #[test]
+    fn a_codex_that_does_not_answer_in_time_is_not_installed() {
+        let hung = bin("hung", "exec sleep 30");
+        let started = Instant::now();
+        assert_eq!(codex_on_within(&hung, Duration::from_millis(200)), None);
+        assert!(started.elapsed() < Duration::from_secs(5));
+    }
 }

@@ -6,13 +6,13 @@
 use std::sync::Arc;
 
 use api::HostedSessions;
-use ipc::{Instant, OrderWaiting, SetWaitingFor, WaitingInput, WaitingItem, WaitingPlace, WaitingSource as Source};
+use ipc::{Instant, OrderWaiting, SetWaitingFor, WaitingInput, WaitingItem, WaitingPlace, WaitingSource as Source, WindowPlace};
 use store::KeptWaitingPlace;
 
 use fleet_support::page_actions::a_job;
 use fleet_support::session_host::{rig_placing, Rig};
 use fleet::session_host::needs_first::{
-    placed, NeedsBuild, WHY_BLOCKS, WHY_DONE, WHY_PAGE, WHY_PROTOTYPE_NEEDS_BUILD, WHY_TRY, WHY_WALK_NEEDS_BUILD,
+    needs_build_of, placed, NeedsBuild, WHY_BLOCKS, WHY_DONE, WHY_PAGE, WHY_PROTOTYPE_NEEDS_BUILD, WHY_TRY, WHY_WALK_NEEDS_BUILD,
 };
 use api::Sessions;
 
@@ -110,6 +110,23 @@ fn a_refresh_comes_before_a_prototype_or_a_walk_that_needs_that_build() {
 
     let alone = placed(vec![item("which-zone", Source::Agent), item("try:job", Source::ReadyToTry)], &[], &needs);
     assert_eq!(read(&alone)[1], ("try:job", 2, WHY_TRY), "with nothing that needs it, a build to try waits its turn");
+}
+
+#[test]
+fn a_native_walk_is_built_from_the_jobs_branch_so_it_needs_no_build_of_his() {
+    let native = "armada://walk/native-blocks-document";
+    let walk = item(&format!("walk:{native}"), Source::Walk);
+    let asked = WaitingItem {
+        place: Some(WindowPlace { url: native.into(), selector: "[data-part=head]".into(), text: None }),
+        ..item("window_ask:3", Source::WindowAsk)
+    };
+    let page = item("walk:http://localhost:5173/", Source::Walk);
+    assert_eq!(needs_build_of(&walk, &[]), None, "Fleet builds a native walk from the Job's branch");
+    assert_eq!(needs_build_of(&asked, &[]), None, "nor does a question asked in one");
+    assert_eq!(needs_build_of(&page, &[]), Some(NeedsBuild::Walk), "a walk of a page his build serves still needs it");
+
+    let served = placed(vec![walk, item("try:job", Source::ReadyToTry)], &[], &|one| needs_build_of(one, &[]));
+    assert_eq!(read(&served)[1], ("try:job", 2, WHY_TRY), "the build to try waits its turn behind a native walk");
 }
 
 #[test]

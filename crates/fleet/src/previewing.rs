@@ -338,15 +338,21 @@ impl Fleet {
             let (branch, tip) = (offer.branch.clone(), offer.tip.clone());
             // A Job that tries in its own slot is measured against its own repository's base; the preview's is `main`.
             let own = row.as_ref().filter(|_| in_slot).and_then(|one| one.manifest_id.as_deref()).and_then(|manifest| self.served_named(Some(&ipc::ManifestId::carried(manifest))).ok());
-            let (now, merged) = tokio::task::spawn_blocking(move || {
+            let (now, merged, only_takes_in_main) = tokio::task::spawn_blocking(move || {
                 let now = adapters::branch_tip(&root.to_string_lossy(), &branch);
                 let base = own.as_ref().map_or_else(|| MAIN.to_string(), |served| base_ref_of(&root, served));
-                (now, adapters::onto_base::is_ancestor(&root, &tip, &base))
+                let merged = adapters::onto_base::is_ancestor(&root, &tip, &base);
+                // **A branch that only took main in is the branch he looked at**, however it got to its new tip.
+                let takes_in = !merged && now.as_ref().is_some_and(|now| *now != tip && adapters::onto_base::only_takes_in_base(&root, &tip, now, &base));
+                (now, merged, takes_in)
             })
             .await
             .unwrap_or_default();
             let gone = now.is_none();
             let moved_to = now.filter(|now| *now != offer.tip);
+            if live && only_takes_in_main {
+                continue;
+            }
             if live && !merged && !gone && moved_to.is_none() {
                 continue;
             }
@@ -378,7 +384,10 @@ impl Fleet {
         let went = self.preview_offers_swept().await;
         // A card whose offer is no longer on the list has nothing to try, so Fleet withdraws it and no Job need.
         let at = self.now().as_str().to_string();
-        let _ = self.store().lock().await.keep_build_notes_withdrawn_without_offer(&at);
+        let withdrawn = self.store().lock().await.keep_build_notes_withdrawn_without_offer(&at).unwrap_or_default();
+        for session in withdrawn {
+            self.ready_cards_moved(&session).await;
+        }
         // Before the early returns: a build holds notes whether or not an offer is left, and a Job ending is seen here.
         self.build_notes_moved().await;
         self.train_watched().await;

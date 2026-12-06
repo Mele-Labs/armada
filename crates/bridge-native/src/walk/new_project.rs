@@ -61,5 +61,5 @@ pub static STEPS: [Step; 54] = [
     step("Sharing", Verb::Wheel("dialog", "New project", 900), "switch", "Share with your other Macs"),
     step("⌘↩ clones the repository, makes the project and goes to it: a Job starts in it on its empty thread, the keys in its box", Verb::Key("cmd-enter"), "textbox", "Message"),
     step("The line over the box says how its work lands, from the project's settings. The bar names the project and its repositories: sample-web, for its three folders, and billing, the clone", Verb::Look, "status", "Auto land, from Pocket's settings"),
-    step("Its row in the list", Verb::Look, "row", "s-7c41e2a9"),
+    step("Its row in the list, untitled until its first message", Verb::Look, "row", "New Job"),
 ];

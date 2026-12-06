@@ -18,19 +18,21 @@ pub struct KeptDoneClaim {
     pub since: String,
     /// `pending`, `written` or `failed`. `None` on a claim kept before a claim asked for a retro.
     pub retro: Option<String>,
+    /// Fleet's words for why the retro was not kept, on a `failed` one alone.
+    pub retro_why: Option<String>,
     /// When the person answered Yes while a pull request was open. RFC3339.
     pub ending: Option<String>,
 }
 
 fn claim_of(row: &Row) -> rusqlite::Result<KeptDoneClaim> {
-    Ok(KeptDoneClaim { session_id: row.get(0)?, since: row.get(1)?, retro: row.get(2)?, ending: row.get(3)? })
+    Ok(KeptDoneClaim { session_id: row.get(0)?, since: row.get(1)?, retro: row.get(2)?, retro_why: row.get(4)?, ending: row.get(3)? })
 }
 
 impl Store {
     /// The Job's done claim, while it stands.
     pub fn done_claim(&self, session_id: &str) -> Result<Option<KeptDoneClaim>, WriteError> {
         self.conn
-            .query_row("SELECT session_id, since, retro, ending FROM session_done WHERE session_id = ?1", [session_id], claim_of)
+            .query_row("SELECT session_id, since, retro, ending, retro_why FROM session_done WHERE session_id = ?1", [session_id], claim_of)
             .optional()
             .map_err(fault("reading a job's done claim"))
             .map_err(WriteError::Database)
@@ -41,17 +43,18 @@ impl Store {
         let doing = "reading the done claims that stand";
         let mut statement = self
             .conn
-            .prepare("SELECT session_id, since, retro, ending FROM session_done ORDER BY since")
+            .prepare("SELECT session_id, since, retro, ending, retro_why FROM session_done ORDER BY since")
             .map_err(fault(doing))
             .map_err(WriteError::Database)?;
         let rows = statement.query_map([], claim_of).map_err(fault(doing)).map_err(WriteError::Database)?;
         rows.collect::<Result<_, _>>().map_err(fault(doing)).map_err(WriteError::Database)
     }
 
-    /// Keep where the retro of the claim made at `since` stands. Whether that claim still stood to keep it on.
-    pub fn keep_done_retro(&mut self, session_id: &str, since: &str, retro: &str) -> Result<bool, WriteError> {
+    /// Keep where the retro of the claim made at `since` stands, with Fleet's words for why where it failed, replacing
+    /// any kept. Whether that claim still stood to keep it on.
+    pub fn keep_done_retro(&mut self, session_id: &str, since: &str, retro: &str, why: Option<&str>) -> Result<bool, WriteError> {
         self.conn
-            .execute("UPDATE session_done SET retro = ?3 WHERE session_id = ?1 AND since = ?2", params![session_id, since, retro])
+            .execute("UPDATE session_done SET retro = ?3, retro_why = ?4 WHERE session_id = ?1 AND since = ?2", params![session_id, since, retro, why])
             .map(|kept| kept > 0)
             .map_err(fault("keeping where a done claim's retro stands"))
             .map_err(WriteError::Database)

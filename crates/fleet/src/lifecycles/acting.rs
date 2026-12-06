@@ -147,6 +147,9 @@ impl Fleet {
                     plan: None,
                     yields: false,
                     apart: false,
+                    harness: None,
+                    model: None,
+                    effort: None,
                 };
                 let held = self.another_session_started_by(job.to_string(), start).await.map_err(|why| why.error().message.clone())?;
                 let started = held.session_id.as_str();

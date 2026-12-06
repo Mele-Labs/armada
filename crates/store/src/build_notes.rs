@@ -246,16 +246,24 @@ impl Store {
     }
 
     /// Withdraw every unsettled note of a branch no Job offers any more: the offer left the preview list, by a
-    /// merge or by being dropped, so its card has nothing to try. How many it touched.
-    pub fn keep_build_notes_withdrawn_without_offer(&mut self, at: &str) -> Result<usize, WriteError> {
-        self.conn
-            .execute(
+    /// merge or by being dropped, so its card has nothing to try. The Job of each note it touched, once each, so
+    /// its cards are told: a note outside the preview build moves no build, and nothing else would tell them.
+    pub fn keep_build_notes_withdrawn_without_offer(&mut self, at: &str) -> Result<Vec<String>, WriteError> {
+        let doing = "withdrawing the notes of offers that are gone";
+        let mut statement = self
+            .conn
+            .prepare(
                 "UPDATE build_notes SET withdrawn_at = ?1 WHERE withdrawn_at IS NULL AND verdict IS NULL
-                 AND NOT EXISTS (SELECT 1 FROM preview_offered WHERE preview_offered.session_id = build_notes.session_id AND preview_offered.branch = build_notes.branch)",
-                params![at],
+                 AND NOT EXISTS (SELECT 1 FROM preview_offered WHERE preview_offered.session_id = build_notes.session_id AND preview_offered.branch = build_notes.branch)
+                 RETURNING session_id",
             )
-            .map_err(fault("withdrawing the notes of offers that are gone"))
-            .map_err(WriteError::Database)
+            .map_err(fault(doing))
+            .map_err(WriteError::Database)?;
+        let rows = statement.query_map(params![at], |row| row.get::<_, String>(0)).map_err(fault(doing)).map_err(WriteError::Database)?;
+        let mut sessions: Vec<String> = rows.collect::<Result<_, _>>().map_err(fault(doing)).map_err(WriteError::Database)?;
+        sessions.sort();
+        sessions.dedup();
+        Ok(sessions)
     }
 
     /// Mark the note of `branch` at `tip` looked at, **once**: a second mark keeps the first time. A `verdict`

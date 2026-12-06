@@ -93,17 +93,6 @@ fn pressed(element: Stateful<Div>, cx: &Context<JobView>, act: impl Fn(&mut JobV
     }))
 }
 
-/// A press filled in the waiting amber: the one the band or the sheet leads with.
-fn primary(element: Stateful<Div>, look: &Look) -> Stateful<Div> {
-    let (hue, ink) = (look.color(token::STEP_WAITING), look.color(token::FG_INVERSE));
-    element
-        .bg(hue)
-        .border_color(hue)
-        .text_color(ink)
-        .font_weight(FontWeight(look.number(token::WEIGHT_HEADING)))
-        .hover(move |style| style.bg(hue.opacity(0.88)))
-}
-
 impl JobView {
     /// The front question, when the asker drew any of its options as a still: the first question Needs you lists.
     pub(super) fn pictured_front<'a>(&'a self, id: &str, cx: &'a gpui::App) -> Option<&'a NeedsYouRow> {
@@ -141,7 +130,7 @@ impl JobView {
         let thumbs_fit = if room < size.0 { 0 } else { how_many_fit(room, size.0, gap) };
         let thumbs = drawn.into_iter().take(thumbs_fit).filter_map(|(at, _)| crate::option_pictures::thumb(&row.id, options, at, size, port, look));
         let open = labelled(
-            pressed(primary(press("look-and-choose", "Look and choose".into(), None, None, Weight::Plain, look), look), cx, |this, window, cx| this.open_choose(window, cx))
+            pressed(press("look-and-choose", "Look and choose".into(), None, None, Weight::Waiting, look), cx, |this, window, cx| this.open_choose(window, cx))
                 .child(kbd("\u{21a9}", look).bg(look.color(token::FG_INVERSE).opacity(0.12)).border_color(look.color(token::FG_INVERSE).opacity(0.3)).text_color(look.color(token::FG_INVERSE))),
             Role::Button,
             "Look and choose",
@@ -344,10 +333,7 @@ impl JobView {
         let narrow = across < f32::from(look.length(token::SPACE_12)) * 9.;
         let choose_of = |at: usize, option: &WaitingOption| {
             let label = crate::ways::name_of(&option.label).to_string();
-            let mut choose = press(format!("choose:{}:{at}", row.id), "Choose".into(), None, None, Weight::Plain, look);
-            if at == pick {
-                choose = primary(choose, look);
-            }
+            let choose = press(format!("choose:{}:{at}", row.id), "Choose".into(), None, None, if at == pick { Weight::Waiting } else { Weight::Plain }, look);
             labelled(pressed(choose, cx, move |this, window, cx| this.choose_option(at, window, cx)), Role::Button, format!("Choose {label}"))
         };
         let number = |at: usize| div().flex_none().text_size(look.length(token::TEXT_2XS)).text_color(look.color(token::FG_SUBTLE)).child(format!("{}", at + 1));

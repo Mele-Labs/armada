@@ -213,7 +213,21 @@ The stamp sits beside the binary, as `.armada-restart-stamp` in the build's `tar
 A build that fails stops the restart before Fleet is stopped.
 Native walks build in the crate's `hot` profile (`walks:` in armada.yml), and each walk tree is cloned from this `target`, so the restart also keeps that profile's dependencies warm: when `target/hot` has no stamp or the native lockfile moved, `cargo build --profile hot` runs in the background at background priority, and nothing waits on it.
 
-**Each of the two cargo builds drops what it superseded**, through `scripts/prune-build`.
+**It builds and opens Armada, the new Mac app, beside the native Bridge.**
+When the new app's crate is in the tree, `cargo build --release --manifest-path crates/armada-mac/Cargo.toml` runs the same way, with incremental for that one command and a stamp beside the binary.
+It runs when that crate, a crate it links by path, `packages/tokens/`, `packages/brand/` or the root `Cargo.toml` moved since the last build.
+The app speaks no wire yet, so its stamp holds no protocol.
+**A build that fails is one warning and the restart goes on**, so the new app never costs him his Fleet or Bridge.
+After the native Bridge, a running one is quit by its bundle id, `dev.armada.mac`, and never by process name, since the native Bridge's binary is named Armada too.
+`scripts/mac-app` then makes `Armada/armada-mac/Armada.app` from the build: the binary renamed to `Contents/MacOS/Armada`, an `Info.plist` naming it Armada under `dev.armada.mac`, `packages/brand/macos/AppIcon.icns` for its icon until the new app has a logo of its own, and a signature from `scripts/signing-identity`.
+It is a script of its own because `scripts/native-app` carries the native Bridge's `armada://` scheme, privacy reasons, tones and Armada Voice, none of which the new app has.
+The restart opens that bundle with `open`, so the Dock shows its name and icon.
+Its output goes to `~/Library/Logs/Armada/armada-mac.log`, which `open --stdout` and `--stderr` append to.
+If the old app has not quit after five seconds, the restart warns, leaves the bundle as it is and goes on.
+A bare `Armada/armada-mac/armada-mac` from before it was a bundle is removed, and a process of that name quit, once.
+The output's second-last line says whether it opened.
+
+**Each of the cargo builds drops what it superseded**, through `scripts/prune-build`.
 Cargo keeps every old hash's output and rustc an older session in every incremental cache, so on 19 Nov 2026 the preview's two build folders held 29 GB, 16 of it never read again.
 Cargo's JSON names every unit the build used, fresh ones too; files under any other hash go, and each crate keeps its newest cache and that cache's newest session.
 A unit dropped by mistake is compiled again, nothing worse.
@@ -476,7 +490,7 @@ it merged or was abandoned. Use it, and land from the branch.
 | Writes | The table to stdout and `.armada/preview/PREVIEW.txt`, untracked |
 
 **The worktree is `.armada/preview/`, kept and reused** the way a worktree slot is: made on first use, moved and cleaned between runs
-with `target/`, `node_modules/`, the native Bridge's `target/`, the phone app's `dist/` and Fleet's generated `crates/fleet/tests/*/mods.inc` kept, so
+with `target/`, `node_modules/`, the native Bridge's and the new Mac app's `target/`, the phone app's `dist/` and Fleet's generated `crates/fleet/tests/*/mods.inc` kept, so
 builds stay warm.
 The merge commits are built first, without the worktree, and the worktree then lands on the last of them in one step.
 Git rewrites only the files whose content differs from the last preview, so a file an in-flight branch changes keeps its mtime when nothing in it moved.
@@ -486,7 +500,8 @@ The builds that compare mtimes against a stamp therefore have nothing to restart
 changes. Moving Fleet and Bridge is `--restart`, which cannot be combined with
 it. `--restart` runs `scripts/restart --from .armada/preview` from the main
 checkout, so Fleet keeps serving that repository, and `--dry-run` goes through
-to it. Everything in *Restarting onto another tree* applies, including the
+to it. The script is main's, not the preview's, so a branch that changes
+`scripts/restart` is tried in a preview only once that change has landed. Everything in *Restarting onto another tree* applies, including the
 migration guard and the snapshot.
 
 **`--restart` leaves out what it cannot take, and goes again until it builds.**

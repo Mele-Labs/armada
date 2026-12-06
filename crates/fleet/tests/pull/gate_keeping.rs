@@ -259,6 +259,30 @@ async fn walks_shown_with_no_group_still_close_the_first_open_walk_gate_once_eve
 }
 
 #[tokio::test]
+async fn a_walk_approved_before_a_group_was_recorded_closes_its_gate_in_no_version_after() {
+    let rig = rig_placing(None);
+    let id = running(&rig).await;
+    recorded(&rig, plan(&id, vec![gated(None, "Build", PlanGate::None)])).await;
+    // Shown with no group, for other work, and approved while no walk gate stood.
+    walk(&rig, &id, BROWSER, None).await;
+    approve(&rig, &id, BROWSER).await;
+
+    // v2 adds a group gated on a walk, and the agent records the plan again, as it does as work goes on.
+    let with_walk = |id: Option<&str>| [gated(Some("g1"), "Build", PlanGate::None), gated(id, "Each window", PlanGate::WalkApproved)];
+    for (version, groups) in [(2, with_walk(None)), (3, with_walk(Some("g2")))] {
+        recorded(&rig, plan(&id, groups.to_vec())).await;
+        assert!(rig.fleet.gates_kept(id.as_str()).await.is_empty(), "v{version}: the walk he approved came before this gate");
+    }
+    assert_eq!(closed_groups(&read(&rig, &id).await), [false, false]);
+
+    // A walk shown for the group, and approved, closes it.
+    walk(&rig, &id, PROMPT, Some("g2")).await;
+    approve(&rig, &id, PROMPT).await;
+    let closed = rig.fleet.gates_kept(id.as_str()).await;
+    assert_eq!(closed.iter().map(|one| one.group_id.as_str()).collect::<Vec<_>>(), ["g2"]);
+}
+
+#[tokio::test]
 async fn a_new_walk_for_a_group_opens_its_gate_again_and_its_approval_writes_a_new_row_beside_the_old() {
     let rig = rig_placing(None);
     let id = two_parts(&rig).await;

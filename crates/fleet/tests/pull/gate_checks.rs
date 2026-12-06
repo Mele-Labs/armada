@@ -4,8 +4,8 @@
 
 use ipc::{PlanGate, PlanGroupInput, SessionId, SessionPlanGroup, SessionRecord};
 
-use fleet_support::session_host::{rig_placing, Rig};
-use fleet_support::session_plan::{group, plan, read, recorded, running};
+use fleet_support::session_host::{eventually, rig_placing, Rig};
+use fleet_support::session_plan::{edit, group, plan, read, recorded, running};
 use checks_runner::{Attempt, Output};
 use fleet::gate_checks::{ended_of, verdict, Asked, Ended, GateRuns, Verdict};
 use verification::Exit;
@@ -73,9 +73,17 @@ async fn first_group(rig: &Rig, id: &SessionId) -> SessionPlanGroup {
     record.plan.expect("a plan").groups.remove(0)
 }
 
+/// The Job's edit under `path` is seen, and with it the group whose paths hold `path` is worked.
+async fn edited(rig: &Rig, id: &SessionId, path: &str, group: usize) {
+    rig.stand_in.says(0, vec![edit(path)]);
+    eventually(|| async { read(rig, id).await.plan.is_some_and(|plan| plan.groups[group].worked_at.is_some()) }).await;
+}
+
+/// A group gated on `checks_green` whose work has begun: green Checks may close it.
 async fn with_a_checks_gate(rig: &Rig) -> SessionId {
     let id = running(rig).await;
     recorded(rig, plan(&id, vec![gated("Build it", PlanGate::ChecksGreen)])).await;
+    edited(rig, &id, "crates/fleet/src/one.rs", 0).await;
     id
 }
 
@@ -169,4 +177,30 @@ async fn a_run_for_a_gate_that_closed_meanwhile_starts_and_keeps_nothing() {
     let after = first_group(&rig, &id).await;
     assert_eq!(after.gate_closed, closed, "the first fact stands");
     assert!(after.gate_checks.is_none());
+}
+
+#[tokio::test]
+async fn a_green_run_closes_a_group_only_once_its_work_has_begun() {
+    let rig = rig_placing(None);
+    let id = running(&rig).await;
+    let second = PlanGroupInput { paths: vec!["crates/store".into()], ..gated("Keep it", PlanGate::ChecksGreen) };
+    recorded(&rig, plan(&id, vec![gated("Build it", PlanGate::ChecksGreen), second])).await;
+    edited(&rig, &id, "crates/fleet/src/one.rs", 0).await;
+
+    rig.fleet.gate_checked(id.as_str(), SHA, Ended::Passed).await;
+    let groups = read(&rig, &id).await.plan.expect("a plan").groups;
+    assert_eq!(groups[0].gate_closed.as_ref().map(|one| one.fact.as_str()), Some("Checks passed at 1b500c4"));
+
+    // A second green commit holds no work of the second group: its gate stays open, and no run is left.
+    assert!(rig.fleet.gate_check_began(id.as_str(), "2c611d5f00aa").await);
+    rig.fleet.gate_checked(id.as_str(), "2c611d5f00aa", Ended::Passed).await;
+    let groups = read(&rig, &id).await.plan.expect("a plan").groups;
+    assert!(groups[1].gate_closed.is_none(), "no work of the group was seen, so a green commit is not its");
+    assert!(groups[1].gate_checks.is_none(), "the run ended");
+
+    // Its work begins, and the next green commit closes it.
+    edited(&rig, &id, "crates/store/src/two.rs", 1).await;
+    rig.fleet.gate_checked(id.as_str(), "3d722e6a11bb", Ended::Passed).await;
+    let groups = read(&rig, &id).await.plan.expect("a plan").groups;
+    assert_eq!(groups[1].gate_closed.as_ref().map(|one| one.fact.as_str()), Some("Checks passed at 3d722e6"));
 }

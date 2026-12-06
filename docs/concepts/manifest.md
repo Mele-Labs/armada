@@ -925,11 +925,14 @@ check_bay:
 - **Only while `features.checkBay` is on.** The machine setting ships off, and a repository's list is read for nothing until it is turned on.
 - **A red run goes back to the Job that pushed**, with the file and line of each error.
   A green one is told too, so a Job that builds nothing in its slot knows its commit compiles.
-  Each verdict says how long after the push it came, and Fleet's console keeps the wait and the whole time.
+  Each verdict names the branch it checked and says how long after the push it came, and Fleet's console keeps the wait and the whole time.
 - **On, a Job is refused builds in its own slot.**
   `cargo build`, `check` and `clippy` and `armada check build` are refused with a sentence that names the bay; tests still run with `armada check test`.
 - **One car at a time per repository**, in `.armada/check-bay`, behind every Check a Drone waits on.
-  A newer push of a Job replaces its car still queued.
+  A newer push of a Job's branch replaces that branch's car still queued, so a Job that works two branches in two slots has a car for each, checked from the slot that holds its branch.
+- **A queued car is kept across a restart.**
+  Fleet writes each car to its store as the push is heard and drops it when its verdict is told, so a car queued before a restart is checked after it, and its verdict is timed from the push.
+  A car that was in the bay when Fleet stopped is checked again, and one whose Job has ended is let go.
 - **The commit is checked as pushed**, not merged with the base: a train head to merge it onto comes later.
 - **Resolved as `setup.requires` is.** A name the Commands do not declare, a destructive one, a server and an empty list are refused at load.
 - **The root's to say.** A workspace's file that names it is refused, because the bay is the repository's.

@@ -697,3 +697,65 @@ async fn a_kind_the_file_does_not_hold_is_refused_and_starts_nothing() {
     assert!(said.contains("fleet.story_kind_unknown") && said.contains("`bug`"), "{said}");
     assert_eq!(rig.fleet.list_sessions(None, None, None).await.expect("listed").sessions.len(), before, "{agent:?} started nothing");
 }
+
+/// 6 Dec 2026: a start that names an agent CLI, a model and an effort makes a Job that runs on them, as the composer's
+/// same fields would, and one that names none runs on the machine's own.
+#[tokio::test]
+async fn a_start_naming_a_harness_and_model_makes_a_job_that_runs_on_them() {
+    let rig = rig(None);
+    rig.an_agent().await;
+    rig.stand_in.every_harness.store(true, std::sync::atomic::Ordering::SeqCst);
+    let named = StartAnotherSession {
+        harness: Some(adapters::HostedHarness::Codex.name().to_string()),
+        model: Some("the-model-he-named".into()),
+        effort: Some("high".into()),
+        ..begins(&rig, "Check the reader", FIRST)
+    };
+    let held = Arc::clone(&rig.fleet).start_another_session(caller(), named).await.expect("held");
+    let plain = Arc::clone(&rig.fleet).start_another_session(caller(), begins(&rig, "Check the writer", FIRST)).await.expect("held");
+
+    let picks = |id: &ipc::SessionId| {
+        let id = id.as_str().to_string();
+        let fleet = Arc::clone(&rig.fleet);
+        async move {
+            let hosting = fleet.store().lock().await.hosting(&id).unwrap().expect("hosted");
+            (hosting.harness, hosting.model, hosting.effort)
+        }
+    };
+    assert_eq!(
+        picks(&held.session_id).await,
+        (Some(adapters::HostedHarness::Codex.name().to_string()), Some("the-model-he-named".to_string()), Some("high".to_string())),
+        "held on its start card with what was named"
+    );
+    assert_eq!(picks(&plain.session_id).await, (None, None, None), "naming none is the machine's own");
+
+    let before = rig.stand_in.starts().len();
+    rig.begin(&held.session_id, None).await;
+    eventually(|| async { rig.stand_in.starts().len() == before + 1 }).await;
+    let process = rig.stand_in.starts().pop().expect("started");
+    assert_eq!(process.harness, adapters::HostedHarness::Codex);
+    assert_eq!((process.model.as_deref(), process.effort.as_deref()), (Some("the-model-he-named"), Some("high")));
+}
+
+/// 6 Dec 2026: a harness this machine has not installed, or none Armada knows, is refused as `start_session` refuses it,
+/// in a call of its own and in a batch, and no Job is made.
+#[tokio::test]
+async fn a_start_naming_a_harness_not_installed_or_not_known_is_refused_and_makes_no_job() {
+    let rig = rig(None);
+    rig.an_agent().await;
+    let listed = rig.listed().await.len();
+    let on = |harness: &str| StartAnotherSession { harness: Some(harness.to_string()), ..begins(&rig, "Check the reader", FIRST) };
+    let code_of = |refused: Refusal| match refused {
+        Refusal::Unacceptable(error) => error.code.to_string(),
+        other => panic!("refused as unacceptable, not {other:?}"),
+    };
+
+    let refused = Arc::clone(&rig.fleet).start_another_session(caller(), on(adapters::HostedHarness::Codex.name())).await.expect_err("refused");
+    assert_eq!(code_of(refused), "fleet.session_harness_not_installed");
+    let refused = Arc::clone(&rig.fleet).start_another_session(caller(), on("No such CLI")).await.expect_err("refused");
+    assert_eq!(code_of(refused), "fleet.session_harness_unknown");
+
+    let batch = Arc::clone(&rig.fleet).start_other_sessions(caller(), vec![on("No such CLI"), begins(&rig, "Check the writer", FIRST)]).await;
+    assert_eq!(code_of(batch.into_iter().next().expect("answered").expect_err("refused")), "fleet.session_harness_unknown");
+    assert_eq!(rig.listed().await.len(), listed + 1, "only the batch's second Job was made");
+}

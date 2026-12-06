@@ -222,7 +222,8 @@ async fn a_refused_key_is_not_kept_and_the_account_sign_in_forgets_a_proxy() {
     *rig.stand_in.codex_proxy.lock().unwrap() = Some(CodexProxy::at("http://127.0.0.1:1").unwrap());
     Arc::clone(&rig.fleet).sign_in_harness(SignInHarness { harness: codex(), proxy: None }).await.expect("pressed");
     eventually(|| async { now(&rig).signed_in == Some(HarnessSignedIn::Account) && !now(&rig).signing_in }).await;
-    assert_eq!(std::fs::read_to_string(&said).unwrap(), "login\nlogin status\n");
+    // Signed in, Codex is asked which models the account offers.
+    assert_eq!(std::fs::read_to_string(&said).unwrap(), "login\nlogin status\napp-server\n");
     assert_eq!(*kept.0.lock().unwrap(), None);
     assert!(rig.stand_in.codex_proxy.lock().unwrap().is_none());
     assert_eq!(rig.fleet.harness_setup().proxy(), None);
