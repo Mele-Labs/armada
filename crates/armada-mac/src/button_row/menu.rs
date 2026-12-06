@@ -24,7 +24,7 @@ pub fn menu_box(look: &Look, id: impl Into<SharedString>) -> Stateful<Div> {
 }
 
 /// One item: its glyph's slot, then its word. `active` is the one the arrow keys are on.
-pub fn item(look: &Look, id: impl Into<SharedString>, word: &'static str, glyph: Option<&'static str>, active: bool) -> Stateful<Div> {
+pub fn item(look: &Look, id: impl Into<SharedString>, word: impl Into<SharedString>, glyph: Option<&'static str>, active: bool) -> Stateful<Div> {
     let ink = look.color(if active { token::FG_DEFAULT } else { token::FG_MUTED });
     let hover = look.color(token::BG_HOVER);
     div()
@@ -43,7 +43,7 @@ pub fn item(look: &Look, id: impl Into<SharedString>, word: &'static str, glyph:
         .when(active, |one| one.bg(hover))
         .hover(move |style| style.bg(hover))
         .child(div().flex_none().size(look.length(token::SPACE_4)).children(glyph.map(|name| icon(look, name, ink))))
-        .child(word)
+        .child(word.into())
 }
 
 /// The moves `id` can make from where it stands, each with its word and the row it leaves: to the end of the other

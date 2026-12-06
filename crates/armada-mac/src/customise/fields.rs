@@ -12,7 +12,7 @@ use gpui_component::input::{InputEvent, InputState};
 use serde_json::Value;
 
 use super::blocks::{schema, Input};
-use super::{handle, Customise};
+use super::Customise;
 use crate::look::{token, Look};
 
 /// A block's values by field name.
@@ -33,6 +33,11 @@ impl Editing {
     pub fn input(&self, name: &str) -> Option<&Entity<InputState>> {
         self.boxes.iter().find(|(one, _)| one == name).map(|(_, input)| input)
     }
+}
+
+/// A block's shipped values, from its fields' names and values.
+pub fn values<const N: usize>(pairs: [(&str, Value); N]) -> Values {
+    pairs.into_iter().map(|(name, value)| (name.to_string(), value)).collect()
 }
 
 /// A value as a box or a locked field shows it.
@@ -152,8 +157,11 @@ impl Customise {
 
 /// `element`, a block of `kind` with id `block`: while Customise is on, pressing it, or Enter on it where it takes
 /// focus, opens its fields beside it. `shipped` is what each field draws when he has set nothing.
-pub fn editable(element: Stateful<Div>, block: &'static str, kind: &'static str, shipped: Values, focus: Option<&FocusHandle>, look: &Look, cx: &App) -> Stateful<Div> {
-    let Some(handle) = handle(cx).filter(|handle| handle.read(cx).on) else { return element };
+pub fn editable(element: Stateful<Div>, customise: &Entity<Customise>, block: &'static str, kind: &'static str, shipped: Values, focus: Option<&FocusHandle>, look: &Look, cx: &App) -> Stateful<Div> {
+    if !customise.read(cx).on {
+        return element;
+    }
+    let handle = customise.clone();
     let spot = Rc::new(Cell::new(Bounds::<Pixels>::default()));
     let seen = spot.clone();
     let (tint, lit) = (look.color(token::ACCENT_FAINT), look.color(token::ACCENT));

@@ -208,3 +208,13 @@ heart = "Heart"
 check = "Done"
 eye = "Seen"
 party-popper = "Party"
+
+# A thread's frame on two fixed messages, in Customise's playground.
+[thread]
+main = "Thread"
+agent = "Builder"
+avatar = "Builder's avatar"
+first = "The parser now runs in two passes."
+first_at = "10:42"
+second = "Tests pass on both. Ready for a look."
+second_at = "10:44"

@@ -100,3 +100,39 @@ fn fields_a_hand_patch_to_layout_json_is_taken_in_without_a_build(cx: &mut TestA
     assert_eq!(customise.read_with(cx, |this, _| this.field("ready.looks_good", "label").cloned()), Some(json!("Ship")));
     assert_eq!(customise.read_with(cx, |this, _| this.field("ready.looks_good", "key").cloned()), None, "the patch is the whole of what it holds");
 }
+
+#[gpui::test]
+fn fields_edits_show_on_the_button_the_card_and_the_thread_and_its_messages_stay_locked(cx: &mut TestAppContext) {
+    let (customise, _, cx) = window("parts", cx);
+    cx.update(|_, cx| crate::cards::init(&customise, cx));
+    customise.update(cx, |this, cx| {
+        this.set_field("ready.looks_good", "label", json!("Ship"), cx);
+        this.set_field("ready.looks_good", "colour", json!("status-running"), cx);
+        this.set_field("card.build", "header", json!("Deploy"), cx);
+        this.set_field("card.build", "colour", json!("status-escalated"), cx);
+        this.set_field("thread.main", "name_shown", json!(false), cx);
+        this.set_field("thread.main", "avatar_shown", json!(false), cx);
+        this.set_field("thread.main", "reactions", json!(["heart"]), cx);
+    });
+    cx.run_until_parked();
+    assert!(found(Role::Button, "Ship", cx).is_some(), "the button wears its new label");
+    assert!(found(Role::Button, words::get("ready.looks_good"), cx).is_none(), "and not its old one");
+    assert!(found(Role::Group, "Deploy", cx).is_some(), "the card wears its new header");
+    assert!(found(Role::Label, words::get("thread.agent"), cx).is_none(), "the agent's name is hidden");
+    assert!(found(Role::Image, words::get("thread.avatar"), cx).is_none(), "and its avatar");
+    assert!(found(Role::Label, words::get("thread.first_at"), cx).is_some(), "the time is still shown");
+    assert!(found(Role::Button, words::get("reaction.heart"), cx).is_some(), "the thread offers the reaction he chose");
+    assert!(found(Role::Button, words::get("reaction.thumbs-up"), cx).is_none(), "and not the one he took away");
+
+    press(Role::Group, words::get("thread.main"), cx);
+    assert!(found(Role::Dialog, &format!("{} {}", words::get("fields.title"), words::get("thread.main")), cx).is_some(), "the thread's panel opens");
+    assert!(found(Role::Switch, words::get("field.name_shown"), cx).is_some(), "its name is a switch");
+    assert!(found(Role::Group, words::get("field.reactions"), cx).is_some(), "its reactions a set of chips");
+    assert!(found(Role::Label, words::get("field.messages"), cx).is_some(), "its messages are shown");
+    assert!(found(Role::TextInput, words::get("field.messages"), cx).is_none(), "locked, with no box");
+
+    press(Role::Group, "Deploy", cx);
+    assert!(found(Role::Dialog, &format!("{} {}", words::get("fields.title"), words::get("card.build")), cx).is_some(), "the card's panel opens");
+    assert!(found(Role::TextInput, words::get("field.header"), cx).is_some(), "its header is a text box");
+    assert!(found(Role::TextInput, words::get("field.body"), cx).is_none(), "its body is locked");
+}

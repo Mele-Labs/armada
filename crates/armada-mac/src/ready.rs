@@ -11,6 +11,7 @@ use crate::customise::tokens::look_for;
 use crate::customise::Customise;
 use crate::labels::labelled;
 use crate::look::{token, Look, Token};
+use crate::thread::ThreadStandIn;
 use crate::{prefs, words};
 
 /// The card's module id, whose look it draws with.
@@ -41,6 +42,8 @@ pub struct ReadyCard {
     /// The live cards above it, where the build card ships.
     cards: Entity<CardSlot>,
     answers: Entity<ButtonRow>,
+    /// A thread's frame under it, whose parts he can change in Customise.
+    thread: Entity<ThreadStandIn>,
     /// The answer last pressed, by id.
     said: Option<&'static str>,
     _pressed: Subscription,
@@ -49,12 +52,13 @@ pub struct ReadyCard {
 impl ReadyCard {
     pub fn new(customise: Entity<Customise>, cx: &mut Context<Self>) -> ReadyCard {
         let cards = cx.new(|cx| CardSlot::new(cards::ABOVE_READY, customise.clone(), cx));
+        let thread = cx.new(|cx| ThreadStandIn::new(customise.clone(), cx));
         let answers = cx.new(|cx| ButtonRow::new(&ANSWERS, MODULE, customise, cx));
         let pressed = cx.subscribe(&answers, |this, _, pressed: &Pressed, cx| {
             this.said = Some(pressed.0);
             cx.notify();
         });
-        ReadyCard { cards, answers, said: None, _pressed: pressed }
+        ReadyCard { cards, answers, thread, said: None, _pressed: pressed }
     }
 }
 
@@ -155,6 +159,6 @@ impl Render for ReadyCard {
             .child(head)
             .child(about)
             .child(foot);
-        div().size_full().p(look.length(token::SPACE_4)).flex().flex_col().child(self.cards.clone()).child(labelled(card, Role::Group, words::get("ready.state")))
+        div().size_full().p(look.length(token::SPACE_4)).flex().flex_col().child(self.cards.clone()).child(labelled(card, Role::Group, words::get("ready.state"))).child(self.thread.clone())
     }
 }

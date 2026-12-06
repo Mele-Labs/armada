@@ -29,6 +29,7 @@ mod ready;
 #[allow(dead_code)]
 mod settings;
 mod shell;
+mod thread;
 mod web;
 pub mod words;
 

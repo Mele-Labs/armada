@@ -1,7 +1,7 @@
 //! How the row draws: its controls as Classic's answers, More's menu and a control's moves under them, and while one
 //! is carried, the control under the pointer and the line where it would land.
 
-use gpui::{anchored, canvas, deferred, div, prelude::*, AnyElement, Context, DispatchPhase, Div, FontWeight, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Role, SharedString, Window};
+use gpui::{anchored, canvas, deferred, div, prelude::*, AnyElement, App, Context, DispatchPhase, Div, FontWeight, Hsla, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Role, SharedString, Window};
 
 use super::super::gesture::Lift;
 use super::super::menu::{item, menu_box, moves};
@@ -15,7 +15,8 @@ use crate::look::{token, Look};
 use crate::{prefs, words};
 
 /// A control's face, as Classic draws an answer: the word, with More's glyph after it and any other glyph before.
-fn face(control: &Control, more: bool, look: &Look) -> Div {
+/// `own` is the label and colour he set on it, which draw over its word and its kind's ground.
+fn face(control: &Control, more: bool, own: &Own, look: &Look) -> Div {
     let base = div()
         .flex_none()
         .flex()
@@ -33,12 +34,29 @@ fn face(control: &Control, more: bool, look: &Look) -> Div {
         Kind::Approve => (token::STATUS_COMPLETED_SUCCESS, token::STATUS_COMPLETED_SUCCESS, token::FG_INVERSE),
         Kind::Secondary => (token::BG_OVERLAY, token::BORDER_STRONG, token::FG_DEFAULT),
     };
+    let ink = if own.ground.is_some() { token::FG_INVERSE } else { ink };
     let glyph = control.icon.map(|name| icon(look, name, look.color(if more { token::FG_MUTED } else { ink })));
-    let base = base.bg(look.color(ground)).border_color(look.color(edge)).text_color(look.color(ink));
+    let (ground, edge) = own.ground.map_or((look.color(ground), look.color(edge)), |own| (own, own));
+    let base = base.bg(ground).border_color(edge).text_color(look.color(ink));
     if more {
-        base.child(words::get(control.id)).children(glyph)
+        base.child(own.label.clone()).children(glyph)
     } else {
-        base.children(glyph).child(words::get(control.id))
+        base.children(glyph).child(own.label.clone())
+    }
+}
+
+/// What he set on a control's fields: its label, and its colour where he chose one.
+pub(super) struct Own {
+    label: SharedString,
+    ground: Option<Hsla>,
+}
+
+impl ButtonRow {
+    fn own(&self, id: &'static str, look: &Look, cx: &App) -> Own {
+        let customise = self.customise.read(cx);
+        let label = SharedString::from(customise.text_field(id, "label", words::get(id)).to_string());
+        let ground = customise.field(id, "colour").and_then(|value| value.as_str()).and_then(|name| look.color_named(name).ok());
+        Own { label, ground }
     }
 }
 
@@ -80,7 +98,7 @@ impl Render for ButtonRow {
             row = row.child(self.follow(cx));
         }
         if let Some(lift) = &self.lift {
-            row = row.children(self.ghost(lift, &look));
+            row = row.children(self.ghost(lift, &look, cx));
         }
         labelled(row, Role::Toolbar, words::get(self.spec.name))
     }
@@ -98,7 +116,9 @@ impl ButtonRow {
         let hover = look.color(token::BG_HOVER);
         let lit = look.color(token::ACCENT);
         let spots = self.spots.clone();
-        let mut button = face(control, more, look)
+        let own = self.own(id, look, cx);
+        let name = own.label.clone();
+        let mut button = face(control, more, &own, look)
             .id(SharedString::from(id))
             .cursor_pointer()
             .focus_visible(move |style| style.border_color(lit))
@@ -133,7 +153,7 @@ impl ButtonRow {
         if let Some(handle) = self.handle(id) {
             button = button.track_focus(handle);
         }
-        labelled(button, Role::Button, words::get(id)).into_any_element()
+        labelled(button, Role::Button, name).into_any_element()
     }
 
     fn more_menu(&self, placed: &Placed, active: usize, carried: Option<&'static str>, look: &Look, cx: &mut Context<Self>) -> AnyElement {
@@ -157,7 +177,8 @@ impl ButtonRow {
         for (at, id) in placed.slot(self.spec.more).iter().copied().enumerate() {
             let Some(control) = self.spec.control(id) else { continue };
             let spots = self.spots.clone();
-            let one = item(look, SharedString::from(format!("more-{id}")), words::get(id), control.icon, at == active && self.moves.is_none())
+            let name = self.own(id, look, cx).label;
+            let one = item(look, SharedString::from(format!("more-{id}")), name.clone(), control.icon, at == active && self.moves.is_none())
                 .when(carried == Some(id), |one| one.opacity(opacity))
                 .tooltip(tip(words::get(control.tip)))
                 .relative()
@@ -165,7 +186,7 @@ impl ButtonRow {
                 .on_mouse_down(MouseButton::Left, cx.listener(move |this, event, _, cx| this.down(id, event, cx)))
                 .on_click(cx.listener(move |this, event, window, cx| this.clicked(id, event, window, cx)))
                 .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &MouseDownEvent, window, cx| this.open_moves(id, event.position, window, cx)));
-            list = list.child(labelled(one, Role::MenuItem, words::get(id)));
+            list = list.child(labelled(one, Role::MenuItem, name));
         }
         // No position: anchored stands where its parent lays it out, under More, and is kept in the window.
         let list = labelled(list, Role::Menu, words::get(self.spec.more));
@@ -226,9 +247,9 @@ impl ButtonRow {
     }
 
     /// The carried control under the pointer, and the line where it would land.
-    fn ghost(&self, lift: &Lift, look: &Look) -> Vec<AnyElement> {
+    fn ghost(&self, lift: &Lift, look: &Look, cx: &App) -> Vec<AnyElement> {
         let Some(control) = self.spec.control(lift.id) else { return Vec::new() };
-        let carried = face(control, false, look).opacity(prefs::get().button_row.lifted_opacity).shadow(look.shadows(token::SHADOW_OVERLAY));
+        let carried = face(control, false, &self.own(lift.id, look, cx), look).opacity(prefs::get().button_row.lifted_opacity).shadow(look.shadows(token::SHADOW_OVERLAY));
         let mut drawn = vec![div().absolute().child(deferred(anchored().position(lift.pointer - lift.grip).child(carried)).with_priority(3)).into_any_element()];
         if let Some(line) = self.line {
             let bar = div().w(line.size.width).h(line.size.height).rounded(look.length(token::RADIUS_SM)).bg(look.color(token::ACCENT));
