@@ -1186,6 +1186,18 @@ Bridge's half is `"withdrawn"` in `DraftHow` in `classic-final:packages/protocol
 **Skew.** As above.
 **The event stream.** No new event: either way of withdrawing publishes `session.changed`, as an answer does. The open risk below is neither better nor worse.
 
+## A quiz round withdrawn: `withdraw_quiz`
+
+`docs/concepts/quiz.md`.
+**One operation**: a new route and its body; no event kind, no enum value and no field on an existing type. The protocol ID moves with `crates/ipc/src`, the operation file and the route table.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `withdraw_quiz` (`POST /sessions/withdraw_quiz`, `agent_access = "Yes"`) | An agent writes | `WithdrawQuiz` `{ round, session_id? }`, `round` the id `quiz` answered with or the item's `quiz:<round>`; answers the `SessionRecord`, or through the door a receipt `{ session_id, withdrawn }`. 422 `fleet.quiz_withdraw_not_open` for another job's round, one answered, dismissed or withdrawn, or an unknown id, with nothing written |
+
+**Skew.** As above.
+**The event stream.** No new event: it publishes `session.changed`, as an answer does.
+
 ## A Job an agent started waits in its parent's Needs you: `held_child`, `queued` and `started`
 
 Since 28 Oct 2026. `docs/concepts/session.md`, *A Job an agent started*.

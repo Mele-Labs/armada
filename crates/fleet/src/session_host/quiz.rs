@@ -30,6 +30,8 @@ const QUIZ_SETTLED: &str = "fleet.quiz_settled";
 const QUIZ_DISCUSS_BLANK: &str = "fleet.quiz_discuss_blank";
 /// The page would not keep. A 500.
 const QUIZ_UNKEPT: &str = "fleet.quiz_unkept";
+/// A round to withdraw that is not open on this job. A 422.
+const QUIZ_WITHDRAW_NOT_OPEN: &str = "fleet.quiz_withdraw_not_open";
 /// Quizzes are switched off in Settings (`features.quizzes`). A 422.
 const QUIZZES_OFF: &str = "fleet.quizzes_off";
 
@@ -355,6 +357,40 @@ impl Fleet {
         Ok(())
     }
 
+    /// `withdraw_quiz`: the Job takes back an open round of its own. The round is kept as ended with nothing answered, as
+    /// his Dismiss keeps it, and the Job is sent nothing since it withdrew it. **Only an open round of this job**, placed
+    /// by the connection as `quiz` places it.
+    pub async fn quiz_round_withdrawn(&self, caller: Option<api::Caller>, withdraw: ipc::WithdrawQuiz) -> Result<SessionRecord, Refusal> {
+        let named = withdraw.round.trim().strip_prefix(QUIZ_ITEM_PREFIX).unwrap_or(withdraw.round.trim()).trim().to_string();
+        let id = caller
+            .and_then(|caller| self.session_holding(&caller))
+            .or_else(|| withdraw.session_id.map(|named| named.as_str().trim().to_string()))
+            .filter(|id| !id.is_empty())
+            .ok_or_else(|| self.hosted_refusal(QUIZ_UNNAMED, "a quiz round to withdraw needs a job, and this call places none"))?;
+        if self.store().lock().await.session(&id).map_err(|why| self.ledger_fault(why))?.is_none() {
+            return Err(self.hosted_refusal(QUIZ_UNNAMED, "a quiz round to withdraw needs a job Fleet knows"));
+        }
+        let not_open = || {
+            self.hosted_refusal(
+                QUIZ_WITHDRAW_NOT_OPEN,
+                &format!("this job has no open quiz round {named}. Name the round id quiz gave you, for a round not yet answered, dismissed or withdrawn"),
+            )
+        };
+        // Held as an answer holds it, so his answer and this cannot both settle the round.
+        let _settling = self.hosts().settling(&id, &format!("{QUIZ_ITEM_PREFIX}{named}")).ok_or_else(not_open)?;
+        let round = self.store().lock().await.quiz_round(&id, &named).map_err(|why| self.ledger_fault(why))?;
+        let Some(round) = round.filter(|round| round.answered_at.is_none()) else { return Err(not_open()) };
+        let unkept = |why: ipc::Unencodable| self.hosted_fault(QUIZ_UNKEPT, &format!("the withdrawal could not be kept: {why}"));
+        let (answers, ending) = (ipc::encode(&Vec::<QuizAnswer>::new()).map_err(unkept)?, ipc::encode(&QuizEnd::Dismissed).map_err(unkept)?);
+        let at = self.instant().as_str().to_string();
+        let kept = self.store().lock().await.answer_quiz_round(&id, &round.id, &at, &answers, &ending).map_err(|why| self.ledger_fault(why))?;
+        if !kept {
+            return Err(not_open());
+        }
+        self.quiz_page_kept(&id, &round.quiz).await;
+        self.published_hosted(&id).await
+    }
+
     /// `answer_quiz_round`: keep his answers and how he ended the round, rewrite the page, and tell the Job in one
     /// message. **The message goes first**, so a Job that cannot be told leaves the round open. Wrap up marks the page
     /// as one thing to review.
@@ -442,7 +478,7 @@ impl Fleet {
 
     /// The quiz's page, written from its rounds as a block document and kept as its next revision, as a `write_document`
     /// revision is: nothing in the Job's checkout. A page that could not be kept is left as it was.
-    async fn quiz_page_kept(self: &Arc<Self>, id: &str, quiz: &str) {
+    async fn quiz_page_kept(&self, id: &str, quiz: &str) {
         let rounds = self.store().lock().await.quiz_rounds(id, Some(quiz), false).unwrap_or_default();
         let Some(newest) = rounds.last() else { return };
         let rows = rows_of(&rounds);

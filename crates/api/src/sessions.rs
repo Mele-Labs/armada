@@ -515,6 +515,26 @@ pub(crate) async fn withdraw_draft(
     }
 }
 
+/// A session takes back a round of a quiz it opened. 200 with the row, or a [`Receipt`] through the door; 422 for a round
+/// that is not this session's or not open, or a call that places no session. **The session is placed by the connection**.
+pub(crate) async fn withdraw_quiz(
+    State(served): State<Served>,
+    door: Option<Extension<DoorCalled>>,
+    body: Bytes,
+) -> Response {
+    let withdraw: ipc::WithdrawQuiz = match ipc::decode_body("a quiz round to withdraw", &body) {
+        Ok(withdraw) => withdraw,
+        Err(why) => return undecodable(&why.to_string(), served.run_id()),
+    };
+    match served.sessions().withdraw_quiz(crate::acting::asking(), withdraw.clone()).await {
+        Ok(record) if door.is_some() => {
+            answer(StatusCode::OK, &Receipt::quiz_withdrawn(&record, &withdraw), served.run_id())
+        }
+        Ok(record) => answer(StatusCode::OK, &record, served.run_id()),
+        Err(refusal) => refused(refusal),
+    }
+}
+
 /// The person closed a session's window. 200 with the row; 422 for a session Fleet does not know.
 pub(crate) async fn window_closed(
     State(served): State<Served>,
