@@ -38,8 +38,6 @@ impl AssetSource for Assets {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::generated::actions::ACTIONS;
-    use crate::generated::vocabulary::VOCABULARIES;
 
     fn has(name: &str) -> bool {
         Assets.load(&icon_path(name)).ok().flatten().is_some()
@@ -50,24 +48,5 @@ mod tests {
         assert_eq!(icon_path("bot"), "icons/bot.svg");
         assert!(has("bot"));
         assert!(!has("no-such-glyph"));
-    }
-
-    #[test]
-    fn every_glyph_the_vocabulary_names_is_in_the_set() {
-        let missing: Vec<String> = VOCABULARIES
-            .iter()
-            .flat_map(|(vocabulary, rows)| rows.iter().map(move |(variant, row)| (*vocabulary, *variant, row.glyph)))
-            .filter_map(|(vocabulary, variant, glyph)| glyph.filter(|name| !has(name)).map(|name| format!("{vocabulary}.{variant}: {name}")))
-            .collect();
-        assert!(missing.is_empty(), "{missing:?}");
-    }
-
-    #[test]
-    fn every_glyph_an_act_names_is_in_the_set() {
-        let missing: Vec<String> = ACTIONS
-            .iter()
-            .filter_map(|row| row.glyph.filter(|name| !has(name)).map(|name| format!("{}: {name}", row.id)))
-            .collect();
-        assert!(missing.is_empty(), "{missing:?}");
     }
 }

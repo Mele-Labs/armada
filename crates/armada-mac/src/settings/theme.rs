@@ -8,8 +8,8 @@ use std::rc::Rc;
 use std::sync::OnceLock;
 
 use gpui::{
-    anchored, canvas, deferred, div, point, prelude::*, px, svg, AnyElement, App, Bounds, Context, FocusHandle, FontWeight, Hsla, Keystroke, MouseButton,
-    Pixels, Role, ScrollHandle, SharedString, Window,
+    anchored, canvas, deferred, div, point, prelude::*, svg, AnyElement, App, Bounds, Context, FocusHandle, FontWeight, Hsla, Keystroke, MouseButton,
+    Pixels, Point, Role, ScrollHandle, SharedString, Window,
 };
 
 use super::overlay::SettingsOverlay;
@@ -17,6 +17,7 @@ use super::view::{bounds_of, card, ringed};
 use crate::assets::icon_path;
 use crate::labels::labelled;
 use crate::look::{catalogue, token, Choice, Look, Token, Tone};
+use crate::words;
 
 /// What a strip previews a theme by, in the order it is drawn (`packages/tokens/themes/swatch.mjs`).
 const SWATCH: [Token; 8] = [
@@ -31,7 +32,9 @@ const SWATCH: [Token; 8] = [
 ];
 
 /// The field's name, and the list's.
-pub const NAME: &str = "Theme";
+pub fn name() -> &'static str {
+    words::get("theme.title")
+}
 
 /// How many rows the list shows before it scrolls.
 const ROWS_SHOWN: f32 = 8.;
@@ -47,7 +50,7 @@ fn strip_of(look: &Look) -> Vec<Hsla> {
 fn shipped() -> &'static [(String, String, Tone, Vec<Hsla>)] {
     static SHIPPED: OnceLock<Vec<(String, String, Tone, Vec<Hsla>)>> = OnceLock::new();
     SHIPPED.get_or_init(|| {
-        let mut all = vec![("dark".to_string(), "Dark".to_string(), Tone::Dark, strip_of(&Look::dark())), ("light".to_string(), "Light".to_string(), Tone::Light, strip_of(&Look::light()))];
+        let mut all = vec![("dark".to_string(), words::get("theme.dark").to_string(), Tone::Dark, strip_of(&Look::dark())), ("light".to_string(), words::get("theme.light").to_string(), Tone::Light, strip_of(&Look::light()))];
         for one in catalogue() {
             if let Some(look) = Look::catalogue(&one.id) {
                 all.push((one.id.clone(), one.title.clone(), one.tone, strip_of(&look)));
@@ -75,7 +78,7 @@ pub fn groups(mods: &[(String, Option<Vec<Hsla>>)]) -> Vec<(&'static str, Vec<Of
         own.into_iter().chain(rest).collect::<Vec<_>>()
     };
     let from_mods = mods.iter().map(|(name, strip)| Offered { id: name.clone(), title: name.strip_prefix(BUILT_IN).unwrap_or(name).to_string(), strip: strip.clone() }).collect();
-    vec![("Dark", of(Tone::Dark, "dark")), ("Light", of(Tone::Light, "light")), ("From mods", from_mods)].into_iter().filter(|(_, choices)| !choices.is_empty()).collect()
+    vec![(words::get("theme.group.dark"), of(Tone::Dark, "dark")), (words::get("theme.group.light"), of(Tone::Light, "light")), (words::get("theme.group.mods"), from_mods)].into_iter().filter(|(_, choices)| !choices.is_empty()).collect()
 }
 
 /// The groups narrowed to the titles holding `needle`, and a group left with none dropped.
@@ -219,7 +222,7 @@ impl SettingsOverlay {
                     Err(why) => {
                         if !this.open {
                             let told = why.clone();
-                            cx.defer(move |cx| told.tell("The theme was not saved", cx));
+                            cx.defer(move |cx| told.tell(words::get("theme.not_saved"), cx));
                         }
                         this.theme.refused = Some(why.said);
                         let was = this.wire.theme(cx);
@@ -238,7 +241,7 @@ impl SettingsOverlay {
     fn reveal_theme_row(&mut self) {
         let (Some(list), Some(row)) = (*self.theme.list.borrow(), self.theme.rows.borrow().get(&self.theme.active).copied()) else {
             if self.theme.active == 0 {
-                self.theme.scroll.set_offset(point(px(0.), px(0.)));
+                self.theme.scroll.set_offset(Point::default());
             }
             return;
         };
@@ -317,7 +320,7 @@ impl SettingsOverlay {
         self.theme.selected = false;
         self.theme.open = true;
         self.theme.active = 0;
-        self.theme.scroll.set_offset(point(px(0.), px(0.)));
+        self.theme.scroll.set_offset(Point::default());
     }
 
     pub fn render_theme(&self, look: &Look, window: &Window, cx: &Context<Self>) -> AnyElement {
@@ -388,20 +391,20 @@ impl SettingsOverlay {
             window,
         );
         let list = (self.theme.open && focused && !shown.is_empty() && !off).then(|| self.theme_list(&shown, &word, look, window, cx));
-        let label = div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_MUTED)).child(NAME);
+        let label = div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_MUTED)).child(name());
         let body = div()
             .flex()
             .flex_col()
             .gap(look.length(token::SPACE_1))
             .child(label)
-            .child(labelled(field, Role::ComboBox, NAME))
+            .child(labelled(field, Role::ComboBox, name()))
             .children(list)
             .children(self.theme.refused.clone().map(|said| labelled(super::view::refusal(look, said.clone()).id("theme-refused"), Role::Alert, said)));
-        labelled(card(look, "card-theme", NAME, None, vec![body.into_any_element()]), Role::Region, NAME).into_any_element()
+        labelled(card(look, "card-theme", name(), None, vec![body.into_any_element()]), Role::Region, name()).into_any_element()
     }
 
     fn theme_list(&self, shown: &[(&'static str, Vec<Offered>)], word: &str, look: &Look, window: &Window, cx: &Context<Self>) -> AnyElement {
-        let wide = bounds_of(window, cx, Role::ComboBox, NAME).map_or(look.length(token::W_PROPOSAL_SETTINGS), |bounds| bounds.size.width);
+        let wide = bounds_of(window, cx, Role::ComboBox, name()).map_or(look.length(token::W_PROPOSAL_SETTINGS), |bounds| bounds.size.width);
         let rows = self.theme.rows.clone();
         rows.borrow_mut().clear();
         let mut at = 0;
@@ -472,7 +475,7 @@ impl SettingsOverlay {
             .child(canvas(move |bounds, _, _| *measured.borrow_mut() = Some(bounds), |_, _, _, _| {}).absolute().top_0().left_0().size_full())
             .children(children);
         // Over what follows the field, as Classic's list floats under it; the field keeps the keys.
-        div().h_0().child(deferred(anchored().child(labelled(list, Role::ListBox, NAME))).with_priority(3)).into_any_element()
+        div().h_0().child(deferred(anchored().child(labelled(list, Role::ListBox, name()))).with_priority(3)).into_any_element()
     }
 }
 

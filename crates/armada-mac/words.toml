@@ -1,0 +1,20 @@
+# Every word Armada shows, by id. A view asks `words::get("theme.title")`; it never spells a word itself.
+#
+# To rename one, put the same id with your own word in `~/Library/Application Support/Armada/words.toml`.
+# What that file says wins; an id it leaves out keeps the word here.
+
+[window]
+title = "Armada"
+
+[theme]
+# The section's name, its field's and its list's.
+title = "Theme"
+# Armada's own two themes.
+dark = "Dark"
+light = "Light"
+# The list's groups.
+group.dark = "Dark"
+group.light = "Light"
+group.mods = "From mods"
+# Under the field when the pick could not be kept.
+not_saved = "The theme was not saved"

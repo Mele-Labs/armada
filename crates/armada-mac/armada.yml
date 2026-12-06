@@ -1,0 +1,23 @@
+# Armada, the Mac app: a Cargo workspace of its own outside the root's (`exclude` in the root Cargo.toml), as
+# bridge-native is, so the root's `build` and `test` cannot reach it. Its tests run from here:
+# `armada check crates/armada-mac:test <name>`, or `crates/armada-mac:test --changed`.
+version: 1
+id: armada-mac
+
+# No `depends_on`, for bridge-native's reason: `crates/ipc`, `crates/config`, `crates/store` and
+# `packages/tokens` are read here, and a hit would put gpui into the pre-PR run of every change to them.
+
+checks:
+  test:
+    # Its own manifest and lockfile, hence `--locked`. `--lib`: `src/main.rs` only starts the app.
+    run: cargo nextest run --locked --manifest-path Cargo.toml --lib --test-threads ${width}
+    one_test:
+      run: cargo nextest run --locked --manifest-path Cargo.toml --lib --test-threads ${width} -E test(/(^|::){}(::|$)/)
+    # **`pre_pr`, never a gate**: gpui builds on no Linux runner, and no CI job runs this crate yet.
+    runs_at: pre_pr
+    when:
+      - "src/**"
+      - "words.toml"
+      - "build.rs"
+      - "Cargo.toml"
+      - "Cargo.lock"
