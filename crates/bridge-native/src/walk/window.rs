@@ -1216,6 +1216,11 @@ mod tests {
     }
 
     #[gpui::test]
+    fn the_side_job_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "native-side-job");
+    }
+
+    #[gpui::test]
     fn the_ready_to_try_work_repo_walk_plays_to_its_end(cx: &mut TestAppContext) {
         plays(cx, "native-ready-to-try-work-repo");
     }
