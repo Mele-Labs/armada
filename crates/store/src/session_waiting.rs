@@ -68,6 +68,8 @@ pub struct KeptApproval {
     pub item_id: String,
     pub text: String,
     pub at: String,
+    /// When what he approved was raised, RFC3339. Absent for an Approve kept before this was written.
+    pub raised_at: Option<String>,
 }
 
 /// A project's first mate's reading of one open ask of a Job, kept apart from the Job's own so its `waiting_for` never
@@ -500,11 +502,11 @@ impl Store {
         let doing = "reading what he approved from a job's waiting list";
         let mut statement = self
             .conn
-            .prepare("SELECT item_id, text, at FROM session_waiting_approvals WHERE session_id = ?1 ORDER BY at, rowid")
+            .prepare("SELECT item_id, text, at, raised_at FROM session_waiting_approvals WHERE session_id = ?1 ORDER BY at, rowid")
             .map_err(fault(doing))
             .map_err(WriteError::Database)?;
         let rows = statement
-            .query_map([session_id], |row| Ok(KeptApproval { item_id: row.get(0)?, text: row.get(1)?, at: row.get(2)? }))
+            .query_map([session_id], |row| Ok(KeptApproval { item_id: row.get(0)?, text: row.get(1)?, at: row.get(2)?, raised_at: row.get(3)? }))
             .map_err(fault(doing))
             .map_err(WriteError::Database)?;
         rows.collect::<Result<_, _>>()
@@ -517,8 +519,8 @@ impl Store {
     pub fn keep_approval(&self, session_id: &str, approval: &KeptApproval) -> Result<(), WriteError> {
         self.conn
             .execute(
-                "INSERT OR IGNORE INTO session_waiting_approvals (session_id, item_id, text, at) VALUES (?1, ?2, ?3, ?4)",
-                params![session_id, approval.item_id, approval.text, approval.at],
+                "INSERT OR IGNORE INTO session_waiting_approvals (session_id, item_id, text, at, raised_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![session_id, approval.item_id, approval.text, approval.at, approval.raised_at],
             )
             .map(|_| ())
             .map_err(fault("keeping his approval of a preview"))
@@ -532,8 +534,8 @@ impl Store {
         let kept = (|| {
             let transaction = self.conn.transaction()?;
             transaction.execute(
-                "INSERT OR IGNORE INTO session_waiting_approvals (session_id, item_id, text, at) VALUES (?1, ?2, ?3, ?4)",
-                params![session_id, approval.item_id, approval.text, approval.at],
+                "INSERT OR IGNORE INTO session_waiting_approvals (session_id, item_id, text, at, raised_at) VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![session_id, approval.item_id, approval.text, approval.at, approval.raised_at],
             )?;
             transaction.execute(
                 "INSERT OR IGNORE INTO session_waiting_dismissed (session_id, item_id) VALUES (?1, ?2)",

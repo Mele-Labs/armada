@@ -70,8 +70,8 @@ pub struct KeptPlanGroup {
     pub issue: Option<String>,
     /// The last edit seen under one of the paths.
     pub worked_at: Option<String>,
-    /// When the group was first recorded, kept through every later version. Absent for one kept before
-    /// this was.
+    /// When the group's gate opened, kept through every later version that leaves the gate be; a gate put on or
+    /// changed on an older group opens when that version is recorded. Absent for one kept before this was.
     pub added_at: Option<String>,
     pub tasks: Vec<KeptPlanTask>,
     /// The titles of the sketches shown beside the group, as the agent named them.
