@@ -168,6 +168,31 @@ async fn a_note_without_a_crop_has_no_screenshot_line_and_the_next_picture_skips
 }
 
 #[tokio::test]
+async fn notes_on_one_window_share_its_one_picture_and_each_names_its_ring() {
+    let rig = rig_fitted(|_| {});
+    a_repository(&rig);
+    let id = rig.start().await;
+
+    Arc::clone(&rig.fleet)
+        .send_session_notes(SendSessionNotes {
+            session_id: id.clone(),
+            notes: vec![
+                walk_note(&id, "too wide", "Other commands, 16.1% of the burn", "armada://walk/usage", "b25l"),
+                walk_note(&id, "wrong colour", "Zebra crossings, 4", "armada://walk/usage", "b25l"),
+                walk_note(&id, "say which", "Other commands, 16.1% of the burn", "armada://walk/usage", "b25l"),
+            ],
+        })
+        .await
+        .expect("taken");
+
+    let turn = turn_of(&rig).await;
+    assert_eq!(turn.matches(r#""type":"image""#).count(), 1, "one picture for the window: {turn}");
+    for ring in 1..=3 {
+        assert!(turn.contains(&format!("image 1 of this message, the whole window, ring {ring} marks")), "ring {ring} on image 1: {turn}");
+    }
+}
+
+#[tokio::test]
 async fn no_notes_are_refused_and_send_nothing() {
     let rig = rig_fitted(|_| {});
     a_repository(&rig);
