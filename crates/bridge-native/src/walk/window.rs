@@ -1240,4 +1240,9 @@ mod tests {
     fn the_withdrawn_build_walk_plays_to_its_end(cx: &mut TestAppContext) {
         plays(cx, "ready-to-try-withdrawn");
     }
+
+    #[gpui::test]
+    fn the_cockpit_home_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "cockpit-home");
+    }
 }
