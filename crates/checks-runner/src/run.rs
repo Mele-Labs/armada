@@ -29,7 +29,7 @@ use std::io::Write;
 use std::path::Path;
 use std::process::Stdio;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tokio::io::{AsyncRead, AsyncReadExt};
 use tokio::process::Command;
@@ -282,17 +282,18 @@ pub async fn run_words<S: std::future::Future<Output = Stop>>(
         Writing::Fresh(path) => Live::create(path),
         Writing::Appending(path) => Live::append(path),
     });
+    let locked = LockWait::default();
     let finished = {
         let mut reading = std::pin::pin!(async {
             let (_, _, status) = tokio::try_join!(
-                pumped(&mut stdout, &mut out, &live),
-                pumped(&mut stderr, &mut err, &live),
+                pumped(&mut stdout, &mut out, &live, &locked),
+                pumped(&mut stderr, &mut err, &live, &locked),
                 child.wait(),
             )?;
             Ok::<std::process::ExitStatus, std::io::Error>(status)
         });
         tokio::select! {
-            ran = tokio::time::timeout(budget, &mut reading) => Some(ran),
+            ran = within(budget, &locked, &mut reading) => Some(ran),
             how = stop => match how {
                 Stop::Force => None,
                 // Asked to go: the group is told, and what it prints on the way out is kept.
@@ -350,11 +351,13 @@ async fn pumped<R: AsyncRead + Unpin>(
     from: &mut R,
     into: &mut Vec<u8>,
     live: &Mutex<Option<Live>>,
+    locked: &LockWait,
 ) -> std::io::Result<()> {
     let mut chunk = [0u8; 8 * 1024];
     let mut without = WithoutRunning::default();
     loop {
         let read = from.read(&mut chunk).await?;
+        locked.saw(&chunk[..read]);
         let kept = if read == 0 {
             without.finish()
         } else {
@@ -373,6 +376,52 @@ async fn pumped<R: AsyncRead + Unpin>(
         if read == 0 {
             return Ok(());
         }
+    }
+}
+
+/// What cargo prints when another process holds the build directory or the package cache, and it waits for it.
+const LOCK_WAIT: &[u8] = b"Blocking waiting for file lock";
+
+/// How long the run has waited on a lock another process holds, which its budget does not charge it for
+/// (bug armada-5094): a Check queued behind a Job build Fleet paused for memory compiled nothing in 900 s and
+/// was killed. The wait runs from cargo's [`LOCK_WAIT`] line to the next thing the run prints.
+#[derive(Default)]
+struct LockWait(Mutex<(Option<Instant>, Duration)>);
+
+impl LockWait {
+    fn saw(&self, chunk: &[u8]) {
+        let Ok(mut held) = self.0.lock() else { return };
+        let (since, waited) = &mut *held;
+        let now = Instant::now();
+        if chunk.windows(LOCK_WAIT.len()).any(|window| window == LOCK_WAIT) {
+            since.get_or_insert(now);
+        } else if let Some(from) = since.take() {
+            *waited += now - from;
+        }
+    }
+
+    fn waited(&self) -> Duration {
+        let Ok(held) = self.0.lock() else { return Duration::ZERO };
+        held.1 + held.0.map_or(Duration::ZERO, |from| from.elapsed())
+    }
+}
+
+/// `reading`, or `Err` once it has run `budget` past the time it waited on a lock. That wait is forgiven up to
+/// one more `budget`, so a lock whose holder never lets go still ends the run.
+async fn within<F: std::future::Future>(budget: Duration, locked: &LockWait, reading: F) -> Result<F::Output, ()> {
+    let started = tokio::time::Instant::now();
+    let clock = async {
+        loop {
+            let deadline = started + budget + locked.waited().min(budget);
+            if tokio::time::Instant::now() >= deadline {
+                return;
+            }
+            tokio::time::sleep_until(deadline).await;
+        }
+    };
+    tokio::select! {
+        ran = reading => Ok(ran),
+        () = clock => Err(()),
     }
 }
 
