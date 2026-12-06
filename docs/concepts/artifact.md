@@ -339,6 +339,7 @@ When it is kept, each action with no id, an id an earlier action holds, an act o
 `In the page <path>, action "<label>" will not run: <why>.`
 
 **Rule.** A `message` press sends the Job, as his message, `He pressed "<label>" on <item> in "<title>".`, the row's text on the next line, and his words after.
+The kit opens a box for his words before it sends a `message` press, unless the action carries `words="none"`, which sends it at once.
 
 **Rule.** A `start` press starts a Job at once, as his own start from the dispatch sheet does.
 It is held on no start card, since the button is his press.
