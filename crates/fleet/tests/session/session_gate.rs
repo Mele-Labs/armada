@@ -260,6 +260,18 @@ fn a_keeper_is_found_by_the_socket_it_serves() {
     assert_eq!(keeper_in(listing, "/k/c.sock"), None);
 }
 
+#[test]
+fn a_keeper_is_found_by_a_socket_whose_path_has_a_space() {
+    use fleet::session_host::following::keeper_in;
+    let at = "/Users/me/Library/Application Support/Armada/sessions";
+    let listing = format!(
+        "  41 /bin/zsh -l\n 977 armada session-keep {at}/a.sock {at}/a.spool 600 -- claude\n 978 armada session-keep {at}/b.sock {at}/b.spool 600 -- claude\n"
+    );
+    assert_eq!(keeper_in(&listing, &format!("{at}/b.sock")), Some(978));
+    assert_eq!(keeper_in(&listing, &format!("{at}/b")), None, "a path is matched whole, not as a prefix");
+    assert_eq!(keeper_in(&listing, &format!("{at}/c.sock")), None);
+}
+
 #[tokio::test]
 async fn a_slot_is_read_through_the_keeper_when_fleet_holds_no_pid_for_the_agent() {
     let peers = Placing::nothing();
