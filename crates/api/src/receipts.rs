@@ -259,6 +259,10 @@ impl<'a> Receipt<'a> {
         Receipt::of(record, Set::Withdrawn { withdrawn: withdraw.draft.trim() })
     }
 
+    pub(crate) fn quiz_withdrawn(record: &'a SessionRecord, withdraw: &'a ipc::WithdrawQuiz) -> Self {
+        Receipt::of(record, Set::Withdrawn { withdrawn: withdraw.round.trim() })
+    }
+
     pub(crate) fn prototype(record: &'a SessionRecord, show: &'a ipc::ShowPrototype) -> Self {
         Receipt::of(record, Set::Part { part: show.scene.trim().to_string() })
     }

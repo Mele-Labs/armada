@@ -662,6 +662,11 @@ const ROUTES: &[Route] = &[
         path: "/sessions/withdraw_draft",
     },
     Route {
+        operation: "withdraw_quiz",
+        method: "POST",
+        path: "/sessions/withdraw_quiz",
+    },
+    Route {
         operation: "handoff_brief",
         method: "POST",
         path: "/sessions/handoff_brief",

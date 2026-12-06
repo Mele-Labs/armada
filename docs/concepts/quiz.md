@@ -60,6 +60,9 @@ Why: his answers are the decision, and he said he should not have to approve the
 **Rule.** Once the quiz is answered, the agent sends `quiz` with only `quiz` and `summary` to put its summary at the top of the page. Nothing is asked.
 Why: Fleet's message at Wrap up tells it to, and a call it is told to make is never refused.
 
+**Rule.** The agent takes back a round it opened with `withdraw_quiz`, naming the round id `quiz` answered with, when the round no longer applies. The round leaves his Needs you list and the Job's open asks, and the Job is sent nothing. A round that is not the Job's, or is answered, dismissed or withdrawn already, is refused with the reason.
+Why: two open rounds block him, and until now only he could close one (`armada-jywx`).
+
 ## One-off questions
 
 A single AskUserQuestion outside a quiz gets the same card, with no page and no round end (the owner, 1 Dec 2026).
