@@ -218,8 +218,13 @@ When the new app's crate is in the tree, `cargo build --release --manifest-path 
 It runs when that crate, a crate it links by path, `packages/tokens/`, `packages/brand/` or the root `Cargo.toml` moved since the last build.
 The app speaks no wire yet, so its stamp holds no protocol.
 **A build that fails is one warning and the restart goes on**, so the new app never costs him his Fleet or Bridge.
-After the native Bridge, a running `armada-mac` is quit, and the build is copied to `Armada/armada-mac/armada-mac` and opened from there.
-Its output goes to `~/Library/Logs/Armada/armada-mac.log`.
+After the native Bridge, a running one is quit by its bundle id, `dev.armada.mac`, and never by process name, since the native Bridge's binary is named Armada too.
+`scripts/mac-app` then makes `Armada/armada-mac/Armada.app` from the build: the binary renamed to `Contents/MacOS/Armada`, an `Info.plist` naming it Armada under `dev.armada.mac`, `packages/brand/macos/AppIcon.icns` for its icon until the new app has a logo of its own, and a signature from `scripts/signing-identity`.
+It is a script of its own because `scripts/native-app` carries the native Bridge's `armada://` scheme, privacy reasons, tones and Armada Voice, none of which the new app has.
+The restart opens that bundle with `open`, so the Dock shows its name and icon.
+Its output goes to `~/Library/Logs/Armada/armada-mac.log`, which `open --stdout` and `--stderr` append to.
+If the old app has not quit after five seconds, the restart warns, leaves the bundle as it is and goes on.
+A bare `Armada/armada-mac/armada-mac` from before it was a bundle is removed, and a process of that name quit, once.
 The output's second-last line says whether it opened.
 
 **Each of the cargo builds drops what it superseded**, through `scripts/prune-build`.
