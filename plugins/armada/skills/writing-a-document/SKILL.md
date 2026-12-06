@@ -110,6 +110,21 @@ or stops is a `message` button whose label says what you will do, such as
 `Merge it`, and you do it when the message arrives. Fleet names each action
 that will not run when it keeps the page.
 
+## Ticks on a row
+
+A tick is a box he ticks, such as a Keep column. It messages nobody: his press
+saves the page as his own revision with `checked` added or taken off that tag,
+and you are not woken. Read it with `get_artifact`, which returns the newest
+revision with each `checked` as he left it. The `label` is the box's name and
+tooltip; in a column headed Keep the box alone is enough.
+
+```html
+<td><armada-tick id="keep-redis" label="Keep Redis" checked></armada-tick></td>
+```
+
+Give every tick an `id` unique on the page. Write `checked` for a box that starts
+ticked, and leave the rest of the tag as it is.
+
 ## Votes inside a page
 
 A vote inside a page asks him to choose between two or more takes of one thing.
