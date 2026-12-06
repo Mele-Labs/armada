@@ -19,7 +19,7 @@ const fn part(say: &'static str, screen: Screen, scenario: &'static str, role: &
 }
 
 /// The composer's button on the Job the walk opens, before and after Codex is picked.
-const ON_CLAUDE: &str = "Claude Code, model Sonnet 5.5, effort low";
+const ON_DEFAULT: &str = concat!(crate::settings::mock::own_agent!(), ", model Sonnet 5.5, effort low");
 const ON_CODEX: &str = "Codex, model GPT-5 Codex, effort auto";
 const PROXY: &str = "https://litellm.example.com";
 
@@ -31,9 +31,9 @@ const PROXY_ROW: &str = "LiteLLM, Weekly limit 28%, resets in 9d 6h, 1 Job";
 
 pub static STEPS: &[Step] = &[
     // The composer's menu.
-    press_on("A Job's composer: one button names its agent, model and effort", "row", "Audit the docs index", "button", ON_CLAUDE),
-    press_on("It opens the menu: the agents on the left, Claude Code ticked", "button", ON_CLAUDE, "menuitemcheckbox", "Claude Code"),
-    step("Claude Code's models and effort on the right", Verb::Look, "menu", "Model"),
+    press_on("A Job's composer: one button names its agent, model and effort", "row", "Audit the docs index", "button", ON_DEFAULT),
+    press_on("It opens the menu: the agents on the left, the default one ticked", "button", ON_DEFAULT, "menuitemcheckbox", crate::settings::mock::own_agent!()),
+    step("Its models and effort on the right", Verb::Look, "menu", "Model"),
     step("Codex is not installed on this Mac: greyed, with Install", Verb::Look, "button", "Install Codex"),
     press_on("A press on Codex says so on the right, and offers Install there too", "menuitemcheckbox", "Codex, not installed", "label", "Codex is not installed"),
     // Install and sign in.
@@ -46,9 +46,9 @@ pub static STEPS: &[Step] = &[
     step("The key is masked, and kept nowhere once sent", Verb::Type("sk-walk-key"), "textbox", "Key"),
     press_on("Sign in asks the proxy for its models", "button", "Sign in", "button", "Sign in"),
     step("Codex is signed in through LiteLLM", Verb::Later(1800), "status", "Codex is signed in through LiteLLM at https://litellm.example.com"),
-    press_on("Done: back to the composer", "button", "Done", "button", ON_CLAUDE),
+    press_on("Done: back to the composer", "button", "Done", "button", ON_DEFAULT),
     // Codex picked.
-    press_on("The menu again: Codex is installed now", "button", ON_CLAUDE, "menuitemcheckbox", "Codex"),
+    press_on("The menu again: Codex is installed now", "button", ON_DEFAULT, "menuitemcheckbox", "Codex"),
     press_on("Picking Codex moves the Job to it, and the right side holds Codex's models", "menuitemcheckbox", "Codex", "menuitemcheckbox", "Default, GPT-5 Codex"),
     step("Esc shuts it. The button names Codex, and the next message runs on it", Verb::Key("escape"), "button", ON_CODEX),
     step("The Job's row names no agent", Verb::Look, "row", "Audit the docs index"),
@@ -59,9 +59,9 @@ pub static STEPS: &[Step] = &[
     press_on("The list", "menuitem", "Pull Requests", "list", "Pull requests"),
     press_on("#2209 opens in a tab of its own", "button", "Pull request #2209 Open pull requests in Armada", "tab", "Job column: Pull request #2209"),
     step("[ goes round to Review. The rail's agent button runs on the project's choice", Verb::Key("["), "combobox", "Review agent Project's choice"),
-    press_on("It opens the same menu, with no effort", "combobox", "Review agent Project's choice", "menuitemcheckbox", "Claude Code"),
+    press_on("It opens the same menu, with no effort", "combobox", "Review agent Project's choice", "menuitemcheckbox", crate::settings::mock::own_agent!()),
     step("Codex is greyed with Install here too", Verb::Look, "button", "Install Codex"),
-    press_on("Sonnet for these runs alone", "menuitemcheckbox", "Sonnet 5.5", "combobox", "Review agent Claude Code \u{b7} Sonnet 5.5"),
+    press_on("Sonnet for these runs alone", "menuitemcheckbox", "Sonnet 5.5", "combobox", concat!("Review agent ", crate::settings::mock::own_agent!(), " \u{b7} Sonnet 5.5")),
     step("Esc shuts the menu", Verb::Key("escape"), "button", "Use the project's choice"),
     press_on("The arrow puts the project's choice back", "button", "Use the project's choice", "combobox", "Review agent Project's choice"),
     // Settings.

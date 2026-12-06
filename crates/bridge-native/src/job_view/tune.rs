@@ -665,8 +665,8 @@ pub(crate) fn trigger_name(models: Option<&[OfferedModel]>, default: &str, model
     (shown, said)
 }
 
-/// What the composer's one button says for a harness, model and effort: `Claude Code · Sonnet 5.5` on its face, and
-/// `Claude Code, model Sonnet 5.5, effort low` as its name. The model's name and default are the harness's own.
+/// What the composer's one button says for a harness, model and effort: `<agent> · Sonnet 5.5` on its face, and
+/// `<agent>, model Sonnet 5.5, effort low` as its name. The model's name and default are the harness's own.
 pub(crate) fn agent_trigger(runs_on: &[HarnessChoice], harness: Option<&str>, fallback: (Option<&[OfferedModel]>, &str), model: Option<&str>, effort: Option<&str>) -> (String, String) {
     let one = harness.and_then(|name| runs_on.iter().find(|one| one.name == name)).or_else(|| runs_on.iter().find(|one| one.default));
     let Some(one) = one else { return trigger_name(fallback.0, fallback.1, model, effort) };

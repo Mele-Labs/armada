@@ -107,6 +107,14 @@ pub fn kit_models() -> ipc::ModelChoices {
     ipc::decode("ModelChoices", said.as_bytes()).unwrap_or_else(|why| panic!("the mock models do not decode: {why}"))
 }
 
+/// The agent the mock models offer first, named once here for the walks that press its button by name.
+macro_rules! own_agent {
+    () => {
+        "Claude Code"
+    };
+}
+pub(crate) use own_agent;
+
 /// The mock settings with Classic's mock Models choices in force, and the model rows Classic's fake settings
 /// leave out, written as Fleet serves them (`crates/config/src/settings/models.rs`).
 fn with_models(mut list: SettingsList) -> SettingsList {

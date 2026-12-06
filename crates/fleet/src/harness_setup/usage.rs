@@ -115,7 +115,7 @@ impl Fleet {
         .unwrap_or_else(|_| Err(String::from("The read was cut short.")));
         match read {
             Ok((spend, window)) => self.harness_kept(HarnessMark::SpendProxy, window.into_iter().collect(), Some(spend)).await,
-            Err(why) => eprintln!("the proxy's spend was not read: {why}"),
+            Err(why) => self.warned("the proxy's spend was not read", why),
         }
     }
 }
