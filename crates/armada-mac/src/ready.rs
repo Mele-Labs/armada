@@ -159,6 +159,6 @@ impl Render for ReadyCard {
             .child(head)
             .child(about)
             .child(foot);
-        div().size_full().p(look.length(token::SPACE_4)).flex().flex_col().child(self.cards.clone()).child(labelled(card, Role::Group, words::get("ready.state"))).child(self.thread.clone())
+        div().id("ready-scroll").size_full().overflow_y_scroll().p(look.length(token::SPACE_4)).flex().flex_col().child(self.cards.clone()).child(labelled(card, Role::Group, words::get("ready.state"))).child(self.thread.clone())
     }
 }

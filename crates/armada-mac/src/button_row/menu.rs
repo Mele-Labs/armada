@@ -21,6 +21,8 @@ pub fn menu_box(look: &Look, id: impl Into<SharedString>) -> Stateful<Div> {
         .border_color(look.color(token::BORDER_DEFAULT))
         .bg(look.color(token::BG_OVERLAY))
         .shadow(look.shadows(token::SHADOW_OVERLAY))
+        // A press on an item stops here, never reaching what the menu is drawn over.
+        .occlude()
 }
 
 /// One item: its glyph's slot, then its word. `active` is the one the arrow keys are on.

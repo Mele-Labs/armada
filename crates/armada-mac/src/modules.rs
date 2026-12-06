@@ -5,7 +5,7 @@
 use std::rc::Rc;
 use std::sync::Arc;
 
-use gpui::{div, prelude::*, AnyElement, AnyView, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, MouseButton, Role, SharedString, Subscription, Window};
+use gpui::{div, prelude::*, AnyElement, AnyView, App, Context, Entity, EventEmitter, FocusHandle, Focusable, FontWeight, Role, SharedString, Subscription, Window};
 use gpui_base::dock::{register_panel, Panel, PanelEvent};
 use gpui_component::input::{Input, InputState};
 
@@ -266,33 +266,7 @@ fn draw_button(module: &'static ModuleSpec, button: &'static ButtonSpec, hidden:
                 reordering.update(cx, |this, cx| this.reorder_button(module.id, &drawn, drag.id, id, cx));
             }
         });
-    let toggling = customise.clone();
-    let (eye, said) = if hidden { ("eye-off", "customise.show") } else { ("eye", "customise.hide") };
-    let chip = div()
-        .id(SharedString::from(format!("{id}-shown")))
-        .absolute()
-        .top_0()
-        .right_0()
-        .flex()
-        .items_center()
-        .justify_center()
-        .size(look.length(token::SPACE_4))
-        .rounded(look.length(token::RADIUS_SM))
-        .bg(look.color(token::BG_OVERLAY))
-        .border(look.length(token::BORDER_WIDTH))
-        .border_color(look.color(token::ACCENT))
-        .child(gpui::svg().path(crate::assets::icon_path(eye)).size(look.length(token::SPACE_3)).text_color(look.color(token::FG_DEFAULT)))
-        .tooltip(tip(if hidden { words::get("customise.hidden") } else { words::get(said) }))
-        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
-        .on_click(move |_, _, cx| {
-            cx.stop_propagation();
-            toggling.update(cx, |this, cx| this.toggle_button(module.id, id, cx));
-        });
-    div()
-        .relative()
-        .child(labelled(face, Role::Button, words::get(id)))
-        .child(labelled(chip, Role::Button, format!("{} {}", words::get(said), words::get(id))))
-        .into_any_element()
+    labelled(face, Role::Button, words::get(id)).into_any_element()
 }
 
 /// Stand-in for the app's rail: three buttons down the window's side.

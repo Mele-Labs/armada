@@ -1,6 +1,6 @@
 //! How the dock draws the window's modules. Outside Customise a module is its content alone. In Customise each
-//! gets a header band with its name, which is dragged to move it, and an outline that opens its values when
-//! pressed; the splits between modules show, and a drop shows where a module will land.
+//! gets a header band with its name, which is dragged to move it, and whose name opens its values when pressed;
+//! the splits between modules show, and a drop shows where a module will land.
 
 use std::rc::Rc;
 
@@ -62,17 +62,8 @@ impl TabGroupRenderer for ModuleGroups {
         div().id(("module-group", group.node().as_u64()))
     }
 
-    fn content_frame(&self, group: &TabGroupContext, _: &mut Window, cx: &mut App) -> Stateful<Div> {
-        let frame = div().id(("module-content", group.node().as_u64())).relative();
-        let customise = self.customise.read(cx);
-        let Some(module) = group.active_panel().map(|panel| panel.panel_name(cx)).filter(|_| customise.on()) else { return frame };
-        let Some(module) = spec(module).map(|spec| spec.id) else { return frame };
-        let look = app_look(cx);
-        let chosen = customise.panel() == Some(PanelFor::Module(module));
-        let choosing = self.customise.clone();
-        frame.border(look.length(if chosen { token::FOCUS_RING_WIDTH } else { token::BORDER_WIDTH })).border_color(look.color(token::ACCENT)).on_click(move |_, _, cx| {
-            choosing.update(cx, |this, cx| this.choose_panel(PanelFor::Module(module), cx));
-        })
+    fn content_frame(&self, group: &TabGroupContext, _: &mut Window, _: &mut App) -> Stateful<Div> {
+        div().id(("module-content", group.node().as_u64())).relative()
     }
 
     fn render_tab_bar(&self, group: &TabGroupContext, _: &mut Window, cx: &mut App) -> AnyElement {
