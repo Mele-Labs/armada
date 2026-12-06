@@ -8,7 +8,7 @@ use std::collections::BTreeMap;
 use std::panic::Location;
 use std::rc::Rc;
 
-use gpui::{actions, App, Bounds, Context, Entity, FocusHandle, MouseDownEvent, Pixels, Point, Subscription, Task, Window};
+use gpui::{actions, App, AppContext, Bounds, Context, Entity, FocusHandle, MouseDownEvent, Pixels, Point, Subscription, Task, Window};
 use gpui_component::input::{InputEvent, InputState};
 use serde_json::Value;
 

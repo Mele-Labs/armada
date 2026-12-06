@@ -67,7 +67,7 @@ impl Hsv {
         Rgba { r: r + m, g: g + m, b: b + m, a: 1. }
     }
 
-    pub fn hsla(self) -> Hsla {
+    pub fn to_hsla(self) -> Hsla {
         self.rgba().into()
     }
 
@@ -80,7 +80,7 @@ impl Hsv {
 
     /// The pure hue under the square, at full saturation and value.
     pub fn pure(self) -> Hsla {
-        Hsv { h: self.h, s: 1., v: 1. }.hsla()
+        Hsv { h: self.h, s: 1., v: 1. }.to_hsla()
     }
 }
 
@@ -98,5 +98,5 @@ pub fn square_washes() -> [Background; 2] {
 
 /// The hue strip as six pieces, left to right.
 pub fn hue_pieces() -> Vec<Background> {
-    HUES.windows(2).map(|pair| linear_gradient(90., linear_color_stop(Hsv { h: pair[0], s: 1., v: 1. }.hsla(), 0.), linear_color_stop(Hsv { h: pair[1].min(0.9999), s: 1., v: 1. }.hsla(), 1.))).collect()
+    HUES.windows(2).map(|pair| linear_gradient(90., linear_color_stop(Hsv { h: pair[0], s: 1., v: 1. }.to_hsla(), 0.), linear_color_stop(Hsv { h: pair[1].min(0.9999), s: 1., v: 1. }.to_hsla(), 1.))).collect()
 }

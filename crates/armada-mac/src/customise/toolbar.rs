@@ -1,6 +1,6 @@
 //! What stands over a part while it is picked, drawn by the window over everything else: the ring that fills while
 //! a part is held, the part's right-click menu, the toolbar centred above it, and the bar under it (Rename, Colour
-//! or a note asking for a change).
+//! or a note asking for a change), and the keys that work them.
 
 use std::f32::consts::TAU;
 use std::rc::Rc;
@@ -229,7 +229,7 @@ fn toolbar(customise: &Entity<Customise>, look: &Look, cx: &App) -> Vec<AnyEleme
         };
         let closing = customise.clone();
         let sending = customise.clone();
-        let bar = surface(look, "pick-bar")
+        let framed = surface(look, "pick-bar")
             .key_context(BAR)
             .rounded(look.length(token::RADIUS_LG))
             .p(look.length(token::SPACE_2))
@@ -242,7 +242,7 @@ fn toolbar(customise: &Entity<Customise>, look: &Look, cx: &App) -> Vec<AnyEleme
             BarKind::Colour => "colour.title",
             BarKind::Note => "ask.title",
         });
-        drawn.push(deferred(anchored().position(spot.bottom_center()).anchor(gpui::Anchor::TopCenter).offset(point(Pixels::ZERO, below)).snap_to_window().child(labelled(bar, Role::Dialog, name))).with_priority(4).into_any_element());
+        drawn.push(deferred(anchored().position(spot.bottom_center()).anchor(gpui::Anchor::TopCenter).offset(point(Pixels::ZERO, below)).snap_to_window().child(labelled(framed, Role::Dialog, name))).with_priority(4).into_any_element());
     }
     drawn
 }

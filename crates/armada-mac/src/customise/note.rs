@@ -22,9 +22,9 @@ const ROWS: (usize, usize) = (2, 6);
 pub enum Sending {
     Writing,
     /// On its way; dropped with the bar, which stops waiting for it.
-    Sending(Task<()>),
+    Sending { _task: Task<()> },
     /// Fleet took it; the bar shuts when the wait ends.
-    Sent(Task<()>),
+    Sent { _task: Task<()> },
     /// Fleet did not take it, and the word that says why.
     Failed(ask::Why),
 }
@@ -64,7 +64,7 @@ impl Customise {
         let Some(part) = self.picked_part().cloned() else { return };
         let name = part.word(self);
         let Some(noting) = self.noting() else { return };
-        if matches!(noting.state, Sending::Sending(_) | Sending::Sent(_)) {
+        if matches!(noting.state, Sending::Sending { .. } | Sending::Sent { .. }) {
             return;
         }
         let said = noting.input.read(cx).value().trim().to_string();
@@ -81,10 +81,11 @@ impl Customise {
         };
         let going = cx.background_executor().spawn(async move { ask::send(&said, &about) });
         let block = part.block;
-        noting.state = Sending::Sending(cx.spawn(async move |this, cx| {
+        let task = cx.spawn(async move |this, cx| {
             let answer = going.await;
             let _ = this.update(cx, |this, cx| this.note_answered(block, answer.map(|_| ()), cx));
-        }));
+        });
+        noting.state = Sending::Sending { _task: task };
         cx.notify();
     }
 
@@ -93,10 +94,11 @@ impl Customise {
         noting.state = match answer {
             Ok(()) => {
                 let wait = cx.background_executor().timer(Duration::from_millis(prefs::get().ask.sent_ms));
-                Sending::Sent(cx.spawn(async move |this, cx| {
+                let task = cx.spawn(async move |this, cx| {
                     wait.await;
                     let _ = this.update(cx, |this, cx| this.note_done(block, cx));
-                }))
+                });
+                Sending::Sent { _task: task }
             }
             Err(why) => Sending::Failed(why),
         };
@@ -126,7 +128,7 @@ pub fn draw(customise: &Entity<Customise>, noting: &Noting, look: &Look) -> AnyE
         .border_color(look.color(token::ACCENT))
         .bg(look.color(token::BG_BASE))
         .child(Textarea::new(&noting.input).appearance(false));
-    let busy = matches!(noting.state, Sending::Sending(_) | Sending::Sent(_));
+    let busy = matches!(noting.state, Sending::Sending { .. } | Sending::Sent { .. });
     let sending = customise.clone();
     let send = div()
         .id("ask-send")
@@ -148,8 +150,8 @@ pub fn draw(customise: &Entity<Customise>, noting: &Noting, look: &Look) -> AnyE
         });
     let state = match &noting.state {
         Sending::Writing => None,
-        Sending::Sending(_) => Some(glyph(look, "ask-state", "loader-circle", token::FG_MUTED, "ask.sending", None)),
-        Sending::Sent(_) => Some(glyph(look, "ask-state", "check", token::ACCENT, "ask.sent", Some("ask.sent"))),
+        Sending::Sending { .. } => Some(glyph(look, "ask-state", "loader-circle", token::FG_MUTED, "ask.sending", None)),
+        Sending::Sent { .. } => Some(glyph(look, "ask-state", "check", token::ACCENT, "ask.sent", Some("ask.sent"))),
         Sending::Failed(why) => Some(glyph(look, "ask-state", "triangle-alert", token::NOTICE_CAUTION, *why, None)),
     };
     div()

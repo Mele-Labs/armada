@@ -158,7 +158,7 @@ pub fn draw(customise: &Entity<Customise>, mixing: &Mixing, part: &Part, this: &
     let colour = prefs::get();
     let swatch = px(colour.colour.swatch);
     let custom = value.starts_with('#');
-    let shown = if mixing.drag.is_some() || custom { Some(mixing.hsv.hsla()) } else { look.colour_of(value) };
+    let shown = if mixing.drag.is_some() || custom { Some(mixing.hsv.to_hsla()) } else { look.colour_of(value) };
     let mut rows = vec![top(customise, value, shown, custom, look)];
     for role in &colour.colour.roles {
         let name = words::find(&format!("colour.role.{}", role.name)).unwrap_or(role.name.as_str());
@@ -267,7 +267,7 @@ fn picker(customise: &Entity<Customise>, mixing: &Mixing, look: &Look) -> AnyEle
             .rounded(knob)
             .border(px(prefs::get().pick.ring_width))
             .border_color(look.color(token::FG_INVERSE))
-            .bg(hsv.hsla())
+            .bg(hsv.to_hsla())
             .shadow(look.shadows(token::SHADOW_CARD))
     };
     let pressing = customise.clone();
