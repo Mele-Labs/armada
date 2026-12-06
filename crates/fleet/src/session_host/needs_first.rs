@@ -140,10 +140,14 @@ pub fn placed(
     named
 }
 
-/// What `item` needs of the build: a walk, or an asking artifact that holds a prototype part.
+/// What `item` needs of the build: a walk of a page his build serves, or an asking artifact that holds a prototype part.
+/// A native walk needs none of his, as Fleet builds it from the Job's own branch.
 pub fn needs_build_of(item: &WaitingItem, attachments: &[ipc::Attachment]) -> Option<NeedsBuild> {
     match item.source {
-        WaitingSource::Walk | WaitingSource::WindowAsk => Some(NeedsBuild::Walk),
+        WaitingSource::Walk | WaitingSource::WindowAsk => {
+            let url = item.place.as_ref().map(|place| place.url.as_str()).or_else(|| item.id.strip_prefix("walk:")).unwrap_or_default();
+            crate::native_walks::walk_name(url).is_none().then_some(NeedsBuild::Walk)
+        }
         _ => {
             let artifact = item.artifact.as_deref()?;
             let row = attachments.iter().find(|one| super::artifact_parts::is_sketch(one) && one.target == artifact)?;

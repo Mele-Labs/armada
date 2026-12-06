@@ -189,6 +189,12 @@ pub fn recorded(
             paths: group.paths.clone(),
             issue: group.issue.clone(),
             worked_at: old.and_then(|old| old.worked_at.clone()),
+            // A group is first recorded once; a later version carries the time on, and one kept before
+            // the time was written has none to carry.
+            added_at: match old {
+                Some(old) => old.added_at.clone(),
+                None => Some(now.to_string()),
+            },
             tasks,
             sketches: group.sketches.clone(),
         });

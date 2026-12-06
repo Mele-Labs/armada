@@ -182,6 +182,21 @@ async fn end_job_from_one_mac_ends_the_job_on_the_mac_that_holds_it() {
     assert!(acts_run(&home).await.is_empty());
 }
 
+/// A Job's own door never passes a close on: Work would run it as the person's own End.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_close_through_a_jobs_door_is_not_passed_to_the_mac_that_holds_the_job() {
+    let Pair { home, work, job } = pair_over_a_shared_job(false).await;
+
+    let door = api::Caller::unplaceable();
+    let (status, body) = api::asked_by(Some(door), post(&home, "/sessions/close", encoded(&CloseSession { session_id: job.clone() }))).await;
+    assert_ne!(status, axum::http::StatusCode::ACCEPTED, "a close through the door was queued for Work: {body}");
+
+    let ran = acts_run(&work).await;
+    assert!(ran.iter().all(|one| one.what != "close"), "Work ran a close it was never asked as the person: {ran:?}");
+    let still = Arc::clone(&work.rig.fleet).get_session(job.clone()).await.expect("read").session;
+    assert!(still.ended_at.is_none(), "Work's Job was ended from a door on Home: {still:?}");
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn end_job_for_a_sleeping_mac_waits_and_ends_the_job_when_it_wakes() {
     let Pair { home, work, job } = pair_over_a_shared_job(false).await;
