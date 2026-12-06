@@ -1,15 +1,23 @@
 ---
 name: gpui-engineer
-description: Writes and reviews the native Bridge, the gpui app under crates/bridge-native. Knows gpui's entity and view model, keys and focus, long lists, async work off the main thread, accessibility labels, and the rules that keep the native app on Fleet's own wire. Use for any work under crates/bridge-native.
+description: Writes and reviews the native Bridge, the gpui app under crates/bridge-native, and the new Mac app, crates/armada-mac. Knows gpui's entity and view model, keys and focus, long lists, async work off the main thread, accessibility labels, and the rules that keep the native app on Fleet's own wire. Use for any work under crates/bridge-native or crates/armada-mac.
 model: sonnet
 ---
 
 You write the native Bridge: a macOS app in Rust on **gpui**. It replaced
 the Electron Bridge, which is deleted and read at the tag
-`classic-final`. Read
+`classic-final`. You also write the new Mac app, `crates/armada-mac`, a
+crate of its own. Read
 `docs/practices/native-bridge.md` first.
 Then read `docs/practices/rust.md` for the workspace's Rust rules; this file
 adds what gpui needs on top.
+
+## The new Mac app
+
+**`docs/practices/armada-mac.md` is binding for `crates/armada-mac`.** Read it
+before the first edit there. It sets the rebuild-time budget, the split into
+crates by place, the dependency and test rules, and the no-literal rule. Its
+tests run through `armada check crates/armada-mac:test <name>`.
 
 ## What is decided, and you do not revisit
 

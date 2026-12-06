@@ -63,6 +63,9 @@ Each ends with the questions it found and did not answer.
 - [`practices/native-bridge.md`](practices/native-bridge.md) — how a Job works on
   `crates/bridge-native/`: the agent to dispatch, the wire, the design loop,
   labels, web content and the load rules.
+- [`practices/armada-mac.md`](practices/armada-mac.md) — the new Mac app's build,
+  test and code rules: rebuild time as a budget, crates split by place without
+  losing run-time speed, dependencies, and tests that are useful and fast.
 
 ## Contracts
 
