@@ -6,7 +6,8 @@ Since 14 Nov 2026. One kept revision of a Job's page as one HTML answer a client
 **Additive only**: one operation, one route and one refusal code.
 No event kind, no body and no field on an existing type.
 `host_kit`, added on 19 Nov 2026, is an optional query field that is `false` where it is left out.
-Bridge's half is `classic-final:packages/protocol/src/job-artifacts.ts`, written by hand: the query and the messages both ways. The Electron Bridge does not call it, and native and Pocket host the page later.
+Bridge's half is `classic-final:packages/protocol/src/job-artifacts.ts`, written by hand: the query and the messages both ways.
+The Electron Bridge does not call it, and native and Pocket host the page later.
 
 | Where | Side | Carries |
 | --- | --- | --- |
