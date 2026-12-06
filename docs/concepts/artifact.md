@@ -378,7 +378,8 @@ Fleet refuses a tick that moved to another element, was given another label or w
 
 **Rule.** The Job reads ticks with `get_artifact`, which returns the newest revision's HTML with each `checked` as he left it.
 
-**Rule.** Native saves one tick save at a time. Ticks that come while one is under way are saved together after it, the last press on a box standing, so none is lost and none is saved on a revision that has moved.
+**Rule.** Native saves one tick save at a time.
+Ticks that come while one is under way are saved together after it, the last press on a box standing, so none is lost and none is saved on a revision that has moved.
 A save Fleet refuses puts the box back as it was and shows the reason in the box's tooltip.
 Pocket draws the box and cannot save it, so it refuses the tick and the box goes back.
 
