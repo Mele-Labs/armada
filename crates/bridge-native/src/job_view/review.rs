@@ -3244,6 +3244,17 @@ mod tests {
         }
     }
 
+    #[gpui::test]
+    fn a_build_tried_in_the_jobs_slot_draws_no_refresh_key_on_the_needs_you_card(cx: &mut gpui::TestAppContext) {
+        use super::super::parts_fold::{drawn, redraw};
+        let (_view, cx) = super::super::parts_fold::rooted_job(cx, "ready-to-try-work-repo", "tool-edit", gpui::size(px(1400.), px(900.)), |_| {});
+        redraw(cx);
+        assert!(drawn(cx, Role::Article, "Build to try: Ready to try"), "the card over the box holds the build");
+        for key in ["Refresh preview", "Refresh both Macs", "This Mac only"] {
+            assert!(!drawn(cx, Role::Button, key), "a build in the Job's own slot waits on no preview, so the card draws no {key}");
+        }
+    }
+
     /// `jobs-screens`' mock-01 with the review sheet open on its plan v2, which a judge has read. `tune` changes the record first.
     fn plan_sheet<'a>(cx: &'a mut gpui::TestAppContext, tune: impl FnOnce(&mut Vec<ipc::SessionRecord>)) -> (Entity<JobView>, &'a mut gpui::VisualTestContext) {
         let (view, cx) = super::super::parts_fold::rooted_job(cx, "jobs-screens", "mock-01", gpui::size(px(1440.), px(900.)), tune);

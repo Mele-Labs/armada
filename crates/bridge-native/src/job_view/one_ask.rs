@@ -847,7 +847,7 @@ impl JobView {
         use super::ready_card::{Parts, RefreshKeys};
         let card = self.build_card(item, cx)?;
         let preview = self.preview_of(&card, cx);
-        let tried = card.in_build;
+        let tried = super::ready_card::live(&card);
         let about = div().text_size(look.length(token::TEXT_SM)).line_height(look.length(token::LEADING_SM)).text_color(look.color(token::FG_DEFAULT)).child(SharedString::from(card.about.clone()));
         let state = preview.word().map(|word| {
             labelled(
