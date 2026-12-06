@@ -216,3 +216,28 @@ fn a_commit_the_repository_does_not_hold_is_not_checked() {
     assert!(between_commits(repo.root(), &one, missing).is_err());
     assert!(between_commits(repo.root(), &one, "--help").is_err());
 }
+
+/// What `panes.rs` looks like to the wire reader: an import list from the wire that lacks the name, a
+/// type of the bridge's own with that name, and a test module that globs the parent.
+const OWN_FILE_READ: &str = "use ipc::{CheckOutput, SessionRow};\n\
+\n\
+enum Of {\n    File { read: Option<FileRead> },\n}\n\
+\n\
+pub enum FileRead {\n    Text(String),\n    Refused(u8),\n}\n\
+\n\
+fn shown(read: Option<&FileRead>) -> bool {\n    matches!(read, Some(FileRead::Text(_)))\n}\n\
+\n\
+#[cfg(test)]\nmod tests {\n    use super::*;\n\n    fn a() -> FileRead { FileRead::Refused(1) }\n}\n";
+
+#[test]
+fn a_type_the_file_defines_is_no_read_of_the_wire_type_of_that_name_however_it_imports_the_rest() {
+    use crate::clash::named_in;
+    let repo = TempRepo::with_a_commit();
+    repo.commit_one("crates/bridge-native/src/panes.rs", OWN_FILE_READ, "its own FileRead");
+    let found = named_in(repo.root(), "FileRead", "ipc", &["crates/bridge-native"], 10).unwrap();
+    assert!(found.is_empty(), "the bridge's own FileRead is no read of ipc::FileRead: {found:?}");
+
+    repo.commit_one("crates/bridge-native/src/other.rs", "fn a(read: ipc::FileRead) {}\n", "a real read");
+    let found = named_in(repo.root(), "FileRead", "ipc", &["crates/bridge-native"], 10).unwrap();
+    assert_eq!(found, ["crates/bridge-native/src/other.rs:1"]);
+}
