@@ -160,6 +160,33 @@ async fn a_codex_job_whose_door_did_not_connect_is_marked_for_the_door_alone() {
 }
 
 #[tokio::test]
+async fn a_codex_jobs_mark_names_codex_and_its_own_update_command_not_the_agent_clis() {
+    let rig = rig();
+    rig.stand_in.every_harness.store(true, Ordering::SeqCst);
+    let id = started_on(&rig, Some(HostedHarness::Codex.name())).await;
+    rig.send(&id, "hello").await;
+    eventually(|| async { rig.stand_in.starts().len() == 1 }).await;
+
+    // The reading is the agent CLI's shape, as Codex's opening line is rendered into it.
+    let said_as_the_agent_cli = |door_connected| {
+        let mut said = codex_init(door_connected);
+        if let adapter_traits::DroneEvent::Started { harness, .. } = &mut said[0] {
+            harness.name = String::from("Claude Code");
+            harness.update = String::from("claude update");
+        }
+        said
+    };
+    rig.stand_in.says(0, said_as_the_agent_cli(false));
+    eventually(|| async { rig.stand_in.starts().len() == 2 }).await;
+    rig.stand_in.says(1, said_as_the_agent_cli(false));
+
+    eventually(|| async { Arc::clone(&rig.fleet).get_session(id.clone()).await.unwrap().session.tools_missing.is_some() }).await;
+    let marked = Arc::clone(&rig.fleet).get_session(id.clone()).await.unwrap().session.tools_missing.expect("marked");
+    assert_eq!(marked.harness, "Codex");
+    assert_eq!(marked.update, "brew upgrade --cask codex");
+}
+
+#[tokio::test]
 async fn a_codex_job_naming_no_model_is_not_kept_as_started_on_the_session_model() {
     let rig = rig();
     rig.stand_in.every_harness.store(true, Ordering::SeqCst);
