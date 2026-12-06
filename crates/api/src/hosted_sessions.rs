@@ -586,7 +586,7 @@ pub(crate) async fn close_session(
         Ok(closed) => closed,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
-    if let Some(mac) = served.other_macs().mac_holding_job(closed.session_id.as_str()).await {
+    if let Some(mac) = his_quiet_mac(&served, &closed.session_id).await {
         return across(&served, mac, ipc::JobAct::Close(closed)).await;
     }
     match served.hosted_sessions_shared().close_session(closed).await {
@@ -855,8 +855,8 @@ pub(crate) async fn held_artifact_mac(served: &Served, job: Option<&ipc::Session
     served.other_macs().mac_holding_job(job?.as_str()).await
 }
 
-/// The Mac that holds the Job a pause, resume or snooze names, where the act is the person's. **A first mate's call
-/// through the door is never passed on**, since the holder would run it as his and not as the first mate's own pause.
+/// The Mac that holds the Job a pause, resume, snooze or close names, where the act is the person's. **A first mate's
+/// call through the door is never passed on**, since the holder would run it as his and not as the first mate's own.
 async fn his_quiet_mac(served: &Served, job: &ipc::SessionId) -> Option<String> {
     held_artifact_mac(served, Some(job)).await
 }

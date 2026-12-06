@@ -58,6 +58,7 @@ fn plan(version: u32, tasks: &[(&str, &str)]) -> KeptPlan {
             paths: vec!["crates/store".to_string(), "docs".to_string()],
             issue: Some("2214".to_string()),
             worked_at: None,
+            added_at: Some("2026-11-08T10:00:00.000Z".to_string()),
             tasks: tasks.iter().map(|(id, text)| task(id, text)).collect(),
         }],
     }
