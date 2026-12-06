@@ -110,6 +110,10 @@ or stops is a `message` button whose label says what you will do, such as
 `Merge it`, and you do it when the message arrives. Fleet names each action
 that will not run when it keeps the page.
 
+A `message` button opens a box for his words before it sends. Where the label
+says it all, such as `Merge it` or `Mark done`, write `words="none"` and his
+press sends at once.
+
 ## Ticks on a row
 
 A tick is a box he ticks, such as a Keep column. It messages nobody: his press

@@ -12,11 +12,12 @@ use api::{HostedSessions, Margins, Refusal};
 use ipc::blocks::{BlockBody, BlockDocument, CellKind};
 use ipc::{
     AnswerQuizRound, AnswerThread, CommentMargin, DiscussQuizQuestion, GetMarginThreads, MarginAnchor, MarginOn, MarginState, QuizAnswer, QuizEnd, QuizOption,
-    QuizQuestion, QuizRoundSent, QuizSaid, QuizSpeaker, SendQuizRound, SessionId, WaitingSource,
+    PlanGate, PlanGroupInput, QuizQuestion, QuizRoundSent, QuizSaid, QuizSpeaker, SendQuizRound, SessionId, WaitingSource,
 };
 
-use fleet_support::document_answers::{record_of, revision_kept, sent, waits};
+use fleet_support::document_answers::{record_of, revision_kept, sent, the_document, waits};
 use fleet_support::session_host::{rig_placing, Rig};
+use fleet_support::session_plan::{group, plan, recorded};
 
 const SLOT: u32 = 3;
 const ASK: &str = "Ask before landing?";
@@ -329,6 +330,26 @@ async fn the_page_is_a_block_document_a_row_a_question_under_its_id_and_wrap_up_
     // The next round asked q1 in the same words and changed nothing on the page, so it kept no revision of its own.
     revision_kept(&rig, &id, &home, "3").await;
     assert!(!record_of(&rig, &id).await.waiting_for.iter().any(|one| one.source == WaitingSource::Document && one.id == format!("document:{home}")), "his answers are the decision; no Approve item");
+}
+
+#[tokio::test]
+async fn a_quiz_page_never_asks_for_approval_so_answering_it_closes_no_gate_waiting_on_a_document() {
+    let rig = rig_placing(None);
+    let (id, _tree) = in_a_worktree(&rig).await;
+    let direction = PlanGroupInput { gate: PlanGate::DocumentApproved, ..group(None, "Direction settled", "docs-writer", &["docs"], &[(None, "Write the direction page")]) };
+    recorded(&rig, plan(&id, vec![direction])).await;
+
+    let sent_round = send_round(&rig, round_of(&id, "How Jobs work", vec![asks()])).await.unwrap();
+    let home = rig.fleet.page_home(id.as_str(), "quiz-how-jobs-work.json");
+    revision_kept(&rig, &id, &home, "1").await;
+    answered(&rig, answering(&id, &sent_round.round, vec![answer_of("q1", &["Ask"])], QuizEnd::KeepGoing)).await;
+    revision_kept(&rig, &id, &home, "2").await;
+
+    let record = record_of(&rig, &id).await;
+    assert!(!record.waiting_for.iter().any(|one| one.source == WaitingSource::Document), "the gate waits on the direction page, not the quiz: {:?}", waits(&record));
+    let page = the_document(&record, &home).expect("the quiz page is kept");
+    assert_ne!(page.detail.get(ipc::DOCUMENT_ASKED).map(String::as_str), Some("true"), "{:?}", page.detail);
+    assert!(rig.fleet.gates_kept(id.as_str()).await.is_empty(), "no gate closed");
 }
 
 #[tokio::test]

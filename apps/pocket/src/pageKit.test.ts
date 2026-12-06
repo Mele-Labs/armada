@@ -305,3 +305,35 @@ describe("a page with one vote", () => {
     ]);
   });
 });
+
+describe("a message button", () => {
+  /** Loads a page with one message action, `extra` written into its tag. */
+  function loadMessage(extra: string) {
+    document.body.innerHTML = `<main><armada-action id="merge" label="Merge it" act="message" ${extra}></armada-action></main>
+      <script type="application/json" id="armada-page-record">${JSON.stringify(RECORD)}</script>`;
+    new Function(KIT)();
+  }
+
+  it("opens a box for his words and sends nothing until he sends it", () => {
+    loadMessage("");
+    document.querySelector<HTMLButtonElement>("armada-action button")?.click();
+    expect(document.querySelector(".armada-words textarea")).not.toBeNull();
+    expect(window.parent.postMessage).not.toHaveBeenCalled();
+  });
+
+  it("sends at once, with no box, where the page says words=none", () => {
+    loadMessage('words="none"');
+    document.querySelector<HTMLButtonElement>("armada-action button")?.click();
+    expect(document.querySelector(".armada-words")).toBeNull();
+    expect(window.parent.postMessage).toHaveBeenCalledExactlyOnceWith(
+      {
+        armada: 1,
+        kind: "press",
+        action: "merge",
+        artifact: "/r/a.html",
+        revision: 2,
+      },
+      "*",
+    );
+  });
+});
