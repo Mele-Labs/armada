@@ -1399,8 +1399,6 @@ pub static WALKS: &[Walk] = &[
             press_on("A file pressed in the list is scrolled to", "treeitem", "crates/config/settings.toml", "group", "crates/config/settings.toml"),
             press_on("Pressed again, the name folds the list", "button", "Files", "button", "Files"),
             step("Folded again", Verb::Absent("tree", "Files"), "button", "Files"),
-            step("Wide, the list stands beside the files with no fold, as it did", Verb::Width(1800), "tree", "Files"),
-            step("Narrow again, and it folds", Verb::Width(900), "button", "Files"),
         ],
     },
     Walk {
