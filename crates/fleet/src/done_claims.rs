@@ -113,7 +113,8 @@ impl Fleet {
             open.push(fact(OpenFactKind::Picture, "No result picture was shown".to_string(), None));
         }
         let retro = claim.retro.as_deref().and_then(ClaimRetro::from_word);
-        Ok(Some(DoneClaim { goal, open, retro }))
+        let retro_why = claim.retro_why.clone().filter(|_| retro == Some(ClaimRetro::Failed));
+        Ok(Some(DoneClaim { goal, open, retro, retro_why }))
     }
 
     /// His Yes on the `done` item `item`: the Job ends now, or, with a pull request of it still open, once none is.
@@ -179,11 +180,13 @@ impl Fleet {
             }
             tokio::time::sleep(Duration::from_millis(250)).await;
         }
-        let retro = match self.write_session_retro(id).await {
-            Ok(_) => ClaimRetro::Written,
-            Err(_) => ClaimRetro::Failed,
+        // The refusal's words are kept with the claim: the card is where he reads why, and a Job that is not
+        // hosted has no thread row to carry them.
+        let (retro, why) = match self.write_session_retro(id).await {
+            Ok(_) => (ClaimRetro::Written, None),
+            Err(refused) => (ClaimRetro::Failed, Some(refused.error().message.clone())),
         };
-        let kept = self.store().lock().await.keep_done_retro(id, &claim.since, retro.word()).unwrap_or(false);
+        let kept = self.store().lock().await.keep_done_retro(id, &claim.since, retro.word(), why.as_deref()).unwrap_or(false);
         if kept {
             let _ = self.published_hosted(id).await;
         }

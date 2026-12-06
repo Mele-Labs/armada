@@ -15,7 +15,7 @@ notes = """
 
 **One thing refuses it: an open blocking finding of its review tools** (owner, 2 Dec 2026). While a pull request the Job's review tools ran on has a finding of a blocking tool that is not cleared by a clean re-run or waived, or a blocking tool that failed to run and was not run again or waived, the call is a 409 `fleet.done_held_by_checks` naming the pull request and the finding, and nothing is given back or kept.
 
-**The claim starts its retro.** A new claim keeps `retro` `pending`; once the claim's turn ends Fleet writes the Job's retro off the request path, asking the agent first with a `retro_note` notice, which leaves the claim standing. It keeps `written` or `failed` on that claim. A claim taken back and made again writes a retro of its own, covering what happened since the last.
+**The claim starts its retro.** A new claim keeps `retro` `pending`; once the claim's turn ends Fleet writes the Job's retro off the request path, asking the agent first with a `retro_note` notice, which leaves the claim standing. It keeps `written` or `failed` on that claim, and with `failed` Fleet's words for why as `retro_why`, which the card shows. A claim taken back and made again writes a retro of its own, covering what happened since the last.
 
 **His Yes ends the Job**, as End job does. With a pull request of the Job still open (not merged, closed or given back), the item goes and the Job ends once none is. **His No, or his words alone, are a message to the Job**, which takes the claim back as any message of his does. Autopilot cannot answer Yes in his place.
 
