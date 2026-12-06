@@ -73,6 +73,9 @@ fn asked(title: &str) -> StartAnotherSession {
         plan: None,
         yields: false,
         apart: false,
+        harness: None,
+        model: None,
+        effort: None,
     }
 }
 
