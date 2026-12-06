@@ -246,7 +246,7 @@ An agent item with none, or with `answer` and no `options` while no question is 
 **A job says it has nothing left to work on with `all_done`** (`session_id` only; the hosted job holding the connection wins, as for `waiting_for`).
 Fleet stamps `SessionRecord.done_since`, keeps it in `session_done`, and publishes `SessionChanged`; a second call keeps the first instant, and an ended job is refused.
 **Fleet takes the claim and asks him whether the goal was met** (owner, 1 Dec 2026, "when a job says it's done fleet should ask me if the goal was accomplished instead of blocking the agent").
-The `done` item carries `done` (`DoneClaim`): the goal, which is the plan's headline or else the Job's title, every fact still open as a row, and where the claim's retro stands.
+The `done` item carries `done` (`DoneClaim`): the goal, which is the plan's headline or else the Job's title, every fact still open as a row, and where the claim's retro stands, with Fleet's words for why where it failed (`retro_why`).
 A row is an open follow-up, an instance in flight with its state, a pull request still open, a live watch, a plan group whose gate is open, a feature whose sections are owed, or that no picture was shown where he looks; each is read again on every read.
 Its options are **Yes** and **No**.
 Yes ends the Job as End job does; with a pull request of the Job still open the item goes and the Job ends once none is open (merged, closed or given back).

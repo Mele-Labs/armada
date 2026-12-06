@@ -102,7 +102,7 @@ fn every_item_of_a_job_is_one_item_whose_row_is_its_needs_you_row_with_its_kind_
     approves.approves = true;
     let which = item("which", Source::Agent, None, &["One", "Two"], 0, AT);
     let mut claimed = item("done:2", Source::Done, Some((Act::Message, "job-a")), &["Yes", "No"], 0, AT);
-    claimed.done = Some(ipc::DoneClaim { goal: "Ship it".into(), open: Vec::new(), retro: None });
+    claimed.done = Some(ipc::DoneClaim { goal: "Ship it".into(), open: Vec::new(), retro: None, retro_why: None });
     let waiting = vec![
         item("plan:3", Source::Plan, None, &[], 0, AT),
         item("sketch:Takes", Source::Sketch, None, &[], 0, AT),

@@ -11,6 +11,7 @@
 //! check and the window play the same list. Each step aims at a `{role, name}` from
 //! [`crate::labels`], which is what VoiceOver reads too.
 
+pub mod retro_failed_why;
 pub mod retro_one_job;
 pub mod all;
 pub mod bar;
@@ -480,6 +481,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::Jobs,
         scenario: "done-card",
         steps: &retro_one_job::STEPS,
+    },
+    Walk {
+        name: "retro-failed-why",
+        title: "Done card: a retro that could not be written says why",
+        screen: Screen::Jobs,
+        scenario: "done-card",
+        steps: &retro_failed_why::STEPS,
     },
     Walk {
         name: "other-mac-quiet",

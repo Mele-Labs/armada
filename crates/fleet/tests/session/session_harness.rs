@@ -120,3 +120,61 @@ async fn each_harness_is_offered_with_its_models_and_whether_it_is_installed() {
     assert_eq!(names, adapters::CODEX_MODELS, "the built-in names, where it could not be asked");
     assert!(matches!(&other.read, ModelsRead::NotRead { why } if !why.is_empty()));
 }
+
+/// What Codex's opening line holds: Fleet's door, and neither the agent CLI's mod nor its task tools.
+fn codex_init(door_connected: bool) -> Vec<adapter_traits::DroneEvent> {
+    let reading = adapter_traits::HarnessReading { name: String::from("stand-in"), door_connected, ..Default::default() };
+    vec![adapter_traits::DroneEvent::Started { session: String::new(), model: String::from("codex"), mcp_servers: 1, harness: reading }]
+}
+
+#[tokio::test]
+async fn a_codex_job_is_checked_for_fleets_door_and_not_the_agent_clis_mod_or_task_tools() {
+    let rig = rig();
+    rig.stand_in.every_harness.store(true, Ordering::SeqCst);
+    let id = started_on(&rig, Some(HostedHarness::Codex.name())).await;
+    rig.send(&id, "hello").await;
+    eventually(|| async { rig.stand_in.starts().len() == 1 }).await;
+
+    rig.stand_in.says(0, codex_init(true));
+    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    let marked = Arc::clone(&rig.fleet).get_session(id.clone()).await.unwrap().session.tools_missing;
+    assert_eq!(marked, None, "no mod and no task tools is how Codex comes up");
+}
+
+#[tokio::test]
+async fn a_codex_job_whose_door_did_not_connect_is_marked_for_the_door_alone() {
+    let rig = rig();
+    rig.stand_in.every_harness.store(true, Ordering::SeqCst);
+    let id = started_on(&rig, Some(HostedHarness::Codex.name())).await;
+    rig.send(&id, "hello").await;
+    eventually(|| async { rig.stand_in.starts().len() == 1 }).await;
+
+    // Mended once, as any Job's door is, and the replacement lacks it too.
+    rig.stand_in.says(0, codex_init(false));
+    eventually(|| async { rig.stand_in.starts().len() == 2 }).await;
+    rig.stand_in.says(1, codex_init(false));
+
+    eventually(|| async { Arc::clone(&rig.fleet).get_session(id.clone()).await.unwrap().session.tools_missing.is_some() }).await;
+    let marked = Arc::clone(&rig.fleet).get_session(id.clone()).await.unwrap().session.tools_missing.expect("marked");
+    assert_eq!(marked.missing, vec![ipc::ToolMissing::Door]);
+}
+
+#[tokio::test]
+async fn a_codex_job_naming_no_model_is_not_kept_as_started_on_the_session_model() {
+    let rig = rig();
+    rig.stand_in.every_harness.store(true, Ordering::SeqCst);
+    let codex = started_on(&rig, Some(HostedHarness::Codex.name())).await;
+    let agent = started_on(&rig, None).await;
+    rig.send(&codex, "hello").await;
+    rig.send(&agent, "hello").await;
+    eventually(|| async { rig.stand_in.starts().len() == 2 }).await;
+
+    let kept = |id: &SessionId| {
+        let id = id.as_str().to_string();
+        let fleet = Arc::clone(&rig.fleet);
+        async move { fleet.store().lock().await.session_started(&id).unwrap() }
+    };
+    eventually(|| async { kept(&agent).await.is_some() && kept(&codex).await.is_some() }).await;
+    assert_eq!(kept(&codex).await.expect("kept").model, None, "Codex ran on its own default");
+    assert_eq!(kept(&agent).await.expect("kept").model, Some(rig.fleet.session_model()), "the agent CLI ran on the Session model");
+}

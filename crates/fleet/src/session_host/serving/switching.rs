@@ -45,7 +45,7 @@ impl Fleet {
     /// The model a process on `harness` is given: the Job's where that harness takes it, else the
     /// Session model on the agent CLI, or nothing, its own default, on the other. A model is one
     /// harness's, so a Job moved from one to the other leaves the old one's behind.
-    pub(super) fn model_for(&self, harness: HostedHarness, hosting: &KeptHosting) -> Option<String> {
+    pub(crate) fn model_for(&self, harness: HostedHarness, hosting: &KeptHosting) -> Option<String> {
         let on_agent_cli = self.models_on();
         let named = hosting.model.clone().filter(|model| !model.trim().is_empty());
         match harness {
