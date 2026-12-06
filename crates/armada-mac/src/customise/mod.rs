@@ -7,15 +7,20 @@
 //! drawn at once. The dock moves and resizes (`skin`); everything else here is Armada's own.
 
 pub mod blocks;
+pub mod colour;
 pub mod export;
 pub mod field_panel;
 pub mod fields;
 pub mod kit;
 pub mod layout;
+pub mod note;
 pub mod panel;
+pub mod pick;
+pub mod pickable;
 pub mod placed;
 pub mod skin;
 pub mod tokens;
+pub mod toolbar;
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -235,6 +240,8 @@ pub struct Customise {
     renaming: Option<Renaming>,
     /// A block whose fields are open, beside it.
     editing: Option<fields::Editing>,
+    /// The part picked to change, and what stands over it.
+    pick: pick::Picking,
     said: Option<String>,
     /// The files with a line that does not read. They are not written over until he fixes them.
     unread: Unread,
@@ -271,6 +278,7 @@ impl Customise {
             panel: None,
             renaming: None,
             editing: None,
+            pick: pick::Picking::new(cx),
             said: None,
             unread,
             saving: None,
@@ -326,14 +334,16 @@ impl Customise {
             self.panel = None;
             self.renaming = None;
             self.said = None;
+            self.drop_pick(cx);
         }
         cx.emit(Change::Mode(self.on));
         cx.notify();
     }
 
-    /// Shut what stands over the window: a block's fields or the rename popover first, then the token panel.
+    /// Shut what stands over the window: a block's fields, the rename popover, or the picked part's menu, bar or
+    /// toolbar first, then the token panel.
     pub fn close(&mut self, cx: &mut Context<Self>) {
-        if !self.shut_fields(cx) && self.renaming.take().is_none() {
+        if !self.shut_fields(cx) && self.renaming.take().is_none() && !self.shut_pick_layer(cx) {
             self.panel = None;
         }
         cx.notify();

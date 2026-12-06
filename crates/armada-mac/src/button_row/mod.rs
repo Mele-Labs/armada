@@ -4,7 +4,7 @@
 //! Each move has a key too, from the button's own menu.
 
 mod gesture;
-mod menu;
+pub mod menu;
 mod view;
 
 use crate::customise::blocks::Block;

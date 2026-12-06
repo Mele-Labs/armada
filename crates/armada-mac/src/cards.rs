@@ -7,8 +7,10 @@ use gpui::{div, prelude::*, App, Context, Entity, FocusHandle, FontWeight, Globa
 use serde_json::Value;
 
 use crate::customise::blocks::Block;
-use crate::customise::fields::{editable, values};
+use crate::customise::fields::values;
 use crate::customise::kit::{icon, tip};
+use crate::customise::pick::{NameIn, Part};
+use crate::customise::pickable::pickable;
 use crate::customise::placed::Placed;
 use crate::customise::tokens::app_look;
 use crate::customise::Customise;
@@ -71,7 +73,7 @@ pub struct LiveCard {
     feed: Entity<Feed>,
     customise: Entity<Customise>,
     focus: FocusHandle,
-    /// The card itself, which takes focus in Customise so Enter opens its fields.
+    /// The card itself, which takes focus so the pick key picks it.
     face: FocusHandle,
     _watch: Subscription,
 }
@@ -93,6 +95,11 @@ impl LiveCard {
 impl Render for LiveCard {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = app_look(cx);
+        let customise = self.customise.read(cx);
+        // Hidden, it is not drawn; in Customise it is, faint, so he can show it again.
+        if !customise.on() && customise.is_hidden(CARD.home, self.id) {
+            return div().into_any_element();
+        }
         let stream = &self.feed.read(cx).stream;
         let (glyph, ink, said) = match stream.gaps {
             0 => ("circle-check", token::STATUS_COMPLETED_SUCCESS, "card.whole"),
@@ -127,7 +134,7 @@ impl Render for LiveCard {
         let (header, hue) = {
             let customise = self.customise.read(cx);
             let header = SharedString::from(customise.text_field(self.id, "header", words::get(self.id)).to_string());
-            (header, customise.field(self.id, "colour").and_then(Value::as_str).and_then(|name| look.color_named(name).ok()))
+            (header, look.colour_of(customise.part_colour(self.id)))
         };
         let body = format!("{step} {event}");
         let card = div()
@@ -155,8 +162,8 @@ impl Render for LiveCard {
             .child(div().text_color(muted).child(event))
             .child(labelled(move_on, Role::Button, words::get("card.move")));
         let shipped = values([("header", Value::from(words::get(self.id))), ("colour", Value::from("")), ("body", Value::from(body))]);
-        let card = editable(card, &self.customise, self.id, "card", shipped, Some(&self.face), &look, cx);
-        labelled(card, Role::Group, header)
+        let card = pickable(card, &self.customise, Part::new(self.id, "card", CARD.home, NameIn::Field("header"), true, true, shipped), Some(&self.face), &look, cx);
+        labelled(card, Role::Group, header).into_any_element()
     }
 }
 

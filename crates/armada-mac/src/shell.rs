@@ -326,7 +326,8 @@ impl Render for Shell {
             .child(self.cards.clone())
             .child(modules)
             .children(self.rename(&look, cx))
-            .children(crate::customise::field_panel::draw(&self.customise, &look, cx));
+            .children(crate::customise::field_panel::draw(&self.customise, &look, cx))
+            .children(crate::customise::toolbar::draw(&self.customise, &look, cx));
         label_root(root)
     }
 }
@@ -347,7 +348,8 @@ mod tests {
     #[test]
     fn every_key_the_settings_name_parses() {
         let keys = &prefs::get().keys;
-        for key in [&keys.customise, &keys.next_layout, &keys.undo, &keys.export, &keys.quit, &keys.close] {
+        let pick = [&keys.pick, &keys.rename, &keys.colour, &keys.hide, &keys.fields, &keys.ask, &keys.done, &keys.send];
+        for key in [&keys.customise, &keys.next_layout, &keys.undo, &keys.export, &keys.quit, &keys.close].into_iter().chain(pick) {
             assert!(gpui::Keystroke::parse(key).is_ok(), "{key}");
         }
     }

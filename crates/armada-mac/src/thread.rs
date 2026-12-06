@@ -5,8 +5,10 @@
 use gpui::{div, prelude::*, Context, Entity, FocusHandle, FontWeight, Role, SharedString, Subscription, Window};
 use serde_json::Value;
 
-use crate::customise::fields::{editable, values};
+use crate::customise::fields::values;
 use crate::customise::kit::{icon, tip};
+use crate::customise::pick::{NameIn, Part};
+use crate::customise::pickable::pickable;
 use crate::customise::tokens::app_look;
 use crate::customise::Customise;
 use crate::labels::labelled;
@@ -93,7 +95,7 @@ impl Render for ThreadStandIn {
             .text_size(look.length(token::TEXT_XS))
             .line_height(look.length(token::LEADING_XS))
             .children(MESSAGES.into_iter().enumerate().map(|(at, one)| message(at, one, &frame, &look)));
-        let thread = editable(thread, &self.customise, THREAD, "thread", shipped, Some(&self.focus), &look, cx);
+        let thread = pickable(thread, &self.customise, Part::new(THREAD, "thread", "ready", NameIn::Word, false, false, shipped), Some(&self.focus), &look, cx);
         labelled(thread, Role::Group, words::get(THREAD))
     }
 }

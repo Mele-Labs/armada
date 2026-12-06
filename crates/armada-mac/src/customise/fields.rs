@@ -3,17 +3,14 @@
 //! is drawn the same way. The panel is built from the kind's schema in blocks.json (`field_panel`); nothing here
 //! knows one kind from another.
 
-use std::cell::Cell;
 use std::collections::BTreeMap;
-use std::rc::Rc;
 
-use gpui::{canvas, prelude::*, App, Bounds, Context, Div, Entity, FocusHandle, Pixels, Point, Stateful, Subscription, Window};
+use gpui::{prelude::*, Context, Entity, Pixels, Point, Subscription, Window};
 use gpui_component::input::{InputEvent, InputState};
 use serde_json::Value;
 
 use super::blocks::{schema, Input};
 use super::Customise;
-use crate::look::{token, Look};
 
 /// A block's values by field name.
 pub type Values = BTreeMap<String, Value>;
@@ -97,9 +94,9 @@ impl Customise {
         cx.notify();
     }
 
-    /// Open `block`'s fields beside `at`. Only while Customise is on.
+    /// Open `block`'s fields beside `at`.
     pub fn open_fields(&mut self, block: &'static str, kind: &'static str, shipped: Values, at: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(spec) = schema().kinds.get(kind).filter(|_| self.on) else { return };
+        let Some(spec) = schema().kinds.get(kind) else { return };
         self.shut_fields(cx);
         self.renaming = None;
         let (mut boxes, mut events) = (Vec::new(), Vec::new());
@@ -153,26 +150,4 @@ impl Customise {
         };
         self.set_field(block, name, value, cx);
     }
-}
-
-/// `element`, a block of `kind` with id `block`: while Customise is on, pressing it, or Enter on it where it takes
-/// focus, opens its fields beside it. `shipped` is what each field draws when he has set nothing.
-pub fn editable(element: Stateful<Div>, customise: &Entity<Customise>, block: &'static str, kind: &'static str, shipped: Values, focus: Option<&FocusHandle>, look: &Look, cx: &App) -> Stateful<Div> {
-    if !customise.read(cx).on {
-        return element;
-    }
-    let handle = customise.clone();
-    let spot = Rc::new(Cell::new(Bounds::<Pixels>::default()));
-    let seen = spot.clone();
-    let (tint, lit) = (look.color(token::ACCENT_FAINT), look.color(token::ACCENT));
-    element
-        .relative()
-        .cursor_pointer()
-        .hover(move |style| style.bg(tint))
-        .when_some(focus, |element, focus| element.track_focus(focus).focus_visible(move |style| style.border_color(lit)))
-        .child(canvas(move |bounds, _, _| seen.set(bounds), |_, _, _, _| {}).absolute().top_0().left_0().size_full())
-        .on_click(move |_, window, cx| {
-            cx.stop_propagation();
-            handle.update(cx, |this, cx| this.open_fields(block, kind, shipped.clone(), spot.get().top_right(), window, cx));
-        })
 }

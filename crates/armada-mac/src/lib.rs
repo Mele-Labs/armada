@@ -53,6 +53,7 @@ pub fn run() {
         look::init(cx);
         shell::bind(cx);
         button_row::bind(cx);
+        customise::toolbar::bind(cx);
         let options = WindowOptions { titlebar: Some(TitlebarOptions { title: Some(words::get("window.title").into()), ..Default::default() }), ..Default::default() };
         let opened = cx.open_window(options, |window, cx| {
             // Held at launch, the recovery key opens on the defaults and keeps his own setup aside.

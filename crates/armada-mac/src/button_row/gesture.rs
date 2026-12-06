@@ -46,9 +46,14 @@ pub struct Lift {
 }
 
 impl Lift {
-    /// What the row is once it is let go: `None` where it goes back where it was.
-    pub fn drop(&self, placed: &Placed) -> Option<Placed> {
-        self.target.and_then(|to| placed.moved(self.id, to))
+    /// What the row is once it is let go: `None` where it goes back where it was. The landing counts the controls
+    /// `drawn` in its slot; a hidden one is not drawn, so the control goes in before the drawn one it landed before.
+    pub fn drop(&self, placed: &Placed, drawn: &[&'static str]) -> Option<Placed> {
+        let to = self.target?;
+        let others = |ids: &[&'static str]| ids.iter().copied().filter(|id| *id != self.id).collect::<Vec<_>>();
+        let before = others(drawn).get(to.at).copied();
+        let at = before.and_then(|next| others(placed.slot(to.slot)).iter().position(|id| *id == next)).unwrap_or(usize::MAX);
+        placed.moved(self.id, Spot { slot: to.slot, at })
     }
 }
 
@@ -175,6 +180,17 @@ mod tests {
         let lift = Lift { id: "good", grip: Point::default(), pointer: Point::default(), target: None, menu_was_open: false };
         let button = Block { kind: "button", home: "ready" };
         let shipped = [(SLOTS.row, vec![("good", button), ("more", button)]), (SLOTS.menu, vec![("how", button)])];
-        assert_eq!(lift.drop(&Placed::of(&shipped, Some("more"), &BTreeMap::new())), None);
+        assert_eq!(lift.drop(&Placed::of(&shipped, Some("more"), &BTreeMap::new()), &["good", "more"]), None);
+    }
+
+    #[test]
+    fn button_row_a_drop_past_a_hidden_control_lands_where_it_was_drawn() {
+        let button = Block { kind: "button", home: "ready" };
+        let shipped = [(SLOTS.row, vec![("good", button), ("hidden", button), ("explain", button), ("more", button)]), (SLOTS.menu, vec![])];
+        let placed = Placed::of(&shipped, Some("more"), &BTreeMap::new());
+        // Drawn: good, explain, more. Dropped between explain and more, which is drawn place 1 once good is lifted.
+        let lift = Lift { id: "good", grip: Point::default(), pointer: Point::default(), target: Some(Spot { slot: SLOTS.row, at: 1 }), menu_was_open: false };
+        let next = lift.drop(&placed, &["good", "explain", "more"]).expect("a move");
+        assert_eq!(next.slot(SLOTS.row), ["hidden", "explain", "good", "more"]);
     }
 }

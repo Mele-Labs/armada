@@ -8,6 +8,8 @@ use super::super::menu::{item, menu_box, moves};
 use super::super::{Control, Kind};
 use super::{ButtonRow, MenuDown, MenuPick, MenuUp, Moves, CONTEXT, MENU_CONTEXT};
 use crate::customise::kit::{icon, tip};
+use crate::customise::pick::PickPart;
+use crate::customise::pickable::adorn;
 use crate::customise::placed::Placed;
 use crate::customise::tokens::look_for;
 use crate::labels::labelled;
@@ -55,7 +57,7 @@ impl ButtonRow {
     fn own(&self, id: &'static str, look: &Look, cx: &App) -> Own {
         let customise = self.customise.read(cx);
         let label = SharedString::from(customise.text_field(id, "label", words::get(id)).to_string());
-        let ground = customise.field(id, "colour").and_then(|value| value.as_str()).and_then(|name| look.color_named(name).ok());
+        let ground = look.colour_of(customise.part_colour(id));
         Own { label, ground }
     }
 }
@@ -85,7 +87,7 @@ impl Render for ButtonRow {
             .child(canvas(move |bounds, _, _| spots.borrow_mut().row_area = Some(bounds), |_, _, _, _| {}).absolute().top_0().left_0().size_full());
         // More's menu hangs from More itself, so it opens under the button wherever the row has put it.
         let mut menu = self.more_open.map(|active| self.more_menu(&placed, active, carried, &look, cx));
-        for id in placed.slot(self.spec.place) {
+        for id in &self.shown(&placed, self.spec.place, cx) {
             if let Some(control) = self.spec.control(id) {
                 let hung = if *id == more { menu.take() } else { None };
                 row = row.child(self.control(control, carried == Some(control.id), (more_fits, over_more), hung, &look, cx));
@@ -118,8 +120,10 @@ impl ButtonRow {
         let spots = self.spots.clone();
         let own = self.own(id, look, cx);
         let name = own.label.clone();
-        let mut button = face(control, more, &own, look)
-            .id(SharedString::from(id))
+        let movable = self.placed(cx).movable(id);
+        let part = self.part(id);
+        let button = face(control, more, &own, look).id(SharedString::from(id));
+        let mut button = adorn(button, &self.customise, &part, movable, look, cx)
             .cursor_pointer()
             .focus_visible(move |style| style.border_color(lit))
             .when(control.kind == Kind::Secondary, |face| face.hover(move |style| style.bg(hover)))
@@ -144,10 +148,14 @@ impl ButtonRow {
                 .left_0()
                 .size_full(),
             )
-            .relative()
-            .on_mouse_down(MouseButton::Left, cx.listener(move |this, event, _, cx| this.down(id, event, cx)))
+            .on_mouse_down(MouseButton::Left, cx.listener(move |this, event, window, cx| this.down(id, event, window, cx)))
+            .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| this.customise.update(cx, |customise, cx| customise.hold_end(cx))))
             .on_click(cx.listener(move |this, event, window, cx| this.clicked(id, event, window, cx)))
             .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &MouseDownEvent, window, cx| this.open_moves(id, event.position, window, cx)))
+            .on_action(cx.listener(move |this, _: &PickPart, window, cx| {
+                let part = this.part(id);
+                this.customise.update(cx, |customise, cx| customise.pick_now(part, window, cx));
+            }))
             // Its left edge on More's, outside More's border.
             .children(menu.map(|menu| div().absolute().top_full().left(-look.length(token::BORDER_WIDTH)).child(menu)));
         if let Some(handle) = self.handle(id) {
@@ -167,23 +175,29 @@ impl ButtonRow {
             .on_action(cx.listener(|this, _: &MenuPick, window, cx| this.pick(window, cx)))
             .on_mouse_down_out(cx.listener(|this, event: &MouseDownEvent, _, cx| {
                 let on_more = this.spots.borrow().more.is_some_and(|more| more.contains(&event.position));
-                if this.lift.is_none() && this.moves.is_none() && !on_more {
+                // A part picked or held in the menu keeps it open, so its toolbar stays over the part.
+                let customise = this.customise.read(cx);
+                let picking = customise.held() || customise.picked_block().is_some_and(|block| this.spec.control(block).is_some());
+                if this.lift.is_none() && this.moves.is_none() && !on_more && !picking {
                     this.more_open = None;
                     cx.notify();
                 }
             }))
             .relative()
             .child(canvas(move |bounds, _, _| spots.borrow_mut().menu_area = Some(bounds), |_, _, _, _| {}).absolute().top_0().left_0().size_full());
-        for (at, id) in placed.slot(self.spec.more).iter().copied().enumerate() {
+        for (at, id) in self.shown(placed, self.spec.more, cx).into_iter().enumerate() {
             let Some(control) = self.spec.control(id) else { continue };
             let spots = self.spots.clone();
             let name = self.own(id, look, cx).label;
-            let one = item(look, SharedString::from(format!("more-{id}")), name.clone(), control.icon, at == active && self.moves.is_none())
+            let part = self.part(id);
+            let one = item(look, SharedString::from(format!("more-{id}")), name.clone(), control.icon, at == active && self.moves.is_none());
+            let one = adorn(one, &self.customise, &part, placed.movable(id), look, cx)
                 .when(carried == Some(id), |one| one.opacity(opacity))
                 .tooltip(tip(words::get(control.tip)))
                 .relative()
                 .child(canvas(move |bounds, _, _| spots.borrow_mut().menu.push((id, bounds)), |_, _, _, _| {}).absolute().top_0().left_0().size_full())
-                .on_mouse_down(MouseButton::Left, cx.listener(move |this, event, _, cx| this.down(id, event, cx)))
+                .on_mouse_down(MouseButton::Left, cx.listener(move |this, event, window, cx| this.down(id, event, window, cx)))
+                .on_mouse_up(MouseButton::Left, cx.listener(|this, _, _, cx| this.customise.update(cx, |customise, cx| customise.hold_end(cx))))
                 .on_click(cx.listener(move |this, event, window, cx| this.clicked(id, event, window, cx)))
                 .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &MouseDownEvent, window, cx| this.open_moves(id, event.position, window, cx)));
             list = list.child(labelled(one, Role::MenuItem, name));
@@ -208,8 +222,16 @@ impl ButtonRow {
                     cx.notify();
                 }
             }));
-        for (at, (word, _)) in moves(placed, open.id, self.spec.slots()).into_iter().enumerate() {
-            let one = item(look, SharedString::from(format!("move-{word}")), words::get(word), None, at == open.active).on_click(cx.listener(move |this, _, window, cx| {
+        let heads = self.heads(open.id, cx);
+        let glyphs = |word: &str| match word {
+            "pick.customise_this" => Some("pencil"),
+            "pick.hide" => Some("eye-off"),
+            "pick.show" => Some("eye"),
+            _ => None,
+        };
+        let words_in = heads.into_iter().chain(moves(placed, open.id, self.spec.slots()).into_iter().map(|(word, _)| word));
+        for (at, word) in words_in.enumerate() {
+            let one = item(look, SharedString::from(format!("move-{word}")), words::get(word), glyphs(word), at == open.active).on_click(cx.listener(move |this, _, window, cx| {
                 if let Some(open) = &mut this.moves {
                     open.active = at;
                 }

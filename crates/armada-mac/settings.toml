@@ -66,6 +66,10 @@ ring_offset = 3.0
 hold_ring = 22.0
 # The toolbar's gap above the part, and the bar's below it.
 gap = 8.0
+# A hidden part, drawn faint in Customise so it can be picked and shown again.
+hidden_opacity = 0.45
+# The hold ring shows only after this, so a plain press draws none.
+ring_after_ms = 150
 
 # The Colour popover: its swatches, the custom picker's square and hue strip, and the knob on each.
 [colour]

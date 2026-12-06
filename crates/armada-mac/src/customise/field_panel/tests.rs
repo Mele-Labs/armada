@@ -17,7 +17,8 @@ struct Root {
 impl Render for Root {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let look = app_look(cx);
-        label_root(div().size_full().child(self.card.clone()).children(super::draw(&self.customise, &look, cx)))
+        let toolbar = crate::customise::toolbar::draw(&self.customise, &look, cx);
+        label_root(div().size_full().child(self.card.clone()).children(super::draw(&self.customise, &look, cx)).children(toolbar))
     }
 }
 
@@ -47,16 +48,22 @@ fn press(role: Role, name: &str, cx: &mut VisualTestContext) {
     cx.run_until_parked();
 }
 
+/// Press `role` `name` in Customise, which picks it, then Fields on its toolbar.
+fn fields_of(role: Role, name: &str, cx: &mut VisualTestContext) {
+    press(role, name, cx);
+    press(Role::Button, words::get("pick.fields"), cx);
+}
+
 fn layout_in_force(dir: &std::path::Path) -> Value {
     let file: Value = serde_json::from_str(&std::fs::read_to_string(dir.join(LAYOUTS_FILE)).expect("layout.json is written")).expect("it reads");
     file["layouts"].as_array().and_then(|all| all.iter().find(|one| one["name"] == file["current"]).cloned()).expect("the layout in force")
 }
 
 #[gpui::test]
-fn fields_a_pressed_button_opens_its_schema_beside_it_and_a_locked_field_takes_no_input(cx: &mut TestAppContext) {
+fn fields_a_picked_button_opens_its_schema_beside_it_and_a_locked_field_takes_no_input(cx: &mut TestAppContext) {
     let (_, _, cx) = window("panel", cx);
     let looks_good = found(Role::Button, words::get("ready.looks_good"), cx).expect("Looks good is drawn");
-    press(Role::Button, words::get("ready.looks_good"), cx);
+    fields_of(Role::Button, words::get("ready.looks_good"), cx);
     let title = format!("{} {}", words::get("fields.title"), words::get("ready.looks_good"));
     let panel = found(Role::Dialog, &title, cx).expect("its panel opens");
     assert!(panel.origin.x >= looks_good.right(), "beside the button: {panel:?} {looks_good:?}");
@@ -70,7 +77,7 @@ fn fields_a_pressed_button_opens_its_schema_beside_it_and_a_locked_field_takes_n
 #[gpui::test]
 fn fields_an_edit_is_kept_in_layout_json_by_block_id_and_reset_clears_it(cx: &mut TestAppContext) {
     let (customise, dir, cx) = window("kept", cx);
-    press(Role::Button, words::get("ready.looks_good"), cx);
+    fields_of(Role::Button, words::get("ready.looks_good"), cx);
     customise.update(cx, |this, cx| this.set_field("ready.looks_good", "label", json!("Ship"), cx));
     press(Role::RadioButton, words::get("hue.status-running"), cx);
     assert_eq!(layout_in_force(&dir)["fields"], json!({"ready.looks_good": {"label": "Ship", "colour": "status-running"}}));
@@ -124,14 +131,14 @@ fn fields_edits_show_on_the_button_the_card_and_the_thread_and_its_messages_stay
     assert!(found(Role::Button, words::get("reaction.heart"), cx).is_some(), "the thread offers the reaction he chose");
     assert!(found(Role::Button, words::get("reaction.thumbs-up"), cx).is_none(), "and not the one he took away");
 
-    press(Role::Group, words::get("thread.main"), cx);
+    fields_of(Role::Group, words::get("thread.main"), cx);
     assert!(found(Role::Dialog, &format!("{} {}", words::get("fields.title"), words::get("thread.main")), cx).is_some(), "the thread's panel opens");
     assert!(found(Role::Switch, words::get("field.name_shown"), cx).is_some(), "its name is a switch");
     assert!(found(Role::Group, words::get("field.reactions"), cx).is_some(), "its reactions a set of chips");
     assert!(found(Role::Label, words::get("field.messages"), cx).is_some(), "its messages are shown");
     assert!(found(Role::TextInput, words::get("field.messages"), cx).is_none(), "locked, with no box");
 
-    press(Role::Group, "Deploy", cx);
+    fields_of(Role::Group, "Deploy", cx);
     assert!(found(Role::Dialog, &format!("{} {}", words::get("fields.title"), words::get("card.build")), cx).is_some(), "the card's panel opens");
     assert!(found(Role::TextInput, words::get("field.header"), cx).is_some(), "its header is a text box");
     assert!(found(Role::TextInput, words::get("field.body"), cx).is_none(), "its body is locked");

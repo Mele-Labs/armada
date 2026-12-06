@@ -98,6 +98,8 @@ pub struct PickPrefs {
     pub ring_offset: f32,
     pub hold_ring: f32,
     pub gap: f32,
+    pub hidden_opacity: f32,
+    pub ring_after_ms: u64,
 }
 
 /// The Colour popover's sizes and the theme colours it offers.

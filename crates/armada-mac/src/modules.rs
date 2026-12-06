@@ -9,13 +9,17 @@ use gpui::{div, prelude::*, AnyElement, AnyView, App, Context, Entity, EventEmit
 use gpui_base::dock::{register_panel, Panel, PanelEvent};
 use gpui_component::input::{Input, InputState};
 
+use crate::customise::fields::values;
 use crate::customise::kit::{icon, tip};
 use crate::customise::layout::arranged;
+use crate::customise::pick::{NameIn, Part};
+use crate::customise::pickable::pickable;
 use crate::customise::tokens::{look_for, TYPE_BODY_FONT, TYPE_BODY_SIZE, TYPE_LABEL_FONT, TYPE_LABEL_SIZE};
 use crate::customise::Customise;
 use crate::labels::labelled;
 use crate::look::{token, Look, Token};
 use crate::words;
+use serde_json::Value;
 
 /// A button a module draws, by id. Its word has the same id.
 pub struct ButtonSpec {
@@ -199,8 +203,8 @@ impl Render for ButtonDrag {
     }
 }
 
-/// `module`'s buttons as the layout in force arranges them. While Customise is on, the hidden ones are drawn
-/// faint with Show, each can be dragged before another, and pressing one renames it.
+/// `module`'s buttons as the layout in force arranges them. Each is pickable (`customise::pick`). While Customise is
+/// on, the hidden ones are drawn faint, and each, or the one picked, can be dragged before another.
 fn buttons(module: &'static ModuleSpec, customise: &Entity<Customise>, look: &Look, cx: &App) -> Vec<AnyElement> {
     let state = customise.read(cx);
     let on = state.on();
@@ -209,18 +213,23 @@ fn buttons(module: &'static ModuleSpec, customise: &Entity<Customise>, look: &Lo
     let drawn: Rc<Vec<&'static str>> = Rc::new(shown.iter().map(|(id, _)| *id).collect());
     shown
         .into_iter()
-        .filter_map(|(id, hidden)| module.buttons.iter().find(|button| button.id == id).map(|button| (button, hidden)))
-        .map(|(button, hidden)| draw_button(module, button, hidden, on, &drawn, customise, look))
+        .filter_map(|(id, _)| module.buttons.iter().find(|button| button.id == id))
+        .map(|button| draw_button(module, button, &drawn, customise, look, cx))
         .collect()
 }
 
-fn draw_button(module: &'static ModuleSpec, button: &'static ButtonSpec, hidden: bool, on: bool, drawn: &Rc<Vec<&'static str>>, customise: &Entity<Customise>, look: &Look) -> AnyElement {
+fn draw_button(module: &'static ModuleSpec, button: &'static ButtonSpec, drawn: &Rc<Vec<&'static str>>, customise: &Entity<Customise>, look: &Look, cx: &App) -> AnyElement {
     let id = button.id;
-    let colour = match (hidden, button.primary) {
-        (true, _) => look.color(token::FG_SUBTLE),
-        (false, true) => look.color(token::TEXT_ON_ACCENT),
-        (false, false) => look.color(token::FG_MUTED),
+    let on = customise.read(cx).on();
+    // The colour he set tints the glyph, or a primary button's ground. A hidden one is drawn as it is and made faint
+    // by `pickable`, as every hidden part is.
+    let own = look.colour_of(customise.read(cx).part_colour(id));
+    let colour = match (button.primary, own) {
+        (true, _) => look.color(token::TEXT_ON_ACCENT),
+        (false, Some(own)) => own,
+        (false, None) => look.color(token::FG_MUTED),
     };
+    let ground = own.filter(|_| button.primary).unwrap_or(look.color(token::ACCENT));
     let hover = look.color(token::BG_HOVER);
     let face = div()
         .id(id)
@@ -232,7 +241,7 @@ fn draw_button(module: &'static ModuleSpec, button: &'static ButtonSpec, hidden:
         .min_w(look.length(token::H_CONTROL))
         .rounded(look.length(token::RADIUS_MD))
         .when(button.primary, |face| face.px(look.length(token::SPACE_3)))
-        .when(button.primary && !hidden, |face| face.bg(look.color(token::ACCENT)))
+        .when(button.primary, |face| face.bg(ground))
         .when(!button.primary, move |face| face.hover(move |style| style.bg(hover)))
         .child(icon(look, button.icon, colour))
         .when(button.primary, |face| {
@@ -246,19 +255,16 @@ fn draw_button(module: &'static ModuleSpec, button: &'static ButtonSpec, hidden:
             )
         })
         .tooltip(tip(if on { words::get("customise.drag_button") } else { words::get(id) }));
-    if !on {
+    let part = Part::new(id, "button", module.id, NameIn::Word, true, true, values([("colour", Value::from(""))]));
+    let face = pickable(face, customise, part, None, look, cx);
+    if !on && customise.read(cx).picked_block() != Some(id) {
         return labelled(face, Role::Button, words::get(id)).into_any_element();
     }
     let tint = look.color(token::ACCENT_FAINT);
-    let renaming = customise.clone();
     let reordering = customise.clone();
     let drawn = drawn.clone();
     let face = face
         .cursor_grab()
-        .on_click(move |event, window, cx| {
-            cx.stop_propagation();
-            renaming.update(cx, |this, cx| this.open_rename(id, event.position(), window, cx));
-        })
         .on_drag(ButtonDrag { module: module.id, id }, |drag, _, _, cx| cx.new(|_| drag.clone()))
         .drag_over::<ButtonDrag>(move |style, _, _, _| style.bg(tint))
         .on_drop(move |drag: &ButtonDrag, _, cx| {
