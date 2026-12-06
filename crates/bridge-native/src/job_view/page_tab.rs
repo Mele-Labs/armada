@@ -925,7 +925,7 @@ mod tests {
         assert!(!tab.tick_waits("keep-memcached".into(), true), "one that comes while a save is under way waits");
         assert!(!tab.tick_waits("keep-redis".into(), true));
         assert!(!tab.tick_waits("keep-memcached".into(), false), "the last word on a box stands");
-        assert_eq!(tab.tick_batch(), Some(vec![("keep-redis".to_string(), true), ("keep-memcached".to_string(), false)]), "none is lost, and they go in one save");
+        assert_eq!(tab.tick_batch(), Some(vec![("keep-memcached".to_string(), false), ("keep-redis".to_string(), true)]), "none is lost, and they go in one save");
         assert!(tab.ticking());
         assert_eq!(tab.tick_batch(), None);
         assert!(!tab.ticking() && tab.tick_waits("keep-redis".into(), false), "with nothing waiting a tick starts a save again");
