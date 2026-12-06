@@ -19,6 +19,8 @@ use crate::customise::Customise;
 use crate::prefs;
 
 mod draw;
+#[cfg(test)]
+mod tests;
 
 actions!(button_row, [OpenMenu, CancelMove, MenuUp, MenuDown, MenuPick]);
 

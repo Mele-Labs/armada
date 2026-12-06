@@ -65,13 +65,13 @@ impl Render for ButtonRow {
             .items_center()
             .gap(look.length(token::SPACE_2))
             .child(canvas(move |bounds, _, _| spots.borrow_mut().row_area = Some(bounds), |_, _, _, _| {}).absolute().top_0().left_0().size_full());
+        // More's menu hangs from More itself, so it opens under the button wherever the row has put it.
+        let mut menu = self.more_open.map(|active| self.more_menu(&placed, active, carried, &look, cx));
         for id in placed.slot(self.spec.place) {
             if let Some(control) = self.spec.control(id) {
-                row = row.child(self.control(control, carried == Some(control.id), (more_fits, over_more), &look, cx));
+                let hung = if *id == more { menu.take() } else { None };
+                row = row.child(self.control(control, carried == Some(control.id), (more_fits, over_more), hung, &look, cx));
             }
-        }
-        if let Some(active) = self.more_open {
-            row = row.child(self.more_menu(&placed, active, carried, &look, cx));
         }
         if let Some(open) = &self.moves {
             row = row.child(self.moves_menu(&placed, open, &look, cx));
@@ -87,8 +87,9 @@ impl Render for ButtonRow {
 }
 
 impl ButtonRow {
-    /// `lit` is whether More takes the carried control, and whether it is over More now.
-    fn control(&self, control: &'static Control, carried: bool, lit: (bool, bool), look: &Look, cx: &mut Context<Self>) -> AnyElement {
+    /// `lit` is whether More takes the carried control, and whether it is over More now. `menu` is More's menu, open,
+    /// drawn from the control's own bottom left.
+    fn control(&self, control: &'static Control, carried: bool, lit: (bool, bool), menu: Option<AnyElement>, look: &Look, cx: &mut Context<Self>) -> AnyElement {
         let (more_fits, over_more) = lit;
         let id = control.id;
         let more = id == self.spec.more;
@@ -126,7 +127,9 @@ impl ButtonRow {
             .relative()
             .on_mouse_down(MouseButton::Left, cx.listener(move |this, event, _, cx| this.down(id, event, cx)))
             .on_click(cx.listener(move |this, event, window, cx| this.clicked(id, event, window, cx)))
-            .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &MouseDownEvent, window, cx| this.open_moves(id, event.position, window, cx)));
+            .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &MouseDownEvent, window, cx| this.open_moves(id, event.position, window, cx)))
+            // Its left edge on More's, outside More's border.
+            .children(menu.map(|menu| div().absolute().top_full().left(-look.length(token::BORDER_WIDTH)).child(menu)));
         if let Some(handle) = self.handle(id) {
             button = button.track_focus(handle);
         }
@@ -164,9 +167,9 @@ impl ButtonRow {
                 .on_mouse_down(MouseButton::Right, cx.listener(move |this, event: &MouseDownEvent, window, cx| this.open_moves(id, event.position, window, cx)));
             list = list.child(labelled(one, Role::MenuItem, words::get(id)));
         }
-        let at = self.spots.borrow().more.map(|more| more.bottom_left());
+        // No position: anchored stands where its parent lays it out, under More, and is kept in the window.
         let list = labelled(list, Role::Menu, words::get(self.spec.more));
-        div().absolute().child(deferred(anchored().position(at.unwrap_or_default()).snap_to_window().child(list)).with_priority(1)).into_any_element()
+        deferred(anchored().snap_to_window().child(list)).with_priority(1).into_any_element()
     }
 
     fn moves_menu(&self, placed: &Placed, open: &Moves, look: &Look, cx: &mut Context<Self>) -> AnyElement {
