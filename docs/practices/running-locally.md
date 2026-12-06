@@ -215,9 +215,11 @@ Native walks build in the crate's `hot` profile (`walks:` in armada.yml), and ea
 
 **It builds and opens Armada, the new Mac app, beside the native Bridge.**
 When `crates/armada-mac/` is in the tree, `cargo build --release --manifest-path crates/armada-mac/Cargo.toml` runs the same way, with incremental for that one command and a stamp beside the binary.
-It runs when `crates/armada-mac/`, a crate it links by path, `packages/tokens/`, `packages/brand/` or the root `Cargo.toml` moved since the last build. The app speaks no wire yet, so its stamp holds no protocol.
+It runs when `crates/armada-mac/`, a crate it links by path, `packages/tokens/`, `packages/brand/` or the root `Cargo.toml` moved since the last build.
+The app speaks no wire yet, so its stamp holds no protocol.
 **A build that fails is one warning and the restart goes on**, so the new app never costs him his Fleet or Bridge.
-After the native Bridge, a running `armada-mac` is quit, and the build is copied to `Armada/armada-mac/armada-mac` and opened from there. Its output goes to `~/Library/Logs/Armada/armada-mac.log`.
+After the native Bridge, a running `armada-mac` is quit, and the build is copied to `Armada/armada-mac/armada-mac` and opened from there.
+Its output goes to `~/Library/Logs/Armada/armada-mac.log`.
 The output's second-last line says whether it opened.
 
 **Each of the cargo builds drops what it superseded**, through `scripts/prune-build`.
