@@ -85,6 +85,7 @@ pub fn merges_seen(plan: &KeptPlan, since: &str, held: &[KeptAttachment], handed
                 source: format!("pr:{}", one.target),
                 group: Some(group.id.clone()),
                 at: one.changed_at.clone(),
+                raised: None,
                 fact: format!("Pull request #{} merged", one.target),
                 commit: None,
             });

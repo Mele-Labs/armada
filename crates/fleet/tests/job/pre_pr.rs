@@ -211,3 +211,50 @@ async fn a_check_past_its_own_budget_still_fails() {
     assert!(answered.unrun.is_empty(), "{answered:?}");
     assert!(answered.says.contains("timed out after 1s"), "{}", answered.says);
 }
+
+/// A slot of the Job at `at`, on a branch that changed `a.ts` since `main`, its lease the Job's.
+fn held_slot(at: &str, id: &ipc::SessionId) -> std::path::PathBuf {
+    use fleet_support::native_walk::git;
+    let slot = std::path::PathBuf::from(at);
+    std::fs::create_dir_all(&slot).expect("a slot");
+    std::fs::write(format!("{at}.lease"), format!("branch sessions/own\nholder job {}\nsince 1\n", id.as_str())).expect("a lease record");
+    git(&slot, &["init", "--quiet", "-b", "main"]);
+    std::fs::write(slot.join("a.ts"), "x\n").unwrap();
+    git(&slot, &["add", "."]);
+    git(&slot, &["commit", "--quiet", "-m", "base"]);
+    git(&slot, &["checkout", "--quiet", "-b", "sessions/own"]);
+    std::fs::write(slot.join("a.ts"), "changed\n").unwrap();
+    git(&slot, &["commit", "--quiet", "-am", "the change"]);
+    slot
+}
+
+/// 4 Dec 2026: a Job holding two slots opened a clean, committed pull request from its second, and was told
+/// to commit files that were only in its first, the one its row names. **The slot checked is the one
+/// `gh pr create` runs in**, and the first only where the hook did not say.
+#[tokio::test]
+async fn the_checks_read_the_held_slot_the_pull_request_is_opened_from() {
+    let manifest = "version: 1\nid: 01FIXTUREMANIFEST\nchecks:\n  lint:\n    run: \"true\"\n    runs_at: pre_pr\n";
+    let (rig, id) = fleet_support::session_gate::in_its_slot_fitted(&fleet_support::peer::Placing::nothing(), |fittings| {
+        fittings.starting_in.as_mut().expect("a served repository").manifest =
+            config::Manifest::parse(std::path::Path::new("armada.yml"), manifest).expect("a manifest");
+    })
+    .await;
+    let mut hosting = rig.fleet.store().lock().await.hosting(id.as_str()).expect("read").expect("hosted");
+    hosting.lease_slot = Some(1);
+    rig.fleet.store().lock().await.keep_hosting(&hosting).expect("kept");
+    let first = held_slot(&adapter_traits::slot_path(&rig.root, 1), &id);
+    std::fs::write(first.join("uncommitted.ts"), "only here\n").unwrap();
+    let second = held_slot(&adapter_traits::slot_path(&rig.root, 2), &id);
+    std::fs::create_dir_all(second.join("crates")).unwrap();
+    let asked = |dir: Option<&std::path::Path>| ipc::CheckBeforePr {
+        session_id: Some(id.clone()),
+        dir: dir.map(|dir| dir.display().to_string()),
+    };
+
+    let from_second = rig.fleet.pre_pr_checked(None, asked(Some(&second.join("crates")))).await.expect("answered");
+    let unsaid = rig.fleet.pre_pr_checked(None, asked(None)).await.expect("answered");
+
+    assert!(from_second.passed, "{}", from_second.says);
+    assert_eq!(from_second.checks.len(), 1, "the second slot's Check ran");
+    assert!(!unsaid.passed && unsaid.says.contains("uncommitted.ts"), "{}", unsaid.says);
+}

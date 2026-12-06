@@ -10,8 +10,9 @@
 //! that branch is set against its head commit (`crate::approved_looks_checking`). A drift goes to the Job,
 //! never to him.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
 use ipc::{SessionRow, WalkBuildState};
@@ -82,6 +83,16 @@ fn pictures_in(folder: &Path) -> usize {
         .flatten()
         .filter(|one| one.path().extension().is_some_and(|ext| ext == "png"))
         .count()
+}
+
+/// **One capture of a look at a time**, by the folder it is kept in. Two presses close together each take the
+/// pictures, and two at once would share the staging folder: one moves it in while the other loses its files
+/// and says nothing was kept (bug armada-krqc). The second waits, then replaces the first.
+static TAKING: LazyLock<Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>> = LazyLock::new(Mutex::default);
+
+fn taking_of(folder: &Path) -> Arc<tokio::sync::Mutex<()>> {
+    let mut held = TAKING.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    Arc::clone(held.entry(folder.to_path_buf()).or_default())
 }
 
 /// One walk to take the pictures of: what his press named and the build it was Ready at.
@@ -157,6 +168,8 @@ impl Fleet {
         let home = self.host().home.clone();
         let folder = root_of(&home, &taking.session).join(&taking.walk);
         let staging = root_of(&home, &taking.session).join(format!("{}.taking", taking.walk));
+        let one_at_a_time = taking_of(&folder);
+        let _held = one_at_a_time.lock().await;
         let made = self.look_played(&taking, &staging, &short).await;
         let made = made.and_then(|()| {
             let _ = std::fs::remove_dir_all(&folder);

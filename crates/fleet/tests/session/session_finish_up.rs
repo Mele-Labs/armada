@@ -133,3 +133,46 @@ async fn all_done_gives_back_a_merged_slot_and_its_branch_and_ends_in_one_call()
     assert_eq!(rig.fleet.fake_vcs().slot_holders(&rig.root)[1], None, "the slot is given back");
     assert!(rig.fleet.fake_vcs().deleted_branches().contains(&String::from("bridge/session-id-links")));
 }
+
+/// A server the session ran from its slot with a plain shell line, not `start_server`, kept its
+/// port and its file watcher after `finish_up` gave the slot back, and the slot's next holder
+/// inherited it (armada-2340). A process of the session's that listens on no port, as the shell
+/// running the call does, is left.
+#[tokio::test]
+async fn a_server_the_session_ran_in_its_slot_from_a_shell_is_ended_when_the_slot_is_given_back() {
+    let peers = fleet_support::peer::Placing::nothing();
+    let (rig, id) = fleet_support::session_gate::in_its_slot(&peers).await;
+    let slot = adapter_traits::slot_path(&rig.root, 1);
+    let mut server = std::process::Command::new("python3")
+        .args(["-c", "import socket, time\ns = socket.socket()\ns.bind(('127.0.0.1', 0))\ns.listen()\ntime.sleep(60)"])
+        .current_dir(&slot)
+        .spawn()
+        .expect("python3 runs");
+    let mut shell = std::process::Command::new("sleep").arg("60").current_dir(&slot).spawn().expect("a shell");
+    // The agent, pid 1001 once the session holds its slot, started both.
+    peers.started(1001, server.id());
+    peers.started(1001, shell.id());
+    let listening = server.id();
+    for _ in 0..100 {
+        if adapters::leasing::listening_ports().iter().any(|(pid, _)| *pid == listening) {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+
+    let done = rig.fleet.finish_up(None, finish(&id)).await.unwrap();
+    assert_eq!(done.released, vec![1]);
+
+    let mut ended = None;
+    for _ in 0..100 {
+        ended = server.try_wait().expect("readable");
+        if ended.is_some() {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    let still = shell.try_wait().expect("readable");
+    let _ = (server.kill(), server.wait(), shell.kill(), shell.wait());
+    assert!(ended.is_some(), "the server in the given-back slot was ended");
+    assert!(still.is_none(), "a process of the session's on no port is left");
+}

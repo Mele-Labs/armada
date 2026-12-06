@@ -189,11 +189,12 @@ pub fn recorded(
             paths: group.paths.clone(),
             issue: group.issue.clone(),
             worked_at: old.and_then(|old| old.worked_at.clone()),
-            // A group is first recorded once; a later version carries the time on, and one kept before
-            // the time was written has none to carry.
+            // The time the group's gate opened: a later version that leaves the gate be carries it on, one kept
+            // before the time was written has none to carry, and a gate put on or changed on a group the plan
+            // already held opens now, so nothing from before closes it (armada-u25a).
             added_at: match old {
-                Some(old) => old.added_at.clone(),
-                None => Some(now.to_string()),
+                Some(old) if old.gate == (!group.gate.is_none()).then(|| group.gate.word().to_string()) => old.added_at.clone(),
+                _ => Some(now.to_string()),
             },
             tasks,
             sketches: group.sketches.clone(),

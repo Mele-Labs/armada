@@ -8,11 +8,11 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use api::{HostedSessions, Margins, Refusal};
+use api::{HostedSessions, Margins, Refusal, Sessions};
 use ipc::blocks::{BlockBody, BlockDocument, CellKind};
 use ipc::{
     AnswerQuizRound, AnswerThread, CommentMargin, DiscussQuizQuestion, GetMarginThreads, MarginAnchor, MarginOn, MarginState, QuizAnswer, QuizEnd, QuizOption,
-    PlanGate, PlanGroupInput, QuizQuestion, QuizRoundSent, QuizSaid, QuizSpeaker, SendQuizRound, SessionId, WaitingSource,
+    PlanGate, PlanGroupInput, QuizQuestion, QuizRoundSent, QuizSaid, QuizSpeaker, SendQuizRound, SessionId, WaitingSource, WithdrawQuiz,
 };
 
 use fleet_support::document_answers::{record_of, revision_kept, sent, the_document, waits};
@@ -496,4 +496,61 @@ async fn dismissing_a_round_ends_the_quiz_and_tells_the_job() {
     let page = page_in(&rig, &id, "quiz-first-mate.json");
     assert!(shape_of(&page).iter().all(|(id, _)| !id.starts_with("not-settled")), "dismissed is not wrapped up");
     assert!(Arc::clone(&rig.fleet).dismiss_waited(dismiss).await.is_err(), "dismissed once");
+}
+
+fn withdrawing(id: &SessionId, round: &str) -> WithdrawQuiz {
+    WithdrawQuiz { round: round.into(), session_id: Some(id.clone()) }
+}
+
+/// The Job takes back a round it opened: only that round's item leaves its needs, the other stays, the Job is told
+/// nothing since it withdrew it, and the quiz is not wrapped up. The id reads with or without its `quiz:` prefix.
+#[tokio::test]
+async fn withdrawing_one_of_two_open_rounds_takes_only_it_off_the_jobs_needs() {
+    let rig = rig_placing(None);
+    let (id, _tree) = in_a_worktree(&rig).await;
+    let one = send_round(&rig, round_of(&id, "First mate", vec![asks()])).await.unwrap();
+    let two = send_round(&rig, round_of(&id, "First mate", vec![question(Some("q2"), START, &[("No", "Slower"), ("Yes", "Surprises")])])).await.unwrap();
+    assert_eq!(waiting_quiz(&rig, &id).await.len(), 2);
+    let before = sent(&rig.rows(&id).await).len();
+
+    let after = rig.fleet.withdraw_quiz(None, withdrawing(&id, &format!(" quiz:{} ", one.round))).await.expect("withdrawn");
+    let left: Vec<&str> = after.waiting_for.iter().filter(|item| item.source == WaitingSource::Quiz).map(|item| item.id.as_str()).collect();
+    assert_eq!(left, [format!("quiz:{}", two.round)], "{:?}", waits(&after));
+    assert_eq!(waiting_quiz(&rig, &id).await.len(), 1, "it stays off the next read too");
+    assert_eq!(sent(&rig.rows(&id).await).len(), before, "the job withdrew it, so it is told nothing");
+    let page = page_in(&rig, &id, "quiz-first-mate.json");
+    assert!(shape_of(&page).iter().all(|(id, _)| !id.starts_with("not-settled")), "withdrawn is not wrapped up");
+
+    // The bare id reads the same, and the second round goes too.
+    rig.fleet.withdraw_quiz(None, withdrawing(&id, &two.round)).await.expect("withdrawn by the bare id");
+    assert!(waiting_quiz(&rig, &id).await.is_empty());
+}
+
+/// A round the Job did not open, one answered or withdrawn already, and one nobody opened are each refused in a sentence
+/// with nothing changed.
+#[tokio::test]
+async fn withdrawing_a_round_that_is_not_the_jobs_or_not_open_is_refused_and_changes_nothing() {
+    let rig = rig_placing(None);
+    let (id, _tree) = in_a_worktree(&rig).await;
+    let other = rig.start().await;
+    let open = send_round(&rig, round_of(&id, "First mate", vec![asks()])).await.unwrap();
+    let answered_round = send_round(&rig, round_of(&id, "Second", vec![asks()])).await.unwrap();
+    answered(&rig, answering(&id, &answered_round.round, vec![answer_of("q1", &["Ask"])], QuizEnd::KeepGoing)).await;
+    let taken = send_round(&rig, round_of(&id, "Third", vec![asks()])).await.unwrap();
+    rig.fleet.withdraw_quiz(None, withdrawing(&id, &taken.round)).await.expect("withdrawn once");
+
+    for (who, round, what) in [
+        (&other, open.round.as_str(), "another job's round"),
+        (&id, "nothing", "an unknown id"),
+        (&id, answered_round.round.as_str(), "an answered round"),
+        (&id, taken.round.as_str(), "a withdrawn round"),
+    ] {
+        let Err(Refusal::Unacceptable(why)) = rig.fleet.withdraw_quiz(None, withdrawing(who, round)).await else {
+            panic!("{what} is a 422")
+        };
+        assert_eq!(why.code, "fleet.quiz_withdraw_not_open", "{what}");
+        assert!(!why.message.trim().is_empty(), "{what} says why");
+    }
+    let items = waiting_quiz(&rig, &id).await;
+    assert_eq!(items.iter().map(|item| item.id.as_str()).collect::<Vec<_>>(), [format!("quiz:{}", open.round)], "the open round stays");
 }

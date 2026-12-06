@@ -226,6 +226,7 @@ const WITHOUT_A_MANIFEST_OFFERS: &[&str] = &[
     "ask_in_window",
     "propose_draft",
     "withdraw_draft",
+    "withdraw_quiz",
     "propose_component",
     "handoff_brief",
     "save_kit_manifest",

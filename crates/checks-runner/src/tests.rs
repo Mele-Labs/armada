@@ -104,6 +104,29 @@ async fn a_check_whose_child_outlives_it_is_ended_with_it() {
     );
 }
 
+/// **Time cargo waits on another process's lock is not charged to the budget** (bug armada-5094). A Check queued
+/// behind a Job build Fleet paused for memory printed cargo's lock line, compiled nothing, and was killed at 900 s.
+#[tokio::test]
+async fn a_wait_on_cargos_build_lock_is_not_charged_to_the_budget() {
+    let ran = attempt(
+        "/bin/sh -c 'echo \"    Blocking waiting for file lock on build directory\" >&2; sleep 1.3; echo \"   Compiling x\" >&2'",
+        Duration::from_secs(1),
+    )
+    .await;
+    assert_eq!(ran.exit, Exit::Code(0), "the lock wait was charged to the budget: {:?}", ran.output);
+}
+
+/// A lock whose holder never lets go still ends the run, one more budget later.
+#[tokio::test]
+async fn a_lock_that_is_never_given_up_still_ends_the_run() {
+    let budget = Duration::from_millis(300);
+    let started = Instant::now();
+    let ran = attempt("/bin/sh -c 'echo \"Blocking waiting for file lock on build directory\" >&2; sleep 3600'", budget).await;
+    let took = started.elapsed();
+    assert_eq!(ran.exit, Exit::TimedOut { after: budget });
+    assert!(took >= budget * 2 && took < Duration::from_secs(10), "the run took {took:?}");
+}
+
 /// A path under the system's temporary directory that no other test names.
 fn scratch(name: &str) -> std::path::PathBuf {
     std::env::temp_dir().join(format!(

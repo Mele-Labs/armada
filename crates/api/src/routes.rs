@@ -435,6 +435,7 @@ fn surface(served: Served) -> Router {
         )
         .route("/sessions/draft", post(crate::sessions::propose_draft))
         .route("/sessions/withdraw_draft", post(crate::sessions::withdraw_draft))
+        .route("/sessions/withdraw_quiz", post(crate::sessions::withdraw_quiz))
         .route("/sessions/handoff_brief", post(crate::sessions::handoff_brief))
         .route(
             "/sessions/window/closed",

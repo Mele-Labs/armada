@@ -23,6 +23,17 @@ const CHECKOUT_ALREADY_SENT: &str = "fleet.checkout_already_sent";
 /// tool's words; the hold is unchanged and the press may be made again.
 const CHECKOUT_NOT_SENT: &str = "fleet.checkout_not_sent";
 
+/// The branch every send opens its pull request from, a random suffix after it.
+const SENT_FROM: &str = "armada/checkout-";
+
+/// **An open pull request of this person's from a send's branch**, on the forge's last listing of
+/// the repository. The number a send keeps lives in memory, so after a restart this is how the hold
+/// still knows its files went up and the card does not offer to send them a second time.
+pub(crate) fn sent_on_the_forge(pulls: Option<&Vec<crate::main_hub::OpenPulled>>) -> Option<ipc::CheckoutPullRequest> {
+    let open = pulls?.iter().find(|open| open.mine && open.pull.branch.as_written().starts_with(SENT_FROM))?;
+    Some(ipc::CheckoutPullRequest { number: u32::try_from(open.pull.number).ok()?, auto_merge: open.pull.auto_merge })
+}
+
 /// The title a pull request from these paths carries: the path itself where
 /// there is one, else how many.
 fn titled(paths: &[String]) -> String {
@@ -74,7 +85,11 @@ impl Fleet {
     /// What the hold lists to send, or why it lists nothing. Refused as `catch_up_checkout` is,
     /// and where this hold already carries a pull request.
     async fn checkout_to_send(&self, root: &str, base: &str) -> Result<CheckoutToSend, Refusal> {
-        if let Some(sent) = self.sweeping().lock().await.checkout_sent.get(root) {
+        let sent = {
+            let sweep = self.sweeping().lock().await;
+            sweep.checkout_sent.get(root).copied().or_else(|| sent_on_the_forge(sweep.pulls.get(root)))
+        };
+        if let Some(sent) = sent {
             return Err(Refusal::IllegalMove(self.send_refusal(
                 CHECKOUT_ALREADY_SENT,
                 format!("these files already went up as #{}", sent.number),
@@ -93,7 +108,7 @@ impl Fleet {
         Ok(CheckoutToSend {
             message: titled(&held.uncommitted),
             paths: held.uncommitted,
-            branch: format!("armada/checkout-{:08x}", rand::random::<u32>()),
+            branch: format!("{SENT_FROM}{:08x}", rand::random::<u32>()),
             base: base.to_string(),
         })
     }

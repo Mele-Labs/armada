@@ -1186,6 +1186,18 @@ Bridge's half is `"withdrawn"` in `DraftHow` in `classic-final:packages/protocol
 **Skew.** As above.
 **The event stream.** No new event: either way of withdrawing publishes `session.changed`, as an answer does. The open risk below is neither better nor worse.
 
+## A quiz round withdrawn: `withdraw_quiz`
+
+`docs/concepts/quiz.md`.
+**One operation**: a new route and its body; no event kind, no enum value and no field on an existing type. The protocol ID moves with `crates/ipc/src`, the operation file and the route table.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `withdraw_quiz` (`POST /sessions/withdraw_quiz`, `agent_access = "Yes"`) | An agent writes | `WithdrawQuiz` `{ round, session_id? }`, `round` the id `quiz` answered with or the item's `quiz:<round>`; answers the `SessionRecord`, or through the door a receipt `{ session_id, withdrawn }`. 422 `fleet.quiz_withdraw_not_open` for another job's round, one answered, dismissed or withdrawn, or an unknown id, with nothing written |
+
+**Skew.** As above.
+**The event stream.** No new event: it publishes `session.changed`, as an answer does.
+
 ## A Job an agent started waits in its parent's Needs you: `held_child`, `queued` and `started`
 
 Since 28 Oct 2026. `docs/concepts/session.md`, *A Job an agent started*.
@@ -2830,3 +2842,21 @@ A session counted another repository's activity in its own window, and a client 
 **Skew.**
 The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 `armada mcp` names its Manifest on every call, so no shipped client is refused.
+
+## Keys a Manifest holds that Fleet does not read: `ManifestReading.ignored`
+
+Since 6 Dec 2026.
+`crates/ipc/src/reading.rs`, `crates/ipc/operations/get_manifest_reading.toml`, `crates/config/src/live.rs`, `crates/armada/src/watching.rs`.
+**One optional field on an existing type**: `ManifestReading.ignored`.
+The protocol ID moves with `crates/ipc/src` and the operation files, and there is no number to take.
+
+| Where | Side | Carries |
+| --- | --- | --- |
+| `ManifestReading.ignored` (`get_manifest_reading`, `manifest.reread`) | Fleet writes, Bridge and Jobs read | The top-level keys of `armada.yml` this build does not read, as the file spells them. The rest of the file is adopted. Absent where there are none, and on a refused read |
+
+**Why.**
+An unknown key was said only on the daemon's console, which nobody reading the Manifest's state through Fleet sees (armada-ei7y).
+
+**Skew.**
+The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
+An older reader ignores `ignored`.

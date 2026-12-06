@@ -45,6 +45,7 @@ impl Fleet {
             .unwrap_or_default()
         };
         let mut done = FinishedUp::default();
+        let mut given_back: Vec<String> = Vec::new();
         let mut branches: Vec<String> = hosting.lease_branch.clone().into_iter().collect();
         branches.extend(self.pull_branches_of(&id, &hosting.manifest_id).await);
         for (slot, branch) in held {
@@ -58,6 +59,7 @@ impl Fleet {
                 Ok(()) => {
                     done.released.push(slot);
                     self.stopped_servers_in(&adapter_traits::slot_path(served.root(), slot)).await;
+                    given_back.push(adapter_traits::slot_path(served.root(), slot));
                     self.session_slot(&id, session.title.clone(), Some(hosting.manifest_id.clone()), slot, false);
                     if let Some(branch) = &branch {
                         self.row_put(
@@ -71,6 +73,7 @@ impl Fleet {
             }
             branches.extend(branch);
         }
+        self.servers_ended_in(&id, &given_back);
         branches.sort();
         branches.dedup();
         for branch in branches {
