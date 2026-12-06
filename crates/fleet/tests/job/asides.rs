@@ -292,14 +292,14 @@ async fn a_blank_question_an_unknown_job_and_a_job_with_no_finished_turn_are_ref
 }
 
 /// A Job on Codex naming no model, with two turns of its own said and written, as `an_agent_that_has_spoken` has.
-async fn a_codex_job_that_has_spoken(rig: &Rig) -> SessionId {
+async fn a_codex_job_that_has_spoken(rig: &Rig, model: Option<&str>) -> SessionId {
     rig.stand_in.every_harness.store(true, std::sync::atomic::Ordering::SeqCst);
     let start = ipc::StartSession {
         harness: Some(adapters::HostedHarness::Codex.name().to_string()),
         project: None,
         manifest_id: rig.manifest.clone(),
         title: Some("The agent".into()),
-        model: None,
+        model: model.map(str::to_string),
         effort: None,
         // A Job in Plan mode writes nothing, so a harness leased before its start needs no free slot.
         mode: Some(ipc::SessionMode::Plan),
@@ -327,13 +327,21 @@ async fn a_codex_job_that_has_spoken(rig: &Rig) -> SessionId {
 }
 
 #[tokio::test]
-async fn an_aside_is_never_put_on_the_session_model_for_a_codex_job_that_names_no_model() {
-    let asked = rig();
-    let id = a_codex_job_that_has_spoken(&asked.rig).await;
-    let refused = asked.ask(&id, QUESTION).await.expect_err("Codex's own model has no name to ask on");
-    assert_eq!(code(refused), "fleet.aside_blank");
-    assert!(asked.asides(&id).await.is_empty(), "nothing was kept");
-    assert!(asked.logged("args").is_empty(), "the agent CLI was not asked on its own model");
+async fn a_side_question_on_a_codex_job_is_refused_and_says_why() {
+    // The owner's ruling (armada-tnxp): a side question copies the Job's conversation, which only the agent CLI can.
+    for model in [None, Some("its-own-model")] {
+        let asked = rig();
+        let id = a_codex_job_that_has_spoken(&asked.rig, model).await;
+        let refused = asked.ask(&id, QUESTION).await.expect_err("a Codex Job's conversation cannot be copied");
+        let error = match refused {
+            Refusal::Unacceptable(error) => error,
+            other => panic!("refused as {other:?}"),
+        };
+        assert_eq!(error.code, "fleet.aside_cannot_fork", "for model {model:?}");
+        assert!(error.message.contains(adapters::HostedHarness::Codex.name()), "it says why, naming the harness: {}", error.message);
+        assert!(asked.asides(&id).await.is_empty(), "nothing was kept");
+        assert!(asked.logged("args").is_empty(), "no agent was asked");
+    }
 }
 
 /// An answered aside, as the store keeps it, for a side chat the test starts partway through.

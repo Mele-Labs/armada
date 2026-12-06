@@ -27,6 +27,8 @@ const NO_SUCH_ASIDE: &str = "fleet.no_such_aside";
 const ASIDE_NOT_ANSWERED: &str = "fleet.aside_not_answered";
 /// An aside told twice. A 409.
 const ASIDE_TOLD: &str = "fleet.aside_told";
+/// A Job on a harness whose conversation Fleet cannot copy. A 422.
+const ASIDE_CANNOT_FORK: &str = "fleet.aside_cannot_fork";
 
 /// Turns the copy may take, its reads and its answer together.
 const TURNS: NonZeroU8 = NonZeroU8::new(8).expect("eight is not zero");
@@ -162,6 +164,12 @@ impl Fleet {
         }
         let quote = ask.quote.map(|text| text.trim().to_string()).filter(|text| !text.is_empty());
         let (session, hosting) = self.asided_job(&id).await?;
+        // A side question runs on a copy of the conversation, and only the agent CLI's can be copied (armada-tnxp).
+        let harness = self.harness_of(&hosting);
+        if harness != adapters::HostedHarness::AgentCli {
+            let why = format!("a side question runs on a copy of the Job's conversation, and Fleet cannot copy a {} Job's", harness.name());
+            return Err(self.hosted_refusal(ASIDE_CANNOT_FORK, &why));
+        }
         let at = self.latest_fork_point(&id).await?;
         let cut = self.fork_cut(&id, &at).await?;
         let directory = match self.unset_up_directory(&id, &hosting).await {
@@ -172,11 +180,7 @@ impl Fleet {
             }
         };
         let reviewing = self.reviewing().map_err(|why| self.hosted_fault("fleet.aside_no_agent", &format!("no agent could be asked: {why:?}")))?;
-        // The Session model is the agent CLI's: a Codex Job naming none runs on Codex's own, which has no name to ask on.
-        let model = match self.harness_of(&hosting) {
-            adapters::HostedHarness::AgentCli => hosting.model.clone().filter(|model| !model.trim().is_empty()).unwrap_or_else(|| self.session_model()),
-            harness => self.model_for(harness, &hosting).unwrap_or_default(),
-        };
+        let model = hosting.model.clone().filter(|model| !model.trim().is_empty()).unwrap_or_else(|| self.session_model());
         let model = Model::named(&model).map_err(|why| self.hosted_refusal(ASIDE_BLANK, &format!("the Job's model is not one: {why:?}")))?;
         // Read before this aside is kept, so it is not in its own side chat.
         let earlier = self.store().lock().await.asides_of(&id).map_err(|why| self.ledger_fault(why))?;
