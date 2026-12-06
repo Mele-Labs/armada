@@ -202,6 +202,8 @@ mod other_macs;
 mod mac_acts;
 /// The line for a slot, kept across a restart. `armada-ehhu`.
 mod slot_line;
+/// The cars the Check bay owes, kept across a restart.
+mod check_bay_cars;
 /// Kit's MCP servers, and each Manifest's word over one. `#1275`.
 mod kit;
 /// The 113 migrations the numbered list held, frozen.
@@ -428,6 +430,7 @@ pub use parked_ideas::KeptIdea;
 pub use mac_acts::{KeptActRun, KeptQueuedAct};
 pub use other_macs::{FromMac, KeptFromMac, KeptProjectAct};
 pub use slot_line::KeptInLine;
+pub use check_bay_cars::KeptBayCar;
 pub use limits::SavedLimits;
 pub use main_ci::{MainCi, MainFailedJob, MainMerge, MainState};
 pub use main_fix::{MainFix, TakenBy, TakenHow};
