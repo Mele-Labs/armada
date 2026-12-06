@@ -149,6 +149,10 @@ on purpose and makes the gate name what was waiting.
 
 - **[setup-batch-at-scale]** How does a batch of twenty proposals read? Scan finds every workspace in one pass and the picker holds them all; a real monorepo could be twenty, and one list stops being a screen at some size. This journey also shares `drone-secrets-handling` with [Guild Setup & Configuration](guild-setup-and-configuration.md), where the full item is recorded: how secrets are handled for agents, given the established principle that an agent never holds secrets directly and Fleet brokers, with the concrete mechanism — including unattended 1Password auth — still unresolved.
 
+## docs/practices/armada-mac.md
+
+- **[armada-mac-budget-numbers]** What the two rebuild budgets are, in seconds. They come from the first measurement of an edit's rebuild and of a cold build, taken the same way each time, and are not guessed. What decides it: that measurement on the app's first split into crates, set beside Classic's.
+
 ## docs/practices/protocol.md
 
 - **[broadcast-capacity]** The bounded broadcast channel's capacity, and whether it's one number for all event types or tuned per event type.
