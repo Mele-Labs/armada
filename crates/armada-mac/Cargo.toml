@@ -1,0 +1,55 @@
+[package]
+name = "armada-mac"
+version = "0.0.0"
+edition = "2021"
+rust-version = "1.90"
+license = "MIT"
+description = "Armada: the Mac app, drawn with gpui. Shares no code with bridge-native, Armada Classic."
+publish = false
+# Embeds the token, theme and font files from `packages/tokens` when it builds.
+build = "build.rs"
+
+# The app is the library and `src/main.rs` only starts it, as in Classic, so its tests link one build.
+[lib]
+doctest = false
+
+# Outside the root workspace on purpose (the root `exclude`), for bridge-native's reason: gpui pulls hundreds
+# of crates and Linux system libraries that no Linux CI job should build. Its own lockfile sits beside this file.
+[workspace]
+
+# The root's `forbid`: this crate calls no `unsafe` API.
+[lints.rust]
+unsafe_code = "forbid"
+
+[dependencies]
+gpui = { package = "gpui-pre", version = "=0.3.11", features = ["test-support"] }
+# The macOS platform for `application()`, with Classic's features: shaders compiled at start (no `metal` compiler
+# with only the Command Line Tools), and `font-kit`, without which gpui draws no text.
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.11", features = ["runtime_shaders", "font-kit", "test-support"] }
+gpui-component = "=0.9.0"
+# The dock's own layer under gpui-component: its renderer seam (`ResizeHandleContext`) is not re-exported above it.
+gpui-base = "=0.9.0"
+# The lucide SVGs the icon registry names. gpui-component already links this exact version.
+gpui-kit-assets = "=0.9.0"
+# The wire's shapes the theme part names: a mod's summary and the default theme word.
+ipc = { path = "../ipc" }
+# The theme setting's handle, and settings.json as Fleet reads and writes it.
+config = { path = "../config" }
+# Reads and writes Fleet's settings file for the Themes module, the same file Fleet keeps.
+store = { path = "../store" }
+# The layout, look, words and settings files are typed structs, read and written through toml.
+serde = { version = "1", features = ["derive"] }
+# `words.toml` and the person's own words file. Classic's lockfile already holds this version.
+toml = "0.8"
+# Customise watches its files, so a hand edit is drawn at once. gpui-component already links both, for its themes.
+notify = "=8.2.2"
+# The channel that carries a file change from notify's thread to the window. gpui-component already links it.
+smol = "2"
+
+[build-dependencies]
+# The fonts in `packages/tokens/fonts` are WOFF2; gpui's text system takes TrueType, so the build unpacks them.
+wuff = { version = "0.2", default-features = false, features = ["brotli"] }
+
+# Backtraces, not variable inspection, as bridge-native's own profile says.
+[profile.dev]
+debug = "line-tables-only"

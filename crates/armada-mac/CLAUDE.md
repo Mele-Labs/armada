@@ -1,0 +1,16 @@
+# crates/armada-mac/
+
+Armada, the Mac app. Read `docs/practices/armada-mac.md` before writing here: it
+holds the reasons behind each rule below. `docs/practices/rust.md` binds here too.
+
+- Rebuild time is a budget: a change that makes the warm rebuild or the test run slower says so and why.
+- Split by place into small crates, with a thin app crate on top; until then, keep each place's code in its own module so it lifts out whole.
+- Release builds use thin LTO and `codegen-units = 1`.
+- Concrete or `dyn` types across a crate edge, never generics a caller has to monomorphise.
+- Each new dependency says why in `Cargo.toml`, on the line above it.
+- A test runs under a second, with no sleep and no network; the test Check fails one that runs longer.
+- Logic is tested without a window: a window test is for what only a window can show.
+- No `unwrap` or `expect` outside tests.
+- No style literal: every colour, size and font comes from a token (`no_literals` holds it).
+
+Tests run only as `armada check crates/armada-mac:test <name> [<name>…]`, every name in one call.

@@ -1,0 +1,52 @@
+# The app's own settings, compiled in. To change one, put the same key with your own value in
+# `~/Library/Application Support/Armada/app-settings.toml`; what that file says wins, key for key.
+# Fleet's settings stay in settings.json beside it.
+
+[theme]
+# How many themes the open list shows before it scrolls.
+rows_shown = 8
+
+# Keys, in gpui's spelling: `cmd-alt-c`.
+[keys]
+customise = "cmd-alt-c"
+undo = "cmd-z"
+next_layout = "cmd-alt-l"
+export = "cmd-alt-e"
+quit = "cmd-q"
+# Shuts the rename popover or the token panel.
+close = "escape"
+
+[recovery]
+# Hold this key while Armada starts to open on the default setup, with yours kept to fix:
+# `alt`, `shift`, `control` or `cmd`.
+launch_key = "alt"
+
+[history]
+# How many versions of the setup are kept. Each change in Customise is one.
+keep = 50
+
+[customise]
+# A colour whose contrast against the ground it sits on falls below this is warned of.
+min_contrast = 4.5
+
+[density]
+# What density scales, by the start of a token's name.
+scales = ["--space-", "--pad-", "--gap-", "--h-"]
+
+# The four type roles. Each is a font and a size, laid over every theme as `--type-<role>-font` and
+# `--type-<role>-size`, so Customise can change one everywhere or in one module.
+[type.body]
+font = "var(--font-sans)"
+size = "var(--text-sm)"
+
+[type.heading]
+font = "var(--font-sans)"
+size = "var(--text-lg)"
+
+[type.code]
+font = "var(--font-mono)"
+size = "var(--text-xs)"
+
+[type.label]
+font = "var(--font-sans)"
+size = "var(--text-xs)"
