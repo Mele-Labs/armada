@@ -13,7 +13,7 @@ use crate::mock::FIRST_MATE;
 const CLASH: &str = "Two Jobs change the merge line. Which lands first?";
 
 /// The first mate's thread as Fleet serves it: his question and its reply.
-fn thread() -> JobThread {
+pub(super) fn thread() -> JobThread {
     let wire = format!(
         r#"{{"session_id":"{FIRST_MATE}","head":{{"trail":{{"started":"2026-12-03T13:49:31Z"}}}},"items":[
           {{"kind":"row","row":{{"kind":"message","id":"fm-1","at":"2026-12-03T13:51:20Z","from":{{"kind":"you"}},"text":"What Jobs are running?"}}}},
@@ -56,7 +56,7 @@ fn acts() -> String {
 /// A stand-in Fleet that answers a read of the first mate's thread with [`thread`], its record with [`acts`], and its contract
 /// with what `kept` holds, which a POST of the contract replaces, as Fleet keeps it; anything else with `{}`. Each request's
 /// method and path, and a POST's body, go down `seen`.
-fn stand_in_fleet(seen: std::sync::mpsc::Sender<String>, kept: std::sync::Arc<std::sync::Mutex<String>>) -> u16 {
+pub(super) fn stand_in_fleet(seen: std::sync::mpsc::Sender<String>, kept: std::sync::Arc<std::sync::Mutex<String>>) -> u16 {
     use std::io::{BufRead, BufReader, Read, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
     let port = listener.local_addr().expect("its address").port();
@@ -102,7 +102,7 @@ fn stand_in_fleet(seen: std::sync::mpsc::Sender<String>, kept: std::sync::Arc<st
 
 /// What the stand-in answers `path`. A read that does not decode is asked again on the next frame, so each read the view
 /// makes gets an empty answer of its own type; the rest get `{}`.
-fn answer(path: &str, thread: String) -> String {
+pub(super) fn answer(path: &str, thread: String) -> String {
     let route = path.split('?').next().unwrap_or_default();
     match route {
         "/sessions/thread" if path.ends_with(FIRST_MATE) => thread,
@@ -116,7 +116,7 @@ fn answer(path: &str, thread: String) -> String {
 }
 
 /// A window that draws the Job view as the app does: its root clears the labels before each frame, so a count is one frame's.
-struct Hosted(gpui::Entity<crate::job_view::JobView>);
+pub(super) struct Hosted(pub(super) gpui::Entity<crate::job_view::JobView>);
 
 impl gpui::Render for Hosted {
     fn render(&mut self, _: &mut gpui::Window, _: &mut gpui::Context<Self>) -> impl gpui::IntoElement {
@@ -125,7 +125,7 @@ impl gpui::Render for Hosted {
     }
 }
 
-fn redraw(cx: &mut VisualTestContext) {
+pub(super) fn redraw(cx: &mut VisualTestContext) {
     for _ in 0..3 {
         cx.run_until_parked();
         cx.update(|window, cx| window.draw(cx).clear(cx));
@@ -133,7 +133,7 @@ fn redraw(cx: &mut VisualTestContext) {
 }
 
 /// How many of `role` named `name` the window drew.
-fn drawn(cx: &mut VisualTestContext, role: Role, name: &str) -> usize {
+pub(super) fn drawn(cx: &mut VisualTestContext, role: Role, name: &str) -> usize {
     cx.update(|window, cx| cx.try_global::<LabelBook>().map_or(0, |book| book.drawn(window.window_handle().window_id()).iter().filter(|one| one.role == role && one.name.as_ref() == name).count()))
 }
 
@@ -181,7 +181,7 @@ fn opened_with(cx: &mut TestAppContext, edit: impl FnOnce(&mut Vec<ipc::SessionR
 }
 
 /// Where the window drew the first element of `role` named `name`.
-fn bounds(cx: &mut VisualTestContext, role: Role, name: &str) -> Option<gpui::Bounds<gpui::Pixels>> {
+pub(super) fn bounds(cx: &mut VisualTestContext, role: Role, name: &str) -> Option<gpui::Bounds<gpui::Pixels>> {
     cx.update(|window, cx| cx.try_global::<LabelBook>()?.find(window.window_handle().window_id(), role, name).map(|one| one.bounds))
 }
 
