@@ -116,14 +116,20 @@ impl CallRows {
         self.queued.push(row);
     }
 
-    /// The agent's own call `call` returned. The person's held rows, once nothing holds the turn.
-    pub fn answered(&mut self, call: &str) -> Vec<SessionRow> {
+    /// Whether a row of the person's is held behind the turn: what `send_now` cuts the turn off for.
+    pub fn holds_his_words(&self) -> bool {
+        !self.queued.is_empty()
+    }
+
+    /// The agent's own call `call` returned. The person's held rows, once nothing holds the turn and
+    /// the agent takes words mid-turn (`takes_words`); one that does not reads them when the turn ends.
+    pub fn answered(&mut self, call: &str, takes_words: bool) -> Vec<SessionRow> {
         if let Some(one) = self.calls.iter_mut().find(|one| one.call == call) {
             one.answered = true;
         }
-        match self.holds_the_turn() {
-            true => Vec::new(),
-            false => self.read(),
+        match takes_words && !self.holds_the_turn() {
+            true => self.read(),
+            false => Vec::new(),
         }
     }
 

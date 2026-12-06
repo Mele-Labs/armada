@@ -32,6 +32,7 @@ pub mod move_to_project;
 pub mod new_project;
 pub mod notes;
 pub mod other_mac_quiet;
+pub mod send_now;
 pub mod project_filter;
 pub mod project_switch;
 pub mod blocks_document;
@@ -486,6 +487,13 @@ pub static WALKS: &[Walk] = &[
         screen: Screen::App,
         scenario: "jobs-pairing",
         steps: &other_mac_quiet::STEPS,
+    },
+    Walk {
+        name: "send-now",
+        title: "Send now: a message queued behind a running turn cuts the turn off, from its button and from ⇧⌘↵",
+        screen: Screen::JobsInApp,
+        scenario: "send-now",
+        steps: &send_now::STEPS,
     },
     Walk {
         name: "leads",

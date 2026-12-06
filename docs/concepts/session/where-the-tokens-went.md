@@ -161,7 +161,7 @@ The page changes a row with `save_settings`, the same route Settings uses, so a 
 | Setting | Key | Cuts | Choices | Saving |
 |---|---|---|---|---|
 | Subagent cache length | `tokens.subagentCacheTtl` | `cold_cache` | 5 min (`5m`, ships) or 1 hour (`1h`) | Priced |
-| Compact a Job at | `tokens.compactionWindow` | `main_context` | 150k, 200k, 250k (ships), 300k, 400k, and what is set | Priced, suggested at 200k |
+| Compact a Job at | `tokens.compactionWindow` | `main_context` | 150k, 200k (ships), 250k, 300k, 400k, and what is set | Priced, suggested at 200k |
 | Stop an idle Job after | `timeouts.sessionQuietSeconds` | `fresh_starts` | 5, 10 (ships), 30 and 55 min, and what is set | None |
 
 **Subagent cache length is handed to each Job at its start.** Fleet passes `tokens.subagentCacheTtl` to every hosted Job it starts as `CLAUDE_CODE_SUBAGENT_PROMPT_CACHE_TTL`, so a change reaches the Jobs started after it and not a running one.

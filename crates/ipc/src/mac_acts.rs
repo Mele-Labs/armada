@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     AnswerDocument, AnswerSessionAsk, AnswerSketch, AnswerWaiting, AnswerWaitingParts, ApprovePlan, DispatchJob, SendPlanChanges,
-    SendSessionMessageBody, SessionId, StartSession, StopSession,
+    SendNow, SendSessionMessageBody, SessionId, StartSession, StopSession,
 };
 
 /// One act on a Job. Adjacently tagged, since `DispatchJob` has a `kind` of its own that an internal tag would clash with.
@@ -24,6 +24,8 @@ pub enum JobAct {
     SketchAnswer(AnswerSketch),
     DocumentAnswer(AnswerDocument),
     Stop(StopSession),
+    /// His Send now on a message queued behind the running turn. Since 5 Dec 2026.
+    SendNow(SendNow),
     /// The pull request `repository` `number`, which Job `session_id` owns.
     Merge { session_id: SessionId, repository: String, number: u64 },
     Start(StartSession),
@@ -182,6 +184,7 @@ impl JobAct {
             JobAct::SketchAnswer(one) => Some(&one.session_id),
             JobAct::DocumentAnswer(one) => Some(&one.session_id),
             JobAct::Stop(one) => Some(&one.session_id),
+            JobAct::SendNow(one) => Some(&one.session_id),
             JobAct::Close(one) => Some(&one.session_id),
             JobAct::Pause(one) => Some(&one.session_id),
             JobAct::Resume(one) => Some(&one.session_id),
@@ -227,6 +230,7 @@ impl JobAct {
             JobAct::SketchAnswer(_) => "sketch_answer",
             JobAct::DocumentAnswer(_) => "document_answer",
             JobAct::Stop(_) => "stop",
+            JobAct::SendNow(_) => "send_now",
             JobAct::Close(_) => "close",
             JobAct::Merge { .. } => "merge",
             JobAct::Start(_) => "start",

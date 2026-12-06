@@ -688,6 +688,10 @@ fn surface(served: Served) -> Router {
             post(crate::hosted_sessions::stop_session),
         )
         .route(
+            "/sessions/send_now",
+            post(crate::hosted_sessions::send_now),
+        )
+        .route(
             "/sessions/handoff/retry",
             post(crate::hosted_sessions::retry_handoff),
         )

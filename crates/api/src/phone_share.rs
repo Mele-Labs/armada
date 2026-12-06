@@ -82,6 +82,7 @@ const ACTS: &[&str] = &[
     "/sessions/message",
     "/sessions/begin",
     "/sessions/stop",
+    "/sessions/send_now",
     "/sessions/stop_running",
     "/sessions/pause",
     "/sessions/resume",

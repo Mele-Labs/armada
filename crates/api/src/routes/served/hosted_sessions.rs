@@ -101,6 +101,11 @@ pub(super) const ROUTES: &[Route] = &[
         path: "/sessions/stop",
     },
     Route {
+        operation: "send_now",
+        method: "POST",
+        path: "/sessions/send_now",
+    },
+    Route {
         operation: "retry_handoff",
         method: "POST",
         path: "/sessions/handoff/retry",

@@ -285,7 +285,7 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         // The same, with a workflow editor's marks on its lanes: Plan set otherwise in Mobile, #88's Open a
         // tie between Workspaces, Smoke tests' lifecycle waiting on a removal, and a proposed rule from #88's Merged.
         "job-lanes-marks" => include_bytes!("../fixtures/jobs-workflow.json"),
-        "job-view-composer" | "owner-fixes" | "thread-presses" | "sent-messages" => include_bytes!("../fixtures/jobs-composer.json"),
+        "job-view-composer" | "owner-fixes" | "thread-presses" | "sent-messages" | "send-now" => include_bytes!("../fixtures/jobs-composer.json"),
         // The same Jobs: Audit the docs index waiting on a Job on another Mac, Native Bridge foundation on a person
         // in beads, and Fix the merge line freshness chip with its claims not sent (`claim-waits.json`).
         "claim-waits" | "side-chat" => include_bytes!("../fixtures/jobs-composer.json"),
@@ -1375,7 +1375,7 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "history" => include_bytes!("../fixtures/history-threads.json"),
         "thread-moved" => include_bytes!("../fixtures/moved-threads.json"),
         // The thread the box was walked against: no question or plan waiting, so the quick bar draws.
-        "job-view-composer" | "owner-fixes" | "job-panes" | "job-waits" | "job-pulls" | "job-issues" | "side-lists" | "job-system" | "claim-waits" | "slot-wait" | "side-chat" => include_bytes!("../fixtures/composer-threads.json"),
+        "job-view-composer" | "owner-fixes" | "job-panes" | "job-waits" | "job-pulls" | "job-issues" | "side-lists" | "job-system" | "claim-waits" | "slot-wait" | "side-chat" | "send-now" => include_bytes!("../fixtures/composer-threads.json"),
         // The first Job's thread with a run of Bash calls, two of them commits, and the Audit Job's quiet one.
         "job-panes-more" => include_bytes!("../fixtures/panes-more-threads.json"),
         // The box's threads, with Audit the docs index ending on a message that names a Job, holds a block and an address.
@@ -1488,6 +1488,13 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
             .map(|json| ipc::decode::<ipc::ThreadItem>("walk row", json).map_err(|why| why.to_string()))
             .collect::<Result<_, _>>()?;
             all.insert("mock-16".to_string(), thread);
+        }
+    }
+    // His message waits behind the turn Audit the docs index is running: Fleet marks it queued until the agent reads it.
+    if scenario == "send-now" {
+        if let Some(thread) = all.get_mut("mock-04") {
+            let row = ipc::decode::<ipc::ThreadItem>("queued row", br#"{"kind":"row","row":{"kind":"message","id":"m-344","at":"2026-11-09T18:57:00Z","from":{"kind":"you"},"text":"Check the sidebar links too.","queued":true}}"#).map_err(|why| why.to_string())?;
+            thread.items.push(row);
         }
     }
     // As Fleet folds two open sketches: the newest is the head's pin and its card no item, the other keeps its card asked.
@@ -2508,7 +2515,7 @@ pub fn catalogue() -> Option<Catalogue> {
         scripts: Vec<Talk>,
     }
     let named = SCENARIO.lock().ok()?.clone();
-    if !matches!(named.as_str(), "job-view-composer" | "owner-fixes" | "jobs-screens" | "jobs-pairing" | "jobs-other-mac" | "thread-presses" | "sent-messages" | "history" | "job-panes" | "job-panes-more") {
+    if !matches!(named.as_str(), "job-view-composer" | "owner-fixes" | "jobs-screens" | "jobs-pairing" | "jobs-other-mac" | "thread-presses" | "sent-messages" | "send-now" | "history" | "job-panes" | "job-panes-more") {
         return None;
     }
     let read = || -> Result<Catalogue, String> {
