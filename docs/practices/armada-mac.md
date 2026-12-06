@@ -99,6 +99,48 @@ Types make the wrong call unspeakable, errors are typed at crate edges, and serd
 It reads the source and fails on a colour or a size written in it.
 `look` is exempt, since that is where tokens become gpui values.
 
+## Written for agents
+
+**Agents write most of this code, so a name leads straight to its file, with no search.**
+Every token an agent spends finding its place is one it does not spend on the change.
+
+### One id names a part everywhere
+
+| The id | Is also |
+|---|---|
+| A module's id, such as `rail` | Its crate, `crates/armada-mac/places/rail`, and its feature slug in the library |
+| A part's id, such as `rail.voyages` | Its word in `words.toml`, its tokens' scope and the prefix of its tests' names |
+
+**The path follows from the id by rule, and a test fails a module whose crate breaks it.**
+The id is written once, as a `const` in its place's crate, so a search for it finds the definition first.
+
+### The app says where each part is drawn
+
+**Every module, part and button registers the file and line that drew it, in debug builds only.**
+The registering call takes `#[track_caller]` and keeps `Location::caller()`, so no one writes a path by hand and none goes stale.
+A release build keeps no locations.
+
+**A note he leaves on a part carries the ids under the pointer and each one's file and line.**
+Report on a right click, and Customise mode, read the same registry.
+The post opens that file at that line, and Fleet hands it the place's feature page with its test command and entry points.
+
+### Small files that say what they hold
+
+| Rule | Detail |
+|---|---|
+| A file opens with what it holds | One or two `//!` lines, so an agent reads the top and knows whether to read on |
+| Under 400 lines a file | A test fails a longer one, so no agent reads a whole file to change one function |
+| One thing per file | A module's view, its state and its settings sit in files named for them |
+
+### Names an agent can search
+
+| Rule | Detail |
+|---|---|
+| No generated names | No macro that makes a name a search cannot find |
+| Whole words | No abbreviations, and one name for one thing |
+| The code says his words | A type is named for the word he sees, as the glossary keeps it |
+| Tests named by id | `rail_` runs the rail's tests, so an agent runs only its place |
+
 ## How these reach an agent
 
 | Reaches an agent by | What it carries |
