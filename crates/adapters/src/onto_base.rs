@@ -148,6 +148,12 @@ pub fn push_branch(repo: &Path, remote: &str, branch: &str, tip: &str) -> Result
     Err(said.lines().map(str::trim).find(|line| !line.is_empty()).unwrap_or("git push said nothing").to_string())
 }
 
+/// Whether `why`, what [`push_branch`] said, is GitHub refusing a push to a protected branch, as it refuses one to
+/// a branch whose pull request is in the merge queue. Pushing it again is refused the same way until it leaves.
+pub fn push_held_by_forge(why: &str) -> bool {
+    why.contains("GH006")
+}
+
 /// Fetch `branches` from `remote`, so commits another Mac pushed are here. Best effort: what is still missing
 /// afterwards is the caller's to see.
 pub fn fetch_branches(repo: &Path, remote: &str, branches: &[String]) {
