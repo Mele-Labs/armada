@@ -1206,6 +1206,11 @@ mod tests {
     }
 
     #[gpui::test]
+    fn the_block_draft_walk_plays_to_its_end(cx: &mut TestAppContext) {
+        plays(cx, "native-blocks-draft");
+    }
+
+    #[gpui::test]
     fn the_block_review_walk_plays_to_its_end(cx: &mut TestAppContext) {
         plays(cx, "native-blocks-review");
     }
