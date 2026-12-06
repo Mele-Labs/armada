@@ -9,7 +9,7 @@
 The Electron Bridge is deleted and read at the tag `classic-final`.
 
 **Armada Classic is this Bridge, from 6 Dec 2026.**
-A new native Mac app named Armada is being built in `crates/armada-mac`, and shares no code with Classic.
+A new native Mac app named Armada is being built in a crate of its own, and shares no code with Classic.
 Parts come across from Classic with `scripts/copy-part`, as each place needs them ([the native Bridge practice](../practices/native-bridge.md), *Copying a part into another crate*).
 
 What is true of the Bridge in general is in [Bridge](bridge.md).
