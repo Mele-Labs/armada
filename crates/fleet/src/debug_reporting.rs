@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use adapters::HostedHarness;
 use api::Refusal;
 use ipc::debug_report::{self, FleetFacts, JobFacts, ModFacts, RepositoryFacts};
 use store::{KeptInit, KeptSession, SessionSearch, SessionState};
@@ -63,39 +64,41 @@ fn title_of(session: &KeptSession) -> String {
 }
 
 /// What a Job came up without, in the words the report prints. Only the mod is known of a Job whose
-/// opening line has not been read.
-fn missing_of(mod_version: &Option<String>, init: &Option<KeptInit>) -> Vec<String> {
+/// opening line has not been read. **The mod, its skills and the task tools are the agent CLI's own**,
+/// so a Job on a harness without them is checked for Fleet's door alone.
+fn missing_of(mod_version: &Option<String>, init: &Option<KeptInit>, harness: HostedHarness) -> Vec<String> {
+    let own = harness.has_mod_and_task_tools();
     let mut missing = Vec::new();
     match init {
         Some(init) => {
-            if !init.mod_loaded {
+            if own && !init.mod_loaded {
                 missing.push("mod".to_string());
             }
             if init.door != "connected" {
                 missing.push("door".to_string());
             }
-            if !init.task_tools {
+            if own && !init.task_tools {
                 missing.push("task tools".to_string());
             }
-            if init.skills.is_empty() {
+            if own && init.skills.is_empty() {
                 missing.push("armada: skills".to_string());
             }
         }
-        None if mod_version.is_none() => missing.push("mod".to_string()),
+        None if own && mod_version.is_none() => missing.push("mod".to_string()),
         None => {}
     }
     missing
 }
 
 /// One live Job's block.
-fn job_of(session: &KeptSession, hosted: bool, init: Option<KeptInit>) -> JobFacts {
+fn job_of(session: &KeptSession, hosted: bool, harness: HostedHarness, init: Option<KeptInit>) -> JobFacts {
     JobFacts {
         title: title_of(session),
         id: session.id.chars().take(8).collect(),
         hosted,
         mod_version: session.mod_version.clone(),
         door: init.as_ref().map_or_else(|| "not read".to_string(), |init| init.door.clone()),
-        missing: missing_of(&session.mod_version, &init),
+        missing: missing_of(&session.mod_version, &init, harness),
         tools: init.as_ref().map(|init| init.tools.clone()),
         skills: init.as_ref().map(|init| init.skills.clone()),
     }
@@ -122,9 +125,11 @@ impl Fleet {
                 .map_err(|why| fault(&format!("the jobs were not read: {why:?}")))?;
             let mut jobs = Vec::new();
             for session in live {
-                let hosted = store.hosting(&session.id).map_err(|why| fault(&format!("a job was not read: {why:?}")))?.is_some();
+                let hosting = store.hosting(&session.id).map_err(|why| fault(&format!("a job was not read: {why:?}")))?;
+                // A Job in a terminal runs the agent CLI.
+                let harness = hosting.as_ref().map_or(HostedHarness::AgentCli, |hosting| self.harness_of(hosting));
                 let init = store.init_of(&session.id).map_err(|why| fault(&format!("a job was not read: {why:?}")))?;
-                jobs.push((session, hosted, init));
+                jobs.push((session, hosting.is_some(), harness, init));
             }
             let place = match &root {
                 Some(root) => store.run_memory_place(root).ok().flatten(),
@@ -132,7 +137,7 @@ impl Fleet {
             };
             let gh_turns: Vec<(String, Vec<String>)> = jobs
                 .iter()
-                .map(|(session, _, _)| {
+                .map(|(session, _, _, _)| {
                     let turns = store.turn_usage(&session.id, hour_ago.as_deref(), None).unwrap_or_default();
                     let led_by_gh = turns
                         .into_iter()
@@ -146,9 +151,12 @@ impl Fleet {
         };
         let mut forge_calls = adapters::forge_tally::report_rows();
         forge_calls.extend(jobs_gh_rows(gh_turns));
-        // The CLI's version as a Job's opening line gave it, newest Job first.
-        let told = jobs.iter().filter_map(|(_, _, init)| init.as_ref()).map(|init| init.harness_version.clone()).find(|version| !version.is_empty());
-        let jobs: Vec<JobFacts> = jobs.into_iter().map(|(session, hosted, init)| job_of(&session, hosted, init)).collect();
+        // The CLI's version as a Job's opening line gave it, newest Job first, and the harness that Job runs on.
+        let told = jobs
+            .iter()
+            .filter_map(|(_, _, harness, init)| init.as_ref().map(|init| (*harness, init.harness_version.clone())))
+            .find(|(_, version)| !version.is_empty());
+        let jobs: Vec<JobFacts> = jobs.into_iter().map(|(session, hosted, harness, init)| job_of(&session, hosted, harness, init)).collect();
 
         let home = self.host().home.clone();
         let path = self.host().path.clone();
@@ -159,8 +167,13 @@ impl Fleet {
         let read = tokio::task::spawn_blocking(move || {
             let home_dir = Path::new(&home);
             let copy = crate::runtime::mod_dir(&home);
+            let (told_by, told) = told.map_or((None, None), |(by, version)| (Some(by), Some(version)));
             let harness_version = told.or_else(|| harness.version_within(&path, VERSION_WITHIN));
-            let install = adapters::debug_facts::install_of(&path, harness_version, build);
+            let mut install = adapters::debug_facts::install_of(&path, harness_version, build);
+            // The version is the one the Job's own harness gave, so the row is named for it.
+            if let Some(by) = told_by.filter(|by| *by != HostedHarness::AgentCli) {
+                install.harness = by.name().to_lowercase();
+            }
             let mod_facts = ModFacts {
                 copy_filled: adapters::agent_mod::is_populated(&copy),
                 copy_version: adapters::debug_facts::mod_copy_version(&copy),

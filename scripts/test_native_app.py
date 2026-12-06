@@ -33,7 +33,7 @@ def requirement(path):
 
 def signed_either_way(test, path):
     """Ad hoc, or with this Mac's "Armada Local Signing" certificate where `scripts/signing-identity` made one."""
-    shown = subprocess.run(["codesign", "-dv", path], capture_output=True, text=True)
+    shown = subprocess.run(["codesign", "-dvv", path], capture_output=True, text=True)
     test.assertTrue("Signature=adhoc" in shown.stderr or "Authority=Armada Local Signing" in shown.stderr, shown.stderr)
 
 

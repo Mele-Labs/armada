@@ -82,7 +82,7 @@ impl Fleet {
                 && !state.unstarted.is_empty();
             if !heal {
                 state.tools_missing = (!missing.is_empty())
-                    .then(|| ToolsMissing { harness: reading.name.clone(), update: reading.update.clone(), harness_version: reading.version.clone(), missing });
+                    .then(|| ToolsMissing { harness: harness.name().to_string(), update: harness.update_command(), harness_version: reading.version.clone(), missing });
                 return false;
             }
             let lines = std::mem::take(&mut state.unstarted);

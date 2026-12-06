@@ -60,7 +60,7 @@ impl Fleet {
             }
             SessionFact::Pushed { branch } => {
                 self.road_noted(session, TimelineKind::SessionPushed, "Pushed", branch.clone(), now);
-                self.check_bay_asked(session, branch.clone());
+                self.check_bay_asked(store, session, branch.clone());
                 self.gate_check_asked(store, session, branch);
                 Observed::Committed
             }

@@ -37,6 +37,25 @@ pub struct Mapped {
     pub jobs: Vec<FeatureJob>,
 }
 
+/// What a note's place reads as, kept apart: the features the screen named outright, which route the note, and those the
+/// spot itself maps to, which are the features the note's text names.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Resolved {
+    pub named: Vec<Mapped>,
+    pub spot: Vec<Mapped>,
+    /// The spot's features came from its component's name and not from a file.
+    pub spot_from_component: bool,
+}
+
+impl Resolved {
+    /// What the note's card draws and routes by: the named features first, then those the spot's files map to, each once.
+    /// A component's name reads only where the screen named nothing; it names the note's Feature lines either way.
+    pub fn all(&self) -> Vec<Mapped> {
+        let spot = if self.spot_from_component && !self.named.is_empty() { Vec::new() } else { self.spot.clone() };
+        with_named(self.named.clone(), spot)
+    }
+}
+
 /// A file made relative to the repository `root`, as Fleet reads a path. One outside the repository has none.
 pub fn relative(file: &str, root: Option<&Path>) -> Option<String> {
     let file = file.trim();
@@ -208,9 +227,10 @@ pub struct Wanted {
     pub projects: Vec<String>,
 }
 
-/// The features of a note's place, off the main thread: those the screen named, then each file's, and the component's
-/// name where no file mapped. A read Fleet refused is a feature fewer, never a failure of the note.
-pub async fn resolve(wanted: Wanted, place: Place, cx: &gpui::AsyncApp) -> Vec<Mapped> {
+/// The features of a note's place, off the main thread: those the screen named, apart from those of the spot, which are
+/// each file's, and the component's name where no file mapped. A read Fleet refused is a feature fewer, never a failure of
+/// the note.
+pub async fn resolve(wanted: Wanted, place: Place, cx: &gpui::AsyncApp) -> Resolved {
     let mut named = Vec::new();
     for one in &place.named {
         let read = cx.update(|cx| super::wire::library(wanted.port, &one.project, cx));
@@ -229,24 +249,23 @@ pub async fn resolve(wanted: Wanted, place: Place, cx: &gpui::AsyncApp) -> Vec<M
                 answers.push(answer);
             }
         }
-        let found = merged(&answers);
-        if !found.is_empty() {
-            return with_named(named, found);
+        let spot = merged(&answers);
+        if !spot.is_empty() {
+            return Resolved { named, spot, spot_from_component: false };
         }
     }
-    if !named.is_empty() || place.components.is_empty() {
-        return with_named(named, Vec::new());
-    }
-    for project in asked {
-        let read = cx.update(|cx| super::wire::library(wanted.port, &project, cx));
-        if let Ok(library) = read.await {
-            let found = by_component(&library, &place.components);
-            if !found.is_empty() {
-                return found;
+    if !place.components.is_empty() {
+        for project in asked {
+            let read = cx.update(|cx| super::wire::library(wanted.port, &project, cx));
+            if let Ok(library) = read.await {
+                let spot = by_component(&library, &place.components);
+                if !spot.is_empty() {
+                    return Resolved { named, spot, spot_from_component: true };
+                }
             }
         }
     }
-    Vec::new()
+    Resolved { named, spot: Vec::new(), spot_from_component: false }
 }
 
 /// What the mock answers for a file: three prefixes, two of which are owned by two features, as the library has them.
@@ -278,13 +297,11 @@ pub fn mock_of_path(path: &str) -> FeaturesOfPath {
 }
 
 /// The mock's reading of a place, as `resolve` reads Fleet's.
-pub fn mock_resolve(place: &Place) -> Vec<Mapped> {
+pub fn mock_resolve(place: &Place) -> Resolved {
     let named = named_in(&super::mock::library(), &place.named);
     let answers: Vec<FeaturesOfPath> = place.files.iter().map(|file| mock_of_path(file)).collect();
     let found = merged(&answers);
-    if found.is_empty() && named.is_empty() {
-        by_component(&super::mock::library(), &place.components)
-    } else {
-        with_named(named, found)
-    }
+    let from_component = found.is_empty();
+    let spot = if from_component { by_component(&super::mock::library(), &place.components) } else { found };
+    Resolved { named, spot, spot_from_component: from_component }
 }

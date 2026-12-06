@@ -41,7 +41,7 @@ const URL_ACCOUNT: &str = "url";
 const KEY_ACCOUNT: &str = "key";
 
 /// The Homebrew name, the npm package, and the install script the upstream README gives.
-const BREW_CASK: &str = "codex";
+pub(crate) const BREW_CASK: &str = "codex";
 const NPM_PACKAGE: &str = "@openai/codex";
 const INSTALL_SCRIPT: &str = "curl -fsSL https://chatgpt.com/codex/install.sh | sh";
 
