@@ -127,6 +127,21 @@ impl Fleet {
         )
     }
 
+    /// End what the session started and left running: `TERM`, then `KILL` after a short wait.
+    /// The listing is read now, while the agent's tree still stands, and the ending runs on a
+    /// blocking thread; a no-op where `ps` will not answer. Call within a runtime.
+    pub fn processes_ended(&self, id: &str, held: &[String]) {
+        let processes = self.processes_of(id, held);
+        // Named in the log, so a process that vanished at a close can be traced to it.
+        for one in &processes {
+            eprintln!("job {id}: closed, so pid {} is ended: {}", one.pid, one.command);
+        }
+        let pids: Vec<u32> = processes.into_iter().map(|one| one.pid).collect();
+        if !pids.is_empty() {
+            tokio::task::spawn_blocking(move || adapters::leasing::end_pids(&pids, GRACE));
+        }
+    }
+
     /// End the servers the session started in the slots it gave back: a process of its own that
     /// listens on a port and works inside one of `slots`. **A server run from a plain shell line has
     /// no `start_server` record**, so it kept its port and its file watcher in the slot the next
@@ -146,26 +161,10 @@ impl Fleet {
                 adapters::leasing::working_directory(one.pid)
                     .is_some_and(|cwd| under.iter().any(|slot| cwd.starts_with(slot)))
             })
-            .inspect(|one| eprintln!("job {id}: gave its slot back, so server pid {} is ended: {}", one.pid, one.command))
             .map(|one| one.pid)
             .collect();
         if !pids.is_empty() {
             adapters::leasing::end_pids(&pids, GRACE);
-        }
-    }
-
-    /// End what the session started and left running: `TERM`, then `KILL` after a short wait.
-    /// The listing is read now, while the agent's tree still stands, and the ending runs on a
-    /// blocking thread; a no-op where `ps` will not answer. Call within a runtime.
-    pub fn processes_ended(&self, id: &str, held: &[String]) {
-        let processes = self.processes_of(id, held);
-        // Named in the log, so a process that vanished at a close can be traced to it.
-        for one in &processes {
-            eprintln!("job {id}: closed, so pid {} is ended: {}", one.pid, one.command);
-        }
-        let pids: Vec<u32> = processes.into_iter().map(|one| one.pid).collect();
-        if !pids.is_empty() {
-            tokio::task::spawn_blocking(move || adapters::leasing::end_pids(&pids, GRACE));
         }
     }
 }
