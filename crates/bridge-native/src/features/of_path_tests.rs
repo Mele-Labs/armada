@@ -55,7 +55,7 @@ fn a_component_maps_by_the_words_of_its_name_against_a_features_slug_and_title()
     let library = mock::library();
     let slugs = |names: &[&str]| -> Vec<String> { by_component(&library, &names.iter().map(|name| name.to_string()).collect::<Vec<_>>()).into_iter().map(|one| one.slug).collect() };
     assert_eq!(slugs(&["ThreadComposer"]), ["thread-and-composer"]);
-    assert_eq!(slugs(&["ThreadView"]), ["thread-and-composer"], "a view is what it is, not what it is about");
+    assert_eq!(slugs(&["ThreadView", "Composer"]), ["thread-and-composer"], "a view is what it is, not what it is about, so the next name is read");
     assert_eq!(slugs(&["JobList"]), ["job-list-and-live-status"]);
     assert_eq!(slugs(&["pause_resume"]), ["pause-resume-stop-snooze"]);
     assert_eq!(slugs(&["Terminals"]), ["terminal-jobs"], "a plural is its singular");
@@ -67,6 +67,18 @@ fn a_component_maps_by_the_words_of_its_name_against_a_features_slug_and_title()
     assert!(slugs(&["JobZebra"]).is_empty());
     // The innermost name that maps counts, and the ones after it are not read.
     assert_eq!(slugs(&["Zebra", "Composer", "Terminals"]), ["thread-and-composer"]);
+}
+
+/// A note on a part with no file reads its component's name, and a name made of what a part is (a thread, a message, a
+/// document, a review) says nothing of which feature it is in.
+#[test]
+fn a_component_named_for_a_thread_or_a_review_maps_to_no_feature_of_its_own() {
+    let library = mock::library();
+    let slugs = |names: &[&str]| -> Vec<String> { by_component(&library, &names.iter().map(|name| name.to_string()).collect::<Vec<_>>()).into_iter().map(|one| one.slug).collect() };
+    assert!(slugs(&["MarginThread", "ReviewSheet"]).is_empty());
+    assert!(slugs(&["ThreadView"]).is_empty());
+    assert!(slugs(&["Message", "Document", "Review"]).is_empty());
+    assert_eq!(slugs(&["ThreadComposer"]), ["thread-and-composer"], "a word of a feature's own beside them still maps");
 }
 
 /// A stand-in Fleet that maps `crates/bridge-native/src/jobs.rs` to the Job list in the project `p1` alone, and

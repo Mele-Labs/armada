@@ -129,11 +129,17 @@ fn stem(word: &str) -> String {
 /// What a component's name says about what it is, not about what it draws.
 const SHAPES: &[&str] = &["view", "panel", "screen", "page", "tab", "card", "row", "item", "button", "sheet", "overlay", "layer"];
 
+/// Words that name what a part of a page is made of, not what feature it belongs to. A note on a thread message or a
+/// document's row has no file, so its component's name is all there is to read, and one of these alone would pick every
+/// feature whose title has it: a note on a margin thread went to `first-mate` and `native-bridge`. A name that is only
+/// these words maps to nothing, and one with a feature's own word beside them still maps by that.
+const GENERIC: &[&str] = &["review", "thread", "message", "document"];
+
 /// The features whose slug and title hold every word of a component's name, taken in the library's order. Only the first
 /// name of `names`, innermost first, that matches anything counts.
 pub fn by_component(library: &FeatureLibrary, names: &[String]) -> Vec<Mapped> {
     for name in names {
-        let wanted: Vec<String> = words(name).into_iter().filter(|word| !SHAPES.contains(&word.as_str())).collect();
+        let wanted: Vec<String> = words(name).into_iter().filter(|word| !SHAPES.contains(&word.as_str()) && !GENERIC.contains(&word.as_str())).collect();
         if wanted.is_empty() {
             continue;
         }

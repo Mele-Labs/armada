@@ -41,6 +41,20 @@ fn a_check_lands_only_on_the_tip_it_was_made_at_and_offers_list_oldest_first() {
 }
 
 #[test]
+fn an_offer_read_at_its_old_tip_goes_only_while_it_still_holds_that_tip() {
+    let dir = TempDir::new();
+    let mut store = open(&dir);
+    store.keep_preview_offered("s1", B, "t1", "one line", None, &[], "2026-11-13T09:00:00Z").expect("kept");
+    // The sweep read t1; the Job offered again at t2 before the sweep took t1 away.
+    store.keep_preview_offered("s1", B, "t2", "one line", None, &[], "2026-11-13T09:01:00Z").expect("re-offered");
+
+    assert!(!store.remove_preview_offered_at("s1", B, "t1").expect("reads"), "the re-offer at t2 is not the one read");
+    assert_eq!(store.preview_offered_of("s1", B).expect("reads").expect("still offered").tip, "t2");
+    assert!(store.remove_preview_offered_at("s1", B, "t2").expect("reads"));
+    assert!(store.preview_offered_of("s1", B).expect("reads").is_none());
+}
+
+#[test]
 fn only_the_newest_skipped_refresh_is_kept_and_it_survives_a_reopen() {
     let dir = TempDir::new();
     let mut store = open(&dir);

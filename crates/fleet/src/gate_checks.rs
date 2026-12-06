@@ -115,6 +115,9 @@ pub enum Ended {
     /// The run failed. `failed` are the tests its summary named, none where it named none, and
     /// `red_at_base` are those of them that fail at the base on main too.
     Failed { failed: Vec<String>, red_at_base: Vec<String> },
+    /// The run ended before it named a test: a build that failed, the budget, a signal. It says nothing
+    /// of the tests, so the gate holds and no red is kept. `why` is how it ended and its last lines.
+    NotRun { why: String },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -122,6 +125,8 @@ pub enum Verdict {
     Green { fact: String, already_red: Vec<String> },
     /// `failed` are the tests red here and not at the base.
     Red { failed: Vec<String>, already_red: Vec<String> },
+    /// The tests were not reached: the gate holds, and the Job is told `said`.
+    NotRun { said: String },
 }
 
 /// What a run at the commit whose first seven characters are `sha7` comes to. **Green where every test
@@ -140,7 +145,38 @@ pub fn verdict(sha7: &str, ended: &Ended) -> Verdict {
                 false => Verdict::Red { failed: new, already_red },
             }
         }
+        Ended::NotRun { why } => Verdict::NotRun { said: format!("Checks could not run at {sha7}: {why}") },
     }
+}
+
+/// How many of a run's last lines a run that named no test is told with.
+const LAST_LINES: usize = 12;
+
+/// How a run that failed came out: the tests its summary named, or, where it named none, the run did
+/// not reach the tests and `NotRun` says how it ended. `red_at_base` is left for the caller.
+pub fn ended_of(attempt: &checks_runner::Attempt) -> Ended {
+    let failed = checks_runner::failing_tests(&attempt.output);
+    if !failed.is_empty() {
+        return Ended::Failed { failed, red_at_base: Vec::new() };
+    }
+    let how = match &attempt.exit {
+        Exit::Code(code) => format!("it exited {code} before naming a test"),
+        Exit::TimedOut { after } => format!("it ran past its budget of {}s", after.as_secs()),
+        Exit::Signalled { signal } => format!("signal {signal} ended it"),
+        Exit::NeverRan(why) => format!("it never started ({why:?})"),
+    };
+    let output = &attempt.output;
+    let text = match output.stderr.trim().is_empty() {
+        true => &output.stdout,
+        false => &output.stderr,
+    };
+    let lines: Vec<&str> = text.lines().filter(|line| !line.trim().is_empty()).collect();
+    let last = lines[lines.len().saturating_sub(LAST_LINES)..].join("\n");
+    let why = match last.is_empty() {
+        true => format!("{how}, and printed nothing."),
+        false => format!("{how}. Its last lines:\n{last}"),
+    };
+    Ended::NotRun { why }
 }
 
 /// What the agent is told of a red run: the tests that failed here, and any red on main as well.
@@ -274,9 +310,14 @@ impl Fleet {
         if attempt.exit == Exit::Code(0) {
             return self.gate_checked(&asked.job, &sha, Ended::Passed).await;
         }
-        let failed = checks_runner::failing_tests(&attempt.output);
-        let red_at_base = self.red_at_base(&id, check, &root, &dir, &met, &failed).await;
-        self.gate_checked(&asked.job, &sha, Ended::Failed { failed, red_at_base }).await;
+        let ended = match ended_of(&attempt) {
+            Ended::Failed { failed, .. } => {
+                let red_at_base = self.red_at_base(&id, check, &root, &dir, &met, &failed).await;
+                Ended::Failed { failed, red_at_base }
+            }
+            other => other,
+        };
+        self.gate_checked(&asked.job, &sha, ended).await;
     }
 
     /// Which of `failed` fail at `base` too: the base's answers kept, and only the tests it has not been
@@ -339,7 +380,7 @@ impl Fleet {
         let sha7 = short(sha);
         let now = self.timeline().now();
         let mut closed = None;
-        let mut red = None;
+        let mut told = None;
         let kept = {
             let mut store = self.store().lock().await;
             let Some(group_id) = open_group(&store, id) else { return };
@@ -361,8 +402,12 @@ impl Fleet {
                     wrote.is_ok() && store.clear_session_gate_checks(id).is_ok()
                 }
                 Verdict::Red { failed, already_red } => {
-                    red = Some(red_said(&sha7, &failed, &already_red));
+                    told = Some(red_said(&sha7, &failed, &already_red));
                     store.keep_session_gate_checks(id, &KeptGateChecks { commit: sha7, state: "red".into(), failed, already_red, at: now }).is_ok()
+                }
+                Verdict::NotRun { said } => {
+                    told = Some(said);
+                    store.clear_session_gate_checks(id).is_ok()
                 }
             }
         };
@@ -372,7 +417,7 @@ impl Fleet {
         if let Some(gate) = closed {
             self.gates_closed(id, &[gate]).await;
         }
-        if let Some(text) = red.filter(|_| kept) {
+        if let Some(text) = told.filter(|_| kept) {
             let _ = self.told_by_fleet(id, &text, ipc::Notice::GateHold).await;
         }
     }

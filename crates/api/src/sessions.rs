@@ -456,7 +456,7 @@ pub(crate) async fn propose_draft(
     door: Option<Extension<DoorCalled>>,
     body: Bytes,
 ) -> Response {
-    let draft: ipc::ProposeDraft = match ipc::decode("a draft to propose", &body) {
+    let draft: ipc::ProposeDraft = match ipc::decode_body("a draft to propose", &body) {
         Ok(draft) => draft,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
@@ -698,7 +698,7 @@ pub(crate) async fn all_done(
 /// The agent keeps a follow-up for later. 200 with what was kept and what is open; 422 for an empty sentence or a
 /// call that places no session; 409 for a session that has ended.
 pub(crate) async fn defer_later(State(served): State<Served>, body: Bytes) -> Response {
-    let defer: ipc::DeferLater = match ipc::decode("a follow-up to keep", &body) {
+    let defer: ipc::DeferLater = match ipc::decode_body("a follow-up to keep", &body) {
         Ok(defer) => defer,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
@@ -711,7 +711,7 @@ pub(crate) async fn defer_later(State(served): State<Served>, body: Bytes) -> Re
 /// The Job offers a branch for the owner's preview. 200 with the offer at its tip, checking; 422 naming what is
 /// missing; the call must place a session.
 pub(crate) async fn offer_preview(State(served): State<Served>, body: Bytes) -> Response {
-    let offer: ipc::OfferPreview = match ipc::decode("a branch to offer for the preview", &body) {
+    let offer: ipc::OfferPreview = match ipc::decode_body("a branch to offer for the preview", &body) {
         Ok(offer) => offer,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
@@ -723,7 +723,7 @@ pub(crate) async fn offer_preview(State(served): State<Served>, body: Bytes) -> 
 
 /// The Job takes its offer of a branch back. 200 with the branch; 404 where it has no such offer.
 pub(crate) async fn withdraw_preview(State(served): State<Served>, body: Bytes) -> Response {
-    let withdraw: ipc::WithdrawPreview = match ipc::decode("a branch to take off the preview list", &body) {
+    let withdraw: ipc::WithdrawPreview = match ipc::decode_body("a branch to take off the preview list", &body) {
         Ok(withdraw) => withdraw,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
@@ -1074,7 +1074,7 @@ pub(crate) async fn get_session_system(State(served): State<Served>, Query(ask):
 /// One process the job started is ended. 200 with the pid and command; 422 for neither or both of pid and port, a
 /// process the job did not start, or a call that places no session; 409 for a session that has ended.
 pub(crate) async fn stop_process(State(served): State<Served>, body: Bytes) -> Response {
-    let stop: ipc::StopProcess = match ipc::decode("a process to stop", &body) {
+    let stop: ipc::StopProcess = match ipc::decode_body("a process to stop", &body) {
         Ok(stop) => stop,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };
@@ -1087,7 +1087,7 @@ pub(crate) async fn stop_process(State(served): State<Served>, body: Bytes) -> R
 /// One subagent or background command of a Job is stopped. 200 with how; 422 for an id the Job has not
 /// running; 409 for a session that has ended.
 pub(crate) async fn stop_running(State(served): State<Served>, body: Bytes) -> Response {
-    let stop: ipc::StopRunning = match ipc::decode("a running task to stop", &body) {
+    let stop: ipc::StopRunning = match ipc::decode_body("a running task to stop", &body) {
         Ok(stop) => stop,
         Err(why) => return undecodable(&why.to_string(), served.run_id()),
     };

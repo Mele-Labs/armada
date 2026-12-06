@@ -81,8 +81,7 @@ impl HisStores for FakeStores {
 
 /// A Mac whose Gateway pairs through `stores`, and which has said where it is reached on each.
 async fn mac(name: &str, stores: Arc<FakeStores>) -> Side {
-    let mut side = Side::new(name, &[]).await;
-    side.stop().await;
+    let mut side = Side::unstarted(name, &[]).await;
     side.stores = Some(stores.clone() as Arc<dyn HisStores>);
     side.start();
     for joined in stores.joined() {

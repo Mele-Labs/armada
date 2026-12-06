@@ -480,7 +480,11 @@ impl Fleet {
             Box::pin(self.walk_builds_resumed()).await;
         }
         for (session, text, notice) in self.walk_builds().owed_taken() {
-            let _ = self.told_by_fleet(&session, &text, notice).await;
+            // A build under way asks nothing; a failed one does.
+            let _ = match notice {
+                ipc::Notice::WalkBuilding => self.told_informing_by_fleet(&session, &text, notice).await,
+                _ => self.told_by_fleet(&session, &text, notice).await,
+            };
         }
         let Some(ask) = self.walk_builds().next() else { return };
         let fleet = Arc::clone(self);

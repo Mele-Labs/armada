@@ -207,6 +207,22 @@ async fn margin_threads_carry_his_comments_the_agents_answers_and_only_his_accep
 }
 
 #[test]
+fn words_a_mock_draws_in_divs_and_spans_are_found_and_take_an_edit() {
+    let html = concat!(
+        "<html><body><h2>Setup</h2><figure class=\"mock\">",
+        "<div class=\"row\"><span class=\"b\">Ask the First mate</span></div>\n",
+        "<div class=\"row\"><span class=\"chip\">Plan change needs you</span> · add an item: search inside files</div>",
+        "<style>.row { gap: 4px }</style></figure></body></html>"
+    );
+    assert_eq!(passage_in(html, "Ask the First mate"), Some(Some("Setup".to_string())));
+    assert_eq!(passage_in(html, "Plan change needs you · add an item: search inside files"), Some(Some("Setup".to_string())), "a row reads whole");
+    assert_eq!(passage_in(html, "gap: 4px"), None, "a style is never words");
+
+    let edited = edit_applied(html, "Ask the First mate", "Ask the First mate", "Ask your First mate").unwrap();
+    assert!(edited.contains("<span class=\"b\">Ask your First mate</span>"), "{edited}");
+}
+
+#[test]
 fn a_passage_is_found_under_its_section_and_an_edit_lands_only_in_the_block_that_holds_it() {
     let html = page(WAIT, Some(WHO));
     assert_eq!(passage_in(&html, WAIT), Some(Some("When notices wait".to_string())));

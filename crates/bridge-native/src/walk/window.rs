@@ -17,7 +17,8 @@ use std::rc::Rc;
 use gpui::{canvas, point, Anchor, AnimationExt as _, Focusable, Bounds, DismissEvent, Pixels};
 
 use super::bar::{chord, icon_button, Weight};
-use crate::capture::{self, ringed, Capture, CaptureEvent, Held, Words};
+use crate::capture::{self, Capture, CaptureEvent, Held, Words};
+use crate::shared_picture::{self, Spot};
 use crate::dropdown::{Dropdown, Entry, Picked};
 use super::fleet::WalkFleet;
 use super::stage::{caret_in, find, gone, perform, Stage};
@@ -365,11 +366,24 @@ impl WalkWindow {
             this.held.splice(0..0, back);
         };
         self.send(cx, done, sent, refused, move || {
+            // The notes of one step of one take were held over one window: it goes once, every ring on it.
+            let (mut placed, mut spots, mut steps) = (Vec::new(), Vec::new(), Vec::new());
+            for (at, note) in held.iter().enumerate() {
+                if let Some((picture, scale)) = note.picture.clone() {
+                    placed.push(at);
+                    spots.push(Spot { picture, scale, ring: note.ring, number: at + 1 });
+                    steps.push((note.take.as_ref().map(|take| take.0.clone()), note.step));
+                }
+            }
+            let mut pictures: Vec<Option<String>> = vec![None; held.len()];
+            for (at, picture) in placed.into_iter().zip(shared_picture::together(&spots, |a, b| steps[a] == steps[b], ink, on_ink)) {
+                pictures[at] = picture;
+            }
             let notes = held
                 .into_iter()
-                .enumerate()
-                .map(|(at, note)| super::fleet::NoteOn {
-                    picture: note.picture.and_then(|(picture, scale)| ringed(&picture, note.ring, scale, at + 1, ink, on_ink)),
+                .zip(pictures)
+                .map(|(note, picture)| super::fleet::NoteOn {
+                    picture,
                     said: note.said,
                     take: note.take,
                     walk: note.walk,

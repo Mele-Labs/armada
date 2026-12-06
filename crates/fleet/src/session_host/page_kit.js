@@ -128,7 +128,9 @@
     const action = { id, label, act, element, row, button, line: null, words: null };
     // The first action with an id is the one Fleet reads.
     if (!actions.has(id)) actions.set(id, action);
-    button.addEventListener("click", byHim(() => (act === "message" ? openWords(action) : press(action))));
+    // A message button asks for his words first, unless the page says its label is all there is to say.
+    const asks = act === "message" && said(element, "words") !== "none";
+    button.addEventListener("click", byHim(() => (asks ? openWords(action) : press(action))));
   }
 
   // Votes.

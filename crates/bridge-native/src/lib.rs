@@ -99,6 +99,7 @@ mod pasteboard;
 mod project_board;
 mod point;
 mod prototype;
+mod shared_picture;
 mod shot_check;
 mod queued;
 mod refusal;
