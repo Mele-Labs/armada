@@ -15,6 +15,8 @@ const VOID: &[&str] = &["area", "base", "br", "col", "embed", "hr", "img", "inpu
 const RAW: &[&str] = &["script", "style", "textarea", "title"];
 /// Elements whose text is never words, inside a words element or not.
 const NEVER_WORDS: &[&str] = &["script", "style", "textarea", "title", "armada-sketch", "svg"];
+/// The element he ticks, and whose `checked` his tick sets without an Edit.
+const TICK: &str = "armada-tick";
 /// The most characters of an element a refusal quotes.
 const MOST_NAMED: usize = 80;
 
@@ -27,7 +29,7 @@ pub(super) struct Changed {
     pub new: String,
 }
 
-/// A tag, a comment or a doctype, compared whole between the two.
+/// A tag, a comment or a doctype, compared whole between the two, an `armada-tick` without its `checked`.
 #[derive(Debug, PartialEq, Eq)]
 enum Mark {
     Open { name: String, attributes: Vec<(String, String)> },
@@ -50,6 +52,14 @@ struct Text {
 struct Scanned {
     marks: Vec<(Mark, String)>,
     texts: Vec<Text>,
+    /// Whether each `armada-tick` stands ticked, in page order. A tick's `checked` is not part of its mark: it is his to set.
+    ticks: Vec<bool>,
+}
+
+/// Whether he ticked or cleared an `armada-tick` between the two pages. Read after [`words_changed`] has found the two the
+/// same page, so the two hold the same ticks.
+pub(super) fn ticks_changed(base: &str, his: &str) -> bool {
+    scanned(base).ticks != scanned(his).ticks
 }
 
 /// The blocks whose words he changed, in page order, or why it is not an Edit of words, naming the first element
@@ -166,7 +176,7 @@ fn escaped(text: &str) -> String {
 fn scanned(html: &str) -> Scanned {
     let lower = html.to_ascii_lowercase();
     let bytes = lower.as_bytes();
-    let mut scanned = Scanned { marks: Vec::new(), texts: Vec::new() };
+    let mut scanned = Scanned { marks: Vec::new(), texts: Vec::new(), ticks: Vec::new() };
     let mut open: Vec<(String, usize)> = Vec::new();
     let (mut at, mut text_from) = (0, 0);
     while at < bytes.len() {
@@ -188,7 +198,12 @@ fn scanned(html: &str) -> Scanned {
             let end = tag_end(&lower, at + 1);
             let inner = html[at + 1..end].trim_end_matches('>').trim_end().trim_end_matches('/');
             let name = name_of(&inner.to_ascii_lowercase());
-            (Mark::Open { attributes: attributes_of(&inner[name.len().min(inner.len())..]), name }, end)
+            let mut attributes = attributes_of(&inner[name.len().min(inner.len())..]);
+            if name == TICK {
+                scanned.ticks.push(attributes.iter().any(|(one, _)| one == "checked"));
+                attributes.retain(|(one, _)| one != "checked");
+            }
+            (Mark::Open { attributes, name }, end)
         } else {
             // A bare `<` is text.
             at += 1;

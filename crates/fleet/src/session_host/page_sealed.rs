@@ -387,11 +387,12 @@ mod tests {
     /// answer, a pick and a score.
     const SOURCE: &str = include_str!("../../../bridge-native/fixtures/page-actions-source.html");
     /// The pages the native mock reads as Fleet's answer to `get_artifact_page` with `host_kit`, each from its source and
-    /// with the record the mock swaps: the page above, its sketches page, and a page whose own script tries to press.
-    const NATIVE: [(&str, &str, &str); 3] = [
+    /// with the record the mock swaps: the page above, its sketches page, and a page whose own script tries to press, and a page of ticks.
+    const NATIVE: [(&str, &str, &str); 4] = [
         (SOURCE, "page-actions.html", r#"{"artifact":"design","revision":2,"presses":[],"votes":[]}"#),
         (include_str!("../../../bridge-native/fixtures/page-sketches-source.html"), "page-sketches.html", r#"{"artifact":"marks","revision":1,"presses":[],"votes":[]}"#),
         (include_str!("../../../bridge-native/fixtures/page-scripts-source.html"), "page-scripts.html", r#"{"artifact":"design","revision":2,"presses":[],"votes":[]}"#),
+        (include_str!("../../../bridge-native/fixtures/page-ticks-source.html"), "page-ticks.html", r#"{"artifact":"keep","revision":1,"presses":[],"votes":[]}"#),
     ];
 
     /// A page with no style of its own reads in the app's sans and its form controls take the accent, never the

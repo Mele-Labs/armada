@@ -72,6 +72,11 @@ pub struct PageTab {
     keep_place: bool,
     coming: Option<Coming>,
     _swapping: Option<Task<()>>,
+    /// His ticks that wait to be saved, the last word on each box, and whether a save of them is under way.
+    waiting: Vec<(String, bool)>,
+    ticking: bool,
+    /// The revision his last tick was kept as, which the next is saved on while the Job's card has not caught up.
+    ticked_at: Option<u32>,
     /// The feeds a live graph on the page reads, watched while it is held, so a new row draws it again.
     _feeding: Option<Subscription>,
     /// What the kit was told, in order: a headless window has no page to hear it.
@@ -109,10 +114,48 @@ impl PageTab {
             keep_place: false,
             coming: None,
             _swapping: None,
+            waiting: Vec::new(),
+            ticking: false,
+            ticked_at: None,
             _feeding: None,
             #[cfg(test)]
             answers: Vec::new(),
         }
+    }
+
+    /// He ticked or cleared box `tick`: it waits to be saved, and the last word on a box stands. Answers whether no save was
+    /// under way, so the caller starts one.
+    pub fn tick_waits(&mut self, tick: String, checked: bool) -> bool {
+        match self.waiting.iter_mut().find(|(one, _)| *one == tick) {
+            Some(held) => held.1 = checked,
+            None => self.waiting.push((tick, checked)),
+        }
+        !std::mem::replace(&mut self.ticking, true)
+    }
+
+    /// The ticks that wait, for one save. With none, no save is under way any more.
+    pub fn tick_batch(&mut self) -> Option<Vec<(String, bool)>> {
+        if self.waiting.is_empty() {
+            self.ticking = false;
+            return None;
+        }
+        Some(std::mem::take(&mut self.waiting))
+    }
+
+    /// Whether his ticks are being saved: a newer revision, which his own save makes, is not drawn until they are kept, so a
+    /// box he has pressed is never drawn again as it stood.
+    pub fn ticking(&self) -> bool {
+        self.ticking
+    }
+
+    /// The revision a tick is saved on: the one drawn, or the one his last tick made.
+    pub fn tick_revision(&self) -> u32 {
+        self.ticked_at.map_or(self.shown, |at| at.max(self.shown))
+    }
+
+    /// His tick was kept as revision `revision`.
+    pub fn ticked_at(&mut self, revision: u32) {
+        self.ticked_at = Some(revision);
     }
 
     /// The Job wrote revision `revision`: where he reads the newest, the next fetch takes its place where he is reading.
@@ -241,6 +284,7 @@ impl PageTab {
         self._hearing = None;
         self.keep_place = false;
         self.coming = None;
+        self.ticked_at = None;
         self._feeding = None;
         cx.notify();
     }
@@ -644,7 +688,7 @@ impl JobView {
         let moved: Vec<(Entity<PageTab>, u32)> = wanted
             .iter()
             .filter_map(|(page, revision, _)| tabs.pages.get(page).map(|(tab, _)| (tab.clone(), *revision)))
-            .filter(|(tab, revision)| tab.read(cx).revision() != *revision)
+            .filter(|(tab, revision)| tab.read(cx).revision() != *revision && !tab.read(cx).ticking())
             .collect();
         let newer: Vec<Entity<PageTab>> = moved.into_iter().filter_map(|(tab, revision)| tab.update(cx, |tab, _| tab.newer(revision)).then_some(tab)).collect();
         let tabs = self.row_tabs.entry(id.clone()).or_default();
@@ -781,9 +825,14 @@ impl JobView {
         self.get(path, window, cx, done);
     }
 
-    /// A press or a vote the kit posted, carried to Fleet, and Fleet's answer handed back to the kit.
+    /// A press, a vote or a tick the kit posted, carried to Fleet, and Fleet's answer handed back to the kit.
     fn carry(&mut self, tab: Entity<PageTab>, posted: PageToHost, window: &mut Window, cx: &mut Context<Self>) {
         let job = tab.read(cx).job().clone();
+        // A tick is his Edit of the page, never a call of its own, and never a word to the Job.
+        if let PageToHost::Tick { tick, checked, .. } = &posted {
+            self.page_tick(tab, tick.clone(), *checked, window, cx);
+            return;
+        }
         if self.fleet.is_none() {
             let answer = crate::mock::page_answer(&posted);
             let reply = kit::reply(&posted, answer.as_deref().map_err(Clone::clone));
@@ -792,7 +841,7 @@ impl JobView {
             self.answered(&tab, &reply, cx);
             return;
         }
-        let (route, body) = kit::call(&job, &posted);
+        let Some((route, body)) = kit::call(&job, &posted) else { return };
         let done: super::wire::Done = Box::new(move |this, answer, _, cx| {
             let code = this.refused_code.clone();
             let reply = kit::reply(&posted, answer.as_deref().map_err(|why| (why.clone(), code)));
@@ -866,6 +915,43 @@ mod tests {
         let marks = crate::mock::sealed_page("marks", 1, &[], &[]).expect("the marks page is served");
         assert_eq!(marks.matches("<armada-sketch").count(), 3, "its own drawing and one in each take");
         assert!(marks.contains(r#"<armada-take id="chip""#) && marks.contains(r#"{"artifact":"marks","revision":1,"presses":[],"votes":[]}"#));
+    }
+
+    #[test]
+    fn ticks_wait_for_one_save_at_a_time_and_a_box_pressed_twice_keeps_its_last_word() {
+        let mut tab = PageTab::new("job-1".into(), "keep".into(), 1, "Stores to keep".into());
+        assert!(tab.tick_waits("keep-redis".into(), false), "the first starts a save");
+        assert_eq!(tab.tick_batch(), Some(vec![("keep-redis".to_string(), false)]));
+        assert!(!tab.tick_waits("keep-memcached".into(), true), "one that comes while a save is under way waits");
+        assert!(!tab.tick_waits("keep-redis".into(), true));
+        assert!(!tab.tick_waits("keep-memcached".into(), false), "the last word on a box stands");
+        assert_eq!(tab.tick_batch(), Some(vec![("keep-redis".to_string(), true), ("keep-memcached".to_string(), false)]), "none is lost, and they go in one save");
+        assert!(tab.ticking());
+        assert_eq!(tab.tick_batch(), None);
+        assert!(!tab.ticking() && tab.tick_waits("keep-redis".into(), false), "with nothing waiting a tick starts a save again");
+    }
+
+    #[test]
+    fn a_tick_is_saved_on_the_revision_it_made_until_the_card_catches_up() {
+        let mut tab = PageTab::new("job-1".into(), "keep".into(), 3, "Stores to keep".into());
+        assert_eq!(tab.tick_revision(), 3);
+        tab.ticked_at(4);
+        assert_eq!(tab.tick_revision(), 4);
+        assert!(tab.newer(4) && tab.shown() == 4 && tab.tick_revision() == 4);
+    }
+
+    #[test]
+    fn the_mock_page_of_ticks_is_served_as_he_left_it_and_a_tick_makes_no_call_to_the_job() {
+        let sealed = crate::mock::sealed_revision("keep", 1, &[], &[], &[]).expect("the page of ticks is served");
+        assert!(sealed.contains("id=\"keep-redis\" label=\"Keep Redis\" checked>") && sealed.contains(r#""revision":1"#));
+        let source = crate::mock::tick_source("keep", &[]).expect("its source");
+        let his = vec![crate::web::editing::ticked(&source, "keep-memcached", true).expect("a tick of the page")];
+        assert_eq!(crate::mock::tick_source("keep", &his), Ok(his[0].clone()), "the next tick is saved on his last save");
+        let again = crate::mock::sealed_revision("keep", 1, &his, &[], &[]).expect("the card's revision reads his last save");
+        assert!(again.contains("label=\"Keep Memcached\" checked>") && again.contains(r#""revision":2"#), "{again}");
+        let tick = PageToHost::Tick { artifact: "keep".into(), revision: 1, tick: "keep-memcached".into(), checked: true };
+        assert!(kit::call("job-1", &tick).is_none(), "no route of Fleet's carries a tick to the Job");
+        assert!(crate::mock::page_answer(&tick).is_err());
     }
 
     #[test]

@@ -2382,6 +2382,19 @@ pub static WALKS: &[Walk] = &[
         ],
     },
     Walk {
+        name: "page-ticks",
+        title: "A Job's page: a box he ticks, kept on the page and sent to nobody",
+        screen: Screen::Jobs,
+        scenario: "page-ticks",
+        steps: &[
+            press_on("A Job that put a page of stores to him: a table with a Keep box on each row", "row", "Draft the release note", "article", "Document: Stores to keep, Revision 1"),
+            step("Open reads it on its own", Verb::OpenIn("Document: Stores to keep, Revision 1", "Open"), "region", "Reader: Stores to keep"),
+            in_page("The table: Redis is ticked, Memcached is not. The column's heading names the box, so the box has no label beside it", "region", "Stores", None, false),
+            in_page("A press on the empty box ticks it", "checkbox", "Keep Memcached", None, true),
+            in_page("It stands ticked, in the accent with a white tick. The page is saved as his revision and the Job is told nothing", "checkbox", "Keep Memcached", None, false),
+        ],
+    },
+    Walk {
         name: "native-sketch-lines",
         title: "A sketch's arrows: hops where they cross, a straight run into each head, and every kind",
         screen: Screen::Jobs,

@@ -100,6 +100,7 @@ mod prototype_tab;
 mod row_tabs;
 mod web_pages;
 mod page_tab;
+mod page_ticks;
 mod parts_card;
 mod parts_fold;
 mod typing;

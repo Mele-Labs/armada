@@ -331,7 +331,7 @@ pub fn jobs_of(scenario: &str) -> Result<Vec<SessionRecord>, String> {
         // One Job at work holding a subagent it sent more work after it finished, and one that finished.
         "thread-subagents" => include_bytes!("../fixtures/jobs-thread-subagents.json"),
         // One Job with an open draft and a workflow draft, near the thread's end.
-        "drafts" | "reader" | "reader-sketches" => include_bytes!("../fixtures/jobs-drafts.json"),
+        "drafts" | "reader" | "reader-sketches" | "page-ticks" => include_bytes!("../fixtures/jobs-drafts.json"),
         // One Job with two drafts put to him: a pull request description it wrote as blocks, and a release note that replaces one.
         "blocks-draft" => include_bytes!("../fixtures/jobs-blocks-draft.json"),
         // One Job holding findings written as blocks, and the three Jobs its cards name.
@@ -1413,6 +1413,8 @@ fn fixture_threads(scenario: &str) -> Result<HashMap<String, JobThread>, String>
         "planning-today" => include_bytes!("../fixtures/planning-today-threads.json"),
         // One Job holding a page whose own drawing and whose vote's takes each hold a sketch.
         "reader-sketches" => include_bytes!("../fixtures/reader-sketches-threads.json"),
+        // One Job holding a page of ticks: a table of stores, Redis kept and Memcached not.
+        "page-ticks" => include_bytes!("../fixtures/page-ticks-threads.json"),
         "handoff-card" => include_bytes!("../fixtures/handoff-card-threads.json"),
         "job-reasoning" => include_bytes!("../fixtures/reasoning-threads.json"),
         // Native Bridge foundation's thread, long, with one word in his message, a folded tool run, an agent message, folded reasoning and the last message.
@@ -1926,6 +1928,8 @@ const SEALED_RECORD: &str = r#"{"artifact":"design","revision":2,"presses":[],"v
 /// `fixtures/page-sketches-source.html`.
 const SKETCHED_PAGE: &str = include_str!("../fixtures/page-sketches.html");
 const SKETCHED_RECORD: &str = r#"{"artifact":"marks","revision":1,"presses":[],"votes":[]}"#;
+/// A page of ticks, `Stores to keep`, sealed from `fixtures/page-ticks-source.html`: Redis ticked and Memcached not.
+const TICKS_PAGE: &str = include_str!("../fixtures/page-ticks.html");
 /// When the mock Fleet says a press or a vote was kept.
 const PAGE_AT: &str = "2026-11-14T09:00:00Z";
 
@@ -1940,6 +1944,9 @@ pub fn sealed_page(page: &str, revision: u32, presses: &[ipc::PagePress], votes:
         let list = |value: Result<String, ipc::Unencodable>| value.unwrap_or_else(|_| "[]".into());
         let record = format!(r#"{{"artifact":"marks","revision":1,"presses":{},"votes":{}}}"#, list(ipc::encode(&presses)), list(ipc::encode(&votes))).replace('<', "\\u003c");
         return Ok(SKETCHED_PAGE.replacen(SKETCHED_RECORD, &record, 1));
+    }
+    if page == "keep" && revision == 1 {
+        return Ok(TICKS_PAGE.to_string());
     }
     // The review-asks walk's long page: a guide with a table of decisions and a drawing.
     if page == "feature-guide" && revision == 1 {
@@ -1978,6 +1985,7 @@ pub fn page_source(page: &str, revision: u32, his: &[String]) -> Result<String, 
         ("design", 1) => Ok(include_str!("../fixtures/page-actions-source.html").replacen("Four branches are stale now.", "Three branches are stale now.", 1)),
         ("design", 2) => Ok(include_str!("../fixtures/page-actions-source.html").to_string()),
         ("marks", 1) => Ok(include_str!("../fixtures/page-sketches-source.html").to_string()),
+        ("keep", 1) => Ok(include_str!("../fixtures/page-ticks-source.html").to_string()),
         // The findings written as blocks: every revision the mock keeps reads as the fourth.
         ("check-bay.json", 1..=4) => Ok(include_str!("../fixtures/blocks-check-bay.json").to_string()),
         // A quiz's page Fleet wrote as blocks: every revision the mock keeps reads as the third, its second round open.
@@ -1990,13 +1998,28 @@ pub fn page_source(page: &str, revision: u32, his: &[String]) -> Result<String, 
     }
 }
 
-/// `get_artifact_page` on the mock, a revision he wrote with Edit included: the Job's newest sealed, with his words in it.
+/// The source a tick is saved on, on the mock: the page of ticks as the Job wrote it, or as his last save left it.
+pub fn tick_source(page: &str, his: &[String]) -> Result<String, String> {
+    match his.last() {
+        Some(last) => Ok(last.clone()),
+        None => page_source(page, page_newest(page), &[]),
+    }
+}
+
+/// `get_artifact_page` on the mock, a revision he wrote with Edit included: the Job's newest sealed, with his words and his
+/// ticks in it. A page of ticks stands at one revision on the Job's card, which never moves on the mock, so a read of it is his
+/// last save.
 pub fn sealed_revision(page: &str, revision: u32, his: &[String], presses: &[ipc::PagePress], votes: &[ipc::VoteCast]) -> Result<String, String> {
     let newest = page_newest(page);
+    let revision = if page == "keep" && revision >= newest { newest + his.len() as u32 } else { revision };
     let Some(his) = revision.checked_sub(newest + 1).and_then(|at| his.get(at as usize)) else { return sealed_page(page, revision, presses, votes) };
     let sealed = sealed_page(page, newest, presses, votes)?.replacen(&format!("\"revision\":{newest}"), &format!("\"revision\":{revision}"), 1);
     let texts = crate::web::editing::Texts { was: crate::web::editing::words_of(&sealed), now: crate::web::editing::words_of(his) };
-    crate::web::editing::spliced(&sealed, &texts)
+    let mut sealed = crate::web::editing::spliced(&sealed, &texts)?;
+    for (tick, checked) in crate::web::editing::ticks_of(his) {
+        sealed = crate::web::editing::ticked(&sealed, &tick, checked)?;
+    }
+    Ok(sealed)
 }
 
 /// `get_session_mcp` on the mock: every Job's process has Notion connected, Confluence turned off, and Fleet's own door,
@@ -2031,6 +2054,8 @@ pub fn page_answer(posted: &ipc::PageToHost) -> Result<Vec<u8>, (String, Option<
             };
             Ok(format!(r#"{{"revision":{revision},"action":"{action}","item":"{item}","act":"{act}","at":"{PAGE_AT}","did":{did}}}"#).into_bytes())
         }
+        // A tick is saved as his Edit, which the Job view makes (`page_ticks.rs`), so the mock answers it nothing.
+        ipc::PageToHost::Tick { tick, .. } => refused("fleet.page_tick_unanswered", format!("`{tick}` is saved as an Edit of the page, not answered as a press")),
         ipc::PageToHost::Vote { revision, vote, result, .. } => {
             let form = match vote.as_str() {
                 "mark" => ipc::VoteForm::Pick,
