@@ -240,6 +240,7 @@ pub fn rest() -> Face {
     }
     Face {
         usage: limits((42, Band::Normal, "2h 14m"), (71, Band::Normal, "2d 17h")),
+        week_pace: None,
         harnesses: Vec::new(),
         build: Some(main_aligned()),
         offers: None,
