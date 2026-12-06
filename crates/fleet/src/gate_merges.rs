@@ -67,7 +67,7 @@ pub fn merges_seen(plan: &KeptPlan, since: &str, held: &[KeptAttachment], handed
         if tasks_open || tied.iter().any(|one| open(one)) {
             continue;
         }
-        let recorded = recorded_at(plan, &group.id).unwrap_or(since);
+        let recorded = recorded_at(plan, group).unwrap_or(since);
         // One of several groups of its own: only a merge after its work was first completed is its.
         let first_done = group.tasks.iter().filter_map(|task| task.completed_at.as_deref()).min();
         let floor = match (only == Some(group.id.as_str()) || group.own_job, first_done) {
@@ -93,11 +93,13 @@ pub fn merges_seen(plan: &KeptPlan, since: &str, held: &[KeptAttachment], handed
     seen
 }
 
-/// When the group was recorded, where this version added it. One kept from an earlier version reads
-/// the plan's first recording, the most Fleet keeps of it.
-fn recorded_at<'a>(plan: &'a KeptPlan, group: &str) -> Option<&'a str> {
-    let added = plan.changes.as_ref()?.iter().any(|one| one.kind == "added" && one.id == group);
-    added.then_some(plan.recorded_at.as_str())
+/// When the group was first recorded, which it keeps through every later version. One kept before that
+/// time was written falls back on the version that added it; one older still reads none.
+fn recorded_at<'a>(plan: &'a KeptPlan, group: &'a KeptPlanGroup) -> Option<&'a str> {
+    group.added_at.as_deref().or_else(|| {
+        let added = plan.changes.as_ref()?.iter().any(|one| one.kind == "added" && one.id == group.id);
+        added.then_some(plan.recorded_at.as_str())
+    })
 }
 
 /// A pull request not merged, closed or given back.

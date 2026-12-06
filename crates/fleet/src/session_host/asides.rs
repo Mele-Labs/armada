@@ -172,7 +172,11 @@ impl Fleet {
             }
         };
         let reviewing = self.reviewing().map_err(|why| self.hosted_fault("fleet.aside_no_agent", &format!("no agent could be asked: {why:?}")))?;
-        let model = hosting.model.clone().filter(|model| !model.trim().is_empty()).unwrap_or_else(|| self.session_model());
+        // The Session model is the agent CLI's: a Codex Job naming none runs on Codex's own, which has no name to ask on.
+        let model = match self.harness_of(&hosting) {
+            adapters::HostedHarness::AgentCli => hosting.model.clone().filter(|model| !model.trim().is_empty()).unwrap_or_else(|| self.session_model()),
+            harness => self.model_for(harness, &hosting).unwrap_or_default(),
+        };
         let model = Model::named(&model).map_err(|why| self.hosted_refusal(ASIDE_BLANK, &format!("the Job's model is not one: {why:?}")))?;
         // Read before this aside is kept, so it is not in its own side chat.
         let earlier = self.store().lock().await.asides_of(&id).map_err(|why| self.ledger_fault(why))?;

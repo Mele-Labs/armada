@@ -174,6 +174,7 @@ Those paths map to features as any file does, by [Which feature owns a file](#wh
 A whole screen's modules are too coarse to name one feature: no feature owns the folder that draws an open Job, which holds files of a dozen.
 So the note also names the features the screen shows: those the open Job writes to (`SessionRecord.features`), or the feature whose page is open.
 Fleet sends to the Jobs on those first, then to those on the features the paths map to.
+The `Feature:` lines in the note's text come from the spot alone, its source file or its component, never from the open Job's features: those only route it.
 With no project picked in the title bar, Bridge reads the paths in each project Fleet lists, since Fleet reads a path only in a named project.
 
 | What Fleet finds | What happens to the note |

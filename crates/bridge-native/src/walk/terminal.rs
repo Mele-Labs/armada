@@ -7,7 +7,7 @@ use super::{press_on, step, Step, Verb};
 
 pub static STEPS: [Step; 39] = [
     step("⌘T starts a Side Job at once in the repository the title bar names: it opens on its thread, the keys in its message box", Verb::Key("cmd-t"), "textbox", "Message"),
-    step("Its row has no title until the first message gives it one: it reads as its id", Verb::Look, "row", "s-7c41e2a9"),
+    step("Its row has no title until the first message gives it one: it reads New Job", Verb::Look, "row", "New Job"),
     step("Typing goes to the message box", Verb::Type("Why is the merge line stale?"), "textbox", "Message"),
     step("⌘↵ sends it: the message stands in the thread", Verb::Key("cmd-enter"), "region", "Your message"),
     press_on("The right column's + offers the shell Fleet opened with the Job, and a new one", "button", "Add tab: Job column", "menuitem", "Open Terminal 1"),

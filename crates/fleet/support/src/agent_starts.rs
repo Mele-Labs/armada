@@ -93,7 +93,7 @@ pub fn caller() -> Option<api::Caller> {
 }
 
 pub fn begins(rig: &Rig, title: &str, message: &str) -> StartAnotherSession {
-    StartAnotherSession { manifest_id: Some(rig.manifest.clone()), title: title.into(), message: message.into(), group: None, after: None, also_after: Vec::new(), kind: None, workflow: None, plan: None, yields: false, apart: false }
+    StartAnotherSession { manifest_id: Some(rig.manifest.clone()), title: title.into(), message: message.into(), group: None, after: None, also_after: Vec::new(), kind: None, workflow: None, plan: None, yields: false, apart: false, harness: None, model: None, effort: None }
 }
 
 /// A transcript line the agent CLI wrote: `kind` is `user` or `assistant`.

@@ -201,6 +201,37 @@ pub fn merge_naming(repo: &Path, base: &str, head: &str) -> Option<String> {
         .map(str::to_string)
 }
 
+/// Whether `now` is `offered` plus nothing but merges of `base`: every commit on its first-parent line since
+/// `offered` is a merge whose other parents `base` already holds, and the branch changes the same lines
+/// against `base` as it did. `false` where git will not say, so a branch is kept only on proof.
+pub fn only_takes_in_base(repo: &Path, offered: &str, now: &str, base: &str) -> bool {
+    if !is_ancestor(repo, offered, now) {
+        return false;
+    }
+    let range = format!("{offered}..{now}");
+    let Some(listed) = git_text(repo, &["rev-list", "--first-parent", "--parents", &range]) else {
+        return false;
+    };
+    let merges_of_base = listed.lines().all(|row| {
+        let others: Vec<&str> = row.split_whitespace().skip(2).collect();
+        !others.is_empty() && others.iter().all(|parent| is_ancestor(repo, parent, base))
+    });
+    merges_of_base && change_against(repo, base, offered).is_some_and(|before| Some(before) == change_against(repo, base, now))
+}
+
+/// What `tip` changes since it left `base`, as the lines it adds and removes and the files they are in: no
+/// line numbers or blob names, which a merge of `base` moves without the branch having changed anything.
+fn change_against(repo: &Path, base: &str, tip: &str) -> Option<String> {
+    let fork = git_text(repo, &["merge-base", base, tip])?;
+    let diff = git_text(repo, &["diff", "--no-color", "--no-ext-diff", "--no-renames", "-U0", fork.trim(), tip])?;
+    Some(diff.lines().filter(|row| !row.starts_with("index ") && !row.starts_with("@@")).collect::<Vec<_>>().join("\n"))
+}
+
+fn git_text(repo: &Path, args: &[&str]) -> Option<String> {
+    let run = git(repo, args).ok().filter(|run| run.status.success())?;
+    Some(String::from_utf8_lossy(&run.stdout).into_owned())
+}
+
 /// Whether `ancestor` is reachable from `descendant`; `false` on any failure.
 pub fn is_ancestor(repo: &Path, ancestor: &str, descendant: &str) -> bool {
     git(repo, &["merge-base", "--is-ancestor", ancestor, descendant])

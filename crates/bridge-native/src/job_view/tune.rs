@@ -665,12 +665,22 @@ pub(crate) fn trigger_name(models: Option<&[OfferedModel]>, default: &str, model
     (shown, said)
 }
 
+/// The model a harness runs where a Job names none: the Session model where this harness offers it, else the first it has switched on.
+/// **Offered, not "is the default harness"**: the default harness may be one the Session model is not a name of.
+fn default_of(one: &HarnessChoice, session: &str) -> String {
+    let offers = |name: &str| one.models.iter().any(|model| model.name == name);
+    match one.default && (one.models.is_empty() || offers(session)) {
+        true => session.to_string(),
+        false => one.models.iter().find(|model| model.on).map_or_else(String::new, |model| model.name.clone()),
+    }
+}
+
 /// What the composer's one button says for a harness, model and effort: `<agent> · Sonnet 5.5` on its face, and
 /// `<agent>, model Sonnet 5.5, effort low` as its name. The model's name and default are the harness's own.
 pub(crate) fn agent_trigger(runs_on: &[HarnessChoice], harness: Option<&str>, fallback: (Option<&[OfferedModel]>, &str), model: Option<&str>, effort: Option<&str>) -> (String, String) {
     let one = harness.and_then(|name| runs_on.iter().find(|one| one.name == name)).or_else(|| runs_on.iter().find(|one| one.default));
     let Some(one) = one else { return trigger_name(fallback.0, fallback.1, model, effort) };
-    let default = if one.default { fallback.1.to_string() } else { one.models.iter().find(|model| model.on).map_or_else(String::new, |model| model.name.clone()) };
+    let default = default_of(one, fallback.1);
     let (shown, _) = trigger_name(Some(one.models.as_slice()), &default, model, effort);
     (format!("{} \u{b7} {shown}", one.name), format!("{}, model {shown}, effort {}", one.name, effort.unwrap_or("auto")))
 }
@@ -678,8 +688,7 @@ pub(crate) fn agent_trigger(runs_on: &[HarnessChoice], harness: Option<&str>, fa
 /// The models and default for a harness, from the agent CLIs a Job may run on, for the effort meter beside a trigger.
 pub(crate) fn models_of<'a>(runs_on: &'a [HarnessChoice], harness: Option<&str>, fallback: (Option<&'a [OfferedModel]>, &'a str)) -> (Option<&'a [OfferedModel]>, String) {
     match harness.and_then(|name| runs_on.iter().find(|one| one.name == name)).or_else(|| runs_on.iter().find(|one| one.default)) {
-        Some(one) if !one.default => (Some(one.models.as_slice()), one.models.iter().find(|model| model.on).map_or_else(String::new, |model| model.name.clone())),
-        Some(one) => (Some(one.models.as_slice()), fallback.1.to_string()),
+        Some(one) => (Some(one.models.as_slice()), default_of(one, fallback.1)),
         None => (fallback.0, fallback.1.to_string()),
     }
 }
@@ -689,4 +698,33 @@ pub(crate) fn effort_place(models: Option<&[OfferedModel]>, default: &str, model
     let steps = models.map_or(&[][..], |models| efforts_of(models, model, default));
     let at = effort.and_then(|effort| steps.iter().position(|one| one == effort));
     (steps.len(), at)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn offered(name: &str, on: bool) -> OfferedModel {
+        OfferedModel { name: name.into(), display: String::new(), version: String::new(), description: String::new(), efforts: Vec::new(), on }
+    }
+
+    fn choice(name: &str, default: bool, models: &[&str]) -> HarnessChoice {
+        HarnessChoice { name: name.into(), installed: true, default, models: models.iter().map(|model| offered(model, true)).collect(), read: Default::default() }
+    }
+
+    #[test]
+    fn a_default_harness_that_does_not_offer_the_session_model_shows_its_own_first_model() {
+        // The default harness is the second one here, and "sonnet" is the Session model of the first.
+        let runs_on = [choice("first", false, &["sonnet", "opus"]), choice("second", true, &["gpt-6-luna", "gpt-5.6-luna"])];
+        let (shown, said) = agent_trigger(&runs_on, None, (None, "sonnet"), None, None);
+        assert_eq!(shown, "second \u{b7} gpt-6-luna");
+        assert_eq!(said, "second, model gpt-6-luna, effort auto");
+        let (_, default) = models_of(&runs_on, None, (None, "sonnet"));
+        assert_eq!(default, "gpt-6-luna");
+
+        // A Job that names a model keeps it, and a default harness that offers the Session model still shows it.
+        assert_eq!(agent_trigger(&runs_on, None, (None, "sonnet"), Some("gpt-5.6-luna"), None).0, "second \u{b7} gpt-5.6-luna");
+        let runs_on = [choice("first", true, &["sonnet", "opus"]), choice("second", false, &["gpt-6-luna"])];
+        assert_eq!(agent_trigger(&runs_on, None, (None, "opus"), None, None).0, "first \u{b7} opus");
+    }
 }
