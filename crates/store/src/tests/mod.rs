@@ -151,5 +151,6 @@ pub fn open(dir: &TempDir) -> Store {
 mod autopilot_boxes;
 mod autopilot_decisions;
 mod slot_line;
+mod check_bay_cars;
 mod sleep_folded;
 mod vitals;
