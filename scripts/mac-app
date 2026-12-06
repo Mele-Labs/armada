@@ -11,12 +11,12 @@
 # **It is not `scripts/native-app` with a parameter.** That script is the native Bridge's: its URL scheme,
 # the camera, microphone, speech and location reasons, the tones and Armada Voice are all the Bridge's, and
 # a second `armada://` claim would split deep links between two apps. What the two share is the layout,
-# the icon and `scripts/signing-identity`, and the bundle id is what tells them apart: both are named
+# `scripts/signing-identity`, and the bundle id is what tells them apart: both are named
 # Armada, so a caller finds this one by `dev.armada.mac`, never by its process name.
 #
 # The binary is renamed to `Contents/MacOS/Armada`, because the Dock and the app switcher read the
-# executable's file name, not the plist's. The icon is the brand's: `packages/brand` holds no icon for the
-# new app yet, so it wears the native Bridge's until a new logo comes.
+# executable's file name, not the plist's. The icon is the brand's `DawnIcon`, so the Dock tells this app
+# apart from Armada Classic.
 
 set -euo pipefail
 
@@ -28,7 +28,7 @@ fail() {
 }
 
 [[ $# -eq 2 || $# -eq 3 ]] || fail "usage: mac-app <binary> <out dir> [<AppIcon.icns>]"
-binary="$1" out="$2" icon="${3:-$here/../packages/brand/macos/AppIcon.icns}"
+binary="$1" out="$2" icon="${3:-$here/../packages/brand/macos/DawnIcon.icns}"
 [[ -f "$binary" ]] || fail "$binary is not a file"
 [[ -f "$icon" ]] || fail "$icon is missing"
 

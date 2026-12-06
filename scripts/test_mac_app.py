@@ -15,7 +15,7 @@ import unittest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAC_APP = os.path.join(HERE, "scripts", "mac-app")
-BRAND_ICON = os.path.join(HERE, "packages", "brand", "macos", "AppIcon.icns")
+BRAND_ICON = os.path.join(HERE, "packages", "brand", "macos", "DawnIcon.icns")
 
 
 @unittest.skipUnless(shutil.which("codesign"), "the bundle is signed, and only a Mac can")
