@@ -24,12 +24,13 @@ The owner approved the design on 13 Nov 2026.
 | Answering and dismissing items across Jobs, `answer_items` and `dismiss_items` | Built in Fleet; native's review sheet calls them one ask at a time |
 | A page's actions, `press_page_action` | Built in Fleet; native draws the buttons later |
 | A page's votes, `cast_page_vote` | Built in Fleet; native draws the votes later |
+| A page's ticks, `<armada-tick>`, kept as his revision | Built in Fleet and in native's reader |
 | A page served sealed, `get_artifact_page`, with the kit's script drawing actions and votes | Built in Fleet; native and Pocket host it later |
 | Notes that point at words, and the revision he last saw, `mark_artifact_seen` | Built in Fleet; native draws them later |
 | Parts: `add_part`, `answer_part`, `JobArtifact.parts`, one ask to an item | Built in Fleet; native draws the parts later |
 | Every ask titled with its question, and his answers kept on `SessionRecord.answers` | Built in Fleet; native draws the thread card later |
 | A page revision's own HTML, `get_artifact_page_source`, for native's Edit | Built in Fleet; native's reader calls it on Save |
-| A node's `state` in a sketch's scene | Built in Fleet; native draws it later, Classic does not |
+| A node's `state` in a sketch's scene | Built in Fleet; native draws it later, the Electron Bridge does not |
 | A page that buries its ask is kept for reading and not put to him | Built in Fleet |
 | A calm house style under every sealed page's own CSS | Built in Fleet |
 | A Needs you item that names one of the Job's artifacts, `WaitingItem.artifact` | Built in Fleet; native's press on it is the Jobs screens' work |
@@ -355,8 +356,32 @@ The owner decided on 18 Nov 2026 that his press closes them straight away; it is
 The page's Job is then sent `He pressed "<label>" in "<title>". Closed <issues>.`, with each issue the tracker refused and its reason.
 A close that can close none, its repository not served or its tracker unable, is refused, `fleet.page_close_refused`.
 
+**Rule.** A tick's `checked` is not part of its tag in that comparison, so ticking or clearing a box is not a refused Edit.
+A save that changes ticks and no words is kept as his revision and sends the Job nothing: see *Page ticks*.
+
 **Rule.** Every press is kept in Fleet's store, apart from the page's attachment, and served on the page as `presses`, so native turns a pressed row green with the act under its title.
 A press that is refused keeps nothing, and an archived page takes no press.
+
+## Page ticks
+
+A tick is `<armada-tick id="keep-redis" label="Keep Redis" checked></armada-tick>`: a checkbox the kit draws, named and given its tooltip by `label`.
+In a table column headed Keep the box alone is enough.
+`id` is unique on the page, and `checked` is present while the box is ticked.
+
+**Rule.** His press on a box saves the page as his next revision, its source as it was with `checked` added to that one tag or taken off it and every other byte unchanged.
+It is the Edit path (`save_artifact_edit`), without Edit mode: native reads the newest source, sets the one attribute (`crates/bridge-native/src/web/editing.rs`) and saves it.
+The owner decided this on 5 Dec 2026: a tick is his answer on the page, read by the Job from the page, so it messages nobody.
+
+**Rule.** A save that changes ticks and no words sends the Job nothing: no message and no wake.
+A save that changes words too tells the Job the words, as any Edit does, and never the ticks.
+Fleet refuses a tick that moved to another element, was given another label or was added or removed, as any change beyond words.
+
+**Rule.** The Job reads ticks with `get_artifact`, which returns the newest revision's HTML with each `checked` as he left it.
+
+**Rule.** Native saves one tick save at a time.
+Ticks that come while one is under way are saved together after it, the last press on a box standing, so none is lost and none is saved on a revision that has moved.
+A save Fleet refuses puts the box back as it was and shows the reason in the box's tooltip.
+Pocket draws the box and cannot save it, so it refuses the tick and the box goes back.
 
 ## Page votes
 

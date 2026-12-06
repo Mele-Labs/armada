@@ -27,6 +27,15 @@ impl HostedHarness {
         }
     }
 
+    /// The mark a picker and the usage rings draw it in, by the id `packages/icons` serves it under. **The
+    /// one place the ids are spelled**, so the wire carries them and Bridge names no vendor.
+    pub fn icon(self) -> &'static str {
+        match self {
+            HostedHarness::AgentCli => "claude",
+            HostedHarness::Codex => "openai",
+        }
+    }
+
     /// What the ledger calls it.
     pub fn ledger(self) -> &'static str {
         match self {

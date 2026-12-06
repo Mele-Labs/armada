@@ -1,0 +1,14 @@
+[icons.train-front]
+  means = "The front of a train, the proxy Codex may run through instead of its own account"
+  group = "Harness"
+  size = "12px"
+  status = "Proposed"
+  reserved = "Names that proxy and nothing else: never a journey, a transit state or a Job moving. Its own mark is a train emoji, and the rule is no emoji, so this is the drawing of it."
+  notes = "Proposed 5 Dec 2026 for the walk `harness-picker`, for the owner to rule on. The adapter names the id (`CODEX_PROXY_ICON`) and the wire carries it."
+
+  [[icons.train-front.usage]]
+    means = "The proxy as one row of the title bar's usage table"
+    group = "Harness"
+    size = "12px"
+    status = "Proposed"
+    notes = "Proposed 5 Dec 2026 for the walk `harness-picker`. The row's name is its tooltip and its VoiceOver label. In the colour of the agent's arcs, one ink."

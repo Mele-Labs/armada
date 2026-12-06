@@ -685,8 +685,8 @@ type SessionRowKinds =
       kind: "window";
       title: string;
       url: string;
-      ended?: string /** How many takes of the change the page shows. **A mock's field**: nothing in Fleet carries it yet. */;
-      takes?: number;
+      ended?: string /** The names of the takes of the change the page shows, in the order Fleet has them: a take's letter is its place. */;
+      takes?: readonly string[];
       /** A native walk's build from the Job's commit, which says where its card stands. Absent on a web page. */
       build?: WalkBuild;
       /** The Job's line or two on what changed and what to look at. */

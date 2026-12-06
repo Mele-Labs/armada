@@ -57,6 +57,8 @@ pub struct StandIn {
     pub codex: Mutex<Option<String>>,
     /// The proxy every Codex Job from now on runs through.
     pub codex_proxy: Mutex<Option<adapters::CodexProxy>>,
+    /// What every Codex Job's rollout reads as after a turn.
+    pub codex_reading: Mutex<Option<adapters::CodexReading>>,
 }
 
 pub struct Shared(pub Arc<StandIn>);
@@ -105,6 +107,10 @@ impl Processes for Shared {
 
     fn codex_through(&self, proxy: Option<adapters::CodexProxy>) {
         *self.0.codex_proxy.lock().unwrap() = proxy;
+    }
+
+    fn codex_reading(&self, _session: &str) -> Option<adapters::CodexReading> {
+        self.0.codex_reading.lock().unwrap().clone()
     }
 }
 

@@ -9,7 +9,7 @@ use std::sync::Arc;
 use api::Refusal;
 use ipc::{
     AnswerQuizRound, CommentMargin, DiscussQuizQuestion, Instant, MarginAnchor, MarginOn, MarginState, QuizAnswer, QuizEnd, QuizQuestion,
-    PlanGate, QuizQuestionView, QuizRoundSent, QuizSaid, QuizSpeaker, QuizView, SendQuizRound, SessionRecord, WaitingAct, WaitingActKind, WaitingItem,
+    QuizQuestionView, QuizRoundSent, QuizSaid, QuizSpeaker, QuizView, SendQuizRound, SessionRecord, WaitingAct, WaitingActKind, WaitingItem,
     WaitingSource, WireError,
 };
 use store::{KeptMarginThread, KeptQuizRound};
@@ -17,7 +17,6 @@ use store::{KeptMarginThread, KeptQuizRound};
 use super::margin_rounds::state_of;
 use super::quiz_page::{document_of, file_name, row_ids, PageRow, QuizPage};
 use crate::daemon::Fleet;
-use crate::rail_ends;
 
 /// A round that breaks a rule. A 422.
 const QUIZ_REFUSED: &str = "fleet.quiz_refused";
@@ -453,8 +452,8 @@ impl Fleet {
         let document = document_of(&QuizPage { title: quiz, summary: summary.as_deref(), rows: &rows, left: &left, ended });
         let home = self.page_home(id, &file_name(quiz));
         let Ok(Some(revisions)) = self.blocks_revision_kept(id, &home, &document).await else { return };
-        // His page, as his Edit's is: no word to the Job about it, and it asks him only where a gate waits on a document.
-        let asks = self.approval_gate_waits(id, PlanGate::DocumentApproved, rail_ends::End::DocumentApproved).await;
-        let _ = self.blocks_kept(id, &home, &document, &revisions, asks, false).await;
+        // His page, as his Edit's is: no word to the Job about it. **It never asks him**, so a gate waiting on a document
+        // is not closed by a quiz: his answers to its rounds are what he decided.
+        let _ = self.blocks_kept(id, &home, &document, &revisions, false, false).await;
     }
 }

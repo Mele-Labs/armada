@@ -474,6 +474,12 @@ export type WalkBuild = {
    */
   shots?: WalkShot[];
   /**
+   * Where the walk has takes, each take's own steps under its name, in the takes' order, so the
+   * phone's card tells them apart. `shots` stays the first walk's, which native's card draws.
+   * Empty for a walk with no takes, and where none of its plays took a picture.
+   */
+  take_shots?: TakeShots[];
+  /**
    * His last notes on the walk, **kept across its builds**, so his card says whether what he sees
    * holds his changes. Absent until he sends notes from it.
    */
@@ -496,6 +502,14 @@ export type WalkShot = {
   say: string;
   /** The PNG, an absolute path on this Mac, kept as long as the build it was taken from. */
   picture: string;
+};
+
+/** One take's steps as the phone's card draws them under the take's name. */
+export type TakeShots = {
+  /** The take's name as the bar shows it, such as `Week bar`. */
+  take: string;
+  /** Its steps, in the order the walk plays them. */
+  shots: WalkShot[];
 };
 
 /** Where a walk's build stands. */
@@ -528,8 +542,8 @@ export type SessionRow =
        */
       notice?: string;
       /**
-       * The person's words, held by the agent's CLI until the call its turn waits on returns.
-       * **The row is replaced by id** with it false once the agent has read them.
+       * The person's words, written while a turn runs and not yet taken in by the agent. `send_now`
+       * cuts the turn off for them. **The row is replaced by id** with it false once the agent has read them.
        */
       queued?: boolean;
       /**

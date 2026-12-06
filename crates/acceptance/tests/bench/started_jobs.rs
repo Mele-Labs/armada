@@ -93,6 +93,7 @@ pub fn job(id: &str, title: &str, attachments: Vec<Attachment>) -> SessionRecord
         so_far: None,
         standing: None,
         held_until: None,
+        pace_held: None,
         snoozed_until: None,
         prioritised: false,
         context_breakdown: None,

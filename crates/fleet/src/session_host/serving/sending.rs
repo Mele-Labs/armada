@@ -266,8 +266,10 @@ impl Fleet {
             let runtime = self.hosts().of(&id);
             let mut state = runtime.state();
             state.activity.writing.person_said(row.id(), &text);
-            // The CLI holds what is written while a foreground subagent call has the turn.
-            if state.call_rows.holds_the_turn() {
+            // Written behind a turn that has begun, or while a foreground subagent call has the turn:
+            // held until the agent reads it, and what `send_now` cuts the turn off for.
+            let behind_a_turn = matches!(state.turn, SessionTurn::Working { .. }) && state.turn_began.is_some();
+            if behind_a_turn || state.call_rows.holds_the_turn() {
                 if let SessionRow::Message { queued, .. } = &mut row {
                     *queued = true;
                 }

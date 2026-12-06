@@ -100,10 +100,20 @@ pub fn kit_models() -> ipc::ModelChoices {
         {{"name":"opus","display":"Opus 5.5","version":"opus-5-5","description":"For complex work and everyday tasks","efforts":{levels},"on":true}},
         {{"name":"fable","display":"Fable 5.1","version":"fable-5-1","description":"For your toughest challenges","efforts":{levels},"on":true}},
         {{"name":"sonnet","display":"Sonnet 5.5","version":"sonnet-5-5","description":"Most efficient for simpler tasks","efforts":{levels},"on":true}},
-        {{"name":"haiku","display":"Haiku 5.5","version":"haiku-5-5","description":"Fastest for quick answers","efforts":{levels},"on":false}}]}}"#
+        {{"name":"haiku","display":"Haiku 5.5","version":"haiku-5-5","description":"Fastest for quick answers","efforts":{levels},"on":false}}],"runs_on":[
+        {{"name":"Claude Code","installed":true,"default":true}},
+        {{"name":"Codex","installed":true,"models":[{{"name":"gpt-5-codex","display":"GPT-5 Codex","on":true}},{{"name":"gpt-5","display":"GPT-5","on":true}}]}}]}}"#
     );
     ipc::decode("ModelChoices", said.as_bytes()).unwrap_or_else(|why| panic!("the mock models do not decode: {why}"))
 }
+
+/// The agent the mock models offer first, named once here for the walks that press its button by name.
+macro_rules! own_agent {
+    () => {
+        "Claude Code"
+    };
+}
+pub(crate) use own_agent;
 
 /// The mock settings with Classic's mock Models choices in force, and the model rows Classic's fake settings
 /// leave out, written as Fleet serves them (`crates/config/src/settings/models.rs`).
@@ -117,6 +127,8 @@ fn with_models(mut list: SettingsList) -> SettingsList {
         ("models.proposer", "models.retro", "Retro model", "The model a Job's retro is written on, once the Job ends.", "sonnet"),
         ("models.proposer", "models.secondOpinion", "Second opinion model", "The model a judged gaming flag is read a second time on.", "opus"),
         ("effort.judge", "effort.proposer", "Job proposer effort", "How hard the Job proposer thinks reading a request.", "harness default"),
+        ("models.proposer", "models.reviewHarness", "Review agent", "Which agent CLI an agent run about a pull request runs on.", "Claude Code"),
+        ("models.proposer", "models.judgeHarness", "Judge agent", "Which agent CLI a step is judged on.", "Claude Code"),
     ];
     for (from, key, title, description, value) in added {
         if like(&list, key).is_some() {

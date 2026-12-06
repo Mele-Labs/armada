@@ -7,7 +7,7 @@ The owner's ruling of 13 Nov 2026: edits to a workflow are **a draft, then Publi
 Lifecycles, rules and autonomy defaults get drafts too.
 **Added**: eight operations, the types they carry, and `project` and `drafted` on `WorkflowChange`.
 **Changed**: `ask_workflow_change` accepts `armada` and `project`, and `list_workflow_changes` takes `project`.
-`save_workflow` is untouched and still writes at once, for the Classic Bridge, and so is `approve_workflow_change`, apart from refusing a change to one of Armada's own.
+`save_workflow` is untouched and still writes at once, for the Electron Bridge, and so is `approve_workflow_change`, apart from refusing a change to one of Armada's own.
 There is no number to bump: the protocol ID moves with the files below.
 
 ## The routes

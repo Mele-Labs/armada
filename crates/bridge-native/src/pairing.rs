@@ -423,8 +423,9 @@ pub fn reads(path: &str) -> bool {
 /// (`docs/practices/protocol/his-other-macs-fleets-half.md`, *Acting across Macs*). A start and a dispatch cross
 /// too, but name their Mac in the body, so they are not acts on a Job held there.
 pub fn crosses(path: &str) -> bool {
-    const ROUTES: [&str; 23] = [
+    const ROUTES: [&str; 24] = [
         "/sessions/message",
+        "/sessions/send_now",
         "/sessions/ask/answer",
         "/sessions/waiting/answer",
         "/sessions/waiting/answer_parts",
@@ -758,6 +759,7 @@ mod tests {
     fn the_acts_fleet_carries_to_another_mac_cross_and_no_other() {
         for path in [
             "/sessions/message",
+            "/sessions/send_now",
             "/sessions/ask/answer",
             "/sessions/waiting/answer",
             "/sessions/waiting/answer_parts",

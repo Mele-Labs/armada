@@ -277,6 +277,137 @@ fn escaped(text: &str, keep_no_break: bool) -> String {
     out
 }
 
+/// The elements whose content is text up to their end tag, as Fleet's `page_words.rs` scans a page for its ticks.
+const TICK_RAW: &[&str] = &["script", "style", "textarea", "title"];
+const TICK: &str = "armada-tick";
+
+/// An `<armada-tick>` opening tag in a page's source: its id, where each `checked` attribute lies (with the white space
+/// before it), and where the last attribute, or the name where it has none, ends.
+struct Tick {
+    id: String,
+    checked: Vec<std::ops::Range<usize>>,
+    last_end: usize,
+}
+
+/// The page `source` with the `armada-tick` of `id` ticked or cleared: `checked` added after its last attribute, or taken out
+/// with the white space before it. **Every other byte is as it was.** Refused, in words for him, where no tick has the id.
+pub fn ticked(source: &str, id: &str, checked: bool) -> Result<String, String> {
+    let ticks = ticks(source);
+    let Some(tick) = ticks.iter().find(|one| one.id == id) else {
+        return Err(format!("This page holds no tick `{id}`, so it was not saved"));
+    };
+    if checked != tick.checked.is_empty() {
+        return Ok(source.to_string());
+    }
+    let mut out = source.to_string();
+    if checked {
+        out.insert_str(tick.last_end, " checked");
+    } else {
+        for range in tick.checked.iter().rev() {
+            out.replace_range(range.clone(), "");
+        }
+    }
+    Ok(out)
+}
+
+/// Each tick of `source` by id, the first of an id the one Fleet reads, and whether it stands ticked.
+pub fn ticks_of(source: &str) -> Vec<(String, bool)> {
+    let mut seen: Vec<(String, bool)> = Vec::new();
+    for tick in ticks(source) {
+        if !tick.id.is_empty() && !seen.iter().any(|(id, _)| *id == tick.id) {
+            seen.push((tick.id, !tick.checked.is_empty()));
+        }
+    }
+    seen
+}
+
+/// Every `armada-tick` opening tag of `source`, in order, outside comments and raw text.
+fn ticks(source: &str) -> Vec<Tick> {
+    let lower = source.to_ascii_lowercase();
+    let bytes = lower.as_bytes();
+    let mut found = Vec::new();
+    let mut at = 0;
+    while at < bytes.len() {
+        if bytes[at] != b'<' {
+            at += 1;
+            continue;
+        }
+        if lower[at..].starts_with("<!--") {
+            at = lower[at..].find("-->").map_or(lower.len(), |close| at + close + 3);
+            continue;
+        }
+        if !bytes.get(at + 1).is_some_and(u8::is_ascii_alphabetic) {
+            at += 1;
+            continue;
+        }
+        let end = tag_end(&lower, at + 1);
+        let name = name_of(&lower[at + 1..end]);
+        if TICK_RAW.contains(&name.as_str()) {
+            at = lower[end..].find(&format!("</{name}")).map_or(lower.len(), |close| end + close);
+            continue;
+        }
+        if name == TICK {
+            found.push(tick_at(source, at + 1 + name.len(), end));
+        }
+        at = end;
+    }
+    found
+}
+
+/// The attributes of the tag whose name ends at `from` and which ends at `end`.
+fn tick_at(source: &str, from: usize, end: usize) -> Tick {
+    let bytes = source.as_bytes();
+    let stop = if end > from && bytes[end - 1] == b'>' { end - 1 } else { end };
+    let mut tick = Tick { id: String::new(), checked: Vec::new(), last_end: from };
+    let mut at = from;
+    while at < stop {
+        if bytes[at].is_ascii_whitespace() || bytes[at] == b'/' {
+            at += 1;
+            continue;
+        }
+        let name_from = at;
+        while at < stop && !bytes[at].is_ascii_whitespace() && !matches!(bytes[at], b'=' | b'/') {
+            at += 1;
+        }
+        let name = source[name_from..at].to_ascii_lowercase();
+        let mut attribute_end = at;
+        let mut value = "";
+        let mut look = at;
+        while look < stop && bytes[look].is_ascii_whitespace() {
+            look += 1;
+        }
+        if look < stop && bytes[look] == b'=' {
+            look += 1;
+            while look < stop && bytes[look].is_ascii_whitespace() {
+                look += 1;
+            }
+            if look < stop && matches!(bytes[look], b'"' | b'\'') {
+                let quote = bytes[look];
+                let value_from = look + 1;
+                let value_to = bytes[value_from..stop].iter().position(|byte| *byte == quote).map_or(stop, |close| value_from + close);
+                value = &source[value_from..value_to];
+                attribute_end = (value_to + 1).min(stop);
+            } else {
+                let value_from = look;
+                while look < stop && !bytes[look].is_ascii_whitespace() {
+                    look += 1;
+                }
+                let value_to = if look == stop && look > value_from && bytes[look - 1] == b'/' { look - 1 } else { look };
+                value = &source[value_from..value_to];
+                attribute_end = value_to;
+            }
+            at = attribute_end;
+        }
+        match name.as_str() {
+            "id" if tick.id.is_empty() => tick.id = unescaped(value).unwrap_or_else(|| value.to_string()),
+            "checked" => tick.checked.push(tick.last_end..attribute_end),
+            _ => {}
+        }
+        tick.last_end = attribute_end;
+    }
+    tick
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -350,5 +481,41 @@ mod tests {
         assert_eq!(texts_of(Some("null")), None);
         assert_eq!(texts_of(Some(r#"{"was":["a"],"now":[]}"#)), None);
         assert!(!Texts { was: vec!["a b".into()], now: vec!["a  b".into()] }.changed(), "white space is not an edit");
+    }
+
+    const TICKS: &str = include_str!("../../fixtures/page-ticks-source.html");
+
+    #[test]
+    fn ticking_a_box_adds_checked_to_that_tag_and_changes_no_other_byte() {
+        let page = ticked(TICKS, "keep-memcached", true).expect("a tick of the page");
+        assert_eq!(page, TICKS.replacen("label=\"Keep Memcached\">", "label=\"Keep Memcached\" checked>", 1));
+        assert_eq!(ticks_of(&page), vec![("keep-redis".to_string(), true), ("keep-memcached".to_string(), true)]);
+    }
+
+    #[test]
+    fn clearing_a_box_takes_checked_and_the_space_before_it_out_and_nothing_else() {
+        let page = ticked(TICKS, "keep-redis", false).expect("a tick of the page");
+        assert_eq!(page, TICKS.replacen(" checked>", ">", 1));
+        assert_eq!(ticks_of(&page), vec![("keep-redis".to_string(), false), ("keep-memcached".to_string(), false)]);
+    }
+
+    #[test]
+    fn a_box_already_as_he_left_it_is_the_same_page_and_a_tick_the_page_does_not_hold_is_refused() {
+        assert_eq!(ticked(TICKS, "keep-redis", true).as_deref(), Ok(TICKS));
+        assert_eq!(ticked(TICKS, "keep-memcached", false).as_deref(), Ok(TICKS));
+        assert!(ticked(TICKS, "keep-etcd", true).unwrap_err().contains("keep-etcd"));
+    }
+
+    #[test]
+    fn a_tick_is_found_however_its_tag_is_written_and_never_in_a_comment_or_a_script() {
+        let page = concat!(
+            "<!-- <armada-tick id=a></armada-tick> --><script>'<armada-tick id=a>'</script>",
+            "<ARMADA-TICK ID='a' label='x > y' checked='checked'></ARMADA-TICK><armada-tick id=b/><armada-tick id=\"c\" checked label=z />"
+        );
+        assert_eq!(ticks_of(page), vec![("a".to_string(), true), ("b".to_string(), false), ("c".to_string(), true)]);
+        assert_eq!(ticked(page, "a", false).unwrap(), page.replacen(" checked='checked'", "", 1));
+        assert_eq!(ticked(page, "b", true).unwrap(), page.replacen("id=b/>", "id=b checked/>", 1));
+        assert_eq!(ticked(page, "c", false).unwrap(), page.replacen(" checked label=z", " label=z", 1));
+        assert_eq!(ticked(page, "c", true).unwrap(), page);
     }
 }

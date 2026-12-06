@@ -1,0 +1,7 @@
+[icons.fast-forward]
+  means = "Two triangles pointing right, one behind the other - go ahead now"
+  group = "Job thread"
+  size = "16px"
+  status = "Proposed"
+  reserved = "Send now, on a message of his queued behind the turn a Job is running: it cuts that turn off so the message goes next. Never a skip past a step, which is `skip-forward`, never Dispatch, which is `send`, and never a Drone's redirect."
+  notes = "Proposed 5 Dec 2026 for the native walk `send-now`. The press is a fast path through the queue, which two forward triangles say at 16px and `send` cannot, since a queued message has been sent already. Refused: `send`, Dispatch's; `zap`, reserved to Run on a Studio and the permission picker; `skip-forward`, reserved to the flight deck's picker. Tooltip `Cut the turn off so your message goes next`, with its key."

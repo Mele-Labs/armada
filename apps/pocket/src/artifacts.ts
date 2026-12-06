@@ -271,6 +271,16 @@ export async function pageAct(
   said: PageMessage<PageToHost>,
   reread: () => void,
 ): Promise<PageMessage<HostToPage>> {
+  // A tick is saved as an Edit of the page, which Pocket does not make: the box goes back as it was.
+  if (said.kind === "tick") {
+    return {
+      armada: 1,
+      kind: "refused",
+      tick: said.tick,
+      code: "pocket.tick_unsupported",
+      message: "Ticks are saved from Bridge",
+    };
+  }
   try {
     if (said.kind === "press") {
       const body: PressPageAction = {

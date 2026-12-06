@@ -156,6 +156,8 @@ pub struct Held {
     /// Whether the agents' account is signed out for every Job, and whether Fleet is signing it in, held across a drop.
     /// `None` until Fleet has answered.
     pub agent_sign_in: Option<ipc::AgentSignIn>,
+    /// Each harness Fleet installs and signs in, where that stands, held across a drop. `None` until Fleet has answered.
+    pub harness_setup: Option<Vec<ipc::HarnessSetup>>,
     /// Every standing write clash, as Fleet last said. `None` until Fleet has answered, and again once the
     /// connection drops, as Electron clears its marks: a clash Fleet cannot vouch for is not drawn.
     pub clashes: Option<ipc::AllWriteClashes>,
@@ -275,6 +277,7 @@ impl Held {
             plan_usage: None,
             downshift: None,
             agent_sign_in: None,
+            harness_setup: None,
             clashes: None,
             fleet_asks: None,
             fleet_asks_due: false,
@@ -686,6 +689,8 @@ impl Held {
                 Signal::DownshiftFailed(why) => lines.push(Note::warn("the step down could not be read").field("why", why)),
                 Signal::AgentSignIn(state) => self.agent_sign_in = Some(state),
                 Signal::AgentSignInFailed(why) => lines.push(Note::warn("the agents' sign-in could not be read").field("why", why)),
+                Signal::HarnessSetups(all) => self.harness_setup = Some(all.harnesses),
+                Signal::HarnessSetupsFailed(why) => lines.push(Note::warn("the harness setup could not be read").field("why", why)),
                 Signal::Offers(offers) => self.offers = Some(offers),
                 Signal::OffersFailed(why) => lines.push(Note::warn("the preview offers could not be read").field("why", why)),
                 Signal::BuildNotes(notes) => self.build_notes = Some(notes),
@@ -761,6 +766,14 @@ impl Held {
                         Event::PlanUsageChanged(usage) => self.plan_usage = Some(usage),
                         Event::ModelDownshiftChanged(state) => self.downshift = Some(state),
                         Event::AgentSignInChanged(state) => self.agent_sign_in = Some(state),
+                        // One harness's row, replaced by its name.
+                        Event::HarnessSetupChanged(one) => {
+                            let all = self.harness_setup.get_or_insert_with(Vec::new);
+                            match all.iter_mut().find(|held| held.harness == one.harness) {
+                                Some(held) => *held = one,
+                                None => all.push(one),
+                            }
+                        }
                         // The offers arrive whole and replace the ones held.
                         Event::PreviewOffersChanged(offers) => self.offers = Some(offers),
                         // The notes arrive whole and replace the ones held.

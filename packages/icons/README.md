@@ -33,3 +33,7 @@ every lucide glyph in use, and fails on a glyph with no row here or one used
 somewhere its `reserved` field forbids, is being added separately (see the
 Notion contract checks page). This registry is what it checks against — adding
 a glyph means adding its file here first.
+
+## Marks
+
+`marks/` holds the few drawings lucide has none of: an agent CLI's mark, from [simple-icons](https://github.com/simple-icons/simple-icons) (CC0). One file an id, drawn in one ink. Bridge serves them under the id the wire hands it and spells no vendor, so the file's name is the adapter's id for the harness.

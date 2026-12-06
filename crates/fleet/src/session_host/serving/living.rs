@@ -392,6 +392,8 @@ impl Fleet {
             state.process = Some(process);
             state.on_your_words = hosting.on_your_words;
             state.operator = hosting.operator;
+            // Codex reads none of his words mid-turn: `codex_turns` gives them the next turn.
+            state.words_wait_for_turn_end = self.harness_of(hosting) == adapters::HostedHarness::Codex;
             state.directory = directory;
             state.last_active = std::time::Instant::now();
             state.generation

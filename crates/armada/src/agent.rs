@@ -146,11 +146,7 @@ impl fleet::models_read::ModelReader for AgentModels {
 
 /// The Codex CLI on `path`, whatever `harness.agent` says: a Job may name it on its own.
 pub fn codex_on_path(path: &str) -> Option<String> {
-    path.split(':')
-        .filter(|dir| !dir.is_empty())
-        .map(|dir| Path::new(dir).join(adapters::CODEX_ON_PATH))
-        .find(|at| executable(at))
-        .map(|at| at.to_string_lossy().to_string())
+    adapters::codex_on(path)
 }
 
 /// What a Job naming no harness runs on: `harness.agent`'s, where it is installed. A choice with

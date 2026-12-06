@@ -17,6 +17,7 @@ use ipc::{
     RefreshClaim, RepositorySummary, RunCloud, RunPlace,
 };
 
+use super::pace::{mark_of, PaceMark};
 use crate::link::LinkState;
 use crate::runtime_file::Presence;
 
@@ -66,6 +67,8 @@ pub struct Limit {
     pub arc: f32,
     pub band: Band,
     pub resets_in: Option<SharedString>,
+    /// Where the week's pace is on a weekly ring, where Fleet reads one.
+    pub pace: Option<PaceMark>,
 }
 
 impl Limit {
@@ -78,7 +81,7 @@ impl Limit {
     }
 
     fn new(name: &'static str, percent: u32, band: Band, resets_in: Option<&str>) -> Limit {
-        Limit { name, percent, arc: (percent.min(100) as f32) / 100., band, resets_in: resets_in.map(SharedString::from) }
+        Limit { name, percent, arc: (percent.min(100) as f32) / 100., band, resets_in: resets_in.map(SharedString::from), pace: None }
     }
 }
 
@@ -95,13 +98,8 @@ pub fn usage_of(read: Option<&ipc::PlanUsage>, now: DateTime<Utc>) -> Usage {
                 "seven_day" => "Weekly limit",
                 _ => return None,
             };
-            let band = match window.band {
-                ipc::RingBand::Normal => Band::Normal,
-                ipc::RingBand::Warning => Band::Warning,
-                ipc::RingBand::Danger => Band::Danger,
-            };
-            let resets = window.resets_at.as_ref().and_then(|at| DateTime::parse_from_rfc3339(at.as_str()).ok()).map(|at| countdown((at.with_timezone(&Utc) - now).num_seconds()));
-            Some(Limit::new(name, window.percent_used.min(100), band, resets.as_deref()))
+            let limit = Limit::new(name, window.percent_used.min(100), band_of(window.band), resets_of(window, now).as_deref());
+            Some(if window.kind == "seven_day" { limit.with_pace(mark_of(read)) } else { limit })
         })
         .collect();
     if !limits.is_empty() {
@@ -111,6 +109,110 @@ pub fn usage_of(read: Option<&ipc::PlanUsage>, now: DateTime<Utc>) -> Usage {
     } else {
         Usage::Loading
     }
+}
+
+fn band_of(band: ipc::RingBand) -> Band {
+    match band {
+        ipc::RingBand::Normal => Band::Normal,
+        ipc::RingBand::Warning => Band::Warning,
+        ipc::RingBand::Danger => Band::Danger,
+    }
+}
+
+fn resets_of(window: &ipc::PlanWindow, now: DateTime<Utc>) -> Option<String> {
+    window.resets_at.as_ref().and_then(|at| DateTime::parse_from_rfc3339(at.as_str()).ok()).map(|at| countdown((at.with_timezone(&Utc) - now).num_seconds()))
+}
+
+/// Which colour a harness is drawn in, in its arcs and in the mark beside its row.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Hue {
+    /// The agent CLI the machine's Jobs run on unless they name another.
+    Primary,
+    /// The second agent CLI, on its own account's plan.
+    Second,
+    /// The proxy, on a spend budget.
+    Proxy,
+}
+
+/// One window of one harness, as its arc and its table cell draw it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Reading {
+    pub percent: u32,
+    /// How far round its arc runs, 0 to 1.
+    pub arc: f32,
+    pub band: Band,
+    pub resets_in: Option<SharedString>,
+    /// A proxy's spend against its budget, said whole, for the cell's tooltip.
+    pub spend: Option<SharedString>,
+    /// Where the week's pace is, on the machine's own agent's weekly window.
+    pub pace: Option<PaceMark>,
+}
+
+impl Reading {
+    pub fn new(percent: u32, band: Band, resets_in: Option<&str>) -> Reading {
+        Reading { percent: percent.min(100), arc: (percent.min(100) as f32) / 100., band, resets_in: resets_in.map(SharedString::from), spend: None, pace: None }
+    }
+}
+
+/// One row of the usage table and the arcs it keys: a harness, its two windows and the Jobs running on it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Harness {
+    pub name: SharedString,
+    /// The glyph id the wire handed over for it; empty where none came, and the row keeps its colour dot.
+    pub icon: SharedString,
+    pub hue: Hue,
+    pub five: Option<Reading>,
+    pub week: Option<Reading>,
+    pub jobs: usize,
+}
+
+/// What the machine's own agent CLI is called where the wire names none (`PlanUsage.agent`): its windows are
+/// `PlanUsage.windows`.
+pub const PRIMARY_AGENT: &str = "Default agent";
+
+fn reading_of(window: &ipc::PlanWindow, now: DateTime<Utc>) -> Reading {
+    Reading::new(window.percent_used, band_of(window.band), resets_of(window, now).as_deref())
+}
+
+fn dollars(cents: u64) -> String {
+    format!("${}.{:02}", cents / 100, cents % 100)
+}
+
+/// The usage table's rows: the machine's own agent first, then each harness Fleet reads, in its order. Empty
+/// while Fleet reads no other, when the rings are the two limits alone. A Job counts on the row whose `jobs_on` names its
+/// harness, and on the machine's own agent where none does.
+pub fn harnesses_of(read: Option<&ipc::PlanUsage>, jobs: &[ipc::SessionRecord], now: DateTime<Utc>) -> Vec<Harness> {
+    let Some(read) = read.filter(|read| !read.harnesses.is_empty()) else { return Vec::new() };
+    let running = |harness: &str| jobs.iter().filter(|job| job.state == ipc::SessionState::Live && job.mac.is_none() && job.harness == harness).count();
+    let named: Vec<&str> = read.harnesses.iter().map(|one| one.jobs_on.as_str()).filter(|name| !name.is_empty()).collect();
+    let own = jobs.iter().filter(|job| job.state == ipc::SessionState::Live && job.mac.is_none() && !named.contains(&job.harness.as_str())).count();
+    let window = |windows: &[ipc::PlanWindow], kinds: &[&str]| windows.iter().find(|one| kinds.contains(&one.kind.as_str())).map(|one| reading_of(one, now));
+    let mut rows = vec![Harness {
+        name: if read.agent.is_empty() { PRIMARY_AGENT.into() } else { read.agent.clone().into() },
+        icon: read.agent_icon.clone().into(),
+        hue: Hue::Primary,
+        five: window(&read.windows, &["five_hour"]),
+        week: window(&read.windows, &["seven_day"]).map(|week| week.with_pace(mark_of(read))),
+        jobs: own,
+    }];
+    rows.extend(read.harnesses.iter().map(|one| {
+        let mut week = window(&one.windows, &["seven_day", "spend_limit"]);
+        if let (Some(week), Some(spend)) = (week.as_mut(), one.spend.as_ref()) {
+            week.spend = spend.budget_cents.map(|budget| format!("{} of {} spent", dollars(spend.spent_cents), dollars(budget)).into());
+        }
+        Harness {
+            name: one.name.clone().into(),
+            icon: one.icon.clone().into(),
+            hue: match one.mark {
+                ipc::HarnessMark::SecondAgent => Hue::Second,
+                ipc::HarnessMark::SpendProxy => Hue::Proxy,
+            },
+            five: window(&one.windows, &["five_hour"]),
+            week,
+            jobs: if one.jobs_on.is_empty() { 0 } else { running(&one.jobs_on) },
+        }
+    }));
+    rows
 }
 
 /// `2d 17h`, `2h 14m`, `9m`: how long until a window resets (`countdown`).
@@ -149,7 +251,9 @@ pub enum Usage {
 impl Usage {
     /// The meter button's name: each limit and its percent, joined by `, `.
     pub fn meter_name(limits: &[Limit]) -> String {
-        limits.iter().map(|one| format!("{} {}%", one.name, one.percent)).collect::<Vec<_>>().join(", ")
+        let mut said: Vec<String> = limits.iter().map(|one| format!("{} {}%", one.name, one.percent)).collect();
+        said.extend(super::pace::ahead_said(limits).map(String::from));
+        said.join(", ")
     }
 }
 
@@ -907,6 +1011,11 @@ pub const NO_PROJECT: &str = "No project";
 #[derive(Clone, Debug, PartialEq)]
 pub struct Face {
     pub usage: Usage,
+    /// The week against its pace at the head of the plan card, in the take a walk draws. Only the takes' scenes fill it.
+    pub week_pace: Option<super::pace_card::WeekPace>,
+    /// The harnesses beside the machine's own agent, each with its arcs in the rings and its row in the card's table.
+    /// Empty while Fleet reads no other: the rings are then the two limits alone.
+    pub harnesses: Vec<Harness>,
     pub build: Option<Build>,
     /// The branches Jobs offered for the preview, and the Refresh row Fleet reads from them.
     pub offers: Option<ipc::PreviewOffers>,
@@ -946,6 +1055,8 @@ impl Face {
     pub fn bare() -> Face {
         Face {
             usage: Usage::Hidden,
+            week_pace: None,
+            harnesses: Vec::new(),
             build: None,
             offers: None,
             build_notes: None,
@@ -1086,5 +1197,37 @@ mod tests {
         crate::settings::time::hold(r#"{"hour12":false,"seconds":false,"date":true}"#);
         assert_eq!(built_said(&at(today)), today.format("%b %-d %H:%M").to_string());
         assert_eq!(built_said(&Instant::carried("not a time")), "not a time");
+    }
+
+    fn second_agent_reading(agent: &str, agent_icon: &str) -> ipc::PlanUsage {
+        let window = |kind: &str, percent: u32| ipc::PlanWindow { kind: kind.into(), percent_used: percent, resets_at: None, band: Default::default() };
+        ipc::PlanUsage {
+            windows: vec![window("five_hour", 42)],
+            harnesses: vec![ipc::HarnessUsage {
+                name: "Second".into(),
+                mark: ipc::HarnessMark::SecondAgent,
+                icon: "second-mark".into(),
+                jobs_on: String::new(),
+                windows: vec![window("five_hour", 18)],
+                spend: None,
+                read_at: None,
+            }],
+            agent: agent.into(),
+            agent_icon: agent_icon.into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn the_first_row_takes_the_name_and_mark_the_wire_names_and_each_row_its_own_mark() {
+        let rows = harnesses_of(Some(&second_agent_reading("Own agent", "own-mark")), &[], Utc::now());
+        let named: Vec<(&str, &str)> = rows.iter().map(|row| (row.name.as_ref(), row.icon.as_ref())).collect();
+        assert_eq!(named, [("Own agent", "own-mark"), ("Second", "second-mark")]);
+    }
+
+    #[test]
+    fn a_wire_that_names_no_own_agent_keeps_the_stand_in_name_and_no_mark() {
+        let rows = harnesses_of(Some(&second_agent_reading("", "")), &[], Utc::now());
+        assert_eq!((rows[0].name.as_ref(), rows[0].icon.as_ref()), (PRIMARY_AGENT, ""));
     }
 }

@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stores to keep</title>
+</head>
+<body>
+<h1>Stores to keep</h1>
+<p>The Job moves the cache to one store. Tick each store it keeps. The Job reads the ticks from this page.</p>
+
+<section aria-label="Stores">
+<h2>Stores</h2>
+<table>
+<thead><tr><th>Store</th><th>Used by</th><th>Keep</th></tr></thead>
+<tbody>
+<tr><td>Redis</td><td>Rate limits</td><td><armada-tick id="keep-redis" label="Keep Redis" checked></armada-tick></td></tr>
+<tr><td>Memcached</td><td>Page cache</td><td><armada-tick id="keep-memcached" label="Keep Memcached"></armada-tick></td></tr>
+</tbody>
+</table>
+</section>
+</body>
+</html>

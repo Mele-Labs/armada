@@ -56,7 +56,7 @@ A plain comment is not a review and is not kept.
 
 **Layouts.** `arrangement` is the pane tree as Bridge writes it, `{ root, focus, next, threadWas? }`, kept as text Fleet does not read into.
 `Default` uses the tab kinds `pr-inbox`, `pr-changed`, `pr-files`, `pr-conversation`, `pr-checks`, `pr-findings` and `pr-comments`.
-Classic reads none of these operations.
+The Electron Bridge reads none of these operations.
 
 **Skew.** The IDs differ, so a Bridge and a Fleet either side of this change refuse one another and the lifeboat serves.
 Were a pair to meet anyway, a Fleet without the routes answers 404, and every new field is optional on both sides.

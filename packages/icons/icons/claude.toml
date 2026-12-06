@@ -1,0 +1,14 @@
+[icons.claude]
+  means = "The mark of the agent CLI Armada's Jobs run on by default, in one colour"
+  group = "Harness"
+  size = "12px"
+  status = "Proposed"
+  reserved = "Names that agent CLI and nothing else: never a state, never an action, never Armada itself (`armada-mark` is that). It is drawn in one ink and not in the vendor's colour, and not enlarged past 16px."
+  notes = "Proposed 5 Dec 2026 for the walk `harness-picker`, for the owner to rule on. Taken from simple-icons (CC0, https://github.com/simple-icons/simple-icons, `icons/claude.svg`) into `packages/icons/marks/`, since lucide draws no brand marks. **Not named in Bridge**: the wire carries the id from the adapter (`HostedHarness::icon`), and Bridge draws the id it is handed."
+
+  [[icons.claude.usage]]
+    means = "The agent CLI as one row of the title bar's usage table"
+    group = "Harness"
+    size = "12px"
+    status = "Proposed"
+    notes = "Proposed 5 Dec 2026 for the walk `harness-picker`. The row's name is its tooltip and its VoiceOver label. In the colour of the agent's arcs, one ink."

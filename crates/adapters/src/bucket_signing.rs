@@ -28,7 +28,7 @@ fn mac(key: &[u8], text: &str) -> Vec<u8> {
 }
 
 /// `(year, month, day)` of a day count since 1970-01-01, in the proleptic Gregorian calendar.
-fn civil(days: i64) -> (i64, i64, i64) {
+pub(crate) fn civil(days: i64) -> (i64, i64, i64) {
     let z = days + 719_468;
     let era = z.div_euclid(146_097);
     let day_of_era = z.rem_euclid(146_097);
