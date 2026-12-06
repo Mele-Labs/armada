@@ -93,6 +93,8 @@ pub(super) struct PullPanel {
     pub shut: HashSet<String>,
     /// Whether the file list stood beside the files when last drawn, rather than over them in the body.
     pub list_beside: std::cell::Cell<bool>,
+    /// Whether the file list is open where it stands over the files, which a narrow pane starts folded. Kept while the panel is open.
+    pub list_open: bool,
     /// Whether the file list held the focus as the panel was drawn, so its current row is ringed.
     pub files_focused: std::cell::Cell<bool>,
     /// The floating list's scroll, so a row the keys reach is scrolled to.
@@ -783,6 +785,7 @@ impl JobView {
             folded: HashSet::new(),
             shut: HashSet::new(),
             list_beside: std::cell::Cell::new(false),
+            list_open: false,
             files_focused: std::cell::Cell::new(false),
             files_scroll: ScrollHandle::new(),
             scroll: ScrollHandle::new(),

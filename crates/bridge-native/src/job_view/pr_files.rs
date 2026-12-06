@@ -576,8 +576,10 @@ impl JobView {
         cx.notify();
     }
 
-    /// The file list's head: its name with Fold all and Unfold all, then the search over the files.
-    fn files_list_head(&self, panel: &PullPanel, page: &PullRequestPage, look: &Look, cx: &Context<Self>) -> AnyElement {
+    /// The file list's head: its name with Fold all and Unfold all, then the search over the files. Where the list
+    /// stands over the files its name is the press that folds it, and a folded list is its name alone.
+    fn files_list_head(&self, panel: &PullPanel, page: &PullRequestPage, over: bool, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let open = !over || panel.list_open;
         let all_shut = page.files.iter().all(|file| panel.shut.contains(&file.path));
         let none_shut = !page.files.iter().any(|file| panel.shut.contains(&file.path));
         let fold = labelled(
@@ -590,13 +592,12 @@ impl JobView {
             Role::Button,
             "Unfold all files",
         );
-        let title = div()
-            .flex()
-            .items_center()
-            .gap(look.length(token::SPACE_1))
-            .child(div().flex_1().min_w_0().text_size(look.length(token::TEXT_SM)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child("Files"))
-            .child(fold)
-            .child(unfold);
+        let name = if over {
+            self.files_list_toggle(open, look, cx)
+        } else {
+            div().flex_1().min_w_0().text_size(look.length(token::TEXT_SM)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child("Files").into_any_element()
+        };
+        let title = div().flex().items_center().gap(look.length(token::SPACE_1)).child(name).children(open.then_some(fold)).children(open.then_some(unfold));
         div()
             .flex_none()
             .flex()
@@ -604,11 +605,46 @@ impl JobView {
             .gap(look.length(token::SPACE_2))
             .px(look.length(token::SPACE_3))
             .py(look.length(token::SPACE_2))
-            .border_b(look.length(token::BORDER_WIDTH))
-            .border_color(look.color(token::BORDER_DEFAULT))
+            .when(open, |head| head.border_b(look.length(token::BORDER_WIDTH)).border_color(look.color(token::BORDER_DEFAULT)))
             .child(title)
-            .child(self.files_search_bar(panel, look, cx))
+            .children(open.then(|| self.files_search_bar(panel, look, cx)))
             .into_any_element()
+    }
+
+    /// The name of the file list where it stands over the files: a press folds it or opens it, as Enter or Space does with the
+    /// keys on it. A narrow pane starts it folded.
+    fn files_list_toggle(&self, open: bool, look: &Look, cx: &Context<Self>) -> AnyElement {
+        let (muted, lit) = (look.color(token::FG_MUTED), look.color(token::BG_HOVER));
+        labelled(
+            div()
+                .id("pull-files-list-toggle")
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .items_center()
+                .gap(look.length(token::SPACE_1))
+                .h(look.length(token::H_CONTROL_SM))
+                .rounded(look.length(token::RADIUS_MD))
+                .cursor_pointer()
+                .hover(move |style| style.bg(lit))
+                .focusable()
+                .tab_stop(true)
+                .focus_visible(move |style| style.bg(lit))
+                .tooltip(tip(if open { "Hide the file list" } else { "Show the file list" }))
+                .on_click(cx.listener(|this, _, _, cx| this.toggle_files_list(cx)))
+                .child(glyph(look, if open { "chevron-down" } else { "chevron-right" }, Size::Small, muted))
+                .child(div().text_size(look.length(token::TEXT_SM)).font_weight(FontWeight(look.number(token::WEIGHT_HEADING))).child("Files")),
+            Role::Button,
+            "Files",
+        )
+        .into_any_element()
+    }
+
+    /// The file list standing over the files opens or folds.
+    pub(super) fn toggle_files_list(&mut self, cx: &mut Context<Self>) {
+        let Some(panel) = self.pull_panel_mut() else { return };
+        panel.list_open = !panel.list_open;
+        cx.notify();
     }
 
     /// Files: the judge's notes that name no line, then each file's section. No files, nothing drawn.
@@ -833,18 +869,21 @@ impl JobView {
             })
             .collect();
         // Where the window has no room for the list beside the panel, it stands above the files.
+        // It starts folded to its name, and the name opens it.
         let tree = tree_inside.then(|| {
-            let paths: Vec<&str> = page.files.iter().map(|file| file.path.as_str()).collect();
             let mut rows: Vec<AnyElement> = Vec::new();
-            self.file_rows(panel, page, &tree_kept(&paths, &|at| panel.search.lists(paths[at])), 0, "", look, cx, &mut rows);
+            if panel.list_open {
+                let paths: Vec<&str> = page.files.iter().map(|file| file.path.as_str()).collect();
+                self.file_rows(panel, page, &tree_kept(&paths, &|at| panel.search.lists(paths[at])), 0, "", look, cx, &mut rows);
+            }
             div()
                 .flex()
                 .flex_col()
                 .rounded(look.length(token::RADIUS_MD))
                 .border(look.length(token::BORDER_WIDTH))
                 .border_color(look.color(token::BORDER_SUBTLE))
-                .child(self.files_list_head(panel, page, look, cx))
-                .child(labelled(self.files_keyed(div().id("pull-file-tree").track_focus(&panel.files_focus), cx).flex().flex_col().p(look.length(token::SPACE_1)).children(rows), Role::Tree, "Files"))
+                .child(self.files_list_head(panel, page, true, look, cx))
+                .children(panel.list_open.then(|| labelled(self.files_keyed(div().id("pull-file-tree").track_focus(&panel.files_focus), cx).flex().flex_col().p(look.length(token::SPACE_1)).children(rows), Role::Tree, "Files")))
         });
         Some(
             div()
@@ -878,7 +917,7 @@ impl JobView {
                 .border_color(look.color(token::BORDER_DEFAULT))
                 .bg(look.color(token::BG_OVERLAY))
                 .shadow(look.shadows(token::SHADOW_OVERLAY))
-                .child(self.files_list_head(panel, page, look, cx))
+                .child(self.files_list_head(panel, page, false, look, cx))
                 .child(labelled(self.files_keyed(div().id("pull-file-tree").track_focus(&panel.files_focus), cx).track_scroll(&panel.files_scroll).flex_1().min_h_0().overflow_y_scroll().p(look.length(token::SPACE_2)).flex().flex_col().children(rows), Role::Tree, "Files")),
             Role::Complementary,
             "Files",
