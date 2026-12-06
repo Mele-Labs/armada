@@ -328,8 +328,9 @@ pub(super) fn rooted_job_with<'a>(
         crate::look::init(cx);
     });
     let mut jobs = crate::mock::jobs(scenario).expect("the fixture decodes");
-    tune(&mut jobs);
+    // Reading the threads reads the scenario's Jobs again, and with them its preferences: the tune comes after, so what it holds stays held.
     let mut threads = crate::mock::threads(scenario).expect("the threads decode");
+    tune(&mut jobs);
     tune_threads(&mut threads);
     let list = cx.new(|cx| crate::jobs::JobsList::mock(&jobs, cx));
     let (root, cx) = cx.add_window_view({
@@ -547,5 +548,15 @@ mod tests {
                 view.read_with(cx, |view, _| assert!(view.row_tab_list("draft-job").iter().any(|tab| tab.kind == RowKind::Draft), "a {form:?} opens in its own tab"));
             }
         }
+    }
+
+    #[gpui::test]
+    fn a_scenario_tuned_to_take_its_pictures_whole_still_does_when_the_job_opens(cx: &mut gpui::TestAppContext) {
+        // Reading the scenario's threads reads its Jobs again, which held its own preferences over the tune's.
+        let (_, _cx) = rooted_job(cx, "ways-look", "mock-01", gpui::size(gpui::px(1100.), gpui::px(820.)), |_| {
+            crate::ways::set_look(ipc::TakeIn::Look, ipc::LookQuestions::PicturesWhole, ipc::LookResults::PictureEvery);
+        });
+        assert!(crate::ways::looks(), "he still takes the Job's work in as pictures");
+        assert!(!crate::ways::mixes_parts(), "and the parts the tune turned off stay off");
     }
 }

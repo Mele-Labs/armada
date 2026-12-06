@@ -488,10 +488,9 @@ mod tests {
 
     #[gpui::test]
     fn a_question_whose_pictures_are_taken_whole_keeps_the_flat_card(cx: &mut gpui::TestAppContext) {
-        let (_, cx) = rooted_job(cx, "ways-look", "mock-01", size(px(1100.), px(820.)), |_| {});
-        // Held after the Job opens: opening it reads the scenario's own preferences back.
-        crate::ways::set_look(ipc::TakeIn::Look, ipc::LookQuestions::PicturesWhole, ipc::LookResults::PictureEvery);
-        super::super::parts_fold::redraw(cx);
+        let (_, cx) = rooted_job(cx, "ways-look", "mock-01", size(px(1100.), px(820.)), |_| {
+            crate::ways::set_look(ipc::TakeIn::Look, ipc::LookQuestions::PicturesWhole, ipc::LookResults::PictureEvery);
+        });
         assert!(drawn(cx, Role::Button, "Choose Stacked (Recommended)"), "the numbered buttons stand as they did");
         assert!(!drawn(cx, Role::Button, "Header of Stacked"), "with no part to take");
         assert!(!drawn(cx, Role::Group, "Your mix"), "and no mix");
