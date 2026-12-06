@@ -136,15 +136,99 @@ async fn with_the_setting_off_or_no_bay_named_a_build_is_left_to_the_slot() {
     }
 }
 
+const ON: &str = r#"{"features.checkBay": true}"#;
+
+/// The Job `id` pushed `branch`, as Fleet hears it: the store's lock is held while the car is asked.
+async fn pushed(rig: &Rig, id: &SessionId, branch: &str) {
+    let mut store = rig.fleet.store().lock().await;
+    let session = store.session(id.as_str()).expect("read").expect("kept");
+    rig.fleet.check_bay_asked(&mut store, &session, Some(branch.into()));
+}
+
+/// Fleet restarted over the same home and Manifest, as a Fleet that stopped and started is.
+async fn restarted(rig: Rig) -> Rig {
+    let rig = rig.restarted(|fittings| fittings.starting().manifest = config::Manifest::parse(Path::new("armada.yml"), WITH_A_BAY).expect("parses"));
+    rig.fleet.check_bay_restored().await;
+    rig
+}
+
 #[tokio::test]
 async fn a_push_queues_a_car_only_while_the_bay_is_on() {
-    for (settings, queued) in [(r#"{"features.checkBay": true}"#, true), ("{}", false)] {
+    for (settings, queued) in [(ON, true), ("{}", false)] {
         let rig = rig(WITH_A_BAY, settings);
         let id = rig.start().await;
-        let session = rig.fleet.store().lock().await.session(id.as_str()).expect("read").expect("kept");
 
-        rig.fleet.check_bay_asked(&session, Some("armada/job".into()));
+        pushed(&rig, &id, "armada/job").await;
 
         assert_eq!(!rig.fleet.check_bay().due().is_empty(), queued, "{settings}");
     }
+}
+
+#[tokio::test]
+async fn a_car_queued_before_a_restart_is_queued_after_it() {
+    let rig = rig(WITH_A_BAY, ON);
+    let id = rig.start().await;
+    pushed(&rig, &id, "armada/job").await;
+    // The car was in the bay when Fleet stopped: it is not taken off the written queue until its verdict.
+    let repository = rig.manifest.as_str().to_string();
+    let car = rig.fleet.check_bay().next(&repository).expect("queued");
+    assert_eq!(car.branch.as_deref(), Some("armada/job"));
+
+    let rig = restarted(rig).await;
+
+    let again = rig.fleet.check_bay().next(&repository).expect("the car is queued in the new Fleet");
+    assert_eq!((again.job.as_str(), again.branch.as_deref()), (id.as_str(), Some("armada/job")));
+    assert_eq!(again.worktree, car.worktree);
+}
+
+#[tokio::test]
+async fn a_car_whose_check_is_over_is_not_read_back() {
+    let rig = rig(WITH_A_BAY, ON);
+    let id = rig.start().await;
+    pushed(&rig, &id, "armada/job").await;
+    // Its worktree cannot be read, so the bay ends the car without a verdict, as it ends one that has.
+    rig.fleet.check_bay_started();
+    for _ in 0..100 {
+        if rig.fleet.store().lock().await.check_bay_cars().expect("read").is_empty() {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert!(rig.fleet.store().lock().await.check_bay_cars().expect("read").is_empty(), "the car is dropped once it is checked");
+
+    let rig = restarted(rig).await;
+
+    assert!(rig.fleet.check_bay().due().is_empty(), "nothing is owed after the restart");
+}
+
+#[tokio::test]
+async fn a_car_whose_job_ended_is_dropped_on_read_back() {
+    let rig = rig(WITH_A_BAY, ON);
+    let id = rig.start().await;
+    pushed(&rig, &id, "armada/job").await;
+    {
+        let mut store = rig.fleet.store().lock().await;
+        let mut kept = store.session(id.as_str()).expect("read").expect("kept");
+        kept.state = store::SessionState::Ended;
+        store.keep_session(&kept).expect("kept");
+    }
+
+    let rig = restarted(rig).await;
+
+    assert!(rig.fleet.check_bay().due().is_empty());
+    assert!(rig.fleet.store().lock().await.check_bay_cars().expect("read").is_empty(), "the ended Job's car is not kept");
+}
+
+#[tokio::test]
+async fn a_newer_push_of_a_branch_is_one_car_after_a_restart() {
+    let rig = rig(WITH_A_BAY, ON);
+    let id = rig.start().await;
+    pushed(&rig, &id, "armada/job").await;
+    pushed(&rig, &id, "armada/job").await;
+
+    let rig = restarted(rig).await;
+
+    let repository = rig.manifest.as_str().to_string();
+    assert!(rig.fleet.check_bay().next(&repository).is_some());
+    assert!(rig.fleet.check_bay().next(&repository).is_none(), "one car for the branch");
 }

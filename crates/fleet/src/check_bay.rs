@@ -10,17 +10,21 @@
 //! branch replaces that branch's car still queued, so a Job that works in two slots on two branches has
 //! a car for each, and a car is timed from the push it carries to the verdict.
 //! The worktree is always at the same path, so a car rebuilds only what differs from the last.
+//!
+//! **A queued car is written to the store** ([`store::KeptBayCar`]) as it is asked and dropped when its
+//! verdict is told, so a Fleet that restarts checks it ([`Fleet::check_bay_restored`]). A car that was
+//! being checked when Fleet stopped is still written, so it is checked again.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use adapters::check_blame::CompileError;
 use checks_runner::{Priority, Writing};
 use core_model::{FieldValue, Level};
 use ipc::{GateAnswer, ManifestId, SessionGate};
-use store::{KeptSession, SessionState};
+use store::{KeptBayCar, KeptSession, SessionState, Store};
 use tokio::sync::Notify;
 use verification::Exit;
 
@@ -50,7 +54,8 @@ struct Line {
     queued: Vec<Car>,
 }
 
-/// The cars owed, by repository. Never written down: a Fleet that starts waits for the next push.
+/// The cars owed, by repository. This is the queue in memory; `check_bay_cars` in the store is what a
+/// restart reads back into it, and [`Fleet`] keeps the two alike.
 #[derive(Default)]
 pub struct CheckBay {
     lines: Mutex<BTreeMap<String, Line>>,
@@ -87,6 +92,13 @@ impl CheckBay {
                 repository.clone()
             })
             .collect()
+    }
+
+    /// Whether a car of `job` on `branch` is still queued in `repository`, as a newer push of a branch
+    /// the bay is checking is.
+    pub fn owes(&self, repository: &str, job: &str, branch: Option<&str>) -> bool {
+        let lines = self.lines.lock().unwrap_or_else(PoisonError::into_inner);
+        lines.get(repository).is_some_and(|line| line.queued.iter().any(|one| one.job == job && one.branch.as_deref() == branch))
     }
 
     /// The oldest car owed in `repository`. None ends the repository's run: the next push starts it.
@@ -157,6 +169,10 @@ fn spoken(took: Duration) -> String {
     }
 }
 
+fn unix_millis() -> i64 {
+    i64::try_from(SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default().as_millis()).unwrap_or(0)
+}
+
 fn short(sha: &str) -> String {
     sha.chars().take(7).collect()
 }
@@ -168,14 +184,66 @@ impl Fleet {
             && self.repositories().serving(repository).is_some_and(|served| !served.manifest().check_bay().is_empty())
     }
 
-    /// The Job pushed its branch. Queues a car where the bay is on for its repository.
-    pub fn check_bay_asked(&self, session: &KeptSession, branch: Option<String>) {
+    /// The Job pushed its branch. Queues a car where the bay is on for its repository, and writes it to
+    /// `store` so a restart keeps it. **The caller holds the store's lock**, which is what keeps this
+    /// apart from [`Fleet::bay_car_let_go`].
+    pub fn check_bay_asked(&self, store: &mut Store, session: &KeptSession, branch: Option<String>) {
         let Some(repository) = session.manifest_id.as_deref() else { return };
         if !self.bay_on(repository) {
             return;
         }
         let worktree = self.slot_on(repository, &session.id, branch.as_deref()).unwrap_or_else(|| self.worktree_of(&session.cwd));
+        let kept = KeptBayCar {
+            repository: repository.to_string(),
+            job: session.id.clone(),
+            branch: branch.clone(),
+            worktree: worktree.clone(),
+            heard_at: unix_millis(),
+        };
+        if let Err(why) = store.keep_check_bay_car(&kept) {
+            self.session_warned(&session.id, "a car for the Check bay was not kept", why);
+        }
         self.check_bay().asked(repository, Car { job: session.id.clone(), worktree, branch, heard: Instant::now() });
+    }
+
+    /// The cars the last Fleet owed, back in the queue for each repository whose bay is on. **A car's
+    /// push is timed from when it was heard**, not from the restart: `heard` is the instant that long ago.
+    /// One whose Job has ended is dropped. Called once at boot.
+    pub async fn check_bay_restored(&self) {
+        let mut store = self.store().lock().await;
+        let kept = match store.check_bay_cars() {
+            Ok(kept) => kept,
+            Err(why) => return self.session_warned("", "the cars of the Check bay were not read back", why),
+        };
+        let now = unix_millis();
+        for one in kept {
+            match store.session(&one.job) {
+                Ok(Some(session)) if session.state != SessionState::Ended => {}
+                Ok(_) => {
+                    let _ = store.drop_check_bay_car(&one.repository, &one.job, one.branch.as_deref());
+                    continue;
+                }
+                Err(_) => continue,
+            }
+            if !self.bay_on(&one.repository) {
+                continue;
+            }
+            let ago = Duration::from_millis(u64::try_from(now - one.heard_at).unwrap_or(0));
+            let heard = Instant::now().checked_sub(ago).unwrap_or_else(Instant::now);
+            self.check_bay().asked(&one.repository, Car { job: one.job, worktree: one.worktree, branch: one.branch, heard });
+        }
+    }
+
+    /// The car's verdict is told, or it was let go: it is not kept any more. **Not while a newer push of
+    /// its branch is queued**, since the written car is that push's.
+    async fn bay_car_let_go(&self, repository: &str, car: &Car) {
+        let mut store = self.store().lock().await;
+        if self.check_bay().owes(repository, &car.job, car.branch.as_deref()) {
+            return;
+        }
+        if let Err(why) = store.drop_check_bay_car(repository, &car.job, car.branch.as_deref()) {
+            self.session_warned(&car.job, "a car of the Check bay was not dropped", why);
+        }
     }
 
     /// The slot the Job holds that has `branch` checked out. **A Job holds more than the slot its `cwd`
@@ -207,6 +275,7 @@ impl Fleet {
             tokio::spawn(async move {
                 while let Some(car) = fleet.check_bay().next(&repository) {
                     fleet.bay_checked(&repository, &car).await;
+                    fleet.bay_car_let_go(&repository, &car).await;
                 }
             });
         }
