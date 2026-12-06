@@ -45,6 +45,11 @@ EXCLUDED = {
 # too: the merge queue is not the first place a native test fails.
 NATIVE = "crates/bridge-native:test"
 
+# Workspace keys that run a root Check's command, so its static job runs them. The root never
+# sees a path a workspace owns, and xtask's rules read the native Bridge's source all the same:
+# its manifest names `xtask_test` so a change there alone runs them. 4 Dec 2026, #4328.
+AS_ROOT = {"crates/bridge-native:xtask_test": "xtask_test"}
+
 # Check names a pull request's own run keeps with `--quick`: the ones that
 # compile. The merge queue runs every Check, so the pull request run is an early
 # warning and the queue is where the suite runs once. Owner, 17 Oct 2026.
@@ -77,7 +82,7 @@ def rerun_keys(job_names):
 def plan(keys, quick=False, rerun=frozenset()):
     run, grouped, excluded, unrun = [], [], [], []
     native = NATIVE in keys
-    for key in dict.fromkeys(keys):
+    for key in dict.fromkeys(AS_ROOT.get(key, key) for key in keys):
         name = key.rsplit(":", 1)[-1]
         if key == NATIVE:
             continue

@@ -157,6 +157,11 @@ build of `armada` failing, is red, never an empty plan.
 A Check added to a manifest that is neither makes `plan` red, so it is never skipped by omission.
 Its tests run in `foundations` with the others in `.github/ci/`.
 
+**A workspace Check that runs a root Check's command runs as that root job**, through `AS_ROOT` in `plan.py`.
+The root never sees a path a workspace owns, yet xtask's rules read every `.rs` under `crates/`, the native Bridge's too.
+So `crates/bridge-native/armada.yml` names `xtask_test` itself, and a change there alone runs it.
+Without it #4328 put a second declaration of one error code on main, and the next pull request that reached xtask failed on it.
+
 **A change under `.github/` hits the Checks that exercise every job shape in the workflow:** every root Check, and the workspace Checks that reach the grouped job.
 `.github/**` is in each root `when` and in that workspace's `depends_on`.
 The other workspaces would repeat the grouped job.

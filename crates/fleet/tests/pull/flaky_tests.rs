@@ -200,6 +200,30 @@ async fn a_pull_request_thrown_out_for_a_test_another_mac_fixes_waits_naming_it_
     assert!(record.claim_waits.is_empty(), "the wait ends");
 }
 
+/// The fixer's own pull request thrown out for its test, as #4338 was while the change that
+/// removed the cause waited in the queue: it was told to wait on itself, a second fix Job was
+/// started and closed, and the next pass said the fix had merged.
+#[tokio::test]
+async fn the_fixers_own_pull_request_thrown_out_for_its_test_waits_on_nothing_and_starts_no_second_fix() {
+    let shared = FakeStore::new();
+    let home = mac("home", &shared, &["docs/notes.md"]).await;
+    let first = home.job_on("Write the queue notes", 7).await;
+    home.thrown_out(&first, 7).await;
+    let fixers = home.live_titled(&fix_title(TEST)).await;
+    let [fixer] = fixers.as_slice() else { panic!("one fix Job: {fixers:?}") };
+    let fixer = SessionId::carried(fixer.as_str());
+    home.pull(&fixer, 40, AttachmentState::Standing).await;
+
+    let said = home.thrown_out(&fixer, 40).await;
+
+    assert!(said.starts_with(&format!("#40 is this Job's fix for {TEST}")), "{said}");
+    assert_eq!(home.live_titled(&fix_title(TEST)).await, vec![fixer.as_str().to_string()], "no second fix Job");
+    assert!(!home.rig.fleet.waits_on_a_fix(fixer.as_str(), 40).await, "it waits on nothing");
+    assert_eq!(holder_of(&shared, ClaimKind::Test, TEST).as_deref(), Some(fixer.as_str()));
+    home.pass(1).await;
+    assert!(home.told(&fixer).await.iter().all(|one| !one.contains("merged")), "{:?}", home.told(&fixer).await);
+}
+
 #[tokio::test]
 async fn a_test_the_change_reaches_is_the_jobs_to_answer_and_is_claimed_only_once_it_calls_it_flaky() {
     let shared = FakeStore::new();
