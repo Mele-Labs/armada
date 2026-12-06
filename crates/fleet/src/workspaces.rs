@@ -58,6 +58,7 @@ pub fn reading_of(file: &Path, why: &LoadError, at: ipc::Instant) -> ManifestRea
         at,
         moved: Vec::new(),
         at_restart: Vec::new(),
+        ignored: Vec::new(),
         refused: Some(refused(why)),
     }
 }
