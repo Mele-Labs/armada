@@ -11,7 +11,8 @@ use serde::Deserialize;
 
 use crate::github_api::{ApiFailure, GitHubApi, GitHubRepository};
 use crate::main_ci::{
-    folded_rows, is_a_commit, named_in, queue_branch_prefix, tail, without_timestamps, RunRow, LOG_TAIL,
+    folded_rows, is_a_commit, named_in, queue_branch_prefix, superseded_as_skipped, tail, without_timestamps, RunRow,
+    LOG_TAIL,
 };
 
 /// The most pages of a commit's jobs read: 3,000 jobs, past what any workflow runs.
@@ -58,9 +59,22 @@ pub(super) fn runs(api: &GitHubApi, repository: &GitHubRepository, commit: &str)
     let mut rows = Vec::new();
     for page in &paged.pages {
         let found: CheckRuns = page.decode("a commit's jobs")?;
-        rows.extend(rows_of(found.check_runs.unwrap_or_default().into_iter().flatten()));
+        let found = rows_of(found.check_runs.unwrap_or_default().into_iter().flatten());
+        rows.extend(found.into_iter().map(|row| superseded_as_skipped(row, |id| annotations(api, repository, id))));
     }
     Ok(Some(folded_rows(rows)))
+}
+
+#[derive(Deserialize)]
+struct Annotation {
+    message: Option<String>,
+}
+
+/// One job's annotation messages, a line each. `None` where the forge would not answer.
+fn annotations(api: &GitHubApi, repository: &GitHubRepository, id: &str) -> Option<String> {
+    let answer = api.get(&format!("{}/check-runs/{id}/annotations", repository.path())).ok()?;
+    let found: Vec<Option<Annotation>> = answer.decode("a job's annotations").ok()?;
+    Some(found.into_iter().flatten().filter_map(|it| it.message).collect::<Vec<_>>().join("\n"))
 }
 
 /// The rows `gh`'s reduction prints: the job's page, else the one it names for its details.
