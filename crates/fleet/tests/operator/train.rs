@@ -217,9 +217,9 @@ async fn looks_good_before_the_tests_pass_is_kept_at_once_and_the_job_lands_when
     let rig = a_rig(ON);
     let (planted, session, tip) = a_lane(&rig).await;
     *planted.failing.lock().unwrap() = vec!["lane_one".into()];
+    planned_on_his_approve(&rig, &session).await;
     offer_choosing(&rig, &session, None).await;
     holding(&rig, &[(ONE, &tip)]);
-    planned_on_his_approve(&rig, &session).await;
 
     let answered = looks_good(&rig, &session, &tip).await.expect("kept before the lane ran");
     assert_eq!(answered.verdict, Some(ipc::NoteVerdict::Good));
@@ -255,10 +255,10 @@ async fn keep_on_the_build_is_kept_for_a_car_whose_tests_have_not_passed_and_its
     let rig = a_rig(ON);
     let (planted, session, tip) = a_lane(&rig).await;
     *planted.failing.lock().unwrap() = vec!["lane_one".into()];
+    planned_on_his_approve(&rig, &session).await;
     offer_choosing(&rig, &session, None).await;
     rig.fleet.train_lane_drained().await;
     holding(&rig, &[(ONE, &tip)]);
-    planned_on_his_approve(&rig, &session).await;
     crate::building::kept_in(&rig.support(), &fleet::kept_builds::fleet_label(), &[ONE], &[]);
 
     rig.fleet.keep_fleet_build_now().await.expect("kept");
