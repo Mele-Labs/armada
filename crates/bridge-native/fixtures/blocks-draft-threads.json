@@ -59,6 +59,20 @@
       "text": "## Summary\n\nDrafts made with `propose_draft` are block documents. Bridge draws them as blocks on the card and in the reader, and **Copy** puts their Markdown on the clipboard: the text the Job is handed when the draft is approved.\n\n- A `markdown` block holds Markdown as written\n- A draft sent as text is one markdown block\n- Fleet refuses a markdown block with no text\n\n```bash\nbridge-native --walk native-blocks-draft --check\n```\n\n## Checks\n\n| Check | Seconds | State |\n| --- | ---: | --- |\n| ipc | 4 | Passed |\n| fleet | 38 | Passed |\n| bridge-native | 212 | Running |",
       "before": "Draws a draft's blocks on its card."
      }
+    },
+    {
+     "kind": "row",
+     "row": {
+      "kind": "draft",
+      "id": "dra-3",
+      "at": "2026-11-10T22:03:00Z",
+      "title": "Comment on #4343",
+      "text": "Thanks for the review. The table's last row is the one that is still running.",
+      "settled": {
+       "how": "sent_back",
+       "at": "2026-11-10T22:04:00Z"
+      }
+     }
     }
    ]
   }
