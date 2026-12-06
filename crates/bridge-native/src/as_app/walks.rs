@@ -200,3 +200,10 @@ fn at_lists_the_design_catalogue_and_the_projects_artifacts() {
 fn the_side_pane_lists_play_through_their_three_tabs() {
     plays("side-pane-lists");
 }
+
+/// The New project sheet's walk, to the new Job's row in the list: the list keeps to the project the bar moved to, so the Job
+/// the walk's Fleet starts must stand in that project.
+#[test]
+fn the_new_project_walk_plays_to_its_end() {
+    plays("new-project");
+}
